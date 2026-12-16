@@ -15,7 +15,9 @@
 #include "oa/kingdoms/sim/movement/path_grids.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -72,6 +74,8 @@ struct MatchClock {
     int32_t resend_due{};
     int32_t sync_gate{1};
     const char* command_line{};
+    /// Initial generator input, retained even when the generator has advanced.
+    uint32_t match_seed{};
 };
 
 /// The byte the frame pump reads from the input record.
@@ -93,11 +97,12 @@ struct CounterParts {
     uint32_t high{};
 };
 
-/// Records match start passes to the sight refill and the movement refresh.
+struct MissionSetup;
+
+/// Records for the selected mission, sight refill and movement refresh.
 struct MatchStartArgs {
     const KingdomsMatchSettings* settings{};
-    KingdomsUnit* units_begin{};
-    KingdomsUnit* units_end{};
+    MissionSetup* mission{};
     const visibility::SightBuffers* sight{};
     visibility::SightQueue* sight_queue{};
     const visibility::SightHooks* sight_hooks{};
@@ -106,6 +111,11 @@ struct MatchStartArgs {
     /// Match, units and calls of the occupied-seat walk. Its match is the one
     /// being started.
     units::UnitEnv* units{};
+    /// Both generators use this seed when given, including zero.
+    std::optional<uint32_t> seed{};
+    /// An interactive start can report the first unavailable mission service
+    /// and discard this match. Without a destination, a missing call is fatal.
+    std::string_view* missing_service{};
 };
 
 /// Records the simulation step passes to the unit routines it calls.
@@ -161,6 +171,9 @@ struct TickHooks {
 
     /// Network record dispatch. No arguments. The result is ignored.
     void (*dispatch_records)(void* context){};
+
+    /// Optional observation after advancing the tick and before the unit scan.
+    void (*sample_tick)(void* context){};
 
     /// Scans live units. No arguments. The result is ignored.
     void (*scan_units)(void* context){};
@@ -240,9 +253,6 @@ struct TickHooks {
     /// The result is ignored.
     void (*init_seat)(void* context, int32_t seat, int32_t mode, int32_t marker, int32_t extra){};
 
-    /// Reloads unit definitions. No arguments.
-    void (*reload_definitions)(void* context){};
-
     /// Opens an account. Takes the mission script and the account name.
     /// The result is ignored.
     void (*open_account)(void* context, oa_ref32 script, const char* name){};
@@ -299,12 +309,6 @@ struct TickHooks {
 
     /// Reports a failed download. The program does not return after this.
     void (*report_failure)(void* context, const char* text){};
-
-    /// Selects mission units. No arguments.
-    void (*select_units)(void* context){};
-
-    /// Mission-state setup. No arguments.
-    void (*init_mission)(void* context){};
 
     /// Spawns mission units. No arguments.
     void (*spawn_units)(void* context){};
@@ -422,6 +426,30 @@ void sim_pump_frame(
     const TickHooks& hooks
 ) noexcept;
 
+/// Chooses whether a local replay presents each frame or only updates the match.
+enum class ReplayOutput { desktop, simulation };
+
+/// Runs a bounded local replay at normal speed, one clock step per frame.
+/// Stops on a closed gate, network play, pause, speed change or stalled frame.
+/// The display clock is still sampled. The previous lock settings are restored.
+/// @param[in,out] game local match after placement
+/// @param[in,out] clock match clock and generators
+/// @param[in,out] speed normal play speed
+/// @param records active units and sight queue
+/// @param hooks frame and simulation services
+/// @param count maximum number of simulation ticks
+/// @param output simulation keeps the visible unit list but draws no frames
+/// @return number of completed ticks
+[[nodiscard]] std::size_t pump_local_ticks(
+    KingdomsGame& game,
+    MatchClock& clock,
+    commands::GameSpeed& speed,
+    const TickRecords& records,
+    const TickHooks& hooks,
+    std::size_t count,
+    ReplayOutput output
+) noexcept;
+
 /// Sets up each of the ten seats from its status byte.
 ///
 /// Status 1 uses mode 1 and stores the index as the local seat and the
@@ -436,7 +464,8 @@ void sim_apply_seat_modes(KingdomsGame& game, const TickHooks& hooks) noexcept;
 ///
 /// The forwarded value is the one the load timer passes and is not read.
 /// The counter sum seeds the shared generator, then the time of day seeds
-/// the runtime generator. A set autostop count replaces both with the
+/// the runtime generator. An explicit seed replaces both clock samples.
+/// A set autostop count replaces both with the
 /// autostop seed. The simulation step is cleared. A mission script without
 /// the `BetweenMissions` key loads the seat controllers, and session kind 2
 /// then sets up seats. Session kind 3 may download a map. The load percent
@@ -482,9 +511,9 @@ void sim_time_match_load(
     const TickHooks& hooks
 ) noexcept;
 
-/// Names the clock routines that have no body yet.
+/// Names the match startup operations that still require an implementation.
 ///
-/// @return an empty list; the clock routines have bodies
+/// @return the outstanding services in load order
 [[nodiscard]] std::span<const std::string_view> not_implemented_routines() noexcept;
 
 } // namespace oa::kingdoms::sim::core::tick

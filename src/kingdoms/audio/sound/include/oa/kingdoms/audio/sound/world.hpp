@@ -97,6 +97,12 @@ struct UnitSoundHooks {
     ){};
 };
 
+/// Counts the voices available to unit scripts and ambient map sounds.
+///
+/// @param mixer match voice limit and current use
+/// @return remaining voices, floored at zero
+[[nodiscard]] int32_t audio_available_voices(const oa::audio::Mixer& mixer) noexcept;
+
 /// Counts wave outputs and saves the first readable volume, or all ones.
 ///
 /// @param[in,out] device receives the count and saved volume

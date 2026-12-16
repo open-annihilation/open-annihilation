@@ -6,7 +6,11 @@ the positions of the next and previous links. The caller supplies the table,
 the addresses of the heads, and whether a slot outside the table is left
 untouched.
 
-## Entry point
+## Entry points
+
+`oa::sim::feature_lists::initialize_free_list` clears the supplied records and
+links them in slot order. The caller starts the free head at slot zero and
+leaves the active and settled heads empty.
 
 `oa::sim::feature_lists::move_slot` unlinks the slot and pushes it onto the
 destination head.

@@ -5,6 +5,7 @@
 
 #include "oa/base/bytes.hpp"
 #include "oa/kingdoms/present/view.hpp"
+#include "oa/sim/selection_shared.hpp"
 
 #include <algorithm>
 #include <array>
@@ -35,39 +36,108 @@ int32_t difference(int32_t x, int32_t y) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(x) - static_cast<uint32_t>(y));
 }
 
+} // namespace
+
 /// Projects the integral parts of a world point, halving height toward minus infinity.
-PicturePoint project(const KingdomsGame& game, CellPoint point) noexcept {
+PicturePoint project_world_point(const KingdomsGame& game, CellPoint point) noexcept {
     return {
         difference(world_short(point.x), game.view_x),
         difference(world_short(point.z) - (world_short(point.y) >> 1), game.view_y)
     };
 }
 
-/// Draws the current frame only after its center passes clipping.
+namespace {
+/// Clips the projected center unless the caller has tested the world position.
 void draw_cursor(
     const KingdomsGame& game,
-    Rect32 clip,
+    const Rect32* clip,
     CellPoint position,
     KingdomsFeatureCursor cursor,
     uint8_t blend,
     const SpriteHooks& hooks
 ) {
-    const auto p = project(game, position);
-    if (!base::geometry::rect_contains_point(&clip, p.x, p.y))
+    const auto p = project_world_point(game, position);
+    if (clip && !base::geometry::rect_contains_point(clip, p.x, p.y))
         return;
     oa::sim::sprite_animation::Cursor animation{};
     animation.frame_index = cursor.frame;
     if (cursor.sequence)
         animation.sequence = &required(hooks.sequence, "sequence")(hooks.context, cursor.sequence);
     const auto* frame = oa::sim::sprite_animation::current_frame(animation);
-    required(hooks.draw, "draw_scene_node")(hooks.context, frame, p.x, p.y, blend, 0, 0);
+    // Only the visible world list has already tested the sprite in map space.
+    if (!clip && hooks.standing)
+        hooks.standing(hooks.context, frame, p.x, p.y, world_short(position.y));
+    else
+        required(hooks.draw, "draw_scene_node")(hooks.context, frame, p.x, p.y, blend, 0, 0);
 }
 } // namespace
+
+void render_list_playfield_units(
+    KingdomsGame& game,
+    const KingdomsMatchSettings& settings,
+    Rect32 clip,
+    std::span<const KingdomsUnit> units,
+    std::span<const KingdomsUnitDef> definitions,
+    std::span<const sim::map::MapPlot> plots,
+    const sim::visibility::SightBuffers& sight,
+    std::span<uint16_t> ids
+) {
+    constexpr uint32_t occupancy = 3;
+    constexpr uint32_t airborne = 1;
+    if (game.unit_array_end < game.unit_array_begin) {
+        game.hot_index = 0;
+        return;
+    }
+    const auto count = (game.unit_array_end - game.unit_array_begin) / sizeof(KingdomsUnit) + 1;
+    if (count > units.size())
+        not_implemented("playfield unit range");
+    game.hot_index = oa::sim::selection_shared::collect_visible_units(
+        units.data(),
+        static_cast<uint32_t>(count),
+        clip,
+        game.view_x,
+        game.view_y,
+        [&](const KingdomsUnit& unit, const auto& inside) {
+            if (!(unit.flags & OA_KINGDOMS_UNIT_ALIVE))
+                return false;
+            if (unit.def >= definitions.size())
+                not_implemented("playfield unit definition");
+            const auto& def = definitions[unit.def];
+            const sim::map::MapPlot* plot = nullptr;
+            if ((unit.flags & occupancy) != airborne)
+                plot = sim::map::map_plot_cell_at_world(
+                    game, plots, {unit.pos_x, unit.pos_y, unit.pos_z}
+                );
+            if (!inside(
+                    world_short(unit.pos_x),
+                    world_short(unit.pos_y),
+                    world_short(unit.pos_z),
+                    world_short(def.extent_min_x),
+                    world_short(def.extent_min_y),
+                    world_short(def.extent_min_z),
+                    world_short(def.extent_max_x),
+                    world_short(def.extent_or_model),
+                    world_short(def.extent_max_z),
+                    plot
+                ))
+                return false;
+            return unit.seat_byte == game.periodic_seat ||
+                   sim::visibility::ui_hud_format_unit_number(
+                       game, game.periodic_seat, unit, def, settings, sight
+                   );
+        },
+        [&](const KingdomsUnit& unit, uint32_t index) {
+            if (index >= ids.size())
+                not_implemented("playfield unit list full");
+            ids[index] = unit.slot_index;
+        }
+    );
+}
 
 bool render_point_batch_visible(
     const KingdomsGame& game, Rect32 clip, ParticlePoint& point
 ) noexcept {
-    point.screen = project(game, point.position);
+    point.screen = project_world_point(game, point.position);
     return base::geometry::rect_contains_point(&clip, point.screen.x, point.screen.y);
 }
 
@@ -83,22 +153,28 @@ bool render_particle_point_visible(
     return render_point_batch_visible(game, clip, point);
 }
 
+void draw_visible_sprite(
+    const KingdomsGame& game, const WorldSprite& sprite, const SpriteHooks& hooks
+) {
+    draw_cursor(game, nullptr, sprite.position, sprite.cursor, plain, hooks);
+}
+
 void render_blit_world_sprite(
     const KingdomsGame& game, Rect32 clip, const WorldSprite& sprite, const SpriteHooks& hooks
 ) {
-    draw_cursor(game, clip, sprite.position, sprite.cursor, blended, hooks);
+    draw_cursor(game, &clip, sprite.position, sprite.cursor, blended, hooks);
 }
 
 void render_blit_keyed_sprite(
     const KingdomsGame& game, Rect32 clip, const KeyedSprite& sprite, const SpriteHooks& hooks
 ) {
-    draw_cursor(game, clip, sprite.position, sprite.cursor, plain, hooks);
+    draw_cursor(game, &clip, sprite.position, sprite.cursor, plain, hooks);
 }
 
 void render_blit_timed_sprite(
     const KingdomsGame& game, Rect32 clip, const TimedSprite& sprite, const SpriteHooks& hooks
 ) {
-    const auto p = project(game, sprite.position);
+    const auto p = project_world_point(game, sprite.position);
     if (!base::geometry::rect_contains_point(&clip, p.x, p.y))
         return;
     const auto& frames =
@@ -129,7 +205,7 @@ void render_draw_due_sprite(
     const auto height = sim::map::map_ground_height(game, plots, position);
     position.y = static_cast<int32_t>(static_cast<uint32_t>(height) << fraction_bits);
     sprite.position.y = position.y;
-    draw_cursor(game, clip, position, sprite.cursor, plain, hooks);
+    draw_cursor(game, &clip, position, sprite.cursor, plain, hooks);
 }
 
 bool render_project_unit_quad(
@@ -397,7 +473,6 @@ void restore_view(
 std::span<const std::string_view> projection_not_implemented() noexcept {
     static constexpr std::string_view names[] = {
         "render_center_view_on_message_unit",
-        "render_list_playfield_units",
         "render_center_view_on_commander",
     };
     return names;

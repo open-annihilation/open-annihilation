@@ -238,6 +238,21 @@ void copy_tile(
 /// @return the byte count rounded up to a multiple of four, with 32-bit wrap
 [[nodiscard]] uint32_t render_packed_node_size(const PackedNode& node, const PictureAccess& access);
 
+/// Fits a box to the origin and the loaded model.
+///
+/// @param node first piece to measure
+/// @param[out] minimum lower corner in 16.16 coordinates
+/// @param[out] maximum upper corner in 16.16 coordinates
+/// @param recurse nonzero to include children and siblings
+/// @param access resolves the vertex and piece references
+void render_node_bounds(
+    const PackedNode& node,
+    ModelPoint& minimum,
+    ModelPoint& maximum,
+    int32_t recurse,
+    const PictureAccess& access
+);
+
 /// Expands a box to include pieces with at least three vertices.
 ///
 /// @param node piece to visit

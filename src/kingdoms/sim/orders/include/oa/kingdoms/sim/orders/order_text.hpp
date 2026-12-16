@@ -16,10 +16,9 @@
 namespace oa::kingdoms::sim::orders {
 
 /// Routines of this unit that have no body yet.
-inline constexpr std::array<std::string_view, 4> order_text_not_implemented = {
+inline constexpr std::array<std::string_view, 3> order_text_not_implemented = {
     "find_placed_unit",
     "sim_parse_order_text",
-    "can_repair_target",
     "transport_can_load",
 };
 
@@ -220,23 +219,25 @@ void sim_parse_order_text(
 /// @param mode standing fire mode
 void set_standing_fire_order(KingdomsUnit* unit, int32_t mode) noexcept;
 
+struct KingdomsOrder;
+
 /// Calls each activity callback with the object as receiver and code as its only argument.
 ///
 /// A zero link ends the list. A zero object skips the call. An invalid link
 /// or a missing call for a nonzero object ends the program.
 ///
 /// @param unit owner of the list
-/// @param nodes callback nodes indexed by reference
+/// @param orders live order slots containing the embedded callback links
 /// @param code value passed to each object
 /// @param notify activity owner's call on the referenced object, with no result
 void notify_unit_callbacks(
     const KingdomsUnit& unit,
-    std::span<const UnitCallbackNode> nodes,
+    std::span<const KingdomsOrder> orders,
     int32_t code,
     void (*notify)(oa_ref32 object, int32_t code)
 ) noexcept;
 
-/// Whether `builder` may repair `target`. Not implemented yet.
+/// Whether `builder` may repair `target`.
 ///
 /// The target must be a different alive unit, with the refused order bit
 /// clear, build remaining comparing equal to zero, health different from
@@ -246,7 +247,7 @@ void notify_unit_callbacks(
 /// height to be at least the sea level. A builder that is not a flyer
 /// requires that sum to be at least the sea level minus the builder's
 /// maximum water depth. A flyer that is also amphibious skips both depth
-/// checks. An invalid target seat index ends the program.
+/// checks. An invalid target seat index refuses the order.
 ///
 /// @param builder unit that would repair
 /// @param builder_def definition `builder.def` names
@@ -262,41 +263,6 @@ void notify_unit_callbacks(
     const KingdomsUnit& builder,
     const KingdomsUnitDef& builder_def,
     const KingdomsPlayer& builder_seat,
-    const KingdomsUnit* target,
-    const KingdomsUnitDef* target_def,
-    const KingdomsPlayer* target_seat,
-    uint8_t sea_level
-) noexcept;
-
-/// Whether `carrier` may lift `target`.
-///
-/// The body stays until the shared unit-rule ticket replaces it: landed callers use it.
-///
-/// The target must be a different alive unit, with the refused order bit
-/// clear, build remaining comparing equal to zero, health different from
-/// its full damage, the low two flag bits equal to 1, and an allied seat.
-/// The carrier's definition must be a builder. A flying carrier that is not
-/// amphibious requires the target's high extent plus the high half of its
-/// height to be at least the sea level. A carrier that is not a flyer
-/// requires that sum to be at least the sea level minus the carrier's
-/// maximum water depth. A flyer that is also amphibious skips both depth
-/// checks. A seat index outside the seat table is not allied. The bytes
-/// after the alliance table belong to the seat record's owner.
-///
-/// @param carrier unit that would lift
-/// @param carrier_def definition `carrier.def` names
-/// @param carrier_seat seat `carrier.seat` names
-/// @param target unit to lift, or null
-/// @param target_def definition `target->def` names when `target` is set
-/// @param target_seat seat `target->seat` names when `target` is set
-/// @param sea_level sea level, the low byte of the map water level
-/// @return 1 when the lift is allowed, otherwise 0
-/// @quirk Build remaining that is not a number compares equal to zero, so
-///        the lift is still allowed.
-[[nodiscard]] int32_t carrier_may_lift(
-    const KingdomsUnit& carrier,
-    const KingdomsUnitDef& carrier_def,
-    const KingdomsPlayer& carrier_seat,
     const KingdomsUnit* target,
     const KingdomsUnitDef* target_def,
     const KingdomsPlayer* target_seat,

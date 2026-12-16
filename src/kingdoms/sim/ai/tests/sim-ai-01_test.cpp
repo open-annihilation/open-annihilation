@@ -274,7 +274,7 @@ ProfileHooks services(ProfileRun& run) {
 /// Sets up the ten seats and the separate missing-player record.
 void check_profile() {
     const auto names = not_implemented_routines();
-    OA_CHECK(names.size() == 1 && names.front() == "ai_seed_patrol_offsets");
+    OA_CHECK(names.empty());
     OA_CHECK(land_grid_margin == 6);
     OA_CHECK(water_grid_margin == 9);
     for (const auto& c : profile_cases) {

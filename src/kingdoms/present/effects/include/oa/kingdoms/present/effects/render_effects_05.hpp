@@ -4,6 +4,7 @@
 // Wake pixels, flame and smoke puffs, falling spray and damage flames.
 #pragma once
 
+#include "oa/kingdoms/present/effects/match_emitters.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/sim/sprite_animation.hpp"
@@ -27,17 +28,6 @@ struct FlameParticle {
     int32_t kind{};
 };
 
-/// A smoke or steam animation in the wind.
-struct SmokePuff {
-    uint8_t kind{};
-    CellPoint position{};
-    int32_t period{};
-    int32_t limit{};
-    int32_t countdown{};
-    int32_t frame{};
-    uint8_t steam{};
-};
-
 /// A falling drop in one of the unit's blood colours.
 struct SprayParticle {
     int32_t screen_x{};
@@ -48,37 +38,11 @@ struct SprayParticle {
     CellPoint velocity{};
 };
 
-/// A spot left on the ground by a falling drop.
-struct SplashParticle {
-    int32_t screen_x{};
-    int32_t screen_y{};
-    int32_t depth{};
-    uint32_t colour{};
-    CellPoint position{};
-};
-
 /// A stationary fire on a damaged unit.
 struct DamageFlame {
     CellPoint position{};
     KingdomsFeatureCursor cursor{};
     int32_t life{};
-};
-
-/// One link in an emitter's ring. Slots start at one, zero ends the free chain.
-template <class Particle>
-struct ParticleNode {
-    oa_ref32 next{};
-    oa_ref32 previous{};
-    Particle particle{};
-};
-
-/// Common emitter prefix. The sentinel occupies the first slot while active.
-struct ParticleChain {
-    oa_ref32 calls{};
-    uint32_t allocator{};
-    oa_ref32 sentinel{1};
-    uint32_t count{};
-    uint32_t cap{};
 };
 
 struct FlameEmitter {
@@ -99,14 +63,6 @@ struct ParticleVertex {
 };
 
 #pragma pack(pop)
-
-/// The owner supplies one node per live particle up to the emitter cap, plus
-/// the sentinel. Removed slots are reused before taking another unused slot.
-template <class Particle>
-struct ParticleStore {
-    std::span<ParticleNode<Particle>> nodes{};
-    oa_ref32 free_head{};
-};
 
 /// Storage owned by the battle. One vertex per possible drop and one colour
 /// per entry in the unit's palette.
@@ -153,15 +109,6 @@ OA_ASSERT_OFFSET(FlameParticle, life, 24);
 OA_ASSERT_OFFSET(FlameParticle, initial_life, 28);
 OA_ASSERT_OFFSET(FlameParticle, kind, 32);
 
-OA_ASSERT_SIZE(SmokePuff, 30);
-OA_ASSERT_OFFSET(SmokePuff, kind, 0);
-OA_ASSERT_OFFSET(SmokePuff, position, 1);
-OA_ASSERT_OFFSET(SmokePuff, period, 13);
-OA_ASSERT_OFFSET(SmokePuff, limit, 17);
-OA_ASSERT_OFFSET(SmokePuff, countdown, 21);
-OA_ASSERT_OFFSET(SmokePuff, frame, 25);
-OA_ASSERT_OFFSET(SmokePuff, steam, 29);
-
 OA_ASSERT_SIZE(SprayParticle, 40);
 OA_ASSERT_OFFSET(SprayParticle, screen_x, 0);
 OA_ASSERT_OFFSET(SprayParticle, screen_y, 4);
@@ -170,24 +117,10 @@ OA_ASSERT_OFFSET(SprayParticle, colour, 12);
 OA_ASSERT_OFFSET(SprayParticle, position, 16);
 OA_ASSERT_OFFSET(SprayParticle, velocity, 28);
 
-OA_ASSERT_SIZE(SplashParticle, 28);
-OA_ASSERT_OFFSET(SplashParticle, screen_x, 0);
-OA_ASSERT_OFFSET(SplashParticle, screen_y, 4);
-OA_ASSERT_OFFSET(SplashParticle, depth, 8);
-OA_ASSERT_OFFSET(SplashParticle, colour, 12);
-OA_ASSERT_OFFSET(SplashParticle, position, 16);
-
 OA_ASSERT_SIZE(DamageFlame, 28);
 OA_ASSERT_OFFSET(DamageFlame, position, 0);
 OA_ASSERT_OFFSET(DamageFlame, cursor, 12);
 OA_ASSERT_OFFSET(DamageFlame, life, 24);
-
-OA_ASSERT_SIZE(ParticleChain, 20);
-OA_ASSERT_OFFSET(ParticleChain, calls, 0);
-OA_ASSERT_OFFSET(ParticleChain, allocator, 4);
-OA_ASSERT_OFFSET(ParticleChain, sentinel, 8);
-OA_ASSERT_OFFSET(ParticleChain, count, 12);
-OA_ASSERT_OFFSET(ParticleChain, cap, 16);
 
 OA_ASSERT_SIZE(FlameEmitter, 24);
 OA_ASSERT_OFFSET(FlameEmitter, list, 0);
@@ -222,11 +155,6 @@ OA_ASSERT_SIZE(ParticleNode<SprayParticle>, 48);
 OA_ASSERT_OFFSET(ParticleNode<SprayParticle>, next, 0);
 OA_ASSERT_OFFSET(ParticleNode<SprayParticle>, previous, 4);
 OA_ASSERT_OFFSET(ParticleNode<SprayParticle>, particle, 8);
-
-OA_ASSERT_SIZE(ParticleNode<SplashParticle>, 36);
-OA_ASSERT_OFFSET(ParticleNode<SplashParticle>, next, 0);
-OA_ASSERT_OFFSET(ParticleNode<SplashParticle>, previous, 4);
-OA_ASSERT_OFFSET(ParticleNode<SplashParticle>, particle, 8);
 
 OA_ASSERT_SIZE(ParticleNode<DamageFlame>, 36);
 OA_ASSERT_OFFSET(ParticleNode<DamageFlame>, next, 0);

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/base/game_math.hpp"
+#include "oa/sim/particle_steps.hpp"
 #include "oa/sim/particles_shared/pool.hpp"
 
 #include <bit>
@@ -821,28 +822,25 @@ struct System {
     /// the limit during a frame change. Sequence puffs end at or past the limit.
     template <class Puff>
     static bool drift_puff(Puff& p, const Game& game, const EffectHost& host, int32_t rise) {
-        p.position.x =
-            wrap_add(p.position.x, wrap_mul(game.wind_vector.x, Records::smoke_wind_drift));
-        p.position.y = wrap_add(p.position.y, wrap_mul(game.gravity, rise));
-        p.position.z =
-            wrap_add(p.position.z, wrap_mul(game.wind_vector.z, Records::smoke_wind_drift));
-        const auto reload = [&](int32_t period) {
-            const auto half = period / 2;
-            return wrap_add(rand_scaled(host, half), half);
+        const auto advance = [&](int32_t remaining, int32_t period) {
+            return effect_particles::steps::drift_puff(
+                p,
+                remaining,
+                period,
+                game.wind_vector.x,
+                game.gravity,
+                game.wind_vector.z,
+                rise,
+                [&](int32_t half) { return rand_scaled(host, half); },
+                Records::smoke_wind_drift
+            );
         };
         if constexpr (requires { p.countdown; }) {
-            p.countdown = wrap_sub(p.countdown, 1);
-            if (p.countdown != 0)
-                return true;
-            p.countdown = reload(p.period);
-            p.frame = wrap_add(p.frame, 1);
-            return p.frame != p.limit;
+            const bool changes = p.countdown == 1;
+            p.countdown = advance(p.countdown, p.period);
+            return !changes || p.frame != p.limit;
         } else {
-            p.remaining = wrap_sub(p.remaining, 1);
-            if (p.remaining == 0) {
-                p.frame = wrap_add(p.frame, 1);
-                p.remaining = reload(p.hold);
-            }
+            p.remaining = advance(p.remaining, p.hold);
             if constexpr (requires { p.frame_limit; })
                 return p.frame < p.frame_limit;
             else
@@ -1301,17 +1299,23 @@ struct System {
         for (uint16_t layer_index = 0; layer_index < std::size(world.layers); ++layer_index) {
             auto& layer = world.layers[layer_index];
             uint32_t kept = 0;
-            for (uint32_t index = 0; index < layer.count; ++index) {
-                auto& emitter = layer_emitter(world, layer_index, index);
-                if (finished(emitter, game)) {
+            effect_particles::steps::tick_layer(
+                [&](uint32_t index) { return index < layer.count; },
+                [&](uint32_t index) -> Emitter& {
+                    return layer_emitter(world, layer_index, index);
+                },
+                [&](const Emitter& emitter) { return finished(emitter, game); },
+                [&](uint32_t index, Emitter& emitter) {
                     release_emitter(world, emitter);
-                    continue;
+                    return index + 1;
+                },
+                [&](uint32_t index, Emitter& emitter) {
+                    tick_emitter(world, emitter, game, host);
+                    if (kept != index)
+                        layer_emitter(world, layer_index, kept) = emitter;
+                    ++kept;
                 }
-                tick_emitter(world, emitter, game, host);
-                if (kept != index)
-                    layer_emitter(world, layer_index, kept) = emitter;
-                ++kept;
-            }
+            );
             layer.count = kept;
         }
     }

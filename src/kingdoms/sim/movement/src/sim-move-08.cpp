@@ -57,6 +57,10 @@ namespace gm = oa::base::game_math;
 
 } // namespace
 
+int32_t path_keep_vtol_goal(const VtolGoal& goal) noexcept {
+    return (goal.flags & goal_requires_target) != 0 && goal.target != 0;
+}
+
 int32_t sim_pick_goal_heading(
     const VtolGoal& goal,
     const KingdomsUnit* unit,

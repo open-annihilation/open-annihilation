@@ -128,9 +128,9 @@ void write_extra(const ValueWorld* world, KingdomsUnit* unit, int32_t selector, 
         break;
     case 31: {
         const auto index = unit->script_machine - 1U;
-        if (index >= world->machines.size())
+        if (!world->object && index >= world->machines.size())
             not_implemented("script_machine");
-        auto& machine = world->machines[index];
+        auto& machine = world->object ? *world->object : world->machines[index];
         machine.silhouette = 1;
         machine.use_opacity = 1;
         machine.no_shadow = 1;

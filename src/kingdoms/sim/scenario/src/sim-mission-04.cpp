@@ -4,6 +4,8 @@
 // Match setup, mission events and the lifetime of the seat lists.
 #include "oa/kingdoms/sim/scenario.hpp"
 
+#include "oa/sim/particle_steps.hpp"
+
 #include <algorithm>
 #include <cstring>
 #include <iterator>
@@ -30,13 +32,14 @@ void release(FreeBlocks& free, oa_ref32 block) {
 }
 
 /// Removes the first reference. The final slot retains its old value.
-void pop_front(RefRange& range, std::span<oa_ref32> items) {
+void remove_at(RefRange& range, std::span<oa_ref32> items, size_t index) {
     constexpr uint32_t item_bytes = sizeof(oa_ref32);
     const uint32_t bytes = range.end - range.begin;
     if (bytes > items.size_bytes() || bytes % item_bytes != 0)
         not_implemented("mission reference list");
     const auto used = items.first(bytes / item_bytes);
-    std::move(used.begin() + 1, used.end(), used.begin());
+    auto tail = used.subspan(index);
+    std::move(tail.begin() + 1, tail.end(), tail.begin());
     range.end -= item_bytes;
 }
 
@@ -173,7 +176,7 @@ void sim_free_stack_blocks(StackAlloc& stack, std::span<oa_ref32> entries, FreeB
         if (entries.empty())
             not_implemented("stack blocks");
         release(free, entries.front());
-        pop_front(stack.blocks, entries);
+        remove_at(stack.blocks, entries, 0);
     }
 }
 
@@ -208,7 +211,7 @@ void sim_release_seat_slots(SeatStore& store, FreeBlocks& free, const SeatHooks&
                 require(hooks.destroy, "destroy seat object")(
                     hooks.context, object, release_object
                 );
-            pop_front(range, entries);
+            remove_at(range, entries, 0);
         }
     }
     for (auto it = std::rbegin(store.table.seats); it != std::rend(store.table.seats); ++it) {
@@ -230,6 +233,39 @@ void sim_free_seat_objects(
         sim_release_seat_slots(store, free, hooks);
         store.available = table;
         game.seat_objects = 0;
+    }
+}
+
+void render_forward_effect_prune(
+    const KingdomsGame& game, SeatStore& store, const EffectSteps& hooks
+) {
+    if (!game.seat_objects)
+        not_implemented("effect manager");
+    auto& life = hooks.lifetime;
+    for (size_t i = 0; i < std::size(store.table.seats); ++i) {
+        auto& range = store.table.seats[i].objects;
+        const auto entries = store.objects[i];
+        oa::sim::effect_particles::steps::tick_layer(
+            [&](uint32_t index) {
+                const auto bytes = range.end - range.begin;
+                if (bytes > entries.size_bytes() || bytes % sizeof(oa_ref32))
+                    not_implemented("effect range");
+                return index < bytes / sizeof(oa_ref32);
+            },
+            [&](uint32_t index) { return entries[index]; },
+            [&](oa_ref32 object) {
+                return require(hooks.expired, "effect expired")(life.context, object) != 0;
+            },
+            [&](uint32_t index, oa_ref32 object) {
+                if (object)
+                    require(life.destroy, "destroy seat object")(life.context, object, 1);
+                remove_at(range, entries, index);
+                return index;
+            },
+            [&](uint32_t, oa_ref32 object) {
+                require(hooks.advance, "effect tick")(life.context, object);
+            }
+        );
     }
 }
 

@@ -4,6 +4,7 @@
 #include "oa/present/raster.hpp"
 
 #include "oa/present/display.hpp"
+#include "oa/present/drawing/point.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/base/text.hpp"
 #include "oa/ui/glyph_raster.hpp"
@@ -604,14 +605,21 @@ int32_t light_clipped_line(
 }
 
 int32_t draw_point(Surface* target, int32_t x, int32_t y, uint8_t color) noexcept {
+    const auto plot = [=](const Surface& surface) {
+        const auto band = surface_band(surface);
+        if (y >= band.first && y < band.end)
+            drawing::draw_surface_point(surface, x, y, color, [](const Surface& row) {
+                return row.pixels;
+            });
+    };
     if (target != nullptr) {
-        draw_clipped_line(target, x, y, x, y, color);
+        plot(*target);
         return 1;
     }
     Surface locked{};
     const int32_t ok = lock_display_surface(locked);
     if (ok != 0) {
-        draw_clipped_line(&locked, x, y, x, y, color);
+        plot(locked);
         unlock_display_surface();
     }
     return ok;

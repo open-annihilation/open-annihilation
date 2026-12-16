@@ -35,6 +35,7 @@ using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::sim::movement::ClassGrid;
 using oa::kingdoms::sim::movement::ClassMotionHooks;
+using oa::kingdoms::sim::movement::ClassPassability;
 using oa::kingdoms::sim::movement::GroundHooks;
 using oa::kingdoms::sim::movement::LiveNavigator;
 using oa::kingdoms::sim::movement::LocalFlyer;
@@ -59,7 +60,6 @@ int g_sends = 0;
 int g_move_band = -1;
 int g_move_calls = 0;
 std::array<int32_t, 7> g_rate_args{};
-int g_samples = 0;
 int g_orders = 0;
 int g_steers = 0;
 int g_sfx = 0;
@@ -82,7 +82,6 @@ void reset_counts() {
     g_move_band = -1;
     g_move_calls = 0;
     g_rate_args.fill(-1);
-    g_samples = 0;
     g_orders = 0;
     g_steers = 0;
     g_sfx = 0;
@@ -134,10 +133,6 @@ int32_t on_goal(void*, const LiveNavigator&) {
 
 int32_t on_terrain(void*, const LiveNavigator&) {
     return 0;
-}
-
-void on_sample(void*, MovementClass&, uint32_t, uint32_t) {
-    ++g_samples;
 }
 
 void on_phase(void*, KingdomsGame&, int32_t phase) {
@@ -382,9 +377,9 @@ void call_stamp_missing_motion() {
     g_unit = {};
     g_unit.motion = 1;
     const UnitWindow window{&g_unit, &g_unit};
-    ClassMotionHooks hooks{};
+    ClassPassability samples{};
     oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
-        classes, g_unit, nullptr, *game, window, hooks
+        classes, g_unit, nullptr, *game, window, samples
     );
 }
 
@@ -397,9 +392,9 @@ void call_advance_size() {
     std::vector<KingdomsUnit> units(2);
     std::vector<Motion*> view{&g_motion};
     const UnitWindow window{&g_unit, &g_unit};
-    ClassMotionHooks hooks{};
+    ClassPassability samples{};
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, g_unit, g_motion, units, view, *game, 1, window, hooks
+        move_class, grid, g_unit, g_motion, units, view, *game, 1, window, samples
     );
 }
 
@@ -413,10 +408,9 @@ void call_advance_cursor() {
     std::vector<KingdomsUnit> units(1);
     std::vector<Motion*> view{&g_motion};
     const UnitWindow window{&g_unit, &g_unit};
-    ClassMotionHooks hooks{};
-    hooks.sample_passability = on_sample;
+    ClassPassability samples{};
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, g_unit, g_motion, units, view, *game, 0, window, hooks
+        move_class, grid, g_unit, g_motion, units, view, *game, 0, window, samples
     );
 }
 
@@ -432,10 +426,9 @@ void call_advance_walk_null() {
     units[1].motion = 1;
     std::vector<Motion*> view{&g_motion, nullptr};
     const UnitWindow window{&g_unit, &g_unit};
-    ClassMotionHooks hooks{};
-    hooks.sample_passability = on_sample;
+    ClassPassability samples{};
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, g_unit, g_motion, units, view, *game, 1, window, hooks
+        move_class, grid, g_unit, g_motion, units, view, *game, 1, window, samples
     );
 }
 
@@ -454,10 +447,9 @@ void call_advance_far_null() {
     units[1].motion = 1;
     std::vector<Motion*> view{&g_motion, nullptr};
     const UnitWindow window{&g_unit, &g_unit};
-    ClassMotionHooks hooks{};
-    hooks.sample_passability = on_sample;
+    ClassPassability samples{};
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, g_unit, g_motion, units, view, *game, 0, window, hooks
+        move_class, grid, g_unit, g_motion, units, view, *game, 0, window, samples
     );
 }
 
@@ -2360,41 +2352,47 @@ void check_windows() {
     units[1].motion = 1;
     std::vector<Motion> stored(2);
     std::vector<Motion*> view{&stored[0], &stored[1]};
-    ClassMotionHooks hooks{};
-    hooks.sample_passability = on_sample;
+    ClassPassability samples{};
+    game->map_tiles_x = 4;
+    game->map_tiles_y = 8;
+    std::array<map::MapPlot, 32> plots{};
+    samples.world.game = game.get();
+    samples.world.plots = plots.data();
+    cursor.cell[0] = 3;
     game->sim_tick = 10;
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 1, window, hooks
+        move_class, grid, cursor, motion, units, view, *game, 1, window, samples
     );
     OA_CHECK(move_class.near_tick == 0);
     OA_CHECK(move_class.noted_unit == 4u);
     game->sim_tick = 11;
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 1, window, hooks
+        move_class, grid, cursor, motion, units, view, *game, 1, window, samples
     );
     OA_CHECK(move_class.near_tick == 1);
     game->sim_tick = 150;
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 1, window, hooks
+        move_class, grid, cursor, motion, units, view, *game, 1, window, samples
     );
     OA_CHECK(move_class.far_tick == 0);
     game->sim_tick = 151;
     reset_counts();
     std::fill(words.begin(), words.end(), 0x77777777u);
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 1, window, hooks
+        move_class, grid, cursor, motion, units, view, *game, 1, window, samples
     );
     OA_CHECK(move_class.far_tick == 1);
-    OA_CHECK(g_samples == 2);
+    OA_CHECK(words[0] != 0x77777777u && words[3] != 0x77777777u);
+    std::fill(words.begin(), words.end(), 0x77777777u);
 
     reset_counts();
     move_class.near_tick = 5;
     motion.stamp = 5;
     game->sim_tick = 0;
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+        move_class, grid, cursor, motion, units, view, *game, 0, window, samples
     );
-    OA_CHECK(g_samples == 0);
+    OA_CHECK(words[0] == 0x77777777u && words[3] == 0x77777777u);
 
     reset_counts();
     std::fill(words.begin(), words.end(), 0x77777777u);
@@ -2406,7 +2404,7 @@ void check_windows() {
     units[1].cell[0] = 0;
     units[1].cell[1] = 0;
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+        move_class, grid, cursor, motion, units, view, *game, 0, window, samples
     );
     OA_CHECK(words[0] == 0x77777777u);
 
@@ -2417,7 +2415,7 @@ void check_windows() {
     stored[1].stamp = 0;
     game->sim_tick = 20;
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+        move_class, grid, cursor, motion, units, view, *game, 0, window, samples
     );
     OA_CHECK(words[0] != 0x77777777u);
 
@@ -2433,7 +2431,7 @@ void check_windows() {
     move_class.far_tick = 0;
     game->sim_tick = 20;
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, only, only_view, *game, 0, window, hooks
+        move_class, grid, cursor, motion, only, only_view, *game, 0, window, samples
     );
     OA_CHECK(words[0] == 0x77777777u);
 
@@ -2444,7 +2442,7 @@ void check_windows() {
     units[1].flags = OA_KINGDOMS_UNIT_ALIVE | 1;
     game->sim_tick = 158;
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+        move_class, grid, cursor, motion, units, view, *game, 0, window, samples
     );
     OA_CHECK(words[0] != 0x77777777u);
 
@@ -2455,7 +2453,7 @@ void check_windows() {
     motion.stamp = 150;
     game->sim_tick = 160;
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+        move_class, grid, cursor, motion, units, view, *game, 0, window, samples
     );
     OA_CHECK(words[0] == 0x77777777u);
 
@@ -2467,7 +2465,7 @@ void check_windows() {
     motion.stamp = 50;
     game->sim_tick = 20;
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+        move_class, grid, cursor, motion, units, view, *game, 0, window, samples
     );
     OA_CHECK(words[0] == 0x77777777u);
 
@@ -2483,14 +2481,15 @@ void check_windows() {
     motion.stamp = 200;
     game->sim_tick = 155;
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+        move_class, grid, cursor, motion, units, view, *game, 0, window, samples
     );
     OA_CHECK(cell_nibble(words, 4, 2, 2) == 2);
 
     std::array<MovementClass, 32> classes{};
     classes[0].near_tick = 5;
     classes[0].noted_unit = 9;
-    classes[31].name = 1;
+    arm_window_class(classes[31]);
+    samples.grids[31] = grid;
     classes[31].near_tick = 5;
     classes[31].noted_unit = 3;
     KingdomsUnit stamped_slots[1]{};
@@ -2501,33 +2500,33 @@ void check_windows() {
     stamp.stamp = 0;
     const UnitWindow stamped_window{stamped_slots, &stamped_slots[0]};
     game->sim_tick = 9;
-    reset_counts();
+    std::fill(words.begin(), words.end(), 0x77777777u);
     oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
-        classes, stamped, &stamp, *game, stamped_window, hooks
+        classes, stamped, &stamp, *game, stamped_window, samples
     );
     OA_CHECK(stamp.stamp == 9);
-    OA_CHECK(g_samples == 1);
+    OA_CHECK(words[0] != 0x77777777u);
     classes[31].noted_unit = 0;
     stamp.stamp = 0;
-    reset_counts();
+    std::fill(words.begin(), words.end(), 0x77777777u);
     oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
-        classes, stamped, &stamp, *game, stamped_window, hooks
+        classes, stamped, &stamp, *game, stamped_window, samples
     );
-    OA_CHECK(g_samples == 0);
+    OA_CHECK(words[0] == 0x77777777u);
     classes[31].noted_unit = 1;
     classes[31].near_tick = 5;
     stamp.stamp = 5;
-    reset_counts();
+    std::fill(words.begin(), words.end(), 0x77777777u);
     oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
-        classes, stamped, &stamp, *game, stamped_window, hooks
+        classes, stamped, &stamp, *game, stamped_window, samples
     );
-    OA_CHECK(g_samples == 0);
+    OA_CHECK(words[0] == 0x77777777u);
     stamp.stamp = 4;
-    reset_counts();
+    std::fill(words.begin(), words.end(), 0x77777777u);
     oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
-        classes, stamped, &stamp, *game, stamped_window, hooks
+        classes, stamped, &stamp, *game, stamped_window, samples
     );
-    OA_CHECK(g_samples == 1);
+    OA_CHECK(words[0] != 0x77777777u);
 
     std::fill(words.begin(), words.end(), 0x77777777u);
     KingdomsUnit stale{};
@@ -2574,7 +2573,7 @@ void check_windows() {
     Motion quiet_motion{};
     std::vector<Motion*> quiet_view{&quiet_motion};
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, outside, quiet_motion, quiet, quiet_view, *game, 1, closed, hooks
+        move_class, grid, outside, quiet_motion, quiet, quiet_view, *game, 1, closed, samples
     );
     OA_CHECK(move_class.noted_unit == 0);
 
@@ -2583,7 +2582,7 @@ void check_windows() {
     hole_units[0].flags = 1;
     const UnitWindow hole{nullptr, &hole_units[0]};
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, hole_units[0], quiet_motion, quiet, quiet_view, *game, 1, hole, hooks
+        move_class, grid, hole_units[0], quiet_motion, quiet, quiet_view, *game, 1, hole, samples
     );
     OA_CHECK(move_class.noted_unit == 0);
 
@@ -2592,11 +2591,11 @@ void check_windows() {
     head_units[0].flags = 1;
     const UnitWindow head{head_units, &head_units[1]};
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, head_units[0], quiet_motion, quiet, quiet_view, *game, 1, head, hooks
+        move_class, grid, head_units[0], quiet_motion, quiet, quiet_view, *game, 1, head, samples
     );
     OA_CHECK(move_class.noted_unit == 0);
     oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, head_units[1], quiet_motion, quiet, quiet_view, *game, 1, head, hooks
+        move_class, grid, head_units[1], quiet_motion, quiet, quiet_view, *game, 1, head, samples
     );
     OA_CHECK(move_class.noted_unit == 1u);
 }

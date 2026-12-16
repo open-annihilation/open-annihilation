@@ -5,10 +5,13 @@
 #include "oa/kingdoms/present/core.hpp"
 
 #include "oa/present/drawing/sprite.hpp"
+#include "oa/present/drawing/surface.hpp"
 
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
+#include <utility>
 
 namespace oa::kingdoms::present::core {
 namespace {
@@ -434,6 +437,29 @@ int32_t render_blit_image_block(
     return end_cursor_update(update.target, update.first, &update.second);
 }
 
+PictureSurface* create_surface(
+    const char* name,
+    int32_t width,
+    int32_t height,
+    const PictureAccess& access,
+    SurfaceAllocator allocate,
+    void* context
+) {
+    if (!allocate || !access.refer)
+        not_implemented("picture surface storage");
+    if (width < 0 || height < 0)
+        return nullptr;
+    return drawing::create_surface(access, width, height, [&](std::size_t count) {
+        PictureSurface* surface{};
+        if (count <= std::numeric_limits<uint32_t>::max() - sizeof(PictureSurface))
+            surface = static_cast<PictureSurface*>(
+                allocate(context, name, sizeof(PictureSurface) + count)
+            );
+        auto* pixels = surface ? reinterpret_cast<uint8_t*>(surface + 1) : nullptr;
+        return std::pair{surface, pixels};
+    });
+}
+
 bool release_picture_surface(PictureSurface* surface) noexcept {
     if (!surface || !(surface->flags & picture_surface_in_memory))
         return false;
@@ -445,8 +471,7 @@ std::span<const std::string_view> pending_render_core_01() noexcept {
     static constexpr std::string_view pending[] = {
         "draw_sprite_shadow (shared drawing needs inverted clips)",
         "composite_depth_sprite (shared drawing needs the full source extent)",
-        "capture_under_sprite (shared drawing needs surface to picture capture)",
-        "create_surface (shared drawing needs single block ownership)"
+        "capture_under_sprite (shared drawing needs surface to picture capture)"
     };
     return pending;
 }

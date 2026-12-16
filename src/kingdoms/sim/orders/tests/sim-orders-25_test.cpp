@@ -2984,6 +2984,7 @@ struct Rig {
                 std::memcpy(&r.planted, r.storage + (token - 1) * 56, sizeof r.planted);
             }
             OA_CHECK(r.goals_made == 1 && r.attached == 0);
+            OA_CHECK(r.planted.owner.kind == 2 && r.planted.owner.order == o.self);
             OA_CHECK(r.planted.unit == o.bound && r.planted.piece == -1);
             OA_CHECK(r.planted.height_bias == 0 && r.planted.target == 0);
             r.goal_pos = {r.planted.position_x, r.planted.position_y, r.planted.position_z};
@@ -3185,11 +3186,13 @@ void check_store_slots() {
     r.build(0);
     OA_CHECK(r.unit.node_list == 3 && r.order_used[3] == 1 && r.orders_store.cursor == 3);
     OA_CHECK(r.made[3].next == 1);
+    r.order.self = 3;
     r.goals.cursor = 2;
     r.goal_used[3] = r.goal_used[1] = r.goal_used[2] = 1;
     r.unit.held_altitude = 1;
     r.build(0);
     OA_CHECK(r.goal_token == 1 && r.goals.cursor == 0);
+    OA_CHECK(r.planted.owner.order == 3);
 }
 
 #ifndef _WIN32
@@ -4299,6 +4302,7 @@ void check_flight_effects() {
         auto expected_order = rig.order;
         auto expected_motion = rig.motion;
         VtolGoal expected_goal{};
+        expected_goal.owner = {2, rig.order.self};
         for (uint32_t i = c.first_change; i < c.first_change + c.change_count; ++i) {
             const auto& change = flight_effects_changes[i];
             if (change.buffer == flight_effects_order)

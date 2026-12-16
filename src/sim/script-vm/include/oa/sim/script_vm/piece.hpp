@@ -4,6 +4,7 @@
 // Piece coordinates exposed to unit scripts.
 #pragma once
 
+#include <array>
 #include <cstdint>
 
 namespace oa::sim::script_vm {
@@ -68,6 +69,48 @@ template <class Vector>
     default:
         return false;
     }
+    return true;
+}
+
+/// Changes one rotation word and reports whether to refresh the pose.
+/// @param[in,out] angles pitch, heading and bank
+/// @param axis script axis, X through Z
+/// @param value binary angle, only the low word is stored
+/// @return false for an unchanged angle or an unknown axis
+[[nodiscard]] inline bool
+set_piece_angle(std::array<int16_t, 3>& angles, uint32_t axis, uint32_t value) noexcept {
+    if (axis >= angles.size() || angles[axis] == static_cast<int16_t>(value))
+        return false;
+    angles[axis] = static_cast<int16_t>(value);
+    return true;
+}
+
+/// Extracts one piece property as a script value.
+/// @param flags current piece flags
+/// @param bit index of the flag to read, from 0 to 15
+/// @return zero or one
+[[nodiscard]] constexpr uint32_t piece_bit(uint16_t flags, uint32_t bit) noexcept {
+    return (static_cast<uint32_t>(flags) >> bit) & 1U;
+}
+
+/// Replaces one flag with the low bit of a script value.
+/// @param flags current piece flags
+/// @param bit index of the flag to change, from 0 to 15
+/// @param value property value supplied by the script
+/// @return new piece flags
+[[nodiscard]] constexpr uint16_t
+with_piece_bit(uint16_t flags, uint32_t bit, uint32_t value) noexcept {
+    return static_cast<uint16_t>((flags & ~(1U << bit)) | ((value & 1U) << bit));
+}
+
+/// Updates the visibility flag if the whole requested value differs.
+/// @param[in,out] flags piece flags
+/// @param value script visibility, only bit zero is stored
+/// @return whether to clear the transform marker
+[[nodiscard]] inline bool set_piece_visibility(uint16_t& flags, uint32_t value) noexcept {
+    if (piece_bit(flags, 0) == value)
+        return false;
+    flags = with_piece_bit(flags, 0, value);
     return true;
 }
 

@@ -7,6 +7,7 @@
 #include "oa/base/rand15.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 
 namespace oa::kingdoms::sim::combat {
@@ -142,6 +143,16 @@ uint32_t
 sim_weapon_slot_ready(const KingdomsUnit& unit, const KingdomsUnitDef& definition) noexcept {
     return (definition.trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS) != 0 &&
            (unit.flags & OA_KINGDOMS_UNIT_WEAPON_SELECT) != OA_KINGDOMS_UNIT_WEAPON_SELECT;
+}
+
+uint32_t sim_selected_spell(const KingdomsUnit& unit, const KingdomsUnitDef& definition) noexcept {
+    if (sim_weapon_slot_ready(unit, definition))
+        return unit.flags >> std::countr_zero(OA_KINGDOMS_UNIT_WEAPON_SELECT);
+    for (uint32_t i = 0; i < 2; ++i) {
+        if (const auto spell = unit.weapons[i].weapon)
+            return (spell & ~0xffu) | i;
+    }
+    return unit.weapons[2].weapon ? 2u : 0u;
 }
 
 void sim_forward_unit_blood(

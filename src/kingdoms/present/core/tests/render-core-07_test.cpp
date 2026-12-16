@@ -3,12 +3,14 @@
 
 // Check cursor and brush lifetimes, stream entries and the vertices and pixels of flat draws.
 #include "oa/kingdoms/present/core.hpp"
+#include "oa/kingdoms/present/core/picture_tiles.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>
 #include <array>
 #include <bit>
 #include <cstring>
+#include <numeric>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -3139,7 +3141,1013 @@ void check_brush_table() {
 }
 
 // The three draw traces use the same sequence of operation identifiers.
-enum class DrawOp { holder, enter, query, allocate, bind, state, draw, release, dispose, leave };
+// clang-format off
+// Reference cases, generated: set qvjphymmqv, 8 cases. Do not edit by hand.
+enum CellQuadBuffer : int8_t { cell_quad_device, cell_quad_holder, cell_quad_pixels, cell_quad_box };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CellQuadRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct CellQuadCase {
+    const char* name{};
+    CellQuadRef rect{};
+    uint32_t colour{};
+    int32_t box_left{};
+    int32_t box_top{};
+    int32_t box_right{};
+    int32_t box_bottom{};
+    /// Index into cell_quad_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into cell_quad_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr CellQuadCase cell_quad_cases[] = {
+    {"drag 0", {cell_quad_box, 0}, 4286578688u, -3, -2, 3, 4, 0, 6, 0, 13},
+    {"drag 1", {cell_quad_box, 0}, 4278222848u, 11, 21, -50, 18, 6, 3, 13, 13},
+    {"drag 2", {cell_quad_box, 0}, 2147483648u, 18, 0, 18, 0, 9, 4, 26, 13},
+    {"drag 3", {cell_quad_box, 0}, 2147483647u, 567, 7, 9, -8, 13, 2, 39, 13},
+    {"drag 4", {cell_quad_box, 0}, 2309737967u, (-2147483647 - 1), 16777217, 2147483647, -307, 15, 12, 52, 13},
+    {"drag 5", {cell_quad_box, 0}, 0u, 71, 800, 121, 850, 27, 0, 65, 13},
+    {"drag 6", {cell_quad_box, 0}, 4294967295u, 31, 5, -27, 4, 27, 8, 78, 13},
+    {"drag 7", {cell_quad_box, 0}, 1211528554u, 250, 274, 401, 122, 35, 2, 91, 13},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CellQuadChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr CellQuadChange cell_quad_changes[] = {
+    {cell_quad_pixels, 1, 0xc0},
+    {cell_quad_pixels, 3, 0xc0},
+    {cell_quad_pixels, 5, 0xc0},
+    {cell_quad_pixels, 7, 0xc0},
+    {cell_quad_pixels, 9, 0xc0},
+    {cell_quad_pixels, 11, 0xc0},
+    {cell_quad_pixels, 1, 0x82},
+    {cell_quad_pixels, 3, 0x82},
+    {cell_quad_pixels, 5, 0x82},
+    {cell_quad_pixels, 1, 0x80},
+    {cell_quad_pixels, 3, 0x80},
+    {cell_quad_pixels, 5, 0x80},
+    {cell_quad_pixels, 7, 0x80},
+    {cell_quad_pixels, 0, 0xff},
+    {cell_quad_pixels, 1, 0x7f},
+    {cell_quad_pixels, 0, 0x3d},
+    {cell_quad_pixels, 1, 0xd7},
+    {cell_quad_pixels, 2, 0x3d},
+    {cell_quad_pixels, 3, 0xd7},
+    {cell_quad_pixels, 4, 0x3d},
+    {cell_quad_pixels, 5, 0xd7},
+    {cell_quad_pixels, 6, 0x3d},
+    {cell_quad_pixels, 7, 0xd7},
+    {cell_quad_pixels, 8, 0x3d},
+    {cell_quad_pixels, 9, 0xd7},
+    {cell_quad_pixels, 10, 0x3d},
+    {cell_quad_pixels, 11, 0xd7},
+    {cell_quad_pixels, 0, 0xff},
+    {cell_quad_pixels, 1, 0xff},
+    {cell_quad_pixels, 2, 0xff},
+    {cell_quad_pixels, 3, 0xff},
+    {cell_quad_pixels, 4, 0xff},
+    {cell_quad_pixels, 5, 0xff},
+    {cell_quad_pixels, 6, 0xff},
+    {cell_quad_pixels, 7, 0xff},
+    {cell_quad_pixels, 0, 0xcd},
+    {cell_quad_pixels, 1, 0x19},
+};
+enum CellQuadCalled : uint8_t { cell_quad_calls_holder, cell_quad_calls_enter, cell_quad_calls_query, cell_quad_calls_alloc, cell_quad_calls_bind, cell_quad_calls_state, cell_quad_calls_draw, cell_quad_calls_release, cell_quad_calls_dispose, cell_quad_calls_leave };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CellQuadCall {
+    CellQuadCalled called{};
+    uint8_t argument_count{};
+    CellQuadRef arguments[6]{};
+    CellQuadRef result{};
+};
+inline constexpr CellQuadCall cell_quad_calls[] = {
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_enter, 1, {{cell_quad_holder, 0}}, {cell_quad_device, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 4}}, {-1, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 7}}, {-1, 0}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 9}}, {-1, 3}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 10}}, {-1, 2}},
+    {cell_quad_calls_alloc, 1, {{-1, 12}}, {cell_quad_pixels, 0}},
+    {cell_quad_calls_bind, 6, {{cell_quad_device, 0}, {-1, 2}, {-1, 3}, {-1, 2}, {cell_quad_pixels, 0}, {-1, 0}}, {-1, 777}},
+    {cell_quad_calls_draw, 3, {{cell_quad_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_release, 2, {{cell_quad_device, 0}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_dispose, 1, {{cell_quad_pixels, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_leave, 1, {{cell_quad_holder, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_enter, 1, {{cell_quad_holder, 0}}, {cell_quad_device, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 4}}, {-1, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 7}}, {-1, 0}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 9}}, {-1, 1}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 10}}, {-1, 3}},
+    {cell_quad_calls_alloc, 1, {{-1, 6}}, {cell_quad_pixels, 0}},
+    {cell_quad_calls_bind, 6, {{cell_quad_device, 0}, {-1, 2}, {-1, 1}, {-1, 3}, {cell_quad_pixels, 0}, {-1, 0}}, {-1, 777}},
+    {cell_quad_calls_draw, 3, {{cell_quad_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_release, 2, {{cell_quad_device, 0}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_dispose, 1, {{cell_quad_pixels, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_leave, 1, {{cell_quad_holder, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_enter, 1, {{cell_quad_holder, 0}}, {cell_quad_device, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 4}}, {-1, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 7}}, {-1, 0}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 9}}, {-1, 2}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 10}}, {-1, 2}},
+    {cell_quad_calls_alloc, 1, {{-1, 8}}, {cell_quad_pixels, 0}},
+    {cell_quad_calls_bind, 6, {{cell_quad_device, 0}, {-1, 2}, {-1, 2}, {-1, 2}, {cell_quad_pixels, 0}, {-1, 0}}, {-1, 777}},
+    {cell_quad_calls_draw, 3, {{cell_quad_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_release, 2, {{cell_quad_device, 0}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_dispose, 1, {{cell_quad_pixels, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_leave, 1, {{cell_quad_holder, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_enter, 1, {{cell_quad_holder, 0}}, {cell_quad_device, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 4}}, {-1, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 7}}, {-1, 0}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 9}}, {-1, 1}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 10}}, {-1, 1}},
+    {cell_quad_calls_alloc, 1, {{-1, 2}}, {cell_quad_pixels, 0}},
+    {cell_quad_calls_bind, 6, {{cell_quad_device, 0}, {-1, 2}, {-1, 1}, {-1, 1}, {cell_quad_pixels, 0}, {-1, 0}}, {-1, 777}},
+    {cell_quad_calls_draw, 3, {{cell_quad_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_release, 2, {{cell_quad_device, 0}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_dispose, 1, {{cell_quad_pixels, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_leave, 1, {{cell_quad_holder, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_enter, 1, {{cell_quad_holder, 0}}, {cell_quad_device, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 4}}, {-1, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 7}}, {-1, 0}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 9}}, {-1, 3}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 10}}, {-1, 2}},
+    {cell_quad_calls_alloc, 1, {{-1, 12}}, {cell_quad_pixels, 0}},
+    {cell_quad_calls_bind, 6, {{cell_quad_device, 0}, {-1, 2}, {-1, 3}, {-1, 2}, {cell_quad_pixels, 0}, {-1, 0}}, {-1, 777}},
+    {cell_quad_calls_draw, 3, {{cell_quad_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_release, 2, {{cell_quad_device, 0}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_dispose, 1, {{cell_quad_pixels, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_leave, 1, {{cell_quad_holder, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_enter, 1, {{cell_quad_holder, 0}}, {cell_quad_device, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 4}}, {-1, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 7}}, {-1, 0}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 9}}, {-1, 1}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 10}}, {-1, 3}},
+    {cell_quad_calls_alloc, 1, {{-1, 6}}, {cell_quad_pixels, 0}},
+    {cell_quad_calls_bind, 6, {{cell_quad_device, 0}, {-1, 2}, {-1, 1}, {-1, 3}, {cell_quad_pixels, 0}, {-1, 0}}, {-1, 777}},
+    {cell_quad_calls_draw, 3, {{cell_quad_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_release, 2, {{cell_quad_device, 0}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_dispose, 1, {{cell_quad_pixels, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_leave, 1, {{cell_quad_holder, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_enter, 1, {{cell_quad_holder, 0}}, {cell_quad_device, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 4}}, {-1, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 7}}, {-1, 0}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 9}}, {-1, 2}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 10}}, {-1, 2}},
+    {cell_quad_calls_alloc, 1, {{-1, 8}}, {cell_quad_pixels, 0}},
+    {cell_quad_calls_bind, 6, {{cell_quad_device, 0}, {-1, 2}, {-1, 2}, {-1, 2}, {cell_quad_pixels, 0}, {-1, 0}}, {-1, 777}},
+    {cell_quad_calls_draw, 3, {{cell_quad_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_release, 2, {{cell_quad_device, 0}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_dispose, 1, {{cell_quad_pixels, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_leave, 1, {{cell_quad_holder, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_enter, 1, {{cell_quad_holder, 0}}, {cell_quad_device, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 4}}, {-1, 0}},
+    {cell_quad_calls_state, 2, {{cell_quad_device, 0}, {-1, 7}}, {-1, 0}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 9}}, {-1, 1}},
+    {cell_quad_calls_query, 2, {{cell_quad_device, 0}, {-1, 10}}, {-1, 1}},
+    {cell_quad_calls_alloc, 1, {{-1, 2}}, {cell_quad_pixels, 0}},
+    {cell_quad_calls_bind, 6, {{cell_quad_device, 0}, {-1, 2}, {-1, 1}, {-1, 1}, {cell_quad_pixels, 0}, {-1, 0}}, {-1, 777}},
+    {cell_quad_calls_draw, 3, {{cell_quad_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_release, 2, {{cell_quad_device, 0}, {-2, 0}}, {-1, 0}},
+    {cell_quad_calls_dispose, 1, {{cell_quad_pixels, 0}}, {-1, 0}},
+    {cell_quad_calls_holder, 0, {}, {cell_quad_holder, 0}},
+    {cell_quad_calls_leave, 1, {{cell_quad_holder, 0}}, {-1, 0}},
+};
+// End of reference cases qvjphymmqv.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set zrpqwhmtqn, 8 cases. Do not edit by hand.
+enum DragLineBuffer : int8_t { drag_line_device, drag_line_holder };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DragLineRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct DragLineCase {
+    const char* name{};
+    int32_t left{};
+    int32_t top{};
+    int32_t right{};
+    int32_t bottom{};
+    uint32_t colour{};
+    /// Index into drag_line_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr DragLineCase drag_line_cases[] = {
+    {"drag 0", -3, -2, 3, 4, 4286578688u, 0, 8},
+    {"drag 1", 11, 21, -50, 18, 4278222848u, 8, 8},
+    {"drag 2", 18, 0, 18, 0, 2147483648u, 16, 8},
+    {"drag 3", 567, 7, 9, -8, 2147483647u, 24, 8},
+    {"drag 4", (-2147483647 - 1), 16777217, 2147483647, -307, 2309737967u, 32, 8},
+    {"drag 5", 71, 800, 121, 850, 0u, 40, 8},
+    {"drag 6", 31, 5, -27, 4, 4294967295u, 48, 8},
+    {"drag 7", 250, 274, 401, 122, 1211528554u, 56, 8},
+};
+enum DragLineCalled : uint8_t { drag_line_calls_holder, drag_line_calls_enter, drag_line_calls_state, drag_line_calls_leave, drag_line_calls_property, drag_line_calls_batch };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DragLineCall {
+    DragLineCalled called{};
+    uint8_t argument_count{};
+    DragLineRef arguments[4]{};
+    DragLineRef result{};
+};
+inline constexpr DragLineCall drag_line_calls[] = {
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_enter, 1, {{drag_line_holder, 0}}, {drag_line_device, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 4}}, {-1, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 7}}, {-1, 0}},
+    {drag_line_calls_property, 3, {{drag_line_device, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {drag_line_calls_batch, 4, {{drag_line_device, 0}, {-1, 2}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_leave, 1, {{drag_line_holder, 0}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_enter, 1, {{drag_line_holder, 0}}, {drag_line_device, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 4}}, {-1, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 7}}, {-1, 0}},
+    {drag_line_calls_property, 3, {{drag_line_device, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {drag_line_calls_batch, 4, {{drag_line_device, 0}, {-1, 2}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_leave, 1, {{drag_line_holder, 0}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_enter, 1, {{drag_line_holder, 0}}, {drag_line_device, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 4}}, {-1, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 7}}, {-1, 0}},
+    {drag_line_calls_property, 3, {{drag_line_device, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {drag_line_calls_batch, 4, {{drag_line_device, 0}, {-1, 2}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_leave, 1, {{drag_line_holder, 0}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_enter, 1, {{drag_line_holder, 0}}, {drag_line_device, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 4}}, {-1, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 7}}, {-1, 0}},
+    {drag_line_calls_property, 3, {{drag_line_device, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {drag_line_calls_batch, 4, {{drag_line_device, 0}, {-1, 2}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_leave, 1, {{drag_line_holder, 0}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_enter, 1, {{drag_line_holder, 0}}, {drag_line_device, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 4}}, {-1, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 7}}, {-1, 0}},
+    {drag_line_calls_property, 3, {{drag_line_device, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {drag_line_calls_batch, 4, {{drag_line_device, 0}, {-1, 2}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_leave, 1, {{drag_line_holder, 0}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_enter, 1, {{drag_line_holder, 0}}, {drag_line_device, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 4}}, {-1, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 7}}, {-1, 0}},
+    {drag_line_calls_property, 3, {{drag_line_device, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {drag_line_calls_batch, 4, {{drag_line_device, 0}, {-1, 2}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_leave, 1, {{drag_line_holder, 0}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_enter, 1, {{drag_line_holder, 0}}, {drag_line_device, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 4}}, {-1, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 7}}, {-1, 0}},
+    {drag_line_calls_property, 3, {{drag_line_device, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {drag_line_calls_batch, 4, {{drag_line_device, 0}, {-1, 2}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_leave, 1, {{drag_line_holder, 0}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_enter, 1, {{drag_line_holder, 0}}, {drag_line_device, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 4}}, {-1, 0}},
+    {drag_line_calls_state, 2, {{drag_line_device, 0}, {-1, 7}}, {-1, 0}},
+    {drag_line_calls_property, 3, {{drag_line_device, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {drag_line_calls_batch, 4, {{drag_line_device, 0}, {-1, 2}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {drag_line_calls_holder, 0, {}, {drag_line_holder, 0}},
+    {drag_line_calls_leave, 1, {{drag_line_holder, 0}}, {-1, 0}},
+};
+// End of reference cases zrpqwhmtqn.
+// clang-format on
+
+/// The submitted vertex words, including the untextured line endpoints.
+constexpr CornerWords solid_vertices[]{
+    {0xc0400000u, 0xc0000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x40400000u, 0xc0000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x40400000u, 0x40800000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0xc0400000u, 0x40800000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x41300000u, 0x41a80000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0xc2480000u, 0x41a80000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0xc2480000u, 0x41900000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x41300000u, 0x41900000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x41900000u, 0, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x41900000u, 0, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x41900000u, 0, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x41900000u, 0, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x440dc000u, 0x40e00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x41100000u, 0x40e00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x41100000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x440dc000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0xcf000000u, 0x4b800000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x4f000000u, 0x4b800000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x4f000000u, 0xc3998000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0xcf000000u, 0xc3998000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x428e0000u, 0x44480000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42f20000u, 0x44480000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x42f20000u, 0x44548000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x428e0000u, 0x44548000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x41f80000u, 0x40a00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0xc1d80000u, 0x40a00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0xc1d80000u, 0x40800000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x41f80000u, 0x40800000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x437a0000u, 0x43890000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x43c88000u, 0x43890000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x43c88000u, 0x42f40000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x437a0000u, 0x42f40000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+};
+constexpr CornerWords drag_vertices[]{
+    {0xc0400000u, 0xc0000000u, 0, 0x3f800000u, 0xff800000u, 0, 0, 0},
+    {0x40400000u, 0x40800000u, 0, 0x3f800000u, 0xff800000u, 0, 0, 0},
+    {0x41300000u, 0x41a80000u, 0, 0x3f800000u, 0xff008000u, 0, 0, 0},
+    {0xc2480000u, 0x41900000u, 0, 0x3f800000u, 0xff008000u, 0, 0, 0},
+    {0x41900000u, 0, 0, 0x3f800000u, 0x80000000u, 0, 0, 0},
+    {0x41900000u, 0, 0, 0x3f800000u, 0x80000000u, 0, 0, 0},
+    {0x440dc000u, 0x40e00000u, 0, 0x3f800000u, 0x7fffffffu, 0, 0, 0},
+    {0x41100000u, 0xc1000000u, 0, 0x3f800000u, 0x7fffffffu, 0, 0, 0},
+    {0xcf000000u, 0x4b800000u, 0, 0x3f800000u, 0x89abcdefu, 0, 0, 0},
+    {0x4f000000u, 0xc3998000u, 0, 0x3f800000u, 0x89abcdefu, 0, 0, 0},
+    {0x428e0000u, 0x44480000u, 0, 0x3f800000u, 0, 0, 0, 0},
+    {0x42f20000u, 0x44548000u, 0, 0x3f800000u, 0, 0, 0, 0},
+    {0x41f80000u, 0x40a00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0xc1d80000u, 0x40800000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x437a0000u, 0x43890000u, 0, 0x3f800000u, 0x4836756au, 0, 0, 0},
+    {0x43c88000u, 0x42f40000u, 0, 0x3f800000u, 0x4836756au, 0, 0, 0},
+};
+
+// clang-format off
+// Reference cases, generated: set twkztyzrqg, 24 cases. Do not edit by hand.
+enum SceneNodeBuffer : int8_t { scene_node_device, scene_node_holder, scene_node_frame, scene_node_binding, scene_node_source, scene_node_pixels, scene_node_game, scene_node_tile, scene_node_refs, scene_node_child, scene_node_other };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SceneNodeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SceneNodeCase {
+    const char* name{};
+    SceneNodeRef pic{};
+    int32_t x{};
+    int32_t y{};
+    int32_t shadow{};
+    int32_t fade{};
+    int32_t alpha{};
+    uint16_t frame_w{};
+    uint16_t frame_h{};
+    int16_t frame_dx{};
+    int16_t frame_dy{};
+    uint8_t frame_encoding{};
+    uint8_t frame_count{};
+    uint8_t frame_mode{};
+    SceneNodeRef frame_binding{};
+    SceneNodeRef frame_list{};
+    uint32_t binding_handle{};
+    int32_t binding_w{};
+    int32_t binding_h{};
+    SceneNodeRef binding_source{};
+    SceneNodeRef source_pixels{};
+    SceneNodeRef game_tile{};
+    SceneNodeRef refs_a{};
+    SceneNodeRef refs_b{};
+    uint16_t child_w{};
+    uint16_t child_h{};
+    int16_t child_dx{};
+    int16_t child_dy{};
+    uint8_t child_encoding{};
+    uint8_t child_mode{};
+    SceneNodeRef child_binding{};
+    uint16_t other_w{};
+    uint16_t other_h{};
+    int16_t other_dx{};
+    int16_t other_dy{};
+    uint8_t other_encoding{};
+    uint8_t other_mode{};
+    SceneNodeRef other_binding{};
+    SceneNodeRef match{};
+    /// Index into scene_node_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into scene_node_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SceneNodeCase scene_node_cases[] = {
+    {"base", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 7u, 5u, -3, 4, 1u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 0, 7},
+    {"shadow", {scene_node_frame, 0}, 30, -9, 1, 0, 0, 7u, 5u, -3, 4, 2u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 7, 7},
+    {"fade", {scene_node_frame, 0}, 30, -9, 0, 1, 77, 7u, 5u, -3, 4, 0u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 14, 7},
+    {"both", {scene_node_frame, 0}, 30, -9, 1, 2, -1, 7u, 5u, -3, 4, 3u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 21, 7},
+    {"low byte", {scene_node_frame, 0}, 30, -9, 256, 256, 511, 7u, 5u, -3, 4, 6u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 28, 7},
+    {"fan", {scene_node_frame, 0}, 30, -9, 1, 1, 66, 7u, 5u, -3, 4, 4u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 35, 13},
+    {"fan special", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 7u, 5u, -3, 4, 4u, 0u, 255u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 11, 9, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 48, 13},
+    {"key", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 7u, 5u, -3, 4, 5u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 61, 8},
+    {"key shadow", {scene_node_frame, 0}, 30, -9, 1, 1, 12, 7u, 5u, -3, 4, 5u, 0u, 2u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 69, 8},
+    {"key special", {scene_node_frame, 0}, 30, -9, 1, 0, 0, 7u, 5u, -3, 4, 5u, 0u, 255u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 77, 8},
+    {"rounded origin", {scene_node_frame, 0}, 16777217, 16777217, 0, 0, 0, 7u, 5u, 0, 0, 1u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 85, 7},
+    {"wrap", {scene_node_frame, 0}, 2147483647, (-2147483647 - 1), 0, 0, 0, 7u, 5u, (-32767 - 1), 32767, 1u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 7, 3, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 0, 92, 7},
+    {"multiple tiles", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 7u, 5u, -3, 4, 1u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 4, 3, {scene_node_source, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 0, 12, 99, 14},
+    {"tile exact", {scene_node_frame, 0}, 30, -9, 1, 0, 0, 6u, 4u, -3, 4, 1u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 3, 2, {scene_node_source, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 12, 6, 113, 14},
+    {"tile small", {scene_node_frame, 0}, 30, -9, 0, 1, 296, 7u, 5u, -3, 4, 1u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {scene_node_source, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 18, 35, 127, 8},
+    {"tile empty", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 0u, 5u, -3, 4, 1u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 4, 3, {scene_node_source, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 53, 0, 135, 6},
+    {"tile row", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 7u, 5u, -3, 4, 1u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 3, 6, {scene_node_source, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 53, 15, 141, 12},
+    {"tile column", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 7u, 5u, -3, 4, 1u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 7, 3, {scene_node_source, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 68, 21, 153, 10},
+    {"fan with plane", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 7u, 5u, -3, 4, 4u, 0u, 255u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {scene_node_source, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 89, 0, 163, 13},
+    {"key with plane", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 7u, 5u, -3, 4, 5u, 0u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {scene_node_source, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 89, 0, 176, 8},
+    {"carry shadow", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 7u, 5u, -3, 4, 1u, 2u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 1u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 89, 0, 184, 18},
+    {"fade suppresses", {scene_node_frame, 0}, 30, -9, 0, 1, 15, 7u, 5u, -3, 4, 1u, 2u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 0u, 1u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 89, 0, 202, 18},
+    {"key then base", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 7u, 5u, -3, 4, 1u, 2u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 5u, 255u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 89, 0, 220, 19},
+    {"fan then base", {scene_node_frame, 0}, 30, -9, 0, 0, 0, 7u, 5u, -3, 4, 1u, 2u, 0u, {scene_node_binding, 0}, {scene_node_refs, 0}, 777u, 8, 8, {-1, 0}, {scene_node_pixels, 0}, {scene_node_tile, 0}, {scene_node_child, 0}, {scene_node_other, 0}, 5u, 4u, 1, -3, 4u, 0u, {scene_node_binding, 0}, 7u, 3u, -5, 1, 1u, 0u, {scene_node_binding, 0}, {scene_node_game, 0}, 89, 0, 239, 24},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SceneNodeChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SceneNodeChange scene_node_changes[] = {
+    {scene_node_tile, 0, 0x1a},
+    {scene_node_tile, 1, 0x1b},
+    {scene_node_tile, 2, 0x1c},
+    {scene_node_tile, 3, 0x19},
+    {scene_node_tile, 4, 0x21},
+    {scene_node_tile, 5, 0x22},
+    {scene_node_tile, 6, 0x23},
+    {scene_node_tile, 7, 0x20},
+    {scene_node_tile, 8, 0x13},
+    {scene_node_tile, 9, 0x14},
+    {scene_node_tile, 10, 0x15},
+    {scene_node_tile, 11, 0x12},
+    {scene_node_tile, 0, 0x10},
+    {scene_node_tile, 1, 0x11},
+    {scene_node_tile, 2, 0x12},
+    {scene_node_tile, 3, 0x16},
+    {scene_node_tile, 4, 0x17},
+    {scene_node_tile, 5, 0x18},
+    {scene_node_tile, 0, 0x01},
+    {scene_node_tile, 1, 0x02},
+    {scene_node_tile, 2, 0x03},
+    {scene_node_tile, 3, 0x04},
+    {scene_node_tile, 4, 0x05},
+    {scene_node_tile, 5, 0x06},
+    {scene_node_tile, 6, 0x07},
+    {scene_node_tile, 8, 0x08},
+    {scene_node_tile, 9, 0x09},
+    {scene_node_tile, 10, 0x0a},
+    {scene_node_tile, 11, 0x0b},
+    {scene_node_tile, 12, 0x0c},
+    {scene_node_tile, 13, 0x0d},
+    {scene_node_tile, 14, 0x0e},
+    {scene_node_tile, 16, 0x0f},
+    {scene_node_tile, 17, 0x10},
+    {scene_node_tile, 18, 0x11},
+    {scene_node_tile, 19, 0x12},
+    {scene_node_tile, 20, 0x13},
+    {scene_node_tile, 21, 0x14},
+    {scene_node_tile, 22, 0x15},
+    {scene_node_tile, 24, 0x16},
+    {scene_node_tile, 25, 0x17},
+    {scene_node_tile, 26, 0x18},
+    {scene_node_tile, 27, 0x19},
+    {scene_node_tile, 28, 0x1a},
+    {scene_node_tile, 29, 0x1b},
+    {scene_node_tile, 30, 0x1c},
+    {scene_node_tile, 32, 0x1d},
+    {scene_node_tile, 33, 0x1e},
+    {scene_node_tile, 34, 0x1f},
+    {scene_node_tile, 35, 0x20},
+    {scene_node_tile, 36, 0x21},
+    {scene_node_tile, 37, 0x22},
+    {scene_node_tile, 38, 0x23},
+    {scene_node_tile, 0, 0x07},
+    {scene_node_tile, 1, 0x05},
+    {scene_node_tile, 2, 0x06},
+    {scene_node_tile, 3, 0x0e},
+    {scene_node_tile, 4, 0x0c},
+    {scene_node_tile, 5, 0x0d},
+    {scene_node_tile, 6, 0x15},
+    {scene_node_tile, 7, 0x13},
+    {scene_node_tile, 8, 0x14},
+    {scene_node_tile, 9, 0x1c},
+    {scene_node_tile, 10, 0x1a},
+    {scene_node_tile, 11, 0x1b},
+    {scene_node_tile, 12, 0x23},
+    {scene_node_tile, 13, 0x21},
+    {scene_node_tile, 14, 0x22},
+    {scene_node_tile, 0, 0x16},
+    {scene_node_tile, 1, 0x17},
+    {scene_node_tile, 2, 0x18},
+    {scene_node_tile, 3, 0x19},
+    {scene_node_tile, 4, 0x1a},
+    {scene_node_tile, 5, 0x1b},
+    {scene_node_tile, 6, 0x1c},
+    {scene_node_tile, 7, 0x1d},
+    {scene_node_tile, 8, 0x1e},
+    {scene_node_tile, 9, 0x1f},
+    {scene_node_tile, 10, 0x20},
+    {scene_node_tile, 11, 0x21},
+    {scene_node_tile, 12, 0x22},
+    {scene_node_tile, 13, 0x23},
+    {scene_node_tile, 14, 0x0f},
+    {scene_node_tile, 15, 0x10},
+    {scene_node_tile, 16, 0x11},
+    {scene_node_tile, 17, 0x12},
+    {scene_node_tile, 18, 0x13},
+    {scene_node_tile, 19, 0x14},
+    {scene_node_tile, 20, 0x15},
+};
+enum SceneNodeCalled : uint8_t { scene_node_calls_holder, scene_node_calls_enter, scene_node_calls_state, scene_node_calls_leave, scene_node_calls_property, scene_node_calls_batch, scene_node_calls_key, scene_node_calls_refresh, scene_node_calls_sprite };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SceneNodeCall {
+    SceneNodeCalled called{};
+    uint8_t argument_count{};
+    SceneNodeRef arguments[4]{};
+    SceneNodeRef result{};
+};
+inline constexpr SceneNodeCall scene_node_calls[] = {
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 6}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 1}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 27}, {-1, 1}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 21}, {-1, 1}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 19}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 20}, {-1, 2}}, {-1, 0}},
+    {scene_node_calls_batch, 4, {{scene_node_device, 0}, {-1, 6}, {-2, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 21}, {-1, 2}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 19}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 20}, {-1, 6}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 1}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 27}, {-1, 1}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 21}, {-1, 1}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 19}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 20}, {-1, 6}}, {-1, 0}},
+    {scene_node_calls_batch, 4, {{scene_node_device, 0}, {-1, 6}, {-2, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 21}, {-1, 2}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 19}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 20}, {-1, 6}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_key, 2, {{scene_node_device, 0}, {-1, 0}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_key, 2, {{scene_node_device, 0}, {-1, 0}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_key, 2, {{scene_node_device, 0}, {-1, 0}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 6}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_refresh, 2, {{scene_node_device, 0}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 1}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 27}, {-1, 1}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 21}, {-1, 1}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 19}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 20}, {-1, 6}}, {-1, 0}},
+    {scene_node_calls_batch, 4, {{scene_node_device, 0}, {-1, 6}, {-2, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 21}, {-1, 2}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 19}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 20}, {-1, 6}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_key, 2, {{scene_node_device, 0}, {-1, 0}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 6}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 6}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_key, 2, {{scene_node_device, 0}, {-1, 0}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 1}, {-1, 777}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 27}, {-1, 1}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 21}, {-1, 1}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 19}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 20}, {-1, 2}}, {-1, 0}},
+    {scene_node_calls_batch, 4, {{scene_node_device, 0}, {-1, 6}, {-2, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 21}, {-1, 2}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 19}, {-1, 5}}, {-1, 0}},
+    {scene_node_calls_property, 3, {{scene_node_device, 0}, {-1, 20}, {-1, 6}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_enter, 1, {{scene_node_holder, 0}}, {scene_node_device, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 8}}, {-1, 0}},
+    {scene_node_calls_state, 2, {{scene_node_device, 0}, {-1, 4}}, {-1, 0}},
+    {scene_node_calls_sprite, 3, {{scene_node_device, 0}, {-1, 777}, {-2, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+    {scene_node_calls_holder, 0, {}, {scene_node_holder, 0}},
+    {scene_node_calls_leave, 1, {{scene_node_holder, 0}}, {-1, 0}},
+};
+// End of reference cases twkztyzrqg.
+
+/// Vertex words submitted by each recorded quad and fan.
+constexpr CornerWords scene_vertices[]{
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f200000u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f200000u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0x4dffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0x4dffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0x4dffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0x4dffffffu, 0, 0, 0x3f200000u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f200000u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f200000u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f200000u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f22e8bau, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f22e8bau, 0x3f0e38e4u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f0e38e4u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f200000u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f200000u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f200000u},
+    {0x4b800000u, 0x4b800000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x4b800004u, 0x4b800000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x4b800004u, 0x4b800003u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x4b800000u, 0x4b800003u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f200000u},
+    {0xceffff00u, 0x4effff00u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0xceffff00u, 0x4effff00u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0xceffff00u, 0x4effff00u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3fd55555u},
+    {0xceffff00u, 0x4effff00u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3fd55555u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42140000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x42140000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x42040000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x42140000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f400000u, 0},
+    {0x42200000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f400000u, 0x3f800000u},
+    {0x42140000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x42040000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42140000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x42140000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f2aaaabu},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f2aaaabu},
+    {0x42140000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f400000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f400000u, 0x3f2aaaabu},
+    {0x42140000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f2aaaabu},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42100000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x42100000u, 0xc1300000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x42040000u, 0xc1300000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x42100000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x421c0000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x421c0000u, 0xc1300000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x42100000u, 0xc1300000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x42040000u, 0xc1300000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42100000u, 0xc1300000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x42100000u, 0xc1100000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x42040000u, 0xc1100000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x42100000u, 0xc1300000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x421c0000u, 0xc1300000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x421c0000u, 0xc1100000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x42100000u, 0xc1100000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0x28ffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0x28ffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0x28ffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0x28ffffffu, 0, 0, 0x3f200000u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42100000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x42100000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f555555u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f555555u},
+    {0x42100000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x421c0000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x421c0000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f555555u},
+    {0x42100000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f555555u},
+    {0x421c0000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3eaaaaabu, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3eaaaaabu, 0x3f555555u},
+    {0x421c0000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f555555u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x42200000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f800000u},
+    {0x42040000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f800000u},
+    {0x42040000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f800000u, 0x3f2aaaabu},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f2aaaabu},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f200000u},
+    {0x42040000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42200000u, 0xc1500000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42200000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3f200000u},
+    {0x42040000u, 0xc1000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f200000u},
+    {0x41e80000u, 0xc0c00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42080000u, 0xc0c00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f200000u, 0},
+    {0x42080000u, 0xc0000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f200000u, 0x3f000000u},
+    {0x41e80000u, 0xc0000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f000000u},
+    {0x420c0000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42280000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42280000u, 0xc0e00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3ec00000u},
+    {0x420c0000u, 0xc0e00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3ec00000u},
+    {0x41e80000u, 0xc0c00000u, 0, 0x3f800000u, 0xfffffffu, 0, 0, 0},
+    {0x42080000u, 0xc0c00000u, 0, 0x3f800000u, 0xfffffffu, 0, 0x3f200000u, 0},
+    {0x42080000u, 0xc0000000u, 0, 0x3f800000u, 0xfffffffu, 0, 0x3f200000u, 0x3f000000u},
+    {0x41e80000u, 0xc0000000u, 0, 0x3f800000u, 0xfffffffu, 0, 0, 0x3f000000u},
+    {0x420c0000u, 0xc1200000u, 0, 0x3f800000u, 0xfffffffu, 0, 0, 0},
+    {0x42280000u, 0xc1200000u, 0, 0x3f800000u, 0xfffffffu, 0, 0x3f600000u, 0},
+    {0x42280000u, 0xc0e00000u, 0, 0x3f800000u, 0xfffffffu, 0, 0x3f600000u, 0x3ec00000u},
+    {0x420c0000u, 0xc0e00000u, 0, 0x3f800000u, 0xfffffffu, 0, 0, 0x3ec00000u},
+    {0x41e80000u, 0xc0c00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42080000u, 0xc0c00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f200000u, 0},
+    {0x42080000u, 0xc0000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f200000u, 0x3f000000u},
+    {0x41e80000u, 0xc0000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f000000u},
+    {0x420c0000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42280000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42280000u, 0xc0e00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3ec00000u},
+    {0x420c0000u, 0xc0e00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3ec00000u},
+    {0x41e80000u, 0xc0c00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42080000u, 0xc0c00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f200000u, 0},
+    {0x42080000u, 0xc0000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f200000u, 0x3f000000u},
+    {0x41e80000u, 0xc0000000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3f000000u},
+    {0x420c0000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0},
+    {0x42280000u, 0xc1200000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0},
+    {0x42280000u, 0xc0e00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0x3f600000u, 0x3ec00000u},
+    {0x420c0000u, 0xc0e00000u, 0, 0x3f800000u, 0xffffffffu, 0, 0, 0x3ec00000u},
+};
+// clang-format on
+
+enum class DrawOp {
+    holder,
+    enter,
+    query,
+    allocate,
+    bind,
+    state,
+    draw,
+    release,
+    dispose,
+    leave,
+    property,
+    batch,
+    key,
+    refresh
+};
+
+DrawOp operation(SceneNodeCalled call) {
+    constexpr DrawOp order[]{
+        DrawOp::holder,
+        DrawOp::enter,
+        DrawOp::state,
+        DrawOp::leave,
+        DrawOp::property,
+        DrawOp::batch,
+        DrawOp::key,
+        DrawOp::refresh,
+        DrawOp::draw
+    };
+    return order[call];
+}
+
+/// The line has its own shorter list of drawing operations.
+DrawOp operation(DragLineCalled call) {
+    constexpr DrawOp order[]{
+        DrawOp::holder, DrawOp::enter, DrawOp::state, DrawOp::leave, DrawOp::property, DrawOp::batch
+    };
+    return order[call];
+}
+
+template <class T>
+DrawOp operation(T call) {
+    return static_cast<DrawOp>(call);
+}
 
 template <class Call>
 struct Renderer {
@@ -3150,6 +4158,7 @@ struct Renderer {
     size_t pixel_bytes{};
     oa_ref32 device{};
     oa_ref32 surface{};
+    int32_t depth{1};
 
     Call take(DrawOp kind) {
         if (calls.empty()) {
@@ -3158,7 +4167,7 @@ struct Renderer {
         }
         const auto next = calls.front();
         calls = calls.subspan(1);
-        OA_CHECK(static_cast<DrawOp>(next.called) == kind);
+        OA_CHECK(operation(next.called) == kind);
         return next;
     }
 
@@ -3184,7 +4193,7 @@ struct Renderer {
     Call use(oa_ref32 backend, DrawOp operation) {
         const auto call = take(operation);
         OA_CHECK(backend == device && backend == static_cast<uint32_t>(call.arguments[0].buffer));
-        OA_CHECK(holder.use_count == 1);
+        OA_CHECK(holder.use_count == depth);
         return call;
     }
 
@@ -3226,13 +4235,33 @@ struct Renderer {
         auto& r = get(context);
         const auto call = r.use(backend, DrawOp::draw);
         OA_CHECK(call.arguments[1].offset == handle);
-        for (const auto& v : quad) {
-            if (r.vertices.empty()) {
+        r.check_vertices(quad);
+    }
+
+    static void property(void* context, oa_ref32 backend, int32_t stage, oa_ref32 texture) {
+        const auto call = get(context).use(backend, DrawOp::property);
+        OA_CHECK(call.arguments[1].offset == stage);
+        OA_CHECK(call.arguments[2].offset == texture);
+    }
+
+    static void lines(
+        void* context, oa_ref32 backend, int32_t primitive, std::span<const HandlerVertex> batch
+    ) {
+        auto& r = get(context);
+        const auto call = r.use(backend, DrawOp::batch);
+        OA_CHECK(call.arguments[1].offset == primitive);
+        OA_CHECK(call.arguments[3].offset == static_cast<int64_t>(batch.size()));
+        r.check_vertices(batch);
+    }
+
+    void check_vertices(std::span<const HandlerVertex> batch) {
+        for (const auto& v : batch) {
+            if (vertices.empty()) {
                 OA_CHECK(false);
                 return;
             }
-            OA_CHECK(std::bit_cast<CornerWords>(v) == r.vertices.front());
-            r.vertices = r.vertices.subspan(1);
+            OA_CHECK(std::bit_cast<CornerWords>(v) == vertices.front());
+            vertices = vertices.subspan(1);
         }
     }
 
@@ -3248,7 +4277,7 @@ struct Renderer {
         OA_CHECK(&value == &r.holder);
         r.take(DrawOp::leave);
         value.use_count--;
-        value.flag = 0;
+        value.flag = value.use_count != 0;
     }
 
     HandlerDrawHooks hooks() {
@@ -3296,7 +4325,167 @@ void check_draws(
     OA_CHECK(corners.empty());
 }
 
+void check_scene_pictures() {
+    using Device = Renderer<SceneNodeCall>;
+
+    struct Store {
+        PictureTexture binding{};
+        PictureSurface source{};
+        std::array<uint8_t, 64> pixels{};
+        std::array<oa_ref32, 2> refs{};
+        Picture child{};
+        Picture other{};
+        Device* device{};
+    };
+
+    std::span<const CornerWords> vertices{scene_vertices};
+    for (const auto& c : scene_node_cases) {
+        Device device{std::span{scene_node_calls}.subspan(c.first_call, c.call_count), vertices};
+        device.depth = c.frame_count ? 2 : 1;
+        Store store{};
+        store.device = &device;
+        const auto ref = [](SceneNodeRef slot) -> oa_ref32 {
+            return slot.buffer < 0 ? static_cast<oa_ref32>(slot.offset)
+                                   : static_cast<oa_ref32>(slot.buffer);
+        };
+        store.binding = {c.binding_handle, c.binding_w, c.binding_h, ref(c.binding_source)};
+        store.source.pixels = ref(c.source_pixels);
+        std::iota(store.pixels.begin(), store.pixels.end(), uint8_t{1});
+        store.refs = {ref(c.refs_a), ref(c.refs_b)};
+        store.child = {
+            c.child_w,
+            c.child_h,
+            c.child_dx,
+            c.child_dy,
+            0,
+            c.child_encoding,
+            0,
+            c.child_mode,
+            ref(c.child_binding)
+        };
+        store.other = {
+            c.other_w,
+            c.other_h,
+            c.other_dx,
+            c.other_dy,
+            0,
+            c.other_encoding,
+            0,
+            c.other_mode,
+            ref(c.other_binding)
+        };
+        Picture frame{
+            c.frame_w,
+            c.frame_h,
+            c.frame_dx,
+            c.frame_dy,
+            0,
+            c.frame_encoding,
+            c.frame_count,
+            c.frame_mode,
+            ref(c.frame_binding),
+            ref(c.frame_list)
+        };
+        ScenePictures scene{};
+        scene.access.context = &store;
+        scene.access.resolve = [](void* context, oa_ref32 slot) -> uint8_t* {
+            auto& active = *static_cast<Store*>(context);
+            switch (slot) {
+            case scene_node_refs:
+                return reinterpret_cast<uint8_t*>(active.refs.data());
+            case scene_node_child:
+                return reinterpret_cast<uint8_t*>(&active.child);
+            case scene_node_other:
+                return reinterpret_cast<uint8_t*>(&active.other);
+            case scene_node_binding:
+                return reinterpret_cast<uint8_t*>(&active.binding);
+            default:
+                OA_CHECK(false);
+                return nullptr;
+            }
+        };
+        std::array<uint8_t, 64> tile{};
+        auto expected = tile;
+        for (const auto& change :
+             std::span{scene_node_changes}.subspan(c.first_change, c.change_count)) {
+            OA_CHECK(change.buffer == c.game_tile.buffer);
+            expected[change.offset] = change.value;
+        }
+        scene.tiles.context = &store;
+        scene.tiles.tile = tile;
+        scene.tiles.picture = [](void* context, oa_ref32 slot) -> const PictureSurface& {
+            OA_CHECK(slot == scene_node_source);
+            return static_cast<Store*>(context)->source;
+        };
+        scene.tiles.pixels = [](void* context, oa_ref32 slot) -> std::span<const uint8_t> {
+            OA_CHECK(slot == scene_node_pixels);
+            return static_cast<Store*>(context)->pixels;
+        };
+        scene.tiles.refresh = [](void* context, oa_ref32 backend, oa_ref32 handle) {
+            auto& active = *static_cast<Store*>(context);
+            const auto call = active.device->use(backend, DrawOp::refresh);
+            OA_CHECK(handle == call.arguments[1].offset);
+        };
+        scene.draw.context = &device;
+        scene.draw.holder = Device::current;
+        scene.draw.acquire = Device::acquire;
+        scene.draw.leave = Device::leave;
+        scene.draw.set_state = Device::state;
+        scene.draw.bind = Device::property;
+        scene.draw.lines = Device::lines;
+        scene.draw.blit_sprite = Device::draw;
+        scene.key = [](void* context, oa_ref32 backend, uint32_t colour) {
+            const auto call = Device::get(context).use(backend, DrawOp::key);
+            OA_CHECK(colour == call.arguments[1].offset);
+        };
+        ui_hud_draw_scene_node(
+            scene,
+            frame,
+            {c.x, c.y},
+            static_cast<uint8_t>(c.shadow),
+            c.fade,
+            static_cast<uint32_t>(c.alpha)
+        );
+        OA_CHECK(device.calls.empty());
+        OA_CHECK(device.holder.use_count == 0 && !device.holder.flag);
+        OA_CHECK(tile == expected);
+        vertices = device.vertices;
+    }
+    OA_CHECK(vertices.empty());
+}
+
 void check_shapes() {
+    check_scene_pictures();
+    check_draws(
+        cell_quad_cases,
+        cell_quad_calls,
+        cell_quad_changes,
+        cell_quad_pixels,
+        solid_vertices,
+        [](const auto& row, HandlerDrawHooks hooks) {
+            ui_hud_draw_cell_quad(
+                hooks, {row.box_left, row.box_top, row.box_right, row.box_bottom}, row.colour
+            );
+        }
+    );
+    std::span<const CornerWords> vertices{drag_vertices};
+    for (const auto& row : drag_line_cases) {
+        using Line = Renderer<DragLineCall>;
+        Line renderer{std::span{drag_line_calls}.subspan(row.first_call, row.call_count), vertices};
+        HandlerDrawHooks hooks{};
+        hooks.context = &renderer;
+        hooks.holder = Line::current;
+        hooks.acquire = Line::acquire;
+        hooks.leave = Line::leave;
+        hooks.set_state = Line::state;
+        hooks.bind = Line::property;
+        hooks.lines = Line::lines;
+        render_draw_marker_line(hooks, {row.left, row.top}, {row.right, row.bottom}, row.colour);
+        OA_CHECK(renderer.calls.empty());
+        OA_CHECK(renderer.holder.use_count == 0 && !renderer.holder.flag);
+        vertices = renderer.vertices;
+    }
+    OA_CHECK(vertices.empty());
     check_draws(
         draw_frame_cases,
         draw_frame_calls,

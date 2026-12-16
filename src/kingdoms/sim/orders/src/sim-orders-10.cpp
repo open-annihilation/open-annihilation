@@ -157,24 +157,6 @@ uint16_t heading_back(const FlightPos& from, const FlightPos& to) noexcept {
     return oa::base::game_math::direction(difference(from.x, to.x), difference(from.z, to.z));
 }
 
-KingdomsOrder& take_order(FlightStore& store) {
-    if (store.order_count >= store.order_capacity || store.orders == nullptr)
-        missing("flight order store");
-    KingdomsOrder* order = store.orders[store.order_count++];
-    if (order == nullptr)
-        missing("flight order store");
-    return *order;
-}
-
-FlightGoal& take_goal(FlightStore& store) {
-    if (store.goal_count >= store.goal_capacity || store.goals == nullptr)
-        missing("flight goal store");
-    FlightGoal* goal = store.goals[store.goal_count++];
-    if (goal == nullptr)
-        missing("flight goal store");
-    return *goal;
-}
-
 uint8_t script_of(const char* name, const FlightHooks& hooks) {
     return need(hooks.script_id_of, "script_id_of")(hooks.context, name);
 }
@@ -188,6 +170,16 @@ T& required(T* value, const char* name) {
 
 OrderQueueEnv& queue_of(FlightStore& store) {
     return required(store.queue, "order queue");
+}
+
+KingdomsOrder& take_order(FlightStore& store) {
+    auto reserve = need(store.reserve_order, "flight order store");
+    return required(reserve(queue_of(store)), "flight order store");
+}
+
+FlightGoal& take_goal(FlightStore& store) {
+    auto reserve = need(store.reserve_goal, "flight goal store");
+    return required(reserve(queue_of(store)), "flight goal store");
 }
 
 /// Supplies the two packed fields to the shared scheduler. Neither field
@@ -317,14 +309,6 @@ int32_t weapon_reach(KingdomsUnit& unit, const FlightHooks& hooks) {
     const KingdomsWeapon& weapon = weapon_of(unit.weapons[slot].weapon, hooks);
     const uint32_t widened = static_cast<uint32_t>(weapon.range) + static_cast<uint32_t>(range_pad);
     return static_cast<int32_t>(widened << 16);
-}
-
-bool slot_selected(const KingdomsUnit& unit, const KingdomsUnitDef& def, int32_t index) noexcept {
-    if ((def.trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS) == 0)
-        return true;
-    if ((unit.flags & OA_KINGDOMS_UNIT_WEAPON_SELECT) == OA_KINGDOMS_UNIT_WEAPON_SELECT)
-        return true;
-    return index == static_cast<int32_t>(unit.flags >> 30);
 }
 
 bool category_set(uint32_t table, uint16_t key, const FlightHooks& hooks) {
@@ -508,10 +492,10 @@ choose_follow(KingdomsUnit& unit, KingdomsUnit& target, uint32_t command, Flight
     );
 }
 
-bool may_lift(
+bool may_repair(
     KingdomsUnit& unit, KingdomsUnit* target, const FlightStore& store, const FlightHooks& hooks
 ) {
-    return carrier_may_lift(
+    return can_repair_target(
                unit,
                definition_of(unit, hooks),
                player_of(unit.seat, hooks),
@@ -569,7 +553,7 @@ int32_t engage_credit(
         }
         walk_weapons(unit, *credit, def, hooks);
     }
-    if (!may_lift(unit, &cargo, store, hooks) && !may_build(unit, &cargo, store, hooks))
+    if (!may_repair(unit, &cargo, store, hooks) && !may_build(unit, &cargo, store, hooks))
         return -1;
     const uint8_t chosen = choose_follow(unit, cargo, follow_command, store);
     if (chosen == 0)
@@ -624,7 +608,7 @@ int32_t follow_cargo_order(
     } else {
         if (script != script_of(vtol_repair_name, hooks))
             return -1;
-        if (!may_lift(unit, subject, store, hooks))
+        if (!may_repair(unit, subject, store, hooks))
             return -1;
         attach_goal(order, nullptr, hooks);
     }

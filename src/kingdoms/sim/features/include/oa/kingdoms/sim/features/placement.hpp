@@ -11,6 +11,7 @@
 #include "oa/kingdoms/sim/core/battle.hpp"
 #include "oa/kingdoms/sim/core/commands.hpp"
 #include "oa/kingdoms/sim/features/events.hpp"
+#include "oa/kingdoms/sim/features/shore_groups.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
@@ -139,23 +140,6 @@ void sim_link_feature_wrecks(
     std::span<uint16_t> pending,
     const FeatureWreckHooks& hooks
 ) noexcept;
-
-/// Group numbers for one start or sacred site. An absent point has number -1.
-struct ShoreGroups {
-    int32_t centre{};
-    int32_t directions[movement::path_shore_slots]{};
-};
-
-/// Resolved index lists for one movement class. Every list needs one entry
-/// per sample. There are ten starts and at most one sacred site per map cell.
-/// The owner supplies one row per site, each with all its shore directions.
-struct ShoreClusters {
-    uint32_t centre_count{};
-    uint32_t shore_count{};
-    ShoreGroups starts[movement::path_start_count]{};
-    std::span<ShoreGroups> sites{};
-    std::size_t site_count{};
-};
 
 /// Finds the closest sacred site that accepts the unit's footprint.
 ///

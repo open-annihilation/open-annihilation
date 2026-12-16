@@ -115,6 +115,27 @@ void sim_unpack_motion_bits(
     motion.step_hold = 0;
 }
 
+int32_t sim_next_allied_seat(
+    const KingdomsGame& game, int32_t seat, int32_t start, const phases::SeatHooks& hooks
+) noexcept {
+    constexpr uint8_t unassigned = 4;
+    const auto mark = [&](int32_t index) {
+        if (!hooks.info_for)
+            not_implemented("info_for");
+        auto* info = hooks.info_for(hooks.context, game.players[index].player_info);
+        if (!info)
+            not_implemented("info_for");
+        return phases::info_alliance_mark(*info).mark;
+    };
+    for (int32_t i = start; i < allied_seat_count; ++i) {
+        const auto candidate = mark(i);
+        if ((candidate == mark(seat) && game.players[i].status && candidate != unassigned) ||
+            i == seat)
+            return i;
+    }
+    return allied_scan_end;
+}
+
 void sim_mark_allied_team_bytes(KingdomsGame& game, const AlliedHooks& hooks) noexcept {
     int32_t object = 0;
     phases::sim_reset_seat_alliances(game, alliance_reset_argument, &object, hooks.seats);
@@ -152,10 +173,35 @@ void sim_mark_allied_team_bytes(KingdomsGame& game, const AlliedHooks& hooks) no
                 }
                 const auto index = static_cast<std::size_t>(found);
                 player.team_seat[index] = team_mark_set;
-                hooks.follow[seat].mark[index] = team_mark_set;
+                player.team_follow[index] = team_mark_set;
             }
             start = found + allied_scan_step;
         }
+    }
+}
+
+void sim_rebuild_alliance_rows(KingdomsGame& game, const AlliedHooks& hooks) noexcept {
+    int32_t seat = 0;
+    for (auto& player : game.players) {
+        auto& second = phases::second_alliance_row(player);
+        for (int32_t i = 0; i < OA_KINGDOMS_PLAYER_RECORD_COUNT; ++i)
+            player.allied[i] = second.allied[i] = 0;
+        if (player.occupied && player.status >= allied_status_one &&
+            player.status <= allied_status_three && player.index != allied_absent_index) {
+            if (!hooks.next_allied_seat)
+                not_implemented("next_allied_seat");
+            int32_t start = 0;
+            for (;;) {
+                const auto next = hooks.next_allied_seat(hooks.context, seat, start);
+                if (next == allied_scan_end)
+                    break;
+                if (next < start || next >= allied_seat_count)
+                    not_implemented("allied seat");
+                player.allied[next] = second.allied[next] = team_mark_set;
+                start = next + allied_scan_step;
+            }
+        }
+        ++seat;
     }
 }
 

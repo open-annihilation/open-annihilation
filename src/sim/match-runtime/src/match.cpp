@@ -1664,17 +1664,13 @@ bool Match::unit_seen(
     if (!(unit.flags & OA_UNIT_FLAG_VIEWPOINT_OWNED) &&
         std::bit_cast<int32_t>(point[1]) < static_cast<int32_t>(simulation_.sea_level) * 65536)
         return false;
-    if (seen(point))
-        return true;
-    point[0] += static_cast<uint32_t>(bounds->size_x);
-    if (seen(point))
-        return true;
-    point[2] += static_cast<uint32_t>(bounds->size_z);
-    point[1] -= static_cast<uint32_t>(bounds->size_y);
-    if (seen(point))
-        return true;
-    point[0] -= static_cast<uint32_t>(bounds->size_x);
-    return seen(point);
+    return sim::sight::corners_visible(
+        point,
+        static_cast<uint32_t>(bounds->size_x),
+        static_cast<uint32_t>(bounds->size_y),
+        static_cast<uint32_t>(bounds->size_z),
+        seen
+    );
 }
 
 namespace {

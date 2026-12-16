@@ -14,6 +14,7 @@
 #include "oa/kingdoms/ui/frontend/screens.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
+#include "oa/kingdoms/ui/hud/unit_card.hpp"
 
 #include <algorithm>
 #include <array>
@@ -63,8 +64,10 @@ constexpr std::string_view kExitControl = "Exit";
 /// The control the help line is drawn in.
 constexpr std::string_view kHelpControl = "HelpText";
 
-/// The plain buttons of the main menu.
-constexpr std::string_view kPlainButtons[] = {"Options", "Exit", "Resume", "Proceed"};
+/// The plain buttons of the main menu, skirmish setup and pause menus.
+constexpr std::string_view kPlainButtons[] = {
+    "Options", "Exit", "Resume", "Proceed", "Previous", "Play", "LoadSkirmish"
+};
 
 struct MovieBox {
     std::string_view name;
@@ -91,6 +94,10 @@ enum class Role : uint8_t {
 
 int32_t menu_key(uint32_t keycode) noexcept {
     switch (keycode) {
+    case menu_keys::left_shift:
+    case menu_keys::right_shift:
+    case menu_keys::left_ctrl:
+    case menu_keys::right_ctrl:
     case menu_keys::tab:
     case menu_keys::f2:
     case menu_keys::left:
@@ -157,7 +164,7 @@ struct MenuInput::Records {
     bool quit{false};
     const oa::AssetStore* demo{};
     std::string notice{};
-    bool resumed{false};
+    MenuAction action{};
     std::string help_text{};
     std::string choice{};
     std::vector<std::string> reports{};
@@ -294,8 +301,16 @@ struct MenuInput::Records {
     /// The menu hears a control it holds was activated.
     void clicked(oa_ref32 source) {
         const std::string name = name_of(source);
-        if (same_name(name, "Resume")) {
-            resumed = true;
+        if (same_name(name, "Resume") || same_name(name, "Previous")) {
+            action = MenuAction::previous;
+            return;
+        }
+        if (same_name(name, "Play")) {
+            action = MenuAction::play;
+            return;
+        }
+        if (!demo && same_name(name, "PlayComputer")) {
+            action = MenuAction::setup;
             return;
         }
         if (same_name(name, kExitControl)) {
@@ -368,12 +383,27 @@ struct MenuInput::Records {
         window.help_text = -1;
     }
 
+    std::vector<oa_ref32> add_children(oa_ref32 parent, const oa::formats::gui::Widget& root) {
+        auto& window = record<KingdomsWindow>(parent);
+        const auto count = static_cast<uint32_t>(root.children.size());
+        const oa_ref32 children = allocate(count * 4U);
+        window.children_begin = children;
+        window.children_end = children + count * 4U;
+        window.children_cap = window.children_end;
+        std::vector<oa_ref32> result(count);
+        for (uint32_t index = 0; index < count; ++index) {
+            const oa_ref32 child = allocate(sizeof(KingdomsWindow));
+            write_word(children + index * 4U, child);
+            fill_window(record<KingdomsWindow>(child), root.children[index], parent);
+            result[index] = child;
+        }
+        return result;
+    }
+
     void build(const oa::formats::gui::Widget& root) {
         desktop = allocate(sizeof(KingdomsUiBlock));
         const oa_ref32 list = allocate(4);
         panel = allocate(sizeof(frontend::HelpPrefix));
-        const auto count = static_cast<uint32_t>(root.children.size());
-        const oa_ref32 children = allocate(count * 4U);
 
         {
             auto& desk = record<KingdomsUiBlock>(desktop);
@@ -384,12 +414,7 @@ struct MenuInput::Records {
         write_word(list, panel);
 
         fill_window(record<KingdomsWindow>(panel), root, 0);
-        {
-            auto& window = record<KingdomsWindow>(panel);
-            window.children_begin = children;
-            window.children_end = children + count * 4U;
-            window.children_cap = window.children_end;
-        }
+        const auto children = add_children(panel, root);
         // The panel's help text names the controls Enter and Escape click.
         enter = root.enter_key;
         escape = root.escape_key;
@@ -406,11 +431,9 @@ struct MenuInput::Records {
         record<frontend::HelpPrefix>(panel).escape = escape_text;
 
         help_line = root.children.size();
-        for (uint32_t index = 0; index < count; ++index) {
+        for (size_t index = 0; index < children.size(); ++index) {
             const auto& widget = root.children[index];
-            const oa_ref32 window = allocate(sizeof(KingdomsWindow));
-            write_word(children + index * 4U, window);
-            fill_window(record<KingdomsWindow>(window), widget, panel);
+            const oa_ref32 window = children[index];
             Control made;
             made.window = window;
             if (std::any_of(std::begin(kPlainButtons), std::end(kPlainButtons), [&](auto name) {
@@ -582,6 +605,82 @@ MenuInput::MenuInput(const oa::formats::gui::Widget& root, const oa::AssetStore*
 
 MenuInput::~MenuInput() = default;
 
+void MenuInput::update_unit_menu(
+    oa::formats::gui::Widget& root,
+    const KingdomsPlayer& player,
+    ui::hud::InfoHooks info,
+    bool selected
+) {
+    MenuInput desktop(root);
+    auto& records = *desktop.records_;
+    for (size_t i = 0; i < root.children.size(); ++i) {
+        auto& menu = root.children[i];
+        if (!same_name(menu.name.text, "UnitMenu"))
+            continue;
+        const auto ref = records.controls[i].window;
+        const auto children = records.add_children(ref, menu);
+        if (!selected) {
+            ui::hud::CommandUi commands{};
+            commands.store = records.store;
+            commands.hooks = records.hooks;
+            ui::hud::ui_hud_set_unit_menu_help(
+                &records.record<KingdomsWindow>(records.panel), commands
+            );
+        }
+
+        struct Controls {
+            Records& records;
+            oa::formats::gui::Widget& menu;
+            const std::vector<oa_ref32>& children;
+
+            oa::formats::gui::Widget& widget(oa_ref32 window) {
+                const auto it = std::find(children.begin(), children.end(), window);
+                return menu.children.at(static_cast<size_t>(it - children.begin()));
+            }
+        } controls{records, menu, children};
+
+        gui::DesktopRecords windows{records.store, {}, records.desktop};
+        windows.hooks.context = &controls;
+        windows.hooks.is_class = [](void* context, oa_ref32 id, const char* name) {
+            const auto& widget = static_cast<Controls*>(context)->widget(id);
+            return widget.kind == oa::formats::gui::Kind::static_widget &&
+                   same_name(name, "Static");
+        };
+        windows.hooks.create_text = [](void* context, const char* text, int32_t) {
+            auto& labels = static_cast<Controls*>(context)->records.helps;
+            labels.emplace_back(text);
+            return static_cast<int32_t>(labels.size() - 1);
+        };
+        info.card.context = &controls;
+        info.card.caption =
+            [](void* context, KingdomsWindow& window, const char* text, int32_t style) {
+                auto& row = *static_cast<Controls*>(context);
+                auto& widget = row.widget(row.records.reference_of(&window));
+                const auto state = static_cast<size_t>(window.state_index);
+                if (state >= static_cast<size_t>(window.state_count))
+                    return;
+                if (widget.texts.size() <= state)
+                    widget.texts.resize(state + 1);
+                auto& caption = widget.texts[state];
+                caption.text.text = text;
+                caption.text.length = static_cast<int32_t>(caption.text.text.size());
+                caption.alignment = style;
+            };
+        ui::hud::info_resource_controls(records.record<KingdomsWindow>(ref), player, windows, info);
+        menu.state = records.record<KingdomsWindow>(ref).state_index;
+        for (size_t j = 0; j < children.size(); ++j) {
+            const auto& window = records.record<KingdomsWindow>(children[j]);
+            menu.children[j].state = window.state_index;
+            menu.children[j].enabled = window.enabled;
+            auto& child = menu.children[j];
+            if (same_name(child.name.text, kHelpControl) && child.state >= 0 &&
+                static_cast<size_t>(child.state) < child.texts.size())
+                set_hover_text(child.texts[child.state], desktop.help_text());
+        }
+        return;
+    }
+}
+
 bool MenuInput::handle(const MenuEvent& event) {
     Records& r = *records_;
     const auto codes = gui::window_codes();
@@ -618,7 +717,10 @@ bool MenuInput::handle(const MenuEvent& event) {
     message.y = r.pointer_y;
     message.buttons = r.held;
     r.changed = false;
-    (void)gui::route_desktop_message(r.desk(), message);
+    // Enter can arrive before a first press has given the panel focus.
+    if (!gui::route_desktop_message(r.desk(), message) && event.kind == MenuEvent::Kind::key &&
+        event.key == menu_keys::enter && !r.enter.empty() && r.action == MenuAction::none)
+        (void)r.panel_key_down(&message);
     std::string help = r.notice.empty() ? r.hover_help() : r.notice;
     if (help != r.help_text) {
         r.help_text = std::move(help);
@@ -658,8 +760,8 @@ bool MenuInput::quit() const noexcept {
     return records_->quit;
 }
 
-bool MenuInput::resumed() const noexcept {
-    return records_->resumed;
+MenuAction MenuInput::take_action() noexcept {
+    return std::exchange(records_->action, MenuAction::none);
 }
 
 std::string MenuInput::take_choice() {

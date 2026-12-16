@@ -6,6 +6,8 @@ Sight cells, the pending sight queue, the shroud, and the markers drawn where th
 
 `seat_sees_point` reads the periodic seat's bit in the word grid. `local_seat_sees_point` uses that bit when the per-seat map is off and the seat's byte when the map is on.
 
+`ui_hud_format_unit_number` checks ownership and the four corners of an active unit against the viewer’s sight cells. The same corner walk serves both games.
+
 `clear_pending_sights` drops the pending count. `fill_sight_record`, `queue_sight_stamp` and `retarget_sight` use the same one-based player references as units. The queue holds twenty `KingdomsSight` records. A full queue or a live retarget removes the old player’s sight disk through the map module, using `SightHooks::buffers` and `SightHooks::area_sight`. `apply_los_setting` toggles sight or compares the whole command word with “Off” and “On” ignoring ASCII case. It requests a refill before refreshing settings.
 
 `prepare_shroud` locks the device to create a texture from the complete minimap picture. It stores the shroud coefficients, the side tint and a texture when the device allows one. `bind_shroud_texture` binds that texture. `set_shroud_tint` and `set_shroud_tint_packed` store the tint. `draw_shroud` draws cell quads or passes the picture and minimap device to `map_draw_minimap`. `draw_shroud_cells` builds the quads.

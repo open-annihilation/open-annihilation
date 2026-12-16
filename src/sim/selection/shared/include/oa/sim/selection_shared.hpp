@@ -27,6 +27,57 @@ struct ScreenBox {
     int32_t max_y{};
 };
 
+/// Walks the unit array in slot order, projecting model bounds with the
+/// camera origin already adjusted for the game's screen margins.
+///
+/// @param units first unit in the range
+/// @param count number of records to examine
+/// @param view inclusive clip in screen pixels
+/// @param camera_x world column at screen column zero
+/// @param camera_y world row at screen row zero
+/// @param visible tests the live unit, its projected box and ownership or sight
+/// @param append receives each visible record and its output index
+/// @return total number visible, including any beyond the output capacity
+template <class Unit, class Rect, class Visible, class Append>
+[[nodiscard]] int32_t collect_visible_units(
+    const Unit* units,
+    uint32_t count,
+    const Rect& view,
+    int32_t camera_x,
+    int32_t camera_y,
+    Visible visible,
+    Append append
+) {
+    const auto screen = [](int32_t value, int32_t camera) {
+        return static_cast<int32_t>(static_cast<uint32_t>(value) - static_cast<uint32_t>(camera));
+    };
+    // The lower edge extends to the ground when a model floats above it.
+    const auto inside = [&](int32_t x,
+                            int32_t y,
+                            int32_t z,
+                            int32_t min_x,
+                            int32_t min_y,
+                            int32_t min_z,
+                            int32_t max_x,
+                            int32_t max_y,
+                            int32_t max_z,
+                            const auto* ground) {
+        int32_t bottom = min_y + y;
+        if (ground && bottom > ground->height)
+            bottom = ground->height;
+        return screen(x + min_x, camera_x) <= view.x2 && screen(x + max_x, camera_x) >= view.x1 &&
+               screen(z + min_z - ((max_y + y) >> 1), camera_y) <= view.y2 &&
+               screen(z + max_z - (bottom >> 1), camera_y) >= view.y1;
+    };
+    int32_t total = 0;
+    for (uint32_t slot = 0; slot < count; ++slot) {
+        const auto& unit = units[slot];
+        if (visible(unit, inside))
+            append(unit, static_cast<uint32_t>(total++));
+    }
+    return total;
+}
+
 /// What a box or click selection changed.
 ///
 /// @tparam Unit the caller's unit record

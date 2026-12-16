@@ -2287,7 +2287,7 @@ void check_sprites(const Cases& cases, const Calls& calls, Render render) {
         };
         const ParticleView projection{game, camera(game, c), draw.sprites()};
         if constexpr (std::is_same_v<Particle, HailParticle>)
-            render(emitter, EffectNodeStore<HailParticle>{first, nodes}, projection, draw.hooks());
+            render(emitter, ParticleRange<HailParticle>{first, nodes}, projection, draw.hooks());
         else
             render(emitter, nodes, projection, draw.hooks());
         draw.check(std::span(calls).subspan(c.first_call, c.call_count));

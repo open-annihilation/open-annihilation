@@ -242,10 +242,7 @@ void save_read_player_scores(KingdomsGame& game, sb::Bank& bank, const PlayerSco
         player.pos_b = static_cast<uint16_t>(sb::bank_get_int(&bank, "Losses", 0));
         player.pos_c = static_cast<uint32_t>(sb::bank_get_int(&bank, "Score", 0));
         player.schedule_tick = static_cast<uint32_t>(sb::bank_get_int(&bank, "UpdateTime", 0));
-        oa::base::bytes::store_le32(
-            player.block_after_schedule_tick,
-            static_cast<uint32_t>(sb::bank_get_int(&bank, "WinLoseTime", 0))
-        );
+        player.win_lose_tick = static_cast<uint32_t>(sb::bank_get_int(&bank, "WinLoseTime", 0));
         const char* side = sb::bank_get_text(&bank, "Side", nullptr);
         if (!hooks.info)
             not_implemented("score_info");
@@ -298,11 +295,7 @@ void save_write_player_scores(
         sb::bank_set_int(&bank, "Losses", static_cast<int16_t>(player.pos_b));
         sb::bank_set_int(&bank, "Score", static_cast<int32_t>(player.pos_c));
         sb::bank_set_int(&bank, "UpdateTime", static_cast<int32_t>(player.schedule_tick));
-        sb::bank_set_int(
-            &bank,
-            "WinLoseTime",
-            static_cast<int32_t>(oa::base::bytes::load_le32(player.block_after_schedule_tick))
-        );
+        sb::bank_set_int(&bank, "WinLoseTime", static_cast<int32_t>(player.win_lose_tick));
         sb::bank_set_int(&bank, "Controller", player.status);
         if (score_mission_kind(game, hooks) == named_mission && player.status == named_controller)
             sb::bank_set_text(&bank, "Name", player.name);

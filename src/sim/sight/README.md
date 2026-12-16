@@ -16,3 +16,8 @@ initial count less removals with the current count before closing gaps.
 
 `sim-sight` exercises a different record layout. The match, visibility state
 and Kingdoms visibility tests exercise the two games' bindings.
+
+`project_heights` in `oa/sim/sight/heights.hpp` takes a plot sampler
+and the destination pairs. It blends the high and low ground on both
+sides of each projected row and limits both heights to sea level.
+`visibility-state` and `kingdoms-app-match-terrain` check the two layouts.

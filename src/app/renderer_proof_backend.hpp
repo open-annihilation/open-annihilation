@@ -3,6 +3,7 @@
 #pragma once
 
 #include "renderer_proof_gpu.hpp"
+#include "renderer_live_camera.hpp"
 
 namespace oa::app::renderer_proof {
 
@@ -15,6 +16,19 @@ struct Frame {
     uint32_t width{};
     uint32_t height{};
 };
+
+/// Draws the frame with a CPU depth buffer at the requested camera angle.
+/// @param frame world triangles and their texture
+/// @param camera live projection, null for classic
+/// @param[out] pixels packed RGBA pixels
+/// @param[out] error reason for a failed draw
+/// @return success or failed for invalid inputs
+renderer_proof_gpu::Result draw_depth(
+    const Frame& frame,
+    const renderer_live_camera::Matrix* camera,
+    std::vector<uint8_t>& pixels,
+    std::string& error
+);
 
 /// The narrow proof seam; the production world renderer contract remains provisional.
 struct RendererHooks {

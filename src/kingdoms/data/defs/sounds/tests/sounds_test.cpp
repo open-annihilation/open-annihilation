@@ -199,6 +199,13 @@ void installed_files() {
     }
     OA_CHECK(files == 231);
     OA_CHECK(all.count == 253);
+    oa::kingdoms::KingdomsGame game{};
+    sounds::SoundClassTable loaded;
+    sounds::load_sound_classes(store, loaded, {.game = game, .disabled = true});
+    OA_CHECK(loaded.count == 253);
+    OA_CHECK(game.sound_count == scratch.count);
+    OA_CHECK(std::memcmp(game.sound_name, scratch.names, sizeof scratch.names) == 0);
+    sounds::reset(&loaded);
     sounds::reset(&all);
     sounds::reset(&scratch);
 

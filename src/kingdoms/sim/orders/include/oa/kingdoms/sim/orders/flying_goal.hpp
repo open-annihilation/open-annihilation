@@ -9,6 +9,7 @@
 #include <span>
 
 namespace oa::kingdoms::sim::movement {
+struct AirborneLink;
 struct GoalHooks;
 struct Motion;
 } // namespace oa::kingdoms::sim::movement
@@ -17,6 +18,50 @@ namespace oa::kingdoms::sim::orders {
 
 using OrderTarget = map::FlyingGoal;
 using SeekGoal = map::FlyingGoal::Seek;
+
+/// Prepends the link to a live, free unit's callback list. Otherwise clears both links.
+/// References are the list owner's tokens for the link and unit.
+void boneyards_link_object_by_flags(
+    movement::AirborneLink& link, oa_ref32 self, KingdomsUnit* unit, oa_ref32 target
+) noexcept;
+
+/// Builds a callback link, retaining its object even when no unit can be linked.
+movement::AirborneLink& make_unit_link(
+    movement::AirborneLink& link,
+    oa_ref32 self,
+    KingdomsUnit* unit,
+    oa_ref32 target,
+    oa_ref32 object
+) noexcept;
+
+/// Both point and follow orders use the same flying target methods.
+inline constexpr oa_ref32 flying_target_kind = 2;
+
+/// A goal in the queue's bounded store and its one-based reference.
+struct StoredFlyingGoal {
+    OrderTarget& goal;
+    uint32_t token{};
+};
+
+/// Starts a flying target's lifetime in the next available slot.
+[[nodiscard]] StoredFlyingGoal take_flying_goal(GoalStore* store);
+
+/// Sets the point, unit and owning order on a newly allocated goal.
+void init_flying_point(
+    OrderTarget& goal,
+    const KingdomsOrder& order,
+    const map::CellPoint& point,
+    const movement::GoalHooks& links
+);
+
+/// Takes the next free slot and builds a point goal owned by the given order.
+/// The caller sets any radius or bearing before attaching the token.
+[[nodiscard]] StoredFlyingGoal air_goal_at_point(
+    GoalStore& store,
+    const KingdomsOrder& order,
+    const map::CellPoint& point,
+    const movement::GoalHooks& links
+);
 
 /// Match tables for flying orders. A missing call ends the match and names it.
 struct FlyingGoalHooks {

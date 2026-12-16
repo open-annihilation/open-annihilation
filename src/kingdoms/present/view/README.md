@@ -6,17 +6,31 @@ The namespace is `oa::kingdoms::present::view`.
 | Header | Source | Responsibility |
 | --- | --- | --- |
 | `start_and_cursor.hpp` | `src/render-view-01.cpp` | Starting view and cursor visibility |
-| `camera.hpp` | `src/render-view-02.cpp` | Camera reset, saved views, screenshot requests and order outlines |
+| `camera.hpp` | `src/render-view-02.cpp` | Camera placement, reset, saved views, screenshot requests and order outlines |
 | `projection.hpp` | `src/render-view-03.cpp` | Particle and sprite positions, picking units and features, tiled screenshots and timers |
 
 The starting view uses the first mission entry of kind 1 and index 0,
-without a glide. Camera placement still needs a shared routine that
-accepts the Kingdoms mission and view.
+without a glide. The match supplies that entry. `render_set_view_or_target`
+uses the shared camera operations in `oa/base/geometry/camera.hpp`.
+An immediate move clamps the origin, updates the radar through
+`ViewRadarHooks`, then copies the resulting position to the target.
+A glide changes only the target. A negative coordinate always clamps to
+zero, even if the view is larger than the map. A nonnegative coordinate
+can clamp to a negative limit on a small map. The
+`kingdoms-present-view-placement` test checks both moves and both clamps.
 The interface toolkit handles cursor visibility. Without a cursor service,
 show and hide leave visibility unchanged.
 The camera uses the match's origin and target, two focus references and a
-temporary hold position. Its four presets keep an origin and a used flag
-each. The Camera account saves only occupied slots. Loading an unused
+temporary hold position. Each tick it follows a held point, a tracked
+shot or a live unit, in that order. The camera moves halfway toward
+its target on each axis for gaps up to 320 pixels. For larger gaps it
+moves 320 pixels. An active
+shake draws two samples from the match's 15-bit stream before the
+view is clamped and projected onto the radar. The
+`kingdoms-present-view-focus` test checks the timer, references, camera
+coordinates, random state and radar calls.
+
+The four presets keep an origin and a used flag each. The Camera account saves only occupied slots. Loading an unused
 slot clears its used flag and keeps its coordinates. Reset clears the
 entire camera state, including the presets.
 
@@ -49,4 +63,6 @@ and presets, screenshot requests, clipped rectangle vertices, and timer
 allocation and removal.
 The projection cases check clipping, animation frames, unit and terrain
 picking, display calls and complete bitmap files. Centering on a message
-or commander and listing visible units are still pending.
+or commander is still pending. The playfield list uses the shared selection
+walk. It clips live models against the inclusive view and tests the viewer's
+sight before publishing each other seat's unit slots.

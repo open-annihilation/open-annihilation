@@ -315,7 +315,7 @@ void check_stamp_and_refresh() {
     OA_CHECK(world.los[2 + 2 * 8] == 255);
     OA_CHECK(world.effect_calls == 1);
     OA_CHECK(world.effect.mark == 1);
-    OA_CHECK(world.effect.carried[0x47] == 0);
+    OA_CHECK(world.effect.panel.camera_height == 0);
 
     world.sight.cell_x = 100;
     world.sight.cell_z = 100;

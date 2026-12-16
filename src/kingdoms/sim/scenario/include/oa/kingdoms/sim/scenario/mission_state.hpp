@@ -57,7 +57,15 @@ struct Mission {
     int32_t mission_index{};
     uint8_t before_kingdom[0x88]{};
     char kingdom[128]{};
-    uint8_t before_seats[0x21]{};
+    uint8_t after_kingdom{};
+    int32_t min_wind{};
+    int32_t max_wind{};
+    float tidal_strength{};
+    int32_t lava_world{};
+    int32_t no_sea_level_trigger{};
+    int32_t water_does_damage{};
+    int32_t water_damage{};
+    int32_t has_scenario{};
     ScenarioSeat seats[OA_KINGDOMS_PLAYER_COUNT]{};
     int32_t cell_scale{};
     uint8_t before_placements[8]{};
@@ -124,7 +132,15 @@ OA_ASSERT_OFFSET(Mission, before_index, 0xb1c);
 OA_ASSERT_OFFSET(Mission, mission_index, 0xc20);
 OA_ASSERT_OFFSET(Mission, before_kingdom, 0xc24);
 OA_ASSERT_OFFSET(Mission, kingdom, 0xcac);
-OA_ASSERT_OFFSET(Mission, before_seats, 0xd2c);
+OA_ASSERT_OFFSET(Mission, after_kingdom, 0xd2c);
+OA_ASSERT_OFFSET(Mission, min_wind, 0xd2d);
+OA_ASSERT_OFFSET(Mission, max_wind, 0xd31);
+OA_ASSERT_OFFSET(Mission, tidal_strength, 0xd35);
+OA_ASSERT_OFFSET(Mission, lava_world, 0xd39);
+OA_ASSERT_OFFSET(Mission, no_sea_level_trigger, 0xd3d);
+OA_ASSERT_OFFSET(Mission, water_does_damage, 0xd41);
+OA_ASSERT_OFFSET(Mission, water_damage, 0xd45);
+OA_ASSERT_OFFSET(Mission, has_scenario, 0xd49);
 OA_ASSERT_OFFSET(Mission, seats, 0xd4d);
 OA_ASSERT_OFFSET(Mission, cell_scale, 0xdc5);
 OA_ASSERT_OFFSET(Mission, before_placements, 0xdc9);
@@ -338,6 +354,23 @@ void sim_alloc_seat_objects(KingdomsGame& game, SeatStore& store) noexcept;
 /// @param hooks object destruction
 void sim_free_seat_objects(
     KingdomsGame& game, SeatStore& store, FreeBlocks& free, const SeatHooks& hooks
+);
+
+/// Virtual operations of the particle objects in the match's ten lists.
+struct EffectSteps {
+    SeatHooks lifetime{};
+    /// Checks the expiry flag before a tick.
+    int32_t (*expired)(void*, oa_ref32){};
+    /// Advances a surviving object.
+    void (*advance)(void*, oa_ref32){};
+};
+
+/// Advances the live objects, releasing expired ones in place.
+/// @param game current owner of the ten lists
+/// @param[in,out] store ranges and arrays for this match
+/// @param hooks operations selected by each object's type
+void render_forward_effect_prune(
+    const KingdomsGame& game, SeatStore& store, const EffectSteps& hooks
 );
 
 } // namespace oa::kingdoms::sim::scenario::mission_state

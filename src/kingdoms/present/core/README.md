@@ -2,15 +2,15 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-38 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records and clip helpers are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+36 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
-| Indexed pictures, surface views, clips, rectangle copies, cursor updates and surface release. | `render_core_01.hpp` | `src/render-core-01.cpp` | 4 |
+| Indexed pictures, surface views, clips, rectangle copies, cursor updates and surface release. | `render_core_01.hpp` | `src/render-core-01.cpp` | 3 |
 | 8-bit picture copies and row commands. The text skip colour and raster operations await shared access. | `render_core_02.hpp` | `src/render-core-02.cpp` | 11 |
 | Cached pictures, team colours, palette ramps, markers and frame statistics. | `render_core_03.hpp` | `src/render-core-03.cpp` | 0 |
 | Draw targets, saved surfaces, model packing and bounds, and display palette updates. | `render_core_04.hpp` | `src/render-core-04.cpp` | 1 |
-| Pixel sampling, polylines, alpha lines, XOR rectangles and polygon tests. | `render_core_05.hpp` | `src/render-core-05.cpp` | 16 |
+| Pixel sampling, clipped points, polylines, alpha lines, XOR rectangles and polygon tests. | `render_core_05.hpp` | `src/render-core-05.cpp` | 15 |
 | GIF frames and the LZW decode. | `render_core_06.hpp` | `src/render-core-06.cpp` | 0 |
 | The graphics handler, the cursor, and the brush. | `render_core_07.hpp` | `src/render-core-07.cpp` | 0 |
 | Image slots and the fire surface. | `render_core_08.hpp` | `src/render-core-08.cpp` | 0 |
@@ -43,7 +43,7 @@ Two shared calls are already usable from a test of this library. `oa::formats::j
 
 ## Pictures and surfaces
 
-`render_clear_nonkey_pixels` and `render_remap_picture` use the shared keyed pixel walk to clear or tint a picture in place. The depth limit includes equality. `render_stretch_keyed_sprite` lets each child select blending. `render_blit_picture_blended` blends the whole tree. Both draws truncate the scaled hotspot and size, clip to the surface, then step from a whole source pixel in 16.16. The core test checks the resulting indices and row padding. `render_halve_picture` awaits a shared downsampler that keeps the other sample when a pair contains the key.
+`render_clear_nonkey_pixels` and `render_remap_picture` use the shared keyed pixel walk to clear or tint a picture in place. The depth limit includes equality. `render_stretch_keyed_sprite` lets each child select blending. `render_blit_picture_blended` blends the whole tree. Both draws truncate the scaled hotspot and size, clip to the surface, then step from a whole source pixel in 16.16. The core test checks the resulting indices and row padding. `render_halve_picture` uses the shared downsampler with a blend that keeps the other sample when a pair contains the key.
 
 Unit 02 draws 8-bit pictures through `PictureAccess`. Keyed copies, masks, blends and light ramps use the shared drawing code. Clipped, region and 32-pixel tile copies preserve the transfer size when pixels overlap. The four row decoders use the length to locate the next row. A literal can cross that boundary within the supplied stream. `kingdoms-present-core` checks the resulting pixels and row padding.
 
@@ -53,12 +53,15 @@ Unit 02 draws 8-bit pictures through `PictureAccess`. Keyed copies, masks, blend
 
 The first unit draws keyed, opaque, lit, blended, gray and dithered pictures through the shared drawing library. `render_blit_frame_tree` reads only the low byte of the leaf flag. A zero byte lets a composite choose keyed or blended drawing for each child. Both the cursor and opaque composites use this path, including alternating runs on keyed children. `CursorDisplay` supplies the alpha, light and gray tables. The core test checks the pictures, clips, surface records and rectangle copies through the Kingdoms entry points.
 
-Four operations await support in the shared drawing library (`src/present/drawing`).
+`render_alloc_picture_plane` in `picture_plane.hpp` creates a 24-byte indexed picture followed by one raw plane. It leaves the colour key and the plane untouched. `kingdoms-present-core-plane` checks the block and failed allocation.
+
+`create_surface` allocates a named block with a 48-byte header immediately followed by tightly packed pixels. The allocator must supply initialized flag bytes in storage that `release_picture_surface` can free. The shared drawing library sizes the pixels and sets the surface fields without clearing the rows. `kingdoms-present-core-allocation` checks the allocation, header and untouched rows.
+
+Three operations await support in the shared drawing library (`src/present/drawing`).
 
 - `draw_sprite_shadow` needs to pass inverted rectangles on to shading when the display enables shadows.
 - `composite_depth_sprite` needs the entire source extent even past the target's far edges.
 - `capture_under_sprite` needs to copy from the surface into the picture at its hotspot.
-- `create_surface` needs one allocation holding both the surface and its pixels for `release_picture_surface`.
 
 ## Software cursor
 
@@ -74,7 +77,7 @@ The two origin-relative draws subtract signed hotspots before clipping. The opaq
 
 `render_log_loaded_surface` rewinds the open bank blob and reads a picture into one block in `ImageBuffers`. A short row releases the block. The caller supplies the picture reference mapping.
 
-`render_packed_node_size` and `render_relocate_packed_node` walk a valid loaded model, packing siblings before children. `render_accumulate_bounds` visits children at the shifted position and siblings at the parent position. Pieces with fewer than three vertices still position their children.
+`render_packed_node_size` and `render_relocate_packed_node` walk a valid loaded model, packing siblings before children. `render_node_bounds` starts the selection box at the model origin. `render_accumulate_bounds` visits children at the shifted position and siblings at the parent position. Pieces with fewer than three vertices still position their children.
 
 `render_copy_palette_run` holds the main display lock while updating the stored colours. Scaling leaves those colours intact. The display owner supplies the exchange, wait and signal operations. `render_build_alpha_table` reserves a new table in the image store.
 
@@ -122,6 +125,10 @@ frame ownership and playback timing.
 
 `kingdoms-present-core` checks the draw calls, texture pixels, corners, slot lifetimes and stream entries. Each counted cursor name must fit in 512 bytes including the terminator.
 
+## Scene pictures
+
+The scene picture draw in `picture_tiles.hpp` uses the frame’s loaded texture binding. Layers share a hotspot. Indexed pictures larger than their texture use the same row-by-row tile upload as the radar.
+
 ## Image slots and fire surfaces
 
 `ImageHandler` uses the interface's `KingdomsImageHandler` and `ImageBuffers`.
@@ -154,13 +161,14 @@ The picture encoder uses the caller's `RleEncoder` for literals and byte
 counts. A null destination measures the same stream, including row lengths.
 The core test checks these operations through the Kingdoms entry points.
 
-Five operations await shared drawing support.
+`render_write_picture_key` shares the inclusive depth test with the sprite painter.
+
+Four operations await shared drawing support.
 
 - `render_alloc_picture_plane` needs one block for the header and pixels.
 - `render_alloc_two_plane_picture` needs the second plane in that same block.
 - `render_fill_picture_plane` fills raw pixels and zeros the auxiliary plane.
 - `render_blit_nonkey_pixels` stamps the destination key under opaque pixels.
-- `render_write_picture_key` clears pixels through an unsigned depth threshold.
 
 ## Renderer setup and texture sizes
 
@@ -174,31 +182,6 @@ limits in that order.
 into rows with a signed byte pitch. `kingdoms-present-core` checks all four
 pixel formats, padding, factory allocation, draw state, renderer queries and
 the order of the sums in `render_float3_length`.
-
-## Software display
-
-Unit 15 opens a display through `RendererFactory`. The selected mode supplies
-the text and full-screen flag. `SoftwareBackend` changes modes, composes the
-cursor, copies packed frames or expands them to 5-6-5 and saves unpadded
-bottom-up bitmaps. A window size can use the exact available budget. A
-device mode needs space left over. Textures can borrow a plane or own a
-copy. The display owner supplies `FactoryHooks`, `ModeHooks` and a common
-`SoftwareHooks` for device operations, cursor updates and synchronization.
-The core test checks those calls, mode lists, texture colours and frame bytes.
-
-## Software drawing
-
-`SoftwareBackend` draws into a `surface::Frame` using its stride and exclusive clip.
-Points require the opacity bit. Lines include both ends and take the arrival
-vertex’s colour. The fast fill shares weights across pairs on even-width rows and
-uses the opposite shading direction from the ordinary fill.
-
-The sprite table selects a picture writer by blend, key, format and scale.
-`ImageBuffers` owns texture records and palette ramps. The renderer supplies
-the pixel address and reference lookups through `PictureAccess`, and
-the display owner supplies mode configuration and frame creation.
-`kingdoms-present-core` checks clipped samples, all 48 sprite slots, texture
-counts and peaks, palette bytes and frame setup.
 
 ## Software cursor and texture levels
 
@@ -216,3 +199,35 @@ The device supplies the size query through `TextureHooks`. Each level samples
 the full picture with `render_average_tiles`.
 `kingdoms-present-core` checks cursor clipping, masks, lock transitions,
 overlapping rows, partial groups, texture formats and level placement.
+
+## Software drawing
+
+`SoftwareBackend` draws into a `surface::Frame` using its stride and exclusive clip.
+Points require the opacity bit. Lines include both ends and take the arrival
+vertex’s colour. The fast fill shares weights across pairs on even-width rows and
+uses the opposite shading direction from the ordinary fill.
+
+The sprite table selects a picture writer by blend, key, format and scale.
+`ImageBuffers` owns texture records and palette ramps. The renderer supplies
+the pixel address and reference lookups through `PictureAccess`, and
+the display owner supplies mode configuration and frame creation.
+`kingdoms-present-core` checks clipped samples, all 48 sprite slots, texture
+counts and peaks, palette bytes and frame setup.
+
+## Software display
+
+Unit 15 opens a display through `RendererFactory`. The selected mode supplies
+the text and full-screen flag. `SoftwareBackend` changes modes, composes the
+cursor, copies packed frames or expands them to 5-6-5 and saves unpadded
+bottom-up bitmaps. A window size can use the exact available budget. A
+device mode needs space left over. Textures can borrow a plane or own a
+copy. The display owner supplies `FactoryHooks`, `ModeHooks` and a common
+`SoftwareHooks` for device operations, cursor updates and synchronization.
+The core test checks those calls, mode lists, texture colours and frame bytes.
+
+## Model faces
+
+`polygon.hpp` maps texture corners, clips a projected face and walks its
+edges with the shared drawing code. The first visible line keeps the depth
+at the upper vertex when an edge is cut off above the picture. A solid face
+can use direct palette indices or a shade row and an optional depth plane.

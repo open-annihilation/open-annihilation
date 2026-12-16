@@ -43,6 +43,12 @@ InputScript read_input_script(std::string_view text) {
             return refused("The input file's menu must be mainmenu or mainmenu1.");
         script.earlier_menu = *name == "mainmenu";
     }
+    if (const auto* value = parsed->find("view_unit")) {
+        const auto slot = value->integer();
+        if (!slot || *slot <= 0 || *slot > UINT16_MAX)
+            return refused("The battle view needs a positive unit slot.");
+        script.view_unit = static_cast<std::size_t>(*slot);
+    }
     std::size_t last = 0;
     for (const Json& each : steps->elements()) {
         const Json* frame = each.type() == JsonType::object ? each.find("frame") : nullptr;

@@ -5,19 +5,36 @@ The namespace is `oa::kingdoms::present::model`.
 
 | Header | Source | Responsibility |
 | --- | --- | --- |
+| `textures.hpp` | `textures.cpp` | Unit texture archives and loading progress |
+| `model_cache.hpp` | `model_cache.cpp` | Packed model cache, orientation and face textures |
 | `geometry.hpp` | `render-model-01.cpp` | Loaded 3DO trees |
 | `faces.hpp` | `render-model-05.cpp` | Face order and picking a unit by its selection quad |
 | `pieces.hpp` | `render-model-06.cpp` | Live pieces, script order and cached transforms |
 
+`render_load_logo_textures` opens the unit textures before model setup. The
+match owns one `TextureFiles` store. The archive list keeps the directory
+order, excluding the team logo file. A missing file leaves a zero link.
+The header count always subtracts one, even when no logo file was found.
+
 `fs_relocate_object3d_tree` uses the shared 3DO reader to validate the file
 and locate each node and face. It binds references in place and passes
-each piece to `GeometryHooks::render_sort_piece_faces` after its sibling
-and child trees. The owner must supply ordering before binding textures.
+each piece to `render_sort_piece_faces` after its sibling and child trees.
+An explicit ordering hook can override the default before texture binding.
 Coordinates remain in file orientation.
+
+`load_unit_geometry` keeps one packed tree per case-insensitive model name.
+The first load computes its height, packs the sorted tree, reverses X and Z
+and binds each texture against the match archives in directory order.
+One-frame textures refer to their sequence's only picture. Other textures
+own an animation cursor in the face. The playback list holds byte links to
+these cursors and skips player logos. The match must keep its texture files
+and model cache alive for as long as any unit uses them. Pass the model's
+`pieces()` to the live model operations to resolve nodes, vertices and names.
 
 Kingdoms needs the selected face moved to slot zero and the rest ordered
 by average vertex height. Even without a selection, sorting starts at slot
-one. The face ordering routine is still to be implemented.
+one. The sort keeps equal-height faces in their order after the selection
+swap. Per-face heights use the wrapped sum of the original Y coordinates.
 
 A unit definition refers to the geometry. Each live unit owns a model
 with private points. The root can be anywhere in script order. The function
@@ -38,12 +55,53 @@ least eight steps on any axis invalidates the root. A restored piece
 forces a refresh of its descendants. Its siblings keep their own cache
 state. A dirty model gets a fresh basis and a stamp on every piece.
 
-The model owner supplies `PieceHooks` for geometry and vertex lookup,
-tree counting, point list creation, script ordering, matrix operations
-and emitter destruction. The shared subtree count and script ordering
-still need bindings. The module does not draw models yet.
+Each basis starts with the parent's axes and origin. Displacements along
+X, Y and Z precede heading, pitch and bank. Each column pair is written
+at single precision before the next rotation.
 
-`kingdoms-present-model` lists the three operations still to implement.
+The model owner supplies `PieceHooks` for node, vertex and name lookup
+and emitter destruction. Each node gets a private copy
+of its points. The live tree is built child first, then sibling. A script
+name searches forward from its own slot, ignoring ASCII case. A match
+exchanges whole piece records, with their point slots, before links are
+rebuilt. The module does not draw models yet.
+
+`kingdoms-present-model` checks that no model operations remain on the list.
 The unit tests check tree sizes, reference changes, face writeback, ordering
 parameters, selection boundaries, model caching, pending names, construction
 and release order, link repair, transform rounding and cache invalidation.
+
+The match owns an object picture cache. At construction it records the
+shimmer table. Resizing clears the old block owners before releasing the
+two pixel planes and the circular block buffer. The initial record uses
+one-based references. The block manager works on offsets from its resolved
+base after setup. Both games lay out the two indexed planes through
+`oa/present/drawing/planes.hpp`.
+
+The scene walk in `scene.cpp` selects visible units and attached models.
+`object_pictures.cpp` sizes cached layers, allocates their pixel planes
+and submits uploaded layers. A layer larger than its texture uses the
+same upload loop as the radar. The model owner supplies the cache plane
+resolver and the tile used to bind that texture. Drawing the complete
+unit still requires the body and shadow builders.
+
+The mesh painter in `mesh.cpp` shares its projection with the scene bounds.
+It visits posed pieces in reverse storage order and reads the sorted faces
+from the loaded geometry. The first layer holds the cached pieces. The second
+uses the running texture frames. Shadow casters use the first layer's pose
+with a separate projection and a single output colour.
+
+Automatic shadow detail repeats every ten slots, across the range from
+five up to fifteen. The redraw threshold can change independently of
+the unit pool size.
+
+`layers.hpp` coordinates the shadow, animated pieces and cached body.
+The painter supplies the current display and cache. Each new picture can
+evict the previous one, so the pass checks both slots again before copying
+the overlap of their depth planes. Underwater colour and silhouette changes
+precede optional row packing and texture upload.
+
+`overlay.hpp` owns the order of a unit draw. Refresh decisions use the
+current pose, water depth, detail settings and redraw budget. A carried
+unit under construction follows its parent, while a finished one precedes
+it. The painter receives the resulting requests in display order.

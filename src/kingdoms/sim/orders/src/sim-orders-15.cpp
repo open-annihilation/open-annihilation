@@ -4,18 +4,24 @@
 // The order object and the queue on a unit.
 
 #include "oa/kingdoms/sim/orders.hpp"
+#include "oa/kingdoms/sim/orders/flying_goal.hpp"
+#include "oa/kingdoms/sim/movement/goals.hpp"
+
+#include "oa/sim/unit_events.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <new>
 
 namespace oa::kingdoms::sim::orders {
 
 namespace {
 
 /// Move order of a unit that moves only when ordered.
+constexpr uint32_t building_started = 0x200000u;
 constexpr uint32_t ordered_move_flags = 0x10000u;
 /// Fire order of a unit that fires at will.
 constexpr uint32_t fire_at_will_flags = 0x80000u;
@@ -122,9 +128,8 @@ void order_store_release(OrderQueueEnv& env, const KingdomsOrder& order) noexcep
 namespace {
 
 template <uint32_t bytes>
-[[nodiscard]] uint32_t take_goal(OrderQueueEnv& env) noexcept {
+[[nodiscard]] uint32_t take_goal(GoalStore* store) noexcept {
     static_assert(bytes <= goal_slot_bytes);
-    GoalStore* store = env.goals;
     if (store == nullptr || store->bytes == nullptr || store->in_use == nullptr ||
         store->slot_count == 0) {
         list_full("goal");
@@ -151,15 +156,10 @@ template <uint32_t bytes>
 }
 
 void link_callback(OrderQueueEnv& env, KingdomsOrder& order, KingdomsUnit* unit) noexcept {
-    order.target = 0;
-    order.link_next = 0;
-    if (unit == nullptr || (unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0 ||
-        (unit->flags & unit_held) != 0) {
-        return;
-    }
-    order.target = unit_token(env, unit);
-    order.link_next = unit->callback_list;
-    unit->callback_list = order_slot(env, &order);
+    movement::AirborneLink link{};
+    boneyards_link_object_by_flags(link, order_slot(env, &order), unit, unit_token(env, unit));
+    order.target = link.unit;
+    order.link_next = link.extra;
 }
 
 void unlink_callback(OrderQueueEnv& env, KingdomsOrder& order) noexcept {
@@ -196,8 +196,7 @@ void unlink_callback(OrderQueueEnv& env, KingdomsOrder& order) noexcept {
 }
 
 void clear_callback(OrderQueueEnv& env, KingdomsOrder& order) noexcept {
-    unlink_callback(env, order);
-    link_callback(env, order, nullptr);
+    order_rebind_target(order, nullptr, env);
 }
 
 [[nodiscard]] KingdomsPlayer&
@@ -474,6 +473,62 @@ void queue_built(
 
 } // namespace
 
+void boneyards_link_object_by_flags(
+    movement::AirborneLink& link, oa_ref32 self, KingdomsUnit* unit, oa_ref32 target
+) noexcept {
+    if (!unit || (unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0 || (unit->flags & unit_held) != 0) {
+        link.unit = 0;
+        link.extra = 0;
+        return;
+    }
+    link.unit = target;
+    link.extra = unit->callback_list;
+    unit->callback_list = self;
+}
+
+movement::AirborneLink& make_unit_link(
+    movement::AirborneLink& link,
+    oa_ref32 self,
+    KingdomsUnit* unit,
+    oa_ref32 target,
+    oa_ref32 object
+) noexcept {
+    // The base callback has no specialised method.
+    link.head = 0;
+    link.tail = object;
+    boneyards_link_object_by_flags(link, self, unit, target);
+    return link;
+}
+
+StoredFlyingGoal take_flying_goal(GoalStore* store) {
+    const auto token = take_goal<goal_slot_bytes>(store);
+    auto* bytes = store->bytes + static_cast<std::size_t>(token - 1) * goal_slot_bytes;
+    return {*::new (bytes) OrderTarget{}, token};
+}
+
+void init_flying_point(
+    OrderTarget& goal,
+    const KingdomsOrder& order,
+    const map::CellPoint& point,
+    const movement::GoalHooks& links
+) {
+    movement::GoalNavigator navigator{};
+    navigator.unit = order.bound;
+    (void)movement::path_init_vtol_goal_at_point(goal, &navigator, point, links);
+    goal.owner = {flying_target_kind, order.self};
+}
+
+StoredFlyingGoal air_goal_at_point(
+    GoalStore& store,
+    const KingdomsOrder& order,
+    const map::CellPoint& point,
+    const movement::GoalHooks& links
+) {
+    auto slot = take_flying_goal(&store);
+    init_flying_point(slot.goal, order, point, links);
+    return slot;
+}
+
 void goal_store_release(GoalStore& store, uint32_t token) noexcept {
     if (token == 0 || store.in_use == nullptr || token > store.slot_count ||
         store.in_use[token - 1u] == 0) {
@@ -587,6 +642,10 @@ KingdomsOrder& order_construct(
     return order;
 }
 
+void sim_clear_building(KingdomsOrder& order) noexcept {
+    order.marks &= ~building_started;
+}
+
 void order_destroy(KingdomsOrder& order, OrderQueueEnv& env) noexcept {
     if (order.kind != 0) {
         if (order.link_pad != 0) {
@@ -601,11 +660,8 @@ void order_destroy(KingdomsOrder& order, OrderQueueEnv& env) noexcept {
                 env.hooks.context, kind.handler, unit_from_token(env, order.bound), order, 2
             );
         }
-        if ((order.marks & 0x200000u) != 0) {
-            need(env.hooks.clear_building, "clear_building")(
-                env.hooks.context, unit_from_token(env, order.bound), order
-            );
-        }
+        if ((order.marks & building_started) != 0)
+            sim_clear_building(order);
     }
     if (order.bound != 0) {
         KingdomsUnit* unit = unit_from_token(env, order.bound);
@@ -890,6 +946,43 @@ void order_issue_built(
     queue_built(order, queue_unit, drop_gate, queue_mode, rectangle, env);
 }
 
+KingdomsUnit* sim_worker_target(const OrderQueueEnv& env, const KingdomsUnit* worker) noexcept {
+    const auto* order = worker ? order_from_slot(env, worker->node_list) : nullptr;
+    return order ? unit_from_token(env, order->target) : nullptr;
+}
+
+void sim_or_child_flag(KingdomsOrder* order, uint32_t bits) noexcept {
+    if (order)
+        order->tail_a |= bits;
+}
+
+void sim_replace_bound_object(KingdomsOrder& order, uint32_t goal, OrderQueueEnv& env) noexcept {
+    auto& hooks = env.hooks;
+    const auto& unit = must(unit_from_token(env, order.bound), "order bound");
+    if (!unit.motion)
+        return;
+    const auto navigator = [&] {
+        return need(hooks.navigator_of, "navigator_of")(hooks.context, unit.motion);
+    };
+    if (order.tail_b) {
+        const auto path = navigator();
+        if (!path)
+            stop("goal navigator");
+        need(hooks.bind_goal, "bind_goal")(hooks.context, path, 0);
+        if (order.tail_b) {
+            need(hooks.release_goal, "release_goal")(hooks.context, order.tail_b, 1);
+            goal_store_release(must(env.goals, "goals"), order.tail_b);
+        }
+        order.tail_b = 0;
+    }
+    if (goal) {
+        order.tail_b = goal;
+        order.tail_a &= 0xffffc8ffu;
+    }
+    if (const auto path = navigator())
+        need(hooks.bind_goal, "bind_goal")(hooks.context, path, goal);
+}
+
 void order_attach_circle(
     KingdomsOrder& order, const int32_t* position, uint32_t extra, OrderQueueEnv& env
 ) noexcept {
@@ -897,7 +990,7 @@ void order_attach_circle(
         detach_goal(env, order);
         return;
     }
-    const uint32_t storage = take_goal<0x14u>(env);
+    const uint32_t storage = take_goal<0x14u>(env.goals);
     const uint32_t goal = need(env.hooks.make_circle, "make_circle")(
         env.hooks.context, storage, order, position[0], position[2], extra
     );
@@ -915,7 +1008,7 @@ void order_attach_ring(
         detach_goal(env, order);
         return;
     }
-    const uint32_t storage = take_goal<0x18u>(env);
+    const uint32_t storage = take_goal<0x18u>(env.goals);
     const uint32_t goal = need(env.hooks.make_ring, "make_ring")(
         env.hooks.context, storage, order, position[0], position[2], radius, extra
     );
@@ -929,24 +1022,35 @@ void order_attach_rect(
         detach_goal(env, order);
         return;
     }
-    const uint32_t storage = take_goal<0x18u>(env);
+    const uint32_t storage = take_goal<0x18u>(env.goals);
     const uint32_t goal =
         need(env.hooks.make_rect, "make_rect")(env.hooks.context, storage, order, first, second);
     need(env.hooks.replace_goal, "replace_goal")(env.hooks.context, order, goal);
 }
 
-void sim_script_start_building(
-    KingdomsUnit& unit, KingdomsOrder& order, uint16_t word, OrderQueueEnv& env
+void order_rebind_target(KingdomsOrder& order, KingdomsUnit* target, OrderQueueEnv& env) noexcept {
+    unlink_callback(env, order);
+    link_callback(env, order, target);
+}
+
+void start_building_script(
+    KingdomsUnit& unit, uint16_t word, int32_t mobile, OrderQueueEnv& env
 ) noexcept {
     const int32_t index =
         need(env.hooks.find_script, "find_script")(env.hooks.context, unit, "StartBuilding");
     need(env.hooks.start_script, "start_script")(
-        env.hooks.context, unit, index, 0, 0, 2, word, 1, 0, 0
+        env.hooks.context, unit, index, 0, 0, 2, word, mobile, 0, 0
     );
     need(env.hooks.send_script_call, "send_script_call")(
-        env.hooks.context, unit_token(env, &unit), index, 2, word, 1, 0, 0
+        env.hooks.context, unit_token(env, &unit), index, 2, word, mobile, 0, 0
     );
-    order.marks |= 0x200000u;
+}
+
+void sim_script_start_building(
+    KingdomsUnit& unit, KingdomsOrder& order, uint16_t word, OrderQueueEnv& env
+) noexcept {
+    start_building_script(unit, word, 1, env);
+    order.marks |= building_started;
 }
 
 void sim_save_unit_type_name(void*, uint16_t, OrderQueueEnv&) noexcept {
@@ -1193,6 +1297,26 @@ uint32_t order_pick_nearby_builder(KingdomsUnit& unit, OrderQueueEnv& env) noexc
         must(env.nearby_hooks, "nearby_hooks")
     );
     return unit_token(env, picked);
+}
+
+void sim_clear_unit_callbacks(
+    OrderQueueEnv& env, KingdomsUnit& unit, void (*notify)(void*, oa_ref32, int32_t)
+) {
+    constexpr int32_t lost_target = 8;
+    while (unit.callback_list) {
+        auto* order = order_from_slot(env, unit.callback_list);
+        if (!order || unit_from_token(env, order->target) != &unit)
+            not_implemented("order callback link");
+        oa::sim::unit_events::notify_and_unlink(
+            *order,
+            &KingdomsOrder::target,
+            [&](KingdomsOrder& current) {
+                if (current.self)
+                    need(notify, "notify order")(env.hooks.context, current.self, lost_target);
+            },
+            [&](KingdomsOrder& current) { unlink_callback(env, current); }
+        );
+    }
 }
 
 } // namespace oa::kingdoms::sim::orders

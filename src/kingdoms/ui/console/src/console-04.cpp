@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/ui/console/commands.hpp"
 #include "oa/kingdoms/ui/console/labels.hpp"
+#include "command_lookup.hpp"
 #include "oa/kingdoms/ui/frontend/reject.hpp"
 #include "oa/ui/services/commands.hpp"
 #include "oa/base/game_math.hpp"
@@ -26,43 +27,10 @@ constexpr uint8_t last_playable = 3;
 constexpr uint8_t chat_channel = 2;
 constexpr uint8_t system_sender = 10;
 
-/// Requires the owner to supply each service its command reaches.
-template <class T>
-T need(T value, const char* name) {
-    if (!value)
-        not_implemented(name);
-    return value;
-}
-
-/// Orders command names without regard to ASCII case.
-int compare(const char* a, const char* b) {
-    const auto lower = [](unsigned char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; };
-    while (*a && lower(*a) == lower(*b)) {
-        ++a;
-        ++b;
-    }
-    return lower(*a) - lower(*b);
-}
-
-/// Resolves a one-based name in the registration catalogue.
-const char* name_of(const CommandTable& table, oa_ref32 id) {
-    if (!id || id > table.names.size())
-        not_implemented("command name");
-    return need(table.names[id - 1], "command name");
-}
-
-/// Finds the first name that does not sort before the requested word.
-size_t lower_bound(const CommandTable& table, const char* word) {
-    size_t first = 0, last = table.count;
-    while (first < last) {
-        const auto middle = first + (last - first) / 2;
-        if (compare(name_of(table, table.rows[middle].name), word) < 0)
-            first = middle + 1;
-        else
-            last = middle;
-    }
-    return first;
-}
+using command_lookup::compare;
+using command_lookup::lower_bound;
+using command_lookup::name_of;
+using command_lookup::need;
 
 /// Selects an occupied human, computer or remote player by seat byte.
 KingdomsPlayer* player(KingdomsGame& game, int32_t index) {
@@ -212,30 +180,6 @@ void console_reset_command_table(CommandTable& table, uint8_t flag) {
     table.count = 0;
 }
 
-void console_register_command(CommandTable& table, CommandBinding binding) {
-    const char* key = name_of(table, binding.name);
-    const size_t pos = lower_bound(table, key);
-    if (pos < table.count && std::strcmp(name_of(table, table.rows[pos].name), key) == 0) {
-        table.rows[pos].handler = binding.handler;
-        table.rows[pos].mask = binding.mask;
-        return;
-    }
-    if (table.count == table.rows.size())
-        not_implemented("command table full");
-    for (size_t i = table.count; i > pos; --i)
-        table.rows[i] = table.rows[i - 1];
-    table.rows[pos] = binding;
-    ++table.count;
-}
-
-void console_register_command_list(CommandTable& table, std::span<const CommandBinding> rows) {
-    for (auto row : rows) {
-        if (!row.name)
-            return;
-        console_register_command(table, row);
-    }
-}
-
 void console_set_fallback_handler(CommandTable& table, oa_ref32 handler, uint32_t mask) {
     table.fallback = handler;
     table.fallback_mask = mask;
@@ -313,9 +257,7 @@ void console_dispatch_key(CommandContext& state) {
     else if (key == escape) {
         auto& desktop = *need(state.desktop, "battle desktop");
         if (desktop.game.order_mode == normal_order) {
-            sim::core::walk::WalkHooks walk{};
-            walk.record_at = need(desktop.hooks.record_at, "record_at");
-            (void)sim::core::walk::clear_selected_units(desktop.game, walk);
+            (void)hud::clear_selection(desktop);
             hud::ui_hud_query_desktop_root(desktop.hooks);
         } else
             hud::reset_order(desktop);

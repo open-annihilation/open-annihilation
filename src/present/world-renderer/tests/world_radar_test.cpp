@@ -78,6 +78,19 @@ struct WorldDeleter {
 
 using WorldPtr = std::unique_ptr<oa::World, WorldDeleter>;
 
+/// A square radar frame with equal margins above and below the map picture.
+void fitted_map() {
+    auto game = std::make_unique<oa::Game>();
+    game->map_pixel_width = 1280;
+    game->map_pixel_height = 720;
+    SurfacePool pool;
+    wr::RadarSurfaces surfaces{};
+    wr::radar_build_picture(*game, surfaces, {}, make_host(pool));
+    OA_CHECK(game->radar_width == 126 && game->radar_height == 70);
+    OA_CHECK(game->radar_offset_x == 0 && game->radar_offset_y == 28);
+    wr::radar_free_surfaces(surfaces, make_host(pool));
+}
+
 void wide_map_from_tiles() {
     auto game = std::make_unique<oa::Game>();
     game->map_pixel_width = 64;
@@ -922,6 +935,7 @@ int main(int argc, char** argv) {
         std::puts("installed Acid Foursome radar passed");
         return oa::test::check_exit_status();
     }
+    fitted_map();
     wide_map_from_tiles();
     tall_map_from_minimap();
     halving_mixes_rows_then_columns();

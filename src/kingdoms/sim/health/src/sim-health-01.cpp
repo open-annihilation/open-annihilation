@@ -7,10 +7,12 @@
 
 #include "oa/base/game_math.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 
 namespace oa::kingdoms::sim::health {
 namespace {
@@ -31,6 +33,20 @@ constexpr uint32_t float_infinity_magnitude = 0x7f800000u;
 }
 
 } // namespace
+
+int32_t
+veteran_level(const KingdomsUnit& unit, const KingdomsUnitDef& definition, int32_t limit) noexcept {
+    if ((definition.special_flags & OA_KINGDOMS_SPECIAL_NO_VETERAN) != 0)
+        return 0;
+    if (!override_absent(unit.level_override))
+        return limit;
+    const auto step = static_cast<int32_t>(definition.experience);
+    if (!step || (step == -1 && unit.experience == std::numeric_limits<int32_t>::min())) {
+        std::fputs("invalid veteran experience step\n", stderr);
+        std::abort();
+    }
+    return std::min(unit.experience / step, limit);
+}
 
 void set_veteran_level(
     KingdomsUnit& unit, const KingdomsUnitDef& definition, int32_t level

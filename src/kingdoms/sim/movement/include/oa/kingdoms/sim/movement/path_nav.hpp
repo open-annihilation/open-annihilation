@@ -407,6 +407,27 @@ void path_poll_path_goal(
     const NavigatorHooks& navigator_hooks
 );
 
+/// Sets a stop heading on a ground path, marking it only on change.
+/// @param[in,out] motion unit movement and facing flags
+/// @param[in,out] path navigator attached to the motion
+/// @param heading desired orientation in one turn
+void set_rest_heading(Motion& motion, Navigator& path, uint16_t heading) noexcept;
+
+/// Releases a ground path's stop heading without changing its orientation.
+/// @param[in,out] motion unit movement and facing flags
+/// @param[in,out] path navigator attached to the motion
+void clear_rest_heading(Motion& motion, Navigator& path) noexcept;
+
+/// Checks the route mark used by the motion and steering passes.
+/// @param nav ground navigator
+/// @return one when a stored route is marked, zero otherwise
+[[nodiscard]] uint32_t path_has_waypoints(const Navigator& nav) noexcept;
+
+/// Reads the navigator's terrain-speed switch.
+/// @param nav ground navigator
+/// @return one while the held mark is set, zero otherwise
+[[nodiscard]] int32_t path_is_held(const Navigator& nav) noexcept;
+
 /// Builds a remote path of three points.
 ///
 /// The navigator constructor stores the base kind, the unit slot and no goal.
@@ -475,6 +496,14 @@ path_init_vtol_navigator(VtolNavigator& nav, const KingdomsUnit* unit, const Uni
 /// @param[out] heading heading
 void path_copy_vtol_pose(
     const VtolNavigator& nav, int32_t (&position)[3], int32_t (&next)[3], uint16_t& heading
+);
+
+/// Ends a waypoint path before returning its navigator to the motion pool.
+/// @param[in,out] nav path owned by the departing unit
+/// @param game live match holding the current search
+/// @param hooks matching search and seat activity services
+void path_release_ground_path(
+    Navigator& nav, const KingdomsGame& game, const NavigatorHooks& hooks
 );
 
 } // namespace oa::kingdoms::sim::movement

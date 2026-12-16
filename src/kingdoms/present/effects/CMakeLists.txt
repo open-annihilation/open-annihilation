@@ -5,6 +5,7 @@
 # flame, smoke, spray, hail and circle particles, the effect grid, the
 # piece-effect dispatch and lightning. One source and one test per unit.
 add_library(oa-kingdoms-present-effects
+  src/match_emitters.cpp
   src/render-effects-03.cpp
   src/render-effects-04.cpp
   src/render-effects-05.cpp
@@ -16,15 +17,23 @@ add_library(oa-kingdoms-present-effects
 add_library(oa::kingdoms::present::effects ALIAS oa-kingdoms-present-effects)
 target_include_directories(oa-kingdoms-present-effects PUBLIC include)
 target_link_libraries(oa-kingdoms-present-effects
-  PUBLIC oa-kingdoms-core-combat oa-kingdoms-data-defs-effects
-    oa-kingdoms-core-game oa-kingdoms-core-unit
-    oa-kingdoms-present-core oa-kingdoms-present-view oa-kingdoms-sim-core oa-kingdoms-sim-map
-    oa-kingdoms-sim-orders oa-sim-sprite-animation oa-kingdoms-sim-combat
-    oa-kingdoms-sim-script oa-kingdoms-sim-visibility oa-base-geometry oa-formats-tdf
-  PRIVATE oa-base-bytes oa-options oa-base-game-math oa-base-rand15 oa-formats-gaf)
+  PUBLIC oa-kingdoms-present-view oa-kingdoms-present-core oa-kingdoms-sim-combat
+         oa-kingdoms-sim-script oa-kingdoms-sim-visibility oa-kingdoms-sim-map
+         oa-kingdoms-core-combat oa-kingdoms-data-defs-effects oa-base-geometry
+         oa-kingdoms-core-game oa-sim-sprite-animation oa-formats-tdf
+         oa-kingdoms-core-unit oa-kingdoms-sim-core oa-kingdoms-sim-orders
+  PRIVATE oa::sim::particle_steps oa-base-game-math
+          oa-base-rand15 oa-formats-gaf oa-base-bytes oa-options)
 target_compile_features(oa-kingdoms-present-effects PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-present-effects-emitters-test tests/match_emitters_test.cpp)
+  target_link_libraries(oa-kingdoms-present-effects-emitters-test
+    PRIVATE oa-kingdoms-present-effects oa-base-bytes oa-formats-hpi oa-test-support
+      oa-test-game-data oa-options)
+  add_test(NAME kingdoms-present-effects-emitters COMMAND oa-kingdoms-present-effects-emitters-test)
+  oa_add_kingdoms_game_data_test(kingdoms-present-effects-emitters-data
+    oa-kingdoms-present-effects-emitters-test --data)
   add_executable(oa-kingdoms-present-effects-test tests/effects_test.cpp)
   target_link_libraries(oa-kingdoms-present-effects-test
     PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)

@@ -18,7 +18,6 @@ namespace {
 namespace goals = oa::sim::air_goal_shared;
 using map::CellPoint;
 
-constexpr oa_ref32 target_kind = 2;
 constexpr oa_ref32 seek_kind = 3;
 
 /// Stops when the match cannot supply a required record.
@@ -57,7 +56,7 @@ OrderTarget& air_goal_follow_unit(
     const movement::GoalHooks& links,
     const FlyingGoalHooks& hooks
 ) {
-    goal.owner = {target_kind, order.self};
+    goal.owner = {flying_target_kind, order.self};
     movement::bind_flying_target(goal, &target, links);
     const auto resolve = need(hooks.unit, "unit");
     const KingdomsUnit& unit = resolve(hooks.context, order.bound);

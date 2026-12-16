@@ -28,6 +28,47 @@ using oa::kingdoms::sim::movement::VtolGoalHooks;
 using oa::kingdoms::sim::movement::sim_pick_goal_heading;
 using oa::kingdoms::sim::movement::sim_unit_reaches_goal;
 
+// Reference cases, generated: set shjgjrjqsr, 10 cases. Do not edit by hand.
+enum KeepVtolGoalBuffer : int8_t { keep_vtol_goal_goal };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct KeepVtolGoalRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct KeepVtolGoalCase {
+    KeepVtolGoalRef self{};
+    uint16_t goal_flags{};
+    KeepVtolGoalRef goal_target{};
+    uint32_t result{};
+};
+
+inline constexpr KeepVtolGoalCase keep_vtol_goal_cases[] = {
+    {{keep_vtol_goal_goal, 0}, 0u, {-1, 0}, 0u},
+    {{keep_vtol_goal_goal, 0}, 1u, {-1, 0}, 0u},
+    {{keep_vtol_goal_goal, 0}, 0u, {-1, 1}, 0u},
+    {{keep_vtol_goal_goal, 0}, 1u, {-1, 1}, 1u},
+    {{keep_vtol_goal_goal, 0}, 2u, {-1, 1}, 0u},
+    {{keep_vtol_goal_goal, 0}, 65534u, {-1, 4294967295}, 0u},
+    {{keep_vtol_goal_goal, 0}, 65535u, {-1, 0}, 0u},
+    {{keep_vtol_goal_goal, 0}, 129u, {-1, 2147483648}, 1u},
+    {{keep_vtol_goal_goal, 0}, 17u, {-1, 65536}, 1u},
+    {{keep_vtol_goal_goal, 0}, 256u, {-1, 256}, 0u},
+};
+// End of reference cases shjgjrjqsr.
+
+void check_goal_retention() {
+    for (const auto& item : keep_vtol_goal_cases) {
+        VtolGoal goal{};
+        goal.flags = item.goal_flags;
+        goal.target = static_cast<uint32_t>(item.goal_target.offset);
+        const auto keep = oa::kingdoms::sim::movement::path_keep_vtol_goal(goal);
+        OA_CHECK(keep == static_cast<int32_t>(item.result));
+    }
+}
+
 struct PointCall {
     WorldPoint point{};
     int calls = 0;
@@ -423,6 +464,7 @@ void sweet_without_unit() {
 } // namespace
 
 int main() {
+    check_goal_retention();
     check_layout();
     check_stored_and_target_headings();
     check_sweet_spot_heading();

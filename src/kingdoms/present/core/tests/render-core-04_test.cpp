@@ -3086,6 +3086,101 @@ inline constexpr TileOverlapChange tile_overlap_changes[] = {
 };
 // End of reference cases zxpqgyygxn.
 
+// clang-format off
+// Reference cases, generated: set kxpzvkzmky, 5 cases. Do not edit by hand.
+enum NodeBoundsBuffer : int8_t { node_bounds_tree, node_bounds_points };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct NodeBoundsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct NodeBoundsCase {
+    NodeBoundsRef tree_arg{};
+    NodeBoundsRef minimum{};
+    NodeBoundsRef maximum{};
+    int32_t recurse{};
+    int32_t tree_count{};
+    int32_t tree_delta[3]{};
+    NodeBoundsRef tree_vertices{};
+    NodeBoundsRef tree_sibling{};
+    NodeBoundsRef tree_child{};
+    NodeBoundsRef tree_left{};
+    NodeBoundsRef tree_below{};
+    int32_t points_origin[3]{};
+    int32_t points_low[3]{};
+    int32_t points_high[3]{};
+    /// Index into node_bounds_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr NodeBoundsCase node_bounds_cases[] = {
+    {{node_bounds_tree, 0}, {node_bounds_points, 12}, {node_bounds_points, 24}, 0, 2, {2, -4, 8}, {node_bounds_tree, 156}, {node_bounds_tree, 52}, {node_bounds_tree, 104}, {node_bounds_tree, 192}, {node_bounds_tree, 228}, {1, 2, -3}, {-1, -1, -1}, {1, 1, 1}, 0, 15},
+    {{node_bounds_tree, 0}, {node_bounds_points, 12}, {node_bounds_points, 24}, 0, 3, {2, -4, 8}, {node_bounds_tree, 156}, {node_bounds_tree, 52}, {node_bounds_tree, 104}, {node_bounds_tree, 192}, {node_bounds_tree, 228}, {1, 2, -3}, {-1, -1, -1}, {1, 1, 1}, 15, 5},
+    {{node_bounds_tree, 0}, {node_bounds_points, 12}, {node_bounds_points, 24}, 2, 3, {2, -4, 8}, {node_bounds_tree, 156}, {node_bounds_tree, 52}, {node_bounds_tree, 104}, {node_bounds_tree, 192}, {node_bounds_tree, 228}, {1, 2, -3}, {-5, -5, -5}, {5, 5, 5}, 20, 6},
+    {{node_bounds_tree, 0}, {node_bounds_points, 12}, {node_bounds_points, 24}, 1, 3, {2147483647, (-2147483647 - 1), 0}, {node_bounds_tree, 156}, {node_bounds_tree, 52}, {node_bounds_tree, 104}, {node_bounds_tree, 192}, {node_bounds_tree, 228}, {1, -2, 2147483640}, {0, 0, 0}, {0, 0, 0}, 26, 17},
+    {{node_bounds_tree, 0}, {node_bounds_points, 12}, {node_bounds_points, 24}, 0, 3, {2, 3, 4}, {node_bounds_tree, 156}, {node_bounds_tree, 52}, {node_bounds_tree, 104}, {node_bounds_tree, 192}, {node_bounds_tree, 228}, {1, 2, 3}, {-88, -88, -88}, {90, 90, 90}, 43, 6},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct NodeBoundsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr NodeBoundsChange node_bounds_changes[] = {
+    {node_bounds_points, 12, 0x00},
+    {node_bounds_points, 13, 0x00},
+    {node_bounds_points, 14, 0x00},
+    {node_bounds_points, 15, 0x00},
+    {node_bounds_points, 16, 0x00},
+    {node_bounds_points, 17, 0x00},
+    {node_bounds_points, 18, 0x00},
+    {node_bounds_points, 19, 0x00},
+    {node_bounds_points, 20, 0x00},
+    {node_bounds_points, 21, 0x00},
+    {node_bounds_points, 22, 0x00},
+    {node_bounds_points, 23, 0x00},
+    {node_bounds_points, 24, 0x00},
+    {node_bounds_points, 28, 0x00},
+    {node_bounds_points, 32, 0x00},
+    {node_bounds_points, 12, 0xfe},
+    {node_bounds_points, 16, 0xea},
+    {node_bounds_points, 20, 0xf1},
+    {node_bounds_points, 24, 0x11},
+    {node_bounds_points, 32, 0x13},
+    {node_bounds_points, 12, 0x6c},
+    {node_bounds_points, 16, 0x92},
+    {node_bounds_points, 20, 0x5e},
+    {node_bounds_points, 24, 0x64},
+    {node_bounds_points, 28, 0x9c},
+    {node_bounds_points, 32, 0x78},
+    {node_bounds_points, 12, 0x06},
+    {node_bounds_points, 15, 0x80},
+    {node_bounds_points, 16, 0x05},
+    {node_bounds_points, 19, 0x80},
+    {node_bounds_points, 20, 0x56},
+    {node_bounds_points, 21, 0xff},
+    {node_bounds_points, 22, 0xff},
+    {node_bounds_points, 23, 0xff},
+    {node_bounds_points, 24, 0xfb},
+    {node_bounds_points, 25, 0xff},
+    {node_bounds_points, 26, 0xff},
+    {node_bounds_points, 27, 0x7f},
+    {node_bounds_points, 28, 0xf8},
+    {node_bounds_points, 29, 0xff},
+    {node_bounds_points, 30, 0xff},
+    {node_bounds_points, 31, 0x7f},
+    {node_bounds_points, 32, 0x78},
+    {node_bounds_points, 12, 0xfe},
+    {node_bounds_points, 16, 0xf1},
+    {node_bounds_points, 20, 0xed},
+    {node_bounds_points, 24, 0x11},
+    {node_bounds_points, 28, 0x08},
+    {node_bounds_points, 32, 0x0f},
+};
+// End of reference cases kxpzvkzmky.
+// clang-format on
+
 /// Applies a case's edits to a complete image, including the bytes that must stay unchanged.
 template <class Case, class Change>
 void apply_changes(const Case& c, const Change* changes, int buffer, void* data, size_t size) {
@@ -3219,7 +3314,8 @@ ModelPoint point(const int32_t* values) {
 }
 
 /// Checks the vertex threshold, offset inheritance and wrapping additions.
-void check_bounds() {
+template <class Cases, class Changes, class Measure>
+void check_bounds(const Cases& cases, const Changes& changes, int buffer, Measure measure) {
     struct Tree {
         PackedNode root{};
         PackedNode sibling{};
@@ -3238,7 +3334,7 @@ void check_bounds() {
         };
     };
 
-    for (const auto& c : bounds_cases) {
+    for (const auto& c : cases) {
         Tree tree{};
         tree.root.vertex_count = c.tree_count;
         tree.root.offset = point(c.tree_delta);
@@ -3255,8 +3351,8 @@ void check_bounds() {
             point(c.points_origin), point(c.points_low), point(c.points_high)
         };
         auto expected = box;
-        apply_changes(c, bounds_changes, bounds_points, expected.data(), sizeof expected);
-        render_accumulate_bounds(tree.root, box[0], box[1], box[2], c.recurse, tree_access(&tree));
+        apply_changes(c, changes, buffer, expected.data(), sizeof expected);
+        measure(tree.root, box, c.recurse, tree_access(&tree));
         OA_CHECK(std::memcmp(box.data(), expected.data(), sizeof box) == 0);
     }
 }
@@ -3679,7 +3775,22 @@ void check_render_core_04() {
         OA_CHECK(pending.front() == "render_closest_palette_index");
     check_load();
     check_packing();
-    check_bounds();
+    check_bounds(
+        bounds_cases,
+        bounds_changes,
+        bounds_points,
+        [](const auto& root, auto& box, int recurse, const auto& access) {
+            render_accumulate_bounds(root, box[0], box[1], box[2], recurse, access);
+        }
+    );
+    check_bounds(
+        node_bounds_cases,
+        node_bounds_changes,
+        node_bounds_points,
+        [](const auto& root, auto& box, int recurse, const auto& access) {
+            render_node_bounds(root, box[1], box[2], recurse, access);
+        }
+    );
     check_palette();
     check_shared_draws();
     for (const auto& c : gray_cases)

@@ -980,6 +980,25 @@ int32_t* path_budget_from_tick_age(
     return out;
 }
 
+void sim_zero_search_block(std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> counts) noexcept {
+    std::fill(counts.begin(), counts.end(), 0);
+}
+
+void sim_alloc_ai_search(
+    KingdomsGame& game,
+    map::PathSearch* search,
+    const SearchStores& stores,
+    std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> counts
+) {
+    if (search) {
+        map::path_alloc_search_grid(*search, game, stores.cells, stores.touched);
+        game.ai_search = 1;
+    } else {
+        game.ai_search = 0;
+    }
+    sim_zero_search_block(counts);
+}
+
 void path_free_search_grid(const map::PathSearch& search, const GridReleaseHooks& hooks) {
     if (hooks.release_blocks == nullptr) {
         not_implemented("path_free_search_grid");

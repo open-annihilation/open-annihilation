@@ -100,12 +100,19 @@ OA_ASSERT_SIZE(ParticleNode<GridParticle>, 32);
 OA_ASSERT_OFFSET(ParticleNode<GridParticle>, next, 0);
 OA_ASSERT_OFFSET(ParticleNode<GridParticle>, previous, 4);
 OA_ASSERT_OFFSET(ParticleNode<GridParticle>, particle, 8);
+OA_ASSERT_SIZE(ParticleNode<SprayParticle>, 48);
+OA_ASSERT_OFFSET(ParticleNode<SprayParticle>, next, 0);
+OA_ASSERT_OFFSET(ParticleNode<SprayParticle>, previous, 4);
+OA_ASSERT_OFFSET(ParticleNode<SprayParticle>, particle, 8);
+OA_ASSERT_SIZE(ParticleNode<SplashParticle>, 36);
+OA_ASSERT_OFFSET(ParticleNode<SplashParticle>, next, 0);
+OA_ASSERT_OFFSET(ParticleNode<SplashParticle>, previous, 4);
+OA_ASSERT_OFFSET(ParticleNode<SplashParticle>, particle, 8);
 
-/// Hail, stationary animations and the texture grid use byte references into a
-/// contiguous range with room for one sentinel and up to cap particles.
+/// The emitter supplies one sentinel and up to cap particles in a contiguous range.
 /// Reclaimed slots are held separately so removing a node preserves its payload.
 template <class T>
-struct EffectNodeStore {
+struct ParticleRange {
     oa_ref32 base{};
     std::span<ParticleNode<T>> nodes{};
     uint32_t used{};
@@ -117,13 +124,6 @@ struct EffectNodeStore {
 struct ParticleSequence {
     oa_ref32 ref{};
     const formats::gaf::Sequence* frames{};
-};
-
-/// The battle loads the three damage-flame pools directly into this owner.
-struct SprayState {
-    oa_ref32 smoke{};
-    oa_ref32 splash{};
-    data::defs_effects::FlameTable flames{};
 };
 
 /// Space for one packed emitter of any of the three types.
@@ -145,7 +145,7 @@ struct EffectStore {
     std::span<TextureEmitterSlot> records{};
     oa_ref32 grid_ref{};
     oa_ref32 pixels_ref{};
-    EffectNodeStore<GridParticle> particles{};
+    ParticleRange<GridParticle> particles{};
     std::string name{};
     std::unique_ptr<oa_ref32[]> emitters{};
     std::unique_ptr<uint8_t[]> grid{};
@@ -237,8 +237,8 @@ HailParticle& render_init_particle_animation(
 /// @param interval ticks between puffs
 /// @param game current simulation clock
 void render_spawn_velocity_burst(
-    ParticleChain& emitter,
-    EffectNodeStore<HailParticle>& store,
+    ParticleEmitter& emitter,
+    ParticleRange<HailParticle>& store,
     uint32_t count,
     const CellPoint& point,
     ParticleSequence sequence,
@@ -269,8 +269,8 @@ render_xform_and_flag(ListParticle& particle, const formats::gaf::Sequence& fram
 /// @param point world position in 16.16 units
 /// @param sequence picture sequence
 void render_fill_emitter_to_cap(
-    ParticleChain& emitter,
-    EffectNodeStore<ListParticle>& store,
+    ParticleEmitter& emitter,
+    ParticleRange<ListParticle>& store,
     uint32_t count,
     const CellPoint& point,
     ParticleSequence sequence

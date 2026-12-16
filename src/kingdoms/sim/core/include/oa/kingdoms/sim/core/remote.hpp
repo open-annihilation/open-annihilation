@@ -198,18 +198,7 @@ struct MotionBitHooks {
     uint32_t (*read_bits)(void* context, BitCursor& cursor, int32_t bit_count){};
 };
 
-/// One seat's second team-mark byte per other seat.
-///
-/// The seat record carries ten of these bytes immediately after team_seat,
-/// and one further byte this walk does not write. The seat record's owner
-/// should split the ten bytes out. Until then the caller passes them here.
-struct TeamSeatMark {
-    uint8_t mark[OA_KINGDOMS_PLAYER_COUNT]{};
-};
-
-OA_ASSERT_SIZE(TeamSeatMark, OA_KINGDOMS_PLAYER_COUNT);
-
-/// The setup lookup, the walk, the second mark rows, and the calls of the
+/// The setup lookup, the walk, and the calls of the
 /// alliance reset. An unset call ends the program and names the call. It
 /// does not skip.
 struct AlliedHooks {
@@ -227,14 +216,10 @@ struct AlliedHooks {
     /// The object register is ignored. Both arguments and the result are the
     /// whole register. A start at or above allied_seat_count returns
     /// allied_scan_end. Otherwise the result is the first index from `start`
-    /// through the last visited seat whose side byte matches the seat's,
-    /// whose status byte is nonzero, and whose side byte is not 4, or the
+    /// through the last visited seat whose alliance mark matches the seat's,
+    /// whose status byte is nonzero, and whose alliance mark is not 4, or the
     /// index that is the seat itself. Null ends the program.
     int32_t (*next_allied_seat)(void* context, int32_t seat, int32_t start){};
-
-    /// Second mark row of each visited seat: allied_seat_count rows, in seat
-    /// order. Must be set when a seat is marked.
-    TeamSeatMark* follow{};
 
     /// Calls of the alliance reset, with their own context.
     ///
@@ -289,6 +274,13 @@ void sim_unpack_motion_bits(
     const MotionBitHooks& hooks
 ) noexcept;
 
+/// Searches from start for the seat itself or an active seat with the same
+/// alliance mark. Mark four denotes an unassigned team. Returns allied_scan_end
+/// if there are no further matches among the ten playing seats.
+[[nodiscard]] int32_t sim_next_allied_seat(
+    const KingdomsGame& game, int32_t seat, int32_t start, const phases::SeatHooks& hooks
+) noexcept;
+
 /// Marks allied seats across the ten visited seats.
 ///
 /// Calls phases::sim_reset_seat_alliances with alliance_reset_argument and
@@ -308,8 +300,13 @@ void sim_unpack_motion_bits(
 /// seat's walk.
 ///
 /// @param[in,out] game match whose first ten seats are visited
-/// @param hooks setup lookup, walk, second mark rows, and the reset's calls;
+/// @param hooks setup lookup, walk, and the reset's calls;
 ///        an unset call ends the program
 void sim_mark_allied_team_bytes(KingdomsGame& game, const AlliedHooks& hooks) noexcept;
+
+/// Rebuilds both alliance rows from the setup marks when play starts.
+/// @param[in,out] game all seat records including the spare
+/// @param hooks allied seat scan for the current match
+void sim_rebuild_alliance_rows(KingdomsGame& game, const AlliedHooks& hooks) noexcept;
 
 } // namespace oa::kingdoms::sim::core::remote

@@ -7,7 +7,9 @@
 // it for the game that --game names.
 #pragma once
 
+#include "oa/app/shell/ground_picture.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -34,8 +36,18 @@ struct GameStartFacts {
     std::optional<std::size_t> frame_limit{};
     /// The map named by `--terrain`, empty for a normal start.
     std::string terrain_map{};
+    GroundPresenter ground{};
     /// Ticks requested for a headless match, including zero for the start alone.
     std::optional<std::size_t> match_ticks{};
+    /// Seed for both match generators, including zero. Empty uses the clocks.
+    std::optional<uint32_t> seed{};
+    /// File requested for the per-tick trace, empty for no trace.
+    std::filesystem::path trace_digest{};
+    /// Give the local commander a movement order at match start.
+    bool give_orders{};
+    /// Requested skirmish display size in pixels, zero for the default view.
+    int match_width{};
+    int match_height{};
 };
 
 /// One game the build can start.

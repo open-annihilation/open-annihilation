@@ -350,7 +350,7 @@ definition_of(const KingdomsUnit& unit, const BuilderTickHooks& hooks) {
 
 [[nodiscard]] int32_t cell_dword(const BuildSite& site) noexcept {
     int32_t packed = 0;
-    std::memcpy(&packed, site.cell, sizeof packed);
+    std::memcpy(&packed, &site.tile, sizeof packed);
     return packed;
 }
 
@@ -429,14 +429,14 @@ lists_of(const KingdomsUnit& unit, const BuilderTickHooks& hooks) {
     return need(hooks.motion_site_lists, "motion_site_lists")(hooks.squad.context, unit);
 }
 
-oa_ref32 indexed_site(const MotionSiteLists& lists, int32_t site_id) {
+int32_t indexed_site(const MotionSiteLists& lists, int32_t site_id) {
     const bool alternate = site_id < 0;
     const auto entries = alternate ? lists.alternate : lists.primary;
     const uint32_t index =
         alternate ? ~static_cast<uint32_t>(site_id) : static_cast<uint32_t>(site_id) - 1u;
     if (index >= entries.size())
         invalid("motion site index");
-    return entries[index];
+    return entries[index].centre;
 }
 
 struct UnitStore {
@@ -784,8 +784,8 @@ void sim_stage_squad_units(
                 return;
             }
             const int32_t own_id = state.values[site_word];
-            const oa_ref32 own_site = indexed_site(*lists, own_id);
-            const oa_ref32 other_site = indexed_site(*lists, other_id);
+            const int32_t own_site = indexed_site(*lists, own_id);
+            const int32_t other_site = indexed_site(*lists, other_id);
             if (own_site != other_site) {
                 --count;
                 continue;
@@ -819,7 +819,7 @@ uint8_t sim_gather_build_candidates(
     KingdomsUnit* unit = store.units[draw(random_state, store.count)];
     const MotionSiteLists* lists = lists_of(*unit, hooks);
     bool any_site = false;
-    oa_ref32 site_key = 0;
+    int32_t site_key = 0;
     if (lists == nullptr) {
         any_site = true;
     } else {
@@ -854,7 +854,7 @@ uint8_t sim_gather_build_candidates(
                 continue;
             }
             if (!any_site) {
-                if (site_key != lists->alternate[index]) {
+                if (site_key != lists->alternate[index].centre) {
                     continue;
                 }
             }

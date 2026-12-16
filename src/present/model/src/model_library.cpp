@@ -5,6 +5,7 @@
 #include "oa/present/model/model_library.hpp"
 
 #include "oa/formats/hpi.hpp"
+#include "oa/formats/objects3d/model_order.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/span_sample.hpp"
@@ -35,26 +36,6 @@ std::string folded(std::string_view text) {
 bool readable_frame(const formats::gaf::Frame& frame) noexcept {
     return !frame.compressed && frame.layers.empty() && frame.width != 0 && frame.height != 0 &&
            frame.pixels.size() >= static_cast<std::size_t>(frame.width) * frame.height;
-}
-
-/// Returns the mean vertex Y of a primitive, the load-time sort key.
-///
-/// No corners give 0, and a corner past the vertices adds nothing.
-///
-/// @param object object holding the vertices
-/// @param primitive primitive whose corners are averaged
-/// @return the truncated mean of the corners' Y
-int32_t mean_vertex_y(
-    const formats::objects3d::Object& object, const formats::objects3d::Primitive& primitive
-) noexcept {
-    const auto count = static_cast<int32_t>(primitive.vertex_indices.size());
-    if (count == 0)
-        return 0;
-    uint32_t sum = 0;
-    for (const uint16_t index : primitive.vertex_indices)
-        if (index < object.vertices.size())
-            sum += static_cast<uint32_t>(object.vertices[index].y);
-    return static_cast<int32_t>(sum) / count;
 }
 
 /// Returns whether step_texture_animations advances a primitive's cursor.
@@ -244,23 +225,16 @@ void sort_object_primitives(
     order.resize(count);
     for (uint32_t i = 0; i < count; ++i)
         order[i] = i;
-    const int32_t selection = object.selection_primitive;
-    if (selection != -1 && count > 0 && selection >= 0 && static_cast<uint32_t>(selection) < count)
-        std::swap(order[0], order[static_cast<uint32_t>(selection)]);
-    if (count < 3)
-        return;
-    bool swapped = false;
-    do {
-        swapped = false;
-        for (uint32_t i = 1; i + 1 < count; ++i) {
-            const int32_t here = mean_vertex_y(object, object.primitives[order[i]]);
-            const int32_t next = mean_vertex_y(object, object.primitives[order[i + 1]]);
-            if (next < here) {
-                std::swap(order[i], order[i + 1]);
-                swapped = true;
-            }
-        }
-    } while (swapped);
+    formats::objects3d::order_piece_faces(
+        count,
+        object.selection_primitive,
+        [&](uint32_t slot) {
+            return formats::objects3d::mean_vertex_y(
+                object.vertices, object.primitives[order[slot]].vertex_indices
+            );
+        },
+        [&](uint32_t a, uint32_t b) { std::swap(order[a], order[b]); }
+    );
 }
 
 const PreparedModel& prepare_model(

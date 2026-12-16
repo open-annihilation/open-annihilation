@@ -34,7 +34,6 @@ using oa::kingdoms::sim::core::remote::MapCoordBits;
 using oa::kingdoms::sim::core::remote::MotionBitHooks;
 using oa::kingdoms::sim::core::remote::MotionMarks;
 using oa::kingdoms::sim::core::remote::RemotePath;
-using oa::kingdoms::sim::core::remote::TeamSeatMark;
 using oa::kingdoms::sim::core::remote::sim_mark_allied_team_bytes;
 using oa::kingdoms::sim::core::remote::sim_unpack_motion_bits;
 
@@ -577,14 +576,13 @@ struct SeatTable {
     std::unique_ptr<KingdomsGame> game = std::make_unique<KingdomsGame>();
     KingdomsPlayer* players = game->players;
     KingdomsNetPlayerSetup setups[10]{};
-    TeamSeatMark follows[10]{};
     AllyLog log{};
 };
 
 void fill_mark(SeatTable& table, int seat) {
     for (int i = 0; i < 10; ++i) {
         table.players[seat].team_seat[i] = 0x5A;
-        table.follows[seat].mark[i] = 0x5A;
+        table.players[seat].team_follow[i] = 0x5A;
     }
 }
 
@@ -601,7 +599,6 @@ AlliedHooks ally_hooks(SeatTable& table) {
     hooks.context = &table.log;
     hooks.setup_for = fake_setup_for;
     hooks.next_allied_seat = fake_next;
-    hooks.follow = table.follows;
     hooks.seats.context = &table.log;
     hooks.seats.info_for = fake_info_for;
     return hooks;
@@ -611,6 +608,109 @@ void expect_reset_without_info(const AllyLog& log) {
     OA_CHECK(log.info_calls == 0);
     for (std::size_t i = 0; i < log.order.size(); ++i)
         OA_CHECK(log.order[i] == 1);
+}
+
+// clang-format off
+// Reference cases, generated: set myxmrzzwjy, 7 cases. Do not edit by hand.
+enum NextAlliedBuffer : int8_t { next_allied_game, next_allied_infos };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct NextAlliedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct NextAlliedCase {
+    const char* name{};
+    int32_t seat{};
+    int32_t start{};
+    NextAlliedRef game_info0{};
+    uint8_t game_status0{};
+    NextAlliedRef game_info1{};
+    uint8_t game_status1{};
+    NextAlliedRef game_info2{};
+    uint8_t game_status2{};
+    NextAlliedRef game_info3{};
+    uint8_t game_status3{};
+    NextAlliedRef game_info4{};
+    uint8_t game_status4{};
+    NextAlliedRef game_info5{};
+    uint8_t game_status5{};
+    NextAlliedRef game_info6{};
+    uint8_t game_status6{};
+    NextAlliedRef game_info7{};
+    uint8_t game_status7{};
+    NextAlliedRef game_info8{};
+    uint8_t game_status8{};
+    NextAlliedRef game_info9{};
+    uint8_t game_status9{};
+    uint8_t infos_mark0{};
+    uint8_t infos_mark1{};
+    uint8_t infos_mark2{};
+    uint8_t infos_mark3{};
+    uint8_t infos_mark4{};
+    uint8_t infos_mark5{};
+    uint8_t infos_mark6{};
+    uint8_t infos_mark7{};
+    uint8_t infos_mark8{};
+    uint8_t infos_mark9{};
+    NextAlliedRef game_ptr{};
+    int32_t result{};
+};
+inline constexpr NextAlliedCase next_allied_cases[] = {
+    {"self", 0, 0, {next_allied_infos, 0}, 0u, {next_allied_infos, 256}, 0u, {next_allied_infos, 512}, 1u, {next_allied_infos, 768}, 1u, {next_allied_infos, 1024}, 1u, {next_allied_infos, 1280}, 1u, {next_allied_infos, 1536}, 0u, {next_allied_infos, 1792}, 1u, {next_allied_infos, 2048}, 0u, {next_allied_infos, 2304}, 3u, 2u, 2u, 4u, 2u, 4u, 3u, 2u, 5u, 2u, 2u, {next_allied_game, 0}, 0},
+    {"skip", 0, 1, {next_allied_infos, 0}, 0u, {next_allied_infos, 256}, 0u, {next_allied_infos, 512}, 1u, {next_allied_infos, 768}, 1u, {next_allied_infos, 1024}, 1u, {next_allied_infos, 1280}, 1u, {next_allied_infos, 1536}, 0u, {next_allied_infos, 1792}, 1u, {next_allied_infos, 2048}, 0u, {next_allied_infos, 2304}, 3u, 2u, 2u, 4u, 2u, 4u, 3u, 2u, 5u, 2u, 2u, {next_allied_game, 0}, 3},
+    {"last", 3, 4, {next_allied_infos, 0}, 0u, {next_allied_infos, 256}, 0u, {next_allied_infos, 512}, 1u, {next_allied_infos, 768}, 1u, {next_allied_infos, 1024}, 1u, {next_allied_infos, 1280}, 1u, {next_allied_infos, 1536}, 0u, {next_allied_infos, 1792}, 1u, {next_allied_infos, 2048}, 0u, {next_allied_infos, 2304}, 3u, 2u, 2u, 4u, 2u, 4u, 3u, 2u, 5u, 2u, 2u, {next_allied_game, 0}, 9},
+    {"none", 7, 8, {next_allied_infos, 0}, 0u, {next_allied_infos, 256}, 0u, {next_allied_infos, 512}, 1u, {next_allied_infos, 768}, 1u, {next_allied_infos, 1024}, 1u, {next_allied_infos, 1280}, 1u, {next_allied_infos, 1536}, 0u, {next_allied_infos, 1792}, 1u, {next_allied_infos, 2048}, 0u, {next_allied_infos, 2304}, 3u, 2u, 2u, 4u, 2u, 4u, 3u, 2u, 5u, 2u, 2u, {next_allied_game, 0}, -1},
+    {"no_team", 2, 3, {next_allied_infos, 0}, 0u, {next_allied_infos, 256}, 0u, {next_allied_infos, 512}, 1u, {next_allied_infos, 768}, 1u, {next_allied_infos, 1024}, 1u, {next_allied_infos, 1280}, 1u, {next_allied_infos, 1536}, 0u, {next_allied_infos, 1792}, 1u, {next_allied_infos, 2048}, 0u, {next_allied_infos, 2304}, 3u, 2u, 2u, 4u, 2u, 4u, 3u, 2u, 5u, 2u, 2u, {next_allied_game, 0}, -1},
+    {"end", 0, 10, {next_allied_infos, 0}, 0u, {next_allied_infos, 256}, 0u, {next_allied_infos, 512}, 1u, {next_allied_infos, 768}, 1u, {next_allied_infos, 1024}, 1u, {next_allied_infos, 1280}, 1u, {next_allied_infos, 1536}, 0u, {next_allied_infos, 1792}, 1u, {next_allied_infos, 2048}, 0u, {next_allied_infos, 2304}, 3u, 2u, 2u, 4u, 2u, 4u, 3u, 2u, 5u, 2u, 2u, {next_allied_game, 0}, -1},
+    {"first", 9, 0, {next_allied_infos, 0}, 0u, {next_allied_infos, 256}, 0u, {next_allied_infos, 512}, 1u, {next_allied_infos, 768}, 1u, {next_allied_infos, 1024}, 1u, {next_allied_infos, 1280}, 1u, {next_allied_infos, 1536}, 0u, {next_allied_infos, 1792}, 1u, {next_allied_infos, 2048}, 0u, {next_allied_infos, 2304}, 3u, 2u, 2u, 4u, 2u, 4u, 3u, 2u, 5u, 2u, 2u, {next_allied_game, 0}, 3},
+};
+// End of reference cases myxmrzzwjy.
+// clang-format on
+
+void check_allied_scan() {
+    using namespace oa::kingdoms;
+    auto game = std::make_unique<KingdomsGame>();
+    KingdomsPlayerInfo info[OA_KINGDOMS_PLAYER_COUNT]{};
+    const sim::core::phases::SeatHooks hooks{
+        info, [](void* context, oa_ref32 ref) {
+            return &static_cast<KingdomsPlayerInfo*>(context)[ref - 1];
+        }
+    };
+    for (const auto& c : next_allied_cases) {
+        const uint8_t status[] = {
+            c.game_status0,
+            c.game_status1,
+            c.game_status2,
+            c.game_status3,
+            c.game_status4,
+            c.game_status5,
+            c.game_status6,
+            c.game_status7,
+            c.game_status8,
+            c.game_status9
+        };
+        const uint8_t marks[] = {
+            c.infos_mark0,
+            c.infos_mark1,
+            c.infos_mark2,
+            c.infos_mark3,
+            c.infos_mark4,
+            c.infos_mark5,
+            c.infos_mark6,
+            c.infos_mark7,
+            c.infos_mark8,
+            c.infos_mark9
+        };
+        for (unsigned i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
+            game->players[i].player_info = i + 1;
+            game->players[i].status = status[i];
+            sim::core::phases::info_alliance_mark(info[i]).mark = marks[i];
+        }
+        OA_CHECK(
+            sim::core::remote::sim_next_allied_seat(*game, c.seat, c.start, hooks) == c.result
+        );
+    }
 }
 
 void check_allied_walk() {
@@ -666,7 +766,7 @@ void check_allied_walk() {
         for (int slot = 0; slot < 10; ++slot) {
             const uint8_t byte = want[seat][slot] == 0 ? 0x5A : 1;
             OA_CHECK(table.players[seat].team_seat[slot] == byte);
-            OA_CHECK(table.follows[seat].mark[slot] == byte);
+            OA_CHECK(table.players[seat].team_follow[slot] == byte);
         }
     }
 }
@@ -687,7 +787,7 @@ void check_occupied_two_and_empty_other() {
     const AlliedHooks hooks = ally_hooks(table);
     sim_mark_allied_team_bytes(*table.game, hooks);
     OA_CHECK(table.players[0].team_seat[1] == 1);
-    OA_CHECK(table.follows[0].mark[1] == 1);
+    OA_CHECK(table.players[0].team_follow[1] == 1);
 }
 
 void check_other_seat_occupied_two(uint8_t other_role, bool marked) {
@@ -714,7 +814,7 @@ void check_other_seat_occupied_two(uint8_t other_role, bool marked) {
             const bool set = marked && ((seat == 0 && index == 1) || (seat == 1 && index == 0));
             const uint8_t byte = set ? 1 : 0x5A;
             OA_CHECK(table.players[seat].team_seat[index] == byte);
-            OA_CHECK(table.follows[seat].mark[index] == byte);
+            OA_CHECK(table.players[seat].team_follow[index] == byte);
         }
     }
 }
@@ -736,7 +836,7 @@ void check_empty_seats_unchanged() {
     OA_CHECK(std::memcmp(before.data(), table.game->players, before.size()) == 0);
     for (int seat = 0; seat < 10; ++seat) {
         for (int index = 0; index < 10; ++index)
-            OA_CHECK(table.follows[seat].mark[index] == 0x5A);
+            OA_CHECK(table.players[seat].team_follow[index] == 0x5A);
     }
 }
 
@@ -841,9 +941,143 @@ void call_null_other_setup() {
 }
 #endif
 
+// clang-format off
+// Reference cases, generated: set vnghmhkwmt, 7 cases. Do not edit by hand.
+enum RebuildRowsBuffer : int8_t { rebuild_rows_game };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RebuildRowsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RebuildRowsCase {
+    const char* name{};
+    uint32_t self{};
+    uint32_t game_present{};
+    uint8_t game_status{};
+    uint8_t game_index{};
+    uint8_t game_first{};
+    uint8_t game_second{};
+    uint8_t game_last{};
+    RebuildRowsRef active{};
+    /// Index into rebuild_rows_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into rebuild_rows_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr RebuildRowsCase rebuild_rows_cases[] = {
+    {"local", 0u, 1u, 1u, 0u, 8u, 9u, 10u, {rebuild_rows_game, 0}, 0, 8, 0, 4},
+    {"computer", 0u, 2u, 2u, 0u, 8u, 9u, 10u, {rebuild_rows_game, 0}, 8, 4, 4, 2},
+    {"remote", 0u, 1u, 3u, 0u, 8u, 9u, 10u, {rebuild_rows_game, 0}, 12, 7, 6, 3},
+    {"closed", 0u, 1u, 4u, 0u, 8u, 9u, 10u, {rebuild_rows_game, 0}, 19, 3, 9, 0},
+    {"vacant", 0u, 0u, 1u, 0u, 8u, 9u, 10u, {rebuild_rows_game, 0}, 22, 3, 9, 0},
+    {"spare", 0u, 1u, 1u, 10u, 8u, 9u, 10u, {rebuild_rows_game, 0}, 25, 3, 9, 0},
+    {"idle", 0u, 1u, 0u, 0u, 8u, 9u, 10u, {rebuild_rows_game, 0}, 28, 3, 9, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RebuildRowsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr RebuildRowsChange rebuild_rows_changes[] = {
+    {rebuild_rows_game, 9392, 0x01},
+    {rebuild_rows_game, 9395, 0x01},
+    {rebuild_rows_game, 9401, 0x01},
+    {rebuild_rows_game, 9403, 0x01},
+    {rebuild_rows_game, 9406, 0x01},
+    {rebuild_rows_game, 9412, 0x01},
+    {rebuild_rows_game, 9413, 0x00},
+    {rebuild_rows_game, 12112, 0x00},
+    {rebuild_rows_game, 9392, 0x01},
+    {rebuild_rows_game, 9403, 0x01},
+    {rebuild_rows_game, 9413, 0x00},
+    {rebuild_rows_game, 12112, 0x00},
+    {rebuild_rows_game, 9392, 0x00},
+    {rebuild_rows_game, 9393, 0x01},
+    {rebuild_rows_game, 9400, 0x01},
+    {rebuild_rows_game, 9404, 0x01},
+    {rebuild_rows_game, 9411, 0x01},
+    {rebuild_rows_game, 9413, 0x00},
+    {rebuild_rows_game, 12112, 0x00},
+    {rebuild_rows_game, 9392, 0x00},
+    {rebuild_rows_game, 9413, 0x00},
+    {rebuild_rows_game, 12112, 0x00},
+    {rebuild_rows_game, 9392, 0x00},
+    {rebuild_rows_game, 9413, 0x00},
+    {rebuild_rows_game, 12112, 0x00},
+    {rebuild_rows_game, 9392, 0x00},
+    {rebuild_rows_game, 9413, 0x00},
+    {rebuild_rows_game, 12112, 0x00},
+    {rebuild_rows_game, 9392, 0x00},
+    {rebuild_rows_game, 9413, 0x00},
+    {rebuild_rows_game, 12112, 0x00},
+};
+enum RebuildRowsCalled : uint8_t { rebuild_rows_calls_next };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RebuildRowsCall {
+    RebuildRowsCalled called{};
+    uint8_t argument_count{};
+    RebuildRowsRef arguments[2]{};
+    RebuildRowsRef result{};
+};
+inline constexpr RebuildRowsCall rebuild_rows_calls[] = {
+    {rebuild_rows_calls_next, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {rebuild_rows_calls_next, 2, {{-1, 0}, {-1, 1}}, {-1, 3}},
+    {rebuild_rows_calls_next, 2, {{-1, 0}, {-1, 4}}, {-1, 9}},
+    {rebuild_rows_calls_next, 2, {{-1, 0}, {-1, 10}}, {-1, 4294967295}},
+    {rebuild_rows_calls_next, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {rebuild_rows_calls_next, 2, {{-1, 0}, {-1, 1}}, {-1, 4294967295}},
+    {rebuild_rows_calls_next, 2, {{-1, 0}, {-1, 0}}, {-1, 1}},
+    {rebuild_rows_calls_next, 2, {{-1, 0}, {-1, 2}}, {-1, 8}},
+    {rebuild_rows_calls_next, 2, {{-1, 0}, {-1, 9}}, {-1, 4294967295}},
+};
+// End of reference cases vnghmhkwmt.
+// clang-format on
+
+void check_rows(const RebuildRowsCase& row) {
+    auto game = std::make_unique<KingdomsGame>();
+    auto& first = game->players[0];
+    first.occupied = row.game_present;
+    first.status = row.game_status;
+    first.index = row.game_index;
+    first.allied[0] = row.game_first;
+    first.block_after_allied[OA_KINGDOMS_PLAYER_COUNT] = row.game_second;
+    game->players[OA_KINGDOMS_PLAYER_COUNT].allied[0] = row.game_last;
+    auto expected = std::make_unique<KingdomsGame>(*game);
+    for (uint32_t i = 0; i < row.change_count; ++i) {
+        const auto& change = rebuild_rows_changes[row.first_change + i];
+        OA_CHECK(change.buffer == rebuild_rows_game);
+        reinterpret_cast<unsigned char*>(expected.get())[change.offset] = change.value;
+    }
+
+    struct Calls {
+        uint32_t cursor, end;
+    } calls{row.first_call, row.first_call + row.call_count};
+
+    AlliedHooks hooks{};
+    hooks.context = &calls;
+    hooks.next_allied_seat = [](void* context, int32_t seat, int32_t start) -> int32_t {
+        auto& state = *static_cast<Calls*>(context);
+        OA_CHECK(state.cursor < state.end);
+        if (state.cursor >= state.end)
+            return -1;
+        const auto& call = rebuild_rows_calls[state.cursor++];
+        OA_CHECK(call.arguments[0].offset == seat && call.arguments[1].offset == start);
+        return static_cast<int32_t>(call.result.offset);
+    };
+    sim_rebuild_alliance_rows(*game, hooks);
+    OA_CHECK(calls.cursor == calls.end);
+    OA_CHECK(std::memcmp(expected.get(), game.get(), sizeof(KingdomsGame)) == 0);
+}
 } // namespace
 
 int main() {
+    for (const auto& row : rebuild_rows_cases)
+        check_rows(row);
     OA_CHECK(oa::kingdoms::sim::core::remote::not_implemented_routines().empty());
     check_clear();
     check_lead_and_marked_bits();
@@ -858,6 +1092,7 @@ int main() {
     check_duplicate_then_new_point();
     check_one_word_differs();
     check_vertical_count_read_after_x();
+    check_allied_scan();
     check_allied_walk();
     check_occupied_two_and_empty_other();
     check_other_seat_occupied_two(2, false);

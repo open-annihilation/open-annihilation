@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/data/defs_units/unit_filter.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/data/move_classes/read.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstddef>
@@ -670,13 +672,6 @@ void load_weapon(
     }
 }
 
-uint32_t add_weapon(UnitTable* table, const Block* section, const LoadContext* context) {
-    table->weapons.push_back(LoadedWeapon{});
-    LoadedWeapon& loaded = table->weapons.back();
-    load_weapon(section, &loaded.weapon, &loaded.assets, context);
-    return static_cast<uint32_t>(table->weapons.size());
-}
-
 bool copyright_matches(const Block* info) {
     char text[0x80];
     formats::tdf::get_string(info, "Copyright", text, sizeof text, copyright_fallback);
@@ -1225,7 +1220,11 @@ void fill_unit(
     def.extent_min_x = half_extent(def.footprint_x, -1);
     def.extent_min_z = half_extent(def.footprint_z, -1);
     def.extent_max_x = half_extent(def.footprint_x, 1);
-    def.extent_or_model = half_extent(def.footprint_z, -1);
+    def.model = 0;
+    if (context && context->load_model)
+        context->load_model(context->model_context, def);
+    else
+        def.extent_or_model = half_extent(def.footprint_z, -1);
     def.extent_max_z = half_extent(def.footprint_z, 1);
     def.extent_width_x = wrapping_sub(def.extent_max_x, def.extent_min_x);
     def.extent_width_y = wrapping_sub(def.extent_or_model, def.extent_min_y);
@@ -1338,6 +1337,13 @@ void finish(
 
 } // namespace
 
+uint32_t add_weapon(UnitTable* table, const Block* section, const LoadContext* context) {
+    table->weapons.push_back(LoadedWeapon{});
+    LoadedWeapon& loaded = table->weapons.back();
+    load_weapon(section, &loaded.weapon, &loaded.assets, context);
+    return static_cast<uint32_t>(table->weapons.size());
+}
+
 void reset(UnitTable* table) noexcept {
     if (table == nullptr)
         return;
@@ -1369,9 +1375,14 @@ bool load_text(
     return true;
 }
 
-bool load_installed(
+namespace {
+
+/// Reads the whole directory or the local seat's list through one definition loader.
+bool load_directory(
     const AssetStore& store,
     UnitSet set,
+    const KingdomsGame* game,
+    UnitNameFilter* filter,
     UnitTable* table,
     const LoadContext* context,
     formats::tdf::ParseError* error
@@ -1403,19 +1414,82 @@ bool load_installed(
         if (duplicate)
             continue;
         seen.push_back(folded);
-        const std::string path = std::string(directory) + "\\" + entry.name;
+    }
+    std::vector<std::string_view> files(seen.size());
+    UnitNames selected{files};
+    if (filter != nullptr) {
+        for (auto& name : seen)
+            name = stem_of(name);
+        std::sort(seen.begin(), seen.end());
+        if (set == UnitSet::crusades)
+            net_filter_unit_names(*game, *filter, {}, seen, selected);
+        else
+            net_filter_unit_names(*game, *filter, seen, {}, selected);
+    } else {
+        for (const auto& name : seen)
+            files[selected.count++] = name;
+    }
+    for (const std::string_view name : selected.names.first(selected.count)) {
+        const std::string filename =
+            filter == nullptr ? std::string(name) : std::string(name) + ".fbi";
+        const std::string path = std::string(directory) + "\\" + filename;
         const AssetData file = store.read(path);
         if (!append_text(
                 &pending,
                 reinterpret_cast<const char*>(file.bytes.data()),
                 static_cast<uint32_t>(file.bytes.size()),
-                stem_of(entry.name),
+                stem_of(filename),
                 context,
                 error
             ))
             return false;
     }
     finish(&pending, table, context, error);
+    return true;
+}
+
+} // namespace
+
+bool load_installed(
+    const AssetStore& store,
+    UnitSet set,
+    UnitTable* table,
+    const LoadContext* context,
+    formats::tdf::ParseError* error
+) {
+    return load_directory(store, set, nullptr, nullptr, table, context, error);
+}
+
+bool load_installed(
+    const AssetStore& store,
+    const KingdomsGame& game,
+    UnitNameFilter& filter,
+    UnitTable* table,
+    const LoadContext* context,
+    formats::tdf::ParseError* error
+) {
+    const auto set = filter.crusades_balance != 0 ? UnitSet::crusades : UnitSet::standard;
+    return load_directory(store, set, &game, &filter, table, context, error);
+}
+
+bool load_unit_body(
+    const AssetStore& store,
+    UnitSet set,
+    UnitTable& table,
+    LoadedUnit& unit,
+    const LoadContext& context
+) {
+    const char* directory = set == UnitSet::crusades ? "unitscb" : "units";
+    const auto file =
+        store.read_if_present(std::string(directory) + "\\" + unit.def.unitname + ".fbi");
+    if (!file)
+        return true;
+    OwnedDocument document;
+    if (!document.parse(
+            std::string_view(reinterpret_cast<const char*>(file->bytes.data()), file->bytes.size())
+        ))
+        return false;
+    fill_unit(document.get(), &unit, &table, &context);
     return true;
 }
 

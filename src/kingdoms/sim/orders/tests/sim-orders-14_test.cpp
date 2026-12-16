@@ -508,7 +508,7 @@ void bind(World& w) {
     w.hooks.issue_mobile = on_issue;
     w.hooks.build_list_has = on_list;
     w.hooks.type_id = on_type;
-    w.hooks.post_chat = on_chat;
+    w.hooks.play_build_sound = on_chat;
     w.hooks.place_byte = on_place;
     w.hooks.yard_test = on_yard;
     w.hooks.footprint_height = on_height;
@@ -2168,7 +2168,7 @@ void record_hooks() {
                                         )
                                         .value);
     };
-    h.post_chat = [](void*, const char* text, int32_t a, int32_t b, int32_t c) {
+    h.play_build_sound = [](void*, const char* text, int32_t a, int32_t b, int32_t c) {
         OA_CHECK(std::strcmp(text, "addbuild") == 0);
         replay.expect("chat", {game_text, a, b, c});
     };

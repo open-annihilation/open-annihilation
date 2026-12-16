@@ -7,14 +7,37 @@ add_library(oa::kingdoms::ui::console ALIAS oa-kingdoms-ui-console)
 target_include_directories(oa-kingdoms-ui-console PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-console
   PUBLIC oa::kingdoms::core::game oa::kingdoms::core::ui oa::kingdoms::ui::gui
-  PUBLIC oa::kingdoms::ui::hud oa::kingdoms::audio::sound
-  PUBLIC oa-kingdoms-ui-frontend oa-kingdoms-netgame-records oa-kingdoms-sim-economy
-  PUBLIC oa::kingdoms::core::net oa::kingdoms::sim::orders oa::ui::services
-  PRIVATE oa-options oa-base-text oa-base-game-math oa::ui::label_table)
+         oa::kingdoms::core::net oa::kingdoms::ui::frontend oa::kingdoms::sim::orders
+         oa::ui::services oa::kingdoms::ui::hud oa::kingdoms::audio::sound
+         oa-kingdoms-netgame-records oa-kingdoms-sim-economy
+  PRIVATE oa-options oa::ui::label_table oa-base-text oa-base-game-math)
 target_compile_features(oa-kingdoms-ui-console PUBLIC cxx_std_20)
 target_sources(oa-kingdoms-ui-console PRIVATE src/message_ring.cpp)
+target_sources(oa-kingdoms-ui-console PRIVATE src/registration.cpp src/unit_commands.cpp)
+target_link_libraries(oa-kingdoms-ui-console PRIVATE oa-kingdoms-data-defs-misc oa-formats-hpi)
+
+target_sources(oa-kingdoms-ui-console PRIVATE src/startup.cpp)
+target_link_libraries(oa-kingdoms-ui-console PRIVATE oa-netgame-transport)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-ui-console-startup-test tests/startup_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-console-startup-test
+    PRIVATE oa-kingdoms-ui-console oa-formats-hpi oa-ui-services oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-console-startup COMMAND oa-kingdoms-ui-console-startup-test)
+
+  add_executable(oa-kingdoms-ui-console-unit-commands-test tests/unit_commands_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-console-unit-commands-test
+    PRIVATE oa-kingdoms-ui-console oa-kingdoms-data-defs-misc oa-formats-hpi
+      oa-test-support oa-test-game-data oa-options)
+  add_test(NAME kingdoms-ui-console-unit-commands COMMAND oa-kingdoms-ui-console-unit-commands-test)
+  oa_add_kingdoms_game_data_test(kingdoms-ui-console-unit-commands-data
+    oa-kingdoms-ui-console-unit-commands-test --data)
+
+  add_executable(oa-kingdoms-ui-console-ring-test tests/message_ring_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-console-ring-test
+    PRIVATE oa-kingdoms-ui-console oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-console-ring COMMAND oa-kingdoms-ui-console-ring-test)
+
   add_executable(oa-kingdoms-ui-console-test tests/console-01_test.cpp)
   target_link_libraries(oa-kingdoms-ui-console-test
     PRIVATE oa-kingdoms-ui-console oa-test-support oa-options oa::ui::label_table)

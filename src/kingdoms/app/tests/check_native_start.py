@@ -8,7 +8,7 @@ The game runs with the arguments after --, in a HOME of its own that is
 emptied first, so it reads and writes nothing of the user's, without the
 environment variables --unset names and with those --set gives. The check
 fails unless the exit status is --status, standard output is the whole of
-the --stdout file and standard error the whole of the --stderr file (no
+one of the --stdout files and standard error the whole of the --stderr file (no
 file: nothing at all), and the file --absent names was not written. With
 --picture, the game must write that file (it is removed first): a binary
 PPM picture of --size, whose SHA-256 is --sha256.
@@ -61,8 +61,9 @@ def picture_failures(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--status", type=int, required=True, help="the exit status the game must end with")
-    parser.add_argument("--stdout", help="the file standard output must equal")
+    parser.add_argument("--stdout", action="append", help="an accepted full standard output file")
     parser.add_argument("--stderr", help="the file standard error must equal")
+    parser.add_argument("--trace", nargs=2, metavar=("PATH", "SHA256"), help="expected match trace")
     parser.add_argument("--absent", help="a file the game must not write")
     parser.add_argument("--home", required=True, help="the game's HOME, emptied first")
     parser.add_argument("--unset", action="append", default=[], help="an environment variable the game runs without")
@@ -79,6 +80,8 @@ def main(argv=None):
     home = Path(args.home)
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)
+    if args.trace:
+        Path(args.trace[0]).unlink(missing_ok=True)
     if args.absent:
         Path(args.absent).unlink(missing_ok=True)
     if args.picture:
@@ -96,10 +99,18 @@ def main(argv=None):
     failures = []
     if run.returncode != args.status:
         failures.append(f"the game ended with {run.returncode}, not {args.status}")
-    if out != read_expected(args.stdout):
+    if out not in [read_expected(path) for path in (args.stdout or [None])]:
         failures.append(f"standard output differs from {args.stdout or 'nothing'}")
     if err != read_expected(args.stderr):
         failures.append(f"standard error differs from {args.stderr or 'nothing'}")
+    if args.trace:
+        trace, expected = args.trace
+        if not Path(trace).is_file():
+            failures.append(f"missing match trace {trace}")
+        else:
+            digest = hashlib.sha256(Path(trace).read_bytes()).hexdigest()
+            if digest != expected:
+                failures.append(f"{trace} has SHA-256 {digest}, expected {expected}")
     if args.absent and Path(args.absent).exists():
         failures.append(f"the game wrote {args.absent}")
     picture_line = ""

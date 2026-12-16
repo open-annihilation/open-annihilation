@@ -1246,10 +1246,7 @@ void check_pick(const PickCase& sample, std::span<const TurnsCall> turns = {}) {
 } // namespace
 
 int main() {
-    constexpr std::string_view expected[] = {
-        "render_average_face_vertex", "render_sort_piece_faces"
-    };
-    OA_CHECK(std::ranges::equal(model::faces_not_implemented(), expected));
+    OA_CHECK(model::faces_not_implemented().empty());
     OA_CHECK(model::no_selection_face == -1);
     OA_CHECK(model::selection_slot == 0);
     OA_CHECK(model::first_sorted_face == 1);

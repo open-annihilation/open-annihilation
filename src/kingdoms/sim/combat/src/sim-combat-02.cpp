@@ -133,11 +133,30 @@ int32_t wrapped_diff(int32_t left, int32_t right) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
 }
 
+} // namespace
+
+oa_ref32 slot_reference(const KingdomsUnitDef& def, uint32_t index) noexcept {
+    if (index >= k_slot_count)
+        missing("definition slot");
+    const oa_ref32 refs[k_slot_count] = {def.weapon_1, def.weapon_2, def.weapon_3};
+    return refs[index];
+}
+
+int32_t
+sim_spell_range(const WeaponTable& table, const KingdomsUnit& unit, uint32_t slot) noexcept {
+    const auto index = static_cast<uint8_t>(slot);
+    if (index >= k_slot_count)
+        missing("spell slot");
+    return need(weapon_from(table, unit.weapons[index].weapon), "spell range")->range;
+}
+
 const KingdomsWeapon* weapon_from(const WeaponTable& table, oa_ref32 ref) noexcept {
     if (ref == 0 || table.items == nullptr || ref >= static_cast<oa_ref32>(table.count))
         return nullptr;
     return &table.items[ref];
 }
+
+namespace {
 
 KingdomsShot* shot_from(ShotPool& pool, oa_ref32 ref) noexcept {
     if (ref == 0 || ref > static_cast<oa_ref32>(k_shot_limit))
@@ -758,8 +777,7 @@ void sim_init_weapon_slots(KingdomsUnit& unit, ShotEnv& env) {
             static_cast<int64_t>(unit.def) >= env.definitions.count)
             missing("unit_def");
         const KingdomsUnitDef* def = &env.definitions.items[unit.def];
-        const oa_ref32 refs[k_slot_count] = {def->weapon_1, def->weapon_2, def->weapon_3};
-        slot.weapon = refs[index];
+        slot.weapon = slot_reference(*def, static_cast<uint32_t>(index));
         const KingdomsWeapon* weapon = weapon_from(env.weapons, slot.weapon);
         if (weapon == nullptr)
             continue;
@@ -828,6 +846,37 @@ int32_t sim_roll_kind15_damage(KingdomsShot& shot, KingdomsUnit* unit, float sca
     need(env.calls.submit_hit, "submit_hit")(env.calls.context, owner, *unit, 1, k_freeze_kind, 0);
     emit_weapon_picture(shot, *unit, env);
     return 2;
+}
+
+void sim_switch_weapon(KingdomsUnit& unit, uint32_t choice, const ShotEnv& env) {
+    constexpr uint32_t selection_shift = 30;
+    constexpr uint32_t changed_slot = 0x40;
+    const auto* def = def_of(env, unit);
+    if (!def)
+        missing("unit_def");
+    const uint32_t previous = unit.flags >> selection_shift;
+    if (!(def->trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS) || previous >= k_slot_count ||
+        choice == previous || choice >= k_slot_count || !unit.weapons[choice].weapon)
+        return;
+    sim_clear_weapon_target(env, unit, previous);
+    unit.flags = (unit.flags & ~OA_KINGDOMS_UNIT_WEAPON_SELECT) | (choice << selection_shift);
+    unit.dirty_bits |= changed_slot;
+    const auto* weapon = weapon_from(env.weapons, slot_reference(*def, choice));
+    if (!weapon)
+        missing("weapon");
+    unit.weapons[choice].switch_reload = weapon->switch_reload_time;
+    need(env.calls.run_script, "run_script")(
+        env.calls.context,
+        unit.script,
+        "SwitchWeapon",
+        0,
+        0,
+        1,
+        static_cast<int32_t>(choice),
+        0,
+        0,
+        0
+    );
 }
 
 void sim_start_fire_weapon(KingdomsUnit& unit, KingdomsWeaponSlot& slot, ShotEnv& env) {
@@ -968,8 +1017,7 @@ void net_handle_projectile(uint32_t /*unused*/, const ProjectileNotice& notice, 
     const KingdomsUnitDef* def = def_of(env, *unit);
     if (def == nullptr)
         return;
-    const oa_ref32 refs[k_slot_count] = {def->weapon_1, def->weapon_2, def->weapon_3};
-    const oa_ref32 weapon_ref = refs[notice.weapon_index];
+    const oa_ref32 weapon_ref = slot_reference(*def, notice.weapon_index);
     if (weapon_ref == 0)
         return;
     const KingdomsWeapon* weapon = weapon_from(env.weapons, weapon_ref);

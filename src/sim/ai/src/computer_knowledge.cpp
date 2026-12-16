@@ -5,6 +5,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/sim/ai_shared.hpp"
+#include "oa/sim/ai_shared/placement.hpp"
 #include "oa/data/match_rules/difficulty_names.hpp"
 #include "oa/data/profile_lines.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
@@ -14,15 +15,13 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 namespace oa::sim::ai {
 namespace ai_shared = oa::sim::ai_shared;
 
 namespace {
 
-constexpr int8_t base_weight_structure = 40;
-constexpr int8_t base_weight_builder = 20;
-constexpr uint8_t full_weight = 100;
 constexpr int32_t placement_radius_step = 0xa0;
 constexpr int32_t placement_attempts = 30;
 constexpr int32_t mex_spot_slack = 0xa0;
@@ -175,20 +174,10 @@ void release_knowledge(ComputerKnowledge& k) noexcept {
 /// @param state computer players and their type table
 /// @param[in,out] k knowledge record
 void reset_tables(const ComputerPlayers* state, ComputerKnowledge& k) noexcept {
-    for (uint32_t t = 0; t < state->type_count; ++t) {
+    ai_shared::reset_tables(k, state->type_count, [state](uint32_t t) {
         const auto& type = state->types[t];
-        int8_t weight = 0;
-        if (type.bm_code == 0)
-            weight = static_cast<int8_t>(weight + base_weight_structure);
-        if (type.has_build_list)
-            weight = static_cast<int8_t>(weight + base_weight_builder);
-        k.base_weights[t] = weight;
-        k.owned_counts[t] = 0;
-        k.weight_percent[t] = full_weight;
-        k.weight_locked[t] = 0;
-        k.limits[t] = unlimited;
-        k.limit_locked[t] = 0;
-    }
+        return std::pair{type.bm_code == 0, type.has_build_list != 0};
+    });
 }
 
 /// Seeds a player's randomised build grids.
@@ -199,27 +188,13 @@ void reset_tables(const ComputerPlayers* state, ComputerKnowledge& k) noexcept {
 /// @param host synced random stream; eight draws
 /// @param[in,out] k knowledge record
 void seed_grids(const ComputerHost& host, ComputerKnowledge& k) noexcept {
-    const auto seed = [&host](PlacementGrid& grid, uint32_t margin, uint32_t x_limit) {
-        const auto step = [&](uint32_t limit) {
-            const auto roll = host.random(host.context, limit);
-            return static_cast<int16_t>(
-                static_cast<uint16_t>(roll + static_cast<uint16_t>(margin) + 8u)
-            );
-        };
-        const auto phase = [&](int16_t span) {
-            const auto roll = host.random(host.context, static_cast<uint32_t>(span));
-            return static_cast<int16_t>(
-                static_cast<uint16_t>(roll - static_cast<uint32_t>(span / 2))
-            );
-        };
-        grid.margin = static_cast<int32_t>(margin);
-        grid.step_x = step(x_limit);
-        grid.step_z = step(3);
-        grid.phase_x = phase(grid.step_x);
-        grid.phase_z = phase(grid.step_z);
-    };
-    seed(k.land_grid, land_grid_margin, 10);
-    seed(k.water_grid, water_grid_margin, 0x14);
+    const auto grids = ai_shared::seed_grids<PlacementGrid>(
+        land_grid_margin, water_grid_margin, [&host](uint32_t limit) {
+            return host.random(host.context, limit);
+        }
+    );
+    k.land_grid = grids[0];
+    k.water_grid = grids[1];
 }
 
 /// Builds a player's knowledge record.

@@ -4,11 +4,13 @@
 #include "oa/present/surface.hpp"
 
 #include "drawing_access.hpp"
+#include "oa/present/drawing/picture_plane.hpp"
 #include "oa/present/drawing/surface.hpp"
 
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <utility>
 
 namespace oa::present {
 
@@ -52,20 +54,20 @@ void surface_from_sprite(Surface& surface, const Sprite& sprite) noexcept {
 
 SurfaceBuffer create_surface(int32_t width, int32_t height) {
     SurfaceBuffer buffer;
-    const auto w = std::max(width, 0);
-    const auto h = std::max(height, 0);
-    buffer.pixels.assign(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0);
-    buffer.surface.flags = 0;
-    init_surface(buffer.surface, width, height, width, buffer.pixels.data());
+    (void)drawing::create_surface(game_drawing, width, height, [&](std::size_t count) {
+        buffer.pixels.assign(count, 0);
+        buffer.surface.flags = 0;
+        return std::pair{&buffer.surface, buffer.pixels.data()};
+    });
     return buffer;
 }
 
 SpriteBuffer create_sprite(uint16_t width, uint16_t height) {
     SpriteBuffer buffer;
-    buffer.pixels.assign(static_cast<std::size_t>(width) * height, 0);
-    buffer.sprite.width = width;
-    buffer.sprite.height = height;
-    buffer.sprite.data = buffer.pixels.data();
+    (void)drawing::create_picture_plane(width, height, [&](std::size_t count) {
+        buffer.pixels.assign(count, 0);
+        return std::pair{&buffer.sprite, buffer.pixels.data()};
+    });
     return buffer;
 }
 

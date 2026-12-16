@@ -277,6 +277,7 @@ add_subdirectory(src/sim/sprite-animation)
 add_subdirectory(src/formats/tnt)
 add_subdirectory(src/formats/ota)
 add_subdirectory(src/sim/order-scheduler)
+add_subdirectory(src/sim/particle-steps)
 add_subdirectory(src/sim/simulation-state)
 add_subdirectory(src/sim/unit-spawn)
 add_subdirectory(src/sim/ballistics)
@@ -305,6 +306,7 @@ add_subdirectory(src/sim/unit-movement)
 add_subdirectory(src/sim/meteor)
 add_subdirectory(src/sim/occupy)
 add_subdirectory(src/sim/world-environment)
+add_subdirectory(src/sim/movement-grid)
 add_subdirectory(src/sim/ground-orders)
 add_subdirectory(src/sim/air-goal-shared)
 add_subdirectory(src/sim/air)
@@ -1402,7 +1404,7 @@ if(BUILD_TESTING)
   endif()
 endif()
 set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/ta_shell.cpp src/app/full_screen.cpp src/app/runtime_window.cpp
-  src/app/screen_size.cpp src/app/graphics_card.cpp
+  src/app/screen_size.cpp src/app/graphics_card.cpp src/app/ground_picture.cpp
   src/app/screen_mode.cpp src/app/runtime_screen_size.cpp
   src/app/game_directory_dialog.cpp src/app/runtime.cpp
   src/app/runtime_builtin_screens.cpp

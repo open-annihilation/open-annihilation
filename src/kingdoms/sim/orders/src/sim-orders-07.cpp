@@ -4,6 +4,7 @@
 // Factory build queue: strike, backup and VTOL squads, the opening assignment,
 // and the walk that retargets finished units.
 
+#include "oa/sim/ai_shared.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/base/game_math.hpp"
@@ -1009,8 +1010,44 @@ BuildSquad& sim_make_vtol_squad(
     return helper;
 }
 
-void sim_tick_backup_squad(BuildSquad&, const KingdomsGame&, const BuildQueueHooks&) {
-    not_implemented("sim_tick_backup_squad");
+void sim_tick_squad_helper(BuildSquad& helper, const KingdomsGame& game) {
+    constexpr uint32_t delay = 1800;
+    helper.wake_tick = game.sim_tick + delay;
+}
+
+void sim_tick_backup_squad(
+    BuildSquad& helper, const KingdomsGame& game, const BuildQueueHooks& hooks
+) {
+    const auto& links = hooks.sites.links;
+    const auto& waiting = state_of(helper, links);
+    const auto& table = table_of(helper.table, links);
+    const auto& partner = squad_in(table, waiting.values[squad_value_paired_slot], links);
+    map::CellPoint centre{};
+    oa::sim::ai_shared::rally(
+        game.sim_tick,
+        [&](uint32_t tick) { helper.wake_tick = tick; },
+        [&](bool other) { return squad_list_empty(other ? state_of(partner, links) : waiting); },
+        [&] {
+            return need(hooks.sites.squad_position, "squad_position")(
+                       hooks.sites.context, partner, centre
+                   ) != 0;
+        },
+        [&] {
+            constexpr int32_t move = 2;
+            const int32_t point[]{centre.x, centre.y, centre.z};
+            need(hooks.issue_matching, "issue_matching")(
+                hooks.context,
+                seat_of(waiting.seat, links),
+                waiting.number,
+                move,
+                0,
+                0,
+                point,
+                0,
+                -1
+            );
+        }
+    );
 }
 
 void sim_tick_vtol_squad(
@@ -1198,12 +1235,18 @@ void sim_tick_build_queue(
     BuildSquadTable& roster = table_of(helper.table, links);
     const int32_t span = draw(random_state, k_strike_span);
     helper.wake_tick = game.sim_tick + static_cast<uint32_t>(span) + k_tick_margin;
-    sim_walk_builder_orders(
-        builder_of(helper, hooks),
-        order.values[squad_value_paired_slot],
-        order.values[squad_value_threshold],
-        *hooks.squads
-    );
+    const auto redistribute = [&](auto& squad) {
+        sim_walk_builder_orders(
+            squad,
+            order.values[squad_value_paired_slot],
+            order.values[squad_value_threshold],
+            *hooks.squads
+        );
+    };
+    if (hooks.squads->links.state_at)
+        redistribute(helper);
+    else
+        redistribute(builder_of(helper, hooks));
     if (squad_list_empty(order)) {
         order.values[strike_state] = 0;
         set_changed(hooks, roster, order, 0);

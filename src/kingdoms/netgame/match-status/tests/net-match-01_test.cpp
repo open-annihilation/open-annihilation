@@ -3073,6 +3073,393 @@ void check_session() {
         }
     }
 }
+
+// clang-format off
+// Reference cases, generated: set mygxztzgzy, 18 cases. Do not edit by hand.
+enum MarkVisibleBuffer : int8_t { mark_visible_game, mark_visible_unit, mark_visible_defn, mark_visible_config_root, mark_visible_rules, mark_visible_info, mark_visible_coverage, mark_visible_grid };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MarkVisibleRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MarkVisibleCase {
+    const char* name{};
+    uint32_t self{};
+    uint16_t game_players{};
+    uint8_t game_seat{};
+    MarkVisibleRef game_begin{};
+    MarkVisibleRef game_end{};
+    uint32_t game_occupied{};
+    MarkVisibleRef game_info{};
+    MarkVisibleRef game_owned{};
+    MarkVisibleRef game_last{};
+    MarkVisibleRef game_los{};
+    uint32_t game_pitch{};
+    uint32_t game_rows{};
+    uint8_t game_status{};
+    MarkVisibleRef game_grid{};
+    uint32_t game_tick{};
+    uint32_t unit_flags{};
+    uint8_t unit_who{};
+    MarkVisibleRef unit_owner{};
+    MarkVisibleRef unit_type{};
+    uint32_t unit_remaining{};
+    uint32_t unit_deadline{};
+    uint8_t unit_activity{};
+    int32_t unit_x{};
+    int32_t unit_y{};
+    int32_t unit_z{};
+    uint32_t defn_cost{};
+    int16_t defn_radar{};
+    int16_t defn_radius{};
+    MarkVisibleRef config_root_options{};
+    uint8_t rules_on{};
+    uint8_t info_flags{};
+    uint8_t coverage_visible{};
+    uint16_t grid_bits{};
+    MarkVisibleRef active{};
+    MarkVisibleRef config{};
+    /// Index into mark_visible_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into mark_visible_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr MarkVisibleCase mark_visible_cases[] = {
+    {"other", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 0u, 0, 9, {mark_visible_rules, 0}, 1u, 0u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 0, 1, 0, 0},
+    {"alone", 0u, 1u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 0u, 0, 9, {mark_visible_rules, 0}, 1u, 0u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 1, 0, 0, 0},
+    {"own", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 0u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 0u, 0, 9, {mark_visible_rules, 0}, 1u, 0u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 1, 1, 0, 0},
+    {"open", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 0u, 0, 9, {mark_visible_rules, 0}, 1u, 1u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 2, 1, 0, 0},
+    {"off", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 0u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 0u, 0, 9, {mark_visible_rules, 0}, 1u, 1u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 3, 1, 0, 0},
+    {"dead", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 1280u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 0u, 0, 9, {mark_visible_rules, 0}, 1u, 0u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 4, 0, 0, 0},
+    {"active", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 4u, 0, 0, 0, 0u, 0, 9, {mark_visible_rules, 0}, 1u, 0u, 1u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 4, 1, 0, 0},
+    {"seen", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 0u, 0, 9, {mark_visible_rules, 0}, 1u, 0u, 1u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 5, 1, 0, 0},
+    {"mapped", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 0u, 0, 9, {mark_visible_rules, 0}, 0u, 0u, 0u, 1u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 6, 1, 0, 0},
+    {"foreign", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 0u, 0, 9, {mark_visible_rules, 0}, 0u, 0u, 0u, 2u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 7, 1, 0, 0},
+    {"outside", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, -65536, 0, 0, 0u, 0, 9, {mark_visible_rules, 0}, 1u, 0u, 1u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 8, 1, 0, 0},
+    {"high", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 655360, 2293760, 0u, 0, 9, {mark_visible_rules, 0}, 1u, 0u, 1u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 9, 1, 0, 0},
+    {"near", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 1065353216u, 0, 9, {mark_visible_rules, 0}, 1u, 0u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 10, 3, 0, 1},
+    {"near_later", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 350u, 0u, 0, 0, 0, 1065353216u, 0, 9, {mark_visible_rules, 0}, 1u, 0u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 13, 1, 1, 1},
+    {"far", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 1065353216u, 0, 9, {mark_visible_rules, 0}, 1u, 0u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 14, 1, 2, 1},
+    {"radar", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 0u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 0u, 3, 9, {mark_visible_rules, 0}, 1u, 0u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 15, 1, 3, 1},
+    {"silent", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16781312u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 0u, 31u, 0u, 0, 0, 0, 0u, 3, 9, {mark_visible_rules, 0}, 1u, 0u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 16, 0, 4, 0},
+    {"building", 0u, 2u, 0u, {mark_visible_game, 106440}, {mark_visible_unit, 0}, 1u, {mark_visible_info, 0}, {mark_visible_unit, 0}, {mark_visible_unit, 0}, {mark_visible_coverage, 0}, 2u, 2u, 1u, {mark_visible_grid, 0}, 200u, 16778496u, 1u, {mark_visible_game, 9220}, {mark_visible_defn, 0}, 1056964608u, 31u, 0u, 0, 0, 0, 0u, 3, 9, {mark_visible_rules, 0}, 1u, 0u, 0u, 0u, {mark_visible_game, 0}, {mark_visible_config_root, 0}, 16, 1, 4, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MarkVisibleChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr MarkVisibleChange mark_visible_changes[] = {
+    {mark_visible_unit, 305, 0x00},
+    {mark_visible_unit, 305, 0x01},
+    {mark_visible_unit, 305, 0x01},
+    {mark_visible_unit, 305, 0x00},
+    {mark_visible_unit, 305, 0x00},
+    {mark_visible_unit, 305, 0x01},
+    {mark_visible_unit, 305, 0x01},
+    {mark_visible_unit, 305, 0x00},
+    {mark_visible_unit, 305, 0x00},
+    {mark_visible_unit, 305, 0x01},
+    {mark_visible_unit, 204, 0x22},
+    {mark_visible_unit, 205, 0x01},
+    {mark_visible_unit, 305, 0x04},
+    {mark_visible_unit, 305, 0x04},
+    {mark_visible_unit, 305, 0x00},
+    {mark_visible_unit, 305, 0x01},
+    {mark_visible_unit, 305, 0x00},
+};
+enum MarkVisibleCalled : uint8_t { mark_visible_calls_search, mark_visible_calls_area };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct MarkVisibleCall {
+    MarkVisibleCalled called{};
+    uint8_t argument_count{};
+    MarkVisibleRef arguments[3]{};
+    MarkVisibleRef result{};
+};
+inline constexpr MarkVisibleCall mark_visible_calls[] = {
+    {mark_visible_calls_search, 3, {{-1, 1}, {mark_visible_unit, 104}, {-1, 9}}, {-1, 1}},
+    {mark_visible_calls_search, 3, {{-1, 1}, {mark_visible_unit, 104}, {-1, 9}}, {-1, 1}},
+    {mark_visible_calls_search, 3, {{-1, 1}, {mark_visible_unit, 104}, {-1, 9}}, {-1, 0}},
+    {mark_visible_calls_area, 3, {{mark_visible_unit, 104}, {-1, 196608}, {-2, 0}}, {-1, 0}},
+};
+// End of reference cases mygxztzgzy.
+
+// Reference cases, generated: set shygqsjqzr, 5 cases. Do not edit by hand.
+enum RadarContactBuffer : int8_t { radar_contact_game, radar_contact_unit };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RadarContactRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RadarContactCase {
+    const char* name{};
+    RadarContactRef slot{};
+    uint8_t game_viewer{};
+    uint32_t unit_flags{};
+    uint8_t unit_who{};
+    uint8_t unit_activity{};
+    RadarContactRef active{};
+    /// Index into radar_contact_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr RadarContactCase radar_contact_cases[] = {
+    {"dead", {radar_contact_unit, 0}, 0u, 0u, 1u, 0u, {radar_contact_game, 0}, 0, 0},
+    {"other", {radar_contact_unit, 0}, 0u, 16777216u, 1u, 0u, {radar_contact_game, 0}, 0, 1},
+    {"own", {radar_contact_unit, 0}, 0u, 16777216u, 0u, 0u, {radar_contact_game, 0}, 1, 0},
+    {"hidden", {radar_contact_unit, 0}, 0u, 16777216u, 1u, 4u, {radar_contact_game, 0}, 1, 0},
+    {"active", {radar_contact_unit, 0}, 0u, 16777248u, 2u, 1u, {radar_contact_game, 0}, 1, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RadarContactChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr RadarContactChange radar_contact_changes[] = {
+    {radar_contact_unit, 305, 0x01},
+    {radar_contact_unit, 305, 0x01},
+};
+// End of reference cases shygqsjqzr.
+
+// Reference cases, generated: set qpjyhmxhxh, 7 cases. Do not edit by hand.
+enum RadiusScanBuffer : int8_t { radius_scan_centre, radius_scan_game, radius_scan_cells, radius_scan_units, radius_scan_object, radius_scan_methods };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RadiusScanRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RadiusScanCase {
+    const char* name{};
+    RadiusScanRef point{};
+    int32_t radius{};
+    RadiusScanRef visit{};
+    int32_t centre_x{};
+    int32_t centre_z{};
+    RadiusScanRef game_cells{};
+    int32_t game_columns{};
+    int32_t game_rows{};
+    RadiusScanRef cells_first{};
+    RadiusScanRef cells_next{};
+    int32_t units_x0{};
+    int32_t units_z0{};
+    RadiusScanRef units_child0{};
+    RadiusScanRef units_next0{};
+    int32_t units_x1{};
+    int32_t units_z1{};
+    RadiusScanRef units_child1{};
+    RadiusScanRef units_next1{};
+    int32_t units_x2{};
+    int32_t units_z2{};
+    RadiusScanRef units_child2{};
+    RadiusScanRef units_next2{};
+    RadiusScanRef object_table{};
+    uint32_t methods_check{};
+    RadiusScanRef active{};
+    /// Index into radius_scan_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr RadiusScanCase radius_scan_cases[] = {
+    {"origin", {radius_scan_centre, 0}, 327680, {radius_scan_object, 0}, 0, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 0, 2},
+    {"large", {radius_scan_centre, 0}, 9830400, {radius_scan_object, 0}, 6553600, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 2, 3},
+    {"clip", {radius_scan_centre, 0}, 327680, {radius_scan_object, 0}, 4587520, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 5, 0},
+    {"edge", {radius_scan_centre, 0}, 131072, {radius_scan_object, 0}, 8323072, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 5, 1},
+    {"empty", {radius_scan_centre, 0}, 131072, {radius_scan_object, 0}, 15728640, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 6, 0},
+    {"zero", {radius_scan_centre, 0}, 0, {radius_scan_object, 0}, 0, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 6, 1},
+    {"fraction", {radius_scan_centre, 0}, 65536, {radius_scan_object, 0}, 262144, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 327681, 2, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 7, 1},
+};
+enum RadiusScanCalled : uint8_t { radius_scan_calls_touch };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RadiusScanCall {
+    RadiusScanCalled called{};
+    uint8_t argument_count{};
+    RadiusScanRef arguments[2]{};
+    RadiusScanRef result{};
+};
+inline constexpr RadiusScanCall radius_scan_calls[] = {
+    {radius_scan_calls_touch, 2, {{radius_scan_object, 0}, {radius_scan_units, 0}}, {-1, 0}},
+    {radius_scan_calls_touch, 2, {{radius_scan_object, 0}, {radius_scan_units, 312}}, {-1, 0}},
+    {radius_scan_calls_touch, 2, {{radius_scan_object, 0}, {radius_scan_units, 0}}, {-1, 0}},
+    {radius_scan_calls_touch, 2, {{radius_scan_object, 0}, {radius_scan_units, 312}}, {-1, 0}},
+    {radius_scan_calls_touch, 2, {{radius_scan_object, 0}, {radius_scan_units, 624}}, {-1, 0}},
+    {radius_scan_calls_touch, 2, {{radius_scan_object, 0}, {radius_scan_units, 624}}, {-1, 0}},
+    {radius_scan_calls_touch, 2, {{radius_scan_object, 0}, {radius_scan_units, 0}}, {-1, 0}},
+    {radius_scan_calls_touch, 2, {{radius_scan_object, 0}, {radius_scan_units, 312}}, {-1, 0}},
+};
+// End of reference cases qpjyhmxhxh.
+// clang-format on
+
+/// Start with the object's original bytes and apply only the recorded changes.
+template <class Case, class Changes>
+void check_changed_unit(
+    KingdomsUnit original,
+    const KingdomsUnit& after,
+    const Case& c,
+    const Changes& changes,
+    int buffer
+) {
+    auto bytes = std::as_writable_bytes(std::span{&original, 1});
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const auto& d = changes[c.first_change + i];
+        OA_CHECK(d.buffer == buffer && d.offset < bytes.size());
+        if (d.offset < bytes.size())
+            bytes[d.offset] = std::byte{d.value};
+    }
+    OA_CHECK(std::memcmp(&original, &after, sizeof after) == 0);
+}
+
+struct SightCalls {
+    const MarkVisibleCase& c;
+    uint32_t calls{};
+
+    const MarkVisibleCall& next(MarkVisibleCalled kind, const sim::map::CellPoint& point) {
+        OA_CHECK(calls < c.call_count);
+        const auto& call = mark_visible_calls[c.first_call + calls++];
+        OA_CHECK(call.called == kind);
+        OA_CHECK(point.x == c.unit_x && point.y == c.unit_y && point.z == c.unit_z);
+        return call;
+    }
+};
+
+void check_visibility() {
+    for (const auto& c : radar_contact_cases) {
+        KingdomsUnit unit{};
+        unit.flags = c.unit_flags;
+        unit.seat_byte = c.unit_who;
+        unit.activity = c.unit_activity;
+        const KingdomsUnit original = unit;
+        mark_radar_contact(c.game_viewer, unit);
+        check_changed_unit(original, unit, c, radar_contact_changes, radar_contact_unit);
+    }
+    auto game = std::make_unique<KingdomsGame>();
+    for (const auto& c : mark_visible_cases) {
+        game->player_count = c.game_players;
+        game->periodic_seat = c.game_seat;
+        game->sim_tick = c.game_tick;
+        auto& player = game->players[0];
+        player.occupied = c.game_occupied;
+        player.status = c.game_status;
+        player.los_pitch = c.game_pitch;
+        player.los_rows = c.game_rows;
+        player.units_begin = player.units_end = 1;
+        KingdomsPlayerInfo info{};
+        info.flags_hi = c.info_flags;
+        KingdomsUnit pool[2]{};
+        auto& unit = pool[1];
+        unit.flags = c.unit_flags;
+        unit.seat_byte = c.unit_who;
+        unit.seat = 1;
+        unit.def = 1;
+        unit.build_remaining = std::bit_cast<float>(c.unit_remaining);
+        unit.callback_cleared = c.unit_deadline;
+        unit.activity = c.unit_activity;
+        unit.pos_x = c.unit_x;
+        unit.pos_y = c.unit_y;
+        unit.pos_z = c.unit_z;
+        KingdomsUnitDef types[2]{};
+        types[1].cloak_cost = std::bit_cast<float>(c.defn_cost);
+        types[1].radar_distance = c.defn_radar;
+        types[1].min_cloak_distance = c.defn_radius;
+        sim::map::MapWorld world{};
+        world.game = game.get();
+        world.units = pool;
+        world.units_end = pool + 1;
+        world.definitions = types;
+        world.definition_count = 2;
+        KingdomsMatchSettings settings{};
+        settings.los_on = c.rules_on;
+        uint8_t coverage[4] = {c.coverage_visible};
+        uint16_t grid[4] = {c.grid_bits};
+        sim::visibility::SightBuffers sight{};
+        sight.grid = grid;
+        sight.los[0] = coverage;
+        SightCalls calls{c};
+        RadarSightHooks hooks{};
+        hooks.context = &calls;
+        hooks.area = [](void* owner,
+                        const sim::map::CellPoint& point,
+                        int32_t radius,
+                        void (*)(void*, KingdomsUnit&),
+                        void*) {
+            auto& log = *static_cast<SightCalls*>(owner);
+            const auto& call = log.next(mark_visible_calls_area, point);
+            OA_CHECK(call.arguments[0].buffer == mark_visible_unit);
+            OA_CHECK(call.arguments[1].offset == radius);
+        };
+        hooks.nearby =
+            [](void* owner, int32_t seat, const sim::map::CellPoint& point, int32_t radius) {
+                auto& log = *static_cast<SightCalls*>(owner);
+                const auto& call = log.next(mark_visible_calls_search, point);
+                OA_CHECK(call.arguments[0].offset == seat);
+                OA_CHECK(call.arguments[1].buffer == mark_visible_unit);
+                OA_CHECK(call.arguments[2].offset == radius);
+                return static_cast<int32_t>(call.result.offset);
+            };
+        const KingdomsUnit original = unit;
+        net_mark_units_to_draw(world, info, settings, sight, hooks);
+        OA_CHECK(calls.calls == c.call_count);
+        check_changed_unit(original, unit, c, mark_visible_changes, mark_visible_unit);
+    }
+}
+
+void check_radius_scan() {
+    auto game = std::make_unique<KingdomsGame>();
+    for (const auto& c : radius_scan_cases) {
+        game->unit_grid_x = c.game_columns;
+        game->unit_grid_y = c.game_rows;
+        sim::map::GridCell cells[2]{};
+        KingdomsUnit pool[4]{};
+        const auto slot = [](RadiusScanRef ref) -> oa_ref32 {
+            if (ref.buffer < 0)
+                return 0;
+            OA_CHECK(ref.buffer == radius_scan_units);
+            return 1 +
+                   static_cast<oa_ref32>(ref.offset) / static_cast<oa_ref32>(sizeof(KingdomsUnit));
+        };
+        cells[0].head = slot(c.cells_first);
+        cells[1].head = slot(c.cells_next);
+        const int32_t x[] = {c.units_x0, c.units_x1, c.units_x2};
+        const int32_t z[] = {c.units_z0, c.units_z1, c.units_z2};
+        const RadiusScanRef children[] = {c.units_child0, c.units_child1, c.units_child2};
+        const RadiusScanRef next[] = {c.units_next0, c.units_next1, c.units_next2};
+        for (int n = 0; n < 3; ++n) {
+            auto& unit = pool[n + 1];
+            unit.pos_x = x[n];
+            unit.pos_z = z[n];
+            unit.chain = slot(children[n]);
+            unit.chain_next = slot(next[n]);
+        }
+        sim::map::MapWorld world{};
+        world.game = game.get();
+        world.units = pool;
+        world.units_end = pool + 3;
+        world.world_grid = cells;
+        std::vector<KingdomsUnit*> visits;
+        sim::map::sim_visit_area(
+            {c.centre_x, 0, c.centre_z},
+            c.radius,
+            world,
+            [](void* context, KingdomsUnit& unit) {
+                static_cast<std::vector<KingdomsUnit*>*>(context)->push_back(&unit);
+            },
+            &visits
+        );
+        OA_CHECK(visits.size() == c.call_count);
+        for (uint32_t n = 0; n < c.call_count && n < visits.size(); ++n) {
+            const auto& call = radius_scan_calls[c.first_call + n];
+            OA_CHECK(visits[n] == pool + slot(call.arguments[1]));
+        }
+    }
+}
 } // namespace
 
 int main() {
@@ -3081,7 +3468,9 @@ int main() {
     OA_CHECK(network_speed_floor == 1);
     OA_CHECK(stall_grace_seconds == 20);
     const auto pending = not_implemented_routines();
-    OA_CHECK(pending.size() == 9);
+    OA_CHECK(pending.size() == 8);
+    check_visibility();
+    check_radius_scan();
     for (std::string_view name : pending) {
         OA_CHECK(name != "net_mark_respawn_wait" && name != "net_clear_respawn_wait");
         OA_CHECK(name != "net_tick_player_status" && name != "net_check_finish_clock");

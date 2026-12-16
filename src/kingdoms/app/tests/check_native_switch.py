@@ -4,6 +4,7 @@
 
 """Operate the installed Kingdoms menus and their Games page with device events."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -211,10 +212,69 @@ def play_demo(game, archive):
             sys.exit("Switched Kingdoms demo differs from a fresh start")
 
 
+def skirmish(game):
+    """Check the four setup buttons, Previous, Play and the return to setup."""
+    def click(x, y):
+        return [dict(kind=kind, x=x, y=y) for kind in ("pointer_move", "button_down", "button_up")]
+
+    enter = click(121, 298)
+    steps = [enter, click(78, 432), enter, click(563, 432), tap("key", "cancel"), enter]
+    with tempfile.TemporaryDirectory() as home:
+        root = Path(home)
+        script = root / "battle.json"
+        script.write_text(json.dumps({"steps": [
+            dict(frame=frame, events=events) for frame, events in enumerate(steps, 2)
+        ]}), encoding="utf-8")
+        shot = root / "battle.ppm"
+        prefs = root / "prefs"
+        prefs.write_text(native_offline.preferences_text(), encoding="utf-8")
+        command = [game, "--game", "kingdoms", "--skip-intro", "--mute", "--headless-check",
+                   "--frames", str(len(steps) + 1), "--input-events", str(script),
+                   "--preferences-file", str(prefs), "--snapshot", str(shot)]
+        env = dict(os.environ, HOME=home, XDG_DATA_HOME=str(root / "offline-data"),
+                   XDG_CONFIG_HOME=str(root / "config"), SDL_VIDEO_DRIVER="dummy",
+                   SDL_AUDIO_DRIVER="dummy")
+        run = subprocess.run(command, env=env, cwd=root, timeout=90, capture_output=True,
+                             text=True, errors="replace")
+        setup = "battlemenusingle"
+        screens = [line.removeprefix("OA screen ") for line in run.stdout.splitlines()
+                   if line.startswith("OA screen ")]
+        if (run.returncode or screens != [setup, "mainmenu1", setup, "mainmenu1", setup] or
+                run.stdout.count("Terrain: Abnar's Terrace, 288x224 cells") != 1 or
+                "Seat 0 (local, ARA)" not in run.stdout or "Seat 1 (computer, TAR)" not in run.stdout):
+            sys.exit(f"Skirmish setup failed ({run.returncode})\n{run.stdout}{run.stderr}")
+
+        header = b"P6\n640 480\n255\n"
+        data = shot.read_bytes()
+        if not data.startswith(header) or len(data) != len(header) + 640 * 480 * 3:
+            sys.exit("Unexpected skirmish picture")
+        # The headings, rule fields and button centres use five bits per channel.
+        for x, y, width, height, expected in (
+                (60, 30, 315, 20, "9172c2e651c50741200bdf53b1f5db61c96af2ee1065c3dd099dc8e929d1dbe1"),
+                (403, 30, 178, 20, "8d8d52bfa7332b2df7532ff0c790c570420d7d1ff662c71acdce7934af81a2fc"),
+                (210, 244, 167, 20, "e1f52c1bf2a6d4576400302aea128806e0012122dd15c868b3b47ba16d21b826"),
+                (413, 61, 131, 20, "2f6e53caf70dd896ef931e59f175b9f6dbda0667c99f042e4ea3a36c8f2ee560"),
+                (558, 65, 13, 13, "9e7a339957c5e0e4e1bcc7d61618207a813c81c6613f4027e2ddebfea074f2c8"),
+                (558, 87, 13, 13, "f33f4243d4c746f4936e8bae6caca4cdf7a23a8ab5bb3acda76f360b43104b77"),
+                (551, 418, 25, 26, "08216cb28ffa8795aa182d292e2aaba7ae25321ec15b8359aec6a2f9613f4fa2"),
+                (66, 418, 25, 26, "dc8ba1197154d646da5333b266f2247d9b120e60f57b7afccd68cbce07b8fd00"),
+                (486, 419, 25, 26, "2ff2f2863e93db94c7be3bc86b9c0569bfb3818127a7cf56f8d427f30e514465"),
+                (129, 419, 25, 26, "3465b4e2d35d85ec856ca6c6463364fd96fa7af01ed57f1d2dee64528bdd16a6")):
+            pixels = bytearray()
+            for row in range(y, y + height):
+                start = len(header) + 3 * (640 * row + x)
+                pixels.extend(c >> 3 for c in data[start:start + width * 3])
+            actual = hashlib.sha256(pixels).hexdigest()
+            if actual != expected:
+                sys.exit(f"Skirmish rectangle at {x},{y} has digest {actual}, expected {expected}")
+
+
 def main():
     """Use SDL for the locked run and headless dispatch for a full switch."""
     locked = "--locked" in sys.argv
     picture(sys.argv[1], locked)
+    if locked:
+        skirmish(sys.argv[1])
     demo = os.environ.get("OA_KINGDOMS_DEMO_DIR")
     if not locked and demo and (Path(demo) / "demo.hpi").is_file():
         play_demo(sys.argv[1], Path(demo) / "demo.hpi")

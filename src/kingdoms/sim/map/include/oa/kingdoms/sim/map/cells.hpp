@@ -8,6 +8,7 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/combat/point.h"
+#include "oa/kingdoms/core/unit/motion.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/data/defs_movement.hpp"
 
@@ -51,36 +52,23 @@ OA_ASSERT_OFFSET(CellPoint, x, 0);
 OA_ASSERT_OFFSET(CellPoint, y, 4);
 OA_ASSERT_OFFSET(CellPoint, z, 8);
 
-/// List head of the units standing on one grid cell.
-///
-/// The head is a unit slot at byte 6. Slot 0 is an empty list. Byte 1 is the
-/// plain aim height a unit reads through its grid-cell link. Grade and link
-/// routines do not read the bytes before the head. The head stays at byte 6.
+/// One unit bucket. The surrounding high point also gives a unit's plain aim height.
+/// The head is a unit slot. Slot zero is an empty list.
 struct GridCell {
-    uint8_t before{};
-    uint8_t plain_aim{};
-    uint8_t rest[4]{};
+    uint8_t high_height{};
+    uint8_t area_high_height{};
+    uint32_t edges{};
     oa_ref32 head{};
 };
 
 OA_ASSERT_SIZE(GridCell, 10);
-OA_ASSERT_OFFSET(GridCell, plain_aim, 1);
+OA_ASSERT_OFFSET(GridCell, high_height, 0);
+OA_ASSERT_OFFSET(GridCell, area_high_height, 1);
+OA_ASSERT_OFFSET(GridCell, edges, 2);
 OA_ASSERT_OFFSET(GridCell, head, 6);
 
-/// Clock read from a unit's motion when a grade meets an occupant.
-///
-/// The stamp is the only field the grade reads. The bytes before it are
-/// carried so the stamp stays at byte 0x28. The motion record's owner should
-/// name that field. A unit motion of 0 is no motion. Any other value is one
-/// past the index in the clocks passed with the map, and a value past that
-/// list ends the program.
-struct MotionClock {
-    uint8_t leading[0x28]{};
-    uint32_t stamp{};
-};
-
-OA_ASSERT_SIZE(MotionClock, 0x2c);
-OA_ASSERT_OFFSET(MotionClock, stamp, 0x28);
+/// Occupancy reads the stamp from the unit's full motion record.
+using MotionClock = movement::Motion;
 
 #pragma pack(pop)
 

@@ -6,14 +6,17 @@
 
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/core/unit/motion.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/data/defs_movement.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/paths.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 #include "oa/kingdoms/sim/movement/path_grids.hpp"
 #include "oa/kingdoms/sim/movement/path_nav.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -27,51 +30,6 @@ namespace oa::kingdoms::sim::movement {
 struct GroundHooks;
 
 #pragma pack(push, 1)
-
-/// Motion of one unit. The unit names it. A navigator word of 0 is no navigator.
-///
-/// The damped triple is scaled and then banked. The stamp is the tick this
-/// motion last met a class window. The due word is the tick an order may run.
-/// Bits 0 and 1 of the flags are the move mode. Bit 2 is blocked. Bit 3 is the
-/// first block. Bit 11 is on a road. Bit 12 is under the sea.
-struct Motion {
-    uint32_t navigator{};
-    uint32_t movement_class{};
-    int32_t along{};
-    int32_t cross{};
-    int32_t lateral{};
-    int32_t damped_x{};
-    int32_t damped_y{};
-    int32_t damped_z{};
-    int32_t speed{};
-    int16_t turn{};
-    /// Degree count last given to a turn script.
-    int16_t started_degrees{};
-    uint32_t stamp{};
-    uint32_t moved_tick{};
-    uint32_t due{};
-    /// Heading to take once the unit has stopped and the stop bit is set.
-    int16_t rest_heading{};
-    uint16_t flags{};
-};
-
-OA_ASSERT_SIZE(Motion, 0x38);
-OA_ASSERT_OFFSET(Motion, navigator, 0x00);
-OA_ASSERT_OFFSET(Motion, movement_class, 0x04);
-OA_ASSERT_OFFSET(Motion, along, 0x08);
-OA_ASSERT_OFFSET(Motion, cross, 0x0c);
-OA_ASSERT_OFFSET(Motion, lateral, 0x10);
-OA_ASSERT_OFFSET(Motion, damped_x, 0x14);
-OA_ASSERT_OFFSET(Motion, damped_y, 0x18);
-OA_ASSERT_OFFSET(Motion, damped_z, 0x1c);
-OA_ASSERT_OFFSET(Motion, speed, 0x20);
-OA_ASSERT_OFFSET(Motion, turn, 0x24);
-OA_ASSERT_OFFSET(Motion, started_degrees, 0x26);
-OA_ASSERT_OFFSET(Motion, stamp, 0x28);
-OA_ASSERT_OFFSET(Motion, moved_tick, 0x2c);
-OA_ASSERT_OFFSET(Motion, due, 0x30);
-OA_ASSERT_OFFSET(Motion, rest_heading, 0x34);
-OA_ASSERT_OFFSET(Motion, flags, 0x36);
 
 /// Scales the turn rate for a road or water, with roads taking priority.
 /// @param definition unit type and fixed-point multipliers
@@ -138,6 +96,16 @@ struct ClassGrid {
     std::span<uint32_t> cells{};
 };
 
+/// Match views used to refresh movement costs after an obstacle changes.
+///
+/// Each live class has its own packed words. Small updates share the grade
+/// window, which is reset on the first cell of each new rectangle.
+struct ClassPassability {
+    map::MapWorld world{};
+    std::array<ClassGrid, data::defs_movement::move_class_count> grids{};
+    map::CellGradeWindow window{};
+};
+
 /// Calls these routines make that no header declares.
 ///
 /// An unset call ends the program and names itself on the path that reaches it.
@@ -178,18 +146,6 @@ struct ClassMotionHooks {
     /// Called on the motion, with the unit. The orders module binds this.
     /// The routine is not declared yet.
     void (*orders_when_due)(void* context, Motion& motion, KingdomsUnit& unit){};
-
-    /// Samples passability for one class.
-    ///
-    /// No map routine owns this sample. Called on the class. `cell` and
-    /// `footprint` are each a packed pair, low half x and high half z.
-    /// The routine is not declared yet.
-    void (*sample_passability)(
-        void* context,
-        data::defs_movement::MovementClass& move_class,
-        uint32_t cell,
-        uint32_t footprint
-    ){};
 
     /// Writes the goal, the desired velocity and a heading. The navigator's aim binds this.
     ///
@@ -487,6 +443,83 @@ void sim_alloc_class_grid(
     data::defs_movement::MovementClass& move_class, int32_t width, int32_t height, ClassGrid& grid
 );
 
+/// Number of packed words needed to open a class grid.
+///
+/// @param width columns
+/// @param height rows
+/// @return one word per column for each group of eight rows
+[[nodiscard]] std::size_t sim_class_grid_words(int32_t width, int32_t height);
+
+/// Scratch bytes for the two passes over an allocated grid.
+///
+/// @param move_class class with its dimensions and footprint
+/// @return space for the longer padded line
+[[nodiscard]] std::size_t
+sim_class_grid_line_size(const data::defs_movement::MovementClass& move_class);
+
+/// Stores the blocked bit while keeping the cost in the lower three bits.
+///
+/// @param move_class class supplying the column stride
+/// @param[in,out] grid packed words
+/// @param x column
+/// @param z row
+/// @param blocked low byte determines the new bit
+void sim_set_class_flag(
+    const data::defs_movement::MovementClass& move_class,
+    ClassGrid& grid,
+    uint32_t x,
+    uint32_t z,
+    uint32_t blocked
+);
+
+/// Builds the initial movement grid from plot costs, first across and then down.
+///
+/// @param move_class movement constraints and dimensions
+/// @param[in,out] grid one nibble per origin
+/// @param game water level, map width and definition count
+/// @param plots terrain in row order
+/// @param features backing records for direct and continued features
+/// @param[in,out] line scratch of at least sim_class_grid_line_size bytes
+void sim_fill_class_grid(
+    const data::defs_movement::MovementClass& move_class,
+    ClassGrid& grid,
+    const KingdomsGame& game,
+    std::span<const map::MapPlot> plots,
+    std::span<const KingdomsFeature> features,
+    std::span<uint8_t> line
+);
+
+/// Recomputes the class costs affected by a change to a footprint.
+///
+/// @param move_class class whose own footprint widens the area to the west and north
+/// @param[in,out] grid words holding eight costs per column and group of rows
+/// @param cell packed origin, low half x and high half z
+/// @param footprint packed extent from the origin
+/// @param[in,out] samples plots, occupants and the shared grade window
+/// @quirk The east and south ends are compared as unsigned words. A negative
+/// end therefore expands to the grid limit.
+void sim_sample_passability(
+    const data::defs_movement::MovementClass& move_class,
+    ClassGrid& grid,
+    uint32_t cell,
+    uint32_t footprint,
+    ClassPassability& samples
+);
+
+/// Refreshes the affected rectangle in each named class.
+///
+/// @param classes the thirty-two movement classes in slot order
+/// @param cell packed origin, low half x and high half z
+/// @param footprint packed extent from the origin
+/// @param[in,out] samples match views, grid words and grade window
+void sim_stamp_class_grids(
+    std::span<const data::defs_movement::MovementClass, data::defs_movement::move_class_count>
+        classes,
+    uint32_t cell,
+    uint32_t footprint,
+    ClassPassability& samples
+);
+
 /// Lowers the path cost of a rectangle on one class grid.
 ///
 /// The start is the packed origin minus the class footprint. The end is one
@@ -551,14 +584,14 @@ void sim_free_movement_classes(data::defs_movement::MovementTable& table);
 /// @param motion motion the unit names, or null when the word is zero
 /// @param game match whose tick is stored
 /// @param units window the noted slot is taken from
-/// @param hooks passability sample
+/// @param[in,out] samples match views, grid words and grade window
 void sim_stamp_unit_on_class_grids(
     std::span<data::defs_movement::MovementClass, data::defs_movement::move_class_count> classes,
     KingdomsUnit& unit,
     Motion* motion,
     const KingdomsGame& game,
     const UnitWindow& units,
-    const ClassMotionHooks& hooks
+    ClassPassability& samples
 );
 
 /// Slides one class's near and far ticks and restamps units that fell out.
@@ -580,7 +613,7 @@ void sim_stamp_unit_on_class_grids(
 /// @param game match whose tick and pool are read
 /// @param restamp_every nonzero samples every alive unit that has motion
 /// @param window window the noted slot is taken from
-/// @param hooks passability sample
+/// @param[in,out] samples match views, grid words and grade window
 void sim_advance_class_windows(
     data::defs_movement::MovementClass& move_class,
     ClassGrid& grid,
@@ -591,7 +624,7 @@ void sim_advance_class_windows(
     const KingdomsGame& game,
     int32_t restamp_every,
     const UnitWindow& window,
-    const ClassMotionHooks& hooks
+    ClassPassability& samples
 );
 
 /// Clears the noted unit, and lowers a live unit whose stamp fell behind.

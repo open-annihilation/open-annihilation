@@ -4048,6 +4048,292 @@ void check_transition(
     }
 }
 
+// clang-format off
+// Reference cases, generated: set tzjtqqxwmv, 9 cases. Do not edit by hand.
+enum TargetClearBuffer : int8_t { target_clear_unit, target_clear_definition };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct TargetClearRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct TargetClearCase {
+    TargetClearRef subject{};
+    uint32_t slot{};
+    uint16_t unit_first0{};
+    uint16_t unit_first1{};
+    uint16_t unit_first2{};
+    uint16_t unit_second0{};
+    uint16_t unit_second1{};
+    uint16_t unit_second2{};
+    TargetClearRef unit_type_ref{};
+    uint32_t unit_machine{};
+    uint32_t unit_flags{};
+    uint32_t definition_traits{};
+    /// Index into target_clear_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into target_clear_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr TargetClearCase target_clear_cases[] = {
+    {{target_clear_unit, 0}, 0u, 0u, 40472u, 16722u, 32768u, 42118u, 33083u, {target_clear_definition, 0}, 5u, 1436221206u, 1521080418u, 0, 0, 0, 0},
+    {{target_clear_unit, 0}, 0u, 7u, 2090u, 42406u, 32768u, 3522u, 46996u, {target_clear_definition, 0}, 29u, 105476220u, 3799226298u, 0, 1, 0, 1},
+    {{target_clear_unit, 0}, 1u, 25824u, 9u, 61754u, 25236u, 4u, 7110u, {target_clear_definition, 0}, 2u, 2986858082u, 1278173715u, 1, 3, 1, 0},
+    {{target_clear_unit, 0}, 2u, 2694u, 29047u, 0u, 2545u, 6507u, 7u, {target_clear_definition, 0}, 14u, 3945813701u, 1587791926u, 4, 2, 1, 1},
+    {{target_clear_unit, 0}, 2u, 60116u, 25311u, 6u, 56790u, 8229u, 3u, {target_clear_definition, 0}, 2u, 471024419u, 590884376u, 6, 3, 2, 1},
+    {{target_clear_unit, 0}, 1u, 54199u, 0u, 64436u, 1544u, 32769u, 4829u, {target_clear_definition, 0}, 39u, 1986651332u, 3258693505u, 9, 1, 3, 1},
+    {{target_clear_unit, 0}, 2u, 20112u, 34301u, 1u, 43007u, 19136u, 32768u, {target_clear_definition, 0}, 18u, 2150840305u, 1487767674u, 10, 1, 4, 1},
+    {{target_clear_unit, 0}, 0u, 0u, 17670u, 56683u, 0u, 13586u, 57097u, {target_clear_definition, 0}, 21u, 2693095244u, 1276603926u, 11, 1, 5, 0},
+    {{target_clear_unit, 0}, 1u, 9120u, 0u, 18093u, 33923u, 32768u, 24576u, {target_clear_definition, 0}, 23u, 3948831322u, 934835603u, 12, 0, 5, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct TargetClearChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr TargetClearChange target_clear_changes[] = {
+    {target_clear_unit, 16, 0x00},
+    {target_clear_unit, 44, 0x00},
+    {target_clear_unit, 46, 0x00},
+    {target_clear_unit, 47, 0x80},
+    {target_clear_unit, 74, 0x00},
+    {target_clear_unit, 75, 0x80},
+    {target_clear_unit, 72, 0x00},
+    {target_clear_unit, 74, 0x00},
+    {target_clear_unit, 75, 0x80},
+    {target_clear_unit, 46, 0x00},
+    {target_clear_unit, 72, 0x00},
+    {target_clear_unit, 19, 0x80},
+};
+enum TargetClearCalled : uint8_t { target_clear_calls_notify };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct TargetClearCall {
+    TargetClearCalled called{};
+    uint8_t argument_count{};
+    TargetClearRef arguments[9]{};
+    TargetClearRef result{};
+};
+inline constexpr TargetClearCall target_clear_calls[] = {
+    {target_clear_calls_notify, 9, {{-1, 29}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {target_clear_calls_notify, 9, {{-1, 14}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {target_clear_calls_notify, 9, {{-1, 2}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {target_clear_calls_notify, 9, {{-1, 39}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {target_clear_calls_notify, 9, {{-1, 18}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases tzjtqqxwmv.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set hqrngjykvm, 20 cases. Do not edit by hand.
+enum LiveTargetBuffer : int8_t { live_target_unit, live_target_type, live_target_game, live_target_pool };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LiveTargetRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct LiveTargetCase {
+    const char* name{};
+    LiveTargetRef actor{};
+    uint32_t slot{};
+    LiveTargetRef unit_type{};
+    uint32_t unit_script{};
+    uint32_t unit_flags{};
+    uint32_t unit_pick0{};
+    uint32_t unit_pick1{};
+    uint32_t unit_pick2{};
+    uint32_t type_traits{};
+    LiveTargetRef game_first{};
+    LiveTargetRef game_last{};
+    uint32_t pool_one{};
+    uint32_t pool_two{};
+    LiveTargetRef match{};
+    LiveTargetRef result{};
+    /// Index into live_target_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into live_target_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr LiveTargetCase live_target_cases[] = {
+    {"inclusive last", {live_target_unit, 0}, 0u, {live_target_type, 0}, 412u, 32u, 2147483650u, 2147483648u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {live_target_pool, 624}, 0, 0, 0, 0},
+    {"first live", {live_target_unit, 0}, 0u, {live_target_type, 0}, 412u, 32u, 2147483649u, 2147483648u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {live_target_pool, 312}, 0, 0, 0, 0},
+    {"second slot", {live_target_unit, 0}, 1u, {live_target_type, 0}, 412u, 1073741856u, 2147483648u, 2147483650u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {live_target_pool, 624}, 0, 0, 0, 0},
+    {"third slot", {live_target_unit, 0}, 2u, {live_target_type, 0}, 412u, 2147483680u, 2147483648u, 2147483648u, 2147483650u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {live_target_pool, 624}, 0, 0, 0, 0},
+    {"all slots", {live_target_unit, 0}, 1u, {live_target_type, 0}, 412u, 3221225504u, 2147483648u, 2147483650u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {live_target_pool, 624}, 0, 0, 0, 0},
+    {"independent", {live_target_unit, 0}, 2u, {live_target_type, 0}, 412u, 1073741856u, 2147483648u, 2147483648u, 2147483650u, 0u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {live_target_pool, 624}, 0, 0, 0, 0},
+    {"other selected", {live_target_unit, 0}, 2u, {live_target_type, 0}, 412u, 1073741856u, 2147483648u, 2147483648u, 2147483650u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {-1, 0}, 0, 0, 0, 0},
+    {"other stale", {live_target_unit, 0}, 1u, {live_target_type, 0}, 412u, 2147483680u, 2147483648u, 2147483650u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 0u, {live_target_game, 0}, {-1, 0}, 0, 0, 0, 0},
+    {"empty", {live_target_unit, 0}, 0u, {live_target_type, 0}, 412u, 32u, 2147483648u, 2147483648u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {-1, 0}, 0, 0, 0, 0},
+    {"ground", {live_target_unit, 0}, 0u, {live_target_type, 0}, 412u, 32u, 2147549186u, 2147483648u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {-1, 0}, 0, 0, 0, 0},
+    {"negative z", {live_target_unit, 0}, 0u, {live_target_type, 0}, 412u, 32u, 4294901762u, 2147483648u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {-1, 0}, 0, 0, 0, 0},
+    {"no marker", {live_target_unit, 0}, 0u, {live_target_type, 0}, 412u, 32u, 2u, 2147483648u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {-1, 0}, 0, 0, 0, 0},
+    {"outside pool", {live_target_unit, 0}, 0u, {live_target_type, 0}, 412u, 32u, 2147483650u, 2147483648u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 312}, 16777216u, 16777216u, {live_target_game, 0}, {-1, 0}, 0, 1, 0, 1},
+    {"large id", {live_target_unit, 0}, 0u, {live_target_type, 0}, 412u, 32u, 2147549183u, 2147483648u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16777216u, {live_target_game, 0}, {-1, 0}, 1, 2, 1, 1},
+    {"removed", {live_target_unit, 0}, 0u, {live_target_type, 0}, 412u, 32u, 2147483650u, 2147483648u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 0u, {live_target_game, 0}, {-1, 0}, 3, 1, 2, 1},
+    {"retiring", {live_target_unit, 0}, 0u, {live_target_type, 0}, 412u, 32u, 2147483650u, 2147483648u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16781312u, {live_target_game, 0}, {-1, 0}, 4, 1, 3, 1},
+    {"neighbor bit", {live_target_unit, 0}, 0u, {live_target_type, 0}, 412u, 32u, 2147483650u, 2147483648u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 16779264u, {live_target_game, 0}, {live_target_pool, 624}, 5, 0, 4, 0},
+    {"clear second", {live_target_unit, 0}, 1u, {live_target_type, 0}, 412u, 1073741856u, 2147483648u, 2147483650u, 2147483648u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 0u, {live_target_game, 0}, {-1, 0}, 5, 1, 4, 1},
+    {"clear third", {live_target_unit, 0}, 2u, {live_target_type, 0}, 412u, 3221225504u, 2147483648u, 2147483648u, 2147483650u, 65536u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 0u, {live_target_game, 0}, {-1, 0}, 6, 1, 5, 1},
+    {"unrelated trait", {live_target_unit, 0}, 2u, {live_target_type, 0}, 412u, 1073741856u, 2147483648u, 2147483648u, 2147483650u, 65535u, {live_target_pool, 0}, {live_target_pool, 624}, 16777216u, 0u, {live_target_game, 0}, {-1, 0}, 7, 1, 6, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LiveTargetChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr LiveTargetChange live_target_changes[] = {
+    {live_target_unit, 16, 0x00},
+    {live_target_unit, 16, 0x00},
+    {live_target_unit, 17, 0x00},
+    {live_target_unit, 16, 0x00},
+    {live_target_unit, 16, 0x00},
+    {live_target_unit, 44, 0x00},
+    {live_target_unit, 72, 0x00},
+    {live_target_unit, 72, 0x00},
+};
+enum LiveTargetCalled : uint8_t { live_target_calls_script };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LiveTargetCall {
+    LiveTargetCalled called{};
+    uint8_t argument_count{};
+    LiveTargetRef arguments[9]{};
+    LiveTargetRef result{};
+};
+inline constexpr LiveTargetCall live_target_calls[] = {
+    {live_target_calls_script, 9, {{-1, 412}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {live_target_calls_script, 9, {{-1, 412}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {live_target_calls_script, 9, {{-1, 412}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {live_target_calls_script, 9, {{-1, 412}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {live_target_calls_script, 9, {{-1, 412}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {live_target_calls_script, 9, {{-1, 412}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {live_target_calls_script, 9, {{-1, 412}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases hqrngjykvm.
+// clang-format on
+
+template <class Call, auto Notify>
+struct TargetNotice {
+    std::span<const Call> calls;
+    const KingdomsUnit& unit;
+    const KingdomsUnit& expected;
+
+    static void
+    run(void* data,
+        oa_ref32 script,
+        const char* name,
+        int32_t a,
+        int32_t b,
+        int32_t c,
+        int32_t d,
+        int32_t e,
+        int32_t f,
+        int32_t g) {
+        auto& state = *static_cast<TargetNotice*>(data);
+        OA_CHECK(!state.calls.empty());
+        if (state.calls.empty())
+            return;
+        const auto call = state.calls.front();
+        state.calls = state.calls.subspan(1);
+        OA_CHECK(std::memcmp(&state.unit, &state.expected, sizeof(KingdomsUnit)) == 0);
+        OA_CHECK(call.called == Notify && call.argument_count == 9);
+        OA_CHECK(call.arguments[0].offset == script);
+        OA_CHECK(std::string_view(name) == "TargetCleared");
+        const int32_t args[] = {a, b, c, d, e, f, g};
+        for (std::size_t i = 0; i < std::size(args); ++i)
+            OA_CHECK(call.arguments[i + 2].offset == args[i]);
+    }
+};
+
+void check_clear_target() {
+    for (const auto& row : target_clear_cases) {
+        KingdomsUnit unit;
+        std::memset(&unit, 0xa5, sizeof unit);
+        unit.def = 1;
+        unit.script = row.unit_machine;
+        unit.flags = row.unit_flags;
+        const uint16_t first[] = {row.unit_first0, row.unit_first1, row.unit_first2};
+        const uint16_t second[] = {row.unit_second0, row.unit_second1, row.unit_second2};
+        for (std::size_t i = 0; i < 3; ++i) {
+            WeaponTarget target{};
+            auto& bytes = unit.weapons[i].block_after_weapon;
+            std::memcpy(&target, bytes, sizeof target);
+            target.unit_or_x = std::bit_cast<int16_t>(first[i]);
+            target.marker_or_z = second[i];
+            std::memcpy(bytes, &target, sizeof target);
+        }
+        auto expected = unit;
+        for (const auto& change :
+             std::span{target_clear_changes}.subspan(row.first_change, row.change_count)) {
+            OA_CHECK(change.buffer == target_clear_unit);
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        TargetNotice<TargetClearCall, target_clear_calls_notify> notice{
+            std::span{target_clear_calls}.subspan(row.first_call, row.call_count), unit, expected
+        };
+        KingdomsUnitDef defs[2]{};
+        defs[1].trait_flags = row.definition_traits;
+        ShotEnv env{};
+        env.definitions = {defs, 2};
+        env.calls.context = &notice;
+        env.calls.run_script = decltype(notice)::run;
+        sim_clear_weapon_target(env, unit, row.slot);
+        OA_CHECK(notice.calls.empty());
+        OA_CHECK(std::memcmp(&unit, &expected, sizeof unit) == 0);
+        sim_clear_weapon_target({}, unit, row.slot);
+        OA_CHECK(std::memcmp(&unit, &expected, sizeof unit) == 0);
+    }
+}
+
+void check_live_target() {
+    for (const auto& row : live_target_cases) {
+        KingdomsUnit pool[3]{};
+        pool[1].flags = row.pool_one;
+        pool[2].flags = row.pool_two;
+        KingdomsUnit unit{};
+        unit.def = 1;
+        unit.script = row.unit_script;
+        unit.flags = row.unit_flags;
+        const uint32_t picks[] = {row.unit_pick0, row.unit_pick1, row.unit_pick2};
+        for (size_t i = 0; i < std::size(picks); ++i) {
+            const WeaponTarget target{
+                static_cast<int16_t>(picks[i]), static_cast<uint16_t>(picks[i] >> 16)
+            };
+            std::memcpy(unit.weapons[i].block_after_weapon, &target, sizeof target);
+        }
+        auto expected = unit;
+        for (const auto& change :
+             std::span{live_target_changes}.subspan(row.first_change, row.change_count)) {
+            OA_CHECK(change.buffer == live_target_unit);
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        TargetNotice<LiveTargetCall, live_target_calls_script> notice{
+            std::span{live_target_calls}.subspan(row.first_call, row.call_count), unit, expected
+        };
+        KingdomsUnitDef defs[2]{};
+        defs[1].trait_flags = row.type_traits;
+        ShotEnv env{};
+        env.definitions = {defs, 2};
+        env.units = {pool, pool + row.game_last.offset / 312};
+        env.calls.context = &notice;
+        env.calls.run_script = decltype(notice)::run;
+        auto* result = sim_weapon_target(env, unit, row.slot);
+        OA_CHECK(
+            result ==
+            (row.result.buffer == live_target_pool ? pool + row.result.offset / 312 : nullptr)
+        );
+        OA_CHECK(notice.calls.empty());
+        OA_CHECK(std::memcmp(&unit, &expected, sizeof unit) == 0);
+    }
+}
+
 void check_targets() {
     for (const auto& row : busy_cases)
         check_transition(row, busy_changes, busy_calls, sim_set_weapon_busy, true);
@@ -4469,6 +4755,8 @@ int main() {
 #ifndef _WIN32
     check_missing_state();
 #endif
+    check_clear_target();
+    check_live_target();
     check_targets();
     check_paralysis();
     check_new_orders();

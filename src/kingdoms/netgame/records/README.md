@@ -76,23 +76,6 @@ burn and reclaim actions through the shared six-byte feature event (type
 0x0c). The test checks the sending seat, wire bytes and local map changes,
 including when the match sends no event.
 
-## Player setup and ground paths
-
-`net_send_player_setup` compares a checksum of each local or computer
-seat's 156-byte setup with the last value sent to each mirrored seat.
-Each receiving seat remembers one value per sender. A changed
-block goes out as type 0x1e. Before play, `net_exchange_machine_group`
-asks the host for missing groups with type 0x1f. The first host mark
-determines the destination id, even if a free seat has that mark.
-
-`net_pack_path_state` appends the blocked bit, optional squad speed,
-up to three waypoints and an optional stopping heading. The caller
-supplies the map's coordinate widths and storage for the shared bit
-writer. A full stream reports overflow in the writer.
-
-`kingdoms-netgame-records-setup` checks the seat searches, packet bytes,
-delivery order, per-peer checksums, waypoint boundaries and motion flags.
-
 ## Player status
 
 `status_records.hpp` pairs a `RecordSession` with the ten seat setups in
@@ -110,6 +93,23 @@ transfers, counter wrap, host selection, the shared colour records and
 send intervals. Applying the interval to the send queue is pending.
 The shared calculation gives the interval but leaves all eleven channels
 unchanged. A new rate must leave a disabled queue off.
+
+## Player setup and ground paths
+
+`net_send_player_setup` compares a checksum of each local or computer
+seat's 156-byte setup with the last value sent to each mirrored seat.
+Each receiving seat remembers one value per sender. A changed
+block goes out as type 0x1e. Before play, `net_exchange_machine_group`
+asks the host for missing groups with type 0x1f. The first host mark
+determines the destination id, even if a free seat has that mark.
+
+`net_pack_path_state` appends the blocked bit, optional squad speed,
+up to three waypoints and an optional stopping heading. The caller
+supplies the map's coordinate widths and storage for the shared bit
+writer. A full stream reports overflow in the writer.
+
+`kingdoms-netgame-records-setup` checks the seat searches, packet bytes,
+delivery order, per-peer checksums, waypoint boundaries and motion flags.
 
 ## Delivery and loading
 

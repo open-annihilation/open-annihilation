@@ -478,4 +478,14 @@ void net_send_ping(Session& session);
 /// @param[in,out] bytes complete clock record, updated in place for an echo
 void net_handle_ping(Session& session, uint32_t sender, std::span<uint8_t> bytes);
 
+/// Returns the network id of a match seat, or the absent id for a free seat.
+/// @param session live seats
+/// @param seat player number
+[[nodiscard]] uint32_t net_player_id(Session& session, uint8_t seat);
+
+/// Returns the seat that answers to an id, or the index of the spare seat.
+/// @param session live seats
+/// @param id network player id
+[[nodiscard]] uint8_t net_find_player_slot(Session& session, uint32_t id);
+
 } // namespace oa::kingdoms::netgame::records

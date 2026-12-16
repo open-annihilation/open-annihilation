@@ -8,6 +8,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/kingdoms/sim/combat/shots.hpp"
+#include "oa/kingdoms/sim/orders/construction_orders.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 
 #include <cstddef>
@@ -36,9 +37,6 @@ constexpr uint8_t status_three = 3;
 
 /// Phase id stored after a seat of finished units is visited.
 constexpr int32_t finished_phase = 0x1b;
-
-/// Set while the player walk leaves the unit out.
-constexpr uint32_t unit_held = 0x00001000u;
 
 /// Cleared when a slot is filled.
 constexpr uint32_t unit_place_clear = 0x00000100u;
@@ -150,9 +148,6 @@ constexpr int32_t sight_stamp_delay = 60;
 /// Send bit that withholds the experience tally.
 constexpr uint8_t withhold_experience = 0x04u;
 
-/// Credit state stored on a finished feature.
-constexpr uint8_t feature_credit = 9;
-
 /// Mission-word results that call the hud.
 constexpr int32_t mission_word_three = 3;
 constexpr int32_t mission_word_two = 2;
@@ -261,7 +256,7 @@ bool alive_unit(const KingdomsUnit& unit) noexcept {
 }
 
 bool held_unit(const KingdomsUnit& unit) noexcept {
-    return (unit.flags & unit_held) != 0;
+    return (unit.flags & orders::unit_held) != 0;
 }
 
 uint8_t team_for(UnitEnv& env, const KingdomsPlayer& local, uint8_t index) noexcept {
@@ -441,10 +436,8 @@ void apply_selector(
             not_implemented("net_send_unit_activity");
         orders::net_send_unit_activity(unit, 1, 1, *env.activity);
     }
-    if ((def.trait_flags & OA_KINGDOMS_TRAIT_FEATURE) != 0) {
-        unit.credit_state = feature_credit;
-        unit.flags |= unit_held;
-    }
+    if ((def.trait_flags & OA_KINGDOMS_TRAIT_FEATURE) != 0)
+        orders::credit_built_feature(unit);
 }
 
 StepKind step_kind(uint8_t step) noexcept {
@@ -497,10 +490,13 @@ void release_motion(UnitEnv& env, KingdomsUnit& unit) noexcept {
     if (unit.motion == 0)
         return;
     UnitMotion& block = motion_block(env.motion, static_cast<int32_t>(unit.motion));
-    if (block.navigator != 0)
+    if (auto* flyer = env.motion.local_flyer(block.navigator)) {
+        flyer->prefix.kind = movement::navigator_kind_base;
+    } else if (block.navigator != 0) {
         require_call(env.calls.release_navigator, "release_navigator")(
             env.calls.context, block.navigator, 1
         );
+    }
     give_motion(env.motion, static_cast<int32_t>(unit.motion));
     unit.motion = 0;
 }
@@ -524,15 +520,34 @@ void on_count_zero(UnitEnv& env, KingdomsPlayer& owner) noexcept {
     }
 }
 
+/// The owner of shared sight may differ from the owner of the unit.
+struct SightTarget {
+    const KingdomsPlayer& player;
+    uint8_t* bytes = nullptr;
+};
+
+/// Resolve the same player and plane when adding and removing a sight disk.
+SightTarget sight_target(
+    const UnitEnv& env, KingdomsGame& game, const KingdomsUnit& unit, const KingdomsPlayer& owner
+) {
+    const auto ref = unit.sight.selected_seat;
+    const auto& player = ref ? player_from_ref(game, ref) : owner;
+    auto* plane = env.los_bytes;
+    if (!plane && env.sight && ref)
+        plane = env.sight->buffers.los[ref - 1];
+    if (!plane || !env.sight_words)
+        not_implemented("sight");
+    return {player, plane};
+}
+
 void show_finished(UnitEnv& env, KingdomsGame& game, KingdomsUnit& unit, KingdomsPlayer& player) {
     if (env.settings == nullptr)
         not_implemented("settings");
-    if (env.los_bytes == nullptr || env.sight_words == nullptr)
-        not_implemented("sight");
+    const auto target = sight_target(env, game, unit, player);
     map::clamp_height_above_sea(
         unit,
-        player,
-        env.los_bytes,
+        target.player,
+        target.bytes,
         game,
         *env.settings,
         env.sight_words,
@@ -585,12 +600,11 @@ void hide_sight(UnitEnv& env, KingdomsGame& game, KingdomsUnit& unit, KingdomsPl
         );
         return;
     }
-    if (env.los_bytes == nullptr || env.sight_words == nullptr)
-        not_implemented("sight");
+    const auto target = sight_target(env, game, unit, owner);
     map::stamp_sight_disk(
         unit.sight,
-        owner,
-        env.los_bytes,
+        target.player,
+        target.bytes,
         game,
         env.sight_words,
         env.height_bytes,
@@ -603,6 +617,13 @@ void hide_sight(UnitEnv& env, KingdomsGame& game, KingdomsUnit& unit, KingdomsPl
 } // namespace
 
 namespace units {
+
+movement::LocalFlyer* MotionStore::local_flyer(oa_ref32 ref) const noexcept {
+    const auto base = paths.size() + remote_paths.size();
+    if (ref <= base || ref - base > local_flyers.size())
+        return nullptr;
+    return &local_flyers[ref - base - 1];
+}
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
     return {};
@@ -791,7 +812,36 @@ void attach_unit_motion(UnitEnv& env, KingdomsUnit& unit) {
     movement::UnitLinks links{};
     links.definition = &definition_at(env, unit.def);
     links.seat = &player_from_ref(match_of(env), unit.seat);
-    movement::sim_init_motion(block, unit, links, env.offer, unit_window(env), env.navigator_hooks);
+    auto offer = env.offer;
+    const bool ground = !(links.definition->trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY);
+    const bool remote = links.seat->occupied && links.seat->status == 3;
+    const auto index = static_cast<std::size_t>(id - 1);
+    oa_ref32 navigator = 0;
+    const auto select = [&](auto pool, auto*& target, size_t base) {
+        if (pool.empty())
+            return;
+        if (index >= pool.size())
+            not_implemented("motion path storage");
+        target = &pool[index];
+        navigator = static_cast<oa_ref32>(base + id);
+    };
+    if (ground) {
+        if (remote)
+            select(env.motion.remote_paths, offer.remote, env.motion.paths.size());
+        else
+            select(env.motion.paths, offer.path, 0);
+    } else {
+        const auto base = env.motion.paths.size() + env.motion.remote_paths.size();
+        if (remote)
+            select(
+                env.motion.remote_flyers, offer.remote_flyer, base + env.motion.local_flyers.size()
+            );
+        else
+            select(env.motion.local_flyers, offer.local_flyer, base);
+    }
+    movement::sim_init_motion(block, unit, links, offer, unit_window(env), env.navigator_hooks);
+    if (navigator)
+        block.navigator = navigator;
     unit.motion = static_cast<oa_ref32>(id);
 }
 

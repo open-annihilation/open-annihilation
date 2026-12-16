@@ -1299,7 +1299,7 @@ void check_not_implemented_names() {
         std::fwrite(name.data(), 1, name.size(), stdout);
         std::fputc('\n', stdout);
     }
-    OA_CHECK(names.size() == 1 && names.front() == "core_register_startup_hooks");
+    OA_CHECK(names.empty());
 }
 
 void check_label_counts() {

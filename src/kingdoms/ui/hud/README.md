@@ -16,10 +16,22 @@ Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kin
 | Radar layers, frames, projection and profile meters. | `plates.hpp` | `src/plates.cpp`, `src/ui-hud-06.cpp` | 0 |
 | The battle view, health bars and selection rings. | `selection.hpp` | `src/ui-hud-07.cpp` | 0 |
 | Path, unit and builder probes, percentage bars, selection bands and build previews. | `readout.hpp` | `src/readout.cpp` | 1 |
-| Unit selection, pointer commands, loading progress, view dimensions and shot cleanup. | `desktop.hpp` | `src/desktop.cpp` | 0 |
+| Unit selection, carry changes, pointer commands, loading progress, view dimensions and shot cleanup. | `desktop.hpp` | `src/desktop.cpp` | 0 |
 | Build-button actions, the cursor holder and the radar picture widget. | `battle_widgets.hpp` | `src/battle_widgets.cpp` | 0 |
 | The message list and the death line. | `messages.hpp` | `src/messages.cpp` | 0 |
 | Radar cleanup. | `playfield.hpp` | `src/ui-hud-14.cpp` | 0 |
+
+`render_radar_rectangles` in `radar_setup.hpp` sizes the frame and active panel from the
+window. It queries the renderer for the tile size, limits both dimensions to 512
+and projects the camera using the current picture fit. `kingdoms-ui-hud-radar-rectangles`
+checks both layouts and the sequence of renderer calls.
+
+`render_size_radar_pictures` uses the same panel. It releases the previous textures
+and owned images, centers the map and creates the sight and contact layers. Large
+panels share one tile buffer between the two texture bindings. The display supplies
+the indexed image store, scaled picture draw, renderer and texture operations.
+`kingdoms-ui-hud-radar-pictures` checks the selections, fill, scale and binding order.
+`release_radar_pictures` also handles partially populated slots at shutdown.
 
 `ui_hud_release_radar` asks the display to release the radar pictures before
 clearing the five blip and five highlight sequences and freeing their archive.
@@ -90,3 +102,8 @@ controls visible effects and the shroud. The installed text handler measures the
 lag notice and diagnostics. With no handler their extents stay unchanged.
 The selection test checks cell edges, visible frames, shroud texels, row order, vertices,
 health colours, text and the calls made with and without units.
+
+The battle map uses one packed panel for the camera, sight refresh and
+blinking marker. Moving the view projects its origin through both margins.
+A marked update samples the viewer's half-resolution map and coverage,
+leaves the outside margins intact and submits only the mapped texture.

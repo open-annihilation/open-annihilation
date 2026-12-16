@@ -46,7 +46,6 @@ constexpr uint32_t paced_first_orders_per_call = 256;
 constexpr uint64_t strike_retention_cost_denominator = 8;
 constexpr uint64_t strike_retention_cost_numerator = 9;
 static_assert(wide_recruits_per_dispatch > 0 && wide_recruits_per_dispatch <= max_recruits);
-constexpr uint32_t rally_interval_ticks = 150;
 constexpr uint32_t construction_interval_ticks = 90;
 constexpr uint32_t structures_interval_ticks = 30;
 constexpr uint32_t air_raid_base_ticks = 30;
@@ -891,12 +890,16 @@ void run_strike(
 /// @param ai the player's controller
 /// @param[in,out] task rally task
 void run_rally(const ComputerHost& host, ComputerPlayer& ai, ComputerTask& task) noexcept {
-    task.next_tick = tick_of(host) + rally_interval_ticks;
-    if (squad_empty(host, ai, task.squad) || squad_empty(host, ai, task.source_squad))
-        return;
     oa::FixedVec3 center{};
-    if (squad_centroid(host, ai, task.source_squad, &center))
-        order_squad(host, ai, task.squad, Command::move, false, 0, &center);
+    ai_shared::rally(
+        tick_of(host),
+        [&](uint32_t tick) { task.next_tick = tick; },
+        [&](bool partner) {
+            return squad_empty(host, ai, partner ? task.source_squad : task.squad);
+        },
+        [&] { return squad_centroid(host, ai, task.source_squad, &center); },
+        [&] { order_squad(host, ai, task.squad, Command::move, false, 0, &center); }
+    );
 }
 
 /// Runs the aircraft task.

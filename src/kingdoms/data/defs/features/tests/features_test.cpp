@@ -496,6 +496,11 @@ void installed_features() {
     if (paths.size() != 412)
         std::fprintf(stderr, "feature files %zu\n", paths.size());
     OA_CHECK(paths.size() == 412);
+    features::FeatureFiles opened;
+    features::net_list_feature_files(store, opened);
+    OA_CHECK(opened.documents.size() == 412);
+    features::release_feature_files(opened);
+    OA_CHECK(opened.documents.empty());
 
     std::vector<std::string> bytes;
     std::vector<FeatureFile> files;

@@ -10,9 +10,6 @@
 namespace oa::sim::trace {
 namespace {
 
-constexpr uint32_t fold_prime = 0x01000193u;
-constexpr uint32_t fold_rotation = 13;
-
 constexpr uint32_t first_weapon_field = static_cast<uint32_t>(UnitField::w0_target_a);
 constexpr uint32_t fields_per_weapon = 5;
 
@@ -204,13 +201,6 @@ void fold_players(SectionDigest& digest, const Game& game) noexcept {
     }
 }
 
-void put_word(uint8_t* out, uint32_t value) noexcept {
-    out[0] = static_cast<uint8_t>(value);
-    out[1] = static_cast<uint8_t>(value >> 8);
-    out[2] = static_cast<uint8_t>(value >> 16);
-    out[3] = static_cast<uint8_t>(value >> 24);
-}
-
 void append(char* out, size_t capacity, size_t& length, const char* format, ...) noexcept {
     va_list arguments;
     va_start(arguments, format);
@@ -223,10 +213,6 @@ void append(char* out, size_t capacity, size_t& length, const char* format, ...)
 }
 
 } // namespace
-
-uint32_t tick_fold(uint32_t state, uint32_t value) noexcept {
-    return std::rotl((state ^ value) * fold_prime, fold_rotation);
-}
 
 uint64_t digest_fold(uint64_t state, uint32_t value) noexcept {
     for (uint32_t byte = 0; byte < 4; ++byte) {
@@ -440,33 +426,6 @@ size_t format_unit(
     }
     append(out, capacity, length, "\n");
     return length;
-}
-
-void encode_header(uint8_t (&out)[header_size], uint32_t seed) noexcept {
-    put_word(out, stream_magic);
-    put_word(out + 4, stream_version);
-    put_word(out + 8, static_cast<uint32_t>(record_size));
-    put_word(out + 12, seed);
-}
-
-void encode_tick_record(uint8_t (&out)[record_size], const TickRecord& record) noexcept {
-    put_word(out, static_cast<uint32_t>(RecordKind::tick));
-    put_word(out + 4, record.tick);
-    put_word(out + 8, record.live_units);
-    put_word(out + 12, record.unit_fold);
-    put_word(out + 16, record.economy_fold);
-    put_word(out + 20, record.random);
-}
-
-void encode_section_record(
-    uint8_t (&out)[record_size], uint32_t tick, Section section, const SectionDigest& digest
-) noexcept {
-    put_word(out, static_cast<uint32_t>(RecordKind::section));
-    put_word(out + 4, tick);
-    put_word(out + 8, static_cast<uint32_t>(section));
-    put_word(out + 12, static_cast<uint32_t>(digest.value));
-    put_word(out + 16, static_cast<uint32_t>(digest.value >> 32));
-    put_word(out + 20, digest.items);
 }
 
 } // namespace oa::sim::trace

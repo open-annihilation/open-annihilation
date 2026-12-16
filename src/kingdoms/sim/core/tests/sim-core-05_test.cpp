@@ -8,6 +8,7 @@
 
 #include "oa/test/check.hpp"
 
+#include <array>
 #include <bit>
 #include <cstdint>
 #include <cstdio>
@@ -32,7 +33,8 @@ using oa::kingdoms::sim::core::commands::ConsoleCommand;
 using oa::kingdoms::sim::core::commands::ConsoleHooks;
 using oa::kingdoms::sim::core::commands::GameSpeed;
 using oa::kingdoms::sim::core::commands::HeadingVector;
-using oa::kingdoms::sim::core::commands::ManaHooks;
+using oa::kingdoms::sim::core::commands::util_add_clamped_to_cap;
+using oa::kingdoms::sim::core::commands::util_spend_if_covered;
 using oa::kingdoms::sim::core::commands::SelectedUnit;
 using oa::kingdoms::sim::core::commands::SelectionHooks;
 using oa::kingdoms::sim::core::commands::UsageHooks;
@@ -54,42 +56,242 @@ using oa::kingdoms::sim::core::commands::sim_tick_mana_and_cloak;
     return std::bit_cast<uint32_t>(value);
 }
 
-struct ManaLog {
-    int adds = 0;
-    int spends = 0;
-    float last_add = 0;
-    float last_cost = 0;
-    KingdomsUnit* unit = nullptr;
-    bool drop_cloak = false;
+// Reference cases, generated: set kxwqrsrnzk, 41 cases. Do not edit by hand.
+enum RechargeBuffer : int8_t { recharge_pair };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RechargeRef {
+    int8_t buffer{};
+    int64_t offset{};
 };
+
+struct RechargeCase {
+    const char* name{};
+    RechargeRef owner{};
+    /// Bit pattern.
+    uint32_t amount{};
+    /// Bit pattern.
+    uint32_t pair_current{};
+    /// Bit pattern.
+    uint32_t pair_cap{};
+    /// Index into recharge_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr RechargeCase recharge_cases[] = {
+    {"zero pair", {recharge_pair, 0}, 0x00000000u, 0x00000000u, 0x00000000u, 0, 0},
+    {"under", {recharge_pair, 0}, 0x40000000u, 0x40a00000u, 0x41200000u, 0, 1},
+    {"equal", {recharge_pair, 0}, 0x40a00000u, 0x40a00000u, 0x41200000u, 1, 2},
+    {"over", {recharge_pair, 0}, 0x40e00000u, 0x40c00000u, 0x41200000u, 3, 2},
+    {"negative", {recharge_pair, 0}, 0xc0000000u, 0x40a00000u, 0x41200000u, 5, 1},
+    {"both negative", {recharge_pair, 0}, 0xc0a00000u, 0xc0800000u, 0xc1000000u, 6, 2},
+    {"below zero", {recharge_pair, 0}, 0xc0800000u, 0xc0a00000u, 0xc0c00000u, 8, 2},
+    {"positive and negative zero",
+     {recharge_pair, 0},
+     0x80000000u,
+     0x00000000u,
+     0x80000000u,
+     10,
+     0},
+    {"both signed zeros", {recharge_pair, 0}, 0x80000000u, 0x80000000u, 0x41200000u, 10, 0},
+    {"signed zero limit", {recharge_pair, 0}, 0x00000000u, 0x3f800000u, 0x80000000u, 10, 2},
+    {"positive infinity", {recharge_pair, 0}, 0x3f800000u, 0x7f800000u, 0x41200000u, 12, 2},
+    {"negative infinity", {recharge_pair, 0}, 0x3f800000u, 0xff800000u, 0x41200000u, 14, 0},
+    {"infinite amount", {recharge_pair, 0}, 0x7f800000u, 0x40000000u, 0x41200000u, 14, 2},
+    {"negative infinite amount", {recharge_pair, 0}, 0xff800000u, 0x40000000u, 0x41200000u, 16, 2},
+    {"two positive infinities", {recharge_pair, 0}, 0x7f800000u, 0x7f800000u, 0x41200000u, 18, 2},
+    {"two negative infinities", {recharge_pair, 0}, 0xff800000u, 0xff800000u, 0x41200000u, 20, 0},
+    {"opposite infinities", {recharge_pair, 0}, 0xff800000u, 0x7f800000u, 0x41200000u, 20, 2},
+    {"infinite limit", {recharge_pair, 0}, 0x40000000u, 0x40000000u, 0xff800000u, 22, 2},
+    {"quiet balance", {recharge_pair, 0}, 0x3f800000u, 0x7fc00037u, 0x41200000u, 24, 0},
+    {"signalling balance", {recharge_pair, 0}, 0x3f800000u, 0x7f800013u, 0x41200000u, 24, 1},
+    {"quiet cost", {recharge_pair, 0}, 0xffc00370u, 0x40000000u, 0x41200000u, 25, 4},
+    {"signalling cost", {recharge_pair, 0}, 0xff800018u, 0x40000000u, 0x41200000u, 29, 3},
+    {"unordered cap", {recharge_pair, 0}, 0x40000000u, 0x40800000u, 0x7fc00800u, 32, 1},
+    {"two payloads", {recharge_pair, 0}, 0xffc01122u, 0x7fc00010u, 0x41200000u, 33, 3},
+    {"smaller payload", {recharge_pair, 0}, 0xffc00001u, 0x7fc00010u, 0x41200000u, 36, 0},
+    {"equal payloads", {recharge_pair, 0}, 0xffc00010u, 0x7fc00010u, 0x41200000u, 36, 0},
+    {"equal payloads reversed", {recharge_pair, 0}, 0x7fc00010u, 0xffc00010u, 0x41200000u, 36, 1},
+    {"two signalling payloads", {recharge_pair, 0}, 0xff800001u, 0x7f808080u, 0x41200000u, 37, 1},
+    {"quiet smaller", {recharge_pair, 0}, 0x7f803211u, 0x7fc00001u, 0x41200000u, 38, 0},
+    {"signalling larger", {recharge_pair, 0}, 0x7fc00001u, 0x7f803211u, 0x41200000u, 38, 3},
+    {"quiet larger", {recharge_pair, 0}, 0x7f800001u, 0x7fc03211u, 0x41200000u, 41, 0},
+    {"signalling smaller", {recharge_pair, 0}, 0x7fc03211u, 0x7f800001u, 0x41200000u, 41, 3},
+    {"lowest payload", {recharge_pair, 0}, 0x00000000u, 0x7f800001u, 0x41200000u, 44, 1},
+    {"lowest negative payload", {recharge_pair, 0}, 0x00000000u, 0xff800001u, 0x41200000u, 45, 1},
+    {"adjacent payloads", {recharge_pair, 0}, 0x7fc00010u, 0xffc00011u, 0x41200000u, 46, 0},
+    {"tiny", {recharge_pair, 0}, 0x00000001u, 0x00000001u, 0x00000001u, 46, 0},
+    {"subnormal difference", {recharge_pair, 0}, 8388607u, 0x00800000u, 0x41200000u, 46, 3},
+    {"half ulp tie", {recharge_pair, 0}, 0x33800000u, 0x3f800000u, 0x41200000u, 49, 0},
+    {"half ulp odd", {recharge_pair, 0}, 0x33800000u, 0x3f800001u, 0x41200000u, 49, 1},
+    {"largest finite", {recharge_pair, 0}, 0x7f7fffffu, 0x7f7fffffu, 0x7f7fffffu, 50, 0},
+    {"overflow to infinity", {recharge_pair, 0}, 0xff7fffffu, 0x7f7fffffu, 0x7f800000u, 50, 4},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RechargeChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr RechargeChange recharge_changes[] = {
+    {recharge_pair, 2, 0xe0}, {recharge_pair, 2, 0x20}, {recharge_pair, 3, 0x41},
+    {recharge_pair, 2, 0x20}, {recharge_pair, 3, 0x41}, {recharge_pair, 2, 0x40},
+    {recharge_pair, 2, 0x10}, {recharge_pair, 3, 0xc1}, {recharge_pair, 2, 0x10},
+    {recharge_pair, 3, 0xc1}, {recharge_pair, 2, 0x00}, {recharge_pair, 3, 0x80},
+    {recharge_pair, 2, 0x20}, {recharge_pair, 3, 0x41}, {recharge_pair, 2, 0x20},
+    {recharge_pair, 3, 0x41}, {recharge_pair, 2, 0x80}, {recharge_pair, 3, 0xff},
+    {recharge_pair, 2, 0x20}, {recharge_pair, 3, 0x41}, {recharge_pair, 2, 0xc0},
+    {recharge_pair, 3, 0xff}, {recharge_pair, 2, 0x80}, {recharge_pair, 3, 0xff},
+    {recharge_pair, 2, 0xc0}, {recharge_pair, 0, 0x70}, {recharge_pair, 1, 0x03},
+    {recharge_pair, 2, 0xc0}, {recharge_pair, 3, 0xff}, {recharge_pair, 0, 0x18},
+    {recharge_pair, 2, 0xc0}, {recharge_pair, 3, 0xff}, {recharge_pair, 2, 0xc0},
+    {recharge_pair, 0, 0x22}, {recharge_pair, 1, 0x11}, {recharge_pair, 3, 0xff},
+    {recharge_pair, 3, 0x7f}, {recharge_pair, 2, 0xc0}, {recharge_pair, 0, 0x01},
+    {recharge_pair, 1, 0x00}, {recharge_pair, 2, 0xc0}, {recharge_pair, 0, 0x11},
+    {recharge_pair, 1, 0x32}, {recharge_pair, 2, 0xc0}, {recharge_pair, 2, 0xc0},
+    {recharge_pair, 2, 0xc0}, {recharge_pair, 0, 0xff}, {recharge_pair, 1, 0xff},
+    {recharge_pair, 2, 0xff}, {recharge_pair, 0, 0x02}, {recharge_pair, 0, 0x00},
+    {recharge_pair, 1, 0x00}, {recharge_pair, 2, 0x00}, {recharge_pair, 3, 0x00},
+};
+// End of reference cases kxwqrsrnzk.
+
+// Reference cases, generated: set rppspxhyrm, 41 cases. Do not edit by hand.
+enum SpendBuffer : int8_t { spend_pair };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SpendRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SpendCase {
+    const char* name{};
+    SpendRef owner{};
+    /// Bit pattern.
+    uint32_t amount{};
+    /// Bit pattern.
+    uint32_t pair_current{};
+    /// Bit pattern.
+    uint32_t pair_cap{};
+    uint8_t result{};
+    /// Index into spend_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr SpendCase spend_cases[] = {
+    {"zero pair", {spend_pair, 0}, 0x00000000u, 0x00000000u, 0x00000000u, 1u, 0, 0},
+    {"under", {spend_pair, 0}, 0x40000000u, 0x40a00000u, 0x41200000u, 1u, 0, 1},
+    {"equal", {spend_pair, 0}, 0x40a00000u, 0x40a00000u, 0x41200000u, 1u, 1, 2},
+    {"over", {spend_pair, 0}, 0x40e00000u, 0x40c00000u, 0x41200000u, 0u, 3, 0},
+    {"negative", {spend_pair, 0}, 0xc0000000u, 0x40a00000u, 0x41200000u, 1u, 3, 1},
+    {"both negative", {spend_pair, 0}, 0xc0a00000u, 0xc0800000u, 0xc1000000u, 1u, 4, 1},
+    {"below zero", {spend_pair, 0}, 0xc0800000u, 0xc0a00000u, 0xc0c00000u, 0u, 5, 0},
+    {"positive and negative zero",
+     {spend_pair, 0},
+     0x80000000u,
+     0x00000000u,
+     0x80000000u,
+     1u,
+     5,
+     0},
+    {"both signed zeros", {spend_pair, 0}, 0x80000000u, 0x80000000u, 0x41200000u, 1u, 5, 1},
+    {"signed zero limit", {spend_pair, 0}, 0x00000000u, 0x3f800000u, 0x80000000u, 1u, 6, 0},
+    {"positive infinity", {spend_pair, 0}, 0x3f800000u, 0x7f800000u, 0x41200000u, 1u, 6, 0},
+    {"negative infinity", {spend_pair, 0}, 0x3f800000u, 0xff800000u, 0x41200000u, 0u, 6, 0},
+    {"infinite amount", {spend_pair, 0}, 0x7f800000u, 0x40000000u, 0x41200000u, 0u, 6, 0},
+    {"negative infinite amount", {spend_pair, 0}, 0xff800000u, 0x40000000u, 0x41200000u, 1u, 6, 2},
+    {"two positive infinities", {spend_pair, 0}, 0x7f800000u, 0x7f800000u, 0x41200000u, 1u, 8, 2},
+    {"two negative infinities", {spend_pair, 0}, 0xff800000u, 0xff800000u, 0x41200000u, 1u, 10, 1},
+    {"opposite infinities", {spend_pair, 0}, 0xff800000u, 0x7f800000u, 0x41200000u, 1u, 11, 0},
+    {"infinite limit", {spend_pair, 0}, 0x40000000u, 0x40000000u, 0xff800000u, 1u, 11, 1},
+    {"quiet balance", {spend_pair, 0}, 0x3f800000u, 0x7fc00037u, 0x41200000u, 1u, 12, 0},
+    {"signalling balance", {spend_pair, 0}, 0x3f800000u, 0x7f800013u, 0x41200000u, 1u, 12, 1},
+    {"quiet cost", {spend_pair, 0}, 0xffc00370u, 0x40000000u, 0x41200000u, 1u, 13, 4},
+    {"signalling cost", {spend_pair, 0}, 0xff800018u, 0x40000000u, 0x41200000u, 1u, 17, 3},
+    {"unordered cap", {spend_pair, 0}, 0x40000000u, 0x40800000u, 0x7fc00800u, 1u, 20, 1},
+    {"two payloads", {spend_pair, 0}, 0xffc01122u, 0x7fc00010u, 0x41200000u, 1u, 21, 3},
+    {"smaller payload", {spend_pair, 0}, 0xffc00001u, 0x7fc00010u, 0x41200000u, 1u, 24, 0},
+    {"equal payloads", {spend_pair, 0}, 0xffc00010u, 0x7fc00010u, 0x41200000u, 1u, 24, 0},
+    {"equal payloads reversed", {spend_pair, 0}, 0x7fc00010u, 0xffc00010u, 0x41200000u, 1u, 24, 1},
+    {"two signalling payloads", {spend_pair, 0}, 0xff800001u, 0x7f808080u, 0x41200000u, 1u, 25, 1},
+    {"quiet smaller", {spend_pair, 0}, 0x7f803211u, 0x7fc00001u, 0x41200000u, 1u, 26, 0},
+    {"signalling larger", {spend_pair, 0}, 0x7fc00001u, 0x7f803211u, 0x41200000u, 1u, 26, 3},
+    {"quiet larger", {spend_pair, 0}, 0x7f800001u, 0x7fc03211u, 0x41200000u, 1u, 29, 0},
+    {"signalling smaller", {spend_pair, 0}, 0x7fc03211u, 0x7f800001u, 0x41200000u, 1u, 29, 3},
+    {"lowest payload", {spend_pair, 0}, 0x00000000u, 0x7f800001u, 0x41200000u, 1u, 32, 1},
+    {"lowest negative payload", {spend_pair, 0}, 0x00000000u, 0xff800001u, 0x41200000u, 1u, 33, 1},
+    {"adjacent payloads", {spend_pair, 0}, 0x7fc00010u, 0xffc00011u, 0x41200000u, 1u, 34, 0},
+    {"tiny", {spend_pair, 0}, 0x00000001u, 0x00000001u, 0x00000001u, 1u, 34, 1},
+    {"subnormal difference", {spend_pair, 0}, 8388607u, 0x00800000u, 0x41200000u, 1u, 35, 2},
+    {"half ulp tie", {spend_pair, 0}, 0x33800000u, 0x3f800000u, 0x41200000u, 1u, 37, 3},
+    {"half ulp odd", {spend_pair, 0}, 0x33800000u, 0x3f800001u, 0x41200000u, 1u, 40, 1},
+    {"largest finite", {spend_pair, 0}, 0x7f7fffffu, 0x7f7fffffu, 0x7f7fffffu, 1u, 41, 4},
+    {"overflow to infinity", {spend_pair, 0}, 0xff7fffffu, 0x7f7fffffu, 0x7f800000u, 1u, 45, 3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SpendChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SpendChange spend_changes[] = {
+    {spend_pair, 2, 0x40}, {spend_pair, 2, 0x00}, {spend_pair, 3, 0x00}, {spend_pair, 2, 0xe0},
+    {spend_pair, 3, 0x3f}, {spend_pair, 3, 0x00}, {spend_pair, 2, 0x80}, {spend_pair, 3, 0x7f},
+    {spend_pair, 2, 0xc0}, {spend_pair, 3, 0xff}, {spend_pair, 2, 0xc0}, {spend_pair, 3, 0x00},
+    {spend_pair, 2, 0xc0}, {spend_pair, 0, 0x70}, {spend_pair, 1, 0x03}, {spend_pair, 2, 0xc0},
+    {spend_pair, 3, 0xff}, {spend_pair, 0, 0x18}, {spend_pair, 2, 0xc0}, {spend_pair, 3, 0xff},
+    {spend_pair, 2, 0x00}, {spend_pair, 0, 0x22}, {spend_pair, 1, 0x11}, {spend_pair, 3, 0xff},
+    {spend_pair, 3, 0x7f}, {spend_pair, 2, 0xc0}, {spend_pair, 0, 0x01}, {spend_pair, 1, 0x00},
+    {spend_pair, 2, 0xc0}, {spend_pair, 0, 0x11}, {spend_pair, 1, 0x32}, {spend_pair, 2, 0xc0},
+    {spend_pair, 2, 0xc0}, {spend_pair, 2, 0xc0}, {spend_pair, 0, 0x00}, {spend_pair, 0, 0x01},
+    {spend_pair, 2, 0x00}, {spend_pair, 0, 0xff}, {spend_pair, 1, 0xff}, {spend_pair, 2, 0x7f},
+    {spend_pair, 0, 0x00}, {spend_pair, 0, 0x00}, {spend_pair, 1, 0x00}, {spend_pair, 2, 0x00},
+    {spend_pair, 3, 0x00}, {spend_pair, 0, 0x00}, {spend_pair, 1, 0x00}, {spend_pair, 2, 0x80},
+};
+// End of reference cases rppspxhyrm.
+
+/// The balance and cap are adjacent floats in the packed unit.
+template <class Row, class Change, class Action>
+void check_balance(const Row& row, std::span<const Change> changes, Action apply) {
+    KingdomsUnit unit{};
+    unit.mana_current = bits_to_float(row.pair_current);
+    unit.mana_max = bits_to_float(row.pair_cap);
+    auto expected = std::bit_cast<std::array<uint8_t, sizeof(unit)>>(unit);
+    for (const auto& change : changes.subspan(row.first_change, row.change_count)) {
+        OA_CHECK(change.buffer == row.owner.buffer);
+        OA_CHECK(change.offset < 8);
+        expected.at(offsetof(KingdomsUnit, mana_current) + change.offset) = change.value;
+    }
+    apply(unit, bits_to_float(row.amount));
+    OA_CHECK(std::memcmp(&unit, expected.data(), expected.size()) == 0);
+}
+
+void check_balances() {
+    for (const auto& row : recharge_cases)
+        check_balance(
+            row, std::span<const RechargeChange>(recharge_changes), util_add_clamped_to_cap
+        );
+    for (const auto& row : spend_cases)
+        check_balance(
+            row, std::span<const SpendChange>(spend_changes), [&](KingdomsUnit& unit, float cost) {
+                OA_CHECK(util_spend_if_covered(unit, cost) == row.result);
+            }
+        );
+}
 
 struct ActivityLog {
     int count = 0;
     uint8_t bits[4]{};
     int32_t modes[4]{};
 };
-
-void add_clamped(void* context, float& current, float cap, float addend) noexcept {
-    auto* log = static_cast<ManaLog*>(context);
-    log->adds += 1;
-    log->last_add = addend;
-    const double sum = static_cast<double>(current) + static_cast<double>(addend);
-    current = static_cast<float>(sum);
-    if (sum > static_cast<double>(cap))
-        current = cap;
-    if (log->drop_cloak && log->unit != nullptr)
-        log->unit->flags = 0x01000000u;
-}
-
-void spend_if_covered(void* context, float& current, float cost) noexcept {
-    auto* log = static_cast<ManaLog*>(context);
-    log->spends += 1;
-    log->last_cost = cost;
-    if (!(static_cast<double>(cost) > static_cast<double>(current))) {
-        const double left = static_cast<double>(current) - static_cast<double>(cost);
-        current = static_cast<float>(left);
-    }
-}
 
 void send_activity(void* context, KingdomsUnit& unit, uint8_t bit, int32_t mode) noexcept {
     auto* log = static_cast<ActivityLog*>(context);
@@ -108,23 +310,14 @@ struct ManaWorld {
     KingdomsUnit unit{};
     KingdomsUnitDef definition{};
     KingdomsGame game{};
-    uint32_t cloak_wait = 0;
-    ManaLog mana{};
     ActivityLog activity{};
 };
 
 void run_mana(ManaWorld& world) {
-    world.mana.unit = &world.unit;
-    ManaHooks mana{};
-    mana.context = &world.mana;
-    mana.add_clamped = add_clamped;
-    mana.spend_if_covered = spend_if_covered;
     ActivityHooks activity{};
     activity.context = &world.activity;
     activity.send = send_activity;
-    sim_tick_mana_and_cloak(
-        world.unit, world.definition, world.game, world.cloak_wait, mana, activity
-    );
+    sim_tick_mana_and_cloak(world.unit, world.definition, world.game, activity);
 }
 
 void check_recharge(uint32_t build_bits, int adds) {
@@ -135,13 +328,10 @@ void check_recharge(uint32_t build_bits, int adds) {
     world.unit.mana_max = 10.0f;
     world.definition.mana_recharge = 0.25f;
     run_mana(world);
-    OA_CHECK(world.mana.adds == adds);
-    OA_CHECK(world.mana.spends == 0);
     OA_CHECK(world.activity.count == 1);
     OA_CHECK(world.activity.bits[0] == 4);
     OA_CHECK(world.activity.modes[0] == 0);
     if (adds == 1) {
-        OA_CHECK(world.mana.last_add == 0.25f);
         OA_CHECK(world.unit.mana_current == 1.25f);
     } else {
         OA_CHECK(world.unit.mana_current == 1.0f);
@@ -175,14 +365,11 @@ void check_mana() {
     standing.unit.mana_current = 10.0f;
     standing.definition.cloak_cost = 3.0f;
     standing.definition.cloak_cost_moving = 9.0f;
-    standing.cloak_wait = 4;
+    standing.unit.callback_cleared = 4;
     standing.game.sim_tick = 4;
     run_mana(standing);
-    OA_CHECK(standing.mana.adds == 0);
-    OA_CHECK(standing.mana.spends == 1);
-    OA_CHECK(standing.mana.last_cost == 3.0f);
     OA_CHECK(standing.unit.mana_current == 7.0f);
-    OA_CHECK(standing.cloak_wait == 4);
+    OA_CHECK(standing.unit.callback_cleared == 4);
     OA_CHECK(standing.activity.count == 1);
     OA_CHECK(standing.activity.bits[0] == 4);
     OA_CHECK(standing.activity.modes[0] == 1);
@@ -197,7 +384,6 @@ void check_mana() {
         moving.definition.cloak_cost_moving = 9.0f;
         moving.game.sim_tick = 1;
         run_mana(moving);
-        OA_CHECK(moving.mana.last_cost == 9.0f);
         OA_CHECK(moving.unit.mana_current == 1.0f);
         OA_CHECK(moving.activity.modes[0] == 1);
     }
@@ -210,7 +396,6 @@ void check_mana() {
     occupy.definition.cloak_cost_moving = 9.0f;
     occupy.game.sim_tick = 1;
     run_mana(occupy);
-    OA_CHECK(occupy.mana.last_cost == 3.0f);
     OA_CHECK(occupy.unit.mana_current == 7.0f);
 
     ManaWorld low_bit{};
@@ -221,8 +406,8 @@ void check_mana() {
     low_bit.definition.cloak_cost_moving = 9.0f;
     low_bit.game.sim_tick = 1;
     run_mana(low_bit);
-    OA_CHECK(low_bit.mana.spends == 1);
-    OA_CHECK(low_bit.mana.last_cost == 3.0f);
+    OA_CHECK(low_bit.unit.mana_current == 7.0f);
+    OA_CHECK(low_bit.activity.modes[0] == 1);
 
     ManaWorld equal{};
     equal.unit.flags = 0x01000200u;
@@ -231,7 +416,6 @@ void check_mana() {
     equal.definition.cloak_cost = 4.0f;
     equal.game.sim_tick = 1;
     run_mana(equal);
-    OA_CHECK(equal.mana.spends == 1);
     OA_CHECK(equal.unit.mana_current == 0.0f);
     OA_CHECK(equal.activity.modes[0] == 1);
 
@@ -242,7 +426,7 @@ void check_mana() {
     unordered.definition.cloak_cost = bits_to_float(0x7fc00000u);
     unordered.game.sim_tick = 1;
     run_mana(unordered);
-    OA_CHECK(unordered.mana.spends == 1);
+    OA_CHECK(float_bits(unordered.unit.mana_current) == 0x7fc00000u);
     OA_CHECK(unordered.activity.modes[0] == 1);
     OA_CHECK(unordered.activity.count == 1);
 
@@ -252,10 +436,9 @@ void check_mana() {
     unpaid.unit.mana_current = 1.0f;
     unpaid.definition.cloak_cost = 5.0f;
     unpaid.game.sim_tick = 10;
-    unpaid.cloak_wait = 0;
+    unpaid.unit.callback_cleared = 0;
     run_mana(unpaid);
-    OA_CHECK(unpaid.mana.spends == 0);
-    OA_CHECK(unpaid.cloak_wait == 100);
+    OA_CHECK(unpaid.unit.callback_cleared == 100);
     OA_CHECK(unpaid.activity.modes[0] == 0);
     OA_CHECK(unpaid.activity.bits[0] == 4);
     OA_CHECK(unpaid.unit.mana_current == 1.0f);
@@ -266,9 +449,9 @@ void check_mana() {
     later.unit.mana_current = 1.0f;
     later.definition.cloak_cost = 5.0f;
     later.game.sim_tick = 10;
-    later.cloak_wait = 1000;
+    later.unit.callback_cleared = 1000;
     run_mana(later);
-    OA_CHECK(later.cloak_wait == 1000);
+    OA_CHECK(later.unit.callback_cleared == 1000);
     OA_CHECK(later.activity.modes[0] == 0);
 
     ManaWorld wrapped{};
@@ -277,9 +460,9 @@ void check_mana() {
     wrapped.unit.mana_current = 1.0f;
     wrapped.definition.cloak_cost = 5.0f;
     wrapped.game.sim_tick = 0xfffffffa;
-    wrapped.cloak_wait = 0;
+    wrapped.unit.callback_cleared = 0;
     run_mana(wrapped);
-    OA_CHECK(wrapped.cloak_wait == 0x54u);
+    OA_CHECK(wrapped.unit.callback_cleared == 0x54u);
 
     ManaWorld wrapped_kept{};
     wrapped_kept.unit.flags = 0x01000200u;
@@ -287,9 +470,9 @@ void check_mana() {
     wrapped_kept.unit.mana_current = 1.0f;
     wrapped_kept.definition.cloak_cost = 5.0f;
     wrapped_kept.game.sim_tick = 0xfffffffa;
-    wrapped_kept.cloak_wait = 200;
+    wrapped_kept.unit.callback_cleared = 200;
     run_mana(wrapped_kept);
-    OA_CHECK(wrapped_kept.cloak_wait == 200);
+    OA_CHECK(wrapped_kept.unit.callback_cleared == 200);
 
     ManaWorld waiting{};
     waiting.unit.flags = 0x01000200u;
@@ -297,10 +480,10 @@ void check_mana() {
     waiting.unit.mana_current = 10.0f;
     waiting.definition.cloak_cost = 3.0f;
     waiting.game.sim_tick = 50;
-    waiting.cloak_wait = 100;
+    waiting.unit.callback_cleared = 100;
     run_mana(waiting);
-    OA_CHECK(waiting.mana.spends == 0);
-    OA_CHECK(waiting.cloak_wait == 100);
+    OA_CHECK(waiting.unit.mana_current == 10.0f);
+    OA_CHECK(waiting.unit.callback_cleared == 100);
     OA_CHECK(waiting.activity.modes[0] == 0);
 
     ManaWorld held{};
@@ -310,15 +493,16 @@ void check_mana() {
     held.definition.cloak_cost = 3.0f;
     held.game.sim_tick = 1;
     run_mana(held);
-    OA_CHECK(held.mana.spends == 0);
+    OA_CHECK(held.unit.mana_current == 10.0f);
     OA_CHECK(held.activity.modes[0] == 0);
 
     ManaWorld open{};
     open.unit.flags = 0x01000000u;
     open.unit.build_remaining = 1.0f;
     open.unit.activity = 4;
+    open.unit.mana_current = 4.0f;
     run_mana(open);
-    OA_CHECK(open.mana.spends == 0);
+    OA_CHECK(open.unit.mana_current == 4.0f);
     OA_CHECK(open.activity.modes[0] == 0);
     OA_CHECK(open.unit.activity == 0);
 
@@ -328,7 +512,6 @@ void check_mana() {
     dead.unit.mana_current = 2.0f;
     dead.definition.mana_recharge = 1.0f;
     run_mana(dead);
-    OA_CHECK(dead.mana.adds == 0);
     OA_CHECK(dead.activity.count == 0);
     OA_CHECK(dead.unit.mana_current == 2.0f);
 
@@ -339,7 +522,6 @@ void check_mana() {
     marked.unit.mana_max = 10.0f;
     marked.definition.mana_recharge = 1.0f;
     run_mana(marked);
-    OA_CHECK(marked.mana.adds == 0);
     OA_CHECK(marked.activity.count == 0);
     OA_CHECK(marked.unit.mana_current == 2.0f);
 
@@ -349,24 +531,22 @@ void check_mana() {
     far.unit.mana_current = 1.0f;
     far.definition.cloak_cost = 5.0f;
     far.game.sim_tick = 0x7ffffff0u;
-    far.cloak_wait = 5;
+    far.unit.callback_cleared = 5;
     run_mana(far);
-    OA_CHECK(far.cloak_wait == 0x8000004au);
+    OA_CHECK(far.unit.callback_cleared == 0x8000004au);
     OA_CHECK(far.activity.modes[0] == 0);
 
-    ManaWorld dropped{};
-    dropped.unit.flags = 0x01000200u;
-    dropped.unit.build_remaining = 0.0f;
-    dropped.unit.mana_current = 10.0f;
-    dropped.definition.mana_recharge = 1.0f;
-    dropped.definition.cloak_cost = 3.0f;
-    dropped.mana.drop_cloak = true;
-    dropped.game.sim_tick = 1;
-    run_mana(dropped);
-    OA_CHECK(dropped.mana.adds == 1);
-    OA_CHECK(dropped.mana.spends == 0);
-    OA_CHECK(dropped.unit.flags == 0x01000000u);
-    OA_CHECK(dropped.activity.modes[0] == 0);
+    ManaWorld recharged{};
+    recharged.unit.flags = 0x01000200u;
+    recharged.unit.mana_current = 2.0f;
+    recharged.unit.mana_max = 10.0f;
+    recharged.definition.mana_recharge = 1.0f;
+    recharged.definition.cloak_cost = 3.0f;
+    recharged.game.sim_tick = 1;
+    run_mana(recharged);
+    OA_CHECK(recharged.unit.mana_current == 0.0f);
+    OA_CHECK(recharged.activity.modes[0] == 1);
+    OA_CHECK(recharged.unit.callback_cleared == 0);
 }
 
 void check_heading(uint16_t heading, int32_t magnitude, int32_t x, int32_t z) {
@@ -828,28 +1008,14 @@ void check_routine_names() {
 }
 
 #ifndef _WIN32
-void call_missing_recharge() {
-    KingdomsUnit unit{};
-    unit.flags = 0x01000000u;
-    unit.build_remaining = 0.0f;
-    KingdomsUnitDef definition{};
-    KingdomsGame game{};
-    uint32_t wait = 0;
-    ManaHooks mana{};
-    ActivityHooks activity{};
-    sim_tick_mana_and_cloak(unit, definition, game, wait, mana, activity);
-}
-
 void call_missing_activity() {
     KingdomsUnit unit{};
     unit.flags = 0x01000000u;
     unit.build_remaining = 1.0f;
     KingdomsUnitDef definition{};
     KingdomsGame game{};
-    uint32_t wait = 0;
-    ManaHooks mana{};
     ActivityHooks activity{};
-    sim_tick_mana_and_cloak(unit, definition, game, wait, mana, activity);
+    sim_tick_mana_and_cloak(unit, definition, game, activity);
 }
 
 void call_full_selection() {
@@ -889,20 +1055,6 @@ void call_unset_usage() {
     ConsoleHooks console{};
     UsageHooks usage{};
     sim_command_set_wind(command, game, generator, console, usage);
-}
-
-void call_unset_spend() {
-    KingdomsUnit unit{};
-    unit.flags = 0x01000200u;
-    unit.build_remaining = 1.0f;
-    unit.mana_current = 5.0f;
-    KingdomsUnitDef definition{};
-    definition.cloak_cost = 1.0f;
-    KingdomsGame game{};
-    uint32_t wait = 0;
-    ManaHooks mana{};
-    ActivityHooks activity{};
-    sim_tick_mana_and_cloak(unit, definition, game, wait, mana, activity);
 }
 
 void call_unset_token_int() {
@@ -976,6 +1128,7 @@ void expect_program_end(const char* expected, void (*call)()) {
 
 int main() {
     check_routine_names();
+    check_balances();
     check_mana();
     check_heading();
     check_scale();
@@ -984,12 +1137,10 @@ int main() {
     check_names_copied();
     check_speed();
 #ifndef _WIN32
-    expect_program_end("not implemented: util_add_clamped_to_cap\n", call_missing_recharge);
     expect_program_end("not implemented: net_send_unit_activity\n", call_missing_activity);
     expect_program_end("list full: selected units\n", call_full_selection);
     expect_program_end("not implemented: ui_hud_append_selected_units\n", call_unset_selection);
     expect_program_end("not implemented: net_handle_chat\n", call_unset_usage);
-    expect_program_end("not implemented: util_spend_if_covered\n", call_unset_spend);
     expect_program_end("not implemented: console_get_token_int\n", call_unset_token_int);
     expect_program_end("not implemented: console_get_token_float\n", call_unset_token_float);
     expect_program_end("not implemented: object cache size\n", call_unset_cache_size);

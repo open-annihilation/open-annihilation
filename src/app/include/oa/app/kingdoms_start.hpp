@@ -48,6 +48,7 @@ using ChooseFolder = std::function<bool(const ImportPaths&, LocatedInstall&)>;
 /// @param environment the folder named by OA_KINGDOMS_GAME_DIR
 /// @param choose opens the folder chooser if no usable folder was found
 /// @param output where the check reports its copy
+/// @param ground optional offscreen terrain presenter
 /// @return the exit status, or nothing to continue with Total Annihilation
 template <class Command, class Choose>
 [[nodiscard]] std::optional<int> start_named_game(
@@ -56,7 +57,8 @@ template <class Command, class Choose>
     const GameFilesHooks& hooks,
     std::string_view environment,
     Choose choose,
-    std::ostream& output = std::cout
+    std::ostream& output = std::cout,
+    GroundPresenter ground = {}
 ) {
     const GameStart* chosen = find_game_start(starts, options.game);
     if (!chosen)
@@ -96,6 +98,8 @@ template <class Command, class Choose>
     }
     if (!chosen->start)
         return std::nullopt;
+    // The shell sizes menu windows, including when switching games.
+    const bool size_match = options.match_ticks && options.window_resolution;
     return chosen->start({
         .folder = options.game_dir,
         .command_words = options.command_words,
@@ -104,7 +108,13 @@ template <class Command, class Choose>
         .input_events = options.input_events,
         .frame_limit = options.frame_limit,
         .terrain_map = options.terrain_map,
+        .ground = ground,
         .match_ticks = options.match_ticks,
+        .seed = options.seed,
+        .trace_digest = options.trace_digest,
+        .give_orders = options.give_orders,
+        .match_width = size_match ? options.match_width : 0,
+        .match_height = size_match ? options.match_height : 0,
     });
 }
 

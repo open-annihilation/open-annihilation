@@ -84,7 +84,12 @@ Slot g_slots[48];
 int g_slot_count = 0;
 walk::ScriptMachine* g_machine = nullptr;
 KingdomsUnit* g_worker = nullptr;
-walk::ScriptSlot* g_slot_objects[5] = {};
+
+struct Emitter {
+    void (*tick)(Emitter&){};
+};
+
+Emitter* g_slot_objects[5] = {};
 
 uint32_t fbits(float value) {
     return std::bit_cast<uint32_t>(value);
@@ -169,14 +174,6 @@ struct World {
 };
 
 World w;
-
-void on_mana(void*, float&, float, float) noexcept {
-    note("mana,");
-}
-
-void on_spend(void*, float&, float) noexcept {
-    note("spend,");
-}
 
 void on_activity(void*, KingdomsUnit&, uint8_t bit, int32_t mode) noexcept {
     OA_CHECK(bit == 4);
@@ -356,8 +353,6 @@ walk::WalkWorld world_for(KingdomsGame& game) {
     world.units = &w.units;
     world.flyers = &w.flyers;
     world.plots = std::span<const map::MapPlot>(w.plots);
-    world.mana.add_clamped = on_mana;
-    world.mana.spend_if_covered = on_spend;
     world.activity.send = on_activity;
     world.orders = &w.orders;
     world.motion.navigator_step = on_navigator_step;
@@ -370,12 +365,12 @@ walk::WalkWorld world_for(KingdomsGame& game) {
     return world;
 }
 
-int32_t on_veteran(const KingdomsUnit&) {
+int32_t on_veteran(void*, const KingdomsUnit&) {
     ++g.veteran;
     return g.level;
 }
 
-void on_visit(const int32_t* position, int32_t reach, walk::AreaQuery* query) {
+void on_visit(void*, const int32_t* position, int32_t reach, walk::AreaQuery* query) {
     if (g.visits < 4) {
         g.adjusts[g.visits] = query->adjust;
         g.modes[g.visits] = query->mode;
@@ -387,53 +382,53 @@ void on_visit(const int32_t* position, int32_t reach, walk::AreaQuery* query) {
     ++g.visits;
 }
 
-void on_mark(KingdomsPhaseTimer&, int32_t slot) {
+void on_mark(void*, KingdomsPhaseTimer&, int32_t slot) {
     char buf[16];
     std::snprintf(buf, sizeof buf, "m%d,", slot);
     note(buf);
     append(g.marks, g.marks_len, static_cast<int>(sizeof g.marks), buf);
 }
 
-void on_wind(KingdomsUnit&) {
+void on_wind(void*, KingdomsUnit&) {
     ++g.wind;
 }
 
-void on_weapons(KingdomsUnit&) {
+void on_weapons(void*, KingdomsUnit&) {
     ++g.weapons;
 }
 
-void on_send(KingdomsPlayer&) {
+void on_send(void*, KingdomsPlayer&) {
     ++g.send;
 }
 
-void on_pool(KingdomsPlayerPool& pool) {
+void on_pool(void*, KingdomsPlayerPool& pool) {
     if (g.pools < 4)
         g.pool_seen[g.pools] = &pool;
     ++g.pools;
 }
 
-int32_t on_key(int32_t key) {
+int32_t on_key(void*, int32_t key) {
     OA_CHECK(key == 0x198);
     note("key,");
     return g.key;
 }
 
-void on_refresh(int32_t value) {
+void on_refresh(void*, int32_t value) {
     OA_CHECK(value == 0);
     ++g.refresh;
 }
 
-void on_desktop() {
+void on_desktop(void*) {
     ++g.desktop;
 }
 
-void on_script(void*, int32_t mode) {
+void on_script(void*, void*, int32_t mode) {
     OA_CHECK(mode == 1);
     note("script,");
     ++g.script;
 }
 
-void on_sequence(walk::ScriptSequence& sequence) {
+void on_sequence(void*, walk::ScriptSequence& sequence) {
     if (g_machine == nullptr)
         note("seq?,");
     else if (&sequence == &g_machine->ring)
@@ -446,17 +441,17 @@ void on_sequence(walk::ScriptSequence& sequence) {
         note("seq?,");
 }
 
-void on_present(KingdomsUnit&) {
+void on_present(void*, KingdomsUnit&) {
     note("present,");
     ++g.present;
 }
 
-walk::MissionWater on_mission(const KingdomsGame&) {
+walk::MissionWater on_mission(void*, const KingdomsGame&) {
     note("mw,");
     return walk::MissionWater{1, 9};
 }
 
-void on_water(int32_t zero, KingdomsUnit&, uint32_t argument, int32_t kind, int32_t tail) {
+void on_water(void*, int32_t zero, KingdomsUnit&, uint32_t argument, int32_t kind, int32_t tail) {
     note("water,");
     ++g.water;
     g.water_zero = zero;
@@ -465,48 +460,48 @@ void on_water(int32_t zero, KingdomsUnit&, uint32_t argument, int32_t kind, int3
     g.water_tail = tail;
 }
 
-void on_damage(KingdomsUnit&, KingdomsUnit&, float amount, int32_t kind) {
+void on_damage(void*, KingdomsUnit&, KingdomsUnit&, float amount, int32_t kind) {
     note("heal,");
     ++g.heal;
     g.damage = amount;
     g.damage_kind = kind;
 }
 
-uint32_t on_willing(uint8_t seat) {
+uint32_t on_willing(void*, uint8_t seat) {
     OA_CHECK(seat == 4);
     note("will,");
     ++g.willing_calls;
     return g.willing;
 }
 
-uint8_t on_side(const KingdomsPlayerInfo&) {
+uint8_t on_side(void*, const KingdomsPlayerInfo&) {
     note("side,");
     return 2;
 }
 
-uint32_t on_side_unit(const KingdomsGame&, uint8_t side) {
+uint32_t on_side_unit(void*, const KingdomsGame&, uint8_t side) {
     OA_CHECK(side == 2);
     note("id,");
     ++g.side_calls;
     return g.side_id;
 }
 
-walk::CellPair on_cell(const KingdomsUnitDef&, int16_t, int16_t) {
+walk::CellPair on_cell(void*, const KingdomsUnitDef&, int16_t, int16_t) {
     note("cell,");
     ++g.cell_calls;
     return walk::CellPair{3, 4};
 }
 
-void on_death(KingdomsUnit&, uint8_t kind) {
+void on_death(void*, KingdomsUnit&, uint8_t kind) {
     ++g.excluded;
     g.death_kind = kind;
 }
 
-KingdomsUnit* on_worker(KingdomsUnit&) {
+KingdomsUnit* on_worker(void*, KingdomsUnit&) {
     return g_worker;
 }
 
-void on_slot(walk::ScriptSlot& self) {
+void on_slot(Emitter& self) {
     for (int i = 0; i < 5; ++i) {
         if (g_slot_objects[i] == &self) {
             char buf[16];
@@ -518,11 +513,11 @@ void on_slot(walk::ScriptSlot& self) {
     note("slot?,");
 }
 
-void on_open(walk::ScriptSlot&) {
+void on_open(Emitter&) {
     note("open,");
 }
 
-void on_close(walk::ScriptSlot&) {
+void on_close(Emitter&) {
     note("close,");
 }
 
@@ -538,7 +533,7 @@ void reset() {
 walk::WalkHooks quiet() {
     walk::WalkHooks hooks{};
     hooks.veteran_step = 0.1f;
-    hooks.record_at = on_record;
+    hooks.record_at = [](void*, walk::RecordKind, oa_ref32 slot) { return on_record(slot); };
     hooks.veteran_level = on_veteran;
     hooks.visit_area = on_visit;
     hooks.phase_mark = on_mark;
@@ -551,6 +546,13 @@ walk::WalkHooks quiet() {
     hooks.show_desktop = on_desktop;
     hooks.step_script = on_script;
     hooks.step_sequence = on_sequence;
+    hooks.step_emitter = [](void*, oa_ref32 link) {
+        auto& slot = *static_cast<Emitter*>(on_record(link));
+        slot.tick(slot);
+    };
+    hooks.show_range = [](void*, const KingdomsUnitDef& def) {
+        return static_cast<const KingdomsAdjust*>(on_record(def.show_range));
+    };
     hooks.present_unit = on_present;
     hooks.mission_water = on_mission;
     hooks.water_hit = on_water;
@@ -906,7 +908,7 @@ void check_notify() {
 const KingdomsUnit* g_scale_unit = nullptr;
 int32_t g_scale_answer = 0;
 
-int32_t on_scale_veteran(const KingdomsUnit& unit) {
+int32_t on_scale_veteran(void*, const KingdomsUnit& unit) {
     OA_CHECK(&unit == g_scale_unit);
     ++g.veteran;
     return g_scale_answer;
@@ -1122,8 +1124,8 @@ void check_flagged() {
     KingdomsGame game{};
     KingdomsUnit unit{};
     walk::ScriptMachine machine{};
-    walk::ScriptSlot opened{};
-    walk::ScriptSlot closing{};
+    Emitter opened{};
+    Emitter closing{};
     int script = 1;
     opened.tick = on_open;
     closing.tick = on_close;
@@ -1162,7 +1164,7 @@ void check_flagged() {
     // The program: with no script and the gate clear, the four closing slots
     // are called in order and the opened slot is not. The selection goes.
     reset();
-    walk::ScriptSlot slots[5]{};
+    Emitter slots[5]{};
     for (int i = 0; i < 5; ++i) {
         slots[i].tick = on_slot;
         g_slot_objects[i] = &slots[i];
@@ -1425,8 +1427,8 @@ void check_effect_order() {
     KingdomsUnitDef own{};
     KingdomsPlayerInfo info{};
     walk::ScriptMachine machine{};
-    walk::ScriptSlot opened{};
-    walk::ScriptSlot closing{};
+    Emitter opened{};
+    Emitter closing{};
     KingdomsAdjust range{};
     movement::Motion motion{};
     int script = 1;
@@ -1452,6 +1454,8 @@ void check_effect_order() {
     unit.cell[1] = 7;
     own.max_damage = 200;
     own.heal_time = 3.0f;
+    own.mana_recharge = 2.0f;
+    unit.mana_max = 10.0f;
     own.special_flags = 0x8u;
     own.show_range = remember(&range);
     range.adjustment = 1.5f;
@@ -1478,10 +1482,11 @@ void check_effect_order() {
         std::strcmp(
             g.trace,
             "m1,script,m26,present,m1,open,close,close,close,close,steady,late,key,shift,m37,"
-            "mw,water,heal,mana,act0,m1,order,piece,m32,p38,nav,p41,p41,steer,p40,m38,"
+            "mw,water,heal,act0,m1,order,piece,m32,p38,nav,p41,p41,steer,p40,m38,"
             "will,side,id,cell,place,"
         ) == 0
     );
+    OA_CHECK(unit.mana_current == 2.0f);
     OA_CHECK(fbits(g.damage) == 0x3f4ccccbu);
     OA_CHECK(g.damage_kind == 0);
     OA_CHECK(g.water_zero == 0);
@@ -2014,6 +2019,52 @@ void check_walk_recorded() {
         }
         rig.game.sim_tick = 1;
     };
+
+    // The unit, its definition, model and seat, and the pool all have the
+    // same reference. The array walk uses a position, the seat an index.
+    start(1);
+    auto& first = rig.game.players[0];
+    first.units_begin = first.units_end = first.float_object = 1;
+    auto& live = rig.units[1];
+    live.flags = OA_KINGDOMS_UNIT_ALIVE | walk::selected_mark | walk::selectable_mark;
+    rig.units[0].flags = OA_KINGDOMS_UNIT_ALIVE | walk::selected_mark;
+    live.seat = live.def = live.script_machine = 1;
+    rig.game.unit_array_begin = rig.game.unit_array_end = 1;
+    rig.def.mogrium_storage = 17.0f;
+    hooks.context = &rig;
+    hooks.record_at = [](void* context, walk::RecordKind kind, oa_ref32 ref) -> void* {
+        OA_CHECK(context == &rig && ref == 1);
+        auto& state = *static_cast<Seat*>(context);
+        switch (kind) {
+        case walk::RecordKind::unit_position:
+            return &state.units[0];
+        case walk::RecordKind::seat_index:
+            return &state.units[1];
+        case walk::RecordKind::pool:
+            return &state.pools[0];
+        case walk::RecordKind::definition:
+            return &state.def;
+        case walk::RecordKind::model:
+            return &state.machines[0];
+        case walk::RecordKind::player:
+            return &state.game.players[0];
+        default:
+            OA_CHECK(false);
+            return nullptr;
+        }
+    };
+    hooks.step_pool = [](void* context, KingdomsPlayerPool& pool) {
+        OA_CHECK(context == &rig && &pool == &rig.pools[0]);
+        OA_CHECK(pool.cap == 17.0f);
+        ++g.pools;
+    };
+    // Seat status three steps the unit without asking the order queue.
+    first.status = 3;
+    walk::sim_step_units_and_send_state(rig.game, hooks);
+    OA_CHECK(g.pools == 1 && g.wind == 1 && g.present == 1);
+    OA_CHECK(walk::clear_selected_units(rig.game, hooks) == 1);
+    OA_CHECK((rig.units[0].flags & walk::selected_mark) == 0);
+    OA_CHECK((live.flags & walk::selected_mark) != 0);
 
     // A dead unit between two live ones is neither counted, copied nor stepped.
     start(3);

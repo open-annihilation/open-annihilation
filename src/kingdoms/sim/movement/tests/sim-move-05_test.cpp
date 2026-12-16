@@ -395,7 +395,59 @@ void check_circle() {
     OA_CHECK(loaded.radius == 77);
 }
 
+// clang-format off
+// Reference cases, generated: set svytzyrvkx, 10 cases. Do not edit by hand.
+enum RingArrivalBuffer : int8_t { ring_arrival_goal, ring_arrival_unit };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RingArrivalRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RingArrivalCase {
+    RingArrivalRef goal_ref{};
+    RingArrivalRef unit_ref{};
+    int16_t goal_x{};
+    int16_t goal_z{};
+    int32_t goal_inner{};
+    int32_t goal_outer{};
+    int32_t goal_square{};
+    int16_t unit_x{};
+    int16_t unit_z{};
+    int32_t result{};
+};
+inline constexpr RingArrivalCase ring_arrival_cases[] = {
+    {{ring_arrival_goal, 0}, {ring_arrival_unit, 0}, 0, 0, 0, 131, 0, 0, 0, 1},
+    {{ring_arrival_goal, 0}, {ring_arrival_unit, 0}, 0, 0, 1, 131, 0, 0, 0, 0},
+    {{ring_arrival_goal, 0}, {ring_arrival_unit, 0}, -6, 2, 80, 131, 25, -3, -2, 1},
+    {{ring_arrival_goal, 0}, {ring_arrival_unit, 0}, -6, 2, 81, 131, 25, -3, -2, 0},
+    {{ring_arrival_goal, 0}, {ring_arrival_unit, 0}, -6, 2, 79, 131, 24, -3, -2, 0},
+    {{ring_arrival_goal, 0}, {ring_arrival_unit, 0}, 20, -20, 32, 131, 5, 20, -22, 1},
+    {{ring_arrival_goal, 0}, {ring_arrival_unit, 0}, -100, -12, 22, 131, 3, -101, -11, 1},
+    {{ring_arrival_goal, 0}, {ring_arrival_unit, 0}, (-32767 - 1), 32767, 32, 131, 0, 32767, (-32767 - 1), 1},
+    {{ring_arrival_goal, 0}, {ring_arrival_unit, 0}, 32767, (-32767 - 1), -1, 131, 0, 32767, (-32767 - 1), 1},
+    {{ring_arrival_goal, 0}, {ring_arrival_unit, 0}, 1, 1, -3, 131, 0, 0, 1, 0},
+};
+// End of reference cases svytzyrvkx.
+
+// clang-format on
+
+void check_ring_arrival() {
+    for (const auto& c : ring_arrival_cases) {
+        RingGoal goal{};
+        goal.cell = {c.goal_x, c.goal_z};
+        goal.inner = c.goal_inner;
+        goal.outer = c.goal_outer;
+        goal.outer_squared = c.goal_square;
+        KingdomsUnit unit{};
+        unit.cell[0] = c.unit_x;
+        unit.cell[1] = c.unit_z;
+        OA_CHECK(path_unit_in_ring(goal, unit) == c.result);
+    }
+}
+
 void check_ring() {
+    check_ring_arrival();
     Rig rig;
     RingGoal goal{};
     OA_CHECK(&path_init_ring_goal(goal, &rig.unit, 0, 0, 10, 10) == &goal);
@@ -1690,9 +1742,82 @@ void check_recorded() {
         OA_CHECK(out.z == expect_z);
     }
 }
+
+// clang-format off
+// Reference cases, generated: set xwgwzryvyg, 4 cases. Do not edit by hand.
+enum KeepPathBuffer : int8_t { keep_path_goal, keep_path_order };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct KeepPathRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct KeepPathCase {
+    const char* name{};
+    KeepPathRef self{};
+    KeepPathRef goal_child{};
+    uint32_t order_marks{};
+    int32_t result{};
+};
+inline constexpr KeepPathCase keep_path_cases[] = {
+    {"0", {keep_path_goal, 0}, {-1, 0}, 0u, 0},
+    {"1", {keep_path_goal, 0}, {keep_path_order, 0}, 0u, 0},
+    {"2", {keep_path_goal, 0}, {keep_path_order, 0}, 256u, 0},
+    {"3", {keep_path_goal, 0}, {keep_path_order, 0}, 4294967295u, 0},
+};
+// End of reference cases xwgwzryvyg.
+
+// Reference cases, generated: set tmkxsghktt, 7 cases. Do not edit by hand.
+enum OnBorderBuffer : int8_t { on_border_goal, on_border_unit, on_border_vt };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct OnBorderRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct OnBorderCase {
+    const char* name{};
+    OnBorderRef self{};
+    OnBorderRef mover{};
+    OnBorderRef goal_table{};
+    int32_t goal_left{};
+    int32_t goal_right{};
+    int32_t goal_bottom{};
+    int32_t goal_top{};
+    int16_t unit_x{};
+    int16_t unit_z{};
+    int32_t result{};
+};
+inline constexpr OnBorderCase on_border_cases[] = {
+    {"0", {on_border_goal, 0}, {on_border_unit, 0}, {on_border_vt, 0}, -4, 8, -5, 10, -4, 3, 1},
+    {"1", {on_border_goal, 0}, {on_border_unit, 0}, {on_border_vt, 0}, -4, 8, -5, 10, 8, 10, 1},
+    {"2", {on_border_goal, 0}, {on_border_unit, 0}, {on_border_vt, 0}, -4, 8, -5, 10, -5, 1, 0},
+    {"3", {on_border_goal, 0}, {on_border_unit, 0}, {on_border_vt, 0}, -4, 8, -5, 10, 3, 0, 0},
+    {"4", {on_border_goal, 0}, {on_border_unit, 0}, {on_border_vt, 0}, -4, 8, -5, 10, 0, -5, 1},
+    {"5", {on_border_goal, 0}, {on_border_unit, 0}, {on_border_vt, 0}, -4, 8, -5, 10, 8, 11, 0},
+    {"6", {on_border_goal, 0}, {on_border_unit, 0}, {on_border_vt, 0}, -4, 8, -5, 10, 0, 10, 1},
+};
+// End of reference cases tmkxsghktt.
+
+// clang-format on
+
+void check_rectangle_arrival() {
+    for (const auto& row : on_border_cases) {
+        const RectGoal goal{{}, row.goal_left, row.goal_right, row.goal_bottom, row.goal_top};
+        KingdomsUnit unit{};
+        unit.cell[0] = row.unit_x;
+        unit.cell[1] = row.unit_z;
+        OA_CHECK(path_unit_on_rect(goal, unit) == row.result);
+    }
+    for (const auto& row : keep_path_cases) {
+        OA_CHECK(oa::kingdoms::sim::movement::path_keep_fixed_goal() == row.result);
+    }
+}
+
 } // namespace
 
 int main() {
+    check_rectangle_arrival();
     check_circle();
     check_ring();
     check_rect();

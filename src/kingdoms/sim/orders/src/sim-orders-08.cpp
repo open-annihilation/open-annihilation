@@ -801,9 +801,9 @@ int32_t draw_build_entry(
     return chosen & 0xffff;
 }
 
-void snap_build_cell(
+uint8_t snap_build_cell(
     int32_t seat,
-    uint32_t packed,
+    const WorldPoint& origin,
     uint32_t cell,
     const KingdomsUnitDef& definition,
     WorldPoint& out,
@@ -814,17 +814,18 @@ void snap_build_cell(
     const uint8_t accepted =
         yard_on(hooks, definition)
             ? need(hooks.feature_cell, "feature_cell")(
-                  hooks.context, picture, definition, packed, cell
+                  hooks.context, picture, definition, origin, cell
               )
-            : need(hooks.yard_cell, "yard_cell")(hooks.context, picture, definition, packed, cell);
+            : need(hooks.yard_cell, "yard_cell")(hooks.context, picture, definition, origin, cell);
     if ((accepted & 0xffu) == 0)
-        return;
+        return 0;
     const int32_t cell_x = static_cast<int16_t>(cell);
     const int32_t cell_z = static_cast<int16_t>(cell >> 16);
     const int32_t sum_x = static_cast<int32_t>(definition.footprint_x) + cell_x * 2;
     const int32_t sum_z = static_cast<int32_t>(definition.footprint_z) + cell_z * 2;
     out.x = static_cast<int32_t>(static_cast<uint32_t>(sum_x) << k_cell_shift);
     out.z = static_cast<int32_t>(static_cast<uint32_t>(sum_z) << k_cell_shift);
+    return accepted;
 }
 
 int32_t read_picture_stored_dword(int32_t seat, SeatPicture* const* seats) noexcept {

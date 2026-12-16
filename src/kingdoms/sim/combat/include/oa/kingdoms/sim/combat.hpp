@@ -8,7 +8,9 @@
 #include "oa/kingdoms/sim/combat/flight.hpp"
 #include "oa/kingdoms/sim/combat/hits.hpp"
 #include "oa/kingdoms/sim/combat/pulses.hpp"
+#include "oa/kingdoms/sim/combat/shot_walk.hpp"
 #include "oa/kingdoms/sim/combat/shots.hpp"
+#include "oa/kingdoms/sim/combat/slots.hpp"
 #include "oa/kingdoms/sim/combat/trails.hpp"
 
 #include <cstdint>

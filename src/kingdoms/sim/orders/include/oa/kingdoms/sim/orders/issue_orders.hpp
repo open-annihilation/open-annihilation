@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/combat/model.h"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/core/radar.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include <array>
@@ -83,17 +84,8 @@ static_assert(offsetof(CommandRect, top) == 4, "command rectangle top");
 static_assert(offsetof(CommandRect, right) == 8, "command rectangle right");
 static_assert(offsetof(CommandRect, bottom) == 0xc, "command rectangle bottom");
 
-/// The cursor object. Only its mode byte is read here.
-#pragma pack(push, 1)
-
-struct CursorObject {
-    uint8_t before_mode[0x4e]{};
-    uint8_t mode{};
-};
-
-#pragma pack(pop)
-
-static_assert(offsetof(CursorObject, mode) == 0x4e, "cursor mode");
+/// The order picker reads the expanded state of the live radar.
+using CursorObject = sim::core::tick::Radar;
 
 /// Orders clear the radius and sequence of the model's ring.
 using ScriptMachineMarks = KingdomsModelObject;
@@ -144,6 +136,19 @@ struct IssueTables {
     ScriptMachineMarks* machines{};
     uint32_t machine_count{};
 };
+
+namespace seat_selection {
+
+/// Resolves a byte reference within the inclusive unit pool.
+///
+/// @param game match holding the first and last positions
+/// @param tables live pool and its capacity
+/// @param address position of one whole unit record
+/// @return resolved unit, ending the match on an invalid reference
+[[nodiscard]] KingdomsUnit&
+unit_at(const KingdomsGame& game, const IssueTables& tables, uint32_t address);
+
+} // namespace seat_selection
 
 struct OrderCommandWorld;
 struct OrderCommandHooks;

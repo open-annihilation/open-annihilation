@@ -12,9 +12,39 @@
 #include "oa/kingdoms/sim/movement/path_search.hpp"
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 
+#include "oa/kingdoms/sim/visibility/sight.hpp"
+
 #include <stdint.h>
 
 namespace oa::kingdoms::netgame::match_status {
+
+/// Spatial queries used when updating radar visibility.
+struct RadarSightHooks {
+    void* context{};
+    void (*area)(
+        void*, const sim::map::CellPoint&, int32_t, void (*)(void*, KingdomsUnit&), void*
+    ){};
+    int32_t (*nearby)(void*, int32_t, const sim::map::CellPoint&, int32_t){};
+};
+
+/// Marks a live foreign unit unless its activity hides it.
+/// @param viewer periodic seat index
+/// @param unit contact in radar range
+void mark_radar_contact(uint8_t viewer, KingdomsUnit& unit);
+
+/// Rebuilds the visible flags and extends cloak detection before the radar redraw.
+/// @param world match, unit pool and active definitions
+/// @param info viewing seat's player information
+/// @param settings line-of-sight mode
+/// @param sight coverage of the current viewer
+/// @param hooks radius queries in the map and seat picture
+void net_mark_units_to_draw(
+    const sim::map::MapWorld& world,
+    const KingdomsPlayerInfo& info,
+    const KingdomsMatchSettings& settings,
+    const sim::visibility::SightBuffers& sight,
+    const RadarSightHooks& hooks
+);
 
 /// Match services for the local result. Each missing service ends the program when needed.
 struct FinishHooks {

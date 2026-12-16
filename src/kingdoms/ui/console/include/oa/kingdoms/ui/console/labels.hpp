@@ -49,6 +49,17 @@ struct StatusTable {
         ready_label_count + ground_label_count + air_label_count + order_label_count>
         labels{};
     uint32_t count{};
+
+    /// Load the four fixed blocks once, before looking up scripts by name or index.
+    void register_orders();
+    /// Find the registered order by name.
+    /// @param name script label
+    /// @return the index in the sorted label table
+    [[nodiscard]] uint8_t find(const char* name) const noexcept;
+    /// Resolve an order index against the registered scripts.
+    /// @param index position in the sorted label table
+    /// @return the script or null for an invalid index
+    [[nodiscard]] const sim::orders::ScriptKind* script_at(uint8_t index) const noexcept;
 };
 
 /// The unnamed ready label, followed by ground, air and common orders.
@@ -68,6 +79,10 @@ void console_insert_status_labels(StatusTable& table, std::span<const StatusLabe
 ///
 /// @param[in,out] table labels to clear
 void console_clear_status_labels(StatusTable& table);
+
+/// Directives recognized by the computer player before the match commands open.
+inline constexpr std::array profile_names{"plan", "weight", "limit"};
+inline constexpr uint32_t profile_class = 8;
 
 /// The profile reader supplies these three token-line handlers. Each takes
 /// the parsed line and returns no result. All three must be bound.

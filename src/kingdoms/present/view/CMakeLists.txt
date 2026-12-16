@@ -16,7 +16,7 @@ target_link_libraries(oa-kingdoms-present-view
          oa-kingdoms-present-core oa-kingdoms-sim-core oa-kingdoms-sim-map
          oa-kingdoms-sim-orders oa-kingdoms-sim-visibility oa-sim-sprite-animation
          oa-data-save-bank oa-kingdoms-sim-ai oa-kingdoms-media-video
-  PRIVATE oa-options oa-base-bytes)
+  PRIVATE oa-options oa-base-bytes oa-base-rand15 oa-sim-selection-shared)
 target_compile_features(oa-kingdoms-present-view PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -32,6 +32,14 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-present-view-02-test
     PRIVATE oa-kingdoms-present-view oa-test-support oa-options)
   add_test(NAME kingdoms-present-view-02 COMMAND oa-kingdoms-present-view-02-test)
+  add_executable(oa-kingdoms-present-view-placement-test tests/placement_test.cpp)
+  target_link_libraries(oa-kingdoms-present-view-placement-test
+    PRIVATE oa-kingdoms-present-view oa-test-support oa-options)
+  add_test(NAME kingdoms-present-view-placement COMMAND oa-kingdoms-present-view-placement-test)
+  add_executable(oa-kingdoms-present-view-focus-test tests/focus_test.cpp)
+  target_link_libraries(oa-kingdoms-present-view-focus-test
+    PRIVATE oa-kingdoms-present-view oa-test-support oa-options)
+  add_test(NAME kingdoms-present-view-focus COMMAND oa-kingdoms-present-view-focus-test)
   add_executable(oa-kingdoms-present-view-03-test tests/render-view-03_test.cpp)
   target_link_libraries(oa-kingdoms-present-view-03-test
     PRIVATE oa-kingdoms-present-view oa-test-support oa-options oa-ui-services

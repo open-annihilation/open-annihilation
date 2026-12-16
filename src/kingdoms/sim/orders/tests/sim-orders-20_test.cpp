@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders/order_text.hpp"
 
 #include "oa/kingdoms/sim/orders.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/test/check.hpp"
 
 #include <bit>
@@ -348,7 +349,111 @@ void check_cargo(const Case& c) {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set hwqkjzmnhr, 37 cases. Do not edit by hand.
+enum RepairRuleBuffer : int8_t { repair_rule_game, repair_rule_worker, repair_rule_source, repair_rule_owner, repair_rule_target, repair_rule_other, repair_rule_kind };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RepairRuleRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RepairRuleCase {
+    RepairRuleRef actor{};
+    RepairRuleRef subject{};
+    uint8_t game_sea{};
+    RepairRuleRef worker_type{};
+    RepairRuleRef worker_seat{};
+    int16_t source_depth{};
+    uint32_t source_traits{};
+    uint32_t source_cap{};
+    uint8_t owner_allied{};
+    int32_t target_y{};
+    RepairRuleRef target_type{};
+    RepairRuleRef target_seat{};
+    /// Bit pattern.
+    uint32_t target_build{};
+    int16_t target_health{};
+    uint32_t target_flags{};
+    uint8_t other_index{};
+    int32_t kind_height{};
+    uint32_t kind_maximum{};
+    RepairRuleRef match{};
+    int32_t result{};
+};
+inline constexpr RepairRuleCase repair_rule_cases[] = {
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_worker, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {-1, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 1u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16781313u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777216u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777218u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777219u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777221u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16779265u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x80000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x3f000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0xbf000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x7fc12345u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1023u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1025u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 10, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 11, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, -1, 16777217u, 3u, 131072, 65535u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, -1, 16777217u, 3u, 131072, 4294967295u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 0u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 255u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 2u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 2, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 4, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 5u, {repair_rule_source, 0}, {repair_rule_owner, 0}, -1, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 6u, {repair_rule_source, 0}, {repair_rule_owner, 0}, -1, 0u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 2048u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 6u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 2048u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 5u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 2048u, 1024u, 1u, 262144, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 2099200u, 1024u, 1u, -2000000, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 2097152u, 1024u, 1u, -2000000, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131072, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, -1, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 458751, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, -65536, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 458752, 10u, {repair_rule_game, 0}, 1},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 9u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 0u, 1024u, 1u, 327679, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 131071, 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 0u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 0, 0u, 1024u, 1u, 2147483647, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, (-2147483647 - 1), 10u, {repair_rule_game, 0}, 0},
+    {{repair_rule_worker, 0}, {repair_rule_target, 0}, 255u, {repair_rule_source, 0}, {repair_rule_owner, 0}, 3, 2048u, 1024u, 1u, 65536, {repair_rule_kind, 0}, {repair_rule_other, 0}, 0x00000000u, 9, 16777217u, 3u, 16646144, 10u, {repair_rule_game, 0}, 1},
+};
+// End of reference cases hwqkjzmnhr.
+// clang-format on
+
+void check_repairs() {
+    for (const auto& c : repair_rule_cases) {
+        KingdomsUnit worker{};
+        KingdomsUnit target{};
+        KingdomsUnitDef builder{};
+        KingdomsUnitDef kind{};
+        KingdomsPlayer owner{};
+        KingdomsPlayer other{};
+        other.index = c.other_index;
+        owner.allied[3] = c.owner_allied;
+        target.flags = c.target_flags;
+        target.build_remaining = std::bit_cast<float>(c.target_build);
+        target.health = c.target_health;
+        target.pos_y = c.target_y;
+        builder.trait_flags = c.source_traits;
+        builder.capability_flags = c.source_cap;
+        builder.max_water_depth = c.source_depth;
+        kind.extent_or_model = c.kind_height;
+        kind.max_damage = c.kind_maximum;
+        const auto* subject = c.subject.buffer == repair_rule_worker   ? &worker
+                              : c.subject.buffer == repair_rule_target ? &target
+                                                                       : nullptr;
+        OA_CHECK(
+            can_repair_target(worker, builder, owner, subject, &kind, &other, c.game_sea) ==
+            c.result
+        );
+    }
+}
+
 void check_standing() {
+    check_repairs();
     for (const auto& c : standing_cases) {
         KingdomsUnit unit{};
         unit.flags = c.unit_flags;
@@ -422,11 +527,11 @@ void check_activity() {
         observed = 0;
         KingdomsUnit unit{};
         unit.callback_list = activity_slot(c.unit_head);
-        UnitCallbackNode nodes[4]{};
-        nodes[1].next = activity_slot(c.nodes_first);
-        nodes[1].object = activity_slot(c.nodes_first_object);
-        nodes[2].next = activity_slot(c.nodes_second);
-        nodes[3].object = activity_slot(c.nodes_third_object);
+        KingdomsOrder nodes[4]{};
+        nodes[1].link_next = activity_slot(c.nodes_first);
+        nodes[1].self = activity_slot(c.nodes_first_object);
+        nodes[2].link_next = activity_slot(c.nodes_second);
+        nodes[3].self = activity_slot(c.nodes_third_object);
         notify_unit_callbacks(unit, nodes, c.code, notified);
         OA_CHECK(observed == c.call_count);
     }
@@ -826,14 +931,14 @@ int main() {
     expect_abort("bad index: unit callbacks\n", [] {
         KingdomsUnit unit{};
         unit.callback_list = 1;
-        UnitCallbackNode nodes[1]{};
+        KingdomsOrder nodes[1]{};
         notify_unit_callbacks(unit, nodes, 0, nullptr);
     });
     expect_abort("missing call: unit callback\n", [] {
         KingdomsUnit unit{};
         unit.callback_list = 1;
-        UnitCallbackNode nodes[2]{};
-        nodes[1].object = 1;
+        KingdomsOrder nodes[2]{};
+        nodes[1].self = 1;
         notify_unit_callbacks(unit, nodes, 0, nullptr);
     });
 #endif

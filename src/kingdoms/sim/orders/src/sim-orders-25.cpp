@@ -15,7 +15,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
-#include <new>
 
 namespace oa::kingdoms::sim::orders {
 
@@ -263,22 +262,15 @@ void plant(
     uint32_t mark,
     bool push = false
 ) {
-    static_assert(sizeof(movement::VtolGoal) <= goal_slot_bytes);
-    GoalStore& goals = *need(env.queue.goals, "goals");
-    const uint32_t slot = claim_slot(goals.in_use, goals.cursor, 0, goals.slot_count, "goal");
-    auto* storage =
-        need(goals.bytes, "goal storage") + static_cast<std::size_t>(slot) * goal_slot_bytes;
-    auto& goal = *::new (storage) movement::VtolGoal{};
-    movement::GoalNavigator navigator{};
-    navigator.unit = order.bound;
-    (void)movement::path_init_vtol_goal_at_point(goal, &navigator, pos, env.goal_hooks);
+    auto [goal, token] =
+        air_goal_at_point(*need(env.queue.goals, "goals"), order, pos, env.goal_hooks);
     if (reach)
         air_goal_set_arrival_radius(goal, static_cast<int16_t>(mark));
     else
         air_goal_set_bearing(goal, static_cast<uint16_t>(mark));
     if (push)
         order.pieces |= k_hold_bits;
-    need(env.hooks.attach_goal, "attach_goal")(env.hooks.context, order, slot + 1u);
+    need(env.hooks.attach_goal, "attach_goal")(env.hooks.context, order, token);
 }
 
 int32_t clamp_axis(int32_t pos, int32_t screen_div) {

@@ -26,10 +26,10 @@ using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::KingdomsWeapon;
-using oa::kingdoms::sim::orders::MoveTarget;
+using oa::kingdoms::sim::map::FlyingGoal;
 using oa::kingdoms::sim::orders::OrderDraft;
 using oa::kingdoms::sim::orders::VtolFormationHooks;
-using oa::kingdoms::sim::orders::VtolOrder;
+using oa::kingdoms::sim::orders::KingdomsOrder;
 using oa::kingdoms::sim::orders::WorldPos;
 using oa::kingdoms::sim::orders::sim_order_vtol_get_repaired;
 using oa::kingdoms::sim::orders::sim_order_vtol_move_formation_standby;
@@ -51,15 +51,15 @@ struct Within {
 struct World {
     VtolFormationHooks hooks{};
     KingdomsUnit* actor{};
-    VtolOrder* waited{};
-    VtolOrder* moving{};
+    KingdomsOrder* waited{};
+    KingdomsOrder* moving{};
     KingdomsUnitDef definition{};
     KingdomsWeapon weapon{};
     KingdomsPlayer seat{};
     KingdomsPlayer other{};
     KingdomsUnit* by_ref[4]{};
     KingdomsPlayer* seat_by_ref[4]{};
-    VtolOrder made[8]{};
+    KingdomsOrder made[8]{};
     int made_count = 0;
     char calls[80]{};
     int call_n = 0;
@@ -77,7 +77,7 @@ struct World {
     int destroyed = 0;
     int32_t wait_delay = 0;
     int wait_n = 0;
-    VtolOrder* prepared{};
+    KingdomsOrder* prepared{};
     int32_t prepare_fourth = -1;
     int prepare_n = 0;
     WorldPos probes[16]{};
@@ -138,19 +138,20 @@ void note(char code) {
     active->calls[active->call_n] = '\0';
 }
 
-MoveTarget* token() {
-    static char storage;
-    return reinterpret_cast<MoveTarget*>(&storage);
+FlyingGoal* token() {
+    static FlyingGoal storage{};
+    return &storage;
 }
 
-uint32_t heading_between(const WorldPos& from, const WorldPos& to) {
+uint32_t heading_between(void*, const WorldPos& from, const WorldPos& to) {
     note('H');
     active->heading_from = from;
     active->heading_to = to;
     return active->heading_answer;
 }
 
-uint8_t script_id_of(const char* name) {
+uint8_t script_id_of(void* context, const char* name) {
+    OA_CHECK(context == active);
     note('N');
     active->script_name = name;
     if (active->draw_state != nullptr)
@@ -158,44 +159,44 @@ uint8_t script_id_of(const char* name) {
     return active->script_id;
 }
 
-VtolOrder* make_order(const OrderDraft& draft) {
+KingdomsOrder* make_order(void*, const OrderDraft& draft) {
     note('K');
     if (active->null_order || active->made_count >= 8)
         return nullptr;
-    VtolOrder& order = active->made[active->made_count++];
+    KingdomsOrder& order = active->made[active->made_count++];
     order = {};
-    order.script_id = draft.script_id;
-    order.heading_seed = draft.heading_seed;
-    order.tag = draft.tag;
-    order.span = draft.span;
+    order.kind = draft.script_id;
+    order.count = draft.heading_seed;
+    order.extra = draft.tag;
+    order.limit = draft.span;
     if (draft.goal != nullptr) {
-        order.goal_x = draft.goal->x;
-        order.goal_y = draft.goal->y;
-        order.goal_z = draft.goal->z;
+        order.pos_x = draft.goal->x;
+        order.pos_y = draft.goal->y;
+        order.pos_z = draft.goal->z;
     }
     return &order;
 }
 
-void queue_order(KingdomsUnit& unit, VtolOrder& order) {
+void queue_order(void*, KingdomsUnit& unit, KingdomsOrder& order) {
     OA_CHECK(active->made_count > 0 && &order == &active->made[active->made_count - 1]);
     OA_CHECK(&unit == active->actor);
     note('Q');
     ++active->queued;
 }
 
-void destroy_order(VtolOrder&) {
+void destroy_order(void*, KingdomsOrder&) {
     note('D');
     ++active->destroyed;
 }
 
-void wait_order(VtolOrder& order, int32_t delay) {
+void wait_order(void*, KingdomsOrder& order, int32_t delay) {
     active->waited = &order;
     note('W');
     active->wait_delay = delay;
     ++active->wait_n;
 }
 
-MoveTarget* make_move(const WorldPos& position, VtolOrder& order) {
+FlyingGoal* make_move(void*, const WorldPos& position, KingdomsOrder& order) {
     active->moving = &order;
     note('M');
     if (active->move_n < 16)
@@ -205,19 +206,19 @@ MoveTarget* make_move(const WorldPos& position, VtolOrder& order) {
     return token();
 }
 
-void mark_hold(MoveTarget& move, uint16_t hold) {
+void mark_hold(void*, FlyingGoal& move, uint16_t hold) {
     OA_CHECK(&move == token());
     note('O');
     active->hold = hold;
     ++active->hold_n;
 }
 
-void mark_height(MoveTarget&, int32_t height) {
+void mark_height(void*, FlyingGoal&, int32_t height) {
     note('I');
     active->height = height;
 }
 
-void apply_move(VtolOrder& order, MoveTarget* move) {
+void apply_move(void*, KingdomsOrder& order, FlyingGoal* move) {
     OA_CHECK(move == nullptr || (move == token() && &order == active->moving));
     note('P');
     ++active->apply_n;
@@ -225,63 +226,63 @@ void apply_move(VtolOrder& order, MoveTarget* move) {
         ++active->null_apply;
 }
 
-KingdomsUnit* unit_from_ref(uint32_t ref) {
+KingdomsUnit* unit_from_ref(void*, uint32_t ref) {
     note('U');
     if (ref >= 4)
         return nullptr;
     return active->by_ref[ref];
 }
 
-const KingdomsUnitDef* definition_of(const KingdomsUnit&) {
+const KingdomsUnitDef* definition_of(void*, const KingdomsUnit&) {
     note('F');
     return &active->definition;
 }
 
-KingdomsPlayer* player_from_ref(uint32_t ref) {
+KingdomsPlayer* player_from_ref(void*, uint32_t ref) {
     note('S');
     if (ref >= 4)
         return nullptr;
     return active->seat_by_ref[ref];
 }
 
-const KingdomsWeapon* weapon_from_ref(uint32_t) {
+const KingdomsWeapon* weapon_from_ref(void*, uint32_t) {
     note('G');
     return &active->weapon;
 }
 
-int32_t category_bit(uint32_t, uint16_t) {
+int32_t category_bit(void*, uint32_t, uint16_t) {
     note('C');
     return active->category;
 }
 
-uint32_t selected_weapon(KingdomsUnit&) {
+uint32_t selected_weapon(void*, KingdomsUnit&) {
     note('L');
     return 0;
 }
 
-int32_t engage(KingdomsUnit&, KingdomsUnit&, uint32_t) {
+int32_t engage(void*, KingdomsUnit&, KingdomsUnit&, uint32_t) {
     note('E');
     return active->engage_answer;
 }
 
-uint8_t behavior_range(const KingdomsWeapon&) {
+uint8_t behavior_range(void*, const KingdomsWeapon&) {
     return active->behavior_range;
 }
 
-uint8_t behavior_stone(const KingdomsWeapon&) {
+uint8_t behavior_stone(void*, const KingdomsWeapon&) {
     return active->behavior_stone;
 }
 
-uint8_t behavior_freeze(const KingdomsWeapon&) {
+uint8_t behavior_freeze(void*, const KingdomsWeapon&) {
     return active->behavior_freeze;
 }
 
-int32_t weapon_accepts(const KingdomsWeapon&, KingdomsUnit&) {
+int32_t weapon_accepts(void*, const KingdomsWeapon&, KingdomsUnit&) {
     note('Y');
     return active->accepts;
 }
 
-int32_t landing_clear(KingdomsUnit& unit, const WorldPos& position) {
+int32_t landing_clear(void*, KingdomsUnit& unit, const WorldPos& position) {
     OA_CHECK(&unit == active->actor);
     note('R');
     if (active->probe_n < 16)
@@ -290,53 +291,55 @@ int32_t landing_clear(KingdomsUnit& unit, const WorldPos& position) {
     return index == active->hit_on ? 1 : 0;
 }
 
-int32_t terrain_height(const WorldPos&) {
+int32_t terrain_height(void*, const WorldPos&) {
     note('T');
     if (active->height_i < active->height_n)
         return active->heights[active->height_i++];
     return 0;
 }
 
-int32_t motion_state(KingdomsUnit&) {
+int32_t motion_state(void*, KingdomsUnit&) {
     note('m');
     return active->motion_answer;
 }
 
-void motion_command(KingdomsUnit& unit, int32_t code) {
+void motion_command(void*, KingdomsUnit& unit, int32_t code) {
     OA_CHECK(&unit == active->actor);
     note('c');
     active->motion_code = code;
 }
 
-void signal_weapons(KingdomsUnit&, int32_t code) {
+void signal_weapons(void*, KingdomsUnit&, int32_t code) {
     note('g');
     active->signal_code = code;
 }
 
-void clear_weapons(KingdomsUnit& unit, int32_t code) {
+void clear_weapons(void*, KingdomsUnit& unit, int32_t code) {
     OA_CHECK(&unit == active->actor);
     note('v');
     active->clear_code = code;
 }
 
-void start_script(uint32_t, const char* name, int32_t, int32_t) {
+void start_script(void*, uint32_t, const char* name, int32_t, int32_t) {
     note('s');
     if (active->start_n < 4)
         active->starts[active->start_n++] = name;
 }
 
-void notify_script(KingdomsUnit&, const char* name) {
+void notify_script(void*, KingdomsUnit&, const char* name) {
     note('n');
     active->notified = name;
 }
 
-void report_activity(KingdomsUnit&, int32_t first, int32_t second) {
+void report_activity(void*, KingdomsUnit&, int32_t first, int32_t second) {
     note('y');
     active->activity_a = first;
     active->activity_b = second;
 }
 
-void prepare_flight(KingdomsUnit& unit, VtolOrder& order, int32_t third, int32_t fourth) {
+void prepare_flight(
+    void*, KingdomsUnit& unit, KingdomsOrder& order, int32_t third, int32_t fourth
+) {
     OA_CHECK(&unit == active->actor && third == 0);
     active->prepared = &order;
     note('p');
@@ -344,7 +347,7 @@ void prepare_flight(KingdomsUnit& unit, VtolOrder& order, int32_t third, int32_t
     ++active->prepare_n;
 }
 
-int32_t within_span(KingdomsUnit& unit, int32_t mode, int32_t span) {
+int32_t within_span(void*, KingdomsUnit& unit, int32_t mode, int32_t span) {
     OA_CHECK(&unit == active->actor);
     note('w');
     const int index = active->within_i++;
@@ -356,7 +359,7 @@ int32_t within_span(KingdomsUnit& unit, int32_t mode, int32_t span) {
     return 0;
 }
 
-WorldPos* span_point(WorldPos& out, KingdomsUnit& unit, int32_t third, int32_t fourth) {
+WorldPos* span_point(void*, WorldPos& out, KingdomsUnit& unit, int32_t third, int32_t fourth) {
     OA_CHECK(&unit == active->actor);
     note('f');
     active->span_third = third;
@@ -365,13 +368,14 @@ WorldPos* span_point(WorldPos& out, KingdomsUnit& unit, int32_t third, int32_t f
     return &out;
 }
 
-KingdomsUnit* pick_builder(KingdomsUnit& unit) {
+KingdomsUnit* pick_builder(void*, KingdomsUnit& unit) {
     OA_CHECK(&unit == active->actor);
     note('b');
     return active->builder;
 }
 
 int32_t queue_chosen(
+    void*,
     KingdomsUnit& unit,
     KingdomsUnit& builder,
     int32_t third,
@@ -389,15 +393,16 @@ int32_t queue_chosen(
     return active->queue_result;
 }
 
-uint8_t
-choose_script(int32_t command, KingdomsUnit&, KingdomsUnit* subject, const WorldPos*, int32_t) {
+uint8_t choose_script(
+    void*, int32_t command, KingdomsUnit&, KingdomsUnit* subject, const WorldPos*, int32_t
+) {
     note('h');
     active->choose_command = command;
     active->choose_subject = subject;
     return active->choose_id;
 }
 
-int32_t squad_first(uint32_t seat, uint32_t squad) {
+int32_t squad_first(void*, uint32_t seat, uint32_t squad) {
     OA_CHECK(seat == active->actor->seat);
     OA_CHECK(squad == active->actor->squad_index);
     note('1');
@@ -405,7 +410,7 @@ int32_t squad_first(uint32_t seat, uint32_t squad) {
     return active->squad[0];
 }
 
-int32_t squad_second(uint32_t seat, uint32_t squad) {
+int32_t squad_second(void*, uint32_t seat, uint32_t squad) {
     OA_CHECK(seat == active->actor->seat);
     OA_CHECK(squad == active->actor->squad_index);
     note('2');
@@ -413,32 +418,33 @@ int32_t squad_second(uint32_t seat, uint32_t squad) {
     return active->squad[1];
 }
 
-int32_t squad_third(uint32_t seat, uint32_t squad) {
+int32_t squad_third(void*, uint32_t seat, uint32_t squad) {
     OA_CHECK(seat == active->actor->seat && squad == active->actor->squad_index);
     note('3');
     ++active->squad_n;
     return active->squad[2];
 }
 
-int32_t squad_fourth(uint32_t seat, uint32_t squad) {
+int32_t squad_fourth(void*, uint32_t seat, uint32_t squad) {
     OA_CHECK(seat == active->actor->seat && squad == active->actor->squad_index);
     note('4');
     ++active->squad_n;
     return active->squad[3];
 }
 
-void release_formation(KingdomsUnit&) {
+void release_formation(void*, KingdomsUnit&) {
     note('r');
     ++active->released;
 }
 
-void clear_hold(KingdomsUnit&, int32_t) {
+void clear_hold(void*, KingdomsUnit&, int32_t) {
     note('z');
     ++active->cleared;
 }
 
 void bind(World& world) {
     VtolFormationHooks& hooks = world.hooks;
+    hooks.context = &world;
     hooks.heading_between = heading_between;
     hooks.script_id_of = script_id_of;
     hooks.make_order = make_order;
@@ -502,35 +508,35 @@ void answer_within(int32_t answer) {
     active->withins[index].answer = answer;
 }
 
-int32_t repair(KingdomsUnit& unit, VtolOrder& order, uint32_t flags, uint32_t& draw) {
+int32_t repair(KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, uint32_t& draw) {
     return sim_order_vtol_get_repaired(unit, order, flags, *game, draw, active->hooks);
 }
 
-int32_t air(KingdomsUnit& unit, VtolOrder& order, uint32_t& draw) {
+int32_t air(KingdomsUnit& unit, KingdomsOrder& order, uint32_t& draw) {
     return sim_step_vtol_air_order(unit, order, 0, *game, draw, active->hooks);
 }
 
-int32_t standby(KingdomsUnit& unit, VtolOrder& order, uint32_t& draw) {
+int32_t standby(KingdomsUnit& unit, KingdomsOrder& order, uint32_t& draw) {
     return sim_order_vtol_standby_and_vtol_move_formation(
         unit, order, 0, *game, draw, active->hooks
     );
 }
 
-int32_t formation(KingdomsUnit& unit, VtolOrder& order, uint32_t flags, uint32_t& draw) {
+int32_t formation(KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, uint32_t& draw) {
     return sim_order_vtol_move_formation_standby(unit, order, flags, *game, draw, active->hooks);
 }
 
 /// Compare all 114 bytes, including fields the step must leave alone.
-void check_order(const VtolOrder& order, const VtolOrder& expected) {
+void check_order(const KingdomsOrder& order, const KingdomsOrder& expected) {
     OA_CHECK(std::memcmp(&order, &expected, sizeof order) == 0);
 }
 
 void check_repair() {
     KingdomsUnit unit{};
-    VtolOrder order{};
+    KingdomsOrder order{};
     uint32_t draw = 1;
     prepare(unit);
-    order.blocked = 1;
+    order.next = 1;
     game->altitude_limit = 0;
     OA_CHECK(repair(unit, order, 0, draw) == 5);
 
@@ -541,7 +547,7 @@ void check_repair() {
 
     prepare(unit);
     order = {};
-    order.flags = 1;
+    order.pieces = 1;
     unit.pos_x = k_edge;
     unit.pos_z = k_edge;
     unit.pos_y = 40;
@@ -549,7 +555,7 @@ void check_repair() {
     game->screen_div_x = 0x10c0;
     game->screen_div_y = 0x10c0;
     OA_CHECK(repair(unit, order, 0, draw) == 2);
-    OA_CHECK(order.flags == 0x701);
+    OA_CHECK(order.pieces == 0x701);
     OA_CHECK(active->hold == 0x80);
     OA_CHECK(active->moves[0].x == k_edge);
     OA_CHECK(active->moves[0].z == k_edge - k_reach);
@@ -591,9 +597,9 @@ void check_repair() {
     draw = 1;
     OA_CHECK(repair(unit, order, 0, draw) == 0);
     OA_CHECK(active->script_name == "VTOL_StepOut");
-    OA_CHECK(active->made[0].heading_seed == 144);
-    OA_CHECK(active->made[0].tag == 0);
-    OA_CHECK(active->made[0].span == 0);
+    OA_CHECK(active->made[0].count == 144);
+    OA_CHECK(active->made[0].extra == 0);
+    OA_CHECK(active->made[0].limit == 0);
     OA_CHECK(active->queued == 1);
     OA_CHECK(active->wait_delay == 1);
 
@@ -608,15 +614,15 @@ void check_repair() {
     OA_CHECK(draw == 50421);
     OA_CHECK(std::strcmp(active->calls, "NKQW") == 0);
     OA_CHECK(active->script_name == "VTOL_StepOut");
-    check_order(active->made[0], VtolOrder{.script_id = 1, .heading_seed = 128});
+    check_order(active->made[0], KingdomsOrder{.kind = 1, .count = 128});
     OA_CHECK(active->waited == &order && active->wait_delay == 1);
-    check_order(order, VtolOrder{});
+    check_order(order, KingdomsOrder{});
 
     prepare(unit);
     order = {};
     unit.stage = -128;
     answer_within(0);
-    order.phase = 4;
+    order.state = 4;
     OA_CHECK(repair(unit, order, 0, draw) == 7);
     OA_CHECK(active->made_count == 0);
 
@@ -635,8 +641,8 @@ void check_repair() {
     OA_CHECK(active->withins[0].mode == 1);
     OA_CHECK(active->withins[0].span == 3);
     OA_CHECK(active->script_name == "VTOL_Move_FormationStandby");
-    OA_CHECK(active->made[0].span == -2);
-    OA_CHECK(active->made[0].tag == 0);
+    OA_CHECK(active->made[0].limit == -2);
+    OA_CHECK(active->made[0].extra == 0);
     OA_CHECK(active->queued == 1);
 
     prepare(unit);
@@ -657,11 +663,11 @@ void check_repair() {
     answer_within(0);
     draw = 1;
     OA_CHECK(repair(unit, order, 0, draw) == 1);
-    OA_CHECK(order.goal_x == 0);
-    OA_CHECK(order.goal_y == 40);
-    OA_CHECK(order.goal_z == 0);
-    OA_CHECK(order.heading_seed == 16807);
-    OA_CHECK(order.tag == 1);
+    OA_CHECK(order.pos_x == 0);
+    OA_CHECK(order.pos_y == 40);
+    OA_CHECK(order.pos_z == 0);
+    OA_CHECK(order.count == 16807);
+    OA_CHECK(order.extra == 1);
     OA_CHECK(active->prepare_fourth == 1);
     OA_CHECK(std::strcmp(active->calls, "wFp") == 0);
 
@@ -671,15 +677,15 @@ void check_repair() {
     draw = 5;
     OA_CHECK(repair(unit, order, 0, draw) == 1);
     OA_CHECK(draw == 84035);
-    check_order(order, VtolOrder{.goal_y = 40, .heading_seed = 18499, .tag = 1});
+    check_order(order, KingdomsOrder{.pos_y = 40, .count = 18499, .extra = 1});
     OA_CHECK(std::strcmp(active->calls, "wFp") == 0);
     OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
     OA_CHECK(active->prepared == &order && active->prepare_fourth == 1);
 
     prepare(unit);
     order = {};
-    order.phase = 1;
-    order.flags = 1;
+    order.state = 1;
+    order.pieces = 1;
     answer_within(0);
     active->motion_answer = 10;
     OA_CHECK(repair(unit, order, 0, draw) == 1);
@@ -690,7 +696,7 @@ void check_repair() {
     unit.pos_z = 10000000;
     active->null_move = true;
     OA_CHECK(repair(unit, order, 0, draw) == 1);
-    OA_CHECK(order.flags == 0x700);
+    OA_CHECK(order.pieces == 0x700);
     OA_CHECK(active->null_apply == 1);
     OA_CHECK(active->hold_n == 0);
     OA_CHECK(active->moves[0].x == 30);
@@ -699,8 +705,8 @@ void check_repair() {
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.flags = 1;
+    order.state = 2;
+    order.pieces = 1;
     answer_within(0);
     active->hit_on = 0;
     active->definition.capability_flags = OA_KINGDOMS_CAP_CAN_TRANSPORT;
@@ -714,14 +720,14 @@ void check_repair() {
     OA_CHECK(std::strcmp(active->starts[1], "BeginLanding") == 0);
     OA_CHECK(std::strcmp(active->notified, "BeginLanding") == 0);
     OA_CHECK(active->height == 6);
-    OA_CHECK(order.flags == 0x700);
+    OA_CHECK(order.pieces == 0x700);
     OA_CHECK(active->activity_a == 1 && active->activity_b == 0);
     OA_CHECK(active->height_i == 2);
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.flags = 1;
+    order.state = 2;
+    order.pieces = 1;
     answer_within(0);
     unit.pos_x = 0;
     unit.pos_z = 0;
@@ -737,16 +743,16 @@ void check_repair() {
     OA_CHECK(active->probes[12].x == 4194304);
     OA_CHECK(active->probes[12].z == -11534336);
     OA_CHECK(active->hold_n == 0);
-    OA_CHECK(order.flags == 0x700);
+    OA_CHECK(order.pieces == 0x700);
     OA_CHECK(active->moves[0].x == 4194304);
     OA_CHECK(active->moves[0].z == -11534336);
-    check_order(order, VtolOrder{.phase = 2, .flags = 0x700});
+    check_order(order, KingdomsOrder{.state = 2, .pieces = 0x700});
 
     // From state 5 both first offsets land on a footprint rounding boundary.
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.flags = 1;
+    order.state = 2;
+    order.pieces = 1;
     answer_within(0);
     active->hit_on = 1;
     draw = 5;
@@ -760,79 +766,79 @@ void check_repair() {
         active->probes[1].x == 0 && active->probes[1].y == 40 && active->probes[1].z == -3145728
     );
     OA_CHECK(active->moves[0].x == 0 && active->moves[0].y == 40 && active->moves[0].z == -3145728);
-    check_order(order, VtolOrder{.phase = 2, .flags = 0x700});
+    check_order(order, KingdomsOrder{.state = 2, .pieces = 0x700});
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.flags = 1;
-    order.heading_seed = 0;
-    order.goal_z = 50;
+    order.state = 2;
+    order.pieces = 1;
+    order.count = 0;
+    order.pos_z = 50;
     answer_within(0);
     unit.heading = 0;
     draw = 1;
     OA_CHECK(repair(unit, order, 0, draw) == 2);
     OA_CHECK(active->probe_n == 13);
     OA_CHECK(active->hold == 0x40);
-    OA_CHECK(order.flags == 0x701);
-    OA_CHECK(order.heading_seed == 0);
+    OA_CHECK(order.pieces == 0x701);
+    OA_CHECK(order.count == 0);
     OA_CHECK(active->moves[0].x == 0);
     OA_CHECK(active->moves[0].z == 50 - 0x00a00000);
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.flags = 1;
-    order.heading_seed = 0;
-    order.goal_z = 50;
+    order.state = 2;
+    order.pieces = 1;
+    order.count = 0;
+    order.pos_z = 50;
     answer_within(0);
     draw = 1;
     // Bit 0x200 cancels before the search. 0x100 still steps the seed.
     OA_CHECK(repair(unit, order, 0x100, draw) == 2);
-    OA_CHECK(order.heading_seed == static_cast<int32_t>(0xffffaaabu));
-    OA_CHECK(order.flags == 0x701);
+    OA_CHECK(order.count == static_cast<int32_t>(0xffffaaabu));
+    OA_CHECK(order.pieces == 0x701);
     OA_CHECK(active->hold == 0x40);
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.heading_seed = 0;
+    order.state = 2;
+    order.count = 0;
     answer_within(0);
     draw = 1;
     OA_CHECK(repair(unit, order, 0x400, draw) == 2);
-    OA_CHECK(order.heading_seed == static_cast<int32_t>(0xffffaaabu));
+    OA_CHECK(order.count == static_cast<int32_t>(0xffffaaabu));
 
     prepare(unit);
     order = {};
-    order.phase = 3;
+    order.state = 3;
     answer_within(0);
     draw = 1;
     OA_CHECK(repair(unit, order, 0, draw) == 8);
     OA_CHECK(std::strcmp(active->calls, "w") == 0);
     OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
-    check_order(order, VtolOrder{.phase = 3});
+    check_order(order, KingdomsOrder{.state = 3});
 
     prepare(unit);
     order = {};
-    order.phase = 3;
+    order.state = 3;
     answer_within(0);
     OA_CHECK(repair(unit, order, 1, draw) == 8);
     OA_CHECK(std::strcmp(active->calls, "w") == 0);
-    check_order(order, VtolOrder{.phase = 3});
+    check_order(order, KingdomsOrder{.state = 3});
 
     prepare(unit);
     order = {};
-    order.phase = 3;
+    order.state = 3;
     answer_within(0);
     OA_CHECK(repair(unit, order, 0x100, draw) == 5);
     OA_CHECK(std::strcmp(active->calls, "wc") == 0);
     OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
     OA_CHECK(active->motion_code == 1);
-    check_order(order, VtolOrder{.phase = 3});
+    check_order(order, KingdomsOrder{.state = 3});
 
     prepare(unit);
     order = {};
-    order.phase = 4;
+    order.state = 4;
     answer_within(0);
     OA_CHECK(repair(unit, order, 0, draw) == 7);
 }
@@ -840,18 +846,18 @@ void check_repair() {
 void check_air() {
     KingdomsUnit unit{};
     KingdomsUnit target{};
-    VtolOrder order{};
+    KingdomsOrder order{};
     uint32_t draw = 1;
     prepare(unit);
-    order.phase = 0;
-    order.target = 2;
+    order.state = 0;
+    order.bound = 2;
     active->by_ref[2] = &target;
     unit.stage = 5;
     unit.footprint_x = 2;
     OA_CHECK(air(unit, order, draw) == 0);
     OA_CHECK(active->script_name == "VTOL_StepOutStandby");
     OA_CHECK(active->wait_delay == 1);
-    OA_CHECK(active->made[0].heading_seed == 144);
+    OA_CHECK(active->made[0].count == 144);
 
     prepare(unit);
     order = {};
@@ -859,39 +865,39 @@ void check_air() {
     OA_CHECK(air(unit, order, draw) == 0);
     OA_CHECK(active->withins[0].mode == 1);
     OA_CHECK(active->withins[0].span == 2);
-    OA_CHECK(active->made[0].span == -1);
+    OA_CHECK(active->made[0].limit == -1);
     OA_CHECK(active->script_name == "VTOL_Move_FormationStandby");
 
     prepare(unit);
     order = {};
-    order.flags = 1;
-    order.target = 2;
+    order.pieces = 1;
+    order.bound = 2;
     target.pos_x = 0x00050000;
     target.pos_z = static_cast<int32_t>(0xfffe0000u);
     active->by_ref[2] = &target;
     answer_within(0);
     OA_CHECK(air(unit, order, draw) == 1);
     OA_CHECK(active->signal_code == 3);
-    OA_CHECK(order.flags == 0x21);
+    OA_CHECK(order.pieces == 0x21);
     OA_CHECK(active->wait_delay == 1);
     OA_CHECK(order.mark_x == 5);
     OA_CHECK(order.mark_z == -2);
 
     prepare(unit);
     order = {};
-    order.phase = 1;
+    order.state = 1;
     answer_within(0);
     OA_CHECK(air(unit, order, draw) == 1);
 
     prepare(unit);
     order = {};
-    order.phase = 1;
-    order.flags = 0x12345678;
+    order.state = 1;
+    order.pieces = 0x12345678;
     answer_within(0);
     active->builder = &target;
     active->queue_result = 1;
     OA_CHECK(air(unit, order, draw) == 3);
-    check_order(order, VtolOrder{});
+    check_order(order, KingdomsOrder{});
     OA_CHECK(std::strcmp(active->calls, "wbq") == 0);
     OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 2);
     OA_CHECK(active->queue_args[0] == 0);
@@ -901,38 +907,38 @@ void check_air() {
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.flags = 1;
-    order.goal_x = 5;
-    order.goal_y = 6;
-    order.goal_z = 7;
+    order.state = 2;
+    order.pieces = 1;
+    order.pos_x = 5;
+    order.pos_y = 6;
+    order.pos_z = 7;
     unit.flags = 2;
     answer_within(0);
     OA_CHECK(air(unit, order, draw) == 5);
     OA_CHECK(active->script_name == "VTOL_LANDIFCAN");
-    OA_CHECK(active->made[0].goal_x == 5);
-    OA_CHECK(active->made[0].goal_y == 6);
-    OA_CHECK(active->made[0].goal_z == 7);
-    OA_CHECK(active->made[0].span == 0);
+    OA_CHECK(active->made[0].pos_x == 5);
+    OA_CHECK(active->made[0].pos_y == 6);
+    OA_CHECK(active->made[0].pos_z == 7);
+    OA_CHECK(active->made[0].limit == 0);
     OA_CHECK(active->wait_n == 0);
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.flags = 1;
+    order.state = 2;
+    order.pieces = 1;
     unit.flags = 2;
     active->script_id = 0;
     answer_within(0);
     draw = 1;
     OA_CHECK(air(unit, order, draw) == 2);
     OA_CHECK(active->destroyed == 1);
-    OA_CHECK(order.flags == 0x21);
-    OA_CHECK(order.phase == 1);
+    OA_CHECK(order.pieces == 0x21);
+    OA_CHECK(order.state == 1);
     OA_CHECK(active->wait_delay == 7);
 
     prepare(unit);
     order = {};
-    order.phase = 2;
+    order.state = 2;
     answer_within(0);
     draw = 1;
     OA_CHECK(air(unit, order, draw) == 2);
@@ -940,22 +946,22 @@ void check_air() {
     OA_CHECK(std::strcmp(active->calls, "wFW") == 0);
     OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 2);
     OA_CHECK(active->waited == &order && active->wait_delay == 7);
-    check_order(order, VtolOrder{.phase = 1, .flags = 0x20});
+    check_order(order, KingdomsOrder{.state = 1, .pieces = 0x20});
 
     prepare(unit);
     order = {};
-    order.phase = 3;
+    order.state = 3;
     answer_within(0);
     OA_CHECK(air(unit, order, draw) == 7);
 }
 
 void check_standby() {
     KingdomsUnit unit{};
-    VtolOrder order{};
+    KingdomsOrder order{};
     uint32_t draw = 1;
     prepare(unit);
     unit.stage = 5;
-    order.phase = 0;
+    order.state = 0;
     answer_within(1);
     answer_within(1);
     OA_CHECK(standby(unit, order, draw) == 1);
@@ -964,8 +970,8 @@ void check_standby() {
 
     prepare(unit);
     order = {};
-    order.phase = 1;
-    order.script_flags = 0x04000000u;
+    order.state = 1;
+    order.marks = 0x04000000u;
     unit.stage = 5;
     unit.footprint_x = 2;
     draw = 1;
@@ -974,35 +980,35 @@ void check_standby() {
 
     prepare(unit);
     order = {};
-    order.phase = 1;
-    order.script_flags = 1;
+    order.state = 1;
+    order.marks = 1;
     unit.stage = 5;
     draw = 1;
     OA_CHECK(standby(unit, order, draw) == 0);
     OA_CHECK(std::strcmp(active->calls, "NKQW") == 0);
     OA_CHECK(active->waited == &order && active->wait_delay == 1);
-    check_order(active->made[0], VtolOrder{.script_id = 1, .heading_seed = 112});
-    check_order(order, VtolOrder{.phase = 1, .script_flags = 1});
+    check_order(active->made[0], KingdomsOrder{.kind = 1, .count = 112});
+    check_order(order, KingdomsOrder{.state = 1, .marks = 1});
     OA_CHECK(active->script_name == "VTOL_StepOut");
 
     prepare(unit);
     order = {};
-    order.span = 0;
-    order.script_flags = 1u << 26;
+    order.limit = 0;
+    order.marks = 1u << 26;
     active->point = WorldPos{11, 22, 33};
     OA_CHECK(standby(unit, order, draw) == 1);
     OA_CHECK(active->within_i == 0);
     OA_CHECK(active->span_third == 1);
     OA_CHECK(active->span_fourth == 1);
-    OA_CHECK(order.goal_x == 11 && order.goal_y == 22 && order.goal_z == 33);
+    OA_CHECK(order.pos_x == 11 && order.pos_y == 22 && order.pos_z == 33);
     OA_CHECK(active->prepare_fourth == 0);
 
     prepare(unit);
     order = {};
-    order.phase = 1;
-    order.span = 4;
-    order.goal_x = 0;
-    order.goal_z = 0;
+    order.state = 1;
+    order.limit = 4;
+    order.pos_x = 0;
+    order.pos_z = 0;
     unit.footprint_x = 0;
     unit.footprint_z = 0;
     answer_within(1);
@@ -1018,7 +1024,7 @@ void check_standby() {
 
     prepare(unit);
     order = {};
-    order.span = -3;
+    order.limit = -3;
     answer_within(0);
     OA_CHECK(standby(unit, order, draw) == 5);
     OA_CHECK(active->withins[0].mode == 1);
@@ -1027,8 +1033,8 @@ void check_standby() {
 
     prepare(unit);
     order = {};
-    order.span = 3;
-    order.script_flags = 0x04000000u;
+    order.limit = 3;
+    order.marks = 0x04000000u;
     answer_within(0);
     active->squad[0] = 0;
     OA_CHECK(standby(unit, order, draw) == 5);
@@ -1036,16 +1042,16 @@ void check_standby() {
 
     prepare(unit);
     order = {};
-    order.span = 3;
-    order.script_flags = 0x04000000u;
+    order.limit = 3;
+    order.marks = 0x04000000u;
     answer_within(0);
     active->squad[0] = 1;
     active->squad[1] = 1;
     KingdomsUnit builder{};
     unit.seat = 2;
     unit.squad_index = 9;
-    order.phase = 1;
-    order.flags = 0x12345678;
+    order.state = 1;
+    order.pieces = 0x12345678;
     active->builder = &builder;
     active->queue_result = 1;
     OA_CHECK(standby(unit, order, draw) == 3);
@@ -1053,13 +1059,13 @@ void check_standby() {
     OA_CHECK(active->withins[0].mode == 0 && active->withins[0].span == 3);
     OA_CHECK(active->queue_args[0] == 0 && active->queue_args[1] == 0);
     OA_CHECK(active->queue_args[2] == 1 && active->queue_args[3] == 0);
-    check_order(order, VtolOrder{.span = 3, .script_flags = 0x04000000u});
+    check_order(order, KingdomsOrder{.limit = 3, .marks = 0x04000000u});
 
     prepare(unit);
     order = {};
-    order.flags = 1;
-    order.span = 3;
-    order.script_flags = 0x04000000u;
+    order.pieces = 1;
+    order.limit = 3;
+    order.marks = 0x04000000u;
     unit.heading = 0xfb27;
     unit.pos_x = 1000;
     unit.pos_y = 7;
@@ -1071,7 +1077,7 @@ void check_standby() {
     draw = 1;
     OA_CHECK(standby(unit, order, draw) == 0);
     OA_CHECK(active->hold == 0x40);
-    OA_CHECK(order.flags == 0x701);
+    OA_CHECK(order.pieces == 0x701);
     OA_CHECK(active->moves[0].x == 1000);
     OA_CHECK(active->moves[0].y == 7);
     OA_CHECK(active->moves[0].z == -27257976);
@@ -1079,9 +1085,9 @@ void check_standby() {
     // State 3 and this heading put the turn exactly on a sine sample boundary.
     prepare(unit);
     order = {};
-    order.flags = 1;
-    order.span = 3;
-    order.script_flags = 0x04000000u;
+    order.pieces = 1;
+    order.limit = 3;
+    order.marks = 0x04000000u;
     unit.seat = 2;
     unit.squad_index = 9;
     unit.heading = 0x153;
@@ -1101,12 +1107,12 @@ void check_standby() {
     OA_CHECK(active->moves[0].x == 1000);
     OA_CHECK(active->moves[0].y == 7);
     OA_CHECK(active->moves[0].z == -18869368);
-    check_order(order, VtolOrder{.flags = 0x701, .span = 3, .script_flags = 0x04000000u});
+    check_order(order, KingdomsOrder{.pieces = 0x701, .limit = 3, .marks = 0x04000000u});
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.span = 0;
+    order.state = 2;
+    order.limit = 0;
     OA_CHECK(standby(unit, order, draw) == 7);
 }
 
@@ -3149,7 +3155,8 @@ inline constexpr InwardTurnCall inward_turn_calls[] = {
 
 /// Start with the entire order so fields a step leaves alone are checked too.
 template <class Case, class Change>
-VtolOrder changed_order(VtolOrder order, const Case& row, const Change* changes, int buffer) {
+KingdomsOrder
+changed_order(KingdomsOrder order, const Case& row, const Change* changes, int buffer) {
     auto* bytes = reinterpret_cast<unsigned char*>(&order);
     for (uint32_t i = 0; i < row.change_count; ++i) {
         const auto& change = changes[row.first_change + i];
@@ -3194,7 +3201,7 @@ void check_step_cases() {
         game->altitude_limit = 0;
         unit.pos_x = row.unit_x;
         unit.stage = row.unit_stage;
-        VtolOrder order{.phase = row.order_phase, .goal_y = row.order_y};
+        KingdomsOrder order{.state = row.order_phase, .pos_y = row.order_y};
         const auto expected = changed_order(order, row, inward_turn_changes, inward_turn_order);
         CallList<InwardTurnCall, InwardTurnRef> calls{
             inward_turn_calls + row.first_call, row.call_count
@@ -3225,7 +3232,7 @@ void check_step_cases() {
     for (const auto& row : repair_step_cases) {
         prepare(unit);
         unit.stage = row.unit_stage;
-        VtolOrder order{.phase = row.order_phase, .goal_y = row.order_y};
+        KingdomsOrder order{.state = row.order_phase, .pos_y = row.order_y};
         const auto expected = changed_order(order, row, repair_step_changes, repair_step_order);
         uint32_t draw = 1;
         answer_within(0);
@@ -3282,7 +3289,7 @@ void check_step_cases() {
     for (const auto& row : air_step_cases) {
         prepare(unit);
         unit.stage = row.unit_stage;
-        VtolOrder order{.phase = row.order_phase};
+        KingdomsOrder order{.state = row.order_phase};
         const auto expected = changed_order(order, row, air_step_changes, air_step_order);
         uint32_t draw = 1;
         answer_within(0);
@@ -3315,11 +3322,11 @@ void check_step_cases() {
         }
         active->queue_result = 1;
         answer_within(0);
-        VtolOrder order{
-            .phase = row.order_phase,
-            .goal_x = row.order_x,
-            .span = row.order_span,
-            .script_flags = row.order_flags
+        KingdomsOrder order{
+            .state = row.order_phase,
+            .pos_x = row.order_x,
+            .limit = row.order_span,
+            .marks = row.order_flags
         };
         const auto expected = changed_order(order, row, standby_step_changes, standby_step_order);
         uint32_t draw = 1;
@@ -3331,9 +3338,9 @@ void check_step_cases() {
         };
         if (row.order_span == 0) {
             OA_CHECK(std::strcmp(active->calls, "vMOPW") == 0);
-            OA_CHECK(order.goal_x == (row.order_x == 0x7ffff ? 0 : 0x100000));
+            OA_CHECK(order.pos_x == (row.order_x == 0x7ffff ? 0 : 0x100000));
             OA_CHECK(
-                active->moves[0].x == expected.goal_x && active->moves[0].y == 0 &&
+                active->moves[0].x == expected.pos_x && active->moves[0].y == 0 &&
                 active->moves[0].z == 0
             );
             OA_CHECK(active->moving == &order && active->waited == &order);
@@ -3341,7 +3348,7 @@ void check_step_cases() {
             const auto move = calls.take(standby_step_calls_allocate, {{-1, 54}});
             calls.take(
                 standby_step_calls_move,
-                {move, row.current, {standby_step_order, offsetof(VtolOrder, goal_x)}}
+                {move, row.current, {standby_step_order, offsetof(KingdomsOrder, pos_x)}}
             );
             calls.take(standby_step_calls_hold, {move, {-1, active->hold}});
             calls.take(standby_step_calls_apply, {row.current, move});
@@ -3395,8 +3402,8 @@ EngagementRef point_ref(const WorldPos* point) {
     return local_ref;
 }
 
-VtolOrder* make_engagement(const OrderDraft& draft) {
-    engagement_trace.take(engagement_calls_allocate, {{-1, sizeof(VtolOrder)}});
+KingdomsOrder* make_engagement(void*, const OrderDraft& draft) {
+    engagement_trace.take(engagement_calls_allocate, {{-1, sizeof(KingdomsOrder)}});
     engagement_trace.take(
         engagement_calls_make,
         {made_ref,
@@ -3415,45 +3422,45 @@ VtolOrder* make_engagement(const OrderDraft& draft) {
     );
     // Only the script byte is initialized here. The step writes the marks.
     ++active->made_count;
-    active->made[0].script_id = draft.script_id;
+    active->made[0].kind = draft.script_id;
     return &active->made[0];
 }
 
 void bind_engagement(VtolFormationHooks& hooks) {
-    hooks.definition_of = [](const KingdomsUnit& unit) -> const KingdomsUnitDef* {
+    hooks.definition_of = [](void*, const KingdomsUnit& unit) -> const KingdomsUnitDef* {
         if (&unit == active->actor)
             return &active->definition;
         OA_CHECK(&unit == active->by_ref[2]);
         return &active->credit_definition;
     };
-    hooks.category_bit = [](uint32_t table, uint16_t key) -> int32_t {
+    hooks.category_bit = [](void*, uint32_t table, uint16_t key) -> int32_t {
         OA_CHECK(table == 9 || table == 8);
         OA_CHECK(key == 9);
         const uint32_t mask = table == 9 ? active->excluded_mask : active->bad_mask;
         return key < 32 && (mask & (1u << key)) != 0;
     };
-    hooks.weapon_from_ref = [](uint32_t ref) -> const KingdomsWeapon* {
+    hooks.weapon_from_ref = [](void*, uint32_t ref) -> const KingdomsWeapon* {
         OA_CHECK(ref == 5);
         return &active->weapon;
     };
-    hooks.within_span = [](KingdomsUnit& unit, int32_t mode, int32_t span) -> int32_t {
+    hooks.within_span = [](void*, KingdomsUnit& unit, int32_t mode, int32_t span) -> int32_t {
         OA_CHECK(&unit == active->actor);
         engagement_trace.take(engagement_calls_span, {actor_ref, {-1, mode}, {-1, span}});
         return 0;
     };
-    hooks.pick_builder = [](KingdomsUnit& unit) -> KingdomsUnit* {
+    hooks.pick_builder = [](void*, KingdomsUnit& unit) -> KingdomsUnit* {
         OA_CHECK(&unit == active->actor);
         const auto picked = engagement_trace.take(engagement_calls_pick, {actor_ref});
         return picked.buffer == engagement_credit ? active->by_ref[2] : nullptr;
     };
-    hooks.selected_weapon = [](KingdomsUnit& unit) -> uint32_t {
+    hooks.selected_weapon = [](void*, KingdomsUnit& unit) -> uint32_t {
         OA_CHECK(&unit == active->actor);
         ++active->selections;
         const auto selected = engagement_trace.take(engagement_calls_select, {actor_ref});
         OA_CHECK(selected.offset == 1);
         return 1;
     };
-    hooks.engage = [](KingdomsUnit& unit, KingdomsUnit& credit, uint32_t slot) -> int32_t {
+    hooks.engage = [](void*, KingdomsUnit& unit, KingdomsUnit& credit, uint32_t slot) -> int32_t {
         OA_CHECK(&unit == active->actor);
         return static_cast<int32_t>(
             engagement_trace
@@ -3461,25 +3468,26 @@ void bind_engagement(VtolFormationHooks& hooks) {
                 .offset
         );
     };
-    hooks.behavior_range = [](const KingdomsWeapon& weapon) -> uint8_t {
+    hooks.behavior_range = [](void*, const KingdomsWeapon& weapon) -> uint8_t {
         OA_CHECK(&weapon == &active->weapon);
         return static_cast<uint8_t>(
             engagement_trace.take(engagement_calls_range, {behavior_ref}).offset
         );
     };
-    hooks.behavior_stone = [](const KingdomsWeapon& weapon) -> uint8_t {
+    hooks.behavior_stone = [](void*, const KingdomsWeapon& weapon) -> uint8_t {
         OA_CHECK(&weapon == &active->weapon);
         return static_cast<uint8_t>(
             engagement_trace.take(engagement_calls_stone, {behavior_ref}).offset
         );
     };
-    hooks.behavior_freeze = [](const KingdomsWeapon& weapon) -> uint8_t {
+    hooks.behavior_freeze = [](void*, const KingdomsWeapon& weapon) -> uint8_t {
         OA_CHECK(&weapon == &active->weapon);
         return static_cast<uint8_t>(
             engagement_trace.take(engagement_calls_freeze, {behavior_ref}).offset
         );
     };
-    hooks.weapon_accepts = [](const KingdomsWeapon& weapon, KingdomsUnit& credit) -> int32_t {
+    hooks.weapon_accepts =
+        [](void*, const KingdomsWeapon& weapon, KingdomsUnit& credit) -> int32_t {
         OA_CHECK(&weapon == &active->weapon);
         return static_cast<int32_t>(
             engagement_trace
@@ -3487,7 +3495,8 @@ void bind_engagement(VtolFormationHooks& hooks) {
                 .offset
         );
     };
-    hooks.choose_script = [](int32_t command,
+    hooks.choose_script = [](void*,
+                             int32_t command,
                              KingdomsUnit& unit,
                              KingdomsUnit* subject,
                              const WorldPos* point,
@@ -3504,20 +3513,20 @@ void bind_engagement(VtolFormationHooks& hooks) {
         );
         return 6;
     };
-    hooks.apply_move = [](VtolOrder& order, MoveTarget* move) {
+    hooks.apply_move = [](void*, KingdomsOrder& order, FlyingGoal* move) {
         OA_CHECK(&order == active->moving && move == nullptr);
         engagement_trace.take(engagement_calls_apply, {order_ref, null_ref});
     };
     hooks.make_order = make_engagement;
-    hooks.queue_order = [](KingdomsUnit& unit, VtolOrder& order) {
+    hooks.queue_order = [](void*, KingdomsUnit& unit, KingdomsOrder& order) {
         OA_CHECK(&unit == active->actor && &order == &active->made[0]);
         engagement_trace.take(engagement_calls_queue, {actor_ref, made_ref});
-        queue_order(unit, order);
+        queue_order(active, unit, order);
     };
-    hooks.wait_order = [](VtolOrder& order, int32_t delay) {
+    hooks.wait_order = [](void*, KingdomsOrder& order, int32_t delay) {
         OA_CHECK(&order == active->moving);
         engagement_trace.take(engagement_calls_wait, {order_ref, {-1, delay}});
-        wait_order(order, delay);
+        wait_order(active, order, delay);
     };
 }
 
@@ -3558,13 +3567,13 @@ void check_engagement_cases() {
         active->bad_mask = row.bad_mask;
         active->weapon.flags = row.weapon_flags;
         active->weapon.range = row.weapon_reach;
-        VtolOrder order{
-            .phase = row.order_phase,
-            .goal_x = row.order_x,
-            .goal_z = row.order_z,
+        KingdomsOrder order{
+            .state = row.order_phase,
+            .pos_x = row.order_x,
+            .pos_z = row.order_z,
             .mark_x = row.order_mx,
             .mark_z = row.order_mz,
-            .tag = row.order_tag
+            .extra = row.order_tag
         };
         active->moving = &order;
         const auto expected = changed_order(order, row, engagement_changes, engagement_order);
@@ -3577,7 +3586,7 @@ void check_engagement_cases() {
         check_order(order, expected);
         check_order(active->made[0], made);
         if (row.result == 2) {
-            OA_CHECK(order.flags == 0x700 && active->wait_n == 1 && active->wait_delay == 12);
+            OA_CHECK(order.pieces == 0x700 && active->wait_n == 1 && active->wait_delay == 12);
             OA_CHECK(active->made_count == 0 && active->queued == 0);
         }
         if (std::string_view(row.name) == "extend reach")
@@ -3590,13 +3599,13 @@ void check_engagement_cases() {
 void check_formation_target_flags() {
     KingdomsUnit unit{};
     KingdomsUnit credit{};
-    VtolOrder order{};
+    KingdomsOrder order{};
     uint32_t draw = 1;
 
     // The low target bit passes the range check and does not mean held.
     prepare(unit);
-    order.phase = 2;
-    order.tag = 1;
+    order.state = 2;
+    order.extra = 1;
     arm_credit(unit, credit);
     credit.flags = k_alive | 1u;
     active->behavior_range = 1;
@@ -3606,8 +3615,8 @@ void check_formation_target_flags() {
     // The same low bit on the flyer does not make it ready to engage.
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.tag = 1;
+    order.state = 2;
+    order.extra = 1;
     arm_credit(unit, credit);
     unit.flags = k_alive | 0x20000u | 1u;
     OA_CHECK(formation(unit, order, 0, draw) == 2);
@@ -3615,8 +3624,8 @@ void check_formation_target_flags() {
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.tag = 1;
+    order.state = 2;
+    order.extra = 1;
     arm_credit(unit, credit);
     unit.occupy_follow = 1;
     OA_CHECK(formation(unit, order, 0, draw) == 2);
@@ -3625,8 +3634,8 @@ void check_formation_target_flags() {
     // A builder exactly at the leash limit is too far for this move order.
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.tag = 1;
+    order.state = 2;
+    order.extra = 1;
     unit.flags = 0x10000;
     active->builder = &credit;
     active->definition.maneuver_leash = 5;
@@ -3639,28 +3648,28 @@ void check_formation_target_flags() {
 void check_formation() {
     KingdomsUnit unit{};
     KingdomsUnit credit{};
-    VtolOrder order{};
+    KingdomsOrder order{};
     uint32_t draw = 1;
 
     prepare(unit);
     order = {};
     unit.stage = 5;
-    order.phase = 1;
+    order.state = 1;
     OA_CHECK(formation(unit, order, 0, draw) == 0);
     OA_CHECK(std::strcmp(active->calls, "NKQW") == 0);
     OA_CHECK(active->script_name == "VTOL_StepOut");
     OA_CHECK(active->waited == &order && active->wait_delay == 1);
-    check_order(active->made[0], VtolOrder{.script_id = 1, .heading_seed = 112});
-    check_order(order, VtolOrder{.phase = 1});
+    check_order(active->made[0], KingdomsOrder{.kind = 1, .count = 112});
+    check_order(order, KingdomsOrder{.state = 1});
 
     prepare(unit);
     order = {};
     active->point = WorldPos{-46341, -46341, -46341};
     answer_within(1);
     OA_CHECK(formation(unit, order, 0, draw) == 0);
-    OA_CHECK(order.script_flags == 0);
+    OA_CHECK(order.marks == 0);
     OA_CHECK(active->span_third == 0 && active->span_fourth == 1);
-    OA_CHECK(active->made[0].span == -2);
+    OA_CHECK(active->made[0].limit == -2);
     OA_CHECK(active->script_name == "VTOL_Move_Formation");
     OA_CHECK(active->within_i == 1);
 
@@ -3669,12 +3678,12 @@ void check_formation() {
     active->point = WorldPos{-65536, 0, 0};
     answer_within(1);
     OA_CHECK(formation(unit, order, 0, draw) == 0);
-    OA_CHECK(order.script_flags == 0x08000000u);
+    OA_CHECK(order.marks == 0x08000000u);
     OA_CHECK(active->released == 0);
 
     prepare(unit);
     order = {};
-    order.script_flags = 0x08000000u;
+    order.marks = 0x08000000u;
     active->point = WorldPos{-65536, 0, 0};
     answer_within(1);
     draw = 4;
@@ -3690,38 +3699,38 @@ void check_formation() {
     OA_CHECK(formation(unit, order, 0, draw) == 0);
     OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
     OA_CHECK(active->withins[1].mode == 0 && active->withins[1].span == 4);
-    OA_CHECK(active->made[0].span == 4);
+    OA_CHECK(active->made[0].limit == 4);
 
     prepare(unit);
     order = {};
-    order.script_flags = 0x08000000u;
+    order.marks = 0x08000000u;
     answer_within(0);
     answer_within(0);
     draw = 10;
     OA_CHECK(formation(unit, order, 0, draw) == 1);
-    OA_CHECK(order.script_flags == 0);
+    OA_CHECK(order.marks == 0);
     OA_CHECK(active->prepare_fourth == 0);
 
     prepare(unit);
     order = {};
-    order.phase = 1;
-    order.flags = 1;
-    order.goal_x = 0;
-    order.goal_z = 0;
+    order.state = 1;
+    order.pieces = 1;
+    order.pos_x = 0;
+    order.pos_z = 0;
     answer_within(0);
     answer_within(0);
     draw = 1;
     OA_CHECK(formation(unit, order, 0, draw) == 1);
     OA_CHECK(active->clear_code == 3);
     OA_CHECK(active->hold == 112);
-    OA_CHECK(order.flags == 0x700);
+    OA_CHECK(order.pieces == 0x700);
     OA_CHECK(active->wait_delay == 14);
     OA_CHECK(std::strcmp(active->calls, "wwvMOPW") == 0);
     OA_CHECK(active->moving == &order && active->null_apply == 0);
 
     prepare(unit);
     order = {};
-    order.phase = 1;
+    order.state = 1;
     answer_within(0);
     answer_within(0);
     draw = 5;
@@ -3734,11 +3743,11 @@ void check_formation() {
     OA_CHECK(active->clear_code == 3 && active->hold == 80);
     OA_CHECK(active->moves[0].x == 0 && active->moves[0].y == 0 && active->moves[0].z == 0);
     OA_CHECK(active->waited == &order && active->wait_delay == 10);
-    check_order(order, VtolOrder{.phase = 1, .flags = 0x700});
+    check_order(order, KingdomsOrder{.state = 1, .pieces = 0x700});
 
     prepare(unit);
     order = {};
-    order.phase = 2;
+    order.state = 2;
     answer_within(0);
     answer_within(0);
     OA_CHECK(formation(unit, order, 0x700, draw) == 1);
@@ -3746,13 +3755,13 @@ void check_formation() {
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.flags = 0x12345678;
+    order.state = 2;
+    order.pieces = 0x12345678;
     answer_within(0);
     answer_within(0);
     draw = 1;
     OA_CHECK(formation(unit, order, 0, draw) == 2);
-    check_order(order, VtolOrder{.phase = 2, .flags = 0x700});
+    check_order(order, KingdomsOrder{.state = 2, .pieces = 0x700});
     OA_CHECK(draw == 16807);
     OA_CHECK(std::strcmp(active->calls, "wwW") == 0);
     OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
@@ -3761,10 +3770,10 @@ void check_formation() {
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.tag = 1;
-    order.goal_x = 9 << 16;
-    order.goal_z = 8 << 16;
+    order.state = 2;
+    order.extra = 1;
+    order.pos_x = 9 << 16;
+    order.pos_z = 8 << 16;
     answer_within(0);
     answer_within(0);
     arm_credit(unit, credit);
@@ -3772,13 +3781,13 @@ void check_formation() {
     active->choose_id = 6;
     draw = 1;
     OA_CHECK(formation(unit, order, 0, draw) == 4);
-    OA_CHECK(order.phase == 0);
+    OA_CHECK(order.state == 0);
     OA_CHECK(active->null_apply == 1);
     OA_CHECK(active->choose_command == 3);
     OA_CHECK(active->choose_subject == &credit);
-    OA_CHECK(active->made[0].tag == 1);
-    OA_CHECK(active->made[0].span == 10);
-    OA_CHECK(active->made[0].heading_seed == 0);
+    OA_CHECK(active->made[0].extra == 1);
+    OA_CHECK(active->made[0].limit == 10);
+    OA_CHECK(active->made[0].count == 0);
     OA_CHECK(active->made[0].mark_x == 9);
     OA_CHECK(active->made[0].mark_z == 8);
     OA_CHECK(active->queued == 1);
@@ -3786,9 +3795,9 @@ void check_formation() {
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.tag = 1;
-    order.flags = 1;
+    order.state = 2;
+    order.extra = 1;
+    order.pieces = 1;
     answer_within(0);
     answer_within(0);
     arm_credit(unit, credit);
@@ -3796,12 +3805,12 @@ void check_formation() {
     draw = 1;
     OA_CHECK(formation(unit, order, 0, draw) == 2);
     OA_CHECK(active->made_count == 0);
-    OA_CHECK(order.flags == 0x700);
+    OA_CHECK(order.pieces == 0x700);
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.tag = -1;
+    order.state = 2;
+    order.extra = -1;
     unit.flags = k_alive | 0x20u;
     unit.pos_x = 6 << 16;
     unit.pos_z = 7 << 16;
@@ -3811,19 +3820,19 @@ void check_formation() {
     active->definition.maneuver_leash = 10;
     active->choose_id = 6;
     OA_CHECK(formation(unit, order, 0, draw) == 4);
-    OA_CHECK(order.phase == 5);
+    OA_CHECK(order.state == 5);
     OA_CHECK(order.mark_x == 6);
     OA_CHECK(order.mark_z == 7);
     OA_CHECK(active->made[0].mark_x == 6);
     OA_CHECK(active->made[0].mark_z == 7);
-    OA_CHECK(active->made[0].span == 10);
+    OA_CHECK(active->made[0].limit == 10);
     OA_CHECK(std::strchr(active->calls, 'L') == nullptr);
 
     prepare(unit);
     order = {};
-    order.phase = 2;
-    order.tag = 1;
-    order.flags = 1;
+    order.state = 2;
+    order.extra = 1;
+    order.pieces = 1;
     answer_within(0);
     answer_within(0);
     arm_credit(unit, credit);
@@ -3835,29 +3844,29 @@ void check_formation() {
 
     prepare(unit);
     order = {};
-    order.phase = 3;
-    order.blocked = 1;
+    order.state = 3;
+    order.next = 1;
     answer_within(0);
     answer_within(0);
     OA_CHECK(formation(unit, order, 0, draw) == 5);
 
     prepare(unit);
     order = {};
-    order.phase = 3;
-    order.blocked = 0;
-    order.flags = 1;
+    order.state = 3;
+    order.next = 0;
+    order.pieces = 1;
     answer_within(0);
     answer_within(0);
     active->null_move = true;
     OA_CHECK(formation(unit, order, 0, draw) == 1);
     OA_CHECK(active->null_apply == 1);
     OA_CHECK(active->hold_n == 0);
-    OA_CHECK(order.flags == 0x700);
+    OA_CHECK(order.pieces == 0x700);
     OA_CHECK(active->clear_code == 3);
 
     prepare(unit);
     order = {};
-    order.phase = 4;
+    order.state = 4;
     answer_within(0);
     answer_within(0);
     OA_CHECK(formation(unit, order, 0, draw) == 5);
@@ -3866,18 +3875,18 @@ void check_formation() {
 
     prepare(unit);
     order = {};
-    order.phase = 5;
+    order.state = 5;
     answer_within(0);
     answer_within(0);
     active->definition.maneuver_leash = 3;
     unit.pos_x = 1 << 16;
     OA_CHECK(formation(unit, order, 0, draw) == 4);
-    OA_CHECK(order.phase == 0);
+    OA_CHECK(order.state == 0);
     OA_CHECK(std::strchr(active->calls, 'h') == nullptr);
 
     prepare(unit);
     order = {};
-    order.phase = 5;
+    order.state = 5;
     answer_within(0);
     answer_within(0);
     active->definition.maneuver_leash = 2;
@@ -3889,7 +3898,7 @@ void check_formation() {
 
     prepare(unit);
     order = {};
-    order.phase = 5;
+    order.state = 5;
     answer_within(0);
     answer_within(0);
     active->definition.maneuver_leash = 5;
@@ -3898,18 +3907,18 @@ void check_formation() {
     unit.pos_y = 15;
     active->choose_id = 4;
     OA_CHECK(formation(unit, order, 0, draw) == 4);
-    OA_CHECK(order.phase == 0);
-    OA_CHECK(active->made[0].heading_seed == 1);
-    OA_CHECK(active->made[0].tag == 1);
-    OA_CHECK(active->made[0].span == 0);
-    OA_CHECK(active->made[0].goal_x == 0);
-    OA_CHECK(active->made[0].goal_y == 15);
-    OA_CHECK(active->made[0].goal_z == 0);
+    OA_CHECK(order.state == 0);
+    OA_CHECK(active->made[0].count == 1);
+    OA_CHECK(active->made[0].extra == 1);
+    OA_CHECK(active->made[0].limit == 0);
+    OA_CHECK(active->made[0].pos_x == 0);
+    OA_CHECK(active->made[0].pos_y == 15);
+    OA_CHECK(active->made[0].pos_z == 0);
     OA_CHECK(active->choose_command == 2);
 
     prepare(unit);
     order = {};
-    order.phase = 6;
+    order.state = 6;
     answer_within(0);
     answer_within(0);
     OA_CHECK(formation(unit, order, 0, draw) == 7);
@@ -3930,10 +3939,10 @@ void expect_abort(Fn&& call) {
 
 void check_abort() {
     KingdomsUnit unit{};
-    VtolOrder order{};
+    KingdomsOrder order{};
     uint32_t draw = 1;
     prepare(unit);
-    order.phase = 2;
+    order.state = 2;
     answer_within(0);
     active->hit_on = 0;
     active->null_move = true;

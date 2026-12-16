@@ -837,7 +837,7 @@ unit_under_cursor(KingdomsGame& game, const IssueTables& tables, const IssueOrde
     // The cursor object is asked for its mode only after a hit.
     bool hot_walk = false;
     if (hit)
-        hot_walk = cursor_of(hooks).mode == 0;
+        hot_walk = cursor_of(hooks).expanded == 0;
     if (hot_walk) {
         if (game.hot_ids == 0)
             return 0;
@@ -916,7 +916,7 @@ void issue_command_at_point(
     const IssueOrderHooks& hooks
 ) {
     bool place = (game.command_flags & k_flag_armed) != 0;
-    if (!place && cursor_of(hooks).mode != 0) {
+    if (!place && cursor_of(hooks).expanded != 0) {
         const int32_t inside = need(hooks.inside_command_rect, "inside_command_rect")(
             hooks.context, cursor_of(hooks), point[0], point[1]
         );

@@ -21,8 +21,6 @@ constexpr int32_t bound_low = 999999;
 constexpr int32_t bound_high = -999999;
 
 constexpr unsigned fixed_shift = 16;
-// Edge x starts at x + 0xFFFF/0x10000, so the integer part rounds up.
-constexpr int32_t edge_round_up = 0xFFFF;
 constexpr int32_t shade_row_bytes = 256;
 
 // Table sine and cosine of a heading, scaled by a magnitude.
@@ -46,10 +44,6 @@ int32_t wrap_mul(int32_t a, int32_t b) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
 }
 
-int32_t to_fixed(int32_t value) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(value) << fixed_shift);
-}
-
 // Signed division truncated toward zero; callers guarantee a positive divisor.
 int32_t divide(int32_t a, int32_t b) noexcept {
     if (a == std::numeric_limits<int32_t>::min() && b == -1)
@@ -59,22 +53,6 @@ int32_t divide(int32_t a, int32_t b) noexcept {
 
 uint8_t depth_byte(int32_t fixed) noexcept {
     return static_cast<uint8_t>(fixed >> fixed_shift);
-}
-
-// Vertex attributes interpolated alongside x: depth, then shade.
-int32_t vertex_attributes(const PolygonVertex&, int32_t*) noexcept {
-    return 0;
-}
-
-int32_t vertex_attributes(const DepthVertex& v, int32_t* out) noexcept {
-    out[0] = v.depth;
-    return 1;
-}
-
-int32_t vertex_attributes(const ShadedVertex& v, int32_t* out) noexcept {
-    out[0] = v.depth;
-    out[1] = v.shade;
-    return 2;
 }
 
 // Per-thread span table. Rows no edge reaches (non-convex input) read as
@@ -89,90 +67,16 @@ PolygonSpanRow* cleared_span_table(int32_t used) noexcept {
     return rows;
 }
 
-struct Bounds {
-    int32_t min_x = bound_low;
-    int32_t max_x = bound_high;
-    int32_t min_y = bound_low;
-    int32_t max_y = bound_high;
-    int32_t top = 0;    // first vertex with the smallest y
-    int32_t bottom = 0; // first vertex with the largest y
-};
+using Bounds = drawing::PolygonBounds;
 
-template <typename Vertex>
+/// Starts the outline search at the display's coordinate limits.
+template <class Vertex>
 Bounds polygon_bounds(const Vertex* vertices, int32_t count) noexcept {
-    Bounds b;
-    for (int32_t i = 0; i < count; ++i) {
-        const Vertex& v = vertices[i];
-        if (v.y < b.min_y) {
-            b.min_y = v.y;
-            b.top = i;
-        }
-        if (v.y > b.max_y) {
-            b.max_y = v.y;
-            b.bottom = i;
-        }
-        if (v.x > b.max_x)
-            b.max_x = v.x;
-        if (v.x < b.min_x)
-            b.min_x = v.x;
-    }
-    return b;
+    return drawing::polygon_bounds(vertices, count, {bound_low, bound_high, bound_low, bound_high});
 }
 
-// Scan-converts the edge from `from` down to `to` into successive rows of
-// one side, starting at row `cursor`. Rows above `top` are skipped by
-// pre-stepping; the edge stops before row min(to.y, bottom).
-template <typename Vertex>
-void scan_edge(
-    PolygonSpanRow* rows,
-    int32_t& cursor,
-    bool right,
-    const Vertex& from,
-    const Vertex& to,
-    int32_t top,
-    int32_t bottom
-) noexcept {
-    if (to.y <= top || from.y >= to.y)
-        return;
-    const int32_t dy = wrap_sub(to.y, from.y);
-    const int32_t x_step = divide(to_fixed(wrap_sub(to.x, from.x)), dy);
-    int32_t x = wrap_add(to_fixed(from.x), edge_round_up);
-    int32_t a0[2]{};
-    int32_t a1[2]{};
-    const int32_t attributes = vertex_attributes(from, a0);
-    vertex_attributes(to, a1);
-    int32_t value[2]{};
-    int32_t step[2]{};
-    for (int32_t i = 0; i < attributes; ++i) {
-        value[i] = to_fixed(a0[i]);
-        step[i] = divide(wrap_sub(to_fixed(a1[i]), to_fixed(a0[i])), dy);
-    }
-    int32_t y = from.y;
-    if (y < top) {
-        const int32_t skipped = wrap_sub(top, y);
-        x = wrap_add(x, wrap_mul(skipped, x_step));
-        for (int32_t i = 0; i < attributes; ++i)
-            value[i] = wrap_add(value[i], wrap_mul(skipped, step[i]));
-        y = top;
-    }
-    const int32_t end = to.y > bottom ? bottom : to.y;
-    for (; y < end && cursor < polygon_span_rows; ++y, ++cursor) {
-        PolygonSpanRow& row = rows[cursor];
-        (right ? row.right : row.left) = x >> fixed_shift;
-        if (attributes > 0)
-            (right ? row.right_depth : row.left_depth) = value[0];
-        if (attributes > 1)
-            (right ? row.right_shade : row.left_shade) = value[1];
-        x = wrap_add(x, x_step);
-        for (int32_t i = 0; i < attributes; ++i)
-            value[i] = wrap_add(value[i], step[i]);
-    }
-}
-
-// Fills the left column walking backwards from the top vertex and the right
-// column walking forwards, each until the bottom vertex. Both columns start
-// at row zero; convex input keeps them aligned with the first scanline.
-template <typename Vertex>
+/// Uses signed integer steps for the display's depth and shade columns.
+template <class Vertex>
 void scan_polygon(
     PolygonSpanRow* rows,
     const Vertex* vertices,
@@ -181,20 +85,11 @@ void scan_polygon(
     int32_t top,
     int32_t bottom
 ) noexcept {
-    int32_t cursor = 0;
-    int32_t i = b.top;
-    do {
-        const int32_t next = i - 1 < 0 ? count - 1 : i - 1;
-        scan_edge(rows, cursor, false, vertices[i], vertices[next], top, bottom);
-        i = next;
-    } while (i != b.bottom);
-    cursor = 0;
-    i = b.top;
-    do {
-        const int32_t next = i + 1 >= count ? 0 : i + 1;
-        scan_edge(rows, cursor, true, vertices[i], vertices[next], top, bottom);
-        i = next;
-    } while (i != b.bottom);
+    drawing::scan_polygon(
+        {rows, polygon_span_rows}, vertices, count, b, top, bottom, [](int32_t height) {
+            return [height](int32_t delta) { return divide(delta, height); };
+        }
+    );
 }
 
 // Rows handed to a span writer: [first, last) clipped to the table.
@@ -374,35 +269,14 @@ int32_t outline_depth_polygon(
 }
 
 void fill_depth_span(int32_t y, PolygonSpanRow& row, Sprite& target, uint8_t color) noexcept {
-    const int32_t step =
-        divide(wrap_sub(row.right_depth, row.left_depth), wrap_sub(row.right, row.left));
-    if (row.left < 0) {
-        row.left_depth = wrap_sub(row.left_depth, wrap_mul(row.left, step));
-        row.left = 0;
-    }
-    const int32_t last = static_cast<int32_t>(target.width) - 1;
-    if (row.right > last)
-        row.right = last;
-    const int32_t span = wrap_sub(row.right, row.left);
-    if (span <= 0)
-        return;
-    const std::ptrdiff_t offset = sprite_offset(target, row.left, y);
-    uint8_t* pixel = static_cast<uint8_t*>(target.data) + offset;
-    if (target.aux == nullptr) {
-        for (int32_t i = 0; i < span; ++i)
-            pixel[i] = color;
-        return;
-    }
-    uint8_t* depth = static_cast<uint8_t*>(target.aux) + offset;
-    int32_t z = row.left_depth;
-    for (int32_t i = 0; i < span; ++i) {
-        const uint8_t d = depth_byte(z);
-        if (depth[i] <= d) {
-            pixel[i] = color;
-            depth[i] = d;
-        }
-        z = wrap_add(z, step);
-    }
+    const auto offset = sprite_offset(target, 0, y);
+    drawing::fill_depth_span(
+        row,
+        static_cast<uint8_t*>(target.data) + offset,
+        target.aux ? static_cast<uint8_t*>(target.aux) + offset : nullptr,
+        static_cast<int32_t>(target.width) - 1,
+        color
+    );
 }
 
 int32_t fill_depth_polygon(

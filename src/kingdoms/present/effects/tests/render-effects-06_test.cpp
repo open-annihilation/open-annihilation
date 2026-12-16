@@ -4688,12 +4688,12 @@ void check_gravity() {
             OA_CHECK(call_record->arguments[0].offset == 0);
             if (int32_t(call_record->arguments[1].offset) == -1) {
                 OA_CHECK(int32_t(call_record->arguments[2].offset) == -1);
-                OA_CHECK(pool.active == 0);
+                OA_CHECK(pool.effects.active == 0);
                 OA_CHECK(pool.free_head == 100);
                 continue;
             }
-            OA_CHECK(pool.active == 100);
-            const auto& impact = pool.nodes[0];
+            OA_CHECK(pool.effects.active == 100);
+            const auto& impact = pool.effects.nodes[0];
             OA_CHECK(impact.next == 0);
             OA_CHECK(impact.position.x == p.position.x);
             OA_CHECK(impact.position.y == p.position.y);
@@ -4702,7 +4702,7 @@ void check_gravity() {
             OA_CHECK((impact.timed != 0) == (int32_t(call_record->arguments[2].offset) >= 0));
             continue;
         }
-        OA_CHECK(pool.active == 0);
+        OA_CHECK(pool.effects.active == 0);
         OA_CHECK(event.args.empty() == (c.call_count == 0));
         if (call_record) {
             const auto& call = *call_record;
@@ -4721,13 +4721,13 @@ template <class T, class Case, class Change, class Call>
 void check_spawn(const Case& c, const Change& changes, const Call& calls) {
     auto frames = picture(c);
     const ParticleSequence sequence{slot(c.seq_ref), &frames};
-    ParticleChain emitter{0, 0, slot(c.em_head), 0, c.em_cap};
+    ParticleEmitter emitter{0, 0, slot(c.em_head), 0, c.em_cap};
     std::array<ParticleNode<T>, 3> nodes{};
     nodes[0].next = slot(c.nodes_links[0]);
     nodes[0].previous = slot(c.nodes_links[1]);
     const auto old_nodes = nodes;
     const auto old_emitter = emitter;
-    EffectNodeStore<T> store{emitter.sentinel, nodes, 1};
+    ParticleRange<T> store{emitter.head, nodes, 1};
     if constexpr (std::is_same_v<T, HailParticle>) {
         KingdomsGame game{};
         game.sim_tick = c.game_tick;
@@ -5040,18 +5040,22 @@ struct Device {
 template <class T, class Case, class Calls, class Changes>
 void check_points(const Case& c, const Calls& calls, const Changes& changes) {
     Device device(c, calls);
-    ParticleChain emitter{};
-    std::array<ParticleNode<T>, 3> nodes{};
-    const auto link_slot = [](auto ref) {
-        return 1u + uint32_t(ref.offset) / uint32_t(sizeof(ParticleNode<T>));
+    const auto point_slot = [&](auto ref) {
+        const auto offset = slot(ref) - slot(c.em_head);
+        OA_CHECK(offset % sizeof(ParticleNode<T>) == 0);
+        return static_cast<oa_ref32>(offset / sizeof(ParticleNode<T>) + 1);
     };
-    nodes[0].next = link_slot(c.nodes_link0);
-    nodes[1].next = link_slot(c.nodes_link1);
-    nodes[2].next = link_slot(c.nodes_link2);
-    nodes[0].previous = link_slot(c.nodes_prev0);
-    nodes[1].previous = link_slot(c.nodes_prev1);
-    nodes[2].previous = link_slot(c.nodes_prev2);
-    ParticleStore<T> store{nodes};
+    ParticleChain emitter{};
+    emitter.sentinel = point_slot(c.em_head);
+    std::array<ParticleNode<T>, 3> nodes{};
+    nodes[0].next = point_slot(c.nodes_link0);
+    nodes[1].next = point_slot(c.nodes_link1);
+    nodes[2].next = point_slot(c.nodes_link2);
+    nodes[0].previous = point_slot(c.nodes_prev0);
+    nodes[1].previous = point_slot(c.nodes_prev1);
+    nodes[2].previous = point_slot(c.nodes_prev2);
+
+    ParticleStore<T> store{nodes, 0, 3};
     auto vertices = filled<std::array<TerrainVertex, 2>>(0xab);
     device.vertices = vertices.data();
     auto hooks = device.hooks();
@@ -5548,17 +5552,17 @@ void check_exhaustion(const char* name, F run) {
 void check_limits() {
     std::array<ParticleNode<ListParticle>, 2> nodes{};
     nodes[0].next = nodes[0].previous = 256;
-    ParticleChain emitter{0, 0, 256, 0, 1};
-    EffectNodeStore<ListParticle> list{256, std::span(nodes).first(1), 1};
+    ParticleEmitter emitter{0, 0, 256, 0, 1};
+    ParticleRange<ListParticle> list{256, std::span(nodes).first(1), 1};
     check_exhaustion("stationary particles", [&] {
         render_fill_emitter_to_cap(emitter, list, 1, {}, {});
     });
     check_exhaustion("particle links", [&] {
-        emitter.sentinel = 308;
+        emitter.head = 308;
         render_fill_emitter_to_cap(emitter, list, 1, {}, {});
     });
     check_exhaustion("particle links", [&] {
-        emitter.sentinel = 257;
+        emitter.head = 257;
         render_fill_emitter_to_cap(emitter, list, 1, {}, {});
     });
     for (const auto ref : {101u, 104u}) {
@@ -5633,11 +5637,9 @@ void check_bad_keys() {
 
 int main() {
     const auto pending = not_implemented_render_effects_06();
-    OA_CHECK(pending.size() == 2);
-    if (pending.size() == 2) {
-        OA_CHECK(pending[0] == "render_step_build_energy_freelist");
-        OA_CHECK(pending[1] == "render_step_spray_freelist");
-    }
+    OA_CHECK(pending.size() == 1);
+    if (pending.size() == 1)
+        OA_CHECK(pending[0] == "render_step_spray_freelist");
     check_bad_keys();
 #ifndef _WIN32
     check_limits();

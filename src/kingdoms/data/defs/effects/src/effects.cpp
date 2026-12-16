@@ -6,6 +6,11 @@
 #include "oa/kingdoms/data/defs_effects.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/data/defs_effects/animations.hpp"
+
+#include <cstdio>
+#include <memory>
 
 #include <cstring>
 #include <cstdlib>
@@ -281,14 +286,34 @@ parsed_root(const char* text, uint32_t length, tdf::Document* document, tdf::Par
     return document->root;
 }
 
-bool append_one_flame(PictureSequence** pictures, int32_t* count, const PictureSequence& picture) {
-    PictureSequence* grown = grow_by_one(*pictures, *count);
-    if (grown == nullptr)
-        return false;
-    *pictures = grown;
-    (*pictures)[*count] = picture;
-    *count += 1;
-    return true;
+/// Extends one of the three adjacent ranges, leaving the others in order.
+void insert_sequence(FlameTable& table, const KingdomsDamageFlamePool& pool, oa_ref32 sequence) {
+    const uint32_t small = static_cast<uint32_t>(table.small.count);
+    const uint32_t medium = static_cast<uint32_t>(table.medium.count);
+    const uint32_t large = static_cast<uint32_t>(table.large.count);
+    const uint64_t total = uint64_t{small} + medium + large;
+    if (total >= INT32_MAX || total >= SIZE_MAX / sizeof(KingdomsDamageFlame) ||
+        (total && !table.sequences)) {
+        std::fputs("invalid damage flame list\n", stderr);
+        std::abort();
+    }
+    const auto count = static_cast<uint32_t>(total);
+    auto* entries = grow_by_one(table.sequences, static_cast<int32_t>(count));
+    if (!entries) {
+        std::fputs("full damage flame list\n", stderr);
+        std::abort();
+    }
+    const uint32_t position = &pool == &table.small    ? small
+                              : &pool == &table.medium ? small + medium
+                                                       : count;
+    if (position < count)
+        std::memmove(
+            entries + position + 1,
+            entries + position,
+            (count - position) * sizeof(KingdomsDamageFlame)
+        );
+    entries[position].sequence = sequence;
+    table.sequences = entries;
 }
 
 } // namespace
@@ -321,6 +346,7 @@ void reset(FlameTable* table) noexcept {
     std::free(table->small_pictures);
     std::free(table->medium_pictures);
     std::free(table->large_pictures);
+    std::free(table->sequences);
     std::memset(static_cast<void*>(table), 0, sizeof(*table));
 }
 
@@ -398,15 +424,20 @@ bool append_explosions(
     return stored;
 }
 
-bool append_flames(
-    const char* text, uint32_t length, FlameTable* table, tdf::ParseError* error
-) noexcept {
-    if (table == nullptr)
-        return false;
+namespace {
+
+/// Both the names-only reader and the match use the same case-sensitive sections.
+template <class Append>
+bool read_flames(
+    const char* text, uint32_t length, FlameTable* table, tdf::ParseError* error, Append append
+) {
     tdf::Document document;
     const tdf::Block* root = parsed_root(text, length, &document, error);
     if (root == nullptr)
         return false;
+    const std::unique_ptr<tdf::Document, decltype(&tdf::document_free)> cleanup(
+        &document, tdf::document_free
+    );
     bool stored = true;
     const uint32_t count = tdf::child_count(root);
     for (uint32_t index = 0; stored && index < count; ++index) {
@@ -429,13 +460,73 @@ bool append_flames(
         }
         PictureSequence picture;
         read_picture(section, &picture);
-        if (picture.gaf[0] == '\0' || picture.anim[0] == '\0')
-            continue;
-        if (!append_one_flame(pictures, &pool->count, picture))
-            stored = false;
+        stored = append(*pool, *pictures, picture);
     }
-    tdf::document_free(&document);
     return stored;
+}
+
+} // namespace
+
+bool append_flames(
+    const char* text, uint32_t length, FlameTable* table, tdf::ParseError* error
+) noexcept {
+    if (!table || table->sequences)
+        return false;
+    return read_flames(
+        text,
+        length,
+        table,
+        error,
+        [](KingdomsDamageFlamePool& pool,
+           PictureSequence*& pictures,
+           const PictureSequence& picture) {
+            if (!picture.gaf[0] || !picture.anim[0])
+                return true;
+            const int32_t count = pool.count;
+            auto* grown = grow_by_one(pictures, count);
+            if (!grown)
+                return false;
+            pictures = grown;
+            pictures[count] = picture;
+            pool.count = count + 1;
+            return true;
+        }
+    );
+}
+
+void tdf_load_damage_flames(
+    const AssetStore& store, AnimationCache& animations, oa_ref32 palette, FlameTable& table
+) {
+    const auto resolve =
+        [&](KingdomsDamageFlamePool& pool, PictureSequence*&, const PictureSequence& picture) {
+            const auto file = animations.open_gaf(store, picture.gaf, palette);
+            const auto sequence = animations.find(file, picture.anim);
+            if (sequence) {
+                insert_sequence(table, pool, sequence);
+                pool.count += 1;
+            }
+            return true;
+        };
+    for (const auto& entry : store.find("gamedata\\damageflames\\*.tdf")) {
+        if (entry.directory)
+            continue;
+        const auto path = "gamedata/damageflames/" + entry.name;
+        const auto file = store.read_if_present(path);
+        if (!file || file->bytes.size() > tdf::max_input_bytes ||
+            !read_flames(
+                reinterpret_cast<const char*>(file->bytes.data()),
+                static_cast<uint32_t>(file->bytes.size()),
+                &table,
+                nullptr,
+                resolve
+            ))
+            std::fprintf(stderr, "Error processing damage flame file %s\n", path.c_str());
+    }
+    table.small.entries = table.small.count ? 1u : 0u;
+    const auto medium_start = 1u + static_cast<oa_ref32>(table.small.count);
+    table.medium.entries = table.medium.count ? medium_start : 0u;
+    table.large.entries =
+        table.large.count ? medium_start + static_cast<oa_ref32>(table.medium.count) : 0u;
 }
 
 int find_effect(const EffectTable* table, const char* name) noexcept {

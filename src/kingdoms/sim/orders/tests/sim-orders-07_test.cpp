@@ -3241,6 +3241,8 @@ inline constexpr int32_t destinations[][3] = {
 /// One live unit per occupied slot. The builder and table views name the
 /// same units. The assignment observer leaves the lists in place.
 struct Fixture {
+    // The live unit window can start at an odd address. Exercise the packed reads.
+    alignas(uint32_t) uint8_t prefix{};
     KingdomsUnit unit{}, builder{}, carrier{}, weak{};
     KingdomsUnit* member = &unit;
     KingdomsUnit* candidate = &builder;
@@ -3694,6 +3696,222 @@ void run() {
         builder_slots(row, air_slot_calls, sim_vtol_builder_slot);
     opening_assignment(game);
     air_orders(game);
+}
+
+// clang-format off
+// Reference cases, generated: set njxjxzjwtn, 5 cases. Do not edit by hand.
+enum BackupTickBuffer : int8_t { backup_tick_helper, backup_tick_game, backup_tick_table, backup_tick_squad, backup_tick_methods, backup_tick_state, backup_tick_other, backup_tick_player };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BackupTickRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BackupTickCase {
+    const char* name{};
+    BackupTickRef self{};
+    uint32_t game_tick{};
+    BackupTickRef state_seat{};
+    uint32_t state_number{};
+    uint32_t state_paired{};
+    uint32_t state_begin{};
+    uint32_t state_end{};
+    uint32_t other_begin{};
+    uint32_t other_end{};
+    BackupTickRef game_ref{};
+    /// Index into backup_tick_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into backup_tick_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr BackupTickCase backup_tick_cases[] = {
+    {"paired backup", {backup_tick_helper, 0}, 100u, {backup_tick_player, 0}, 14u, 97u, 4u, 8u, 4u, 8u, {backup_tick_game, 0}, 0, 4, 0, 2},
+    {"empty backup", {backup_tick_helper, 0}, 100u, {backup_tick_player, 0}, 14u, 97u, 4u, 4u, 4u, 8u, {backup_tick_game, 0}, 4, 4, 2, 0},
+    {"empty partner", {backup_tick_helper, 0}, 100u, {backup_tick_player, 0}, 14u, 97u, 4u, 8u, 4u, 4u, {backup_tick_game, 0}, 8, 4, 2, 0},
+    {"null issuer", {backup_tick_helper, 0}, 100u, {-1, 0}, 14u, 97u, 4u, 8u, 4u, 8u, {backup_tick_game, 0}, 12, 4, 2, 2},
+    {"no position", {backup_tick_helper, 0}, 100u, {backup_tick_player, 0}, 14u, 97u, 4u, 8u, 4u, 8u, {backup_tick_game, 0}, 16, 4, 4, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct BackupTickChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr BackupTickChange backup_tick_changes[] = {
+    {backup_tick_helper, 12, 0xfa},
+    {backup_tick_helper, 13, 0x00},
+    {backup_tick_helper, 14, 0x00},
+    {backup_tick_helper, 15, 0x00},
+    {backup_tick_helper, 12, 0xfa},
+    {backup_tick_helper, 13, 0x00},
+    {backup_tick_helper, 14, 0x00},
+    {backup_tick_helper, 15, 0x00},
+    {backup_tick_helper, 12, 0xfa},
+    {backup_tick_helper, 13, 0x00},
+    {backup_tick_helper, 14, 0x00},
+    {backup_tick_helper, 15, 0x00},
+    {backup_tick_helper, 12, 0xfa},
+    {backup_tick_helper, 13, 0x00},
+    {backup_tick_helper, 14, 0x00},
+    {backup_tick_helper, 15, 0x00},
+    {backup_tick_helper, 12, 0xfa},
+    {backup_tick_helper, 13, 0x00},
+    {backup_tick_helper, 14, 0x00},
+    {backup_tick_helper, 15, 0x00},
+};
+enum BackupTickCalled : uint8_t { backup_tick_calls_center, backup_tick_calls_issue };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BackupTickCall {
+    BackupTickCalled called{};
+    uint8_t argument_count{};
+    BackupTickRef arguments[8]{};
+    BackupTickRef result{};
+};
+inline constexpr BackupTickCall backup_tick_calls[] = {
+    {backup_tick_calls_center, 2, {{backup_tick_squad, 0}, {-2, 0}}, {-1, 1}},
+    {backup_tick_calls_issue, 8, {{backup_tick_player, 0}, {-1, 14}, {-1, 2}, {-1, 0}, {-1, 0}, {-2, 0}, {-1, 0}, {-1, 4294967295}}, {-1, 0}},
+    {backup_tick_calls_center, 2, {{backup_tick_squad, 0}, {-2, 0}}, {-1, 1}},
+    {backup_tick_calls_issue, 8, {{-1, 0}, {-1, 14}, {-1, 2}, {-1, 0}, {-1, 0}, {-2, 0}, {-1, 0}, {-1, 4294967295}}, {-1, 0}},
+    {backup_tick_calls_center, 2, {{backup_tick_squad, 0}, {-2, 0}}, {-1, 0}},
+};
+// End of reference cases njxjxzjwtn.
+
+// Reference cases, generated: set ywqgyxszkh, 3 cases. Do not edit by hand.
+enum IdleSquadBuffer : int8_t { idle_squad_squad, idle_squad_game };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct IdleSquadRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct IdleSquadCase {
+    IdleSquadRef self{};
+    uint32_t squad_wake{};
+    uint32_t game_tick{};
+    IdleSquadRef current{};
+    /// Index into idle_squad_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr IdleSquadCase idle_squad_cases[] = {
+    {{idle_squad_squad, 0}, 2864434397u, 0u, {idle_squad_game, 0}, 0, 4},
+    {{idle_squad_squad, 0}, 2864434397u, 315u, {idle_squad_game, 0}, 4, 4},
+    {{idle_squad_squad, 0}, 2864434397u, 4294967295u, {idle_squad_game, 0}, 8, 4},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct IdleSquadChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr IdleSquadChange idle_squad_changes[] = {
+    {idle_squad_squad, 12, 0x08},
+    {idle_squad_squad, 13, 0x07},
+    {idle_squad_squad, 14, 0x00},
+    {idle_squad_squad, 15, 0x00},
+    {idle_squad_squad, 12, 0x43},
+    {idle_squad_squad, 13, 0x08},
+    {idle_squad_squad, 14, 0x00},
+    {idle_squad_squad, 15, 0x00},
+    {idle_squad_squad, 12, 0x07},
+    {idle_squad_squad, 13, 0x07},
+    {idle_squad_squad, 14, 0x00},
+    {idle_squad_squad, 15, 0x00},
+};
+// End of reference cases ywqgyxszkh.
+// clang-format on
+
+template <class Row, class Changes>
+void check_wake(
+    const Row& c, const Changes& changes, const BuildSquad& before, const BuildSquad& after
+) {
+    auto expected = std::bit_cast<std::array<uint8_t, sizeof(BuildSquad)>>(before);
+    for (uint32_t n = 0; n < c.change_count; ++n) {
+        const auto& change = changes[c.first_change + n];
+        expected.at(change.offset) = change.value;
+    }
+    OA_CHECK(std::memcmp(expected.data(), &after, sizeof after) == 0);
+}
+
+void check_rally() {
+    static KingdomsGame game{};
+    for (const auto& c : idle_squad_cases) {
+        BuildSquad helper{};
+        game.sim_tick = c.game_tick;
+        helper.wake_tick = c.squad_wake;
+        auto before = helper;
+        sim_tick_squad_helper(helper, game);
+        check_wake(c, idle_squad_changes, before, helper);
+    }
+    for (const auto& c : backup_tick_cases) {
+        Fixture x;
+        game.sim_tick = c.game_tick;
+        auto& helper = x.slots[96];
+        helper.wake_tick = 0x77777777;
+        const auto before = helper;
+        auto& state = x.states[96];
+        state.seat = c.state_seat.buffer == backup_tick_player ? 1 : 0;
+        state.number = static_cast<int32_t>(c.state_number);
+        state.values[squad_value_paired_slot] = static_cast<int32_t>(c.state_paired);
+        state.units_begin = c.state_begin;
+        state.units_end = c.state_end;
+        auto& other = x.states[c.state_paired];
+        other.units_begin = c.other_begin;
+        other.units_end = c.other_end;
+
+        struct Calls {
+            Fixture& fixture;
+            const BackupTickCase& row;
+            uint32_t count{};
+
+            const BackupTickCall& next(BackupTickCalled kind) {
+                OA_CHECK(count < row.call_count);
+                const auto& call = backup_tick_calls[row.first_call + count++];
+                OA_CHECK(call.called == kind);
+                return call;
+            }
+        } log{x, c};
+
+        x.hooks.sites.context = x.hooks.context = &log;
+        x.hooks.sites.squad_position = [](void* context,
+                                          const BuildSquad& group,
+                                          oa::kingdoms::sim::map::CellPoint& point) -> uint8_t {
+            auto& calls = *static_cast<Calls*>(context);
+            const auto& call = calls.next(backup_tick_calls_center);
+            OA_CHECK(&group == &calls.fixture.slots[calls.row.state_paired]);
+            point = {11, 12, 13};
+            return static_cast<uint8_t>(call.result.offset);
+        };
+        x.hooks.issue_matching = [](void* context,
+                                    KingdomsPlayer* seat,
+                                    int32_t slot,
+                                    int32_t command,
+                                    int32_t a,
+                                    int32_t b,
+                                    const int32_t* point,
+                                    int32_t last,
+                                    int32_t extra) {
+            auto& calls = *static_cast<Calls*>(context);
+            const auto& call = calls.next(backup_tick_calls_issue);
+            OA_CHECK(
+                seat ==
+                (call.arguments[0].buffer == backup_tick_player ? &calls.fixture.player : nullptr)
+            );
+            OA_CHECK(slot == call.arguments[1].offset && command == call.arguments[2].offset);
+            OA_CHECK(a == call.arguments[3].offset && b == call.arguments[4].offset);
+            OA_CHECK(point[0] == 11 && point[1] == 12 && point[2] == 13);
+            OA_CHECK(
+                last == call.arguments[6].offset &&
+                static_cast<uint32_t>(extra) == call.arguments[7].offset
+            );
+        };
+        sim_tick_backup_squad(helper, game, x.hooks);
+        check_wake(c, backup_tick_changes, before, helper);
+        OA_CHECK(log.count == c.call_count);
+    }
 }
 
 } // namespace opening_tests
@@ -4762,15 +4980,6 @@ void run() {
         "not implemented: unit_owner\n"
     );
     check_exit([] { fill_list(5001); }, "list full: dropped_units\n");
-    check_exit(
-        [] {
-            opening_tests::Fixture x;
-            static KingdomsGame game{};
-            x.states[96].values[0] = 97;
-            sim_tick_backup_squad(x.slots[96], game, x.hooks);
-        },
-        "not implemented: sim_tick_backup_squad\n"
-    );
 #endif
 }
 } // namespace limits
@@ -4779,6 +4988,7 @@ void run() {
 int main() {
     strike_tests::run();
     opening_tests::run();
+    opening_tests::check_rally();
     retarget_tests::run();
     limits::run();
     return oa::test::check_exit_status();

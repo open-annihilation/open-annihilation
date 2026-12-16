@@ -6,6 +6,7 @@ add_library(oa-kingdoms-sim-core
   src/sim-core-01.cpp
   src/sim-core-02.cpp
   src/sim-core-03.cpp
+  src/mission_init.cpp
   src/sim-core-05.cpp
   src/sim-core-08.cpp
   src/sim-core-11.cpp
@@ -39,6 +40,12 @@ target_link_libraries(oa-kingdoms-sim-core
     oa::kingdoms::sim::visibility)
 target_link_libraries(oa-kingdoms-sim-core PRIVATE oa::kingdoms::sim::combat oa::data::mission_bind)
 target_link_libraries(oa-kingdoms-sim-core PUBLIC oa::kingdoms::sim::orders)
+target_link_libraries(oa-kingdoms-sim-core
+  PUBLIC
+    oa::kingdoms::data::defs_units
+    oa::kingdoms::sim::scenario
+    oa::kingdoms::sim::economy
+    oa::kingdoms::sim::features_placement)
 target_compile_features(oa-kingdoms-sim-core PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -51,7 +58,13 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-sim-core-test PRIVATE oa::kingdoms::sim::combat oa::data::mission_bind)
   target_link_libraries(oa-kingdoms-sim-core-test PRIVATE oa::sim::unit_events)
   target_link_libraries(oa-kingdoms-sim-core-test PRIVATE oa::base::geometry)
+  target_link_libraries(oa-kingdoms-sim-core-test PRIVATE oa::kingdoms::present::view)
   add_test(NAME kingdoms-sim-core COMMAND oa-kingdoms-sim-core-test)
+
+  add_executable(oa-kingdoms-sim-core-mission-test tests/mission_init_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-core-mission-test
+    PRIVATE oa-kingdoms-sim-core oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-core-mission COMMAND oa-kingdoms-sim-core-mission-test)
 
   add_executable(oa-kingdoms-sim-core-battle-test tests/sim-core-15_test.cpp)
   target_link_libraries(oa-kingdoms-sim-core-battle-test

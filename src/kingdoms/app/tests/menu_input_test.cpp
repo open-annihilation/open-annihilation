@@ -27,6 +27,7 @@
 namespace {
 
 namespace gui = oa::formats::gui;
+using oa::kingdoms::app::MenuAction;
 using oa::kingdoms::app::MenuEvent;
 using oa::kingdoms::app::MenuInput;
 
@@ -345,9 +346,9 @@ void resume_returns_from_pause_only_on_release() {
     MenuInput menu(root);
     (void)menu.handle(move(553, 434));
     OA_CHECK(menu.handle(press(553, 434)));
-    OA_CHECK(!menu.resumed());
+    OA_CHECK(menu.take_action() == MenuAction::none);
     OA_CHECK(menu.handle(release(553, 434)));
-    OA_CHECK(menu.resumed());
+    OA_CHECK(menu.take_action() == MenuAction::previous);
     OA_CHECK(!menu.quit());
     OA_CHECK(menu.take_reports().empty());
 }
@@ -389,8 +390,13 @@ void the_screen_receives_the_other_controls() {
     (void)menu.handle(press(250, 210));
     (void)menu.handle(release(250, 210));
     OA_CHECK(menu.take_choice().empty());
+    OA_CHECK(menu.take_reports().empty());
+    (void)menu.handle(press(121, 298));
+    OA_CHECK(menu.take_action() == MenuAction::setup);
+    (void)menu.handle(release(121, 298));
+    OA_CHECK(menu.take_action() == MenuAction::none);
+    OA_CHECK(menu.take_reports().empty());
     for (const auto& [x, y, name] : {
-             std::tuple{121, 298, "PlayComputer"},
              std::tuple{518, 300, "PlayPlayer"},
          }) {
         (void)menu.handle(press(x, y));
@@ -409,6 +415,25 @@ void the_screen_receives_the_other_controls() {
              "menubutton.wav", "single.wav", "skirmish.wav", "Default", "multi.wav", "Default"
          })
     );
+}
+
+void play_accepts_enter_or_release_over_the_button() {
+    auto root = control(gui::Kind::panel, "BattleMenu", 0, 0, 640, 480, 1, 2, {}, "");
+    root.hittable = 1;
+    root.enter_key = "Play";
+    root.children.push_back(
+        control(gui::Kind::button, "Play", 544, 407, 39, 51, 2, 3, {"", "", ""}, "Start Game")
+    );
+    MenuInput menu(root);
+    (void)menu.handle(key(oa::kingdoms::app::menu_keys::enter));
+    OA_CHECK(menu.take_action() == MenuAction::play);
+    (void)menu.handle(press(563, 432));
+    OA_CHECK(menu.take_action() == MenuAction::none);
+    (void)menu.handle(release(500, 432));
+    OA_CHECK(menu.take_action() == MenuAction::none);
+    (void)menu.handle(press(563, 432));
+    (void)menu.handle(release(563, 432));
+    OA_CHECK(menu.take_action() == MenuAction::play);
 }
 
 void escape_clicks_what_the_help_text_names() {
@@ -483,6 +508,10 @@ void captions_and_keys_are_translated() {
     OA_CHECK(menu_key(0x40000051) == 0x40000051);
     OA_CHECK(menu_key(0x40000052) == 0x40000052);
     OA_CHECK(menu_key(0x40000053) == 0);
+    OA_CHECK(menu_key(0x400000e0) == 0x400000e0);
+    OA_CHECK(menu_key(0x400000e1) == 0x400000e1);
+    OA_CHECK(menu_key(0x400000e4) == 0x400000e4);
+    OA_CHECK(menu_key(0x400000e5) == 0x400000e5);
     oa::kingdoms::app::HitBox box;
     OA_CHECK(oa::kingdoms::app::movie_hit_box("playstory", box));
     OA_CHECK(box.x == 289 && box.y == 217 && box.width == 62 && box.height == 168);
@@ -510,6 +539,11 @@ void the_input_file_is_read_step_by_step() {
         OA_CHECK(!script.steps[1].events[1].has_point);
     }
     OA_CHECK(read_input_script(R"({"steps": []})").problem.empty());
+    const auto camera = read_input_script(R"({"view_unit":235,"steps":[]})");
+    OA_CHECK(camera.problem.empty() && camera.view_unit == 235);
+    OA_CHECK(!read_input_script(R"({"view_unit":0,"steps":[]})").problem.empty());
+    OA_CHECK(!read_input_script(R"({"view_unit":65536,"steps":[]})").problem.empty());
+    OA_CHECK(!read_input_script(R"({"view_unit":"54","steps":[]})").problem.empty());
     OA_CHECK(!read_input_script("steps").problem.empty());
     OA_CHECK(
         read_input_script(R"({"step": []})").problem == "The input file has no list of steps."
@@ -567,6 +601,7 @@ int main() {
     resume_returns_from_pause_only_on_release();
     a_button_let_go_off_it_does_nothing();
     the_screen_receives_the_other_controls();
+    play_accepts_enter_or_release_over_the_button();
     escape_clicks_what_the_help_text_names();
     captions_and_keys_are_translated();
     the_input_file_is_read_step_by_step();

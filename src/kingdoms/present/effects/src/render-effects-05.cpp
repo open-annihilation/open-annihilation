@@ -72,6 +72,8 @@ void append(ParticleChain& list, ParticleStore<Particle>& store, const Particle&
     const auto sentinel = list.sentinel;
     auto& head = node(store, sentinel);
     const auto tail = head.previous;
+    if (store.used && !store.free_head && !store.refill())
+        not_implemented("particle list");
     const auto slot = store.free_head ? store.free_head : sentinel + list.count + 1;
     auto& item = node(store, slot);
     if (store.free_head)

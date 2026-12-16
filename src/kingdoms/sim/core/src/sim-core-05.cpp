@@ -10,6 +10,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/health.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <cstdio>
@@ -159,6 +160,22 @@ void require_hook(Hook hook, std::string_view name) noexcept {
     return magnitude == 0u || magnitude > float_infinity_magnitude;
 }
 
+/// Rounds the new balance. A non-number keeps the larger payload, preferring
+/// the positive sign on a tie. Invalid arithmetic on infinities has no payload.
+float stored_balance(double result, float current, float amount) noexcept {
+    if (result == result)
+        return static_cast<float>(result);
+    constexpr uint32_t quiet_bit = 0x00400000u;
+    const auto left = std::bit_cast<uint32_t>(current);
+    const auto right = std::bit_cast<uint32_t>(amount);
+    const auto a = left & ~float_sign_bit;
+    const auto b = right & ~float_sign_bit;
+    if (std::max(a, b) <= float_infinity_magnitude)
+        return std::bit_cast<float>(float_sign_bit | float_infinity_magnitude | quiet_bit);
+    const auto chosen = a == b ? std::min(left, right) : (a > b ? left : right);
+    return std::bit_cast<float>(chosen | quiet_bit);
+}
+
 /// Absolute value. The most negative integer stays the most negative integer.
 [[nodiscard]] int32_t signed_abs(int32_t value) noexcept {
     const uint32_t bits = static_cast<uint32_t>(value);
@@ -184,34 +201,45 @@ void send_activity(const ActivityHooks& activity, KingdomsUnit& unit, int32_t mo
 
 } // namespace
 
+void util_add_clamped_to_cap(KingdomsUnit& unit, float amount) noexcept {
+    const float current = unit.mana_current;
+    const double sum = static_cast<double>(current) + static_cast<double>(amount);
+    unit.mana_current = sum > static_cast<double>(unit.mana_max)
+                            ? unit.mana_max
+                            : stored_balance(sum, current, amount);
+}
+
+uint8_t util_spend_if_covered(KingdomsUnit& unit, float cost) noexcept {
+    const float current = unit.mana_current;
+    if (cost > current)
+        return 0;
+    const double left = static_cast<double>(current) - static_cast<double>(cost);
+    unit.mana_current = stored_balance(left, current, cost);
+    return 1;
+}
+
 void sim_tick_mana_and_cloak(
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
     const KingdomsGame& game,
-    uint32_t& cloak_wait,
-    const ManaHooks& mana,
     const ActivityHooks& activity
 ) noexcept {
     if ((unit.flags & unit_alive) == 0)
         return;
-    if (zero_or_not_a_number(unit.build_remaining)) {
-        require_hook(mana.add_clamped, "util_add_clamped_to_cap");
-        mana.add_clamped(mana.context, unit.mana_current, unit.mana_max, definition.mana_recharge);
-    }
+    if (zero_or_not_a_number(unit.build_remaining))
+        util_add_clamped_to_cap(unit, definition.mana_recharge);
     const uint32_t flags = unit.flags;
     if ((flags & unit_cloaked) != 0 && (flags & cloak_spend_held) == 0 &&
-        cloak_wait <= game.sim_tick) {
+        unit.callback_cleared <= game.sim_tick) {
         const float cost =
             (flags & cloak_moving) == 0 ? definition.cloak_cost : definition.cloak_cost_moving;
-        if (!(static_cast<double>(cost) > static_cast<double>(unit.mana_current))) {
-            require_hook(mana.spend_if_covered, "util_spend_if_covered");
-            mana.spend_if_covered(mana.context, unit.mana_current, cost);
+        if (util_spend_if_covered(unit, cost)) {
             send_activity(activity, unit, activity_set);
             return;
         }
         const uint32_t updated = game.sim_tick + cloak_retry_ticks;
-        if (updated > cloak_wait)
-            cloak_wait = updated;
+        if (updated > unit.callback_cleared)
+            unit.callback_cleared = updated;
     }
     send_activity(activity, unit, activity_clear);
 }

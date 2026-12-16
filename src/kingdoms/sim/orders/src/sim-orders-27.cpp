@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders.hpp"
 #include "oa/kingdoms/sim/orders/seat_grids.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -210,12 +211,39 @@ void sim_init_seat_grids(
     uint32_t los_capacity,
     const SeatGridHooks& hooks
 ) {
-    (void)seat;
-    (void)game;
-    (void)los_grid;
-    (void)los_capacity;
-    (void)hooks;
-    not_implemented("sim_init_seat_grids");
+    constexpr uint32_t grid_alignment = 8;
+    constexpr uint32_t grid_mask = grid_alignment - 1;
+    constexpr int32_t tiles_per_cell = 2;
+    constexpr uint8_t remote_status = 3;
+
+    seat.schedule_tick = game.sim_tick;
+    seat.win_lose_tick = game.sim_tick;
+    seat.pos_a = 0;
+    seat.pos_b = 0;
+    seat.pos_c = 0;
+    seat.los_pitch = static_cast<uint32_t>(game.map_tiles_x / tiles_per_cell);
+    seat.los_rows = static_cast<uint32_t>(game.map_tiles_y / tiles_per_cell);
+    const uint32_t size = (seat.los_pitch * seat.los_rows + grid_mask) & ~grid_mask;
+    seat.los_size = size;
+    seat.los_bytes = 0;
+    if (size != 0) {
+        if (los_grid == nullptr || los_capacity < size)
+            list_full("line of sight grid");
+        seat.los_bytes = seat.index + 1u;
+        std::fill_n(los_grid, size, uint8_t{0});
+    }
+
+    if (!hooks.alloc_squads)
+        missing_call("alloc squads");
+    hooks.alloc_squads(hooks.context, seat);
+    if (seat.occupied != 0 && seat.status == remote_status)
+        return;
+    if (!hooks.init_seat_orders)
+        missing_call("init seat orders");
+    seat.squad_group = hooks.init_seat_orders(hooks.context, seat);
+    if (!hooks.fill_build_picture)
+        missing_call("fill build picture");
+    hooks.fill_build_picture(hooks.context, seat.index);
 }
 
 void sim_free_seat_grids(KingdomsGame& game, const SeatGridHooks& hooks) {
@@ -362,4 +390,4 @@ void sim_play_order_sound(
 
 } // namespace oa::kingdoms::sim::orders
 
-static_assert(oa::kingdoms::sim::orders::seat_grids_not_implemented.size() == 1);
+static_assert(oa::kingdoms::sim::orders::seat_grids_not_implemented.empty());

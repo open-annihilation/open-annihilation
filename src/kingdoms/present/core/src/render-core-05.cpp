@@ -4,9 +4,25 @@
 // Indexed drawing and polygon hit testing.
 
 #include "oa/kingdoms/present/core.hpp"
+#include "oa/present/drawing/point.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 
 namespace oa::kingdoms::present::core {
+
+void render_draw_point(
+    const PictureAccess& access, PictureSurface& surface, int32_t x, int32_t y, uint32_t colour
+) noexcept {
+    oa::present::drawing::draw_surface_point(
+        surface, x, y, static_cast<uint8_t>(colour), [&](const PictureSurface& target) {
+            if (!access.resolve)
+                not_implemented("picture pixels");
+            auto* pixels = access.resolve(access.context, target.pixels);
+            if (!pixels)
+                not_implemented("picture plane");
+            return pixels;
+        }
+    );
+}
 
 namespace {
 
@@ -14,7 +30,6 @@ constexpr std::string_view k_pending[] = {
     "render_draw_clipped_line",    // solid line with a visible-edge result
     "render_clip_line",            // endpoint clipping on a picture surface
     "render_draw_lut_line",        // light table line
-    "render_draw_point",           // zero-length clipped line
     "render_remap_rect_lut",       // shade and light rows spaced by surface width
     "render_clip_rect",            // inclusive clip with an absent right edge
     "render_fill_clipped_rect",    // solid byte fill

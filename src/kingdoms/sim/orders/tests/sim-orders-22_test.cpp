@@ -21071,7 +21071,7 @@ void load_case(Fixture& fx, const BufferIds& ids, const Case& c) {
         fx.plots[5].z = c.plots_p5_z;
     }
     if constexpr (requires { c.cursor_obj_mode; }) {
-        fx.cursor.mode = c.cursor_obj_mode;
+        fx.cursor.expanded = c.cursor_obj_mode;
     }
     if constexpr (requires { c.scripts_k0_code; }) {
         fx.scripts[0].code = c.scripts_k0_code;

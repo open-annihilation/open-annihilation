@@ -5,6 +5,7 @@
 #include "oa/kingdoms/ui/hud.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/present/core/picture_tiles.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -63,17 +64,6 @@ float pixel(uint32_t coordinate) {
     return static_cast<float>(static_cast<int32_t>(coordinate));
 }
 
-/// Orders textured corners clockwise from the upper left.
-HandlerQuad
-quad(float left, float top, float right, float bottom, uint32_t colour, float u, float v) {
-    return {
-        {{left, top, 0, 1, colour, 0, 0, 0},
-         {right, top, 0, 1, colour, 0, u, 0},
-         {right, bottom, 0, 1, colour, 0, u, v},
-         {left, bottom, 0, 1, colour, 0, 0, v}}
-    };
-}
-
 /// Divides the wrapped 32-bit product toward zero before adding the origin.
 int32_t project(int32_t value, int32_t scale, int32_t divisor, int32_t inset, int32_t origin) {
     const int32_t product = static_cast<int32_t>(static_cast<uint32_t>(scale) * value);
@@ -107,7 +97,7 @@ void ui_hud_draw_rect_edge(
     if (tw <= 0 || th <= 0)
         not_implemented("radar tile dimensions");
     if (width <= tw && height <= th) {
-        const auto vertices = quad(
+        const auto vertices = picture_quad(
             pixel(x),
             pixel(y),
             pixel(x + width),
@@ -118,53 +108,24 @@ void ui_hud_draw_rect_edge(
         );
         require(draw.blit_sprite, "blit_sprite")(draw.context, backend, surface, vertices);
     } else {
-        const int32_t columns = static_cast<int32_t>(uint32_t(tw) - 1 + width) / tw;
-        const int32_t rows = static_cast<int32_t>(uint32_t(th) - 1 + height) / th;
-        const auto& hooks = render.hooks;
-        if (rows > 0 && columns > 0) {
-            const auto& source = require(hooks.picture, "picture")(hooks.context, picture);
-            const auto pixels = require(hooks.pixels, "pixels")(hooks.context, source.pixels);
-            if (uint64_t(width) * height > pixels.size() || uint64_t(tw) * th > render.tile.size())
-                not_implemented("radar picture storage");
-            for (int32_t row = 0; row < rows; ++row) {
-                for (int32_t column = 0; column < columns; ++column) {
-                    const int32_t left = column * tw;
-                    const int32_t top = row * th;
-                    const int32_t w = std::min(width - left, tw);
-                    const int32_t h = std::min(height - top, th);
-                    for (int32_t line = 0; line < h; ++line) {
-                        std::memcpy(
-                            render.tile.data() + std::size_t(line) * tw,
-                            pixels.data() + std::size_t(top + line) * width + left,
-                            w
-                        );
-                    }
-                    require(hooks.refresh, "refresh")(hooks.context, backend, surface);
-                    const float x0 = pixel(x + left);
-                    const int32_t y0 = static_cast<int32_t>(y + top);
-                    // The horizontal origin rounds before adding the tile width.
-                    const auto vertices = quad(
-                        x0,
-                        static_cast<float>(y0),
-                        x0 + static_cast<float>(w),
-                        static_cast<float>(double(y0) + h),
-                        white,
-                        static_cast<float>(double(w) / tw),
-                        static_cast<float>(double(h) / th)
-                    );
-                    require(draw.blit_sprite, "blit_sprite")(
-                        draw.context, backend, surface, vertices
-                    );
-                }
-            }
-        }
+        const auto& h = render.hooks;
+        render_picture_tiles(
+            draw,
+            backend,
+            {surface, tw, th, picture},
+            {h.context, h.picture, h.pixels, h.refresh, render.tile},
+            {panel.x, panel.y},
+            width,
+            height,
+            white
+        );
     }
     leave(draw);
 }
 
 void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
     RadarPanel panel{};
-    std::memcpy(static_cast<void*>(&panel), radar.view_and_blink, sizeof panel);
+    panel = radar.blink.panel;
     const auto& draw = render.draw;
     const auto& hooks = render.hooks;
     const auto backend = acquire(draw);
@@ -199,7 +160,7 @@ void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
     const uint32_t fx = panel.frame_x;
     const uint32_t fy = panel.frame_y;
     constexpr uint32_t border = 1;
-    const auto frame = quad(
+    const auto frame = picture_quad(
         pixel(fx - border),
         pixel(fy - border),
         pixel(fx + panel.frame_width + border),
@@ -208,7 +169,7 @@ void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
         1,
         1
     );
-    if (panel.expanded)
+    if (radar.expanded)
         require(draw.blit_sprite, "blit_sprite")(
             draw.context, backend, render.expanded_surface, frame
         );
@@ -222,17 +183,19 @@ void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
     const uint32_t y = panel.y;
     const float right = pixel(x + panel.width);
     const float bottom = pixel(y + panel.height);
-    fill(quad(pixel(x), pixel(y), pixel(x + panel.inset_x), bottom, surround, 0, 0));
-    fill(quad(pixel(x + panel.inset_x + panel.map_width), pixel(y), right, bottom, surround, 0, 0));
-    fill(quad(pixel(x), pixel(y), right, pixel(y + panel.inset_y), surround, 0, 0));
-    fill(
-        quad(pixel(x), pixel(y + panel.inset_y + panel.map_height), right, bottom, surround, 0, 0)
-    );
+    fill(picture_quad(pixel(x), pixel(y), pixel(x + panel.inset_x), bottom, surround, 0, 0));
+    fill(picture_quad(
+        pixel(x + panel.inset_x + panel.map_width), pixel(y), right, bottom, surround, 0, 0
+    ));
+    fill(picture_quad(pixel(x), pixel(y), right, pixel(y + panel.inset_y), surround, 0, 0));
+    fill(picture_quad(
+        pixel(x), pixel(y + panel.inset_y + panel.map_height), right, bottom, surround, 0, 0
+    ));
 
     stage(texture_handle, 0);
     const uint32_t cx = panel.camera_x;
     const uint32_t cy = panel.camera_y;
-    const auto box = quad(
+    const auto box = picture_quad(
         pixel(cx),
         pixel(cy),
         pixel(cx + panel.camera_width),
@@ -270,7 +233,7 @@ void ui_hud_draw_message_logo(
     state(draw.context, backend, copy_state);
     const uint32_t left = uint32_t(x) - picture->origin_x;
     const uint32_t top = uint32_t(y) - picture->origin_y;
-    const auto vertices = quad(
+    const auto vertices = picture_quad(
         pixel(left),
         pixel(top),
         pixel(left + picture->width),

@@ -1,0 +1,165 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#pragma once
+
+#include <cstdint>
+
+namespace oa::base::geometry {
+
+/// Restricts one coordinate to the map area available to the camera.
+/// @param value requested position in pixels
+/// @param map_size whole map span in pixels
+/// @param extent visible span in pixels
+/// @return zero for a negative request, otherwise the lesser of the request
+///     and the map span minus the visible span
+/// @quirk A view larger than the map gives a negative limit for nonnegative positions.
+[[nodiscard]] constexpr int32_t
+clamp_view_axis(int32_t value, int32_t map_size, int32_t extent) noexcept {
+    if (value < 0)
+        return 0;
+    const auto limit =
+        static_cast<int32_t>(static_cast<uint32_t>(map_size) - static_cast<uint32_t>(extent));
+    return value > limit ? limit : value;
+}
+
+/// Moves immediately and copies the clamped origin, or sets a glide target.
+/// @param[in,out] game match holding the current camera and target
+/// @param x requested map column in pixels
+/// @param y requested map row in pixels
+/// @param glide zero to move now, nonzero to change only the target
+/// @param move moves and clamps the camera, updates the radar and returns the resulting coordinates
+/// @param target writes the two target coordinates
+/// @param clamp_target limits the target to the visible map
+template <class Match, class Move, class Target, class Clamp>
+void set_view_or_target(
+    Match& game, int32_t x, int32_t y, int32_t glide, Move move, Target target, Clamp clamp_target
+) {
+    if (glide != 0) {
+        target(game, x, y);
+        clamp_target(game);
+        return;
+    }
+    const auto [column, row] = move(game, x, y);
+    target(game, column, row);
+}
+
+/// Clears the follow timer and both target references.
+/// @param set_focus stores the new timer, unit and object references
+template <class SetFocus>
+void clear_view_focus(SetFocus set_focus) noexcept {
+    set_focus(0, 0, 0);
+}
+
+/// Follows a timed point before an object or live unit.
+/// @param ticks signed number of ticks to hold the point
+/// @param object nonzero when an object is tracked
+/// @param unit nonzero when a unit is tracked
+/// @param hold aims at the held point after storing the new countdown
+/// @param track aims at the object identified by its reference
+/// @param follow aims at the unit and returns false for a stale reference
+/// @param clear clears all three focus fields
+template <class Hold, class Track, class Follow, class Clear>
+void follow_view(
+    int16_t ticks,
+    uint32_t object,
+    uint32_t unit,
+    Hold hold,
+    Track track,
+    Follow follow,
+    Clear clear
+) {
+    if (ticks != 0)
+        hold(static_cast<int16_t>(ticks - 1));
+    else if (object != 0)
+        track(object);
+    else if (unit != 0 && !follow(unit))
+        clear();
+}
+
+/// Projects a signed fixed coordinate to a map pixel.
+/// @param axis coordinate in 16.16 units
+/// @return signed integer part rounded down
+[[nodiscard]] constexpr int32_t view_pixel(int32_t axis) noexcept {
+    return axis >> 16;
+}
+
+/// Projects height and depth together before dropping the fractional bits.
+/// @param y height in 16.16 units
+/// @param z depth in 16.16 units
+/// @return vertical map pixel
+[[nodiscard]] constexpr int32_t view_row(int32_t y, int32_t z) noexcept {
+    return view_pixel(
+        static_cast<int32_t>(static_cast<uint32_t>(z) - static_cast<uint32_t>(y >> 1))
+    );
+}
+
+/// Halves a short camera gap toward zero and caps larger steps.
+/// @param current origin in pixels
+/// @param target destination in pixels
+/// @param limit largest step on this axis in pixels
+/// @return next origin before shake and clamping
+[[nodiscard]] constexpr int32_t
+glide_axis(int32_t current, int32_t target, int32_t limit) noexcept {
+    const auto gap =
+        static_cast<int32_t>(static_cast<uint32_t>(current) - static_cast<uint32_t>(target));
+    const auto step = gap < -limit ? -limit : gap > limit ? limit : gap / 2;
+    return static_cast<int32_t>(static_cast<uint32_t>(current) - static_cast<uint32_t>(step));
+}
+
+/// Applies a decaying camera shake, drawing once per axis while active.
+/// @param[in,out] game match holding the duration and remaining ticks
+/// @param amplitude_x horizontal span in pixels at full strength
+/// @param amplitude_y vertical span in pixels at full strength
+/// @param range number of possible samples
+/// @param expire clears the shake enable flag
+/// @param draw returns the next 15-bit sample
+/// @param move applies both pixel offsets to the origin
+template <class Match, class Expire, class Draw, class Move>
+void shake_view(
+    Match& game,
+    int32_t amplitude_x,
+    int32_t amplitude_y,
+    int32_t range,
+    Expire expire,
+    Draw draw,
+    Move move
+) {
+    const int32_t remaining = game.shake_remaining;
+    if (remaining <= 0) {
+        expire();
+        return;
+    }
+    const int32_t duration = game.shake_duration;
+    const auto offset = [&](int32_t amplitude) {
+        const auto product = static_cast<int32_t>(
+            static_cast<uint32_t>(amplitude) * static_cast<uint32_t>(remaining)
+        );
+        const auto span = static_cast<int32_t>(static_cast<int64_t>(product) / duration);
+        return static_cast<int32_t>(static_cast<int64_t>(draw()) * span / range) - span / 2;
+    };
+    const auto x = offset(amplitude_x);
+    const auto y = offset(amplitude_y);
+    move(x, y);
+    game.shake_remaining = remaining - 1;
+}
+
+/// Projects one camera coordinate into the fitted map picture.
+/// @param origin camera origin in map pixels
+/// @param extent fitted picture span in pixels
+/// @param map_size nonzero span of the map in pixels
+/// @param offset picture position in screen pixels
+/// @param inset fitted margin inside the picture in pixels
+/// @return screen coordinate after dividing the wrapped signed product toward zero
+[[nodiscard]] constexpr int32_t project_view_axis(
+    int32_t origin, int32_t extent, int32_t map_size, int32_t offset, int32_t inset = 0
+) noexcept {
+    const auto product =
+        static_cast<int32_t>(static_cast<uint32_t>(origin) * static_cast<uint32_t>(extent));
+    const auto distance = static_cast<uint32_t>(static_cast<int64_t>(product) / map_size);
+    return static_cast<int32_t>(
+        distance + static_cast<uint32_t>(offset) + static_cast<uint32_t>(inset)
+    );
+}
+
+} // namespace oa::base::geometry

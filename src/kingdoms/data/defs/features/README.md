@@ -2,6 +2,12 @@
 
 Reads feature files into feature records.
 
+`net_list_feature_files` scans the mounted features directory recursively.
+The match keeps the parsed documents in directory order. `load_feature_names`
+reads the selected names and follows wreck links in that same set of documents.
+An empty file contributes no definitions. Once the wreck pass is complete,
+`release_feature_files` frees the trees and directory storage together.
+
 A fresh record starts clear, so a byte the load does not write stays 0. A missing description is empty. Footprints, height, damage and spread chance keep the low part of the integer. Energy and a sacred site are the file's numbers with no scale. Spark time and the time a corpse takes to rot are seconds times 30, truncated toward zero, and the rot time keeps its low 16 bits.
 
 A picture feature sets the picture bit and remembers the picture name. A name whose first 16 bytes match an earlier feature's stored picture name stores the six bytes `REUSE` and a terminating zero, and leaves the other ten bytes as they were. A model feature clears the picture bit. The first three characters of the object name select a side prefix, the last match winning, and that side's palette, stone and frozen pictures are copied. No match stores the caller's feature palette and leaves stone and frozen at 0.

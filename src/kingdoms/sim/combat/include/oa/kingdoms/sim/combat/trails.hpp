@@ -25,6 +25,14 @@ struct HoverHooks {
 /// @param[in,out] hooks console and hover lookup
 void sim_flag_queried_unit(const HoverHooks& hooks);
 
+/// Chooses the active spell or the first occupied slot.
+/// @param unit live selection and equipped spells
+/// @param definition unit traits
+/// @return slot in the low byte, retaining the upper bytes of the first or second
+/// spell reference when falling back to either of those slots
+[[nodiscard]] uint32_t
+sim_selected_spell(const KingdomsUnit& unit, const KingdomsUnitDef& definition) noexcept;
+
 /// Tests whether the unit has weapons and a usable slot selected.
 ///
 /// @param unit unit whose top two flag bits select the slot

@@ -3,9 +3,14 @@
 
 #pragma once
 
+#include "oa/kingdoms/present/model/textures.hpp"
 #include "oa/kingdoms/present/model/geometry.hpp"
 #include "oa/kingdoms/present/model/faces.hpp"
 #include "oa/kingdoms/present/model/pieces.hpp"
+#include "oa/kingdoms/present/model/model_cache.hpp"
+#include "oa/kingdoms/present/model/scene.hpp"
+
+#include "oa/kingdoms/present/model/mesh.hpp"
 
 #include <cstdio>
 #include <cstdlib>

@@ -7,6 +7,8 @@
 
 #include "oa/test/check.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -24,6 +26,314 @@
 #endif
 
 namespace {
+
+// clang-format off
+// Reference cases, generated: set mnqqryghjw, 5 cases. Do not edit by hand.
+enum FlyerHasGoalBuffer : int8_t { flyer_has_goal_flyer, flyer_has_goal_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FlyerHasGoalRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct FlyerHasGoalCase {
+    FlyerHasGoalRef self{};
+    FlyerHasGoalRef flyer_goal{};
+    FlyerHasGoalRef goal_table{};
+    uint32_t result{};
+};
+inline constexpr FlyerHasGoalCase flyer_has_goal_cases[] = {
+    {{flyer_has_goal_flyer, 0}, {-1, 0}, {-1, 0}, 0u},
+    {{flyer_has_goal_flyer, 0}, {flyer_has_goal_goal, 0}, {-1, 0}, 1u},
+    {{flyer_has_goal_flyer, 0}, {-1, 1}, {-1, 0}, 1u},
+    {{flyer_has_goal_flyer, 0}, {-1, 2147483648}, {-1, 0}, 1u},
+    {{flyer_has_goal_flyer, 0}, {-1, 4294967295}, {-1, 0}, 1u},
+};
+// End of reference cases mnqqryghjw.
+
+// Reference cases, generated: set htmqpkqmnx, 16 cases. Do not edit by hand.
+enum StepLocalFlyerBuffer : int8_t { step_local_flyer_flyer, step_local_flyer_goal, step_local_flyer_unit, step_local_flyer_motion, step_local_flyer_table };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StepLocalFlyerRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct StepLocalFlyerCase {
+    StepLocalFlyerRef self{};
+    StepLocalFlyerRef flyer_goal{};
+    StepLocalFlyerRef flyer_unit{};
+    int32_t flyer_x{};
+    int32_t flyer_y{};
+    int32_t flyer_z{};
+    uint16_t flyer_heading{};
+    uint8_t flyer_carried{};
+    uint8_t flyer_flag{};
+    StepLocalFlyerRef goal_table{};
+    StepLocalFlyerRef unit_motion{};
+    uint16_t motion_flags{};
+    /// Index into step_local_flyer_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into step_local_flyer_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr StepLocalFlyerCase step_local_flyer_cases[] = {
+    {{step_local_flyer_flyer, 0}, {-1, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 0u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 0u, 0, 0, 0, 0},
+    {{step_local_flyer_flyer, 0}, {-1, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 2u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 1u, 0, 0, 0, 0},
+    {{step_local_flyer_flyer, 0}, {-1, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 4u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 2u, 0, 0, 0, 0},
+    {{step_local_flyer_flyer, 0}, {-1, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 6u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 3u, 0, 0, 0, 0},
+    {{step_local_flyer_flyer, 0}, {-1, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 0u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 1u, 0, 1, 0, 0},
+    {{step_local_flyer_flyer, 0}, {-1, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 0u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 2u, 1, 1, 0, 0},
+    {{step_local_flyer_flyer, 0}, {-1, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 6u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 0u, 2, 1, 0, 0},
+    {{step_local_flyer_flyer, 0}, {-1, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 248u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 65532u, 3, 0, 0, 0},
+    {{step_local_flyer_flyer, 0}, {step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 254u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 65535u, 3, 22, 0, 4},
+    {{step_local_flyer_flyer, 0}, {step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 254u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 65533u, 25, 23, 4, 4},
+    {{step_local_flyer_flyer, 0}, {step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 1u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 2u, 48, 22, 8, 4},
+    {{step_local_flyer_flyer, 0}, {step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 255u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 3u, 70, 22, 12, 4},
+    {{step_local_flyer_flyer, 0}, {step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 16u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 4u, 92, 22, 16, 4},
+    {{step_local_flyer_flyer, 0}, {step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 0u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 3u, 114, 23, 20, 4},
+    {{step_local_flyer_flyer, 0}, {step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 2u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 0u, 137, 23, 24, 4},
+    {{step_local_flyer_flyer, 0}, {step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}, 17, -291, 12000, 75u, 185u, 4u, {step_local_flyer_table, 0}, {step_local_flyer_motion, 0}, 0u, 160, 23, 28, 4},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StepLocalFlyerChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr StepLocalFlyerChange step_local_flyer_changes[] = {
+    {step_local_flyer_flyer, 39, 0x01},
+    {step_local_flyer_flyer, 39, 0x01},
+    {step_local_flyer_flyer, 39, 0x07},
+    {step_local_flyer_flyer, 12, 0x2e},
+    {step_local_flyer_flyer, 13, 0xfb},
+    {step_local_flyer_flyer, 14, 0xff},
+    {step_local_flyer_flyer, 15, 0xff},
+    {step_local_flyer_flyer, 16, 0x2e},
+    {step_local_flyer_flyer, 17, 0x16},
+    {step_local_flyer_flyer, 18, 0x00},
+    {step_local_flyer_flyer, 19, 0x00},
+    {step_local_flyer_flyer, 20, 0x34},
+    {step_local_flyer_flyer, 21, 0x23},
+    {step_local_flyer_flyer, 24, 0x1d},
+    {step_local_flyer_flyer, 25, 0xfb},
+    {step_local_flyer_flyer, 26, 0xff},
+    {step_local_flyer_flyer, 27, 0xff},
+    {step_local_flyer_flyer, 28, 0x51},
+    {step_local_flyer_flyer, 29, 0x17},
+    {step_local_flyer_flyer, 32, 0x54},
+    {step_local_flyer_flyer, 33, 0xf4},
+    {step_local_flyer_flyer, 34, 0xff},
+    {step_local_flyer_flyer, 35, 0xff},
+    {step_local_flyer_flyer, 36, 0xef},
+    {step_local_flyer_flyer, 37, 0xbe},
+    {step_local_flyer_flyer, 12, 0x2e},
+    {step_local_flyer_flyer, 13, 0xfb},
+    {step_local_flyer_flyer, 14, 0xff},
+    {step_local_flyer_flyer, 15, 0xff},
+    {step_local_flyer_flyer, 16, 0x2e},
+    {step_local_flyer_flyer, 17, 0x16},
+    {step_local_flyer_flyer, 18, 0x00},
+    {step_local_flyer_flyer, 19, 0x00},
+    {step_local_flyer_flyer, 20, 0x34},
+    {step_local_flyer_flyer, 21, 0x23},
+    {step_local_flyer_flyer, 24, 0x1d},
+    {step_local_flyer_flyer, 25, 0xfb},
+    {step_local_flyer_flyer, 26, 0xff},
+    {step_local_flyer_flyer, 27, 0xff},
+    {step_local_flyer_flyer, 28, 0x51},
+    {step_local_flyer_flyer, 29, 0x17},
+    {step_local_flyer_flyer, 32, 0x54},
+    {step_local_flyer_flyer, 33, 0xf4},
+    {step_local_flyer_flyer, 34, 0xff},
+    {step_local_flyer_flyer, 35, 0xff},
+    {step_local_flyer_flyer, 36, 0xef},
+    {step_local_flyer_flyer, 37, 0xbe},
+    {step_local_flyer_flyer, 39, 0xff},
+    {step_local_flyer_flyer, 12, 0x2e},
+    {step_local_flyer_flyer, 13, 0xfb},
+    {step_local_flyer_flyer, 14, 0xff},
+    {step_local_flyer_flyer, 15, 0xff},
+    {step_local_flyer_flyer, 16, 0x2e},
+    {step_local_flyer_flyer, 17, 0x16},
+    {step_local_flyer_flyer, 18, 0x00},
+    {step_local_flyer_flyer, 19, 0x00},
+    {step_local_flyer_flyer, 20, 0x34},
+    {step_local_flyer_flyer, 21, 0x23},
+    {step_local_flyer_flyer, 24, 0x1d},
+    {step_local_flyer_flyer, 25, 0xfb},
+    {step_local_flyer_flyer, 26, 0xff},
+    {step_local_flyer_flyer, 27, 0xff},
+    {step_local_flyer_flyer, 28, 0x51},
+    {step_local_flyer_flyer, 29, 0x17},
+    {step_local_flyer_flyer, 32, 0x54},
+    {step_local_flyer_flyer, 33, 0xf4},
+    {step_local_flyer_flyer, 34, 0xff},
+    {step_local_flyer_flyer, 35, 0xff},
+    {step_local_flyer_flyer, 36, 0xef},
+    {step_local_flyer_flyer, 37, 0xbe},
+    {step_local_flyer_flyer, 12, 0x2e},
+    {step_local_flyer_flyer, 13, 0xfb},
+    {step_local_flyer_flyer, 14, 0xff},
+    {step_local_flyer_flyer, 15, 0xff},
+    {step_local_flyer_flyer, 16, 0x2e},
+    {step_local_flyer_flyer, 17, 0x16},
+    {step_local_flyer_flyer, 18, 0x00},
+    {step_local_flyer_flyer, 19, 0x00},
+    {step_local_flyer_flyer, 20, 0x34},
+    {step_local_flyer_flyer, 21, 0x23},
+    {step_local_flyer_flyer, 24, 0x1d},
+    {step_local_flyer_flyer, 25, 0xfb},
+    {step_local_flyer_flyer, 26, 0xff},
+    {step_local_flyer_flyer, 27, 0xff},
+    {step_local_flyer_flyer, 28, 0x51},
+    {step_local_flyer_flyer, 29, 0x17},
+    {step_local_flyer_flyer, 32, 0x54},
+    {step_local_flyer_flyer, 33, 0xf4},
+    {step_local_flyer_flyer, 34, 0xff},
+    {step_local_flyer_flyer, 35, 0xff},
+    {step_local_flyer_flyer, 36, 0xef},
+    {step_local_flyer_flyer, 37, 0xbe},
+    {step_local_flyer_flyer, 12, 0x2e},
+    {step_local_flyer_flyer, 13, 0xfb},
+    {step_local_flyer_flyer, 14, 0xff},
+    {step_local_flyer_flyer, 15, 0xff},
+    {step_local_flyer_flyer, 16, 0x2e},
+    {step_local_flyer_flyer, 17, 0x16},
+    {step_local_flyer_flyer, 18, 0x00},
+    {step_local_flyer_flyer, 19, 0x00},
+    {step_local_flyer_flyer, 20, 0x34},
+    {step_local_flyer_flyer, 21, 0x23},
+    {step_local_flyer_flyer, 24, 0x1d},
+    {step_local_flyer_flyer, 25, 0xfb},
+    {step_local_flyer_flyer, 26, 0xff},
+    {step_local_flyer_flyer, 27, 0xff},
+    {step_local_flyer_flyer, 28, 0x51},
+    {step_local_flyer_flyer, 29, 0x17},
+    {step_local_flyer_flyer, 32, 0x54},
+    {step_local_flyer_flyer, 33, 0xf4},
+    {step_local_flyer_flyer, 34, 0xff},
+    {step_local_flyer_flyer, 35, 0xff},
+    {step_local_flyer_flyer, 36, 0xef},
+    {step_local_flyer_flyer, 37, 0xbe},
+    {step_local_flyer_flyer, 12, 0x2e},
+    {step_local_flyer_flyer, 13, 0xfb},
+    {step_local_flyer_flyer, 14, 0xff},
+    {step_local_flyer_flyer, 15, 0xff},
+    {step_local_flyer_flyer, 16, 0x2e},
+    {step_local_flyer_flyer, 17, 0x16},
+    {step_local_flyer_flyer, 18, 0x00},
+    {step_local_flyer_flyer, 19, 0x00},
+    {step_local_flyer_flyer, 20, 0x34},
+    {step_local_flyer_flyer, 21, 0x23},
+    {step_local_flyer_flyer, 24, 0x1d},
+    {step_local_flyer_flyer, 25, 0xfb},
+    {step_local_flyer_flyer, 26, 0xff},
+    {step_local_flyer_flyer, 27, 0xff},
+    {step_local_flyer_flyer, 28, 0x51},
+    {step_local_flyer_flyer, 29, 0x17},
+    {step_local_flyer_flyer, 32, 0x54},
+    {step_local_flyer_flyer, 33, 0xf4},
+    {step_local_flyer_flyer, 34, 0xff},
+    {step_local_flyer_flyer, 35, 0xff},
+    {step_local_flyer_flyer, 36, 0xef},
+    {step_local_flyer_flyer, 37, 0xbe},
+    {step_local_flyer_flyer, 39, 0x01},
+    {step_local_flyer_flyer, 12, 0x2e},
+    {step_local_flyer_flyer, 13, 0xfb},
+    {step_local_flyer_flyer, 14, 0xff},
+    {step_local_flyer_flyer, 15, 0xff},
+    {step_local_flyer_flyer, 16, 0x2e},
+    {step_local_flyer_flyer, 17, 0x16},
+    {step_local_flyer_flyer, 18, 0x00},
+    {step_local_flyer_flyer, 19, 0x00},
+    {step_local_flyer_flyer, 20, 0x34},
+    {step_local_flyer_flyer, 21, 0x23},
+    {step_local_flyer_flyer, 24, 0x1d},
+    {step_local_flyer_flyer, 25, 0xfb},
+    {step_local_flyer_flyer, 26, 0xff},
+    {step_local_flyer_flyer, 27, 0xff},
+    {step_local_flyer_flyer, 28, 0x51},
+    {step_local_flyer_flyer, 29, 0x17},
+    {step_local_flyer_flyer, 32, 0x54},
+    {step_local_flyer_flyer, 33, 0xf4},
+    {step_local_flyer_flyer, 34, 0xff},
+    {step_local_flyer_flyer, 35, 0xff},
+    {step_local_flyer_flyer, 36, 0xef},
+    {step_local_flyer_flyer, 37, 0xbe},
+    {step_local_flyer_flyer, 39, 0x03},
+    {step_local_flyer_flyer, 12, 0x2e},
+    {step_local_flyer_flyer, 13, 0xfb},
+    {step_local_flyer_flyer, 14, 0xff},
+    {step_local_flyer_flyer, 15, 0xff},
+    {step_local_flyer_flyer, 16, 0x2e},
+    {step_local_flyer_flyer, 17, 0x16},
+    {step_local_flyer_flyer, 18, 0x00},
+    {step_local_flyer_flyer, 19, 0x00},
+    {step_local_flyer_flyer, 20, 0x34},
+    {step_local_flyer_flyer, 21, 0x23},
+    {step_local_flyer_flyer, 24, 0x1d},
+    {step_local_flyer_flyer, 25, 0xfb},
+    {step_local_flyer_flyer, 26, 0xff},
+    {step_local_flyer_flyer, 27, 0xff},
+    {step_local_flyer_flyer, 28, 0x51},
+    {step_local_flyer_flyer, 29, 0x17},
+    {step_local_flyer_flyer, 32, 0x54},
+    {step_local_flyer_flyer, 33, 0xf4},
+    {step_local_flyer_flyer, 34, 0xff},
+    {step_local_flyer_flyer, 35, 0xff},
+    {step_local_flyer_flyer, 36, 0xef},
+    {step_local_flyer_flyer, 37, 0xbe},
+    {step_local_flyer_flyer, 39, 0x05},
+};
+enum StepLocalFlyerCalled : uint8_t { step_local_flyer_calls_point, step_local_flyer_calls_kind, step_local_flyer_calls_hold, step_local_flyer_calls_notice };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct StepLocalFlyerCall {
+    StepLocalFlyerCalled called{};
+    uint8_t argument_count{};
+    StepLocalFlyerRef arguments[2]{};
+    StepLocalFlyerRef result{};
+};
+inline constexpr StepLocalFlyerCall step_local_flyer_calls[] = {
+    {step_local_flyer_calls_point, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 12}}, {-1, 0}},
+    {step_local_flyer_calls_kind, 1, {{step_local_flyer_goal, 0}}, {-1, 0}},
+    {step_local_flyer_calls_hold, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 36}}, {-1, 1}},
+    {step_local_flyer_calls_notice, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}}, {-1, 0}},
+    {step_local_flyer_calls_point, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 12}}, {-1, 0}},
+    {step_local_flyer_calls_kind, 1, {{step_local_flyer_goal, 0}}, {-1, 0}},
+    {step_local_flyer_calls_hold, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 36}}, {-1, 1}},
+    {step_local_flyer_calls_notice, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}}, {-1, 0}},
+    {step_local_flyer_calls_point, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 12}}, {-1, 0}},
+    {step_local_flyer_calls_kind, 1, {{step_local_flyer_goal, 0}}, {-1, 0}},
+    {step_local_flyer_calls_hold, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 36}}, {-1, 1}},
+    {step_local_flyer_calls_notice, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}}, {-1, 0}},
+    {step_local_flyer_calls_point, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 12}}, {-1, 0}},
+    {step_local_flyer_calls_kind, 1, {{step_local_flyer_goal, 0}}, {-1, 0}},
+    {step_local_flyer_calls_hold, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 36}}, {-1, 1}},
+    {step_local_flyer_calls_notice, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}}, {-1, 0}},
+    {step_local_flyer_calls_point, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 12}}, {-1, 0}},
+    {step_local_flyer_calls_kind, 1, {{step_local_flyer_goal, 0}}, {-1, 0}},
+    {step_local_flyer_calls_hold, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 36}}, {-1, 1}},
+    {step_local_flyer_calls_notice, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}}, {-1, 0}},
+    {step_local_flyer_calls_point, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 12}}, {-1, 0}},
+    {step_local_flyer_calls_kind, 1, {{step_local_flyer_goal, 0}}, {-1, 0}},
+    {step_local_flyer_calls_hold, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 36}}, {-1, 1}},
+    {step_local_flyer_calls_notice, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}}, {-1, 0}},
+    {step_local_flyer_calls_point, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 12}}, {-1, 0}},
+    {step_local_flyer_calls_kind, 1, {{step_local_flyer_goal, 0}}, {-1, 0}},
+    {step_local_flyer_calls_hold, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 36}}, {-1, 1}},
+    {step_local_flyer_calls_notice, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}}, {-1, 0}},
+    {step_local_flyer_calls_point, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 12}}, {-1, 0}},
+    {step_local_flyer_calls_kind, 1, {{step_local_flyer_goal, 0}}, {-1, 0}},
+    {step_local_flyer_calls_hold, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_flyer, 36}}, {-1, 1}},
+    {step_local_flyer_calls_notice, 2, {{step_local_flyer_goal, 0}, {step_local_flyer_unit, 0}}, {-1, 0}},
+};
+// End of reference cases htmqpkqmnx.
+
+// clang-format on
 
 // clang-format off
 // Reference cases, generated: set rshkgvpysx, 5 cases. Do not edit by hand.
@@ -930,6 +1240,1146 @@ MovementClass open_grader() {
     return grader;
 }
 
+// clang-format off
+// Reference cases, generated: set wwhhmsjvrt, 6 cases. Do not edit by hand.
+enum GradePatchBuffer : int8_t { grade_patch_grader, grade_patch_game, grade_patch_plots, grade_patch_output };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GradePatchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct GradePatchCase {
+    GradePatchRef arg_grader{};
+    int32_t x{};
+    int32_t z{};
+    int32_t width{};
+    int32_t height{};
+    GradePatchRef arg_output{};
+    int16_t grader_fx{};
+    int16_t grader_fz{};
+    uint32_t grader_slopes{};
+    uint32_t game_width{};
+    uint32_t game_height{};
+    uint8_t game_sea{};
+    GradePatchRef game_plots{};
+    GradePatchRef world{};
+    int32_t base_z{};
+    int32_t base_x{};
+    int32_t slot0{};
+    int32_t slot1{};
+    int32_t slot2{};
+    int32_t slot3{};
+    int32_t slot4{};
+    int32_t slot5{};
+    int32_t slot6{};
+    int32_t slot7{};
+    int32_t slot8{};
+    int32_t slot9{};
+    int32_t slot10{};
+    int32_t slot11{};
+    int32_t slot12{};
+    int32_t slot13{};
+    int32_t slot14{};
+    int32_t slot15{};
+    int32_t slot16{};
+    int32_t slot17{};
+    int32_t slot18{};
+    int32_t slot19{};
+    int32_t slot20{};
+    int32_t slot21{};
+    int32_t slot22{};
+    int32_t slot23{};
+    int32_t slot24{};
+    int32_t slot25{};
+    int32_t slot26{};
+    int32_t slot27{};
+    int32_t slot28{};
+    int32_t slot29{};
+    int32_t slot30{};
+    int32_t slot31{};
+    int32_t slot32{};
+    int32_t slot33{};
+    int32_t slot34{};
+    int32_t slot35{};
+    int32_t slot36{};
+    int32_t slot37{};
+    int32_t slot38{};
+    int32_t slot39{};
+    int32_t slot40{};
+    int32_t slot41{};
+    int32_t slot42{};
+    int32_t slot43{};
+    int32_t slot44{};
+    int32_t slot45{};
+    int32_t slot46{};
+    int32_t slot47{};
+    int32_t slot48{};
+    int32_t slot49{};
+    int32_t slot50{};
+    int32_t slot51{};
+    int32_t slot52{};
+    int32_t slot53{};
+    int32_t slot54{};
+    int32_t slot55{};
+    int32_t slot56{};
+    int32_t slot57{};
+    int32_t slot58{};
+    int32_t slot59{};
+    int32_t slot60{};
+    int32_t slot61{};
+    int32_t slot62{};
+    int32_t slot63{};
+    int32_t slot64{};
+    int32_t slot65{};
+    int32_t slot66{};
+    int32_t slot67{};
+    int32_t slot68{};
+    int32_t slot69{};
+    int32_t slot70{};
+    int32_t slot71{};
+    int32_t slot72{};
+    int32_t slot73{};
+    int32_t slot74{};
+    int32_t slot75{};
+    int32_t slot76{};
+    int32_t slot77{};
+    int32_t slot78{};
+    int32_t slot79{};
+    int32_t slot80{};
+    int32_t slot81{};
+    int32_t slot82{};
+    int32_t slot83{};
+    int32_t slot84{};
+    int32_t slot85{};
+    int32_t slot86{};
+    int32_t slot87{};
+    int32_t slot88{};
+    int32_t slot89{};
+    int32_t slot90{};
+    int32_t slot91{};
+    int32_t slot92{};
+    int32_t slot93{};
+    int32_t slot94{};
+    int32_t slot95{};
+    int32_t slot96{};
+    int32_t slot97{};
+    int32_t slot98{};
+    int32_t slot99{};
+    int32_t slot100{};
+    int32_t slot101{};
+    int32_t slot102{};
+    int32_t slot103{};
+    int32_t slot104{};
+    int32_t slot105{};
+    int32_t slot106{};
+    int32_t slot107{};
+    int32_t slot108{};
+    int32_t slot109{};
+    int32_t slot110{};
+    int32_t slot111{};
+    int32_t slot112{};
+    int32_t slot113{};
+    int32_t slot114{};
+    int32_t slot115{};
+    int32_t slot116{};
+    int32_t slot117{};
+    int32_t slot118{};
+    int32_t slot119{};
+    int32_t slot120{};
+    int32_t slot121{};
+    int32_t slot122{};
+    int32_t slot123{};
+    int32_t slot124{};
+    int32_t slot125{};
+    int32_t slot126{};
+    int32_t slot127{};
+    int32_t slot128{};
+    int32_t slot129{};
+    int32_t slot130{};
+    int32_t slot131{};
+    int32_t slot132{};
+    int32_t slot133{};
+    int32_t slot134{};
+    int32_t slot135{};
+    int32_t slot136{};
+    int32_t slot137{};
+    int32_t slot138{};
+    int32_t slot139{};
+    int32_t slot140{};
+    int32_t slot141{};
+    int32_t slot142{};
+    int32_t slot143{};
+    int32_t slot144{};
+    int32_t slot145{};
+    int32_t slot146{};
+    int32_t slot147{};
+    int32_t slot148{};
+    int32_t slot149{};
+    int32_t slot150{};
+    int32_t slot151{};
+    int32_t slot152{};
+    int32_t slot153{};
+    int32_t slot154{};
+    int32_t slot155{};
+    int32_t slot156{};
+    int32_t slot157{};
+    int32_t slot158{};
+    int32_t slot159{};
+    int32_t slot160{};
+    int32_t slot161{};
+    int32_t slot162{};
+    int32_t slot163{};
+    int32_t slot164{};
+    int32_t slot165{};
+    int32_t slot166{};
+    int32_t slot167{};
+    int32_t slot168{};
+    int32_t slot169{};
+    int32_t slot170{};
+    int32_t slot171{};
+    int32_t slot172{};
+    int32_t slot173{};
+    int32_t slot174{};
+    int32_t slot175{};
+    int32_t slot176{};
+    int32_t slot177{};
+    int32_t slot178{};
+    int32_t slot179{};
+    int32_t slot180{};
+    int32_t slot181{};
+    int32_t slot182{};
+    int32_t slot183{};
+    int32_t slot184{};
+    int32_t slot185{};
+    int32_t slot186{};
+    int32_t slot187{};
+    int32_t slot188{};
+    int32_t slot189{};
+    int32_t slot190{};
+    int32_t slot191{};
+    int32_t slot192{};
+    int32_t slot193{};
+    int32_t slot194{};
+    int32_t slot195{};
+    int32_t slot196{};
+    int32_t slot197{};
+    int32_t slot198{};
+    int32_t slot199{};
+    int32_t slot200{};
+    int32_t slot201{};
+    int32_t slot202{};
+    int32_t slot203{};
+    int32_t slot204{};
+    int32_t slot205{};
+    int32_t slot206{};
+    int32_t slot207{};
+    int32_t slot208{};
+    int32_t slot209{};
+    int32_t slot210{};
+    int32_t slot211{};
+    int32_t slot212{};
+    int32_t slot213{};
+    int32_t slot214{};
+    int32_t slot215{};
+    int32_t slot216{};
+    int32_t slot217{};
+    int32_t slot218{};
+    int32_t slot219{};
+    int32_t slot220{};
+    int32_t slot221{};
+    int32_t slot222{};
+    int32_t slot223{};
+    int32_t slot224{};
+    int32_t slot225{};
+    int32_t slot226{};
+    int32_t slot227{};
+    int32_t slot228{};
+    int32_t slot229{};
+    int32_t slot230{};
+    int32_t slot231{};
+    int32_t slot232{};
+    int32_t slot233{};
+    int32_t slot234{};
+    int32_t slot235{};
+    int32_t slot236{};
+    int32_t slot237{};
+    int32_t slot238{};
+    int32_t slot239{};
+    int32_t slot240{};
+    int32_t slot241{};
+    int32_t slot242{};
+    int32_t slot243{};
+    int32_t slot244{};
+    int32_t slot245{};
+    int32_t slot246{};
+    int32_t slot247{};
+    int32_t slot248{};
+    int32_t slot249{};
+    int32_t slot250{};
+    int32_t slot251{};
+    int32_t slot252{};
+    int32_t slot253{};
+    int32_t slot254{};
+    int32_t slot255{};
+    int32_t slot256{};
+    int32_t slot257{};
+    int32_t slot258{};
+    int32_t slot259{};
+    int32_t slot260{};
+    int32_t slot261{};
+    int32_t slot262{};
+    int32_t slot263{};
+    int32_t slot264{};
+    int32_t slot265{};
+    int32_t slot266{};
+    int32_t slot267{};
+    int32_t slot268{};
+    int32_t slot269{};
+    int32_t slot270{};
+    int32_t slot271{};
+    int32_t slot272{};
+    int32_t slot273{};
+    int32_t slot274{};
+    int32_t slot275{};
+    int32_t slot276{};
+    int32_t slot277{};
+    int32_t slot278{};
+    int32_t slot279{};
+    int32_t slot280{};
+    int32_t slot281{};
+    int32_t slot282{};
+    int32_t slot283{};
+    int32_t slot284{};
+    int32_t slot285{};
+    int32_t slot286{};
+    int32_t slot287{};
+    int32_t slot288{};
+    bool base_z_written{};
+    int32_t base_z_after{};
+    bool base_x_written{};
+    int32_t base_x_after{};
+    bool slot0_written{};
+    int32_t slot0_after{};
+    bool slot1_written{};
+    int32_t slot1_after{};
+    bool slot2_written{};
+    int32_t slot2_after{};
+    bool slot3_written{};
+    int32_t slot3_after{};
+    bool slot4_written{};
+    int32_t slot4_after{};
+    bool slot5_written{};
+    int32_t slot5_after{};
+    bool slot6_written{};
+    int32_t slot6_after{};
+    bool slot7_written{};
+    int32_t slot7_after{};
+    bool slot8_written{};
+    int32_t slot8_after{};
+    bool slot9_written{};
+    int32_t slot9_after{};
+    bool slot10_written{};
+    int32_t slot10_after{};
+    bool slot11_written{};
+    int32_t slot11_after{};
+    bool slot12_written{};
+    int32_t slot12_after{};
+    bool slot13_written{};
+    int32_t slot13_after{};
+    bool slot14_written{};
+    int32_t slot14_after{};
+    bool slot15_written{};
+    int32_t slot15_after{};
+    bool slot16_written{};
+    int32_t slot16_after{};
+    bool slot17_written{};
+    int32_t slot17_after{};
+    bool slot18_written{};
+    int32_t slot18_after{};
+    bool slot19_written{};
+    int32_t slot19_after{};
+    bool slot20_written{};
+    int32_t slot20_after{};
+    bool slot21_written{};
+    int32_t slot21_after{};
+    bool slot22_written{};
+    int32_t slot22_after{};
+    bool slot23_written{};
+    int32_t slot23_after{};
+    bool slot24_written{};
+    int32_t slot24_after{};
+    bool slot25_written{};
+    int32_t slot25_after{};
+    bool slot26_written{};
+    int32_t slot26_after{};
+    bool slot27_written{};
+    int32_t slot27_after{};
+    bool slot28_written{};
+    int32_t slot28_after{};
+    bool slot29_written{};
+    int32_t slot29_after{};
+    bool slot30_written{};
+    int32_t slot30_after{};
+    bool slot31_written{};
+    int32_t slot31_after{};
+    bool slot32_written{};
+    int32_t slot32_after{};
+    bool slot33_written{};
+    int32_t slot33_after{};
+    bool slot34_written{};
+    int32_t slot34_after{};
+    bool slot35_written{};
+    int32_t slot35_after{};
+    bool slot36_written{};
+    int32_t slot36_after{};
+    bool slot37_written{};
+    int32_t slot37_after{};
+    bool slot38_written{};
+    int32_t slot38_after{};
+    bool slot39_written{};
+    int32_t slot39_after{};
+    bool slot40_written{};
+    int32_t slot40_after{};
+    bool slot41_written{};
+    int32_t slot41_after{};
+    bool slot42_written{};
+    int32_t slot42_after{};
+    bool slot43_written{};
+    int32_t slot43_after{};
+    bool slot44_written{};
+    int32_t slot44_after{};
+    bool slot45_written{};
+    int32_t slot45_after{};
+    bool slot46_written{};
+    int32_t slot46_after{};
+    bool slot47_written{};
+    int32_t slot47_after{};
+    bool slot48_written{};
+    int32_t slot48_after{};
+    bool slot49_written{};
+    int32_t slot49_after{};
+    bool slot50_written{};
+    int32_t slot50_after{};
+    bool slot51_written{};
+    int32_t slot51_after{};
+    bool slot52_written{};
+    int32_t slot52_after{};
+    bool slot53_written{};
+    int32_t slot53_after{};
+    bool slot54_written{};
+    int32_t slot54_after{};
+    bool slot55_written{};
+    int32_t slot55_after{};
+    bool slot56_written{};
+    int32_t slot56_after{};
+    bool slot57_written{};
+    int32_t slot57_after{};
+    bool slot58_written{};
+    int32_t slot58_after{};
+    bool slot59_written{};
+    int32_t slot59_after{};
+    bool slot60_written{};
+    int32_t slot60_after{};
+    bool slot61_written{};
+    int32_t slot61_after{};
+    bool slot62_written{};
+    int32_t slot62_after{};
+    bool slot63_written{};
+    int32_t slot63_after{};
+    bool slot64_written{};
+    int32_t slot64_after{};
+    bool slot65_written{};
+    int32_t slot65_after{};
+    bool slot66_written{};
+    int32_t slot66_after{};
+    bool slot67_written{};
+    int32_t slot67_after{};
+    bool slot68_written{};
+    int32_t slot68_after{};
+    bool slot69_written{};
+    int32_t slot69_after{};
+    bool slot70_written{};
+    int32_t slot70_after{};
+    bool slot71_written{};
+    int32_t slot71_after{};
+    bool slot72_written{};
+    int32_t slot72_after{};
+    bool slot73_written{};
+    int32_t slot73_after{};
+    bool slot74_written{};
+    int32_t slot74_after{};
+    bool slot75_written{};
+    int32_t slot75_after{};
+    bool slot76_written{};
+    int32_t slot76_after{};
+    bool slot77_written{};
+    int32_t slot77_after{};
+    bool slot78_written{};
+    int32_t slot78_after{};
+    bool slot79_written{};
+    int32_t slot79_after{};
+    bool slot80_written{};
+    int32_t slot80_after{};
+    bool slot81_written{};
+    int32_t slot81_after{};
+    bool slot82_written{};
+    int32_t slot82_after{};
+    bool slot83_written{};
+    int32_t slot83_after{};
+    bool slot84_written{};
+    int32_t slot84_after{};
+    bool slot85_written{};
+    int32_t slot85_after{};
+    bool slot86_written{};
+    int32_t slot86_after{};
+    bool slot87_written{};
+    int32_t slot87_after{};
+    bool slot88_written{};
+    int32_t slot88_after{};
+    bool slot89_written{};
+    int32_t slot89_after{};
+    bool slot90_written{};
+    int32_t slot90_after{};
+    bool slot91_written{};
+    int32_t slot91_after{};
+    bool slot92_written{};
+    int32_t slot92_after{};
+    bool slot93_written{};
+    int32_t slot93_after{};
+    bool slot94_written{};
+    int32_t slot94_after{};
+    bool slot95_written{};
+    int32_t slot95_after{};
+    bool slot96_written{};
+    int32_t slot96_after{};
+    bool slot97_written{};
+    int32_t slot97_after{};
+    bool slot98_written{};
+    int32_t slot98_after{};
+    bool slot99_written{};
+    int32_t slot99_after{};
+    bool slot100_written{};
+    int32_t slot100_after{};
+    bool slot101_written{};
+    int32_t slot101_after{};
+    bool slot102_written{};
+    int32_t slot102_after{};
+    bool slot103_written{};
+    int32_t slot103_after{};
+    bool slot104_written{};
+    int32_t slot104_after{};
+    bool slot105_written{};
+    int32_t slot105_after{};
+    bool slot106_written{};
+    int32_t slot106_after{};
+    bool slot107_written{};
+    int32_t slot107_after{};
+    bool slot108_written{};
+    int32_t slot108_after{};
+    bool slot109_written{};
+    int32_t slot109_after{};
+    bool slot110_written{};
+    int32_t slot110_after{};
+    bool slot111_written{};
+    int32_t slot111_after{};
+    bool slot112_written{};
+    int32_t slot112_after{};
+    bool slot113_written{};
+    int32_t slot113_after{};
+    bool slot114_written{};
+    int32_t slot114_after{};
+    bool slot115_written{};
+    int32_t slot115_after{};
+    bool slot116_written{};
+    int32_t slot116_after{};
+    bool slot117_written{};
+    int32_t slot117_after{};
+    bool slot118_written{};
+    int32_t slot118_after{};
+    bool slot119_written{};
+    int32_t slot119_after{};
+    bool slot120_written{};
+    int32_t slot120_after{};
+    bool slot121_written{};
+    int32_t slot121_after{};
+    bool slot122_written{};
+    int32_t slot122_after{};
+    bool slot123_written{};
+    int32_t slot123_after{};
+    bool slot124_written{};
+    int32_t slot124_after{};
+    bool slot125_written{};
+    int32_t slot125_after{};
+    bool slot126_written{};
+    int32_t slot126_after{};
+    bool slot127_written{};
+    int32_t slot127_after{};
+    bool slot128_written{};
+    int32_t slot128_after{};
+    bool slot129_written{};
+    int32_t slot129_after{};
+    bool slot130_written{};
+    int32_t slot130_after{};
+    bool slot131_written{};
+    int32_t slot131_after{};
+    bool slot132_written{};
+    int32_t slot132_after{};
+    bool slot133_written{};
+    int32_t slot133_after{};
+    bool slot134_written{};
+    int32_t slot134_after{};
+    bool slot135_written{};
+    int32_t slot135_after{};
+    bool slot136_written{};
+    int32_t slot136_after{};
+    bool slot137_written{};
+    int32_t slot137_after{};
+    bool slot138_written{};
+    int32_t slot138_after{};
+    bool slot139_written{};
+    int32_t slot139_after{};
+    bool slot140_written{};
+    int32_t slot140_after{};
+    bool slot141_written{};
+    int32_t slot141_after{};
+    bool slot142_written{};
+    int32_t slot142_after{};
+    bool slot143_written{};
+    int32_t slot143_after{};
+    bool slot144_written{};
+    int32_t slot144_after{};
+    bool slot145_written{};
+    int32_t slot145_after{};
+    bool slot146_written{};
+    int32_t slot146_after{};
+    bool slot147_written{};
+    int32_t slot147_after{};
+    bool slot148_written{};
+    int32_t slot148_after{};
+    bool slot149_written{};
+    int32_t slot149_after{};
+    bool slot150_written{};
+    int32_t slot150_after{};
+    bool slot151_written{};
+    int32_t slot151_after{};
+    bool slot152_written{};
+    int32_t slot152_after{};
+    bool slot153_written{};
+    int32_t slot153_after{};
+    bool slot154_written{};
+    int32_t slot154_after{};
+    bool slot155_written{};
+    int32_t slot155_after{};
+    bool slot156_written{};
+    int32_t slot156_after{};
+    bool slot157_written{};
+    int32_t slot157_after{};
+    bool slot158_written{};
+    int32_t slot158_after{};
+    bool slot159_written{};
+    int32_t slot159_after{};
+    bool slot160_written{};
+    int32_t slot160_after{};
+    bool slot161_written{};
+    int32_t slot161_after{};
+    bool slot162_written{};
+    int32_t slot162_after{};
+    bool slot163_written{};
+    int32_t slot163_after{};
+    bool slot164_written{};
+    int32_t slot164_after{};
+    bool slot165_written{};
+    int32_t slot165_after{};
+    bool slot166_written{};
+    int32_t slot166_after{};
+    bool slot167_written{};
+    int32_t slot167_after{};
+    bool slot168_written{};
+    int32_t slot168_after{};
+    bool slot169_written{};
+    int32_t slot169_after{};
+    bool slot170_written{};
+    int32_t slot170_after{};
+    bool slot171_written{};
+    int32_t slot171_after{};
+    bool slot172_written{};
+    int32_t slot172_after{};
+    bool slot173_written{};
+    int32_t slot173_after{};
+    bool slot174_written{};
+    int32_t slot174_after{};
+    bool slot175_written{};
+    int32_t slot175_after{};
+    bool slot176_written{};
+    int32_t slot176_after{};
+    bool slot177_written{};
+    int32_t slot177_after{};
+    bool slot178_written{};
+    int32_t slot178_after{};
+    bool slot179_written{};
+    int32_t slot179_after{};
+    bool slot180_written{};
+    int32_t slot180_after{};
+    bool slot181_written{};
+    int32_t slot181_after{};
+    bool slot182_written{};
+    int32_t slot182_after{};
+    bool slot183_written{};
+    int32_t slot183_after{};
+    bool slot184_written{};
+    int32_t slot184_after{};
+    bool slot185_written{};
+    int32_t slot185_after{};
+    bool slot186_written{};
+    int32_t slot186_after{};
+    bool slot187_written{};
+    int32_t slot187_after{};
+    bool slot188_written{};
+    int32_t slot188_after{};
+    bool slot189_written{};
+    int32_t slot189_after{};
+    bool slot190_written{};
+    int32_t slot190_after{};
+    bool slot191_written{};
+    int32_t slot191_after{};
+    bool slot192_written{};
+    int32_t slot192_after{};
+    bool slot193_written{};
+    int32_t slot193_after{};
+    bool slot194_written{};
+    int32_t slot194_after{};
+    bool slot195_written{};
+    int32_t slot195_after{};
+    bool slot196_written{};
+    int32_t slot196_after{};
+    bool slot197_written{};
+    int32_t slot197_after{};
+    bool slot198_written{};
+    int32_t slot198_after{};
+    bool slot199_written{};
+    int32_t slot199_after{};
+    bool slot200_written{};
+    int32_t slot200_after{};
+    bool slot201_written{};
+    int32_t slot201_after{};
+    bool slot202_written{};
+    int32_t slot202_after{};
+    bool slot203_written{};
+    int32_t slot203_after{};
+    bool slot204_written{};
+    int32_t slot204_after{};
+    bool slot205_written{};
+    int32_t slot205_after{};
+    bool slot206_written{};
+    int32_t slot206_after{};
+    bool slot207_written{};
+    int32_t slot207_after{};
+    bool slot208_written{};
+    int32_t slot208_after{};
+    bool slot209_written{};
+    int32_t slot209_after{};
+    bool slot210_written{};
+    int32_t slot210_after{};
+    bool slot211_written{};
+    int32_t slot211_after{};
+    bool slot212_written{};
+    int32_t slot212_after{};
+    bool slot213_written{};
+    int32_t slot213_after{};
+    bool slot214_written{};
+    int32_t slot214_after{};
+    bool slot215_written{};
+    int32_t slot215_after{};
+    bool slot216_written{};
+    int32_t slot216_after{};
+    bool slot217_written{};
+    int32_t slot217_after{};
+    bool slot218_written{};
+    int32_t slot218_after{};
+    bool slot219_written{};
+    int32_t slot219_after{};
+    bool slot220_written{};
+    int32_t slot220_after{};
+    bool slot221_written{};
+    int32_t slot221_after{};
+    bool slot222_written{};
+    int32_t slot222_after{};
+    bool slot223_written{};
+    int32_t slot223_after{};
+    bool slot224_written{};
+    int32_t slot224_after{};
+    bool slot225_written{};
+    int32_t slot225_after{};
+    bool slot226_written{};
+    int32_t slot226_after{};
+    bool slot227_written{};
+    int32_t slot227_after{};
+    bool slot228_written{};
+    int32_t slot228_after{};
+    bool slot229_written{};
+    int32_t slot229_after{};
+    bool slot230_written{};
+    int32_t slot230_after{};
+    bool slot231_written{};
+    int32_t slot231_after{};
+    bool slot232_written{};
+    int32_t slot232_after{};
+    bool slot233_written{};
+    int32_t slot233_after{};
+    bool slot234_written{};
+    int32_t slot234_after{};
+    bool slot235_written{};
+    int32_t slot235_after{};
+    bool slot236_written{};
+    int32_t slot236_after{};
+    bool slot237_written{};
+    int32_t slot237_after{};
+    bool slot238_written{};
+    int32_t slot238_after{};
+    bool slot239_written{};
+    int32_t slot239_after{};
+    bool slot240_written{};
+    int32_t slot240_after{};
+    bool slot241_written{};
+    int32_t slot241_after{};
+    bool slot242_written{};
+    int32_t slot242_after{};
+    bool slot243_written{};
+    int32_t slot243_after{};
+    bool slot244_written{};
+    int32_t slot244_after{};
+    bool slot245_written{};
+    int32_t slot245_after{};
+    bool slot246_written{};
+    int32_t slot246_after{};
+    bool slot247_written{};
+    int32_t slot247_after{};
+    bool slot248_written{};
+    int32_t slot248_after{};
+    bool slot249_written{};
+    int32_t slot249_after{};
+    bool slot250_written{};
+    int32_t slot250_after{};
+    bool slot251_written{};
+    int32_t slot251_after{};
+    bool slot252_written{};
+    int32_t slot252_after{};
+    bool slot253_written{};
+    int32_t slot253_after{};
+    bool slot254_written{};
+    int32_t slot254_after{};
+    bool slot255_written{};
+    int32_t slot255_after{};
+    bool slot256_written{};
+    int32_t slot256_after{};
+    bool slot257_written{};
+    int32_t slot257_after{};
+    bool slot258_written{};
+    int32_t slot258_after{};
+    bool slot259_written{};
+    int32_t slot259_after{};
+    bool slot260_written{};
+    int32_t slot260_after{};
+    bool slot261_written{};
+    int32_t slot261_after{};
+    bool slot262_written{};
+    int32_t slot262_after{};
+    bool slot263_written{};
+    int32_t slot263_after{};
+    bool slot264_written{};
+    int32_t slot264_after{};
+    bool slot265_written{};
+    int32_t slot265_after{};
+    bool slot266_written{};
+    int32_t slot266_after{};
+    bool slot267_written{};
+    int32_t slot267_after{};
+    bool slot268_written{};
+    int32_t slot268_after{};
+    bool slot269_written{};
+    int32_t slot269_after{};
+    bool slot270_written{};
+    int32_t slot270_after{};
+    bool slot271_written{};
+    int32_t slot271_after{};
+    bool slot272_written{};
+    int32_t slot272_after{};
+    bool slot273_written{};
+    int32_t slot273_after{};
+    bool slot274_written{};
+    int32_t slot274_after{};
+    bool slot275_written{};
+    int32_t slot275_after{};
+    bool slot276_written{};
+    int32_t slot276_after{};
+    bool slot277_written{};
+    int32_t slot277_after{};
+    bool slot278_written{};
+    int32_t slot278_after{};
+    bool slot279_written{};
+    int32_t slot279_after{};
+    bool slot280_written{};
+    int32_t slot280_after{};
+    bool slot281_written{};
+    int32_t slot281_after{};
+    bool slot282_written{};
+    int32_t slot282_after{};
+    bool slot283_written{};
+    int32_t slot283_after{};
+    bool slot284_written{};
+    int32_t slot284_after{};
+    bool slot285_written{};
+    int32_t slot285_after{};
+    bool slot286_written{};
+    int32_t slot286_after{};
+    bool slot287_written{};
+    int32_t slot287_after{};
+    bool slot288_written{};
+    int32_t slot288_after{};
+    /// Index into grade_patch_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr GradePatchCase grade_patch_cases[] = {
+    {{grade_patch_grader, 0}, 3, 5, 2, 2, {grade_patch_output, 0}, 0, 0, 4294967295u, 8u, 8u, 10u, {grade_patch_plots, 0}, {grade_patch_game, 0}, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, true, 4, true, 2, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 8, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, 0, 16},
+    {{grade_patch_grader, 0}, 0, 0, 2, 0, {grade_patch_output, 0}, 0, 0, 4294967295u, 8u, 8u, 10u, {grade_patch_plots, 0}, {grade_patch_game, 0}, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, true, -1, true, -1, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, 16, 0},
+    {{grade_patch_grader, 0}, 0, 0, 1, 1, {grade_patch_output, 0}, 0, 0, 4294967295u, 8u, 8u, 10u, {grade_patch_plots, 0}, {grade_patch_game, 0}, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, true, -1, true, -1, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, 16, 4},
+    {{grade_patch_grader, 0}, 3, 5, 2, 2, {grade_patch_output, 0}, 1, 1, 4294967295u, 8u, 8u, 10u, {grade_patch_plots, 0}, {grade_patch_game, 0}, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, true, 4, true, 2, true, 7, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 8, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, 20, 16},
+    {{grade_patch_grader, 0}, 2, 2, 4, 4, {grade_patch_output, 0}, 3, 2, 4294967295u, 8u, 8u, 10u, {grade_patch_plots, 0}, {grade_patch_game, 0}, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, true, 1, true, 1, true, 7, true, 7, true, 7, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 7, true, 7, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 7, true, 7, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 7, true, 7, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 7, true, 8, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 7, true, 7, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, 36, 64},
+    {{grade_patch_grader, 0}, 0, 3, 2, 4, {grade_patch_output, 0}, 2, 4, 4294967295u, 8u, 8u, 10u, {grade_patch_plots, 0}, {grade_patch_game, 0}, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, 291, true, 2, true, -1, true, 0, true, 7, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 7, true, 7, true, 8, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 7, true, 7, true, 7, true, 7, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, true, 0, 100, 32},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct GradePatchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr GradePatchChange grade_patch_changes[] = {
+    {grade_patch_output, 0, 0x07},
+    {grade_patch_output, 1, 0x00},
+    {grade_patch_output, 2, 0x00},
+    {grade_patch_output, 3, 0x00},
+    {grade_patch_output, 4, 0x07},
+    {grade_patch_output, 5, 0x00},
+    {grade_patch_output, 6, 0x00},
+    {grade_patch_output, 7, 0x00},
+    {grade_patch_output, 8, 0x07},
+    {grade_patch_output, 9, 0x00},
+    {grade_patch_output, 10, 0x00},
+    {grade_patch_output, 11, 0x00},
+    {grade_patch_output, 12, 0x07},
+    {grade_patch_output, 13, 0x00},
+    {grade_patch_output, 14, 0x00},
+    {grade_patch_output, 15, 0x00},
+    {grade_patch_output, 0, 0x04},
+    {grade_patch_output, 1, 0x00},
+    {grade_patch_output, 2, 0x00},
+    {grade_patch_output, 3, 0x00},
+    {grade_patch_output, 0, 0x07},
+    {grade_patch_output, 1, 0x00},
+    {grade_patch_output, 2, 0x00},
+    {grade_patch_output, 3, 0x00},
+    {grade_patch_output, 4, 0x06},
+    {grade_patch_output, 5, 0x00},
+    {grade_patch_output, 6, 0x00},
+    {grade_patch_output, 7, 0x00},
+    {grade_patch_output, 8, 0x04},
+    {grade_patch_output, 9, 0x00},
+    {grade_patch_output, 10, 0x00},
+    {grade_patch_output, 11, 0x00},
+    {grade_patch_output, 12, 0x04},
+    {grade_patch_output, 13, 0x00},
+    {grade_patch_output, 14, 0x00},
+    {grade_patch_output, 15, 0x00},
+    {grade_patch_output, 0, 0x06},
+    {grade_patch_output, 1, 0x00},
+    {grade_patch_output, 2, 0x00},
+    {grade_patch_output, 3, 0x00},
+    {grade_patch_output, 4, 0x06},
+    {grade_patch_output, 5, 0x00},
+    {grade_patch_output, 6, 0x00},
+    {grade_patch_output, 7, 0x00},
+    {grade_patch_output, 8, 0x04},
+    {grade_patch_output, 9, 0x00},
+    {grade_patch_output, 10, 0x00},
+    {grade_patch_output, 11, 0x00},
+    {grade_patch_output, 12, 0x00},
+    {grade_patch_output, 13, 0x00},
+    {grade_patch_output, 14, 0x00},
+    {grade_patch_output, 15, 0x00},
+    {grade_patch_output, 16, 0x06},
+    {grade_patch_output, 17, 0x00},
+    {grade_patch_output, 18, 0x00},
+    {grade_patch_output, 19, 0x00},
+    {grade_patch_output, 20, 0x06},
+    {grade_patch_output, 21, 0x00},
+    {grade_patch_output, 22, 0x00},
+    {grade_patch_output, 23, 0x00},
+    {grade_patch_output, 24, 0x04},
+    {grade_patch_output, 25, 0x00},
+    {grade_patch_output, 26, 0x00},
+    {grade_patch_output, 27, 0x00},
+    {grade_patch_output, 28, 0x00},
+    {grade_patch_output, 29, 0x00},
+    {grade_patch_output, 30, 0x00},
+    {grade_patch_output, 31, 0x00},
+    {grade_patch_output, 32, 0x06},
+    {grade_patch_output, 33, 0x00},
+    {grade_patch_output, 34, 0x00},
+    {grade_patch_output, 35, 0x00},
+    {grade_patch_output, 36, 0x06},
+    {grade_patch_output, 37, 0x00},
+    {grade_patch_output, 38, 0x00},
+    {grade_patch_output, 39, 0x00},
+    {grade_patch_output, 40, 0x04},
+    {grade_patch_output, 41, 0x00},
+    {grade_patch_output, 42, 0x00},
+    {grade_patch_output, 43, 0x00},
+    {grade_patch_output, 44, 0x00},
+    {grade_patch_output, 45, 0x00},
+    {grade_patch_output, 46, 0x00},
+    {grade_patch_output, 47, 0x00},
+    {grade_patch_output, 48, 0x04},
+    {grade_patch_output, 49, 0x00},
+    {grade_patch_output, 50, 0x00},
+    {grade_patch_output, 51, 0x00},
+    {grade_patch_output, 52, 0x04},
+    {grade_patch_output, 53, 0x00},
+    {grade_patch_output, 54, 0x00},
+    {grade_patch_output, 55, 0x00},
+    {grade_patch_output, 56, 0x04},
+    {grade_patch_output, 57, 0x00},
+    {grade_patch_output, 58, 0x00},
+    {grade_patch_output, 59, 0x00},
+    {grade_patch_output, 60, 0x00},
+    {grade_patch_output, 61, 0x00},
+    {grade_patch_output, 62, 0x00},
+    {grade_patch_output, 63, 0x00},
+    {grade_patch_output, 0, 0x04},
+    {grade_patch_output, 1, 0x00},
+    {grade_patch_output, 2, 0x00},
+    {grade_patch_output, 3, 0x00},
+    {grade_patch_output, 4, 0x04},
+    {grade_patch_output, 5, 0x00},
+    {grade_patch_output, 6, 0x00},
+    {grade_patch_output, 7, 0x00},
+    {grade_patch_output, 8, 0x00},
+    {grade_patch_output, 9, 0x00},
+    {grade_patch_output, 10, 0x00},
+    {grade_patch_output, 11, 0x00},
+    {grade_patch_output, 12, 0x00},
+    {grade_patch_output, 13, 0x00},
+    {grade_patch_output, 14, 0x00},
+    {grade_patch_output, 15, 0x00},
+    {grade_patch_output, 16, 0x00},
+    {grade_patch_output, 17, 0x00},
+    {grade_patch_output, 18, 0x00},
+    {grade_patch_output, 19, 0x00},
+    {grade_patch_output, 20, 0x00},
+    {grade_patch_output, 21, 0x00},
+    {grade_patch_output, 22, 0x00},
+    {grade_patch_output, 23, 0x00},
+    {grade_patch_output, 24, 0x00},
+    {grade_patch_output, 25, 0x00},
+    {grade_patch_output, 26, 0x00},
+    {grade_patch_output, 27, 0x00},
+    {grade_patch_output, 28, 0x00},
+    {grade_patch_output, 29, 0x00},
+    {grade_patch_output, 30, 0x00},
+    {grade_patch_output, 31, 0x00},
+};
+// End of reference cases wwhhmsjvrt.
+// clang-format on
+
+/// Compare both the returned rectangle and all cells remembered while grading its edges.
+void check_grade_patch(World& world, const GradePatchCase& c) {
+    OA_CHECK(world.game->map_tiles_x == static_cast<int32_t>(c.game_width));
+    OA_CHECK(world.game->map_tiles_y == static_cast<int32_t>(c.game_height));
+    OA_CHECK(world.game->sea_level == c.game_sea);
+    auto grader = open_grader();
+    grader.footprint_x = c.grader_fx;
+    grader.footprint_z = c.grader_fz;
+    std::array<int32_t, 16> out{};
+    auto storage = std::as_writable_bytes(std::span{out});
+    std::fill(storage.begin(), storage.end(), std::byte{0xaa});
+    auto expected = out;
+    auto expected_bytes = std::as_writable_bytes(std::span{expected});
+    for (const auto& change :
+         std::span{grade_patch_changes}.subspan(c.first_change, c.change_count)) {
+        OA_CHECK(change.buffer == grade_patch_output && change.offset < expected_bytes.size());
+        if (change.offset < expected_bytes.size())
+            expected_bytes[change.offset] = static_cast<std::byte>(change.value);
+    }
+    CellGradeWindow window{};
+    std::fill(std::begin(window.cells), std::end(window.cells), c.slot0);
+    map_fill_grade_window(grader, c.x, c.z, c.width, c.height, out, window, world_view(world));
+    OA_CHECK(out == expected);
+    OA_CHECK(window.origin_x == c.base_x_after && window.origin_z == c.base_z_after);
+    const int32_t remembered[] = {
+        c.slot0_after,   c.slot1_after,   c.slot2_after,   c.slot3_after,   c.slot4_after,
+        c.slot5_after,   c.slot6_after,   c.slot7_after,   c.slot8_after,   c.slot9_after,
+        c.slot10_after,  c.slot11_after,  c.slot12_after,  c.slot13_after,  c.slot14_after,
+        c.slot15_after,  c.slot16_after,  c.slot17_after,  c.slot18_after,  c.slot19_after,
+        c.slot20_after,  c.slot21_after,  c.slot22_after,  c.slot23_after,  c.slot24_after,
+        c.slot25_after,  c.slot26_after,  c.slot27_after,  c.slot28_after,  c.slot29_after,
+        c.slot30_after,  c.slot31_after,  c.slot32_after,  c.slot33_after,  c.slot34_after,
+        c.slot35_after,  c.slot36_after,  c.slot37_after,  c.slot38_after,  c.slot39_after,
+        c.slot40_after,  c.slot41_after,  c.slot42_after,  c.slot43_after,  c.slot44_after,
+        c.slot45_after,  c.slot46_after,  c.slot47_after,  c.slot48_after,  c.slot49_after,
+        c.slot50_after,  c.slot51_after,  c.slot52_after,  c.slot53_after,  c.slot54_after,
+        c.slot55_after,  c.slot56_after,  c.slot57_after,  c.slot58_after,  c.slot59_after,
+        c.slot60_after,  c.slot61_after,  c.slot62_after,  c.slot63_after,  c.slot64_after,
+        c.slot65_after,  c.slot66_after,  c.slot67_after,  c.slot68_after,  c.slot69_after,
+        c.slot70_after,  c.slot71_after,  c.slot72_after,  c.slot73_after,  c.slot74_after,
+        c.slot75_after,  c.slot76_after,  c.slot77_after,  c.slot78_after,  c.slot79_after,
+        c.slot80_after,  c.slot81_after,  c.slot82_after,  c.slot83_after,  c.slot84_after,
+        c.slot85_after,  c.slot86_after,  c.slot87_after,  c.slot88_after,  c.slot89_after,
+        c.slot90_after,  c.slot91_after,  c.slot92_after,  c.slot93_after,  c.slot94_after,
+        c.slot95_after,  c.slot96_after,  c.slot97_after,  c.slot98_after,  c.slot99_after,
+        c.slot100_after, c.slot101_after, c.slot102_after, c.slot103_after, c.slot104_after,
+        c.slot105_after, c.slot106_after, c.slot107_after, c.slot108_after, c.slot109_after,
+        c.slot110_after, c.slot111_after, c.slot112_after, c.slot113_after, c.slot114_after,
+        c.slot115_after, c.slot116_after, c.slot117_after, c.slot118_after, c.slot119_after,
+        c.slot120_after, c.slot121_after, c.slot122_after, c.slot123_after, c.slot124_after,
+        c.slot125_after, c.slot126_after, c.slot127_after, c.slot128_after, c.slot129_after,
+        c.slot130_after, c.slot131_after, c.slot132_after, c.slot133_after, c.slot134_after,
+        c.slot135_after, c.slot136_after, c.slot137_after, c.slot138_after, c.slot139_after,
+        c.slot140_after, c.slot141_after, c.slot142_after, c.slot143_after, c.slot144_after,
+        c.slot145_after, c.slot146_after, c.slot147_after, c.slot148_after, c.slot149_after,
+        c.slot150_after, c.slot151_after, c.slot152_after, c.slot153_after, c.slot154_after,
+        c.slot155_after, c.slot156_after, c.slot157_after, c.slot158_after, c.slot159_after,
+        c.slot160_after, c.slot161_after, c.slot162_after, c.slot163_after, c.slot164_after,
+        c.slot165_after, c.slot166_after, c.slot167_after, c.slot168_after, c.slot169_after,
+        c.slot170_after, c.slot171_after, c.slot172_after, c.slot173_after, c.slot174_after,
+        c.slot175_after, c.slot176_after, c.slot177_after, c.slot178_after, c.slot179_after,
+        c.slot180_after, c.slot181_after, c.slot182_after, c.slot183_after, c.slot184_after,
+        c.slot185_after, c.slot186_after, c.slot187_after, c.slot188_after, c.slot189_after,
+        c.slot190_after, c.slot191_after, c.slot192_after, c.slot193_after, c.slot194_after,
+        c.slot195_after, c.slot196_after, c.slot197_after, c.slot198_after, c.slot199_after,
+        c.slot200_after, c.slot201_after, c.slot202_after, c.slot203_after, c.slot204_after,
+        c.slot205_after, c.slot206_after, c.slot207_after, c.slot208_after, c.slot209_after,
+        c.slot210_after, c.slot211_after, c.slot212_after, c.slot213_after, c.slot214_after,
+        c.slot215_after, c.slot216_after, c.slot217_after, c.slot218_after, c.slot219_after,
+        c.slot220_after, c.slot221_after, c.slot222_after, c.slot223_after, c.slot224_after,
+        c.slot225_after, c.slot226_after, c.slot227_after, c.slot228_after, c.slot229_after,
+        c.slot230_after, c.slot231_after, c.slot232_after, c.slot233_after, c.slot234_after,
+        c.slot235_after, c.slot236_after, c.slot237_after, c.slot238_after, c.slot239_after,
+        c.slot240_after, c.slot241_after, c.slot242_after, c.slot243_after, c.slot244_after,
+        c.slot245_after, c.slot246_after, c.slot247_after, c.slot248_after, c.slot249_after,
+        c.slot250_after, c.slot251_after, c.slot252_after, c.slot253_after, c.slot254_after,
+        c.slot255_after, c.slot256_after, c.slot257_after, c.slot258_after, c.slot259_after,
+        c.slot260_after, c.slot261_after, c.slot262_after, c.slot263_after, c.slot264_after,
+        c.slot265_after, c.slot266_after, c.slot267_after, c.slot268_after, c.slot269_after,
+        c.slot270_after, c.slot271_after, c.slot272_after, c.slot273_after, c.slot274_after,
+        c.slot275_after, c.slot276_after, c.slot277_after, c.slot278_after, c.slot279_after,
+        c.slot280_after, c.slot281_after, c.slot282_after, c.slot283_after, c.slot284_after,
+        c.slot285_after, c.slot286_after, c.slot287_after, c.slot288_after
+    };
+    static_assert(sizeof remembered == sizeof window.cells);
+    OA_CHECK(std::memcmp(window.cells, remembered, sizeof remembered) == 0);
+}
+
 void check_vtol_and_window() {
     OA_CHECK(sizeof(RemoteFlyer) == 0x27);
     OA_CHECK(sizeof(LocalFlyer) == 0x28);
@@ -1082,21 +2532,8 @@ void check_vtol_and_window() {
     OA_CHECK(hooks.bit_reads.size() == 2u);
     OA_CHECK(hooks.bit_reads[1] == 2);
 
-    int32_t out[4] = {};
-    CellGradeWindow window{};
-    map_fill_grade_window(open_grader(), 3, 5, 2, 2, out, window, world_view(world));
-    OA_CHECK(out[0] == 7);
-    OA_CHECK(out[1] == 6);
-    OA_CHECK(out[2] == 6);
-    OA_CHECK(out[3] == 6);
-    OA_CHECK(window.origin_x == 2);
-    OA_CHECK(window.origin_z == 4);
-    map_fill_grade_window(open_grader(), 0, 0, 2, 0, out, window, world_view(world));
-    OA_CHECK(window.origin_x == -1);
-    OA_CHECK(window.origin_z == -1);
-    int32_t origin_grade[1] = {};
-    map_fill_grade_window(open_grader(), 0, 0, 1, 1, origin_grade, window, world_view(world));
-    OA_CHECK(origin_grade[0] == 6);
+    for (const auto& c : grade_patch_cases)
+        check_grade_patch(world, c);
 }
 
 void bind_ready(World& world, Navigator& navigator, Hooks& hooks, oa_ref32 goal) {
@@ -1813,6 +3250,93 @@ void check_recorded() {
     }
 }
 
+struct FlightSample {
+    std::span<const StepLocalFlyerCall> calls;
+    const KingdomsUnit& unit;
+
+    int32_t take(StepLocalFlyerCalled id, int buffer = -1, int offset = 0) {
+        OA_CHECK(!calls.empty());
+        if (calls.empty())
+            return 0;
+        const auto& call = calls.front();
+        calls = calls.subspan(1);
+        OA_CHECK(call.called == id);
+        OA_CHECK(call.argument_count == (buffer == -1 ? 1 : 2));
+        OA_CHECK(call.arguments[0].buffer == step_local_flyer_goal);
+        OA_CHECK(call.arguments[0].offset == 0);
+        if (buffer != -1) {
+            OA_CHECK(call.arguments[1].buffer == buffer);
+            OA_CHECK(call.arguments[1].offset == offset);
+        }
+        return static_cast<int32_t>(call.result.offset);
+    }
+};
+
+void check_flight_sample() {
+    namespace movement = oa::kingdoms::sim::movement;
+    namespace map = oa::kingdoms::sim::map;
+    for (const auto& c : flyer_has_goal_cases) {
+        movement::FlyerPrefix prefix{};
+        prefix.goal = c.flyer_goal.buffer == flyer_has_goal_goal
+                          ? 7u
+                          : static_cast<oa_ref32>(c.flyer_goal.offset);
+        OA_CHECK(movement::path_flyer_has_goal(prefix) == c.result);
+    }
+    auto game = std::make_unique<KingdomsGame>();
+    const KingdomsUnit unit{};
+    const KingdomsUnitDef def{};
+    for (const auto& c : step_local_flyer_cases) {
+        LocalFlyer flyer{};
+        auto& p = flyer.prefix;
+        p.goal = c.flyer_goal.buffer == step_local_flyer_goal ? 7u : 0u;
+        p.unit = 1;
+        p.pos_x = c.flyer_x;
+        p.pos_y = c.flyer_y;
+        p.pos_z = c.flyer_z;
+        p.heading = c.flyer_heading;
+        flyer.carried = c.flyer_carried;
+        flyer.flag = c.flyer_flag;
+        movement::Motion motion{};
+        motion.flags = c.motion_flags;
+
+        auto expected = flyer;
+        auto bytes = std::as_writable_bytes(std::span{&expected, 1});
+        for (const auto& change :
+             std::span{step_local_flyer_changes}.subspan(c.first_change, c.change_count)) {
+            OA_CHECK(change.buffer == step_local_flyer_flyer);
+            bytes[change.offset] = std::byte{change.value};
+        }
+        FlightSample log{
+            std::span{step_local_flyer_calls}.subspan(c.first_call, c.call_count), unit
+        };
+        map::TrackHooks hooks{};
+        hooks.context = &log;
+        hooks.write_point = [](void* context, map::CellPoint& point) {
+            static_cast<FlightSample*>(context)->take(
+                step_local_flyer_calls_point, step_local_flyer_flyer, 12
+            );
+            point = {-1234, 5678, 9012};
+        };
+        hooks.cruise_kind = [](void* context) {
+            return static_cast<FlightSample*>(context)->take(step_local_flyer_calls_kind);
+        };
+        hooks.hold_heading = [](void* context, uint16_t* heading) {
+            *heading = 0xbeef;
+            return static_cast<FlightSample*>(context)->take(
+                step_local_flyer_calls_hold, step_local_flyer_flyer, 36
+            );
+        };
+        hooks.notice = [](void* context, const KingdomsUnit& actor) {
+            auto& sample = *static_cast<FlightSample*>(context);
+            OA_CHECK(&actor == &sample.unit);
+            return sample.take(step_local_flyer_calls_notice, step_local_flyer_unit);
+        };
+        movement::path_step_local_vtol(flyer, motion, *game, unit, def, 0, hooks);
+        OA_CHECK(log.calls.empty());
+        OA_CHECK(std::memcmp(&flyer, &expected, sizeof(flyer)) == 0);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1823,6 +3347,7 @@ int main() {
     check_footprint();
     check_navigator();
     check_vtol_and_window();
+    check_flight_sample();
     check_precision();
     check_recorded();
     check_bind_edges();

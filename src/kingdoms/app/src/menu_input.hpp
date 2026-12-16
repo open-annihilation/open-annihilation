@@ -23,6 +23,14 @@
 #include <string_view>
 #include <vector>
 
+namespace oa::kingdoms {
+struct KingdomsPlayer;
+}
+
+namespace oa::kingdoms::ui::hud {
+struct InfoHooks;
+}
+
 namespace oa::kingdoms::app {
 
 /// One pointer or key event, in the menu's 640x480 coordinates.
@@ -57,6 +65,11 @@ inline constexpr int32_t right = 0x4000004f;
 inline constexpr int32_t left = 0x40000050;
 inline constexpr int32_t down = 0x40000051;
 inline constexpr int32_t up = 0x40000052;
+/// Left and right modifier keys are released independently.
+inline constexpr int32_t left_ctrl = 0x400000e0;
+inline constexpr int32_t left_shift = 0x400000e1;
+inline constexpr int32_t right_ctrl = 0x400000e4;
+inline constexpr int32_t right_shift = 0x400000e5;
 } // namespace menu_keys
 
 /// The menu's key code of a key code as SDL gives it: its character for
@@ -91,6 +104,14 @@ struct HitBox {
 /// @return the caption as the engine shows it
 [[nodiscard]] std::string cross_platform_caption(std::string_view caption);
 
+/// A screen change requested by a menu control.
+enum class MenuAction : uint8_t {
+    none,
+    setup,
+    play,
+    previous,
+};
+
 /// The main menu's controls as window records, and what the pointer and keys
 /// do to them.
 class MenuInput {
@@ -109,6 +130,18 @@ class MenuInput {
     ~MenuInput();
     MenuInput(const MenuInput&) = delete;
     MenuInput& operator=(const MenuInput&) = delete;
+
+    /// Applies the HUD's selection and resource state to the installed unit panel.
+    /// @param[in,out] root installed InGameDesktop and panel descriptions
+    /// @param player local seat
+    /// @param info match resource history service
+    /// @param selected whether a local unit is selected
+    static void update_unit_menu(
+        oa::formats::gui::Widget& root,
+        const KingdomsPlayer& player,
+        ui::hud::InfoHooks info,
+        bool selected
+    );
 
     /// Routes one event through the desktop.
     ///
@@ -143,8 +176,10 @@ class MenuInput {
     /// True once Exit was clicked.
     [[nodiscard]] bool quit() const noexcept;
 
-    /// True once Resume was clicked on a pause menu.
-    [[nodiscard]] bool resumed() const noexcept;
+    /// Takes the pending navigation request once.
+    ///
+    /// @return the requested action or none
+    [[nodiscard]] MenuAction take_action() noexcept;
 
     /// The lines that say what each click did, since the last call: Exit
     /// ends the game and demo selections report what they opened.

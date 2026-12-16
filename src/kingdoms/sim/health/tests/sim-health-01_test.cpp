@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 #ifndef _WIN32
 #include <csignal>
@@ -25,6 +26,190 @@ using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::sim::health::not_implemented_routines;
 using oa::kingdoms::sim::health::set_veteran_level;
+
+// Reference cases, generated: set vymhtgghqz, 20 cases. Do not edit by hand.
+enum VeteranBuffer : int8_t { veteran_unit, veteran_definition };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct VeteranRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct VeteranCase {
+    const char* name{};
+    VeteranRef owner{};
+    VeteranRef unit_type{};
+    int32_t unit_experience{};
+    uint32_t unit_override_bits{};
+    uint32_t definition_step{};
+    uint32_t definition_flags{};
+    int32_t limit{};
+    int32_t result{};
+    bool limit_written{};
+    int32_t limit_after{};
+};
+
+inline constexpr VeteranCase veteran_cases[] = {
+    {"initial cap", {veteran_unit, 0}, {veteran_definition, 0}, 777, 0u, 10u, 0u, 10, 10, false, 0},
+    {"under cap", {veteran_unit, 0}, {veteran_definition, 0}, 37, 0u, 10u, 0u, 10, 3, false, 0},
+    {"exact", {veteran_unit, 0}, {veteran_definition, 0}, 100, 0u, 10u, 0u, 10, 10, false, 0},
+    {"zero", {veteran_unit, 0}, {veteran_definition, 0}, 0, 0u, 8u, 0u, 10, 0, false, 0},
+    {"below zero", {veteran_unit, 0}, {veteran_definition, 0}, -27, 0u, 8u, 0u, 10, -3, false, 0},
+    {"negative divisor",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     32,
+     0u,
+     4294967290u,
+     0u,
+     10,
+     -5,
+     false,
+     0},
+    {"negative limit",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     66,
+     0u,
+     10u,
+     0u,
+     -9,
+     -9,
+     false,
+     0},
+    {"no veteran", {veteran_unit, 0}, {veteran_definition, 0}, 123, 0u, 0u, 16u, 10, 0, false, 0},
+    {"ignored override",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     1,
+     1065353216u,
+     0u,
+     16u,
+     17,
+     0,
+     false,
+     0},
+    {"other bit", {veteran_unit, 0}, {veteran_definition, 0}, 44, 0u, 12u, 32u, 10, 3, false, 0},
+    {"negative zero",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     49,
+     2147483648u,
+     10u,
+     0u,
+     10,
+     4,
+     false,
+     0},
+    {"override",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     1,
+     1069547520u,
+     0u,
+     0u,
+     7,
+     7,
+     false,
+     0},
+    {"negative override",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     0,
+     3212836864u,
+     0u,
+     0u,
+     -9,
+     -9,
+     false,
+     0},
+    {"infinite",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     0,
+     2139095040u,
+     0u,
+     0u,
+     13,
+     13,
+     false,
+     0},
+    {"negative infinity",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     0,
+     4286578688u,
+     0u,
+     0u,
+     3,
+     3,
+     false,
+     0},
+    {"tiny", {veteran_unit, 0}, {veteran_definition, 0}, 0, 1u, 0u, 0u, 6, 6, false, 0},
+    {"quiet NaN",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     83,
+     2143289617u,
+     20u,
+     0u,
+     10,
+     4,
+     false,
+     0},
+    {"signalling NaN",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     17,
+     2139095041u,
+     7u,
+     0u,
+     10,
+     2,
+     false,
+     0},
+    {"minimum signed step",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     (-2147483647 - 1),
+     0u,
+     2147483648u,
+     0u,
+     10,
+     1,
+     false,
+     0},
+    {"minimum signed experience",
+     {veteran_unit, 0},
+     {veteran_definition, 0},
+     (-2147483647 - 1),
+     0u,
+     1u,
+     0u,
+     10,
+     (-2147483647 - 1),
+     false,
+     0},
+};
+// End of reference cases vymhtgghqz.
+
+/// Checks level reads without changing the unit's stored experience.
+void check_experience() {
+    using oa::kingdoms::sim::health::veteran_level;
+    for (const auto& row : veteran_cases) {
+        KingdomsUnit unit{};
+        unit.experience = row.unit_experience;
+        unit.level_override = std::bit_cast<float>(row.unit_override_bits);
+        KingdomsUnitDef definition{};
+        definition.experience = row.definition_step;
+        definition.special_flags = row.definition_flags;
+        OA_CHECK(veteran_level(unit, definition, row.limit) == row.result);
+        if (row.limit == 10)
+            OA_CHECK(veteran_level(unit, definition) == row.result);
+    }
+}
 
 struct LevelCase {
     const char* name = nullptr;
@@ -114,7 +299,8 @@ void check_levels() {
 }
 
 #ifndef _WIN32
-void expect_named_end() {
+template <class Action>
+void expect_named_end(const char* message, Action action) {
     int pipe_fds[2] = {-1, -1};
     OA_CHECK(pipe(pipe_fds) == 0);
     if (pipe_fds[0] < 0)
@@ -125,7 +311,7 @@ void expect_named_end() {
         dup2(pipe_fds[1], STDERR_FILENO);
         close(pipe_fds[0]);
         close(pipe_fds[1]);
-        oa::kingdoms::sim::health::not_implemented("pending");
+        action();
         _exit(0);
     }
     close(pipe_fds[1]);
@@ -146,7 +332,7 @@ void expect_named_end() {
     buffer[filled] = '\0';
     int status = 0;
     OA_CHECK(waitpid(child, &status, 0) == child);
-    OA_CHECK(std::strcmp(buffer, "not implemented: pending\n") == 0);
+    OA_CHECK(std::strcmp(buffer, message) == 0);
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 #endif
@@ -155,9 +341,21 @@ void expect_named_end() {
 
 int main() {
     check_names();
+    check_experience();
     check_levels();
 #ifndef _WIN32
-    expect_named_end();
+    expect_named_end("not implemented: pending\n", [] {
+        oa::kingdoms::sim::health::not_implemented("pending");
+    });
+    for (const uint32_t step : {0u, 0xffffffffu}) {
+        expect_named_end("invalid veteran experience step\n", [step] {
+            KingdomsUnit unit{};
+            unit.experience = std::numeric_limits<int32_t>::min();
+            KingdomsUnitDef definition{};
+            definition.experience = step;
+            (void)oa::kingdoms::sim::health::veteran_level(unit, definition);
+        });
+    }
 #endif
     return oa::test::check_exit_status();
 }

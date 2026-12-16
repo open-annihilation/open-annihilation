@@ -15,6 +15,10 @@
 #include <span>
 #include <string_view>
 
+namespace oa::kingdoms::sim::movement {
+struct FlyerWorld;
+}
+
 namespace oa::kingdoms::sim::map {
 
 /// Set while a unit's footprint still has to be written onto the plots.
@@ -89,19 +93,8 @@ inline constexpr int32_t grade_window_cells = grade_window_side * grade_window_s
 /// Empty link in a spray pool. A live spray uses an index into the pool.
 inline constexpr uint32_t spray_link_none = 0xffffffffu;
 
-#pragma pack(push, 1)
-
-/// One cell of the unit grid. The first unit sits after the leading bytes.
-struct UnitGridCell {
-    uint8_t leading[6]{};
-    /// 0 when the cell is empty, otherwise one plus the unit's slot.
-    uint32_t first{};
-};
-
-OA_ASSERT_SIZE(UnitGridCell, 10);
-OA_ASSERT_OFFSET(UnitGridCell, first, 6);
-
-#pragma pack(pop)
+/// Footprint searches use the same bucket records as map grades and aim heights.
+using UnitGridCell = GridCell;
 
 /// Grades remembered for a seventeen-by-seventeen patch of cells.
 ///
@@ -222,6 +215,11 @@ struct MapWorld {
     /// Grid cell used when a footprint leaves the map. A carried aim whose
     /// grid cell is this one returns 0.
     GridCell* off_map_cell{};
+
+    /// Shares the map tables used to remove and stamp flying footprints.
+    /// @param count number of live plots
+    /// @return a view borrowing the map's records and generator
+    [[nodiscard]] movement::FlyerWorld flyer_world(std::size_t count) const noexcept;
 };
 
 /// Calls this unit does not make itself.
@@ -250,11 +248,11 @@ struct FootprintHooks {
     /// Refreshes the window that covers a packed origin and a packed extent.
     void (*refresh_window)(void* context, uint32_t packed_origin, uint32_t packed_extent){};
 
-    /// Grows the blocked footprint. The origin is one cell before the unit and
+    /// Refreshes the terrain heights under and around the footprint. The origin is one cell before the unit and
     /// the extent is the footprint plus two cells, both packed.
     void (*grow_footprint)(void* context, uint32_t packed_origin, uint32_t packed_extent){};
 
-    /// The grid-bucket word kept beside the unit. The returned pointer is the word.
+    /// Optional external grid link. Without one the packed unit stores its cell.
     uint32_t* (*grid_link)(void* context, KingdomsUnit& unit){};
 
     /// Yard bytes of a unit's definition. One byte per footprint cell, row by row.
@@ -495,6 +493,13 @@ int32_t map_test_yard_cells(
     const FootprintHooks& hooks
 );
 
+/// Updates the four-corner height range of each plot inside a rectangle.
+/// @param origin packed signed x and z of the first plot
+/// @param extent packed signed column and row counts
+/// @param world match and writable plot grid
+/// @quirk The last row and column keep their previous values.
+void map_refresh_plot_heights(uint32_t origin, uint32_t extent, const MapWorld& world);
+
 /// Marks the footprint pending, stamps the units on it, and refreshes the window.
 ///
 /// @param[in,out] unit unit whose footprint is refreshed
@@ -669,6 +674,21 @@ void map_visit_units_in_world_rect(
     void* context
 );
 
+/// Calls visit in bucket and chain order within a 16.16 horizontal radius.
+/// The squared deltas lose their low words separately before addition.
+/// @param point centre of the disk
+/// @param radius fixed-point radius
+/// @param world unit grid and pool
+/// @param visit receives each unit inside or on the edge
+/// @param context passed to visit
+void sim_visit_area(
+    const CellPoint& point,
+    int32_t radius,
+    const MapWorld& world,
+    void (*visit)(void*, KingdomsUnit&),
+    void* context
+);
+
 /// Returns the packed cell, or the nearest cell the move test accepts.
 ///
 /// The search walks square rings out to the ring limit. Horizontal rows are
@@ -691,6 +711,31 @@ void map_visit_units_in_world_rect(
     const uint8_t* yard,
     uint32_t packed_cell,
     int32_t& accepted_height,
+    const MapWorld& world,
+    const FootprintHooks& hooks
+);
+
+struct SeatSearch;
+
+/// Tries up to thirty cells on the seat's land or water building grid.
+/// @param seat grid spacing and offsets of the builder's owner
+/// @param def type being placed
+/// @param yard footprint bytes, or null for a mobile unit
+/// @param spell first weapon of an armed structure
+/// @param origin search centre in world coordinates
+/// @param radius maximum distance in map pixels
+/// @param[out] cell packed coordinates on success, or null to test only
+/// @param world terrain and synchronized generator
+/// @param hooks map footprint services
+/// @return whether a legal footprint free of sacred sites was found
+[[nodiscard]] bool map_find_build_cell(
+    const SeatSearch& seat,
+    const KingdomsUnitDef& def,
+    const uint8_t* yard,
+    const KingdomsWeapon* spell,
+    const CellPoint& origin,
+    int32_t radius,
+    uint32_t* cell,
     const MapWorld& world,
     const FootprintHooks& hooks
 );

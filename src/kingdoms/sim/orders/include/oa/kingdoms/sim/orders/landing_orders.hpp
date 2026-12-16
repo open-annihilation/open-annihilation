@@ -59,16 +59,16 @@ struct LandingHooks {
     /// Builds a goal at `position` in `goal`, a slot of the goal store.
     /// A null goal is still passed through.
     void (*goal_at_point)(
-        void* context, uint8_t* goal, KingdomsOrder& order, const map::CellPoint& position
+        void* context, AirGoal* goal, KingdomsOrder& order, const map::CellPoint& position
     ) = nullptr;
 
     /// Builds a goal that seeks `target` in `goal`. A null goal is still passed.
-    void (*goal_seek)(void* context, uint8_t* goal, KingdomsOrder& order, uint32_t target) =
+    void (*goal_seek)(void* context, AirGoal* goal, KingdomsOrder& order, uint32_t target) =
         nullptr;
 
     /// Sets the goal's arrival radius. A null goal is still passed through.
     /// Called before the order's hold bits are written and before the goal is attached.
-    void (*set_arrival)(void* context, uint8_t* goal, int32_t radius) = nullptr;
+    void (*set_arrival)(void* context, AirGoal* goal, int32_t radius) = nullptr;
 
     /// Nonzero when `unit` is inside the span. The follow calls are
     /// `(unit, 1, 3)` and `(unit, 0, 4)`.

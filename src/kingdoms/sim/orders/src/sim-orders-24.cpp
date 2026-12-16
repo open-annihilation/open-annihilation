@@ -10,6 +10,8 @@
 #include "oa/kingdoms/sim/orders.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
 
+#include "oa/kingdoms/sim/orders/order_text.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -21,6 +23,7 @@ namespace {
 
 namespace game_math = oa::base::game_math;
 constexpr game_math::SumOfSquares direct_squares{};
+constexpr uint32_t health_changed = 0x800u;
 constexpr uint8_t building_ready = 1;
 constexpr uint32_t waiting_for_script = 4;
 constexpr uint32_t help_or_repair = 8;
@@ -303,15 +306,22 @@ bool face_target(
 }
 
 int32_t mark_step(ConstructionEnv& env, KingdomsUnit& unit, KingdomsOrder& order, uint32_t pieces) {
-    if ((unit.script_bits & building_ready) == 0) {
-        order.pieces = pieces | waiting_for_script;
-        return 2;
-    }
+    const auto result = sim_mark_unless_script_bit(unit, order, pieces);
+    if (result != 1)
+        return result;
     set_activity(env, unit, activity_bits, 1);
     return 1;
 }
 
-bool poor_pool(ConstructionEnv& env, KingdomsUnit& unit, const KingdomsUnitDef* income_def) {
+enum class PoolUse { field, factory };
+constexpr double factory_pool_min = pool_min * (1.0 / 3.0);
+
+bool poor_pool(
+    ConstructionEnv& env,
+    KingdomsUnit& unit,
+    const KingdomsUnitDef* income_def,
+    PoolUse use = PoolUse::field
+) {
     const KingdomsPlayer& seat = seat_of(env, unit);
     if (seat.occupied == 0 || seat.status != seat_ready || seat.index >= seat_limit)
         return false;
@@ -324,7 +334,9 @@ bool poor_pool(ConstructionEnv& env, KingdomsUnit& unit, const KingdomsUnitDef* 
         std::isgreaterequal(static_cast<double>(income_def->mogrium_income), income_min))
         return false;
     const KingdomsPlayerPool& pool = pool_of(env, seat);
-    return !std::isgreaterequal(static_cast<double>(pool.ratio), pool_min);
+    const double ratio = pool.ratio;
+    return use == PoolUse::factory ? ratio < factory_pool_min
+                                   : !std::isgreaterequal(ratio, pool_min);
 }
 
 uint32_t allow_count(ConstructionEnv& env, const KingdomsUnit& unit, uint16_t type) {
@@ -792,7 +804,7 @@ int32_t repair_distance(const KingdomsUnit& unit, const KingdomsOrder& order) {
     ));
 }
 
-int32_t repair_wait(ConstructionEnv& env) {
+int32_t retry_delay(ConstructionEnv& env) {
     return static_cast<int32_t>(draw(env, roll_repair)) + repair_added;
 }
 
@@ -821,7 +833,7 @@ int32_t repair_state_2(
         if (within) {
             order.extra =
                 static_cast<int32_t>(static_cast<uint32_t>(order.extra) + repair_extra_more);
-            delay = repair_wait(env);
+            delay = retry_delay(env);
         }
         sleep_order(env, order, delay);
         order.state = 1;
@@ -844,7 +856,7 @@ int32_t repair_state_2(
         return 4;
     }
     order.pieces = pieces_approach;
-    sleep_order(env, order, repair_wait(env));
+    sleep_order(env, order, retry_delay(env));
     return 2;
 }
 
@@ -875,6 +887,119 @@ int32_t repair_state_4(
 
 } // namespace
 
+void credit_built_feature(KingdomsUnit& unit) noexcept {
+    constexpr uint8_t feature_credit = 9;
+    unit.credit_state = feature_credit;
+    unit.flags |= unit_held;
+}
+
+void sim_finish_construction(
+    KingdomsUnit* builder, KingdomsUnit* target, int32_t mode, ConstructionEnv& env
+) {
+    const bool live = builder && (builder->flags & OA_KINGDOMS_UNIT_ALIVE) != 0;
+    if ((!mode && !live) || !target || !(target->flags & OA_KINGDOMS_UNIT_ALIVE))
+        return;
+    auto& calls = env.hooks;
+    if (live) {
+        const auto& type = definition_of(env, *builder);
+        const uint32_t caps = type.capability_flags;
+        const bool allowed =
+            (type.trait_flags & OA_KINGDOMS_TRAIT_BUILDER) &&
+            (!(caps & OA_KINGDOMS_CAP_BUILDER_LIMITED) ||
+             build_list_has_type(
+                 type, need(calls.build_ids, "build menu")(calls.context, type), target->type_index
+             ));
+        if (!allowed && !(caps & (OA_KINGDOMS_CAP_CAN_RESURRECT | OA_KINGDOMS_CAP_CAN_ANIMATE)) &&
+            builder != target)
+            return;
+    }
+    target->build_remaining = 0;
+    target->flags |= health_changed;
+    const auto local = [&] {
+        const auto& seat = seat_of(env, *target);
+        return seat.occupied && (seat.status == 1 || seat.status == 2);
+    };
+    if (local() && !(target->flags & OA_KINGDOMS_UNIT_STRUCTURE) && target->carrier)
+        need(calls.carry_link, "carry link")(calls.context, *target, nullptr, -1, 1, 1);
+    if (definition_of(env, *target).trait_flags & OA_KINGDOMS_TRAIT_ACTIVATE_WHEN_BUILT)
+        set_activity(env, *target, 1, 1);
+    if (feature_trait(definition_of(env, *target)))
+        credit_built_feature(*target);
+    if (local() && !mode)
+        need(calls.send_complete, "send build complete")(calls.context, *builder, *target);
+}
+
+int32_t sim_advance_build_remaining(
+    KingdomsUnit& builder,
+    KingdomsUnit& target,
+    float amount,
+    const KingdomsUnitDef& type,
+    KingdomsPlayerPool& pool,
+    const BuildTransitions& transitions
+) {
+    if (matches_zero(target.build_remaining))
+        return 0;
+    constexpr uint32_t construction_requested = 0x10000000u;
+    const bool forward = amount >= 0;
+    if (forward)
+        target.dirty_bits |= construction_requested;
+    const double work =
+        forward ? static_cast<double>(amount) * pool.ratio : -static_cast<double>(amount);
+    if (!(work > 0))
+        return 0;
+    double change = work * type.build_rate;
+    float cost = static_cast<float>(change * type.build_cost);
+    const auto update_health = [&](double remaining) {
+        const auto value = oa::base::game_math::truncate_low32((1.0 - remaining) * type.max_damage);
+        target.health = static_cast<int16_t>(static_cast<uint16_t>(value));
+        target.flags |= health_changed;
+    };
+    if (amount > 0) {
+        const auto requested = static_cast<double>(type.build_rate) * type.build_cost * amount;
+        pool.requested = static_cast<float>(pool.requested + requested);
+        if (cost > pool.level && cost > 0) {
+            const double ratio = pool.level > 0 ? static_cast<double>(pool.level) / cost : 0;
+            cost = static_cast<float>(ratio * cost);
+            change *= ratio;
+        }
+        target.build_remaining = static_cast<float>(target.build_remaining - change);
+        pool.level -= cost;
+        if (!(target.build_remaining > 0)) {
+            target.build_remaining = 0;
+            target.health = static_cast<int16_t>(static_cast<uint16_t>(type.max_damage));
+            need(transitions.finish, "finish construction")(
+                transitions.context, builder, target, 0
+            );
+        } else {
+            update_health(target.build_remaining);
+        }
+        return 1;
+    }
+    const double remaining = target.build_remaining + change;
+    target.build_remaining = static_cast<float>(remaining);
+    if (remaining >= 1.0) {
+        target.health = 0;
+        need(transitions.damage, "reclaim damage")(
+            transitions.context, target, target, 30000, 11, 0
+        );
+        return 0;
+    }
+    update_health(remaining);
+    pool.level += cost;
+    pool.total += cost;
+    pool.produced += cost;
+    return 0;
+}
+
+int32_t
+sim_mark_unless_script_bit(const KingdomsUnit& unit, KingdomsOrder& order, uint32_t pieces) {
+    if ((unit.script_bits & building_ready) == 0) {
+        order.pieces = pieces | waiting_for_script;
+        return 2;
+    }
+    return 1;
+}
+
 int32_t
 sim_order_build(KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, ConstructionEnv& env) {
     if (unit.motion == 0)
@@ -904,6 +1029,160 @@ sim_order_build(KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, Constr
         return build_state_4(env, unit, order);
     default:
         return 7;
+    }
+}
+
+namespace {
+constexpr uint32_t factory_on = 1;
+constexpr uint32_t factory_activities = factory_on | activity_bits;
+constexpr uint32_t factory_timer = 2;
+constexpr uint32_t factory_work_events = 0x4a;
+constexpr uint8_t first_retry = 5;
+constexpr uint8_t retry_placement = 25;
+constexpr uint8_t placement_step = 2;
+constexpr int32_t cancel_damage = 30000;
+constexpr int32_t cancel_kind = 11;
+
+/// Consume one entry of a finite production run.
+void consume_build(KingdomsOrder& order) {
+    if (order.extra < extra_keep)
+        order.extra = deduct_work(order.extra, 1);
+}
+
+/// Place a unit at the building's current construction piece.
+int32_t factory_place(
+    KingdomsUnit& unit,
+    KingdomsOrder& order,
+    ConstructionEnv& env,
+    OrderQueueEnv& queue,
+    const FactoryHooks& hooks
+) {
+    const auto piece = need(hooks.query_piece, "QueryBuildInfo")(hooks.context, unit);
+    const auto pos = need(hooks.position, "piece position")(hooks.context, unit, piece);
+    order.pos_x = pos.x;
+    order.pos_y = pos.y;
+    order.pos_z = pos.z;
+    const auto& type = definition_at(env, order.count);
+    const auto cells = cells_of(pos.x, pos.z, type.footprint_x, type.footprint_z);
+    int32_t height{};
+    if (!map::map_test_move_cells(
+            type,
+            env.yard,
+            footprint_probe,
+            pack_words(cells.x, cells.z),
+            static_cast<int32_t>(unit.flags & occupy_mask),
+            0,
+            height,
+            env.map_world,
+            env.footprint
+        )) {
+        sleep_order(env, order, retry_delay(env));
+        order.pieces |= factory_timer;
+        return 2;
+    }
+    if (poor_pool(env, unit, &type, PoolUse::factory))
+        return 8;
+    place_at(env, unit, order);
+    auto* placed = unit_at(env, order.target);
+    if (!placed) {
+        if (!allow_count(env, unit, static_cast<uint16_t>(order.count))) {
+            set_activity(env, unit, factory_activities, 0);
+            return 8;
+        }
+        chatter(env, unit, "UNITCHATTER_NOMOREUNITS");
+        order.state = first_retry;
+        order.pieces |= factory_timer;
+        sleep_order(env, order, wait_step);
+        return 4;
+    }
+    need(hooks.carry, "carry link")(hooks.context, *placed, &unit, piece, 1, 1);
+    queue_named(env, "getbuilt", unit_at(env, order.target), &unit, 0);
+    set_activity(env, unit, activity_bits, 1);
+    start_building_script(unit, 0, 0, queue);
+    return 1;
+}
+} // namespace
+
+int32_t audio_chatter_for_construction(
+    KingdomsUnit& unit,
+    KingdomsOrder& order,
+    uint32_t flags,
+    ConstructionEnv& env,
+    OrderQueueEnv& queue,
+    const FactoryHooks& hooks
+) {
+    const auto target = [&] { return unit_at(env, order.target); };
+    if (flags & command_cancel) {
+        if (order.target) {
+            need(hooks.complete, "finish construction")(hooks.context, unit, target(), 0);
+            need(hooks.damage, "reclaim damage")(
+                hooks.context,
+                unit,
+                *need(target(), "cancelled unit"),
+                cancel_damage,
+                cancel_kind,
+                0
+            );
+        }
+        set_activity(env, unit, factory_activities, 0);
+        return 5;
+    }
+    if ((flags & site_command_abort) ||
+        (order.target && !alive_and_free(*need(target(), "building target")))) {
+        chatter(env, unit, "UNITCHATTER_CONSTRUCTIONSTOPPED");
+        consume_build(order);
+        rebind(env, order, nullptr);
+        return 0;
+    }
+    if (unit.flags & OA_KINGDOMS_UNIT_ARMED)
+        need(hooks.refresh_weapons, "building weapons")(hooks.context, unit);
+    switch (order.state) {
+    case 0:
+        rebind(env, order, nullptr);
+        if (!(unit.flags & OA_KINGDOMS_UNIT_STRUCTURE))
+            return 7;
+        if (order.extra < 1) {
+            set_activity(env, unit, factory_on, 0);
+            return 5;
+        }
+        set_activity(env, unit, factory_on, 1);
+        return 1;
+    case 1:
+        return sim_mark_unless_script_bit(unit, order, factory_timer);
+    case placement_step:
+        return factory_place(unit, order, env, queue, hooks);
+    case 3: {
+        auto* subject = target();
+        if (!subject)
+            return 7;
+        const float amount = worker_amount(definition_of(env, unit));
+        if (need(env.hooks.advance_build, "advance build")(
+                env.hooks.context, unit, *subject, amount
+            )) {
+            need(hooks.nano_piece, "QueryNanoPiece")(hooks.context, unit);
+            emit_effect(env, need(target(), "building target")->script_machine, 1, 0);
+        }
+        if (matches_zero(need(target(), "building target")->build_remaining))
+            return 1;
+        sleep_order(env, order, wait_step);
+        order.pieces |= factory_work_events;
+        return 2;
+    }
+    case 4:
+        set_activity(env, unit, activity_bits, 0);
+        need(hooks.complete, "finish construction")(hooks.context, unit, target(), 0);
+        rebind(env, order, nullptr);
+        consume_build(order);
+        return 0;
+    case retry_placement:
+        order.state = placement_step;
+        return 4;
+    default:
+        if (order.state > retry_placement)
+            return 7;
+        order.pieces |= factory_timer;
+        sleep_order(env, order, retry_delay(env));
+        return 1;
     }
 }
 
@@ -1003,7 +1282,7 @@ sim_order_repair(KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, Const
             pack_words(target->footprint_x, target->footprint_z)
         );
         order.pieces = pieces_approach;
-        sleep_order(env, order, repair_wait(env));
+        sleep_order(env, order, retry_delay(env));
         return 1;
     case 2:
         return repair_state_2(env, unit, order, flags, *target);

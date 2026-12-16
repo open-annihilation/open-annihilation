@@ -6,7 +6,7 @@
 
 #include "oa/kingdoms/audio/sound.hpp"
 
-#include "oa/audio/game_audio.hpp"
+#include "oa/audio/sound_keys.hpp"
 #include "oa/audio/mixer.hpp"
 
 #include "oa/test/check.hpp"
@@ -1549,9 +1549,88 @@ void check_shared() {
     OA_CHECK(probe.opens == 1);
 }
 
+// clang-format off
+// Reference cases, generated: set xyqjvpyqhq, 6 cases. Do not edit by hand.
+enum SoundKeyBuffer : int8_t { sound_key_game, sound_key_text };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SoundKeyRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SoundKeyCase {
+    const char* name{};
+    SoundKeyRef key{};
+    int32_t game_count{};
+    uint8_t game_first{};
+    uint8_t game_second{};
+    uint8_t game_third{};
+    uint8_t text_letter{};
+    SoundKeyRef active{};
+    int32_t result{};
+    /// Index into sound_key_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SoundKeyCase sound_key_cases[] = {
+    {"empty", {sound_key_text, 0}, 0, 65u, 66u, 67u, 65u, {sound_key_game, 0}, 65535, 0, 0},
+    {"lower", {sound_key_text, 0}, 3, 65u, 66u, 67u, 97u, {sound_key_game, 0}, 0, 0, 1},
+    {"gap", {sound_key_text, 0}, 3, 65u, 0u, 66u, 98u, {sound_key_game, 0}, 2, 1, 2},
+    {"blank", {sound_key_text, 0}, 3, 65u, 66u, 0u, 0u, {sound_key_game, 0}, 65535, 3, 2},
+    {"missing", {sound_key_text, 0}, 2, 65u, 66u, 67u, 67u, {sound_key_game, 0}, 65535, 5, 2},
+    {"first", {sound_key_text, 0}, 3, 97u, 65u, 65u, 65u, {sound_key_game, 0}, 0, 7, 1},
+};
+enum SoundKeyCalled : uint8_t { sound_key_calls_compare };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SoundKeyCall {
+    SoundKeyCalled called{};
+    uint8_t argument_count{};
+    SoundKeyRef arguments[2]{};
+    SoundKeyRef result{};
+};
+inline constexpr SoundKeyCall sound_key_calls[] = {
+    {sound_key_calls_compare, 2, {{sound_key_game, 20092}, {sound_key_text, 0}}, {-1, 0}},
+    {sound_key_calls_compare, 2, {{sound_key_game, 20092}, {sound_key_text, 0}}, {-1, 1}},
+    {sound_key_calls_compare, 2, {{sound_key_game, 20156}, {sound_key_text, 0}}, {-1, 0}},
+    {sound_key_calls_compare, 2, {{sound_key_game, 20092}, {sound_key_text, 0}}, {-1, 1}},
+    {sound_key_calls_compare, 2, {{sound_key_game, 20124}, {sound_key_text, 0}}, {-1, 1}},
+    {sound_key_calls_compare, 2, {{sound_key_game, 20092}, {sound_key_text, 0}}, {-1, 1}},
+    {sound_key_calls_compare, 2, {{sound_key_game, 20124}, {sound_key_text, 0}}, {-1, 1}},
+    {sound_key_calls_compare, 2, {{sound_key_game, 20092}, {sound_key_text, 0}}, {-1, 0}},
+};
+// End of reference cases xyqjvpyqhq.
+// clang-format on
+
+void check_sound_key(const SoundKeyCase& row) {
+    char keys[3][OA_KINGDOMS_SOUND_NAME_BYTES]{};
+    keys[0][0] = static_cast<char>(row.game_first);
+    keys[1][0] = static_cast<char>(row.game_second);
+    keys[2][0] = static_cast<char>(row.game_third);
+    const char name[]{static_cast<char>(row.text_letter), 0};
+    for (uint32_t i = 0; i < row.call_count; ++i) {
+        const auto& call = sound_key_calls[row.first_call + i];
+        const auto offset =
+            call.arguments[0].offset - offsetof(oa::kingdoms::KingdomsGame, sound_key);
+        const auto index = offset / sizeof(keys[0]);
+        OA_CHECK(call.arguments[0].buffer == sound_key_game);
+        OA_CHECK(call.arguments[1].buffer == sound_key_text);
+        OA_CHECK(index < std::size(keys));
+        if (index < std::size(keys)) {
+            const auto found = oa::audio::game_audio::find_sound_key({keys + index, 1}, name);
+            OA_CHECK((found == 0) == (call.result.offset == 0));
+        }
+    }
+    OA_CHECK(
+        oa::audio::game_audio::find_sound_key({keys, static_cast<size_t>(row.game_count)}, name) ==
+        row.result
+    );
+}
 } // namespace
 
 int main() {
+    for (const auto& row : sound_key_cases)
+        check_sound_key(row);
     check_published();
     check_device();
     check_placed();

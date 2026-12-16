@@ -9,6 +9,10 @@
 
 #include <cstdint>
 
+namespace oa {
+class AssetStore;
+}
+
 namespace oa::kingdoms::data::defs_sounds {
 
 /// Names registered while sound classes are read. Comparison uses the first
@@ -94,6 +98,33 @@ void reset(SoundNameTable* names) noexcept;
     bool defer_sounds,
     formats::tdf::ParseError* error
 ) noexcept;
+
+/// Sound loading policy for the active match.
+struct MatchSounds {
+    KingdomsGame& game;
+    bool defer_sounds{};
+    bool disabled{};
+    void* context{};
+    /// Loads a bare file name on the first registration, returning its sample
+    /// handle or zero on failure. Required when sound is enabled.
+    oa_ref32 (*load)(void* context, const char* file){};
+};
+
+/// Registers an unkeyed sound in the active match, even when muted.
+///
+/// @param match live sample registry and device
+/// @param file name to look up or register
+/// @return existing or new slot, or zero if the registry is full
+[[nodiscard]] uint32_t register_sound_file(const MatchSounds& match, const char* file);
+
+/// Appends the mounted sound classes and resolves the choices in file order.
+/// Empty files contribute no classes. Deferred choices keep the file name
+/// until the first time the sound is played.
+///
+/// @param store mounted game data
+/// @param[in,out] table sound classes of this match
+/// @param match active registry and sound device
+void load_sound_classes(const AssetStore& store, SoundClassTable& table, const MatchSounds& match);
 
 /// Finds a class by name, ignoring ASCII case.
 ///

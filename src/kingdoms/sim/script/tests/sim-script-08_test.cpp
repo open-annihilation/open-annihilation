@@ -370,7 +370,9 @@ void check_wind_start(const WindStartCase& test) {
     game.wind_dir = test.game_direction;
     const auto before = unit;
     OA_CHECK(us::unit_script_attach(&world, &unit, &instance, functions, {}, vm::find_script));
-    wind::cob_start_wind_change(world, game, unit, definition, functions);
+    auto* script = us::unit_script_of<vm::Vm>(&world, &unit);
+    OA_CHECK(script);
+    wind::cob_start_wind_change(*script, game, unit, definition, functions);
     us::unit_script_detach(&world, &unit, &instance);
     OA_CHECK(std::memcmp(&unit, &before, sizeof unit) == 0);
 

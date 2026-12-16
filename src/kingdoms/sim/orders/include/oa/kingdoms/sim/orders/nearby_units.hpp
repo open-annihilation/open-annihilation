@@ -235,12 +235,12 @@ struct NearbyHooks {
     int16_t (*heading_between)(void* context, const WorldPoint& from, const WorldPoint& to){};
 
     /// Low byte. Nonzero snaps the cell. May replace `cell`. Used when the yard bit is set.
-    /// Thiscall on the picture. Arguments are the definition, the packed word, and the cell.
+    /// Thiscall on the picture. Arguments are the definition, the search centre, and the cell.
     uint8_t (*feature_cell)(
         void* context,
         SeatPicture& picture,
         const KingdomsUnitDef& definition,
-        uint32_t packed,
+        const WorldPoint& origin,
         uint32_t& cell
     ){};
 
@@ -249,7 +249,7 @@ struct NearbyHooks {
         void* context,
         SeatPicture& picture,
         const KingdomsUnitDef& definition,
-        uint32_t packed,
+        const WorldPoint& origin,
         uint32_t& cell
     ){};
 
@@ -493,20 +493,21 @@ void copy_picture_anchor_mirrored(
 ///
 /// The yard bit selects the feature search; a clear bit selects the yard search. On success,
 /// x is the definition's footprint width plus twice the cell x, shifted left 19, and z is the
-/// definition's footprint height plus twice the cell z, shifted left 19. `packed` only goes to
+/// definition's footprint height plus twice the cell z, shifted left 19. `origin` only goes to
 /// the search. The search works on its own copy of `cell`, so the caller's word is not changed.
 /// The height word of `out` is left unchanged, and `out` is left alone when the search refuses.
 ///
 /// @param seat seat index
-/// @param packed word handed to the search
+/// @param origin world position at the centre of the search
 /// @param cell cell word the search starts from; the cell it settles on is used
 /// @param definition unit being placed
 /// @param[out] out world point; height is not written
 /// @param seats ten pictures
 /// @param hooks `feature_cell` or `yard_cell`, and `yard_mark`
-void snap_build_cell(
+/// @return low byte from the selected search
+[[nodiscard]] uint8_t snap_build_cell(
     int32_t seat,
-    uint32_t packed,
+    const WorldPoint& origin,
     uint32_t cell,
     const KingdomsUnitDef& definition,
     WorldPoint& out,

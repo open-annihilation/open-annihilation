@@ -43,15 +43,6 @@ uint32_t cob_chain_has_id(
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
     static constexpr std::string_view pending[] = {
-        "cob_write_script_short",
-        "cob_bind_script_object",
-        "cob_write_script_bit0",
-        "cob_set_script_bit1",
-        "cob_set_script_bit2",
-        "cob_set_script_bit3",
-        "cob_script_bit0",
-        "cob_script_bit1",
-        "cob_script_bit2",
         "cob_script_bit3",
     };
     return pending;

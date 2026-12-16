@@ -12,6 +12,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 
+#include <span>
 #include <cstdint>
 
 namespace oa::kingdoms::sim::script::calls {
@@ -121,6 +122,57 @@ struct GroundHooks {
     /// speed limit binds this.
     int32_t* (*scaled_speed_limit)(void* context, KingdomsUnit* unit, int32_t* out){};
 };
+
+/// Borrowed lists filled by the map grader for one probe.
+struct RouteOccupants {
+    int32_t grade{};
+    std::span<const uint16_t> ordinary{};
+    std::span<const uint16_t> gates{};
+};
+
+/// Live match records and the order calls needed by the forward probe.
+struct GroundProbe {
+    void* context{};
+    std::span<const KingdomsUnit> units{};
+    std::span<const Motion> motions{};
+    const GroundHooks* ground{};
+    RouteOccupants (*grade)(void*, const KingdomsUnit&, int32_t cell, int32_t mode){};
+    uint8_t (*can_open)(void*, oa_ref32 group){};
+};
+
+/// Grades the proposed footprint and checks the direction and speed of its occupants.
+[[nodiscard]] int32_t movement_probe_occupied_cell(
+    KingdomsUnit& unit,
+    const KingdomsPlayer& seat,
+    const WorldPoint& point,
+    const GroundProbe& probe
+);
+
+/// The periodic seat chooses the bit of the sight grid used by floating units.
+struct RouteSurvey {
+    void* context{};
+    uint8_t disabled{};
+    std::span<const uint16_t> sight{};
+    int32_t (*probe)(void*, KingdomsUnit&, const KingdomsPlayer&, const WorldPoint&){};
+};
+
+/// Checks the cells ahead and around a moving unit and advances past close
+/// waypoints. Each advance repeats the probes on the shortened route.
+void movement_step_around_cells(
+    Motion& motion,
+    KingdomsUnit& unit,
+    const KingdomsUnitDef& definition,
+    const KingdomsPlayer& seat,
+    const KingdomsGame& game,
+    Navigator& path,
+    const RouteSurvey& survey
+);
+
+/// Squared horizontal distance to the line through the two route points.
+/// The projection can lie outside the segment. Coincident points add the
+/// high halves of the two squared offsets independently.
+[[nodiscard]] int32_t
+movement_segment_offset(const RouteSpan& line, const WorldPoint& point) noexcept;
 
 /// Starts a flight: clears weapons, drops a carry, marks the activity, and may
 /// play BeginFlight and leave motion mode 1.

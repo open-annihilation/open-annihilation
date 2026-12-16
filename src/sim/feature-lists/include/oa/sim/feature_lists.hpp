@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Moving one feature-pool record from the list that holds it onto another.
+// Chaining the feature pool and moving a record from one list onto another.
 // The record type supplies the stride and the positions of the two links.
 // The caller supplies the table, the heads and whether a slot outside the
 // table is left untouched.
@@ -9,7 +9,9 @@
 
 #include "oa/base/bytes.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <type_traits>
 
 namespace oa::sim::feature_lists {
@@ -40,6 +42,29 @@ inline void store_head(int32_t* head, int32_t value) noexcept {
 /// A record stores it in 16 bits. A head stores it in 32 bits, so an empty
 /// head is the all-ones pattern.
 inline constexpr int16_t empty_link = -1;
+
+/// Clears a feature pool and chains its free slots in ascending order.
+///
+/// The caller sets the active and settled heads to empty_link and the free
+/// head to zero. Every other byte in each record starts clear.
+///
+/// @param[out] records table with Capacity records, each with two signed links
+template <int32_t Capacity, typename Record>
+void initialize_free_list(Record* records) noexcept {
+    static_assert(Capacity > 0 && Capacity <= INT16_MAX);
+    static_assert(std::is_trivially_copyable_v<Record>);
+    static_assert(std::is_same_v<decltype(Record::next), int16_t>);
+    static_assert(std::is_same_v<decltype(Record::prev), int16_t>);
+    std::memset(
+        static_cast<void*>(records), 0, static_cast<std::size_t>(Capacity) * sizeof(Record)
+    );
+    for (int32_t slot = 0; slot < Capacity; ++slot) {
+        records[slot].next = static_cast<int16_t>(slot + 1);
+        records[slot].prev = static_cast<int16_t>(slot - 1);
+    }
+    records[0].prev = empty_link;
+    records[Capacity - 1].next = empty_link;
+}
 
 /// Unlinks one record and pushes it onto the list whose head is `destination`.
 ///

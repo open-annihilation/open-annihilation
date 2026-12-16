@@ -42,16 +42,6 @@ inline constexpr uint32_t shutdown_mark = 0x20000000u;
 /// Set on a unit that is spending worker time.
 inline constexpr uint8_t worker_activity = 0x08u;
 
-/// One script slot the step calls. The script module owns the real object.
-///
-/// The step calls the fourth function of the slot object's table, on the
-/// object and with no other argument; `tick` stands for that function. An
-/// empty slot word is skipped. A slot whose `tick` is missing ends the program.
-struct ScriptSlot {
-    using Tick = void (*)(ScriptSlot& self);
-    Tick tick = nullptr;
-};
-
 /// The unit walk advances the model's emitters and picture sequences.
 using ScriptSequence = KingdomsFeatureCursor;
 using ScriptMachine = KingdomsModelObject;
@@ -96,7 +86,7 @@ struct CellPair {
 /// - `plots`: the cells of the map, for the sacred-site scan and the settle
 ///   after a motion step.
 /// - `settle`: the piece settle the placed-height routine may call.
-/// - `mana` and `activity`: the mana and cloak step of a unit of a commanded
+/// - `activity`: the cloak activity sent for a unit of a commanded
 ///   seat. The cloak retry tick is the unit's word at `callback_cleared`.
 /// - `orders`: the order step and the queued pieces. A missing environment ends
 ///   the program on that path.
@@ -107,7 +97,6 @@ struct WalkWorld {
     movement::FlyerWorld* flyers = nullptr;
     std::span<const map::MapPlot> plots{};
     map::SettleHooks settle{};
-    commands::ManaHooks mana{};
     commands::ActivityHooks activity{};
     orders::OrderPieceEnv* orders = nullptr;
     movement::ClassMotionHooks motion{};
@@ -118,11 +107,30 @@ struct WalkWorld {
     map::FootprintHooks footprint{};
 };
 
+/// Record stores in the match. A number may occur in several stores.
+/// Unit array positions are byte references. Seat ranges use indices.
+enum class RecordKind {
+    unit_position,
+    seat_index,
+    carrier,
+    definition,
+    definitions,
+    features,
+    player,
+    player_info,
+    pool,
+    script,
+    model,
+    motion,
+    navigator
+};
+
 /// Calls this step does not own. An unset call ends the program and names it.
 ///
 /// Who binds each one:
-/// - `record_at`: the match. A record slot is an address in the match. Zero is
-///   no record and is not looked up. Any other slot is handed to this call.
+/// - `context`: the match, passed to each bound operation.
+/// - `record_at`: resolves the given slot within the requested store.
+///   Zero means no record and is never looked up.
 /// - `veteran_level`: the health module. The returned level is used whole.
 ///   `veteran_step` is the match's veteran step, initially a tenth, and the
 ///   console may change it.
@@ -141,6 +149,9 @@ struct WalkWorld {
 /// - `refresh_ui` and `show_desktop`: the desktop. `refresh_ui` is called with 0.
 /// - `step_script` and `step_sequence`: the script module. `step_script` is
 ///   called with 1. A sequence receives its own header.
+/// - `step_emitter`: the model owner resolves each nonzero emitter link and
+///   steps the linked object's fourth method.
+/// - `show_range`: the unit loader resolves a field inside this definition.
 /// - `present_unit`: the presentation object. The unit is the argument.
 /// - `mission_water`: the mission module.
 /// - `water_hit`: the hit path. Five values: zero, the unit, the mission
@@ -148,7 +159,7 @@ struct WalkWorld {
 /// - `apply_damage`: the damage path. The victim and the source are the same
 ///   unit, then the amount, then kind 0.
 /// - `god_willing`: this module's routine that answers once at a marked tick.
-///   It is not declared yet. The seat byte is the argument; only the low byte
+///   The seat byte is the argument; only the low byte
 ///   of the result is read, and nonzero goes on.
 /// - `side_byte`: the player-info owner. It is the byte before the colour.
 /// - `side_unit`: the side-table owner. The low half is a definition index;
@@ -161,33 +172,45 @@ struct WalkWorld {
 ///
 /// `world` holds what the routines the walk calls directly need.
 struct WalkHooks {
-    void* (*record_at)(oa_ref32 slot) = nullptr;
-    int32_t (*veteran_level)(const KingdomsUnit& unit) = nullptr;
+    void* context = nullptr;
+    void* (*record_at)(void* context, RecordKind kind, oa_ref32 slot) = nullptr;
+    int32_t (*veteran_level)(void* context, const KingdomsUnit& unit) = nullptr;
     float veteran_step = 0.1f;
-    void (*visit_area)(const int32_t* position, int32_t reach, AreaQuery* query) = nullptr;
-    void (*phase_mark)(KingdomsPhaseTimer& timer, int32_t slot) = nullptr;
-    void (*start_wind_change)(KingdomsUnit& unit) = nullptr;
-    void (*step_weapons)(KingdomsUnit& unit) = nullptr;
-    void (*send_state)(KingdomsPlayer& player) = nullptr;
-    void (*step_pool)(KingdomsPlayerPool& pool) = nullptr;
-    int32_t (*key_held)(int32_t key) = nullptr;
-    void (*refresh_ui)(int32_t value) = nullptr;
-    void (*show_desktop)() = nullptr;
-    void (*step_script)(void* script, int32_t mode) = nullptr;
-    void (*step_sequence)(ScriptSequence& sequence) = nullptr;
-    void (*present_unit)(KingdomsUnit& unit) = nullptr;
-    MissionWater (*mission_water)(const KingdomsGame& game) = nullptr;
-    void (*water_hit)(
-        int32_t zero, KingdomsUnit& unit, uint32_t argument, int32_t kind, int32_t zero_tail
-    ) = nullptr;
-    void (*apply_damage)(KingdomsUnit& victim, KingdomsUnit& source, float amount, int32_t kind) =
+    void (*visit_area)(void* context, const int32_t* position, int32_t reach, AreaQuery* query) =
         nullptr;
-    uint32_t (*god_willing)(uint8_t seat) = nullptr;
-    uint8_t (*side_byte)(const KingdomsPlayerInfo& info) = nullptr;
-    uint32_t (*side_unit)(const KingdomsGame& game, uint8_t side) = nullptr;
-    CellPair (*god_cell)(const KingdomsUnitDef& def, int16_t cell_x, int16_t cell_z) = nullptr;
-    void (*announce_death)(KingdomsUnit& unit, uint8_t kind) = nullptr;
-    KingdomsUnit* (*worker_target)(KingdomsUnit& unit) = nullptr;
+    void (*phase_mark)(void* context, KingdomsPhaseTimer& timer, int32_t slot) = nullptr;
+    void (*start_wind_change)(void* context, KingdomsUnit& unit) = nullptr;
+    void (*step_weapons)(void* context, KingdomsUnit& unit) = nullptr;
+    void (*send_state)(void* context, KingdomsPlayer& player) = nullptr;
+    void (*step_pool)(void* context, KingdomsPlayerPool& pool) = nullptr;
+    int32_t (*key_held)(void* context, int32_t key) = nullptr;
+    void (*refresh_ui)(void* context, int32_t value) = nullptr;
+    void (*show_desktop)(void* context) = nullptr;
+    void (*step_script)(void* context, void* script, int32_t mode) = nullptr;
+    void (*step_sequence)(void* context, ScriptSequence& sequence) = nullptr;
+    void (*step_emitter)(void* context, oa_ref32 emitter) = nullptr;
+    const KingdomsAdjust* (*show_range)(void* context, const KingdomsUnitDef& def) = nullptr;
+    void (*present_unit)(void* context, KingdomsUnit& unit) = nullptr;
+    MissionWater (*mission_water)(void* context, const KingdomsGame& game) = nullptr;
+    void (*water_hit)(
+        void* context,
+        int32_t zero,
+        KingdomsUnit& unit,
+        uint32_t argument,
+        int32_t kind,
+        int32_t zero_tail
+    ) = nullptr;
+    void (*apply_damage)(
+        void* context, KingdomsUnit& victim, KingdomsUnit& source, float amount, int32_t kind
+    ) = nullptr;
+    uint32_t (*god_willing)(void* context, uint8_t seat) = nullptr;
+    uint8_t (*side_byte)(void* context, const KingdomsPlayerInfo& info) = nullptr;
+    uint32_t (*side_unit)(void* context, const KingdomsGame& game, uint8_t side) = nullptr;
+    CellPair (*god_cell)(
+        void* context, const KingdomsUnitDef& def, int16_t cell_x, int16_t cell_z
+    ) = nullptr;
+    void (*announce_death)(void* context, KingdomsUnit& unit, uint8_t kind) = nullptr;
+    KingdomsUnit* (*worker_target)(void* context, KingdomsUnit& unit) = nullptr;
     WalkWorld world{};
 };
 

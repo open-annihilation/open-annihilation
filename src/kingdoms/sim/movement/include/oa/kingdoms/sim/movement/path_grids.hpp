@@ -152,6 +152,12 @@ struct PathShoreList {
     int32_t count{};
 };
 
+/// Empties both shoreline lists before loading terrain, keeping their storage.
+///
+/// @param[in,out] starts samples for seat starts
+/// @param[in,out] sites samples for sacred sites
+void sim_latch_sample_heads(PathShoreList& starts, PathShoreList& sites) noexcept;
+
 /// Builds a shoreline sample for each start position, then a path grid for each
 /// live movement class.
 ///

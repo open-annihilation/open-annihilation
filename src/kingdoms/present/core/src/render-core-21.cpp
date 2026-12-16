@@ -7,6 +7,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/present/drawing/sprite.hpp"
 #include "oa/sim/sprite_animation.hpp"
 
 #include <algorithm>
@@ -14,13 +15,29 @@
 
 namespace oa::kingdoms::present::core {
 
+void render_write_picture_key(
+    const Picture& picture, uint8_t threshold, const PictureAccess& access
+) noexcept {
+    const auto count = uint32_t{picture.height} * picture.width;
+    if (!count)
+        return;
+    if (!access.resolve)
+        not_implemented("resolve picture depth and colour");
+    oa::present::drawing::clear_below_depth(
+        access.resolve(access.context, picture.data),
+        access.resolve(access.context, picture.aux),
+        count,
+        picture.key,
+        threshold
+    );
+}
+
 std::span<const std::string_view> pending_render_core_21() noexcept {
     static constexpr std::string_view pending[] = {
         "render_alloc_picture_plane (shared drawing needs picture allocation)",
         "render_alloc_two_plane_picture (shared drawing needs two-plane allocation)",
         "render_fill_picture_plane (shared drawing needs plane fill)",
         "render_blit_nonkey_pixels (shared drawing needs mask stamping)",
-        "render_write_picture_key (shared drawing needs depth clearing)",
     };
     return pending;
 }

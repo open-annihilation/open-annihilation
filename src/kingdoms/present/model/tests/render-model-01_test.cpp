@@ -15,12 +15,6 @@
 #include <utility>
 #include <vector>
 
-#ifndef _WIN32
-#include <csignal>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
-
 namespace {
 // Reference cases, generated: set zzvzywgvmk, 4 cases. Do not edit by hand.
 enum PieceCountBuffer : int8_t { piece_count_nodes };
@@ -333,14 +327,7 @@ void check_selection_writeback() {
     for (const auto& sample : selected_cases) {
         auto file = make_file(sample.file_root, sample.file_faces);
         const auto expected = expected_file(sample, selected_changes, file);
-        const auto order = [](void*, uint32_t, Node& node, std::span<Face> faces) {
-            OA_CHECK(node.selection_face == 1 && faces.size() == 2);
-            if (faces.size() == 2) {
-                std::swap(faces[0], faces[1]);
-                node.selection_face = 0;
-            }
-        };
-        const auto error = model::fs_relocate_object3d_tree(file_base, file, {nullptr, order});
+        const auto error = model::fs_relocate_object3d_tree(file_base, file);
         OA_CHECK(error.code == DecodeCode::none);
         OA_CHECK(file == expected);
     }
@@ -380,23 +367,6 @@ void check_optional_data_bounds() {
     }
 }
 
-#ifndef _WIN32
-void check_missing_ordering() {
-    const auto child = fork();
-    OA_CHECK(child >= 0);
-    if (child == 0) {
-        auto file = make_file(relocate_cases[0].file_root);
-        (void)model::fs_relocate_object3d_tree(file_base, file, {});
-        _exit(1);
-    }
-    if (child > 0) {
-        int status{};
-        OA_CHECK(waitpid(child, &status, 0) == child);
-        OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
-    }
-}
-#endif
-
 void check_piece_count() {
     OA_CHECK(oa::kingdoms::present::model::geometry_not_implemented().empty());
     for (const auto& sample : piece_count_cases) {
@@ -430,8 +400,5 @@ int main() {
     check_relocation();
     check_selection_writeback();
     check_optional_data_bounds();
-#ifndef _WIN32
-    check_missing_ordering();
-#endif
     return oa::test::check_exit_status();
 }

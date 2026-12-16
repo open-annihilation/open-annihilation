@@ -14,7 +14,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
-#include <new>
 
 namespace oa::kingdoms::sim::features {
 
@@ -428,31 +427,12 @@ void attach(
     bool radius
 ) {
     auto& store = *require(env.goals, "goal store");
-    static_assert(sizeof(movement::VtolGoal) <= orders::goal_slot_bytes);
-    uint32_t slot = store.cursor;
-    for (uint32_t left = store.slot_count; left != 0; --left) {
-        if (++slot >= store.slot_count)
-            slot = 0;
-        if (store.in_use[slot] != 0)
-            continue;
-        store.in_use[slot] = 1;
-        store.cursor = slot;
-        auto* bytes = store.bytes + static_cast<std::size_t>(slot) * orders::goal_slot_bytes;
-        auto& goal = *::new (bytes) movement::VtolGoal{};
-        movement::GoalNavigator navigator{};
-        navigator.unit = order.bound;
-        (void)movement::path_init_vtol_goal_at_point(goal, &navigator, point, env.goal);
-        constexpr oa_ref32 target_kind = 2;
-        goal.owner = {target_kind, order.self};
-        if (radius)
-            orders::air_goal_set_arrival_radius(goal, static_cast<int16_t>(value));
-        else
-            orders::air_goal_set_bearing(goal, value);
-        require(env.queue.replace_goal, "replace_goal")(env.queue.context, order, slot + 1u);
-        return;
-    }
-    std::fputs("goal list full\n", stderr);
-    std::abort();
+    auto [goal, token] = orders::air_goal_at_point(store, order, point, env.goal);
+    if (radius)
+        orders::air_goal_set_arrival_radius(goal, static_cast<int16_t>(value));
+    else
+        orders::air_goal_set_bearing(goal, value);
+    require(env.queue.replace_goal, "replace_goal")(env.queue.context, order, token);
 }
 
 /// Keeps a marked animation from expiring during the flyer's pass.

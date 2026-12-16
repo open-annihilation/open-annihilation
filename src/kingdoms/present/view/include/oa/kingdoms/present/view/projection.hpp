@@ -20,6 +20,34 @@
 
 namespace oa::kingdoms::present::view {
 
+/// Projects a model or sprite origin onto the playfield.
+/// @param game camera origin in pixels
+/// @param point world position in fixed point
+/// @return screen position before clipping
+[[nodiscard]] core::PicturePoint
+project_world_point(const KingdomsGame& game, sim::map::CellPoint point) noexcept;
+
+/// Lists visible unit slots in pool order for picking and drawing.
+///
+/// @param[in,out] game match with inclusive unit links, viewer and output count
+/// @param settings selects the sight map
+/// @param clip playfield in screen pixels, including both edges
+/// @param units complete pool starting at unit_array_begin
+/// @param definitions active unit types including slot zero
+/// @param plots current terrain heights
+/// @param sight word grid and per-seat coverage
+/// @param[out] ids hot slots reserved by the match for all occupied seats
+void render_list_playfield_units(
+    KingdomsGame& game,
+    const KingdomsMatchSettings& settings,
+    Rect32 clip,
+    std::span<const KingdomsUnit> units,
+    std::span<const KingdomsUnitDef> definitions,
+    std::span<const sim::map::MapPlot> plots,
+    const sim::visibility::SightBuffers& sight,
+    std::span<uint16_t> ids
+);
+
 #pragma pack(push, 1)
 
 /// Common prefix of wake, spray and splash points.
@@ -99,7 +127,17 @@ struct SpriteHooks {
     const formats::gaf::Sequence& (*sequence)(void*, oa_ref32){};
     /// Draws the selected frame at x and y, with the blend byte, tint mode and alpha.
     void (*draw)(void*, const formats::gaf::Frame*, int32_t, int32_t, uint8_t, int32_t, uint32_t){};
+    /// Optional world submission with elevation. Without it, draw at the projected hotspot.
+    void (*standing)(void*, const formats::gaf::Frame*, int32_t, int32_t, int32_t){};
 };
+
+/// Draws the current frame of a world sprite that has passed the camera and sight tests.
+/// @param game camera origin
+/// @param sprite world position and cursor
+/// @param hooks frame source and drawing operations
+void draw_visible_sprite(
+    const KingdomsGame& game, const WorldSprite& sprite, const SpriteHooks& hooks
+);
 
 /// Projects a wake point and tests both inclusive screen edges.
 /// @param game camera origin in pixels

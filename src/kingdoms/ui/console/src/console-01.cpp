@@ -418,11 +418,10 @@ void core_add_debug_vars(oa::ui::services::CommandTable& commands, ProfileDirect
         not_implemented("weight");
     if (!handlers.limit)
         not_implemented("limit");
-    constexpr uint32_t profile = 8;
     const oa::ui::services::CommandRegistration entries[]{
-        {"plan", handlers.plan, profile},
-        {"weight", handlers.weight, profile},
-        {"limit", handlers.limit, profile},
+        {profile_names[0], handlers.plan, profile_class},
+        {profile_names[1], handlers.weight, profile_class},
+        {profile_names[2], handlers.limit, profile_class},
         {}
     };
     if (!oa::ui::services::command_table_register(&commands, entries)) {
@@ -431,13 +430,26 @@ void core_add_debug_vars(oa::ui::services::CommandTable& commands, ProfileDirect
     }
 }
 
+void StatusTable::register_orders() {
+    console_insert_status_labels(*this, ready_labels);
+    console_insert_status_labels(*this, ground_labels);
+    console_insert_status_labels(*this, air_labels);
+    console_insert_status_labels(*this, order_labels);
+}
+
+uint8_t StatusTable::find(const char* name) const noexcept {
+    return oa::ui::label_table::labels_find(labels.data(), count, name);
+}
+
+const sim::orders::ScriptKind* StatusTable::script_at(uint8_t index) const noexcept {
+    const auto* row = oa::ui::label_table::labels_entry(labels.data(), count, index);
+    return row ? &row->script : nullptr;
+}
+
 void core_register_status_labels(
     StatusTable& table, oa::ui::services::CommandTable& commands, ProfileDirectives handlers
 ) {
-    console_insert_status_labels(table, ready_labels);
-    console_insert_status_labels(table, ground_labels);
-    console_insert_status_labels(table, air_labels);
-    console_insert_status_labels(table, order_labels);
+    table.register_orders();
     core_add_debug_vars(commands, handlers);
 }
 
@@ -532,8 +544,7 @@ ConsoleDialog& console_construct_dialog(
 }
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
-    static constexpr std::string_view pending[] = {"core_register_startup_hooks"};
-    return pending;
+    return {};
 }
 
 [[noreturn]] void not_implemented(std::string_view name) noexcept {

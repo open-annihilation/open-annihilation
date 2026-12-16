@@ -245,6 +245,27 @@ struct ShotEnv {
     CombatCalls calls{};
 };
 
+/// Reads the weapon reference from one of the three definition slots.
+/// @param def unit definition
+/// @param index zero-based slot
+/// @return weapon reference or zero for an empty slot
+[[nodiscard]] oa_ref32 slot_reference(const KingdomsUnitDef& def, uint32_t index) noexcept;
+
+/// Reads the range of the spell currently equipped in a live slot.
+/// @param table match weapon definitions
+/// @param unit caster
+/// @param slot low byte selects one of the three equipped spells
+/// @return range in map pixels
+[[nodiscard]] int32_t
+sim_spell_range(const WeaponTable& table, const KingdomsUnit& unit, uint32_t slot) noexcept;
+
+/// Resolves a weapon in the match table.
+///
+/// @param table packed weapons with an empty slot at index zero
+/// @param ref weapon reference from the shot or unit slot
+/// @return the weapon, or null for a missing or out-of-range reference
+[[nodiscard]] const KingdomsWeapon* weapon_from(const WeaponTable& table, oa_ref32 ref) noexcept;
+
 /// 0 is no unit. Any other value is one more than the unit's place in `window`.
 [[nodiscard]] KingdomsUnit* unit_from(const UnitWindow& window, oa_ref32 ref) noexcept;
 
@@ -422,6 +443,13 @@ void sim_step_kind15_shot(KingdomsShot& shot, ShotEnv& env);
 /// A unit that cannot be frozen is refused.
 int32_t sim_roll_kind15_damage(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEnv& env);
 
+/// Selects a different equipped spell and starts its switch delay.
+/// @param[in,out] unit caster with a single selected slot
+/// @param choice requested slot, from zero through two
+/// @param env definitions, spell tables and script calls
+/// @quirk The delay comes from the definition even when the live slot has changed.
+void sim_switch_weapon(KingdomsUnit& unit, uint32_t choice, const ShotEnv& env);
+
 /// Fires one weapon slot: a reload with a draw around a fifth of the reload time,
 /// a dirty bit, the FireWeapon script, then the after-fire call.
 ///
@@ -485,5 +513,11 @@ int32_t sim_forward_point_range(
 int32_t sim_forward_target_range(
     const KingdomsUnit& firer, const KingdomsUnit& target, const KingdomsWeapon& weapon
 ) noexcept;
+
+/// Retires a unit's burst spawners on death and all its shots on pool teardown.
+/// @param[in,out] env live shot pool and release service
+/// @param owner one-based reference into the match unit window
+/// @param all nonzero to include rounds already in flight
+void sim_retire_owned_shots(ShotEnv& env, oa_ref32 owner, int32_t all);
 
 } // namespace oa::kingdoms::sim::combat

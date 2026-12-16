@@ -405,6 +405,12 @@ path_ring_world_point(const RingGoal& goal, const KingdomsUnit* unit, WorldPoint
 /// @quirk A negative inner radius passes the inner test whenever the outer test passes.
 [[nodiscard]] int32_t path_cell_in_ring(const RingGoal& goal, int32_t x, int32_t z);
 
+/// Tests the unit's current cell against both radii of a ring goal.
+/// @param goal ring assigned to the order
+/// @param unit unit moving toward that ring
+/// @return 1 inside the ring or 0 outside it
+[[nodiscard]] int32_t path_unit_in_ring(const RingGoal& goal, const KingdomsUnit& unit);
+
 /// Weighted distance outside the ring, the gap inside the hole, or 0 when the cell is in the ring.
 ///
 /// Past the outer radius, the longer gap is weighted 18 and the shorter 7, and the result is
@@ -486,6 +492,12 @@ path_rect_world_point(const RectGoal& goal, const KingdomsUnit* unit, WorldPoint
 /// @param z cell row
 /// @return 1 on the border, otherwise 0
 [[nodiscard]] int32_t path_cell_on_rect(const RectGoal& goal, int32_t x, int32_t z);
+
+/// Tests the moving unit's signed cell against the goal's border.
+[[nodiscard]] int32_t path_unit_on_rect(const RectGoal& goal, const KingdomsUnit& unit);
+
+/// Whether the navigator retains a fixed ground goal once it reaches it.
+[[nodiscard]] int32_t path_keep_fixed_goal() noexcept;
 
 /// Distance from the cell to the rectangle, in the weighted border metric.
 ///

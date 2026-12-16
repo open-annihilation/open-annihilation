@@ -5,7 +5,11 @@
 
 #include "oa/kingdoms/data/defs_sounds.hpp"
 
+#include "oa/formats/hpi.hpp"
+
+#include <cstdio>
 #include <cstring>
+#include <string>
 #include <cstdlib>
 
 namespace oa::kingdoms::data::defs_sounds {
@@ -100,7 +104,11 @@ bool prioritized_class(const tdf::Block* section) {
 }
 
 bool fill_class(
-    SoundClass* sound_class, const tdf::Block* section, SoundNameTable* names, bool defer
+    SoundClass* sound_class,
+    const tdf::Block* section,
+    SoundNameTable* names,
+    bool defer,
+    const MatchSounds* match
 ) {
     sound_class->name = heap_copy(section->name);
     if (sound_class->name == nullptr)
@@ -143,6 +151,8 @@ bool fill_class(
                 choice->deferred_name = heap_copy(sound_name);
                 if (choice->deferred_name == nullptr)
                     return false;
+            } else if (match != nullptr) {
+                choice->sound_id = register_sound_file(*match, sound_name);
             } else if (names != nullptr) {
                 choice->sound_id = sound_names_take(names, sound_name);
             }
@@ -185,13 +195,16 @@ uint32_t sound_names_take(SoundNameTable* names, const char* text) noexcept {
     return static_cast<uint32_t>(index);
 }
 
-bool append_classes(
+namespace {
+
+bool append_file(
     const char* text,
     uint32_t length,
     SoundClassTable* table,
     SoundNameTable* names,
     bool defer_sounds,
-    tdf::ParseError* error
+    tdf::ParseError* error,
+    const MatchSounds* match
 ) noexcept {
     if (table == nullptr || text == nullptr || length == 0)
         return false;
@@ -214,7 +227,7 @@ bool append_classes(
         }
         table->classes = grown;
         SoundClass* sound_class = &table->classes[table->count];
-        if (!fill_class(sound_class, section, names, defer_sounds)) {
+        if (!fill_class(sound_class, section, names, defer_sounds, match)) {
             free_class(sound_class);
             stored = false;
             break;
@@ -223,6 +236,65 @@ bool append_classes(
     }
     tdf::document_free(&document);
     return stored;
+}
+
+[[noreturn]] void missing(const char* name) {
+    std::fprintf(stderr, "missing sound service: %s\n", name);
+    std::abort();
+}
+
+} // namespace
+
+bool append_classes(
+    const char* text,
+    uint32_t length,
+    SoundClassTable* table,
+    SoundNameTable* names,
+    bool defer_sounds,
+    tdf::ParseError* error
+) noexcept {
+    return append_file(text, length, table, names, defer_sounds, error, nullptr);
+}
+
+uint32_t register_sound_file(const MatchSounds& match, const char* file) {
+    auto& game = match.game;
+    const int32_t count = game.sound_count;
+    if (count < 0 || count > OA_KINGDOMS_SOUND_SLOT_COUNT)
+        missing("valid sound slot count");
+    for (int32_t index = 0; index < count; ++index) {
+        if (same_registered_name(game.sound_name[index], file))
+            return static_cast<uint32_t>(index);
+    }
+    if (count >= name_limit)
+        return 0;
+    if (!match.disabled && !match.load)
+        missing("load sample");
+    game.sound_handle[count] = match.disabled ? 0 : match.load(match.context, file);
+    store_name(game.sound_name[count], file);
+    game.sound_key[count][0] = 0;
+    game.sound_count = count + 1;
+    return static_cast<uint32_t>(count);
+}
+
+void load_sound_classes(const AssetStore& store, SoundClassTable& table, const MatchSounds& match) {
+    for (const auto& entry : store.find("gamedata\\soundclasses\\*.tdf")) {
+        if (entry.directory)
+            continue;
+        const auto data = store.read_if_present("gamedata/soundclasses/" + entry.name);
+        if (!data || data->bytes.empty())
+            continue;
+        const auto& bytes = data->bytes;
+        if (bytes.size() > tdf::max_input_bytes || !append_file(
+                                                       reinterpret_cast<const char*>(bytes.data()),
+                                                       static_cast<uint32_t>(bytes.size()),
+                                                       &table,
+                                                       nullptr,
+                                                       match.defer_sounds,
+                                                       nullptr,
+                                                       &match
+                                                   ))
+            missing("read sound classes");
+    }
 }
 
 int find_class(const SoundClassTable* table, const char* name) noexcept {

@@ -17,7 +17,7 @@ add_library(oa-ui-gui-input
 add_library(oa::ui::gui_input ALIAS oa-ui-gui-input)
 target_link_libraries(oa-ui-gui-input PRIVATE oa-base-game-math oa-base-text)
 target_include_directories(oa-ui-gui-input PUBLIC include)
-target_link_libraries(oa-ui-gui-input PUBLIC oa-ui-gui-layout)
+target_link_libraries(oa-ui-gui-input PUBLIC oa-ui-gui-layout oa-ui-key-bindings)
 target_compile_features(oa-ui-gui-input PUBLIC cxx_std_20)
 if(TARGET oa-options)
   target_link_libraries(oa-ui-gui-input PUBLIC oa-options)

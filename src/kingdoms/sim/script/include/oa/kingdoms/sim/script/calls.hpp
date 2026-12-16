@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/kingdoms/core/combat/model.h"
+#include "oa/kingdoms/core/combat/world_effects.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/sim/debris_pool.hpp"
@@ -171,19 +172,24 @@ struct FlyingBlock {
     ScriptPiece root{};
 };
 
-/// The effects object's prefix through its last flying piece. A zero slot is free.
+using WorldEffect = KingdomsWorldEffect;
+
+/// A zero flying piece slot is free.
 /// The pool scans exactly 100 slots. All copies together share the 100,000 bytes
 /// reserved when the effects object creates its cache, including block headers.
 inline constexpr int32_t flying_capacity = oa::sim::debris_pool::slot_count;
 inline constexpr int32_t flying_cache_bytes = 100000;
 
+/// One match owns 300 simultaneous explosions and the flying pieces they produce.
 struct FlyingPool {
-    uint8_t effects[0x2b64]{};
+    KingdomsWorldEffectList effects{};
+    oa_ref32 free_head{};
     int32_t capacity{flying_cache_bytes};
     oa_ref32 storage{};
     int32_t cursor{};
     oa_ref32 held{};
     oa_ref32 slots[flying_capacity]{};
+    KingdomsUnit preview{};
 };
 
 #pragma pack(pop)
@@ -205,12 +211,15 @@ OA_ASSERT_SIZE(FlyingBlock, 0x254);
 OA_ASSERT_OFFSET(FlyingBlock, request, 0);
 OA_ASSERT_OFFSET(FlyingBlock, machine, 0x50);
 OA_ASSERT_OFFSET(FlyingBlock, root, 0x21c);
-OA_ASSERT_SIZE(FlyingPool, 0x2d04);
+OA_ASSERT_SIZE(FlyingPool, 0x2e3c);
+OA_ASSERT_OFFSET(FlyingPool, effects, 0);
+OA_ASSERT_OFFSET(FlyingPool, free_head, 0x2b60);
 OA_ASSERT_OFFSET(FlyingPool, capacity, 0x2b64);
 OA_ASSERT_OFFSET(FlyingPool, storage, 0x2b68);
 OA_ASSERT_OFFSET(FlyingPool, cursor, 0x2b6c);
 OA_ASSERT_OFFSET(FlyingPool, held, 0x2b70);
 OA_ASSERT_OFFSET(FlyingPool, slots, 0x2b74);
+OA_ASSERT_OFFSET(FlyingPool, preview, 0x2d04);
 
 /// Projects the pool's nonzero references onto the live flags used by the shared scan.
 struct FlyingSlot {

@@ -18,11 +18,8 @@
 
 namespace oa::kingdoms::sim::orders {
 
-/// Routines of this unit that have no body yet. `sim_init_seat_grids` waits for
-/// the seat record to name the word after `schedule_tick`, which it also stores.
-inline constexpr std::array<std::string_view, 1> seat_grids_not_implemented = {
-    "sim_init_seat_grids",
-};
+/// Routines of this unit that have no body yet.
+inline constexpr std::array<std::string_view, 0> seat_grids_not_implemented{};
 
 /// High byte bit 5 of a plot's marks. A live gate on that cell is recorded in
 /// the gate list. The low byte of the mark word is a different bit.
@@ -93,10 +90,9 @@ struct OrderSoundHooks {
 
 /// Prepares one seat's sight grid, squad table, and order object.
 ///
-/// Stores the match tick in `schedule_tick` and again in the four bytes after
-/// it, and zeroes the three placement words. The second store waits for the
-/// seat record to name that word, so the routine is not implemented. The sight grid is half the map each way, rounded up to a multiple
-/// of eight, and those bytes are cleared. The squad table is always built.
+/// Sets both the schedule and win/loss ticks and clears the three placement
+/// fields. The seat owns the sight slot at its one-based index. Each side
+/// is half the map and the byte count rounds up to a multiple of eight.
 /// An empty seat, or a seat whose status is not 3, then receives an order
 /// object and a build picture.
 ///

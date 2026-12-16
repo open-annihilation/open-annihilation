@@ -193,8 +193,8 @@ int main() {
         hud::ui_hud_draw_rect_edge(panel, 0, 0, render);
     };
     check_stops("radar tile dimensions", [&] { draw_layer(0, 6, 4); });
-    check_stops("radar picture storage", [&] { draw_layer(2, 5, 4); });
-    check_stops("radar picture storage", [&] { draw_layer(2, 6, 3); });
+    check_stops("picture tile storage", [&] { draw_layer(2, 5, 4); });
+    check_stops("picture tile storage", [&] { draw_layer(2, 6, 3); });
 #endif
     return oa::test::check_exit_status();
 }

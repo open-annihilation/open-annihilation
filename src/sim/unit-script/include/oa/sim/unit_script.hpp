@@ -90,6 +90,17 @@ struct EngineCall {
 
 namespace detail {
 
+/// A pointer to a member loses the packed record's alignment information.
+template <class Record, class Value>
+[[nodiscard]] Value read_field(const Record& record, Value Record::* member) noexcept {
+    const auto* bytes = reinterpret_cast<const uint8_t*>(&(record.*member));
+    static_assert(sizeof(Value) == 2 || sizeof(Value) == 4);
+    if constexpr (sizeof(Value) == 2)
+        return std::bit_cast<Value>(oa::base::bytes::load_le16(bytes));
+    else
+        return std::bit_cast<Value>(oa::base::bytes::load_le32(bytes));
+}
+
 using F = ScriptFunction;
 using enum CallForm;
 
@@ -458,27 +469,21 @@ struct UnitValueFields {
     /// World x of a unit, 16.16.
     [[nodiscard]] int32_t x_of(const Unit& unit) const noexcept {
         if (pos_x != nullptr)
-            return std::bit_cast<int32_t>(
-                oa::base::bytes::load_le32(reinterpret_cast<const uint8_t*>(&(unit.*pos_x)))
-            );
+            return detail::read_field(unit, pos_x);
         return (unit.*position).x;
     }
 
     /// World y of a unit, 16.16.
     [[nodiscard]] int32_t y_of(const Unit& unit) const noexcept {
         if (pos_y != nullptr)
-            return std::bit_cast<int32_t>(
-                oa::base::bytes::load_le32(reinterpret_cast<const uint8_t*>(&(unit.*pos_y)))
-            );
+            return detail::read_field(unit, pos_y);
         return (unit.*position).y;
     }
 
     /// World z of a unit, 16.16.
     [[nodiscard]] int32_t z_of(const Unit& unit) const noexcept {
         if (pos_z != nullptr)
-            return std::bit_cast<int32_t>(
-                oa::base::bytes::load_le32(reinterpret_cast<const uint8_t*>(&(unit.*pos_z)))
-            );
+            return detail::read_field(unit, pos_z);
         return (unit.*position).z;
     }
 };
@@ -1062,6 +1067,44 @@ ScriptCallStatus unit_script_query(
     return detail::status_of(result.error, *script);
 }
 
+/// Starts an indexed function on an already resolved machine.
+/// @param[in,out] script unit interpreter and fault state
+/// @param index function in program order, negative for a missing function
+/// @param args arguments supplied by the caller
+/// @param run whether to step all contexts immediately
+/// @return how the call went
+template <class Machine>
+ScriptCallStatus
+unit_script_call_index(UnitScript<Machine>& script, int32_t index, ScriptArgs args, ScriptRun run) {
+    return detail::start_with_arguments(&script, index, args, run);
+}
+
+/// Starts a named function on an already resolved machine.
+///
+/// @param[in,out] script unit's interpreter and fault state
+/// @param name function name
+/// @param names function names in program order
+/// @param find returns the index or a negative value on a miss
+/// @param args stack arguments for a call with arguments
+/// @param form bare or with arguments
+/// @param run whether to step all contexts immediately
+/// @return how the call went
+template <class Machine, class FindName>
+ScriptCallStatus unit_script_call_name(
+    UnitScript<Machine>& script,
+    const char* name,
+    std::span<const char* const> names,
+    FindName find,
+    ScriptArgs args,
+    CallForm form,
+    ScriptRun run
+) {
+    const int32_t index = find(names, name);
+    if (form == CallForm::bare)
+        return detail::start_bare(&script, index, run);
+    return unit_script_call_index(script, index, args, run);
+}
+
 /// Starts a function the caller names.
 ///
 /// The name is not taken from the fixed catalogue: the caller passes the name,
@@ -1091,10 +1134,7 @@ ScriptCallStatus unit_script_call_name(
     auto* script = unit_script_of<Machine>(world, unit);
     if (script == nullptr)
         return ScriptCallStatus::no_script;
-    const int32_t index = find(names, name);
-    if (form == CallForm::bare)
-        return detail::start_bare(script, index, run);
-    return detail::start_with_arguments(script, index, args, run);
+    return unit_script_call_name(*script, name, names, find, args, form, run);
 }
 
 /// Starts a function the caller names, with a callback.
@@ -1132,6 +1172,38 @@ ScriptCallStatus unit_script_call_name(
 
 /// Runs a function the caller names and reads four stack slots back.
 ///
+/// @param[in,out] script resolved machine and fault state
+/// @param name function name; the caller owns the text
+/// @param names function names, in the program's order
+/// @param find returns a name's index, or a negative value
+/// @param first value for stack slot 0, or null
+/// @param second value for stack slot 1, or null
+/// @param third value for stack slot 2, or null
+/// @param fourth value for stack slot 3, or null
+/// @return how the call went
+template <class Machine, class FindName>
+ScriptCallStatus unit_script_query_name(
+    UnitScript<Machine>& script,
+    const char* name,
+    std::span<const char* const> names,
+    FindName find,
+    int32_t* first,
+    int32_t* second = nullptr,
+    int32_t* third = nullptr,
+    int32_t* fourth = nullptr
+) {
+    if (!script.vm)
+        return ScriptCallStatus::no_script;
+    const int32_t index = find(names, name);
+    if (index < 0)
+        return ScriptCallStatus::no_function;
+    const auto result =
+        script.vm->query(static_cast<uint32_t>(index), {first, second, third, fourth});
+    return detail::status_of(result.error, script);
+}
+
+/// Runs a function the caller names and reads four stack slots back.
+///
 /// @param world world the unit belongs to
 /// @param unit unit whose script runs
 /// @param name function name; the caller owns the text
@@ -1157,12 +1229,7 @@ ScriptCallStatus unit_script_query_name(
     auto* script = unit_script_of<Machine>(world, unit);
     if (script == nullptr)
         return ScriptCallStatus::no_script;
-    const int32_t index = find(names, name);
-    if (index < 0)
-        return ScriptCallStatus::no_function;
-    const auto result =
-        script->vm->query(static_cast<uint32_t>(index), {first, second, third, fourth});
-    return detail::status_of(result.error, *script);
+    return unit_script_query_name(*script, name, names, find, first, second, third, fourth);
 }
 
 /// Advances one unit's contexts and piece motion.
@@ -1207,7 +1274,7 @@ template <class World, class Unit>
     if (slot == 0)
         return nullptr;
     const Unit* unit = world_unit_at(world, slot);
-    return unit != nullptr && (unit->*flags & live_mask) != 0 ? unit : nullptr;
+    return unit != nullptr && (detail::read_field(*unit, flags) & live_mask) != 0 ? unit : nullptr;
 }
 
 /// The unit an exact-fidelity build percent names by record size, or null.
@@ -1317,10 +1384,12 @@ template <class World, class Unit, class Services, class Fields, class Defs>
         value = detail::flag_bit(unit->*fields.activity, 0);
         break;
     case UnitValue::standing_move_orders:
-        value = (unit->*fields.flags & fields.move_order_mask) >> fields.move_order_shift;
+        value = (detail::read_field(*unit, fields.flags) & fields.move_order_mask) >>
+                fields.move_order_shift;
         break;
     case UnitValue::standing_fire_orders:
-        value = (unit->*fields.flags & fields.fire_order_mask) >> fields.fire_order_shift;
+        value = (detail::read_field(*unit, fields.flags) & fields.fire_order_mask) >>
+                fields.fire_order_shift;
         break;
     case UnitValue::health: {
         const auto* def = world_unit_def_of(world, unit);
@@ -1332,7 +1401,7 @@ template <class World, class Unit, class Services, class Fields, class Defs>
                                     )
                                   : 0U;
         if (full != 0) {
-            const int32_t scaled = static_cast<int32_t>(unit->*fields.health) * 100;
+            const int32_t scaled = detail::read_field(*unit, fields.health) * 100;
             value = defs.health_divides_signed
                         ? std::bit_cast<uint32_t>(scaled / std::bit_cast<int32_t>(full))
                         : static_cast<uint32_t>(scaled) / full;
@@ -1380,7 +1449,7 @@ template <class World, class Unit, class Services, class Fields, class Defs>
         if constexpr (requires { services.direction(services.context, first, second); }) {
             const auto at = detail::unpack_xz(argument);
             const auto heading = services.direction(services.context, at.x, at.z);
-            value = static_cast<uint16_t>(heading - (unit->*fields.heading));
+            value = static_cast<uint16_t>(heading - detail::read_field(*unit, fields.heading));
         }
         break;
     case UnitValue::xz_hypot:
@@ -1408,7 +1477,7 @@ template <class World, class Unit, class Services, class Fields, class Defs>
         }
         break;
     case UnitValue::build_percent_left:
-        value = build_percent_of(unit->*fields.build_remaining);
+        value = build_percent_of(detail::read_field(*unit, fields.build_remaining));
         break;
     case UnitValue::yard_open:
         value = detail::flag_bit(unit->*fields.script_bits, 2);

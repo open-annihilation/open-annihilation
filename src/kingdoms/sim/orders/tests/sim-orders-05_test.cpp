@@ -29,6 +29,7 @@ using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::KingdomsWeapon;
 using oa::kingdoms::oa_ref32;
+using oa::kingdoms::sim::features::ShoreGroups;
 
 namespace {
 constexpr uint32_t k_alive = 0x01000000u;
@@ -191,7 +192,7 @@ BuildSite site_at(uint8_t live, int16_t cell_x, int16_t cell_z) {
     site.live = live;
     const uint32_t packed = static_cast<uint16_t>(cell_x) |
                             (static_cast<uint32_t>(static_cast<uint16_t>(cell_z)) << 16);
-    std::memcpy(site.cell, &packed, sizeof packed);
+    std::memcpy(static_cast<void*>(&site.tile), &packed, sizeof packed);
     return site;
 }
 } // namespace
@@ -2637,10 +2638,14 @@ void check_moves() {
         active->placed[c.slot].state.values[0] = c.destination_site;
         if (c.motion_sites.buffer == stage_sites)
             active->with_lists = &units[1];
-        active->lists.primary =
-            std::span(c.keys_primary).first((c.sites_primary_end.offset - 4) / 4);
+        ShoreGroups primary[2]{}, alternate[2]{};
+        for (size_t i = 0; i < 2; ++i) {
+            primary[i].centre = static_cast<int32_t>(c.keys_primary[i]);
+            alternate[i].centre = static_cast<int32_t>(c.keys_alternate[i]);
+        }
+        active->lists.primary = std::span(primary).first((c.sites_primary_end.offset - 4) / 4);
         active->lists.alternate =
-            std::span(c.keys_alternate).first((c.sites_alternate_end.offset - 20) / 4);
+            std::span(alternate).first((c.sites_alternate_end.offset - 20) / 4);
         BuildSite sites[2]{};
         BuildSiteTables tables{{sites, sites + 2}, {sites, sites + 2}};
         auto seed = c.seed;
@@ -2669,7 +2674,7 @@ void check_gather() {
         active->definitions[0].max_damage = 4;
         active->order.marks = c.nodes_mark;
         self.state.values[0] = c.state_site;
-        const oa_ref32 keys[]{41, 41};
+        const ShoreGroups keys[]{{.centre = 41}, {.centre = 41}};
         if (c.motion_sites.buffer == gather_sites) {
             active->with_lists = &units[0];
             active->lists.alternate =

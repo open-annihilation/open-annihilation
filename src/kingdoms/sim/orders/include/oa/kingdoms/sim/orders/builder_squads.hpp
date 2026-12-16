@@ -210,7 +210,7 @@ struct BuilderSquadHooks {
 };
 
 /// Squad index. A fresh window slot stores all-bits-one.
-[[nodiscard]] inline uint32_t& unit_squad_index(KingdomsUnit& unit) noexcept {
+[[nodiscard]] inline uint32_t unit_squad_index(const KingdomsUnit& unit) noexcept {
     return unit.squad_index;
 }
 
@@ -220,7 +220,7 @@ struct BuilderSquadHooks {
 }
 
 /// Dword just after the occupy code. Ready builders require it to be zero.
-[[nodiscard]] inline uint32_t& unit_occupy_follow(KingdomsUnit& unit) noexcept {
+[[nodiscard]] inline uint32_t unit_occupy_follow(const KingdomsUnit& unit) noexcept {
     return unit.occupy_follow;
 }
 

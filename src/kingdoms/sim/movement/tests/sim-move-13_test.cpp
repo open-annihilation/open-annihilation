@@ -35,6 +35,53 @@ using oa::kingdoms::sim::movement::PathTile;
 using oa::kingdoms::sim::movement::sim_build_class_paths;
 using oa::kingdoms::sim::movement::sim_refresh_movement_classes;
 
+// clang-format off
+// Reference cases, generated: set zjxkyqmqzh, 5 cases. Do not edit by hand.
+struct SampleHeadsCase {
+    uint32_t starts{};
+    uint32_t starts_end{};
+    uint32_t sites{};
+    uint32_t sites_end{};
+    bool starts_written{};
+    uint32_t starts_after{};
+    bool starts_end_written{};
+    uint32_t starts_end_after{};
+    bool sites_written{};
+    uint32_t sites_after{};
+    bool sites_end_written{};
+    uint32_t sites_end_after{};
+};
+inline constexpr SampleHeadsCase sample_heads_cases[] = {
+    {0u, 0u, 0u, 0u, false, 0, false, 0, false, 0, false, 0},
+    {4096u, 5106u, 8192u, 8596u, false, 0, true, 4096u, false, 0, true, 8192u},
+    {1000u, 1303u, 0u, 0u, false, 0, true, 1000u, false, 0, false, 0},
+    {0u, 0u, 65536u, 65637u, false, 0, false, 0, false, 0, true, 65536u},
+    {3000u, 3000u, 6000u, 6000u, false, 0, false, 0, false, 0, false, 0},
+};
+// End of reference cases zjxkyqmqzh.
+// clang-format on
+
+void check_sample_heads() {
+    for (const auto& c : sample_heads_cases) {
+        std::array<PathShoreSample, 10> starts{};
+        std::array<PathShoreSample, 50> sites{};
+        starts.front().live = 1;
+        sites.back().live = 1;
+        constexpr uint32_t stride = 101;
+        PathShoreList first{starts, static_cast<int32_t>((c.starts_end - c.starts) / stride)};
+        PathShoreList second{sites, static_cast<int32_t>((c.sites_end - c.sites) / stride)};
+        oa::kingdoms::sim::movement::sim_latch_sample_heads(first, second);
+        OA_CHECK(!c.starts_written && !c.sites_written);
+        OA_CHECK(first.storage.data() == starts.data() && first.storage.size() == starts.size());
+        OA_CHECK(second.storage.data() == sites.data() && second.storage.size() == sites.size());
+        OA_CHECK(starts.front().live == 1 && sites.back().live == 1);
+        const auto first_end = c.starts_end_written ? c.starts_end_after : c.starts_end;
+        const auto second_end = c.sites_end_written ? c.sites_end_after : c.sites_end;
+        OA_CHECK(c.starts + static_cast<uint32_t>(first.count) * stride == first_end);
+        OA_CHECK(c.sites + static_cast<uint32_t>(second.count) * stride == second_end);
+    }
+}
+
 struct Classes {
     std::array<MovementClass, 32> table{};
 
@@ -623,6 +670,7 @@ void check_full_start_list_ends() {
 } // namespace
 
 int main() {
+    check_sample_heads();
     check_record_layout();
     check_start_samples();
     check_progress_and_grids();

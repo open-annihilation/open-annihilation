@@ -468,6 +468,18 @@ struct InfoHooks {
     int32_t (*scale)(void*){};
 };
 
+/// Updates the crystal, income and expense controls from the local resource history.
+/// @param[in,out] menu unit panel containing the three controls
+/// @param player local seat
+/// @param records menu windows and text store
+/// @param hooks player pool lookup and caption service
+void info_resource_controls(
+    KingdomsWindow& menu,
+    const KingdomsPlayer& player,
+    const gui::DesktopRecords& records,
+    const InfoHooks& hooks
+);
+
 /// Updates the hover and target cards, action text and local mogrium controls.
 ///
 /// @param[in,out] bar bottom bar and picture cache

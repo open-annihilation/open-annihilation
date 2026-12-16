@@ -357,6 +357,13 @@ struct ConstructionHooks {
         void* context, KingdomsUnit& unit, KingdomsOrder& order, uint32_t heading_delta
     ){};
 
+    /// The limited builder's installed menu, in definition order.
+    std::span<const int16_t> (*build_ids)(void*, const KingdomsUnitDef&){};
+    /// Apply the carry change before activating a completed mobile unit.
+    void (*carry_link)(void*, KingdomsUnit&, KingdomsUnit*, int32_t, int32_t, int32_t){};
+    /// Announce local completion to the match.
+    void (*send_complete)(void*, KingdomsUnit&, KingdomsUnit&){};
+
     /// Applies one build step. Returns nonzero when a spark should play.
     /// Arguments are the builder, the target, then the worker amount.
     int32_t (*advance_build)(
@@ -490,6 +497,51 @@ struct ConstructionEnv {
     ConstructionHooks hooks{};
 };
 
+/// Set the credit state shared by placement and construction.
+/// @param[in,out] unit completed feature
+void credit_built_feature(KingdomsUnit& unit) noexcept;
+
+/// Complete an eligible build, including carry, activity and seat notifications.
+/// @param[in,out] builder worker, optional for an incoming notification
+/// @param[in,out] target subject of the build
+/// @param mode nonzero for a completion that must not be sent again
+/// @param[in,out] env unit, menu and network owners
+void sim_finish_construction(
+    KingdomsUnit* builder, KingdomsUnit* target, int32_t mode, ConstructionEnv& env
+);
+
+/// The final transitions of a construction or reclamation step.
+struct BuildTransitions {
+    void* context{};
+    void (*finish)(void*, KingdomsUnit&, KingdomsUnit&, int32_t){};
+    void (*damage)(void*, KingdomsUnit&, KingdomsUnit&, int32_t, int32_t, int32_t){};
+};
+
+/// Applies the builder's work, including the pool's production ratio and available mana.
+/// @param[in,out] builder worker performing the order
+/// @param[in,out] target object being built or dismantled
+/// @param amount signed work this tick
+/// @param type target definition
+/// @param[in,out] pool builder's seat pool
+/// @param transitions completion and destruction notifications
+/// @return one for a forward step, zero for no work or a reverse step
+[[nodiscard]] int32_t sim_advance_build_remaining(
+    KingdomsUnit& builder,
+    KingdomsUnit& target,
+    float amount,
+    const KingdomsUnitDef& type,
+    KingdomsPlayerPool& pool,
+    const BuildTransitions& transitions
+);
+
+/// Waits for the builder script to signal readiness.
+/// @param unit builder whose script owns the ready bit
+/// @param[in,out] order order receiving the pending events while waiting
+/// @param pieces events to watch alongside the script signal
+/// @return 1 when ready or 2 while waiting
+[[nodiscard]] int32_t
+sim_mark_unless_script_bit(const KingdomsUnit& unit, KingdomsOrder& order, uint32_t pieces);
+
 /// Builds the unit named by the order's count.
 ///
 /// A unit with no motion returns 7. The cancel bit returns 5 after clearing
@@ -524,6 +576,43 @@ sim_order_build(KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, Constr
 /// @return the same codes as sim_order_build
 [[nodiscard]] int32_t sim_order_mobile_build(
     KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, ConstructionEnv& env
+);
+
+/// Building orders use the builder's own script piece as a production site.
+/// Each operation is required on its path, and a missing one stops the match.
+struct FactoryHooks {
+    void* context{};
+    /// Recheck the armed building's three target slots before running the order.
+    void (*refresh_weapons)(void*, KingdomsUnit&){};
+    /// Ask QueryBuildInfo for the piece, retaining -1 if no script answers.
+    int32_t (*query_piece)(void*, KingdomsUnit&){};
+    /// Resolve a signed piece index to the current world position.
+    map::CellPoint (*position)(void*, KingdomsUnit&, int32_t){};
+    /// Attach the new unit to the builder at the queried piece, with mode and sound.
+    void (*carry)(void*, KingdomsUnit&, KingdomsUnit*, int32_t, int32_t, int32_t){};
+    /// Complete a local build, allowing an absent subject on the final step.
+    void (*complete)(void*, KingdomsUnit&, KingdomsUnit*, int32_t){};
+    /// Submit the cancellation hit after completion, with amount, kind and heading.
+    void (*damage)(void*, KingdomsUnit&, KingdomsUnit&, int32_t, int32_t, int32_t){};
+    /// Query the builder's nano piece before emitting at the target.
+    void (*nano_piece)(void*, KingdomsUnit&){};
+};
+
+/// Runs BuildingBuild, including placement, work, repeats and cancellation.
+/// @param[in,out] unit producing building
+/// @param[in,out] order pending production order
+/// @param flags order events
+/// @param[in,out] env construction records and calls
+/// @param[in,out] queue script execution and network notifications
+/// @param hooks building services
+/// @return order scheduler result
+[[nodiscard]] int32_t audio_chatter_for_construction(
+    KingdomsUnit& unit,
+    KingdomsOrder& order,
+    uint32_t flags,
+    ConstructionEnv& env,
+    OrderQueueEnv& queue,
+    const FactoryHooks& hooks
 );
 
 /// Raises a feature into a unit, or animates the feature in place.

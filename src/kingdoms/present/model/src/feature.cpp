@@ -1,0 +1,93 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "oa/kingdoms/present/model/feature.hpp"
+#include "oa/kingdoms/present/model.hpp"
+
+namespace oa::kingdoms::present::model {
+
+void render_draw_map_feature(
+    const KingdomsGame& game,
+    std::span<const sim::map::MapPlot> cells,
+    const KingdomsFeature& type,
+    std::span<const sim::features::FeatureAnimation> animations,
+    int32_t x,
+    int32_t z,
+    const FeatureDraw& hooks
+) {
+    using sim::features::FeatureAnimation;
+    using sim::features::picture_cursor;
+    constexpr uint16_t animated = 0x0800;
+    constexpr uint8_t has_shadow = 4;
+    const auto width = static_cast<size_t>(game.map_tiles_x);
+    if (game.map_tiles_x <= 0 || cells.size() < width + 2)
+        not_implemented("feature corners");
+    if (!hooks.acquire || !hooks.release || !hooks.first || !hooks.current || !hooks.draw)
+        not_implemented("feature pictures");
+    auto* ctx = hooks.context;
+    hooks.acquire(ctx);
+    const auto& plot = cells.front();
+    const int32_t lift =
+        (plot.height + cells[1].height + cells[width].height + cells[width + 1].height) >> 3;
+    const auto project = [](int32_t cell, uint16_t span, int32_t view) {
+        return static_cast<int32_t>(
+            static_cast<uint32_t>(cell) * 16u +
+            static_cast<uint32_t>(static_cast<int16_t>(span)) * 8u - static_cast<uint32_t>(view)
+        );
+    };
+    const auto left = project(x, type.footprint_x, game.view_x);
+    const auto top = static_cast<int32_t>(
+        static_cast<uint32_t>(project(z, type.footprint_z, game.view_y)) -
+        static_cast<uint32_t>(lift)
+    );
+    const formats::gaf::Frame *shade{}, *back{}, *body{}, *front{};
+    const FeatureAnimation* live{};
+    if (plot.marks & animated) {
+        const size_t slot = plot.back_z | (static_cast<size_t>(plot.back_x) << 8);
+        if (slot >= animations.size())
+            not_implemented("feature animation");
+        live = &animations[slot];
+        if (!(type.flags & OA_KINGDOMS_FEATURE_PICTURE))
+            not_implemented("feature model submission");
+        if (live->state)
+            not_implemented("feature death texture");
+        if ((live->allow & has_shadow) && hooks.shadows)
+            shade = hooks.current(ctx, picture_cursor(*live, offsetof(FeatureAnimation, pos_z)));
+        if (live->back_flame.sequence)
+            back = hooks.current(ctx, live->back_flame);
+        if (live->front_flame.sequence)
+            front = hooks.current(ctx, live->front_flame);
+        body = hooks.current(ctx, picture_cursor(*live, offsetof(FeatureAnimation, model)));
+    } else {
+        const auto lookup = [&](oa_ref32 link, const KingdomsFeatureCursor& cursor) {
+            return type.flags & OA_KINGDOMS_FEATURE_ANIMATING ? hooks.current(ctx, cursor)
+                                                              : hooks.first(ctx, link);
+        };
+        if (type.seq_name_shadow && hooks.shadows)
+            shade = lookup(type.seq_name_shadow, type.shadow_cursor);
+        if (type.seq_name)
+            body = lookup(type.seq_name, type.animation_cursor);
+    }
+    if (shade && !(type.flags & OA_KINGDOMS_FEATURE_NO_SHADOW))
+        hooks.draw(ctx, shade, left, top, (type.flags & OA_KINGDOMS_FEATURE_SHAD_TRANS) != 0, 0, 0);
+    if (back)
+        hooks.draw(ctx, back, left, top, 1, 0, 0);
+    if (body && hooks.standing && type.height && !(type.flags & OA_KINGDOMS_FEATURE_ANIM_TRANS))
+        hooks.standing(ctx, body, left, top, lift * 2);
+    else if (body)
+        hooks.draw(ctx, body, left, top, (type.flags & OA_KINGDOMS_FEATURE_ANIM_TRANS) != 0, 0, 0);
+    if (front)
+        hooks.draw(ctx, front, left, top, 1, 0, 0);
+    if (live) {
+        if (!hooks.state)
+            not_implemented("feature drawing state");
+        const auto device = hooks.acquire(ctx);
+        hooks.state(ctx, device, 5);
+        if (live->effect)
+            not_implemented("feature attached effect");
+        hooks.release(ctx);
+    }
+    hooks.release(ctx);
+}
+
+} // namespace oa::kingdoms::present::model

@@ -22,23 +22,17 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
-    "sim_tick_backup_squad",
     "sim_save_unit_type_name",
     "sim_lookup_unit_type_name",
     "sim_parse_build_script",
     "sim_lookup_build_script",
     "find_placed_unit",
     "sim_parse_order_text",
-    "can_repair_target",
     "transport_can_load",
-    "sim_init_seat_grids",
     "sim_apply_scaled_repair",
     "text_match_resting_cursor",
-    "sim_advance_build_remaining",
-    "sim_mark_unless_script_bit",
     "sim_find_named_index",
     "sim_named_record_at",
-    "sim_replace_bound_object",
     "sim_send_local_unit_chat",
 };
 

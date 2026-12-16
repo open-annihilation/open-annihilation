@@ -23,6 +23,13 @@ struct NamedStart {
     fs::path snapshot{};
     std::string terrain_map{};
     std::optional<std::size_t> match_ticks{};
+    std::optional<uint32_t> seed{};
+    fs::path trace_digest{};
+    bool give_orders{};
+    /// Requested skirmish display size in pixels, zero for the default view.
+    int match_width{};
+    int match_height{};
+    bool window_resolution{};
     fs::path input_events{};
     std::optional<std::size_t> frame_limit{};
     std::optional<fs::path> preferences_file{};
@@ -48,6 +55,12 @@ struct Run {
     fs::path picture{};
     std::string terrain_map{};
     std::optional<std::size_t> match_ticks{};
+    std::optional<uint32_t> seed{};
+    fs::path trace_digest{};
+    bool give_orders{};
+    /// Requested skirmish display size in pixels, zero for the default view.
+    int match_width{};
+    int match_height{};
     fs::path events{};
     std::optional<std::size_t> frames{};
 };
@@ -72,6 +85,11 @@ int play(const GameStartFacts& facts) {
     run.picture = facts.snapshot;
     run.terrain_map = facts.terrain_map;
     run.match_ticks = facts.match_ticks;
+    run.seed = facts.seed;
+    run.trace_digest = facts.trace_digest;
+    run.give_orders = facts.give_orders;
+    run.match_width = facts.match_width;
+    run.match_height = facts.match_height;
     run.events = facts.input_events;
     run.frames = facts.frame_limit;
     return 17;
@@ -98,18 +116,28 @@ void explicit_start(const fs::path& root) {
     options.game_dir = root / "named";
     options.command_words = {"--game-dir", "--skip-intro"};
     options.frame_limit = 6;
+    options.window_resolution = true;
+    options.match_width = 640;
+    options.match_height = 480;
     options.snapshot = "menu.ppm";
     options.input_events = "events.json";
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
     OA_CHECK(run.started && !run.asked && !run.headless);
+    OA_CHECK(run.match_width == 0 && run.match_height == 0);
     OA_CHECK(run.folder == root / "named" && run.words == options.command_words);
     OA_CHECK(run.frames == 6 && run.picture == "menu.ppm" && run.events == "events.json");
+    OA_CHECK(!run.seed && run.trace_digest.empty() && !run.give_orders);
     options.game_dir.clear();
+    options.seed = 0;
+    options.trace_digest = "castle.oat";
     options.terrain_map = "Castle";
     options.match_ticks = 200;
+    options.give_orders = true;
     run = {};
     OA_CHECK(start_named_game(options, games, {}, "environment", choose) == 17);
+    OA_CHECK(run.match_width == 640 && run.match_height == 480);
     OA_CHECK(run.terrain_map == "Castle" && run.match_ticks == 200);
+    OA_CHECK(run.seed == 0 && run.trace_digest == "castle.oat" && run.give_orders);
     OA_CHECK(!run.asked && run.folder.empty());
     options.unattended = true;
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);

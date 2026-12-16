@@ -9,3 +9,8 @@ Target `oa-kingdoms-data-defs-sounds`, header `oa/kingdoms/data/defs_sounds.hpp`
 Names are registered in 32-byte slots, folding A–Z, up to 1023 entries. A full registry returns 0. Passing `defer_sounds` keeps the file name on the choice instead of registering it. Class lookup ignores ASCII case and returns the first match. Pool names stay as written.
 
 The tests `kingdoms-data-defs-sounds` and `kingdoms-data-defs-sounds-data` cover the reader. The data test reads the installed files.
+
+`load_sound_classes` reads the mounted sound class files in directory order.
+`register_sound_file` uses the match's existing slots. It clears a new slot's
+key and stores a zero sample handle when sound is disabled. Deferred choices
+register on first use. The match owner releases the classes with `reset`.

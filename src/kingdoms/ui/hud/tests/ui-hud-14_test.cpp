@@ -32,6 +32,663 @@ namespace orders = oa::kingdoms::sim::orders;
 namespace walk = oa::kingdoms::sim::core::walk;
 
 // clang-format off
+// Reference cases, generated: set vnyggwwpgt, 4 cases. Do not edit by hand.
+enum RadarSlotBuffer : int8_t { radar_slot_radar };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RadarSlotRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RadarSlotCase {
+    uint32_t radar_background{};
+    RadarSlotRef slot{};
+    RadarSlotRef result{};
+    /// Index into radar_slot_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into radar_slot_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr RadarSlotCase radar_slot_cases[] = {
+    {20u, {-1, 0}, {radar_slot_radar, 0}, 0, 127, 0, 1},
+    {3u, {radar_slot_radar, 0}, {radar_slot_radar, 0}, 127, 0, 1, 0},
+    {186u, {-1, 0}, {-1, 0}, 127, 0, 1, 1},
+    {4294967295u, {-1, 0}, {radar_slot_radar, 0}, 127, 127, 2, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RadarSlotChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr RadarSlotChange radar_slot_changes[] = {
+    {radar_slot_radar, 0, 0x00},
+    {radar_slot_radar, 1, 0x00},
+    {radar_slot_radar, 2, 0x00},
+    {radar_slot_radar, 3, 0x00},
+    {radar_slot_radar, 4, 0x00},
+    {radar_slot_radar, 5, 0x00},
+    {radar_slot_radar, 6, 0x00},
+    {radar_slot_radar, 7, 0x00},
+    {radar_slot_radar, 8, 0x00},
+    {radar_slot_radar, 9, 0x00},
+    {radar_slot_radar, 10, 0x00},
+    {radar_slot_radar, 11, 0x00},
+    {radar_slot_radar, 12, 0x00},
+    {radar_slot_radar, 13, 0x00},
+    {radar_slot_radar, 14, 0x00},
+    {radar_slot_radar, 15, 0x00},
+    {radar_slot_radar, 32, 0x00},
+    {radar_slot_radar, 33, 0x00},
+    {radar_slot_radar, 34, 0x00},
+    {radar_slot_radar, 35, 0x00},
+    {radar_slot_radar, 36, 0x00},
+    {radar_slot_radar, 37, 0x00},
+    {radar_slot_radar, 38, 0x00},
+    {radar_slot_radar, 39, 0x00},
+    {radar_slot_radar, 40, 0x00},
+    {radar_slot_radar, 41, 0x00},
+    {radar_slot_radar, 42, 0x00},
+    {radar_slot_radar, 43, 0x00},
+    {radar_slot_radar, 44, 0x00},
+    {radar_slot_radar, 45, 0x00},
+    {radar_slot_radar, 46, 0x00},
+    {radar_slot_radar, 47, 0x00},
+    {radar_slot_radar, 48, 0x00},
+    {radar_slot_radar, 49, 0x00},
+    {radar_slot_radar, 50, 0x00},
+    {radar_slot_radar, 51, 0x00},
+    {radar_slot_radar, 52, 0x00},
+    {radar_slot_radar, 53, 0x00},
+    {radar_slot_radar, 54, 0x00},
+    {radar_slot_radar, 55, 0x00},
+    {radar_slot_radar, 56, 0x00},
+    {radar_slot_radar, 57, 0x00},
+    {radar_slot_radar, 58, 0x00},
+    {radar_slot_radar, 59, 0x00},
+    {radar_slot_radar, 60, 0x00},
+    {radar_slot_radar, 61, 0x00},
+    {radar_slot_radar, 62, 0x00},
+    {radar_slot_radar, 63, 0x00},
+    {radar_slot_radar, 64, 0x00},
+    {radar_slot_radar, 65, 0x00},
+    {radar_slot_radar, 66, 0x00},
+    {radar_slot_radar, 67, 0x00},
+    {radar_slot_radar, 68, 0x00},
+    {radar_slot_radar, 69, 0x00},
+    {radar_slot_radar, 70, 0x00},
+    {radar_slot_radar, 71, 0x00},
+    {radar_slot_radar, 72, 0x00},
+    {radar_slot_radar, 73, 0x00},
+    {radar_slot_radar, 74, 0x00},
+    {radar_slot_radar, 75, 0x00},
+    {radar_slot_radar, 76, 0x00},
+    {radar_slot_radar, 77, 0x00},
+    {radar_slot_radar, 78, 0x00},
+    {radar_slot_radar, 79, 0x00},
+    {radar_slot_radar, 80, 0x00},
+    {radar_slot_radar, 81, 0x00},
+    {radar_slot_radar, 82, 0x00},
+    {radar_slot_radar, 83, 0x00},
+    {radar_slot_radar, 84, 0x00},
+    {radar_slot_radar, 85, 0x00},
+    {radar_slot_radar, 86, 0x00},
+    {radar_slot_radar, 87, 0x00},
+    {radar_slot_radar, 88, 0x00},
+    {radar_slot_radar, 89, 0x00},
+    {radar_slot_radar, 90, 0x00},
+    {radar_slot_radar, 91, 0x00},
+    {radar_slot_radar, 92, 0x00},
+    {radar_slot_radar, 93, 0x00},
+    {radar_slot_radar, 94, 0x00},
+    {radar_slot_radar, 95, 0x00},
+    {radar_slot_radar, 96, 0x00},
+    {radar_slot_radar, 97, 0x00},
+    {radar_slot_radar, 98, 0x00},
+    {radar_slot_radar, 99, 0x00},
+    {radar_slot_radar, 100, 0x00},
+    {radar_slot_radar, 101, 0x00},
+    {radar_slot_radar, 102, 0x00},
+    {radar_slot_radar, 103, 0x00},
+    {radar_slot_radar, 104, 0x00},
+    {radar_slot_radar, 105, 0x00},
+    {radar_slot_radar, 106, 0x00},
+    {radar_slot_radar, 107, 0x00},
+    {radar_slot_radar, 108, 0x00},
+    {radar_slot_radar, 109, 0x00},
+    {radar_slot_radar, 110, 0x00},
+    {radar_slot_radar, 111, 0x00},
+    {radar_slot_radar, 112, 0x00},
+    {radar_slot_radar, 113, 0x00},
+    {radar_slot_radar, 114, 0x00},
+    {radar_slot_radar, 115, 0x00},
+    {radar_slot_radar, 116, 0x00},
+    {radar_slot_radar, 117, 0x00},
+    {radar_slot_radar, 118, 0x00},
+    {radar_slot_radar, 119, 0x00},
+    {radar_slot_radar, 120, 0x00},
+    {radar_slot_radar, 121, 0x00},
+    {radar_slot_radar, 122, 0x00},
+    {radar_slot_radar, 123, 0x00},
+    {radar_slot_radar, 124, 0x00},
+    {radar_slot_radar, 125, 0x00},
+    {radar_slot_radar, 126, 0x00},
+    {radar_slot_radar, 127, 0x00},
+    {radar_slot_radar, 128, 0x00},
+    {radar_slot_radar, 129, 0x00},
+    {radar_slot_radar, 130, 0x00},
+    {radar_slot_radar, 131, 0x00},
+    {radar_slot_radar, 132, 0x00},
+    {radar_slot_radar, 133, 0x00},
+    {radar_slot_radar, 134, 0x00},
+    {radar_slot_radar, 135, 0x00},
+    {radar_slot_radar, 136, 0x00},
+    {radar_slot_radar, 137, 0x00},
+    {radar_slot_radar, 138, 0x00},
+    {radar_slot_radar, 139, 0x00},
+    {radar_slot_radar, 140, 0x00},
+    {radar_slot_radar, 141, 0x00},
+    {radar_slot_radar, 142, 0x00},
+    {radar_slot_radar, 0, 0x00},
+    {radar_slot_radar, 1, 0x00},
+    {radar_slot_radar, 2, 0x00},
+    {radar_slot_radar, 3, 0x00},
+    {radar_slot_radar, 4, 0x00},
+    {radar_slot_radar, 5, 0x00},
+    {radar_slot_radar, 6, 0x00},
+    {radar_slot_radar, 7, 0x00},
+    {radar_slot_radar, 8, 0x00},
+    {radar_slot_radar, 9, 0x00},
+    {radar_slot_radar, 10, 0x00},
+    {radar_slot_radar, 11, 0x00},
+    {radar_slot_radar, 12, 0x00},
+    {radar_slot_radar, 13, 0x00},
+    {radar_slot_radar, 14, 0x00},
+    {radar_slot_radar, 15, 0x00},
+    {radar_slot_radar, 32, 0x00},
+    {radar_slot_radar, 33, 0x00},
+    {radar_slot_radar, 34, 0x00},
+    {radar_slot_radar, 35, 0x00},
+    {radar_slot_radar, 36, 0x00},
+    {radar_slot_radar, 37, 0x00},
+    {radar_slot_radar, 38, 0x00},
+    {radar_slot_radar, 39, 0x00},
+    {radar_slot_radar, 40, 0x00},
+    {radar_slot_radar, 41, 0x00},
+    {radar_slot_radar, 42, 0x00},
+    {radar_slot_radar, 43, 0x00},
+    {radar_slot_radar, 44, 0x00},
+    {radar_slot_radar, 45, 0x00},
+    {radar_slot_radar, 46, 0x00},
+    {radar_slot_radar, 47, 0x00},
+    {radar_slot_radar, 48, 0x00},
+    {radar_slot_radar, 49, 0x00},
+    {radar_slot_radar, 50, 0x00},
+    {radar_slot_radar, 51, 0x00},
+    {radar_slot_radar, 52, 0x00},
+    {radar_slot_radar, 53, 0x00},
+    {radar_slot_radar, 54, 0x00},
+    {radar_slot_radar, 55, 0x00},
+    {radar_slot_radar, 56, 0x00},
+    {radar_slot_radar, 57, 0x00},
+    {radar_slot_radar, 58, 0x00},
+    {radar_slot_radar, 59, 0x00},
+    {radar_slot_radar, 60, 0x00},
+    {radar_slot_radar, 61, 0x00},
+    {radar_slot_radar, 62, 0x00},
+    {radar_slot_radar, 63, 0x00},
+    {radar_slot_radar, 64, 0x00},
+    {radar_slot_radar, 65, 0x00},
+    {radar_slot_radar, 66, 0x00},
+    {radar_slot_radar, 67, 0x00},
+    {radar_slot_radar, 68, 0x00},
+    {radar_slot_radar, 69, 0x00},
+    {radar_slot_radar, 70, 0x00},
+    {radar_slot_radar, 71, 0x00},
+    {radar_slot_radar, 72, 0x00},
+    {radar_slot_radar, 73, 0x00},
+    {radar_slot_radar, 74, 0x00},
+    {radar_slot_radar, 75, 0x00},
+    {radar_slot_radar, 76, 0x00},
+    {radar_slot_radar, 77, 0x00},
+    {radar_slot_radar, 78, 0x00},
+    {radar_slot_radar, 79, 0x00},
+    {radar_slot_radar, 80, 0x00},
+    {radar_slot_radar, 81, 0x00},
+    {radar_slot_radar, 82, 0x00},
+    {radar_slot_radar, 83, 0x00},
+    {radar_slot_radar, 84, 0x00},
+    {radar_slot_radar, 85, 0x00},
+    {radar_slot_radar, 86, 0x00},
+    {radar_slot_radar, 87, 0x00},
+    {radar_slot_radar, 88, 0x00},
+    {radar_slot_radar, 89, 0x00},
+    {radar_slot_radar, 90, 0x00},
+    {radar_slot_radar, 91, 0x00},
+    {radar_slot_radar, 92, 0x00},
+    {radar_slot_radar, 93, 0x00},
+    {radar_slot_radar, 94, 0x00},
+    {radar_slot_radar, 95, 0x00},
+    {radar_slot_radar, 96, 0x00},
+    {radar_slot_radar, 97, 0x00},
+    {radar_slot_radar, 98, 0x00},
+    {radar_slot_radar, 99, 0x00},
+    {radar_slot_radar, 100, 0x00},
+    {radar_slot_radar, 101, 0x00},
+    {radar_slot_radar, 102, 0x00},
+    {radar_slot_radar, 103, 0x00},
+    {radar_slot_radar, 104, 0x00},
+    {radar_slot_radar, 105, 0x00},
+    {radar_slot_radar, 106, 0x00},
+    {radar_slot_radar, 107, 0x00},
+    {radar_slot_radar, 108, 0x00},
+    {radar_slot_radar, 109, 0x00},
+    {radar_slot_radar, 110, 0x00},
+    {radar_slot_radar, 111, 0x00},
+    {radar_slot_radar, 112, 0x00},
+    {radar_slot_radar, 113, 0x00},
+    {radar_slot_radar, 114, 0x00},
+    {radar_slot_radar, 115, 0x00},
+    {radar_slot_radar, 116, 0x00},
+    {radar_slot_radar, 117, 0x00},
+    {radar_slot_radar, 118, 0x00},
+    {radar_slot_radar, 119, 0x00},
+    {radar_slot_radar, 120, 0x00},
+    {radar_slot_radar, 121, 0x00},
+    {radar_slot_radar, 122, 0x00},
+    {radar_slot_radar, 123, 0x00},
+    {radar_slot_radar, 124, 0x00},
+    {radar_slot_radar, 125, 0x00},
+    {radar_slot_radar, 126, 0x00},
+    {radar_slot_radar, 127, 0x00},
+    {radar_slot_radar, 128, 0x00},
+    {radar_slot_radar, 129, 0x00},
+    {radar_slot_radar, 130, 0x00},
+    {radar_slot_radar, 131, 0x00},
+    {radar_slot_radar, 132, 0x00},
+    {radar_slot_radar, 133, 0x00},
+    {radar_slot_radar, 134, 0x00},
+    {radar_slot_radar, 135, 0x00},
+    {radar_slot_radar, 136, 0x00},
+    {radar_slot_radar, 137, 0x00},
+    {radar_slot_radar, 138, 0x00},
+    {radar_slot_radar, 139, 0x00},
+    {radar_slot_radar, 140, 0x00},
+    {radar_slot_radar, 141, 0x00},
+    {radar_slot_radar, 142, 0x00},
+};
+enum RadarSlotCalled : uint8_t { radar_slot_calls_allocate };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RadarSlotCall {
+    RadarSlotCalled called{};
+    uint8_t argument_count{};
+    RadarSlotRef arguments[1]{};
+    RadarSlotRef result{};
+};
+inline constexpr RadarSlotCall radar_slot_calls[] = {
+    {radar_slot_calls_allocate, 1, {{-1, 143}}, {radar_slot_radar, 0}},
+    {radar_slot_calls_allocate, 1, {{-1, 143}}, {-1, 0}},
+    {radar_slot_calls_allocate, 1, {{-1, 143}}, {radar_slot_radar, 0}},
+};
+// End of reference cases vnyggwwpgt.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set sxjwrpwwhv, 3 cases. Do not edit by hand.
+enum BlipLoadBuffer : int8_t { blip_load_map };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BlipLoadRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BlipLoadCase {
+    BlipLoadRef self{};
+    /// Index into blip_load_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into blip_load_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr BlipLoadCase blip_load_cases[] = {
+    {{blip_load_map, 0}, 0, 51, 0, 13},
+    {{blip_load_map, 0}, 51, 51, 13, 13},
+    {{blip_load_map, 0}, 102, 51, 26, 13},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct BlipLoadChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr BlipLoadChange blip_load_changes[] = {
+    {blip_load_map, 72, 0x01},
+    {blip_load_map, 73, 0x07},
+    {blip_load_map, 74, 0x00},
+    {blip_load_map, 75, 0x00},
+    {blip_load_map, 76, 0x00},
+    {blip_load_map, 77, 0x00},
+    {blip_load_map, 78, 0x00},
+    {blip_load_map, 99, 0x22},
+    {blip_load_map, 100, 0x00},
+    {blip_load_map, 101, 0x00},
+    {blip_load_map, 102, 0x00},
+    {blip_load_map, 103, 0x0b},
+    {blip_load_map, 104, 0x00},
+    {blip_load_map, 105, 0x00},
+    {blip_load_map, 106, 0x00},
+    {blip_load_map, 107, 0x0d},
+    {blip_load_map, 108, 0x00},
+    {blip_load_map, 109, 0x00},
+    {blip_load_map, 110, 0x00},
+    {blip_load_map, 111, 0x0f},
+    {blip_load_map, 112, 0x00},
+    {blip_load_map, 113, 0x00},
+    {blip_load_map, 114, 0x00},
+    {blip_load_map, 115, 0x11},
+    {blip_load_map, 116, 0x00},
+    {blip_load_map, 117, 0x00},
+    {blip_load_map, 118, 0x00},
+    {blip_load_map, 119, 0x13},
+    {blip_load_map, 120, 0x00},
+    {blip_load_map, 121, 0x00},
+    {blip_load_map, 122, 0x00},
+    {blip_load_map, 123, 0x0c},
+    {blip_load_map, 124, 0x00},
+    {blip_load_map, 125, 0x00},
+    {blip_load_map, 126, 0x00},
+    {blip_load_map, 127, 0x0e},
+    {blip_load_map, 128, 0x00},
+    {blip_load_map, 129, 0x00},
+    {blip_load_map, 130, 0x00},
+    {blip_load_map, 131, 0x10},
+    {blip_load_map, 132, 0x00},
+    {blip_load_map, 133, 0x00},
+    {blip_load_map, 134, 0x00},
+    {blip_load_map, 135, 0x12},
+    {blip_load_map, 136, 0x00},
+    {blip_load_map, 137, 0x00},
+    {blip_load_map, 138, 0x00},
+    {blip_load_map, 139, 0x14},
+    {blip_load_map, 140, 0x00},
+    {blip_load_map, 141, 0x00},
+    {blip_load_map, 142, 0x00},
+    {blip_load_map, 72, 0x01},
+    {blip_load_map, 73, 0x07},
+    {blip_load_map, 74, 0x00},
+    {blip_load_map, 75, 0x00},
+    {blip_load_map, 76, 0x00},
+    {blip_load_map, 77, 0x00},
+    {blip_load_map, 78, 0x00},
+    {blip_load_map, 99, 0x00},
+    {blip_load_map, 100, 0x00},
+    {blip_load_map, 101, 0x00},
+    {blip_load_map, 102, 0x00},
+    {blip_load_map, 103, 0x00},
+    {blip_load_map, 104, 0x00},
+    {blip_load_map, 105, 0x00},
+    {blip_load_map, 106, 0x00},
+    {blip_load_map, 107, 0x00},
+    {blip_load_map, 108, 0x00},
+    {blip_load_map, 109, 0x00},
+    {blip_load_map, 110, 0x00},
+    {blip_load_map, 111, 0x00},
+    {blip_load_map, 112, 0x00},
+    {blip_load_map, 113, 0x00},
+    {blip_load_map, 114, 0x00},
+    {blip_load_map, 115, 0x00},
+    {blip_load_map, 116, 0x00},
+    {blip_load_map, 117, 0x00},
+    {blip_load_map, 118, 0x00},
+    {blip_load_map, 119, 0x00},
+    {blip_load_map, 120, 0x00},
+    {blip_load_map, 121, 0x00},
+    {blip_load_map, 122, 0x00},
+    {blip_load_map, 123, 0x00},
+    {blip_load_map, 124, 0x00},
+    {blip_load_map, 125, 0x00},
+    {blip_load_map, 126, 0x00},
+    {blip_load_map, 127, 0x00},
+    {blip_load_map, 128, 0x00},
+    {blip_load_map, 129, 0x00},
+    {blip_load_map, 130, 0x00},
+    {blip_load_map, 131, 0x00},
+    {blip_load_map, 132, 0x00},
+    {blip_load_map, 133, 0x00},
+    {blip_load_map, 134, 0x00},
+    {blip_load_map, 135, 0x00},
+    {blip_load_map, 136, 0x00},
+    {blip_load_map, 137, 0x00},
+    {blip_load_map, 138, 0x00},
+    {blip_load_map, 139, 0x00},
+    {blip_load_map, 140, 0x00},
+    {blip_load_map, 141, 0x00},
+    {blip_load_map, 142, 0x00},
+    {blip_load_map, 72, 0x01},
+    {blip_load_map, 73, 0x07},
+    {blip_load_map, 74, 0x00},
+    {blip_load_map, 75, 0x00},
+    {blip_load_map, 76, 0x00},
+    {blip_load_map, 77, 0x00},
+    {blip_load_map, 78, 0x00},
+    {blip_load_map, 99, 0x01},
+    {blip_load_map, 100, 0x00},
+    {blip_load_map, 101, 0x00},
+    {blip_load_map, 102, 0x00},
+    {blip_load_map, 103, 0x00},
+    {blip_load_map, 104, 0x00},
+    {blip_load_map, 105, 0x00},
+    {blip_load_map, 106, 0x00},
+    {blip_load_map, 107, 0x02},
+    {blip_load_map, 108, 0x00},
+    {blip_load_map, 109, 0x00},
+    {blip_load_map, 110, 0x00},
+    {blip_load_map, 111, 0x04},
+    {blip_load_map, 112, 0x00},
+    {blip_load_map, 113, 0x00},
+    {blip_load_map, 114, 0x00},
+    {blip_load_map, 115, 0x06},
+    {blip_load_map, 116, 0x00},
+    {blip_load_map, 117, 0x00},
+    {blip_load_map, 118, 0x00},
+    {blip_load_map, 119, 0x00},
+    {blip_load_map, 120, 0x00},
+    {blip_load_map, 121, 0x00},
+    {blip_load_map, 122, 0x00},
+    {blip_load_map, 123, 0x03},
+    {blip_load_map, 124, 0x00},
+    {blip_load_map, 125, 0x00},
+    {blip_load_map, 126, 0x00},
+    {blip_load_map, 127, 0x00},
+    {blip_load_map, 128, 0x00},
+    {blip_load_map, 129, 0x00},
+    {blip_load_map, 130, 0x00},
+    {blip_load_map, 131, 0x03},
+    {blip_load_map, 132, 0x00},
+    {blip_load_map, 133, 0x00},
+    {blip_load_map, 134, 0x00},
+    {blip_load_map, 135, 0x05},
+    {blip_load_map, 136, 0x00},
+    {blip_load_map, 137, 0x00},
+    {blip_load_map, 138, 0x00},
+    {blip_load_map, 139, 0x08},
+    {blip_load_map, 140, 0x00},
+    {blip_load_map, 141, 0x00},
+    {blip_load_map, 142, 0x00},
+};
+enum BlipLoadCalled : uint8_t { blip_load_calls_rectangles, blip_load_calls_pictures, blip_load_calls_load, blip_load_calls_find };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BlipLoadCall {
+    BlipLoadCalled called{};
+    uint8_t argument_count{};
+    BlipLoadRef arguments[2]{};
+    BlipLoadRef result{};
+};
+inline constexpr BlipLoadCall blip_load_calls[] = {
+    {blip_load_calls_rectangles, 1, {{blip_load_map, 0}}, {-1, 0}},
+    {blip_load_calls_pictures, 1, {{blip_load_map, 0}}, {-1, 0}},
+    {blip_load_calls_load, 1, {{-3, 0}}, {-1, 34}},
+    {blip_load_calls_find, 2, {{-1, 34}, {-2, 0}}, {-1, 11}},
+    {blip_load_calls_find, 2, {{-1, 34}, {-2, 0}}, {-1, 12}},
+    {blip_load_calls_find, 2, {{-1, 34}, {-2, 0}}, {-1, 13}},
+    {blip_load_calls_find, 2, {{-1, 34}, {-2, 0}}, {-1, 14}},
+    {blip_load_calls_find, 2, {{-1, 34}, {-2, 0}}, {-1, 15}},
+    {blip_load_calls_find, 2, {{-1, 34}, {-2, 0}}, {-1, 16}},
+    {blip_load_calls_find, 2, {{-1, 34}, {-2, 0}}, {-1, 17}},
+    {blip_load_calls_find, 2, {{-1, 34}, {-2, 0}}, {-1, 18}},
+    {blip_load_calls_find, 2, {{-1, 34}, {-2, 0}}, {-1, 19}},
+    {blip_load_calls_find, 2, {{-1, 34}, {-2, 0}}, {-1, 20}},
+    {blip_load_calls_rectangles, 1, {{blip_load_map, 0}}, {-1, 0}},
+    {blip_load_calls_pictures, 1, {{blip_load_map, 0}}, {-1, 0}},
+    {blip_load_calls_load, 1, {{-3, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 0}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 0}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 0}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 0}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 0}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 0}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 0}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 0}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 0}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 0}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_rectangles, 1, {{blip_load_map, 0}}, {-1, 0}},
+    {blip_load_calls_pictures, 1, {{blip_load_map, 0}}, {-1, 0}},
+    {blip_load_calls_load, 1, {{-3, 0}}, {-1, 1}},
+    {blip_load_calls_find, 2, {{-1, 1}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 1}, {-2, 0}}, {-1, 3}},
+    {blip_load_calls_find, 2, {{-1, 1}, {-2, 0}}, {-1, 2}},
+    {blip_load_calls_find, 2, {{-1, 1}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 1}, {-2, 0}}, {-1, 4}},
+    {blip_load_calls_find, 2, {{-1, 1}, {-2, 0}}, {-1, 3}},
+    {blip_load_calls_find, 2, {{-1, 1}, {-2, 0}}, {-1, 6}},
+    {blip_load_calls_find, 2, {{-1, 1}, {-2, 0}}, {-1, 5}},
+    {blip_load_calls_find, 2, {{-1, 1}, {-2, 0}}, {-1, 0}},
+    {blip_load_calls_find, 2, {{-1, 1}, {-2, 0}}, {-1, 8}},
+};
+// End of reference cases sxjwrpwwhv.
+// clang-format on
+
+struct MarkerLoad {
+    std::span<const BlipLoadCall> calls{};
+    std::size_t current{};
+
+    BlipLoadCall take(BlipLoadCalled kind) {
+        OA_CHECK(!calls.empty());
+        if (calls.empty())
+            return {};
+        auto call = calls.front();
+        calls = calls.subspan(1);
+        OA_CHECK(call.called == kind);
+        return call;
+    }
+
+    static void rectangles(void* context, Radar& radar) {
+        OA_CHECK(radar.expanded == 0);
+        static_cast<MarkerLoad*>(context)->take(blip_load_calls_rectangles);
+    }
+
+    static void pictures(void* context, Radar&) {
+        static_cast<MarkerLoad*>(context)->take(blip_load_calls_pictures);
+    }
+
+    static oa_ref32 load(void* context, std::string_view path) {
+        OA_CHECK(path == "anims\\blips.gaf");
+        return static_cast<oa_ref32>(
+            static_cast<MarkerLoad*>(context)->take(blip_load_calls_load).result.offset
+        );
+    }
+
+    static oa_ref32 find(void* context, oa_ref32 archive, std::string_view name) {
+        constexpr std::string_view expected[] = {
+            "radblips01",
+            "radhilite01",
+            "radblips02",
+            "radhilite02",
+            "radblips03",
+            "radhilite03",
+            "radblips04",
+            "radhilite04",
+            "radblips05",
+            "radhilite05"
+        };
+        auto& self = *static_cast<MarkerLoad*>(context);
+        const auto call = self.take(blip_load_calls_find);
+        OA_CHECK(archive == call.arguments[0].offset);
+        OA_CHECK(self.current < std::size(expected) && expected[self.current] == name);
+        ++self.current;
+        return static_cast<oa_ref32>(call.result.offset);
+    }
+};
+
+void load_markers() {
+    for (const auto& c : blip_load_cases) {
+        std::array<uint8_t, sizeof(Radar)> expected{};
+        expected.fill(0x55);
+        auto radar = std::bit_cast<Radar>(expected);
+        MarkerLoad load{std::span{blip_load_calls}.subspan(c.first_call, c.call_count)};
+        render_load_radar_blips(
+            radar,
+            {&load,
+             MarkerLoad::rectangles,
+             MarkerLoad::pictures,
+             MarkerLoad::load,
+             MarkerLoad::find}
+        );
+        OA_CHECK(load.calls.empty());
+        for (const auto& change :
+             std::span{blip_load_changes}.subspan(c.first_change, c.change_count))
+            expected[change.offset] = change.value;
+        OA_CHECK(std::memcmp(&radar, expected.data(), expected.size()) == 0);
+    }
+}
+
+struct RadarAllocation {
+    std::unique_ptr<Radar> storage{};
+    std::span<const RadarSlotCall> calls{};
+
+    static std::unique_ptr<Radar> take(void* context) {
+        auto& self = *static_cast<RadarAllocation*>(context);
+        OA_CHECK(self.calls.size() == 1);
+        if (self.calls.empty())
+            return {};
+        const auto& call = self.calls.front();
+        self.calls = self.calls.subspan(1);
+        OA_CHECK(call.called == radar_slot_calls_allocate);
+        OA_CHECK(call.arguments[0].offset == sizeof(Radar));
+        return call.result.buffer == radar_slot_radar ? std::move(self.storage) : nullptr;
+    }
+};
+
+void radar_slot() {
+    for (const auto& c : radar_slot_cases) {
+        std::array<uint8_t, sizeof(Radar)> bytes{};
+        bytes.fill(0x55);
+        std::memcpy(bytes.data() + 16, &c.radar_background, sizeof c.radar_background);
+        RadarAllocation allocation{
+            std::make_unique<Radar>(std::bit_cast<Radar>(bytes)),
+            std::span{radar_slot_calls}.subspan(c.first_call, c.call_count)
+        };
+        auto* storage = allocation.storage.get();
+        std::unique_ptr<Radar> slot;
+        if (c.slot.buffer == radar_slot_radar)
+            slot = std::move(allocation.storage);
+        auto* result = render_effect_singleton(slot, RadarAllocation::take, &allocation);
+        OA_CHECK(result == (c.result.buffer == radar_slot_radar ? storage : nullptr));
+        OA_CHECK(slot.get() == result);
+        OA_CHECK(allocation.calls.empty());
+        for (const auto& change :
+             std::span{radar_slot_changes}.subspan(c.first_change, c.change_count))
+            bytes[change.offset] = change.value;
+        OA_CHECK(std::memcmp(storage, bytes.data(), bytes.size()) == 0);
+    }
+}
+
+// clang-format off
 // Reference cases, generated: set mxwvmgwtrx, 3 cases. Do not edit by hand.
 enum RadarBuffer : int8_t { radar_panel };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -492,7 +1149,8 @@ void set_position(KingdomsUnit& unit, const int32_t (&point)[3]) {
 void check_drags() {
     static Units units{};
     walk::WalkHooks lookup{};
-    lookup.record_at = [](oa_ref32 ref) -> void* {
+    lookup.record_at = [](void*, walk::RecordKind kind, oa_ref32 ref) -> void* {
+        OA_CHECK(kind == walk::RecordKind::unit_position);
         return &units.at((ref - pool_base) / sizeof(KingdomsUnit));
     };
     for (const auto& c : drag_cases) {
@@ -576,6 +1234,8 @@ void check_drags() {
 } // namespace
 
 int main() {
+    radar_slot();
+    load_markers();
     check_radar();
 #ifndef _WIN32
     check_missing_resource(true);

@@ -3,7 +3,10 @@
 
 #include "oa/kingdoms/sim/ai.hpp"
 
+#include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/map/search.hpp"
 #include "oa/sim/ai_shared.hpp"
+#include "oa/sim/ai_shared/placement.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -17,9 +20,18 @@ constexpr int32_t profile_slot = 6;
 constexpr char default_profile[] = "ai\\default.txt";
 constexpr uint32_t all_commands = 0xffffffffu;
 constexpr uint8_t computer_status = 2;
-constexpr std::string_view pending[] = {"ai_seed_patrol_offsets"};
 
 } // namespace
+
+void sim_seed_build_grids(map::SeatSearch& seat, uint32_t& random_state) noexcept {
+    const auto grids = oa::sim::ai_shared::seed_grids<map::BuildGrid>(
+        land_grid_margin, water_grid_margin, [&random_state](uint32_t limit) {
+            return oa::base::game_math::random_bounded(random_state, limit);
+        }
+    );
+    seat.land_grid = grids[0];
+    seat.water_grid = grids[1];
+}
 
 void sim_load_default_ai(const KingdomsGame& game, const ProfileHooks& hooks) noexcept {
     oa::sim::ai_shared::profile_order(
@@ -61,7 +73,7 @@ void sim_load_default_ai(const KingdomsGame& game, const ProfileHooks& hooks) no
 }
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
-    return pending;
+    return {};
 }
 
 } // namespace profile

@@ -203,7 +203,9 @@ void replace_bound(OrderEnv& env, KingdomsOrder& order, int32_t value) noexcept 
     require(env.hooks.replace_bound, "replace_bound")(env.hooks.context, order, value);
 }
 
-void aim_at(OrderEnv& env, KingdomsOrder& order, const int32_t* position, int32_t bound) noexcept {
+void aim_at(OrderEnv& env, KingdomsOrder& order, int32_t bound) noexcept {
+    // The packed order can begin between word boundaries.
+    const int32_t position[]{order.pos_x, order.pos_y, order.pos_z};
     require(env.hooks.aim_order, "aim_order")(env.hooks.context, order, position, bound);
 }
 
@@ -705,6 +707,50 @@ int32_t sim_order_build_weapon_and_self_destruct(
     return 5;
 }
 
+void sim_refresh_building_weapons(
+    OrderEnv& env, KingdomsUnit& unit, const KingdomsUnitDef& definition
+) noexcept {
+    constexpr uint32_t first_change = 1u << 21;
+    constexpr uint32_t changes = 0xe00000u;
+    const auto restart = [&](uint8_t slot) {
+        clear_busy(env, unit, slot);
+        require(env.hooks.set_weapon_busy, "set_weapon_busy")(env.hooks.context, unit, slot);
+    };
+    if (unit.dirty_bits & changes) {
+        if (draw(env, 3) == 0) {
+            for (uint8_t slot = 0; slot < weapon_slots; ++slot) {
+                if (unit.dirty_bits & (first_change << slot))
+                    restart(slot);
+            }
+        }
+        unit.dirty_bits &= ~changes;
+    }
+    const auto& hooks = env.hooks;
+    for (uint8_t slot = 0; slot < weapon_slots; ++slot) {
+        if (!unit.weapons[slot].weapon || !slot_selected(unit, definition, slot))
+            continue;
+        auto* target = require(hooks.current_target, "current_target")(hooks.context, unit, slot);
+        if (target &&
+            !require(hooks.reach_other, "reach_other")(hooks.context, unit, *target, slot) &&
+            require(hooks.reach_slot, "reach_slot")(hooks.context, unit, *target, slot))
+            continue;
+        restart(slot);
+    }
+}
+
+int32_t sim_order_guard_no_move(OrderEnv& env, KingdomsUnit& unit, KingdomsOrder& order) noexcept {
+    if (!(unit.flags & OA_KINGDOMS_UNIT_STRUCTURE))
+        return 8;
+    int32_t ticks = 150;
+    if (unit.flags & OA_KINGDOMS_UNIT_ARMED) {
+        require(env.hooks.refresh_weapon_slots, "refresh_weapon_slots")(env.hooks.context, unit);
+        ticks = static_cast<int32_t>(draw(env, 15)) + 7;
+    }
+    sleep_for(env, order, ticks);
+    order.state = 0;
+    return 2;
+}
+
 int32_t sim_order_stop(
     OrderEnv& env,
     KingdomsUnit& unit,
@@ -995,7 +1041,7 @@ int32_t sim_order_standby_wander_and_move_ground_formation(
         order.pos_y = point[1];
         order.pos_z = point[2];
         if (order.limit < 0)
-            aim_at(env, order, &order.pos_x, 4);
+            aim_at(env, order, 4);
         return 1;
     }
     if (order.state == 2) {
@@ -1049,7 +1095,7 @@ int32_t sim_order_move_ground_formation_standby(
     if (order.state == 0) {
         if (unit.carrier != 0)
             return 7;
-        aim_at(env, order, &order.pos_x, order.count + 4);
+        aim_at(env, order, order.count + 4);
         return 1;
     }
     if (order.state == 1) {
@@ -1151,7 +1197,7 @@ int32_t sim_order_move_ground(
         if (ground_pickup) {
             const KingdomsUnitDef& target_def = def_of(env, *target);
             const int32_t bound = static_cast<int32_t>(target_def.transport_distance) - 0x10;
-            aim_at(env, order, &order.pos_x, bound);
+            aim_at(env, order, bound);
             order.pieces = pieces_aim;
         } else {
             replace_bound(env, order, 0);
@@ -1209,7 +1255,7 @@ int32_t sim_order_park(
     }
     if (order.state == 2) {
         require(env.hooks.set_weapon_busy, "set_weapon_busy")(env.hooks.context, unit, 3);
-        aim_at(env, order, &order.pos_x, order.count + 4);
+        aim_at(env, order, order.count + 4);
         return 1;
     }
     if (order.state != 3)

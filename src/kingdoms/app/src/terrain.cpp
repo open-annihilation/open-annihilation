@@ -54,13 +54,20 @@ int32_t origin(int32_t cell, int32_t extent, int32_t view) {
 } // namespace
 
 std::string check_terrain(
+    BattleKeyboard& keyboard,
     AssetStore& store,
     const std::string& name,
     bool snapshot,
     std::optional<std::size_t> match_ticks,
     std::optional<Frame>& frame,
-    std::string& report
+    std::string& report,
+    bool& match_completed,
+    std::optional<uint32_t> seed,
+    const std::filesystem::path& trace_digest,
+    bool give_orders,
+    GroundPicture* picture
 ) {
+    match_completed = false;
     const std::string base = "maps/" + name;
     const auto description = store.read_if_present(base + ".ota");
     if (!description)
@@ -93,6 +100,8 @@ std::string check_terrain(
     std::ostringstream out;
     out << "Terrain: " << name << ", " << map.width << 'x' << map.height << " cells\n"
         << "StartPos1: " << start->x << ',' << start->z << " cells\n";
+    const int32_t columns = std::min(width, view_columns);
+    const int32_t rows = std::min(height, view_rows);
     if (match_ticks) {
         const auto second = std::find_if(markers.begin(), markers.end(), [](const auto& marker) {
             return same_name(marker.special_what, "StartPos2");
@@ -102,26 +111,39 @@ std::string check_terrain(
         if (second->x < 0 || second->z < 0 || second->x >= static_cast<int32_t>(map.width) ||
             second->z >= static_cast<int32_t>(map.height))
             return "StartPos2 lies outside " + base + ".tnt.";
+        // Read the requested viewport before the loading dialog takes the frame.
+        const auto display_width =
+            static_cast<uint32_t>(frame ? frame->width() : columns * tile_pixels);
+        const auto display_height =
+            static_cast<uint32_t>(frame ? frame->height() : rows * tile_pixels);
         const auto problem = check_skirmish(
+            keyboard,
             store,
+            base + ".tnt",
             *parsed.metadata,
             *loaded.map,
             *start,
             *second,
+            display_width,
+            display_height,
             *match_ticks,
             frame.emplace(640, 480),
-            out
+            snapshot ? &frame : nullptr,
+            out,
+            match_completed,
+            seed,
+            trace_digest,
+            give_orders,
+            picture
         );
         if (!problem.empty())
             return problem;
-        if (!snapshot) {
+        if (!snapshot || match_completed) {
             report = out.str();
             return {};
         }
     }
 
-    const int32_t columns = std::min(width, view_columns);
-    const int32_t rows = std::min(height, view_rows);
     const int32_t left = origin(start->x, width, columns);
     const int32_t top = origin(start->z, height, rows);
     std::vector<cache::GraphicCell> cells;
@@ -148,23 +170,60 @@ std::string check_terrain(
         return "Could not load all terrain textures for " + name + ".";
 
     frame.emplace(columns * tile_pixels, rows * tile_pixels);
-    Frame tile(tile_pixels, tile_pixels);
-    auto cell = cells.begin();
-    for (int32_t y = 0; y < frame->height(); y += tile_pixels) {
-        for (int32_t x = 0; x < frame->width(); x += tile_pixels) {
-            const auto* samples = tiles.find(*cell++);
-            // The cache stores opaque samples and zero outside a texture.
-            if (!samples || samples[cache::samples_per_unit - 1] == 0)
-                return "Incomplete terrain tile in " + base + ".tnt.";
-            std::copy_n(samples, cache::samples_per_unit, tile.pixels());
-            present::output::draw_picture(*frame, tile, x, y);
+    std::vector<const uint16_t*> samples;
+    samples.reserve(cells.size());
+    for (const auto& cell : cells) {
+        const auto* source = tiles.find(cell);
+        // The cache stores opaque samples and zero outside a texture.
+        if (!source || source[cache::samples_per_unit - 1] == 0)
+            return "Incomplete terrain tile in " + base + ".tnt.";
+        samples.push_back(source);
+    }
+    auto paint = [&](std::span<uint32_t> pixels) {
+        Frame tile(tile_pixels, tile_pixels);
+        auto source = samples.begin();
+        for (int32_t y = 0; y < frame->height(); y += tile_pixels) {
+            for (int32_t x = 0; x < frame->width(); x += tile_pixels) {
+                std::copy_n(*source++, cache::samples_per_unit, tile.pixels());
+                present::output::draw_picture(*frame, tile, x, y);
+            }
         }
+        if (!pixels.empty())
+            present::output::convert_xrgb(
+                *frame,
+                0,
+                0,
+                frame->width(),
+                frame->height(),
+                reinterpret_cast<uint8_t*>(pixels.data()),
+                static_cast<std::size_t>(frame->width()) * sizeof(uint32_t)
+            );
+    };
+    if (picture && picture->presenter.draw && !match_ticks) {
+        oa::app::GroundView view{};
+        view.context = &paint;
+        view.software = [](void* context, std::span<uint32_t> pixels) {
+            (*static_cast<decltype(paint)*>(context))(pixels);
+        };
+        view.colour = present::output::display_colour;
+        view.tiles = samples;
+        view.width = static_cast<uint32_t>(frame->width());
+        view.height = static_cast<uint32_t>(frame->height());
+        view.left = static_cast<uint32_t>(left * tile_pixels);
+        view.top = static_cast<uint32_t>(top * tile_pixels);
+        view.heights = map.heights;
+        view.columns = map.width;
+        picture->pixels.resize(static_cast<std::size_t>(frame->pixel_count()));
+        picture->presenter.draw(picture->presenter.context, view, picture->pixels, out);
+    } else {
+        paint({});
     }
 
     out << "View: " << frame->width() << 'x' << frame->height() << " at " << left * tile_pixels
         << ',' << top * tile_pixels << " pixels\n"
         << "Colours: " << colours << '\n'
-        << "Ground textures only. No match was started.\n";
+        << (match_ticks ? "Ground textures only. Battle view not drawn.\n"
+                        : "Ground textures only. No match was started.\n");
     report = out.str();
     return {};
 }

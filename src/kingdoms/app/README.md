@@ -8,7 +8,7 @@ Target `oa-kingdoms-app`, header `oa/kingdoms/app/start.hpp`, namespace `oa::kin
 
 For the single-archive edition, see [Kingdoms demo](#kingdoms-demo).
 
-The module registers its start with `oa_add_game_start` ([cmake/OaGameStarts.cmake](../../../cmake/OaGameStarts.cmake)), so `open-annihilation --game kingdoms` calls `start_from_command_line`. That start takes only the options `honoured_options` lists: `--game`, `--game-dir`, `--skip-intro`, `--mute`, `--preferences-file`, `--headless-check`, `--frames`, `--snapshot`, `--input-events`, `--terrain` and `--match-ticks`. The first other option the command line gives ends the start before anything is read: standard error names it and the exit status is 2. So does `--frames 0`, and `--snapshot` with a window but without `--frames`. Otherwise the folder and the run's options go to `run`.
+The module registers its start with `oa_add_game_start` ([cmake/OaGameStarts.cmake](../../../cmake/OaGameStarts.cmake)), so `open-annihilation --game kingdoms` calls `start_from_command_line`. That start takes only the options `honoured_options` lists: `--game`, `--game-dir`, `--skip-intro`, `--mute`, `--preferences-file`, `--headless-check`, `--frames`, `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`, `--trace-digest`, `--give-orders` and `--resolution`. The first other option the command line gives ends the start before anything is read: standard error names it and the exit status is 2. So does `--frames 0`, and `--snapshot` with a window but without `--frames`. Otherwise the folder and the run's options go to `run`.
 
 For a ground texture snapshot, run with the installation set in `OA_KINGDOMS_GAME_DIR` or pass `--game-dir`.
 
@@ -18,7 +18,34 @@ open-annihilation --game kingdoms --skip-intro --mute --headless-check --terrain
 
 `--terrain NAME` takes the stem of a built-in map under `maps/`, such as `Castle` or `"Iapur Narrows"`. A terrain-only run needs a headless snapshot of one frame without input events. The view covers up to 40 by 30 whole tiles (1280 by 960 pixels), centred on the tile containing the OTA's `StartPos1` and kept inside the map. `src/terrain.cpp` reads the Kingdoms TNT texture grids and asks the [terrain cache](../present/terrain-cache/README.md) for just those tiles, drawn in the 256 colours of the map's kingdom (`palettes/<kingdom>.pcx`, named by the OTA's `kingdom`) as the game draws its ground. The report gives the view's top left in map pixels and the colour file. This draws the ground layer alone. It skips the menu and starts no match. Map packages, features, water effects, units, fog and the game camera are outside this view. The `native-kingdoms-terrain-` checks pin five installed views and check refused starts.
 
-To check the inputs for a two-seat skirmish, add `--match-ticks N`. Use zero for match start alone. The snapshot is optional and still shows only the ground.
+To load a two-seat skirmish, add `--match-ticks N`. Use zero for match start alone. With a match, `--seed N` selects the initial seed of both generators. A blocked start reports the request and leaves any `--trace-digest FILE` untouched. A snapshot is optional. Use the native desktop size for a battle frame.
+
+```sh
+open-annihilation --game kingdoms --skip-intro --mute --headless-check --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks 0 --seed 7 --snapshot start.ppm
+open-annihilation --game kingdoms --skip-intro --mute --headless-check --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks 100 --seed 7 --give-orders --snapshot moved.ppm
+```
+
+A 640×480 match snapshot accepts `--input-events` with pointer moves in game space on frame 1. For example, `{"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":563,"y":432}]}]}` leaves the pointer over the resource crystal. Without a move the headless picture has no pointer.
+
+For an observer view, add `"view_unit":235` to the input object alongside `"steps":[]`. The last frame centres on the live slot and uses the owning seat's sight and mapped radar. The local player retains control. A missing or inactive slot fails the capture. On Abnar's Terrace with seed 7 and no orders, the Taros castle is under construction at tick 594 and complete at tick 1684. Its particles use the side's true-colour animation archive.
+
+The last battle frame uses the shared presenter. Add `--check-renderer-ladder` to compare every pixel at the classic camera angle in all four modes. Use `--renderer=hardware-2d`, `--renderer=legacy-3d` or `--renderer=full-3d` to select one instead of the default Software. The world walk records the texture runs, visible picture draws and sight cells once. The two 3D modes draw the camera crop from the match's terrain sections through the card executor. Sight weights blend into the packed colours before the screen layer covers the world. All modes keep the same simulation trace.
+
+Add `--renderer=full-3d --check-live-renderer` or `--renderer=legacy-3d --check-live-renderer` to the tick 100 example for a turned battle. Each check repeats the turn, tests the focus within 0.01 map pixels, keeps the desktop fixed and checks every pixel against Software after reset. The report distinguishes the live device from the CPU depth fallback. A fully shrouded start has no visible ground by which to check a turn.
+
+The match binds indexed animation frames to the palette selected when the archive opened. Row coverage keeps a literal key index distinct from a skipped pixel. On a turn, standing picture bodies use their projected feet and terrain elevations. The same sight cells shade the terrain and the visible cutouts. Blended pictures and shadows stay on the terrain page.
+
+The battle image is partial. The camera covers a 512 by 432 play area. The desktop refresh draws the terrain, available world pictures, shroud and radar. The final picture includes the two side-specific panels. Before the first sight update the shroud covers the play area. The report gives projected bounds for visible unit models and counts mixed shroud cells. The commander uses the indexed layer painter and a projected shadow. Turning the view draws complete, unobscured bodies as posed triangles with their side colours and texture frames. Clipped or partly shaded layers retain their ordered picture and sight weights on the terrain. Command buttons, unit cards and messages are still missing. The larger default display needs panel fillers. A snapshot request there still reports the missing desktop service and writes the ground preview.
+
+After terrain loading the match rebuilds movement classes, category masks and build menus. It sizes the object cache from the client area and reads unit programs into the same image slots used on placement. The installed-data check also exercises this stage separately.
+
+The live-unit scan reads the two inclusive seat windows and writes movement tallies back to the squad tables. Each local ground motion owns a separate path. The current single-order store has one active entry per slot, two temporaries and slot zero. The scan test changes which seat holds an order, then removes one unit from the scan.
+
+The bounded local replay requires an open loading gate, normal speed, a complete unit walk and the match services. Without a snapshot it updates the simulation, radar and playfield list without drawing the desktop. A snapshot or movie recording also requires the desktop services. It locks the display interval to one step, keeps keyboard dispatch quiet and restores the previous lock settings afterward. A pause, a nonlocal session or a stalled frame ends the replay. The core tests exercise this clock path separately. The installed checks cover the opening desktop, a move through arrival and the separate default-size ground preview.
+
+The headless report prints each live unit at placement (`LIVE`) and after the last requested update (`FINAL`). Both rows give the slot, type name and index, raw 16.16 world coordinates in XYZ order, heading and health. The final rows include construction since placement. The installed replay checks cover both 100-tick starts and the first computer build through tick 1700 on Abnar's Terrace with seed 7.
+
+The tick observer samples after the clock advances and before each live-unit scan, including multiple iterations in one frame. Its OAT1 stream opens on the first tick. The header retains the initial seed. Each tick has one tick record followed by total, units, projectiles, players and runtime random sections. Every hundred ticks the report prints the combined state fold and live counts. The stream tests cover the byte layout and the observer tests cover the sampling point. A blocked match has no tick records.
 
 While this check loads the map and definitions, `LoadDialog` opens the installed loading screen and updates its captions, main bar and animation. The report names the first and last loading percentages and the final movie picture, counting from one. The check stops before the match starts. It leaves the last loading picture in the frame unless a terrain snapshot was requested.
 
@@ -28,9 +55,9 @@ open-annihilation --game kingdoms --skip-intro --mute --headless-check --terrain
 
 This check uses the battle room's Aramon player and Taros computer, standard units, 150 slots per seat, line of sight, a hidden map and defeat on monarch death. It turns off random starts to use `StartPos1` then `StartPos2`. Choose a built-in map without a scenario.
 
-`src/skirmish.cpp` loads sides, movement classes, unit definitions and the map's feature definitions. The simulation core opens the unit pool for all ten seats and the spare slot. The report gives each occupied seat's slot range, marker coordinates in cells and 16.16 world units, commander definition and maximum health. The setup SHA-256 covers the map dimensions, sea level, height and feature grids, key rules, seat and slot assignments and the two commander inputs. It checks for regressions before play. Definition numbers refer to the loaded directory order. In particular, the Taros commander loads at 125 here and appears at 59 in a running game. Use the unit name to compare them.
+`src/skirmish.cpp` loads sides, movement classes, unit definitions and the map's feature definitions. The simulation core opens the unit pool for all ten seats and the spare slot. The report gives each occupied seat's slot range, marker coordinates in cells and 16.16 world units, commander definition and maximum health. The setup SHA-256 covers the map dimensions, sea level, height and feature grids, key rules, seat and slot assignments and the two commander inputs. It checks for regressions before play. The first list uses the installed directory order. The match then selects the two sides' files and assigns new type numbers. On Abnar's Terrace this leaves 70 types, with ARAKING at 14 and TARNECRO at 59. The directory digest remains a separate check.
 
-The command exits with status 2 and lists pending calls. No match has started. The loading path must prepare the seats, initialise the mission and sight, and open the loaded gate before a fresh skirmish calls `place_match_starts`. Until then there are no placed units, live health, facing or tick digests to report.
+The match owns the player data, clock, unit pool, script slots and map cells. The start markers go through the scenario's point lookup. The HUD sets the play area from the menu display or the headless terrain view. An immediate camera move projects the clamped origin onto the same radar that receives sight updates. The ground heights are terrain samples, before any unit has settled. Loading prepares both acknowledgement lists and starts the timed mission load. The display and scripts use 30 ticks per second. The fixed setup uses the default interface options. The message ring reads its delay of 10 from the same record as the game speed. The loader seeds the generators, resets the message ring, opens the map script, loads unit textures and feature files, resets the shoreline lists, creates smoke and splash rings and loads damage flames. It then allocates the seat objects, clears world sprites, loads explosion and sound classes and opens the shot pool. The terrain reader uses the mounted mission path and the map's climate fields. It joins the graphic and attribute grids, binds the kingdom palette and grey table and loads the terrain sections. On Abnar's Terrace the gate opens, the game enters phase three and both commanders are placed. The live scan prints their slots, names, positions including height, facings and health. Missing services are reported with status 2 before the first tick. The headless match check requires a living commander of the selected type in each player’s own slot range, including for a zero tick budget. It only reports success once every requested tick was sampled.
 
 `run` drives the shell's `GameSession`. Its create hook mounts the archives, opens the main menu and draws the menu's background: the picture its first control names for the state it opens in, a frame of a sequence in a picture list under `anims/` (`oa-formats-tsf`), whose JPEG layers are decoded (`oa-formats-jpeg`), stored as 16-bit samples as the game stores them (`oa::kingdoms::present::core::store_picture`) and drawn into a frame of the menu's size through the shared drawing code (`draw_picture`). A layer of another kind, or one placed by an anchor, is not drawn and ends the start with its reason. Then the menu's controls are drawn over it, in the file's order (`src/menu_controls.cpp`). A control's picture is the frame its screen file names for the state it opens in: a frame of a sequence of a picture file under `anims/` (`oa-formats-gaf`, Kingdoms' frame formats), in the colours `oa::formats::fnt::picture_palette` finds for that file (its sibling colour map, else a sibling colour file, else `palettes/guipal.pal`), stored as an interface picture (`oa::kingdoms::present::palette::expand_interface`) and copied into the frame without its transparent samples (`oa::present::drawing::copy_surface_keyed`), its origin at the control's corner. A static control then draws its caption for that state in its font under `fonts/` through the [font handler](../ui/text/README.md). The picture cache keeps each font's slot, glyph pictures and kerning table across frames. `gui_draw_wrapped_text` places each line according to its style, wrapping at spaces when requested. The same keyed copy places each glyph's raw origin at the pen. The main menu shows `v4.0BB` on its Version control. PlayStory, PlayPlayer, PlayComputer and Credits are the main menu's movie buttons: they draw nothing at rest. A picture or font that is missing or cannot be read ends the start with its reason. Then, unless the run is headless, it opens the window (`src/window.cpp`): SDL's video, a window that defaults to the menu’s size, and its renderer made by `oa::app::RendererHost::create`, which walks SDL's render drivers as the other game does. While that menu runs, the start activates the Kingdoms extension table ([extension/README.md](extension/README.md)). No extension is registered in this build, so the War Room entry stays closed and the printed report does not name it.
 
@@ -42,6 +69,8 @@ switching unlocked. They ask before changing games, with Cancel selected.
 Play closes Kingdoms and starts Total Annihilation in the same process.
 Settings keeps accepted choices only for this run of Kingdoms. They are
 not yet applied to the game or saved.
+
+Play the Machine opens the installed `battlemenusingle` screen. Its fixed match uses Abnar's Terrace with Aramon against Taros. Play places both commanders as for `--match-ticks 0` and reports them. Setup stays open while the live match loop is incomplete. Previous or Cancel returns to the main menu. The map list, seat controls and check boxes are read-only. The headings use the English entries of `translate/gui_text.tdf`.
 
 Tab, Right and D-pad Right cycle through arrows, books and gear. Left
 reverses the order. Each gold face is 32 points across and accepts a
@@ -68,7 +97,7 @@ The menu's pointer and keys (`src/menu_input.cpp`): the menu's controls are buil
 
 Options and Exit use the GUI's plain button calls. `press_button` takes capture, shows the pressed face and plays the press sound. A disabled button plays only its disabled sound. While held, `track_button` shows state 1 over the button and state 2 outside. `release_button` drops capture and activates a pressed button only under the pointer, playing its activation sound before the panel hears the click. A pointer event requests a repaint only if the face or help text changes.
 
-PlayStory, PlayPlayer, PlayComputer and Credits are movie buttons that take the pointer only inside their own hit boxes and act when pressed. A key goes to the focus; the panel's key is the frontend's `activate_help_key`, which clicks the control the menu's help text names for Enter or Escape (the main menu names none, so they do nothing) and passes the key on. The help line (`HelpText`) shows the help caption of the hovered control when it is the panel or inside it, centred and wrapped to the line's width regardless of the stored alignment, the game's "to Windows" reading "to the system". Exit ends the game. Credits plays over the menu, which resumes when playback ends. Other unavailable controls are reported after the frame. The menu records button sounds. Movie audio plays through the shared output device unless muted or headless. The cursor is the first frame of `cursornormal` in `anims/cursors.gaf` in that file's colours, drawn with its origin at the pointer over each frame; the pointer rests at 0,0 until it moves.
+PlayStory, PlayPlayer, PlayComputer and Credits are movie buttons that take the pointer only inside their own hit boxes and act when pressed. A key goes to the focus; the panel's key is the frontend's `activate_help_key`, which clicks the control the menu's help text names for Enter or Escape (the main menu names none, so they do nothing) and passes the key on. The help line (`HelpText`) shows the help caption of the hovered control when it is the panel or inside it, centred and wrapped to the line's width regardless of the stored alignment, the game's "to Windows" reading "to the system". Exit ends the game. Play the Machine opens skirmish setup. Credits plays over the menu, which resumes when playback ends. Other unavailable controls are reported after the frame. The menu records button sounds. Movie audio plays through the shared output device unless muted or headless. The cursor is the first frame of `cursornormal` in `anims/cursors.gaf` in that file's colours, drawn with its origin at the pointer over each frame; the pointer rests at 0,0 until it moves.
 
 `--input-events` names a file of device events (`src/input_script.cpp`): a JSON object whose `steps` list holds, for each frame counted from 1, the events of the automation endpoint's input request (`oa::app::automation::decode_input_events`). With a window they are made SDL events in the window (`oa/app/automation` `device_events.hpp`, as the endpoint makes them) and pushed before that frame, so they go the way a device's do; without one, points in the game's space, fingers, pad buttons and keys with their key code go to the menu directly. The optional `menu` field selects `mainmenu` or `mainmenu1` (the default). [The switch checks](tests/check_native_switch.py) exercise both menus and all three pause menus with keys, the pad and touch.
 
@@ -111,3 +140,50 @@ the four chapters, absent units, the separate player files in a scratch
 home and the other archives left out. `native-kingdoms-demo` checks the installed archive's size and
 digest, starts the game headless and compares the menu before and after
 the opponent button is pressed.
+
+### Match terrain
+
+`load_match_terrain` reads the selected mission's TNT through the archive
+owner. It joins the texture and plot grids, sets the climate and dimensions,
+copies both supplied radar pictures, places the terrain and mission features
+and prepares the buckets, heights, playable edges, sight words and sort rows.
+Each height pair belongs to a 32-pixel square. A bucket spans eight plots.
+The plot and sight vectors remain with the match and can be sized in advance.
+After LOS texture allocation, 171 pairs of draws from the same stream used by
+feature placement set the phase and speed tables for water.
+
+The picture store, palette and grey table, terrain sections, feature pool
+and definition loading and LOS texture must be supplied by their
+owners. Missing calls stop at first use. This loader is separate from the
+ground preview and is not yet connected to a running match.
+
+### Match radar
+
+`MatchRadar` retains the terrain planes and the blip archive. Its picture
+store resolves the encoded rows, composite children and radar surfaces for
+the HUD. Connect a live renderer and the terrain tile set before sizing the
+battle panel. Release the panel while the renderer is active.
+`kingdoms-app-match-radar` checks the map copy, scaled and clipped terrain, colour keys, raw blips and
+alternating runs using the same picture references.
+
+### Seat build picture
+
+`open_match_seat_picture` initializes the search and scoring records of an
+occupied seat. The match supplies its existing definition, weapon and pool
+storage and a synchronized random stream. The returned knowledge and the
+nearby-unit picture share live counts and priorities. Threat scores and base
+weights are separate arrays. To refresh after units enter the match the
+caller binds the player and match unit windows and the visibility operations.
+
+## Terrain renderer checks
+
+For a terrain-only start the shell also handles the renderer flags. To check all four classic pictures and then save the turned Full 3D view, run
+
+```sh
+open-annihilation --game kingdoms --skip-intro --mute --headless-check --terrain "Abnar's Terrace" --check-renderer-ladder --snapshot ground.ppm
+open-annihilation --game kingdoms --skip-intro --mute --headless-check --terrain "Abnar's Terrace" --renderer=full-3d --check-live-renderer --snapshot turned.ppm
+```
+
+The [ground view](../../app/shell/include/oa/app/shell/ground_picture.hpp) borrows the cached tiles, map height grid, display colour conversion and software draw for one submission. [The shell](../../app/ground_picture.cpp) registers the selected draw in a renderer session. Software draws the packed frame. Hardware 2D uploads it through a tiled texture. Both 3D renderers at the classic angle draw the cached tiles as textured quads through the card executor. These offscreen checks use SDL's software renderer for the texture and card paths.
+
+With `--check-live-renderer`, the selected 3D renderer draws two triangles per height cell with the live camera. The report names the live GPU path or the CPU depth fallback. The snapshot holds the turned frame. The comparison with Software is at the classic angle. These options apply to the ground check alone. They do not select a renderer for a running Kingdoms match.

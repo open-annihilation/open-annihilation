@@ -7,6 +7,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/kingdoms/sim/movement/ground.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -333,6 +334,30 @@ void wait_then_arm(
 
 } // namespace
 
+void set_rest_heading(Motion& motion, Navigator& path, uint16_t heading) noexcept {
+    if ((motion.flags & motion_stop_and_face) &&
+        static_cast<uint16_t>(motion.rest_heading) == heading)
+        return;
+    motion.rest_heading = static_cast<int16_t>(heading);
+    motion.flags |= motion_stop_and_face;
+    path.flags |= path_mark_changed;
+}
+
+void clear_rest_heading(Motion& motion, Navigator& path) noexcept {
+    if (!(motion.flags & motion_stop_and_face))
+        return;
+    motion.flags &= static_cast<uint16_t>(~motion_stop_and_face);
+    path.flags |= path_mark_changed;
+}
+
+uint32_t path_has_waypoints(const Navigator& nav) noexcept {
+    return nav.flags & path_mark_stored;
+}
+
+int32_t path_is_held(const Navigator& nav) noexcept {
+    return (nav.flags & path_mark_held) != 0;
+}
+
 void path_poll_path_goal(
     Navigator& nav,
     const KingdomsGame& game,
@@ -573,6 +598,19 @@ void path_copy_vtol_pose(
     next[1] = nav.next_y;
     next[2] = nav.next_z;
     heading = nav.heading;
+}
+
+void path_release_ground_path(
+    Navigator& nav, const KingdomsGame& game, const NavigatorHooks& hooks
+) {
+    nav.kind = navigator_kind_waypoint_path;
+    if (!hooks.release_search)
+        not_implemented("release_search");
+    hooks.release_search(hooks.context, game.ai_search, &nav);
+    if (!hooks.set_navigator_active)
+        not_implemented("set_navigator_active");
+    hooks.set_navigator_active(hooks.context, &nav, 0);
+    nav.kind = navigator_kind_base;
 }
 
 } // namespace oa::kingdoms::sim::movement

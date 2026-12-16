@@ -3,6 +3,7 @@
 
 // Movement grades, footprint clearance, grid-cell links and navigator goals.
 
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
 #include "oa/kingdoms/sim/movement/grades.hpp"
 #include "oa/kingdoms/sim/movement/path_nav.hpp"
 
@@ -553,6 +554,52 @@ void sim_retarget_grid_link(
     sim_visit_grid_cell(cell);
 }
 
+uint8_t map_classify_plot_cell(
+    const MoveClass& move_class,
+    const KingdomsGame& game,
+    std::span<const map::MapPlot> plots,
+    std::span<const KingdomsFeature> features,
+    int32_t index
+) noexcept {
+    if (index < 0 || static_cast<std::size_t>(index) >= plots.size())
+        missing("map_classify_plot_cell", "plot");
+    const auto& plot = plots[static_cast<std::size_t>(index)];
+    uint16_t feature = plot.feature;
+    if (feature == map::feature_continuation) {
+        const int32_t anchor = anchor_index(plot, index, game.map_tiles_x);
+        if (anchor < 0 || static_cast<std::size_t>(anchor) >= plots.size())
+            missing("map_classify_plot_cell", "anchor");
+        feature = plots[static_cast<std::size_t>(anchor)].feature;
+    } else if (
+        feature != map::feature_none && (feature >= map::feature_index_limit ||
+                                         static_cast<int32_t>(feature) >= game.feature_def_count)
+    ) {
+        return 0;
+    }
+    int32_t score = 7;
+    if (feature < map::feature_index_limit) {
+        if (feature >= features.size())
+            missing("map_classify_plot_cell", "feature");
+        const uint32_t flags = features[feature].flags;
+        if (blocking_bit(flags)) {
+            if ((flags & OA_KINGDOMS_FEATURE_DECAYS) == 0)
+                return 0;
+            score = 1;
+        }
+    }
+    const int32_t sea = game.sea_level;
+    const int32_t grade = apply_terrain(
+        score,
+        plot,
+        move_class,
+        sea,
+        game.sea_level,
+        sea - move_class.max_water_depth,
+        sea - move_class.min_water_depth
+    );
+    return grade < 0 ? uint8_t{0} : static_cast<uint8_t>(grade);
+}
+
 int32_t map_score_move_rect(
     const MoveClass& move_class,
     int32_t x,
@@ -666,9 +713,7 @@ void map_fill_grade_window(
                 cell_x >= game->map_tiles_x || cell_z >= game->map_tiles_y) {
                 missing("map_fill_grade_window", "map plot");
             }
-            const map::MapPlot& plot =
-                world.plots[static_cast<std::ptrdiff_t>(game->map_tiles_x) * cell_z + cell_x];
-            grades[cursor] = map::map_grade_cell(grader, plot, cell_x, cell_z, window, world);
+            grades[cursor] = map::map_grade_rect_with_edges(grader, cell_x, cell_z, window, world);
             ++cursor;
         }
     }
@@ -801,6 +846,37 @@ void path_set_local_vtol_goal(
     }
     flyer.prefix.goal = goal;
     flyer.flag = static_cast<uint8_t>(flyer.flag | 1);
+}
+
+uint32_t path_flyer_has_goal(const FlyerPrefix& prefix) noexcept {
+    return prefix.goal != 0;
+}
+
+void path_step_local_vtol(
+    LocalFlyer& flyer,
+    const Motion& motion,
+    const KingdomsGame& game,
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    uint8_t cruise_byte,
+    const map::TrackHooks& hooks
+) {
+    if (((flyer.flag >> 1) & 3) != (motion.flags & 3))
+        flyer.flag = static_cast<uint8_t>(flyer.flag | 1);
+
+    auto& p = flyer.prefix;
+    const oa_ref32 goal = p.goal;
+    map::TrackedPoint sample{{p.pos_x, p.pos_y, p.pos_z}, p.next_x, p.next_y, p.next_z, p.heading};
+    map::sim_refresh_tracked_point(
+        game, unit, def, cruise_byte, goal == 0 ? nullptr : &goal, sample, hooks
+    );
+    p.pos_x = sample.point.x;
+    p.pos_y = sample.point.y;
+    p.pos_z = sample.point.z;
+    p.next_x = sample.delta_x;
+    p.next_y = sample.delta_y;
+    p.next_z = sample.delta_z;
+    p.heading = sample.heading;
 }
 
 RemoteFlyer& path_init_remote_vtol(

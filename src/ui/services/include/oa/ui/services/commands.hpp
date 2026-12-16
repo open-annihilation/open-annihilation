@@ -147,6 +147,33 @@ struct CommandTable {
     uint32_t fallback_mask{};
 };
 
+/// Classes shared by typed commands in both games.
+namespace command_class {
+inline constexpr uint32_t option = 1;
+inline constexpr uint32_t cheat = 2;
+inline constexpr uint32_t developer = 4;
+} // namespace command_class
+
+/// Prepares the match and registers all three command lists in order.
+/// Every list and the developer fallback run even if a registration fails.
+///
+/// @param options player option commands
+/// @param cheats cheat commands
+/// @param developers developer commands
+/// @param prepare initialises the game's command state
+/// @param add registers a list and retains any failures
+/// @param finish performs any extra registrations and sets the fallback
+template <class List, class Prepare, class Register, class Finish>
+void register_match_commands(
+    List options, List cheats, List developers, Prepare prepare, Register add, Finish finish
+) {
+    prepare();
+    add(options);
+    add(cheats);
+    add(developers);
+    finish(command_class::developer);
+}
+
 /// Inserts one command, or replaces the entry with the same name ignoring case.
 ///
 /// @param[in,out] table command table

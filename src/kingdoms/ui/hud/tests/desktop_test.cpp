@@ -4234,6 +4234,212 @@ inline constexpr SquadHasArmedUnitCase squad_has_armed_unit_cases[] = {
 // End of reference cases jvwtyvqzgk.
 
 /// Keeps record lookups in the current test's pool while the selection is cleared.
+// Reference cases, generated: set jppxhzkjyt, 22 cases. Do not edit by hand.
+enum CarrySelectionBuffer : int8_t { carry_selection_unit, carry_selection_parent };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CarrySelectionRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CarrySelectionCase {
+    CarrySelectionRef subject{};
+    uint32_t unit_flags{};
+    /// Bit pattern.
+    uint32_t unit_progress{};
+    uint32_t unit_follow{};
+    CarrySelectionRef unit_carrier{};
+    uint32_t parent_flags{};
+    /// Index into carry_selection_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into carry_selection_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr CarrySelectionCase carry_selection_cases[] = {
+    {{carry_selection_unit, 0}, 0u, 0x00000000u, 0u, {-1, 0}, 0u, 0, 0, 0, 0},
+    {{carry_selection_unit, 0}, 16u, 0x00000000u, 0u, {-1, 0}, 0u, 0, 1, 0, 1},
+    {{carry_selection_unit, 0}, 48u, 0x00000000u, 0u, {-1, 0}, 0u, 1, 1, 1, 1},
+    {{carry_selection_unit, 0}, 16777232u, 0x00000000u, 0u, {-1, 0}, 0u, 2, 1, 2, 1},
+    {{carry_selection_unit, 0}, 16777264u, 0x00000000u, 0u, {-1, 0}, 0u, 3, 0, 3, 0},
+    {{carry_selection_unit, 0}, 16781360u, 0x00000000u, 0u, {-1, 0}, 0u, 3, 1, 3, 1},
+    {{carry_selection_unit, 0}, 4294967295u, 0x00000000u, 0u, {-1, 0}, 0u, 4, 1, 4, 1},
+    {{carry_selection_unit, 0}, 16777248u, 0x00000000u, 0u, {-1, 0}, 0u, 5, 0, 5, 0},
+    {{carry_selection_unit, 0}, 2164260913u, 0x00000000u, 0u, {-1, 0}, 0u, 5, 0, 5, 0},
+    {{carry_selection_unit, 0}, 16777264u, 0x3f800000u, 0u, {-1, 0}, 0u, 5, 1, 5, 1},
+    {{carry_selection_unit, 0}, 16777264u, 0xbe800000u, 0u, {-1, 0}, 0u, 6, 1, 6, 1},
+    {{carry_selection_unit, 0}, 16777264u, 0x80000000u, 0u, {-1, 0}, 0u, 7, 0, 7, 0},
+    {{carry_selection_unit, 0}, 16777264u, 0x7fc00000u, 0u, {-1, 0}, 0u, 7, 0, 7, 0},
+    {{carry_selection_unit, 0}, 16777264u, 0x00000000u, 16777216u, {-1, 0}, 0u, 7, 1, 7, 1},
+    {{carry_selection_unit, 0}, 16777264u, 0x00000000u, 1u, {-1, 0}, 0u, 8, 1, 8, 1},
+    {{carry_selection_unit, 0},
+     16777264u,
+     0x00000000u,
+     0u,
+     {carry_selection_parent, 0},
+     0u,
+     9,
+     1,
+     9,
+     1},
+    {{carry_selection_unit, 0},
+     16777264u,
+     0x00000000u,
+     0u,
+     {carry_selection_parent, 0},
+     67108864u,
+     10,
+     0,
+     10,
+     0},
+    {{carry_selection_unit, 0},
+     16777264u,
+     0x00000000u,
+     0u,
+     {carry_selection_parent, 0},
+     33554432u,
+     10,
+     1,
+     10,
+     1},
+    {{carry_selection_unit, 0},
+     16777264u,
+     0x00000000u,
+     0u,
+     {carry_selection_parent, 0},
+     50331696u,
+     11,
+     1,
+     11,
+     1},
+    {{carry_selection_unit, 0},
+     16777264u,
+     0x00000000u,
+     0u,
+     {carry_selection_parent, 0},
+     117440560u,
+     12,
+     0,
+     12,
+     0},
+    {{carry_selection_unit, 0},
+     16777264u,
+     0x00000000u,
+     0u,
+     {carry_selection_parent, 0},
+     4294967295u,
+     12,
+     0,
+     12,
+     0},
+    {{carry_selection_unit, 0},
+     16777248u,
+     0x00000000u,
+     0u,
+     {carry_selection_parent, 0},
+     0u,
+     12,
+     0,
+     12,
+     0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CarrySelectionChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr CarrySelectionChange carry_selection_changes[] = {
+    {carry_selection_unit, 304, 0x00},
+    {carry_selection_unit, 304, 0x20},
+    {carry_selection_unit, 304, 0x00},
+    {carry_selection_unit, 304, 0x20},
+    {carry_selection_unit, 304, 0xef},
+    {carry_selection_unit, 304, 0x20},
+    {carry_selection_unit, 304, 0x20},
+    {carry_selection_unit, 304, 0x20},
+    {carry_selection_unit, 304, 0x20},
+    {carry_selection_unit, 304, 0x20},
+    {carry_selection_unit, 304, 0x20},
+    {carry_selection_unit, 304, 0x20},
+};
+
+enum CarrySelectionCalled : uint8_t { carry_selection_calls_reload };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CarrySelectionCall {
+    CarrySelectionCalled called{};
+    uint8_t argument_count{};
+    CarrySelectionRef arguments[1]{};
+    CarrySelectionRef result{};
+};
+
+inline constexpr CarrySelectionCall carry_selection_calls[] = {
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+    {carry_selection_calls_reload, 0, {}, {-1, 0}},
+};
+// End of reference cases jppxhzkjyt.
+
+void check_carry_selection() {
+    static KingdomsGame game{};
+    game.unit_array_begin = 1000;
+    game.unit_array_end = 1312;
+    for (const auto& c : carry_selection_cases) {
+        std::array<KingdomsUnit, 2> units{};
+        auto& unit = units[0];
+        unit.flags = c.unit_flags;
+        unit.occupy_follow = c.unit_follow;
+        unit.build_remaining = std::bit_cast<float>(c.unit_progress);
+        if (c.unit_carrier.buffer == carry_selection_parent)
+            unit.carrier = game.unit_array_end;
+        units[1].flags = c.parent_flags;
+        auto expected = units;
+        auto bytes = std::as_writable_bytes(std::span{expected});
+        for (const auto& change :
+             std::span{carry_selection_changes}.subspan(c.first_change, c.change_count)) {
+            OA_CHECK(change.buffer == carry_selection_unit);
+            bytes[change.offset] = std::byte{change.value};
+        }
+
+        struct Refresh {
+            const KingdomsUnit& unit;
+            std::span<const CarrySelectionCall> calls;
+        } observed{unit, std::span{carry_selection_calls}.subspan(c.first_call, c.call_count)};
+
+        Desktop desktop{game, units};
+        desktop.hooks.context = &observed;
+        desktop.hooks.refresh_selection = [](void* context) {
+            auto& log = *static_cast<Refresh*>(context);
+            OA_CHECK((log.unit.flags & 16u) == 0);
+            OA_CHECK(!log.calls.empty());
+            if (!log.calls.empty()) {
+                OA_CHECK(log.calls.front().called == carry_selection_calls_reload);
+                log.calls = log.calls.subspan(1);
+            }
+        };
+        recheck_unit_selection(desktop, unit);
+        OA_CHECK(observed.calls.empty());
+        OA_CHECK(std::memcmp(units.data(), expected.data(), sizeof(units)) == 0);
+    }
+}
+
 struct SelectionFixture {
     static constexpr uint32_t base = 1000;
     static inline KingdomsUnit* active_pool{};
@@ -4482,5 +4688,6 @@ int main() {
     check_cleanup();
     check_viewport();
     check_selection();
+    check_carry_selection();
     return oa::test::check_exit_status();
 }

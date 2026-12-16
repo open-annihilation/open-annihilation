@@ -1338,6 +1338,18 @@ void missing_team_guarantee() {
     net_send_directed_byte(f.session, f.game.players[1], 9, 1, {});
 }
 
+/// Sending the changed setup requires a direct transport.
+void missing_direct() {
+    IncompleteSession f;
+    f.game.send_enable = 1;
+    f.game.players[0].occupied = 1;
+    f.game.players[0].status = 1;
+    f.info[0].colour = 9;
+    f.game.players[9].occupied = 1;
+    f.game.players[9].status = 3;
+    net_send_player_setup(f.session);
+}
+
 /// A unit window past the pool must stop before the first sight update.
 void missing_sight_unit() {
     IncompleteSession f;
@@ -1363,18 +1375,7 @@ void missing_chat_service() {
     net_send_selected_chat(f.session, 1, selected, "Hello", 4, nullptr, {});
 }
 
-void missing_direct() {
-    IncompleteSession f;
-    f.game.send_enable = 1;
-    f.game.players[0].occupied = 1;
-    f.game.players[0].status = 1;
-    f.info[0].colour = 9;
-    f.game.players[9].occupied = 1;
-    f.game.players[9].status = 3;
-    net_send_player_setup(f.session);
-}
-
-void missing_guarantee() {
+void missing_resource_guarantee() {
     oa::kingdoms::KingdomsGame game{};
     oa::kingdoms::KingdomsPlayerInfo info[10]{};
     oa::kingdoms::netgame::records::RecordSession delivery{game};
@@ -1396,6 +1397,7 @@ void missing_colour_delivery() {
     oa::kingdoms::netgame::records::RecordSession delivery{game};
     net_send_colour(delivery, &game.players[9], 4);
 }
+
 #endif
 
 } // namespace
@@ -1414,7 +1416,7 @@ int main() {
     expect_not_implemented("unit seat", missing_owner);
     expect_not_implemented("player pool", missing_pool);
     expect_not_implemented("net_send_directed", missing_direct);
-    expect_not_implemented("net_send_directed_guaranteed", missing_guarantee);
+    expect_not_implemented("net_send_directed_guaranteed", missing_resource_guarantee);
     expect_not_implemented("net_send_directed", missing_colour_delivery);
     expect_not_implemented("sleep_ms", missing_delay);
 #endif

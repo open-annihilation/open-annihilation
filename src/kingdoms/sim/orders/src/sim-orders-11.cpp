@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders/landing_orders.hpp"
 
+#include "oa/kingdoms/sim/orders/flying_goal.hpp"
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
 #include "oa/kingdoms/sim/orders/order_text.hpp"
@@ -16,7 +17,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <new>
 #include <span>
 
 namespace oa::kingdoms::sim::orders {
@@ -272,30 +273,12 @@ void release_order(OrderQueueEnv& env, KingdomsOrder& order) {
     env.orders->in_use[&order - env.orders->orders] = 0;
 }
 
-/// First free goal after the cursor. The token is the slot plus one. Slot 0 is a goal.
-uint32_t take_goal(OrderQueueEnv& env) {
-    GoalStore* store = env.goals;
-    if (store == nullptr || store->bytes == nullptr || store->in_use == nullptr ||
-        store->slot_count == 0)
-        end_list_full("goal");
-    for (uint32_t step = 1; step <= store->slot_count; ++step) {
-        const uint32_t slot = (store->cursor + step) % store->slot_count;
-        if (store->in_use[slot] == 0) {
-            store->in_use[slot] = 1;
-            store->cursor = slot;
-            std::memset(
-                store->bytes + static_cast<std::size_t>(slot) * goal_slot_bytes, 0, goal_slot_bytes
-            );
-            return slot + 1u;
-        }
-    }
-    end_list_full("goal");
-}
-
-uint8_t* goal_bytes(OrderQueueEnv& env, uint32_t token) {
+/// Goal hooks can update the store, so resolve the token again after each call.
+AirGoal* flying_goal(OrderQueueEnv& env, uint32_t token) {
     if (env.goals == nullptr || token == 0 || token > env.goals->slot_count)
         not_implemented("goal");
-    return env.goals->bytes + static_cast<std::size_t>(token - 1u) * goal_slot_bytes;
+    auto* bytes = env.goals->bytes + static_cast<std::size_t>(token - 1u) * goal_slot_bytes;
+    return std::launder(reinterpret_cast<AirGoal*>(bytes));
 }
 
 void sleep_order(KingdomsOrder& order, uint32_t delay, const OrderQueueEnv& env) {
@@ -340,7 +323,7 @@ void attach_goal(
     OrderQueueEnv& env,
     const LandingHooks& hooks
 ) {
-    need(hooks.set_arrival, "set_arrival")(hooks.context, goal_bytes(env, token), radius);
+    need(hooks.set_arrival, "set_arrival")(hooks.context, flying_goal(env, token), radius);
     need(env.hooks.replace_goal, "replace_goal")(env.hooks.context, order, token);
 }
 
@@ -350,9 +333,9 @@ uint32_t point_goal(
     OrderQueueEnv& env,
     const LandingHooks& hooks
 ) {
-    const uint32_t token = take_goal(env);
+    const auto token = take_flying_goal(env.goals).token;
     need(hooks.goal_at_point, "goal_at_point")(
-        hooks.context, goal_bytes(env, token), order, position
+        hooks.context, flying_goal(env, token), order, position
     );
     return token;
 }
@@ -381,7 +364,7 @@ int32_t pull_inside(
         wrap_add(origin.z, -game_math::cosine_scaled(heading, pull_reach))
     };
     const uint32_t token = point_goal(order, sum, env, hooks);
-    need(hooks.set_arrival, "set_arrival")(hooks.context, goal_bytes(env, token), arrival_pull);
+    need(hooks.set_arrival, "set_arrival")(hooks.context, flying_goal(env, token), arrival_pull);
     order.pieces |= hold_bits;
     need(env.hooks.replace_goal, "replace_goal")(env.hooks.context, order, token);
     return 2;
@@ -786,9 +769,9 @@ int32_t sim_order_vtol_landing(
                 }
             }
             order.pieces = seek_mark;
-            const uint32_t token = take_goal(env);
+            const auto token = take_flying_goal(env.goals).token;
             need(hooks.goal_seek, "goal_seek")(
-                hooks.context, goal_bytes(env, token), order, order.target
+                hooks.context, flying_goal(env, token), order, order.target
             );
             const int32_t radius =
                 static_cast<int32_t>(definition_of(unit, env).transport_distance) - 1;

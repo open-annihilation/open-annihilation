@@ -185,9 +185,11 @@ src/sim/messages totala
 src/sim/meteor shared
 src/sim/mission-units totala
 src/sim/model-runtime totala
+src/sim/movement-grid shared
 src/sim/occupancy-shared shared
 src/sim/occupy shared
 src/sim/order-scheduler shared
+src/sim/particle-steps shared
 src/sim/particles-shared shared
 src/sim/piece-query shared
 src/sim/profile shared

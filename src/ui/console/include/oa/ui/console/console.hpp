@@ -21,9 +21,9 @@ namespace oa::ui::console {
 // Dispatch masks. A command runs when its registered mask shares a bit with
 // the caller's mask; the dispatch result is the command's full mask.
 namespace command_class {
-inline constexpr uint32_t option = 0x01;
-inline constexpr uint32_t cheat = 0x02;
-inline constexpr uint32_t developer = 0x04;
+using services::command_class::option;
+using services::command_class::cheat;
+using services::command_class::developer;
 inline constexpr uint32_t ai_profile = 0x08;
 inline constexpr uint32_t private_echo = 0x10; // chat echo goes to the local player only
 inline constexpr uint32_t all = 0xffffffffu;

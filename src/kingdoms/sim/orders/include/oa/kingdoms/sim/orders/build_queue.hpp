@@ -17,9 +17,7 @@
 namespace oa::kingdoms::sim::orders {
 
 /// Routines of this unit that have no body yet.
-inline constexpr std::array<std::string_view, 1> build_queue_not_implemented = {
-    "sim_tick_backup_squad"
-};
+inline constexpr std::array<std::string_view, 0> build_queue_not_implemented{};
 
 /// Squads a computer player keeps above the twenty builder slots.
 inline constexpr int32_t k_high_slot_first = 0x51;
@@ -229,7 +227,16 @@ BuildSquad& sim_make_vtol_squad(
     const BuildQueueHooks& hooks
 );
 
-/// The backup squad's rally step is not implemented.
+/// Sets the base helper's next update to 1800 ticks from now.
+/// @param[in,out] helper squad timer
+/// @param game current match clock
+void sim_tick_squad_helper(BuildSquad& helper, const KingdomsGame& game);
+
+/// Schedules the next rally and orders a move when both squads have members
+/// and the strike squad has a position.
+/// @param[in,out] helper waiting squad
+/// @param game current match clock
+/// @param hooks squad references, position and order delivery
 void sim_tick_backup_squad(
     BuildSquad& helper, const KingdomsGame& game, const BuildQueueHooks& hooks
 );

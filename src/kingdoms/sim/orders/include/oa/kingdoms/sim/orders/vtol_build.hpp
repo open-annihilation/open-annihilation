@@ -120,8 +120,10 @@ struct VtolBuildHooks {
     /// Type id of a name, or zero when the name is absent. The low 16 bits count.
     uint16_t (*type_id)(void* context, const char* name){};
 
-    /// Posts a build line. The three numbers are 7, 0, and 0x7f.
-    void (*post_chat)(void* context, const char* text, int32_t seven, int32_t zero, int32_t mark){};
+    /// Plays the named build sound on the current seat.
+    void (*play_build_sound)(
+        void* context, const char* name, int32_t priority, int32_t repeat, int32_t volume
+    ){};
 
     /// Low byte of the height a yard test left. No arguments.
     uint8_t (*place_byte)(void* context){};
@@ -242,7 +244,7 @@ struct VtolBuildHooks {
     const VtolBuildHooks& hooks
 );
 
-/// Adjusts a named build count on one unit, and posts add or sub when the unit's
+/// Adjusts a named build count on one unit, and plays addbuild or subbuild when the unit's
 /// seat is the periodic seat. A weapon name adjusts that weapon slot. Any other
 /// name adjusts the type id, or does nothing when the type is absent.
 void sim_issue_build_by_name(

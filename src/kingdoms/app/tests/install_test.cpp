@@ -32,6 +32,7 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 namespace {
@@ -74,16 +75,13 @@ constexpr const char* kMenu =
     "The intro is not played.\n"
     "The main menu shows its background picture, its controls and the pointer. Options and "
     "Exit show themselves pressed while held, the help line names the control under the "
-    "pointer, and Exit ends the game. Credits plays over the menu.\n"
+    "pointer, and Exit ends the game. Play the Machine opens skirmish setup. Credits plays over "
+    "the menu.\n"
     "The frame is not presented: this run has no window.\n"
     "No skirmish, campaign, saved game or network game can be started.\n";
 
 std::string
-run_installed(const std::filesystem::path& folder, int expected_status, std::string& err) {
-    oa::kingdoms::app::Launch launch;
-    launch.folder = folder;
-    launch.headless = true;
-    launch.skip_intro = true;
+run_installed(const oa::kingdoms::app::Launch& launch, int expected_status, std::string& err) {
     std::ostringstream output;
     std::ostringstream errors;
     std::streambuf* const previous = std::cout.rdbuf(output.rdbuf());
@@ -107,6 +105,118 @@ std::string run_from_environment() {
     std::cout.rdbuf(previous);
     OA_CHECK(status == 0);
     return output.str();
+}
+
+/// Placing without ticking preserves an existing trace and permits another start.
+void check_skirmish_start(
+    const std::filesystem::path& installation, const std::filesystem::path& scratch
+) {
+    oa::kingdoms::app::Launch request{.folder = installation, .headless = true};
+    request.terrain_map = "Abnar's Terrace";
+    request.match_ticks = 0;
+    request.seed = 0;
+    request.trace_digest = scratch / "previous.oat";
+    {
+        std::ofstream previous(request.trace_digest, std::ios::binary);
+        previous << "previous trace";
+    }
+    std::string err;
+    const auto direct = run_installed(request, 0, err);
+    OA_CHECK(err.empty());
+    OA_CHECK(
+        direct.find("Requested match seed: 0\nNo tick trace written.\nTicks run: 0 of 0.") !=
+        std::string::npos
+    );
+    std::ifstream previous(request.trace_digest, std::ios::binary);
+    std::string contents;
+    std::getline(previous, contents, '\0');
+    OA_CHECK(contents == "previous trace");
+    const auto map = direct.find("Terrain: Abnar's Terrace, 288x224 cells");
+    const auto seed = direct.find("Requested match seed:");
+    OA_CHECK(map < seed && seed != std::string::npos);
+    if (map >= seed || seed == std::string::npos)
+        return;
+    const auto start = direct.substr(map, seed - map);
+    OA_CHECK(start.find("Unit pool: 1501 slots, 150 per seat, one spare\n") != std::string::npos);
+    OA_CHECK(
+        start.find("Seat 0 (local, ARA), slots 1-150: StartPos1 37,190 cells") != std::string::npos
+    );
+    OA_CHECK(
+        start.find("Seat 1 (computer, TAR), slots 151-300: StartPos2 215,38 cells") !=
+        std::string::npos
+    );
+    OA_CHECK(
+        start.find(
+            "Start 1 ground height: 62\nStart 2 ground height: 62\n"
+            "Match types: 70, ARAKING #14, TARNECRO #59\n"
+            "Play area: 1152x912 pixels.\n"
+            "Loading: Player / TAROS, acknowledgements 1,1, gate 1\n"
+            "Terrain loaded: 208 sections, 64512 plots, 16128 sight words.\n"
+            "Terrain file: maps/Abnar's Terrace.tnt, 16128 graphic cells, veruna palette, 256 grey "
+            "entries.\n"
+            "Mission load: 100%, 87 texture archives, 412 feature files, 300 smoke slots, 2048 "
+            "splash slots, damage flames 1/1/1, 31 explosion classes, gate 11.\n"
+            "Match phase: 3\n"
+            "LIVE slot 48 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+            "LIVE slot 291 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000\n"
+        ) != std::string::npos
+    );
+    oa::kingdoms::app::Launch menu{.folder = installation, .headless = true};
+    menu.skip_intro = true;
+    menu.frame_limit = 5;
+    menu.input_events = scratch / "play.json";
+    {
+        std::ofstream events(menu.input_events);
+        events << R"({"steps":[)";
+        for (int frame = 2; frame <= 5; ++frame) {
+            const int x = frame == 2 ? 121 : frame == 5 ? 78 : 563;
+            const int y = frame == 2 ? 298 : 432;
+            if (frame != 2)
+                events << ',';
+            events << R"({"frame":)" << frame << R"(,"events":[)";
+            for (const auto* kind : {"pointer_move", "button_down", "button_up"}) {
+                if (std::string_view(kind) != "pointer_move")
+                    events << ',';
+                events << R"({"kind":")" << kind << R"(","x":)" << x << R"(,"y":)" << y << '}';
+            }
+            events << "]}";
+        }
+        events << "]}";
+    }
+    const auto report = run_installed(menu, 0, err);
+    OA_CHECK(err.empty());
+    // Play uses the session seed. The occupied slot and heading can vary.
+    auto menu_start = start.substr(0, start.find("LIVE slot"));
+    constexpr std::string_view direct_area = "Play area: 1152x912 pixels.";
+    const auto area = menu_start.find(direct_area);
+    OA_CHECK(area != std::string::npos);
+    if (area == std::string::npos)
+        return;
+    menu_start.replace(area, direct_area.size(), "Play area: 512x432 pixels.");
+    const auto first = report.find(menu_start);
+    OA_CHECK(first != std::string::npos);
+    if (first == std::string::npos)
+        return;
+    const auto retry = report.find(menu_start, first + menu_start.size());
+    OA_CHECK(retry != std::string::npos);
+    const auto check_commanders = [](std::string_view log) {
+        const auto first = log.find("LIVE slot ");
+        OA_CHECK(first != std::string_view::npos);
+        if (first == std::string_view::npos)
+            return;
+        const auto second = log.find("LIVE slot ", first + 1);
+        OA_CHECK(second != std::string_view::npos);
+        if (second == std::string_view::npos)
+            return;
+        OA_CHECK(log.find(" ARAKING #14 XYZ ", first) < second);
+        OA_CHECK(log.find(" TARNECRO #59 XYZ ", second) != std::string_view::npos);
+        OA_CHECK(log.find("LIVE slot ", second + 1) == std::string_view::npos);
+    };
+    if (retry == std::string::npos)
+        return;
+    check_commanders(report.substr(first, retry - first));
+    check_commanders(report.substr(retry));
+    OA_CHECK(report.find("OA screen mainmenu1", retry) != std::string::npos);
 }
 
 // Reference cases, generated: set wgszyrxjwt, 4 cases. Do not edit by hand.
@@ -539,24 +649,24 @@ void movies_return_to_menu(const std::filesystem::path& folder) {
 
 int main(int argc, char** argv) {
     const auto installed = oa::test::kingdoms_game_directory();
+    std::mt19937 generator{std::random_device{}()};
+    std::uniform_int_distribution<unsigned> values;
+    const auto root = std::filesystem::temp_directory_path();
+    std::filesystem::path folder;
+    bool created = false;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        folder = root / ("oa-kingdoms-data-" + std::to_string(values(generator)));
+        if (std::filesystem::create_directory(folder)) {
+            created = true;
+            break;
+        }
+    }
+    OA_CHECK(created);
+    if (!created)
+        return oa::test::check_exit_status();
     if (installed.empty()) {
         if (oa::test::kingdoms_game_data_required())
             (void)oa::test::require_kingdoms_game_directory("the Kingdoms main menu");
-        std::mt19937 generator{std::random_device{}()};
-        std::uniform_int_distribution<unsigned> values;
-        const auto root = std::filesystem::temp_directory_path();
-        std::filesystem::path folder;
-        bool created = false;
-        for (int attempt = 0; attempt < 100; ++attempt) {
-            folder = root / ("oa-kingdoms-data-stand-in-" + std::to_string(values(generator)));
-            if (std::filesystem::create_directory(folder)) {
-                created = true;
-                break;
-            }
-        }
-        OA_CHECK(created);
-        if (!created)
-            return oa::test::check_exit_status();
         const auto bytes = oa::kingdoms::app::stand_in::archive();
         {
             std::ofstream out(folder / "data.hpi", std::ios::binary);
@@ -566,7 +676,7 @@ int main(int argc, char** argv) {
             );
         }
         std::string err;
-        const std::string report = run_installed(folder, 1, err);
+        const std::string report = run_installed({.folder = folder, .headless = true}, 1, err);
         std::error_code error;
         std::filesystem::remove_all(folder, error);
         if (!report.empty() || err != "The main menu names no background picture.\n")
@@ -575,16 +685,19 @@ int main(int argc, char** argv) {
         OA_CHECK(err == "The main menu names no background picture.\n");
         return oa::test::check_exit_status();
     }
-    const auto folder = installed;
-    movies_return_to_menu(folder);
+    check_skirmish_start(installed, folder);
+    std::error_code error;
+    std::filesystem::remove_all(folder, error);
+    movies_return_to_menu(installed);
     const auto directory = argc == 3 && std::string_view(argv[1]) == "--capture"
                                ? std::filesystem::path(argv[2])
                                : std::filesystem::path{};
-    movie_handoffs(folder, directory);
-    loading_panel(folder, directory);
+    movie_handoffs(installed, directory);
+    loading_panel(installed, directory);
     const std::string expected = std::string(kName) + kInstalledArchives + kMenu;
     std::string err;
-    const std::string report = run_installed(folder, 0, err);
+    const std::string report =
+        run_installed({.folder = installed, .headless = true, .skip_intro = true}, 0, err);
     if (report != expected || !err.empty())
         std::fprintf(stderr, "report:\n%s%s", report.c_str(), err.c_str());
     OA_CHECK(err.empty());

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/audio/game_audio.hpp"
+#include "oa/audio/sound_keys.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -84,11 +85,33 @@ SoundIndex Registry::resolve(const char* category, std::string_view file) {
     return static_cast<SoundIndex>(sounds_.size() - 1);
 }
 
-SoundIndex Registry::find(std::string_view name) const noexcept {
-    for (std::size_t i = 0; i < sounds_.size(); ++i)
-        if (!sounds_[i].name.empty() && equal_ascii_fold(sounds_[i].name, name))
+namespace {
+
+/// Both registries keep unnamed, file-only entries in the same index space.
+template <class Rows, class Key>
+SoundIndex find_registered(const Rows& rows, std::string_view name, Key key) noexcept {
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const std::string_view value = key(rows[i]);
+        if (!value.empty() && equal_ascii_fold(value, name))
             return static_cast<SoundIndex>(i);
+    }
     return missing_sound;
+}
+
+} // namespace
+
+SoundIndex Registry::find(std::string_view name) const noexcept {
+    return find_registered(sounds_, name, [](const Sound& sound) -> std::string_view {
+        return sound.name;
+    });
+}
+
+SoundIndex
+find_sound_key(std::span<const char[stored_name_bytes]> keys, std::string_view name) noexcept {
+    return find_registered(keys, name, [](const auto& key) {
+        const auto* end = std::find(key, key + stored_name_bytes, '\0');
+        return std::string_view(key, static_cast<std::size_t>(end - key));
+    });
 }
 
 const Sound* Registry::get(SoundIndex index) const noexcept {

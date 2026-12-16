@@ -6,9 +6,11 @@
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/movement/grades.hpp"
 #include "oa/kingdoms/sim/movement/ground.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
 #include "oa/sim/air_flight_shared.hpp"
+#include "oa/sim/movement_grid.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -224,16 +226,6 @@ navigator_object(const Motion& motion, const LiveNavigator& live, const char* ro
         missing_record(routine, "navigator");
     }
     return live.object;
-}
-
-void sample_class(
-    data::defs_movement::MovementClass& move_class,
-    const KingdomsUnit& unit,
-    const ClassMotionHooks& hooks
-) {
-    require_hook(hooks.sample_passability, "sample_passability")(
-        hooks.context, move_class, packed_cell(unit), packed_footprint(unit)
-    );
 }
 
 void take_phase(KingdomsGame& game, const ClassMotionHooks& hooks, int32_t phase) {
@@ -795,6 +787,183 @@ void sim_alloc_class_grid(
     move_class.noted_unit = 0;
 }
 
+std::size_t sim_class_grid_words(int32_t width, int32_t height) {
+    const int32_t count = grid_word_count(width, height);
+    if (width < 0 || height < 0 || count < 0)
+        missing_record("sim_class_grid_words", "class_grid");
+    return static_cast<std::size_t>(count);
+}
+
+std::size_t sim_class_grid_line_size(const data::defs_movement::MovementClass& move_class) {
+    const int32_t width = kept_word(move_class, 0);
+    const int32_t height = kept_word(move_class, 1);
+    if (width < 0 || height < 0 || move_class.footprint_x < 0 || move_class.footprint_z < 0)
+        missing_record("sim_class_grid_line_size", "dimensions");
+    return oa::sim::movement_grid::line_size(
+        static_cast<uint32_t>(width),
+        static_cast<uint32_t>(height),
+        static_cast<uint32_t>(move_class.footprint_x),
+        static_cast<uint32_t>(move_class.footprint_z)
+    );
+}
+
+void sim_set_class_flag(
+    const data::defs_movement::MovementClass& move_class,
+    ClassGrid& grid,
+    uint32_t x,
+    uint32_t z,
+    uint32_t blocked
+) {
+    const uint32_t stride = static_cast<uint32_t>(kept_word(move_class, 0));
+    const uint32_t index = (z >> k_grid_shift) * stride + x;
+    if (index >= grid.cells.size())
+        missing_record("sim_set_class_flag", "class_grid");
+    const uint32_t bit = 8u << ((z & 7u) * 4u);
+    grid.cells[index] &= ~bit;
+    if (static_cast<uint8_t>(blocked) != 0)
+        grid.cells[index] |= bit;
+}
+
+void sim_fill_class_grid(
+    const data::defs_movement::MovementClass& move_class,
+    ClassGrid& grid,
+    const KingdomsGame& game,
+    std::span<const map::MapPlot> plots,
+    std::span<const KingdomsFeature> features,
+    std::span<uint8_t> line
+) {
+    if (line.size() < sim_class_grid_line_size(move_class))
+        missing_record("sim_fill_class_grid", "line");
+    const int32_t width = kept_word(move_class, 0);
+    const int32_t height = kept_word(move_class, 1);
+    if (grid.cells.size() < sim_class_grid_words(width, height))
+        missing_record("sim_fill_class_grid", "class_grid");
+    const auto stride = static_cast<uint32_t>(width);
+    oa::sim::movement_grid::rebuild(
+        stride,
+        static_cast<uint32_t>(height),
+        static_cast<uint32_t>(move_class.footprint_x),
+        static_cast<uint32_t>(move_class.footprint_z),
+        6,
+        4,
+        line,
+        [&](uint32_t x, uint32_t z) {
+            return map_classify_plot_cell(
+                move_class, game, plots, features, static_cast<int32_t>(z * stride + x)
+            );
+        },
+        [&](uint32_t x, uint32_t z) {
+            return static_cast<uint8_t>(nibble_at(
+                move_class,
+                grid,
+                static_cast<int32_t>(x),
+                static_cast<int32_t>(z),
+                "sim_fill_class_grid"
+            ));
+        },
+        [&](uint32_t x, uint32_t z, uint8_t value, bool final_pass) {
+            map::map_store_packed_3bit(
+                move_class,
+                grid.cells.data(),
+                static_cast<int32_t>(x),
+                static_cast<int32_t>(z),
+                value
+            );
+            if (final_pass)
+                sim_set_class_flag(move_class, grid, x, z, value == 0 ? 1u : 0u);
+        }
+    );
+}
+
+void sim_sample_passability(
+    const data::defs_movement::MovementClass& move_class,
+    ClassGrid& grid,
+    uint32_t cell,
+    uint32_t footprint,
+    ClassPassability& samples
+) {
+    const int32_t width = kept_word(move_class, 0);
+    const int32_t height = kept_word(move_class, 1);
+    const auto [west, north, east, south] = oa::sim::movement_grid::changed_bounds(
+        cell,
+        footprint,
+        move_class.footprint_x,
+        move_class.footprint_z,
+        static_cast<uint32_t>(width),
+        static_cast<uint32_t>(height)
+    );
+    if (west >= east || north >= south) {
+        return;
+    }
+    const int32_t count = grid_word_count(width, height);
+    if (count <= 0 || grid.cells.size() < static_cast<std::size_t>(count)) {
+        missing_record("sim_sample_passability", "class_grid");
+    }
+
+    const auto& world = samples.world;
+    const int32_t columns = east - west;
+    const int32_t rows = south - north;
+    constexpr int32_t window_side = 11;
+    if (columns <= window_side && rows <= window_side && move_class.footprint_x < 6 &&
+        move_class.footprint_z < 6) {
+        std::array<int32_t, window_side * window_side> grades{};
+        map_fill_grade_window(
+            move_class, west, north, columns, rows, grades, samples.window, world
+        );
+        std::size_t cursor = 0;
+        for (int32_t row = north; row < south; ++row) {
+            for (int32_t column = west; column < east; ++column) {
+                map::map_store_packed_3bit(
+                    move_class,
+                    grid.cells.data(),
+                    column,
+                    row,
+                    static_cast<uint32_t>(grades[cursor++])
+                );
+            }
+        }
+        return;
+    }
+    if (world.game == nullptr || world.plots == nullptr) {
+        missing_record("sim_sample_passability", "map plot");
+    }
+    MoveMap terrain{};
+    terrain.game = world.game;
+    terrain.plots = world.plots;
+    terrain.plot_count = static_cast<int32_t>(
+        static_cast<uint32_t>(world.game->map_tiles_x) *
+        static_cast<uint32_t>(world.game->map_tiles_y)
+    );
+    terrain.features = world.features;
+    terrain.units = {world.units, world.units_end};
+    terrain.definitions = world.definitions;
+    terrain.definition_count = world.definition_count;
+    terrain.motions = world.motions;
+    terrain.motion_count = world.motion_count;
+    for (int32_t row = north; row < south; ++row) {
+        for (int32_t column = west; column < east; ++column) {
+            const auto grade = map_score_rect_edges(move_class, column, row, terrain);
+            map::map_store_packed_3bit(
+                move_class, grid.cells.data(), column, row, static_cast<uint32_t>(grade)
+            );
+        }
+    }
+}
+
+void sim_stamp_class_grids(
+    std::span<const data::defs_movement::MovementClass, data::defs_movement::move_class_count>
+        classes,
+    uint32_t cell,
+    uint32_t footprint,
+    ClassPassability& samples
+) {
+    for (std::size_t slot = 0; slot < classes.size(); ++slot) {
+        if (classes[slot].name != 0) {
+            sim_sample_passability(classes[slot], samples.grids[slot], cell, footprint, samples);
+        }
+    }
+}
+
 void sim_lower_class_rect(
     data::defs_movement::MovementClass& move_class,
     ClassGrid& grid,
@@ -906,14 +1075,10 @@ void sim_stamp_unit_on_class_grids(
     Motion* motion,
     const KingdomsGame& game,
     const UnitWindow& units,
-    const ClassMotionHooks& hooks
+    ClassPassability& samples
 ) {
     if (unit.motion == 0) {
-        for (int32_t slot = 0; slot < k_class_walk; ++slot) {
-            if (classes[static_cast<std::size_t>(slot)].name != 0) {
-                sample_class(classes[static_cast<std::size_t>(slot)], unit, hooks);
-            }
-        }
+        sim_stamp_class_grids(classes, packed_cell(unit), packed_footprint(unit), samples);
         return;
     }
     if (motion == nullptr) {
@@ -931,7 +1096,13 @@ void sim_stamp_unit_on_class_grids(
             continue;
         }
         if (previous < move_class.near_tick && move_class.noted_unit != self) {
-            sample_class(move_class, unit, hooks);
+            sim_sample_passability(
+                move_class,
+                samples.grids[static_cast<std::size_t>(slot)],
+                packed_cell(unit),
+                packed_footprint(unit),
+                samples
+            );
         }
     }
 }
@@ -946,7 +1117,7 @@ void sim_advance_class_windows(
     const KingdomsGame& game,
     int32_t restamp_every,
     const UnitWindow& window,
-    const ClassMotionHooks& hooks
+    ClassPassability& samples
 ) {
     if (motions.size() != units.size()) {
         missing_record("sim_advance_class_windows", "motion");
@@ -969,7 +1140,9 @@ void sim_advance_class_windows(
         }
     }
     if (sample_cursor) {
-        sample_class(move_class, unit, hooks);
+        sim_sample_passability(
+            move_class, grid, packed_cell(unit), packed_footprint(unit), samples
+        );
     }
     if (restamp_every != 0) {
         for (std::size_t index = 1; index < units.size(); ++index) {
@@ -980,7 +1153,9 @@ void sim_advance_class_windows(
             if (motions[index] == nullptr) {
                 missing_record("sim_advance_class_windows", "motion");
             }
-            sample_class(move_class, walked, hooks);
+            sim_sample_passability(
+                move_class, grid, packed_cell(walked), packed_footprint(walked), samples
+            );
         }
         return;
     }

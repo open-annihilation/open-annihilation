@@ -12,15 +12,36 @@ Kingdoms registers 77 status labels in four blocks: 1 ready, 25 ground, 27 air a
 
 `core_register_status_labels` registers the four blocks and calls `core_add_debug_vars` to install the profile reader's plan, weight and limit handlers in the shared command table. `core_set_quality_match_flag` enables profile updates.
 
-`not_implemented_routines()` lists `core_register_startup_hooks`. The startup command lists still need a common initializer for the two games. `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
+`not_implemented_routines()` is empty. `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
 
-`kingdoms-ui-console` prints the pending count and names, checks that only `core_register_startup_hooks` is pending, and verifies that `not_implemented` writes the supplied name and ends the program. It checks the four block counts, all 77 labels in name order, ties around the sort cutoff, profile registrations, display keys, dialog construction and recipients.
+`kingdoms-ui-console` checks that the list is empty, all 77 labels in name order, ties around the sort cutoff, profile registrations, the display keys, dialog construction, recipients and that calling `not_implemented` ends the program and writes the name it was given.
 
 The game owns the console reference. The GUI store owns dialog blocks. Placement uses the desktop and window movement through `gui::ToolkitAccess`. Command and chat each have ten player recipient bytes.
 
 Pending layout decisions for the selector are `frontend_get_briefing_field` (the token count) and `console_clear_unit_mask` (the selector already clears its mask locally). Neither has a separate declaration here.
 
 `kingdoms-ui-console-dialog` checks the slot and block lifetime, placement with children, key handling, both recipient sets, joined text and all sixteen selection words.
+
+## Match commands
+
+`console/startup.hpp` gives the match one `MatchCommands` object for the unit keys
+and the three lists of typed commands. Call `register_unit_commands` on
+`state.table`, then `core_register_startup_hooks` on the same owner. The latter
+resets the delivery session's traffic counters, registers 49 option, 10 cheat
+and 55 developer entries, then sets the developer fallback to try unit names
+and command files. The page shortcut shares the handler for page. The three
+effect reload commands belong to the developer list but use the option mask.
+
+The console supplies its 29 command handlers and the fallback. The host can
+fill the other slots in `handlers` in registration order. A command whose
+handler is missing stops at dispatch. The `kingdoms-ui-console-startup` test
+checks traffic, all 158 bindings, handler sharing and fallback dispatch.
+
+`console/registration.hpp` holds the sorted command table. Registration inserts before names that match without regard to case and updates an exact first match. The caller owns the name, handler and row storage. A zero name ends a registration list.
+
+`console/unit_commands.hpp` adds 44 names to the match table. The 43 handlers follow the order of `unit_command_names()` with one shared slot for Facing and FacingQueue. The first 33 names use mask 16. The debug and clipboard commands use mask 4.
+
+`tdf_load_keys` clears the previous bindings. A loose Keys.tdf with a CUSTOMKEYS section takes precedence over GameData/Keys.tdf. Empty commands bind nothing. The key map keeps the full code, including modifiers. The two unit command tests check registration, file selection, all 335 available key codes and the 152 active keys in the installed game.
 
 ## Commands
 

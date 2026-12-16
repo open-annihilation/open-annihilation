@@ -42,6 +42,9 @@ class Frame {
     /// @param bottom bottom edge in pixels
     void set_clip(int32_t left, int32_t top, int32_t right, int32_t bottom);
 
+    /// Restores the entire surface after drawing a clipped playfield.
+    void render_apply_surface_extent();
+
     /// Fills the frame from an 0x00RRGGBB colour, packed as 5 red, 6 green and 5 blue bits.
     ///
     /// Whole groups of four samples are painted. A tail of one, two or three

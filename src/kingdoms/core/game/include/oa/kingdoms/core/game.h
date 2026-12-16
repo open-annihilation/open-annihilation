@@ -294,7 +294,8 @@ typedef struct KingdomsPlayer {
     uint32_t los_size;
     uint32_t
         schedule_tick; /* ? while this is at or before the simulation step, it advances by OA_KINGDOMS_SCHEDULE_STEP */
-    uint8_t block_after_schedule_tick[0x4]; /* carried with the seat */
+    /* WinLoseTime, initially the match tick */
+    uint32_t win_lose_tick;
     uint16_t pos_a; /* first placement word; a reader widens it as signed, so a value above
                        32767 is negative */
     uint16_t pos_b; /* second placement word; widened the same way */
@@ -316,10 +317,11 @@ typedef struct KingdomsPlayer {
     uint8_t status;      /* creation stores 0; the simulation compares it with 1, 2 and 3 */
     uint8_t index;       /* creation stores 10; compared with OA_KINGDOMS_PLAYER_COUNT */
     uint8_t roster_flag; /* one byte stored per seat */
-    uint8_t share_with[OA_KINGDOMS_PLAYER_COUNT]; /* ? nonzero: this seat shares with that seat */
-    uint8_t team_seat[OA_KINGDOMS_PLAYER_COUNT];  /* ? one byte per seat on the same team */
-    uint8_t block_after_team_seat[0xb];           /* carried with the seat */
-    oa_ref32 float_object;                        /* KingdomsPlayerPool */
+    uint8_t share_with[OA_KINGDOMS_PLAYER_COUNT];  /* ? nonzero: this seat shares with that seat */
+    uint8_t team_seat[OA_KINGDOMS_PLAYER_COUNT];   /* ? one byte per seat on the same team */
+    uint8_t team_follow[OA_KINGDOMS_PLAYER_COUNT]; /* second row of team marks */
+    uint8_t block_after_team_seat[1];              /* carried with the seat */
+    oa_ref32 float_object;                         /* KingdomsPlayerPool */
 } KingdomsPlayer;
 
 /* Samples taken around the simulation step. Embedded in the match state.
@@ -433,18 +435,21 @@ typedef struct KingdomsGame {
     uint8_t block_after_focus_object[0x24]; /* carried with the match record */
     int32_t
         view_x; /* ? camera x; moves toward view_target_x by half the gap, or by OA_KINGDOMS_VIEW_LIMIT */
-    int32_t view_y;                         /* ? camera y; the same, toward view_target_y */
-    int32_t view_target_x;                  /* ? target of view_x */
-    int32_t view_target_y;                  /* ? target of view_y */
-    uint8_t block_after_view_target_y[0xc]; /* carried with the match record */
-    uint32_t hold_x; /* world position copied from the focus object when it is released */
+    int32_t view_y;          /* ? camera y; the same, toward view_target_y */
+    int32_t view_target_x;   /* ? target of view_x */
+    int32_t view_target_y;   /* ? target of view_y */
+    int32_t shake_duration;  /* number of ticks at the start of the shake */
+    int32_t shake_remaining; /* ticks left */
+    int32_t shake_amplitude; /* full span in pixels on both axes */
+    uint32_t hold_x;         /* world position copied from the focus object when it is released */
     /* Copied with hold_x. Kept signed: the camera shifts it arithmetically. */
     int32_t hold_y;
     uint32_t hold_z; /* copied with hold_x; while view_hold counts down the camera uses the triple
                         like a unit position */
     int16_t
         view_hold; /* countdown; while nonzero the hold position is used and this is decremented */
-    uint8_t block_after_view_hold[0x6]; /* carried with the match record */
+    uint8_t shake_enabled;                  /* cleared on the first tick without remaining shake */
+    uint8_t block_after_shake_enabled[0x5]; /* carried with the match record */
     oa_ref32 input_block; /* ? input record; one byte of it skips orders and the camera */
     uint8_t block_after_input_block[0x84]; /* carried with the match record */
     char music_track[OA_KINGDOMS_MUSIC_TRACK_COUNT]
@@ -454,7 +459,8 @@ typedef struct KingdomsGame {
     oa_ref32 cursors_pcx;                            /* cursor picture sheet */
     oa_ref32 fx_pcx;                                 /* effect picture sheet */
     oa_ref32 colorlogos_pcx;                         /* coloured side logos */
-    uint8_t block_after_colorlogos_pcx[0x48];        /* carried with the match record */
+    oa_ref32 radar_tile_pixels;                      /* pixel storage for the radar tile */
+    uint8_t block_after_radar_tile_pixels[0x44];     /* carried with the match record */
     oa_ref32 weapon_up;                              /* weapon picture, raised */
     oa_ref32 weapon_down;                            /* weapon picture, pressed */
     oa_ref32 weapon_disabled;                        /* weapon picture, unavailable */
@@ -498,22 +504,26 @@ typedef struct KingdomsGame {
     oa_ref32 cursor_normal;                /* normal cursor */
     oa_ref32 cursor_hourglass;             /* waiting cursor */
     oa_ref32 cursor_path;                  /* path cursor */
-    uint8_t block_after_cursor_path[0x60]; /* carried with the match record */
+    uint8_t block_after_cursor_path[0x58]; /* carried with the match record */
+    int32_t texture_count;                 /* texture file count less the team logos */
+    oa_ref32 texture_list;                 /* per-match list of texture archive references */
     int32_t anim_play_count;               /* how many animation-playback objects the list holds */
     oa_ref32 anim_play_list; /* the list; shutdown calls each from last to first, then both are
                                 cleared */
     uint8_t block_after_anim_play_list[0x10]; /* carried with the match record */
     int32_t unit_def_count;                   /* a definition index at or above this is rejected */
     uint32_t type_id_bits;                    /* bit width of a unit type id */
-    uint8_t block_after_type_id_bits[0x4];    /* carried with the match record */
+    uint32_t reload_unit_defs;                /* rebuild the unit table on next load */
     oa_ref32 unit_defs;                       /* unit definitions; not inline */
     uint8_t block_after_unit_defs[0x8];       /* carried with the match record */
     uint8_t start_percent;                    /* ? progress shown while the match starts */
-    uint8_t block_after_start_percent[0x1];   /* carried with the match record */
+    uint8_t texture_percent;                  /* progress while opening unit textures */
     uint8_t load_percent;                     /* ? progress shown while the match loads */
     uint8_t map_load_percent;                 /* terrain file and map setup */
     uint8_t terrain_load_percent;             /* sections and graphic cells */
-    uint8_t block_after_terrain_load[3];      /* carried with the match record */
+    uint8_t plot_load_percent;                /* plots and map features */
+    uint8_t unit_load_percent;                /* loading unit definitions */
+    uint8_t wreck_load_percent;               /* linking feature replacements */
     uint8_t path_setup_percent;               /* movement class grids */
     uint8_t block_after_path_setup[2];        /* carried with the match record */
     uint8_t loaded_gate;                      /* OA_KINGDOMS_LOADED_GATE_BIT */
@@ -555,12 +565,14 @@ typedef struct KingdomsGame {
     uint8_t block_after_phase_timer[0x100];   /* carried with the match record */
     oa_ref32 mission_script;                  /* ? script run between missions, then cleared */
     uint8_t block_after_mission_script[0x24]; /* carried with the match record */
-    float map_x;             /* ? map origin; read both as a whole number and as a fraction */
-    float map_y;             /* ? the other map origin; one reader uses half of it */
-    oa_ref32 seat_objects;   /* ten lists, one per seat, of objects a step updates and drops when
+    float map_x;              /* ? map origin; read both as a whole number and as a fraction */
+    float map_y;              /* ? the other map origin; one reader uses half of it */
+    oa_ref32 seat_objects;    /* ten lists, one per seat, of objects a step updates and drops when
                               they finish */
-    oa_ref32 mission_object; /* ? called through from the mission */
-    uint8_t block_after_mission_object[0xc]; /* carried with the match record */
+    oa_ref32 mission_object;  /* ? called through from the mission */
+    oa_ref32 sort_unit_list;  /* unit references by visible row */
+    oa_ref32 sort_indices;    /* first entry per row */
+    oa_ref32 sort_line_count; /* number of entries per row */
     oa_ref32 ai_search;     /* search state, including the touched-map grid; two trailing bytes gate
                            how many seats a step advances */
     oa_ref32 feature_anim;  /* feature-animation records, OA_KINGDOMS_FEATURE_ANIM_COUNT of them */
@@ -574,16 +586,28 @@ typedef struct KingdomsGame {
     int32_t screen_div_y;   /* ? the other screen coordinate is divided by this */
     int32_t map_tiles_x;    /* multiplied by map_tiles_y, and used as a stride */
     int32_t map_tiles_y;    /* multiplied by map_tiles_x when a settings byte is nonzero */
-    uint8_t block_after_map_tiles_y[0x20]; /* carried with the match record */
+    int32_t map_bits_x;     /* bits for signed map columns */
+    int32_t map_bits_y;     /* bits for signed map rows */
+    int32_t view_columns;   /* visible columns in 16-pixel cells */
+    int32_t view_rows;      /* visible rows in 16-pixel cells */
+    int32_t view_tile_columns; /* visible columns in 32-pixel tiles */
+    int32_t view_tile_rows;    /* visible rows in 32-pixel tiles */
+    int32_t sort_columns;      /* unit sort stride, including the margin */
+    int32_t sort_rows;         /* unit sort row count, including the margin */
     int32_t
         feature_def_count; /* count of the feature definitions; an index that is not below it is rejected */
     int32_t min_wind;
-    int32_t max_wind;     /* a picked value is drawn from min_wind..max_wind */
-    int32_t gravity;      /* subtracted from a feature-animation value; signed integer */
-    float tidal_strength; /* strength of the tide */
-    uint8_t block_after_tidal_strength[0x8]; /* carried with the match record */
-    oa_ref32 feature_defs;                   /* base of the feature-definition records */
-    uint8_t block_after_feature_defs[0x14];  /* carried with the match record */
+    int32_t max_wind;           /* a picked value is drawn from min_wind..max_wind */
+    int32_t gravity;            /* subtracted from a feature-animation value; signed integer */
+    float tidal_strength;       /* strength of the tide */
+    oa_ref32 minimap;           /* indexed map picture */
+    oa_ref32 full_screen_radar; /* large indexed map picture */
+    oa_ref32 feature_defs;      /* base of the feature-definition records */
+    oa_ref32 feature_palette;   /* picture colours for the mission's features */
+    uint8_t block_after_feature_palette[4]; /* carried with the match record */
+    oa_ref32 feature_shade;                 /* feature darkening table */
+    oa_ref32 feature_blue;                  /* feature underwater table */
+    oa_ref32 feature_alpha;                 /* feature blending table */
     oa_ref32
         sight_grid;    /* word grid; the periodic seat's bit is tested when line of sight is off */
     uint8_t sea_level; /* low byte of the map water level; scaled and compared as a signed height */
@@ -594,30 +618,32 @@ typedef struct KingdomsGame {
     /* Height bytes, two per cell. The match-record owner is asked to keep this name.
      * The word is a reference, so a reader passes the resolved bytes beside the match. */
     oa_ref32 height_bytes;
-    int32_t height_columns;               /* column count of the height bytes */
-    int32_t height_rows;                  /* row count of the height bytes */
-    uint8_t block_after_height_rows[0x4]; /* carried with the match record */
-    oa_ref32 unit_grid;                   /* spatial hash of units */
-    int32_t unit_grid_x;                  /* column count of the unit grid, and its pitch */
-    int32_t unit_grid_y;                  /* row count of the unit grid */
-    uint8_t block_after_unit_grid_y[0xc]; /* carried with the match record */
-    int32_t altitude_limit;               /* ? flying units are compared with this altitude */
-    uint32_t last_clock;                  /* previous clock sample, in milliseconds */
-    int32_t tick_iterations;              /* how many times the simulation step loops */
-    int32_t clock_step;                   /* ? milliseconds since the previous clock sample */
-    float clock_accum; /* ? fractional ticks left after the iteration count is taken */
+    int32_t height_columns;   /* column count of the height bytes */
+    int32_t height_rows;      /* row count of the height bytes */
+    uint32_t height_count;    /* height pairs, rounded up to eight */
+    oa_ref32 unit_grid;       /* spatial hash of units */
+    int32_t unit_grid_x;      /* column count of the unit grid, and its pitch */
+    int32_t unit_grid_y;      /* row count of the unit grid */
+    uint32_t unit_grid_count; /* grid cells, rounded up to eight */
+    int32_t map_fixed_x;      /* map width in 16.16 units */
+    int32_t map_fixed_y;      /* map height in 16.16 units */
+    int32_t altitude_limit;   /* reference to the off-map unit grid cell */
+    uint32_t last_clock;      /* previous clock sample, in milliseconds */
+    int32_t tick_iterations;  /* how many times the simulation step loops */
+    int32_t clock_step;       /* ? milliseconds since the previous clock sample */
+    float clock_accum;        /* ? fractional ticks left after the iteration count is taken */
     /* Incremented by one each simulation step. Also compared unsigned,
      * including modulo 30 and modulo 3. */
     uint32_t sim_tick;
-    int16_t frame_streak;               /* ? counts frames that ran many or few iterations */
-    uint16_t pause_bit;                 /* OA_KINGDOMS_PAUSE_BIT; other bits kept */
-    oa_ref32 behind_seat;               /* seat whose body is furthest behind the simulation step */
-    int32_t tick_lag;                   /* how far that seat's body is behind the simulation step */
-    oa_ref32 mission_end;               /* mission-end object used while seats step */
-    uint32_t wind_next;                 /* a step returns while sim_tick is at or before this */
-    uint8_t block_after_wind_next[0x4]; /* carried with the match record */
-    int32_t wind_x;                     /* compared, signed, with the absolute value of wind_y */
-    uint8_t block_after_wind_x[0x4];    /* carried with the match record */
+    int16_t frame_streak;            /* ? counts frames that ran many or few iterations */
+    uint16_t pause_bit;              /* OA_KINGDOMS_PAUSE_BIT; other bits kept */
+    oa_ref32 behind_seat;            /* seat whose body is furthest behind the simulation step */
+    int32_t tick_lag;                /* how far that seat's body is behind the simulation step */
+    oa_ref32 mission_end;            /* mission-end object used while seats step */
+    uint32_t wind_next;              /* a step returns while sim_tick is at or before this */
+    int32_t wind_strength_divisor;   /* ? set at match start */
+    int32_t wind_x;                  /* compared, signed, with the absolute value of wind_y */
+    uint8_t block_after_wind_x[0x4]; /* carried with the match record */
     int32_t wind_y;
     int32_t wind_speed;                     /* tested against zero */
     int16_t wind_dir;                       /* a picked offset of half a turn is added */
@@ -721,7 +747,7 @@ OA_ASSERT_OFFSET(KingdomsPlayer, los_pitch, 0x8c);
 OA_ASSERT_OFFSET(KingdomsPlayer, los_rows, 0x90);
 OA_ASSERT_OFFSET(KingdomsPlayer, los_size, 0x94);
 OA_ASSERT_OFFSET(KingdomsPlayer, schedule_tick, 0x98);
-OA_ASSERT_OFFSET(KingdomsPlayer, block_after_schedule_tick, 0x9c);
+OA_ASSERT_OFFSET(KingdomsPlayer, win_lose_tick, 0x9c);
 OA_ASSERT_OFFSET(KingdomsPlayer, pos_a, 0xa0);
 OA_ASSERT_OFFSET(KingdomsPlayer, pos_b, 0xa2);
 OA_ASSERT_OFFSET(KingdomsPlayer, pos_c, 0xa4);
@@ -739,7 +765,8 @@ OA_ASSERT_OFFSET(KingdomsPlayer, index, 0xeb);
 OA_ASSERT_OFFSET(KingdomsPlayer, roster_flag, 0xec);
 OA_ASSERT_OFFSET(KingdomsPlayer, share_with, 0xed);
 OA_ASSERT_OFFSET(KingdomsPlayer, team_seat, 0xf7);
-OA_ASSERT_OFFSET(KingdomsPlayer, block_after_team_seat, 0x101);
+OA_ASSERT_OFFSET(KingdomsPlayer, team_follow, 0x101);
+OA_ASSERT_OFFSET(KingdomsPlayer, block_after_team_seat, 0x10b);
 OA_ASSERT_OFFSET(KingdomsPlayer, float_object, 0x10c);
 
 OA_ASSERT_SIZE(KingdomsPhaseTimer, 0x1f0c);
@@ -837,12 +864,15 @@ OA_ASSERT_OFFSET(KingdomsGame, view_x, 0x14ed0);
 OA_ASSERT_OFFSET(KingdomsGame, view_y, 0x14ed4);
 OA_ASSERT_OFFSET(KingdomsGame, view_target_x, 0x14ed8);
 OA_ASSERT_OFFSET(KingdomsGame, view_target_y, 0x14edc);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_view_target_y, 0x14ee0);
+OA_ASSERT_OFFSET(KingdomsGame, shake_duration, 0x14ee0);
+OA_ASSERT_OFFSET(KingdomsGame, shake_remaining, 0x14ee4);
+OA_ASSERT_OFFSET(KingdomsGame, shake_amplitude, 0x14ee8);
 OA_ASSERT_OFFSET(KingdomsGame, hold_x, 0x14eec);
 OA_ASSERT_OFFSET(KingdomsGame, hold_y, 0x14ef0);
 OA_ASSERT_OFFSET(KingdomsGame, hold_z, 0x14ef4);
 OA_ASSERT_OFFSET(KingdomsGame, view_hold, 0x14ef8);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_view_hold, 0x14efa);
+OA_ASSERT_OFFSET(KingdomsGame, shake_enabled, 0x14efa);
+OA_ASSERT_OFFSET(KingdomsGame, block_after_shake_enabled, 0x14efb);
 OA_ASSERT_OFFSET(KingdomsGame, input_block, 0x14f00);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_input_block, 0x14f04);
 OA_ASSERT_OFFSET(KingdomsGame, music_track, 0x14f88);
@@ -851,7 +881,8 @@ OA_ASSERT_OFFSET(KingdomsGame, gameart_pcx, 0x17408);
 OA_ASSERT_OFFSET(KingdomsGame, cursors_pcx, 0x1740c);
 OA_ASSERT_OFFSET(KingdomsGame, fx_pcx, 0x17410);
 OA_ASSERT_OFFSET(KingdomsGame, colorlogos_pcx, 0x17414);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_colorlogos_pcx, 0x17418);
+OA_ASSERT_OFFSET(KingdomsGame, radar_tile_pixels, 0x17418);
+OA_ASSERT_OFFSET(KingdomsGame, block_after_radar_tile_pixels, 0x1741c);
 OA_ASSERT_OFFSET(KingdomsGame, weapon_up, 0x17460);
 OA_ASSERT_OFFSET(KingdomsGame, weapon_down, 0x17464);
 OA_ASSERT_OFFSET(KingdomsGame, weapon_disabled, 0x17468);
@@ -896,20 +927,24 @@ OA_ASSERT_OFFSET(KingdomsGame, cursor_normal, 0x17534);
 OA_ASSERT_OFFSET(KingdomsGame, cursor_hourglass, 0x17538);
 OA_ASSERT_OFFSET(KingdomsGame, cursor_path, 0x1753c);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_cursor_path, 0x17540);
+OA_ASSERT_OFFSET(KingdomsGame, texture_count, 0x17598);
+OA_ASSERT_OFFSET(KingdomsGame, texture_list, 0x1759c);
 OA_ASSERT_OFFSET(KingdomsGame, anim_play_count, 0x175a0);
 OA_ASSERT_OFFSET(KingdomsGame, anim_play_list, 0x175a4);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_anim_play_list, 0x175a8);
 OA_ASSERT_OFFSET(KingdomsGame, unit_def_count, 0x175b8);
 OA_ASSERT_OFFSET(KingdomsGame, type_id_bits, 0x175bc);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_type_id_bits, 0x175c0);
+OA_ASSERT_OFFSET(KingdomsGame, reload_unit_defs, 0x175c0);
 OA_ASSERT_OFFSET(KingdomsGame, unit_defs, 0x175c4);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_unit_defs, 0x175c8);
 OA_ASSERT_OFFSET(KingdomsGame, start_percent, 0x175d0);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_start_percent, 0x175d1);
+OA_ASSERT_OFFSET(KingdomsGame, texture_percent, 0x175d1);
 OA_ASSERT_OFFSET(KingdomsGame, load_percent, 0x175d2);
 OA_ASSERT_OFFSET(KingdomsGame, map_load_percent, 0x175d3);
 OA_ASSERT_OFFSET(KingdomsGame, terrain_load_percent, 0x175d4);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_terrain_load, 0x175d5);
+OA_ASSERT_OFFSET(KingdomsGame, plot_load_percent, 0x175d5);
+OA_ASSERT_OFFSET(KingdomsGame, unit_load_percent, 0x175d6);
+OA_ASSERT_OFFSET(KingdomsGame, wreck_load_percent, 0x175d7);
 OA_ASSERT_OFFSET(KingdomsGame, path_setup_percent, 0x175d8);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_path_setup, 0x175d9);
 OA_ASSERT_OFFSET(KingdomsGame, loaded_gate, 0x175db);
@@ -954,7 +989,9 @@ OA_ASSERT_OFFSET(KingdomsGame, map_x, 0x19e54);
 OA_ASSERT_OFFSET(KingdomsGame, map_y, 0x19e58);
 OA_ASSERT_OFFSET(KingdomsGame, seat_objects, 0x19e5c);
 OA_ASSERT_OFFSET(KingdomsGame, mission_object, 0x19e60);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_mission_object, 0x19e64);
+OA_ASSERT_OFFSET(KingdomsGame, sort_unit_list, 0x19e64);
+OA_ASSERT_OFFSET(KingdomsGame, sort_indices, 0x19e68);
+OA_ASSERT_OFFSET(KingdomsGame, sort_line_count, 0x19e6c);
 OA_ASSERT_OFFSET(KingdomsGame, ai_search, 0x19e70);
 OA_ASSERT_OFFSET(KingdomsGame, feature_anim, 0x19e74);
 OA_ASSERT_OFFSET(KingdomsGame, feature_unit, 0x19e78);
@@ -967,15 +1004,27 @@ OA_ASSERT_OFFSET(KingdomsGame, screen_div_x, 0x19e90);
 OA_ASSERT_OFFSET(KingdomsGame, screen_div_y, 0x19e94);
 OA_ASSERT_OFFSET(KingdomsGame, map_tiles_x, 0x19e98);
 OA_ASSERT_OFFSET(KingdomsGame, map_tiles_y, 0x19e9c);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_map_tiles_y, 0x19ea0);
+OA_ASSERT_OFFSET(KingdomsGame, map_bits_x, 0x19ea0);
+OA_ASSERT_OFFSET(KingdomsGame, map_bits_y, 0x19ea4);
+OA_ASSERT_OFFSET(KingdomsGame, view_columns, 0x19ea8);
+OA_ASSERT_OFFSET(KingdomsGame, view_rows, 0x19eac);
+OA_ASSERT_OFFSET(KingdomsGame, view_tile_columns, 0x19eb0);
+OA_ASSERT_OFFSET(KingdomsGame, view_tile_rows, 0x19eb4);
+OA_ASSERT_OFFSET(KingdomsGame, sort_columns, 0x19eb8);
+OA_ASSERT_OFFSET(KingdomsGame, sort_rows, 0x19ebc);
 OA_ASSERT_OFFSET(KingdomsGame, feature_def_count, 0x19ec0);
 OA_ASSERT_OFFSET(KingdomsGame, min_wind, 0x19ec4);
 OA_ASSERT_OFFSET(KingdomsGame, max_wind, 0x19ec8);
 OA_ASSERT_OFFSET(KingdomsGame, gravity, 0x19ecc);
 OA_ASSERT_OFFSET(KingdomsGame, tidal_strength, 0x19ed0);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_tidal_strength, 0x19ed4);
+OA_ASSERT_OFFSET(KingdomsGame, minimap, 0x19ed4);
+OA_ASSERT_OFFSET(KingdomsGame, full_screen_radar, 0x19ed8);
 OA_ASSERT_OFFSET(KingdomsGame, feature_defs, 0x19edc);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_feature_defs, 0x19ee0);
+OA_ASSERT_OFFSET(KingdomsGame, feature_palette, 0x19ee0);
+OA_ASSERT_OFFSET(KingdomsGame, block_after_feature_palette, 0x19ee4);
+OA_ASSERT_OFFSET(KingdomsGame, feature_shade, 0x19ee8);
+OA_ASSERT_OFFSET(KingdomsGame, feature_blue, 0x19eec);
+OA_ASSERT_OFFSET(KingdomsGame, feature_alpha, 0x19ef0);
 OA_ASSERT_OFFSET(KingdomsGame, sight_grid, 0x19ef4);
 OA_ASSERT_OFFSET(KingdomsGame, sea_level, 0x19ef8);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_sea_level, 0x19ef9);
@@ -985,11 +1034,13 @@ OA_ASSERT_OFFSET(KingdomsGame, plot_memory, 0x19f04);
 OA_ASSERT_OFFSET(KingdomsGame, height_bytes, 0x19f08);
 OA_ASSERT_OFFSET(KingdomsGame, height_columns, 0x19f0c);
 OA_ASSERT_OFFSET(KingdomsGame, height_rows, 0x19f10);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_height_rows, 0x19f14);
+OA_ASSERT_OFFSET(KingdomsGame, height_count, 0x19f14);
 OA_ASSERT_OFFSET(KingdomsGame, unit_grid, 0x19f18);
 OA_ASSERT_OFFSET(KingdomsGame, unit_grid_x, 0x19f1c);
 OA_ASSERT_OFFSET(KingdomsGame, unit_grid_y, 0x19f20);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_unit_grid_y, 0x19f24);
+OA_ASSERT_OFFSET(KingdomsGame, unit_grid_count, 0x19f24);
+OA_ASSERT_OFFSET(KingdomsGame, map_fixed_x, 0x19f28);
+OA_ASSERT_OFFSET(KingdomsGame, map_fixed_y, 0x19f2c);
 OA_ASSERT_OFFSET(KingdomsGame, altitude_limit, 0x19f30);
 OA_ASSERT_OFFSET(KingdomsGame, last_clock, 0x19f34);
 OA_ASSERT_OFFSET(KingdomsGame, tick_iterations, 0x19f38);
@@ -1002,7 +1053,7 @@ OA_ASSERT_OFFSET(KingdomsGame, behind_seat, 0x19f4c);
 OA_ASSERT_OFFSET(KingdomsGame, tick_lag, 0x19f50);
 OA_ASSERT_OFFSET(KingdomsGame, mission_end, 0x19f54);
 OA_ASSERT_OFFSET(KingdomsGame, wind_next, 0x19f58);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_wind_next, 0x19f5c);
+OA_ASSERT_OFFSET(KingdomsGame, wind_strength_divisor, 0x19f5c);
 OA_ASSERT_OFFSET(KingdomsGame, wind_x, 0x19f60);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_wind_x, 0x19f64);
 OA_ASSERT_OFFSET(KingdomsGame, wind_y, 0x19f68);

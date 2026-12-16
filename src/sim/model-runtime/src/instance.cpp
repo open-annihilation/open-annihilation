@@ -4,6 +4,7 @@
 #include "oa/sim/model_runtime/instance.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/formats/objects3d/piece_tree.hpp"
 #include "oa/sim/piece_query.hpp"
 
 #include <algorithm>
@@ -15,22 +16,6 @@
 
 namespace oa::sim::model_runtime {
 namespace {
-
-bool equal_fold_ascii(std::string_view a, std::string_view b) {
-    if (a.size() != b.size())
-        return false;
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        auto ac = static_cast<unsigned char>(a[i]);
-        auto bc = static_cast<unsigned char>(b[i]);
-        if (ac >= 'A' && ac <= 'Z')
-            ac = static_cast<unsigned char>(ac + ('a' - 'A'));
-        if (bc >= 'A' && bc <= 'Z')
-            bc = static_cast<unsigned char>(bc + ('a' - 'A'));
-        if (ac != bc)
-            return false;
-    }
-    return true;
-}
 
 // The first revision of the next series PoseRevision::start hands out. Only
 // readers of poses use the revisions; the simulation never reads them.
@@ -50,17 +35,15 @@ rotate_vector(oa::formats::objects3d::FixedVector3 value, RotationWords words) {
 }
 
 uint32_t count_linked_objects(const oa::formats::objects3d::Model& model, uint32_t object_index) {
-    if (object_index >= model.objects.size())
-        return 0;
-    const auto& object = model.objects[object_index];
-    // The count starts at 1, becomes child_count + 1 when the child link is
-    // present, then adds the sibling chain.
-    uint32_t count = 1;
-    if (object.first_child != oa::formats::objects3d::kNoObject)
-        count = count_linked_objects(model, object.first_child) + 1;
-    if (object.next_sibling != oa::formats::objects3d::kNoObject)
-        count += count_linked_objects(model, object.next_sibling);
-    return count;
+    namespace objects = oa::formats::objects3d;
+    return objects::count_piece_tree(
+        object_index, objects::kNoObject, [&](uint32_t slot) -> std::optional<objects::PieceLinks> {
+            if (slot >= model.objects.size())
+                return std::nullopt;
+            const auto& object = model.objects[slot];
+            return objects::PieceLinks{object.first_child, object.next_sibling};
+        }
+    );
 }
 
 const char*
@@ -140,23 +123,13 @@ Instance make_instance(
         instance.pieces_.push_back(std::move(piece));
     }
 
-    // Binding scans only from the current script slot onward and swaps the
-    // whole piece state, making the first N entries use COB piece order.
-    for (std::size_t script_index = 0; script_index < script_piece_names.size(); ++script_index) {
-        if (script_index >= instance.pieces_.size())
-            continue;
-        for (std::size_t candidate = script_index; candidate < instance.pieces_.size();
-             ++candidate) {
-            const auto object_index = instance.pieces_[candidate].object_index;
-            if (equal_fold_ascii(
-                    script_piece_names[script_index], instance.model_->objects[object_index].name
-                )) {
-                if (candidate != script_index)
-                    std::swap(instance.pieces_[candidate], instance.pieces_[script_index]);
-                break;
-            }
+    oa::formats::objects3d::order_script_pieces(
+        std::span{instance.pieces_},
+        script_piece_names,
+        [&](const auto& piece) -> std::string_view {
+            return instance.model_->objects[piece.object_index].name;
         }
-    }
+    );
 
     // Links are rebuilt after the reorder by matching model objects.
     std::vector<uint32_t> piece_for_object(instance.model_->objects.size(), kNoPiece);

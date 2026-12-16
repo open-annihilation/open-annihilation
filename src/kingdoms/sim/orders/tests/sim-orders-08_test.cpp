@@ -1121,8 +1121,8 @@ inline constexpr ReadPictureSecondListFlagCase read_picture_second_list_flag_cas
 // clang-format on
 
 // clang-format off
-// Reference cases, generated: set yjykghsmpp, 2 cases. Do not edit by hand.
-enum SnapBuildCellBuffer : int8_t { snap_build_cell_def, snap_build_cell_yardmap, snap_build_cell_picture, snap_build_cell_written, snap_build_cell_out };
+// Reference cases, generated: set ztqyvsxrht, 14 cases. Do not edit by hand.
+enum SnapBuildCellBuffer : int8_t { snap_build_cell_def, snap_build_cell_yardmap, snap_build_cell_picture, snap_build_cell_written, snap_build_cell_out, snap_build_cell_origin };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
 struct SnapBuildCellRef {
@@ -1132,7 +1132,7 @@ struct SnapBuildCellRef {
 struct SnapBuildCellCase {
     const char* name{};
     uint32_t seat{};
-    uint32_t packed{};
+    SnapBuildCellRef center{};
     uint32_t cell{};
     SnapBuildCellRef definition{};
     SnapBuildCellRef out_arg{};
@@ -1141,7 +1141,11 @@ struct SnapBuildCellCase {
     SnapBuildCellRef def_yard{};
     uint8_t yardmap_mark{};
     uint32_t written_cell{};
+    int32_t origin_x{};
+    int32_t origin_y{};
+    int32_t origin_z{};
     SnapBuildCellRef seat0{};
+    uint8_t result{};
     /// Index into snap_build_cell_changes.
     uint32_t first_change{};
     uint32_t change_count{};
@@ -1150,8 +1154,20 @@ struct SnapBuildCellCase {
     uint32_t call_count{};
 };
 inline constexpr SnapBuildCellCase snap_build_cell_cases[] = {
-    {"yard byte with other bits", 0u, 458755u, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 3, 9, {snap_build_cell_yardmap, 0}, 255u, 720909u, {snap_build_cell_picture, 0}, 0, 8, 0, 1},
-    {"refused", 0u, 458755u, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 3, 9, {-1, 0}, 0u, 720909u, {snap_build_cell_picture, 0}, 8, 0, 1, 1},
+    {"no yard", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 3, 9, {-1, 0}, 0u, 720909u, -30, 267, -166, {snap_build_cell_picture, 0}, 1u, 0, 8, 0, 1},
+    {"yard bit set", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 3, 9, {snap_build_cell_yardmap, 0}, 128u, 720909u, -30, 267, -166, {snap_build_cell_picture, 0}, 1u, 8, 8, 1, 1},
+    {"yard byte without the bit", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, -2, -5, {snap_build_cell_yardmap, 0}, 127u, 720909u, -33, 267, 65362, {snap_build_cell_picture, 0}, 1u, 16, 8, 2, 1},
+    {"yard byte with other bits", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 3, 9, {snap_build_cell_yardmap, 0}, 255u, 720909u, -30, 267, -166, {snap_build_cell_picture, 0}, 1u, 24, 8, 3, 1},
+    {"refused", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 3, 9, {-1, 0}, 0u, 720909u, -30, 267, -166, {snap_build_cell_picture, 0}, 0u, 32, 0, 4, 1},
+    {"refused with the low byte clear", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 3, 9, {snap_build_cell_yardmap, 0}, 128u, 720909u, -30, 267, -166, {snap_build_cell_picture, 0}, 0u, 32, 0, 5, 1},
+    {"accepted with a high byte", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 3, 9, {-1, 0}, 0u, 720909u, -30, 267, -166, {snap_build_cell_picture, 0}, 255u, 32, 8, 6, 1},
+    {"negative cell words", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 1, 2, {-1, 0}, 0u, 4294836219u, -30, 267, -166, {snap_build_cell_picture, 0}, 1u, 40, 8, 7, 1},
+    {"negative footprint", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, -7, -9, {-1, 0}, 0u, 131075u, -30, 267, -166, {snap_build_cell_picture, 0}, 1u, 48, 8, 8, 1},
+    {"packed word does not matter", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 3, 9, {-1, 0}, 0u, 720909u, 32734, 267, 32594, {snap_build_cell_picture, 0}, 1u, 56, 8, 9, 1},
+    {"cell words wide", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 300, -300, {-1, 0}, 0u, 2147450880u, -30, 267, -166, {snap_build_cell_picture, 0}, 1u, 64, 8, 10, 1},
+    {"shift wraps", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 32767, 32766, {-1, 0}, 0u, 1073758208u, -30, 267, -166, {snap_build_cell_picture, 0}, 1u, 72, 8, 11, 1},
+    {"zero cell", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 0, 0, {-1, 0}, 0u, 0u, -30, 267, -166, {snap_build_cell_picture, 0}, 1u, 80, 8, 12, 1},
+    {"out stays when refused on yard path", 0u, {snap_build_cell_origin, 0}, 327682u, {snap_build_cell_def, 0}, {snap_build_cell_out, 0}, 3, 9, {snap_build_cell_yardmap, 0}, 128u, 720909u, -30, 267, -166, {snap_build_cell_picture, 0}, 0u, 88, 0, 13, 1},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct SnapBuildCellChange {
@@ -1168,6 +1184,86 @@ inline constexpr SnapBuildCellChange snap_build_cell_changes[] = {
     {snap_build_cell_out, 9, 0x00},
     {snap_build_cell_out, 10, 0xf8},
     {snap_build_cell_out, 11, 0x00},
+    {snap_build_cell_out, 0, 0x00},
+    {snap_build_cell_out, 1, 0x00},
+    {snap_build_cell_out, 2, 0xe8},
+    {snap_build_cell_out, 3, 0x00},
+    {snap_build_cell_out, 8, 0x00},
+    {snap_build_cell_out, 9, 0x00},
+    {snap_build_cell_out, 10, 0xf8},
+    {snap_build_cell_out, 11, 0x00},
+    {snap_build_cell_out, 0, 0x00},
+    {snap_build_cell_out, 1, 0x00},
+    {snap_build_cell_out, 2, 0xc0},
+    {snap_build_cell_out, 3, 0x00},
+    {snap_build_cell_out, 8, 0x00},
+    {snap_build_cell_out, 9, 0x00},
+    {snap_build_cell_out, 10, 0x88},
+    {snap_build_cell_out, 11, 0x00},
+    {snap_build_cell_out, 0, 0x00},
+    {snap_build_cell_out, 1, 0x00},
+    {snap_build_cell_out, 2, 0xe8},
+    {snap_build_cell_out, 3, 0x00},
+    {snap_build_cell_out, 8, 0x00},
+    {snap_build_cell_out, 9, 0x00},
+    {snap_build_cell_out, 10, 0xf8},
+    {snap_build_cell_out, 11, 0x00},
+    {snap_build_cell_out, 0, 0x00},
+    {snap_build_cell_out, 1, 0x00},
+    {snap_build_cell_out, 2, 0xe8},
+    {snap_build_cell_out, 3, 0x00},
+    {snap_build_cell_out, 8, 0x00},
+    {snap_build_cell_out, 9, 0x00},
+    {snap_build_cell_out, 10, 0xf8},
+    {snap_build_cell_out, 11, 0x00},
+    {snap_build_cell_out, 0, 0x00},
+    {snap_build_cell_out, 1, 0x00},
+    {snap_build_cell_out, 2, 0xb8},
+    {snap_build_cell_out, 3, 0xff},
+    {snap_build_cell_out, 8, 0x00},
+    {snap_build_cell_out, 9, 0x00},
+    {snap_build_cell_out, 10, 0xe0},
+    {snap_build_cell_out, 11, 0xff},
+    {snap_build_cell_out, 0, 0x00},
+    {snap_build_cell_out, 1, 0x00},
+    {snap_build_cell_out, 2, 0xf8},
+    {snap_build_cell_out, 3, 0xff},
+    {snap_build_cell_out, 8, 0x00},
+    {snap_build_cell_out, 9, 0x00},
+    {snap_build_cell_out, 10, 0xd8},
+    {snap_build_cell_out, 11, 0xff},
+    {snap_build_cell_out, 0, 0x00},
+    {snap_build_cell_out, 1, 0x00},
+    {snap_build_cell_out, 2, 0xe8},
+    {snap_build_cell_out, 3, 0x00},
+    {snap_build_cell_out, 8, 0x00},
+    {snap_build_cell_out, 9, 0x00},
+    {snap_build_cell_out, 10, 0xf8},
+    {snap_build_cell_out, 11, 0x00},
+    {snap_build_cell_out, 0, 0x00},
+    {snap_build_cell_out, 1, 0x00},
+    {snap_build_cell_out, 2, 0x60},
+    {snap_build_cell_out, 3, 0x09},
+    {snap_build_cell_out, 8, 0x00},
+    {snap_build_cell_out, 9, 0x00},
+    {snap_build_cell_out, 10, 0x90},
+    {snap_build_cell_out, 11, 0xf6},
+    {snap_build_cell_out, 0, 0x00},
+    {snap_build_cell_out, 1, 0x00},
+    {snap_build_cell_out, 2, 0xf8},
+    {snap_build_cell_out, 3, 0xff},
+    {snap_build_cell_out, 8, 0x00},
+    {snap_build_cell_out, 9, 0x00},
+    {snap_build_cell_out, 10, 0xf0},
+    {snap_build_cell_out, 11, 0xff},
+    {snap_build_cell_out, 0, 0x00},
+    {snap_build_cell_out, 1, 0x00},
+    {snap_build_cell_out, 2, 0x00},
+    {snap_build_cell_out, 3, 0x00},
+    {snap_build_cell_out, 8, 0x00},
+    {snap_build_cell_out, 9, 0x00},
+    {snap_build_cell_out, 10, 0x00},
+    {snap_build_cell_out, 11, 0x00},
 };
 enum SnapBuildCellCalled : uint8_t { snap_build_cell_calls_feature_cell, snap_build_cell_calls_yard_cell };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1179,10 +1275,22 @@ struct SnapBuildCellCall {
     SnapBuildCellRef result{};
 };
 inline constexpr SnapBuildCellCall snap_build_cell_calls[] = {
-    {snap_build_cell_calls_feature_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {-1, 458755}, {-1, 327682}, {-2, 0}}, {-1, 1}},
-    {snap_build_cell_calls_yard_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {-1, 458755}, {-1, 327682}, {-2, 0}}, {-1, 256}},
+    {snap_build_cell_calls_yard_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 1}},
+    {snap_build_cell_calls_feature_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 1}},
+    {snap_build_cell_calls_yard_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 1}},
+    {snap_build_cell_calls_feature_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 1}},
+    {snap_build_cell_calls_yard_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 256}},
+    {snap_build_cell_calls_feature_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 65280}},
+    {snap_build_cell_calls_yard_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 511}},
+    {snap_build_cell_calls_yard_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 1}},
+    {snap_build_cell_calls_yard_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 1}},
+    {snap_build_cell_calls_yard_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 1}},
+    {snap_build_cell_calls_yard_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 1}},
+    {snap_build_cell_calls_yard_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 1}},
+    {snap_build_cell_calls_yard_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 1}},
+    {snap_build_cell_calls_feature_cell, 5, {{snap_build_cell_picture, 0}, {snap_build_cell_def, 0}, {snap_build_cell_origin, 0}, {-1, 327682}, {-2, 0}}, {-1, 0}},
 };
-// End of reference cases yjykghsmpp.
+// End of reference cases ztqyvsxrht.
 // clang-format on
 
 // clang-format off
@@ -3421,7 +3529,7 @@ struct SnapWorld {
     uint32_t written = 0;
     int feature_calls = 0;
     int yard_calls = 0;
-    uint32_t asked_packed = 0;
+    const WorldPoint* asked_origin{};
     uint32_t asked_cell = 0;
     NearbyHooks hooks{};
 
@@ -3437,21 +3545,23 @@ struct SnapWorld {
         return self->has_yard ? &self->mark : nullptr;
     }
 
-    static uint8_t
-    on_feature(void* ctx, SeatPicture&, const KingdomsUnitDef&, uint32_t packed, uint32_t& cell) {
+    static uint8_t on_feature(
+        void* ctx, SeatPicture&, const KingdomsUnitDef&, const WorldPoint& origin, uint32_t& cell
+    ) {
         auto* self = static_cast<SnapWorld*>(ctx);
         self->feature_calls += 1;
-        self->asked_packed = packed;
+        self->asked_origin = &origin;
         self->asked_cell = cell;
         cell = self->written;
         return static_cast<uint8_t>(self->accept);
     }
 
-    static uint8_t
-    on_yard_cell(void* ctx, SeatPicture&, const KingdomsUnitDef&, uint32_t packed, uint32_t& cell) {
+    static uint8_t on_yard_cell(
+        void* ctx, SeatPicture&, const KingdomsUnitDef&, const WorldPoint& origin, uint32_t& cell
+    ) {
         auto* self = static_cast<SnapWorld*>(ctx);
         self->yard_calls += 1;
-        self->asked_packed = packed;
+        self->asked_origin = &origin;
         self->asked_cell = cell;
         cell = self->written;
         return static_cast<uint8_t>(self->accept);
@@ -3477,9 +3587,11 @@ void check_snap_cases() {
             static_cast<int32_t>(0xeeeeeeeeu),
             static_cast<int32_t>(0xeeeeeeeeu)
         };
-        orders::snap_build_cell(
-            static_cast<int32_t>(c.seat), c.packed, c.cell, definition, out, seats, world.hooks
+        const WorldPoint origin{c.origin_x, c.origin_y, c.origin_z};
+        const auto result = orders::snap_build_cell(
+            static_cast<int32_t>(c.seat), origin, c.cell, definition, out, seats, world.hooks
         );
+        OA_CHECK(result == c.result);
         uint8_t bytes[12];
         std::memset(bytes, 0xee, sizeof bytes);
         for (uint32_t index = 0; index < c.change_count; ++index) {
@@ -3493,7 +3605,9 @@ void check_snap_cases() {
         const bool feature = call.called == snap_build_cell_calls_feature_cell;
         OA_CHECK(world.feature_calls == (feature ? 1 : 0));
         OA_CHECK(world.yard_calls == (feature ? 0 : 1));
-        OA_CHECK(world.asked_packed == static_cast<uint32_t>(call.arguments[2].offset));
+        OA_CHECK(world.asked_origin == &origin);
+        OA_CHECK(call.arguments[2].buffer == c.center.buffer);
+        OA_CHECK(call.arguments[2].offset == c.center.offset);
         OA_CHECK(world.asked_cell == static_cast<uint32_t>(call.arguments[3].offset));
         if (out.x != expected.x || out.z != expected.z)
             std::fprintf(stderr, "snap_build_cell: %s\n", c.name);

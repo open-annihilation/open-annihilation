@@ -5,11 +5,17 @@
 #include "oa/kingdoms/sim/combat.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/core/commands.hpp"
+#include "oa/kingdoms/sim/core/walk.hpp"
+#include "oa/kingdoms/sim/movement/ground.hpp"
+#include "oa/kingdoms/sim/movement/path_nav.hpp"
+#include "oa/kingdoms/sim/movement/track.hpp"
 #include "oa/sim/unit_events.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <iterator>
 #include <limits>
 
@@ -34,6 +40,8 @@ constexpr int kind_shift = 4;
 constexpr uint8_t shot_record = 11;
 constexpr uint32_t slot_mask = 3;
 constexpr int slot_shift = 2;
+constexpr uint16_t aim_complete = 8;
+constexpr uint16_t aim_retries = 0xe0;
 constexpr uint16_t firing_bits = 0xf0;
 constexpr int coordinate_shift = 16;
 constexpr int aim_shift = 8;
@@ -208,7 +216,169 @@ const KingdomsWeapon& weapon(const ShotEnv& shots, const KingdomsWeaponSlot& slo
     return need(shots.weapons.items, "weapons")[slot.weapon];
 }
 
+/// Resolves the one-based movement reference in the live pool.
+movement::Motion& target_motion(core::units::UnitEnv& world, const KingdomsUnit& unit) {
+    const auto& store = world.motion;
+    if (!unit.motion || static_cast<int64_t>(unit.motion) > store.capacity)
+        not_implemented("unit motion");
+    return need(store.blocks, "unit motion")[unit.motion - 1];
+}
+
+/// Resolves the navigator attached to this movement record.
+movement::Navigator& aim_path(core::units::UnitEnv& world, const movement::Motion& motion) {
+    const auto paths = world.motion.paths;
+    if (!motion.navigator || motion.navigator > paths.size())
+        not_implemented("aim navigator");
+    return paths[motion.navigator - 1];
+}
+
+/// Subtracts two world coordinates before widening the difference.
+int32_t difference(int32_t a, int32_t b) {
+    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
+}
+
+/// Scales a velocity or flight time by a 16.16 multiplier.
+int32_t scaled(int32_t value, int32_t factor) {
+    return static_cast<int32_t>((static_cast<int64_t>(value) * factor) >> coordinate_shift);
+}
+
+/// Leads the target by just under four fifths of the expected flight time.
+void lead_point(
+    const KingdomsUnit& unit, const movement::Motion& motion, int32_t speed, map::CellPoint& point
+) {
+    namespace math = oa::base::game_math;
+    constexpr int32_t lead_fraction = 0xcccc;
+    constexpr double fixed_unit = 65536.0;
+    const double dx = difference(unit.pos_x, point.x);
+    const double dy = difference(unit.pos_y, point.y);
+    const double dz = difference(unit.pos_z, point.z);
+    const auto distance = math::truncate_low32(math::square_root(dz * dz + dy * dy + dx * dx));
+    const auto ticks = math::truncate_low32(static_cast<double>(distance) / speed * fixed_unit);
+    const auto lead = scaled(ticks, lead_fraction);
+    const auto advance = [lead](int32_t pos, int32_t velocity) {
+        return static_cast<int32_t>(
+            static_cast<uint32_t>(pos) + static_cast<uint32_t>(scaled(velocity, lead))
+        );
+    };
+    point.x = advance(point.x, motion.along);
+    point.y = advance(point.y, motion.cross);
+    point.z = advance(point.z, motion.lateral);
+}
+
+/// Checks whether the caster must finish turning before the spell can fire.
+bool turns_to_aim(const core::units::UnitEnv& world, const KingdomsUnit& unit) {
+    const auto& def = definition(world, unit);
+    if (def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY)
+        return (def.trait_flags & OA_KINGDOMS_TRAIT_HOVER_ATTACK) != 0;
+    return unit.motion && def.turn_in_place_rate;
+}
+
+/// Measures the shorter turn, including the half-turn distance.
+int32_t angle_error(uint16_t current, uint16_t previous) {
+    return std::abs(static_cast<int32_t>(static_cast<int16_t>(current - previous)));
+}
+
 } // namespace
+
+bool sim_weapon_point(
+    Announcements& env, KingdomsUnit& unit, map::CellPoint& point, uint32_t slot
+) {
+    if (slot >= std::size(unit.weapons))
+        not_implemented("weapon slot");
+    const auto& shots = *need(env.units.shots, "shots");
+    const auto& equipped = unit.weapons[slot];
+    const auto target = read_target(equipped);
+    if (target.marker_or_z != unit_target) {
+        if (!selected_slot(shots, unit, slot))
+            return false;
+        const auto& game = *need(shots.game, "game");
+        point.x = static_cast<int32_t>(static_cast<uint32_t>(target.unit_or_x) << coordinate_shift);
+        point.z =
+            static_cast<int32_t>(static_cast<uint32_t>(target.marker_or_z) << coordinate_shift);
+        point.y = map::sampled_height(game, shots.plots, point, game.sea_level) << coordinate_shift;
+        return true;
+    }
+    auto* other = sim_weapon_target(shots, unit, slot);
+    if (!other)
+        return false;
+    const auto pieces = need(env.calls.pieces, "target pieces")(env.calls.context, *other);
+    point = script::calls::sim_query_sweet_spot(*other, pieces, env.scripts);
+    if (equipped.weapon && other->motion) {
+        const auto& spell = weapon(shots, equipped);
+        const auto speed = static_cast<int32_t>(
+            spell.velocity_step * static_cast<uint32_t>(spell.velocity_divisor)
+        );
+        if (!(spell.flags & OA_KINGDOMS_WEAPON_DONT_LEAD) && speed)
+            lead_point(unit, target_motion(env.units, *other), speed, point);
+    }
+    return true;
+}
+
+void sim_refresh_weapon_aim(
+    Announcements& env, oa_ref32 behavior, KingdomsUnit& unit, KingdomsWeaponSlot& slot
+) {
+    auto& calls = env.calls;
+    const auto pieces = need(calls.pieces, "weapon pieces")(calls.context, unit);
+    const auto origin =
+        script::calls::query_weapon_world(unit, pieces, slot.flags & slot_mask, -1, env.scripts);
+    KingdomsUnit* target = nullptr;
+    if (static_cast<uint8_t>(need(calls.direct_aim, "direct_aim")(calls.context, behavior)))
+        target = sim_weapon_target(*need(env.units.shots, "shots"), unit, slot.flags & slot_mask);
+    auto point = read_target(slot).position;
+    if (target)
+        point = {target->pos_x, target->pos_y, target->pos_z};
+    else
+        (void)sim_weapon_point(env, unit, point, slot.flags & slot_mask);
+    auto resolved = read_target(slot);
+    resolved.position = point;
+    std::memcpy(slot.block_after_weapon, &resolved, sizeof resolved);
+    const map::CellPoint delta{
+        difference(point.x, origin.x), difference(point.y, origin.y), difference(point.z, origin.z)
+    };
+    need(calls.solve_aim, "solve_aim")(calls.context, behavior, unit, slot, delta);
+}
+
+bool sim_weapon_ready(
+    Announcements& env, oa_ref32 behavior, KingdomsUnit& unit, KingdomsWeaponSlot& slot
+) {
+    constexpr uint16_t retry_step = 0x20;
+    constexpr int32_t facing_minimum = 512;
+    const auto& shots = *need(env.units.shots, "shots");
+    const double price = mana_per_shot(weapon(shots, slot), &unit, *need(shots.walk, "unit walk"));
+    if (price > unit.mana_current || slot.switch_reload)
+        return false;
+    const auto old_a = slot.aim_a;
+    const auto old_b = slot.aim_b;
+    sim_refresh_weapon_aim(env, behavior, unit, slot);
+    const auto next_a = slot.aim_a;
+    const auto next_b = slot.aim_b;
+    slot.aim_a = old_a;
+    slot.aim_b = old_b;
+    const int32_t tolerance = weapon(shots, slot).aim_tolerance;
+    if (angle_error(next_a, old_a) > tolerance || angle_error(next_b, old_b) > tolerance / 2) {
+        if (slot.flags & aim_retries)
+            slot.flags = static_cast<uint16_t>(slot.flags - retry_step);
+        return false;
+    }
+    if (!(slot.flags & aim_complete))
+        return false;
+    if (turns_to_aim(env.units, unit)) {
+        const auto rest = static_cast<uint16_t>(target_motion(env.units, unit).rest_heading);
+        if (angle_error(unit.heading, rest) > std::max(facing_minimum, tolerance))
+            return false;
+    }
+    slot.aim_a = next_a;
+    slot.aim_b = next_b;
+    return true;
+}
+
+double mana_per_shot(
+    const KingdomsWeapon& spell, const KingdomsUnit* unit, const core::walk::WalkHooks& walk
+) {
+    if (!unit)
+        return 0.0;
+    return static_cast<double>(spell.mana_per_shot) / core::walk::unit_strength_scale(*unit, walk);
+}
 
 void sim_enable_meteors(uint32_t& cleanup_pending) noexcept {
     cleanup_pending = 1;
@@ -299,6 +469,131 @@ void net_send_weapon_hit(
     );
 }
 
+bool inside_minimum_range(
+    const KingdomsUnit& unit, const map::CellPoint& point, const KingdomsWeapon& spell
+) noexcept {
+    const auto minimum = static_cast<uint32_t>(spell.min_range);
+    if (!minimum)
+        return false;
+    const auto square = [](int32_t d) {
+        return static_cast<uint32_t>(oa::base::game_math::squared_magnitude_high(d, 0, 0));
+    };
+    const auto distance =
+        square(difference(point.x, unit.pos_x)) + square(difference(point.z, unit.pos_z));
+    return static_cast<int32_t>(distance) < static_cast<int32_t>(minimum * minimum);
+}
+
+bool sim_aim_weapon(
+    Announcements& env, oa_ref32 behavior, KingdomsUnit& unit, KingdomsWeaponSlot& slot
+) {
+    constexpr uint32_t rejected = 0x100000;
+    constexpr int32_t aim_arguments = 3;
+    auto& calls = env.calls;
+    auto& shots = *need(env.units.shots, "shots");
+    map::CellPoint point{};
+    if (auto* target = sim_weapon_target(shots, unit, slot.flags & slot_mask)) {
+        point = {target->pos_x, target->pos_y, target->pos_z};
+        const auto& spell = weapon(shots, slot);
+        if (inside_minimum_range(unit, point, spell) ||
+            !need(calls.unit_range, "unit_range")(calls.context, behavior, unit, *target, spell)) {
+            unit.dirty_bits |= rejected;
+            return false;
+        }
+        if (static_cast<uint8_t>(need(calls.direct_aim, "direct_aim")(calls.context, behavior)))
+            point = {target->pos_x, target->pos_y, target->pos_z};
+        else
+            (void)sim_weapon_point(env, unit, point, slot.flags & slot_mask);
+    } else {
+        if (!sim_weapon_point(env, unit, point, slot.flags & slot_mask)) {
+            if (unit.motion) {
+                auto& motion = target_motion(env.units, unit);
+                // Only a change of heading calls the navigator. Motion can exist
+                // before the unit has a path.
+                if (motion.flags & movement::motion_stop_and_face)
+                    movement::clear_rest_heading(motion, aim_path(env.units, motion));
+            }
+            return false;
+        }
+        const auto& spell = weapon(shots, slot);
+        if (inside_minimum_range(unit, point, spell) ||
+            !need(calls.point_range, "point_range")(calls.context, behavior, unit, point, spell)) {
+            unit.dirty_bits |= rejected;
+            return false;
+        }
+    }
+    if (turns_to_aim(env.units, unit)) {
+        const auto heading =
+            movement::sim_heading_between_points({unit.pos_x, unit.pos_y, unit.pos_z}, point);
+        auto& motion = target_motion(env.units, unit);
+        movement::set_rest_heading(
+            motion, aim_path(env.units, motion), static_cast<uint16_t>(heading)
+        );
+    }
+    if (!(slot.flags & aim_retries)) {
+        sim_refresh_weapon_aim(env, behavior, unit, slot);
+        slot.flags = static_cast<uint16_t>((slot.flags & ~aim_complete) | aim_retries);
+        need(shots.calls.run_script, "run_script")(
+            shots.calls.context,
+            unit.script,
+            "AimWeapon",
+            0,
+            0,
+            aim_arguments,
+            slot.aim_a,
+            slot.aim_b,
+            static_cast<int32_t>(slot.flags & slot_mask),
+            0
+        );
+        need(calls.send_aim, "send_aim")(
+            calls.context,
+            unit,
+            slot.aim_a,
+            slot.aim_b,
+            static_cast<uint8_t>(slot.flags & slot_mask)
+        );
+    }
+    return true;
+}
+
+void sim_step_weapon_slots(Announcements& env, KingdomsUnit& unit) {
+    constexpr uint32_t selection_shift = 30;
+    constexpr uint16_t release = 0x10;
+    constexpr uint32_t cloak_delay = 600;
+    const auto selectable = [&] {
+        return (definition(env.units, unit).trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS) != 0;
+    };
+    if (!selectable())
+        return;
+    auto& calls = env.calls;
+    for (uint32_t i = 0; i < std::size(unit.weapons); ++i) {
+        auto& slot = unit.weapons[i];
+        const uint32_t choice = unit.flags >> selection_shift;
+        if (!slot.weapon || (selectable() && choice != slot_mask && choice != i))
+            continue;
+        if (slot.switch_reload)
+            --slot.switch_reload;
+        auto& shots = *need(env.units.shots, "shots");
+        const auto behavior = weapon(shots, slot).behavior;
+        if (!need(calls.aim, "aim")(calls.context, behavior, unit, slot))
+            continue;
+        if (need(calls.ready, "ready")(calls.context, behavior, unit, slot))
+            sim_start_fire_weapon(unit, slot, shots);
+        if (!(slot.flags & release))
+            continue;
+        const uint32_t retry = need(shots.game, "game")->sim_tick + cloak_delay;
+        if (retry > unit.callback_cleared)
+            unit.callback_cleared = retry;
+        net_send_projectile(env, behavior, unit, slot);
+        uint32_t next = i;
+        const auto& walk = *need(shots.walk, "unit walk");
+        while (unit.mana_current < mana_per_shot(weapon(shots, unit.weapons[next]), &unit, walk) &&
+               next > 0)
+            --next;
+        if (next != i)
+            sim_switch_weapon(unit, next, shots);
+    }
+}
+
 void net_send_projectile(
     Announcements& env, oa_ref32 behavior, KingdomsUnit& unit, KingdomsWeaponSlot& slot
 ) {
@@ -323,10 +618,10 @@ void net_send_projectile(
     shot->pos_c = position.z;
     need(shots.calls.on_spawn, "on_spawn")(shots.calls.context, behavior, *shot, unit, slot);
     slot.flags &= static_cast<uint16_t>(~firing_bits);
-    const float cost = need(calls.shot_cost, "shot_cost")(calls.context, weapon(shots, slot), unit);
-    float current = unit.mana_current;
-    need(env.mana.spend_if_covered, "spend_if_covered")(env.mana.context, current, cost);
-    unit.mana_current = current;
+    const float cost = static_cast<float>(
+        mana_per_shot(weapon(shots, slot), &unit, *need(shots.walk, "unit walk"))
+    );
+    (void)core::commands::util_spend_if_covered(unit, cost);
 
     if ((game.send_enable & OA_KINGDOMS_SEND_ENABLE) != 0 &&
         static_cast<uint8_t>(need(calls.keep_shot, "keep_shot")(calls.context, behavior)) == 0) {

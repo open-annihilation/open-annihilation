@@ -10,12 +10,35 @@
 #include <span>
 #include <string_view>
 
+namespace oa::formats::objects3d {
+struct Object;
+struct Primitive;
+} // namespace oa::formats::objects3d
+
 namespace oa::kingdoms::present::model {
 
 /// A model without a selection face keeps the first face in place.
 inline constexpr int32_t no_selection_face = -1;
 inline constexpr int32_t selection_slot = 0;
 inline constexpr int32_t first_sorted_face = 1;
+
+/// Finds the mean height of the indexed vertices of one source face.
+/// @param piece decoded piece, before turning it into world coordinates
+/// @param face one primitive of that piece
+/// @return the signed 16.16 mean, truncated toward zero after a wrapping sum
+[[nodiscard]] int32_t render_average_face_vertex(
+    const formats::objects3d::Object& piece, const formats::objects3d::Primitive& face
+) noexcept;
+
+/// Moves the selection to slot zero and sorts slots one and up by mean height.
+/// @param[in,out] node loaded piece whose selection moves with its face
+/// @param[in,out] faces complete loaded records, initially in file order
+/// @param source decoded piece with the corresponding vertices and corner lists
+void render_sort_piece_faces(
+    KingdomsModelNode& node,
+    std::span<KingdomsModelFace> faces,
+    const formats::objects3d::Object& source
+);
 
 /// Resolves a unit's definition and the validated geometry that it owns.
 struct ModelPickHooks {

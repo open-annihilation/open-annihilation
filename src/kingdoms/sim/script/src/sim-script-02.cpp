@@ -3,7 +3,8 @@
 
 #include "oa/kingdoms/sim/script/machine.hpp"
 
-#include "oa/kingdoms/sim/script/values.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/script.hpp"
 
 static_assert(oa::kingdoms::sim::script::machine::thread_count == 16);
 static_assert(oa::kingdoms::sim::script::machine::not_implemented_routines().empty());
@@ -33,6 +34,18 @@ vm::MachineProfile profile(int32_t time_scale, vm::MachineHooks hooks) noexcept 
     }};
     settings.hooks = hooks;
     return settings;
+}
+
+void post_script_event(
+    oa_ref32 actor,
+    std::span<const char* const> names,
+    const char* name,
+    const orders::OrderQueueHooks& hooks
+) {
+    const auto index = vm::find_script(names, name);
+    if (!hooks.send_script_call)
+        not_implemented("send_script_call");
+    hooks.send_script_call(hooks.context, actor, index, 0, 0, 0, 0, 0);
 }
 
 } // namespace oa::kingdoms::sim::script::machine

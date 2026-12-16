@@ -2576,7 +2576,7 @@ struct ScoreState {
         std::memcpy(player.name, data.game_name, sizeof data.game_name);
         std::memcpy(player.allied, data.game_allied, sizeof data.game_allied);
         player.schedule_tick = data.game_update;
-        std::memcpy(player.block_after_schedule_tick, &data.game_outcome, sizeof data.game_outcome);
+        player.win_lose_tick = data.game_outcome;
         player.pos_a = data.game_kills;
         player.pos_b = data.game_losses;
         player.pos_c = data.game_score;

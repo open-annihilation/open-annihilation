@@ -3,6 +3,7 @@
 
 #include "oa/sim/visibility_state.hpp"
 #include "oa/sim/sight.hpp"
+#include "oa/sim/sight/heights.hpp"
 #include <bit>
 #include <algorithm>
 #include <array>
@@ -51,62 +52,13 @@ std::vector<AltitudeCell> build_altitude_cells(
         return {};
     const auto out_width = width / 2, out_height = height / 2;
     std::vector<AltitudeCell> result(
-        static_cast<std::size_t>(out_width) * static_cast<std::size_t>(out_height),
-        AltitudeCell{0, 255}
+        static_cast<std::size_t>(out_width) * static_cast<std::size_t>(out_height)
     );
-    const auto apply = [&](std::optional<std::size_t> target, uint8_t value) {
-        if (!target)
-            return;
-        auto& cell = result[*target];
-        cell.high_height = std::max(cell.high_height, value);
-        cell.low_height = std::min(cell.low_height, value);
-    };
-    for (int32_t x = 0; x < width; ++x) {
-        std::optional<std::size_t> previous_left, previous_right;
-        const auto left_x = x == 0 ? -1 : (x - 1) / 2, right_x = x / 2;
-        for (int32_t z = 0; z < height; ++z) {
-            const auto source = heights
-                [static_cast<std::size_t>(z) * static_cast<std::size_t>(width) +
-                 static_cast<std::size_t>(x)];
-            const auto projected = z * 16 - static_cast<int32_t>(source) / 2;
-            if (projected >= 0) {
-                const auto row = projected / 32;
-                const auto projected_height = static_cast<uint8_t>(
-                    ((row * 32 + 31) * static_cast<int32_t>(source)) / (projected + 31)
-                );
-                apply(previous_left, projected_height);
-                apply(previous_right, projected_height);
-                previous_left =
-                    (left_x >= 0 && left_x < out_width && row < out_height)
-                        ? std::optional<std::size_t>(
-                              static_cast<std::size_t>(row) * static_cast<std::size_t>(out_width) +
-                              static_cast<std::size_t>(left_x)
-                          )
-                        : std::nullopt;
-                previous_right =
-                    (right_x != left_x && right_x >= 0 && right_x < out_width && row < out_height)
-                        ? std::optional<std::size_t>(
-                              static_cast<std::size_t>(row) * static_cast<std::size_t>(out_width) +
-                              static_cast<std::size_t>(right_x)
-                          )
-                        : std::nullopt;
-                apply(previous_left, projected_height);
-                apply(previous_right, projected_height);
-            }
-            apply(previous_left, source);
-            apply(previous_right, source);
+    sight::project_heights(
+        std::span{result}, width, height, minimum_height, [heights](std::size_t index) {
+            return heights[index];
         }
-    }
-    for (auto& cell : result) {
-        const auto high = (static_cast<uint32_t>(cell.low_height) +
-                           static_cast<uint32_t>(cell.high_height) * 2U) /
-                          3U;
-        const auto low = (static_cast<uint32_t>(cell.high_height) +
-                          static_cast<uint32_t>(cell.low_height) * 2U) /
-                         3U;
-        cell.high_height = static_cast<uint8_t>(std::max<uint32_t>(high, minimum_height));
-        cell.low_height = static_cast<uint8_t>(std::max<uint32_t>(low, minimum_height));
-    }
+    );
     return result;
 }
 

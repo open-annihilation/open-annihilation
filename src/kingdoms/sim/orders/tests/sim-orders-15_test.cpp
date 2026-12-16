@@ -5,6 +5,8 @@
 // from the original game.
 
 #include "oa/kingdoms/sim/orders/issue_orders.hpp"
+#include "oa/kingdoms/sim/orders/flying_goal.hpp"
+#include "oa/kingdoms/sim/movement/goals.hpp"
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
@@ -10551,10 +10553,6 @@ void bind_hooks(World& w) {
     h.script_piece = [](void*, uint32_t, KingdomsUnit* bound, KingdomsOrder& order, int32_t code) {
         g_world->add(c_handler, {g_world->unit_ref(bound), g_world->order_ref(order), num(code)});
     };
-    // The building clear runs as the program's own routine does: it drops the mark.
-    h.clear_building = [](void*, KingdomsUnit*, KingdomsOrder& order) {
-        order.marks &= ~0x200000u;
-    };
     h.signal_effect = [](void*, KingdomsUnit& unit, int32_t code) {
         g_world->add(c_signal, {g_world->unit_ref(&unit), num(code)});
     };
@@ -11522,7 +11520,269 @@ void check_order_queue_interrupt() {
     std::printf("order_queue_interrupt: %d case(s) differ\n", differing);
 }
 
+// clang-format off
+// Reference cases, generated: set wpgrxvpwhv, 11 cases. Do not edit by hand.
+enum MakeUnitLinkBuffer : int8_t { make_unit_link_link, make_unit_link_unit };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MakeUnitLinkRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MakeUnitLinkCase {
+    MakeUnitLinkRef self{};
+    MakeUnitLinkRef actor{};
+    uint32_t extra{};
+    MakeUnitLinkRef link_target{};
+    MakeUnitLinkRef link_next{};
+    uint32_t link_object{};
+    MakeUnitLinkRef unit_list{};
+    uint32_t unit_flags{};
+    MakeUnitLinkRef result{};
+    /// Index into make_unit_link_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr MakeUnitLinkCase make_unit_link_cases[] = {
+    {{make_unit_link_link, 0}, {-1, 0}, 0u, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 0u, {make_unit_link_link, 0}, 0, 6},
+    {{make_unit_link_link, 0}, {make_unit_link_unit, 0}, 2147549183u, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 0u, {make_unit_link_link, 0}, 6, 8},
+    {{make_unit_link_link, 0}, {make_unit_link_unit, 0}, 0u, {-1, 13}, {-1, 17}, 19u, {-1, 0}, 16777216u, {make_unit_link_link, 0}, 14, 10},
+    {{make_unit_link_link, 0}, {make_unit_link_unit, 0}, 2147549183u, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 16781312u, {make_unit_link_link, 0}, 24, 8},
+    {{make_unit_link_link, 0}, {make_unit_link_unit, 0}, 0u, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 16777217u, {make_unit_link_link, 0}, 32, 11},
+    {{make_unit_link_link, 0}, {make_unit_link_unit, 0}, 2147549183u, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 4096u, {make_unit_link_link, 0}, 43, 8},
+    {{make_unit_link_link, 0}, {make_unit_link_unit, 0}, 0u, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 4294967295u, {make_unit_link_link, 0}, 51, 6},
+    {{make_unit_link_link, 0}, {make_unit_link_unit, 0}, 2147549183u, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 2147483648u, {make_unit_link_link, 0}, 57, 8},
+    {{make_unit_link_link, 0}, {make_unit_link_unit, 0}, 0u, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 16779264u, {make_unit_link_link, 0}, 65, 11},
+    {{make_unit_link_link, 0}, {make_unit_link_unit, 0}, 2147549183u, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 1u, {make_unit_link_link, 0}, 76, 8},
+    {{make_unit_link_link, 0}, {make_unit_link_unit, 0}, 0u, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 2147483649u, {make_unit_link_link, 0}, 84, 6},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MakeUnitLinkChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr MakeUnitLinkChange make_unit_link_changes[] = {
+    {make_unit_link_link, 0, 0xf4},
+    {make_unit_link_link, 1, 0x31},
+    {make_unit_link_link, 2, 0x5f},
+    {make_unit_link_link, 4, 0x00},
+    {make_unit_link_link, 8, 0x00},
+    {make_unit_link_link, 12, 0x00},
+    {make_unit_link_link, 0, 0xf4},
+    {make_unit_link_link, 1, 0x31},
+    {make_unit_link_link, 2, 0x5f},
+    {make_unit_link_link, 4, 0x00},
+    {make_unit_link_link, 8, 0x00},
+    {make_unit_link_link, 12, 0xff},
+    {make_unit_link_link, 13, 0xff},
+    {make_unit_link_link, 15, 0x80},
+    {make_unit_link_link, 0, 0xf4},
+    {make_unit_link_link, 1, 0x31},
+    {make_unit_link_link, 2, 0x5f},
+    {make_unit_link_link, 4, 0x00},
+    {make_unit_link_link, 5, 0x11},
+    {make_unit_link_link, 7, 0x38},
+    {make_unit_link_link, 8, 0x00},
+    {make_unit_link_link, 12, 0x00},
+    {make_unit_link_unit, 197, 0x10},
+    {make_unit_link_unit, 199, 0x38},
+    {make_unit_link_link, 0, 0xf4},
+    {make_unit_link_link, 1, 0x31},
+    {make_unit_link_link, 2, 0x5f},
+    {make_unit_link_link, 4, 0x00},
+    {make_unit_link_link, 8, 0x00},
+    {make_unit_link_link, 12, 0xff},
+    {make_unit_link_link, 13, 0xff},
+    {make_unit_link_link, 15, 0x80},
+    {make_unit_link_link, 0, 0xf4},
+    {make_unit_link_link, 1, 0x31},
+    {make_unit_link_link, 2, 0x5f},
+    {make_unit_link_link, 4, 0x00},
+    {make_unit_link_link, 5, 0x11},
+    {make_unit_link_link, 7, 0x38},
+    {make_unit_link_link, 8, 0x05},
+    {make_unit_link_link, 12, 0x00},
+    {make_unit_link_unit, 196, 0x00},
+    {make_unit_link_unit, 197, 0x10},
+    {make_unit_link_unit, 199, 0x38},
+    {make_unit_link_link, 0, 0xf4},
+    {make_unit_link_link, 1, 0x31},
+    {make_unit_link_link, 2, 0x5f},
+    {make_unit_link_link, 4, 0x00},
+    {make_unit_link_link, 8, 0x00},
+    {make_unit_link_link, 12, 0xff},
+    {make_unit_link_link, 13, 0xff},
+    {make_unit_link_link, 15, 0x80},
+    {make_unit_link_link, 0, 0xf4},
+    {make_unit_link_link, 1, 0x31},
+    {make_unit_link_link, 2, 0x5f},
+    {make_unit_link_link, 4, 0x00},
+    {make_unit_link_link, 8, 0x00},
+    {make_unit_link_link, 12, 0x00},
+    {make_unit_link_link, 0, 0xf4},
+    {make_unit_link_link, 1, 0x31},
+    {make_unit_link_link, 2, 0x5f},
+    {make_unit_link_link, 4, 0x00},
+    {make_unit_link_link, 8, 0x00},
+    {make_unit_link_link, 12, 0xff},
+    {make_unit_link_link, 13, 0xff},
+    {make_unit_link_link, 15, 0x80},
+    {make_unit_link_link, 0, 0xf4},
+    {make_unit_link_link, 1, 0x31},
+    {make_unit_link_link, 2, 0x5f},
+    {make_unit_link_link, 4, 0x00},
+    {make_unit_link_link, 5, 0x11},
+    {make_unit_link_link, 7, 0x38},
+    {make_unit_link_link, 8, 0x05},
+    {make_unit_link_link, 12, 0x00},
+    {make_unit_link_unit, 196, 0x00},
+    {make_unit_link_unit, 197, 0x10},
+    {make_unit_link_unit, 199, 0x38},
+    {make_unit_link_link, 0, 0xf4},
+    {make_unit_link_link, 1, 0x31},
+    {make_unit_link_link, 2, 0x5f},
+    {make_unit_link_link, 4, 0x00},
+    {make_unit_link_link, 8, 0x00},
+    {make_unit_link_link, 12, 0xff},
+    {make_unit_link_link, 13, 0xff},
+    {make_unit_link_link, 15, 0x80},
+    {make_unit_link_link, 0, 0xf4},
+    {make_unit_link_link, 1, 0x31},
+    {make_unit_link_link, 2, 0x5f},
+    {make_unit_link_link, 4, 0x00},
+    {make_unit_link_link, 8, 0x00},
+    {make_unit_link_link, 12, 0x00},
+};
+// End of reference cases wpgrxvpwhv.
+
+// Reference cases, generated: set pmxpqwtrvm, 11 cases. Do not edit by hand.
+enum AttachUnitLinkBuffer : int8_t { attach_unit_link_link, attach_unit_link_unit };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct AttachUnitLinkRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct AttachUnitLinkCase {
+    AttachUnitLinkRef self{};
+    AttachUnitLinkRef actor{};
+    AttachUnitLinkRef link_target{};
+    AttachUnitLinkRef link_next{};
+    uint32_t link_object{};
+    AttachUnitLinkRef unit_list{};
+    uint32_t unit_flags{};
+    /// Index into attach_unit_link_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr AttachUnitLinkCase attach_unit_link_cases[] = {
+    {{attach_unit_link_link, 0}, {-1, 0}, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 0u, 0, 2},
+    {{attach_unit_link_link, 0}, {attach_unit_link_unit, 0}, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 0u, 2, 2},
+    {{attach_unit_link_link, 0}, {attach_unit_link_unit, 0}, {-1, 13}, {-1, 17}, 19u, {-1, 0}, 16777216u, 4, 6},
+    {{attach_unit_link_link, 0}, {attach_unit_link_unit, 0}, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 16781312u, 10, 2},
+    {{attach_unit_link_link, 0}, {attach_unit_link_unit, 0}, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 16777217u, 12, 7},
+    {{attach_unit_link_link, 0}, {attach_unit_link_unit, 0}, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 4096u, 19, 2},
+    {{attach_unit_link_link, 0}, {attach_unit_link_unit, 0}, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 4294967295u, 21, 2},
+    {{attach_unit_link_link, 0}, {attach_unit_link_unit, 0}, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 2147483648u, 23, 2},
+    {{attach_unit_link_link, 0}, {attach_unit_link_unit, 0}, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 16779264u, 25, 7},
+    {{attach_unit_link_link, 0}, {attach_unit_link_unit, 0}, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 1u, 32, 2},
+    {{attach_unit_link_link, 0}, {attach_unit_link_unit, 0}, {-1, 13}, {-1, 17}, 19u, {-1, 5}, 2147483649u, 34, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct AttachUnitLinkChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr AttachUnitLinkChange attach_unit_link_changes[] = {
+    {attach_unit_link_link, 4, 0x00},
+    {attach_unit_link_link, 8, 0x00},
+    {attach_unit_link_link, 4, 0x00},
+    {attach_unit_link_link, 8, 0x00},
+    {attach_unit_link_link, 4, 0x00},
+    {attach_unit_link_link, 5, 0x11},
+    {attach_unit_link_link, 7, 0x38},
+    {attach_unit_link_link, 8, 0x00},
+    {attach_unit_link_unit, 197, 0x10},
+    {attach_unit_link_unit, 199, 0x38},
+    {attach_unit_link_link, 4, 0x00},
+    {attach_unit_link_link, 8, 0x00},
+    {attach_unit_link_link, 4, 0x00},
+    {attach_unit_link_link, 5, 0x11},
+    {attach_unit_link_link, 7, 0x38},
+    {attach_unit_link_link, 8, 0x05},
+    {attach_unit_link_unit, 196, 0x00},
+    {attach_unit_link_unit, 197, 0x10},
+    {attach_unit_link_unit, 199, 0x38},
+    {attach_unit_link_link, 4, 0x00},
+    {attach_unit_link_link, 8, 0x00},
+    {attach_unit_link_link, 4, 0x00},
+    {attach_unit_link_link, 8, 0x00},
+    {attach_unit_link_link, 4, 0x00},
+    {attach_unit_link_link, 8, 0x00},
+    {attach_unit_link_link, 4, 0x00},
+    {attach_unit_link_link, 5, 0x11},
+    {attach_unit_link_link, 7, 0x38},
+    {attach_unit_link_link, 8, 0x05},
+    {attach_unit_link_unit, 196, 0x00},
+    {attach_unit_link_unit, 197, 0x10},
+    {attach_unit_link_unit, 199, 0x38},
+    {attach_unit_link_link, 4, 0x00},
+    {attach_unit_link_link, 8, 0x00},
+    {attach_unit_link_link, 4, 0x00},
+    {attach_unit_link_link, 8, 0x00},
+};
+// End of reference cases pmxpqwtrvm.
+// clang-format on
+
+template <class Case, class Change>
+void check_unit_link(const Case& item, const Change* changes) {
+    using oa::kingdoms::sim::movement::AirborneLink;
+    constexpr auto self = recorded_first_buffer;
+    constexpr auto target = self + recorded_step(sizeof(AirborneLink));
+    KingdomsUnit unit{};
+    unit.flags = item.unit_flags;
+    unit.callback_list = static_cast<uint32_t>(item.unit_list.offset);
+    AirborneLink link{
+        0,
+        static_cast<uint32_t>(item.link_target.offset),
+        static_cast<uint32_t>(item.link_next.offset),
+        item.link_object
+    };
+    auto after_link = link;
+    auto after_unit = unit;
+    for (auto i = item.first_change; i != item.first_change + item.change_count; ++i) {
+        const auto& change = changes[i];
+        if (change.buffer == item.self.buffer) {
+            OA_CHECK(change.offset < sizeof link);
+            if (change.offset < sizeof link)
+                reinterpret_cast<unsigned char*>(&after_link)[change.offset] = change.value;
+        } else {
+            OA_CHECK(change.buffer == item.actor.buffer && change.offset < sizeof unit);
+            if (change.offset < sizeof unit)
+                reinterpret_cast<unsigned char*>(&after_unit)[change.offset] = change.value;
+        }
+    }
+    auto* actor = item.actor.buffer < 0 ? nullptr : &unit;
+    if constexpr (requires { item.extra; }) {
+        OA_CHECK(item.result.buffer == item.self.buffer && item.result.offset == 0);
+        OA_CHECK(&orders::make_unit_link(link, self, actor, target, item.extra) == &link);
+        // The reference method table corresponds to the base callback.
+        after_link.head = 0;
+    } else {
+        orders::boneyards_link_object_by_flags(link, self, actor, target);
+    }
+    OA_CHECK(std::memcmp(&link, &after_link, sizeof link) == 0);
+    OA_CHECK(std::memcmp(&unit, &after_unit, sizeof unit) == 0);
+}
+
 void check_order_construct() {
+    for (const auto& item : make_unit_link_cases)
+        check_unit_link(item, make_unit_link_changes);
+    for (const auto& item : attach_unit_link_cases)
+        check_unit_link(item, attach_unit_link_changes);
+
     int differing = 0;
     for (const auto& c : order_construct_cases) {
         auto world = std::make_unique<World>();
@@ -12360,9 +12620,489 @@ void check_goal_release() {
     OA_CHECK(w.goal_in_use[3] == 0);
 }
 
+// clang-format off
+// Reference cases, generated: set tpjpthgtjg, 2 cases. Do not edit by hand.
+enum ClearCallbacksBuffer : int8_t { clear_callbacks_actor, clear_callbacks_node };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ClearCallbacksRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ClearCallbacksCase {
+    const char* name{};
+    ClearCallbacksRef unit{};
+    ClearCallbacksRef actor_head{};
+    /// Index into clear_callbacks_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into clear_callbacks_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ClearCallbacksCase clear_callbacks_cases[] = {
+    {"empty", {clear_callbacks_actor, 0}, {-1, 0}, 0, 0, 0, 0},
+    {"linked", {clear_callbacks_actor, 0}, {clear_callbacks_node, 0}, 0, 2, 0, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ClearCallbacksChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ClearCallbacksChange clear_callbacks_changes[] = {
+    {clear_callbacks_actor, 197, 0x00},
+    {clear_callbacks_actor, 199, 0x00},
+};
+enum ClearCallbacksCalled : uint8_t { clear_callbacks_calls_notify };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ClearCallbacksCall {
+    ClearCallbacksCalled called{};
+    uint8_t argument_count{};
+    ClearCallbacksRef arguments[1]{};
+    ClearCallbacksRef result{};
+};
+inline constexpr ClearCallbacksCall clear_callbacks_calls[] = {
+    {clear_callbacks_calls_notify, 1, {{clear_callbacks_node, 0}}, {-1, 0}},
+};
+// End of reference cases tpjpthgtjg.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set npssxprxgs, 7 cases. Do not edit by hand.
+enum WorkerTargetBuffer : int8_t { worker_target_builder, worker_target_head, worker_target_extra, worker_target_other };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WorkerTargetRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct WorkerTargetCase {
+    const char* name{};
+    WorkerTargetRef unit{};
+    WorkerTargetRef builder_first{};
+    WorkerTargetRef head_target{};
+    WorkerTargetRef head_next{};
+    WorkerTargetRef extra_target{};
+    WorkerTargetRef result{};
+};
+inline constexpr WorkerTargetCase worker_target_cases[] = {
+    {"0", {-1, 0}, {-1, 0}, {-1, 0}, {worker_target_extra, 0}, {worker_target_other, 0}, {-1, 0}},
+    {"1", {worker_target_builder, 0}, {-1, 0}, {-1, 0}, {worker_target_extra, 0}, {worker_target_other, 0}, {-1, 0}},
+    {"2", {worker_target_builder, 0}, {worker_target_head, 0}, {-1, 0}, {worker_target_extra, 0}, {worker_target_other, 0}, {-1, 0}},
+    {"3", {worker_target_builder, 0}, {worker_target_head, 0}, {worker_target_builder, 0}, {worker_target_extra, 0}, {worker_target_other, 0}, {worker_target_builder, 0}},
+    {"4", {worker_target_builder, 0}, {worker_target_head, 0}, {worker_target_other, 0}, {worker_target_extra, 0}, {worker_target_other, 0}, {worker_target_other, 0}},
+    {"5", {worker_target_builder, 0}, {-1, 0}, {worker_target_builder, 0}, {worker_target_extra, 0}, {worker_target_other, 0}, {-1, 0}},
+    {"6", {-1, 0}, {worker_target_head, 0}, {worker_target_builder, 0}, {worker_target_extra, 0}, {worker_target_other, 0}, {-1, 0}},
+};
+// End of reference cases npssxprxgs.
+
+// Reference cases, generated: set mwwmwgwjxk, 7 cases. Do not edit by hand.
+enum OrderEventBuffer : int8_t { order_event_order };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct OrderEventRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct OrderEventCase {
+    const char* name{};
+    OrderEventRef self{};
+    uint32_t event{};
+    uint32_t order_marks{};
+    /// Index into order_event_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr OrderEventCase order_event_cases[] = {
+    {"0", {order_event_order, 0}, 8u, 0u, 0, 1},
+    {"1", {order_event_order, 0}, 8u, 1u, 1, 1},
+    {"2", {order_event_order, 0}, 8u, 8u, 2, 0},
+    {"3", {order_event_order, 0}, 8u, 4294967295u, 2, 0},
+    {"4", {order_event_order, 0}, 0u, 305419896u, 2, 0},
+    {"5", {order_event_order, 0}, 2147483648u, 0u, 2, 1},
+    {"6", {order_event_order, 0}, 2147418352u, 64u, 3, 3},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct OrderEventChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr OrderEventChange order_event_changes[] = {
+    {order_event_order, 106, 0x08},
+    {order_event_order, 106, 0x09},
+    {order_event_order, 109, 0x80},
+    {order_event_order, 106, 0xf0},
+    {order_event_order, 108, 0xff},
+    {order_event_order, 109, 0x7f},
+};
+// End of reference cases mwwmwgwjxk.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set yqrqhrztwn, 8 cases. Do not edit by hand.
+enum ClearBuildingBuffer : int8_t { clear_building_builder, clear_building_order };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ClearBuildingRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ClearBuildingCase {
+    const char* name{};
+    ClearBuildingRef unit{};
+    ClearBuildingRef piece{};
+    uint32_t order_marks{};
+    /// Index into clear_building_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr ClearBuildingCase clear_building_cases[] = {
+    {"0", {-1, 0}, {clear_building_order, 0}, 0u, 0, 0},
+    {"1", {clear_building_builder, 0}, {clear_building_order, 0}, 2097152u, 0, 1},
+    {"2", {-1, 0}, {clear_building_order, 0}, 2097152u, 1, 1},
+    {"3", {clear_building_builder, 0}, {clear_building_order, 0}, 4294967295u, 2, 1},
+    {"4", {-1, 0}, {clear_building_order, 0}, 4292870143u, 3, 0},
+    {"5", {clear_building_builder, 0}, {clear_building_order, 0}, 2241622u, 3, 1},
+    {"6", {-1, 0}, {clear_building_order, 0}, 2097151u, 4, 0},
+    {"7", {clear_building_builder, 0}, {clear_building_order, 0}, 4194304u, 4, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ClearBuildingChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ClearBuildingChange clear_building_changes[] = {
+    {clear_building_order, 92, 0x00},
+    {clear_building_order, 92, 0x00},
+    {clear_building_order, 92, 0xdf},
+    {clear_building_order, 92, 0x02},
+};
+// End of reference cases yqrqhrztwn.
+// clang-format on
+
+void check_building_marks() {
+    for (const auto& row : clear_building_cases) {
+        KingdomsOrder order{};
+        order.marks = row.order_marks;
+        auto expected = order;
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& change = clear_building_changes[row.first_change + i];
+            OA_CHECK(change.buffer == clear_building_order);
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        orders::sim_clear_building(order);
+        OA_CHECK(std::memcmp(&order, &expected, sizeof order) == 0);
+    }
+}
+
+void check_worker_targets() {
+    static KingdomsGame game{};
+    game.unit_array_begin = 1;
+    for (const auto& row : worker_target_cases) {
+        KingdomsUnit units[2]{};
+        orders::KingdomsOrder nodes[3]{};
+        uint8_t usage[3]{};
+        orders::OrderStore store{nodes, usage, 3};
+        OrderQueueEnv queue{};
+        queue.game = &game;
+        queue.units = units;
+        queue.unit_count = 2;
+        queue.orders = &store;
+        const auto target = [&](WorkerTargetRef ref) -> uint32_t {
+            if (ref.buffer == worker_target_builder)
+                return game.unit_array_begin;
+            if (ref.buffer == worker_target_other)
+                return game.unit_array_begin + sizeof(KingdomsUnit);
+            return 0;
+        };
+        units[0].node_list = row.builder_first.buffer == worker_target_head ? 1u : 0u;
+        nodes[1].target = target(row.head_target);
+        nodes[1].next = row.head_next.buffer == worker_target_extra ? 2u : 0u;
+        nodes[2].target = target(row.extra_target);
+        const auto* worker = row.unit.buffer == worker_target_builder ? units : nullptr;
+        const auto* expected = row.result.buffer == worker_target_other     ? &units[1]
+                               : row.result.buffer == worker_target_builder ? &units[0]
+                                                                            : nullptr;
+        OA_CHECK(orders::sim_worker_target(queue, worker) == expected);
+    }
+}
+
+void check_order_events() {
+    for (const auto& row : order_event_cases) {
+        orders::KingdomsOrder order{};
+        order.tail_a = row.order_marks;
+        auto expected = order;
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& change = order_event_changes[row.first_change + i];
+            OA_CHECK(change.buffer == order_event_order);
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        orders::sim_or_child_flag(&order, row.event);
+        OA_CHECK(std::memcmp(&order, &expected, sizeof order) == 0);
+    }
+}
+
+void check_departure(const ClearCallbacksCase& row) {
+    static KingdomsGame game{};
+    game.unit_array_begin = 1;
+    KingdomsUnit unit{};
+    orders::KingdomsOrder nodes[3]{};
+    uint8_t usage[3]{};
+    orders::OrderStore store{nodes, usage, 3};
+    orders::OrderQueueEnv queue{};
+    queue.game = &game;
+    queue.units = &unit;
+    queue.unit_count = 1;
+    queue.orders = &store;
+    if (row.actor_head.buffer == clear_callbacks_node) {
+        unit.callback_list = 1;
+        nodes[1].target = game.unit_array_begin;
+        nodes[1].self = 1;
+    }
+    uint32_t notified{};
+    queue.hooks.context = &notified;
+    orders::sim_clear_unit_callbacks(queue, unit, [](void* data, oa_ref32 order, int32_t code) {
+        OA_CHECK(code == 8 && order == 1);
+        ++*static_cast<uint32_t*>(data);
+    });
+    OA_CHECK(notified == row.call_count);
+    if (row.call_count)
+        OA_CHECK(clear_callbacks_calls[row.first_call].arguments[0].buffer == clear_callbacks_node);
+    OA_CHECK(!unit.callback_list && !nodes[1].target);
+    for (uint32_t i = 0; i < row.change_count; ++i) {
+        const auto& c = clear_callbacks_changes[row.first_change + i];
+        OA_CHECK(c.buffer == clear_callbacks_actor);
+        OA_CHECK(reinterpret_cast<const uint8_t*>(&unit)[c.offset] == c.value);
+    }
+}
+
+// clang-format off
+// Reference cases, generated: set ttxhtxytvp, 7 cases. Do not edit by hand.
+enum ReplaceGoalBuffer : int8_t { replace_goal_order, replace_goal_builder, replace_goal_block, replace_goal_path, replace_goal_previous, replace_goal_table };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReplaceGoalRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ReplaceGoalCase {
+    const char* name{};
+    ReplaceGoalRef self{};
+    uint32_t goal{};
+    ReplaceGoalRef order_unit{};
+    uint32_t order_flags{};
+    ReplaceGoalRef order_prior{};
+    ReplaceGoalRef builder_motion{};
+    ReplaceGoalRef block_navigator{};
+    ReplaceGoalRef path_methods{};
+    ReplaceGoalRef previous_functions{};
+    /// Index into replace_goal_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into replace_goal_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ReplaceGoalCase replace_goal_cases[] = {
+    {"empty", {replace_goal_order, 0}, 0u, {replace_goal_builder, 0}, 4294967295u, {-1, 0}, {replace_goal_block, 0}, {replace_goal_path, 0}, {replace_goal_table, 0}, {replace_goal_table, 0}, 0, 0, 0, 1},
+    {"first", {replace_goal_order, 0}, 7u, {replace_goal_builder, 0}, 4294967295u, {-1, 0}, {replace_goal_block, 0}, {replace_goal_path, 0}, {replace_goal_table, 0}, {replace_goal_table, 0}, 0, 2, 1, 1},
+    {"replace", {replace_goal_order, 0}, 2u, {replace_goal_builder, 0}, 305419896u, {replace_goal_previous, 0}, {replace_goal_block, 0}, {replace_goal_path, 0}, {replace_goal_table, 0}, {replace_goal_table, 0}, 2, 4, 2, 3},
+    {"detach", {replace_goal_order, 0}, 0u, {replace_goal_builder, 0}, 14080u, {replace_goal_previous, 0}, {replace_goal_block, 0}, {replace_goal_path, 0}, {replace_goal_table, 0}, {replace_goal_table, 0}, 6, 2, 5, 3},
+    {"no motion", {replace_goal_order, 0}, 1u, {replace_goal_builder, 0}, 2415933184u, {replace_goal_previous, 0}, {-1, 0}, {replace_goal_path, 0}, {replace_goal_table, 0}, {replace_goal_table, 0}, 8, 0, 8, 0},
+    {"no navigator", {replace_goal_order, 0}, 3u, {replace_goal_builder, 0}, 14080u, {-1, 0}, {replace_goal_block, 0}, {-1, 0}, {replace_goal_table, 0}, {replace_goal_table, 0}, 8, 2, 8, 0},
+    {"clean", {replace_goal_order, 0}, 5u, {replace_goal_builder, 0}, 0u, {-1, 0}, {replace_goal_block, 0}, {replace_goal_path, 0}, {replace_goal_table, 0}, {replace_goal_table, 0}, 10, 1, 8, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ReplaceGoalChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ReplaceGoalChange replace_goal_changes[] = {
+    {replace_goal_order, 107, 0xc8},
+    {replace_goal_order, 110, 0x07},
+    {replace_goal_order, 107, 0x40},
+    {replace_goal_order, 110, 0x02},
+    {replace_goal_order, 111, 0x00},
+    {replace_goal_order, 113, 0x00},
+    {replace_goal_order, 111, 0x00},
+    {replace_goal_order, 113, 0x00},
+    {replace_goal_order, 107, 0x00},
+    {replace_goal_order, 110, 0x03},
+    {replace_goal_order, 110, 0x05},
+};
+enum ReplaceGoalCalled : uint8_t { replace_goal_calls_release, replace_goal_calls_set_goal };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ReplaceGoalCall {
+    ReplaceGoalCalled called{};
+    uint8_t argument_count{};
+    ReplaceGoalRef arguments[2]{};
+    ReplaceGoalRef result{};
+};
+inline constexpr ReplaceGoalCall replace_goal_calls[] = {
+    {replace_goal_calls_set_goal, 2, {{replace_goal_path, 0}, {-1, 0}}, {-1, 0}},
+    {replace_goal_calls_set_goal, 2, {{replace_goal_path, 0}, {-1, 7}}, {-1, 0}},
+    {replace_goal_calls_set_goal, 2, {{replace_goal_path, 0}, {-1, 0}}, {-1, 0}},
+    {replace_goal_calls_release, 2, {{replace_goal_previous, 0}, {-1, 1}}, {-1, 0}},
+    {replace_goal_calls_set_goal, 2, {{replace_goal_path, 0}, {-1, 2}}, {-1, 0}},
+    {replace_goal_calls_set_goal, 2, {{replace_goal_path, 0}, {-1, 0}}, {-1, 0}},
+    {replace_goal_calls_release, 2, {{replace_goal_previous, 0}, {-1, 1}}, {-1, 0}},
+    {replace_goal_calls_set_goal, 2, {{replace_goal_path, 0}, {-1, 0}}, {-1, 0}},
+    {replace_goal_calls_set_goal, 2, {{replace_goal_path, 0}, {-1, 5}}, {-1, 0}},
+};
+// End of reference cases ttxhtxytvp.
+
+// clang-format on
+
+struct GoalEvents {
+    uint32_t next{};
+    uint32_t end{};
+    oa_ref32 navigator{};
+
+    void check(ReplaceGoalCalled call, int8_t object, uint32_t word) {
+        OA_CHECK(next < end);
+        if (next >= end)
+            return;
+        const auto& expected = replace_goal_calls[next++];
+        OA_CHECK(expected.called == call);
+        OA_CHECK(expected.arguments[0].buffer == object);
+        OA_CHECK(expected.arguments[1].offset == word);
+    }
+};
+
+void check_goal_changes() {
+    for (const auto& row : replace_goal_cases) {
+        KingdomsGame game{};
+        game.unit_array_begin = 1;
+        KingdomsUnit unit{};
+        unit.motion = row.builder_motion.buffer == replace_goal_block ? 1u : 0u;
+        KingdomsOrder order{};
+        order.bound = game.unit_array_begin;
+        order.tail_a = row.order_flags;
+        const bool prior = row.order_prior.buffer == replace_goal_previous;
+        order.tail_b = prior ? 1u : 0u;
+        uint8_t used = static_cast<uint8_t>(order.tail_b);
+        GoalStore store{nullptr, &used, 1};
+        GoalEvents events{
+            row.first_call,
+            row.first_call + row.call_count,
+            row.block_navigator.buffer == replace_goal_path ? 1u : 0u
+        };
+        OrderQueueEnv env{};
+        env.game = &game;
+        env.units = &unit;
+        env.unit_count = 1;
+        env.goals = &store;
+        env.hooks.context = &events;
+        env.hooks.navigator_of = [](void* context, oa_ref32 motion) {
+            OA_CHECK(motion == 1);
+            return static_cast<GoalEvents*>(context)->navigator;
+        };
+        env.hooks.bind_goal = [](void* context, oa_ref32 path, uint32_t goal) {
+            OA_CHECK(path == 1);
+            static_cast<GoalEvents*>(context)->check(
+                replace_goal_calls_set_goal, replace_goal_path, goal
+            );
+        };
+        env.hooks.release_goal = [](void* context, uint32_t goal, int32_t flag) {
+            OA_CHECK(goal == 1);
+            static_cast<GoalEvents*>(context)->check(
+                replace_goal_calls_release, replace_goal_previous, static_cast<uint32_t>(flag)
+            );
+        };
+        auto expected = order;
+        // Normalize the previous object's pointer to its slot when retained.
+        if (prior && row.call_count)
+            expected.tail_b = 0;
+        auto* bytes = reinterpret_cast<uint8_t*>(&expected);
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& delta = replace_goal_changes[row.first_change + i];
+            OA_CHECK(delta.buffer == replace_goal_order);
+            bytes[delta.offset] = delta.value;
+        }
+        orders::sim_replace_bound_object(order, row.goal, env);
+        OA_CHECK(std::memcmp(&order, &expected, sizeof order) == 0);
+        OA_CHECK(events.next == events.end);
+        OA_CHECK(used == (prior && !row.call_count));
+    }
+}
+
+// clang-format off
+// Reference cases, generated: set hwzjrszhjz, 5 cases. Do not edit by hand.
+enum MarkPathBuffer : int8_t { mark_path_goal, mark_path_order };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MarkPathRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MarkPathCase {
+    const char* name{};
+    MarkPathRef self{};
+    uint32_t bits{};
+    MarkPathRef goal_child{};
+    uint32_t order_marks{};
+    /// Index into mark_path_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr MarkPathCase mark_path_cases[] = {
+    {"0", {mark_path_goal, 0}, 1024u, {-1, 0}, 32u, 0, 0},
+    {"1", {mark_path_goal, 0}, 256u, {mark_path_order, 0}, 0u, 0, 1},
+    {"2", {mark_path_goal, 0}, 1024u, {mark_path_order, 0}, 257u, 1, 1},
+    {"3", {mark_path_goal, 0}, 4275878552u, {mark_path_order, 0}, 305419896u, 2, 4},
+    {"4", {mark_path_goal, 0}, 0u, {mark_path_order, 0}, 256u, 6, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MarkPathChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr MarkPathChange mark_path_changes[] = {
+    {mark_path_order, 107, 0x01},
+    {mark_path_order, 107, 0x05},
+    {mark_path_order, 106, 0xf8},
+    {mark_path_order, 107, 0xfe},
+    {mark_path_order, 108, 0xfc},
+    {mark_path_order, 109, 0xfe},
+};
+// End of reference cases hwzjrszhjz.
+
+// clang-format on
+
+void check_goal_marks() {
+    for (const auto& row : mark_path_cases) {
+        KingdomsOrder order{};
+        order.tail_a = row.order_marks;
+        auto expected = order;
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& delta = mark_path_changes[row.first_change + i];
+            OA_CHECK(delta.buffer == mark_path_order);
+            reinterpret_cast<uint8_t*>(&expected)[delta.offset] = delta.value;
+        }
+        orders::sim_or_child_flag(
+            row.goal_child.buffer == mark_path_order ? &order : nullptr, row.bits
+        );
+        OA_CHECK(std::memcmp(&order, &expected, sizeof order) == 0);
+    }
+}
+
 } // namespace
 
 int main() {
+    check_building_marks();
+    check_worker_targets();
+    check_order_events();
+    check_goal_marks();
+    check_goal_changes();
+    for (const auto& row : clear_callbacks_cases)
+        check_departure(row);
     check_layout();
     check_features();
     check_order_set_kind();

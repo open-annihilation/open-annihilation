@@ -4,12 +4,17 @@
 // Kingdoms settings for the shared script machine.
 #pragma once
 
+#include "oa/kingdoms/core/unit.hpp"
 #include "oa/sim/script_vm.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string_view>
+
+namespace oa::kingdoms::sim::orders {
+struct OrderQueueHooks;
+}
 
 namespace oa::kingdoms::sim::script::machine {
 
@@ -45,6 +50,18 @@ inline constexpr uint32_t piece_query = 0x10075000U;
 /// @return the thread count, timing, selectors and instruction bindings
 [[nodiscard]] oa::sim::script_vm::MachineProfile
 profile(int32_t time_scale, oa::sim::script_vm::MachineHooks hooks) noexcept;
+
+/// Announces a named unit script with no arguments, including a missing index.
+/// @param actor unit reference in the match
+/// @param names function table of the actor's loaded script
+/// @param name function to announce
+/// @param hooks match sender, required even when lookup returns -1
+void post_script_event(
+    oa_ref32 actor,
+    std::span<const char* const> names,
+    const char* name,
+    const orders::OrderQueueHooks& hooks
+);
 
 /// Names of this group that have no body yet.
 ///

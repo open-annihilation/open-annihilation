@@ -7,6 +7,7 @@
 #include "oa/test/check.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstdio>
 #include <iterator>
@@ -588,15 +589,230 @@ void draw(Buffers& b, const Case& c) {
         b.record<core::CursorDisplay>(static_cast<size_t>(c.current.buffer))
     );
 }
+
+// clang-format off
+// Reference cases, generated: set rykjhhqgyv, 16 cases. Do not edit by hand.
+enum ReduceColourBuffer : int8_t { reduce_colour_source, reduce_colour_target, reduce_colour_inplane, reduce_colour_outplane, reduce_colour_display, reduce_colour_table };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReduceColourRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ReduceColourCase {
+    const char* name{};
+    ReduceColourRef source_ref{};
+    ReduceColourRef target_ref{};
+    uint16_t source_width{};
+    uint16_t source_height{};
+    uint8_t source_key{};
+    ReduceColourRef source_data{};
+    ReduceColourRef source_aux{};
+    uint16_t target_width{};
+    uint16_t target_height{};
+    uint8_t target_key{};
+    ReduceColourRef target_data{};
+    ReduceColourRef target_aux{};
+    uint8_t inplane_data[32]{};
+    uint8_t outplane_data[8]{};
+    ReduceColourRef display_alpha{};
+    uint8_t table_rows[64]{};
+    uint8_t table_pairs[4]{};
+    ReduceColourRef active{};
+    /// Index into reduce_colour_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr ReduceColourCase reduce_colour_cases[] = {
+    {"key mask 0", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {9u, 9u, 2u, 9u, 9u, 9u, 9u, 9u, 9u, 9u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 0, 8},
+    {"key mask 1", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {1u, 9u, 2u, 9u, 9u, 9u, 9u, 9u, 9u, 9u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 8, 8},
+    {"key mask 2", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {9u, 2u, 2u, 9u, 9u, 9u, 9u, 9u, 9u, 9u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 16, 8},
+    {"key mask 3", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {1u, 2u, 2u, 9u, 9u, 9u, 9u, 9u, 9u, 9u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 24, 8},
+    {"key mask 4", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {9u, 9u, 2u, 9u, 9u, 9u, 9u, 9u, 3u, 9u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 32, 8},
+    {"key mask 5", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {1u, 9u, 2u, 9u, 9u, 9u, 9u, 9u, 3u, 9u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 40, 8},
+    {"key mask 6", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {9u, 2u, 2u, 9u, 9u, 9u, 9u, 9u, 3u, 9u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 48, 8},
+    {"key mask 7", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {1u, 2u, 2u, 9u, 9u, 9u, 9u, 9u, 3u, 9u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 56, 8},
+    {"key mask 8", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {9u, 9u, 2u, 9u, 9u, 9u, 9u, 9u, 9u, 4u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 64, 8},
+    {"key mask 9", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {1u, 9u, 2u, 9u, 9u, 9u, 9u, 9u, 9u, 4u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 72, 8},
+    {"key mask 10", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {9u, 2u, 2u, 9u, 9u, 9u, 9u, 9u, 9u, 4u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 80, 8},
+    {"key mask 11", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {1u, 2u, 2u, 9u, 9u, 9u, 9u, 9u, 9u, 4u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 88, 8},
+    {"key mask 12", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {9u, 9u, 2u, 9u, 9u, 9u, 9u, 9u, 3u, 4u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 96, 8},
+    {"key mask 13", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {1u, 9u, 2u, 9u, 9u, 9u, 9u, 9u, 3u, 4u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 104, 8},
+    {"key mask 14", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {9u, 2u, 2u, 9u, 9u, 9u, 9u, 9u, 3u, 4u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 112, 8},
+    {"key mask 15", {reduce_colour_source, 0}, {reduce_colour_target, 0}, 8u, 4u, 9u, {reduce_colour_inplane, 0}, {reduce_colour_inplane, 0}, 4u, 2u, 7u, {reduce_colour_outplane, 0}, {reduce_colour_outplane, 0}, {1u, 2u, 2u, 9u, 9u, 9u, 9u, 9u, 3u, 4u, 1u, 2u, 3u, 4u, 9u, 9u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u}, {72u, 72u, 72u, 72u, 72u, 72u, 72u, 72u}, {reduce_colour_table, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u, 48u, 49u, 50u, 51u, 52u, 53u, 54u, 55u, 56u, 57u, 58u, 59u, 60u, 61u, 62u, 63u}, {8u, 9u, 10u, 11u}, {reduce_colour_display, 0}, 120, 8},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ReduceColourChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ReduceColourChange reduce_colour_changes[] = {
+    {reduce_colour_outplane, 0, 0x09},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x01},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x02},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x08},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x03},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x09},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x61},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x61},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x04},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x0a},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x61},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x61},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x61},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x61},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x61},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+    {reduce_colour_outplane, 0, 0x61},
+    {reduce_colour_outplane, 1, 0x61},
+    {reduce_colour_outplane, 2, 0x61},
+    {reduce_colour_outplane, 3, 0x09},
+    {reduce_colour_outplane, 4, 0x61},
+    {reduce_colour_outplane, 5, 0x61},
+    {reduce_colour_outplane, 6, 0x61},
+    {reduce_colour_outplane, 7, 0x61},
+};
+// End of reference cases rykjhhqgyv.
+// clang-format on
+
+/// Compares the complete colour plane for all combinations of transparent samples.
+void check_reduction() {
+    for (auto c : reduce_colour_cases) {
+        const core::PictureAccess pixels{&c, [](void* ptr, core::PictureReference ref) {
+                                             auto& test = *static_cast<ReduceColourCase*>(ptr);
+                                             return ref == reduce_colour_inplane
+                                                        ? test.inplane_data
+                                                        : test.outplane_data;
+                                         }};
+        core::Picture source{c.source_width, c.source_height};
+        source.key = c.source_key;
+        source.data = reduce_colour_inplane;
+        core::Picture target{c.target_width, c.target_height};
+        target.data = reduce_colour_outplane;
+        auto expected = std::to_array(c.outplane_data);
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto change = reduce_colour_changes[c.first_change + i];
+            OA_CHECK(change.buffer == reduce_colour_outplane);
+            expected.at(change.offset) = change.value;
+        }
+        std::array<uint8_t, 65536> alpha{};
+        alpha.fill(0x61);
+        std::copy_n(c.table_rows, 64, alpha.data());
+        std::copy_n(c.table_pairs, 4, alpha.data() + 258);
+        core::render_halve_picture(source, target, pixels, alpha);
+        OA_CHECK(std::to_array(c.outplane_data) == expected);
+    }
+}
 } // namespace
 
 void check_render_core_20() {
-    const auto names = core::pending_render_core_20();
-    OA_CHECK(names.size() == 1);
-    for (auto name : names) {
-        std::printf("%.*s\n", static_cast<int>(name.size()), name.data());
-        OA_CHECK(name == "render_halve_picture (shared downsampling needs transparent pairs)");
-    }
+    OA_CHECK(core::pending_render_core_20().empty());
+    check_reduction();
 
     check_cases(
         "clear",

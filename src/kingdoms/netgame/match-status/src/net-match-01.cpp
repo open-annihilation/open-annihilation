@@ -9,6 +9,8 @@
 namespace oa::kingdoms::netgame::match_status {
 namespace {
 
+constexpr uint32_t visible = 0x100;
+constexpr uint8_t hidden_activity = 4;
 constexpr uint8_t local = 1;
 constexpr uint8_t computer = 2;
 constexpr uint8_t remote = 3;
@@ -30,7 +32,6 @@ constexpr const char* pending[] = {
     "match_plot_visible_units",
     "add_unit_to_radar",
     "remove_unit_from_radar",
-    "net_mark_units_to_draw",
     "net_apply_unit_state",
     "net_update_session_info",
 };
@@ -165,6 +166,91 @@ void net_clear_respawn_wait(KingdomsGame& game, uint8_t seat, const FinishHooks&
             *need(hooks.announcements, "sim_destroy_player_units"), seat
         );
         need(hooks.store_defeat, "store_defeat")(hooks.context, game.players[seat], 1);
+    }
+}
+
+void mark_radar_contact(uint8_t viewer, KingdomsUnit& unit) {
+    if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) && unit.seat_byte != viewer &&
+        !(unit.activity & hidden_activity))
+        unit.flags |= visible;
+}
+
+void net_mark_units_to_draw(
+    const sim::map::MapWorld& world,
+    const KingdomsPlayerInfo& info,
+    const KingdomsMatchSettings& settings,
+    const sim::visibility::SightBuffers& sight,
+    const RadarSightHooks& hooks
+) {
+    constexpr uint32_t detected = 0x400;
+    constexpr uint32_t inactive = 0x1000;
+    constexpr uint32_t hold_ticks = 90;
+    const auto& game = *need(world.game, "game");
+    if (game.player_count <= 1)
+        return;
+    auto viewer = game.periodic_seat;
+    const auto& seat = game.players[viewer];
+    const auto definition = [&](const KingdomsUnit& unit) -> const KingdomsUnitDef& {
+        if (!unit.def || unit.def >= static_cast<uint32_t>(world.definition_count))
+            std::abort();
+        return world.definitions[unit.def];
+    };
+    auto* first = need(world.units, "unit pool") + 1;
+    for (auto* p = first; p <= world.units_end; ++p) {
+        if (!(p->flags & OA_KINGDOMS_UNIT_ALIVE))
+            continue;
+        p->flags &= ~(visible | detected);
+        if (p->seat_byte == viewer || (seat.occupied && (info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN)))
+            p->flags |= visible;
+    }
+    for (uint32_t i = seat.units_begin; i <= seat.units_end; ++i) {
+        auto& unit = world.units[i];
+        if (!(unit.flags & OA_KINGDOMS_UNIT_ALIVE) || (unit.flags & inactive) ||
+            unit.build_remaining != 0.0f)
+            continue;
+        const auto radar = definition(unit).radar_distance;
+        if (radar) {
+            const auto radius = static_cast<int32_t>(static_cast<uint32_t>(radar) << 16);
+            need(hooks.area, "sim_visit_area")(
+                hooks.context,
+                {unit.pos_x, unit.pos_y, unit.pos_z},
+                radius,
+                [](void* context, KingdomsUnit& contact) {
+                    mark_radar_contact(*static_cast<uint8_t*>(context), contact);
+                },
+                &viewer
+            );
+        }
+    }
+    for (auto* p = first; p <= world.units_end; ++p) {
+        if (!(p->flags & OA_KINGDOMS_UNIT_ALIVE))
+            continue;
+        const auto& owner = game.players[p->seat - 1];
+        if (!owner.occupied || (owner.status != local && owner.status != computer))
+            continue;
+        const auto& def = definition(*p);
+        if (def.cloak_cost > 0.0f &&
+            static_cast<uint8_t>(need(hooks.nearby, "any_unit_inside_radius")(
+                hooks.context, p->seat_byte, {p->pos_x, p->pos_y, p->pos_z}, def.min_cloak_distance
+            ))) {
+            const auto until = game.sim_tick + hold_ticks;
+            if (until > p->callback_cleared)
+                p->callback_cleared = until;
+            p->flags |= detected;
+        }
+    }
+    for (auto* p = first; p <= world.units_end; ++p) {
+        if ((p->flags & (OA_KINGDOMS_UNIT_ALIVE | visible)) == OA_KINGDOMS_UNIT_ALIVE &&
+            !(p->activity & hidden_activity) &&
+            sim::visibility::local_seat_sees_point(
+                seat,
+                {p->pos_x, p->pos_y, p->pos_z},
+                settings,
+                sight.grid,
+                sight.los[viewer],
+                viewer
+            ))
+            p->flags |= visible;
     }
 }
 

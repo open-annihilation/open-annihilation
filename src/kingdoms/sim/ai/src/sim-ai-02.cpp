@@ -8,6 +8,7 @@
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/sim/map/paths.hpp"
 #include "oa/sim/ai_shared.hpp"
+#include "oa/sim/ai_shared/placement.hpp"
 
 #include <algorithm>
 #include <array>
@@ -65,8 +66,23 @@ constexpr auto squad_slots = [] {
 } // namespace
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
-    static constexpr std::string_view pending[] = {"sim_reset_def_side_rows"};
-    return pending;
+    return {};
+}
+
+void sim_reset_def_side_rows(
+    map::SeatSearch& seat, std::span<const KingdomsUnitDef> definitions, DefinitionRows rows
+) noexcept {
+    const auto size = definitions.size();
+    if (size > UINT32_MAX || rows.owned_counts.size() < size ||
+        rows.finished_counts.size() < size || rows.base_weights.size() < size ||
+        rows.weight_percent.size() < size || rows.weight_locked.size() < size ||
+        rows.limits.size() < size || rows.limit_locked.size() < size)
+        not_implemented("per-seat definition storage");
+    shared::reset_tables(rows, static_cast<uint32_t>(size), [definitions](uint32_t index) {
+        const auto& def = definitions[index];
+        return std::pair{def.bmcode == 0, def.build_list_b != 0};
+    });
+    seat.pending = 0;
 }
 
 void sim_clear_flagged_squads(map::UnitWindow units, const orders::BuildQueueHooks& hooks) {
@@ -196,18 +212,52 @@ struct Counts {
     /// Clears the definition's live count.
     static void clear_type(Knowledge& data, uint32_t index) { data.live[index] = 0; }
 };
+
+/// Both count columns store a signed word indexed by definition.
+int32_t read_count(const KingdomsGame& game, std::span<const uint16_t> counts, uint16_t index) {
+    if (index == 0 || index >= game.unit_def_count)
+        return 0;
+    return static_cast<int16_t>(counts[index]);
+}
 } // namespace
 
 int32_t sim_def_side_count(const KingdomsGame& game, const Knowledge& data, uint16_t index) {
-    if (index == 0 || index >= game.unit_def_count)
-        return 0;
-    return static_cast<int16_t>(data.finished[index]);
+    return read_count(game, data.finished, index);
+}
+
+int32_t sim_live_type_count(const KingdomsGame& game, const Knowledge& data, uint32_t type) {
+    return read_count(game, data.live, static_cast<uint16_t>(type));
 }
 
 int32_t sim_def_side_limit(const KingdomsGame& game, const Knowledge& data, uint16_t index) {
     if (index == 0 || index >= game.unit_def_count)
         return 0;
     return static_cast<int32_t>(data.limits[index]);
+}
+
+bool sim_below_type_limit(
+    const KingdomsGame& game, const Knowledge& data, uint32_t type, int32_t count
+) {
+    const auto index = static_cast<uint16_t>(type);
+    if (!index || index >= game.unit_def_count)
+        return false;
+    const auto limit = sim_def_side_limit(game, data, index);
+    return limit == -1 || count < limit;
+}
+
+int32_t sim_seat_allows_type(
+    const KingdomsGame& game,
+    std::span<const Knowledge* const> seats,
+    uint32_t seat,
+    uint32_t type,
+    int32_t count
+) {
+    const auto index = static_cast<uint8_t>(seat);
+    if (index >= OA_KINGDOMS_PLAYER_COUNT || !game.players[index].units_live)
+        return 1;
+    if (index >= seats.size())
+        not_implemented("seat limits");
+    return sim_below_type_limit(game, *required(seats[index], "seat limits"), type, count);
 }
 
 void sim_bucket_live_units(Knowledge& data) {

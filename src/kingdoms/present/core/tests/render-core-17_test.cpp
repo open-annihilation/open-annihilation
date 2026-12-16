@@ -8485,16 +8485,16 @@ void check_clipping() {
 }
 
 constexpr HandlerVertex vertices[] = {
-    {2, 1, 0, 0, 0x8038e7bc},
-    {6.8f, 3.1f, 0, 0, 0x7ffffffb},
-    {3.7f, 5.8f, 0, 0, 0xff14aa29},
-    {7.9f, 1, 0, 0, 0x80996503},
-    {1.99f, 2, 0, 0, 0xffeeeeee},
-    {8, 2, 0, 0, 0xffee3344},
-    {4, .99f, 0, 0, 0xff77bbbb},
-    {3, 6, 0, 0, 0xff876543},
-    {2.9f, 1.8f, 0, 0, 0xffffffff},
-    {7, 5, 0, 0, 0x80000000}
+    {2, 1, 0, 0, 0x8038e7bc, 0, 0, 0},
+    {6.8f, 3.1f, 0, 0, 0x7ffffffb, 0, 0, 0},
+    {3.7f, 5.8f, 0, 0, 0xff14aa29, 0, 0, 0},
+    {7.9f, 1, 0, 0, 0x80996503, 0, 0, 0},
+    {1.99f, 2, 0, 0, 0xffeeeeee, 0, 0, 0},
+    {8, 2, 0, 0, 0xffee3344, 0, 0, 0},
+    {4, .99f, 0, 0, 0xff77bbbb, 0, 0, 0},
+    {3, 6, 0, 0, 0xff876543, 0, 0, 0},
+    {2.9f, 1.8f, 0, 0, 0xffffffff, 0, 0, 0},
+    {7, 5, 0, 0, 0x80000000, 0, 0, 0}
 };
 
 template <class Case, size_t N, class Change, class Draw>

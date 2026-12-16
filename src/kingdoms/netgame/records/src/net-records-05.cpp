@@ -1039,4 +1039,12 @@ uint32_t net_dispatch_records(Session& s) {
     return count;
 }
 
+uint32_t net_player_id(Session& session, uint8_t seat) {
+    return shared::seat_id<KingdomsPlayer, SeatAccess>(players(session), seat, rules);
+}
+
+uint8_t net_find_player_slot(Session& session, uint32_t id) {
+    return static_cast<uint8_t>(index_of(session, id));
+}
+
 } // namespace oa::kingdoms::netgame::records

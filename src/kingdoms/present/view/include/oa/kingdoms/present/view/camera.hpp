@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/data/save_bank/bank.hpp"
+#include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/present/core/render_core_07.hpp"
@@ -18,6 +19,13 @@
 #include <string_view>
 
 namespace oa::kingdoms::present::view {
+
+/// Checks the inclusive viewport after projecting height in fixed point.
+/// @param game camera origin and dimensions in pixels
+/// @param point world coordinates in 16.16
+/// @return true for a point on or inside the four edges
+[[nodiscard]] bool
+console_test_point_in_view(const KingdomsGame& game, const sim::map::CellPoint& point) noexcept;
 
 #pragma pack(push, 1)
 
@@ -45,6 +53,65 @@ OA_ASSERT_SIZE(OrderFrame, 52);
 OA_ASSERT_OFFSET(OrderFrame, before_origin, 0);
 OA_ASSERT_OFFSET(OrderFrame, x, 44);
 OA_ASSERT_OFFSET(OrderFrame, z, 48);
+
+/// Radar access for camera placement. The match owns the widget.
+struct ViewRadarHooks {
+    void* context{};
+    /// Retrieves the radar and projects the clamped origin onto its fitted picture.
+    /// Required for an immediate move. The target still holds its previous coordinates.
+    void (*refresh)(void* context, const KingdomsGame& game){};
+};
+
+/// Clamps the visible map origin and updates the radar marker.
+/// @param[in,out] game current camera, map size and viewport dimensions in pixels
+/// @param hooks radar access for the current match
+void render_clamp_view_origin(KingdomsGame& game, const ViewRadarHooks& hooks);
+
+/// Clamps the glide target without moving the visible map.
+/// @param[in,out] game target, map size and viewport dimensions in pixels
+void render_clamp_view_target(KingdomsGame& game) noexcept;
+
+/// Moves the camera now or sets its next glide target.
+/// @param[in,out] game active camera and map dimensions
+/// @param x requested horizontal origin in pixels
+/// @param y requested vertical origin in pixels
+/// @param glide zero for an immediate move, nonzero for a new target only
+/// @param hooks radar access for the current match
+void render_set_view_or_target(
+    KingdomsGame& game, int32_t x, int32_t y, int32_t glide, const ViewRadarHooks& hooks
+);
+
+/// Releases any timed point, tracked shot and tracked unit.
+/// @param[in,out] game match holding the focus slots
+void render_clear_view_focus(KingdomsGame& game) noexcept;
+
+/// Centres the camera or its glide target on a projected world point.
+/// @param[in,out] game match holding the origin and viewport
+/// @param point position in 16.16 world units
+/// @param glide zero for an immediate move
+/// @param hooks current radar projection
+void render_center_view_on_point(
+    KingdomsGame& game, sim::map::CellPoint point, int32_t glide, const ViewRadarHooks& hooks
+);
+
+/// Applies the active shake, drawing once per axis before reducing its lifetime.
+/// @param[in,out] game match holding the camera and shake parameters
+/// @param[in,out] seed state shared with the match's other 15-bit draws
+void render_shake_view(KingdomsGame& game, uint32_t& seed) noexcept;
+
+/// Follows the held point, tracked shot or live unit and refreshes the radar.
+/// @param[in,out] game camera, unit address relative to unit_array_begin and one-based shot slot
+/// @param units match unit slots including inactive slots
+/// @param shots match shot slots
+/// @param[in,out] seed state shared with the match's other 15-bit draws
+/// @param hooks current radar projection
+void render_chase_focus(
+    KingdomsGame& game,
+    std::span<const KingdomsUnit> units,
+    std::span<const KingdomsShot> shots,
+    uint32_t& seed,
+    const ViewRadarHooks& hooks
+);
 
 /// Services for the large screenshot command. Missing calls stop play when reached.
 struct ScreenshotHooks {

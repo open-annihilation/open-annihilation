@@ -5,7 +5,10 @@
 #pragma once
 
 #include "oa/base/layout.h"
+#include "oa/kingdoms/core/game/terrain.h"
 #include "oa/kingdoms/core/ui.h"
+#include "oa/kingdoms/present/core/picture_records.hpp"
+#include "oa/kingdoms/present/core/render_core_05.hpp"
 
 #include <array>
 #include <cstdint>
@@ -65,16 +68,7 @@ struct BrushColor {
 };
 
 /// One screen corner with a diffuse colour and texture coordinates.
-struct HandlerVertex {
-    float x{};
-    float y{};
-    float z{};
-    float rhw{};
-    uint32_t colour{};
-    uint32_t specular{};
-    float u{};
-    float v{};
-};
+using HandlerVertex = KingdomsDrawVertex;
 
 #pragma pack(pop)
 
@@ -103,15 +97,6 @@ OA_ASSERT_OFFSET(BrushColor, green, 1);
 OA_ASSERT_OFFSET(BrushColor, blue, 2);
 OA_ASSERT_OFFSET(BrushColor, alpha, 3);
 OA_ASSERT_OFFSET(BrushColor, available, 4);
-OA_ASSERT_SIZE(HandlerVertex, 32);
-OA_ASSERT_OFFSET(HandlerVertex, x, 0);
-OA_ASSERT_OFFSET(HandlerVertex, y, 4);
-OA_ASSERT_OFFSET(HandlerVertex, z, 8);
-OA_ASSERT_OFFSET(HandlerVertex, rhw, 12);
-OA_ASSERT_OFFSET(HandlerVertex, colour, 16);
-OA_ASSERT_OFFSET(HandlerVertex, specular, 20);
-OA_ASSERT_OFFSET(HandlerVertex, u, 24);
-OA_ASSERT_OFFSET(HandlerVertex, v, 28);
 
 using HandlerQuad = std::array<HandlerVertex, 4>;
 
@@ -142,7 +127,26 @@ struct HandlerDrawHooks {
     void (*release_surface)(void*, oa_ref32 backend, oa_ref32& handle){};
     /// Decrements the holder's use count and unlocks it.
     void (*leave)(void*, KingdomsDrawHolder&){};
+    /// Sets the texture binding for an untextured line. Required for lines.
+    void (*bind)(void*, oa_ref32 backend, int32_t stage, oa_ref32 texture){};
+    /// Sends one primitive batch to the active backend. Required for lines.
+    void (*lines)(void*, oa_ref32 backend, int32_t primitive, std::span<const HandlerVertex>){};
 };
+
+/// Fills a battle rectangle with the minimum texture in the active display.
+/// @param draw renderer and surface operations
+/// @param rect pixel coordinates of opposite corners
+/// @param colour packed ARGB, with the high bit selecting opacity
+void ui_hud_draw_cell_quad(const HandlerDrawHooks& draw, const PictureRect& rect, uint32_t colour);
+
+/// Sends a pair of untextured vertices for the drag marker.
+/// @param draw renderer, texture binding and primitive submission
+/// @param from drag origin in pixels
+/// @param to pointer in pixels
+/// @param colour packed ARGB
+void render_draw_marker_line(
+    const HandlerDrawHooks& draw, PicturePoint from, PicturePoint to, uint32_t colour
+);
 
 /// Draws the interface's plain grey shapes.
 struct GraphicsHandler {

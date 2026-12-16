@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Seat grid release, footprint grades, chain marks, and order sounds. The
+// Seat grid setup and release, footprint grades, chain marks, and order sounds. The
 // reference cases are what the original program gave for each input; the checks
 // beside them state values that those cases do not carry.
 
@@ -10,6 +10,7 @@
 #include "oa/test/check.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -1537,10 +1538,596 @@ KingdomsGame& fresh_game() {
     return stored;
 }
 
+// clang-format off
+// Reference cases, generated: set tqtnzpnwsk, 8 cases. Do not edit by hand.
+enum SeatGridBuffer : int8_t { seat_grid_player, seat_grid_game, seat_grid_grid };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SeatGridRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SeatGridCase {
+    SeatGridRef player_ref{};
+    uint32_t player_occupied{};
+    uint8_t player_status{};
+    uint8_t player_index{};
+    uint32_t player_old_grid{};
+    int32_t game_width{};
+    int32_t game_height{};
+    uint32_t game_tick{};
+    SeatGridRef game_ref{};
+    /// Index into seat_grid_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into seat_grid_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SeatGridCase seat_grid_cases[] = {
+    {{seat_grid_player, 0}, 1u, 1u, 0u, 0u, 7, 7, 2309737967u, {seat_grid_game, 0}, 0, 51, 0, 6},
+    {{seat_grid_player, 0}, 1u, 2u, 1u, 22u, 8, 4, 0u, {seat_grid_game, 0}, 51, 44, 6, 6},
+    {{seat_grid_player, 0}, 1u, 3u, 9u, 43u, 6, 10, 937u, {seat_grid_game, 0}, 95, 48, 12, 3},
+    {{seat_grid_player, 0}, 0u, 3u, 2u, 33u, 2, 2, 511u, {seat_grid_game, 0}, 143, 44, 15, 6},
+    {{seat_grid_player, 0}, 1u, 1u, 1u, 3u, 0, 8, 7u, {seat_grid_game, 0}, 187, 33, 21, 5},
+    {{seat_grid_player, 0}, 1u, 3u, 2u, 0u, 9, 1, 313u, {seat_grid_game, 0}, 220, 28, 26, 2},
+    {{seat_grid_player, 0}, 1u, 2u, 3u, 0u, 16, 16, 4294967295u, {seat_grid_game, 0}, 248, 99, 28, 5},
+    {{seat_grid_player, 0}, 1u, 4u, 8u, 4u, 14, 2, 305419896u, {seat_grid_game, 0}, 347, 44, 33, 6},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SeatGridChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SeatGridChange seat_grid_changes[] = {
+    {seat_grid_player, 128, 0x09},
+    {seat_grid_player, 129, 0x03},
+    {seat_grid_player, 130, 0x00},
+    {seat_grid_player, 131, 0x00},
+    {seat_grid_player, 137, 0xb2},
+    {seat_grid_player, 138, 0x01},
+    {seat_grid_player, 139, 0x38},
+    {seat_grid_player, 140, 0x03},
+    {seat_grid_player, 141, 0x00},
+    {seat_grid_player, 142, 0x00},
+    {seat_grid_player, 143, 0x00},
+    {seat_grid_player, 144, 0x03},
+    {seat_grid_player, 145, 0x00},
+    {seat_grid_player, 146, 0x00},
+    {seat_grid_player, 147, 0x00},
+    {seat_grid_player, 148, 0x10},
+    {seat_grid_player, 149, 0x00},
+    {seat_grid_player, 150, 0x00},
+    {seat_grid_player, 151, 0x00},
+    {seat_grid_player, 152, 0xef},
+    {seat_grid_player, 153, 0xcd},
+    {seat_grid_player, 154, 0xab},
+    {seat_grid_player, 155, 0x89},
+    {seat_grid_player, 156, 0xef},
+    {seat_grid_player, 157, 0xcd},
+    {seat_grid_player, 158, 0xab},
+    {seat_grid_player, 159, 0x89},
+    {seat_grid_player, 160, 0x00},
+    {seat_grid_player, 161, 0x00},
+    {seat_grid_player, 162, 0x00},
+    {seat_grid_player, 163, 0x00},
+    {seat_grid_player, 164, 0x00},
+    {seat_grid_player, 165, 0x00},
+    {seat_grid_player, 166, 0x00},
+    {seat_grid_player, 167, 0x00},
+    {seat_grid_grid, 0, 0x00},
+    {seat_grid_grid, 1, 0x00},
+    {seat_grid_grid, 2, 0x00},
+    {seat_grid_grid, 3, 0x00},
+    {seat_grid_grid, 4, 0x00},
+    {seat_grid_grid, 5, 0x00},
+    {seat_grid_grid, 6, 0x00},
+    {seat_grid_grid, 7, 0x00},
+    {seat_grid_grid, 8, 0x00},
+    {seat_grid_grid, 9, 0x00},
+    {seat_grid_grid, 10, 0x00},
+    {seat_grid_grid, 11, 0x00},
+    {seat_grid_grid, 12, 0x00},
+    {seat_grid_grid, 13, 0x00},
+    {seat_grid_grid, 14, 0x00},
+    {seat_grid_grid, 15, 0x00},
+    {seat_grid_player, 128, 0x09},
+    {seat_grid_player, 129, 0x03},
+    {seat_grid_player, 130, 0x00},
+    {seat_grid_player, 131, 0x00},
+    {seat_grid_player, 136, 0x00},
+    {seat_grid_player, 137, 0xb2},
+    {seat_grid_player, 138, 0x01},
+    {seat_grid_player, 139, 0x38},
+    {seat_grid_player, 140, 0x04},
+    {seat_grid_player, 141, 0x00},
+    {seat_grid_player, 142, 0x00},
+    {seat_grid_player, 143, 0x00},
+    {seat_grid_player, 144, 0x02},
+    {seat_grid_player, 145, 0x00},
+    {seat_grid_player, 146, 0x00},
+    {seat_grid_player, 147, 0x00},
+    {seat_grid_player, 148, 0x08},
+    {seat_grid_player, 149, 0x00},
+    {seat_grid_player, 150, 0x00},
+    {seat_grid_player, 151, 0x00},
+    {seat_grid_player, 152, 0x00},
+    {seat_grid_player, 153, 0x00},
+    {seat_grid_player, 154, 0x00},
+    {seat_grid_player, 155, 0x00},
+    {seat_grid_player, 156, 0x00},
+    {seat_grid_player, 157, 0x00},
+    {seat_grid_player, 158, 0x00},
+    {seat_grid_player, 159, 0x00},
+    {seat_grid_player, 160, 0x00},
+    {seat_grid_player, 161, 0x00},
+    {seat_grid_player, 162, 0x00},
+    {seat_grid_player, 163, 0x00},
+    {seat_grid_player, 164, 0x00},
+    {seat_grid_player, 165, 0x00},
+    {seat_grid_player, 166, 0x00},
+    {seat_grid_player, 167, 0x00},
+    {seat_grid_grid, 0, 0x00},
+    {seat_grid_grid, 1, 0x00},
+    {seat_grid_grid, 2, 0x00},
+    {seat_grid_grid, 3, 0x00},
+    {seat_grid_grid, 4, 0x00},
+    {seat_grid_grid, 5, 0x00},
+    {seat_grid_grid, 6, 0x00},
+    {seat_grid_grid, 7, 0x00},
+    {seat_grid_player, 136, 0x00},
+    {seat_grid_player, 137, 0xb2},
+    {seat_grid_player, 138, 0x01},
+    {seat_grid_player, 139, 0x38},
+    {seat_grid_player, 140, 0x03},
+    {seat_grid_player, 141, 0x00},
+    {seat_grid_player, 142, 0x00},
+    {seat_grid_player, 143, 0x00},
+    {seat_grid_player, 144, 0x05},
+    {seat_grid_player, 145, 0x00},
+    {seat_grid_player, 146, 0x00},
+    {seat_grid_player, 147, 0x00},
+    {seat_grid_player, 148, 0x10},
+    {seat_grid_player, 149, 0x00},
+    {seat_grid_player, 150, 0x00},
+    {seat_grid_player, 151, 0x00},
+    {seat_grid_player, 152, 0xa9},
+    {seat_grid_player, 153, 0x03},
+    {seat_grid_player, 154, 0x00},
+    {seat_grid_player, 155, 0x00},
+    {seat_grid_player, 156, 0xa9},
+    {seat_grid_player, 157, 0x03},
+    {seat_grid_player, 158, 0x00},
+    {seat_grid_player, 159, 0x00},
+    {seat_grid_player, 160, 0x00},
+    {seat_grid_player, 161, 0x00},
+    {seat_grid_player, 162, 0x00},
+    {seat_grid_player, 163, 0x00},
+    {seat_grid_player, 164, 0x00},
+    {seat_grid_player, 165, 0x00},
+    {seat_grid_player, 166, 0x00},
+    {seat_grid_player, 167, 0x00},
+    {seat_grid_grid, 0, 0x00},
+    {seat_grid_grid, 1, 0x00},
+    {seat_grid_grid, 2, 0x00},
+    {seat_grid_grid, 3, 0x00},
+    {seat_grid_grid, 4, 0x00},
+    {seat_grid_grid, 5, 0x00},
+    {seat_grid_grid, 6, 0x00},
+    {seat_grid_grid, 7, 0x00},
+    {seat_grid_grid, 8, 0x00},
+    {seat_grid_grid, 9, 0x00},
+    {seat_grid_grid, 10, 0x00},
+    {seat_grid_grid, 11, 0x00},
+    {seat_grid_grid, 12, 0x00},
+    {seat_grid_grid, 13, 0x00},
+    {seat_grid_grid, 14, 0x00},
+    {seat_grid_grid, 15, 0x00},
+    {seat_grid_player, 128, 0x09},
+    {seat_grid_player, 129, 0x03},
+    {seat_grid_player, 130, 0x00},
+    {seat_grid_player, 131, 0x00},
+    {seat_grid_player, 136, 0x00},
+    {seat_grid_player, 137, 0xb2},
+    {seat_grid_player, 138, 0x01},
+    {seat_grid_player, 139, 0x38},
+    {seat_grid_player, 140, 0x01},
+    {seat_grid_player, 141, 0x00},
+    {seat_grid_player, 142, 0x00},
+    {seat_grid_player, 143, 0x00},
+    {seat_grid_player, 144, 0x01},
+    {seat_grid_player, 145, 0x00},
+    {seat_grid_player, 146, 0x00},
+    {seat_grid_player, 147, 0x00},
+    {seat_grid_player, 148, 0x08},
+    {seat_grid_player, 149, 0x00},
+    {seat_grid_player, 150, 0x00},
+    {seat_grid_player, 151, 0x00},
+    {seat_grid_player, 152, 0xff},
+    {seat_grid_player, 153, 0x01},
+    {seat_grid_player, 154, 0x00},
+    {seat_grid_player, 155, 0x00},
+    {seat_grid_player, 156, 0xff},
+    {seat_grid_player, 157, 0x01},
+    {seat_grid_player, 158, 0x00},
+    {seat_grid_player, 159, 0x00},
+    {seat_grid_player, 160, 0x00},
+    {seat_grid_player, 161, 0x00},
+    {seat_grid_player, 162, 0x00},
+    {seat_grid_player, 163, 0x00},
+    {seat_grid_player, 164, 0x00},
+    {seat_grid_player, 165, 0x00},
+    {seat_grid_player, 166, 0x00},
+    {seat_grid_player, 167, 0x00},
+    {seat_grid_grid, 0, 0x00},
+    {seat_grid_grid, 1, 0x00},
+    {seat_grid_grid, 2, 0x00},
+    {seat_grid_grid, 3, 0x00},
+    {seat_grid_grid, 4, 0x00},
+    {seat_grid_grid, 5, 0x00},
+    {seat_grid_grid, 6, 0x00},
+    {seat_grid_grid, 7, 0x00},
+    {seat_grid_player, 128, 0x09},
+    {seat_grid_player, 129, 0x03},
+    {seat_grid_player, 130, 0x00},
+    {seat_grid_player, 131, 0x00},
+    {seat_grid_player, 136, 0x00},
+    {seat_grid_player, 140, 0x00},
+    {seat_grid_player, 141, 0x00},
+    {seat_grid_player, 142, 0x00},
+    {seat_grid_player, 143, 0x00},
+    {seat_grid_player, 144, 0x04},
+    {seat_grid_player, 145, 0x00},
+    {seat_grid_player, 146, 0x00},
+    {seat_grid_player, 147, 0x00},
+    {seat_grid_player, 148, 0x00},
+    {seat_grid_player, 149, 0x00},
+    {seat_grid_player, 150, 0x00},
+    {seat_grid_player, 151, 0x00},
+    {seat_grid_player, 152, 0x07},
+    {seat_grid_player, 153, 0x00},
+    {seat_grid_player, 154, 0x00},
+    {seat_grid_player, 155, 0x00},
+    {seat_grid_player, 156, 0x07},
+    {seat_grid_player, 157, 0x00},
+    {seat_grid_player, 158, 0x00},
+    {seat_grid_player, 159, 0x00},
+    {seat_grid_player, 160, 0x00},
+    {seat_grid_player, 161, 0x00},
+    {seat_grid_player, 162, 0x00},
+    {seat_grid_player, 163, 0x00},
+    {seat_grid_player, 164, 0x00},
+    {seat_grid_player, 165, 0x00},
+    {seat_grid_player, 166, 0x00},
+    {seat_grid_player, 167, 0x00},
+    {seat_grid_player, 140, 0x04},
+    {seat_grid_player, 141, 0x00},
+    {seat_grid_player, 142, 0x00},
+    {seat_grid_player, 143, 0x00},
+    {seat_grid_player, 144, 0x00},
+    {seat_grid_player, 145, 0x00},
+    {seat_grid_player, 146, 0x00},
+    {seat_grid_player, 147, 0x00},
+    {seat_grid_player, 148, 0x00},
+    {seat_grid_player, 149, 0x00},
+    {seat_grid_player, 150, 0x00},
+    {seat_grid_player, 151, 0x00},
+    {seat_grid_player, 152, 0x39},
+    {seat_grid_player, 153, 0x01},
+    {seat_grid_player, 154, 0x00},
+    {seat_grid_player, 155, 0x00},
+    {seat_grid_player, 156, 0x39},
+    {seat_grid_player, 157, 0x01},
+    {seat_grid_player, 158, 0x00},
+    {seat_grid_player, 159, 0x00},
+    {seat_grid_player, 160, 0x00},
+    {seat_grid_player, 161, 0x00},
+    {seat_grid_player, 162, 0x00},
+    {seat_grid_player, 163, 0x00},
+    {seat_grid_player, 164, 0x00},
+    {seat_grid_player, 165, 0x00},
+    {seat_grid_player, 166, 0x00},
+    {seat_grid_player, 167, 0x00},
+    {seat_grid_player, 128, 0x00},
+    {seat_grid_player, 129, 0x00},
+    {seat_grid_player, 130, 0x00},
+    {seat_grid_player, 131, 0x00},
+    {seat_grid_player, 137, 0xb2},
+    {seat_grid_player, 138, 0x01},
+    {seat_grid_player, 139, 0x38},
+    {seat_grid_player, 140, 0x08},
+    {seat_grid_player, 141, 0x00},
+    {seat_grid_player, 142, 0x00},
+    {seat_grid_player, 143, 0x00},
+    {seat_grid_player, 144, 0x08},
+    {seat_grid_player, 145, 0x00},
+    {seat_grid_player, 146, 0x00},
+    {seat_grid_player, 147, 0x00},
+    {seat_grid_player, 148, 0x40},
+    {seat_grid_player, 149, 0x00},
+    {seat_grid_player, 150, 0x00},
+    {seat_grid_player, 151, 0x00},
+    {seat_grid_player, 152, 0xff},
+    {seat_grid_player, 153, 0xff},
+    {seat_grid_player, 154, 0xff},
+    {seat_grid_player, 155, 0xff},
+    {seat_grid_player, 156, 0xff},
+    {seat_grid_player, 157, 0xff},
+    {seat_grid_player, 158, 0xff},
+    {seat_grid_player, 159, 0xff},
+    {seat_grid_player, 160, 0x00},
+    {seat_grid_player, 161, 0x00},
+    {seat_grid_player, 162, 0x00},
+    {seat_grid_player, 163, 0x00},
+    {seat_grid_player, 164, 0x00},
+    {seat_grid_player, 165, 0x00},
+    {seat_grid_player, 166, 0x00},
+    {seat_grid_player, 167, 0x00},
+    {seat_grid_grid, 0, 0x00},
+    {seat_grid_grid, 1, 0x00},
+    {seat_grid_grid, 2, 0x00},
+    {seat_grid_grid, 3, 0x00},
+    {seat_grid_grid, 4, 0x00},
+    {seat_grid_grid, 5, 0x00},
+    {seat_grid_grid, 6, 0x00},
+    {seat_grid_grid, 7, 0x00},
+    {seat_grid_grid, 8, 0x00},
+    {seat_grid_grid, 9, 0x00},
+    {seat_grid_grid, 10, 0x00},
+    {seat_grid_grid, 11, 0x00},
+    {seat_grid_grid, 12, 0x00},
+    {seat_grid_grid, 13, 0x00},
+    {seat_grid_grid, 14, 0x00},
+    {seat_grid_grid, 15, 0x00},
+    {seat_grid_grid, 16, 0x00},
+    {seat_grid_grid, 17, 0x00},
+    {seat_grid_grid, 18, 0x00},
+    {seat_grid_grid, 19, 0x00},
+    {seat_grid_grid, 20, 0x00},
+    {seat_grid_grid, 21, 0x00},
+    {seat_grid_grid, 22, 0x00},
+    {seat_grid_grid, 23, 0x00},
+    {seat_grid_grid, 24, 0x00},
+    {seat_grid_grid, 25, 0x00},
+    {seat_grid_grid, 26, 0x00},
+    {seat_grid_grid, 27, 0x00},
+    {seat_grid_grid, 28, 0x00},
+    {seat_grid_grid, 29, 0x00},
+    {seat_grid_grid, 30, 0x00},
+    {seat_grid_grid, 31, 0x00},
+    {seat_grid_grid, 32, 0x00},
+    {seat_grid_grid, 33, 0x00},
+    {seat_grid_grid, 34, 0x00},
+    {seat_grid_grid, 35, 0x00},
+    {seat_grid_grid, 36, 0x00},
+    {seat_grid_grid, 37, 0x00},
+    {seat_grid_grid, 38, 0x00},
+    {seat_grid_grid, 39, 0x00},
+    {seat_grid_grid, 40, 0x00},
+    {seat_grid_grid, 41, 0x00},
+    {seat_grid_grid, 42, 0x00},
+    {seat_grid_grid, 43, 0x00},
+    {seat_grid_grid, 44, 0x00},
+    {seat_grid_grid, 45, 0x00},
+    {seat_grid_grid, 46, 0x00},
+    {seat_grid_grid, 47, 0x00},
+    {seat_grid_grid, 48, 0x00},
+    {seat_grid_grid, 49, 0x00},
+    {seat_grid_grid, 50, 0x00},
+    {seat_grid_grid, 51, 0x00},
+    {seat_grid_grid, 52, 0x00},
+    {seat_grid_grid, 53, 0x00},
+    {seat_grid_grid, 54, 0x00},
+    {seat_grid_grid, 55, 0x00},
+    {seat_grid_grid, 56, 0x00},
+    {seat_grid_grid, 57, 0x00},
+    {seat_grid_grid, 58, 0x00},
+    {seat_grid_grid, 59, 0x00},
+    {seat_grid_grid, 60, 0x00},
+    {seat_grid_grid, 61, 0x00},
+    {seat_grid_grid, 62, 0x00},
+    {seat_grid_grid, 63, 0x00},
+    {seat_grid_player, 128, 0x09},
+    {seat_grid_player, 129, 0x03},
+    {seat_grid_player, 130, 0x00},
+    {seat_grid_player, 131, 0x00},
+    {seat_grid_player, 136, 0x00},
+    {seat_grid_player, 137, 0xb2},
+    {seat_grid_player, 138, 0x01},
+    {seat_grid_player, 139, 0x38},
+    {seat_grid_player, 140, 0x07},
+    {seat_grid_player, 141, 0x00},
+    {seat_grid_player, 142, 0x00},
+    {seat_grid_player, 143, 0x00},
+    {seat_grid_player, 144, 0x01},
+    {seat_grid_player, 145, 0x00},
+    {seat_grid_player, 146, 0x00},
+    {seat_grid_player, 147, 0x00},
+    {seat_grid_player, 148, 0x08},
+    {seat_grid_player, 149, 0x00},
+    {seat_grid_player, 150, 0x00},
+    {seat_grid_player, 151, 0x00},
+    {seat_grid_player, 152, 0x78},
+    {seat_grid_player, 153, 0x56},
+    {seat_grid_player, 154, 0x34},
+    {seat_grid_player, 155, 0x12},
+    {seat_grid_player, 156, 0x78},
+    {seat_grid_player, 157, 0x56},
+    {seat_grid_player, 158, 0x34},
+    {seat_grid_player, 159, 0x12},
+    {seat_grid_player, 160, 0x00},
+    {seat_grid_player, 161, 0x00},
+    {seat_grid_player, 162, 0x00},
+    {seat_grid_player, 163, 0x00},
+    {seat_grid_player, 164, 0x00},
+    {seat_grid_player, 165, 0x00},
+    {seat_grid_player, 166, 0x00},
+    {seat_grid_player, 167, 0x00},
+    {seat_grid_grid, 0, 0x00},
+    {seat_grid_grid, 1, 0x00},
+    {seat_grid_grid, 2, 0x00},
+    {seat_grid_grid, 3, 0x00},
+    {seat_grid_grid, 4, 0x00},
+    {seat_grid_grid, 5, 0x00},
+    {seat_grid_grid, 6, 0x00},
+    {seat_grid_grid, 7, 0x00},
+};
+enum SeatGridCalled : uint8_t { seat_grid_calls_release, seat_grid_calls_allocate, seat_grid_calls_squads, seat_grid_calls_orders, seat_grid_calls_picture };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SeatGridCall {
+    SeatGridCalled called{};
+    uint8_t argument_count{};
+    SeatGridRef arguments[2]{};
+    SeatGridRef result{};
+};
+inline constexpr SeatGridCall seat_grid_calls[] = {
+    {seat_grid_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 16}}, {seat_grid_grid, 0}},
+    {seat_grid_calls_squads, 1, {{seat_grid_player, 0}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 423}}, {-1, 777}},
+    {seat_grid_calls_orders, 2, {{-1, 777}, {seat_grid_player, 0}}, {-1, 777}},
+    {seat_grid_calls_picture, 1, {{-1, 0}}, {-1, 0}},
+    {seat_grid_calls_release, 1, {{-1, 22}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 8}}, {seat_grid_grid, 0}},
+    {seat_grid_calls_squads, 1, {{seat_grid_player, 0}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 423}}, {-1, 777}},
+    {seat_grid_calls_orders, 2, {{-1, 777}, {seat_grid_player, 0}}, {-1, 777}},
+    {seat_grid_calls_picture, 1, {{-1, 1}}, {-1, 0}},
+    {seat_grid_calls_release, 1, {{-1, 43}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 16}}, {seat_grid_grid, 0}},
+    {seat_grid_calls_squads, 1, {{seat_grid_player, 0}}, {-1, 0}},
+    {seat_grid_calls_release, 1, {{-1, 33}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 8}}, {seat_grid_grid, 0}},
+    {seat_grid_calls_squads, 1, {{seat_grid_player, 0}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 423}}, {-1, 777}},
+    {seat_grid_calls_orders, 2, {{-1, 777}, {seat_grid_player, 0}}, {-1, 777}},
+    {seat_grid_calls_picture, 1, {{-1, 2}}, {-1, 0}},
+    {seat_grid_calls_release, 1, {{-1, 3}}, {-1, 0}},
+    {seat_grid_calls_squads, 1, {{seat_grid_player, 0}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 423}}, {-1, 777}},
+    {seat_grid_calls_orders, 2, {{-1, 777}, {seat_grid_player, 0}}, {-1, 777}},
+    {seat_grid_calls_picture, 1, {{-1, 1}}, {-1, 0}},
+    {seat_grid_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {seat_grid_calls_squads, 1, {{seat_grid_player, 0}}, {-1, 0}},
+    {seat_grid_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 64}}, {seat_grid_grid, 0}},
+    {seat_grid_calls_squads, 1, {{seat_grid_player, 0}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 423}}, {-1, 0}},
+    {seat_grid_calls_picture, 1, {{-1, 3}}, {-1, 0}},
+    {seat_grid_calls_release, 1, {{-1, 4}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 8}}, {seat_grid_grid, 0}},
+    {seat_grid_calls_squads, 1, {{seat_grid_player, 0}}, {-1, 0}},
+    {seat_grid_calls_allocate, 1, {{-1, 423}}, {-1, 777}},
+    {seat_grid_calls_orders, 2, {{-1, 777}, {seat_grid_player, 0}}, {-1, 777}},
+    {seat_grid_calls_picture, 1, {{-1, 8}}, {-1, 0}},
+};
+// End of reference cases tqtnzpnwsk.
+// clang-format on
+
+struct GridSetup {
+    KingdomsPlayer* seat{};
+    KingdomsPlayer expected{};
+    std::array<uint8_t, 72> grid{};
+    std::array<uint8_t, 72> cleared{};
+    std::span<const SeatGridCall> calls;
+
+    SeatGridCall take(SeatGridCalled kind) {
+        OA_CHECK(!calls.empty());
+        if (calls.empty())
+            return {};
+        const auto call = calls.front();
+        calls = calls.subspan(1);
+        OA_CHECK(call.called == kind);
+        return call;
+    }
+
+    static void squads(void* data, KingdomsPlayer& player) {
+        auto& self = *static_cast<GridSetup*>(data);
+        const auto call = self.take(seat_grid_calls_squads);
+        OA_CHECK(call.arguments[0].buffer == seat_grid_player);
+        OA_CHECK(&player == self.seat);
+        OA_CHECK(self.grid == self.cleared);
+        auto before_orders = self.expected;
+        before_orders.squad_group = 0xa5a5a5a5u;
+        OA_CHECK(std::memcmp(&player, &before_orders, sizeof player) == 0);
+    }
+
+    static oa_ref32 orders(void* data, KingdomsPlayer& player) {
+        auto& self = *static_cast<GridSetup*>(data);
+        OA_CHECK(&player == self.seat);
+        const auto allocation = self.take(seat_grid_calls_allocate);
+        OA_CHECK(allocation.arguments[0].offset == 423);
+        if (!allocation.result.offset)
+            return 0;
+        const auto call = self.take(seat_grid_calls_orders);
+        OA_CHECK(call.arguments[0].offset == allocation.result.offset);
+        OA_CHECK(call.arguments[1].buffer == seat_grid_player);
+        return static_cast<oa_ref32>(call.result.offset);
+    }
+
+    static void picture(void* data, uint8_t index) {
+        auto& self = *static_cast<GridSetup*>(data);
+        const auto call = self.take(seat_grid_calls_picture);
+        OA_CHECK(index == call.arguments[0].offset);
+        OA_CHECK(self.seat->squad_group == self.expected.squad_group);
+    }
+};
+
+void check_grid_setup() {
+    for (const auto& c : seat_grid_cases) {
+        KingdomsGame& game = fresh_game();
+        game.map_tiles_x = c.game_width;
+        game.map_tiles_y = c.game_height;
+        game.sim_tick = c.game_tick;
+        KingdomsPlayer seat;
+        std::memset(&seat, 0xa5, sizeof seat);
+        seat.occupied = c.player_occupied;
+        seat.index = c.player_index;
+        seat.status = c.player_status;
+        seat.los_bytes = c.player_old_grid;
+        GridSetup setup{};
+        setup.seat = &seat;
+        setup.expected = seat;
+        setup.grid.fill(0xdd);
+        setup.cleared = setup.grid;
+        setup.calls = std::span{seat_grid_calls}.subspan(c.first_call, c.call_count);
+        auto* bytes = reinterpret_cast<uint8_t*>(&setup.expected);
+        for (const auto& change :
+             std::span{seat_grid_changes}.subspan(c.first_change, c.change_count)) {
+            if (change.buffer == seat_grid_player)
+                bytes[change.offset] = change.value;
+            else {
+                OA_CHECK(change.buffer == seat_grid_grid);
+                setup.cleared.at(change.offset) = change.value;
+            }
+        }
+        const auto release = setup.take(seat_grid_calls_release);
+        OA_CHECK(release.arguments[0].offset == seat.los_bytes);
+        // Each match keeps its own array of sight slots, one per seat.
+        if (setup.expected.los_bytes) {
+            const auto allocation = setup.take(seat_grid_calls_allocate);
+            OA_CHECK(allocation.result.buffer == seat_grid_grid);
+            OA_CHECK(allocation.arguments[0].offset == setup.expected.los_size);
+            setup.expected.los_bytes = c.player_index + 1u;
+        }
+        SeatGridHooks hooks{};
+        hooks.context = &setup;
+        hooks.alloc_squads = GridSetup::squads;
+        hooks.init_seat_orders = GridSetup::orders;
+        hooks.fill_build_picture = GridSetup::picture;
+        const auto capacity = setup.expected.los_size;
+        sim_init_seat_grids(seat, game, capacity ? setup.grid.data() : nullptr, capacity, hooks);
+        OA_CHECK(setup.calls.empty());
+        OA_CHECK(setup.grid == setup.cleared);
+        OA_CHECK(std::memcmp(&seat, &setup.expected, sizeof seat) == 0);
+    }
+}
+
 void check_names() {
     std::printf("not implemented %zu\n", seat_grids_not_implemented.size());
-    OA_CHECK(seat_grids_not_implemented.size() == 1);
-    OA_CHECK(seat_grids_not_implemented[0] == "sim_init_seat_grids");
+    OA_CHECK(seat_grids_not_implemented.empty());
 }
 
 void load_seat(
@@ -2158,7 +2745,10 @@ void expect_abort(const char* expected, void (*call)()) {
 
 void abort_init() {
     KingdomsPlayer seat{};
-    sim_init_seat_grids(seat, *abort_game, nullptr, 0, abort_hooks);
+    abort_game->map_tiles_x = 4;
+    abort_game->map_tiles_y = 4;
+    uint8_t short_grid[7]{};
+    sim_init_seat_grids(seat, *abort_game, short_grid, sizeof short_grid, abort_hooks);
 }
 
 void abort_free_squads() {
@@ -2316,7 +2906,7 @@ void check_aborts() {
     log_game = &game;
     abort_game = &game;
     abort_hooks = grid_hooks();
-    expect_abort("not implemented: sim_init_seat_grids\n", abort_init);
+    expect_abort("list full: line of sight grid\n", abort_init);
     expect_abort("missing call: free squads\n", abort_free_squads);
     expect_abort("missing call: release build picture\n", abort_release_picture);
     expect_abort("missing call: free seat orders\n", abort_free_orders);
@@ -2350,6 +2940,7 @@ void check_aborts() {
 
 int main() {
     check_names();
+    check_grid_setup();
     check_free_cases();
     check_chain_cases();
     check_sound_cases();

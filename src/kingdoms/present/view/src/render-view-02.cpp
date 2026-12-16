@@ -3,13 +3,18 @@
 
 #include "oa/kingdoms/present/view/camera.hpp"
 
+#include "oa/base/geometry.hpp"
+#include "oa/base/geometry/camera.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/kingdoms/present/view.hpp"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstring>
 #include <string>
+#include <utility>
 
 namespace oa::kingdoms::present::view {
 namespace {
@@ -41,6 +46,11 @@ F require(F operation, const char* name) {
     if (!operation)
         not_implemented(name);
     return operation;
+}
+
+/// Reads a whole viewport dimension from its shared storage.
+int32_t viewport_pixels(float value) noexcept {
+    return std::bit_cast<int32_t>(value);
 }
 
 /// Reads all four bookmarks together, including coordinates of unused slots.
@@ -88,6 +98,140 @@ Pixel project(CellPoint point, const OrderFrame& frame) {
 }
 
 } // namespace
+
+bool console_test_point_in_view(const KingdomsGame& game, const CellPoint& point) noexcept {
+    const auto right =
+        static_cast<uint32_t>(game.view_x) + static_cast<uint32_t>(viewport_pixels(game.map_x));
+    const auto bottom =
+        static_cast<uint32_t>(game.view_y) + static_cast<uint32_t>(viewport_pixels(game.map_y));
+    const Rect32 bounds{
+        game.view_x, game.view_y, static_cast<int32_t>(right), static_cast<int32_t>(bottom)
+    };
+    const auto projected = static_cast<uint32_t>(point.z) - static_cast<uint32_t>(point.y >> 1);
+    return base::geometry::rect_contains_point(
+        &bounds, point.x >> fractional_bits, static_cast<int32_t>(projected) >> fractional_bits
+    );
+}
+
+void render_clamp_view_origin(KingdomsGame& game, const ViewRadarHooks& hooks) {
+    using oa::base::geometry::clamp_view_axis;
+    game.view_x = clamp_view_axis(game.view_x, game.screen_div_x, viewport_pixels(game.map_x));
+    game.view_y = clamp_view_axis(game.view_y, game.screen_div_y, viewport_pixels(game.map_y));
+    require(hooks.refresh, "render_project_view_to_widget")(hooks.context, game);
+}
+
+void render_clamp_view_target(KingdomsGame& game) noexcept {
+    using oa::base::geometry::clamp_view_axis;
+    game.view_target_x =
+        clamp_view_axis(game.view_target_x, game.screen_div_x, viewport_pixels(game.map_x));
+    game.view_target_y =
+        clamp_view_axis(game.view_target_y, game.screen_div_y, viewport_pixels(game.map_y));
+}
+
+void render_set_view_or_target(
+    KingdomsGame& game, int32_t x, int32_t y, int32_t glide, const ViewRadarHooks& hooks
+) {
+    const auto move = [&hooks](KingdomsGame& match, int32_t column, int32_t row) {
+        match.view_x = column;
+        match.view_y = row;
+        render_clamp_view_origin(match, hooks);
+        return std::pair{int32_t(match.view_x), int32_t(match.view_y)};
+    };
+    const auto target = [](KingdomsGame& match, int32_t column, int32_t row) {
+        match.view_target_x = column;
+        match.view_target_y = row;
+    };
+    oa::base::geometry::set_view_or_target(
+        game, x, y, glide, move, target, render_clamp_view_target
+    );
+}
+
+void render_clear_view_focus(KingdomsGame& game) noexcept {
+    oa::base::geometry::clear_view_focus([&](int16_t ticks, oa_ref32 unit, oa_ref32 object) {
+        game.view_hold = ticks;
+        game.focus_unit = unit;
+        game.focus_object = object;
+    });
+}
+
+void render_center_view_on_point(
+    KingdomsGame& game, CellPoint point, int32_t glide, const ViewRadarHooks& hooks
+) {
+    using oa::base::geometry::view_pixel;
+    using oa::base::geometry::view_row;
+    auto radar = hooks;
+    sim::map::ViewShiftHooks shift{};
+    shift.context = &radar;
+    shift.place_view = [](void* context, KingdomsGame& active, int32_t x, int32_t y, int32_t aim) {
+        render_set_view_or_target(active, x, y, aim, *static_cast<const ViewRadarHooks*>(context));
+    };
+    sim::map::map_shift_point_by_half_map(
+        game, view_pixel(point.x), view_row(point.y, point.z), glide, shift
+    );
+}
+
+void render_shake_view(KingdomsGame& game, uint32_t& seed) noexcept {
+    if (!game.shake_enabled)
+        return;
+    oa::base::geometry::shake_view(
+        game,
+        game.shake_amplitude,
+        game.shake_amplitude,
+        oa::base::rand15::kRand15Max + 1,
+        [&] { game.shake_enabled = 0; },
+        [&] { return oa::base::rand15::rand15_step(&seed); },
+        [&](int32_t x, int32_t y) {
+            game.view_x =
+                static_cast<int32_t>(static_cast<uint32_t>(game.view_x) + static_cast<uint32_t>(x));
+            game.view_y =
+                static_cast<int32_t>(static_cast<uint32_t>(game.view_y) + static_cast<uint32_t>(y));
+        }
+    );
+}
+
+void render_chase_focus(
+    KingdomsGame& game,
+    std::span<const KingdomsUnit> units,
+    std::span<const KingdomsShot> shots,
+    uint32_t& seed,
+    const ViewRadarHooks& hooks
+) {
+    using oa::base::geometry::glide_axis;
+    const auto aim = [&](CellPoint point) {
+        constexpr int32_t glide = 1;
+        render_center_view_on_point(game, point, glide, hooks);
+    };
+    const auto hold = [&](int16_t ticks) {
+        game.view_hold = ticks;
+        aim({static_cast<int32_t>(game.hold_x), game.hold_y, static_cast<int32_t>(game.hold_z)});
+    };
+    const auto track = [&](oa_ref32 ref) {
+        if (ref > shots.size())
+            not_implemented("camera shot reference");
+        const auto& shot = shots[ref - 1];
+        aim({shot.live_x, shot.live_y, shot.live_z});
+    };
+    const auto follow = [&](oa_ref32 ref) {
+        const auto offset = ref - game.unit_array_begin;
+        if (ref < game.unit_array_begin || offset >= units.size_bytes() ||
+            offset % sizeof(KingdomsUnit))
+            not_implemented("camera unit reference");
+        const auto& unit = units[offset / sizeof(KingdomsUnit)];
+        if (!(unit.flags & OA_KINGDOMS_UNIT_ALIVE))
+            return false;
+        aim({unit.pos_x, unit.pos_y, unit.pos_z});
+        return true;
+    };
+    oa::base::geometry::follow_view(
+        game.view_hold, game.focus_object, game.focus_unit, hold, track, follow, [&] {
+            render_clear_view_focus(game);
+        }
+    );
+    game.view_x = glide_axis(game.view_x, game.view_target_x, OA_KINGDOMS_VIEW_LIMIT);
+    game.view_y = glide_axis(game.view_y, game.view_target_y, OA_KINGDOMS_VIEW_LIMIT);
+    render_shake_view(game, seed);
+    render_clamp_view_origin(game, hooks);
+}
 
 void render_write_screenshot(
     KingdomsGame& game,
@@ -254,13 +398,6 @@ void render_draw_clipped_beam(
 std::span<const std::string_view> camera_not_implemented() noexcept {
     static constexpr std::string_view names[] = {
         "render_cycle_focus_unit",
-        "render_clear_view_focus",
-        "render_clamp_view_origin",
-        "render_clamp_view_target",
-        "render_set_view_or_target",
-        "render_center_view_on_point",
-        "render_chase_focus",
-        "render_shake_view",
         "render_begin_mouse_look",
         "render_drag_mouse_look",
         "render_edge_scroll_view",

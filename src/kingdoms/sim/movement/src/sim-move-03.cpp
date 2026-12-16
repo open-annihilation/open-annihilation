@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/movement/ground.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/movement/surface_rates.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
 
@@ -18,6 +19,13 @@
 namespace oa::kingdoms::sim::movement {
 namespace {
 
+using rates::mul_shift;
+using rates::road_scale;
+using rates::scale_bits;
+using rates::scale_ratio;
+using rates::surface_rate;
+using rates::unit_scale;
+using rates::water_scale;
 using script::calls::ScriptCallHooks;
 using script::calls::TurnStep;
 
@@ -26,12 +34,6 @@ using script::calls::TurnStep;
 // that overlay.
 static_assert(offsetof(Motion, turn) == offsetof(TurnStep, clamped_step));
 static_assert(offsetof(Motion, started_degrees) == offsetof(TurnStep, started_degrees));
-
-/// Road bit on a motion flag word. It wins over the water bit.
-constexpr uint16_t road_scale = 0x800;
-
-/// Water bit on a motion flag word. Used when the road bit is clear.
-constexpr uint16_t water_scale = 0x1000;
 
 /// Bits that select a second scale of the speed limit and the top speed.
 constexpr uint16_t mode_mask = 0x700;
@@ -47,10 +49,6 @@ constexpr int32_t mode_fast_mul = 0xaac0;
 
 /// 16.16 scale for mode 0x200. 0x10000 becomes 21823.
 constexpr int32_t mode_slow_mul = 0x553f;
-
-/// Arithmetic shift that turns a 16.16 product into a whole number.
-/// A negative product rounds toward minus infinity.
-constexpr int32_t scale_bits = 16;
 
 /// Pitch index is the signed pitch shifted by this many bits.
 constexpr int32_t pitch_shift = 11;
@@ -69,9 +67,6 @@ constexpr double speed_percent = 0.01;
 
 /// A terrain factor below this fraction of the top speed is raised to it.
 constexpr double terrain_floor = 0.25;
-
-/// World-unit scale used when a ratio is taken in 16.16.
-constexpr double unit_scale = 65536.0;
 
 /// One third, at 53-bit precision. The low bit of the repeating field is 1.
 constexpr double one_third = 0x1.5555555555555p-2;
@@ -154,21 +149,6 @@ Fn* require_hook(Fn* hook, const char* name) {
     return static_cast<int32_t>(static_cast<uint64_t>(value) >> 32);
 }
 
-/// `value * multiplier / 65536`. The shift rounds toward minus infinity.
-[[nodiscard]] int32_t mul_shift(int32_t value, int32_t multiplier) noexcept {
-    return static_cast<int32_t>((static_cast<int64_t>(value) * multiplier) >> scale_bits);
-}
-
-/// Road scale, else water scale, else `value` unchanged.
-[[nodiscard]] int32_t
-surface(uint16_t flags, int32_t value, const KingdomsUnitDef& definition) noexcept {
-    if ((flags & road_scale) != 0)
-        return mul_shift(value, definition.road_multiplier);
-    if ((flags & water_scale) != 0)
-        return mul_shift(value, definition.water_multiplier);
-    return value;
-}
-
 /// Second scale from this motion's mode bits. Any other mode leaves `value`.
 [[nodiscard]] int32_t scale_mode(int32_t value, uint16_t flags) noexcept {
     const uint16_t mode = static_cast<uint16_t>(flags & mode_mask);
@@ -177,15 +157,6 @@ surface(uint16_t flags, int32_t value, const KingdomsUnitDef& definition) noexce
     if (mode == mode_slow)
         return mul_shift(value, mode_slow_mul);
     return value;
-}
-
-/// `numer / denom` in world units, back into 16.16, truncated toward zero.
-[[nodiscard]] int32_t scale_ratio(int32_t numer, int32_t denom) noexcept {
-    volatile double inv = 1.0 / unit_scale;
-    const double left = static_cast<double>(numer) * inv;
-    const double right = static_cast<double>(denom) * inv;
-    volatile double quotient = left / right;
-    return oa::base::game_math::truncate_low32(quotient * unit_scale);
 }
 
 /// One third of `value`, truncated toward zero.
@@ -296,24 +267,24 @@ struct Pace {
     if (unit_motion == nullptr)
         missing_record("sim_steer_toward_goal", "unit.motion");
     uint16_t flags = unit_motion->flags;
-    const int32_t brake_s = surface(flags, definition.brake_rate, definition);
+    const int32_t brake_s = surface_rate(flags, definition.brake_rate, definition);
     int32_t brake = 0;
     if (brake_s < third)
-        brake = surface(flags, definition.brake_rate, definition);
+        brake = surface_rate(flags, definition.brake_rate, definition);
     else
         brake = third_of(read_scaled(unit, hooks));
 
     const int32_t third2 = third_of(read_scaled(unit, hooks));
     const int32_t limit = read_scaled(unit, hooks);
     flags = unit_motion->flags;
-    const int32_t accel_s = surface(flags, definition.acceleration, definition);
+    const int32_t accel_s = surface_rate(flags, definition.acceleration, definition);
     const int32_t picked = accel_s < limit ? accel_s : limit;
 
     int32_t accel = 0;
     if (picked < third2) {
         const int32_t hooked = read_scaled(unit, hooks);
         flags = unit_motion->flags;
-        const int32_t accel2 = surface(flags, definition.acceleration, definition);
+        const int32_t accel2 = surface_rate(flags, definition.acceleration, definition);
         accel = accel2 < hooked ? accel2 : hooked;
     } else {
         accel = third_of(read_scaled(unit, hooks));
@@ -331,26 +302,26 @@ struct Pace {
     if (unit_motion == nullptr)
         missing_record("sim_steer_toward_goal", "unit.motion");
     uint16_t flags = unit_motion->flags;
-    const int32_t limit = surface(flags, unit.speed_limit, definition);
-    const int32_t brake_s = surface(flags, definition.brake_rate, definition);
-    const int32_t brake = brake_s < limit ? surface(flags, definition.brake_rate, definition)
-                                          : surface(flags, unit.speed_limit, definition);
-    const int32_t local_limit = surface(flags, unit.speed_limit, definition);
+    const int32_t limit = surface_rate(flags, unit.speed_limit, definition);
+    const int32_t brake_s = surface_rate(flags, definition.brake_rate, definition);
+    const int32_t brake = brake_s < limit ? surface_rate(flags, definition.brake_rate, definition)
+                                          : surface_rate(flags, unit.speed_limit, definition);
+    const int32_t local_limit = surface_rate(flags, unit.speed_limit, definition);
 
     const int32_t hooked = read_scaled(unit, hooks);
     flags = unit_motion->flags;
-    const int32_t accel_s = surface(flags, definition.acceleration, definition);
+    const int32_t accel_s = surface_rate(flags, definition.acceleration, definition);
     const int32_t picked = accel_s < hooked ? accel_s : hooked;
 
     int32_t accel = 0;
     if (picked < local_limit) {
         const int32_t hooked2 = read_scaled(unit, hooks);
         flags = unit_motion->flags;
-        const int32_t accel2 = surface(flags, definition.acceleration, definition);
+        const int32_t accel2 = surface_rate(flags, definition.acceleration, definition);
         accel = accel2 < hooked2 ? accel2 : hooked2;
     } else {
         flags = unit_motion->flags;
-        accel = surface(flags, unit.speed_limit, definition);
+        accel = surface_rate(flags, unit.speed_limit, definition);
     }
     return Pace{brake, accel};
 }
@@ -360,6 +331,14 @@ void read_route(
     const LiveNavigator& navigator, RouteSpan& out, int32_t index, const GroundHooks& hooks
 ) {
     require_hook(hooks.read_route, "read_route")(hooks.context, navigator, &out, index);
+}
+
+int32_t terrain_turn_rate(const KingdomsUnitDef& definition, uint16_t flags) noexcept {
+    if (flags & road_scale)
+        return scaled_turn_rate(definition.turn_rate, definition.road_multiplier);
+    if (flags & water_scale)
+        return scaled_turn_rate(definition.turn_rate, definition.water_multiplier);
+    return definition.turn_rate;
 }
 
 /// Speed-up or brake from the two square highs, then the pitched speed.
@@ -380,14 +359,7 @@ void apply_pace(
     if (unit_motion == nullptr)
         missing_record("sim_steer_toward_goal", "unit.motion");
     const uint16_t flags = unit_motion->flags;
-    int32_t rate = 0;
-    if ((flags & road_scale) != 0)
-        rate = scaled_turn_rate(definition.turn_rate, definition.road_multiplier);
-    else if ((flags & water_scale) != 0)
-        rate = scaled_turn_rate(definition.turn_rate, definition.water_multiplier);
-    else
-        rate = static_cast<int32_t>(definition.turn_rate);
-
+    const auto rate = terrain_turn_rate(definition, flags);
     int32_t quot = 0;
     const uint32_t rate16 = static_cast<uint32_t>(rate) & 0xffffu;
     if (rate16 != 0) {
@@ -413,6 +385,222 @@ void apply_pace(
 }
 
 } // namespace
+
+int32_t movement_probe_occupied_cell(
+    KingdomsUnit& unit,
+    const KingdomsPlayer& seat,
+    const WorldPoint& point,
+    const GroundProbe& probe
+) {
+    const auto cell = [](int32_t position, int16_t width) {
+        return static_cast<uint16_t>(
+            static_cast<int32_t>(
+                static_cast<uint32_t>(position) + 0x80000u - static_cast<uint32_t>(width) * 0x80000u
+            ) >>
+            20
+        );
+    };
+    const auto packed = static_cast<int32_t>(
+        cell(point.x, unit.footprint_x) |
+        (static_cast<uint32_t>(cell(point.z, unit.footprint_z)) << 16)
+    );
+    const auto seen = require_hook(probe.grade, "footprint grade")(
+        probe.context, unit, packed, static_cast<int32_t>(unit.flags & 3u)
+    );
+    if (seen.grade == -1)
+        return -1;
+    const auto live = [&](uint16_t index) -> const KingdomsUnit* {
+        if (!index || index >= probe.units.size())
+            return nullptr;
+        auto& other = probe.units[index];
+        return (other.flags & OA_KINGDOMS_UNIT_ALIVE) ? &other : nullptr;
+    };
+    for (auto index : seen.ordinary) {
+        const auto* other = live(index);
+        if (!other)
+            continue;
+        if (!other->motion)
+            return 0;
+        if (!probe.ground || !unit.motion || unit.motion > probe.motions.size() ||
+            other->motion > probe.motions.size())
+            not_implemented("movement probe motion");
+        const int32_t limit = mul_shift(read_scaled(unit, *probe.ground), 0xc000);
+        const int32_t speed = probe.motions[other->motion - 1].speed;
+        if (speed < limit || speed < probe.motions[unit.motion - 1].speed ||
+            std::abs(static_cast<int32_t>(other->heading) - unit.heading) > 0x4000)
+            return 2;
+    }
+    if (seen.gates.empty())
+        return seen.grade;
+    if (!seat.squad_group ||
+        !require_hook(probe.can_open, "gate activation")(probe.context, seat.squad_group))
+        return 0;
+    for (auto index : seen.gates) {
+        const auto* other = live(index);
+        if (other && other->seat != unit.seat)
+            return 0;
+    }
+    return 4;
+}
+
+namespace {
+constexpr int32_t cell_step = 16 * 65536;
+constexpr uint16_t surface_obstacles = 0x700u;
+constexpr uint16_t route_probe_bits = 0x7e0u;
+constexpr uint16_t adjacent_obstacle = 0x20u;
+
+int32_t shift_coordinate(int32_t value, int32_t by) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(value) + static_cast<uint32_t>(by));
+}
+
+bool route_visible(
+    const WorldPoint& point,
+    const KingdomsPlayer& seat,
+    const KingdomsGame& game,
+    std::span<const uint16_t> grid
+) {
+    const auto x = static_cast<uint32_t>(point.x >> 21);
+    const auto z = static_cast<uint32_t>(((point.z >> 16) - (point.y >> 17)) >> 5);
+    const auto pitch = static_cast<uint32_t>(seat.los_pitch);
+    if (x >= pitch || z >= static_cast<uint32_t>(seat.los_rows))
+        return false;
+    const auto index = static_cast<size_t>(pitch) * z + x;
+    if (index >= grid.size())
+        not_implemented("movement sight grid");
+    return (grid[index] & (1u << (game.periodic_seat & 31u))) != 0;
+}
+
+void probe_surface(
+    Motion& motion,
+    KingdomsUnit& unit,
+    const KingdomsUnitDef& definition,
+    const KingdomsPlayer& seat,
+    const KingdomsGame& game,
+    const RouteSurvey& survey
+) {
+    WorldPoint point{unit.pos_x, unit.pos_y, unit.pos_z};
+    const int32_t distance = (unit.footprint_x + 1) * 16 + definition.sight_distance;
+    for (int32_t step = 0; step < distance; step += 16) {
+        point.x =
+            shift_coordinate(point.x, -oa::base::game_math::sine_scaled(unit.heading, cell_step));
+        point.z =
+            shift_coordinate(point.z, -oa::base::game_math::cosine_scaled(unit.heading, cell_step));
+        const auto grade = survey.probe(survey.context, unit, seat, point);
+        if (grade >= 5 && route_visible(point, seat, game, survey.sight))
+            continue;
+        const bool close = grade < 4 && step <= 160;
+        motion.flags = static_cast<uint16_t>(motion.flags | (close ? 0x200u : 0x100u));
+        motion.due += definition.speed_byte * (close ? 2u : 1u);
+        return;
+    }
+}
+
+bool skip_waypoint(
+    const Motion& motion,
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& definition,
+    Navigator& path,
+    bool floating
+) {
+    int32_t words[9]{};
+    path_expand_waypoints(path, words, 3);
+    const WorldPoint start{words[0], words[1], words[2]};
+    const WorldPoint middle{words[3], words[4], words[5]};
+    const WorldPoint end{words[6], words[7], words[8]};
+    if (middle.x == end.x && middle.z == end.z && middle.y == end.y)
+        return false;
+    const WorldPoint here{unit.pos_x, unit.pos_y, unit.pos_z};
+    const auto dx =
+        static_cast<int32_t>(static_cast<uint32_t>(middle.x) - static_cast<uint32_t>(here.x));
+    const auto dz =
+        static_cast<int32_t>(static_cast<uint32_t>(middle.z) - static_cast<uint32_t>(here.z));
+    const int32_t distance = hypot_low(dx, dz) >> 16;
+    if (distance >= 144)
+        return false;
+    if (distance < 32)
+        return true;
+    const int32_t first = movement_segment_offset({start, middle}, here);
+    const int32_t second = movement_segment_offset({middle, end}, here);
+    const int32_t before =
+        std::abs(static_cast<int32_t>(heading_step(unit, middle))) * (floating ? 5 : 1);
+    int32_t after = std::abs(static_cast<int32_t>(heading_step(unit, end)));
+    const auto rate = static_cast<uint16_t>(terrain_turn_rate(definition, motion.flags));
+    if (rate >= 1000)
+        after = 0;
+    else if (rate >= 500)
+        after /= 2;
+    if (first >= second && before >= after)
+        return true;
+    if (static_cast<int32_t>(static_cast<uint32_t>(first) * 2u) >= second && before >= after * 2)
+        return true;
+    return floating && (motion.flags & surface_obstacles) == 0;
+}
+} // namespace
+
+void movement_step_around_cells(
+    Motion& motion,
+    KingdomsUnit& unit,
+    const KingdomsUnitDef& definition,
+    const KingdomsPlayer& seat,
+    const KingdomsGame& game,
+    Navigator& path,
+    const RouteSurvey& survey
+) {
+    const bool floating = unit.motion && (definition.trait_flags & OA_KINGDOMS_TRAIT_FLOATER) &&
+                          definition.min_water_depth > 0;
+    for (;;) {
+        motion.flags = static_cast<uint16_t>(motion.flags & ~route_probe_bits);
+        motion.due = game.sim_tick + definition.speed_byte;
+        if (survey.disabled || (definition.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY))
+            return;
+        require_hook(survey.probe, "route probe");
+        if (floating)
+            probe_surface(motion, unit, definition, seat, game, survey);
+        for (int32_t x = -cell_step; x <= cell_step; x += cell_step) {
+            for (int32_t z = -cell_step; z <= cell_step; z += cell_step) {
+                if (!x && !z)
+                    continue;
+                const WorldPoint point{
+                    shift_coordinate(unit.pos_x, x), unit.pos_y, shift_coordinate(unit.pos_z, z)
+                };
+                if (survey.probe(survey.context, unit, seat, point) < 4) {
+                    motion.flags = static_cast<uint16_t>(motion.flags | adjacent_obstacle);
+                    return;
+                }
+            }
+        }
+        if (!skip_waypoint(motion, unit, definition, path, floating))
+            return;
+        path_drop_waypoint_prefix(path, 1);
+    }
+}
+
+int32_t movement_segment_offset(const RouteSpan& line, const WorldPoint& point) noexcept {
+    const auto& a = line.from;
+    const auto& b = line.to;
+    if (a.x == b.x || a.z == b.z) {
+        const auto dx =
+            static_cast<int32_t>(static_cast<uint32_t>(point.x) - static_cast<uint32_t>(a.x));
+        const auto dz =
+            static_cast<int32_t>(static_cast<uint32_t>(point.z) - static_cast<uint32_t>(a.z));
+        return square_high(a.x == b.x ? dx : 0, a.z == b.z ? dz : 0);
+    }
+    const double ax = a.x / unit_scale;
+    const double az = a.z / unit_scale;
+    const double x = point.x / unit_scale;
+    const double z = point.z / unit_scale;
+    const double slope = (b.z / unit_scale - az) / (b.x / unit_scale - ax);
+    const double reciprocal = 1.0 / slope;
+    volatile double right = x * reciprocal;
+    volatile double left = ax * slope;
+    const double projected = (right + left + (z - az)) / (reciprocal + slope);
+    const double dx = projected - x;
+    volatile double height = dx * reciprocal;
+    const double dz = (z - height) - z;
+    volatile double zz = dz * dz;
+    volatile double xx = dx * dx;
+    return oa::base::game_math::truncate_low32(zz + xx);
+}
 
 void sim_begin_flight(
     KingdomsUnit& unit,
@@ -471,8 +659,8 @@ void sim_limit_speed_by_pitch(
         missing_record("sim_limit_speed_by_pitch", "unit.motion");
 
     const uint16_t unit_flags = unit_motion->flags;
-    int32_t limit = surface(unit_flags, unit.speed_limit, definition);
-    int32_t cap = surface(unit_flags, definition.max_velocity, definition);
+    int32_t limit = surface_rate(unit_flags, unit.speed_limit, definition);
+    int32_t cap = surface_rate(unit_flags, definition.max_velocity, definition);
     limit = scale_mode(limit, motion.flags);
     cap = scale_mode(cap, motion.flags);
 
@@ -517,16 +705,17 @@ void sim_limit_speed_by_pitch(
             }
             if (have_factor && factor > 0) {
                 const uint16_t fresh = unit_motion->flags;
-                const int32_t vmax = surface(fresh, definition.max_velocity, definition);
+                const int32_t vmax = surface_rate(fresh, definition.max_velocity, definition);
                 volatile double quarter = terrain_floor;
                 const int32_t floor =
                     oa::base::game_math::truncate_low32(static_cast<double>(vmax) * quarter);
                 if (factor < floor)
                     factor = floor;
                 if (factor < cap) {
-                    const int32_t vmax_now = surface(fresh, definition.max_velocity, definition);
+                    const int32_t vmax_now =
+                        surface_rate(fresh, definition.max_velocity, definition);
                     if (vmax_now > 0) {
-                        const int32_t limit_now = surface(fresh, unit.speed_limit, definition);
+                        const int32_t limit_now = surface_rate(fresh, unit.speed_limit, definition);
                         const int32_t ratio = scale_ratio(limit_now, vmax_now);
                         limit = mul_shift(ratio, factor);
                     }
@@ -574,7 +763,7 @@ void sim_steer_toward_goal(
         apply_turn(motion, unit, definition, 0, 0, 0, scripts);
         if (unit_motion == nullptr)
             missing_record("sim_steer_toward_goal", "unit.motion");
-        const int32_t brake = surface(unit_motion->flags, definition.brake_rate, definition);
+        const int32_t brake = surface_rate(unit_motion->flags, definition.brake_rate, definition);
         sim_limit_speed_by_pitch(
             motion, unit, unit_motion, definition, seat, -brake, navigator, unit_navigator, hooks
         );

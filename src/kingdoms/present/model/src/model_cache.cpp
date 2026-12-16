@@ -1,0 +1,282 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "oa/kingdoms/present/model.hpp"
+
+#include "oa/kingdoms/data/defs_effects/animations.hpp"
+#include "oa/kingdoms/present/core/render_core_04.hpp"
+
+#include <bit>
+#include <cstddef>
+#include <cstring>
+#include <utility>
+
+namespace oa::kingdoms::present::model {
+namespace {
+
+constexpr oa_ref32 first_block = sizeof(uint32_t);
+constexpr oa_ref32 playback_table = 1;
+constexpr uint32_t solid = 1;
+constexpr uint32_t animated = 2;
+constexpr uint32_t team_colour = 4;
+constexpr std::size_t team_count = 10;
+
+/// Converts a packed byte link to one of the records in the validated tree.
+template <class Record>
+Record* resolve(LoadedGeometry& model, oa_ref32 ref, std::size_t count = 1) {
+    const auto offset = ref - model.root;
+    if (offset > model.bytes.size() || count > (model.bytes.size() - offset) / sizeof(Record))
+        not_implemented("model byte link");
+    return reinterpret_cast<Record*>(model.bytes.data() + offset);
+}
+
+/// Names in model keys and player logos use ASCII lower case.
+std::string folded(std::string_view name) {
+    std::string result(name);
+    for (auto& c : result)
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c + ('a' - 'A'));
+    return result;
+}
+
+/// Keeps Y and reverses both horizontal coordinates with 32-bit wrap.
+void reverse_axes(KingdomsPoint& point) {
+    point.x = static_cast<int32_t>(0u - static_cast<uint32_t>(point.x));
+    point.z = static_cast<int32_t>(0u - static_cast<uint32_t>(point.z));
+}
+
+/// Applies the orientation to every occurrence of a point in the packed tree.
+void orient(LoadedGeometry& model, oa_ref32 root) {
+    while (root) {
+        auto& node = *resolve<KingdomsModelNode>(model, root);
+        const auto count = static_cast<uint32_t>(node.vertex_count);
+        if (count) {
+            auto* points = resolve<KingdomsPoint>(model, node.vertices, count);
+            for (uint32_t i = 0; i < count; ++i)
+                reverse_axes(points[i]);
+        }
+        reverse_axes(node.offset);
+        if (node.sibling)
+            orient(model, node.sibling);
+        root = node.child;
+    }
+}
+
+/// Looks through the directory slots, leaving empty file links in place.
+oa_ref32 texture(const KingdomsGame& game, const TextureFiles& files, const char* name) {
+    if (game.texture_count <= 0)
+        not_implemented("unit texture archives");
+    oa_ref32 first = 1;
+    for (int32_t i = 0; i < game.texture_count; ++i) {
+        const auto link = files.links.at(static_cast<std::size_t>(i));
+        if (!link)
+            continue;
+        const auto& archive = files.archives.at(link - 1);
+        const auto found = data::defs_effects::defs_find_animation(archive, first, name);
+        if (found)
+            return found;
+        first += static_cast<oa_ref32>(archive.sequences.size());
+    }
+    return 0;
+}
+
+/// Binds sibling, then child, then this piece. Each face owns its cursor.
+void bind_faces(
+    KingdomsGame& game,
+    ModelCache& cache,
+    const TextureFiles& files,
+    LoadedGeometry& model,
+    oa_ref32 root
+) {
+    const auto node = *resolve<KingdomsModelNode>(model, root);
+    if (node.sibling)
+        bind_faces(game, cache, files, model, node.sibling);
+    if (node.child)
+        bind_faces(game, cache, files, model, node.child);
+    const auto count = static_cast<uint32_t>(node.face_count);
+    if (!count)
+        return;
+    auto* faces = resolve<KingdomsModelFace>(model, node.faces, count);
+    for (uint32_t i = 0; i < count; ++i) {
+        auto& face = faces[i];
+        const auto name = face.texture.source.name_or_picture;
+        if (!name)
+            continue;
+        const auto link = texture(game, files, resolve<char>(model, name));
+        if (!link) {
+            face.colour_index = 255;
+            face.flags |= solid;
+            continue;
+        }
+        const auto* sequence = cache.textures.at(link - 1);
+        if (sequence->frames.empty())
+            not_implemented("empty model texture");
+        if (sequence->frames.size() == 1) {
+            face.texture.source.name_or_picture = link;
+            face.flags &= ~animated;
+            continue;
+        }
+        auto play = std::bit_cast<KingdomsFeatureCursor>(face.texture.source);
+        start_picture_cursor(play, sequence, link);
+        face.texture.animation = play;
+        face.flags |= animated;
+        if (sequence->frames.size() == team_count &&
+            folded(sequence->name).find("logo") != std::string::npos)
+            face.flags |= team_colour;
+        else {
+            face.flags &= ~team_colour;
+            const auto offset = static_cast<oa_ref32>(
+                i * sizeof(KingdomsModelFace) + offsetof(KingdomsModelFace, texture)
+            );
+            register_texture_animation(game, cache, node.faces + offset);
+        }
+    }
+}
+
+} // namespace
+
+KingdomsFeatureCursor& ModelCache::cursor(oa_ref32 link) {
+    auto after = models.upper_bound(link);
+    if (after == models.begin())
+        not_implemented("model animation link");
+    return *resolve<KingdomsFeatureCursor>((--after)->second, link);
+}
+
+std::span<const KingdomsModelFace> LoadedGeometry::faces(const KingdomsModelNode& node) {
+    if (node.face_count <= 0)
+        return {};
+    const auto count = static_cast<size_t>(node.face_count);
+    return {resolve<KingdomsModelFace>(*this, node.faces, count), count};
+}
+
+uint16_t LoadedGeometry::index(const KingdomsModelFace& face, size_t corner) {
+    if (corner >= static_cast<size_t>(face.index_count))
+        not_implemented("model corner");
+    uint16_t result{};
+    const auto* bytes_at =
+        resolve<uint8_t>(*this, face.vertex_indices, (corner + 1) * sizeof(result));
+    std::memcpy(&result, bytes_at + corner * sizeof(result), sizeof(result));
+    return result;
+}
+
+PieceHooks LoadedGeometry::pieces() noexcept {
+    PieceHooks hooks{};
+    hooks.context = this;
+    hooks.node = [](void* context, oa_ref32 link) -> const KingdomsModelNode& {
+        return *resolve<KingdomsModelNode>(*static_cast<LoadedGeometry*>(context), link);
+    };
+    hooks.vertices = [](void* context, oa_ref32 link) -> const KingdomsPoint* {
+        return resolve<KingdomsPoint>(*static_cast<LoadedGeometry*>(context), link, 0);
+    };
+    hooks.name = [](void* context, oa_ref32 link) -> std::string_view {
+        if (!link)
+            return {};
+        return resolve<char>(*static_cast<LoadedGeometry*>(context), link);
+    };
+    return hooks;
+}
+
+std::optional<std::array<KingdomsPoint, 4>> LoadedGeometry::selection_corners() {
+    const auto& node = *resolve<KingdomsModelNode>(*this, root);
+    if (node.selection_face < 0)
+        return std::nullopt;
+    if (node.selection_face >= node.face_count || node.vertex_count <= 0)
+        not_implemented("unit selection face");
+    const auto& face = faces(node)[static_cast<size_t>(node.selection_face)];
+    std::array<KingdomsPoint, 4> corners{};
+    if (face.index_count < static_cast<int32_t>(corners.size()))
+        not_implemented("unit selection corners");
+    const auto* vertices =
+        resolve<KingdomsPoint>(*this, node.vertices, static_cast<size_t>(node.vertex_count));
+    for (size_t n = 0; n < corners.size(); ++n) {
+        const auto vertex = index(face, n);
+        if (vertex >= node.vertex_count)
+            not_implemented("unit selection vertex");
+        corners[n] = vertices[vertex];
+    }
+    return corners;
+}
+
+LoadedGeometry defs_load_object3d(const AssetStore& store, std::string_view path, oa_ref32 root) {
+    auto data = store.read_if_present(path);
+    if (!data || !root || root % sizeof(uint32_t))
+        return {};
+    LoadedGeometry model{};
+    const auto error = fs_relocate_object3d_tree(first_block, data->bytes, {}, &model.height);
+    if (error.code != base::bytes::DecodeCode::none)
+        return {};
+    core::PictureAccess access{};
+    access.context = data->bytes.data();
+    access.resolve = [](void* context, oa_ref32 ref) {
+        return static_cast<uint8_t*>(context) + (ref - first_block);
+    };
+    core::PackedNode node{};
+    std::memcpy(&node, data->bytes.data(), sizeof node);
+    const auto size = core::render_packed_node_size(node, access);
+    if (size > UINT32_MAX - root)
+        return {};
+    model.bytes.resize(size);
+    model.root = root;
+    if (core::render_relocate_packed_node(model.bytes, root, node, access) != root + size)
+        not_implemented("model block size");
+    return model;
+}
+
+void defs_negate_object3d_xz(LoadedGeometry& model) {
+    orient(model, model.root);
+}
+
+void register_texture_animation(KingdomsGame& game, ModelCache& cache, oa_ref32 cursor) {
+    if (game.anim_play_count == INT32_MAX ||
+        static_cast<std::size_t>(game.anim_play_count) != cache.animations.size())
+        not_implemented("model animation table");
+    cache.animations.push_back(cursor);
+    game.anim_play_list = playback_table;
+    ++game.anim_play_count;
+}
+
+void bind_model_textures(
+    KingdomsGame& game, ModelCache& cache, const TextureFiles& files, LoadedGeometry& model
+) {
+    if (cache.textures.empty()) {
+        for (int32_t i = 0; i < game.texture_count; ++i) {
+            const auto link = files.links.at(static_cast<std::size_t>(i));
+            if (link)
+                for (const auto& sequence : files.archives.at(link - 1).sequences)
+                    cache.textures.push_back(&sequence);
+        }
+    }
+    bind_faces(game, cache, files, model, model.root);
+}
+
+oa_ref32 load_unit_geometry(
+    KingdomsGame& game,
+    ModelCache& cache,
+    const TextureFiles& files,
+    const AssetStore& store,
+    std::string_view name,
+    std::string_view path
+) {
+    auto key = folded(name);
+    if (const auto found = cache.names.find(key); found != cache.names.end())
+        return found->second;
+    oa_ref32 root = first_block;
+    if (!cache.models.empty()) {
+        const auto& previous = cache.models.rbegin()->second;
+        root = previous.root + static_cast<oa_ref32>(previous.bytes.size());
+    }
+    auto model = defs_load_object3d(store, path, root);
+    if (!model.root)
+        return 0;
+    defs_negate_object3d_xz(model);
+    bind_model_textures(game, cache, files, model);
+    cache.models.emplace(root, std::move(model));
+    cache.names.emplace(std::move(key), root);
+    return root;
+}
+
+int32_t render_max_piece_extent(const ModelCache& cache, oa_ref32 root) {
+    return root ? cache.models.at(root).height : 0;
+}
+
+} // namespace oa::kingdoms::present::model

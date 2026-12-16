@@ -49,15 +49,13 @@ void cob_hash_scripts_file(KingdomsUnitDef& definition, const ScriptFileHooks& h
 /// The script receives the wind speed and the difference of two unsigned
 /// headings. The difference can span -65535 to 65535. No callback is set.
 ///
-/// @tparam World owner of the unit table and its script attachments
-/// @param[in,out] world world holding the unit's attached machine
+/// @param[in,out] script machine attached to the unit
 /// @param game current wind sample
-/// @param unit unit in the world's table
+/// @param unit unit whose heading is sampled
 /// @param definition unit's resolved definition
 /// @param names function names in script order
-template <class World>
-void cob_start_wind_change(
-    World& world,
+inline void cob_start_wind_change(
+    oa::sim::unit_script::UnitScript<oa::sim::script_vm::Vm>& script,
     const KingdomsGame& game,
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
@@ -69,9 +67,8 @@ void cob_start_wind_change(
     namespace us = oa::sim::unit_script;
     namespace vm = oa::sim::script_vm;
     const int32_t relative = static_cast<uint16_t>(game.wind_dir) - unit.heading;
-    us::unit_script_call_name<vm::Vm>(
-        &world,
-        &unit,
+    us::unit_script_call_name(
+        script,
         wind_change_name,
         names,
         vm::find_script,

@@ -2198,9 +2198,177 @@ void check_bad_storage() {
 }
 #endif
 
+// clang-format off
+// Reference cases, generated: set zwkgkwvnwg, 7 cases. Do not edit by hand.
+enum PruneSlotsBuffer : int8_t { prune_slots_game, prune_slots_manager, prune_slots_refs, prune_slots_objects, prune_slots_methods };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PruneSlotsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PruneSlotsCase {
+    const char* name{};
+    PruneSlotsRef game_layers{};
+    PruneSlotsRef manager_begin{};
+    PruneSlotsRef manager_end{};
+    PruneSlotsRef manager_tail{};
+    PruneSlotsRef manager_stop{};
+    PruneSlotsRef refs_a{};
+    PruneSlotsRef refs_b{};
+    PruneSlotsRef refs_c{};
+    PruneSlotsRef refs_d{};
+    PruneSlotsRef objects_a{};
+    PruneSlotsRef objects_b{};
+    PruneSlotsRef objects_c{};
+    PruneSlotsRef objects_d{};
+    uint32_t methods_release{};
+    uint32_t methods_step{};
+    uint32_t methods_expired{};
+    PruneSlotsRef world{};
+    /// Index into prune_slots_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into prune_slots_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr PruneSlotsCase prune_slots_cases[] = {
+    {"empty", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 0, 0, 0, 0},
+    {"alive", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 4}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 0, 0, 0, 2},
+    {"remove", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 4}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 0, 1, 2, 2},
+    {"mixed", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_refs, 16}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 1, 3, 4, 8},
+    {"middle", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 4, 2, 12, 6},
+    {"last", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 16}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 6, 1, 18, 2},
+    {"all", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_refs, 16}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 7, 4, 20, 8},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PruneSlotsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr PruneSlotsChange prune_slots_changes[] = {
+    {prune_slots_manager, 8, 0x00},
+    {prune_slots_manager, 8, 0x04},
+    {prune_slots_refs, 0, 0x04},
+    {prune_slots_refs, 4, 0x08},
+    {prune_slots_manager, 8, 0x08},
+    {prune_slots_refs, 4, 0x08},
+    {prune_slots_manager, 152, 0x0c},
+    {prune_slots_manager, 8, 0x00},
+    {prune_slots_manager, 152, 0x0c},
+    {prune_slots_refs, 0, 0x08},
+    {prune_slots_refs, 4, 0x08},
+};
+enum PruneSlotsCalled : uint8_t { prune_slots_calls_release, prune_slots_calls_step, prune_slots_calls_expired };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PruneSlotsCall {
+    PruneSlotsCalled called{};
+    uint8_t argument_count{};
+    PruneSlotsRef arguments[2]{};
+    PruneSlotsRef result{};
+};
+inline constexpr PruneSlotsCall prune_slots_calls[] = {
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 0}}, {-1, 0}},
+    {prune_slots_calls_step, 1, {{prune_slots_objects, 0}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 0}}, {-1, 1}},
+    {prune_slots_calls_release, 2, {{prune_slots_objects, 0}, {-1, 1}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 0}}, {-1, 1}},
+    {prune_slots_calls_release, 2, {{prune_slots_objects, 0}, {-1, 1}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 4}}, {-1, 0}},
+    {prune_slots_calls_step, 1, {{prune_slots_objects, 4}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 8}}, {-1, 2}},
+    {prune_slots_calls_release, 2, {{prune_slots_objects, 8}, {-1, 1}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 12}}, {-1, 0}},
+    {prune_slots_calls_step, 1, {{prune_slots_objects, 12}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 0}}, {-1, 0}},
+    {prune_slots_calls_step, 1, {{prune_slots_objects, 0}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 4}}, {-1, 1}},
+    {prune_slots_calls_release, 2, {{prune_slots_objects, 4}, {-1, 1}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 8}}, {-1, 0}},
+    {prune_slots_calls_step, 1, {{prune_slots_objects, 8}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 12}}, {-1, 1}},
+    {prune_slots_calls_release, 2, {{prune_slots_objects, 12}, {-1, 1}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 0}}, {-1, 2}},
+    {prune_slots_calls_release, 2, {{prune_slots_objects, 0}, {-1, 1}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 4}}, {-1, 3}},
+    {prune_slots_calls_release, 2, {{prune_slots_objects, 4}, {-1, 1}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 8}}, {-1, 4}},
+    {prune_slots_calls_release, 2, {{prune_slots_objects, 8}, {-1, 1}}, {-1, 0}},
+    {prune_slots_calls_expired, 1, {{prune_slots_objects, 12}}, {-1, 5}},
+    {prune_slots_calls_release, 2, {{prune_slots_objects, 12}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases zwkgkwvnwg.
+// clang-format on
+
+void check_pruning(const PruneSlotsCase& row) {
+    KingdomsGame game{};
+    game.seat_objects = 1;
+    SeatStore store{};
+    auto& first = store.table.seats[0].objects;
+    auto& last = store.table.seats[OA_KINGDOMS_PLAYER_COUNT - 1].objects;
+    first.begin = static_cast<uint32_t>(row.manager_begin.offset);
+    first.end = static_cast<uint32_t>(row.manager_end.offset);
+    last.begin = static_cast<uint32_t>(row.manager_tail.offset);
+    last.end = static_cast<uint32_t>(row.manager_stop.offset);
+    std::array<oa_ref32, 4> objects{1, 2, 3, 4};
+    store.objects[0] = std::span{objects}.first(3);
+    store.objects[OA_KINGDOMS_PLAYER_COUNT - 1] = std::span{objects}.last(1);
+    auto expected = store.table;
+    std::array<uint32_t, 4> refs{
+        static_cast<uint32_t>(row.refs_a.offset),
+        static_cast<uint32_t>(row.refs_b.offset),
+        static_cast<uint32_t>(row.refs_c.offset),
+        static_cast<uint32_t>(row.refs_d.offset)
+    };
+    for (uint32_t i = 0; i < row.change_count; ++i) {
+        const auto& c = prune_slots_changes[row.first_change + i];
+        auto* target = c.buffer == prune_slots_manager ? reinterpret_cast<uint8_t*>(&expected)
+                                                       : reinterpret_cast<uint8_t*>(refs.data());
+        target[c.offset] = c.value;
+    }
+
+    struct Log {
+        uint32_t index, end;
+
+        int32_t check(PruneSlotsCalled type, oa_ref32 item, uint32_t flag = 0) {
+            OA_CHECK(index < end);
+            if (index >= end)
+                return 0;
+            const auto& event = prune_slots_calls[index++];
+            OA_CHECK(event.called == type);
+            OA_CHECK(event.arguments[0].buffer == prune_slots_objects);
+            OA_CHECK(event.arguments[0].offset == (item - 1) * 4u);
+            if (event.argument_count == 2)
+                OA_CHECK(event.arguments[1].offset == flag);
+            return static_cast<int32_t>(event.result.offset);
+        }
+    } log{row.first_call, row.first_call + row.call_count};
+
+    EffectSteps hooks{};
+    hooks.lifetime.context = &log;
+    hooks.lifetime.destroy = [](void* context, oa_ref32 item, uint32_t flag) {
+        static_cast<Log*>(context)->check(prune_slots_calls_release, item, flag);
+    };
+    hooks.advance = [](void* context, oa_ref32 item) {
+        static_cast<Log*>(context)->check(prune_slots_calls_step, item);
+    };
+    hooks.expired = [](void* context, oa_ref32 item) {
+        return static_cast<Log*>(context)->check(prune_slots_calls_expired, item);
+    };
+    render_forward_effect_prune(game, store, hooks);
+    OA_CHECK(log.index == log.end);
+    OA_CHECK(!std::memcmp(&store.table, &expected, sizeof(expected)));
+    for (size_t i = 0; i < refs.size(); ++i)
+        OA_CHECK((objects[i] - 1) * 4u == refs[i]);
+}
 } // namespace
 
 int main() {
+    for (const auto& row : prune_slots_cases)
+        check_pruning(row);
     check_tables();
     check_release_order();
     check_stacks();

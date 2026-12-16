@@ -34,20 +34,16 @@ OA_ASSERT_SIZE(FlightGoal, 0x36);
 
 struct FlightHooks;
 
-/// Caller-owned storage. A step takes at most one reserved order slot from
-/// the queue's store and one goal. A full list or an empty slot stops the
-/// engine and names the list. Reserved slots must belong to queue->orders.
+/// Allocates from the active queue only when a step needs a new order or
+/// goal. A step can take one of each. The caller owns the visit list.
+///
 ///
 /// The map visits each unit once. Give visited one slot per unit in the
 /// match, since units of every allied seat may qualify. The seek follows
 /// the first match and resets visit_count when it finishes.
 struct FlightStore {
-    KingdomsOrder** orders{};
-    uint32_t order_capacity{};
-    uint32_t order_count{};
-    FlightGoal** goals{};
-    uint32_t goal_capacity{};
-    uint32_t goal_count{};
+    KingdomsOrder* (*reserve_order)(OrderQueueEnv& queue){};
+    FlightGoal* (*reserve_goal)(OrderQueueEnv& queue){};
     KingdomsUnit** visited{};
     uint32_t visit_capacity{};
     uint32_t visit_count{};

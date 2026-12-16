@@ -54,7 +54,7 @@ struct DesktopHooks {
     void (*release_order)(void*, oa_ref32 model){};
     /// Saves the pointer and view, hides the cursor and begins mouse look.
     void (*begin_mouse_look)(void*){};
-    /// Resolves a nonzero match reference for a carrier or the selection sweep.
+    /// Resolves a nonzero match reference for the selection sweep.
     void* (*record_at)(oa_ref32){};
 
     /// Passes the whole cursor reference to the active GUI if present. Required under the lock.
@@ -89,6 +89,17 @@ struct Desktop {
     DesktopHooks hooks{};
     oa_ref32 order_object{}; ///< model owned by the current order
 };
+
+/// Drops a selected unit that can no longer participate after its carrier changes.
+/// @param[in,out] desktop live unit pool and selection display
+/// @param[in,out] unit subject of the carry change
+void recheck_unit_selection(Desktop& desktop, KingdomsUnit& unit);
+
+/// Clears selection and cycle marks across the whole pool.
+///
+/// @param[in,out] desktop match and current unit storage
+/// @return number of live selected units before clearing
+int32_t clear_selection(Desktop& desktop);
 
 /// Resets the selection summary under the window lock if the battle panel exists.
 ///

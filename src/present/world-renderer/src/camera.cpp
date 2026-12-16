@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/present/world_renderer/world_camera.hpp"
+#include "oa/base/geometry/camera.hpp"
 #include "oa/core/map_plot.h"
 
 #include <cstdint>
+#include <utility>
 
 namespace oa::present::world_renderer {
 namespace {
@@ -34,26 +36,6 @@ void invalidate_fog_mask(Game& game) noexcept {
         static_cast<uint8_t>(game.visibility_flags & ~visibility_flag_fog_mask_current);
 }
 
-// Clamp shared by the current and target camera: [0, map - view].
-int32_t clamp_axis(int32_t value, int32_t limit) noexcept {
-    if (value < 0)
-        return 0;
-    return limit < value ? limit : value;
-}
-
-// One glide step: halve the gap, but never move more than the max step.
-int32_t glide_axis(int32_t current, int32_t target) noexcept {
-    const auto gap = current - target;
-    if (gap < 1) {
-        if (-(camera_glide_max_step + 1) < gap)
-            return current - gap / 2;
-        return current + camera_glide_max_step;
-    }
-    if (gap < camera_glide_max_step + 1)
-        return current - gap / 2;
-    return current - camera_glide_max_step;
-}
-
 // Map pixel of a view dimension halved with C truncation.
 int32_t half_view_width(const Game& game) noexcept {
     return game.viewport_width / 2;
@@ -65,9 +47,11 @@ int32_t half_view_height(const Game& game) noexcept {
 
 // Clears the follow point countdown, the follow unit and the follow target.
 void clear_follow(Game& game) noexcept {
-    game.follow_point_ticks = 0;
-    game.follow_unit = 0;
-    game.follow_target = 0;
+    base::geometry::clear_view_focus([&](int16_t ticks, oa_ref32 unit, oa_ref32 object) {
+        game.follow_point_ticks = ticks;
+        game.follow_unit = unit;
+        game.follow_target = object;
+    });
 }
 
 } // namespace
@@ -81,35 +65,37 @@ void camera_stop_follow(Game& game) noexcept {
 }
 
 void camera_clamp_position(Game& game) noexcept {
-    const auto limit_x = game.map_pixel_width - game.viewport_width;
-    const auto limit_y = game.map_pixel_height - game.viewport_height;
-    set_camera_x(game, clamp_axis(camera_x(game), limit_x));
-    set_camera_y(game, clamp_axis(camera_y(game), limit_y));
+    using base::geometry::clamp_view_axis;
+    set_camera_x(game, clamp_view_axis(camera_x(game), game.map_pixel_width, game.viewport_width));
+    set_camera_y(
+        game, clamp_view_axis(camera_y(game), game.map_pixel_height, game.viewport_height)
+    );
     Rect32 rect = game.radar_view_rect;
     if (radar_view_rect(game, rect))
         game.radar_view_rect = rect;
 }
 
 void camera_clamp_target(Game& game) noexcept {
-    const auto limit_x = game.map_pixel_width - game.viewport_width;
-    const auto limit_y = game.map_pixel_height - game.viewport_height;
-    game.camera_target_x = clamp_axis(game.camera_target_x, limit_x);
-    game.camera_target_y = clamp_axis(game.camera_target_y, limit_y);
+    using base::geometry::clamp_view_axis;
+    game.camera_target_x =
+        clamp_view_axis(game.camera_target_x, game.map_pixel_width, game.viewport_width);
+    game.camera_target_y =
+        clamp_view_axis(game.camera_target_y, game.map_pixel_height, game.viewport_height);
 }
 
 void camera_set_position(Game& game, int32_t x, int32_t y, int32_t glide) noexcept {
-    if (glide == 0) {
-        set_camera_x(game, x);
-        set_camera_y(game, y);
-        mark_radar_redraw(game);
-        camera_clamp_position(game);
-        game.camera_target_x = camera_x(game);
-        game.camera_target_y = camera_y(game);
-    } else {
-        game.camera_target_x = x;
-        game.camera_target_y = y;
-        camera_clamp_target(game);
-    }
+    const auto move = [](Game& match, int32_t column, int32_t row) {
+        set_camera_x(match, column);
+        set_camera_y(match, row);
+        mark_radar_redraw(match);
+        camera_clamp_position(match);
+        return std::pair{camera_x(match), camera_y(match)};
+    };
+    const auto target = [](Game& match, int32_t column, int32_t row) {
+        match.camera_target_x = column;
+        match.camera_target_y = row;
+    };
+    base::geometry::set_view_or_target(game, x, y, glide, move, target, camera_clamp_target);
     invalidate_fog_mask(game);
 }
 
@@ -117,34 +103,26 @@ void camera_shake(Game& game, const RandomSource& random) noexcept {
     const uint8_t flags = game.camera_flags;
     if ((flags & camera_flag_shake) == 0)
         return;
-    const int32_t remaining = game.shake_remaining;
-    if (remaining <= 0) {
-        game.camera_flags = static_cast<uint8_t>(flags & ~camera_flag_shake);
-        return;
-    }
-    const int32_t duration = game.shake_duration;
-    const auto span_x = game.shake_amplitude_x * remaining / duration;
-    const auto span_y = game.shake_amplitude_y * remaining / duration;
-    const auto roll_x = random.next != nullptr ? random.next(random.user) : 0;
-    const auto offset_x = static_cast<int32_t>(
-        static_cast<int64_t>(roll_x) * static_cast<int64_t>(span_x) / random_range
+    base::geometry::shake_view(
+        game,
+        game.shake_amplitude_x,
+        game.shake_amplitude_y,
+        random_range,
+        [&] { game.camera_flags = static_cast<uint8_t>(flags & ~camera_flag_shake); },
+        [&] { return random.next ? random.next(random.user) : 0; },
+        [&](int32_t x, int32_t y) {
+            game.camera_x += static_cast<uint32_t>(x);
+            game.camera_y += static_cast<uint32_t>(y);
+        }
     );
-    const auto roll_y = random.next != nullptr ? random.next(random.user) : 0;
-    const auto offset_y = static_cast<int32_t>(
-        static_cast<int64_t>(roll_y) * static_cast<int64_t>(span_y) / random_range
-    );
-    set_camera_x(game, camera_x(game) + (offset_x - span_x / 2));
-    set_camera_y(game, camera_y(game) + (offset_y - span_y / 2));
-    game.shake_remaining = remaining - 1;
 }
 
 int32_t world_screen_x(const FixedVec3& position) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(position.x) >> 16);
+    return base::geometry::view_pixel(position.x);
 }
 
 int32_t world_screen_y(const FixedVec3& position) noexcept {
-    const auto lifted = static_cast<uint32_t>(position.z) - static_cast<uint32_t>(position.y >> 1);
-    return static_cast<int16_t>(lifted >> 16);
+    return base::geometry::view_row(position.y, position.z);
 }
 
 void camera_center(Game& game, int32_t x, int32_t y, int32_t glide) noexcept {
@@ -161,33 +139,42 @@ void camera_center_on_position(Game& game, const FixedVec3& position, int32_t gl
 }
 
 void camera_tick(Game& game, const CameraFollow& follow, const RandomSource& random) noexcept {
-    const FixedVec3* focus = nullptr;
-    const int16_t ticks = game.follow_point_ticks;
-    if (ticks != 0) {
-        game.follow_point_ticks = static_cast<int16_t>(ticks - 1);
+    using base::geometry::glide_axis;
+    const auto hold = [&](int16_t ticks) {
+        game.follow_point_ticks = ticks;
         const FixedVec3 point = game.follow_point;
         camera_center_on_position(game, point, 1);
-    } else if (game.follow_target != 0) {
-        focus = follow.target;
-    } else if (game.follow_unit != 0) {
-        if (follow.unit != nullptr && (follow.unit->flags & OA_UNIT_FLAG_LIVE) != 0) {
-            focus = &follow.unit->position;
-        } else {
-            clear_follow(game);
-        }
-    }
-    if (focus != nullptr)
-        camera_center_on_position(game, *focus, 1);
+    };
+    const auto track = [&](oa_ref32) {
+        if (follow.target)
+            camera_center_on_position(game, *follow.target, 1);
+    };
+    const auto follow_unit = [&](oa_ref32) {
+        if (!follow.unit || !(follow.unit->flags & OA_UNIT_FLAG_LIVE))
+            return false;
+        const FixedVec3 point = follow.unit->position;
+        camera_center_on_position(game, point, 1);
+        return true;
+    };
+    base::geometry::follow_view(
+        game.follow_point_ticks,
+        game.follow_target,
+        game.follow_unit,
+        hold,
+        track,
+        follow_unit,
+        [&] { clear_follow(game); }
+    );
 
     if (camera_x(game) != game.camera_target_x) {
         mark_radar_redraw(game);
         invalidate_fog_mask(game);
-        set_camera_x(game, glide_axis(camera_x(game), game.camera_target_x));
+        set_camera_x(game, glide_axis(camera_x(game), game.camera_target_x, camera_glide_max_step));
     }
     if (camera_y(game) != game.camera_target_y) {
         mark_radar_redraw(game);
         invalidate_fog_mask(game);
-        set_camera_y(game, glide_axis(camera_y(game), game.camera_target_y));
+        set_camera_y(game, glide_axis(camera_y(game), game.camera_target_y, camera_glide_max_step));
     }
     camera_shake(game, random);
     camera_clamp_position(game);
@@ -276,8 +263,10 @@ bool radar_view_rect(const Game& game, Rect32& rect) noexcept {
         return false;
     const int32_t radar_w = game.radar_width;
     const int32_t radar_h = game.radar_height;
-    rect.x1 = radar_w * camera_x(game) / map_w + game.radar_offset_x;
-    rect.y1 = radar_h * camera_y(game) / map_h + game.radar_offset_y;
+    rect.x1 =
+        base::geometry::project_view_axis(camera_x(game), radar_w, map_w, game.radar_offset_x);
+    rect.y1 =
+        base::geometry::project_view_axis(camera_y(game), radar_h, map_h, game.radar_offset_y);
     rect.x2 = radar_w * game.view_cells_width * OA_MAP_CELL_PIXELS / map_w - 1 + rect.x1;
     rect.y2 = radar_h * game.view_cells_height * OA_MAP_CELL_PIXELS / map_h - 1 + rect.y1;
     return true;

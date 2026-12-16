@@ -4,11 +4,38 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 
 namespace oa::sim::sight {
+
+/// Tests the two upper near corners and then the two lower far corners.
+/// Coordinates and extents are wrapping 16.16 words.
+///
+/// @param point upper near corner at the smaller x
+/// @param width extent along x
+/// @param height distance down to the far edge
+/// @param depth extent along z
+/// @param seen tests one corner in the viewer's sight grid
+/// @return whether any corner is visible
+template <class Seen>
+bool corners_visible(
+    std::array<uint32_t, 3> point, uint32_t width, uint32_t height, uint32_t depth, Seen seen
+) {
+    if (seen(point))
+        return true;
+    point[0] += width;
+    if (seen(point))
+        return true;
+    point[2] += depth;
+    point[1] -= height;
+    if (seen(point))
+        return true;
+    point[0] -= width;
+    return seen(point);
+}
 
 /// Refills the mapped bits and each player's coverage before rebuilding unit sight.
 ///

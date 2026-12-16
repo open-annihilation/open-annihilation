@@ -135,6 +135,9 @@ struct GroundOrderHooks {
     void (*assign_squad)(void* context, KingdomsUnit& unit, int32_t squad){};
     void (*drop_pieces)(void* context, KingdomsUnit& unit, int32_t which){};
     void (*detach_unit)(void* context, KingdomsUnit& unit){};
+    /// Returns the live target of a selected slot, or null if the target is gone.
+    KingdomsUnit* (*current_target)(void* context, KingdomsUnit& unit, uint32_t slot){};
+
     /// Refreshes the unit's weapon slots. The result is not read.
     void (*refresh_weapon_slots)(void* context, KingdomsUnit& unit){};
     int32_t (*ground_ready)(void* context, KingdomsUnit& unit){};
@@ -281,6 +284,31 @@ int32_t sim_order_build_weapon_and_self_destruct(
     KingdomsOrder& order,
     uint32_t command
 ) noexcept;
+
+/// Whether this slot participates in an attack with the current spell selection.
+[[nodiscard]] inline bool
+slot_selected(const KingdomsUnit& unit, const KingdomsUnitDef& def, int32_t index) noexcept {
+    if ((def.trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS) == 0)
+        return true;
+    if ((unit.flags & OA_KINGDOMS_UNIT_WEAPON_SELECT) == OA_KINGDOMS_UNIT_WEAPON_SELECT)
+        return true;
+    return index == static_cast<int32_t>(unit.flags >> 30);
+}
+
+/// Clears pending weapon changes and restarts slots with no usable target.
+/// @param[in,out] env supplies the match draw, target and range tests and slot changes
+/// @param[in,out] unit structure with up to three slots
+/// @param definition supplies the selection rule
+void sim_refresh_building_weapons(
+    OrderEnv& env, KingdomsUnit& unit, const KingdomsUnitDef& definition
+) noexcept;
+
+/// Runs Guard_NoMove for a structure. Armed structures refresh before waiting.
+/// @param[in,out] env supplies the refresh, draw and sleep services
+/// @param[in,out] unit structure on guard
+/// @param[in,out] order restarts at state zero after sleeping
+/// @return 8 for a mobile unit or 2 after a wait
+int32_t sim_order_guard_no_move(OrderEnv& env, KingdomsUnit& unit, KingdomsOrder& order) noexcept;
 
 /// Stops a structure that is firing on its target.
 ///

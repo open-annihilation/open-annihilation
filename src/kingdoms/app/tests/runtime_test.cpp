@@ -385,7 +385,8 @@ std::string picture_report(bool window) {
                "The intro is not played.\n"
                "The main menu shows its background picture, its controls and the pointer. Options "
                "and Exit show themselves pressed while held, the help line names the control "
-               "under the pointer, and Exit ends the game. Credits plays over the menu.\n"
+               "under the pointer, and Exit ends the game. Play the Machine opens skirmish setup. "
+               "Credits plays over the menu.\n"
            ) +
            (window ? "The frame is presented in the window.\n"
                    : "The frame is not presented: this run has no window.\n") +
@@ -795,7 +796,6 @@ void movie_devices() {
     app::Cinema cinema;
     cinema.window = &window;
     auto hooks = cinema.screens(assets).hooks;
-    auto* host = hooks.context;
     OA_CHECK(cinema.canvas.width() == 640 && cinema.canvas.height() == 480);
     OA_CHECK(window.pump(0));
     SDL_Event key{};
@@ -809,49 +809,49 @@ void movie_devices() {
     key.key.mod = SDL_KMOD_ALT;
     key.key.key = SDLK_F3;
     OA_CHECK(SDL_PushEvent(&key));
-    OA_CHECK(hooks.poll(host) == Event::character);
-    OA_CHECK(hooks.poll(host) == Event::character);
-    OA_CHECK(hooks.poll(host) == Event::character);
-    OA_CHECK(hooks.poll(host) == Event::system_key);
+    OA_CHECK(hooks.poll(hooks.context) == Event::character);
+    OA_CHECK(hooks.poll(hooks.context) == Event::character);
+    OA_CHECK(hooks.poll(hooks.context) == Event::character);
+    OA_CHECK(hooks.poll(hooks.context) == Event::system_key);
     for (const int code : {0, 0xd800, 0xdfff, 0x110000, app::menu_keys::left}) {
         cinema.input.push_back({app::MenuEvent::Kind::key, 0, 0, code});
-        OA_CHECK(hooks.poll(host) == Event::other);
-        hooks.dispatch(host);
-        OA_CHECK(!hooks.peek(host));
+        OA_CHECK(hooks.poll(hooks.context) == Event::other);
+        hooks.dispatch(hooks.context);
+        OA_CHECK(!hooks.peek(hooks.context));
     }
     cinema.input.push_back({app::MenuEvent::Kind::release});
-    OA_CHECK(hooks.poll(host) == Event::other);
-    hooks.dispatch(host);
-    OA_CHECK(hooks.peek(host));
-    if (hooks.peek(host))
-        hooks.pop(host);
-    OA_CHECK(!hooks.peek(host));
+    OA_CHECK(hooks.poll(hooks.context) == Event::other);
+    hooks.dispatch(hooks.context);
+    OA_CHECK(hooks.peek(hooks.context));
+    if (hooks.peek(hooks.context))
+        hooks.pop(hooks.context);
+    OA_CHECK(!hooks.peek(hooks.context));
 
     oa::formats::bink::Movie movie;
     movie.fps_numerator = 1;
     movie.fps_denominator = 1;
-    hooks.playing(host, true);
-    OA_CHECK(!hooks.early(host, 0, movie));
-    OA_CHECK(hooks.early(host, 60, movie));
+    hooks.playing(hooks.context, true);
+    OA_CHECK(!hooks.early(hooks.context, 0, movie));
+    OA_CHECK(hooks.early(hooks.context, 60, movie));
     oa::formats::bink::Frame picture;
     picture.sound.push_back({22050, 1, {1, 2, 3, 4}});
     paint(cinema.canvas, 0);
     cinema.muted = true;
-    hooks.present(host, "movie", cinema.canvas, picture);
+    hooks.present(hooks.context, "movie", cinema.canvas, picture);
     OA_CHECK(!oa::audio::sound_output().started());
     OA_CHECK(presented(window, cinema.canvas, false) == expected(cinema.canvas));
     cinema.muted = false;
-    hooks.present(host, "movie", cinema.canvas, picture);
+    hooks.present(hooks.context, "movie", cinema.canvas, picture);
     OA_CHECK(oa::audio::sound_output().started());
     cinema.canvas.fill(0);
-    hooks.clear(host, cinema.canvas);
-    hooks.playing(host, false);
+    hooks.clear(hooks.context, cinema.canvas);
+    hooks.playing(hooks.context, false);
     OA_CHECK(!oa::audio::sound_output().started());
     const auto black = expected(cinema.canvas);
     paint(cinema.canvas, 0);
     OA_CHECK(presented(window, cinema.canvas, false) == black);
     push(SDL_EVENT_QUIT);
-    OA_CHECK(hooks.poll(host) == Event::quit);
+    OA_CHECK(hooks.poll(hooks.context) == Event::quit);
     OA_CHECK(cinema.quit && !cinema.failure);
 }
 
@@ -1459,27 +1459,44 @@ int main() {
         "--input-events",
         "--terrain",
         "--match-ticks",
+        "--seed",
+        "--trace-digest",
+        "--give-orders",
+        "--resolution",
     };
     const int from_options = run_options(empty.path(), honoured, out, err);
     expect_refused(from_options, out, err, "This folder does not hold a Kingdoms installation.");
 
-    // Each option a match, a check or a trace needs is refused by name, the
-    // first one given, before the folder is looked at.
+    // A seed or a trace needs a match. Neither should open the installation.
+    oa::kingdoms::app::Launch request;
+    request.folder = "/no/such/kingdoms";
+    request.match_width = 640;
+    request.match_height = 480;
+    const int no_match = run_launch(request, out, err);
+    expect_refused(
+        no_match, out, err, "Kingdoms takes --resolution 640x480 for a headless skirmish.", 2
+    );
+    request.match_width = request.match_height = 0;
+    request.give_orders = true;
+    const int no_ticks = run_launch(request, out, err);
+    expect_refused(no_ticks, out, err, "--give-orders requires a positive --match-ticks count.", 2);
+    request.give_orders = false;
+    request.seed = 0;
+    const int seeded = run_launch(request, out, err);
+    expect_refused(seeded, out, err, "--seed and --trace-digest require --match-ticks.", 2);
+    request.seed.reset();
+    request.trace_digest = empty.path() / "refused.oat";
+    const int traced = run_launch(request, out, err);
+    expect_refused(traced, out, err, "--seed and --trace-digest require --match-ticks.", 2);
+    OA_CHECK(!std::filesystem::exists(request.trace_digest));
+
+    // Refuse the first unsupported option before looking at the folder.
     const std::string takes_only =
         " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
-        "--preferences-file, --headless-check, --frames, --snapshot, --input-events, --terrain and "
-        "--match-ticks.";
-    const int match = run_options(
-        "/no/such/kingdoms",
-        {"--game", "--headless-check", "--match-ticks", "--seed", "--trace-digest"},
-        out,
-        err
-    );
-    expect_refused(match, out, err, "Kingdoms cannot do what --seed" + takes_only, 2);
-    const int seeded = run_options(empty.path(), {"--game", "--mute", "--seed"}, out, err);
-    expect_refused(seeded, out, err, "Kingdoms cannot do what --seed" + takes_only, 2);
+        "--preferences-file, --headless-check, --frames, --snapshot, --input-events, --terrain, "
+        "--match-ticks, --seed, --trace-digest, --give-orders and --resolution.";
     for (const char* word :
-         {"--host", "--join", "--mod", "--content", "--record", "--trace-digest"}) {
+         {"--host", "--join", "--mod", "--content", "--record", "--trace-units"}) {
         const int refused = run_options(empty.path(), {"--game", word}, out, err);
         expect_refused(
             refused, out, err, std::string("Kingdoms cannot do what ") + word + takes_only, 2

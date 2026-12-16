@@ -315,6 +315,8 @@ typedef struct KingdomsUnit {
     KingdomsSight sight;
 
     union {
+        /* Current spatial bucket or the off-map cell. */
+        oa_ref32 grid_cell;
         /* Held flight altitude, compared with the match altitude limit. */
         int32_t held_altitude;
         /* Byte view retained for the other flight orders. */
@@ -712,6 +714,7 @@ OA_ASSERT_OFFSET(KingdomsUnit, heading, 0x7e);
 OA_ASSERT_OFFSET(KingdomsUnit, pitch, 0x80);
 OA_ASSERT_OFFSET(KingdomsUnit, drawn_word, 0x82);
 OA_ASSERT_OFFSET(KingdomsUnit, sight, 0x84);
+OA_ASSERT_OFFSET(KingdomsUnit, grid_cell, 0xa4);
 OA_ASSERT_OFFSET(KingdomsUnit, held_altitude, 0xa4);
 OA_ASSERT_OFFSET(KingdomsUnit, block_after_sight, 0xa4);
 OA_ASSERT_OFFSET(KingdomsUnit, carrier, 0xa8);

@@ -2951,9 +2951,6 @@ void hook_release_piece(void*, uint32_t) {
 void hook_script_piece(void*, uint32_t, KingdomsUnit*, KingdomsOrder&, int32_t) {
 }
 
-void hook_clear_building(void*, KingdomsUnit*, KingdomsOrder&) {
-}
-
 void hook_signal_effect(void*, KingdomsUnit&, int32_t) {
 }
 
@@ -3411,7 +3408,6 @@ void install(World& world) {
     q.release_goal = hook_release_goal;
     q.release_piece = hook_release_piece;
     q.script_piece = hook_script_piece;
-    q.clear_building = hook_clear_building;
     q.signal_effect = hook_signal_effect;
     q.drop_marked_orders = hook_drop_marked;
     q.make_circle = hook_make_circle;

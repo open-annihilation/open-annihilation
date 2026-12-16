@@ -34,7 +34,7 @@ The sound units share the match records and device services.
 
 ## Match and unit sounds
 
-`src/audio-04.cpp` prepares a fresh `WaveDevice` and its shared mixer. `audio_wave_out_device_count` saves the output count and the first readable volume, or all ones if no output answers. `audio_init_wave_device` sets the limit to eight voices, starts the serial at one and clears the 32 slots with idle priority four. `audio_free_sample_record` releases the sample through the mixer unless startup failed.
+`src/audio-04.cpp` prepares a fresh `WaveDevice` and its shared mixer. `audio_available_voices` counts the channels still available to unit and map sounds. `audio_wave_out_device_count` saves the output count and the first readable volume, or all ones if no output answers. `audio_init_wave_device` sets the limit to eight voices, starts the serial at one and clears the 32 slots with idle priority four. `audio_free_sample_record` releases the sample through the mixer unless startup failed.
 
 `audio_play_world_sound` plays a slot at centre pan. `audio_play_named_sound` looks up the key and registers a miss before trying playback. Both use the same gate and playback calls as placed sounds.
 

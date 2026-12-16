@@ -224,7 +224,7 @@ void render_draw_flame_frames(
 
 void render_draw_list_frames(
     const ParticleChain& emitter,
-    const EffectNodeStore<HailParticle>& store,
+    const ParticleRange<HailParticle>& store,
     const ParticleView& camera,
     const ParticleDrawHooks& hooks
 ) {

@@ -6,6 +6,7 @@
 # position table against SDL.
 add_library(oa-ui-key-bindings
   src/key_codes.cpp
+  src/held_keys.cpp
   src/keyboard_map.cpp
   src/chord.cpp
   src/key_names.cpp

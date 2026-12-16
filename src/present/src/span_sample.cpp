@@ -4,6 +4,7 @@
 #include "oa/present/span_sample.hpp"
 
 #include "oa/present/display.hpp"
+#include "oa/present/drawing/sprite.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -304,9 +305,7 @@ void clear_sprite_below_depth(Sprite& sprite, uint8_t threshold) noexcept {
     auto* pixel = static_cast<uint8_t*>(sprite.data);
     const auto* depth = static_cast<const uint8_t*>(sprite.aux);
     const uint32_t total = uint32_t{sprite.height} * sprite.width;
-    for (uint32_t i = 0; i < total; ++i)
-        if (depth[i] <= threshold)
-            pixel[i] = sprite.key;
+    drawing::clear_below_depth(pixel, depth, total, sprite.key, threshold);
 }
 
 void step_all_cursors(void* const* cursors, int32_t count, CursorStep step) noexcept {

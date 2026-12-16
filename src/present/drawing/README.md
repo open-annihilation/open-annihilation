@@ -53,3 +53,11 @@ the surface, in 8-bit and 16-bit pixels. Each draw runs on the presenter's
 records through the presenter's own functions and on the made-up records
 through the shared code from the same pixels; the results must agree, and
 16-bit pixels keep their high byte.
+
+## Polygon edges
+
+`drawing/polygon.hpp` walks a projected outline in both directions and fills
+solid spans in an indexed picture with an optional depth plane. The game
+supplies the edge rounding rule and chooses whether a clipped edge advances
+depth along with the texture position. Equal depths replace earlier solid
+pixels.

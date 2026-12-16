@@ -8,7 +8,8 @@ target_include_directories(oa-kingdoms-netgame-match-status PUBLIC include)
 target_link_libraries(oa-kingdoms-netgame-match-status
   PUBLIC oa::kingdoms::core::game oa::kingdoms::media::video oa::kingdoms::sim::ai
     oa::kingdoms::sim::combat oa::kingdoms::sim::core oa::kingdoms::sim::movement
-    oa::kingdoms::sim::orders oa::kingdoms::sim::map oa::netgame::transport
+    oa::kingdoms::sim::orders oa::kingdoms::sim::map oa::kingdoms::sim::visibility
+    oa::netgame::transport
   PRIVATE oa-options)
 target_compile_features(oa-kingdoms-netgame-match-status PUBLIC cxx_std_20)
 

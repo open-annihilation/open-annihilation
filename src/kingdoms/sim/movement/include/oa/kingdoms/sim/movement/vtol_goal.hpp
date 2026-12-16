@@ -73,6 +73,9 @@ struct VtolGoalHooks {
     void (*sweet_spot)(void* context, const KingdomsUnit& target, WorldPoint& out){};
 };
 
+/// After arrival a goal stays attached only while its required target is present.
+[[nodiscard]] int32_t path_keep_vtol_goal(const VtolGoal& goal) noexcept;
+
 /// Writes the heading a flying goal asks the unit to face.
 ///
 /// With a follow bit set and a target present, a sweet-spot request writes the

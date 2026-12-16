@@ -6,9 +6,13 @@
 #include "oa/kingdoms/sim/map/footprint.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/map/search.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/movement/flyers.hpp"
 
+#include "oa/sim/occupancy_shared/terrain.hpp"
+
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -166,13 +170,13 @@ definition_of(const MapWorld& world, const KingdomsUnit& unit) {
     return seat.occupied != 0 && seat.status == seat_status_yield;
 }
 
-[[nodiscard]] uint32_t& grid_word(const FootprintHooks& hooks, KingdomsUnit& unit) {
-    if (hooks.grid_link == nullptr)
-        missing("grid_link");
+[[nodiscard]] uint32_t* external_grid_word(const FootprintHooks& hooks, KingdomsUnit& unit) {
+    if (!hooks.grid_link)
+        return nullptr;
     uint32_t* word = hooks.grid_link(hooks.context, unit);
     if (word == nullptr)
         missing("grid_link");
-    return *word;
+    return word;
 }
 
 [[nodiscard]] const uint8_t* yard_of(const FootprintHooks& hooks, const KingdomsUnit& unit) {
@@ -469,25 +473,22 @@ void stamp_visited(void* context, KingdomsUnit& unit) {
     return *unit;
 }
 
-void visit_chain(
+template <class Inside>
+void visit_world_chain(
     const MapWorld& world,
     uint32_t head,
-    int32_t x0,
-    int32_t z0,
-    int32_t x1,
-    int32_t z1,
+    const Inside& inside,
     void (*visit)(void*, KingdomsUnit&),
     void* context
 ) {
     for (uint32_t link = head; link != 0;) {
         KingdomsUnit& unit = linked_unit(world, link);
-        if (x0 <= unit.pos_x && unit.pos_x <= x1 && z0 <= unit.pos_z && unit.pos_z <= z1) {
+        if (inside(unit)) {
             visit(context, unit);
         }
         for (uint32_t child = unit.chain; child != 0;) {
             KingdomsUnit& linked = linked_unit(world, child);
-            if (x0 <= linked.pos_x && linked.pos_x <= x1 && z0 <= linked.pos_z &&
-                linked.pos_z <= z1) {
+            if (inside(linked)) {
                 visit(context, linked);
             }
             child = linked.chain_next;
@@ -628,7 +629,7 @@ int32_t map_resolve_aim_position(
         if ((def.trait_flags & OA_KINGDOMS_TRAIT_CRUISE_SIGNED) != 0) {
             sum = static_cast<int32_t>(def.cruise_alt) + static_cast<int32_t>(game.sea_level);
         } else {
-            sum = static_cast<int32_t>(grid_cell_of(hooks, unit).plain_aim) +
+            sum = static_cast<int32_t>(grid_cell_of(hooks, unit).area_high_height) +
                   static_cast<int32_t>(def.cruise_alt);
         }
         aim.y = sum << height_shift;
@@ -777,7 +778,7 @@ void map_visit_units_in_rect(
             const std::ptrdiff_t slot = static_cast<std::ptrdiff_t>(game.unit_grid_x) * z + x;
             visit_chain(
                 world,
-                world.unit_grid[slot].first,
+                world.unit_grid[slot].head,
                 origin_x,
                 origin_z,
                 far_x,
@@ -794,12 +795,15 @@ void map_visit_units_in_rect(
     }
 }
 
-void map_visit_units_in_world_rect(
+namespace {
+template <class Inside>
+void visit_world_buckets(
     int32_t x0,
     int32_t z0,
     int32_t x1,
     int32_t z1,
     const MapWorld& world,
+    const Inside& inside,
     void (*visit)(void* context, KingdomsUnit& unit),
     void* context
 ) {
@@ -823,9 +827,64 @@ void map_visit_units_in_world_rect(
     for (int32_t z = bz0; z <= bz1; ++z) {
         for (int32_t x = bx0; x <= bx1; ++x) {
             const std::ptrdiff_t slot = static_cast<std::ptrdiff_t>(game.unit_grid_x) * z + x;
-            visit_chain(world, world.world_grid[slot].head, x0, z0, x1, z1, visit, context);
+            visit_world_chain(world, world.world_grid[slot].head, inside, visit, context);
         }
     }
+}
+
+} // namespace
+
+void map_visit_units_in_world_rect(
+    int32_t x0,
+    int32_t z0,
+    int32_t x1,
+    int32_t z1,
+    const MapWorld& world,
+    void (*visit)(void* context, KingdomsUnit& unit),
+    void* context
+) {
+    visit_world_buckets(
+        x0,
+        z0,
+        x1,
+        z1,
+        world,
+        [=](const KingdomsUnit& unit) {
+            return x0 <= unit.pos_x && unit.pos_x <= x1 && z0 <= unit.pos_z && unit.pos_z <= z1;
+        },
+        visit,
+        context
+    );
+}
+
+void sim_visit_area(
+    const CellPoint& point,
+    int32_t radius,
+    const MapWorld& world,
+    void (*visit)(void*, KingdomsUnit&),
+    void* context
+) {
+    const auto square = [](int32_t value) {
+        return static_cast<uint32_t>((static_cast<int64_t>(value) * value) >> 32);
+    };
+    const auto difference = [](int32_t a, int32_t b) {
+        return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
+    };
+    const auto limit = static_cast<int32_t>(square(radius));
+    visit_world_buckets(
+        difference(point.x, radius),
+        difference(point.z, radius),
+        add_coordinate(point.x, radius),
+        add_coordinate(point.z, radius),
+        world,
+        [&](const KingdomsUnit& unit) {
+            const auto x = square(difference(unit.pos_x, point.x));
+            const auto z = square(difference(unit.pos_z, point.z));
+            return static_cast<int32_t>(x + z) <= limit;
+        },
+        visit,
+        context
+    );
 }
 
 void map_visit_footprint_units(
@@ -842,7 +901,8 @@ void map_clear_footprint_ids(
     KingdomsUnit& unit, const MapWorld& world, const FootprintHooks& hooks
 ) {
     const KingdomsGame& game = match_of(world);
-    if (grid_word(hooks, unit) != static_cast<uint32_t>(game.altitude_limit)) {
+    const auto* link = external_grid_word(hooks, unit);
+    if ((link ? *link : unit.grid_cell) != static_cast<uint32_t>(game.altitude_limit)) {
         const int32_t origin_x = unit.cell[0];
         const int32_t origin_z = unit.cell[1];
         const int32_t span_x = unit.footprint_x;
@@ -896,28 +956,34 @@ void map_clear_footprint_ids(
     hooks.stamp_class_grids(hooks.context, unit);
 }
 
+movement::FlyerWorld MapWorld::flyer_world(std::size_t count) const noexcept {
+    movement::FlyerWorld flyers{};
+    if (plots)
+        flyers.plots = {plots, count};
+    flyers.units = {units, units_end};
+    flyers.definitions = {definitions, definition_count};
+    flyers.random_state = random_state;
+    return flyers;
+}
+
 void map_unlink_unit_plot(KingdomsUnit& unit, const MapWorld& world, const FootprintHooks& hooks) {
     map_clear_footprint_ids(unit, world, hooks);
     if ((definition_of(world, unit).trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0) {
         const KingdomsGame& game = match_of(world);
-        oa::kingdoms::sim::movement::FlyerWorld flyers;
         const int32_t tiles = game.map_tiles_x * game.map_tiles_y;
-        if (world.plots != nullptr && tiles > 0)
-            flyers.plots = std::span<MapPlot>(world.plots, static_cast<std::size_t>(tiles));
-        flyers.units.begin = world.units;
-        flyers.units.end = world.units_end;
-        flyers.definitions.items = world.definitions;
-        flyers.definitions.count = world.definition_count;
-        flyers.random_state = world.random_state;
+        auto flyers = world.flyer_world(tiles > 0 ? static_cast<std::size_t>(tiles) : 0);
         oa::kingdoms::sim::movement::sim_step_flyers_first(unit, *world.game, false, flyers);
     }
-    uint32_t& link = grid_word(hooks, unit);
-    if (unit.carrier == 0 && link != 0) {
+    auto* link = external_grid_word(hooks, unit);
+    if (unit.carrier == 0 && (link ? *link : unit.grid_cell) != 0) {
         if (hooks.unlink_grid_unit == nullptr)
             missing("unlink_grid_unit");
         hooks.unlink_grid_unit(hooks.context, unit);
     }
-    link = 0;
+    if (link)
+        *link = 0;
+    else
+        unit.grid_cell = 0;
 }
 
 void map_link_unit_plot(KingdomsUnit& unit, const MapWorld& world, const FootprintHooks& hooks) {
@@ -985,6 +1051,23 @@ void map_link_unit_plot(KingdomsUnit& unit, const MapWorld& world, const Footpri
             claim_ground(*plot, unit, world);
         row += game.map_tiles_x;
     }
+}
+
+void map_refresh_plot_heights(uint32_t origin, uint32_t extent, const MapWorld& world) {
+    namespace grid = oa::sim::occupancy_shared;
+    const auto& game = match_of(world);
+    const auto plots = plot_span(world);
+    const int32_t x = low_half(origin);
+    const int32_t z = high_half(origin);
+    const auto bound = [](int32_t value) { return static_cast<uint32_t>(std::max(value, 0)); };
+    grid::plot_extrema(
+        plots,
+        std::span{world.plots, plots.size()},
+        static_cast<uint32_t>(game.map_tiles_x),
+        static_cast<uint32_t>(game.map_tiles_y),
+        grid::Boundary::preserve,
+        {bound(x), bound(z), bound(x + low_half(extent)), bound(z + high_half(extent))}
+    );
 }
 
 void map_refresh_footprint(KingdomsUnit& unit, const MapWorld& world, const FootprintHooks& hooks) {
@@ -1469,6 +1552,87 @@ uint32_t map_find_passable_cell(
         z_high += 1;
     }
     return packed_cell;
+}
+
+bool map_find_build_cell(
+    const SeatSearch& seat,
+    const KingdomsUnitDef& def,
+    const uint8_t* yard,
+    const KingdomsWeapon* spell,
+    const CellPoint& origin,
+    int32_t radius,
+    uint32_t* cell,
+    const MapWorld& world,
+    const FootprintHooks& hooks
+) {
+    constexpr int attempts = 30;
+    constexpr int32_t short_range = 1000;
+    constexpr uint32_t half = OA_KINGDOMS_CELL / 2;
+    const auto grid = def.min_water_depth < 0 ? seat.land_grid : seat.water_grid;
+    if (!world.random_state || !grid.step_x || !grid.step_z)
+        missing("build grid");
+    const bool armed = !def.bmcode && (def.trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS);
+    if (armed && !spell)
+        missing("structure spell");
+    const bool close = armed && spell->range < short_range && !def.build_list_a;
+    const auto draw = [&](int32_t bound) {
+        return oa::base::game_math::random_bounded(
+            *world.random_state, static_cast<uint32_t>(bound)
+        );
+    };
+    const auto axis =
+        [&](int32_t centre, int32_t offset, int16_t size, int16_t step, int16_t phase) {
+            const auto shifted = static_cast<uint32_t>(centre) - static_cast<uint32_t>(offset) +
+                                 half - static_cast<uint32_t>(size) * half;
+            const int32_t tile = static_cast<int32_t>(shifted) >> cell_shift;
+            const int32_t jitter = static_cast<int32_t>(draw(step - size - grid.margin));
+            return static_cast<int16_t>((tile / step) * step + phase + jitter);
+        };
+    for (int attempt = 0; attempt < attempts; ++attempt) {
+        uint32_t distance{};
+        if (close) {
+            do {
+                distance = draw(radius / 2);
+                distance += draw(radius / 2);
+                distance += draw(radius / 2);
+            } while (static_cast<int32_t>(distance) > radius);
+        } else {
+            distance = draw(radius);
+        }
+        const auto direction = static_cast<uint16_t>(draw(1 << height_shift));
+        const auto magnitude = static_cast<int32_t>(distance << height_shift);
+        const auto x = axis(
+            origin.x,
+            oa::base::game_math::sine_scaled(direction, magnitude),
+            def.footprint_x,
+            grid.step_x,
+            grid.phase_x
+        );
+        const auto z = axis(
+            origin.z,
+            oa::base::game_math::cosine_scaled(direction, magnitude),
+            def.footprint_z,
+            grid.step_z,
+            grid.phase_z
+        );
+        const auto location = pack_cell(x, z);
+        int32_t height{};
+        if (!map_test_move_cells(def, yard, 0, location, 1, 0, height, world, hooks))
+            continue;
+        bool blocked = false;
+        for (int32_t row = 0; row < def.footprint_z; ++row) {
+            for (int32_t col = 0; col < def.footprint_x; ++col) {
+                if (sacred_hit(world, plot_on_map(world, x + col, z + row)).present)
+                    blocked = true;
+            }
+        }
+        if (blocked)
+            continue;
+        if (cell)
+            *cell = location;
+        return true;
+    }
+    return false;
 }
 
 } // namespace oa::kingdoms::sim::map

@@ -9,7 +9,8 @@
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 
-#include "oa/base/layout.h"
+#include "oa/kingdoms/sim/map/flying_goal.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include <array>
 #include <cstdint>
@@ -23,86 +24,6 @@ inline constexpr std::array<std::string_view, 0> vtol_formation_not_implemented{
 /// One world position, three 16.16 coordinates.
 using WorldPos = oa::kingdoms::sim::map::CellPoint;
 
-/// Move built for one step of a VTOL order.
-///
-/// The placement unit owns the bytes. This order only passes the pointer on.
-struct MoveTarget;
-
-/// One queued VTOL order. 0x72 bytes, the size the order store hands out.
-#pragma pack(push, 1)
-
-struct VtolOrder {
-    /// Operation table. Carried; this order does not call through it.
-    uint32_t method_table{};
-    /// Script chosen for the order. Zero means the name was not found.
-    uint8_t script_id{};
-    /// Step inside the order. A step above the order's last one finishes it.
-    uint8_t phase{};
-    /// Order flags. Bits 8, 9 and 10 mark a move the order is holding.
-    uint32_t flags{};
-    /// Simulation tick the order may run again, written by the wait.
-    uint32_t ready_at{};
-    /// Unit the order is aimed at, or zero.
-    uint32_t target{};
-    /// Carried between the target and the goal.
-    uint8_t carried_after_target[0x10]{};
-    /// Goal, 16.16. The high half of x and of z is a map cell.
-    int32_t goal_x{};
-    int32_t goal_y{};
-    int32_t goal_z{};
-    /// Map cell remembered beside the goal.
-    int16_t mark_x{};
-    int16_t mark_z{};
-    /// Carried between the mark and the two areas.
-    uint8_t carried_after_mark[0x4]{};
-    int32_t area_a_x{};
-    int32_t area_a_y{};
-    int32_t area_a_z{};
-    int32_t area_b_x{};
-    int32_t area_b_y{};
-    int32_t area_b_z{};
-    /// Heading seed. The low half is a heading; the whole word is stepped.
-    int32_t heading_seed{};
-    /// Tag copied into a follow-on order. Negative keeps the unit's own cell.
-    int32_t tag{};
-    /// Formation span. Positive and negative spans are tested apart.
-    int32_t span{};
-    /// Script flags copied when the order is made.
-    uint32_t script_flags{};
-    /// Tick the order was issued. Carried.
-    uint32_t issued_tick{};
-    /// Carried.
-    uint32_t carried_62{};
-    /// Nonzero while the order is blocked. The repair order then returns 5.
-    int32_t blocked{};
-    /// Move state cleared around a new move. Carried here.
-    uint32_t move_state{};
-    /// Move attached to the order, or zero.
-    uint32_t move_target{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(VtolOrder, 0x72);
-OA_ASSERT_OFFSET(VtolOrder, script_id, 0x04);
-OA_ASSERT_OFFSET(VtolOrder, phase, 0x05);
-OA_ASSERT_OFFSET(VtolOrder, flags, 0x06);
-OA_ASSERT_OFFSET(VtolOrder, ready_at, 0x0a);
-OA_ASSERT_OFFSET(VtolOrder, target, 0x0e);
-OA_ASSERT_OFFSET(VtolOrder, goal_x, 0x22);
-OA_ASSERT_OFFSET(VtolOrder, goal_y, 0x26);
-OA_ASSERT_OFFSET(VtolOrder, goal_z, 0x2a);
-OA_ASSERT_OFFSET(VtolOrder, mark_x, 0x2e);
-OA_ASSERT_OFFSET(VtolOrder, mark_z, 0x30);
-OA_ASSERT_OFFSET(VtolOrder, area_a_x, 0x36);
-OA_ASSERT_OFFSET(VtolOrder, area_b_x, 0x42);
-OA_ASSERT_OFFSET(VtolOrder, heading_seed, 0x4e);
-OA_ASSERT_OFFSET(VtolOrder, tag, 0x52);
-OA_ASSERT_OFFSET(VtolOrder, span, 0x56);
-OA_ASSERT_OFFSET(VtolOrder, script_flags, 0x5a);
-OA_ASSERT_OFFSET(VtolOrder, blocked, 0x66);
-OA_ASSERT_OFFSET(VtolOrder, move_target, 0x6e);
-
 /// Arguments of one new order, in the order the constructor stores them.
 struct OrderDraft {
     /// Script id. The constructor stores the low eight bits.
@@ -111,11 +32,11 @@ struct OrderDraft {
     KingdomsUnit* subject{};
     /// Goal. Null stores a zero goal.
     const WorldPos* goal{};
-    /// Stored at `heading_seed`.
+    /// Stored at `count`.
     int32_t heading_seed{};
-    /// Stored at `tag`.
+    /// Stored at `extra`.
     int32_t tag{};
-    /// Stored at `span`.
+    /// Stored at `limit`.
     int32_t span{};
     WorldPos area_a{};
     WorldPos area_b{};
@@ -139,98 +60,108 @@ struct OrderDraft {
 /// calls. Combat binds the weapon queries. The generator state is not a field
 /// of the match record, so the caller passes it.
 struct VtolFormationHooks {
+    /// Owning match, shared by all calls for this order.
+    void* context{};
     /// Heading from `from` to `to`, low 16 bits used. The whole register is
     /// returned.
-    uint32_t (*heading_between)(const WorldPos& from, const WorldPos& to) = nullptr;
+    uint32_t (*heading_between)(void* context, const WorldPos& from, const WorldPos& to) = nullptr;
     /// Script id of `name`, or zero when the name is absent.
-    uint8_t (*script_id_of)(const char* name) = nullptr;
+    uint8_t (*script_id_of)(void* context, const char* name) = nullptr;
     /// Builds an order from `draft` and returns it. Null ends the program.
-    /// The returned order's `script_id` is the draft's low eight bits.
-    VtolOrder* (*make_order)(const OrderDraft& draft) = nullptr;
+    /// The returned order's `kind` is the draft's low eight bits.
+    KingdomsOrder* (*make_order)(void* context, const OrderDraft& draft) = nullptr;
     /// Queues `order` on `unit`.
-    void (*queue_order)(KingdomsUnit& unit, VtolOrder& order) = nullptr;
+    void (*queue_order)(void* context, KingdomsUnit& unit, KingdomsOrder& order) = nullptr;
     /// Drops `order` and releases its store.
-    void (*destroy_order)(VtolOrder& order) = nullptr;
+    void (*destroy_order)(void* context, KingdomsOrder& order) = nullptr;
     /// Sets the order's low flag bit and stores the tick it may run again.
     /// `delay` is added to the simulation tick.
-    void (*wait_order)(VtolOrder& order, int32_t delay) = nullptr;
+    void (*wait_order)(void* context, KingdomsOrder& order, int32_t delay) = nullptr;
     /// Builds a move at `position` for `order`. Null is the failed store.
-    MoveTarget* (*make_move)(const WorldPos& position, VtolOrder& order) = nullptr;
+    map::FlyingGoal* (*make_move)(void* context, const WorldPos& position, KingdomsOrder& order) =
+        nullptr;
     /// Holds the move for `hold` ticks. A null move ends the program.
-    void (*mark_move_hold)(MoveTarget& move, uint16_t hold) = nullptr;
+    void (*mark_move_hold)(void* context, map::FlyingGoal& move, uint16_t hold) = nullptr;
     /// Sets the move's height delta. A null move ends the program.
-    void (*mark_move_height)(MoveTarget& move, int32_t height_delta) = nullptr;
+    void (*mark_move_height)(void* context, map::FlyingGoal& move, int32_t height_delta) = nullptr;
     /// Attaches `move` to `order`. A null move clears the attachment.
-    void (*apply_move)(VtolOrder& order, MoveTarget* move) = nullptr;
+    void (*apply_move)(void* context, KingdomsOrder& order, map::FlyingGoal* move) = nullptr;
     /// Unit for a 32-bit reference, or null.
-    KingdomsUnit* (*unit_from_ref)(uint32_t ref) = nullptr;
+    KingdomsUnit* (*unit_from_ref)(void* context, uint32_t ref) = nullptr;
     /// Definition for a unit, or null.
-    const KingdomsUnitDef* (*definition_of)(const KingdomsUnit& unit) = nullptr;
+    const KingdomsUnitDef* (*definition_of)(void* context, const KingdomsUnit& unit) = nullptr;
     /// Seat for a 32-bit reference, or null.
-    KingdomsPlayer* (*player_from_ref)(uint32_t ref) = nullptr;
+    KingdomsPlayer* (*player_from_ref)(void* context, uint32_t ref) = nullptr;
     /// Weapon for a 32-bit reference, or null.
-    const KingdomsWeapon* (*weapon_from_ref)(uint32_t ref) = nullptr;
+    const KingdomsWeapon* (*weapon_from_ref)(void* context, uint32_t ref) = nullptr;
     /// Weapon reference at `slot`. Slots 0, 1 and 2 are the three weapons.
     /// A later slot is the reference stored that many words after them.
-    uint32_t (*weapon_ref_at)(const KingdomsUnitDef& def, uint8_t slot) = nullptr;
+    uint32_t (*weapon_ref_at)(void* context, const KingdomsUnitDef& def, uint8_t slot) = nullptr;
     /// Category table at `slot`. Slots 0, 1 and 2 are the three bad-target
     /// tables. A later slot is the word stored that many words after them.
-    uint32_t (*bad_target_table)(const KingdomsUnitDef& def, uint8_t slot) = nullptr;
+    uint32_t (*bad_target_table)(void* context, const KingdomsUnitDef& def, uint8_t slot) = nullptr;
     /// Nonzero when bit `key & 31` is set in dword `key >> 5` of `table`.
-    int32_t (*category_bit)(uint32_t table, uint16_t key) = nullptr;
+    int32_t (*category_bit)(void* context, uint32_t table, uint16_t key) = nullptr;
     /// Selected weapon. The low byte is the slot. Later calls pass the whole
     /// register on to the engagement.
-    uint32_t (*selected_weapon)(KingdomsUnit& unit) = nullptr;
+    uint32_t (*selected_weapon)(void* context, KingdomsUnit& unit) = nullptr;
     /// Nonzero when the unit engages `credit` with the selected weapon.
-    int32_t (*engage)(KingdomsUnit& unit, KingdomsUnit& credit, uint32_t selected) = nullptr;
+    int32_t (*engage)(void* context, KingdomsUnit& unit, KingdomsUnit& credit, uint32_t selected) =
+        nullptr;
     /// Low byte of the behavior query that withholds the weapon range.
     /// Zero means the range is added. A later nonzero answer requires the
     /// target's low two flag bits to be 1.
-    uint8_t (*behavior_range)(const KingdomsWeapon& weapon) = nullptr;
+    uint8_t (*behavior_range)(void* context, const KingdomsWeapon& weapon) = nullptr;
     /// Low byte of the behavior query that refuses a unit which cannot be
     /// turned to stone. Nonzero runs that test.
-    uint8_t (*behavior_stone)(const KingdomsWeapon& weapon) = nullptr;
+    uint8_t (*behavior_stone)(void* context, const KingdomsWeapon& weapon) = nullptr;
     /// Low byte of the behavior query that refuses a unit which cannot be
     /// frozen. Nonzero runs that test.
-    uint8_t (*behavior_freeze)(const KingdomsWeapon& weapon) = nullptr;
+    uint8_t (*behavior_freeze)(void* context, const KingdomsWeapon& weapon) = nullptr;
     /// Nonzero when the weapon accepts `target`.
-    int32_t (*weapon_accepts)(const KingdomsWeapon& weapon, KingdomsUnit& target) = nullptr;
+    int32_t (*weapon_accepts)(void* context, const KingdomsWeapon& weapon, KingdomsUnit& target) =
+        nullptr;
     /// Nonzero when the cell at `position` is clear to land on.
-    int32_t (*landing_clear)(KingdomsUnit& unit, const WorldPos& position) = nullptr;
+    int32_t (*landing_clear)(void* context, KingdomsUnit& unit, const WorldPos& position) = nullptr;
     /// Terrain height at `position`. The whole register is compared.
-    int32_t (*terrain_height)(const WorldPos& position) = nullptr;
+    int32_t (*terrain_height)(void* context, const WorldPos& position) = nullptr;
     /// Motion answer compared with 10. At or below 10 the repair order waits.
-    int32_t (*motion_state)(KingdomsUnit& unit) = nullptr;
+    int32_t (*motion_state)(void* context, KingdomsUnit& unit) = nullptr;
     /// Motion command. `code` is 1 or 2.
-    void (*motion_command)(KingdomsUnit& unit, int32_t code) = nullptr;
+    void (*motion_command)(void* context, KingdomsUnit& unit, int32_t code) = nullptr;
     /// Signals the unit's weapons with `code`.
-    void (*signal_weapons)(KingdomsUnit& unit, int32_t code) = nullptr;
+    void (*signal_weapons)(void* context, KingdomsUnit& unit, int32_t code) = nullptr;
     /// Clears the unit's weapons with `code`.
-    void (*clear_weapons)(KingdomsUnit& unit, int32_t code) = nullptr;
+    void (*clear_weapons)(void* context, KingdomsUnit& unit, int32_t code) = nullptr;
     /// Starts the named script on the unit's script. The two numbers are 0
     /// and 1 at every call made here.
-    void (*start_script)(uint32_t script, const char* name, int32_t second, int32_t third) =
-        nullptr;
+    void (*start_script)(
+        void* context, uint32_t script, const char* name, int32_t second, int32_t third
+    ) = nullptr;
     /// Tells the unit a script name, after the script itself was started.
-    void (*notify_script)(KingdomsUnit& unit, const char* name) = nullptr;
+    void (*notify_script)(void* context, KingdomsUnit& unit, const char* name) = nullptr;
     /// Reports one activity. The two numbers are 1 and 0 at the only call.
-    void (*report_activity)(KingdomsUnit& unit, int32_t first, int32_t second) = nullptr;
+    void (*report_activity)(void* context, KingdomsUnit& unit, int32_t first, int32_t second) =
+        nullptr;
     /// Prepares a flying unit. `fourth` is 1 when the flight script is
     /// skipped and 0 when it runs. `third` is 0 at every call made here.
-    void (*prepare_flight)(KingdomsUnit& unit, VtolOrder& order, int32_t third, int32_t fourth) =
-        nullptr;
+    void (*prepare_flight)(
+        void* context, KingdomsUnit& unit, KingdomsOrder& order, int32_t third, int32_t fourth
+    ) = nullptr;
     /// Nonzero when `unit` is beyond the span. Mode is 0 or 1. No motion,
     /// no squad or a span outside 1 to 5 gives zero.
-    int32_t (*within_span)(KingdomsUnit& unit, int32_t mode, int32_t span) = nullptr;
+    int32_t (*within_span)(void* context, KingdomsUnit& unit, int32_t mode, int32_t span) = nullptr;
     /// Writes a span point and returns it. `third` and `fourth` are the two
     /// small integers pushed with the unit.
-    WorldPos* (*span_point)(WorldPos& out, KingdomsUnit& unit, int32_t third, int32_t fourth) =
-        nullptr;
+    WorldPos* (*span_point)(
+        void* context, WorldPos& out, KingdomsUnit& unit, int32_t third, int32_t fourth
+    ) = nullptr;
     /// Builder slot near the unit, or null.
-    KingdomsUnit* (*pick_builder)(KingdomsUnit& unit) = nullptr;
+    KingdomsUnit* (*pick_builder)(void* context, KingdomsUnit& unit) = nullptr;
     /// Queues the chosen order. Nonzero means it was queued.
     /// The six values are the unit, the builder, then 0, 0, 1, 0.
     int32_t (*queue_chosen)(
+        void* context,
         KingdomsUnit& unit,
         KingdomsUnit& builder,
         int32_t third,
@@ -244,6 +175,7 @@ struct VtolFormationHooks {
     /// a null unit and the world point. `trailing` is zero at both calls.
     /// The word between the unit and the point on command 2 is zero.
     uint8_t (*choose_script)(
+        void* context,
         int32_t command,
         KingdomsUnit& unit,
         KingdomsUnit* subject,
@@ -252,14 +184,14 @@ struct VtolFormationHooks {
     ) = nullptr;
     /// Squad read. Nonzero means the seat has that squad entry.
     /// The first read must be nonzero. Any later nonzero read is enough.
-    int32_t (*squad_first)(uint32_t seat, uint32_t squad_index) = nullptr;
-    int32_t (*squad_second)(uint32_t seat, uint32_t squad_index) = nullptr;
-    int32_t (*squad_third)(uint32_t seat, uint32_t squad_index) = nullptr;
-    int32_t (*squad_fourth)(uint32_t seat, uint32_t squad_index) = nullptr;
+    int32_t (*squad_first)(void* context, uint32_t seat, uint32_t squad_index) = nullptr;
+    int32_t (*squad_second)(void* context, uint32_t seat, uint32_t squad_index) = nullptr;
+    int32_t (*squad_third)(void* context, uint32_t seat, uint32_t squad_index) = nullptr;
+    int32_t (*squad_fourth)(void* context, uint32_t seat, uint32_t squad_index) = nullptr;
     /// Drops the formation the unit is holding.
-    void (*release_formation)(KingdomsUnit& unit) = nullptr;
+    void (*release_formation)(void* context, KingdomsUnit& unit) = nullptr;
     /// Clears a hold on the unit. The value is zero at the only call.
-    void (*clear_hold)(KingdomsUnit& unit, int32_t value) = nullptr;
+    void (*clear_hold)(void* context, KingdomsUnit& unit, int32_t value) = nullptr;
 };
 
 /// Repair order for a flying unit.
@@ -291,7 +223,7 @@ struct VtolFormationHooks {
 ///        is empty.
 int32_t sim_order_vtol_get_repaired(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     uint32_t caller_flags,
     const KingdomsGame& game,
     uint32_t& draw_state,
@@ -320,7 +252,7 @@ int32_t sim_order_vtol_get_repaired(
 /// @return order result: 0, 1, 2, 3, 5, 7 or 8
 int32_t sim_step_vtol_air_order(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     uint32_t caller_flags,
     const KingdomsGame& game,
     uint32_t& draw_state,
@@ -348,7 +280,7 @@ int32_t sim_step_vtol_air_order(
 /// @return order result: 0, 1, 2, 3, 5, 7 or 8
 int32_t sim_order_vtol_standby_and_vtol_move_formation(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     uint32_t caller_flags,
     const KingdomsGame& game,
     uint32_t& draw_state,
@@ -383,7 +315,7 @@ int32_t sim_order_vtol_standby_and_vtol_move_formation(
 /// @quirk A build fraction that is not a number compares equal to zero.
 int32_t sim_order_vtol_move_formation_standby(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     uint32_t caller_flags,
     const KingdomsGame& game,
     uint32_t& draw_state,

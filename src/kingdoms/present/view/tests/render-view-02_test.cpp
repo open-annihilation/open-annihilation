@@ -6,6 +6,7 @@
 #include "oa/test/check.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <span>
@@ -1587,18 +1588,68 @@ void check_outlines() {
     OA_CHECK(vertices.empty());
 }
 
+// clang-format off
+// Reference cases, generated: set whsmxwvxyw, 20 cases. Do not edit by hand.
+enum PointInViewBuffer : int8_t { point_in_view_game, point_in_view_point };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PointInViewRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PointInViewCase {
+    const char* name{};
+    PointInViewRef at{};
+    int32_t game_left{};
+    int32_t game_top{};
+    int32_t game_width{};
+    int32_t game_height{};
+    int32_t point_position[3]{};
+    PointInViewRef match{};
+    uint32_t result{};
+};
+inline constexpr PointInViewCase point_in_view_cases[] = {
+    {"edge 0", {point_in_view_point, 0}, 20, 30, 40, 50, {1310720, 0, 1966080}, {point_in_view_game, 0}, 1u},
+    {"edge 1", {point_in_view_point, 0}, 20, 30, 40, 50, {3932160, 0, 5242880}, {point_in_view_game, 0}, 1u},
+    {"edge 2", {point_in_view_point, 0}, 20, 30, 40, 50, {3964928, 0, 5275648}, {point_in_view_game, 0}, 1u},
+    {"edge 3", {point_in_view_point, 0}, 20, 30, 40, 50, {1310065, 0, 2097152}, {point_in_view_game, 0}, 0u},
+    {"edge 4", {point_in_view_point, 0}, 20, 30, 40, 50, {3997696, 0, 2359296}, {point_in_view_game, 0}, 0u},
+    {"edge 5", {point_in_view_point, 0}, 20, 30, 40, 50, {1376256, 0, 1965425}, {point_in_view_game, 0}, 0u},
+    {"edge 6", {point_in_view_point, 0}, 20, 30, 40, 50, {1441792, 0, 5308416}, {point_in_view_game, 0}, 0u},
+    {"edge 7", {point_in_view_point, 0}, 20, 30, 40, 50, {1441792, 65536, 1966080}, {point_in_view_game, 0}, 0u},
+    {"edge 8", {point_in_view_point, 0}, 20, 30, 40, 50, {1441792, 65536, 1998848}, {point_in_view_game, 0}, 1u},
+    {"edge 9", {point_in_view_point, 0}, 20, 30, 40, 50, {1441792, -65536, 1933312}, {point_in_view_game, 0}, 1u},
+    {"edge 10", {point_in_view_point, 0}, 20, 30, 40, 50, {1441792, 229376, 5357568}, {point_in_view_game, 0}, 1u},
+    {"edge 11", {point_in_view_point, 0}, 20, 30, 40, 50, {1441792, -147456, 5234688}, {point_in_view_game, 0}, 0u},
+    {"edge 12", {point_in_view_point, 0}, 20, 30, 40, 50, {1441792, -147456, 5226496}, {point_in_view_game, 0}, 1u},
+    {"wrap 0", {point_in_view_point, 0}, -8, -9, 4, 10, {-458752, -327680, -458752}, {point_in_view_game, 0}, 1u},
+    {"wrap 1", {point_in_view_point, 0}, 0, 0, 0, 0, {0, 0, 0}, {point_in_view_game, 0}, 1u},
+    {"wrap 2", {point_in_view_point, 0}, 0, 0, -1, 1, {0, 0, 0}, {point_in_view_game, 0}, 0u},
+    {"wrap 3", {point_in_view_point, 0}, 1, 1, 2147483647, 4, {327680, 0, 131072}, {point_in_view_game, 0}, 0u},
+    {"wrap 4", {point_in_view_point, 0}, 1, 1, 5, 2147483647, {327680, 0, 131072}, {point_in_view_game, 0}, 0u},
+    {"wrap 5", {point_in_view_point, 0}, 0, -16386, 2, 2, {0, (-2147483647 - 1), 2147418112}, {point_in_view_game, 0}, 1u},
+    {"wrap 6", {point_in_view_point, 0}, -1, 16384, 2, 3, {0, 2147418112, (-2147483647 - 1)}, {point_in_view_game, 0}, 1u},
+};
+// End of reference cases whsmxwvxyw.
+// clang-format on
+
+void check_point_in_view() {
+    KingdomsGame game{};
+    for (const auto& row : point_in_view_cases) {
+        game.view_x = row.game_left;
+        game.view_y = row.game_top;
+        game.map_x = std::bit_cast<float>(row.game_width);
+        game.map_y = std::bit_cast<float>(row.game_height);
+        const auto& p = row.point_position;
+        const bool visible = view::console_test_point_in_view(game, {p[0], p[1], p[2]});
+        OA_CHECK(static_cast<uint32_t>(visible) == row.result);
+    }
+}
 } // namespace
 
 int main() {
     constexpr std::string_view expected[] = {
         "render_cycle_focus_unit",
-        "render_clear_view_focus",
-        "render_clamp_view_origin",
-        "render_clamp_view_target",
-        "render_set_view_or_target",
-        "render_center_view_on_point",
-        "render_chase_focus",
-        "render_shake_view",
         "render_begin_mouse_look",
         "render_drag_mouse_look",
         "render_edge_scroll_view",
@@ -1612,6 +1663,7 @@ int main() {
     };
     OA_CHECK(std::ranges::equal(view::camera_not_implemented(), expected));
     OA_CHECK(OA_KINGDOMS_VIEW_LIMIT == 320);
+    check_point_in_view();
     check_reset();
     check_load();
     check_save();

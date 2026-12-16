@@ -17,6 +17,86 @@ namespace oa::app::renderer_proof_scene {
 inline constexpr uint32_t scene_width = 640;
 inline constexpr uint32_t scene_height = 480;
 
+/// A material's pixel rectangle in the common atlas.
+struct AtlasRect {
+    uint32_t x{};
+    uint32_t y{};
+    uint32_t width{};
+    uint32_t height{};
+};
+
+/// Places texture rectangles in rows below a painted terrain page.
+struct AtlasShelf {
+    uint32_t width{}, limit{}, y{}, x{}, row_height{};
+
+    /// @param w material width in pixels
+    /// @param h material height in pixels
+    /// @return the next available rectangle, throwing if the page is full
+    AtlasRect place(uint32_t w, uint32_t h);
+};
+
+/// Adds an upright textured rectangle with its hotspot on the terrain.
+/// @param[out] vertices world triangles in submission order
+/// @param rectangle source texels with transparent holes
+/// @param left painted x coordinate at the left edge
+/// @param top painted y coordinate at the top edge
+/// @param anchor painted y coordinate at the foot
+/// @param height world elevation of the foot
+/// @param width_px atlas width in texels
+/// @param height_px atlas height in texels
+void append_cutout(
+    std::vector<renderer_proof_gpu::Vertex>& vertices,
+    AtlasRect rectangle,
+    float left,
+    float top,
+    float anchor,
+    float height,
+    uint32_t width_px,
+    uint32_t height_px
+);
+
+/// Adds a painted crop as two world triangles per height cell.
+/// @param[out] vertices vertices with positions and atlas coordinates
+/// @param width crop width in pixels, a whole number of cells
+/// @param height crop height in pixels, a whole number of cells
+/// @param cell_size cell edge in pixels, positive
+/// @param texture_width atlas width in texels
+/// @param texture_height atlas height in texels
+/// @param elevation height in pixels at a crop corner, including the far edges
+template <class Vertex, class Elevation>
+void append_ground(
+    std::vector<Vertex>& vertices,
+    uint32_t width,
+    uint32_t height,
+    uint32_t cell_size,
+    uint32_t texture_width,
+    uint32_t texture_height,
+    Elevation elevation
+) {
+    const auto vertex = [&](uint32_t x, uint32_t y) {
+        const float altitude = elevation(x, y);
+        return Vertex{
+            static_cast<float>(x),
+            altitude,
+            static_cast<float>(y) + altitude * 0.5F,
+            static_cast<float>(x) / static_cast<float>(texture_width),
+            static_cast<float>(y) / static_cast<float>(texture_height)
+        };
+    };
+    for (uint32_t y = 0; y < height; y += cell_size) {
+        for (uint32_t x = 0; x < width; x += cell_size) {
+            const Vertex top_left = vertex(x, y);
+            const Vertex top_right = vertex(x + cell_size, y);
+            const Vertex bottom_left = vertex(x, y + cell_size);
+            const Vertex bottom_right = vertex(x + cell_size, y + cell_size);
+            vertices.insert(
+                vertices.end(),
+                {top_left, top_right, bottom_right, top_left, bottom_right, bottom_left}
+            );
+        }
+    }
+}
+
 /// Owned geometry, atlas and independently rasterised reference images.
 struct Scene {
     uint32_t width{scene_width};

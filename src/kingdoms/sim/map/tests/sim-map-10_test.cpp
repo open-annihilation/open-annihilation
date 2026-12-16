@@ -8,9 +8,11 @@
 #include "oa/kingdoms/sim/map.hpp"
 
 #include "oa/data/save_bank/bank.hpp"
+#include "oa/kingdoms/sim/movement/ground.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
 #include "oa/test/check.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -3237,6 +3239,415 @@ inline constexpr MapDrawSegmentIfVisibleCall map_draw_segment_if_visible_calls[]
 // End of reference cases jrykykwstr.
 // clang-format on
 
+// clang-format off
+// Reference cases, generated: set yxmpwjhxmy, 42 cases. Do not edit by hand.
+enum SettlePiecesBuffer : int8_t { settle_pieces_game, settle_pieces_unit, settle_pieces_kind, settle_pieces_motion, settle_pieces_node, settle_pieces_faces, settle_pieces_indices, settle_pieces_vertices, settle_pieces_plots };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SettlePiecesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SettlePiecesCase {
+    SettlePiecesRef actor{};
+    int32_t game_width{};
+    int32_t game_height{};
+    uint8_t game_sea{};
+    SettlePiecesRef game_plots{};
+    uint32_t game_tick{};
+    SettlePiecesRef unit_motion{};
+    int32_t unit_x{};
+    int32_t unit_y{};
+    int32_t unit_z{};
+    uint16_t unit_bank{};
+    uint16_t unit_heading{};
+    uint16_t unit_pitch{};
+    uint16_t unit_drawn{};
+    SettlePiecesRef unit_type{};
+    int32_t unit_limit{};
+    uint32_t unit_flags{};
+    int32_t kind_water{};
+    int32_t kind_road{};
+    int32_t kind_bank{};
+    int32_t kind_pitch{};
+    uint32_t kind_traits{};
+    SettlePiecesRef kind_model{};
+    int32_t motion_speed{};
+    uint32_t motion_moved{};
+    uint16_t motion_flags{};
+    int32_t node_face{};
+    SettlePiecesRef node_vertices{};
+    SettlePiecesRef node_faces{};
+    SettlePiecesRef faces_indices{};
+    uint16_t indices_i0{};
+    uint16_t indices_i1{};
+    uint16_t indices_i2{};
+    uint16_t indices_i3{};
+    int32_t vertices_x0{};
+    int32_t vertices_z0{};
+    int32_t vertices_x1{};
+    int32_t vertices_z1{};
+    int32_t vertices_x2{};
+    int32_t vertices_z2{};
+    int32_t vertices_x3{};
+    int32_t vertices_z3{};
+    uint8_t plots_h0{};
+    uint8_t plots_h1{};
+    uint8_t plots_h2{};
+    uint8_t plots_h3{};
+    uint8_t plots_h4{};
+    uint8_t plots_h5{};
+    uint8_t plots_h6{};
+    uint8_t plots_h7{};
+    uint8_t plots_h8{};
+    SettlePiecesRef match{};
+    /// Index into settle_pieces_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into settle_pieces_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SettlePiecesCase settle_pieces_cases[] = {
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 0, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, -1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 6, 0, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 1u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 6, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 8192u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 12, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 16384u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 18, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 32768u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 24, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 49152u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 30, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 65535u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 36, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 458753, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 42, 0, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 393218, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 42, 0, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1572865, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 42, 0, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1638402, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 42, 0, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 524289, 305419896, 458754, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 42, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1507329, 305419896, 1572866, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 48, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 40001, 100001, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 54, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 0, 0, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 60, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 0u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, {settle_pieces_game, 0}, 66, 4, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 1u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 70, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16781313u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 76, 6, 0, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 82, 6, 0, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 32u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 88, 6, 4, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 18432u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 94, 6, 8, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 34816u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 100, 6, 12, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 1000u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 106, 6, 16, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1638401, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 112, 0, 20, 1},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 393218, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 112, 0, 21, 2},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1638402, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 112, 0, 23, 0},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 149u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 112, 6, 23, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 120u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 118, 6, 27, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 91u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 124, 6, 31, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 90u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 130, 4, 35, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 89u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 134, 4, 39, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 151u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 138, 4, 43, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 131071, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 142, 6, 47, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 131072, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 148, 6, 51, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 262144, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 154, 4, 55, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 312345, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 158, 4, 59, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 150000, 150u, 2048u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 162, 6, 63, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 150000, 150u, 4096u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 168, 4, 67, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 150000, 150u, 6144u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 172, 6, 71, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 0, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, 0, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 178, 6, 75, 4},
+    {{settle_pieces_unit, 0}, 3, 3, 81u, {settle_pieces_plots, 0}, 150u, {settle_pieces_motion, 0}, 1048577, 305419896, 1048578, 113u, 0u, 112u, 2048u, {settle_pieces_kind, 0}, 524288, 16777217u, 32768, 131072, 65536, 65536, 4096u, {settle_pieces_node, 0}, -32768, 150u, 0u, 1, {settle_pieces_vertices, 0}, {settle_pieces_faces, 0}, {settle_pieces_indices, 0}, 2u, 1u, 3u, 0u, -524288, 458752, 524288, -458752, -524288, -458752, 524288, 458752, 6u, 50u, 140u, 30u, 41u, 80u, 29u, 15u, 60u, {settle_pieces_game, 0}, 184, 6, 79, 4},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SettlePiecesChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SettlePiecesChange settle_pieces_changes[] = {
+    {settle_pieces_unit, 110, 0x2e},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x7e},
+    {settle_pieces_unit, 125, 0xdb},
+    {settle_pieces_unit, 128, 0x7e},
+    {settle_pieces_unit, 129, 0x1e},
+    {settle_pieces_unit, 110, 0x2e},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x9f},
+    {settle_pieces_unit, 125, 0xd9},
+    {settle_pieces_unit, 128, 0x22},
+    {settle_pieces_unit, 129, 0x1b},
+    {settle_pieces_unit, 110, 0x2b},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x84},
+    {settle_pieces_unit, 125, 0xce},
+    {settle_pieces_unit, 128, 0x81},
+    {settle_pieces_unit, 129, 0xef},
+    {settle_pieces_unit, 110, 0x2d},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x27},
+    {settle_pieces_unit, 125, 0xd5},
+    {settle_pieces_unit, 128, 0x53},
+    {settle_pieces_unit, 129, 0xd2},
+    {settle_pieces_unit, 110, 0x2e},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x15},
+    {settle_pieces_unit, 125, 0x32},
+    {settle_pieces_unit, 128, 0x82},
+    {settle_pieces_unit, 129, 0xe1},
+    {settle_pieces_unit, 110, 0x2d},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0xfb},
+    {settle_pieces_unit, 125, 0x09},
+    {settle_pieces_unit, 128, 0xad},
+    {settle_pieces_unit, 129, 0x2d},
+    {settle_pieces_unit, 110, 0x2e},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x9b},
+    {settle_pieces_unit, 125, 0xdd},
+    {settle_pieces_unit, 128, 0x00},
+    {settle_pieces_unit, 129, 0x20},
+    {settle_pieces_unit, 110, 0x1f},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x00},
+    {settle_pieces_unit, 125, 0xe0},
+    {settle_pieces_unit, 128, 0x1c},
+    {settle_pieces_unit, 129, 0xed},
+    {settle_pieces_unit, 110, 0x2f},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x29},
+    {settle_pieces_unit, 125, 0xcf},
+    {settle_pieces_unit, 128, 0x20},
+    {settle_pieces_unit, 129, 0x26},
+    {settle_pieces_unit, 110, 0x2e},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x3b},
+    {settle_pieces_unit, 125, 0xd1},
+    {settle_pieces_unit, 128, 0x96},
+    {settle_pieces_unit, 129, 0x16},
+    {settle_pieces_unit, 110, 0x2e},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x00},
+    {settle_pieces_unit, 125, 0xc0},
+    {settle_pieces_unit, 128, 0x00},
+    {settle_pieces_unit, 129, 0x40},
+    {settle_pieces_unit, 110, 0xff},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x00},
+    {settle_pieces_unit, 128, 0x00},
+    {settle_pieces_unit, 110, 0x2e},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x7e},
+    {settle_pieces_unit, 125, 0xdb},
+    {settle_pieces_unit, 128, 0x7e},
+    {settle_pieces_unit, 129, 0x1e},
+    {settle_pieces_unit, 110, 0x2e},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x7e},
+    {settle_pieces_unit, 125, 0xdb},
+    {settle_pieces_unit, 128, 0x7e},
+    {settle_pieces_unit, 129, 0x1e},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x11},
+    {settle_pieces_unit, 125, 0x05},
+    {settle_pieces_unit, 128, 0x38},
+    {settle_pieces_unit, 129, 0xfa},
+    {settle_pieces_unit, 110, 0x2f},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x00},
+    {settle_pieces_unit, 125, 0xe0},
+    {settle_pieces_unit, 128, 0x22},
+    {settle_pieces_unit, 129, 0x1b},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x11},
+    {settle_pieces_unit, 125, 0x05},
+    {settle_pieces_unit, 128, 0xc8},
+    {settle_pieces_unit, 129, 0x05},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0xef},
+    {settle_pieces_unit, 125, 0xfa},
+    {settle_pieces_unit, 128, 0xc8},
+    {settle_pieces_unit, 129, 0x05},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x11},
+    {settle_pieces_unit, 125, 0x05},
+    {settle_pieces_unit, 128, 0x38},
+    {settle_pieces_unit, 129, 0xfa},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x11},
+    {settle_pieces_unit, 125, 0x05},
+    {settle_pieces_unit, 128, 0x38},
+    {settle_pieces_unit, 129, 0xfa},
+    {settle_pieces_unit, 110, 0x50},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x8b},
+    {settle_pieces_unit, 125, 0x02},
+    {settle_pieces_unit, 128, 0x18},
+    {settle_pieces_unit, 129, 0xfd},
+    {settle_pieces_unit, 110, 0x50},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x8b},
+    {settle_pieces_unit, 125, 0x02},
+    {settle_pieces_unit, 128, 0x18},
+    {settle_pieces_unit, 129, 0xfd},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x00},
+    {settle_pieces_unit, 128, 0x00},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x00},
+    {settle_pieces_unit, 128, 0x00},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x00},
+    {settle_pieces_unit, 128, 0x00},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x11},
+    {settle_pieces_unit, 125, 0x05},
+    {settle_pieces_unit, 128, 0x38},
+    {settle_pieces_unit, 129, 0xfa},
+    {settle_pieces_unit, 110, 0x50},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x8b},
+    {settle_pieces_unit, 125, 0x02},
+    {settle_pieces_unit, 128, 0x18},
+    {settle_pieces_unit, 129, 0xfd},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x00},
+    {settle_pieces_unit, 128, 0x00},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x00},
+    {settle_pieces_unit, 128, 0x00},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x11},
+    {settle_pieces_unit, 125, 0x05},
+    {settle_pieces_unit, 128, 0x38},
+    {settle_pieces_unit, 129, 0xfa},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x00},
+    {settle_pieces_unit, 128, 0x00},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x11},
+    {settle_pieces_unit, 125, 0x05},
+    {settle_pieces_unit, 128, 0x38},
+    {settle_pieces_unit, 129, 0xfa},
+    {settle_pieces_unit, 110, 0x51},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x11},
+    {settle_pieces_unit, 125, 0x05},
+    {settle_pieces_unit, 128, 0x38},
+    {settle_pieces_unit, 129, 0xfa},
+    {settle_pieces_unit, 110, 0x50},
+    {settle_pieces_unit, 111, 0x00},
+    {settle_pieces_unit, 124, 0x8d},
+    {settle_pieces_unit, 125, 0x07},
+    {settle_pieces_unit, 128, 0x66},
+    {settle_pieces_unit, 129, 0xf7},
+};
+enum SettlePiecesCalled : uint8_t { settle_pieces_calls_clock };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SettlePiecesCall {
+    SettlePiecesCalled called{};
+    uint8_t argument_count{};
+    SettlePiecesRef arguments[1]{};
+    SettlePiecesRef result{};
+};
+inline constexpr SettlePiecesCall settle_pieces_calls[] = {
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+    {settle_pieces_calls_clock, 0, {}, {-1, 31}},
+};
+// End of reference cases yxmpwjhxmy.
+
+// clang-format on
+
 template <typename Change>
 void expect_buffer(
     const void* before,
@@ -3407,6 +3818,97 @@ template <typename Call>
 void touch_calls(const Call* calls, uint32_t first, uint32_t count) {
     for (uint32_t index = first; index < first + count; ++index) {
         OA_CHECK(calls[index].argument_count <= 3);
+    }
+}
+
+/// Compare each pose byte and every clock read, including reads before an edge exit.
+void check_corner_heights() {
+    using oa::kingdoms::KingdomsPoint;
+    using oa::kingdoms::sim::movement::Motion;
+    for (const auto& c : settle_pieces_cases) {
+        auto game = std::make_unique<KingdomsGame>();
+        game->map_tiles_x = c.game_width;
+        game->map_tiles_y = c.game_height;
+        game->sea_level = c.game_sea;
+        game->sim_tick = c.game_tick;
+        std::array<MapPlot, 9> plots{};
+        const uint8_t heights[]{
+            c.plots_h0,
+            c.plots_h1,
+            c.plots_h2,
+            c.plots_h3,
+            c.plots_h4,
+            c.plots_h5,
+            c.plots_h6,
+            c.plots_h7,
+            c.plots_h8
+        };
+        for (size_t i = 0; i < plots.size(); ++i)
+            plots[i].height = heights[i];
+        KingdomsUnit unit{};
+        unit.pos_x = c.unit_x;
+        unit.pos_y = c.unit_y;
+        unit.pos_z = c.unit_z;
+        unit.bank = c.unit_bank;
+        unit.pitch = c.unit_pitch;
+        unit.heading = c.unit_heading;
+        unit.drawn_word = c.unit_drawn;
+        unit.speed_limit = c.unit_limit;
+        unit.flags = c.unit_flags;
+        KingdomsUnitDef def{};
+        def.water_multiplier = c.kind_water;
+        def.road_multiplier = c.kind_road;
+        def.bank_scale = c.kind_bank;
+        def.pitch_scale = c.kind_pitch;
+        def.trait_flags = c.kind_traits;
+        Motion motion{};
+        motion.speed = c.motion_speed;
+        motion.moved_tick = c.motion_moved;
+        motion.flags = c.motion_flags;
+        const KingdomsPoint vertices[] = {
+            {c.vertices_x0, 0, c.vertices_z0},
+            {c.vertices_x1, 0, c.vertices_z1},
+            {c.vertices_x2, 0, c.vertices_z2},
+            {c.vertices_x3, 0, c.vertices_z3}
+        };
+        const KingdomsPoint corners[] = {
+            vertices[c.indices_i0],
+            vertices[c.indices_i1],
+            vertices[c.indices_i2],
+            vertices[c.indices_i3]
+        };
+        const std::span<const KingdomsPoint> selected =
+            c.node_face < 0 ? std::span<const KingdomsPoint>{}
+                            : std::span<const KingdomsPoint>{corners};
+
+        struct Reads {
+            uint32_t next;
+            uint32_t end;
+        };
+
+        Reads reads{c.first_call, c.first_call + c.call_count};
+        const auto before = unit;
+        oa::kingdoms::sim::map::map_settle_pieces(
+            *game, plots, unit, def, selected, &motion, &reads, [](void* ctx) -> uint32_t {
+                auto& r = *static_cast<Reads*>(ctx);
+                OA_CHECK(r.next < r.end);
+                if (r.next >= r.end)
+                    return 0;
+                const auto& call = settle_pieces_calls[r.next++];
+                OA_CHECK(call.called == settle_pieces_calls_clock && call.argument_count == 0);
+                return static_cast<uint32_t>(call.result.offset);
+            }
+        );
+        OA_CHECK(reads.next == reads.end);
+        expect_buffer(
+            &before,
+            &unit,
+            sizeof(unit),
+            settle_pieces_unit,
+            settle_pieces_changes,
+            c.first_change,
+            c.change_count
+        );
     }
 }
 
@@ -4175,6 +4677,7 @@ void call_bad_seat() {
 } // namespace
 
 int main() {
+    check_corner_heights();
     check_recorded();
     test_plots_and_height();
     test_clamp_pick_place();

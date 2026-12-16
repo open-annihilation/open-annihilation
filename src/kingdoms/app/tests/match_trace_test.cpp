@@ -1,0 +1,122 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "match_trace.hpp"
+
+#include "oa/base/bytes.hpp"
+#include "oa/test/check.hpp"
+
+#include <array>
+#include <cstring>
+#include <memory>
+#include <sstream>
+#include <vector>
+
+namespace {
+using namespace oa::kingdoms;
+
+void check_stream() {
+    auto game = std::make_unique<KingdomsGame>();
+    game->sim_tick = 100;
+    std::vector<KingdomsUnit> units(1501);
+    auto& unit = units[1];
+    unit.slot_index = 1;
+    unit.type_index = 14;
+    unit.heap_block = 92;
+    unit.motion = 173;
+    for (auto& slot : unit.weapons)
+        slot.weapon = 7;
+    unit.node_list = 17;
+    unit.flagged_node_list = 29;
+    unit.pos_x = 38797312;
+    unit.sight.selected_seat = 2;
+    unit.held_altitude = -52;
+    unit.carrier = 4;
+    unit.chain = 5;
+    unit.chain_next = 6;
+    unit.def = 14;
+    unit.seat = 1;
+    unit.script = 81;
+    unit.script_machine = 33;
+    unit.callback_list = 45;
+    unit.credit_unit = 7;
+    units.back().slot_index = 1500;
+
+    auto& player = game->players[0];
+    player.occupied = 1;
+    player.clock_delta = -28;
+    player.clock_sample = 139;
+    std::memset(player.block_after_clock_sample, 42, sizeof(player.block_after_clock_sample));
+    player.player_info = 6;
+    player.units_begin = 1;
+    player.units_end = 150;
+    player.squad_group = 39;
+    player.squads = 40;
+    player.los_bytes = 3;
+    player.float_object = 2;
+    game->players[10].occupied = 1;
+    std::array<KingdomsPlayerPool, 2> pools{};
+    pools[1].level = 3;
+    pools[1].cap = 10;
+    std::memset(pools[1].samples, 7, sizeof(pools[1].samples));
+
+    sim::combat::ShotPool shots{};
+    shots.count = 2;
+    auto& shot = shots.shots[0];
+    shot.weapon = 76;
+    KingdomsFeatureCursor cursor{};
+    cursor.sequence = 128;
+    std::memcpy(shot.weapon_art_state, &cursor, sizeof(cursor));
+    std::memcpy(shot.weapon_shadow_state, &cursor, sizeof(cursor));
+    shot.palette = 73;
+    shot.target = 8;
+    shot.owner = 2;
+    shot.hit_unit = 9;
+    shot.slide_link = 91;
+    shot.model = 0xfedcba98u;
+    shot.effect = 88;
+    shot.object_a = 32;
+    shot.object_b = 43;
+    shot.object_c = 94;
+    shot.wander_seed = 23;
+    shots.shots[1].flags = 2;
+    shots.shots[2].weapon = 11;
+
+    const app::TickSample sample{*game, units, pools, shots, 19, 31};
+    std::ostringstream bytes, report;
+    OA_CHECK(app::write_match_tick(sample, 7, true, &bytes, report));
+    // Header, tick, then total, units, projectiles, players and runtime random.
+    constexpr uint32_t words[] = {
+        0x3154414f, 1,          24, 7, 1,  100, 1, 0x2485d1a9, 0xe019036a, 19, 16, 100,
+        0,          0xbe25f275, 0,  4, 16, 100, 1, 0x2485d1a9, 0,          1,  16, 100,
+        4,          0x31ec31fc, 0,  1, 16, 100, 5, 0xe019036a, 0,          2,  16, 100,
+        6,          31,         0,  1
+    };
+    const auto data = bytes.str();
+    OA_CHECK(data.size() == 160);
+    if (data.size() == sizeof(words)) {
+        const auto* raw = reinterpret_cast<const uint8_t*>(data.data());
+        for (const auto word : words) {
+            OA_CHECK(oa::base::bytes::load_le32(raw) == word);
+            raw += sizeof(word);
+        }
+    }
+    OA_CHECK(unit.def == 14 && player.clock_delta == -28 && shot.model == 0xfedcba98u);
+    game->sim_tick = 101;
+    OA_CHECK(app::write_match_tick(sample, 7, false, &bytes, report));
+    OA_CHECK(bytes.str().size() == 304);
+    OA_CHECK(report.str() == "Tick 100: state be25f275, units 1, players 2, projectiles 1\n");
+    bytes.setstate(std::ios::badbit);
+    OA_CHECK(!app::write_match_tick(sample, 7, false, &bytes, report));
+    game->sim_tick = 200;
+    OA_CHECK(app::write_match_tick(sample, 7, false, nullptr, report));
+    OA_CHECK(report.str().find("Tick 200: state be25f275") != std::string::npos);
+    player.float_object = 3;
+    OA_CHECK(!app::write_match_tick(sample, 7, false, nullptr, report));
+}
+} // namespace
+
+int main() {
+    check_stream();
+    return oa::test::check_exit_status();
+}

@@ -27,6 +27,7 @@ target_link_libraries(oa-kingdoms-sim-scenario
     oa::kingdoms::sim::script
     oa::kingdoms::sim::visibility
   PRIVATE
+    oa::sim::particle_steps
     oa::base::bytes
     oa::kingdoms::sim::health
     oa::base::game_math

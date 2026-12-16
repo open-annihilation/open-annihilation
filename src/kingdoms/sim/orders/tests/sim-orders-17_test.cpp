@@ -33,7 +33,6 @@ using oa::kingdoms::sim::map::MapPlot;
 using oa::kingdoms::sim::orders::OrderPoint;
 using oa::kingdoms::sim::orders::order_choice_not_implemented;
 using oa::kingdoms::sim::orders::sim_choose_order_script;
-using oa::kingdoms::sim::orders::unit_occupy_follow;
 
 namespace {
 
@@ -482,9 +481,9 @@ void check_pickup_and_assist() {
     world.target.seat_byte = 5;
     expect_script(world, choose(world, 1, &world.target, nullptr, 0, 1), "MOVE_GROUND");
     world.target.seat_byte = 4;
-    unit_occupy_follow(world.target) = 1;
+    world.target.occupy_follow = 1;
     expect_script(world, choose(world, 1, &world.target, nullptr, 0, 1), "MOVE_GROUND");
-    unit_occupy_follow(world.target) = 0;
+    world.target.occupy_follow = 0;
     world.target.carrier = 9;
     world.carrier.flags = 0;
     expect_script(world, choose(world, 1, &world.target, nullptr, 0, 1), "MOVE_GROUND");

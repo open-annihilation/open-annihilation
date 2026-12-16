@@ -695,7 +695,7 @@ void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
         );
     }
     phase(v, 4);
-    const bool after = need(h.cursor, "cursor")(h.context).mode != 0;
+    const bool after = need(h.cursor, "cursor")(h.context).expanded != 0;
     if (!after && draw)
         need(h.ghost, "build preview")(h.context);
     need(h.reset, "restore surface")(h.context, device);

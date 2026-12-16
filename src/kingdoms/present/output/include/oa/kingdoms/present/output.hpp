@@ -50,6 +50,13 @@ struct Channels {
 /// @return the window pixel
 [[nodiscard]] uint32_t display_colour(uint16_t sample) noexcept;
 
+/// Expands the game's 5-6-5 display word into an opaque window pixel.
+/// The low bit of green is clear before the six-bit channel is widened.
+///
+/// @param sample the frame's sample
+/// @return the displayed colour
+[[nodiscard]] uint32_t display_rgb565(uint16_t sample) noexcept;
+
 /// The access through which the shared drawing code (oa/present/drawing)
 /// reads and writes a frame: its samples, its stride in bytes, its width and
 /// its height.
@@ -88,7 +95,7 @@ void draw_picture(
 ) noexcept;
 
 /// Converts a rectangle of a frame into opaque 32-bit window pixels
-/// (display_colour), one row of `pixels` for each row of the rectangle. A
+/// with the selected colour expansion, one row of `pixels` for each row of the rectangle. A
 /// rectangle that leaves the frame converts nothing.
 ///
 /// @param frame the frame
@@ -98,6 +105,7 @@ void draw_picture(
 /// @param height rows
 /// @param[out] pixels the first converted row, 4 bytes a pixel
 /// @param pitch bytes from one row of `pixels` to the next
+/// @param expand colour expansion for the target display
 void convert_xrgb(
     const surface::Frame& frame,
     int32_t x,
@@ -105,7 +113,8 @@ void convert_xrgb(
     int32_t width,
     int32_t height,
     uint8_t* pixels,
-    std::size_t pitch
+    std::size_t pitch,
+    decltype(display_colour)* expand = display_colour
 ) noexcept;
 
 /// Converts a rectangle of a frame into 5-6-5 window pixels

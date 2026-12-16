@@ -7,7 +7,10 @@
 
 #include "oa/present/drawing/access.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace oa::present::drawing {
 
@@ -67,6 +70,25 @@ void init_surface(
 ) noexcept {
     access.describe(surface, width, height, pitch, pixels, 0, 0);
     reset_clip(access, surface);
+}
+
+/// Allocates and describes a tightly packed memory surface.
+/// @param access the caller's record access
+/// @param width columns in pixels
+/// @param height rows in pixels
+/// @param allocate receives a pixel count and returns a surface pointer and its pixels
+/// @return the surface with zero origin and the entire clip, or null on allocation failure
+template <class Access, class Allocate>
+[[nodiscard]] typename Access::Surface*
+create_surface(const Access& access, int32_t width, int32_t height, Allocate allocate) {
+    const auto w = static_cast<std::size_t>(std::max(width, 0));
+    const auto h = static_cast<std::size_t>(std::max(height, 0));
+    if (h && w > std::numeric_limits<std::size_t>::max() / h)
+        return nullptr;
+    auto [surface, pixels] = allocate(w * h);
+    if (surface)
+        init_surface(access, *surface, width, height, width, pixels);
+    return surface;
 }
 
 /// Views a raw sprite's pixels as a memory surface whose origin is the sprite hotspot.

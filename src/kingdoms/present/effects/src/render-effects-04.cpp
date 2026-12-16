@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/present/effects.hpp"
 
+#include "oa/sim/particle_steps.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/base/geometry.hpp"
@@ -81,9 +82,29 @@ oa_ref32 remove_sprite(WorldSprites& list, oa_ref32 slot) {
     return next;
 }
 
-/// Resolves one of the manager's linked entries.
-WorldEffect& effect(EffectStorage& storage, oa_ref32 slot) {
-    return storage.pool.nodes[(slot - storage.pool_base) / sizeof(WorldEffect)];
+/// Tests the viewport first, then the viewing player's coverage.
+bool in_sight(
+    const KingdomsGame& game,
+    const KingdomsMatchSettings& settings,
+    const sim::visibility::SightBuffers& sight,
+    const CellPoint& position
+) {
+    if (!view::console_test_point_in_view(game, position))
+        return false;
+    const auto seat = game.periodic_seat;
+    if (seat >= std::size(game.players))
+        not_implemented("world sprite viewer");
+    return sim::visibility::local_seat_sees_point(
+        game.players[seat], position, settings, sight.grid, sight.los[seat], seat
+    );
+}
+
+/// The script cache stores offsets from the first block header.
+template <class Record>
+Record& flying_record(EffectCacheBuffer& cache, oa_ref32 slot) {
+    if (slot < sizeof(cache.first) || slot > sizeof(cache) - sizeof(Record))
+        not_implemented("flying piece cache reference");
+    return *reinterpret_cast<Record*>(cache.remaining.data() + (slot - sizeof(cache.first)));
 }
 
 /// Locks the current drawing backend.
@@ -117,6 +138,75 @@ void render_clear_effects_on_leave(WorldSprites& list) {
     render_clear_effects_while_loading(list);
 }
 
+void gui_draw_visible_effect_nodes(
+    const WorldSprites& list,
+    const KingdomsGame& game,
+    const KingdomsMatchSettings& settings,
+    const sim::visibility::SightBuffers& sight,
+    const PictureHooks& pictures
+) {
+    auto slot = list.nodes.at(list.head).next;
+    while (slot != list.head) {
+        const auto& node = list.nodes.at(slot);
+        if (in_sight(game, settings, sight, node.sprite.position))
+            view::draw_visible_sprite(game, node.sprite, pictures);
+        slot = node.next;
+    }
+}
+
+sim::script::calls::FlyingBlock& EffectStorage::flying_block(oa_ref32 machine) {
+    using sim::script::calls::FlyingBlock;
+    const auto offset = machine - cache_base;
+    if (machine < cache_base || offset < offsetof(FlyingBlock, machine))
+        not_implemented("flying model reference");
+    return flying_record<FlyingBlock>(
+        cache, static_cast<oa_ref32>(offset - offsetof(FlyingBlock, machine))
+    );
+}
+
+WorldEffect& EffectStorage::effect(oa_ref32 slot) {
+    const auto offset = slot - pool_base;
+    if (offset >= sizeof(pool.effects.nodes) || offset % sizeof(WorldEffect))
+        not_implemented("world effect slot");
+    return pool.effects.nodes[offset / sizeof(WorldEffect)];
+}
+
+void render_draw_flying_pieces(
+    EffectStorage& storage,
+    const KingdomsGame& game,
+    const KingdomsMatchSettings& settings,
+    const sim::visibility::SightBuffers& sight,
+    const FlyingDraw& draw
+) {
+    using sim::script::calls::FlyingBlock;
+    auto& unit = storage.pool.preview;
+    for (auto slot : storage.pool.slots) {
+        if (!slot)
+            continue;
+        auto& block = flying_record<FlyingBlock>(storage.cache, slot);
+        const auto& flight = block.request;
+        if (!in_sight(game, settings, sight, flight.position))
+            continue;
+        const auto& piece = flying_record<KingdomsModelPiece>(storage.cache, flight.piece);
+        unit.script_machine = storage.cache_base + slot + offsetof(FlyingBlock, machine);
+        unit.def = flight.definition;
+        unit.seat_byte = static_cast<uint8_t>(flight.seat);
+        unit.pos_x = flight.position.x;
+        unit.pos_y = flight.position.y;
+        unit.pos_z = flight.position.z;
+        unit.bank = static_cast<uint16_t>(piece.bank);
+        unit.pitch = static_cast<uint16_t>(piece.pitch);
+        unit.heading = static_cast<uint16_t>(piece.heading);
+        block.machine.unit = storage.pool_base + offsetof(EffectPool, preview);
+        block.machine.transform_dirty = 1;
+        auto& root = flying_record<KingdomsModelPiece>(storage.cache, block.machine.root_piece);
+        root.transform_stamp = 0;
+        if (root.flags & 2)
+            block.machine.draw_count = 0;
+        require(draw.paint, "render_draw_unit_models")(draw.context, unit, block);
+    }
+}
+
 void render_advance_effect_nodes(WorldSprites& list, const PictureHooks& pictures) {
     auto slot = list.nodes.at(list.head).next;
     while (slot != list.head) {
@@ -141,21 +231,21 @@ void render_tick_anim_plays(
 
 EffectPool& render_init_effect_pool(EffectStorage& storage) {
     auto& pool = storage.pool;
-    pool.cache = {};
+    pool.held = 0;
     auto slot = storage.pool_base;
-    for (auto& node : pool.nodes) {
+    for (auto& node : pool.effects.nodes) {
         slot += sizeof(WorldEffect);
         node.next = slot;
     }
-    pool.nodes[std::size(pool.nodes) - 1].next = 0;
+    pool.effects.nodes[std::size(pool.effects.nodes) - 1].next = 0;
     pool.free_head = storage.pool_base;
-    pool.active = 0;
-    pool.cache.capacity = effect_cache_bytes;
-    pool.cache.block = storage.cache_base;
-    pool.cache.cursor = storage.cache_base;
+    pool.effects.active = 0;
+    pool.capacity = effect_cache_bytes;
+    pool.storage = storage.cache_base;
+    pool.cursor = static_cast<int32_t>(storage.cache_base);
     storage.cache.first = {0, effect_cache_bytes};
-    for (size_t i = 0; i < EffectPool::flying_limit; ++i)
-        pool.flying[i] = 0;
+    for (size_t i = 0; i < std::size(pool.slots); ++i)
+        pool.slots[i] = 0;
     pool.preview = {};
     return pool;
 }
@@ -165,10 +255,10 @@ oa_ref32 render_pop_effect_freelist(EffectStorage& storage) {
     const auto slot = pool.free_head;
     if (!slot)
         return 0;
-    auto& node = effect(storage, slot);
+    auto& node = storage.effect(slot);
     pool.free_head = node.next;
-    node.next = pool.active;
-    pool.active = slot;
+    node.next = pool.effects.active;
+    pool.effects.active = slot;
     return slot;
 }
 
@@ -188,7 +278,7 @@ oa_ref32
 render_random_explosion_sequence(const ExplosionClasses& classes, int32_t index, uint32_t& random) {
     const auto& row = classes.rows[size_t(index)];
     const auto draw = oa::base::rand15::rand15_step(&random);
-    const auto choice = int64_t(draw) * row.count / random_range;
+    const auto choice = int64_t(draw) * row.child_count / random_range;
     const auto slot = row.sequences;
     const auto block = std::prev(classes.sequences.upper_bound(slot));
     const auto first = (slot - block->first) / sizeof(oa_ref32);
@@ -207,7 +297,7 @@ void render_spawn_world_effect(
     const auto slot = render_pop_effect_freelist(storage);
     if (!slot)
         return;
-    auto& node = effect(storage, slot);
+    auto& node = storage.effect(slot);
     node.position = position;
     if (kind == absent)
         node.cursor.sequence = 0;
@@ -236,9 +326,9 @@ void render_expire_effect_nodes(EffectStorage& storage, WorldEffects& world) {
     auto& pool = storage.pool;
     require(world.hooks.settle, "settle flying pieces")(world.hooks.context, pool);
     oa_ref32 previous = 0;
-    auto slot = pool.active;
+    auto slot = pool.effects.active;
     while (slot) {
-        auto& node = effect(storage, slot);
+        auto& node = storage.effect(slot);
         if (node.cursor.sequence)
             advance(node.cursor, world.pictures);
         if (node.timed && world.game.sim_tick - node.start > light_ticks[node.light])
@@ -246,9 +336,9 @@ void render_expire_effect_nodes(EffectStorage& storage, WorldEffects& world) {
         const auto next = node.next;
         if (!node.cursor.sequence && !node.timed) {
             if (previous)
-                effect(storage, previous).next = next;
+                storage.effect(previous).next = next;
             else
-                pool.active = next;
+                pool.effects.active = next;
             node.next = pool.free_head;
             pool.free_head = slot;
         } else
@@ -288,6 +378,95 @@ void render_draw_effect_list(
         slot = node.next;
     }
     unlock(hooks.device);
+}
+
+namespace {
+template <class Expired>
+void recycle_energy(EnergyEmitter& emitter, EnergyStore& store, Expired expired) {
+    auto& nodes = store.nodes;
+    const auto head = emitter.head;
+    oa::sim::effect_particles::steps::walk(
+        oa_ref32{nodes.at(head).next},
+        head,
+        [&](oa_ref32 link) { return nodes.at(link).next; },
+        expired,
+        [&](oa_ref32, oa_ref32 link, oa_ref32 next) {
+            auto& node = nodes.at(link);
+            const auto previous = node.previous;
+            nodes.at(previous).next = next;
+            nodes.at(next).previous = previous;
+            node.next = store.free_head;
+            store.free_head = link;
+            --emitter.live;
+        }
+    );
+}
+} // namespace
+
+bool render_step_build_energy_freelist(EnergyEmitter& emitter, EnergyStore& store) {
+    recycle_energy(emitter, store, [&](oa_ref32 link) {
+        return !render_step_build_energy_frame(store.nodes.at(link).particle, store.pictures);
+    });
+    return emitter.live != 0;
+}
+
+bool render_release_build_energy(
+    EnergyEmitter& emitter, EnergyStore& store, uint8_t flags, oa_ref32 base_methods
+) {
+    recycle_energy(emitter, store, [](oa_ref32) { return true; });
+    store.nodes.at(emitter.head).next = store.free_head;
+    store.free_head = emitter.head;
+    emitter.head = 0;
+    emitter.live = 0;
+    emitter.methods = base_methods;
+    constexpr uint8_t release_storage = 1;
+    return (flags & release_storage) != 0;
+}
+
+namespace {
+/// Each pass takes the device lock, even if no particles are on that side.
+void draw_energy(
+    const EnergyEmitter& emitter,
+    const EnergyStore& store,
+    const KingdomsGame& game,
+    const core::HandlerDrawHooks& draw,
+    bool behind
+) {
+    lock(draw);
+    auto slot = store.nodes.at(emitter.head).next;
+    while (slot != emitter.head) {
+        const auto& node = store.nodes.at(slot);
+        const auto& particle = node.particle;
+        const auto& offset = particle.position;
+        if ((offset.z < 0) == behind) {
+            const auto& unit = store.units.at(particle.owner);
+            const CellPoint point{
+                add(unit.pos_x, offset.x), add(unit.pos_y, offset.y), add(unit.pos_z, offset.z)
+            };
+            view::draw_visible_sprite(game, {point, particle.cursor}, store.pictures);
+        }
+        slot = node.next;
+    }
+    unlock(draw);
+}
+} // namespace
+
+void render_draw_energy_behind(
+    const EnergyEmitter& emitter,
+    const EnergyStore& store,
+    const KingdomsGame& game,
+    const core::HandlerDrawHooks& draw
+) {
+    draw_energy(emitter, store, game, draw, true);
+}
+
+void render_draw_energy_in_front(
+    const EnergyEmitter& emitter,
+    const EnergyStore& store,
+    const KingdomsGame& game,
+    const core::HandlerDrawHooks& draw
+) {
+    draw_energy(emitter, store, game, draw, false);
 }
 
 bool render_step_build_energy_frame(EnergyParticle& particle, const PictureHooks& pictures) {

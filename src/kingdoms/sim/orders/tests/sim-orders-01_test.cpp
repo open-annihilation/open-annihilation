@@ -185,7 +185,10 @@ void sleep_order(void*, KingdomsOrder&, int32_t ticks) {
     world->sleeps.push_back(ticks);
 }
 
-void aim_order(void*, KingdomsOrder&, const int32_t*, int32_t bound) {
+void aim_order(void*, KingdomsOrder& order, const int32_t* point, int32_t bound) {
+    OA_CHECK(point[0] == order.pos_x);
+    OA_CHECK(point[1] == order.pos_y);
+    OA_CHECK(point[2] == order.pos_z);
     world->aims += 1;
     world->aim_bound = bound;
 }
@@ -3557,9 +3560,520 @@ void park_null_list() {
 }
 #endif
 
+// clang-format off
+// Reference cases, generated: set qgmjkynmnt, 41 cases. Do not edit by hand.
+enum RefreshSlotsBuffer : int8_t { refresh_slots_unit, refresh_slots_defs, refresh_slots_target };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RefreshSlotsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RefreshSlotsCase {
+    RefreshSlotsRef actor{};
+    uint32_t unit_first{};
+    uint32_t unit_second{};
+    uint32_t unit_third{};
+    RefreshSlotsRef unit_def{};
+    uint32_t unit_dirty{};
+    uint32_t unit_flags{};
+    uint32_t defs_traits{};
+    uint32_t seed{};
+    bool seed_written{};
+    uint32_t seed_after{};
+    /// Index into refresh_slots_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into refresh_slots_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr RefreshSlotsCase refresh_slots_cases[] = {
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 0u, 0u, 0u, 7u, false, 0, 0, 0, 0, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 4294967295u, 0u, 0u, 0u, true, 2147483647u, 0, 1, 0, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 4294967295u, 0u, 0u, 1u, true, 16807u, 1, 1, 0, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 4294967295u, 0u, 0u, 7u, true, 117649u, 2, 1, 0, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 4294967295u, 0u, 0u, 42u, true, 705894u, 3, 1, 0, 6},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 4294967295u, 0u, 0u, 100u, true, 1680700u, 4, 1, 6, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 4294967295u, 0u, 0u, 12345678u, true, 1335380034u, 5, 1, 6, 6},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 4294967295u, 0u, 0u, 4294967295u, true, 16807u, 6, 1, 12, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 3211273u, 0u, 0u, 0u, true, 2147483647u, 7, 1, 12, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 3211273u, 0u, 0u, 1u, true, 16807u, 8, 1, 12, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 3211273u, 0u, 0u, 7u, true, 117649u, 9, 1, 12, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 3211273u, 0u, 0u, 42u, true, 705894u, 10, 1, 12, 2},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 5308425u, 0u, 0u, 0u, true, 2147483647u, 11, 1, 14, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 5308425u, 0u, 0u, 1u, true, 16807u, 12, 1, 14, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 5308425u, 0u, 0u, 7u, true, 117649u, 13, 1, 14, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 5308425u, 0u, 0u, 42u, true, 705894u, 14, 1, 14, 2},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 9502729u, 0u, 0u, 0u, true, 2147483647u, 15, 1, 16, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 9502729u, 0u, 0u, 1u, true, 16807u, 16, 1, 16, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 9502729u, 0u, 0u, 7u, true, 117649u, 17, 1, 16, 0},
+    {{refresh_slots_unit, 0}, 0u, 0u, 0u, {refresh_slots_defs, 0}, 9502729u, 0u, 0u, 42u, true, 705894u, 18, 1, 16, 2},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 0u, 65536u, 7u, false, 0, 19, 0, 18, 3},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 0u, 65535u, 7u, false, 0, 19, 0, 21, 9},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 0u, 65536u, 7u, false, 0, 19, 0, 30, 4},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 0u, 65536u, 7u, false, 0, 19, 0, 34, 5},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 1073741824u, 65536u, 7u, false, 0, 19, 0, 39, 3},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 1073741824u, 65535u, 7u, false, 0, 19, 0, 42, 9},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 1073741824u, 65536u, 7u, false, 0, 19, 0, 51, 4},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 1073741824u, 65536u, 7u, false, 0, 19, 0, 55, 5},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 2147483648u, 65536u, 7u, false, 0, 19, 0, 60, 3},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 2147483648u, 65535u, 7u, false, 0, 19, 0, 63, 9},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 2147483648u, 65536u, 7u, false, 0, 19, 0, 72, 4},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 2147483648u, 65536u, 7u, false, 0, 19, 0, 76, 5},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 3221225472u, 65536u, 7u, false, 0, 19, 0, 81, 9},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 3221225472u, 65535u, 7u, false, 0, 19, 0, 90, 9},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 3221225472u, 65536u, 7u, false, 0, 19, 0, 99, 12},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 0u, 3221225472u, 65536u, 7u, false, 0, 19, 0, 111, 15},
+    {{refresh_slots_unit, 0}, 1u, 0u, 0u, {refresh_slots_defs, 0}, 14680064u, 1073741824u, 0u, 1u, true, 16807u, 19, 1, 126, 5},
+    {{refresh_slots_unit, 0}, 0u, 2u, 0u, {refresh_slots_defs, 0}, 14680064u, 1073741824u, 0u, 1u, true, 16807u, 20, 1, 131, 5},
+    {{refresh_slots_unit, 0}, 0u, 0u, 4u, {refresh_slots_defs, 0}, 14680064u, 1073741824u, 0u, 1u, true, 16807u, 21, 1, 136, 5},
+    {{refresh_slots_unit, 0}, 1u, 0u, 4u, {refresh_slots_defs, 0}, 14680064u, 1073741824u, 0u, 1u, true, 16807u, 22, 1, 141, 10},
+    {{refresh_slots_unit, 0}, 1u, 2u, 4u, {refresh_slots_defs, 0}, 14680064u, 1073741824u, 0u, 1u, true, 16807u, 23, 1, 151, 15},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RefreshSlotsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr RefreshSlotsChange refresh_slots_changes[] = {
+    {refresh_slots_unit, 210, 0x1f},
+    {refresh_slots_unit, 210, 0x1f},
+    {refresh_slots_unit, 210, 0x1f},
+    {refresh_slots_unit, 210, 0x1f},
+    {refresh_slots_unit, 210, 0x1f},
+    {refresh_slots_unit, 210, 0x1f},
+    {refresh_slots_unit, 210, 0x1f},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x11},
+    {refresh_slots_unit, 210, 0x00},
+    {refresh_slots_unit, 210, 0x00},
+    {refresh_slots_unit, 210, 0x00},
+    {refresh_slots_unit, 210, 0x00},
+    {refresh_slots_unit, 210, 0x00},
+};
+enum RefreshSlotsCalled : uint8_t { refresh_slots_calls_clear, refresh_slots_calls_set, refresh_slots_calls_target_of, refresh_slots_calls_inside, refresh_slots_calls_reach };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RefreshSlotsCall {
+    RefreshSlotsCalled called{};
+    uint8_t argument_count{};
+    RefreshSlotsRef arguments[3]{};
+    RefreshSlotsRef result{};
+};
+inline constexpr RefreshSlotsCall refresh_slots_calls[] = {
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 4294967295}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 4294967295}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 4294967295}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 1}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 4294967295}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 4294967295}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 4294967295}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 0}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 1}}, {-1, 0}},
+    {refresh_slots_calls_target_of, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {refresh_slots_target, 0}},
+    {refresh_slots_calls_inside, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_reach, 3, {{refresh_slots_unit, 0}, {refresh_slots_target, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_clear, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+    {refresh_slots_calls_set, 2, {{refresh_slots_unit, 0}, {-1, 2}}, {-1, 0}},
+};
+// End of reference cases qgmjkynmnt.
+
+// Reference cases, generated: set qjppjrrknx, 10 cases. Do not edit by hand.
+enum BuildingGuardBuffer : int8_t { building_guard_unit, building_guard_order };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BuildingGuardRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BuildingGuardCase {
+    BuildingGuardRef actor{};
+    BuildingGuardRef job{};
+    uint32_t events{};
+    uint32_t unit_flags{};
+    uint8_t order_state{};
+    uint32_t seed{};
+    int32_t result{};
+    bool seed_written{};
+    uint32_t seed_after{};
+    /// Index into building_guard_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into building_guard_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr BuildingGuardCase building_guard_cases[] = {
+    {{building_guard_unit, 0}, {building_guard_order, 0}, 65535u, 0u, 17u, 0u, 8, false, 0, 0, 0, 0, 0},
+    {{building_guard_unit, 0}, {building_guard_order, 0}, 65535u, 134217728u, 17u, 7u, 8, false, 0, 0, 0, 0, 0},
+    {{building_guard_unit, 0}, {building_guard_order, 0}, 65535u, 33554432u, 17u, 1u, 2, false, 0, 0, 1, 0, 1},
+    {{building_guard_unit, 0}, {building_guard_order, 0}, 65535u, 50331648u, 17u, 42u, 2, false, 0, 1, 1, 1, 1},
+    {{building_guard_unit, 0}, {building_guard_order, 0}, 65535u, 167772160u, 17u, 0u, 2, true, 2147483647u, 2, 1, 2, 2},
+    {{building_guard_unit, 0}, {building_guard_order, 0}, 65535u, 167772160u, 17u, 1u, 2, true, 16807u, 3, 1, 4, 2},
+    {{building_guard_unit, 0}, {building_guard_order, 0}, 65535u, 167772160u, 17u, 7u, 2, true, 117649u, 4, 1, 6, 2},
+    {{building_guard_unit, 0}, {building_guard_order, 0}, 65535u, 167772160u, 17u, 42u, 2, true, 705894u, 5, 1, 8, 2},
+    {{building_guard_unit, 0}, {building_guard_order, 0}, 65535u, 167772160u, 17u, 4242u, 2, true, 71295294u, 6, 1, 10, 2},
+    {{building_guard_unit, 0}, {building_guard_order, 0}, 65535u, 167772160u, 17u, 4294967295u, 2, true, 16807u, 7, 1, 12, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct BuildingGuardChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr BuildingGuardChange building_guard_changes[] = {
+    {building_guard_order, 5, 0x00},
+    {building_guard_order, 5, 0x00},
+    {building_guard_order, 5, 0x00},
+    {building_guard_order, 5, 0x00},
+    {building_guard_order, 5, 0x00},
+    {building_guard_order, 5, 0x00},
+    {building_guard_order, 5, 0x00},
+    {building_guard_order, 5, 0x00},
+};
+enum BuildingGuardCalled : uint8_t { building_guard_calls_refresh, building_guard_calls_sleep };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BuildingGuardCall {
+    BuildingGuardCalled called{};
+    uint8_t argument_count{};
+    BuildingGuardRef arguments[2]{};
+    BuildingGuardRef result{};
+};
+inline constexpr BuildingGuardCall building_guard_calls[] = {
+    {building_guard_calls_sleep, 2, {{building_guard_order, 0}, {-1, 150}}, {-1, 0}},
+    {building_guard_calls_sleep, 2, {{building_guard_order, 0}, {-1, 150}}, {-1, 0}},
+    {building_guard_calls_refresh, 1, {{building_guard_unit, 0}}, {-1, 0}},
+    {building_guard_calls_sleep, 2, {{building_guard_order, 0}, {-1, 14}}, {-1, 0}},
+    {building_guard_calls_refresh, 1, {{building_guard_unit, 0}}, {-1, 0}},
+    {building_guard_calls_sleep, 2, {{building_guard_order, 0}, {-1, 14}}, {-1, 0}},
+    {building_guard_calls_refresh, 1, {{building_guard_unit, 0}}, {-1, 0}},
+    {building_guard_calls_sleep, 2, {{building_guard_order, 0}, {-1, 11}}, {-1, 0}},
+    {building_guard_calls_refresh, 1, {{building_guard_unit, 0}}, {-1, 0}},
+    {building_guard_calls_sleep, 2, {{building_guard_order, 0}, {-1, 16}}, {-1, 0}},
+    {building_guard_calls_refresh, 1, {{building_guard_unit, 0}}, {-1, 0}},
+    {building_guard_calls_sleep, 2, {{building_guard_order, 0}, {-1, 16}}, {-1, 0}},
+    {building_guard_calls_refresh, 1, {{building_guard_unit, 0}}, {-1, 0}},
+    {building_guard_calls_sleep, 2, {{building_guard_order, 0}, {-1, 14}}, {-1, 0}},
+};
+// End of reference cases qjppjrrknx.
+
+// clang-format on
+
+struct SlotChecks {
+    KingdomsUnit unit{};
+    KingdomsUnit target{};
+    uint32_t next{};
+    uint32_t end{};
+
+    RefreshSlotsRef check(
+        RefreshSlotsCalled kind, KingdomsUnit& actor, uint32_t slot, KingdomsUnit* other = nullptr
+    ) {
+        OA_CHECK(next < end);
+        if (next >= end)
+            return {-1, 0};
+        const auto& call = refresh_slots_calls[next++];
+        OA_CHECK(call.called == kind);
+        OA_CHECK(call.argument_count == (other ? 3 : 2));
+        OA_CHECK(
+            &actor == &unit && call.arguments[0].buffer == refresh_slots_unit &&
+            !call.arguments[0].offset
+        );
+        if (other)
+            OA_CHECK(
+                other == &target && call.arguments[1].buffer == refresh_slots_target &&
+                !call.arguments[1].offset
+            );
+        const auto& number = call.arguments[other ? 2 : 1];
+        OA_CHECK(number.buffer == -1 && number.offset == slot);
+        return call.result;
+    }
+};
+
+void check_building_slots() {
+    for (const auto& c : refresh_slots_cases) {
+        SlotChecks run{};
+        auto& unit = run.unit;
+        unit.weapons[0].weapon = c.unit_first;
+        unit.weapons[1].weapon = c.unit_second;
+        unit.weapons[2].weapon = c.unit_third;
+        unit.flags = c.unit_flags;
+        unit.dirty_bits = c.unit_dirty;
+        KingdomsUnitDef def{};
+        def.trait_flags = c.defs_traits;
+        auto expected = unit;
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = refresh_slots_changes[c.first_change + i];
+            OA_CHECK(change.buffer == refresh_slots_unit && change.offset < sizeof expected);
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        run.next = c.first_call;
+        run.end = run.next + c.call_count;
+        uint32_t seed = c.seed;
+        OrderEnv env{};
+        env.random_state = &seed;
+        auto& hooks = env.hooks;
+        hooks.context = &run;
+        hooks.clear_weapon_busy = [](void* context, KingdomsUnit& actor, uint8_t slot) {
+            static_cast<SlotChecks*>(context)->check(refresh_slots_calls_clear, actor, slot);
+        };
+        hooks.set_weapon_busy = [](void* context, KingdomsUnit& actor, uint8_t slot) {
+            static_cast<SlotChecks*>(context)->check(refresh_slots_calls_set, actor, slot);
+        };
+        hooks.current_target = [](void* context, KingdomsUnit& actor, uint32_t slot) {
+            auto& state = *static_cast<SlotChecks*>(context);
+            const auto result = state.check(refresh_slots_calls_target_of, actor, slot);
+            OA_CHECK(
+                !result.offset && (result.buffer == -1 || result.buffer == refresh_slots_target)
+            );
+            return result.buffer == refresh_slots_target ? &state.target : nullptr;
+        };
+        hooks.reach_other =
+            [](void* context, KingdomsUnit& actor, KingdomsUnit& target, uint32_t slot) {
+                return static_cast<int32_t>(
+                    static_cast<SlotChecks*>(context)
+                        ->check(refresh_slots_calls_inside, actor, slot, &target)
+                        .offset
+                );
+            };
+        hooks.reach_slot = [](void* context,
+                              KingdomsUnit& actor,
+                              KingdomsUnit& target,
+                              uint32_t slot) {
+            return static_cast<int32_t>(static_cast<SlotChecks*>(context)
+                                            ->check(refresh_slots_calls_reach, actor, slot, &target)
+                                            .offset);
+        };
+        orders::sim_refresh_building_weapons(env, unit, def);
+        OA_CHECK(run.next == run.end);
+        OA_CHECK(seed == (c.seed_written ? c.seed_after : c.seed));
+        OA_CHECK(std::memcmp(&expected, &unit, sizeof unit) == 0);
+    }
+}
+
+void check_building_guard() {
+    for (const auto& c : building_guard_cases) {
+        struct Guard {
+            KingdomsUnit unit{};
+            KingdomsOrder job{};
+            uint32_t calls{};
+            int32_t delay{};
+        } run;
+
+        run.unit.flags = c.unit_flags;
+        run.job.state = c.order_state;
+        auto expected = run.job;
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = building_guard_changes[c.first_change + i];
+            OA_CHECK(change.buffer == building_guard_order && change.offset < sizeof expected);
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        uint32_t seed = c.seed;
+        OrderEnv env{};
+        env.random_state = &seed;
+        env.hooks.context = &run;
+        env.hooks.refresh_weapon_slots = [](void* context, KingdomsUnit& actor) {
+            auto& state = *static_cast<Guard*>(context);
+            OA_CHECK(&actor == &state.unit && state.calls == 0);
+            ++state.calls;
+        };
+        env.hooks.sleep_order = [](void* context, KingdomsOrder& order, int32_t ticks) {
+            auto& state = *static_cast<Guard*>(context);
+            OA_CHECK(&order == &state.job && order.state == 17);
+            state.delay = ticks;
+            ++state.calls;
+        };
+        OA_CHECK(orders::sim_order_guard_no_move(env, run.unit, run.job) == c.result);
+        OA_CHECK(seed == (c.seed_written ? c.seed_after : c.seed));
+        OA_CHECK(std::memcmp(&run.job, &expected, sizeof expected) == 0);
+        OA_CHECK(run.calls == c.call_count);
+        for (uint32_t i = 0; i < c.call_count; ++i) {
+            const auto& call = building_guard_calls[c.first_call + i];
+            if (i + 1 == c.call_count) {
+                OA_CHECK(
+                    call.called == building_guard_calls_sleep &&
+                    call.arguments[0].buffer == building_guard_order
+                );
+                OA_CHECK(run.delay == call.arguments[1].offset);
+            } else {
+                OA_CHECK(
+                    call.called == building_guard_calls_refresh &&
+                    call.arguments[0].buffer == building_guard_unit
+                );
+            }
+        }
+    }
+}
+
 } // namespace
 
 int main() {
+    check_building_slots();
+    check_building_guard();
     check_record();
     check_leaves();
     check_countdown();

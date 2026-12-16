@@ -11,6 +11,19 @@
 
 namespace oa::kingdoms::present::core {
 
+/// Reduces an indexed picture by a factor of two using the side's alpha table.
+/// A transparent member of a pair leaves the other sample unchanged.
+/// @param source picture with at least twice the target width and height
+/// @param target destination picture
+/// @param access resolves both planes
+/// @param alpha 256 rows of 256 blend results
+void render_halve_picture(
+    const Picture& source,
+    const Picture& target,
+    const PictureAccess& access,
+    std::span<const uint8_t> alpha
+);
+
 /// Clears opaque pixels while preserving the transparent index.
 /// @param[in,out] picture raw picture whose pixels are cleared in place
 /// @param access resolves the pixel plane

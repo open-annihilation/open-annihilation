@@ -7,6 +7,7 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/core/effect_slot.hpp"
 #include "oa/kingdoms/sim/map/areas.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 
@@ -44,10 +45,7 @@ struct SightBuffers {
 };
 
 /// Radar state shared by the three lookups after a refill.
-struct SightRefreshObject {
-    uint8_t carried[0x48]{};
-    uint8_t mark{};
-};
+using SightRefreshObject = core::tick::EffectSlot;
 
 /// Dirty byte set on the radar before refreshing the mapped picture.
 inline constexpr std::size_t sight_refresh_mark_offset = 0x48;
@@ -100,6 +98,51 @@ struct SightHooks;
     const uint16_t* grid,
     const uint8_t* los,
     uint8_t periodic_seat
+) noexcept;
+
+/// Tests opposite corners of a feature footprint against the viewer's sight.
+///
+/// @param seat viewing seat with its sight row pitch and count
+/// @param x first plot column
+/// @param z first plot row
+/// @param width columns to the opposite corner
+/// @param depth rows to the opposite corner
+/// @param height ground height at the first plot
+/// @param settings selects per-seat bytes or shared sight bits
+/// @param grid live shared sight words
+/// @param los viewing seat's coverage bytes
+/// @param periodic_seat bit number within a sight word
+/// @return true when the first or diagonally opposite corner can be seen
+/// @quirk Both world coordinates wrap to a signed short before projection.
+[[nodiscard]] bool feature_in_sight(
+    const KingdomsPlayer& seat,
+    int16_t x,
+    int16_t z,
+    int16_t width,
+    int16_t depth,
+    int16_t height,
+    const KingdomsMatchSettings& settings,
+    const uint16_t* grid,
+    const uint8_t* los,
+    uint8_t periodic_seat
+) noexcept;
+
+/// Tests a unit against the viewing seat's sight map.
+///
+/// @param game match selecting the bit in the shared sight grid
+/// @param viewer seat whose ownership, dimensions and individual sight map apply
+/// @param unit placed unit and its owning seat reference
+/// @param def model bounds and extents of this unit
+/// @param settings selects per-seat coverage or the shared word grid
+/// @param buffers live sight maps
+/// @return true for the viewer's own unit or a visible corner of an active unit
+[[nodiscard]] bool ui_hud_format_unit_number(
+    const KingdomsGame& game,
+    uint8_t viewer,
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    const KingdomsMatchSettings& settings,
+    const SightBuffers& buffers
 ) noexcept;
 
 /// Drops every pending sight record by setting the count to 0.

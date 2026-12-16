@@ -375,19 +375,10 @@ bool init_feature_pool(World& world) noexcept {
     if (world.placed_features == nullptr ||
         world.placed_feature_count < static_cast<uint32_t>(slot_capacity))
         return false;
-    std::memset(
-        world.placed_features, 0, static_cast<std::size_t>(slot_capacity) * sizeof(PlacedFeature)
-    );
+    oa::sim::feature_lists::initialize_free_list<slot_capacity>(feature_records(world));
     set_feature_list_head(world, FeatureList::active, no_slot);
     set_feature_list_head(world, FeatureList::settled, no_slot);
     set_feature_list_head(world, FeatureList::free_slots, 0);
-    auto* records = feature_records(world);
-    for (int32_t slot = 0; slot < slot_capacity; ++slot) {
-        records[slot].next = static_cast<int16_t>(slot + 1);
-        records[slot].prev = static_cast<int16_t>(slot - 1);
-    }
-    records[0].prev = no_slot;
-    records[slot_capacity - 1].next = no_slot;
     return true;
 }
 

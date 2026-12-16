@@ -384,8 +384,8 @@ std::string draw_control(Cache& cache, const gui::Widget& control, std::string_v
         return line + ": the main menu makes it a movie button, which draws nothing at rest.";
 
     const bool is_static = control.kind == gui::Kind::static_widget;
-    const bool drawable =
-        is_static || control.kind == gui::Kind::button || control.kind == gui::Kind::window;
+    const bool drawable = is_static || control.kind == gui::Kind::button ||
+                          control.kind == gui::Kind::check_box || control.kind == gui::Kind::window;
     const auto [text, style] = state_caption(control, version);
     if (is_static) {
         line += ", font " + (control.font.name.text.empty() ? "none" : control.font.name.text);
@@ -401,7 +401,10 @@ std::string draw_control(Cache& cache, const gui::Widget& control, std::string_v
         picture_drawn = true;
     }
     bool text_drawn = false;
-    if (is_static && !text.empty()) {
+    const bool seat =
+        control.kind == gui::Kind::button &&
+        (same_name(control.name.text, "PlayerName") || same_name(control.name.text, "PlayerSide"));
+    if ((is_static || seat) && !text.empty()) {
         if (control.font.name.text.empty()) {
             cache.problem = "The control " + control.name.text + " has text and no font.";
             return {};

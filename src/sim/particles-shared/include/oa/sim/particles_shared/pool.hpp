@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "oa/sim/particle_steps.hpp"
+
 #include <cstdint>
 
 namespace oa::sim::particles_shared {
@@ -101,16 +103,13 @@ void clear_particles(ParticlePool<Record, Capacity>& pool, ParticleList& list) n
 template <class Owner, class Step>
 bool walk_particles(Owner&& owner, Step&& expired) {
     const auto end = owner.end();
-    auto previous = end;
-    auto index = owner.first();
-    while (index != end) {
-        const auto next = owner.successor(index);
-        if (expired(owner.record(index)))
-            owner.erase(previous, index, next);
-        else
-            previous = index;
-        index = next;
-    }
+    effect_particles::steps::walk(
+        owner.first(),
+        end,
+        [&](auto index) { return owner.successor(index); },
+        [&](auto index) { return expired(owner.record(index)); },
+        [&](auto previous, auto index, auto next) { owner.erase(previous, index, next); }
+    );
     return owner.first() != end;
 }
 

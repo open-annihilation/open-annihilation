@@ -8,9 +8,13 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/data/save_bank/bank.hpp"
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/kingdoms/sim/movement/surface_rates.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -164,17 +168,6 @@ plot_at(const KingdomsGame& game, std::span<const MapPlot> plots, int32_t x, int
         end_named("plot");
     }
     return &plots[static_cast<std::size_t>(index)];
-}
-
-int32_t sampled_height(
-    const KingdomsGame& game, std::span<const MapPlot> plots, const CellPoint& pos, int32_t sea
-) {
-    int32_t sample = sea;
-    const int32_t height = map_ground_height(game, plots, pos);
-    if (sea < height) {
-        sample = map_ground_height(game, plots, pos);
-    }
-    return sample;
 }
 
 void scale_work(
@@ -509,6 +502,17 @@ map_cell_height_byte(const KingdomsGame& game, std::span<const MapPlot> plots, C
     return plot->height;
 }
 
+int32_t sampled_height(
+    const KingdomsGame& game, std::span<const MapPlot> plots, const CellPoint& pos, int32_t sea
+) {
+    int32_t sample = sea;
+    const int32_t height = map_ground_height(game, plots, pos);
+    if (sea < height) {
+        sample = map_ground_height(game, plots, pos);
+    }
+    return sample;
+}
+
 int32_t
 map_ground_height(const KingdomsGame& game, std::span<const MapPlot> plots, const CellPoint& pos) {
     const int32_t high_x = high_half(pos.x);
@@ -641,6 +645,89 @@ void map_set_hover_or_ground_height(
         return;
     }
     unit.pos_y = static_cast<int32_t>(static_cast<uint32_t>(water) * height_scale);
+}
+
+namespace {
+/// The vertical excursion falls with speed and fades over the first sixty stationary ticks.
+int32_t hover_offset(
+    const KingdomsGame& game,
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    const movement::Motion& motion,
+    uint32_t corner,
+    uint32_t clock
+) {
+    constexpr uint32_t fade_ticks = 60;
+    const auto angle =
+        static_cast<uint16_t>(unit.drawn_word + ((clock & 31u) + corner * 8u) * 2048u);
+    const int32_t half = movement::rates::surface_rate(motion.flags, unit.speed_limit, def) / 2;
+    const auto ratio =
+        movement::rates::scale_ratio(std::min(half, static_cast<int32_t>(motion.speed)), half);
+    const uint32_t amplitude =
+        2u - static_cast<uint32_t>((static_cast<int64_t>(ratio) * 2) >> height_shift);
+    const auto elapsed = std::min(fade_ticks, game.sim_tick - motion.moved_tick);
+    return oa::base::game_math::cosine_scaled(
+        angle, static_cast<int32_t>(amplitude - elapsed * amplitude / fade_ticks)
+    );
+}
+
+/// Scale the whole world units between the unrotated vertices.
+int32_t slope_span(int32_t a, int32_t b, int32_t scale) {
+    const int32_t delta = diff32(a, b);
+    const auto distance = static_cast<int16_t>(high_half(delta < 0 ? diff32(0, delta) : delta));
+    return static_cast<int32_t>((static_cast<int64_t>(distance) * scale) / height_scale);
+}
+} // namespace
+
+void map_settle_pieces(
+    const KingdomsGame& game,
+    std::span<const MapPlot> plots,
+    KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    std::span<const KingdomsPoint> corners,
+    const movement::Motion* motion,
+    void* context,
+    uint32_t (*clock)(void*)
+) {
+    if (corners.empty())
+        return;
+    std::array<int32_t, 4> heights{};
+    if (corners.size() != heights.size())
+        end_named("selection corners");
+    constexpr uint32_t held = 0x1000u;
+    const bool hover = (def.trait_flags & OA_KINGDOMS_TRAIT_CAN_HOVER) != 0 &&
+                       (unit.flags & (OA_KINGDOMS_UNIT_ALIVE | held)) == OA_KINGDOMS_UNIT_ALIVE;
+    for (uint32_t n = 0; n < heights.size(); ++n) {
+        auto x = corners[n].x;
+        auto z = corners[n].z;
+        oa::base::game_math::rotate_xz(static_cast<int16_t>(unit.heading), &x, &z);
+        CellPoint pos{};
+        pos.x = static_cast<int32_t>(static_cast<uint32_t>(unit.pos_x) + static_cast<uint32_t>(x));
+        pos.z = diff32(unit.pos_z, z);
+        int32_t height = map_ground_height(game, plots, pos);
+        if (height < 0)
+            return;
+        if (hover) {
+            const auto now = require_call(clock, "display clock")(context);
+            if (!motion)
+                end_named("hover motion");
+            height = std::max(height, static_cast<int32_t>(game.sea_level)) +
+                     hover_offset(game, unit, def, *motion, n, now);
+        }
+        heights[n] = height;
+    }
+    const auto first = (heights[0] + heights[1]) / 2;
+    const auto last = (heights[2] + heights[3]) / 2;
+    unit.pos_y = static_cast<int32_t>(
+        (static_cast<uint32_t>(unit.pos_y) & 0xffffu) |
+        static_cast<uint32_t>(shift_up((first + last) / 2))
+    );
+    unit.pitch = oa::base::game_math::direction(
+        last - first, slope_span(corners[0].z, corners[3].z, def.pitch_scale)
+    );
+    unit.bank = oa::base::game_math::direction(
+        heights[0] - heights[1], slope_span(corners[0].x, corners[1].x, def.bank_scale)
+    );
 }
 
 void map_settle_placed_height(

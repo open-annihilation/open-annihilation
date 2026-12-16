@@ -3,9 +3,9 @@
 
 #include "oa/data/defs/files.hpp"
 #include "oa/base/text.hpp"
+#include "oa/base/text/variant_path.hpp"
 
 #include <cstdint>
-#include <cstdio>
 #include <cstring>
 #include <span>
 
@@ -111,18 +111,11 @@ void build_variant_path(
     out[0] = '\0';
     if (name[0] == '\0')
         return;
-    if (variant != nullptr && variant[0] != '\0') {
-        std::snprintf(out, capacity, "%s-%s\\%s", directory, variant, name);
-        remove_extension(out);
-        append(out, capacity, ".");
-        append(out, capacity, extension);
-        if (files != nullptr && files->exists(files->context, out))
-            return;
-    }
-    std::snprintf(out, capacity, "%s\\%s", directory, name);
-    remove_extension(out);
-    append(out, capacity, ".");
-    append(out, capacity, extension);
+    oa::base::text::build_variant_path(
+        std::span(out, capacity), directory, name, extension, variant, [files](const char* path) {
+            return files != nullptr && files->exists(files->context, path);
+        }
+    );
 }
 
 } // namespace oa::data::defs

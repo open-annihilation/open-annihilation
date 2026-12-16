@@ -2420,9 +2420,9 @@ void check_frames() {
         panel.camera_y = b[15];
         panel.camera_width = b[16];
         panel.camera_height = b[17];
-        panel.expanded = c.panel_expanded;
         Radar radar{};
-        std::memcpy(radar.view_and_blink, &panel, sizeof panel);
+        radar.expanded = c.panel_expanded;
+        radar.blink.panel = panel;
         radar.mapped_texture = c.panel_back;
         radar.final_texture = c.panel_front;
         Renderer renderer{};

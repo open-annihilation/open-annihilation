@@ -152,9 +152,8 @@ struct MapScriptHooks {
         void* context, const KingdomsGame& game, map::CellPoint& point, int32_t index
     ){};
 
-    /// Moves the view to whole map coordinates. The third number is the height and is 0
-    /// for every call made here.
-    void (*set_view)(void* context, int32_t x, int32_t y, int32_t z){};
+    /// Moves the view to whole map coordinates. A zero glide moves immediately.
+    void (*set_view)(void* context, int32_t x, int32_t y, int32_t glide){};
 
     /// The seat a unit's seat slot refers to, or null when it has none.
     KingdomsPlayer* (*unit_seat)(void* context, const KingdomsUnit& unit){};

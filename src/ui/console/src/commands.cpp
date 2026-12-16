@@ -1686,19 +1686,26 @@ const char* remote_command_body(const char* text) noexcept {
 } // namespace
 
 bool console_init(Console* console, World* world, const ConsoleHost* host) noexcept {
-    std::memset(static_cast<void*>(console), 0, sizeof *console);
-    console->world = world;
-    console->host = host;
-    console->atm_amount = kAtmAmount;
-    // The AI directives' plan flag is matched as a game starts: the game's
-    // starts matched, and the start's directive passes leave it matched.
-    console->ai_plan_matches = true;
-    bool ok = services::command_table_register(&console->commands, kOptionCommands);
-    ok = services::command_table_register(&console->commands, kCheatCommands) && ok;
-    ok = services::command_table_register(&console->commands, kDeveloperCommands) && ok;
-    ok = register_ai_profile_directives(&console->commands) && ok;
-    services::command_table_set_fallback(
-        &console->commands, spawn_fallback, command_class::developer
+    bool ok = true;
+    services::register_match_commands(
+        kOptionCommands,
+        kCheatCommands,
+        kDeveloperCommands,
+        [=] {
+            std::memset(static_cast<void*>(console), 0, sizeof *console);
+            console->world = world;
+            console->host = host;
+            console->atm_amount = kAtmAmount;
+            // The match starts with a matching AI plan, including after the first directives.
+            console->ai_plan_matches = true;
+        },
+        [&](const services::CommandRegistration* list) {
+            ok = services::command_table_register(&console->commands, list) && ok;
+        },
+        [&](uint32_t mask) {
+            ok = register_ai_profile_directives(&console->commands) && ok;
+            services::command_table_set_fallback(&console->commands, spawn_fallback, mask);
+        }
     );
     if (host != nullptr && host->extend != nullptr)
         host->extend(host->extension_context, console);

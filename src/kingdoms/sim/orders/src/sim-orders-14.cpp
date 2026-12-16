@@ -128,8 +128,8 @@ constexpr int32_t k_script_arg = 1;
 constexpr uint32_t k_activity_on = 1u;
 constexpr int32_t k_activity_code = 8;
 constexpr int32_t k_notify_code = 3;
-constexpr int32_t k_chat_seven = 7;
-constexpr int32_t k_chat_mark = 0x7f;
+constexpr int32_t build_priority = 7;
+constexpr int32_t build_volume = 0x7f;
 constexpr uint64_t k_worker_scale_bits = 0x3fa11110f46efd39ull;
 constexpr double k_turn_scale = 1.0 / 65536.0;
 
@@ -781,7 +781,9 @@ void sim_issue_build_by_name(
 ) {
     if (unit.seat_byte == game.periodic_seat) {
         const char* text = amount > 0 ? k_add_build : k_sub_build;
-        need(hooks.post_chat, "post_chat")(hooks.context, text, k_chat_seven, 0, k_chat_mark);
+        need(hooks.play_build_sound, "play_build_sound")(
+            hooks.context, text, build_priority, 0, build_volume
+        );
     }
     if (find_text(name, k_make_weapon) != nullptr) {
         int32_t slot = -1;

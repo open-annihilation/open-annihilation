@@ -93,6 +93,11 @@ void refresh_map_object_samples(PathShoreList& samples, const PathGridHooks& hoo
 
 } // namespace
 
+void sim_latch_sample_heads(PathShoreList& starts, PathShoreList& sites) noexcept {
+    starts.count = 0;
+    sites.count = 0;
+}
+
 void sim_build_class_paths(
     KingdomsGame& game,
     std::span<MoveClass, data::defs_movement::move_class_count> classes,

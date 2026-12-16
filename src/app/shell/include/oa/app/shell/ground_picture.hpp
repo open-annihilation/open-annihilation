@@ -1,0 +1,78 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#pragma once
+
+#include <cstdint>
+#include <iosfwd>
+#include <span>
+#include <vector>
+
+namespace oa::app {
+
+/// A pixel viewport inside the submitted tiles, at the top left of a desktop.
+struct GroundWindow {
+    uint32_t x{}, y{};          ///< camera relative to the first tile
+    uint32_t width{}, height{}; ///< world clip
+    uint32_t screen_width{}, screen_height{};
+    /// Screen pixels in ARGB, opaque over the desktop, transparent over the world.
+    std::span<const uint32_t> overlay{};
+};
+
+/// Posed vertex relative to the viewport, with texture coordinates in texels.
+struct GroundVertex {
+    float x{}, elevation{}, z{}, u{}, v{};
+};
+
+/// A clipped picture or a texture with its posed triangle list.
+struct GroundMaterial {
+    int32_t left{}, top{}, foot{}, elevation{};
+    uint32_t width{}, height{};
+    /// Tightly packed ARGB with zero alpha outside the silhouette and sight.
+    std::vector<uint32_t> pixels{};
+    /// Empty for a picture with a projected foot.
+    std::vector<GroundVertex> triangles{};
+};
+
+/// Ordered, keyed draws on the classic card or a separate list for live depth.
+struct GroundLayers {
+    std::vector<GroundMaterial>* standing{};
+    void* context{};
+    /// Composite one clipped cutout over the current display and finish its writes.
+    void (*place)(void*, const GroundMaterial&){};
+};
+
+/// A whole-tile crop. The game keeps the tiles and heights alive through the draw.
+struct GroundView {
+    /// The game's software drawing state.
+    void* context{};
+    /// Draw the crop into packed opaque XRGB pixels. Required.
+    void (*software)(void*, std::span<uint32_t>){};
+    /// Widen a packed terrain sample to opaque XRGB. Required.
+    uint32_t (*colour)(uint16_t){};
+    /// Row-major pointers to tightly packed 32 by 32 tiles.
+    std::span<const uint16_t* const> tiles{};
+    uint32_t width{};  ///< crop width in pixels
+    uint32_t height{}; ///< crop height in pixels
+    uint32_t left{};   ///< first map pixel across
+    uint32_t top{};    ///< first map pixel down
+    /// Map elevations, one per 16 by 16 cell.
+    std::span<const uint8_t> heights{};
+    uint32_t columns{}; ///< cells in a map row
+    /// Null presents the entire tile crop with no desktop.
+    const GroundWindow* window{};
+    /// Apply frozen world operations to card readback before the desktop. Null for bare ground.
+    /// On a turn, return standing pictures separately for depth testing.
+    void (*finish)(void*, std::span<uint32_t>, GroundLayers){};
+};
+
+/// A synchronous terrain picture requested by the application.
+struct GroundPresenter {
+    /// The application's drawing options.
+    void* context{};
+    /// Draw into packed opaque XRGB and report the path. Null keeps the game's own surface.
+    void (*draw)(void*, const GroundView&, std::span<uint32_t>, std::ostream&){};
+    bool turned{}; ///< the caller also needs world geometry
+};
+
+} // namespace oa::app

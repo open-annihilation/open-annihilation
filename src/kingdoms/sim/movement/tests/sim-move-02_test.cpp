@@ -7,6 +7,7 @@
 
 #include "oa/test/check.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -7455,9 +7456,353 @@ void check_ends() {
 }
 #endif
 
+// Reference cases, generated: set mwwprmjkym, 2 cases. Do not edit by hand.
+struct ClearPathsCase {
+    int32_t count0{};
+    int32_t count1{};
+    int32_t count2{};
+    int32_t count3{};
+    int32_t count4{};
+    int32_t count5{};
+    int32_t count6{};
+    int32_t count7{};
+    int32_t count8{};
+    int32_t count9{};
+    bool count0_written{};
+    int32_t count0_after{};
+    bool count1_written{};
+    int32_t count1_after{};
+    bool count2_written{};
+    int32_t count2_after{};
+    bool count3_written{};
+    int32_t count3_after{};
+    bool count4_written{};
+    int32_t count4_after{};
+    bool count5_written{};
+    int32_t count5_after{};
+    bool count6_written{};
+    int32_t count6_after{};
+    bool count7_written{};
+    int32_t count7_after{};
+    bool count8_written{};
+    int32_t count8_after{};
+    bool count9_written{};
+    int32_t count9_after{};
+};
+
+inline constexpr ClearPathsCase clear_paths_cases[] = {
+    {1, 2,    3, 4,    5, 6,    7, 8,    9, 10,   true, 0,    true, 0,    true,
+     0, true, 0, true, 0, true, 0, true, 0, true, 0,    true, 0,    true, 0},
+    {0, 0,     0, 0,     0, 0,     0, 0,     0, 0,     false, 0,     false, 0,     false,
+     0, false, 0, false, 0, false, 0, false, 0, false, 0,     false, 0,     false, 0},
+};
+// End of reference cases mwwprmjkym.
+
+// Reference cases, generated: set hshztwnyyw, 4 cases. Do not edit by hand.
+enum SearchStartBuffer : int8_t {
+    search_start_game,
+    search_start_search,
+    search_start_cells,
+    search_start_touched
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SearchStartRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SearchStartCase {
+    uint32_t game_prior{};
+    int32_t game_x{};
+    int32_t game_y{};
+    uint8_t cells_first{};
+    uint8_t cells_middle{};
+    SearchStartRef world{};
+    int32_t count0{};
+    int32_t count1{};
+    int32_t count2{};
+    int32_t count3{};
+    int32_t count4{};
+    int32_t count5{};
+    int32_t count6{};
+    int32_t count7{};
+    int32_t count8{};
+    int32_t count9{};
+    bool count0_written{};
+    int32_t count0_after{};
+    bool count1_written{};
+    int32_t count1_after{};
+    bool count2_written{};
+    int32_t count2_after{};
+    bool count3_written{};
+    int32_t count3_after{};
+    bool count4_written{};
+    int32_t count4_after{};
+    bool count5_written{};
+    int32_t count5_after{};
+    bool count6_written{};
+    int32_t count6_after{};
+    bool count7_written{};
+    int32_t count7_after{};
+    bool count8_written{};
+    int32_t count8_after{};
+    bool count9_written{};
+    int32_t count9_after{};
+    /// Index into search_start_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into search_start_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SearchStartCase search_start_cases[] = {
+    {4220953503u, 1,          1,           166u,       56u,        {search_start_game, 0},
+     692004227,   277850830,  -1366576259, -396743940, -355911834, 2057675608,
+     1003876275,  1520791253, -824263269,  262102850,  true,       0,
+     true,        0,          true,        0,          true,       0,
+     true,        0,          true,        0,          true,       0,
+     true,        0,          true,        0,          true,       0,
+     0,           33,         0,           4},
+    {3043175442u, 16,         16,          189u,       74u,        {search_start_game, 0},
+     1112027638,  -356971601, 111290828,   -404782174, 1316569263, 1740615209,
+     -1291917292, 1298930485, -1655937070, 1751166521, true,       0,
+     true,        0,          true,        0,          true,       0,
+     true,        0,          true,        0,          true,       0,
+     true,        0,          true,        0,          true,       0,
+     33,          34,         4,           4},
+    {3542345253u, 19,
+     17,          109u,
+     188u,        {search_start_game, 0},
+     -1424622586, 765655188,
+     -1832776865, -1502857474,
+     -885836190,  579191898,
+     453285484,   1305619577,
+     780430377,   110975690,
+     true,        0,
+     true,        0,
+     true,        0,
+     true,        0,
+     true,        0,
+     true,        0,
+     true,        0,
+     true,        0,
+     true,        0,
+     true,        0,
+     67,          40,
+     8,           4},
+    {715585080u, 32,          32,         53u,        131u,        {search_start_game, 0},
+     -41009704,  -336708937,  1435613195, 797837942,  -1133686794, -2115120494,
+     1781652676, -1075835581, 2141491388, 1020677973, true,        0,
+     true,       0,           true,       0,          true,        0,
+     true,       0,           true,       0,          true,        0,
+     true,       0,           true,       0,          true,        0,
+     107,        4,           12,         1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SearchStartChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SearchStartChange search_start_changes[] = {
+    {search_start_game, 106096, 0x00}, {search_start_game, 106097, 0xb0},
+    {search_start_game, 106098, 0x01}, {search_start_game, 106099, 0x38},
+    {search_start_search, 8, 0xff},    {search_start_search, 9, 0xff},
+    {search_start_search, 10, 0xff},   {search_start_search, 11, 0xff},
+    {search_start_search, 29, 0xb3},   {search_start_search, 30, 0x01},
+    {search_start_search, 31, 0x38},   {search_start_search, 32, 0x01},
+    {search_start_search, 36, 0x01},   {search_start_search, 40, 0x08},
+    {search_start_search, 45, 0xc4},   {search_start_search, 46, 0x01},
+    {search_start_search, 47, 0x38},   {search_start_search, 144, 0x10},
+    {search_start_search, 148, 0x17},  {search_start_search, 152, 0x10},
+    {search_start_search, 156, 0x17},  {search_start_search, 160, 0x10},
+    {search_start_search, 164, 0x17},  {search_start_search, 168, 0x10},
+    {search_start_search, 172, 0x17},  {search_start_search, 545, 0xe0},
+    {search_start_search, 546, 0x2e},  {search_start_search, 549, 0xe0},
+    {search_start_search, 550, 0x2e},  {search_start_touched, 0, 0x00},
+    {search_start_touched, 1, 0x00},   {search_start_touched, 2, 0x00},
+    {search_start_touched, 3, 0x00},   {search_start_game, 106096, 0x00},
+    {search_start_game, 106097, 0xb0}, {search_start_game, 106098, 0x01},
+    {search_start_game, 106099, 0x38}, {search_start_search, 8, 0xff},
+    {search_start_search, 9, 0xff},    {search_start_search, 10, 0xff},
+    {search_start_search, 11, 0xff},   {search_start_search, 29, 0xb3},
+    {search_start_search, 30, 0x01},   {search_start_search, 31, 0x38},
+    {search_start_search, 32, 0x10},   {search_start_search, 36, 0x10},
+    {search_start_search, 41, 0x01},   {search_start_search, 45, 0xc4},
+    {search_start_search, 46, 0x01},   {search_start_search, 47, 0x38},
+    {search_start_search, 144, 0x10},  {search_start_search, 148, 0x17},
+    {search_start_search, 152, 0x10},  {search_start_search, 156, 0x17},
+    {search_start_search, 160, 0x10},  {search_start_search, 164, 0x17},
+    {search_start_search, 168, 0x10},  {search_start_search, 172, 0x17},
+    {search_start_search, 545, 0xe0},  {search_start_search, 546, 0x2e},
+    {search_start_search, 549, 0xe0},  {search_start_search, 550, 0x2e},
+    {search_start_cells, 0, 0x00},     {search_start_touched, 0, 0x00},
+    {search_start_touched, 1, 0x00},   {search_start_touched, 2, 0x00},
+    {search_start_touched, 3, 0x00},   {search_start_game, 106096, 0x00},
+    {search_start_game, 106097, 0xb0}, {search_start_game, 106098, 0x01},
+    {search_start_game, 106099, 0x38}, {search_start_search, 8, 0xff},
+    {search_start_search, 9, 0xff},    {search_start_search, 10, 0xff},
+    {search_start_search, 11, 0xff},   {search_start_search, 29, 0xb3},
+    {search_start_search, 30, 0x01},   {search_start_search, 31, 0x38},
+    {search_start_search, 32, 0x13},   {search_start_search, 36, 0x11},
+    {search_start_search, 40, 0x48},   {search_start_search, 41, 0x01},
+    {search_start_search, 45, 0xc4},   {search_start_search, 46, 0x01},
+    {search_start_search, 47, 0x38},   {search_start_search, 144, 0x10},
+    {search_start_search, 148, 0x17},  {search_start_search, 152, 0x10},
+    {search_start_search, 156, 0x17},  {search_start_search, 160, 0x10},
+    {search_start_search, 164, 0x17},  {search_start_search, 168, 0x10},
+    {search_start_search, 172, 0x17},  {search_start_search, 545, 0xe0},
+    {search_start_search, 546, 0x2e},  {search_start_search, 549, 0xe0},
+    {search_start_search, 550, 0x2e},  {search_start_cells, 0, 0x00},
+    {search_start_cells, 1024, 0x00},  {search_start_touched, 0, 0x00},
+    {search_start_touched, 1, 0x00},   {search_start_touched, 2, 0x00},
+    {search_start_touched, 3, 0x00},   {search_start_touched, 4, 0x00},
+    {search_start_touched, 5, 0x00},   {search_start_touched, 6, 0x00},
+    {search_start_touched, 7, 0x00},   {search_start_game, 106096, 0x00},
+    {search_start_game, 106097, 0x00}, {search_start_game, 106098, 0x00},
+    {search_start_game, 106099, 0x00},
+};
+
+enum SearchStartCalled : uint8_t {
+    search_start_calls_reserve,
+    search_start_calls_release,
+    search_start_calls_marks
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SearchStartCall {
+    SearchStartCalled called{};
+    uint8_t argument_count{};
+    SearchStartRef arguments[2]{};
+    SearchStartRef result{};
+};
+
+inline constexpr SearchStartCall search_start_calls[] = {
+    {search_start_calls_reserve, 1, {{-1, 555}}, {search_start_search, 0}},
+    {search_start_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {search_start_calls_reserve, 1, {{-1, 32}}, {search_start_cells, 0}},
+    {search_start_calls_marks, 2, {{-3, 0}, {-1, 4}}, {search_start_touched, 0}},
+    {search_start_calls_reserve, 1, {{-1, 555}}, {search_start_search, 0}},
+    {search_start_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {search_start_calls_reserve, 1, {{-1, 1024}}, {search_start_cells, 0}},
+    {search_start_calls_marks, 2, {{-3, 0}, {-1, 4}}, {search_start_touched, 0}},
+    {search_start_calls_reserve, 1, {{-1, 555}}, {search_start_search, 0}},
+    {search_start_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {search_start_calls_reserve, 1, {{-1, 1312}}, {search_start_cells, 0}},
+    {search_start_calls_marks, 2, {{-3, 0}, {-1, 8}}, {search_start_touched, 0}},
+    {search_start_calls_reserve, 1, {{-1, 555}}, {-1, 0}},
+};
+// End of reference cases hshztwnyyw.
+
+using Counts = std::array<int32_t, 10>;
+
+template <class Case>
+Counts initial_counts(const Case& c) {
+    return {
+        c.count0,
+        c.count1,
+        c.count2,
+        c.count3,
+        c.count4,
+        c.count5,
+        c.count6,
+        c.count7,
+        c.count8,
+        c.count9
+    };
+}
+
+template <class Case>
+Counts final_counts(const Case& c) {
+    return {
+        c.count0_written ? c.count0_after : c.count0,
+        c.count1_written ? c.count1_after : c.count1,
+        c.count2_written ? c.count2_after : c.count2,
+        c.count3_written ? c.count3_after : c.count3,
+        c.count4_written ? c.count4_after : c.count4,
+        c.count5_written ? c.count5_after : c.count5,
+        c.count6_written ? c.count6_after : c.count6,
+        c.count7_written ? c.count7_after : c.count7,
+        c.count8_written ? c.count8_after : c.count8,
+        c.count9_written ? c.count9_after : c.count9
+    };
+}
+
+void check_search_start() {
+    using oa::kingdoms::sim::movement::sim_alloc_ai_search;
+    using oa::kingdoms::sim::movement::sim_zero_search_block;
+    for (const auto& c : clear_paths_cases) {
+        auto counts = initial_counts(c);
+        sim_zero_search_block(counts);
+        OA_CHECK(counts == final_counts(c));
+    }
+    for (const auto& c : search_start_cases) {
+        auto game = std::make_unique<KingdomsGame>();
+        game->map_tiles_x = c.game_x;
+        game->map_tiles_y = c.game_y;
+        game->ai_search = c.game_prior;
+        map::PathSearch search{};
+        std::array<map::SearchCell, 1024> cells{};
+        cells[0].mark = c.cells_first;
+        cells[256].mark = c.cells_middle;
+        std::array<uint32_t, 4> touched{};
+        touched.fill(0x33333333u);
+        auto counts = initial_counts(c);
+        auto expected_game = std::make_unique<KingdomsGame>(*game);
+        auto expected_search = search;
+        auto expected_cells = cells;
+        auto expected_touched = touched;
+        const std::array<std::span<std::byte>, 4> expected{
+            std::as_writable_bytes(std::span{expected_game.get(), 1}),
+            std::as_writable_bytes(std::span{&expected_search, 1}),
+            std::as_writable_bytes(std::span{expected_cells}),
+            std::as_writable_bytes(std::span{expected_touched})
+        };
+        for (const auto& change :
+             std::span{search_start_changes}.subspan(c.first_change, c.change_count)) {
+            expected[static_cast<std::size_t>(change.buffer)][change.offset] =
+                std::byte{change.value};
+        }
+        OA_CHECK(c.world.buffer == search_start_game && c.world.offset == 0);
+        const auto calls = std::span{search_start_calls}.subspan(c.first_call, c.call_count);
+        OA_CHECK(calls[0].called == search_start_calls_reserve);
+        OA_CHECK(calls[0].arguments[0].offset == static_cast<int64_t>(sizeof search));
+        const bool available = calls[0].result.buffer == search_start_search;
+        sim_alloc_ai_search(*game, available ? &search : nullptr, {cells, touched, {}, {}}, counts);
+        OA_CHECK(counts == final_counts(c));
+        OA_CHECK(calls.size() == (available ? 4u : 1u));
+        if (available) {
+            OA_CHECK(calls[1].called == search_start_calls_release);
+            OA_CHECK(calls[1].arguments[0].offset == 0);
+            OA_CHECK(calls[2].called == search_start_calls_reserve);
+            OA_CHECK(calls[2].result.buffer == search_start_cells);
+            OA_CHECK(calls[2].arguments[0].offset == static_cast<int64_t>(search.cell_count) * 4);
+            OA_CHECK(calls[3].called == search_start_calls_marks);
+            OA_CHECK(calls[3].result.buffer == search_start_touched);
+            OA_CHECK(calls[3].arguments[0].buffer == -3);
+            OA_CHECK(calls[3].arguments[1].offset == ((search.cell_count + 255) / 256) * 4);
+        }
+        // Each match owns a single search, cell grid and touched mask, each in slot one.
+        expected_game->ai_search = expected_game->ai_search ? 1u : 0u;
+        expected_search.cells_slot = expected_search.cells_slot ? 1u : 0u;
+        expected_search.touched_slot = expected_search.touched_slot ? 1u : 0u;
+        OA_CHECK(std::memcmp(game.get(), expected_game.get(), sizeof *game) == 0);
+        OA_CHECK(std::memcmp(&search, &expected_search, sizeof search) == 0);
+        OA_CHECK(std::memcmp(cells.data(), expected_cells.data(), sizeof cells) == 0);
+        OA_CHECK(touched == expected_touched);
+    }
+}
+
 } // namespace
 
 int main() {
+    check_search_start();
     check_mark();
     check_budget();
     check_free();

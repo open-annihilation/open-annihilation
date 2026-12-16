@@ -52,6 +52,13 @@ uint32_t display_colour(uint16_t sample) noexcept {
            (widened((sample >> 5) & 0x1fu) << 8) | widened(sample & 0x1fu);
 }
 
+uint32_t display_rgb565(uint16_t sample) noexcept {
+    const auto word = sample_as_rgb565(sample);
+    const uint32_t green = (word >> 5) & 0x3fu;
+    return 0xff000000u | (widened(word >> 11) << 16) | (((green << 2) | (green >> 4)) << 8) |
+           widened(word & 0x1fu);
+}
+
 void draw_picture(
     surface::Frame& frame, const surface::Frame& picture, int32_t x, int32_t y
 ) noexcept {
@@ -65,7 +72,8 @@ void convert_xrgb(
     int32_t width,
     int32_t height,
     uint8_t* pixels,
-    std::size_t pitch
+    std::size_t pitch,
+    decltype(display_colour)* expand
 ) noexcept {
     if (!inside(frame, x, y, width, height))
         return;
@@ -73,7 +81,7 @@ void convert_xrgb(
         const uint16_t* in = row_of(frame, x, y + row);
         uint8_t* out = pixels + static_cast<std::size_t>(row) * pitch;
         for (int32_t column = 0; column < width; ++column) {
-            const uint32_t colour = display_colour(in[column]);
+            const uint32_t colour = expand(in[column]);
             std::memcpy(out + static_cast<std::size_t>(column) * 4U, &colour, 4);
         }
     }

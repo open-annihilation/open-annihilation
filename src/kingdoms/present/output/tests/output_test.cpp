@@ -245,6 +245,16 @@ void the_expansion_matches_the_rows() {
             const ConvertRowsChange& low = convert_rows_changes[recorded.first_change + pixel * 2];
             const ConvertRowsChange& high =
                 convert_rows_changes[recorded.first_change + pixel * 2 + 1];
+            // Expand the two recorded display bytes independently of the frame sample.
+            const uint32_t green = ((high.value & 7u) << 3) | (low.value >> 5);
+            const auto shown =
+                oa::kingdoms::present::output::display_rgb565(samples[case_index][pixel]);
+            OA_CHECK(((shown >> 10) & 63u) == green);
+            OA_CHECK(
+                (shown & 0xffff00ffu) ==
+                (oa::kingdoms::present::output::display_colour(samples[case_index][pixel]) &
+                 0xffff00ffu)
+            );
             OA_CHECK(low.buffer == convert_rows_dest);
             OA_CHECK(high.buffer == convert_rows_dest);
             OA_CHECK(static_cast<uint8_t>(word) == low.value);

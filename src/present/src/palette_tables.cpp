@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/present/palette_tables.hpp"
+#include "oa/present/drawing/planes.hpp"
 #include "oa/base/game_math.hpp"
 
 #include <cmath>
@@ -401,12 +402,10 @@ SpriteBuffer create_two_plane_sprite(int32_t width, int32_t height) {
     SpriteBuffer buffer;
     if (width < 0 || height < 0 || static_cast<int64_t>(width) * height > sprite_max_pixels)
         return buffer;
-    const auto plane = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    buffer.pixels.assign(plane * 2, 0);
-    buffer.sprite.width = static_cast<uint16_t>(width);
-    buffer.sprite.height = static_cast<uint16_t>(height);
-    buffer.sprite.data = buffer.pixels.data();
-    buffer.sprite.aux = buffer.pixels.data() + plane;
+    drawing::create_two_planes(buffer.sprite, width, height, [&](std::size_t bytes) {
+        buffer.pixels.assign(bytes, 0);
+        return buffer.pixels.data();
+    });
     return buffer;
 }
 
@@ -466,17 +465,11 @@ void blend_downsample_sprite(
         return;
     const auto* pixels = static_cast<const uint8_t*>(source.data);
     auto* out = static_cast<uint8_t*>(target.data);
-    const int32_t source_pitch = source.width;
-    for (int32_t y = 0; y < target.height; ++y) {
-        const uint8_t* top = pixels + static_cast<std::ptrdiff_t>(2 * y) * source_pitch;
-        const uint8_t* bottom = top + source_pitch;
-        for (int32_t x = 0; x < target.width; ++x) {
-            const uint8_t upper = alpha[top[2 * x] * table_row + top[2 * x + 1]];
-            const uint8_t lower = alpha[bottom[2 * x] * table_row + bottom[2 * x + 1]];
-            out[static_cast<std::ptrdiff_t>(y) * target.width + x] =
-                alpha[upper * table_row + lower];
+    drawing::halve_plane(
+        pixels, source.width, out, target.width, target.height, [alpha](uint8_t a, uint8_t b) {
+            return alpha[a * table_row + b];
         }
-    }
+    );
 }
 
 } // namespace oa::present

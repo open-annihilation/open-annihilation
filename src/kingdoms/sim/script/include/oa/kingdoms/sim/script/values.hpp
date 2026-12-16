@@ -82,6 +82,8 @@ struct ValueWorld {
     decltype(&oa::base::game_math::direction) direction{oa::base::game_math::direction};
     /// Activation and armour use masks 1 and 2 and a truth value.
     decltype(&orders::net_send_unit_activity) activity{orders::net_send_unit_activity};
+    /// Live object for a model with its own storage. Otherwise use the machine array.
+    calls::PieceMachine* object{};
 };
 
 /// Sets the low yard bit after a successful clearance check. Stamps the

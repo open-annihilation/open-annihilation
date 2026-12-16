@@ -33,13 +33,6 @@ F require_hook(F hook, const char* name) {
     return hook;
 }
 
-/// Clears selection and cycle marks across the whole pool.
-int32_t clear_selection(Desktop& desktop) {
-    sim::core::walk::WalkHooks hooks;
-    hooks.record_at = require_hook(desktop.hooks.record_at, "record_at");
-    return sim::core::walk::clear_selected_units(desktop.game, hooks);
-}
-
 /// Updates the local player's selection summary.
 void refresh_selection(Desktop& desktop) {
     require_hook(desktop.hooks.refresh_selection, "ui_hud_load_ingame_desktop")(
@@ -48,6 +41,18 @@ void refresh_selection(Desktop& desktop) {
 }
 
 } // namespace
+
+int32_t clear_selection(Desktop& desktop) {
+    sim::core::walk::WalkHooks hooks{};
+    auto resolve = require_hook(desktop.hooks.record_at, "record_at");
+    hooks.context = &resolve;
+    hooks.record_at = [](void* context, sim::core::walk::RecordKind kind, oa_ref32 ref) {
+        if (kind != sim::core::walk::RecordKind::unit_position)
+            not_implemented("selection record");
+        return (*static_cast<decltype(resolve)*>(context))(ref);
+    };
+    return sim::core::walk::clear_selected_units(desktop.game, hooks);
+}
 
 std::span<const std::string_view> not_implemented_desktop() noexcept {
     return {};
@@ -116,12 +121,11 @@ bool selectable(const Desktop& desktop, const KingdomsUnit& unit) {
         return false;
     if (unit.carrier == 0)
         return true;
-    const auto* carrier = static_cast<const KingdomsUnit*>(
-        require_hook(desktop.hooks.record_at, "record_at")(unit.carrier)
-    );
-    if (!carrier)
-        not_implemented("carrier");
-    return (carrier->flags & OA_KINGDOMS_UNIT_AIRBASE) != 0;
+    const sim::orders::IssueTables tables{
+        desktop.units.data(), static_cast<uint32_t>(desktop.units.size())
+    };
+    const auto& carrier = sim::orders::seat_selection::unit_at(desktop.game, tables, unit.carrier);
+    return (carrier.flags & OA_KINGDOMS_UNIT_AIRBASE) != 0;
 }
 
 /// Tests the marks counted by the desktop, even when the unit can no longer be selected.
@@ -154,6 +158,13 @@ bool builder_structure(const Desktop& desktop, const KingdomsUnit& unit) {
     return (desktop.definitions[unit.def].trait_flags & OA_KINGDOMS_TRAIT_BUILDER) != 0;
 }
 } // namespace
+
+void recheck_unit_selection(Desktop& desktop, KingdomsUnit& unit) {
+    if ((unit.flags & selected_bit) && !selectable(desktop, unit)) {
+        unit.flags &= ~selected_bit;
+        refresh_selection(desktop);
+    }
+}
 
 bool unit_listed(const Desktop& desktop, const KingdomsUnit& unit) {
     return selection::id_listed(

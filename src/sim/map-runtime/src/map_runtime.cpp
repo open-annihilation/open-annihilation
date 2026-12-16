@@ -3,6 +3,7 @@
 
 #include "oa/sim/map_runtime.hpp"
 #include "oa/sim/map_runtime/feature_defs.hpp"
+#include "oa/sim/occupancy_shared/terrain.hpp"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -224,26 +225,13 @@ Result prepare(
     PreparedMap out;
     out.terrain_values.resize(cells);
     out.collision_plots.resize(cells);
-    for (uint32_t z = 0; z < map.attribute_height; ++z)
-        for (uint32_t x = 0; x < map.attribute_width; ++x) {
-            auto low = map.attributes[static_cast<std::size_t>(z) * map.attribute_width + x].height,
-                 high = low;
-            const auto include = [&](uint32_t px, uint32_t pz) {
-                const auto h =
-                    map.attributes[static_cast<std::size_t>(pz) * map.attribute_width + px].height;
-                low = std::min(low, h);
-                high = std::max(high, h);
-            };
-            if (x + 1 < map.attribute_width)
-                include(x + 1, z);
-            if (z + 1 < map.attribute_height)
-                include(x, z + 1);
-            if (x + 1 < map.attribute_width && z + 1 < map.attribute_height)
-                include(x + 1, z + 1);
-            auto& plot = out.collision_plots[static_cast<std::size_t>(z) * map.attribute_width + x];
-            plot.low_height = low;
-            plot.high_height = high;
-        }
+    occupancy_shared::plot_extrema(
+        std::span{map.attributes},
+        std::span{out.collision_plots},
+        map.attribute_width,
+        map.attribute_height,
+        occupancy_shared::Boundary::include
+    );
 
     struct RuntimeFeaturePlot {
         uint16_t feature = 0xffffU;

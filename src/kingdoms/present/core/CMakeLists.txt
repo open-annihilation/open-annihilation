@@ -5,6 +5,8 @@
 # that have no body yet. Engine code that already draws some of these
 # pictures is not linked yet.
 add_library(oa-kingdoms-present-core
+  src/picture_plane.cpp
+  src/polygon.cpp
   src/render-core-01.cpp
   src/render-core-02.cpp
   src/render-core-03.cpp
@@ -36,6 +38,11 @@ target_link_libraries(oa-kingdoms-present-core
 target_compile_features(oa-kingdoms-present-core PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-present-core-polygon-test tests/polygon_test.cpp)
+  target_link_libraries(oa-kingdoms-present-core-polygon-test
+    PRIVATE oa-kingdoms-present-core oa-test-support oa-options)
+  add_test(NAME kingdoms-present-core-polygon COMMAND oa-kingdoms-present-core-polygon-test)
+
   add_executable(oa-kingdoms-present-core-test
   tests/core_test.cpp
   tests/render-core-01_test.cpp
@@ -61,6 +68,15 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-present-core COMMAND oa-kingdoms-present-core-test)
   # The pictures and surfaces drawn through the shared drawing code, against
   # the game's own results.
+  add_executable(oa-kingdoms-present-core-plane-test tests/picture_plane_test.cpp)
+  target_link_libraries(oa-kingdoms-present-core-plane-test
+    PRIVATE oa-kingdoms-present-core oa-test-support oa-options)
+  add_test(NAME kingdoms-present-core-plane COMMAND oa-kingdoms-present-core-plane-test)
+
+  add_executable(oa-kingdoms-present-core-allocation-test tests/surface_allocation_test.cpp)
+  target_link_libraries(oa-kingdoms-present-core-allocation-test
+    PRIVATE oa-kingdoms-present-core oa-test-support oa-options)
+  add_test(NAME kingdoms-present-core-allocation COMMAND oa-kingdoms-present-core-allocation-test)
   add_executable(oa-kingdoms-present-core-picture-surface-test tests/picture_surface_test.cpp)
   target_link_libraries(oa-kingdoms-present-core-picture-surface-test
     PRIVATE oa-kingdoms-present-core oa-test-support oa-options)

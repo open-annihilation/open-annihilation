@@ -36,6 +36,22 @@ OA_ASSERT_OFFSET(ListHead, live, 4);
 OA_ASSERT_OFFSET(ListHead, count, 8);
 OA_ASSERT_OFFSET(ListHead, room, 12);
 
+/// A randomized grid of candidate build locations, in map cells.
+struct BuildGrid {
+    int16_t step_x{};
+    int16_t step_z{};
+    int16_t phase_x{};
+    int16_t phase_z{};
+    int32_t margin{};
+};
+
+OA_ASSERT_SIZE(BuildGrid, 12);
+OA_ASSERT_OFFSET(BuildGrid, step_x, 0);
+OA_ASSERT_OFFSET(BuildGrid, step_z, 2);
+OA_ASSERT_OFFSET(BuildGrid, phase_x, 4);
+OA_ASSERT_OFFSET(BuildGrid, phase_z, 6);
+OA_ASSERT_OFFSET(BuildGrid, margin, 8);
+
 /// The search lists kept for one seat.
 ///
 /// `player_seat` holds the seat's index: the seat's address does not fit in
@@ -65,16 +81,8 @@ struct SeatSearch {
     ListHead dwords_b{};
     ListHead dwords_c{};
     int32_t before_patrol{};
-    int16_t patrol_a{};
-    int16_t patrol_b{};
-    int16_t patrol_c{};
-    int16_t patrol_d{};
-    int32_t patrol_six{};
-    int16_t patrol_e{};
-    int16_t patrol_f{};
-    int16_t patrol_g{};
-    int16_t patrol_h{};
-    int32_t patrol_nine{};
+    BuildGrid land_grid{};
+    BuildGrid water_grid{};
     int32_t after_patrol{};
 };
 
@@ -103,10 +111,8 @@ OA_ASSERT_OFFSET(SeatSearch, dwords_a, 0xd1);
 OA_ASSERT_OFFSET(SeatSearch, dwords_b, 0xe1);
 OA_ASSERT_OFFSET(SeatSearch, dwords_c, 0xf1);
 OA_ASSERT_OFFSET(SeatSearch, before_patrol, 0x101);
-OA_ASSERT_OFFSET(SeatSearch, patrol_a, 0x105);
-OA_ASSERT_OFFSET(SeatSearch, patrol_six, 0x10d);
-OA_ASSERT_OFFSET(SeatSearch, patrol_e, 0x111);
-OA_ASSERT_OFFSET(SeatSearch, patrol_nine, 0x119);
+OA_ASSERT_OFFSET(SeatSearch, land_grid, 0x105);
+OA_ASSERT_OFFSET(SeatSearch, water_grid, 0x111);
 OA_ASSERT_OFFSET(SeatSearch, after_patrol, 0x11d);
 
 /// The view rectangle and the two extents a sight test rejects outside.

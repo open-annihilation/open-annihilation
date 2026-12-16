@@ -137,42 +137,43 @@ void collect_visible_units(World& world, const VisibleLists& lists, const Hooks&
     const Player* viewer = world_player(&world, game.viewpoint_player);
     const auto camera_x = static_cast<int32_t>(game.camera_x);
     const auto camera_y = static_cast<int32_t>(game.camera_y);
-    int32_t count = 0;
-    for (uint32_t slot = 0; slot < world.unit_slot_count; ++slot) {
-        const Unit& unit = world.units[slot];
-        if (unit.type_index == 0)
-            continue;
-        const UnitDef* def = world_unit_def_of(&world, &unit);
-        if (def == nullptr)
-            continue;
-        const int32_t screen_x = whole(unit.position.x) - camera_x;
-        const int32_t screen_z = whole(unit.position.z) - camera_y;
-        const int32_t unit_y = whole(unit.position.y);
-        const int32_t left = whole(def->bounds_min_x) + screen_x;
-        const int32_t right = whole(def->bounds_max_x) + screen_x;
-        const int32_t top = whole(def->model_height) + unit_y;
-        int32_t bottom = whole(def->bounds_min_y) + unit_y;
-        const int32_t near_z = whole(def->bounds_min_z) + screen_z;
-        const int32_t far_z = whole(def->bounds_max_z) + screen_z;
-        if ((unit.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) != occupancy_air) {
-            const MapPlot* plot = world_plot(&world, unit.position.x >> 20, unit.position.z >> 20);
-            if (plot != nullptr && bottom > plot->height)
-                bottom = plot->height;
+    world.game.hot_unit_count = shared::collect_visible_units(
+        world.units,
+        world.unit_slot_count,
+        view,
+        camera_x - view_origin_x,
+        camera_y - view_origin_y,
+        [&](const Unit& unit, const auto& inside) {
+            if (unit.type_index == 0)
+                return false;
+            const UnitDef* def = world_unit_def_of(&world, &unit);
+            if (!def)
+                return false;
+            const MapPlot* plot = nullptr;
+            if ((unit.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) != occupancy_air)
+                plot = world_plot(&world, unit.position.x >> 20, unit.position.z >> 20);
+            if (!inside(
+                    whole(unit.position.x),
+                    whole(unit.position.y),
+                    whole(unit.position.z),
+                    whole(def->bounds_min_x),
+                    whole(def->bounds_min_y),
+                    whole(def->bounds_min_z),
+                    whole(def->bounds_max_x),
+                    whole(def->model_height),
+                    whole(def->bounds_max_z),
+                    plot
+                ))
+                return false;
+            return unit.owner_index == game.viewpoint_player ||
+                   (viewer && hooks.player_sees_unit &&
+                    hooks.player_sees_unit(hooks.context, world, *viewer, unit));
+        },
+        [&](const Unit& unit, uint32_t index) {
+            if (index < lists.unit_capacity)
+                lists.units[index] = unit.id;
         }
-        if (left + view_origin_x > view.x2 || right + view_origin_x < view.x1)
-            continue;
-        if (near_z - (top >> 1) + view_origin_y > view.y2 ||
-            far_z - (bottom >> 1) + view_origin_y < view.y1)
-            continue;
-        if (unit.owner_index != game.viewpoint_player &&
-            (viewer == nullptr || hooks.player_sees_unit == nullptr ||
-             !hooks.player_sees_unit(hooks.context, world, *viewer, unit)))
-            continue;
-        if (static_cast<uint32_t>(count) < lists.unit_capacity)
-            lists.units[count] = unit.id;
-        ++count;
-    }
-    world.game.hot_unit_count = count;
+    );
 }
 
 bool unit_listed(const World& world, const VisibleLists& lists, uint16_t unit) noexcept {

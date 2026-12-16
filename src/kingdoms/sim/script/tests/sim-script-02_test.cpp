@@ -4,6 +4,7 @@
 #include "oa/kingdoms/sim/script/machine.hpp"
 
 #include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/sim/script_state.hpp"
 #include "oa/sim/script_vm.hpp"
 #include "oa/sim/unit_script.hpp"
@@ -1217,6 +1218,89 @@ inline constexpr FailedStartCall failed_start_calls[] = {
 
 constexpr const char* names[] = {"Walk", "WalkFast", "Walk"};
 constexpr char queries[][12] = {"Walk", "WalkFast", "Walk", "walk", "Wal"};
+
+// clang-format off
+// Reference cases, generated: set nxmgjkpnyq, 5 cases. Do not edit by hand.
+enum ScriptEventBuffer : int8_t { script_event_unit, script_event_machine, script_event_program, script_event_entries, script_event_names, script_event_text, script_event_code };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ScriptEventRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ScriptEventCase {
+    ScriptEventRef actor{};
+    ScriptEventRef query{};
+    uint32_t machine_active{};
+    /// Index into script_event_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ScriptEventCase script_event_cases[] = {
+    {{script_event_unit, 0}, {script_event_text, 0}, 0u, 0, 1},
+    {{script_event_unit, 0}, {script_event_text, 12}, 0u, 1, 1},
+    {{script_event_unit, 0}, {script_event_text, 24}, 0u, 2, 1},
+    {{script_event_unit, 0}, {script_event_text, 36}, 0u, 3, 1},
+    {{script_event_unit, 0}, {script_event_text, 48}, 0u, 4, 1},
+};
+enum ScriptEventCalled : uint8_t { script_event_calls_send };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ScriptEventCall {
+    ScriptEventCalled called{};
+    uint8_t argument_count{};
+    ScriptEventRef arguments[7]{};
+    ScriptEventRef result{};
+};
+inline constexpr ScriptEventCall script_event_calls[] = {
+    {script_event_calls_send, 7, {{script_event_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {script_event_calls_send, 7, {{script_event_unit, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {script_event_calls_send, 7, {{script_event_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {script_event_calls_send, 7, {{script_event_unit, 0}, {-1, 4294967295}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {script_event_calls_send, 7, {{script_event_unit, 0}, {-1, 4294967295}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases nxmgjkpnyq.
+// clang-format on
+
+/// Checks the complete script announcement, including absent and duplicate names.
+void check_script_events() {
+    struct Sent {
+        uint32_t count{};
+        uint32_t actor{};
+        int32_t words[6]{};
+    };
+
+    for (const auto& row : script_event_cases) {
+        Sent sent{};
+        oa::kingdoms::sim::orders::OrderQueueHooks hooks{};
+        hooks.context = &sent;
+        hooks.send_script_call = [](void* context,
+                                    uint32_t actor,
+                                    int32_t index,
+                                    int32_t count,
+                                    int32_t a,
+                                    int32_t b,
+                                    int32_t c,
+                                    int32_t d) {
+            auto& out = *static_cast<Sent*>(context);
+            out = {out.count + 1, actor, {index, count, a, b, c, d}};
+        };
+        constexpr uint32_t unit = 73;
+        const auto query = static_cast<size_t>(row.query.offset) / sizeof(queries[0]);
+        machine::post_script_event(
+            unit + static_cast<uint32_t>(row.actor.offset), names, queries[query], hooks
+        );
+        OA_CHECK(sent.count == row.call_count);
+        const auto& call = script_event_calls[row.first_call];
+        OA_CHECK(call.called == script_event_calls_send);
+        OA_CHECK(call.argument_count == std::size(sent.words) + 1);
+        OA_CHECK(call.arguments[0].buffer == script_event_unit);
+        OA_CHECK(sent.actor == unit + call.arguments[0].offset);
+        for (size_t i = 0; i < std::size(sent.words); ++i)
+            OA_CHECK(static_cast<uint32_t>(sent.words[i]) == call.arguments[i + 1].offset);
+    }
+}
+
 constexpr uint32_t entries[] = {0, 1, 0};
 constexpr uint32_t returns[] = {0x10065000, 0x10065000};
 constexpr state::MachineLayout layout{machine::thread_count};
@@ -1746,6 +1830,7 @@ void check_load() {
 } // namespace
 
 void check_machine() {
+    check_script_events();
     OA_CHECK(machine::not_implemented_routines().empty());
     const auto settings = machine::profile(30, {});
     OA_CHECK(settings.thread_count == 16);

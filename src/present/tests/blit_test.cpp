@@ -195,6 +195,9 @@ void test_copy_rect() {
 void test_draw_sprite_opaque() {
     // A raw sprite ignores its key colour and is clipped to the clip rectangle.
     auto raw = create_sprite(3, 2);
+    CHECK(raw.sprite.width == 3 && raw.sprite.height == 2);
+    CHECK(raw.sprite.data == raw.pixels.data() && raw.pixels.size() == 6);
+    CHECK(raw.sprite.key == 0 && raw.sprite.origin_x == 0 && raw.sprite.origin_y == 0);
     raw.pixels = {1, key, 3, 4, 5, key};
     raw.sprite.data = raw.pixels.data();
     raw.sprite.origin_x = 1;

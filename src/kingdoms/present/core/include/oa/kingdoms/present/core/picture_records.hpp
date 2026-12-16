@@ -58,6 +58,9 @@ struct PictureSurface {
     uint32_t flags{};          ///< picture_surface_*
 };
 
+// Cached headers follow variable-length pixel planes without alignment padding.
+#pragma pack(push, 1)
+
 /// An 8-bit picture: pixels, a row-command stream, or a list of child
 /// pictures when child_count is not 0.
 struct Picture {
@@ -78,6 +81,8 @@ struct Picture {
     PictureReference aux{};
 };
 
+#pragma pack(pop)
+
 OA_ASSERT_SIZE(PictureRect, 0x10);
 OA_ASSERT_SIZE(PictureSurface, 0x30);
 OA_ASSERT_OFFSET(PictureSurface, width, 0x0);
@@ -90,6 +95,7 @@ OA_ASSERT_OFFSET(PictureSurface, origin_x, 0x18);
 OA_ASSERT_OFFSET(PictureSurface, origin_y, 0x1a);
 OA_ASSERT_OFFSET(PictureSurface, clip, 0x1c);
 OA_ASSERT_OFFSET(PictureSurface, flags, 0x2c);
+static_assert(alignof(Picture) == 1);
 OA_ASSERT_SIZE(Picture, 0x18);
 OA_ASSERT_OFFSET(Picture, width, 0x0);
 OA_ASSERT_OFFSET(Picture, height, 0x2);

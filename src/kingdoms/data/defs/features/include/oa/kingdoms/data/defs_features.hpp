@@ -14,6 +14,10 @@
 #include <span>
 #include <vector>
 
+namespace oa {
+class AssetStore;
+}
+
 namespace oa::kingdoms::data::defs_features {
 
 /// Bytes of a name this loader keeps beside a feature, its terminating NUL
@@ -128,6 +132,59 @@ struct FeatureFile {
     const char* text{};
     uint32_t length{};
 };
+
+/// Feature documents kept open while a map loads its features and wrecks.
+struct FeatureFiles {
+    std::vector<formats::tdf::OwnedDocument> documents;
+
+    /// Also releases an interrupted load when its match goes away.
+    ~FeatureFiles() noexcept;
+};
+
+/// Opens the feature files in directory order, including nested directories.
+/// Missing and empty files contribute no document. A read error from the
+/// mounted store propagates to the caller.
+///
+/// @param store mounted game data
+/// @param[out] files documents retained by this match
+void net_list_feature_files(const AssetStore& store, FeatureFiles& files);
+
+/// Releases all feature file trees and their directory storage.
+///
+/// @param[in,out] files documents to release after the wreck pass
+void release_feature_files(FeatureFiles& files) noexcept;
+
+/// Finds the first section for a stored feature, including a full-width name.
+/// @param files documents kept open until all wrecks are linked
+/// @param feature loaded map or replacement definition
+/// @return the selected block until file release, or null on a miss
+[[nodiscard]] const formats::tdf::Block*
+feature_section(const FeatureFiles& files, const KingdomsFeature& feature) noexcept;
+
+/// Appends one definition from the first open file that contains it.
+///
+/// @param files documents searched in directory order
+/// @param name requested feature, including its original spelling
+/// @param[in,out] table definitions in load order, including repeated names
+/// @param sources sides, classes and picture services
+/// @return the new index or OA_KINGDOMS_NO_FEATURE on a miss or full table
+[[nodiscard]] uint16_t load_named_feature(
+    const FeatureFiles& files, const char* name, FeatureTable& table, const FeatureSources* sources
+);
+
+/// Loads the map's requested features and wrecks from open documents.
+///
+/// @param files documents to search in order, first matching section wins
+/// @param names feature names in map index order
+/// @param[out] table parsed features, cleared on a missing name
+/// @param sources sides, classes and picture services
+/// @return false if a requested name cannot be loaded
+[[nodiscard]] bool load_feature_names(
+    const FeatureFiles& files,
+    std::span<const char* const> names,
+    FeatureTable* table,
+    const FeatureSources* sources
+);
 
 /// Drops every feature and every saved name.
 ///

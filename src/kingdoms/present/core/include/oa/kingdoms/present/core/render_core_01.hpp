@@ -7,6 +7,7 @@
 #include "oa/kingdoms/core/ui.h"
 #include "oa/kingdoms/present/core/picture_records.hpp"
 
+#include <cstddef>
 #include <span>
 #include <string_view>
 
@@ -370,6 +371,26 @@ int32_t render_blit_image_block(
     const CursorHooks& hooks,
     CursorUpdate& update
 ) noexcept;
+
+/// Supplies a named block with initialized flag bytes, releasable with free.
+using SurfaceAllocator = void* (*)(void*, const char* name, std::size_t bytes);
+
+/// Makes a memory surface and pixels in one allocation without clearing its rows.
+/// @param name allocation label
+/// @param width nonnegative width in pixels
+/// @param height nonnegative height in pixels
+/// @param access supplies a reference for the first row
+/// @param allocate allocates the header and pixels together
+/// @param context allocator state
+/// @return the header of the owned block, or null on allocation failure
+[[nodiscard]] PictureSurface* create_surface(
+    const char* name,
+    int32_t width,
+    int32_t height,
+    const PictureAccess& access,
+    SurfaceAllocator allocate,
+    void* context
+);
 
 /// Releases a memory surface and the pixels allocated with it in a single block.
 /// @param surface start of a malloc block, a non-memory surface or null

@@ -3260,7 +3260,7 @@ void test_frame() {
         f.game.phase_timer.gap = c.game_path;
         f.game.behind_seat = 1;
         std::memcpy(f.game.players[0].name, "Blue", 5);
-        f.cursor.mode = c.cursor_mode;
+        f.cursor.expanded = c.cursor_mode;
         f.bar.width = int32_t(c.panel_bar_w);
         f.bar.height = int32_t(c.panel_bar_h);
         f.menu.width = int32_t(c.panel_menu_w);
@@ -3322,11 +3322,11 @@ void test_frame() {
             f.game.players[0].los_pitch = 4;
             f.game.players[0].los_rows = 4;
             f.words.fill(0xffff);
-            f.owner.head = 1;
-            f.node.point = {2621440, 524288, 3276800};
-            f.node.started = 4294967195u;
-            f.node.frame_index = 1;
-            f.node.animated = 1;
+            f.owner.active = 1;
+            f.node.position = {2621440, 524288, 3276800};
+            f.node.start = 4294967195u;
+            f.node.light = 1;
+            f.node.timed = 1;
         } else {
             f.game.periodic_seat = 3;
             f.game.players[3].los_pitch = 11;

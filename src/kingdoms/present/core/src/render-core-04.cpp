@@ -341,6 +341,18 @@ uint32_t render_packed_node_size(const PackedNode& node, const PictureAccess& ac
     return writer.next;
 }
 
+void render_node_bounds(
+    const PackedNode& node,
+    ModelPoint& minimum,
+    ModelPoint& maximum,
+    int32_t recurse,
+    const PictureAccess& access
+) {
+    minimum = {};
+    maximum = {};
+    render_accumulate_bounds(node, {}, minimum, maximum, recurse, access);
+}
+
 void render_accumulate_bounds(
     const PackedNode& node,
     ModelPoint point,

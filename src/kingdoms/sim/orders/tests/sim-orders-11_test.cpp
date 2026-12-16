@@ -1584,7 +1584,7 @@ uint32_t on_heading(void*, const CellPoint& from, const CellPoint& to) {
     return static_cast<uint32_t>(result_of(row));
 }
 
-void on_goal_at(void*, uint8_t* goal, KingdomsOrder& order, const CellPoint& position) {
+void on_goal_at(void*, orders::AirGoal* goal, KingdomsOrder& order, const CellPoint& position) {
     if (g->shrink_goals)
         g->goals.slot_count = 0;
     if (g->quiet)
@@ -1597,7 +1597,7 @@ void on_goal_at(void*, uint8_t* goal, KingdomsOrder& order, const CellPoint& pos
     check_point(*row, 2, position);
 }
 
-void on_goal_seek(void*, uint8_t* goal, KingdomsOrder& order, uint32_t target) {
+void on_goal_seek(void*, orders::AirGoal* goal, KingdomsOrder& order, uint32_t target) {
     if (g->clear_pieces)
         order.pieces = 0;
     if (g->quiet)
@@ -1610,7 +1610,7 @@ void on_goal_seek(void*, uint8_t* goal, KingdomsOrder& order, uint32_t target) {
     check_argument(*row, 2, token_val(target));
 }
 
-void on_arrival(void*, uint8_t* goal, int32_t radius) {
+void on_arrival(void*, orders::AirGoal* goal, int32_t radius) {
     if (g->quiet)
         return;
     const Row* row = take(g->id.arrival);

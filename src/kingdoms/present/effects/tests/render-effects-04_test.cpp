@@ -6283,7 +6283,7 @@ void check_list(const auto& cases, const auto& changes, const auto& calls, auto 
 }
 
 /// Check the changed cursors and the sequence visits in separate runs.
-void check_plays(const auto& cases) {
+void check_plays(const auto& cases, bool separate = false) {
     const Buffers b{24, 8, 56, 95744, 56};
     for (const auto& c : cases) {
         KingdomsGame game{};
@@ -6297,9 +6297,22 @@ void check_plays(const auto& cases) {
         cursors[1].sequence = b(c.plays_b);
         const auto before = cursors;
         const oa_ref32 slots[] = {b(c.slots_one), b(c.slots_two)};
-        render_tick_anim_plays(
-            game, {b.base[plays_slots], slots}, {b.base[plays_plays], cursors}, pics.hooks()
-        );
+
+        struct Storage {
+            oa_ref32 first;
+            std::array<KingdomsFeatureCursor, 2>& entries;
+        } storage{b.base[plays_plays], cursors};
+
+        EffectRecords<KingdomsFeatureCursor> access{b.base[plays_plays], cursors};
+        if (separate) {
+            access.context = &storage;
+            access.records = {};
+            access.resolve = [](void* context, oa_ref32 link) -> KingdomsFeatureCursor& {
+                const auto& table = *static_cast<Storage*>(context);
+                return table.entries.at((link - table.first) / sizeof(KingdomsFeatureCursor));
+            };
+        }
+        render_tick_anim_plays(game, {b.base[plays_slots], slots}, access, pics.hooks());
         if constexpr (requires { c.first_change; }) {
             check_record(c, plays_changes, plays_plays, before, cursors);
         } else {
@@ -6319,7 +6332,2384 @@ void check_plays(const auto& cases) {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set jxqmnkkhzq, 22 cases. Do not edit by hand.
+enum WorldNodesBuffer : int8_t { world_nodes_game, world_nodes_state, world_nodes_settings, world_nodes_los, world_nodes_grid, world_nodes_sentinel, world_nodes_a, world_nodes_b, world_nodes_c, world_nodes_frames };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WorldNodesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct WorldNodesCase {
+    const char* name{};
+    int32_t game_left{};
+    int32_t game_top{};
+    int32_t game_width{};
+    int32_t game_height{};
+    uint8_t game_viewer{};
+    WorldNodesRef game_los{};
+    uint32_t game_pitch{};
+    uint32_t game_rows{};
+    WorldNodesRef game_grid{};
+    WorldNodesRef state_option{};
+    uint8_t settings_fog{};
+    uint8_t los_cells[16]{};
+    uint16_t grid_words[16]{};
+    WorldNodesRef sentinel_first{};
+    WorldNodesRef a_next{};
+    int32_t a_position[3]{};
+    uint16_t a_frame{};
+    WorldNodesRef a_sequence{};
+    WorldNodesRef b_next{};
+    int32_t b_position[3]{};
+    uint16_t b_frame{};
+    WorldNodesRef b_sequence{};
+    WorldNodesRef c_next{};
+    int32_t c_position[3]{};
+    uint16_t c_frame{};
+    WorldNodesRef c_sequence{};
+    uint32_t frames_first{};
+    uint32_t frames_second{};
+    uint32_t frames_third{};
+    WorldNodesRef match{};
+    WorldNodesRef session{};
+    WorldNodesRef head{};
+    /// Index into world_nodes_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr WorldNodesCase world_nodes_cases[] = {
+    {"cells 0 0", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 0u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 0, 0},
+    {"cells 0 1", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 0u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {3u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 0, 1},
+    {"cells 0 2", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 0u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {1u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 1, 1},
+    {"cells 0 3", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 0u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 2, 1},
+    {"cells 0 4", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 0u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {3u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 3, 3},
+    {"empty 0", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 0u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {3u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_sentinel, 0}, {world_nodes_sentinel, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 6, 0},
+    {"reverse 0", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 0u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {3u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_c, 0}, {world_nodes_sentinel, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_a, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_b, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 6, 3},
+    {"outside 0", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 0u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {983040, 0, 1114112}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5242880, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 9, 1},
+    {"half 0", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 0u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u}, {world_nodes_a, 0}, {world_nodes_c, 0}, {1048576, 65536, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, -65536, 5210112}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 10, 0},
+    {"no sequence 0", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 0u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {3u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_sentinel, 0}, {1048576, 0, 1048576}, 0u, {-1, 0}, {world_nodes_sentinel, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 10, 1},
+    {"outside sight 0", -12, -9, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 0u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u}, {world_nodes_a, 0}, {world_nodes_c, 0}, {-524288, 0, 0}, 0u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {0, 0, -262144}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 11, 0},
+    {"cells 1 0", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 11, 0},
+    {"cells 1 1", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 1u, {1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 11, 1},
+    {"cells 1 2", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 12, 1},
+    {"cells 1 3", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 13, 1},
+    {"cells 1 4", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 1u, {1u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 14, 3},
+    {"empty 1", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 1u, {1u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_sentinel, 0}, {world_nodes_sentinel, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 17, 0},
+    {"reverse 1", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 1u, {1u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_c, 0}, {world_nodes_sentinel, 0}, {1048576, 0, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_a, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_b, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 17, 3},
+    {"outside 1", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 1u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_b, 0}, {983040, 0, 1114112}, 0u, {world_nodes_frames, 0}, {world_nodes_c, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5242880, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 20, 1},
+    {"half 1", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 1u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_c, 0}, {1048576, 65536, 1048576}, 0u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, -65536, 5210112}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 21, 0},
+    {"no sequence 1", 16, 16, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 1u, {1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_sentinel, 0}, {1048576, 0, 1048576}, 0u, {-1, 0}, {world_nodes_sentinel, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {5177344, 0, 5177344}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 21, 1},
+    {"outside sight 1", -12, -9, 63, 63, 1u, {world_nodes_los, 0}, 4u, 4u, {world_nodes_grid, 0}, {world_nodes_settings, 0}, 1u, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {world_nodes_a, 0}, {world_nodes_c, 0}, {-524288, 0, 0}, 0u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {2654208, 196608, 2719744}, 1u, {world_nodes_frames, 0}, {world_nodes_sentinel, 0}, {0, 0, -262144}, 2u, {world_nodes_frames, 0}, 101u, 102u, 103u, {world_nodes_game, 0}, {world_nodes_state, 0}, {world_nodes_sentinel, 0}, 22, 0},
+};
+enum WorldNodesCalled : uint8_t { world_nodes_calls_draw };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WorldNodesCall {
+    WorldNodesCalled called{};
+    uint8_t argument_count{};
+    WorldNodesRef arguments[6]{};
+    WorldNodesRef result{};
+};
+inline constexpr WorldNodesCall world_nodes_calls[] = {
+    {world_nodes_calls_draw, 6, {{-1, 101}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 102}, {-1, 24}, {-1, 24}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 103}, {-1, 63}, {-1, 63}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 101}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 102}, {-1, 24}, {-1, 24}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 103}, {-1, 63}, {-1, 63}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 103}, {-1, 63}, {-1, 63}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 102}, {-1, 24}, {-1, 24}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 101}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 102}, {-1, 24}, {-1, 24}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 101}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 102}, {-1, 24}, {-1, 24}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 103}, {-1, 63}, {-1, 63}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 101}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 102}, {-1, 24}, {-1, 24}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 103}, {-1, 63}, {-1, 63}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 103}, {-1, 63}, {-1, 63}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 102}, {-1, 24}, {-1, 24}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 101}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 102}, {-1, 24}, {-1, 24}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {world_nodes_calls_draw, 6, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases jxqmnkkhzq.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set jgsyrhwhgh, 16 cases. Do not edit by hand.
+enum BehindBuffer : int8_t { behind_device, behind_holder, behind_game, behind_emitter_data, behind_head, behind_a, behind_b, behind_c, behind_unit, behind_other, behind_frames };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BehindRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BehindCase {
+    const char* name{};
+    BehindRef emitter{};
+    int32_t game_left{};
+    int32_t game_top{};
+    BehindRef emitter_data_head{};
+    BehindRef head_first{};
+    BehindRef a_next{};
+    BehindRef a_owner{};
+    int32_t a_offset[3]{};
+    uint16_t a_frame{};
+    BehindRef a_seq{};
+    BehindRef b_next{};
+    BehindRef b_owner{};
+    int32_t b_offset[3]{};
+    uint16_t b_frame{};
+    BehindRef b_seq{};
+    BehindRef c_next{};
+    BehindRef c_owner{};
+    int32_t c_offset[3]{};
+    uint16_t c_frame{};
+    BehindRef c_seq{};
+    int32_t unit_pos[3]{};
+    int32_t other_pos[3]{};
+    uint32_t frames_first{};
+    uint32_t frames_second{};
+    uint32_t frames_third{};
+    BehindRef match{};
+    /// Index into behind_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr BehindCase behind_cases[] = {
+    {"behind0", {behind_emitter_data, 0}, -3, 0, {behind_head, 0}, {behind_head, 0}, {behind_head, 0}, {behind_unit, 0}, {0, 0, 0}, 0u, {behind_frames, 0}, {behind_head, 0}, {behind_other, 0}, {1, 99348, 0}, 1u, {behind_frames, 0}, {behind_head, 0}, {behind_unit, 0}, {2, 198696, 0}, 2u, {behind_frames, 0}, {1144813, 458752, 720896}, {-1, -131073, 65539}, 101u, 102u, 103u, {behind_game, 0}, 0, 4},
+    {"behind1", {behind_emitter_data, 0}, -2, 9, {behind_head, 0}, {behind_a, 0}, {behind_head, 0}, {behind_unit, 0}, {9001, -151279, 0}, 0u, {behind_frames, 0}, {behind_head, 0}, {behind_other, 0}, {9002, -51931, 0}, 1u, {behind_frames, 0}, {behind_head, 0}, {behind_unit, 0}, {9003, 47417, -1}, 2u, {behind_frames, 0}, {-1, -131073, 65539}, {2147483647, (-2147483647 - 1), -1}, 101u, 102u, 103u, {behind_game, 0}, 4, 4},
+    {"behind2", {behind_emitter_data, 0}, -1, 18, {behind_head, 0}, {behind_a, 0}, {behind_head, 0}, {behind_unit, 0}, {18002, -302558, 1}, 0u, {behind_frames, 0}, {behind_head, 0}, {behind_other, 0}, {18003, -203210, -1}, 1u, {behind_frames, 0}, {behind_head, 0}, {behind_unit, 0}, {18004, -103862, 2}, 2u, {behind_frames, 0}, {2147483647, (-2147483647 - 1), -1}, {(-2147483647 - 1), 2147483647, 1}, 101u, 102u, 103u, {behind_game, 0}, 8, 4},
+    {"behind3", {behind_emitter_data, 0}, 0, 27, {behind_head, 0}, {behind_a, 0}, {behind_head, 0}, {behind_unit, 0}, {27003, -453837, -1}, 0u, {behind_frames, 0}, {behind_head, 0}, {behind_other, 0}, {27004, -354489, 1}, 1u, {behind_frames, 0}, {behind_head, 0}, {behind_unit, 0}, {27005, -255141, -3}, 2u, {behind_frames, 0}, {(-2147483647 - 1), 2147483647, 1}, {1144813, 458752, 720896}, 101u, 102u, 103u, {behind_game, 0}, 12, 5},
+    {"behind4", {behind_emitter_data, 0}, 1, 36, {behind_head, 0}, {behind_a, 0}, {behind_b, 0}, {behind_unit, 0}, {36004, -605116, -65536}, 0u, {behind_frames, 0}, {behind_c, 0}, {behind_other, 0}, {36005, -505768, 65536}, 1u, {behind_frames, 0}, {behind_head, 0}, {behind_unit, 0}, {36006, -406420, 4}, 2u, {behind_frames, 0}, {1144813, 458752, 720896}, {-1, -131073, 65539}, 101u, 102u, 103u, {behind_game, 0}, 17, 5},
+    {"behind5", {behind_emitter_data, 0}, 2, 45, {behind_head, 0}, {behind_b, 0}, {behind_head, 0}, {behind_unit, 0}, {45005, -756395, 65536}, 0u, {behind_frames, 0}, {behind_c, 0}, {behind_other, 0}, {45006, -657047, -65536}, 1u, {behind_frames, 0}, {behind_a, 0}, {behind_unit, 0}, {45007, -557699, -5}, 2u, {behind_frames, 0}, {-1, -131073, 65539}, {2147483647, (-2147483647 - 1), -1}, 101u, 102u, 103u, {behind_game, 0}, 22, 6},
+    {"behind6", {behind_emitter_data, 0}, 3, 54, {behind_head, 0}, {behind_c, 0}, {behind_head, 0}, {behind_unit, 0}, {54006, -907674, -1}, 0u, {behind_frames, 0}, {behind_a, 0}, {behind_other, 0}, {54007, -808326, 1}, 1u, {behind_frames, 0}, {behind_b, 0}, {behind_unit, 0}, {54008, -708978, 6}, 2u, {behind_frames, 0}, {2147483647, (-2147483647 - 1), -1}, {(-2147483647 - 1), 2147483647, 1}, 101u, 102u, 103u, {behind_game, 0}, 28, 5},
+    {"behind7", {behind_emitter_data, 0}, 4, 63, {behind_head, 0}, {behind_a, 0}, {behind_c, 0}, {behind_unit, 0}, {63007, -1058953, 0}, 0u, {behind_frames, 0}, {behind_head, 0}, {behind_other, 0}, {63008, -959605, 0}, 1u, {behind_frames, 0}, {behind_b, 0}, {behind_unit, 0}, {63009, -860257, -7}, 2u, {behind_frames, 0}, {(-2147483647 - 1), 2147483647, 1}, {1144813, 458752, 720896}, 101u, 102u, 103u, {behind_game, 0}, 33, 5},
+    {"behind8", {behind_emitter_data, 0}, 5, (-2147483647 - 1), {behind_head, 0}, {behind_b, 0}, {behind_head, 0}, {behind_unit, 0}, {72008, -1210232, 2147483647}, 0u, {behind_frames, 0}, {behind_a, 0}, {behind_other, 0}, {72009, -1110884, -2147483647}, 1u, {behind_frames, 0}, {behind_head, 0}, {behind_unit, 0}, {72010, -1011536, 8}, 2u, {behind_frames, 0}, {1144813, 458752, 720896}, {-1, -131073, 65539}, 101u, 102u, 103u, {behind_game, 0}, 38, 5},
+    {"behind9", {behind_emitter_data, 0}, 2147483647, 81, {behind_head, 0}, {behind_a, 0}, {behind_b, 0}, {behind_unit, 0}, {81009, -1361511, (-2147483647 - 1)}, 0u, {behind_frames, 0}, {behind_head, 0}, {behind_other, 0}, {81010, -1262163, (-2147483647 - 1)}, 1u, {behind_frames, 0}, {behind_head, 0}, {behind_unit, 0}, {81011, -1162815, -9}, 2u, {behind_frames, 0}, {-1, -131073, 65539}, {2147483647, (-2147483647 - 1), -1}, 101u, 102u, 103u, {behind_game, 0}, 43, 6},
+    {"behind10", {behind_emitter_data, 0}, 7, 90, {behind_head, 0}, {behind_a, 0}, {behind_b, 0}, {behind_unit, 0}, {90010, -1512790, -117}, 0u, {behind_frames, 0}, {behind_c, 0}, {behind_other, 0}, {90011, -1413442, 117}, 1u, {behind_frames, 0}, {behind_head, 0}, {behind_unit, 0}, {90012, -1314094, 10}, 2u, {behind_frames, 0}, {2147483647, (-2147483647 - 1), -1}, {(-2147483647 - 1), 2147483647, 1}, 101u, 102u, 103u, {behind_game, 0}, 49, 5},
+    {"behind11", {behind_emitter_data, 0}, 8, 99, {behind_head, 0}, {behind_c, 0}, {behind_b, 0}, {behind_unit, 0}, {99011, -1664069, 249117}, 0u, {behind_frames, 0}, {behind_head, 0}, {behind_other, 0}, {99012, -1564721, -249117}, 1u, {behind_frames, 0}, {behind_a, 0}, {behind_unit, 0}, {99013, -1465373, -11}, 2u, {behind_frames, 0}, {(-2147483647 - 1), 2147483647, 1}, {1144813, 458752, 720896}, 101u, 102u, 103u, {behind_game, 0}, 54, 6},
+    {"behind12", {behind_emitter_data, 0}, 9, 108, {behind_head, 0}, {behind_c, 0}, {behind_head, 0}, {behind_unit, 0}, {108012, -1815348, -32769}, 0u, {behind_frames, 0}, {behind_a, 0}, {behind_other, 0}, {108013, -1716000, 32769}, 1u, {behind_frames, 0}, {behind_b, 0}, {behind_unit, 0}, {108014, -1616652, 12}, 2u, {behind_frames, 0}, {1144813, 458752, 720896}, {-1, -131073, 65539}, 101u, 102u, 103u, {behind_game, 0}, 60, 5},
+    {"behind13", {behind_emitter_data, 0}, 10, 117, {behind_head, 0}, {behind_a, 0}, {behind_b, 0}, {behind_unit, 0}, {117013, -1966627, -1}, 0u, {-1, 0}, {behind_c, 0}, {behind_other, 0}, {117014, -1867279, 1}, 1u, {behind_frames, 0}, {behind_head, 0}, {behind_unit, 0}, {117015, -1767931, -13}, 2u, {behind_frames, 0}, {-1, -131073, 65539}, {2147483647, (-2147483647 - 1), -1}, 101u, 102u, 103u, {behind_game, 0}, 65, 6},
+    {"behind14", {behind_emitter_data, 0}, 11, 126, {behind_head, 0}, {behind_a, 0}, {behind_b, 0}, {behind_unit, 0}, {126014, -2117906, 1}, 0u, {-1, 0}, {behind_c, 0}, {behind_other, 0}, {126015, -2018558, -1}, 1u, {behind_frames, 0}, {behind_head, 0}, {behind_unit, 0}, {126016, -1919210, 14}, 2u, {behind_frames, 0}, {2147483647, (-2147483647 - 1), -1}, {(-2147483647 - 1), 2147483647, 1}, 101u, 102u, 103u, {behind_game, 0}, 71, 5},
+    {"behind15", {behind_emitter_data, 0}, 12, 135, {behind_head, 0}, {behind_b, 0}, {behind_head, 0}, {behind_unit, 0}, {135015, -2269185, 0}, 0u, {-1, 0}, {behind_c, 0}, {behind_other, 0}, {135016, -2169837, 0}, 1u, {behind_frames, 0}, {behind_a, 0}, {behind_unit, 0}, {135017, -2070489, -15}, 2u, {behind_frames, 0}, {(-2147483647 - 1), 2147483647, 1}, {1144813, 458752, 720896}, 101u, 102u, 103u, {behind_game, 0}, 76, 5},
+};
+enum BehindCalled : uint8_t { behind_calls_holder, behind_calls_enter, behind_calls_leave, behind_calls_draw };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BehindCall {
+    BehindCalled called{};
+    uint8_t argument_count{};
+    BehindRef arguments[6]{};
+    BehindRef result{};
+};
+inline constexpr BehindCall behind_calls[] = {
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 101}, {-1, 4294934528}, {-1, 4294950889}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 101}, {-1, 17}, {-1, 4294967272}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 102}, {-1, 4294934526}, {-1, 4294950871}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_draw, 6, {{-1, 103}, {-1, 4294967294}, {-1, 4294967257}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 101}, {-1, 4294934525}, {-1, 4294950864}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 103}, {-1, 4294934524}, {-1, 4294950855}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 102}, {-1, 4294967292}, {-1, 2147450891}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 101}, {-1, 2147483650}, {-1, 4294934460}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_draw, 6, {{-1, 102}, {-1, 2147450882}, {-1, 16312}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 101}, {-1, 4294934522}, {-1, 4294950833}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 103}, {-1, 4294934521}, {-1, 4294950824}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_draw, 6, {{-1, 102}, {-1, 10}, {-1, 4294967213}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 101}, {-1, 10}, {-1, 4294967209}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 0}, {-1, 4294967287}, {-1, 4294967197}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_draw, 6, {{-1, 103}, {-1, 4294967287}, {-1, 4294967194}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 102}, {-1, 4294934518}, {-1, 4294950802}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_enter, 1, {{behind_holder, 0}}, {behind_device, 0}},
+    {behind_calls_draw, 6, {{-1, 103}, {-1, 4294934518}, {-1, 4294950792}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {behind_calls_holder, 0, {}, {behind_holder, 0}},
+    {behind_calls_leave, 1, {{behind_holder, 0}}, {-1, 0}},
+};
+// End of reference cases jgsyrhwhgh.
+// Reference cases, generated: set nnrkppprvk, 16 cases. Do not edit by hand.
+enum InfrontBuffer : int8_t { infront_device, infront_holder, infront_game, infront_emitter_data, infront_head, infront_a, infront_b, infront_c, infront_unit, infront_other, infront_frames };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct InfrontRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct InfrontCase {
+    const char* name{};
+    InfrontRef emitter{};
+    int32_t game_left{};
+    int32_t game_top{};
+    InfrontRef emitter_data_head{};
+    InfrontRef head_first{};
+    InfrontRef a_next{};
+    InfrontRef a_owner{};
+    int32_t a_offset[3]{};
+    uint16_t a_frame{};
+    InfrontRef a_seq{};
+    InfrontRef b_next{};
+    InfrontRef b_owner{};
+    int32_t b_offset[3]{};
+    uint16_t b_frame{};
+    InfrontRef b_seq{};
+    InfrontRef c_next{};
+    InfrontRef c_owner{};
+    int32_t c_offset[3]{};
+    uint16_t c_frame{};
+    InfrontRef c_seq{};
+    int32_t unit_pos[3]{};
+    int32_t other_pos[3]{};
+    uint32_t frames_first{};
+    uint32_t frames_second{};
+    uint32_t frames_third{};
+    InfrontRef match{};
+    /// Index into infront_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr InfrontCase infront_cases[] = {
+    {"infront0", {infront_emitter_data, 0}, -3, 0, {infront_head, 0}, {infront_head, 0}, {infront_head, 0}, {infront_unit, 0}, {0, 0, 0}, 0u, {infront_frames, 0}, {infront_head, 0}, {infront_other, 0}, {1, 99348, 0}, 1u, {infront_frames, 0}, {infront_head, 0}, {infront_unit, 0}, {2, 198696, 0}, 2u, {infront_frames, 0}, {1144813, 458752, 720896}, {-1, -131073, 65539}, 101u, 102u, 103u, {infront_game, 0}, 0, 4},
+    {"infront1", {infront_emitter_data, 0}, -2, 9, {infront_head, 0}, {infront_a, 0}, {infront_head, 0}, {infront_unit, 0}, {9001, -151279, 0}, 0u, {infront_frames, 0}, {infront_head, 0}, {infront_other, 0}, {9002, -51931, 0}, 1u, {infront_frames, 0}, {infront_head, 0}, {infront_unit, 0}, {9003, 47417, -1}, 2u, {infront_frames, 0}, {-1, -131073, 65539}, {2147483647, (-2147483647 - 1), -1}, 101u, 102u, 103u, {infront_game, 0}, 4, 5},
+    {"infront2", {infront_emitter_data, 0}, -1, 18, {infront_head, 0}, {infront_a, 0}, {infront_head, 0}, {infront_unit, 0}, {18002, -302558, 1}, 0u, {infront_frames, 0}, {infront_head, 0}, {infront_other, 0}, {18003, -203210, -1}, 1u, {infront_frames, 0}, {infront_head, 0}, {infront_unit, 0}, {18004, -103862, 2}, 2u, {infront_frames, 0}, {2147483647, (-2147483647 - 1), -1}, {(-2147483647 - 1), 2147483647, 1}, 101u, 102u, 103u, {infront_game, 0}, 9, 5},
+    {"infront3", {infront_emitter_data, 0}, 0, 27, {infront_head, 0}, {infront_a, 0}, {infront_head, 0}, {infront_unit, 0}, {27003, -453837, -1}, 0u, {infront_frames, 0}, {infront_head, 0}, {infront_other, 0}, {27004, -354489, 1}, 1u, {infront_frames, 0}, {infront_head, 0}, {infront_unit, 0}, {27005, -255141, -3}, 2u, {infront_frames, 0}, {(-2147483647 - 1), 2147483647, 1}, {1144813, 458752, 720896}, 101u, 102u, 103u, {infront_game, 0}, 14, 4},
+    {"infront4", {infront_emitter_data, 0}, 1, 36, {infront_head, 0}, {infront_a, 0}, {infront_b, 0}, {infront_unit, 0}, {36004, -605116, -65536}, 0u, {infront_frames, 0}, {infront_c, 0}, {infront_other, 0}, {36005, -505768, 65536}, 1u, {infront_frames, 0}, {infront_head, 0}, {infront_unit, 0}, {36006, -406420, 4}, 2u, {infront_frames, 0}, {1144813, 458752, 720896}, {-1, -131073, 65539}, 101u, 102u, 103u, {infront_game, 0}, 18, 6},
+    {"infront5", {infront_emitter_data, 0}, 2, 45, {infront_head, 0}, {infront_b, 0}, {infront_head, 0}, {infront_unit, 0}, {45005, -756395, 65536}, 0u, {infront_frames, 0}, {infront_c, 0}, {infront_other, 0}, {45006, -657047, -65536}, 1u, {infront_frames, 0}, {infront_a, 0}, {infront_unit, 0}, {45007, -557699, -5}, 2u, {infront_frames, 0}, {-1, -131073, 65539}, {2147483647, (-2147483647 - 1), -1}, 101u, 102u, 103u, {infront_game, 0}, 24, 5},
+    {"infront6", {infront_emitter_data, 0}, 3, 54, {infront_head, 0}, {infront_c, 0}, {infront_head, 0}, {infront_unit, 0}, {54006, -907674, -1}, 0u, {infront_frames, 0}, {infront_a, 0}, {infront_other, 0}, {54007, -808326, 1}, 1u, {infront_frames, 0}, {infront_b, 0}, {infront_unit, 0}, {54008, -708978, 6}, 2u, {infront_frames, 0}, {2147483647, (-2147483647 - 1), -1}, {(-2147483647 - 1), 2147483647, 1}, 101u, 102u, 103u, {infront_game, 0}, 29, 6},
+    {"infront7", {infront_emitter_data, 0}, 4, 63, {infront_head, 0}, {infront_a, 0}, {infront_c, 0}, {infront_unit, 0}, {63007, -1058953, 0}, 0u, {infront_frames, 0}, {infront_head, 0}, {infront_other, 0}, {63008, -959605, 0}, 1u, {infront_frames, 0}, {infront_b, 0}, {infront_unit, 0}, {63009, -860257, -7}, 2u, {infront_frames, 0}, {(-2147483647 - 1), 2147483647, 1}, {1144813, 458752, 720896}, 101u, 102u, 103u, {infront_game, 0}, 35, 6},
+    {"infront8", {infront_emitter_data, 0}, 5, (-2147483647 - 1), {infront_head, 0}, {infront_b, 0}, {infront_head, 0}, {infront_unit, 0}, {72008, -1210232, 2147483647}, 0u, {infront_frames, 0}, {infront_a, 0}, {infront_other, 0}, {72009, -1110884, -2147483647}, 1u, {infront_frames, 0}, {infront_head, 0}, {infront_unit, 0}, {72010, -1011536, 8}, 2u, {infront_frames, 0}, {1144813, 458752, 720896}, {-1, -131073, 65539}, 101u, 102u, 103u, {infront_game, 0}, 41, 5},
+    {"infront9", {infront_emitter_data, 0}, 2147483647, 81, {infront_head, 0}, {infront_a, 0}, {infront_b, 0}, {infront_unit, 0}, {81009, -1361511, (-2147483647 - 1)}, 0u, {infront_frames, 0}, {infront_head, 0}, {infront_other, 0}, {81010, -1262163, (-2147483647 - 1)}, 1u, {infront_frames, 0}, {infront_head, 0}, {infront_unit, 0}, {81011, -1162815, -9}, 2u, {infront_frames, 0}, {-1, -131073, 65539}, {2147483647, (-2147483647 - 1), -1}, 101u, 102u, 103u, {infront_game, 0}, 46, 4},
+    {"infront10", {infront_emitter_data, 0}, 7, 90, {infront_head, 0}, {infront_a, 0}, {infront_b, 0}, {infront_unit, 0}, {90010, -1512790, -117}, 0u, {infront_frames, 0}, {infront_c, 0}, {infront_other, 0}, {90011, -1413442, 117}, 1u, {infront_frames, 0}, {infront_head, 0}, {infront_unit, 0}, {90012, -1314094, 10}, 2u, {infront_frames, 0}, {2147483647, (-2147483647 - 1), -1}, {(-2147483647 - 1), 2147483647, 1}, 101u, 102u, 103u, {infront_game, 0}, 50, 6},
+    {"infront11", {infront_emitter_data, 0}, 8, 99, {infront_head, 0}, {infront_c, 0}, {infront_b, 0}, {infront_unit, 0}, {99011, -1664069, 249117}, 0u, {infront_frames, 0}, {infront_head, 0}, {infront_other, 0}, {99012, -1564721, -249117}, 1u, {infront_frames, 0}, {infront_a, 0}, {infront_unit, 0}, {99013, -1465373, -11}, 2u, {infront_frames, 0}, {(-2147483647 - 1), 2147483647, 1}, {1144813, 458752, 720896}, 101u, 102u, 103u, {infront_game, 0}, 56, 5},
+    {"infront12", {infront_emitter_data, 0}, 9, 108, {infront_head, 0}, {infront_c, 0}, {infront_head, 0}, {infront_unit, 0}, {108012, -1815348, -32769}, 0u, {infront_frames, 0}, {infront_a, 0}, {infront_other, 0}, {108013, -1716000, 32769}, 1u, {infront_frames, 0}, {infront_b, 0}, {infront_unit, 0}, {108014, -1616652, 12}, 2u, {infront_frames, 0}, {1144813, 458752, 720896}, {-1, -131073, 65539}, 101u, 102u, 103u, {infront_game, 0}, 61, 6},
+    {"infront13", {infront_emitter_data, 0}, 10, 117, {infront_head, 0}, {infront_a, 0}, {infront_b, 0}, {infront_unit, 0}, {117013, -1966627, -1}, 0u, {-1, 0}, {infront_c, 0}, {infront_other, 0}, {117014, -1867279, 1}, 1u, {infront_frames, 0}, {infront_head, 0}, {infront_unit, 0}, {117015, -1767931, -13}, 2u, {infront_frames, 0}, {-1, -131073, 65539}, {2147483647, (-2147483647 - 1), -1}, 101u, 102u, 103u, {infront_game, 0}, 67, 5},
+    {"infront14", {infront_emitter_data, 0}, 11, 126, {infront_head, 0}, {infront_a, 0}, {infront_b, 0}, {infront_unit, 0}, {126014, -2117906, 1}, 0u, {-1, 0}, {infront_c, 0}, {infront_other, 0}, {126015, -2018558, -1}, 1u, {infront_frames, 0}, {infront_head, 0}, {infront_unit, 0}, {126016, -1919210, 14}, 2u, {infront_frames, 0}, {2147483647, (-2147483647 - 1), -1}, {(-2147483647 - 1), 2147483647, 1}, 101u, 102u, 103u, {infront_game, 0}, 72, 6},
+    {"infront15", {infront_emitter_data, 0}, 12, 135, {infront_head, 0}, {infront_b, 0}, {infront_head, 0}, {infront_unit, 0}, {135015, -2269185, 0}, 0u, {-1, 0}, {infront_c, 0}, {infront_other, 0}, {135016, -2169837, 0}, 1u, {infront_frames, 0}, {infront_a, 0}, {infront_unit, 0}, {135017, -2070489, -15}, 2u, {infront_frames, 0}, {(-2147483647 - 1), 2147483647, 1}, {1144813, 458752, 720896}, 101u, 102u, 103u, {infront_game, 0}, 78, 6},
+};
+enum InfrontCalled : uint8_t { infront_calls_holder, infront_calls_enter, infront_calls_leave, infront_calls_draw };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct InfrontCall {
+    InfrontCalled called{};
+    uint8_t argument_count{};
+    InfrontRef arguments[6]{};
+    InfrontRef result{};
+};
+inline constexpr InfrontCall infront_calls[] = {
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 101}, {-1, 2}, {-1, 4294967291}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 101}, {-1, 4294934529}, {-1, 4294950897}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 102}, {-1, 4294967295}, {-1, 4294967267}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_draw, 6, {{-1, 103}, {-1, 17}, {-1, 4294967271}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 101}, {-1, 4294967294}, {-1, 4294967260}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 103}, {-1, 4294934525}, {-1, 4294950864}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_draw, 6, {{-1, 102}, {-1, 4294934525}, {-1, 4294950865}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 101}, {-1, 4294934524}, {-1, 4294950858}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_draw, 6, {{-1, 102}, {-1, 14}, {-1, 4294967248}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 101}, {-1, 13}, {-1, 2147450896}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 102}, {-1, 4294934522}, {-1, 4294950833}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_draw, 6, {{-1, 103}, {-1, 4294934522}, {-1, 4294950833}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 101}, {-1, 4294934521}, {-1, 4294950829}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 103}, {-1, 10}, {-1, 4294967208}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_draw, 6, {{-1, 102}, {-1, 4294967288}, {-1, 4294967204}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 102}, {-1, 4294934519}, {-1, 4294950810}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 0}, {-1, 4294934518}, {-1, 4294950803}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_draw, 6, {{-1, 103}, {-1, 4294934518}, {-1, 4294950801}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_enter, 1, {{infront_holder, 0}}, {infront_device, 0}},
+    {infront_calls_draw, 6, {{-1, 102}, {-1, 7}, {-1, 4294967186}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_draw, 6, {{-1, 0}, {-1, 4294934518}, {-1, 4294950795}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {infront_calls_holder, 0, {}, {infront_holder, 0}},
+    {infront_calls_leave, 1, {{infront_holder, 0}}, {-1, 0}},
+};
+// End of reference cases nnrkppprvk.
+// clang-format on
+
+/// Compares every submitted frame and its complete draw arguments in list order.
+template <class Call, auto Draw>
+struct FrameLog {
+    Sequence images{};
+    uint32_t ids[3]{};
+    std::span<const Call> calls{};
+
+    static const Sequence& sequence(void* context, oa_ref32 id) {
+        OA_CHECK(id == 1);
+        return static_cast<FrameLog*>(context)->images;
+    }
+
+    static void draw(
+        void* context,
+        const oa::formats::gaf::Frame* frame,
+        int32_t x,
+        int32_t y,
+        uint8_t blend,
+        int32_t tint,
+        uint32_t alpha
+    ) {
+        auto& trace = *static_cast<FrameLog*>(context);
+        OA_CHECK(!trace.calls.empty());
+        if (trace.calls.empty())
+            return;
+        const auto& call = trace.calls.front();
+        trace.calls = trace.calls.subspan(1);
+        const auto id = frame ? trace.ids[frame - trace.images.frames.data()] : 0;
+        OA_CHECK(call.called == Draw && call.argument_count == 6);
+        OA_CHECK(call.arguments[0].offset == id);
+        OA_CHECK(static_cast<int32_t>(call.arguments[1].offset) == x);
+        OA_CHECK(static_cast<int32_t>(call.arguments[2].offset) == y);
+        OA_CHECK(call.arguments[3].offset == blend);
+        OA_CHECK(call.arguments[4].offset == tint);
+        OA_CHECK(call.arguments[5].offset == alpha);
+    }
+};
+
+using VisibleFrames = FrameLog<WorldNodesCall, world_nodes_calls_draw>;
+
+template <class Log, auto Holder, auto Enter, auto Leave>
+struct EnergyDevice {
+    Log* log{};
+    KingdomsDrawHolder holder{};
+
+    void check(auto kind) {
+        OA_CHECK(!log->calls.empty());
+        if (log->calls.empty())
+            return;
+        OA_CHECK(log->calls.front().called == kind);
+        log->calls = log->calls.subspan(1);
+    }
+
+    oa::kingdoms::present::core::HandlerDrawHooks hooks() {
+        oa::kingdoms::present::core::HandlerDrawHooks draw{};
+        draw.context = this;
+        draw.holder = [](void* p) -> KingdomsDrawHolder& {
+            auto& self = *static_cast<EnergyDevice*>(p);
+            self.check(Holder);
+            return self.holder;
+        };
+        draw.acquire = [](void* p, KingdomsDrawHolder& h) {
+            static_cast<EnergyDevice*>(p)->check(Enter);
+            ++h.use_count;
+            return oa_ref32{1};
+        };
+        draw.leave = [](void* p, KingdomsDrawHolder& h) {
+            static_cast<EnergyDevice*>(p)->check(Leave);
+            --h.use_count;
+        };
+        return draw;
+    }
+};
+
+template <auto Draw, auto Holder, auto Enter, auto Leave, class Call, size_t N>
+void check_energy_pass(const auto& cases, const Call (&calls)[N], auto submit) {
+    using Trace = FrameLog<Call, Draw>;
+    for (const auto& row : cases) {
+        KingdomsGame game{};
+        game.view_x = row.game_left;
+        game.view_y = row.game_top;
+        Trace log{
+            {},
+            {row.frames_first, row.frames_second, row.frames_third},
+            std::span{calls}.subspan(row.first_call, row.call_count)
+        };
+        log.images.frames.resize(3);
+        EnergyDevice<Trace, Holder, Enter, Leave> device{&log};
+        KingdomsUnit units[2]{};
+        const auto position = [](auto& unit, const auto& coords) {
+            unit.pos_x = coords[0];
+            unit.pos_y = coords[1];
+            unit.pos_z = coords[2];
+        };
+        position(units[0], row.unit_pos);
+        position(units[1], row.other_pos);
+        EnergyEmitter emitter{};
+        emitter.head = 1;
+        EnergyNode nodes[4]{};
+        const auto link = [&](auto ref) {
+            return static_cast<oa_ref32>(
+                1 + (ref.buffer - row.emitter_data_head.buffer) * sizeof(EnergyNode)
+            );
+        };
+        nodes[0].next = link(row.head_first);
+        const auto put =
+            [&](
+                EnergyNode& node, auto next, auto owner, const auto& off, uint16_t frame, auto seq
+            ) {
+                node.next = link(next);
+                auto& p = node.particle;
+                p.owner = owner.buffer == row.a_owner.buffer ? 1 : 1 + sizeof(KingdomsUnit);
+                p.position = {off[0], off[1], off[2]};
+                p.cursor.frame = frame;
+                p.cursor.sequence = seq.buffer < 0 ? 0 : 1;
+            };
+        put(nodes[1], row.a_next, row.a_owner, row.a_offset, row.a_frame, row.a_seq);
+        put(nodes[2], row.b_next, row.b_owner, row.b_offset, row.b_frame, row.b_seq);
+        put(nodes[3], row.c_next, row.c_owner, row.c_offset, row.c_frame, row.c_seq);
+        uint32_t random = 0;
+        EnergyStore store{{1, nodes}, 0, {1, units}, random, {&log, Trace::sequence, Trace::draw}};
+        submit(emitter, store, game, device.hooks());
+        OA_CHECK(log.calls.empty());
+        OA_CHECK(device.holder.use_count == 0);
+    }
+}
+
+// Reference cases, generated: set qkvjgmvzjj, 22 cases. Do not edit by hand.
+enum DebrisViewBuffer : int8_t {
+    debris_view_game,
+    debris_view_state,
+    debris_view_settings,
+    debris_view_los,
+    debris_view_grid,
+    debris_view_pool,
+    debris_view_a,
+    debris_view_b
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DebrisViewRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct DebrisViewCase {
+    const char* name{};
+    DebrisViewRef manager{};
+    int32_t game_left{};
+    int32_t game_top{};
+    int32_t game_width{};
+    int32_t game_height{};
+    uint8_t game_viewer{};
+    DebrisViewRef game_los{};
+    uint32_t game_pitch{};
+    uint32_t game_rows{};
+    DebrisViewRef game_grid{};
+    DebrisViewRef state_option{};
+    uint8_t settings_fog{};
+    uint8_t los_cells[16]{};
+    uint16_t grid_words[16]{};
+    DebrisViewRef pool_first{};
+    DebrisViewRef pool_middle{};
+    DebrisViewRef pool_last{};
+    int32_t pool_position[3]{};
+    int16_t pool_bank{};
+    int16_t pool_heading{};
+    int16_t pool_pitch{};
+    uint32_t pool_type{};
+    DebrisViewRef pool_model{};
+    uint8_t pool_seat{};
+    int32_t a_position[3]{};
+    DebrisViewRef a_piece{};
+    uint32_t a_type{};
+    uint32_t a_seat{};
+    uint32_t a_count{};
+    uint32_t a_dirty{};
+    DebrisViewRef a_owner{};
+    DebrisViewRef a_root{};
+    int16_t a_pitch{};
+    int16_t a_heading{};
+    int16_t a_bank{};
+    uint16_t a_stamp{};
+    uint32_t a_flags{};
+    int32_t b_position[3]{};
+    DebrisViewRef b_piece{};
+    uint32_t b_type{};
+    uint32_t b_seat{};
+    uint32_t b_count{};
+    uint32_t b_dirty{};
+    DebrisViewRef b_owner{};
+    DebrisViewRef b_root{};
+    int16_t b_pitch{};
+    int16_t b_heading{};
+    int16_t b_bank{};
+    uint16_t b_stamp{};
+    uint32_t b_flags{};
+    DebrisViewRef match{};
+    DebrisViewRef session{};
+    /// Index into debris_view_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into debris_view_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr DebrisViewCase debris_view_cases[] = {
+    {"view 0 0",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     0u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     2u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     1u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     0,
+     0,
+     0,
+     0},
+    {"view 0 1",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     0u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     1u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     0u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     0,
+     0,
+     0,
+     0},
+    {"view 0 2",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     0u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {3u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     0u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     3u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     0,
+     27,
+     0,
+     1},
+    {"view 0 3",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     0u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {1u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     3u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     4u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     27,
+     29,
+     1,
+     1},
+    {"view 0 4",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     0u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {3u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_b, 0},
+     {-1, 0},
+     {debris_view_a, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     4u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     6u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     56,
+     35,
+     2,
+     2},
+    {"view 0 5",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     0u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {3u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {debris_view_b, 0},
+     {-1, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     6u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     2u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     91,
+     38,
+     4,
+     2},
+    {"view 0 6",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     0u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {3u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {-1, 0},
+     {debris_view_b, 0},
+     {debris_view_a, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     2u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     1u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     129,
+     35,
+     6,
+     2},
+    {"view 0 7",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     0u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {3u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {-1, 0},
+     {-1, 0},
+     {debris_view_a, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     1u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     0u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     164,
+     27,
+     8,
+     1},
+    {"view 0 8",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     0u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1032192, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     0u,
+     {5242880, 0, 2621440},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     3u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     191,
+     0,
+     9,
+     0},
+    {"view 0 9",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     0u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 65536, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     3u,
+     {5177344, -65536, 5210112},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     4u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     191,
+     0,
+     9,
+     0},
+    {"view 0 10",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     0u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {3u, 1u, 1u, 1u, 1u, 3u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {2064384, 65536, 2097152},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     4u,
+     {2162688, 983040, 2555904},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     6u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     191,
+     29,
+     9,
+     1},
+    {"view 1 0",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     1u,
+     {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     2u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     1u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     220,
+     0,
+     10,
+     0},
+    {"view 1 1",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     1u,
+     {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     1u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     0u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     220,
+     0,
+     10,
+     0},
+    {"view 1 2",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     1u,
+     {1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     0u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     3u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     220,
+     27,
+     10,
+     1},
+    {"view 1 3",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     1u,
+     {0u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     3u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     4u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     247,
+     29,
+     11,
+     1},
+    {"view 1 4",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     1u,
+     {1u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_b, 0},
+     {-1, 0},
+     {debris_view_a, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     4u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     6u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     276,
+     35,
+     12,
+     2},
+    {"view 1 5",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     1u,
+     {1u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {debris_view_b, 0},
+     {-1, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     6u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     2u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     311,
+     38,
+     14,
+     2},
+    {"view 1 6",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     1u,
+     {1u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {-1, 0},
+     {debris_view_b, 0},
+     {debris_view_a, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     2u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     1u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     349,
+     35,
+     16,
+     2},
+    {"view 1 7",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     1u,
+     {1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {-1, 0},
+     {-1, 0},
+     {debris_view_a, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     1u,
+     {2637824, 196608, 2719744},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     0u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     384,
+     27,
+     18,
+     1},
+    {"view 1 8",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     1u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1032192, 0, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     0u,
+     {5242880, 0, 2621440},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     3u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     411,
+     0,
+     19,
+     0},
+    {"view 1 9",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     1u,
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {1048576, 65536, 1048576},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     3u,
+     {5177344, -65536, 5210112},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     4u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     411,
+     0,
+     19,
+     0},
+    {"view 1 10",
+     {debris_view_pool, 0},
+     16,
+     16,
+     63,
+     63,
+     1u,
+     {debris_view_los, 0},
+     4u,
+     4u,
+     {debris_view_grid, 0},
+     {debris_view_settings, 0},
+     1u,
+     {1u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u},
+     {debris_view_a, 0},
+     {-1, 0},
+     {debris_view_b, 0},
+     {34, 73, -89},
+     18,
+     12,
+     321,
+     942u,
+     {-1, 0},
+     11u,
+     {2064384, 65536, 2097152},
+     {debris_view_a, 540},
+     80u,
+     1126236162u,
+     7u,
+     4u,
+     {-1, 0},
+     {debris_view_a, 540},
+     -91,
+     432,
+     -32000,
+     2334u,
+     4u,
+     {2162688, 983040, 2555904},
+     {debris_view_b, 540},
+     81u,
+     1126236163u,
+     8u,
+     4u,
+     {-1, 0},
+     {debris_view_b, 540},
+     -92,
+     433,
+     -31999,
+     2335u,
+     6u,
+     {debris_view_game, 0},
+     {debris_view_state, 0},
+     411,
+     29,
+     19,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct DebrisViewChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr DebrisViewChange debris_view_changes[] = {
+    {debris_view_pool, 11628, 0x00}, {debris_view_pool, 11630, 0x10},
+    {debris_view_pool, 11632, 0x00}, {debris_view_pool, 11636, 0x00},
+    {debris_view_pool, 11637, 0x00}, {debris_view_pool, 11638, 0x10},
+    {debris_view_pool, 11639, 0x00}, {debris_view_pool, 11648, 0x00},
+    {debris_view_pool, 11649, 0x83}, {debris_view_pool, 11650, 0xb0},
+    {debris_view_pool, 11651, 0x01}, {debris_view_pool, 11652, 0xa5},
+    {debris_view_pool, 11653, 0xff}, {debris_view_pool, 11704, 0x50},
+    {debris_view_pool, 11705, 0x00}, {debris_view_pool, 11716, 0x50},
+    {debris_view_pool, 11717, 0xe3}, {debris_view_pool, 11718, 0x01},
+    {debris_view_pool, 11719, 0x38}, {debris_view_pool, 11777, 0x02},
+    {debris_view_a, 88, 0x01},       {debris_view_a, 92, 0x04},
+    {debris_view_a, 93, 0xe1},       {debris_view_a, 94, 0x01},
+    {debris_view_a, 95, 0x38},       {debris_view_a, 580, 0x00},
+    {debris_view_a, 581, 0x00},      {debris_view_pool, 11628, 0x00},
+    {debris_view_pool, 11629, 0x40}, {debris_view_pool, 11630, 0x28},
+    {debris_view_pool, 11632, 0x00}, {debris_view_pool, 11634, 0x03},
+    {debris_view_pool, 11636, 0x00}, {debris_view_pool, 11637, 0x80},
+    {debris_view_pool, 11638, 0x29}, {debris_view_pool, 11639, 0x00},
+    {debris_view_pool, 11648, 0x01}, {debris_view_pool, 11649, 0x83},
+    {debris_view_pool, 11650, 0xb1}, {debris_view_pool, 11651, 0x01},
+    {debris_view_pool, 11652, 0xa4}, {debris_view_pool, 11653, 0xff},
+    {debris_view_pool, 11704, 0x51}, {debris_view_pool, 11705, 0x00},
+    {debris_view_pool, 11716, 0x50}, {debris_view_pool, 11717, 0xe6},
+    {debris_view_pool, 11718, 0x01}, {debris_view_pool, 11719, 0x38},
+    {debris_view_pool, 11777, 0x03}, {debris_view_b, 88, 0x01},
+    {debris_view_b, 92, 0x04},       {debris_view_b, 93, 0xe1},
+    {debris_view_b, 94, 0x01},       {debris_view_b, 95, 0x38},
+    {debris_view_b, 580, 0x00},      {debris_view_b, 581, 0x00},
+    {debris_view_pool, 11628, 0x00}, {debris_view_pool, 11630, 0x10},
+    {debris_view_pool, 11632, 0x00}, {debris_view_pool, 11636, 0x00},
+    {debris_view_pool, 11637, 0x00}, {debris_view_pool, 11638, 0x10},
+    {debris_view_pool, 11639, 0x00}, {debris_view_pool, 11648, 0x00},
+    {debris_view_pool, 11649, 0x83}, {debris_view_pool, 11650, 0xb0},
+    {debris_view_pool, 11651, 0x01}, {debris_view_pool, 11652, 0xa5},
+    {debris_view_pool, 11653, 0xff}, {debris_view_pool, 11704, 0x50},
+    {debris_view_pool, 11705, 0x00}, {debris_view_pool, 11716, 0x50},
+    {debris_view_pool, 11717, 0xe3}, {debris_view_pool, 11718, 0x01},
+    {debris_view_pool, 11719, 0x38}, {debris_view_pool, 11777, 0x02},
+    {debris_view_a, 88, 0x01},       {debris_view_a, 92, 0x04},
+    {debris_view_a, 93, 0xe1},       {debris_view_a, 94, 0x01},
+    {debris_view_a, 95, 0x38},       {debris_view_a, 580, 0x00},
+    {debris_view_a, 581, 0x00},      {debris_view_b, 84, 0x00},
+    {debris_view_b, 88, 0x01},       {debris_view_b, 92, 0x04},
+    {debris_view_b, 93, 0xe1},       {debris_view_b, 94, 0x01},
+    {debris_view_b, 95, 0x38},       {debris_view_b, 580, 0x00},
+    {debris_view_b, 581, 0x00},      {debris_view_pool, 11628, 0x00},
+    {debris_view_pool, 11629, 0x40}, {debris_view_pool, 11630, 0x28},
+    {debris_view_pool, 11632, 0x00}, {debris_view_pool, 11634, 0x03},
+    {debris_view_pool, 11636, 0x00}, {debris_view_pool, 11637, 0x80},
+    {debris_view_pool, 11638, 0x29}, {debris_view_pool, 11639, 0x00},
+    {debris_view_pool, 11648, 0x01}, {debris_view_pool, 11649, 0x83},
+    {debris_view_pool, 11650, 0xb1}, {debris_view_pool, 11651, 0x01},
+    {debris_view_pool, 11652, 0xa4}, {debris_view_pool, 11653, 0xff},
+    {debris_view_pool, 11704, 0x51}, {debris_view_pool, 11705, 0x00},
+    {debris_view_pool, 11716, 0x50}, {debris_view_pool, 11717, 0xe6},
+    {debris_view_pool, 11718, 0x01}, {debris_view_pool, 11719, 0x38},
+    {debris_view_pool, 11777, 0x03}, {debris_view_a, 84, 0x00},
+    {debris_view_a, 88, 0x01},       {debris_view_a, 92, 0x04},
+    {debris_view_a, 93, 0xe1},       {debris_view_a, 94, 0x01},
+    {debris_view_a, 95, 0x38},       {debris_view_a, 580, 0x00},
+    {debris_view_a, 581, 0x00},      {debris_view_b, 84, 0x00},
+    {debris_view_b, 88, 0x01},       {debris_view_b, 92, 0x04},
+    {debris_view_b, 93, 0xe1},       {debris_view_b, 94, 0x01},
+    {debris_view_b, 95, 0x38},       {debris_view_b, 580, 0x00},
+    {debris_view_b, 581, 0x00},      {debris_view_pool, 11628, 0x00},
+    {debris_view_pool, 11630, 0x10}, {debris_view_pool, 11632, 0x00},
+    {debris_view_pool, 11636, 0x00}, {debris_view_pool, 11637, 0x00},
+    {debris_view_pool, 11638, 0x10}, {debris_view_pool, 11639, 0x00},
+    {debris_view_pool, 11648, 0x00}, {debris_view_pool, 11649, 0x83},
+    {debris_view_pool, 11650, 0xb0}, {debris_view_pool, 11651, 0x01},
+    {debris_view_pool, 11652, 0xa5}, {debris_view_pool, 11653, 0xff},
+    {debris_view_pool, 11704, 0x50}, {debris_view_pool, 11705, 0x00},
+    {debris_view_pool, 11716, 0x50}, {debris_view_pool, 11717, 0xe3},
+    {debris_view_pool, 11718, 0x01}, {debris_view_pool, 11719, 0x38},
+    {debris_view_pool, 11777, 0x02}, {debris_view_a, 84, 0x00},
+    {debris_view_a, 88, 0x01},       {debris_view_a, 92, 0x04},
+    {debris_view_a, 93, 0xe1},       {debris_view_a, 94, 0x01},
+    {debris_view_a, 95, 0x38},       {debris_view_a, 580, 0x00},
+    {debris_view_a, 581, 0x00},      {debris_view_b, 88, 0x01},
+    {debris_view_b, 92, 0x04},       {debris_view_b, 93, 0xe1},
+    {debris_view_b, 94, 0x01},       {debris_view_b, 95, 0x38},
+    {debris_view_b, 580, 0x00},      {debris_view_b, 581, 0x00},
+    {debris_view_pool, 11628, 0x00}, {debris_view_pool, 11630, 0x10},
+    {debris_view_pool, 11632, 0x00}, {debris_view_pool, 11636, 0x00},
+    {debris_view_pool, 11637, 0x00}, {debris_view_pool, 11638, 0x10},
+    {debris_view_pool, 11639, 0x00}, {debris_view_pool, 11648, 0x00},
+    {debris_view_pool, 11649, 0x83}, {debris_view_pool, 11650, 0xb0},
+    {debris_view_pool, 11651, 0x01}, {debris_view_pool, 11652, 0xa5},
+    {debris_view_pool, 11653, 0xff}, {debris_view_pool, 11704, 0x50},
+    {debris_view_pool, 11705, 0x00}, {debris_view_pool, 11716, 0x50},
+    {debris_view_pool, 11717, 0xe3}, {debris_view_pool, 11718, 0x01},
+    {debris_view_pool, 11719, 0x38}, {debris_view_pool, 11777, 0x02},
+    {debris_view_a, 88, 0x01},       {debris_view_a, 92, 0x04},
+    {debris_view_a, 93, 0xe1},       {debris_view_a, 94, 0x01},
+    {debris_view_a, 95, 0x38},       {debris_view_a, 580, 0x00},
+    {debris_view_a, 581, 0x00},      {debris_view_pool, 11628, 0x00},
+    {debris_view_pool, 11630, 0x21}, {debris_view_pool, 11632, 0x00},
+    {debris_view_pool, 11634, 0x0f}, {debris_view_pool, 11636, 0x00},
+    {debris_view_pool, 11637, 0x00}, {debris_view_pool, 11638, 0x27},
+    {debris_view_pool, 11639, 0x00}, {debris_view_pool, 11648, 0x01},
+    {debris_view_pool, 11649, 0x83}, {debris_view_pool, 11650, 0xb1},
+    {debris_view_pool, 11651, 0x01}, {debris_view_pool, 11652, 0xa4},
+    {debris_view_pool, 11653, 0xff}, {debris_view_pool, 11704, 0x51},
+    {debris_view_pool, 11705, 0x00}, {debris_view_pool, 11716, 0x50},
+    {debris_view_pool, 11717, 0xe6}, {debris_view_pool, 11718, 0x01},
+    {debris_view_pool, 11719, 0x38}, {debris_view_pool, 11777, 0x03},
+    {debris_view_b, 84, 0x00},       {debris_view_b, 88, 0x01},
+    {debris_view_b, 92, 0x04},       {debris_view_b, 93, 0xe1},
+    {debris_view_b, 94, 0x01},       {debris_view_b, 95, 0x38},
+    {debris_view_b, 580, 0x00},      {debris_view_b, 581, 0x00},
+    {debris_view_pool, 11628, 0x00}, {debris_view_pool, 11630, 0x10},
+    {debris_view_pool, 11632, 0x00}, {debris_view_pool, 11636, 0x00},
+    {debris_view_pool, 11637, 0x00}, {debris_view_pool, 11638, 0x10},
+    {debris_view_pool, 11639, 0x00}, {debris_view_pool, 11648, 0x00},
+    {debris_view_pool, 11649, 0x83}, {debris_view_pool, 11650, 0xb0},
+    {debris_view_pool, 11651, 0x01}, {debris_view_pool, 11652, 0xa5},
+    {debris_view_pool, 11653, 0xff}, {debris_view_pool, 11704, 0x50},
+    {debris_view_pool, 11705, 0x00}, {debris_view_pool, 11716, 0x50},
+    {debris_view_pool, 11717, 0xe3}, {debris_view_pool, 11718, 0x01},
+    {debris_view_pool, 11719, 0x38}, {debris_view_pool, 11777, 0x02},
+    {debris_view_a, 88, 0x01},       {debris_view_a, 92, 0x04},
+    {debris_view_a, 93, 0xe1},       {debris_view_a, 94, 0x01},
+    {debris_view_a, 95, 0x38},       {debris_view_a, 580, 0x00},
+    {debris_view_a, 581, 0x00},      {debris_view_pool, 11628, 0x00},
+    {debris_view_pool, 11629, 0x40}, {debris_view_pool, 11630, 0x28},
+    {debris_view_pool, 11632, 0x00}, {debris_view_pool, 11634, 0x03},
+    {debris_view_pool, 11636, 0x00}, {debris_view_pool, 11637, 0x80},
+    {debris_view_pool, 11638, 0x29}, {debris_view_pool, 11639, 0x00},
+    {debris_view_pool, 11648, 0x01}, {debris_view_pool, 11649, 0x83},
+    {debris_view_pool, 11650, 0xb1}, {debris_view_pool, 11651, 0x01},
+    {debris_view_pool, 11652, 0xa4}, {debris_view_pool, 11653, 0xff},
+    {debris_view_pool, 11704, 0x51}, {debris_view_pool, 11705, 0x00},
+    {debris_view_pool, 11716, 0x50}, {debris_view_pool, 11717, 0xe6},
+    {debris_view_pool, 11718, 0x01}, {debris_view_pool, 11719, 0x38},
+    {debris_view_pool, 11777, 0x03}, {debris_view_b, 88, 0x01},
+    {debris_view_b, 92, 0x04},       {debris_view_b, 93, 0xe1},
+    {debris_view_b, 94, 0x01},       {debris_view_b, 95, 0x38},
+    {debris_view_b, 580, 0x00},      {debris_view_b, 581, 0x00},
+    {debris_view_pool, 11628, 0x00}, {debris_view_pool, 11630, 0x10},
+    {debris_view_pool, 11632, 0x00}, {debris_view_pool, 11636, 0x00},
+    {debris_view_pool, 11637, 0x00}, {debris_view_pool, 11638, 0x10},
+    {debris_view_pool, 11639, 0x00}, {debris_view_pool, 11648, 0x00},
+    {debris_view_pool, 11649, 0x83}, {debris_view_pool, 11650, 0xb0},
+    {debris_view_pool, 11651, 0x01}, {debris_view_pool, 11652, 0xa5},
+    {debris_view_pool, 11653, 0xff}, {debris_view_pool, 11704, 0x50},
+    {debris_view_pool, 11705, 0x00}, {debris_view_pool, 11716, 0x50},
+    {debris_view_pool, 11717, 0xe3}, {debris_view_pool, 11718, 0x01},
+    {debris_view_pool, 11719, 0x38}, {debris_view_pool, 11777, 0x02},
+    {debris_view_a, 88, 0x01},       {debris_view_a, 92, 0x04},
+    {debris_view_a, 93, 0xe1},       {debris_view_a, 94, 0x01},
+    {debris_view_a, 95, 0x38},       {debris_view_a, 580, 0x00},
+    {debris_view_a, 581, 0x00},      {debris_view_b, 84, 0x00},
+    {debris_view_b, 88, 0x01},       {debris_view_b, 92, 0x04},
+    {debris_view_b, 93, 0xe1},       {debris_view_b, 94, 0x01},
+    {debris_view_b, 95, 0x38},       {debris_view_b, 580, 0x00},
+    {debris_view_b, 581, 0x00},      {debris_view_pool, 11628, 0x00},
+    {debris_view_pool, 11629, 0x40}, {debris_view_pool, 11630, 0x28},
+    {debris_view_pool, 11632, 0x00}, {debris_view_pool, 11634, 0x03},
+    {debris_view_pool, 11636, 0x00}, {debris_view_pool, 11637, 0x80},
+    {debris_view_pool, 11638, 0x29}, {debris_view_pool, 11639, 0x00},
+    {debris_view_pool, 11648, 0x01}, {debris_view_pool, 11649, 0x83},
+    {debris_view_pool, 11650, 0xb1}, {debris_view_pool, 11651, 0x01},
+    {debris_view_pool, 11652, 0xa4}, {debris_view_pool, 11653, 0xff},
+    {debris_view_pool, 11704, 0x51}, {debris_view_pool, 11705, 0x00},
+    {debris_view_pool, 11716, 0x50}, {debris_view_pool, 11717, 0xe6},
+    {debris_view_pool, 11718, 0x01}, {debris_view_pool, 11719, 0x38},
+    {debris_view_pool, 11777, 0x03}, {debris_view_a, 84, 0x00},
+    {debris_view_a, 88, 0x01},       {debris_view_a, 92, 0x04},
+    {debris_view_a, 93, 0xe1},       {debris_view_a, 94, 0x01},
+    {debris_view_a, 95, 0x38},       {debris_view_a, 580, 0x00},
+    {debris_view_a, 581, 0x00},      {debris_view_b, 84, 0x00},
+    {debris_view_b, 88, 0x01},       {debris_view_b, 92, 0x04},
+    {debris_view_b, 93, 0xe1},       {debris_view_b, 94, 0x01},
+    {debris_view_b, 95, 0x38},       {debris_view_b, 580, 0x00},
+    {debris_view_b, 581, 0x00},      {debris_view_pool, 11628, 0x00},
+    {debris_view_pool, 11630, 0x10}, {debris_view_pool, 11632, 0x00},
+    {debris_view_pool, 11636, 0x00}, {debris_view_pool, 11637, 0x00},
+    {debris_view_pool, 11638, 0x10}, {debris_view_pool, 11639, 0x00},
+    {debris_view_pool, 11648, 0x00}, {debris_view_pool, 11649, 0x83},
+    {debris_view_pool, 11650, 0xb0}, {debris_view_pool, 11651, 0x01},
+    {debris_view_pool, 11652, 0xa5}, {debris_view_pool, 11653, 0xff},
+    {debris_view_pool, 11704, 0x50}, {debris_view_pool, 11705, 0x00},
+    {debris_view_pool, 11716, 0x50}, {debris_view_pool, 11717, 0xe3},
+    {debris_view_pool, 11718, 0x01}, {debris_view_pool, 11719, 0x38},
+    {debris_view_pool, 11777, 0x02}, {debris_view_a, 84, 0x00},
+    {debris_view_a, 88, 0x01},       {debris_view_a, 92, 0x04},
+    {debris_view_a, 93, 0xe1},       {debris_view_a, 94, 0x01},
+    {debris_view_a, 95, 0x38},       {debris_view_a, 580, 0x00},
+    {debris_view_a, 581, 0x00},      {debris_view_b, 88, 0x01},
+    {debris_view_b, 92, 0x04},       {debris_view_b, 93, 0xe1},
+    {debris_view_b, 94, 0x01},       {debris_view_b, 95, 0x38},
+    {debris_view_b, 580, 0x00},      {debris_view_b, 581, 0x00},
+    {debris_view_pool, 11628, 0x00}, {debris_view_pool, 11630, 0x10},
+    {debris_view_pool, 11632, 0x00}, {debris_view_pool, 11636, 0x00},
+    {debris_view_pool, 11637, 0x00}, {debris_view_pool, 11638, 0x10},
+    {debris_view_pool, 11639, 0x00}, {debris_view_pool, 11648, 0x00},
+    {debris_view_pool, 11649, 0x83}, {debris_view_pool, 11650, 0xb0},
+    {debris_view_pool, 11651, 0x01}, {debris_view_pool, 11652, 0xa5},
+    {debris_view_pool, 11653, 0xff}, {debris_view_pool, 11704, 0x50},
+    {debris_view_pool, 11705, 0x00}, {debris_view_pool, 11716, 0x50},
+    {debris_view_pool, 11717, 0xe3}, {debris_view_pool, 11718, 0x01},
+    {debris_view_pool, 11719, 0x38}, {debris_view_pool, 11777, 0x02},
+    {debris_view_a, 88, 0x01},       {debris_view_a, 92, 0x04},
+    {debris_view_a, 93, 0xe1},       {debris_view_a, 94, 0x01},
+    {debris_view_a, 95, 0x38},       {debris_view_a, 580, 0x00},
+    {debris_view_a, 581, 0x00},      {debris_view_pool, 11628, 0x00},
+    {debris_view_pool, 11630, 0x21}, {debris_view_pool, 11632, 0x00},
+    {debris_view_pool, 11634, 0x0f}, {debris_view_pool, 11636, 0x00},
+    {debris_view_pool, 11637, 0x00}, {debris_view_pool, 11638, 0x27},
+    {debris_view_pool, 11639, 0x00}, {debris_view_pool, 11648, 0x01},
+    {debris_view_pool, 11649, 0x83}, {debris_view_pool, 11650, 0xb1},
+    {debris_view_pool, 11651, 0x01}, {debris_view_pool, 11652, 0xa4},
+    {debris_view_pool, 11653, 0xff}, {debris_view_pool, 11704, 0x51},
+    {debris_view_pool, 11705, 0x00}, {debris_view_pool, 11716, 0x50},
+    {debris_view_pool, 11717, 0xe6}, {debris_view_pool, 11718, 0x01},
+    {debris_view_pool, 11719, 0x38}, {debris_view_pool, 11777, 0x03},
+    {debris_view_b, 84, 0x00},       {debris_view_b, 88, 0x01},
+    {debris_view_b, 92, 0x04},       {debris_view_b, 93, 0xe1},
+    {debris_view_b, 94, 0x01},       {debris_view_b, 95, 0x38},
+    {debris_view_b, 580, 0x00},      {debris_view_b, 581, 0x00},
+};
+
+enum DebrisViewCalled : uint8_t { debris_view_calls_paint };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DebrisViewCall {
+    DebrisViewCalled called{};
+    uint8_t argument_count{};
+    DebrisViewRef arguments[1]{};
+    DebrisViewRef result{};
+};
+
+inline constexpr DebrisViewCall debris_view_calls[] = {
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+    {debris_view_calls_paint, 1, {{debris_view_pool, 11524}}, {-1, 0}},
+};
+// End of reference cases qkvjgmvzjj.
+
+using sim::script::calls::FlyingBlock;
+
+/// World sprites and model previews read the same viewport and coverage.
+struct EffectView {
+    KingdomsGame game{};
+    KingdomsMatchSettings settings{};
+    sim::visibility::SightBuffers sight{};
+    std::array<uint16_t, 16> words{};
+    std::array<uint8_t, 16> bytes{};
+
+    explicit EffectView(const auto& row) {
+        game.periodic_seat = row.game_viewer;
+        game.view_x = row.game_left;
+        game.view_y = row.game_top;
+        game.map_x = std::bit_cast<float>(row.game_width);
+        game.map_y = std::bit_cast<float>(row.game_height);
+        auto& player = game.players[row.game_viewer];
+        player.los_pitch = row.game_pitch;
+        player.los_rows = row.game_rows;
+        settings.los_on = row.settings_fog;
+        words = std::to_array(row.grid_words);
+        bytes = std::to_array(row.los_cells);
+        sight.grid = words.data();
+        sight.los[row.game_viewer] = bytes.data();
+    }
+};
+
+/// Positions and angles seen by the model draw, in call order.
+struct PreviewSample {
+    int32_t x, y, z;
+    uint16_t bank, heading, pitch;
+};
+
+constexpr PreviewSample samples[] = {
+    {1048576, 0, 1048576, 33536, 432, 65445},      {2637824, 196608, 2719744, 33537, 433, 65444},
+    {2637824, 196608, 2719744, 33537, 433, 65444}, {1048576, 0, 1048576, 33536, 432, 65445},
+    {1048576, 0, 1048576, 33536, 432, 65445},      {2637824, 196608, 2719744, 33537, 433, 65444},
+    {2637824, 196608, 2719744, 33537, 433, 65444}, {1048576, 0, 1048576, 33536, 432, 65445},
+    {1048576, 0, 1048576, 33536, 432, 65445},      {2162688, 983040, 2555904, 33537, 433, 65444},
+    {1048576, 0, 1048576, 33536, 432, 65445},      {2637824, 196608, 2719744, 33537, 433, 65444},
+    {2637824, 196608, 2719744, 33537, 433, 65444}, {1048576, 0, 1048576, 33536, 432, 65445},
+    {1048576, 0, 1048576, 33536, 432, 65445},      {2637824, 196608, 2719744, 33537, 433, 65444},
+    {2637824, 196608, 2719744, 33537, 433, 65444}, {1048576, 0, 1048576, 33536, 432, 65445},
+    {1048576, 0, 1048576, 33536, 432, 65445},      {2162688, 983040, 2555904, 33537, 433, 65444},
+};
+
+struct FlyingModels {
+    const Buffers& buffers;
+    EffectStorage& storage;
+    size_t next;
+    const size_t end;
+
+    static void paint(void* context, const KingdomsUnit& unit, FlyingBlock& block) {
+        auto& self = *static_cast<FlyingModels*>(context);
+        OA_CHECK(self.next < self.end);
+        if (self.next >= self.end)
+            return;
+        const auto& call = debris_view_calls[self.next];
+        OA_CHECK(call.called == debris_view_calls_paint && call.argument_count == 1);
+        OA_CHECK(&self.storage.flying_block(unit.script_machine) == &block);
+        OA_CHECK(&unit == &self.storage.pool.preview);
+        OA_CHECK(block.machine.unit == self.buffers(call.arguments[0]));
+        const auto& sample = samples[self.next++];
+        OA_CHECK(unit.pos_x == sample.x && unit.pos_y == sample.y && unit.pos_z == sample.z);
+        OA_CHECK(
+            unit.bank == sample.bank && unit.heading == sample.heading && unit.pitch == sample.pitch
+        );
+        OA_CHECK(
+            unit.def == block.request.definition && unit.seat_byte == uint8_t(block.request.seat)
+        );
+        OA_CHECK(
+            unit.script_machine == self.storage.cache_base + block.request.piece -
+                                       offsetof(FlyingBlock, root) + offsetof(FlyingBlock, machine)
+        );
+    }
+};
+
+void check_flying_models() {
+    const Buffers b{
+        106392, 12, 24, 16, 32, sizeof(EffectPool), sizeof(FlyingBlock), sizeof(FlyingBlock)
+    };
+    for (const auto& row : debris_view_cases) {
+        EffectView view(row);
+        EffectStorage storage{};
+        storage.pool_base = b(row.manager);
+        storage.cache_base = b.base.at(debris_view_a) - sizeof(storage.cache.first);
+        auto& pool = render_init_effect_pool(storage);
+        auto distance = [&](DebrisViewRef ref) -> oa_ref32 {
+            return b(ref) ? b(ref) - storage.cache_base : 0;
+        };
+        pool.slots[0] = distance(row.pool_first);
+        pool.slots[51] = distance(row.pool_middle);
+        pool.slots[99] = distance(row.pool_last);
+        auto& unit = pool.preview;
+        unit.pos_x = row.pool_position[0];
+        unit.pos_y = row.pool_position[1];
+        unit.pos_z = row.pool_position[2];
+        unit.bank = uint16_t(row.pool_bank);
+        unit.heading = uint16_t(row.pool_heading);
+        unit.pitch = uint16_t(row.pool_pitch);
+        unit.def = row.pool_type;
+        unit.script_machine = b(row.pool_model);
+        unit.seat_byte = row.pool_seat;
+        auto put = [&](int id,
+                       const int32_t* pos,
+                       DebrisViewRef piece,
+                       uint32_t type,
+                       uint32_t seat,
+                       uint32_t count,
+                       uint32_t dirty,
+                       DebrisViewRef owner,
+                       DebrisViewRef root,
+                       int16_t pitch,
+                       int16_t heading,
+                       int16_t bank,
+                       uint16_t stamp,
+                       uint32_t flags) -> FlyingBlock& {
+            const auto offset = b.base.at(size_t(id)) - b.base.at(debris_view_a);
+            auto& block = *new (storage.cache.remaining.data() + offset) FlyingBlock{};
+            block.request.position = {pos[0], pos[1], pos[2]};
+            block.request.piece = distance(piece);
+            block.request.definition = type;
+            block.request.seat = seat;
+            block.machine.draw_count = count;
+            block.machine.transform_dirty = dirty;
+            block.machine.unit = b(owner);
+            block.machine.root_piece = distance(root);
+            block.root.pitch = pitch;
+            block.root.heading = heading;
+            block.root.bank = bank;
+            block.root.transform_stamp = stamp;
+            block.root.flags = uint16_t(flags);
+            return block;
+        };
+        auto& a =
+            put(debris_view_a,
+                row.a_position,
+                row.a_piece,
+                row.a_type,
+                row.a_seat,
+                row.a_count,
+                row.a_dirty,
+                row.a_owner,
+                row.a_root,
+                row.a_pitch,
+                row.a_heading,
+                row.a_bank,
+                row.a_stamp,
+                row.a_flags);
+        const auto before_a = a;
+        auto& piece_b =
+            put(debris_view_b,
+                row.b_position,
+                row.b_piece,
+                row.b_type,
+                row.b_seat,
+                row.b_count,
+                row.b_dirty,
+                row.b_owner,
+                row.b_root,
+                row.b_pitch,
+                row.b_heading,
+                row.b_bank,
+                row.b_stamp,
+                row.b_flags);
+        const auto before_b = piece_b;
+        const auto before = pool;
+        FlyingModels calls{b, storage, row.first_call, row.first_call + row.call_count};
+        render_draw_flying_pieces(
+            storage, view.game, view.settings, view.sight, {&calls, FlyingModels::paint}
+        );
+        OA_CHECK(calls.next == calls.end);
+        check_record(row, debris_view_changes, debris_view_pool, before, pool);
+        check_record(row, debris_view_changes, debris_view_a, before_a, a);
+        check_record(row, debris_view_changes, debris_view_b, before_b, piece_b);
+    }
+}
+
+void check_visible_sprites() {
+    for (const auto& row : world_nodes_cases) {
+        EffectView view(row);
+        constexpr oa_ref32 base = 1;
+        const auto link = [](WorldNodesRef ref) -> oa_ref32 {
+            OA_CHECK(ref.buffer >= world_nodes_sentinel && ref.buffer <= world_nodes_c);
+            return base +
+                   static_cast<oa_ref32>(ref.buffer - world_nodes_sentinel) * sizeof(SpriteNode);
+        };
+        SpriteNode nodes[4]{};
+        nodes[0].next = link(row.sentinel_first);
+        const auto put = [&](size_t i,
+                             WorldNodesRef next,
+                             const int32_t* p,
+                             uint16_t frame,
+                             WorldNodesRef images) {
+            auto& node = nodes[i];
+            node.next = link(next);
+            node.sprite.position = {p[0], p[1], p[2]};
+            node.sprite.cursor.frame = frame;
+            node.sprite.cursor.sequence = images.buffer == world_nodes_frames ? 1 : 0;
+        };
+        put(1, row.a_next, row.a_position, row.a_frame, row.a_sequence);
+        put(2, row.b_next, row.b_position, row.b_frame, row.b_sequence);
+        put(3, row.c_next, row.c_position, row.c_frame, row.c_sequence);
+        VisibleFrames trace{
+            {},
+            {row.frames_first, row.frames_second, row.frames_third},
+            std::span{world_nodes_calls}.subspan(row.first_call, row.call_count)
+        };
+        trace.images.frames.resize(3);
+        gui_draw_visible_effect_nodes(
+            {{base, nodes}, base},
+            view.game,
+            view.settings,
+            view.sight,
+            {&trace, VisibleFrames::sequence, VisibleFrames::draw}
+        );
+        OA_CHECK(trace.calls.empty());
+    }
+}
+
 void check_sprites() {
+    check_visible_sprites();
+    check_energy_pass<
+        behind_calls_draw,
+        behind_calls_holder,
+        behind_calls_enter,
+        behind_calls_leave>(behind_cases, behind_calls, render_draw_energy_behind);
+    check_energy_pass<
+        infront_calls_draw,
+        infront_calls_holder,
+        infront_calls_enter,
+        infront_calls_leave>(infront_cases, infront_calls, render_draw_energy_in_front);
+    check_flying_models();
     check_list(loading_cases, loading_changes, loading_calls, [](WorldSprites& l, PictureHooks) {
         render_clear_effects_while_loading(l);
     });
@@ -6329,6 +8719,8 @@ void check_sprites() {
     check_list(advance_cases, advance_changes, advance_calls, render_advance_effect_nodes);
     check_plays(plays_cases);
     check_plays(playvisits_cases);
+    check_plays(plays_cases, true);
+    check_plays(playvisits_cases, true);
 }
 
 void check_pool() {
@@ -6337,20 +8729,23 @@ void check_pool() {
         EffectStorage s{};
         s.pool_base = b(c.pool_ref);
         s.cache_base = b(start_calls[c.first_call].result);
-        s.pool.active = c.pool_active;
-        s.pool.nodes[299].next = c.pool_last_link;
-        s.pool.flying[0] = c.pool_first_slot;
-        s.pool.flying[99] = c.pool_last_slot;
+        s.pool.effects.active = c.pool_active;
+        s.pool.effects.nodes[299].next = c.pool_last_link;
+        s.pool.slots[0] = c.pool_first_slot;
+        s.pool.slots[99] = c.pool_last_slot;
         s.pool.preview.type_index = uint16_t(c.pool_first_word);
         s.pool.preview.flag_tail = c.pool_last_word;
-        s.pool.cache = {c.pool_cache[0], c.pool_cache[1], c.pool_cache[2], c.pool_cache[3]};
+        s.pool.capacity = static_cast<int32_t>(c.pool_cache[0]);
+        s.pool.storage = c.pool_cache[1];
+        s.pool.cursor = static_cast<int32_t>(c.pool_cache[2]);
+        s.pool.held = c.pool_cache[3];
         const auto before = s.pool;
         s.cache.first.owner = c.cache_owner;
         const auto cache = s.cache;
         auto& pool = render_init_effect_pool(s);
         OA_CHECK(&pool == &s.pool);
         OA_CHECK(pool.free_head == b(c.result));
-        OA_CHECK(pool.cache.capacity == b(start_calls[c.first_call].arguments[1]));
+        OA_CHECK(static_cast<uint32_t>(pool.capacity) == b(start_calls[c.first_call].arguments[1]));
         check_record(c, start_changes, start_pool, before, pool);
         check_record(c, start_changes, start_cache, cache, s.cache);
     }
@@ -6358,8 +8753,8 @@ void check_pool() {
         EffectStorage s{};
         s.pool_base = b(c.pool_ref);
         s.pool.free_head = b(c.pool_free_head);
-        s.pool.active = b(c.pool_active);
-        s.pool.nodes[0].next = b(c.pool_next);
+        s.pool.effects.active = b(c.pool_active);
+        s.pool.effects.nodes[0].next = b(c.pool_next);
         const auto before = s.pool;
         OA_CHECK(render_pop_effect_freelist(s) == b(c.result));
         check_record(c, take_changes, take_pool, before, s.pool);
@@ -6496,10 +8891,10 @@ void check_spawn(const auto& cases, const auto& changes, const auto& calls, auto
         world.manager->pool_base = b(c.manager);
         auto& pool = world.manager->pool;
         pool.free_head = b(c.pool_free_head);
-        pool.nodes[0].next = b(c.pool_next);
-        pool.nodes[0].timed = c.pool_timed;
-        pool.nodes[0].cursor.sequence = c.pool_sequence;
-        pool.nodes[0].cursor.frame = c.pool_frame;
+        pool.effects.nodes[0].next = b(c.pool_next);
+        pool.effects.nodes[0].timed = c.pool_timed;
+        pool.effects.nodes[0].cursor.sequence = c.pool_sequence;
+        pool.effects.nodes[0].cursor.frame = c.pool_frame;
         const auto before = pool;
         const CellPoint point{c.point_x, c.point_y, c.point_z};
 
@@ -6540,7 +8935,7 @@ void check_expiration() {
         WorldEffects world{game, classes, random, pics.hooks()};
         EffectStorage s{};
         s.pool_base = b(c.pool_ref);
-        s.pool.active = b(c.pool_active);
+        s.pool.effects.active = b(c.pool_active);
         s.pool.free_head = b(c.pool_free_head);
         auto setup = [&](WorldEffect& n,
                          uint32_t start,
@@ -6557,7 +8952,7 @@ void check_expiration() {
             n.cursor.frame = frame;
         };
         setup(
-            s.pool.nodes[0],
+            s.pool.effects.nodes[0],
             c.pool_start0,
             c.pool_light0,
             c.pool_timed0,
@@ -6566,7 +8961,7 @@ void check_expiration() {
             c.pool_frame0
         );
         setup(
-            s.pool.nodes[1],
+            s.pool.effects.nodes[1],
             c.pool_start1,
             c.pool_light1,
             c.pool_timed1,
@@ -6575,7 +8970,7 @@ void check_expiration() {
             c.pool_frame1
         );
         setup(
-            s.pool.nodes[2],
+            s.pool.effects.nodes[2],
             c.pool_start2,
             c.pool_light2,
             c.pool_timed2,
@@ -7173,9 +9568,397 @@ void check_ranges() {
         OA_CHECK(index == c.call_count);
     }
 }
+
+// clang-format off
+// Reference cases, generated: set yqgkrxwsvp, 13 cases. Do not edit by hand.
+enum EnergyWalkBuffer : int8_t { energy_walk_chain, energy_walk_nodes };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct EnergyWalkRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct EnergyWalkCase {
+    const char* name{};
+    EnergyWalkRef self{};
+    EnergyWalkRef chain_head{};
+    uint32_t chain_live{};
+    EnergyWalkRef nodes_first{};
+    EnergyWalkRef nodes_last{};
+    EnergyWalkRef nodes_next1{};
+    EnergyWalkRef nodes_prev1{};
+    int32_t nodes_y1{};
+    int32_t nodes_step1{};
+    int32_t nodes_limit1{};
+    EnergyWalkRef nodes_next2{};
+    EnergyWalkRef nodes_prev2{};
+    int32_t nodes_y2{};
+    int32_t nodes_step2{};
+    int32_t nodes_limit2{};
+    EnergyWalkRef free{};
+    uint8_t result{};
+    /// Index into energy_walk_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr EnergyWalkCase energy_walk_cases[] = {
+    {"empty", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 0u, {energy_walk_nodes, 0}, {energy_walk_nodes, 0}, {energy_walk_nodes, 0}, {energy_walk_nodes, 0}, 0, 0, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 0, 0, 10, {energy_walk_nodes, 132}, 0u, 0, 0},
+    {"up", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 1u, {energy_walk_nodes, 44}, {energy_walk_nodes, 44}, {energy_walk_nodes, 0}, {energy_walk_nodes, 0}, 0, 3, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 0, 3, 10, {energy_walk_nodes, 132}, 1u, 0, 1},
+    {"down", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 1u, {energy_walk_nodes, 44}, {energy_walk_nodes, 44}, {energy_walk_nodes, 0}, {energy_walk_nodes, 0}, 1, -2, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 0, -2, 10, {energy_walk_nodes, 132}, 1u, 1, 4},
+    {"stop", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 1u, {energy_walk_nodes, 44}, {energy_walk_nodes, 44}, {energy_walk_nodes, 0}, {energy_walk_nodes, 0}, 0, -1, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 0, -1, 10, {energy_walk_nodes, 132}, 0u, 5, 4},
+    {"level", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 1u, {energy_walk_nodes, 44}, {energy_walk_nodes, 44}, {energy_walk_nodes, 0}, {energy_walk_nodes, 0}, 10, 0, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 0, 0, 10, {energy_walk_nodes, 132}, 1u, 9, 0},
+    {"below", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 1u, {energy_walk_nodes, 44}, {energy_walk_nodes, 44}, {energy_walk_nodes, 0}, {energy_walk_nodes, 0}, -1, -1, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 0, -1, 10, {energy_walk_nodes, 132}, 0u, 9, 4},
+    {"atlimit", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 1u, {energy_walk_nodes, 44}, {energy_walk_nodes, 44}, {energy_walk_nodes, 0}, {energy_walk_nodes, 0}, 10, 1, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 0, 1, 10, {energy_walk_nodes, 132}, 1u, 13, 1},
+    {"past", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 1u, {energy_walk_nodes, 44}, {energy_walk_nodes, 44}, {energy_walk_nodes, 0}, {energy_walk_nodes, 0}, 11, 1, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 0, 1, 10, {energy_walk_nodes, 132}, 0u, 14, 4},
+    {"pair", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 2u, {energy_walk_nodes, 44}, {energy_walk_nodes, 88}, {energy_walk_nodes, 88}, {energy_walk_nodes, 0}, 1, 3, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 2, 3, 10, {energy_walk_nodes, 132}, 1u, 18, 2},
+    {"last", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 2u, {energy_walk_nodes, 44}, {energy_walk_nodes, 88}, {energy_walk_nodes, 88}, {energy_walk_nodes, 0}, 1, 3, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 11, 3, 10, {energy_walk_nodes, 132}, 1u, 20, 5},
+    {"first", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 2u, {energy_walk_nodes, 44}, {energy_walk_nodes, 88}, {energy_walk_nodes, 88}, {energy_walk_nodes, 0}, 11, 3, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 2, 3, 10, {energy_walk_nodes, 132}, 1u, 25, 5},
+    {"both", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 2u, {energy_walk_nodes, 44}, {energy_walk_nodes, 88}, {energy_walk_nodes, 88}, {energy_walk_nodes, 0}, 11, 3, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 11, 3, 10, {energy_walk_nodes, 132}, 0u, 30, 6},
+    {"wrap", {energy_walk_chain, 0}, {energy_walk_nodes, 0}, 1u, {energy_walk_nodes, 44}, {energy_walk_nodes, 44}, {energy_walk_nodes, 0}, {energy_walk_nodes, 0}, 10, 2147483647, 10, {energy_walk_nodes, 0}, {energy_walk_nodes, 44}, 0, 2147483647, 10, {energy_walk_nodes, 132}, 1u, 36, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct EnergyWalkChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr EnergyWalkChange energy_walk_changes[] = {
+    {energy_walk_nodes, 60, 0x03},
+    {energy_walk_nodes, 60, 0xff},
+    {energy_walk_nodes, 61, 0xff},
+    {energy_walk_nodes, 62, 0xff},
+    {energy_walk_nodes, 63, 0xff},
+    {energy_walk_chain, 12, 0x00},
+    {energy_walk_nodes, 0, 0x00},
+    {energy_walk_nodes, 4, 0x00},
+    {energy_walk_nodes, 44, 0x84},
+    {energy_walk_chain, 12, 0x00},
+    {energy_walk_nodes, 0, 0x00},
+    {energy_walk_nodes, 4, 0x00},
+    {energy_walk_nodes, 44, 0x84},
+    {energy_walk_nodes, 60, 0x0b},
+    {energy_walk_chain, 12, 0x00},
+    {energy_walk_nodes, 0, 0x00},
+    {energy_walk_nodes, 4, 0x00},
+    {energy_walk_nodes, 44, 0x84},
+    {energy_walk_nodes, 60, 0x04},
+    {energy_walk_nodes, 104, 0x05},
+    {energy_walk_chain, 12, 0x01},
+    {energy_walk_nodes, 4, 0x2c},
+    {energy_walk_nodes, 44, 0x00},
+    {energy_walk_nodes, 60, 0x04},
+    {energy_walk_nodes, 88, 0x84},
+    {energy_walk_chain, 12, 0x01},
+    {energy_walk_nodes, 0, 0x58},
+    {energy_walk_nodes, 44, 0x84},
+    {energy_walk_nodes, 92, 0x00},
+    {energy_walk_nodes, 104, 0x05},
+    {energy_walk_chain, 12, 0x00},
+    {energy_walk_nodes, 0, 0x00},
+    {energy_walk_nodes, 4, 0x00},
+    {energy_walk_nodes, 44, 0x84},
+    {energy_walk_nodes, 88, 0x2c},
+    {energy_walk_nodes, 92, 0x00},
+    {energy_walk_nodes, 60, 0x09},
+    {energy_walk_nodes, 63, 0x80},
+};
+// End of reference cases yqgkrxwsvp.
+
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set ypkvhvzkzp, 13 cases. Do not edit by hand.
+enum ReleaseEnergyBuffer : int8_t { release_energy_chain, release_energy_nodes };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReleaseEnergyRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ReleaseEnergyCase {
+    const char* name{};
+    ReleaseEnergyRef self{};
+    uint32_t flags{};
+    ReleaseEnergyRef chain_head{};
+    uint32_t chain_live{};
+    ReleaseEnergyRef nodes_first{};
+    ReleaseEnergyRef nodes_last{};
+    ReleaseEnergyRef nodes_next1{};
+    ReleaseEnergyRef nodes_prev1{};
+    int32_t nodes_y1{};
+    int32_t nodes_step1{};
+    int32_t nodes_limit1{};
+    ReleaseEnergyRef nodes_next2{};
+    ReleaseEnergyRef nodes_prev2{};
+    int32_t nodes_y2{};
+    int32_t nodes_step2{};
+    int32_t nodes_limit2{};
+    ReleaseEnergyRef free{};
+    ReleaseEnergyRef result{};
+    /// Index into release_energy_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into release_energy_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ReleaseEnergyCase release_energy_cases[] = {
+    {"empty", {release_energy_chain, 0}, 0u, {release_energy_nodes, 0}, 0u, {release_energy_nodes, 0}, {release_energy_nodes, 0}, {release_energy_nodes, 0}, {release_energy_nodes, 0}, 0, 0, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 0, 0, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 0, 6, 0, 0},
+    {"up", {release_energy_chain, 0}, 1u, {release_energy_nodes, 0}, 1u, {release_energy_nodes, 44}, {release_energy_nodes, 44}, {release_energy_nodes, 0}, {release_energy_nodes, 0}, 0, 3, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 0, 3, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 6, 8, 0, 1},
+    {"down", {release_energy_chain, 0}, 2u, {release_energy_nodes, 0}, 1u, {release_energy_nodes, 44}, {release_energy_nodes, 44}, {release_energy_nodes, 0}, {release_energy_nodes, 0}, 1, -2, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 0, -2, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 14, 8, 1, 0},
+    {"stop", {release_energy_chain, 0}, 3u, {release_energy_nodes, 0}, 1u, {release_energy_nodes, 44}, {release_energy_nodes, 44}, {release_energy_nodes, 0}, {release_energy_nodes, 0}, 0, -1, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 0, -1, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 22, 8, 1, 1},
+    {"level", {release_energy_chain, 0}, 0u, {release_energy_nodes, 0}, 1u, {release_energy_nodes, 44}, {release_energy_nodes, 44}, {release_energy_nodes, 0}, {release_energy_nodes, 0}, 10, 0, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 0, 0, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 30, 8, 2, 0},
+    {"below", {release_energy_chain, 0}, 1u, {release_energy_nodes, 0}, 1u, {release_energy_nodes, 44}, {release_energy_nodes, 44}, {release_energy_nodes, 0}, {release_energy_nodes, 0}, -1, -1, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 0, -1, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 38, 8, 2, 1},
+    {"atlimit", {release_energy_chain, 0}, 2u, {release_energy_nodes, 0}, 1u, {release_energy_nodes, 44}, {release_energy_nodes, 44}, {release_energy_nodes, 0}, {release_energy_nodes, 0}, 10, 1, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 0, 1, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 46, 8, 3, 0},
+    {"past", {release_energy_chain, 0}, 3u, {release_energy_nodes, 0}, 1u, {release_energy_nodes, 44}, {release_energy_nodes, 44}, {release_energy_nodes, 0}, {release_energy_nodes, 0}, 11, 1, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 0, 1, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 54, 8, 3, 1},
+    {"pair", {release_energy_chain, 0}, 0u, {release_energy_nodes, 0}, 2u, {release_energy_nodes, 44}, {release_energy_nodes, 88}, {release_energy_nodes, 88}, {release_energy_nodes, 0}, 1, 3, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 2, 3, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 62, 11, 4, 0},
+    {"last", {release_energy_chain, 0}, 1u, {release_energy_nodes, 0}, 2u, {release_energy_nodes, 44}, {release_energy_nodes, 88}, {release_energy_nodes, 88}, {release_energy_nodes, 0}, 1, 3, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 11, 3, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 73, 11, 4, 1},
+    {"first", {release_energy_chain, 0}, 2u, {release_energy_nodes, 0}, 2u, {release_energy_nodes, 44}, {release_energy_nodes, 88}, {release_energy_nodes, 88}, {release_energy_nodes, 0}, 11, 3, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 2, 3, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 84, 11, 5, 0},
+    {"both", {release_energy_chain, 0}, 3u, {release_energy_nodes, 0}, 2u, {release_energy_nodes, 44}, {release_energy_nodes, 88}, {release_energy_nodes, 88}, {release_energy_nodes, 0}, 11, 3, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 11, 3, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 95, 11, 5, 1},
+    {"wrap", {release_energy_chain, 0}, 0u, {release_energy_nodes, 0}, 1u, {release_energy_nodes, 44}, {release_energy_nodes, 44}, {release_energy_nodes, 0}, {release_energy_nodes, 0}, 10, 2147483647, 10, {release_energy_nodes, 0}, {release_energy_nodes, 44}, 0, 2147483647, 10, {release_energy_nodes, 132}, {release_energy_chain, 0}, 106, 8, 6, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ReleaseEnergyChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ReleaseEnergyChange release_energy_changes[] = {
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_nodes, 0, 0x84},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 0, 0x58},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+    {release_energy_nodes, 88, 0x2c},
+    {release_energy_nodes, 92, 0x00},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 0, 0x58},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+    {release_energy_nodes, 88, 0x2c},
+    {release_energy_nodes, 92, 0x00},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 0, 0x58},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+    {release_energy_nodes, 88, 0x2c},
+    {release_energy_nodes, 92, 0x00},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 0, 0x58},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+    {release_energy_nodes, 88, 0x2c},
+    {release_energy_nodes, 92, 0x00},
+    {release_energy_chain, 0, 0xb8},
+    {release_energy_chain, 1, 0x03},
+    {release_energy_chain, 2, 0x5f},
+    {release_energy_chain, 9, 0x00},
+    {release_energy_chain, 11, 0x00},
+    {release_energy_chain, 12, 0x00},
+    {release_energy_nodes, 4, 0x00},
+    {release_energy_nodes, 44, 0x84},
+};
+enum ReleaseEnergyCalled : uint8_t { release_energy_calls_dispose };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ReleaseEnergyCall {
+    ReleaseEnergyCalled called{};
+    uint8_t argument_count{};
+    ReleaseEnergyRef arguments[1]{};
+    ReleaseEnergyRef result{};
+};
+inline constexpr ReleaseEnergyCall release_energy_calls[] = {
+    {release_energy_calls_dispose, 1, {{release_energy_chain, 0}}, {-1, 0}},
+    {release_energy_calls_dispose, 1, {{release_energy_chain, 0}}, {-1, 0}},
+    {release_energy_calls_dispose, 1, {{release_energy_chain, 0}}, {-1, 0}},
+    {release_energy_calls_dispose, 1, {{release_energy_chain, 0}}, {-1, 0}},
+    {release_energy_calls_dispose, 1, {{release_energy_chain, 0}}, {-1, 0}},
+    {release_energy_calls_dispose, 1, {{release_energy_chain, 0}}, {-1, 0}},
+};
+// End of reference cases ypkvhvzkzp.
+// clang-format on
+
+template <class Case, class Changes, class Buffer, class Run>
+void check_energy_list(const Case& row, const Changes& changes, Buffer node_buffer, Run run) {
+    constexpr oa_ref32 base = sizeof(EnergyNode);
+    std::array<EnergyNode, 4> nodes{};
+    auto offset = [](auto ref) { return static_cast<oa_ref32>(ref.offset); };
+    nodes[0].next = offset(row.nodes_first);
+    nodes[0].previous = offset(row.nodes_last);
+    nodes[1] = {
+        offset(row.nodes_next1),
+        offset(row.nodes_prev1),
+        {0, {0, row.nodes_y1, 0}, row.nodes_step1, row.nodes_limit1, {}}
+    };
+    nodes[2] = {
+        offset(row.nodes_next2),
+        offset(row.nodes_prev2),
+        {0, {0, row.nodes_y2, 0}, row.nodes_step2, row.nodes_limit2, {}}
+    };
+    EnergyEmitter emitter{};
+    emitter.head = offset(row.chain_head);
+    emitter.live = row.chain_live;
+    auto expected = nodes;
+    auto final = emitter;
+    for (uint32_t i = 0; i < row.change_count; ++i) {
+        const auto& change = changes[row.first_change + i];
+        auto* dest = change.buffer == node_buffer ? reinterpret_cast<uint8_t*>(expected.data())
+                                                  : reinterpret_cast<uint8_t*>(&final);
+        dest[change.offset] = change.value;
+    }
+    for (size_t i = 0; i < 3; ++i) {
+        nodes[i].next += base;
+        nodes[i].previous += base;
+    }
+    emitter.head += base;
+    uint32_t random{};
+    EnergyStore store{{base, nodes}, base + offset(row.free), {}, random, {}};
+    run(emitter, store, final);
+    if (emitter.head)
+        emitter.head -= base;
+    for (size_t i = 0; i < 3; ++i) {
+        nodes[i].next -= base;
+        nodes[i].previous -= base;
+    }
+    OA_CHECK(std::memcmp(&emitter, &final, sizeof(emitter)) == 0);
+    OA_CHECK(std::memcmp(nodes.data(), expected.data(), sizeof(nodes)) == 0);
+}
+
+void check_energy_release() {
+    for (const auto& row : release_energy_cases) {
+        check_energy_list(
+            row,
+            release_energy_changes,
+            release_energy_nodes,
+            [&](auto& emitter, auto& store, auto& final) {
+                // The method table becomes the base emitter's table on release.
+                // Translate its identity to the slot supplied by the model owner.
+                constexpr oa_ref32 inactive = 77;
+                OA_CHECK(final.methods != 0);
+                final.methods = inactive;
+                const auto head = emitter.head;
+                const auto release = render_release_build_energy(
+                    emitter, store, static_cast<uint8_t>(row.flags), inactive
+                );
+                OA_CHECK(store.free_head == head);
+                OA_CHECK(row.result.buffer == release_energy_chain && row.result.offset == 0);
+                OA_CHECK(row.call_count == (release ? 1u : 0u));
+                if (row.call_count) {
+                    const auto& call = release_energy_calls[row.first_call];
+                    OA_CHECK(call.called == release_energy_calls_dispose);
+                    OA_CHECK(
+                        call.arguments[0].buffer == release_energy_chain &&
+                        call.arguments[0].offset == 0
+                    );
+                }
+            }
+        );
+    }
+}
+
+void check_energy_walk() {
+    // The free head is a global in the recorded cases.
+    constexpr oa_ref32 free_after[] = {132, 132, 132, 44, 132, 44, 132, 44, 132, 88, 44, 88, 132};
+    static_assert(std::size(free_after) == std::size(energy_walk_cases));
+    constexpr oa_ref32 base = sizeof(EnergyNode);
+    for (const auto& row : energy_walk_cases) {
+        check_energy_list(
+            row,
+            energy_walk_changes,
+            energy_walk_nodes,
+            [&](auto& emitter, auto& store, const auto&) {
+                OA_CHECK(render_step_build_energy_freelist(emitter, store) == (row.result != 0));
+                OA_CHECK(store.free_head == base + free_after[&row - energy_walk_cases]);
+            }
+        );
+    }
+}
 } // namespace
 
 int main() {
+    check_energy_release();
+    check_energy_walk();
     const auto pending = not_implemented_render_effects_04();
     OA_CHECK(pending.size() == 2);
     OA_CHECK(pending[0] == "render_cull_dead_effects");

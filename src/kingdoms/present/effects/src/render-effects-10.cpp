@@ -110,8 +110,8 @@ void draw_segment(
     const auto pair = [&](int32_t offset, uint32_t colour) {
         const auto dx = static_cast<float>(steep ? offset : 0);
         const auto dy = static_cast<float>(steep ? 0 : offset);
-        *next++ = {x + dx, static_cast<float>(y + dy), 0, 1, colour};
-        *next++ = {u + dx, v + dy, 0, 1, colour};
+        *next++ = {x + dx, static_cast<float>(y + dy), 0, 1, colour, 0, 0, 0};
+        *next++ = {u + dx, v + dy, 0, 1, colour, 0, 0, 0};
     };
     pair(0, style.inner_color);
     pair(1, style.middle_color);
@@ -158,7 +158,14 @@ core::HandlerQuad beam_quad(PicturePoint a, PicturePoint b, const KingdomsEffect
     const auto corner = [&](int32_t along, int32_t across) {
         math::rotate_xz(angle, &along, &across);
         return HandlerVertex{
-            static_cast<float>(sum(along, a.x)), static_cast<float>(sum(across, a.y)), 0, 1, white
+            static_cast<float>(sum(along, a.x)),
+            static_cast<float>(sum(across, a.y)),
+            0,
+            1,
+            white,
+            0,
+            0,
+            0
         };
     };
     core::HandlerQuad quad{};

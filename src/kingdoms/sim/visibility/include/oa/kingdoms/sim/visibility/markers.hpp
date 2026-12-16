@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/kingdoms/core/combat.hpp"
+#include "oa/kingdoms/core/combat/world_effects.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 
@@ -75,41 +76,9 @@ OA_ASSERT_OFFSET(SpanRect, y, 4);
 OA_ASSERT_OFFSET(SpanRect, x1, 8);
 OA_ASSERT_OFFSET(SpanRect, y1, 12);
 
-/// The sprite lookup takes this whole part. A list node tests ready first.
-struct SpritePart {
-    uint8_t block_before_ready[8]{};
-    uint32_t ready{};
-};
-
-OA_ASSERT_SIZE(SpritePart, 12);
-OA_ASSERT_OFFSET(SpritePart, ready, 8);
-
-/// An animated node draws a frame on the first pass and a ready sprite on the second.
-struct EffectNode {
-    SpritePart sprite{};
-    MapPoint point{};
-    uint32_t started{};
-    uint32_t frame_index{};
-    uint8_t animated{};
-    oa_ref32 next{};
-};
-
-OA_ASSERT_SIZE(EffectNode, 0x25);
-OA_ASSERT_OFFSET(EffectNode, sprite, 0);
-OA_ASSERT_OFFSET(EffectNode, point, 0xc);
-OA_ASSERT_OFFSET(EffectNode, started, 0x18);
-OA_ASSERT_OFFSET(EffectNode, frame_index, 0x1c);
-OA_ASSERT_OFFSET(EffectNode, animated, 0x20);
-OA_ASSERT_OFFSET(EffectNode, next, 0x21);
-
-/// Each pass starts at the owner's current head.
-struct EffectOwner {
-    uint8_t block_before_head[0x2b5c]{};
-    oa_ref32 head{};
-};
-
-OA_ASSERT_SIZE(EffectOwner, 0x2b60);
-OA_ASSERT_OFFSET(EffectOwner, head, 0x2b5c);
+using SpritePart = KingdomsFeatureCursor;
+using EffectNode = KingdomsWorldEffect;
+using EffectOwner = KingdomsWorldEffectList;
 
 #pragma pack(pop)
 
@@ -147,9 +116,17 @@ struct EffectHooks {
     /// Looks up a sprite from the start of a node or either sprite part of a shot.
     int (*sprite)(void* context, std::span<const std::byte, 12> sprite){};
 
-    /// Draws a sprite. The last three arguments are the components the caller passes.
+    /// Draws a sprite at its projected hotspot. Elevation in map pixels
+    /// keeps the body above the terrain when the camera turns.
     void (*draw_sprite)(
-        void* context, int sprite, int32_t x, int32_t y, int32_t a, int32_t b, int32_t c
+        void* context,
+        int sprite,
+        int32_t x,
+        int32_t y,
+        int32_t shadow,
+        int32_t fade,
+        int32_t alpha,
+        int32_t elevation
     ){};
 
     /// Draws one animated frame. kind is sprite_frame_kind.

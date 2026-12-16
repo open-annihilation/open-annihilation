@@ -511,6 +511,10 @@ int32_t path_cell_in_ring(const RingGoal& goal, int32_t x, int32_t z) {
     return gm::compare(gm::to_extended(goal.inner), root) <= 0 ? 1 : 0;
 }
 
+int32_t path_unit_in_ring(const RingGoal& goal, const KingdomsUnit& unit) {
+    return path_cell_in_ring(goal, unit.cell[0], unit.cell[1]);
+}
+
 int32_t path_ring_distance(const RingGoal& goal, int32_t x, int32_t z) {
     const int32_t dx = wrap_sub(x, goal.cell.x);
     const int32_t dz = wrap_sub(z, goal.cell.z);
@@ -630,6 +634,15 @@ int32_t path_cell_on_rect(const RectGoal& goal, int32_t x, int32_t z) {
     if (on_row && x >= goal.left && x <= goal.right) {
         return 1;
     }
+    return 0;
+}
+
+int32_t path_unit_on_rect(const RectGoal& goal, const KingdomsUnit& unit) {
+    return path_cell_on_rect(goal, unit.cell[0], unit.cell[1]);
+}
+
+int32_t path_keep_fixed_goal() noexcept {
+    // Circles and rectangles end at the first accepted cell.
     return 0;
 }
 

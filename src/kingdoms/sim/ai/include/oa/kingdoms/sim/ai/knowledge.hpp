@@ -23,6 +23,26 @@ namespace oa::kingdoms::sim::ai::knowledge {
 /// @return the names in this group
 [[nodiscard]] std::span<const std::string_view> not_implemented_routines() noexcept;
 
+/// Mutable per-definition storage for the seat's initial profile.
+struct DefinitionRows {
+    std::span<uint16_t> owned_counts{};
+    std::span<uint16_t> finished_counts{};
+    std::span<uint8_t> base_weights{};
+    std::span<uint8_t> weight_percent{};
+    std::span<uint32_t> weight_locked{};
+    std::span<uint32_t> limits{};
+    std::span<uint32_t> limit_locked{};
+};
+
+/// Resets all counts and profile rows, including definition zero.
+/// @param[in,out] seat search record whose live total is cleared
+/// @param definitions unit definitions in match order
+/// @param[out] rows one entry per definition in each table
+/// @quirk A build list adds weight even without the builder trait.
+void sim_reset_def_side_rows(
+    map::SeatSearch& seat, std::span<const KingdomsUnitDef> definitions, DefinitionRows rows
+) noexcept;
+
 /// The seat's order and clock services, with the match settings for this tick.
 struct SeatHooks {
     void* context{};
@@ -156,6 +176,14 @@ void sim_write_build_priority(Knowledge& data, const KingdomsGame& game, uint32_
 [[nodiscard]] int32_t
 sim_def_side_count(const KingdomsGame& game, const Knowledge& data, uint16_t index);
 
+/// Reads the live count including units still under construction.
+/// @param game source of the definition count
+/// @param data selected player's knowledge
+/// @param type low word selects the unit definition
+/// @return signed count, or zero for an invalid type
+[[nodiscard]] int32_t
+sim_live_type_count(const KingdomsGame& game, const Knowledge& data, uint32_t type);
+
 /// Looks up a seat's limit on one unit type.
 ///
 /// @param game match giving the definition count
@@ -164,6 +192,30 @@ sim_def_side_count(const KingdomsGame& game, const Knowledge& data, uint16_t ind
 /// @return zero outside the valid types, otherwise the signed limit including -1 for unlimited
 [[nodiscard]] int32_t
 sim_def_side_limit(const KingdomsGame& game, const Knowledge& data, uint16_t index);
+
+/// Tests one player's live count against the signed definition limit.
+/// @param game source of the active definition count
+/// @param data selected player's knowledge
+/// @param type low word of the requested unit type
+/// @param count live units of this type
+/// @return false for an invalid type, otherwise true below the limit or for an unlimited type
+[[nodiscard]] bool
+sim_below_type_limit(const KingdomsGame& game, const Knowledge& data, uint32_t type, int32_t count);
+
+/// Checks a placement or build choice against the player's type limits.
+/// @param game source of the player records
+/// @param seats knowledge indexed by seat
+/// @param seat low byte of the seat number
+/// @param type requested definition
+/// @param count current live count for this type
+/// @return one when the seat has no active limit check or the type is allowed
+[[nodiscard]] int32_t sim_seat_allows_type(
+    const KingdomsGame& game,
+    std::span<const Knowledge* const> seats,
+    uint32_t seat,
+    uint32_t type,
+    int32_t count
+);
 
 /// Rebuilds the seat's lists, builder count, targeting status and weighted centre.
 ///

@@ -29,6 +29,8 @@ struct InputStep {
 struct InputScript {
     /// Which of the two installed main menus opens.
     bool earlier_menu{false};
+    /// Unit slot at the centre of a battle snapshot, viewed by its owner.
+    std::optional<std::size_t> view_unit{};
     /// The steps, their frames rising.
     std::vector<InputStep> steps{};
     /// Empty when the file was read; otherwise what is wrong with it.

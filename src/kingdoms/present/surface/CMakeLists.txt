@@ -11,7 +11,7 @@ target_compile_features(oa-kingdoms-present-surface PUBLIC cxx_std_20)
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-present-surface-test tests/frame.cpp)
   target_link_libraries(
-    oa-kingdoms-present-surface-test PRIVATE oa-kingdoms-present-surface oa-test-support oa-options
+    oa-kingdoms-present-surface-test PRIVATE oa-kingdoms-present-surface oa-kingdoms-core-ui oa-test-support oa-options
   )
   add_test(NAME kingdoms-present-surface COMMAND oa-kingdoms-present-surface-test)
 endif()

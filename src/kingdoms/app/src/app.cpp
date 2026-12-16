@@ -18,20 +18,25 @@
 #include "menu_input.hpp"
 #include "run_frames.hpp"
 #include "runtime.hpp"
+#include "skirmish.hpp"
 #include "terrain.hpp"
 #include "window.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
+#include "oa/boneyards/controls.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/jpeg.hpp"
+#include "oa/formats/tdf.hpp"
 #include "oa/formats/tsf.hpp"
 #include "oa/kingdoms/app/extension.hpp"
+#include "oa/kingdoms/data/defs_sides.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/ui/settings/settings.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/system.hpp"
@@ -173,7 +178,7 @@ void draw_pixel(void* context, int x, int y, uint8_t r, uint8_t g, uint8_t b) {
 /// controls in the states the pointer left them in, the help line showing
 /// its text.
 bool compose_menu(Runtime& runtime) {
-    oa::formats::gui::Widget shown = runtime.covered_menu ? runtime.pause_root : runtime.root;
+    oa::formats::gui::Widget shown = runtime.covered_menu ? runtime.panel_root : runtime.root;
     for (std::size_t index = 0; index < shown.children.size(); ++index)
         shown.children[index].state = runtime.menu->state(index);
     if (runtime.menu->help_line() < shown.children.size()) {
@@ -199,6 +204,8 @@ bool compose_menu(Runtime& runtime) {
         fail(runtime, std::move(drawn.problem));
         return false;
     }
+    if (runtime.in_setup)
+        return true;
     if (runtime.overlay.modal()) {
         // Centre the game's menu under the Library, dimmed like the other main menu.
         const auto size = runtime.overlay.viewport();
@@ -320,12 +327,18 @@ bool create_game(void* context) {
     }
     if (!runtime.terrain_map.empty()) {
         runtime.problem = check_terrain(
+            runtime.keyboard,
             *runtime.store,
             runtime.terrain_map,
             !runtime.snapshot.empty(),
             runtime.match_ticks,
             runtime.frame,
-            runtime.terrain_report
+            runtime.terrain_report,
+            runtime.match_completed,
+            runtime.seed,
+            runtime.trace_digest,
+            runtime.give_orders,
+            &runtime.ground
         );
         return runtime.problem.empty();
     }
@@ -404,13 +417,122 @@ bool headless_event(
     }
 }
 
-/// The menu previews use the same installed dialogs and settings as a paused game.
-/// Until a game can start, the play button under the pointer determines the dialog.
-bool open_pause(Runtime& runtime) {
-    const auto hover = runtime.menu->hover_name();
-    const char* name = same_name(hover, "PlayComputer") ? "f2menuskirmish"
-                       : same_name(hover, "PlayPlayer") ? "f2menumultiplayer"
-                                                        : "f2menusingleplayer";
+/// The fixed two-seat skirmish uses the same map for display and for Play.
+constexpr const char* kSkirmishMap = "Abnar's Terrace";
+constexpr const char* kSkirmishScreen = "battlemenusingle";
+
+/// Sets the displayed caption, retaining the control's alignment.
+void caption(oa::formats::gui::Widget& widget, const std::string& text) {
+    if (widget.state < 0 || static_cast<size_t>(widget.state) >= widget.texts.size())
+        return;
+    auto& shown = widget.texts[static_cast<size_t>(widget.state)].text;
+    shown.text = text;
+    shown.length = static_cast<int32_t>(text.size());
+}
+
+/// The skirmish check boxes show the fixed match rules, read-only.
+std::optional<bool> setup_rule(std::string_view name, const KingdomsMatchSettings& rules) {
+    if (same_name(name, "LineOfSight"))
+        return rules.los_on != 0;
+    if (same_name(name, "Mapping"))
+        return rules.mapping_on == 0;
+    if (same_name(name, "MonarchDeath"))
+        return rules.monarch_death == OA_KINGDOMS_MONARCH_DEATH_OFF;
+    if (same_name(name, "StartLocations"))
+        return rules.random_start_locations != 0;
+    if (same_name(name, "CheatCodes"))
+        return rules.allow_cheating != 0;
+    if (same_name(name, "CrusadesBalance"))
+        return rules.crusades_balance != 0;
+    return {};
+}
+
+/// Selects the setup's read-only fields. The screen gives their positions
+/// in panel coordinates, even inside a group or the map list.
+bool prepare_setup(Runtime& runtime) {
+    const auto& rules = skirmish_settings();
+    const auto source = runtime.store->read_if_present("gamedata/sidedata.tdf");
+    data::defs_sides::SideTable sides;
+    if (!source || source->bytes.size() > UINT32_MAX ||
+        !data::defs_sides::load_text(
+            reinterpret_cast<const char*>(source->bytes.data()),
+            static_cast<uint32_t>(source->bytes.size()),
+            &sides,
+            nullptr
+        ) ||
+        rules.side < 0 || rules.side >= sides.count || rules.enemy_side < 0 ||
+        rules.enemy_side >= sides.count) {
+        fail(runtime, "The two skirmish sides could not be read.");
+        return false;
+    }
+
+    const auto text = runtime.store->read_if_present("translate/gui_text.tdf");
+    oa::formats::tdf::OwnedDocument labels;
+    if (text &&
+        !labels.parse({reinterpret_cast<const char*>(text->bytes.data()), text->bytes.size()})) {
+        fail(runtime, "The interface text could not be read.");
+        return false;
+    }
+    auto& controls = runtime.panel_root.children;
+    std::vector<oa::formats::gui::Widget> fields;
+    for (auto& control : controls) {
+        for (auto& line : control.texts) {
+            auto& key = line.text.text;
+            if (!labels.root() || key.size() < 2 || key.front() != '_' || key.back() != '_')
+                continue;
+            const auto* block = oa::formats::tdf::find_child(labels.root(), key.c_str());
+            if (const auto* value = oa::formats::tdf::find_value(block, "English")) {
+                key = value;
+                line.text.length = static_cast<int32_t>(key.size());
+            }
+        }
+        if (same_name(control.name.text, "MapDescription"))
+            caption(control, "Fixed seats and settings");
+        if (same_name(control.name.text, "MapList")) {
+            for (auto& entry : control.children)
+                for (auto& label : entry.children)
+                    if (same_name(label.name.text, "MapNameTemplate")) {
+                        caption(label, kSkirmishMap);
+                        fields.push_back(std::move(label));
+                    }
+            continue;
+        }
+        if (control.kind != oa::formats::gui::Kind::group_box) {
+            fields.push_back(std::move(control));
+            continue;
+        }
+        const bool local = control.name.text == "0";
+        const bool computer = control.name.text == "1";
+        bool show_labels = false;
+        for (const auto& child : control.children)
+            if (same_name(child.name.text, "NumberOfUnits") ||
+                (child.kind == oa::formats::gui::Kind::check_box &&
+                 setup_rule(child.name.text, rules)))
+                show_labels = true;
+        for (auto& child : control.children) {
+            if (same_name(child.name.text, "PlayerName") && (local || computer))
+                caption(child, local ? "Player" : "Computer");
+            else if (same_name(child.name.text, "PlayerSide") && (local || computer))
+                caption(child, sides.sides[local ? rules.side : rules.enemy_side].name);
+            else if (same_name(child.name.text, "NumberOfUnits"))
+                caption(child, std::to_string(rules.unit_modulus));
+            else if (child.kind == oa::formats::gui::Kind::check_box) {
+                const auto value = setup_rule(child.name.text, rules);
+                if (!value)
+                    continue;
+                namespace face = oa::boneyards::ops::face;
+                child.state = *value ? face::checked_up : face::unchecked_up;
+            } else if (!show_labels || child.kind != oa::formats::gui::Kind::static_widget)
+                continue;
+            fields.push_back(std::move(child));
+        }
+    }
+    controls = std::move(fields);
+    return true;
+}
+
+/// Opens a panel from the mounted installation, preserving the main menu.
+bool open_panel(Runtime& runtime, const char* name) {
     const auto bytes = runtime.store->read_if_present(std::string("guis/") + name + ".gui");
     if (!bytes) {
         fail(runtime, "The game folder has no " + std::string(name) + " menu.");
@@ -427,16 +549,45 @@ bool open_pause(Runtime& runtime) {
         fail(runtime, "The " + std::string(name) + " menu is empty.");
         return false;
     }
-    runtime.pause_root = decoded.value->roots.front();
+    runtime.panel_root = decoded.value->roots.front();
+    runtime.in_setup = same_name(name, kSkirmishScreen);
+    if (runtime.in_setup && !prepare_setup(runtime))
+        return false;
     runtime.covered_menu = std::move(runtime.menu);
-    runtime.menu = std::make_unique<MenuInput>(runtime.pause_root);
-    runtime.overlay.open_menu(name);
+    runtime.menu = std::make_unique<MenuInput>(runtime.panel_root);
+    if (runtime.in_setup) {
+        (void)runtime.menu->handle(
+            {MenuEvent::Kind::move,
+             runtime.covered_menu->pointer_x(),
+             runtime.covered_menu->pointer_y()}
+        );
+        runtime.pending.emplace_back("Skirmish setup: fixed seats and settings.");
+    }
+    runtime.overlay.open_menu(name, {runtime.screen.width, runtime.screen.height});
     return true;
 }
 
-void close_pause(Runtime& runtime) {
+/// The menu previews use the same installed dialogs and settings as a paused game.
+/// Until a game can start, the play button under the pointer determines the dialog.
+bool open_pause(Runtime& runtime) {
+    const auto hover = runtime.menu->hover_name();
+    const char* name = same_name(hover, "PlayComputer") ? "f2menuskirmish"
+                       : same_name(hover, "PlayPlayer") ? "f2menumultiplayer"
+                                                        : "f2menusingleplayer";
+    return open_panel(runtime, name);
+}
+
+/// Restores the main menu after Previous or Resume.
+void close_panel(Runtime& runtime) {
+    if (runtime.in_setup) {
+        runtime.in_setup = false;
+        runtime.covered_menu = std::make_unique<MenuInput>(runtime.root);
+        (void)runtime.covered_menu->handle(
+            {MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()}
+        );
+    }
     runtime.menu = std::move(runtime.covered_menu);
-    runtime.pause_root = oa::formats::gui::Widget{};
+    runtime.panel_root = oa::formats::gui::Widget{};
     runtime.overlay.open_menu(
         runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
         {runtime.screen.width, runtime.screen.height}
@@ -499,6 +650,12 @@ bool settings_event(settings::Overlay& overlay, const MenuEvent& event) {
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     const bool key = event.kind == MenuEvent::Kind::key;
+    if (key || event.kind == MenuEvent::Kind::key_up) {
+        runtime.keyboard.update(event.key, key);
+        if (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
+            event.key == menu_keys::left_ctrl || event.key == menu_keys::right_ctrl)
+            return false;
+    }
     // Only menu accelerators are restricted. Movies take punctuation too.
     if ((key || event.kind == MenuEvent::Kind::key_up) &&
         !menu_key(static_cast<uint32_t>(event.key)))
@@ -509,25 +666,60 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                            (pad && event.key == static_cast<int32_t>(Button::start));
         const bool resume = (key && event.key == menu_keys::escape) ||
                             (pad && event.key == static_cast<int32_t>(Button::b));
-        if (runtime.covered_menu && (pause || resume)) {
-            close_pause(runtime);
+        if (runtime.covered_menu && ((!runtime.in_setup && pause) || resume)) {
+            close_panel(runtime);
             return true;
         }
-        if (pause)
+        if (pause && !runtime.in_setup)
             return open_pause(runtime);
     }
     if (event.kind == MenuEvent::Kind::move) {
-        const bool highlight = runtime.overlay.hover(event.x, event.y);
+        const bool highlight = !runtime.in_setup && runtime.overlay.hover(event.x, event.y);
         return runtime.menu->handle(event) || highlight;
     }
-    if (settings_event(runtime.overlay, event))
+    if (!runtime.in_setup && settings_event(runtime.overlay, event))
         return true;
     if (runtime.overlay.modal())
         return false;
     const bool changed = runtime.menu->handle(event);
-    if (runtime.menu->resumed()) {
-        close_pause(runtime);
-        return true;
+    switch (runtime.menu->take_action()) {
+    case MenuAction::setup:
+        return open_panel(runtime, kSkirmishScreen);
+    case MenuAction::previous:
+        if (runtime.covered_menu) {
+            close_panel(runtime);
+            return true;
+        }
+        break;
+    case MenuAction::play:
+        if (runtime.in_setup) {
+            std::string report;
+            const auto problem = check_terrain(
+                runtime.keyboard,
+                *runtime.store,
+                kSkirmishMap,
+                false,
+                0,
+                runtime.frame,
+                report,
+                runtime.match_completed
+            );
+            if (!problem.empty()) {
+                fail(runtime, problem);
+                return false;
+            }
+            runtime.pending.push_back(std::move(report));
+            for (auto& control : runtime.panel_root.children)
+                if (same_name(control.name.text, "MapDescription"))
+                    caption(
+                        control,
+                        runtime.match_completed ? "Commanders placed" : "Match start blocked"
+                    );
+            return true;
+        }
+        break;
+    case MenuAction::none:
+        break;
     }
     return changed;
 }
@@ -649,10 +841,10 @@ void write_report(const Runtime& runtime) {
         std::cout << "The demo can load skirmish and campaign data. The full game adds more "
                      "maps, missions, units and multiplayer.\n";
     else
-        std::cout
-            << "The main menu shows its background picture, its controls and the pointer. "
-               "Options and Exit show themselves pressed while held, the help line names the "
-               "control under the pointer, and Exit ends the game. Credits plays over the menu.\n";
+        std::cout << "The main menu shows its background picture, its controls and the pointer. "
+                     "Options and Exit show themselves pressed while held, the help line names the "
+                     "control under the pointer, and Exit ends the game. Play the Machine opens "
+                     "skirmish setup. Credits plays over the menu.\n";
     if (runtime.window)
         std::cout << "The frame is presented in the window.\n";
     else
@@ -714,7 +906,18 @@ void shutdown_game(void* context) {
     // A run without a window writes the frame it ends on in the window's
     // colours.
     if (runtime.headless && runtime.reported && !runtime.snapshot.empty()) {
-        if (!output::write_snapshot(runtime.snapshot, *runtime.frame)) {
+        const auto& frame = *runtime.frame;
+        const auto& pixels = runtime.ground.pixels;
+        const bool written = pixels.empty()
+                                 ? output::write_snapshot(runtime.snapshot, frame)
+                                 : output::write_picture(
+                                       runtime.snapshot,
+                                       frame.width(),
+                                       frame.height(),
+                                       reinterpret_cast<const uint8_t*>(pixels.data()),
+                                       static_cast<std::size_t>(frame.width()) * sizeof(uint32_t)
+                                   );
+        if (!written) {
             fail(
                 runtime,
                 "The snapshot could not be written to " +
@@ -753,16 +956,22 @@ void drive_game(Runtime& runtime) {
 }
 
 int started(const Launch& launch) {
-    const bool single_view =
-        launch.headless && launch.input_events.empty() && launch.frame_limit.value_or(1) == 1;
+    const bool single_view = launch.headless && launch.frame_limit.value_or(1) == 1;
+    if (launch.give_orders && !launch.match_ticks.value_or(0)) {
+        write_problem("--give-orders requires a positive --match-ticks count.");
+        return 2;
+    }
+    if (!launch.match_ticks && (launch.seed || !launch.trace_digest.empty())) {
+        write_problem("--seed and --trace-digest require --match-ticks.");
+        return 2;
+    }
     if (launch.match_ticks && (launch.terrain_map.empty() || !single_view)) {
-        write_problem(
-            "--match-ticks needs --headless-check and --terrain, one frame and no --input-events."
-        );
+        write_problem("--match-ticks needs --headless-check, --terrain and one frame.");
         return 2;
     }
     if (!launch.terrain_map.empty()) {
-        if (!launch.match_ticks && (!single_view || launch.snapshot.empty())) {
+        if (!launch.match_ticks &&
+            (!single_view || launch.snapshot.empty() || !launch.input_events.empty())) {
             write_problem(
                 "--terrain needs --headless-check and --snapshot, one frame and no --input-events."
             );
@@ -774,8 +983,22 @@ int started(const Launch& launch) {
         }
     }
     Runtime runtime;
+    if (launch.match_width || launch.match_height) {
+        ui::hud::HudSize size{};
+        ui::hud::reset_hud_size(size);
+        if (!launch.match_ticks || launch.match_width != static_cast<int>(size.width) ||
+            launch.match_height != static_cast<int>(size.height)) {
+            write_problem("Kingdoms takes --resolution 640x480 for a headless skirmish.");
+            return 2;
+        }
+        runtime.frame.emplace(launch.match_width, launch.match_height);
+    }
     runtime.terrain_map = launch.terrain_map;
     runtime.match_ticks = launch.match_ticks;
+    runtime.seed = launch.seed;
+    runtime.trace_digest = launch.trace_digest;
+    runtime.give_orders = launch.give_orders;
+    runtime.ground.presenter = launch.ground;
     runtime.folder = launch.folder;
     runtime.headless = launch.headless;
     runtime.skip_intro = launch.skip_intro;
@@ -798,6 +1021,37 @@ int started(const Launch& launch) {
         if (!runtime.script.problem.empty()) {
             write_problem(runtime.script.problem);
             return 1;
+        }
+    }
+    if (runtime.script.view_unit && !launch.match_ticks) {
+        write_problem("A unit view needs a skirmish snapshot.");
+        return 2;
+    }
+    if (launch.match_ticks && !launch.input_events.empty()) {
+        runtime.ground.view_unit = runtime.script.view_unit;
+        if (!runtime.frame || launch.snapshot.empty()) {
+            write_problem("Skirmish input needs --resolution 640x480 and --snapshot.");
+            return 2;
+        }
+        for (const auto& step : runtime.script.steps) {
+            if (step.frame != 1) {
+                write_problem("A skirmish snapshot takes input on frame 1 only.");
+                return 2;
+            }
+            for (const auto& event : step.events) {
+                MenuEvent point{};
+                if (event.kind != oa::app::automation::InputKind::pointer_move ||
+                    !headless_event(runtime, event, point)) {
+                    write_problem("A skirmish snapshot takes pointer moves in game space only.");
+                    return 2;
+                }
+                if (point.x < 0 || point.y < 0 || point.x >= runtime.frame->width() ||
+                    point.y >= runtime.frame->height()) {
+                    write_problem("The pointer is outside the skirmish desktop.");
+                    return 2;
+                }
+                runtime.ground.pointer.emplace(point.x, point.y);
+            }
         }
     }
     if (runtime.folder.empty()) {
@@ -824,8 +1078,7 @@ int started(const Launch& launch) {
         );
         return 1;
     }
-    // Setup reports its inputs, but the requested match has not started.
-    return launch.match_ticks ? 2 : 0;
+    return launch.match_ticks && !runtime.match_completed ? 2 : 0;
 }
 
 } // namespace
@@ -843,7 +1096,7 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 11> kHonouredOptions{
+constexpr std::array<std::string_view, 15> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -855,6 +1108,10 @@ constexpr std::array<std::string_view, 11> kHonouredOptions{
     "--input-events",
     "--terrain",
     "--match-ticks",
+    "--seed",
+    "--trace-digest",
+    "--give-orders",
+    "--resolution",
 };
 
 } // namespace
@@ -872,7 +1129,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         message.append(
             " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
             "--preferences-file, --headless-check, --frames, --snapshot, --input-events, "
-            "--terrain and --match-ticks."
+            "--terrain, --match-ticks, --seed, --trace-digest, --give-orders and --resolution."
         );
         write_problem(message);
         return 2;
@@ -898,7 +1155,13 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.frame_limit = facts.frame_limit;
     launch.input_events = facts.input_events;
     launch.terrain_map = facts.terrain_map;
+    launch.ground = facts.ground;
     launch.match_ticks = facts.match_ticks;
+    launch.seed = facts.seed;
+    launch.trace_digest = facts.trace_digest;
+    launch.give_orders = facts.give_orders;
+    launch.match_width = facts.match_width;
+    launch.match_height = facts.match_height;
     return run(launch);
 }
 

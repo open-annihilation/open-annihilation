@@ -1,0 +1,149 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "match_trace.hpp"
+
+#include "oa/base/bytes.hpp"
+#include "oa/sim/trace/stream.hpp"
+
+#include <algorithm>
+#include <cstring>
+#include <iomanip>
+#include <ostream>
+
+namespace oa::kingdoms::app {
+namespace {
+
+namespace trace = oa::sim::trace;
+using trace::Section;
+constexpr uint32_t report_interval = 100;
+constexpr uint32_t player_tag = 0x80000000u;
+
+/// Includes zero words and unused slots. Each advances the fold.
+template <class Record>
+uint32_t fold(uint32_t value, const Record& record, size_t size = sizeof(Record)) {
+    const auto* bytes = reinterpret_cast<const uint8_t*>(&record);
+    for (size_t i = 0; i < size; i += sizeof(uint32_t))
+        value = trace::tick_fold(value, oa::base::bytes::load_le32(bytes + i));
+    return value;
+}
+
+/// Unit links are already one-based. Keep the seat number on player links
+/// and only presence on references into other stores.
+KingdomsUnit unit_image(KingdomsUnit unit) {
+    unit.heap_block = unit.heap_block != 0;
+    unit.motion = unit.motion != 0;
+    for (auto& slot : unit.weapons)
+        slot.weapon = slot.weapon != 0;
+    unit.node_list = unit.node_list != 0;
+    unit.flagged_node_list = unit.flagged_node_list != 0;
+    if (unit.sight.selected_seat)
+        unit.sight.selected_seat |= player_tag;
+    unit.held_altitude = unit.held_altitude != 0;
+    unit.def = unit.def != 0;
+    if (unit.seat)
+        unit.seat |= player_tag;
+    unit.script = unit.script != 0;
+    unit.script_machine = unit.script_machine != 0;
+    unit.callback_list = unit.callback_list != 0;
+    return unit;
+}
+
+/// Remove wall time and convert the inclusive slot bounds to unit links.
+KingdomsPlayer player_image(KingdomsPlayer player) {
+    player.clock_delta = 0;
+    player.clock_sample = 0;
+    std::memset(player.block_after_clock_sample, 0, sizeof(player.block_after_clock_sample));
+    player.player_info = player.player_info != 0;
+    if (player.units_begin)
+        ++player.units_begin;
+    if (player.units_end)
+        ++player.units_end;
+    player.squad_group = player.squad_group != 0;
+    player.squads = player.squads != 0;
+    player.los_bytes = player.los_bytes != 0;
+    player.float_object = player.float_object != 0;
+    return player;
+}
+
+void normalize_picture(uint8_t (&bytes)[sizeof(KingdomsFeatureCursor)]) {
+    KingdomsFeatureCursor cursor{};
+    std::memcpy(&cursor, bytes, sizeof(cursor));
+    cursor.sequence = cursor.sequence != 0;
+    std::memcpy(bytes, &cursor, sizeof(cursor));
+}
+
+/// The art reference crosses a word boundary. Rewrite it in the packed
+/// copy before reading any words, leaving both neighbouring bytes intact.
+KingdomsShot shot_image(KingdomsShot shot) {
+    shot.weapon = shot.weapon != 0;
+    normalize_picture(shot.weapon_art_state);
+    normalize_picture(shot.weapon_shadow_state);
+    shot.palette = shot.palette != 0;
+    shot.slide_link = shot.slide_link != 0;
+    shot.model = shot.model != 0;
+    shot.effect = shot.effect != 0;
+    shot.object_a = shot.object_a != 0;
+    shot.object_b = shot.object_b != 0;
+    shot.object_c = shot.object_c != 0;
+    return shot;
+}
+
+} // namespace
+
+bool write_match_tick(
+    const TickSample& sample, uint32_t seed, bool first, std::ostream* stream, std::ostream& report
+) {
+    const uint32_t tick = sample.game.sim_tick;
+    if (!stream && tick % report_interval)
+        return true;
+    uint32_t units{}, live{}, players{}, occupied{}, shots{}, flying{};
+    for (const auto& unit : sample.units) {
+        units = fold(units, unit_image(unit));
+        live += unit.type_index != 0;
+    }
+    for (const auto& seat : sample.game.players) {
+        players = fold(players, player_image(seat));
+        occupied += seat.occupied != 0;
+        const uint32_t pool = seat.float_object;
+        if (pool > sample.pools.size())
+            return false;
+        if (pool)
+            players = fold(players, sample.pools[pool - 1], offsetof(KingdomsPlayerPool, samples));
+    }
+    const auto count = std::min(sample.shots.count, sim::combat::ShotPool::capacity);
+    for (int32_t slot = 0; slot < count; ++slot) {
+        const auto& shot = sample.shots.shots[slot];
+        shots = fold(shots, shot_image(shot));
+        flying += (shot.flags & OA_KINGDOMS_SHOT_DEAD) == 0;
+    }
+    const auto total =
+        trace::tick_fold(trace::tick_fold(trace::tick_fold(0, units), players), shots);
+    if (tick % report_interval == 0) {
+        report << "Tick " << tick << ": state " << std::hex << std::setw(8) << std::setfill('0')
+               << total << std::dec << std::setfill(' ') << ", units " << live << ", players "
+               << occupied << ", projectiles " << flying << '\n';
+    }
+    if (stream) {
+        if (first) {
+            uint8_t header[trace::header_size];
+            trace::encode_header(header, seed);
+            stream->write(reinterpret_cast<const char*>(header), sizeof(header));
+        }
+        uint8_t bytes[trace::record_size];
+        trace::encode_tick_record(bytes, {tick, live, units, players, sample.generator});
+        stream->write(reinterpret_cast<const char*>(bytes), sizeof(bytes));
+        const auto section = [&](Section kind, uint32_t value, uint32_t items) {
+            trace::encode_section_record(bytes, tick, kind, {value, items});
+            stream->write(reinterpret_cast<const char*>(bytes), sizeof(bytes));
+        };
+        section(Section::total, total, live + occupied + flying);
+        section(Section::units, units, live);
+        section(Section::projectiles, shots, flying);
+        section(Section::players, players, occupied);
+        section(Section::random, sample.runtime_seed, 1);
+    }
+    return report && (!stream || *stream);
+}
+
+} // namespace oa::kingdoms::app

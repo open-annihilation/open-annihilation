@@ -7,7 +7,9 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/sim/unit_events/carry.hpp"
+#include "oa/sim/unit_tests_shared.hpp"
 #include "oa/sim/unit_tests_shared/script.hpp"
 
 #include <cmath>
@@ -121,17 +123,8 @@ int32_t cargo_total(
     );
 }
 
-/// True when `value` is zero, with either sign, or is not a number.
-[[nodiscard]] bool zero_sets_c3(float value) noexcept {
-    return value == 0.0f || std::isnan(value);
-}
-
 [[nodiscard]] int32_t signed_high_half(int32_t value) noexcept {
     return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(value) >> 16));
-}
-
-[[nodiscard]] int32_t target_rise(const KingdomsUnit& target, const KingdomsUnitDef& def) noexcept {
-    return signed_high_half(def.extent_or_model) + signed_high_half(target.pos_y);
 }
 
 } // namespace
@@ -224,14 +217,14 @@ void set_standing_fire_order(KingdomsUnit* unit, int32_t mode) noexcept {
 
 void notify_unit_callbacks(
     const KingdomsUnit& unit,
-    std::span<const UnitCallbackNode> nodes,
+    std::span<const KingdomsOrder> orders,
     int32_t code,
     void (*notify)(oa_ref32, int32_t)
 ) noexcept {
-    for (oa_ref32 link = unit.callback_list; link != 0; link = nodes[link].next) {
-        if (link >= nodes.size())
+    for (oa_ref32 link = unit.callback_list; link != 0; link = orders[link].link_next) {
+        if (link >= orders.size())
             bad_index("unit callbacks");
-        const oa_ref32 object = nodes[link].object;
+        const oa_ref32 object = orders[link].self;
         if (object == 0)
             continue;
         if (notify == nullptr)
@@ -240,52 +233,56 @@ void notify_unit_callbacks(
     }
 }
 
-int32_t carrier_may_lift(
-    const KingdomsUnit& carrier,
-    const KingdomsUnitDef& carrier_def,
-    const KingdomsPlayer& carrier_seat,
+int32_t can_repair_target(
+    const KingdomsUnit& builder,
+    const KingdomsUnitDef& builder_def,
+    const KingdomsPlayer& builder_seat,
     const KingdomsUnit* target,
     const KingdomsUnitDef* target_def,
     const KingdomsPlayer* target_seat,
     uint8_t sea_level
 ) noexcept {
-    if (target == nullptr || target == &carrier)
+    if (target == nullptr || target == &builder)
         return 0;
     if (target_def == nullptr)
         bad_index("unit definition");
     if (target_seat == nullptr)
         bad_index("seat");
-    if ((target->flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
-        return 0;
-    if ((target->flags & order_refuses_unit) != 0)
-        return 0;
-    if (!zero_sets_c3(target->build_remaining))
-        return 0;
-    if ((carrier_def.capability_flags & OA_KINGDOMS_CAP_BUILDER) == 0)
-        return 0;
-    const uint32_t health = static_cast<uint32_t>(static_cast<int32_t>(target->health));
-    if (health == target_def->max_damage)
-        return 0;
-    if ((target->flags & occupy_bits) != occupy_ready)
+    if ((target->flags & OA_KINGDOMS_UNIT_ALIVE) == 0 || (target->flags & order_refuses_unit) ||
+        !zero_or_unordered(target->build_remaining))
         return 0;
     if (target_seat->index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         return 0;
-    if (carrier_seat.allied[target_seat->index] == 0)
-        return 0;
-    const bool water = (carrier_def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0;
-    const bool amphibious = (carrier_def.trait_flags & OA_KINGDOMS_TRAIT_AMPHIBIOUS) != 0;
-    const int32_t rise = target_rise(*target, *target_def);
-    if (water && !amphibious) {
-        if (rise < static_cast<int32_t>(sea_level))
-            return 0;
-    }
-    if (!water) {
-        const int32_t floor =
-            static_cast<int32_t>(sea_level) - static_cast<int32_t>(carrier_def.max_water_depth);
-        if (rise < floor)
-            return 0;
-    }
-    return 1;
+
+    struct RepairFields {
+        uint32_t target_health;
+        uint32_t target_max_health;
+        int32_t target_height;
+        int32_t target_y;
+        int32_t source_waterline;
+        uint8_t sea_level;
+    };
+
+    const RepairFields fields{
+        static_cast<uint32_t>(static_cast<int32_t>(target->health)),
+        target_def->max_damage,
+        signed_high_half(target_def->extent_or_model),
+        signed_high_half(target->pos_y),
+        builder_def.max_water_depth,
+        sea_level
+    };
+    return oa::sim::unit_tests_shared::can_repair_target(
+               fields,
+               {
+                   .can_repair = (builder_def.capability_flags & OA_KINGDOMS_CAP_BUILDER) != 0,
+                   .aircraft = (builder_def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0,
+                   .amphibious = (builder_def.trait_flags & OA_KINGDOMS_TRAIT_AMPHIBIOUS) != 0,
+                   .target_allowed = (target->flags & occupy_bits) == occupy_ready &&
+                                     builder_seat.allied[target_seat->index] != 0,
+               }
+           )
+               ? 1
+               : 0;
 }
 
 int32_t unfinished_build_target(
@@ -331,18 +328,6 @@ void sim_parse_order_text(
     int32_t
 ) noexcept {
     not_implemented("sim_parse_order_text");
-}
-
-int32_t can_repair_target(
-    const KingdomsUnit&,
-    const KingdomsUnitDef&,
-    const KingdomsPlayer&,
-    const KingdomsUnit*,
-    const KingdomsUnitDef*,
-    const KingdomsPlayer*,
-    uint8_t
-) noexcept {
-    not_implemented("can_repair_target");
 }
 
 int32_t util_count_children(

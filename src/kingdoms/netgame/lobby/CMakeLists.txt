@@ -36,7 +36,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-netgame-lobby-selection-test tests/net-lobby-03_test.cpp)
   target_link_libraries(oa-kingdoms-netgame-lobby-selection-test
-    PRIVATE oa-kingdoms-netgame-lobby oa::base::bytes oa-test-support oa-options)
+    PRIVATE oa-kingdoms-netgame-lobby oa::base::bytes oa::formats::tdf oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-lobby-selection COMMAND oa-kingdoms-netgame-lobby-selection-test)
 
   add_executable(oa-kingdoms-netgame-lobby-settings-test tests/net-lobby-04_test.cpp)

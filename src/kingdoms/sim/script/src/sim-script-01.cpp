@@ -305,7 +305,7 @@ bool carve(
     cache::ObjectCache buffer{
         .capacity = pool.capacity,
         .base = store.bytes.data(),
-        .cursor = pool.cursor,
+        .cursor = static_cast<int32_t>(static_cast<uint32_t>(pool.cursor) - pool.storage),
         .context = &pool,
         .resolve_slot = owner_slot
     };
@@ -313,7 +313,7 @@ bool carve(
     const auto owner = static_cast<oa_ref32>(index) + 1;
     if (!cache::sim_carve_cache_block(buffer, claim.block, owner, static_cast<int32_t>(size)))
         return false;
-    pool.cursor = buffer.cursor;
+    pool.cursor = static_cast<int32_t>(pool.storage + static_cast<uint32_t>(buffer.cursor));
     if (!debris::claim_slot(slots.data(), flying_capacity, claim, slot_fields, reject_none))
         return false;
     pool.slots[index] = slots[static_cast<size_t>(index)].block;

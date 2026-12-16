@@ -3125,12 +3125,11 @@ void check_release() {
 
 void check_render_core_01() {
     const auto pending = core::pending_render_core_01();
-    OA_CHECK(pending.size() == 4);
-    if (pending.size() == 4) {
+    OA_CHECK(pending.size() == 3);
+    if (pending.size() == 3) {
         OA_CHECK(pending[0].starts_with("draw_sprite_shadow "));
         OA_CHECK(pending[1].starts_with("composite_depth_sprite "));
         OA_CHECK(pending[2].starts_with("capture_under_sprite "));
-        OA_CHECK(pending[3].starts_with("create_surface "));
     }
     check_pictures();
     check_surfaces();

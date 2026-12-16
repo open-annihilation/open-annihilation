@@ -6,8 +6,8 @@ The routines live in `oa::kingdoms::sim::economy::pool`.
 `sim_alloc_seat_resources` uses `sim_clear_resource_block` to initialise ten
 match-owned `KingdomsPlayerPool` records. Each `KingdomsPlayer::float_object`
 is a one-based reference. The extra player record gets no pool. Playing
-seats need the orders module's pending `sim_init_seat_grids` before the
-default AI profile can run.
+seats initialize their sight grids and squads through `sim_init_seat_grids`
+before the default AI profile runs.
 
 `sim_roll_resource_sample` settles the balance and saves one tick of level,
 production and demand. The three `sim_sum_sample_column_*` functions use the

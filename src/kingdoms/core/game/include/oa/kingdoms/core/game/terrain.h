@@ -105,6 +105,28 @@ OA_ASSERT_OFFSET(KingdomsTerrainTexel, tile, 0);
 OA_ASSERT_OFFSET(KingdomsTerrainTexel, u, 2);
 OA_ASSERT_OFFSET(KingdomsTerrainTexel, v, 3);
 
+/* A projected corner shared by the map, battle display and graphics handler. */
+typedef struct KingdomsDrawVertex {
+    float x;
+    float y;
+    float z;
+    float rhw;
+    uint32_t colour;
+    uint32_t specular;
+    float u;
+    float v;
+} KingdomsDrawVertex;
+
+OA_ASSERT_SIZE(KingdomsDrawVertex, 32);
+OA_ASSERT_OFFSET(KingdomsDrawVertex, x, 0);
+OA_ASSERT_OFFSET(KingdomsDrawVertex, y, 4);
+OA_ASSERT_OFFSET(KingdomsDrawVertex, z, 8);
+OA_ASSERT_OFFSET(KingdomsDrawVertex, rhw, 12);
+OA_ASSERT_OFFSET(KingdomsDrawVertex, colour, 16);
+OA_ASSERT_OFFSET(KingdomsDrawVertex, specular, 20);
+OA_ASSERT_OFFSET(KingdomsDrawVertex, u, 24);
+OA_ASSERT_OFFSET(KingdomsDrawVertex, v, 28);
+
 #pragma pack(pop)
 
 #ifdef __cplusplus

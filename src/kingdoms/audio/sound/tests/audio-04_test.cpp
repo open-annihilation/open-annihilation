@@ -28,6 +28,35 @@ using oa::kingdoms::KingdomsMatchSettings;
 using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsUnit;
 
+// Reference cases, generated: set jzgtvnqkpg, 7 cases. Do not edit by hand.
+enum VoicesBuffer : int8_t { voices_mixer };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct VoicesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct VoicesCase {
+    const char* name{};
+    VoicesRef device{};
+    int32_t mixer_limit{};
+    int32_t mixer_count{};
+    int32_t result{};
+};
+
+inline constexpr VoicesCase voices_cases[] = {
+    {"muted", {voices_mixer, 0}, 0, 0, 0},
+    {"free", {voices_mixer, 0}, 8, 1, 7},
+    {"one left", {voices_mixer, 0}, 32, 31, 1},
+    {"full", {voices_mixer, 0}, 8, 8, 0},
+    {"lowered limit", {voices_mixer, 0}, 2, 9, 0},
+    {"signed wrap", {voices_mixer, 0}, (-2147483647 - 1), 1, 2147483647},
+    {"signed high bit", {voices_mixer, 0}, 2147483647, -1, 0},
+};
+// End of reference cases jzgtvnqkpg.
+
 // Reference cases, generated: set vqmxpxqtxk, 3 cases. Do not edit by hand.
 enum ReleaseBuffer : int8_t { release_game };
 
@@ -2001,6 +2030,12 @@ int main() {
 #ifndef _WIN32
     check_boundaries();
 #endif
+    auto mixer = std::make_unique<Mixer>();
+    for (const auto& row : voices_cases) {
+        oa::audio::mixer_set_voice_limit(*mixer, row.mixer_limit);
+        mixer->voice_count = row.mixer_count;
+        OA_CHECK(audio_available_voices(*mixer) == row.result);
+    }
     for (const auto& row : release_cases)
         check_release(row);
     for (const auto& row : wave_cases)

@@ -51,26 +51,30 @@ Fn need(Fn call, const char* name) {
 }
 
 template <class T>
-T* seen(oa_ref32 slot, const WalkHooks& hooks) {
+T* seen(RecordKind kind, oa_ref32 slot, const WalkHooks& hooks) {
     if (slot == 0)
         return nullptr;
-    return static_cast<T*>(need(hooks.record_at, "record_at")(slot));
+    return static_cast<T*>(need(hooks.record_at, "record_at")(hooks.context, kind, slot));
 }
 
 template <class T>
-T& need_record(oa_ref32 slot, const WalkHooks& hooks, const char* name) {
-    T* record = seen<T>(slot, hooks);
+T& need_record(RecordKind kind, oa_ref32 slot, const WalkHooks& hooks, const char* name) {
+    T* record = seen<T>(kind, slot, hooks);
     if (record == nullptr)
         not_implemented(name);
     return *record;
 }
 
 const KingdomsUnitDef& definition_of(const KingdomsUnit& unit, const WalkHooks& hooks) {
-    return need_record<const KingdomsUnitDef>(unit.def, hooks, "unit definition");
+    return need_record<const KingdomsUnitDef>(
+        RecordKind::definition, unit.def, hooks, "unit definition"
+    );
 }
 
 ScriptMachine& machine_of(KingdomsUnit& unit, const WalkHooks& hooks) {
-    return need_record<ScriptMachine>(unit.script_machine, hooks, "script machine");
+    return need_record<ScriptMachine>(
+        RecordKind::model, unit.script_machine, hooks, "script machine"
+    );
 }
 
 /// True when `value` is neither below nor above zero: zero of either sign, or
@@ -129,7 +133,10 @@ struct UnitRange {
 };
 
 UnitRange unit_range(oa_ref32 begin, oa_ref32 end, const WalkHooks& hooks) {
-    return UnitRange{seen<KingdomsUnit>(begin, hooks), seen<KingdomsUnit>(end, hooks)};
+    return UnitRange{
+        seen<KingdomsUnit>(RecordKind::seat_index, begin, hooks),
+        seen<KingdomsUnit>(RecordKind::seat_index, end, hooks)
+    };
 }
 
 bool range_empty(const UnitRange& range) {
@@ -150,11 +157,11 @@ void each_unit(const UnitRange& range, Fn&& body) {
 void mark(KingdomsGame& game, int32_t slot, const WalkHooks& hooks) {
     if (game.phase_timer.phase_marks == 0)
         return;
-    need(hooks.phase_mark, "phase_mark")(game.phase_timer, slot);
+    need(hooks.phase_mark, "phase_mark")(hooks.context, game.phase_timer, slot);
 }
 
 void* script_of(KingdomsUnit& unit, const WalkHooks& hooks) {
-    void* script = seen<void>(unit.script, hooks);
+    void* script = seen<void>(RecordKind::script, unit.script, hooks);
     if (script == nullptr)
         not_implemented("script");
     return script;
@@ -163,16 +170,13 @@ void* script_of(KingdomsUnit& unit, const WalkHooks& hooks) {
 void tick_slot(oa_ref32 slot, const WalkHooks& hooks) {
     if (slot == 0)
         return;
-    ScriptSlot* record = seen<ScriptSlot>(slot, hooks);
-    if (record == nullptr || record->tick == nullptr)
-        not_implemented("script slot");
-    record->tick(*record);
+    need(hooks.step_emitter, "step_emitter")(hooks.context, slot);
 }
 
 bool carrier_is_airbase(const KingdomsUnit& unit, const WalkHooks& hooks) {
     if (unit.carrier == 0)
         return true;
-    const KingdomsUnit* carrier = seen<KingdomsUnit>(unit.carrier, hooks);
+    const KingdomsUnit* carrier = seen<KingdomsUnit>(RecordKind::carrier, unit.carrier, hooks);
     if (carrier == nullptr)
         not_implemented("carrier");
     return (carrier->flags & OA_KINGDOMS_UNIT_AIRBASE) != 0;
@@ -219,7 +223,7 @@ void visit_adjust(
     query.kind = kind;
     query.unit = &unit;
     query.adjust = &adjust;
-    need(hooks.visit_area, "visit_area")(&unit.pos_x, reach, &query);
+    need(hooks.visit_area, "visit_area")(hooks.context, &unit.pos_x, reach, &query);
     if (kind != AreaKind::joy || query.found == 0)
         return;
     AreaQuery again{};
@@ -228,12 +232,12 @@ void visit_adjust(
     again.adjust = &adjust;
     again.mode = 1;
     again.found = query.found;
-    need(hooks.visit_area, "visit_area")(&unit.pos_x, reach, &again);
+    need(hooks.visit_area, "visit_area")(hooks.context, &unit.pos_x, reach, &again);
 }
 
 const KingdomsFeature*
 feature_of(const KingdomsGame& game, uint16_t index, const WalkHooks& hooks) {
-    auto* defs = seen<KingdomsFeature>(game.feature_defs, hooks);
+    auto* defs = seen<KingdomsFeature>(RecordKind::features, game.feature_defs, hooks);
     if (defs == nullptr)
         return nullptr;
     return defs + index;
@@ -304,7 +308,9 @@ void update_pool(
     float worker_product,
     const WalkHooks& hooks
 ) {
-    auto& pool = need_record<KingdomsPlayerPool>(player.float_object, hooks, "player pool");
+    auto& pool = need_record<KingdomsPlayerPool>(
+        RecordKind::pool, player.float_object, hooks, "player pool"
+    );
     if (pool.gate > 0.0f)
         income = 0.0f;
     const double product = static_cast<double>(income) * k_thirtieth;
@@ -347,7 +353,7 @@ void accumulate_unit(
     storage = storage + def.mogrium_storage;
     if ((unit.activity & worker_activity) == 0)
         return;
-    KingdomsUnit* target = need(hooks.worker_target, "worker_target")(unit);
+    KingdomsUnit* target = need(hooks.worker_target, "worker_target")(hooks.context, unit);
     if (target == nullptr)
         return;
     const KingdomsUnitDef& other = definition_of(*target, hooks);
@@ -400,13 +406,13 @@ void heal_unit(
         return;
     const double amount = static_cast<double>(def.heal_time) * (k_thirtieth * 8.0);
     const auto stored = static_cast<float>(amount);
-    need(hooks.apply_damage, "apply_damage")(unit, unit, stored, 0);
+    need(hooks.apply_damage, "apply_damage")(hooks.context, unit, unit, stored, 0);
 }
 
 void water_hit(
     KingdomsGame& game, KingdomsUnit& unit, const KingdomsUnitDef& def, const WalkHooks& hooks
 ) {
-    const MissionWater water = need(hooks.mission_water, "mission_water")(game);
+    const MissionWater water = need(hooks.mission_water, "mission_water")(hooks.context, game);
     if (water.gate == 0 || water.argument == 0)
         return;
     if (game.sim_tick % k_sample_period != 0)
@@ -417,7 +423,7 @@ void water_hit(
         return;
     if ((def.trait_flags & OA_KINGDOMS_TRAIT_CAN_HOVER) != 0)
         return;
-    need(hooks.water_hit, "water_hit")(0, unit, water.argument, k_water_kind, 0);
+    need(hooks.water_hit, "water_hit")(hooks.context, 0, unit, water.argument, k_water_kind, 0);
 }
 
 void place_god(KingdomsGame& game, KingdomsUnit& unit, const WalkHooks& hooks) {
@@ -430,20 +436,23 @@ void place_god(KingdomsGame& game, KingdomsUnit& unit, const WalkHooks& hooks) {
         return;
     if (!finished_build(unit))
         return;
-    const uint32_t willing = need(hooks.god_willing, "god_willing")(unit.seat_byte);
+    const uint32_t willing = need(hooks.god_willing, "god_willing")(hooks.context, unit.seat_byte);
     if ((willing & 0xffu) == 0)
         return;
-    auto& seat = need_record<KingdomsPlayer>(unit.seat, hooks, "unit seat");
-    auto& info = need_record<KingdomsPlayerInfo>(seat.player_info, hooks, "player info");
-    const uint8_t side = need(hooks.side_byte, "side_byte")(info);
-    const uint32_t id = need(hooks.side_unit, "side_unit")(game, side);
+    auto& seat = need_record<KingdomsPlayer>(RecordKind::player, unit.seat, hooks, "unit seat");
+    auto& info = need_record<KingdomsPlayerInfo>(
+        RecordKind::player_info, seat.player_info, hooks, "player info"
+    );
+    const uint8_t side = need(hooks.side_byte, "side_byte")(hooks.context, info);
+    const uint32_t id = need(hooks.side_unit, "side_unit")(hooks.context, game, side);
     if ((id & 0xffffu) == 0)
         return;
-    auto* defs = seen<KingdomsUnitDef>(game.unit_defs, hooks);
+    auto* defs = seen<KingdomsUnitDef>(RecordKind::definitions, game.unit_defs, hooks);
     if (defs == nullptr)
         not_implemented("unit definitions");
     const KingdomsUnitDef& spawned = defs[id & 0xffffu];
-    const CellPair cell = need(hooks.god_cell, "god_cell")(spawned, unit.cell[0], unit.cell[1]);
+    const CellPair cell =
+        need(hooks.god_cell, "god_cell")(hooks.context, spawned, unit.cell[0], unit.cell[1]);
     const int32_t across = spawned.footprint_x;
     const int32_t along = spawned.footprint_z;
     const auto x = static_cast<int32_t>(
@@ -458,16 +467,18 @@ void place_god(KingdomsGame& game, KingdomsUnit& unit, const WalkHooks& hooks) {
 void step_motion(
     KingdomsGame& game, KingdomsUnit& unit, const KingdomsUnitDef& def, const WalkHooks& hooks
 ) {
-    auto& motion = need_record<movement::Motion>(unit.motion, hooks, "unit motion");
+    auto& motion =
+        need_record<movement::Motion>(RecordKind::motion, unit.motion, hooks, "unit motion");
     movement::UnitLinks links{};
     links.definition = &def;
-    links.seat = seen<KingdomsPlayer>(unit.seat, hooks);
-    links.carrier = seen<KingdomsUnit>(unit.carrier, hooks);
+    links.seat = seen<KingdomsPlayer>(RecordKind::player, unit.seat, hooks);
+    links.carrier = seen<KingdomsUnit>(RecordKind::carrier, unit.carrier, hooks);
     links.motion = &motion;
     if (links.carrier != nullptr)
-        links.carrier_motion = seen<movement::Motion>(links.carrier->motion, hooks);
+        links.carrier_motion =
+            seen<movement::Motion>(RecordKind::motion, links.carrier->motion, hooks);
     movement::LiveNavigator navigator{};
-    navigator.object = seen<void>(motion.navigator, hooks);
+    navigator.object = seen<void>(RecordKind::navigator, motion.navigator, hooks);
     const WalkWorld& world = hooks.world;
     movement::sim_step_motion(
         motion,
@@ -486,7 +497,7 @@ void step_motion(
 }
 
 void run_shift(KingdomsUnit& unit, ScriptMachine& machine, const WalkHooks& hooks) {
-    const int32_t held = need(hooks.key_held, "key_held")(k_shift_key);
+    const int32_t held = need(hooks.key_held, "key_held")(hooks.context, k_shift_key);
     if (held == 0) {
         machine.ring_radius = 0;
         machine.ring.sequence = 0;
@@ -494,9 +505,10 @@ void run_shift(KingdomsUnit& unit, ScriptMachine& machine, const WalkHooks& hook
     }
     if (machine.ring.sequence == 0)
         return;
-    need(hooks.step_sequence, "step_sequence")(machine.ring);
+    need(hooks.step_sequence, "step_sequence")(hooks.context, machine.ring);
     const KingdomsUnitDef& def = definition_of(unit, hooks);
-    auto& range = need_record<KingdomsAdjust>(def.show_range, hooks, "show range");
+    const auto& range =
+        need_world(need(hooks.show_range, "show_range")(hooks.context, def), "show range");
     const double sum =
         static_cast<double>(range.adjustment) * static_cast<double>(k_sequence_scale) +
         static_cast<double>(machine.ring_radius);
@@ -521,10 +533,10 @@ void step_one_live(
         unit.flags = flags & ~OA_KINGDOMS_UNIT_DYING;
     }
     mark(game, k_mark_open, hooks);
-    need(hooks.start_wind_change, "start_wind_change")(unit);
+    need(hooks.start_wind_change, "start_wind_change")(hooks.context, unit);
     mark(game, k_mark_build, hooks);
     if (seat_commanded(player))
-        need(hooks.step_weapons, "step_weapons")(unit);
+        need(hooks.step_weapons, "step_weapons")(hooks.context, unit);
     mark(game, k_mark_orders, hooks);
     sim_apply_unit_effects(game, unit, hooks);
 }
@@ -555,14 +567,14 @@ bool live_flyer(const KingdomsUnit& unit, const WalkHooks& hooks) {
 void refresh(KingdomsGame& game, const WalkHooks& hooks) {
     if ((game.refresh_gate & OA_KINGDOMS_REFRESH_GATE_BIT) == 0)
         return;
-    if (need(hooks.key_held, "key_held")(k_shift_key) != 0)
+    if (need(hooks.key_held, "key_held")(hooks.context, k_shift_key) != 0)
         return;
     game.refresh_timer = static_cast<int16_t>(game.refresh_timer - 1);
     if (game.refresh_timer > 0)
         return;
     game.refresh_timer = OA_KINGDOMS_REFRESH_TIMER_RESET;
     advance_selection(game, hooks);
-    need(hooks.refresh_ui, "refresh_ui")(0);
+    need(hooks.refresh_ui, "refresh_ui")(hooks.context, 0);
 }
 
 } // namespace
@@ -572,7 +584,7 @@ double unit_strength_scale(const KingdomsUnit& unit, const WalkHooks& hooks) {
     if ((def.special_flags & OA_KINGDOMS_SPECIAL_NO_VETERAN) != 0)
         return 1.0;
     if (compares_as_zero(unit.level_override)) {
-        const int32_t level = need(hooks.veteran_level, "veteran_level")(unit);
+        const int32_t level = need(hooks.veteran_level, "veteran_level")(hooks.context, unit);
         return static_cast<double>(level) * static_cast<double>(hooks.veteran_step) + 1.0;
     }
     return static_cast<double>(unit.level_override);
@@ -580,8 +592,8 @@ double unit_strength_scale(const KingdomsUnit& unit, const WalkHooks& hooks) {
 
 int32_t clear_selected_units(KingdomsGame& game, const WalkHooks& hooks) {
     int32_t count = 0;
-    auto* unit = seen<KingdomsUnit>(game.unit_array_begin, hooks);
-    auto* end = seen<KingdomsUnit>(game.unit_array_end, hooks);
+    auto* unit = seen<KingdomsUnit>(RecordKind::unit_position, game.unit_array_begin, hooks);
+    auto* end = seen<KingdomsUnit>(RecordKind::unit_position, game.unit_array_end, hooks);
     if (unit == nullptr || end == nullptr || unit > end)
         return 0;
     for (;;) {
@@ -590,7 +602,7 @@ int32_t clear_selected_units(KingdomsGame& game, const WalkHooks& hooks) {
                 ++count;
             unit->flags &= ~selection_marks;
         }
-        end = seen<KingdomsUnit>(game.unit_array_end, hooks);
+        end = seen<KingdomsUnit>(RecordKind::unit_position, game.unit_array_end, hooks);
         ++unit;
         if (end == nullptr || unit > end)
             break;
@@ -622,24 +634,24 @@ void advance_selection(KingdomsGame& game, const WalkHooks& hooks) {
         }
     }
     if (first == nullptr) {
-        need(hooks.show_desktop, "show_desktop")();
+        need(hooks.show_desktop, "show_desktop")(hooks.context);
         return;
     }
     // The second walk starts one unit after the first walk stopped. When the
     // first walk ran to the end, that extra step keeps the second walk from
     // running, and the first selectable unit is selected.
-    range.end = seen<KingdomsUnit>(player.units_end, hooks);
+    range.end = seen<KingdomsUnit>(RecordKind::seat_index, player.units_end, hooks);
     ++unit;
     if (range.end == nullptr || unit > range.end) {
         first->flags |= selected_mark;
-        need(hooks.show_desktop, "show_desktop")();
+        need(hooks.show_desktop, "show_desktop")(hooks.context);
         return;
     }
     for (;;) {
         const uint32_t flags = unit->flags;
         if (selectable(*unit, flags, hooks)) {
             unit->flags = flags | selected_mark;
-            need(hooks.show_desktop, "show_desktop")();
+            need(hooks.show_desktop, "show_desktop")(hooks.context);
             return;
         }
         ++unit;
@@ -647,16 +659,16 @@ void advance_selection(KingdomsGame& game, const WalkHooks& hooks) {
             break;
     }
     first->flags |= selected_mark;
-    need(hooks.show_desktop, "show_desktop")();
+    need(hooks.show_desktop, "show_desktop")(hooks.context);
 }
 
 void sim_apply_unit_effects(KingdomsGame& game, KingdomsUnit& unit, const WalkHooks& hooks) {
     if (unit.script != 0) {
         mark(game, k_mark_open, hooks);
-        need(hooks.step_script, "step_script")(script_of(unit, hooks), 1);
+        need(hooks.step_script, "step_script")(hooks.context, script_of(unit, hooks), 1);
         mark(game, k_mark_script, hooks);
     }
-    need(hooks.present_unit, "present_unit")(unit);
+    need(hooks.present_unit, "present_unit")(hooks.context, unit);
     const uint8_t attached = attach_count(unit);
     if (attached != 0)
         store_attach(unit, static_cast<uint8_t>(attached - 1));
@@ -671,27 +683,25 @@ void sim_apply_unit_effects(KingdomsGame& game, KingdomsUnit& unit, const WalkHo
     tick_slot(machine.spray_emitter, hooks);
     tick_slot(machine.damage_flame_emitter, hooks);
     if (machine.foreground.sequence != 0)
-        need(hooks.step_sequence, "step_sequence")(machine.foreground);
+        need(hooks.step_sequence, "step_sequence")(hooks.context, machine.foreground);
     if (machine.background.sequence != 0)
-        need(hooks.step_sequence, "step_sequence")(machine.background);
+        need(hooks.step_sequence, "step_sequence")(hooks.context, machine.background);
     run_shift(unit, machine, hooks);
     mark(game, k_mark_shutdown, hooks);
     drop_selection(unit, hooks);
     if (game.sim_tick % k_sample_period == 0)
         sample_percent(unit, hooks);
-    KingdomsPlayer* seat = seen<KingdomsPlayer>(unit.seat, hooks);
+    KingdomsPlayer* seat = seen<KingdomsPlayer>(RecordKind::player, unit.seat, hooks);
     if (seat == nullptr || !seat_commanded(*seat)) {
         if ((unit.flags & excluded_mark) != 0)
-            need(hooks.announce_death, "announce_death")(unit, unit.credit_state);
+            need(hooks.announce_death, "announce_death")(hooks.context, unit, unit.credit_state);
         return;
     }
     const KingdomsUnitDef& def = definition_of(unit, hooks);
     water_hit(game, unit, def, hooks);
     heal_unit(game, unit, def, hooks);
     const WalkWorld& world = hooks.world;
-    commands::sim_tick_mana_and_cloak(
-        unit, def, game, unit.callback_cleared, world.mana, world.activity
-    );
+    commands::sim_tick_mana_and_cloak(unit, def, game, world.activity);
     mark(game, k_mark_open, hooks);
     orders::OrderPieceEnv& order_env = need_world(world.orders, "order environment");
     orders::sim_step_order(unit, order_env);
@@ -703,7 +713,7 @@ void sim_apply_unit_effects(KingdomsGame& game, KingdomsUnit& unit, const WalkHo
     }
     place_god(game, unit, hooks);
     if ((unit.flags & excluded_mark) != 0)
-        need(hooks.announce_death, "announce_death")(unit, unit.credit_state);
+        need(hooks.announce_death, "announce_death")(hooks.context, unit, unit.credit_state);
 }
 
 void sim_step_flagged_unit(KingdomsGame& game, KingdomsUnit& unit, const WalkHooks& hooks) {
@@ -711,7 +721,7 @@ void sim_step_flagged_unit(KingdomsGame& game, KingdomsUnit& unit, const WalkHoo
         ScriptMachine& early = machine_of(unit, hooks);
         if (early.silhouette == 0) {
             mark(game, k_mark_open, hooks);
-            need(hooks.step_script, "step_script")(script_of(unit, hooks), 1);
+            need(hooks.step_script, "step_script")(hooks.context, script_of(unit, hooks), 1);
             mark(game, k_mark_script, hooks);
         }
     }
@@ -762,7 +772,7 @@ void sim_step_units_and_send_state(KingdomsGame& game, const WalkHooks& hooks) {
             step_one_live(game, player, unit, hooks);
         });
         if ((game.send_enable & OA_KINGDOMS_SEND_ENABLE) != 0 && seat_commanded(player))
-            need(hooks.send_state, "send_state")(player);
+            need(hooks.send_state, "send_state")(hooks.context, player);
     }
     mark(game, k_mark_open, hooks);
     for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
@@ -810,8 +820,10 @@ void sim_step_units_and_send_state(KingdomsGame& game, const WalkHooks& hooks) {
         KingdomsPlayer& player = game.players[seat];
         if (!seat_in_play(player))
             continue;
-        auto& pool = need_record<KingdomsPlayerPool>(player.float_object, hooks, "player pool");
-        need(hooks.step_pool, "step_pool")(pool);
+        auto& pool = need_record<KingdomsPlayerPool>(
+            RecordKind::pool, player.float_object, hooks, "player pool"
+        );
+        need(hooks.step_pool, "step_pool")(hooks.context, pool);
     }
     refresh(game, hooks);
 }

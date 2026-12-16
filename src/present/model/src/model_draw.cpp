@@ -8,6 +8,7 @@
 #include "oa/present/model/mesh_raster.hpp"
 #include "oa/present/blit.hpp"
 #include "oa/present/display.hpp"
+#include "oa/present/drawing/planes.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/polygon.hpp"
 #include "oa/present/rle.hpp"
@@ -952,17 +953,13 @@ bool prepare_model_image(
 }
 
 void copy_sparse_depth(const Sprite& source, Sprite& target) noexcept {
-    auto* out = static_cast<uint8_t*>(target.aux);
-    if (out == nullptr || source.aux == nullptr)
-        return;
-    const auto* in = static_cast<const uint8_t*>(source.aux);
-    for (int32_t y = 0; y < target.height; ++y) {
-        for (int32_t x = 0; x < target.width; ++x) {
-            *out++ = *in;
-            in += 2;
-        }
-        in += source.width;
-    }
+    drawing::copy_sparse_depth(
+        static_cast<const uint8_t*>(source.aux),
+        source.width,
+        static_cast<uint8_t*>(target.aux),
+        target.width,
+        target.height
+    );
 }
 
 void remap_depth_bands(

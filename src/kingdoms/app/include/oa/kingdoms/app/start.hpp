@@ -5,13 +5,14 @@
 // background picture, controls and pointer are drawn into the 16-bit frame
 // and presented in a window through the shell's renderer host. The pointer
 // hovers and presses the controls, the help line names the one under it,
-// Credits plays over the menu, and Exit ends the game. An option it
-// cannot honour is refused before anything is read.
+// Play the Machine opens skirmish setup, Credits plays over the menu,
+// and Exit ends the game. Unsupported options are refused before loading.
 #pragma once
 
 #include "oa/app/shell/game_starts.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -41,17 +42,29 @@ struct Launch {
     std::filesystem::path input_events{};
     /// Built-in map for a headless terrain or skirmish check, empty for the menu.
     std::string terrain_map{};
+    oa::app::GroundPresenter ground{};
     /// Ticks requested for a headless match, including zero for the start alone.
     std::optional<std::size_t> match_ticks{};
+    /// Seed for both match generators, including zero. Empty uses the clocks.
+    std::optional<uint32_t> seed{};
+    /// File requested for the per-tick trace, empty for no trace.
+    std::filesystem::path trace_digest{};
+    /// Give the local commander a movement order at match start.
+    bool give_orders{};
+    /// Requested skirmish display size in pixels, zero for the default view.
+    int match_width{};
+    int match_height{};
 };
 
 /// Starts Kingdoms, reaches the main menu, draws its background picture and
 /// its controls as they rest, and presents them, then returns.
 ///
-/// With `terrain_map`, checks one headless view without input events.
-/// A snapshot draws the ground around the first marker. With `match_ticks`,
-/// the snapshot is optional and the report covers skirmish setup through
-/// the empty unit pool. Match start and ticks are not implemented.
+/// With `terrain_map`, checks one headless view. A native match snapshot
+/// accepts pointer moves in game coordinates on its single display frame.
+/// A terrain snapshot draws the ground around the first marker. With
+/// `match_ticks`, the report covers placement and the requested ticks.
+/// At 640x480 a match snapshot draws the partial desktop and reports
+/// missing layers. A blocked start lists pending services and writes no trace.
 ///
 /// The background is the picture the menu's first control names for the
 /// state it opens in: a frame of a sequence in a picture list under
@@ -66,8 +79,8 @@ struct Launch {
 /// The pointer's cursor is drawn over the menu at the pointer, which rests
 /// at 0,0 until it moves. The pointer and keys reach the menu from the
 /// window, or from `input_events` (menu_input.hpp says what they do): Exit
-/// clicked ends the run, Credits plays a movie, and other unavailable
-/// controls are reported on standard output.
+/// ends the run, Credits plays a movie and Play the Machine opens setup. Play checks the same
+/// start as the headless run. A blocked start stays on the setup screen.
 ///
 /// Without `headless` the start opens a window through the shell's renderer
 /// host and presents the frame in it, frame after frame, until the window
@@ -93,7 +106,9 @@ struct Launch {
 
 /// The options this start honours: `--game`, `--game-dir`, `--skip-intro`,
 /// `--mute`, `--preferences-file`, `--headless-check`, `--frames`,
-/// `--snapshot`, `--input-events`, `--terrain` and `--match-ticks`.
+/// `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`,
+/// `--trace-digest`, `--give-orders` and `--resolution`. The last four require
+/// a match. Only the native 640x480 layout is accepted explicitly.
 ///
 /// @return the options, valid for the process
 [[nodiscard]] std::span<const std::string_view> honoured_options() noexcept;
@@ -104,7 +119,8 @@ struct Launch {
 /// start: standard error names it, nothing is read and the status is 2. So
 /// does `--frames 0`, and `--snapshot` with a window but without `--frames`.
 /// Otherwise the folder, `--headless-check`, `--frames`, `--snapshot`,
-/// `--input-events`, `--terrain` and `--match-ticks` go to run().
+/// `--input-events`, `--terrain`, `--match-ticks`, `--seed` and `--trace-digest`
+/// go to run().
 ///
 /// @param facts the folder, the command words and the run's options
 /// @return 2 when an option was refused, else what run() returns

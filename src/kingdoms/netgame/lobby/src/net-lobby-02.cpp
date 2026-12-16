@@ -75,17 +75,15 @@ void net_init_named_seat(
     std::memset(seat.sync_ack, 0, sizeof seat.sync_ack);
     std::memset(seat.share_with, 0, sizeof seat.share_with);
     std::memset(seat.team_seat, 0, sizeof seat.team_seat);
-    remote::TeamSeatMark parallel{};
+    std::memset(seat.team_follow, 0, sizeof seat.team_follow);
     if (slot == OA_KINGDOMS_PLAYER_COUNT) {
         // The spare seat's first mark falls at the start of the second row.
-        parallel.mark[0] = remote::team_mark_set;
+        seat.team_follow[0] = remote::team_mark_set;
     } else {
         seat.team_seat[slot] = remote::team_mark_set;
-        parallel.mark[slot] = remote::team_mark_set;
+        seat.team_follow[slot] = remote::team_mark_set;
     }
-    static_assert(sizeof seat.block_after_team_seat == sizeof parallel + 1);
     std::memset(seat.block_after_team_seat, 0, sizeof seat.block_after_team_seat);
-    std::memcpy(seat.block_after_team_seat, &parallel, sizeof parallel);
 
     required(hooks.set_status, "set_status")(hooks.context, seat, controller);
     seat.index = slot;

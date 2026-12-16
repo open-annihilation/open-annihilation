@@ -14,22 +14,33 @@ else()
   add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
 endif()
-target_sources(oa-kingdoms-app PRIVATE src/terrain.cpp src/skirmish.cpp src/cinema.cpp src/loading.cpp)
+target_sources(oa-kingdoms-app PRIVATE src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
+  src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
+  src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-formats-hpi
   oa-formats-gui oa-formats-tsf oa-formats-jpeg oa-platform-shims oa-platform-preferences
-  oa-options oa-ui-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
+  oa-options oa-ui-key-bindings oa-ui-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing
-  oa-app-automation-input oa-formats-json oa-kingdoms-core-ui oa-kingdoms-ui-gui
-  oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt
-  oa-kingdoms-ui-hud oa-kingdoms-data-languages
-  oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-ui-screens-movies oa-audio-output
+  oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui oa-kingdoms-ui-gui
+  oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
+  oa-kingdoms-platform oa-kingdoms-data-campaign
+  oa-kingdoms-ui-hud oa-kingdoms-data-languages oa-kingdoms-ui-screens-movies oa-audio-output
   oa-kingdoms-data-defs-ai oa-kingdoms-data-defs-canbuild oa-kingdoms-data-defs-movement
   oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache
   oa-formats-palette-sets oa-kingdoms-data-defs-sides
   oa-kingdoms-data-defs-units oa-kingdoms-data-defs-features oa-kingdoms-sim-core
-  oa::data::mission_bind oa-base-sha256 oa-base-bytes)
+  oa-kingdoms-ui-hud oa-kingdoms-ui-console oa-kingdoms-data-defs-sounds oa-kingdoms-audio-music
+  oa-kingdoms-present-effects oa-kingdoms-data-defs-effects oa-kingdoms-audio-sound
+  oa::sim::ai_shared oa-base-geometry oa-base-game-math oa-kingdoms-sim-health
+  oa-base-text oa-kingdoms-present-model oa-kingdoms-sim-orders oa-kingdoms-sim-movement
+  oa-kingdoms-present-view oa-kingdoms-sim-combat oa-kingdoms-sim-script
+  oa-kingdoms-media-video oa-kingdoms-sim-map oa-kingdoms-sim-scenario oa-kingdoms-sim-economy
+  oa-kingdoms-netgame-lobby oa-kingdoms-netgame-records oa-kingdoms-netgame-match-status
+  oa-kingdoms-netgame-transport oa-kingdoms-core-net oa-kingdoms-sim-ai
+  oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
+  oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility)
 if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-render-host oa-ui-engine-settings
     oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
@@ -40,6 +51,96 @@ oa_add_game_start(kingdoms LIBRARY oa-kingdoms-app
   START oa::kingdoms::app::start_from_command_line HEADER oa/kingdoms/app/start.hpp)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-app-match-types-test tests/match_types_test.cpp)
+  target_include_directories(oa-kingdoms-app-match-types-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-match-types-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-data-defs-canbuild oa-kingdoms-present-model oa-kingdoms-sim-script
+    oa-formats-hpi oa-test-support oa-test-game-data oa-options)
+  oa_add_kingdoms_game_data_test(kingdoms-app-match-types oa-kingdoms-app-match-types-test)
+  add_executable(oa-kingdoms-app-match-motion-test tests/match_motion_test.cpp)
+  target_include_directories(oa-kingdoms-app-match-motion-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-match-motion-test PRIVATE oa-kingdoms-app
+    oa-formats-ota oa-formats-tnt oa-kingdoms-ui-frontend oa-kingdoms-sim-scenario
+    oa-kingdoms-sim-core oa-kingdoms-sim-ai oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-app-match-motion COMMAND oa-kingdoms-app-match-motion-test)
+  add_executable(oa-kingdoms-app-match-trace-test tests/match_trace_test.cpp)
+  target_include_directories(oa-kingdoms-app-match-trace-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-match-trace-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-sim-combat oa-base-bytes oa-test-support oa-options)
+  add_test(NAME kingdoms-app-match-trace COMMAND oa-kingdoms-app-match-trace-test)
+  add_executable(oa-kingdoms-app-seat tests/prepare_seat_test.cpp)
+  target_include_directories(oa-kingdoms-app-seat PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-seat PRIVATE oa-kingdoms-netgame-transport
+    oa-kingdoms-core-net oa-test-support oa-options)
+  add_test(NAME kingdoms-app-seat COMMAND oa-kingdoms-app-seat)
+  add_executable(oa-kingdoms-app-loading tests/loading_test.cpp)
+  target_include_directories(oa-kingdoms-app-loading PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-loading PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+  add_test(NAME kingdoms-app-loading COMMAND oa-kingdoms-app-loading)
+  add_executable(oa-kingdoms-app-match-radar-test tests/match_radar_test.cpp)
+  target_include_directories(oa-kingdoms-app-match-radar-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-match-radar-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-ui-hud oa-kingdoms-sim-scenario oa-kingdoms-sim-features-placement
+    oa-kingdoms-data-defs-features oa-kingdoms-present-core
+    oa-base-bytes oa-formats-gaf oa-formats-tnt oa-test-support oa-options)
+  add_test(NAME kingdoms-app-match-radar COMMAND oa-kingdoms-app-match-radar-test)
+
+  add_executable(oa-kingdoms-app-match-keys-test tests/match_keys_test.cpp)
+  target_include_directories(oa-kingdoms-app-match-keys-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-match-keys-test PRIVATE oa-kingdoms-app
+    oa-ui-key-bindings oa-test-support oa-options)
+  add_test(NAME kingdoms-app-match-keys COMMAND oa-kingdoms-app-match-keys-test)
+
+  add_executable(oa-kingdoms-app-match-walk-test tests/match_walk_test.cpp)
+  target_include_directories(oa-kingdoms-app-match-walk-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-match-walk-test PRIVATE oa-kingdoms-app
+    oa-ui-key-bindings oa-kingdoms-data-defs-units oa-kingdoms-data-defs-effects oa-kingdoms-sim-scenario
+    oa-kingdoms-sim-core oa-kingdoms-sim-script oa-kingdoms-sim-health
+    oa-kingdoms-sim-features-placement oa-kingdoms-sim-combat oa-test-support oa-options)
+  add_test(NAME kingdoms-app-match-walk COMMAND oa-kingdoms-app-match-walk-test)
+
+  add_executable(oa-kingdoms-app-match-display-test tests/display_test.cpp)
+  target_include_directories(oa-kingdoms-app-match-display-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-match-display-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-ui-hud oa-kingdoms-sim-scenario oa-kingdoms-sim-features-placement
+    oa-kingdoms-data-defs-features oa-kingdoms-present-core oa-kingdoms-present-effects
+    oa-base-bytes oa-formats-gaf oa-formats-tnt oa-test-support oa-options)
+  add_test(NAME kingdoms-app-match-display COMMAND oa-kingdoms-app-match-display-test)
+
+  add_executable(oa-kingdoms-app-battle-picture-test tests/battle_picture_test.cpp)
+  target_include_directories(oa-kingdoms-app-battle-picture-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-battle-picture-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-present-surface oa-ui-key-bindings oa-formats-hpi oa-test-support oa-test-game-data oa-options)
+  add_test(NAME kingdoms-app-battle-picture-data COMMAND oa-kingdoms-app-battle-picture-test)
+  oa_kingdoms_game_data_tests(kingdoms-app-battle-picture-data)
+
+  add_executable(oa-kingdoms-app-match-shroud-test tests/match_shroud_test.cpp)
+  target_include_directories(oa-kingdoms-app-match-shroud-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-match-shroud-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-sim-visibility oa-test-support oa-options)
+  add_test(NAME kingdoms-app-match-shroud COMMAND oa-kingdoms-app-match-shroud-test)
+
+  add_executable(oa-kingdoms-app-map-features-test tests/map_features_test.cpp)
+  target_include_directories(oa-kingdoms-app-map-features-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-map-features-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-sim-scenario oa-kingdoms-sim-features-placement oa-kingdoms-data-defs-features
+    oa-formats-tnt oa-test-support oa-options)
+  add_test(NAME kingdoms-app-map-features COMMAND oa-kingdoms-app-map-features-test)
+
+  add_executable(oa-kingdoms-app-seat-picture-test tests/seat_picture_test.cpp)
+  target_include_directories(oa-kingdoms-app-seat-picture-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-seat-picture-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-sim-economy oa-test-support oa-options)
+  add_test(NAME kingdoms-app-seat-picture COMMAND oa-kingdoms-app-seat-picture-test)
+
+  add_executable(oa-kingdoms-app-match-terrain-test tests/match_terrain_test.cpp)
+  target_include_directories(oa-kingdoms-app-match-terrain-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-match-terrain-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-ui-hud oa-formats-gaf
+    oa-kingdoms-sim-scenario oa-kingdoms-sim-features-placement oa-kingdoms-present-core
+    oa-formats-tnt oa-kingdoms-data-defs-features oa-test-support oa-options)
+  add_test(NAME kingdoms-app-match-terrain COMMAND oa-kingdoms-app-match-terrain-test)
+
   # The renderer host's start-up test draws a known pattern whose processor
   # picture the program links (oa-app-render-pattern); a test links it too.
   set(oa_kingdoms_app_test_pattern)
@@ -93,7 +194,7 @@ if(BUILD_TESTING)
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   target_include_directories(oa-kingdoms-app-data-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-ui-screens-movies
-    oa-formats-gui oa-audio-output oa-app-automation-input oa-ui-settings oa-kingdoms-ui-shell
+    oa-formats-gui oa-audio-output oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-kingdoms-ui-shell
     oa-platform-shims oa-platform-preferences oa-base-bytes oa-kingdoms-data-languages)
   add_test(NAME kingdoms-app-data COMMAND oa-kingdoms-app-data-test)
   oa_kingdoms_game_data_tests(kingdoms-app-data)
@@ -129,8 +230,8 @@ if(BUILD_TESTING)
   # with --headless-check and --game-dir, without OA_KINGDOMS_GAME_DIR, opens
   # no window and writes its frame: the same picture. The picture's SHA-256
   # and size are pinned, so a start that draws something else, or nothing,
-  # fails. A match it cannot play is refused by name, with status 2, before
-  # anything is read, and writes no trace.
+  # fails. A match without a map is refused with status 2 before anything
+  # is read and writes no trace.
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(TARGET oa-game AND Python3_Interpreter_FOUND)
     set(oa_kingdoms_checks "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
@@ -180,7 +281,8 @@ if(BUILD_TESTING)
       "The intro is not played.\n"
       "The main menu shows its background picture, its controls and the pointer. Options and "
       "Exit show themselves pressed while held, the help line names the control under the "
-      "pointer, and Exit ends the game. Credits plays over the menu.\n")
+      "pointer, and Exit ends the game. Play the Machine opens skirmish setup. "
+      "Credits plays over the menu.\n")
     set(oa_kingdoms_last
       "No skirmish, campaign, saved game or network game can be started.\n")
     file(WRITE "${oa_kingdoms_checks}/main-menu.txt" ${oa_kingdoms_menu}
@@ -188,9 +290,7 @@ if(BUILD_TESTING)
     file(WRITE "${oa_kingdoms_checks}/main-menu-headless.txt" ${oa_kingdoms_menu}
       "The frame is not presented: this run has no window.\n" ${oa_kingdoms_last})
     file(WRITE "${oa_kingdoms_checks}/refused-match.txt"
-      "Kingdoms cannot do what --seed asks yet. This start takes only --game, "
-      "--game-dir, --skip-intro, --mute, --preferences-file, --headless-check, --frames, "
-      "--snapshot, --input-events, --terrain and --match-ticks.\n")
+      "--match-ticks needs --headless-check, --terrain and one frame.\n")
     # The main menu as the window shows it: the installation's background
     # picture, Options, Exit, Library, Settings, the version text and the
     # cursor with the pointer at 0,0, where it rests until it moves, in the
@@ -217,14 +317,16 @@ if(BUILD_TESTING)
       --stderr "${oa_kingdoms_checks}/refused-match.txt"
       --absent "${oa_kingdoms_checks}/refused-match.trace"
       --home "${oa_kingdoms_checks}/refused-match-home"
-      -- $<TARGET_FILE:oa-game> --game kingdoms --headless-check --match-ticks 300 --seed 7
+      ${oa_kingdoms_window}
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+      --match-ticks 300 --seed 7
       --trace-digest "${oa_kingdoms_checks}/refused-match.trace")
     set(oa_kingdoms_menu_checks native-kingdoms-main-menu native-kingdoms-main-menu-folder
       native-kingdoms-refuses-match)
 
-    # The empty pool and its two requested starts. The optional snapshot
-    # stays a ground view. A blocked start never reports a simulation tick.
-    set(oa_setup_report
+    # Actual placement comes from the seeded pool and the filtered unit table.
+    # A separate ground capture remains available before battle composition.
+    set(oa_match_setup
       "Total Annihilation: Kingdoms\nArchives mounted: 16\n"
       "Terrain: Abnar's Terrace, 288x224 cells\nStartPos1: 37,190 cells\n"
       "Loading screen: 41% to 75%, movie picture 154 of 234\n"
@@ -235,31 +337,213 @@ if(BUILD_TESTING)
       "Seat 1 (computer, TAR), slots 151-300: StartPos2 215,38 cells, raw XZ 225443840,39845888, "
       "definition TARNECRO #125, max health 16000\n"
       "Setup SHA-256: 22498e86fdf3800132719a497ddb4b8feb5d3b7aee1ca580794e93f6e8ec02dc\n"
-      "Match start blocked. Units placed: 0. No live positions, facings or health.\n")
-    set(oa_pending_start
-      "Pending: ui_start_match_loading prepare_seat net_init_named_seat "
-      "defs_reload_unit_fbi defs_select_mission_units core_init_mission_state sim_open_map_script "
-      "sim_init_seat_grids sim_alloc_seat_resources net_tick_player_status net_send_loaded_and_roster "
-      "sim_marker_point sim_assign_unit_squad sim_bind_unit_script")
+      "Start 1 ground height: 62\nStart 2 ground height: 62\n"
+      "Match types: 70, ARAKING #14, TARNECRO #59\n"
+    )
+    set(oa_match_loading
+      "Loading: Player / TAROS, acknowledgements 1,1, gate 1\n"
+      "Terrain loaded: 208 sections, 64512 plots, 16128 sight words.\n"
+      "Terrain file: maps/Abnar's Terrace.tnt, 16128 graphic cells, veruna palette, 256 grey entries.\n"
+      "Mission load: 100%, 87 texture archives, 412 feature files, 300 smoke slots, 2048 splash slots, damage flames 1/1/1, 31 explosion classes, gate 11.\n"
+      "Match phase: 3\n"
+      "LIVE slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+      "LIVE slot 277 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000\n"
+      "Requested match seed: 7\n")
+    set(oa_setup_report ${oa_match_setup} "Play area: 1152x912 pixels.\n" ${oa_match_loading})
     set(oa_setup_path "${oa_kingdoms_checks}/skirmish")
     file(WRITE "${oa_setup_path}.txt" ${oa_setup_report}
-      "Ticks run: 0 of 0. No simulation digest.\n" ${oa_pending_start} "\n")
+      "Ticks run: 0 of 0. No simulation digest.\n")
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-setup ${oa_kingdoms_start_check}
-      --status 2 --stdout "${oa_setup_path}.txt" --home "${oa_setup_path}-home"
+      --status 0 --stdout "${oa_setup_path}.txt" --home "${oa_setup_path}-home"
       ${oa_kingdoms_window}
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
-      --terrain "Abnar's Terrace" --match-ticks 0)
+      --terrain "Abnar's Terrace" --match-ticks 0 --seed 7)
+    # Each player sees its own contacts. The first radar refresh also changes
+    # the visibility flags in the unit records used by the replay hashes.
+    # Exercise both the autonomous builder and an explicit local move through arrival.
+    file(WRITE "${oa_setup_path}-replay.txt" ${oa_setup_report}
+      "Tick 100: state ce837d09, units 2, players 2, projectiles 0\n"
+      "FINAL slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 218864793,4063232,39949720 facing 16165 health 16000\n"
+      "Ticks run: 100 of 100.\n")
+    set(oa_move_start
+      "MOVE slot 54 Move_Ground target XYZ 42991616,4063232,199229440\n"
+      "Tick 100: state 6c5ae174, units 2, players 2, projectiles 0\n")
+    set(oa_move_end
+      "FINAL slot 54 ARAKING #14 XYZ 42521902,4063232,199321319 facing 51173 health 16000\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 224050591,4063232,44756531 facing 18260 health 16000\n"
+      "MOVE slot 54 final XYZ 42521902,4063232,199321319 arrived at tick 37\n")
+    file(WRITE "${oa_setup_path}-move.txt" ${oa_setup_report}
+      ${oa_move_start}
+      ${oa_move_end}
+      "Ticks run: 100 of 100.\n")
+    # Carry the computer's first structure through completion and worker cleanup.
+    file(WRITE "${oa_setup_path}-construction.txt" ${oa_setup_report}
+      "Tick 100: state ce837d09, units 2, players 2, projectiles 0\n"
+      "Tick 200: state 10ddb321, units 3, players 2, projectiles 0\n"
+      "Tick 300: state b67f96e2, units 3, players 2, projectiles 0\n"
+      "Tick 400: state f2f757a8, units 3, players 2, projectiles 0\n"
+      "Tick 500: state f0ee0850, units 3, players 2, projectiles 0\n"
+      "Tick 600: state 218bc788, units 3, players 2, projectiles 0\n"
+      "Tick 700: state 895b19c0, units 3, players 2, projectiles 0\n"
+      "Tick 800: state 259127ff, units 3, players 2, projectiles 0\n"
+      "Tick 900: state 2c095057, units 3, players 2, projectiles 0\n"
+      "Tick 1000: state c2c50c4e, units 3, players 2, projectiles 0\n"
+      "Tick 1100: state 167e4fea, units 3, players 2, projectiles 0\n"
+      "Tick 1200: state 275d3640, units 3, players 2, projectiles 0\n"
+      "Tick 1300: state dce6644f, units 3, players 2, projectiles 0\n"
+      "Tick 1400: state 510bc871, units 3, players 2, projectiles 0\n"
+      "Tick 1500: state 5c8b1421, units 3, players 2, projectiles 0\n"
+      "Tick 1600: state f83012dd, units 3, players 2, projectiles 0\n"
+      "Tick 1700: state c5f94ccd, units 3, players 2, projectiles 0\n"
+      "FINAL slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+      "FINAL slot 172 TARCASTL #40 XYZ 208666624,4063232,28311552 facing 35749 health 16558\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 214419089,4063232,39853534 facing 4823 health 16000\n"
+      "Ticks run: 1700 of 1700.\n")
+    function(oa_skirmish_replay_check mode ticks digest)
+      set(path "${oa_setup_path}-${mode}")
+      oa_add_kingdoms_native_check(native-kingdoms-skirmish-${mode} ${oa_kingdoms_start_check}
+        --status 0 --stdout "${path}.txt" --home "${path}-home"
+        --trace "${path}.oat" "${digest}" ${oa_kingdoms_window}
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+        --terrain "Abnar's Terrace" --match-ticks ${ticks} --seed 7 --trace-digest "${path}.oat" ${ARGN})
+    endfunction()
+    oa_skirmish_replay_check(replay 100 6540cb959ab1f989d089f7fe3d735f242c4def464262abfd0218fb9e139e0281)
+    set(oa_move_digest 6b274e815c1cf32cb3748e482eb71a9e084fc13f7659aea2410aa374b440f87c)
+    oa_skirmish_replay_check(move 100 ${oa_move_digest} --give-orders)
+    oa_skirmish_replay_check(construction 1700
+      544814201c492ff102e9963bc99c9043520219fb5a9acb48e4bfa0ca8401fe77)
     file(WRITE "${oa_setup_path}-ticks.txt" ${oa_setup_report}
-      "Ticks run: 0 of 200. No simulation digest.\n" ${oa_pending_start}
-      " video_scale_display_clock sim_scan_live_units sim_step_shot_records\n"
+      "No tick trace written.\n"
+      "Ticks run: 0 of 200. No simulation digest.\nPending:"
+      " refresh_ingame_desktop\n"
       "View: 1280x960 at 0,2560 pixels\nColours: palettes/veruna.pcx\n"
-      "Ground textures only. No match was started.\n")
+      "Ground textures only. Battle view not drawn.\n")
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-ticks ${oa_kingdoms_start_check}
+      --absent "${oa_setup_path}.oat"
       --status 2 --stdout "${oa_setup_path}-ticks.txt" --home "${oa_setup_path}-ticks-home"
       ${oa_kingdoms_window} --picture "${oa_setup_path}.ppm" --size 1280x960
       --sha256 4ed2730ceda3367ac7e074cd25c2d24dfeae0bf510921d4c3492d10a5c9aad57
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
-      --terrain "Abnar's Terrace" --match-ticks 200 --snapshot "${oa_setup_path}.ppm")
+      --terrain "Abnar's Terrace" --match-ticks 200 --seed 7 --trace-digest "${oa_setup_path}.oat"
+      --snapshot "${oa_setup_path}.ppm")
+
+    # The native desktop consumes the unit animation roll once per scene.
+    # Camera turns and ladder readbacks must preserve this same runtime stream.
+    set(oa_frame_digest ec16ef906d754e2a83aeadbcaa49be69d9a8bf40bd6a46c9aadbcec1f75c846a)
+    set(oa_frame_setup ${oa_match_setup} "Play area: 512x432 pixels.\n" ${oa_match_loading})
+    set(oa_frame_panels
+      "Panel BottomBar at 0,431 size 512x49 state 1\nPanel UnitMenu at 512,128 size 128x352 state 0\n"
+      "Battle view: 640x480 at 336,2824 pixels, visible units: 1.\n"
+      "Not drawn: command buttons, unit cards and messages.\n")
+    set(oa_frame_ladder
+      "Renderer: software (software)\n"
+      "Renderer ladder: software, 0 differing pixels.\n"
+      "Renderer ladder: hardware-2d, 0 differing pixels.\n"
+      "Renderer ladder: legacy-3d, 0 differing pixels.\n"
+      "Renderer ladder: full-3d, 0 differing pixels.\n")
+    file(WRITE "${oa_setup_path}-frame-0.txt" ${oa_frame_setup}
+      "Model slot 54 at 256,185 layers 236,149..275,218 empty shadow projected\n"
+      ${oa_frame_panels} "Mixed shroud cells: 0.\n" ${oa_frame_ladder} "Ticks run: 0 of 0. No simulation digest.\n")
+    file(WRITE "${oa_setup_path}-frame-100.txt" ${oa_frame_setup}
+      ${oa_move_start}
+      "Model slot 54 at 312,186 layers 289,141..357,208 empty shadow projected\n"
+      ${oa_move_end}
+      ${oa_frame_panels} "Mixed shroud cells: 65.\n" ${oa_frame_ladder} "Ticks run: 100 of 100.\n")
+    function(oa_skirmish_frame_check name ticks digest trace_digest report)
+      set(path "${oa_setup_path}-frame-${name}")
+      set(trace_check)
+      set(order)
+      if(ticks GREATER 0)
+        set(trace_check --trace "${path}.oat" "${trace_digest}")
+        set(order --trace-digest "${path}.oat")
+      endif()
+      oa_add_kingdoms_native_check(native-kingdoms-skirmish-frame-${name} ${oa_kingdoms_start_check}
+        --status 0 --stdout "${oa_setup_path}-frame-${report}.txt" --home "${path}-home" ${oa_kingdoms_window}
+        --picture "${path}.ppm" --size 640x480 --sha256 ${digest} ${trace_check}
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+        --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks ${ticks} --seed 7
+        --check-renderer-ladder --snapshot "${path}.ppm" ${order} ${ARGN})
+    endfunction()
+    oa_skirmish_frame_check(0 0 e7dc0347f037ed42abdbcf307f17f3a51761598304f7fd854915c0b26b050a7a "" 0)
+    set(oa_battle_digest 7241ecb70cc8e1154cc60d7be3665c0c4136ee41283258e281887caba70d8236)
+    oa_skirmish_frame_check(100 100 ${oa_battle_digest} ${oa_frame_digest} 100 --give-orders)
+    file(WRITE "${oa_setup_path}-pointer.json"
+      [=[{"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":563,"y":432}]}]}]=])
+    oa_skirmish_frame_check(pointer 100
+      4c6f048cecec96df021d896b555d79e82b35b57bf37b30a99250f8d06c5e22ca
+      ${oa_frame_digest} 100 --give-orders --input-events "${oa_setup_path}-pointer.json")
+
+    # Compare the player's view and the builder's view of the same tick.
+    file(WRITE "${oa_setup_path}-castle.json" [=[{"view_unit":235,"steps":[]}]=])
+    set(oa_castle_trace 44a58ab0ba0047c42dd5d57d62426d7eedaef3a64098d3d619afd4b217c425bf)
+    set(oa_castle_digest 9be66352afd7f0217138697c509dde94ef044424f0432cf98dd28886becb9771)
+    set(oa_castle_start
+      "Tick 100: state ce837d09, units 2, players 2, projectiles 0\n"
+      "Tick 200: state 5a416148, units 3, players 2, projectiles 0\n"
+      "Tick 300: state bb561be4, units 3, players 2, projectiles 0\n"
+      "Tick 400: state dd8a5e74, units 3, players 2, projectiles 0\n"
+      "Tick 500: state b476535a, units 3, players 2, projectiles 0\n")
+    file(WRITE "${oa_setup_path}-frame-stationary.txt" ${oa_frame_setup} ${oa_castle_start}
+      "Model slot 54 at 256,185 layers 236,149..275,204 empty shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+      "FINAL slot 235 TARCASTL #40 XYZ 208666624,4063232,28311552 facing 35749 health 4808\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 214419089,4063232,39853534 facing 4823 health 16000\n"
+      "Panel BottomBar at 0,431 size 512x49 state 1\n"
+      "Panel UnitMenu at 512,128 size 128x352 state 0\n"
+      "Battle view: 640x480 at 336,2824 pixels, visible units: 1.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 46.\n"
+      ${oa_frame_ladder} "Ticks run: 594 of 594.\n")
+    oa_skirmish_frame_check(stationary 594
+      92754632b7b33941ed22197b13c4cfd0409870bd8e51768ef639bdd26739df59
+      ${oa_castle_trace}
+      stationary --input-events "${oa_setup_path}-pointer.json")
+    file(WRITE "${oa_setup_path}-frame-construction.txt" ${oa_frame_setup} ${oa_castle_start}
+      "Viewing seat 1, slot 235, build remaining 0.709627.\n"
+      "Model slot 235 at 256,216 layers 168,121..349,388 empty shadow projected\n"
+      "Model slot 277 at 343,392 layers 313,327..379,421 empty shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+      "FINAL slot 235 TARCASTL #40 XYZ 208666624,4063232,28311552 facing 35749 health 4808\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 214419089,4063232,39853534 facing 4823 health 16000\n"
+      "Panel BottomBar at 0,431 size 512x49 state 1\n"
+      "Panel UnitMenu at 512,128 size 128x352 state 0\n"
+      "Battle view: 640x480 at 2928,185 pixels, visible units: 2.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 33.\n"
+      ${oa_frame_ladder} "Ticks run: 594 of 594.\n")
+    oa_skirmish_frame_check(construction 594
+      ${oa_castle_digest}
+      ${oa_castle_trace}
+      construction --input-events "${oa_setup_path}-castle.json")
+    file(WRITE "${oa_setup_path}-frame-complete.txt" ${oa_frame_setup} ${oa_castle_start}
+      "Tick 600: state 24c25cc2, units 3, players 2, projectiles 0\n"
+      "Tick 700: state c411183d, units 3, players 2, projectiles 0\n"
+      "Tick 800: state b71f4651, units 3, players 2, projectiles 0\n"
+      "Tick 900: state dcf60b0f, units 3, players 2, projectiles 0\n"
+      "Tick 1000: state 33629dac, units 3, players 2, projectiles 0\n"
+      "Tick 1100: state 4a220869, units 3, players 2, projectiles 0\n"
+      "Tick 1200: state a7ce816e, units 3, players 2, projectiles 0\n"
+      "Tick 1300: state 7749312c, units 3, players 2, projectiles 0\n"
+      "Tick 1400: state 5de99088, units 3, players 2, projectiles 0\n"
+      "Tick 1500: state e1fde3ec, units 3, players 2, projectiles 0\n"
+      "Tick 1600: state c67241d7, units 3, players 2, projectiles 0\n"
+      "Viewing seat 1, slot 235, build remaining 0.\n"
+      "Model slot 235 at 256,216 layers 168,121..349,388 empty shadow projected\n"
+      "Model slot 277 at 343,392 layers 313,330..372,421 empty shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+      "FINAL slot 235 TARCASTL #40 XYZ 208666624,4063232,28311552 facing 35749 health 16558\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 214419089,4063232,39853534 facing 4823 health 16000\n"
+      "Panel BottomBar at 0,431 size 512x49 state 1\n"
+      "Panel UnitMenu at 512,128 size 128x352 state 0\n"
+      "Battle view: 640x480 at 2928,185 pixels, visible units: 2.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 38.\n"
+      ${oa_frame_ladder} "Ticks run: 1684 of 1684.\n")
+    oa_skirmish_frame_check(complete 1684
+      85788cfd1ebc628b59304a5e5bc6171f054e22131d8cdfc059ed6a6b78345778
+      b22a136414278e28fb21d956de4c1408849dbb2612895f9e1eb9b6cdda973bce
+      complete --input-events "${oa_setup_path}-castle.json")
 
     # One view from the first start marker, in the colours of the map's
     # kingdom. Castle reaches the top edge, Iapur Narrows the left edge of a
@@ -288,8 +572,82 @@ if(BUILD_TESTING)
       de4dbc6c4fd9784e9131cdf9918af61c52c532324288b9a592cf4af1a626c877)
 
     # The map the original game's pictures of open ground were compared with.
+    set(oa_abnar_digest 4ed2730ceda3367ac7e074cd25c2d24dfeae0bf510921d4c3492d10a5c9aad57)
     oa_kingdoms_terrain_check(abnar "Abnar's Terrace" 288x224 37,190 0,2560 veruna
-      4ed2730ceda3367ac7e074cd25c2d24dfeae0bf510921d4c3492d10a5c9aad57)
+      "${oa_abnar_digest}")
+
+    # Exercise the same frozen desktop and trace through the selected renderer.
+    # The ground check supplies the renderer, turn and list of possible backends.
+    function(oa_kingdoms_battle_renderer scene report ticks trace pin pictures triangles)
+      set(battle_outputs "")
+      set(battle "${oa_setup_path}-${scene}-${mode}")
+      file(READ "${oa_setup_path}-frame-${report}.txt" desktop)
+      string(CONCAT ladder ${oa_frame_ladder})
+      set(battle_digest --sha256 ${pin})
+      set(objects "")
+      if(turn)
+        set(battle_digest "")
+        set(objects "Standing pictures: ${pictures}.\nPosed triangles: ${triangles}.\n")
+      endif()
+      foreach(backend IN LISTS backends)
+        list(LENGTH battle_outputs index)
+        set(result "Renderer: ${renderer} (${backend})\n${objects}${turn}Renderer ladder: ${renderer}, 0 differing pixels.\n")
+        string(REPLACE "${ladder}" "${result}" selected "${desktop}")
+        file(WRITE "${battle}-${index}.txt" "${selected}")
+        list(APPEND battle_outputs --stdout "${battle}-${index}.txt")
+      endforeach()
+      # The rotated view checks its desktop and its reset against Software.
+      oa_add_kingdoms_native_check(native-kingdoms-${scene}-${mode} ${oa_kingdoms_start_check}
+        --status 0 ${battle_outputs} --home "${battle}-home" ${oa_kingdoms_window}
+        --picture "${battle}.ppm" --size 640x480 ${battle_digest} --trace "${battle}.oat" "${trace}"
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+        --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks ${ticks} --seed 7
+        ${ARGN} --trace-digest "${battle}.oat" --renderer=${renderer} ${check}
+        --snapshot "${battle}.ppm")
+    endfunction()
+
+    # At the classic angle and native scale every display pixel must match
+    # the software picture. Each case also checks the path used to draw it.
+    function(oa_kingdoms_ground_renderer mode)
+      set(path "${oa_kingdoms_checks}/ground-${mode}")
+      set(check --check-renderer-ladder)
+      set(digest --sha256 ${oa_abnar_digest})
+      set(turn "")
+      set(renderer "${mode}")
+      if(mode MATCHES "-turned$")
+        string(REPLACE "-turned" "" renderer "${mode}")
+        set(check --check-live-renderer)
+        set(digest "")
+        set(turn "Turned terrain: stable at the same focus.\n")
+      endif()
+      set(outputs "")
+      foreach(backend IN LISTS ARGN)
+        list(LENGTH outputs index)
+        set(expected "${path}-${index}.txt")
+        file(WRITE "${expected}" "Total Annihilation: Kingdoms\nArchives mounted: 16\n"
+          "Terrain: Abnar's Terrace, 288x224 cells\nStartPos1: 37,190 cells\n"
+          "Renderer: ${renderer} (${backend})\n${turn}Renderer ladder: ${renderer}, 0 differing pixels.\n"
+          "View: 1280x960 at 0,2560 pixels\nColours: palettes/veruna.pcx\n"
+          "Ground textures only. No match was started.\n")
+        list(APPEND outputs --stdout "${expected}")
+      endforeach()
+      set(backends ${ARGN})
+      oa_kingdoms_battle_renderer(battle 100 100 ${oa_frame_digest} ${oa_battle_digest}
+        2 241 --give-orders)
+      oa_kingdoms_battle_renderer(construction construction 594 ${oa_castle_trace} ${oa_castle_digest}
+        44 264 --input-events "${oa_setup_path}-castle.json")
+      oa_add_kingdoms_native_check(native-kingdoms-renderer-${mode} ${oa_kingdoms_start_check}
+        --status 0 ${outputs} --home "${path}-home" ${oa_kingdoms_window}
+        --picture "${path}.ppm" --size 1280x960 ${digest}
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+        --terrain "Abnar's Terrace" --renderer=${renderer} ${check} --snapshot "${path}.ppm")
+    endfunction()
+    oa_kingdoms_ground_renderer(software "software")
+    oa_kingdoms_ground_renderer(hardware-2d "SDL software texture")
+    oa_kingdoms_ground_renderer(legacy-3d "SDL software card executor")
+    oa_kingdoms_ground_renderer(full-3d "SDL software card executor")
+    oa_kingdoms_ground_renderer(legacy-3d-turned "live GPU" "CPU depth fallback")
+    oa_kingdoms_ground_renderer(full-3d-turned "live GPU" "CPU depth fallback")
 
     function(oa_kingdoms_terrain_refusal id status message)
       set(path "${oa_kingdoms_checks}/terrain-${id}")
@@ -302,7 +660,10 @@ if(BUILD_TESTING)
     set(oa_terrain_usage
       "--terrain needs --headless-check and --snapshot, one frame and no --input-events.")
     set(oa_skirmish_usage
-      "--match-ticks needs --headless-check and --terrain, one frame and no --input-events.")
+      "--match-ticks needs --headless-check, --terrain and one frame.")
+    oa_kingdoms_terrain_refusal(flat-turn 1 "Kingdoms could not start: The turned terrain needs a 3D renderer."
+      --game kingdoms --headless-check --terrain "Abnar's Terrace" --renderer=software
+      --check-live-renderer)
     oa_kingdoms_terrain_refusal(no-map 2 "${oa_skirmish_usage}"
       --game kingdoms --headless-check --match-ticks 0)
     oa_kingdoms_terrain_refusal(match-window 2 "${oa_skirmish_usage}"

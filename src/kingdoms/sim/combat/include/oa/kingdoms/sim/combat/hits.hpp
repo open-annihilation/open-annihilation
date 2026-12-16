@@ -12,11 +12,14 @@ namespace oa::kingdoms::sim::combat {
 
 #pragma pack(push, 1)
 
-/// Target and carried state between a slot's weapon and switch timer.
+/// Marks the second target word as a unit id selector instead of a ground coordinate.
+inline constexpr uint16_t unit_target = 0x8000;
+
+/// Target words and the last resolved world point of an equipped spell.
 struct WeaponTarget {
     int16_t unit_or_x{};
     uint16_t marker_or_z{};
-    uint8_t carried[12]{};
+    map::CellPoint position{};
 };
 
 #pragma pack(pop)
@@ -24,7 +27,37 @@ struct WeaponTarget {
 OA_ASSERT_SIZE(WeaponTarget, 16);
 OA_ASSERT_OFFSET(WeaponTarget, unit_or_x, 0);
 OA_ASSERT_OFFSET(WeaponTarget, marker_or_z, 2);
-OA_ASSERT_OFFSET(WeaponTarget, carried, 4);
+OA_ASSERT_OFFSET(WeaponTarget, position, 4);
+
+struct ShotEnv;
+
+/// Checks the selected weapon against the unit's traits.
+/// @param env unit definitions
+/// @param unit caster
+/// @param slot zero-based spell index
+/// @return whether this slot may resolve a target
+[[nodiscard]] bool selected_slot(const ShotEnv& env, const KingdomsUnit& unit, uint32_t slot);
+
+/// Reads a target without exposing the packed slot's storage.
+/// @param slot equipped spell
+/// @return the two target words and the last resolved point
+[[nodiscard]] WeaponTarget read_target(const KingdomsWeaponSlot& slot);
+
+/// Finds the live unit selected by a spell, including the last unit in the pool.
+/// @param env live units, definitions and script service
+/// @param[in,out] unit caster, whose invalid target is cleared
+/// @param slot zero-based spell index
+/// @return the target or null for a ground point, empty slot or unavailable unit
+[[nodiscard]] KingdomsUnit*
+sim_weapon_target(const ShotEnv& env, KingdomsUnit& unit, uint32_t slot);
+
+/// Clears a weapon's current target and signals TargetCleared for the active slot.
+///
+/// @param env definitions and the match's named script service
+/// @param[in,out] unit holder of the target and script
+/// @param slot zero-based weapon slot
+/// @quirk An already clear target needs neither a definition nor a script.
+void sim_clear_weapon_target(const ShotEnv& env, KingdomsUnit& unit, uint32_t slot);
 
 /// Calls made when a weapon becomes busy or ready.
 struct TargetHooks {

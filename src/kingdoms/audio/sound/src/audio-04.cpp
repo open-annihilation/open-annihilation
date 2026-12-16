@@ -22,6 +22,13 @@ constexpr uint32_t repeat_mask = 1;
 
 } // namespace
 
+int32_t audio_available_voices(const oa::audio::Mixer& mixer) noexcept {
+    const uint32_t available = static_cast<uint32_t>(oa::audio::mixer_voice_limit(mixer)) -
+                               static_cast<uint32_t>(mixer.voice_count);
+    const auto remaining = static_cast<int32_t>(available);
+    return remaining < 0 ? 0 : remaining;
+}
+
 void audio_wave_out_device_count(WaveDevice& device, oa::audio::Mixer& mixer) {
     if (mixer.sink.wave_out_count == nullptr)
         not_implemented("wave_out_count");
@@ -137,9 +144,7 @@ int32_t audio_play_positional_sound(
                 unit->slot_index
             ))
             return 0;
-        const uint32_t available = static_cast<uint32_t>(oa::audio::mixer_voice_limit(mixer)) -
-                                   static_cast<uint32_t>(mixer.voice_count);
-        if (static_cast<int32_t>(available) <= 0)
+        if (!audio_available_voices(mixer))
             return 0;
     }
     const SoundPlace place{unit->pos_x, unit->pos_y, unit->pos_z};

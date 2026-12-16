@@ -611,6 +611,7 @@ struct Effects {
         int32_t a{};
         int32_t b{};
         int32_t c{};
+        int32_t elevation{};
     };
 
     std::vector<Draw> sprites;
@@ -667,9 +668,17 @@ struct Effects {
         return ready == 6 ? 71 : 70;
     }
 
-    static void
-    draw_sprite(void* context, int sprite, int32_t x, int32_t y, int32_t a, int32_t b, int32_t c) {
-        static_cast<Effects*>(context)->sprites.push_back(Draw{sprite, x, y, a, b, c});
+    static void draw_sprite(
+        void* context,
+        int sprite,
+        int32_t x,
+        int32_t y,
+        int32_t a,
+        int32_t b,
+        int32_t c,
+        int32_t elevation
+    ) {
+        static_cast<Effects*>(context)->sprites.push_back(Draw{sprite, x, y, a, b, c, elevation});
     }
 
     static void draw_frame(
@@ -771,10 +780,10 @@ void abort_frame_table() {
     seat.los_rows = 1;
     const uint16_t grid[] = {1};
     vis::EffectOwner owner{};
-    owner.head = 1;
+    owner.active = 1;
     vis::EffectNode node{};
-    node.animated = 1;
-    node.frame_index = 3;
+    node.timed = 1;
+    node.light = 3;
     Effects effects;
     effects.nodes[0] = &node;
     vis::draw_visible_effects(owner, *game, {}, seat, grid, nullptr, effects.hooks());
@@ -2104,12 +2113,12 @@ void check_frames() {
     seat.los_rows = 1;
     const uint16_t grid[] = {1};
     vis::EffectOwner owner{};
-    owner.head = 1;
+    owner.active = 1;
     vis::EffectNode nodes[2]{};
     nodes[0].next = 2;
     auto& node = nodes[1];
-    node.point = {16 << 16, 0, 16 << 16};
-    node.animated = 1;
+    node.position = {16 << 16, 0, 16 << 16};
+    node.timed = 1;
 
     struct Case {
         int32_t elapsed;
@@ -2128,8 +2137,8 @@ void check_frames() {
         {-1, 0, 33, 25},
     };
     for (const auto& item : cases) {
-        node.started = 1000u - static_cast<uint32_t>(item.elapsed);
-        node.frame_index = item.index;
+        node.start = 1000u - static_cast<uint32_t>(item.elapsed);
+        node.light = static_cast<int32_t>(item.index);
         Effects effects;
         effects.nodes[0] = &nodes[0];
         effects.nodes[1] = &node;
@@ -2159,16 +2168,16 @@ void check_markers_and_effects() {
     uint8_t los[16] = {};
     KingdomsMatchSettings settings{};
     vis::EffectNode node{};
-    node.point.x = 40 << 16;
-    node.point.y = 8 << 16;
-    node.point.z = 50 << 16;
-    node.started = 50;
-    node.frame_index = 1;
-    node.animated = 1;
-    node.sprite.ready = 1;
+    node.position.x = 40 << 16;
+    node.position.y = 8 << 16;
+    node.position.z = 50 << 16;
+    node.start = 50;
+    node.light = 1;
+    node.timed = 1;
+    node.cursor.sequence = 1;
     game->sim_tick = 150;
     vis::EffectOwner owner{};
-    owner.head = 1;
+    owner.active = 1;
     Effects effects;
     effects.nodes[0] = &node;
     vis::draw_los_culled_effects(owner, *game, settings, seat, grid, los, effects.hooks());
@@ -2185,6 +2194,7 @@ void check_markers_and_effects() {
     if (effects.sprites.size() != 1)
         return;
     OA_CHECK(effects.sprites[0].sprite == 80);
+    OA_CHECK(effects.sprites[0].elevation == 8);
     OA_CHECK(effects.sprites[0].a == 0 && effects.sprites[0].b == 0 && effects.sprites[0].c == 0);
 
     OA_CHECK(
@@ -2192,7 +2202,7 @@ void check_markers_and_effects() {
         effects.lookups[0] == reinterpret_cast<const std::byte*>(&node)
     );
     OA_CHECK(effects.sprites[0].x == 30 && effects.sprites[0].y == 42);
-    node.animated = 0;
+    node.timed = 0;
     effects.frames.clear();
     effects.sprites.clear();
     vis::draw_visible_effects(owner, *game, settings, seat, grid, los, effects.hooks());
@@ -2285,6 +2295,7 @@ void check_markers_and_effects() {
         return;
     OA_CHECK(raised.sprites[0].sprite == 71);
     OA_CHECK(raised.sprites[0].y == 0);
+    OA_CHECK(raised.sprites[0].elevation == 64 && raised.sprites[1].elevation == 0);
     OA_CHECK(raised.sprites[0].a == 1 && raised.sprites[0].b == 0 && raised.sprites[0].c == 0);
     OA_CHECK(raised.sprites[1].sprite == 70);
     OA_CHECK(raised.sprites[1].y == 32);
@@ -4473,19 +4484,26 @@ void check_shot_call(const Case& item, const Call* calls, Draw draw) {
         OA_CHECK(part.data() == state.base + call.arguments[2].offset);
         OA_CHECK(extra == call.arguments[3].offset);
     };
-    hooks.draw_sprite =
-        [](void* p, int sprite, int32_t x, int32_t y, int32_t a, int32_t b, int32_t c) {
-            const auto& call = ExpectedCalls::state(p).next(timed_calls_draw);
-            OA_CHECK(sprite == call.arguments[0].offset);
-            OA_CHECK(
-                x == static_cast<int32_t>(call.arguments[1].offset) &&
-                y == static_cast<int32_t>(call.arguments[2].offset)
-            );
-            OA_CHECK(
-                a == call.arguments[3].offset && b == call.arguments[4].offset &&
-                c == call.arguments[5].offset
-            );
-        };
+    hooks.draw_sprite = [](void* p,
+                           int sprite,
+                           int32_t x,
+                           int32_t y,
+                           int32_t a,
+                           int32_t b,
+                           int32_t c,
+                           int32_t elevation) {
+        const auto& call = ExpectedCalls::state(p).next(timed_calls_draw);
+        OA_CHECK(elevation == (call.arguments[3].offset ? 64 : 5));
+        OA_CHECK(sprite == call.arguments[0].offset);
+        OA_CHECK(
+            x == static_cast<int32_t>(call.arguments[1].offset) &&
+            y == static_cast<int32_t>(call.arguments[2].offset)
+        );
+        OA_CHECK(
+            a == call.arguments[3].offset && b == call.arguments[4].offset &&
+            c == call.arguments[5].offset
+        );
+    };
     draw(
         shot, def, plots, *grid.game, grid.rules, grid.game->players[0], grid.words, nullptr, hooks
     );
@@ -4510,12 +4528,12 @@ void check_recorded_draws() {
     for (const auto& item : effect_list_cases) {
         VisibleGrid grid(item);
         vis::EffectOwner owner{};
-        owner.head = 1;
+        owner.active = 1;
         vis::EffectNode node{};
-        node.point = {item.node_x, item.node_y, item.node_z};
-        node.started = item.node_started;
-        node.animated = item.node_animated;
-        node.frame_index = item.node_index;
+        node.position = {item.node_x, item.node_y, item.node_z};
+        node.start = item.node_started;
+        node.timed = item.node_animated;
+        node.light = static_cast<int32_t>(item.node_index);
 
         struct ExpectedCalls : DrawCalls<EffectListCall> {
             const vis::EffectOwner* list{};
@@ -4542,8 +4560,8 @@ void check_recorded_draws() {
             auto& state = ExpectedCalls::state(p);
             const auto& call = state.next(effect_list_calls_screen);
             OA_CHECK(
-                point.x == state.head->point.x && point.y == state.head->point.y &&
-                point.z == state.head->point.z
+                point.x == state.head->position.x && point.y == state.head->position.y &&
+                point.z == state.head->position.z
             );
             return static_cast<int>(call.result.offset);
         };
@@ -4566,7 +4584,7 @@ void check_recorded_draws() {
     for (const auto& item : forward_list_cases) {
         auto game = match();
         vis::EffectOwner owner{};
-        owner.head = static_cast<oa_ref32>(item.owner_head.offset);
+        owner.active = static_cast<oa_ref32>(item.owner_head.offset);
 
         struct ExpectedCalls : DrawCalls<ForwardListCall> {
             const vis::EffectOwner* expected{};
@@ -5287,6 +5305,217 @@ void check_recorded_visibility() {
     check_recorded_shroud();
 }
 
+// clang-format off
+// Reference cases, generated: set nqhzptzpxz, 40 cases. Do not edit by hand.
+enum CornerSightBuffer : int8_t { corner_sight_game, corner_sight_unit, corner_sight_def, corner_sight_state, corner_sight_options, corner_sight_los, corner_sight_grid };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CornerSightRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct CornerSightCase {
+    const char* name{};
+    CornerSightRef player{};
+    CornerSightRef subject{};
+    uint8_t game_viewer{};
+    CornerSightRef game_los{};
+    uint32_t game_pitch{};
+    uint32_t game_rows{};
+    CornerSightRef game_grid{};
+    int32_t unit_pos[3]{};
+    CornerSightRef unit_kind{};
+    CornerSightRef unit_seat{};
+    uint8_t unit_activity{};
+    uint32_t unit_flags{};
+    int32_t def_bounds[9]{};
+    CornerSightRef state_setting{};
+    uint8_t options_fog{};
+    uint8_t los_cells[16]{};
+    uint16_t grid_words[16]{};
+    CornerSightRef match{};
+    CornerSightRef session{};
+    uint32_t result{};
+};
+inline constexpr CornerSightCase corner_sight_cases[] = {
+    {"fog 0 cell -1", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"fog 0 cell 0", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"fog 0 cell 1", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"fog 0 cell 5", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"fog 0 cell 4", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"fog 0 cell 2", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"fog 1 cell -1", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"fog 1 cell 0", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"fog 1 cell 1", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"fog 1 cell 5", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"fog 1 cell 4", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"fog 1 cell 2", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"seat pointer", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9492}, 4u, 0u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"hidden activity", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 4u, 1u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"other activity", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 2u, 1u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"no occupancy", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 0u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"fraction", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {589823, 131071, 655359}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 3u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"wrap", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {(-2147483647 - 1), 0, 0}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 3u, {(-2147483647 - 1), 0, 0, 0, 0, 0, 0, 0, 0}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"negative position", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {-1572864, 0, -1572864}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"low activity bit", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 1u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 1u, 1u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period fog 0 cell -1", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"other period fog 0 cell 0", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period fog 0 cell 1", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period fog 0 cell 5", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 2u, 2u, 2u, 2u, 1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period fog 0 cell 4", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 2u, 2u, 2u, 1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period fog 0 cell 2", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 2u, 1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"other period fog 1 cell -1", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"other period fog 1 cell 0", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period fog 1 cell 1", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period fog 1 cell 5", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 2u, 2u, 2u, 2u, 1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period fog 1 cell 4", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 2u, 2u, 2u, 1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period fog 1 cell 2", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 1u, {0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 2u, 1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"other period seat pointer", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9492}, 4u, 0u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period hidden activity", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 4u, 1u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"other period other activity", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 2u, 1u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period no occupancy", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 0u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"other period fraction", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {589823, 131071, 655359}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 3u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 0u},
+    {"other period wrap", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {(-2147483647 - 1), 0, 0}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 3u, {(-2147483647 - 1), 0, 0, 0, 0, 0, 0, 0, 0}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period negative position", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {-1572864, 0, -1572864}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 0u, 2u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+    {"other period low activity bit", {corner_sight_game, 9492}, {corner_sight_unit, 0}, 0u, {corner_sight_los, 0}, 4u, 4u, {corner_sight_grid, 0}, {1048576, 0, 1048576}, {corner_sight_def, 0}, {corner_sight_game, 9220}, 1u, 1u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {corner_sight_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u}, {corner_sight_game, 0}, {corner_sight_state, 0}, 1u},
+};
+// End of reference cases nqhzptzpxz.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set szxtxsvgzs, 40 cases. Do not edit by hand.
+enum PlotSightBuffer : int8_t { plot_sight_game, plot_sight_state, plot_sight_options, plot_sight_los, plot_sight_grid };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PlotSightRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PlotSightCase {
+    PlotSightRef player{};
+    int32_t x{};
+    int32_t z{};
+    int32_t width{};
+    int32_t depth{};
+    int32_t height{};
+    uint8_t game_viewer{};
+    PlotSightRef game_los{};
+    uint32_t game_pitch{};
+    uint32_t game_rows{};
+    PlotSightRef game_grid{};
+    PlotSightRef state_setting{};
+    uint8_t options_fog{};
+    uint8_t los_cells[16]{};
+    uint16_t grid_words[16]{};
+    PlotSightRef match{};
+    PlotSightRef session{};
+    uint32_t result{};
+};
+inline constexpr PlotSightCase plot_sight_cases[] = {
+    {{plot_sight_game, 9492}, 1, 1, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 1, 1, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 1, 1, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 1, 1, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 1, 1, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, -2, 0, 2, 0, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 1, 1, 2, 1, 1, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 1, 1, 2, 1, 2, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 1, 1, 2, 1, 2, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 0, 0, 3, 0, -63, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 7, 7, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 8, 0, 2, 2, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 0, 8, 0, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 2048, 0, -2048, 0, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 2048, 0, 0, 0, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 4096, 4096, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 4095, 4095, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 8191, 8191, 3, 3, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 2, 2, -1, -1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 1, 1, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 1, 1, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {0u, 128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 1, 1, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 1, 1, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 1, 1, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, -2, 0, 2, 0, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 1, 1, 2, 1, 1, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 1, 1, 2, 1, 2, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 1, 1, 2, 1, 2, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {0u, 128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 0, 0, 3, 0, -63, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 7, 7, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 128u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 8, 0, 2, 2, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 0, 8, 0, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 2048, 0, -2048, 0, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 2048, 0, 0, 0, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 4096, 4096, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 4095, 4095, 1, 1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 8191, 8191, 3, 3, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 2, 2, -1, -1, 0, 1u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 1u, {128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+    {{plot_sight_game, 9492}, 0, 0, 1, 1, 0, 3u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 0u},
+    {{plot_sight_game, 9492}, 0, 0, 1, 1, 0, 3u, {plot_sight_los, 0}, 4u, 4u, {plot_sight_grid, 0}, {plot_sight_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {8u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {plot_sight_game, 0}, {plot_sight_state, 0}, 1u},
+};
+// End of reference cases szxtxsvgzs.
+// clang-format on
+
+void check_feature_corners() {
+    for (const auto& c : plot_sight_cases) {
+        KingdomsPlayer viewer{};
+        viewer.los_pitch = c.game_pitch;
+        viewer.los_rows = c.game_rows;
+        KingdomsMatchSettings settings{};
+        settings.los_on = c.options_fog;
+        const bool seen = vis::feature_in_sight(
+            viewer,
+            static_cast<int16_t>(c.x),
+            static_cast<int16_t>(c.z),
+            static_cast<int16_t>(c.width),
+            static_cast<int16_t>(c.depth),
+            static_cast<int16_t>(c.height),
+            settings,
+            c.grid_words,
+            c.los_cells,
+            c.game_viewer
+        );
+        OA_CHECK(static_cast<uint32_t>(seen) == c.result);
+    }
+}
+
+void check_unit_corners() {
+    for (const auto& c : corner_sight_cases) {
+        auto game = std::make_unique<KingdomsGame>();
+        game->periodic_seat = c.game_viewer;
+        const auto seat = static_cast<uint8_t>((c.player.offset - 0x2404) / 0x110);
+        auto& viewer = game->players[seat];
+        viewer.los_pitch = c.game_pitch;
+        viewer.los_rows = c.game_rows;
+        KingdomsMatchSettings settings{};
+        settings.los_on = c.options_fog;
+        KingdomsUnitDef def{};
+        def.extent_min_x = c.def_bounds[0];
+        def.extent_min_y = c.def_bounds[1];
+        def.extent_min_z = c.def_bounds[2];
+        def.extent_max_x = c.def_bounds[3];
+        def.extent_or_model = c.def_bounds[4];
+        def.extent_max_z = c.def_bounds[5];
+        def.extent_width_x = c.def_bounds[6];
+        def.extent_width_y = c.def_bounds[7];
+        def.extent_width_z = c.def_bounds[8];
+        auto los = std::to_array(c.los_cells);
+        auto grid = std::to_array(c.grid_words);
+        vis::SightBuffers buffers{};
+        buffers.grid = grid.data();
+        buffers.los[seat] = los.data();
+        KingdomsUnit unit{};
+        unit.seat = static_cast<uint32_t>((c.unit_seat.offset - 0x2404) / 0x110 + 1);
+        unit.activity = c.unit_activity;
+        unit.flags = c.unit_flags;
+        unit.pos_x = c.unit_pos[0];
+        unit.pos_y = c.unit_pos[1];
+        unit.pos_z = c.unit_pos[2];
+        const bool seen = vis::ui_hud_format_unit_number(*game, seat, unit, def, settings, buffers);
+        OA_CHECK(static_cast<uint32_t>(seen) == c.result);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -5299,6 +5528,8 @@ int main() {
     expect_abort("selected sight player", abort_invalid_player);
 #endif
     check_cells();
+    check_feature_corners();
+    check_unit_corners();
     check_fill_and_queue();
     check_recorded_lapse();
     check_recorded_refill();

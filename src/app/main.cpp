@@ -17,6 +17,7 @@
 #include "oa/app/shell/graphics_report.hpp"
 #include "game_files_screen.hpp"
 #include "oa/app/kingdoms_start.hpp"
+#include "ground_picture.hpp"
 #include "oa/app/kingdoms_check.hpp"
 #include "mod_install_watch.hpp"
 #include "pad_state.hpp"
@@ -3518,7 +3519,9 @@ int main(int argc, char** argv) {
                             }
                         }
                         return !cancelled;
-                    }
+                    },
+                    std::cout,
+                    ground_presenter(options)
                 );
                 if (cancelled) {
                     menus::set_switch_hooks({});

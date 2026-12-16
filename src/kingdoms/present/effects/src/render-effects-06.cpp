@@ -15,9 +15,7 @@
 namespace oa::kingdoms::present::effects {
 
 std::span<const std::string_view> not_implemented_render_effects_06() noexcept {
-    static constexpr std::string_view pending[] = {
-        "render_step_build_energy_freelist", "render_step_spray_freelist"
-    };
+    static constexpr std::string_view pending[] = {"render_step_spray_freelist"};
     return pending;
 }
 
@@ -59,7 +57,7 @@ int32_t magnitude(int32_t a) {
 
 /// Resolves a link in the contiguous node range.
 template <class T>
-ParticleNode<T>& node(EffectNodeStore<T>& store, oa_ref32 ref) {
+ParticleNode<T>& node(ParticleRange<T>& store, oa_ref32 ref) {
     const uint32_t offset = ref - store.base;
     if (offset % sizeof(ParticleNode<T>) || offset / sizeof(ParticleNode<T>) >= store.nodes.size())
         exhausted("particle links");
@@ -68,7 +66,7 @@ ParticleNode<T>& node(EffectNodeStore<T>& store, oa_ref32 ref) {
 
 /// Gets a free node or advances the store's high-water mark.
 template <class T>
-oa_ref32 allocate(EffectNodeStore<T>& store, const char* name) {
+oa_ref32 allocate(ParticleRange<T>& store, const char* name) {
     if (store.available)
         return store.recycled[--store.available];
     if (store.used >= store.nodes.size())
@@ -78,7 +76,7 @@ oa_ref32 allocate(EffectNodeStore<T>& store, const char* name) {
 
 /// Links a new particle immediately before the sentinel.
 template <class T>
-void append(EffectNodeStore<T>& store, oa_ref32 head, const T& particle, const char* name) {
+void append(ParticleRange<T>& store, oa_ref32 head, const T& particle, const char* name) {
     auto& sentinel = node(store, head);
     const oa_ref32 previous = sentinel.previous;
     const oa_ref32 ref = allocate(store, name);
@@ -127,35 +125,35 @@ void draw_points(
     Rect32 clip,
     const core::PictureHooks& picture
 ) {
+    const auto link = [&](oa_ref32 ref) -> ParticleNode<T>& {
+        if (!ref || ref > store.nodes.size())
+            exhausted("particle links");
+        return store.nodes[ref - 1];
+    };
     require(picture.lock, "lock_renderer")(picture.context);
     size_t count = 0;
-    const auto drop = [&](oa_ref32 slot) -> ParticleNode<T>& {
-        if (!slot || slot > store.nodes.size())
-            exhausted("particle links");
-        return store.nodes[slot - 1];
-    };
-    for (oa_ref32 ref = drop(emitter.sentinel).next; ref != emitter.sentinel;
-         ref = drop(ref).next) {
-        auto& point = drop(ref).particle;
+    for (oa_ref32 ref = link(emitter.sentinel).next; ref != emitter.sentinel;
+         ref = link(ref).next) {
+        auto& particle = link(ref).particle;
         view::ParticlePoint projected{};
-        projected.position = point.position;
+        projected.position = particle.position;
         const bool visible = std::is_same_v<T, SprayParticle>
                                  ? view::render_spray_point_visible(game, clip, projected)
                                  : view::render_particle_point_visible(game, clip, projected);
-        point.screen_x = projected.screen.x;
-        point.screen_y = projected.screen.y;
+        particle.screen_x = projected.screen.x;
+        particle.screen_y = projected.screen.y;
         if (!visible)
             continue;
         if (count >= vertices.size())
             exhausted("point vertices");
         auto& v = vertices[count++];
         v.rhw = 1.0f;
-        v.colour = point.colour;
-        v.x = static_cast<float>(point.screen_x);
+        v.colour = particle.colour;
+        v.x = static_cast<float>(particle.screen_x);
         v.v = 0;
         v.u = 0;
-        v.y = static_cast<float>(point.screen_y);
-        v.z = static_cast<float>(point.depth);
+        v.y = static_cast<float>(particle.screen_y);
+        v.z = static_cast<float>(particle.depth);
     }
     if (count) {
         constexpr int32_t point_state = 1, points = 1;
@@ -241,8 +239,8 @@ bool render_step_particle_gravity(
 }
 
 void render_spawn_velocity_burst(
-    ParticleChain& emitter,
-    EffectNodeStore<HailParticle>& store,
+    ParticleEmitter& emitter,
+    ParticleRange<HailParticle>& store,
     uint32_t count,
     const CellPoint& point,
     ParticleSequence sequence,
@@ -252,14 +250,14 @@ void render_spawn_velocity_burst(
 ) {
     constexpr CellPoint offset{0x320000, 0x3e80000, 0x320000};
     constexpr CellPoint speed{-0x28000, -0x320000, -0x28000};
-    if (emitter.count + count > emitter.cap)
-        count = emitter.cap - emitter.count;
+    if (emitter.count + count > emitter.limit)
+        count = emitter.limit - emitter.count;
     HailParticle particle{};
     while (count) {
         render_init_particle_animation(
             particle, move_point(point, offset), speed, sequence, landing, interval, game
         );
-        append(store, emitter.sentinel, particle, "hail");
+        append(store, emitter.head, particle, "hail");
         --count;
         ++emitter.count;
     }
@@ -278,18 +276,18 @@ bool render_xform_and_flag(ListParticle& particle, const formats::gaf::Sequence&
 }
 
 void render_fill_emitter_to_cap(
-    ParticleChain& emitter,
-    EffectNodeStore<ListParticle>& store,
+    ParticleEmitter& emitter,
+    ParticleRange<ListParticle>& store,
     uint32_t count,
     const CellPoint& point,
     ParticleSequence sequence
 ) {
-    if (emitter.count + count > emitter.cap)
-        count = emitter.cap - emitter.count;
+    if (emitter.count + count > emitter.limit)
+        count = emitter.limit - emitter.count;
     ListParticle particle{};
     while (count) {
         render_init_list_particle(particle, point, sequence);
-        append(store, emitter.sentinel, particle, "stationary particles");
+        append(store, emitter.head, particle, "stationary particles");
         --count;
         ++emitter.count;
     }
@@ -462,7 +460,7 @@ auto visit_emitter(const EffectStore& store, oa_ref32 ref, Operation operation) 
 }
 
 /// Links an empty list to its sentinel.
-void start_list(KingdomsEffect& effect, EffectNodeStore<GridParticle>& store) {
+void start_list(KingdomsEffect& effect, ParticleRange<GridParticle>& store) {
     effect.tail_byte = effect.this_high_byte;
     const oa_ref32 ref = allocate(store, "effect sentinel");
     auto& head = node(store, ref);
@@ -473,14 +471,14 @@ void start_list(KingdomsEffect& effect, EffectNodeStore<GridParticle>& store) {
 }
 
 /// Returns a detached node to the owner.
-void release_node(EffectNodeStore<GridParticle>& store, oa_ref32 ref) {
+void release_node(ParticleRange<GridParticle>& store, oa_ref32 ref) {
     if (store.available >= store.recycled.size())
         exhausted("free grid nodes");
     store.recycled[store.available++] = ref;
 }
 
 /// Removes one particle without disturbing the order of the others.
-void erase_particle(KingdomsEffect& effect, EffectNodeStore<GridParticle>& store, oa_ref32 ref) {
+void erase_particle(KingdomsEffect& effect, ParticleRange<GridParticle>& store, oa_ref32 ref) {
     auto& entry = node(store, ref);
     node(store, entry.previous).next = entry.next;
     node(store, entry.next).previous = entry.previous;

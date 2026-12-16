@@ -7,7 +7,155 @@
 
 #include "oa/test/check.hpp"
 
+#include "oa/kingdoms/core/ui.h"
+
+#include <array>
+#include <cstddef>
+#include <span>
+
+namespace {
+// clang-format off
+// Reference cases, generated: set xxxyjjgsxx, 7 cases. Do not edit by hand.
+enum SurfaceExtentBuffer : int8_t { surface_extent_display };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SurfaceExtentRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SurfaceExtentCase {
+    const char* name{};
+    SurfaceExtentRef screen{};
+    int32_t display_width{};
+    int32_t display_height{};
+    int32_t display_clip[4]{};
+    /// Index into surface_extent_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr SurfaceExtentCase surface_extent_cases[] = {
+    {"frame 0", {surface_extent_display, 0}, 0, 0, {-5, 2, 7, -11}, 0, 10},
+    {"frame 1", {surface_extent_display, 0}, 1, 1, {-5, 2, 7, -11}, 10, 10},
+    {"frame 2", {surface_extent_display, 0}, 4, 3, {-5, 2, 7, -11}, 20, 10},
+    {"frame 3", {surface_extent_display, 0}, 640, 480, {-5, 2, 7, -11}, 30, 11},
+    {"frame 4", {surface_extent_display, 0}, 1280, 960, {-5, 2, 7, -11}, 41, 11},
+    {"frame 5", {surface_extent_display, 0}, 1024, 768, {-5, 2, 7, -11}, 52, 11},
+    {"frame 6", {surface_extent_display, 0}, 1280, 720, {-5, 2, 7, -11}, 63, 11},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SurfaceExtentChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SurfaceExtentChange surface_extent_changes[] = {
+    {surface_extent_display, 304, 0x00},
+    {surface_extent_display, 305, 0x00},
+    {surface_extent_display, 306, 0x00},
+    {surface_extent_display, 307, 0x00},
+    {surface_extent_display, 308, 0x00},
+    {surface_extent_display, 312, 0x00},
+    {surface_extent_display, 316, 0x00},
+    {surface_extent_display, 317, 0x00},
+    {surface_extent_display, 318, 0x00},
+    {surface_extent_display, 319, 0x00},
+    {surface_extent_display, 304, 0x00},
+    {surface_extent_display, 305, 0x00},
+    {surface_extent_display, 306, 0x00},
+    {surface_extent_display, 307, 0x00},
+    {surface_extent_display, 308, 0x00},
+    {surface_extent_display, 312, 0x01},
+    {surface_extent_display, 316, 0x01},
+    {surface_extent_display, 317, 0x00},
+    {surface_extent_display, 318, 0x00},
+    {surface_extent_display, 319, 0x00},
+    {surface_extent_display, 304, 0x00},
+    {surface_extent_display, 305, 0x00},
+    {surface_extent_display, 306, 0x00},
+    {surface_extent_display, 307, 0x00},
+    {surface_extent_display, 308, 0x00},
+    {surface_extent_display, 312, 0x04},
+    {surface_extent_display, 316, 0x03},
+    {surface_extent_display, 317, 0x00},
+    {surface_extent_display, 318, 0x00},
+    {surface_extent_display, 319, 0x00},
+    {surface_extent_display, 304, 0x00},
+    {surface_extent_display, 305, 0x00},
+    {surface_extent_display, 306, 0x00},
+    {surface_extent_display, 307, 0x00},
+    {surface_extent_display, 308, 0x00},
+    {surface_extent_display, 312, 0x80},
+    {surface_extent_display, 313, 0x02},
+    {surface_extent_display, 316, 0xe0},
+    {surface_extent_display, 317, 0x01},
+    {surface_extent_display, 318, 0x00},
+    {surface_extent_display, 319, 0x00},
+    {surface_extent_display, 304, 0x00},
+    {surface_extent_display, 305, 0x00},
+    {surface_extent_display, 306, 0x00},
+    {surface_extent_display, 307, 0x00},
+    {surface_extent_display, 308, 0x00},
+    {surface_extent_display, 312, 0x00},
+    {surface_extent_display, 313, 0x05},
+    {surface_extent_display, 316, 0xc0},
+    {surface_extent_display, 317, 0x03},
+    {surface_extent_display, 318, 0x00},
+    {surface_extent_display, 319, 0x00},
+    {surface_extent_display, 304, 0x00},
+    {surface_extent_display, 305, 0x00},
+    {surface_extent_display, 306, 0x00},
+    {surface_extent_display, 307, 0x00},
+    {surface_extent_display, 308, 0x00},
+    {surface_extent_display, 312, 0x00},
+    {surface_extent_display, 313, 0x04},
+    {surface_extent_display, 316, 0x00},
+    {surface_extent_display, 317, 0x03},
+    {surface_extent_display, 318, 0x00},
+    {surface_extent_display, 319, 0x00},
+    {surface_extent_display, 304, 0x00},
+    {surface_extent_display, 305, 0x00},
+    {surface_extent_display, 306, 0x00},
+    {surface_extent_display, 307, 0x00},
+    {surface_extent_display, 308, 0x00},
+    {surface_extent_display, 312, 0x00},
+    {surface_extent_display, 313, 0x05},
+    {surface_extent_display, 316, 0xd0},
+    {surface_extent_display, 317, 0x02},
+    {surface_extent_display, 318, 0x00},
+    {surface_extent_display, 319, 0x00},
+};
+// End of reference cases xxxyjjgsxx.
+// clang-format on
+
+void check_extent() {
+    for (const auto& c : surface_extent_cases) {
+        oa::kingdoms::present::surface::Frame frame(
+            c.display_width, c.display_height, c.display_width + 3
+        );
+        auto expected = std::to_array(c.display_clip);
+        frame.set_clip(expected[0], expected[1], expected[2], expected[3]);
+        frame.render_apply_surface_extent();
+        auto edges = std::as_writable_bytes(std::span{expected});
+        // The software display stores its clip immediately after the two sample keys.
+        constexpr auto origin =
+            offsetof(oa::kingdoms::KingdomsSoftwareBackend, block_after_sample_key);
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = surface_extent_changes[c.first_change + i];
+            OA_CHECK(change.buffer == surface_extent_display);
+            OA_CHECK(change.offset >= origin && change.offset - origin < edges.size());
+            if (change.offset >= origin && change.offset - origin < edges.size())
+                edges[change.offset - origin] = std::byte{change.value};
+        }
+        OA_CHECK(frame.clip_left() == expected[0]);
+        OA_CHECK(frame.clip_top() == expected[1]);
+        OA_CHECK(frame.clip_right() == expected[2]);
+        OA_CHECK(frame.clip_bottom() == expected[3]);
+    }
+}
+} // namespace
+
 int main() {
+    check_extent();
     oa::kingdoms::present::surface::Frame frame(4, 2);
     OA_CHECK(frame.width() == 4);
     OA_CHECK(frame.height() == 2);

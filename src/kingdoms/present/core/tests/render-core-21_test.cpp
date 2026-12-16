@@ -3999,6 +3999,133 @@ void check_rows() {
     );
 }
 
+// clang-format off
+// Reference cases, generated: set pzvgyyvrhw, 11 cases. Do not edit by hand.
+enum DepthKeyBuffer : int8_t { depth_key_picture, depth_key_colour, depth_key_depth };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DepthKeyRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct DepthKeyCase {
+    const char* name{};
+    DepthKeyRef picture_ref{};
+    uint8_t threshold{};
+    uint16_t picture_size[2]{};
+    uint8_t picture_key{};
+    DepthKeyRef picture_data{};
+    DepthKeyRef picture_aux{};
+    uint8_t colour_values[10]{};
+    uint8_t depth_values[10]{};
+    /// Index into depth_key_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr DepthKeyCase depth_key_cases[] = {
+    {"0", {depth_key_picture, 0}, 0u, {5u, 2u}, 9u, {depth_key_colour, 0}, {depth_key_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {0u, 1u, 2u, 90u, 255u, 125u, 126u, 124u, 9u, 9u}, 0, 1},
+    {"1", {depth_key_picture, 0}, 1u, {5u, 2u}, 9u, {depth_key_colour, 0}, {depth_key_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {0u, 1u, 2u, 90u, 255u, 125u, 126u, 124u, 9u, 9u}, 1, 2},
+    {"2", {depth_key_picture, 0}, 2u, {5u, 2u}, 9u, {depth_key_colour, 0}, {depth_key_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {0u, 1u, 2u, 90u, 255u, 125u, 126u, 124u, 9u, 9u}, 3, 3},
+    {"8", {depth_key_picture, 0}, 8u, {5u, 2u}, 9u, {depth_key_colour, 0}, {depth_key_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {0u, 1u, 2u, 90u, 255u, 125u, 126u, 124u, 9u, 9u}, 6, 3},
+    {"9", {depth_key_picture, 0}, 9u, {5u, 2u}, 9u, {depth_key_colour, 0}, {depth_key_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {0u, 1u, 2u, 90u, 255u, 125u, 126u, 124u, 9u, 9u}, 9, 4},
+    {"90", {depth_key_picture, 0}, 90u, {5u, 2u}, 9u, {depth_key_colour, 0}, {depth_key_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {0u, 1u, 2u, 90u, 255u, 125u, 126u, 124u, 9u, 9u}, 13, 5},
+    {"124", {depth_key_picture, 0}, 124u, {5u, 2u}, 9u, {depth_key_colour, 0}, {depth_key_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {0u, 1u, 2u, 90u, 255u, 125u, 126u, 124u, 9u, 9u}, 18, 6},
+    {"125", {depth_key_picture, 0}, 125u, {5u, 2u}, 9u, {depth_key_colour, 0}, {depth_key_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {0u, 1u, 2u, 90u, 255u, 125u, 126u, 124u, 9u, 9u}, 24, 7},
+    {"126", {depth_key_picture, 0}, 126u, {5u, 2u}, 9u, {depth_key_colour, 0}, {depth_key_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {0u, 1u, 2u, 90u, 255u, 125u, 126u, 124u, 9u, 9u}, 31, 8},
+    {"254", {depth_key_picture, 0}, 254u, {5u, 2u}, 9u, {depth_key_colour, 0}, {depth_key_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {0u, 1u, 2u, 90u, 255u, 125u, 126u, 124u, 9u, 9u}, 39, 8},
+    {"255", {depth_key_picture, 0}, 255u, {5u, 2u}, 9u, {depth_key_colour, 0}, {depth_key_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {0u, 1u, 2u, 90u, 255u, 125u, 126u, 124u, 9u, 9u}, 47, 9},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct DepthKeyChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr DepthKeyChange depth_key_changes[] = {
+    {depth_key_colour, 0, 0x09},
+    {depth_key_colour, 0, 0x09},
+    {depth_key_colour, 1, 0x09},
+    {depth_key_colour, 0, 0x09},
+    {depth_key_colour, 1, 0x09},
+    {depth_key_colour, 2, 0x09},
+    {depth_key_colour, 0, 0x09},
+    {depth_key_colour, 1, 0x09},
+    {depth_key_colour, 2, 0x09},
+    {depth_key_colour, 0, 0x09},
+    {depth_key_colour, 1, 0x09},
+    {depth_key_colour, 2, 0x09},
+    {depth_key_colour, 8, 0x09},
+    {depth_key_colour, 0, 0x09},
+    {depth_key_colour, 1, 0x09},
+    {depth_key_colour, 2, 0x09},
+    {depth_key_colour, 3, 0x09},
+    {depth_key_colour, 8, 0x09},
+    {depth_key_colour, 0, 0x09},
+    {depth_key_colour, 1, 0x09},
+    {depth_key_colour, 2, 0x09},
+    {depth_key_colour, 3, 0x09},
+    {depth_key_colour, 7, 0x09},
+    {depth_key_colour, 8, 0x09},
+    {depth_key_colour, 0, 0x09},
+    {depth_key_colour, 1, 0x09},
+    {depth_key_colour, 2, 0x09},
+    {depth_key_colour, 3, 0x09},
+    {depth_key_colour, 5, 0x09},
+    {depth_key_colour, 7, 0x09},
+    {depth_key_colour, 8, 0x09},
+    {depth_key_colour, 0, 0x09},
+    {depth_key_colour, 1, 0x09},
+    {depth_key_colour, 2, 0x09},
+    {depth_key_colour, 3, 0x09},
+    {depth_key_colour, 5, 0x09},
+    {depth_key_colour, 6, 0x09},
+    {depth_key_colour, 7, 0x09},
+    {depth_key_colour, 8, 0x09},
+    {depth_key_colour, 0, 0x09},
+    {depth_key_colour, 1, 0x09},
+    {depth_key_colour, 2, 0x09},
+    {depth_key_colour, 3, 0x09},
+    {depth_key_colour, 5, 0x09},
+    {depth_key_colour, 6, 0x09},
+    {depth_key_colour, 7, 0x09},
+    {depth_key_colour, 8, 0x09},
+    {depth_key_colour, 0, 0x09},
+    {depth_key_colour, 1, 0x09},
+    {depth_key_colour, 2, 0x09},
+    {depth_key_colour, 3, 0x09},
+    {depth_key_colour, 4, 0x09},
+    {depth_key_colour, 5, 0x09},
+    {depth_key_colour, 6, 0x09},
+    {depth_key_colour, 7, 0x09},
+    {depth_key_colour, 8, 0x09},
+};
+// End of reference cases pzvgyyvrhw.
+// clang-format on
+
+/// Compares every sample, including those above the depth limit.
+void check_depth_key() {
+    for (const auto& c : depth_key_cases) {
+        auto planes = c;
+        Picture image{c.picture_size[0], c.picture_size[1]};
+        image.key = c.picture_key;
+        image.data = depth_key_colour;
+        image.aux = depth_key_depth;
+        const PictureAccess access{&planes, [](void* owner, PictureReference slot) {
+                                       auto& input = *static_cast<DepthKeyCase*>(owner);
+                                       return slot == depth_key_colour ? input.colour_values
+                                                                       : input.depth_values;
+                                   }};
+        auto expected = std::to_array(c.colour_values);
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto change = depth_key_changes[c.first_change + i];
+            OA_CHECK(change.buffer == depth_key_colour);
+            expected.at(change.offset) = change.value;
+        }
+        render_write_picture_key(image, c.threshold, access);
+        OA_CHECK(std::to_array(planes.colour_values) == expected);
+        OA_CHECK(std::to_array(planes.depth_values) == std::to_array(c.depth_values));
+    }
+}
 } // namespace
 
 void check_render_core_21() {
@@ -4006,13 +4133,13 @@ void check_render_core_21() {
         "render_alloc_picture_plane",
         "render_alloc_two_plane_picture",
         "render_fill_picture_plane",
-        "render_blit_nonkey_pixels",
-        "render_write_picture_key"
+        "render_blit_nonkey_pixels"
     };
     const auto pending = pending_render_core_21();
     OA_CHECK(pending.size() == std::size(waiting));
     for (size_t i = 0; i < std::min(pending.size(), std::size(waiting)); ++i)
         OA_CHECK(pending[i].starts_with(waiting[i]));
+    check_depth_key();
     check_animation();
     check_palettes();
     check_files();

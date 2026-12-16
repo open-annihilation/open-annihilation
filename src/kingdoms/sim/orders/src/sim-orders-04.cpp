@@ -631,7 +631,7 @@ void sim_collect_repair_target(
     const auto& def = definition_of(carrier, hooks);
     const auto& seat = owner_of(carrier, hooks);
     const auto& target_seat = owner_of(candidate, hooks);
-    int32_t accepted = carrier_may_lift(
+    int32_t accepted = can_repair_target(
         carrier,
         def,
         seat,

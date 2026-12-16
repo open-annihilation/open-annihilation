@@ -8,6 +8,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/sim/sight.hpp"
 
 #include <array>
 #include <bit>
@@ -298,20 +299,21 @@ void draw_effects(
     const EffectHooks& hooks
 ) {
     need(hooks.prepare, "prepare effects")(hooks.context, owner);
-    for (const auto* node = resolve_node(owner.head, hooks); node != nullptr;
+    for (const auto* node = resolve_node(owner.active, hooks); node != nullptr;
          node = resolve_node(node->next, hooks)) {
-        const MapPoint point = node->point;
+        const MapPoint point = node->position;
         if (need(hooks.on_screen, "effect on screen")(hooks.context, point) == 0)
             continue;
         if (!point_visible(point, seat, settings, grid, los, game.periodic_seat))
             continue;
-        if (node->animated == 0)
+        if (node->timed == 0)
             continue;
-        const uint32_t elapsed_bits = game.sim_tick - node->started;
+        const uint32_t elapsed_bits = game.sim_tick - node->start;
         const int32_t elapsed = static_cast<int32_t>(elapsed_bits);
-        if (node->frame_index >= effect_frame_table.size())
+        const auto index = static_cast<uint32_t>(node->light);
+        if (index >= effect_frame_table.size())
             not_implemented("effect frame table");
-        const int32_t value = frame_value(elapsed, effect_frame_table[node->frame_index]);
+        const int32_t value = frame_value(elapsed, effect_frame_table[index]);
         const int32_t scaled =
             oa::base::game_math::truncate_low32(static_cast<double>(value) * sprite_frame_scale);
         const int32_t x = effect_screen_x(point, game.view_x);
@@ -320,21 +322,23 @@ void draw_effects(
             hooks.context, x, y, value / 2, scaled / 2, sprite_frame_kind
         );
     }
-    for (const auto* node = resolve_node(owner.head, hooks); node != nullptr;
+    for (const auto* node = resolve_node(owner.active, hooks); node != nullptr;
          node = resolve_node(node->next, hooks)) {
-        const MapPoint point = node->point;
+        const MapPoint point = node->position;
         if (need(hooks.on_screen, "effect on screen")(hooks.context, point) == 0)
             continue;
         if (!point_visible(point, seat, settings, grid, los, game.periodic_seat))
             continue;
-        if (node->sprite.ready == 0)
+        if (node->cursor.sequence == 0)
             continue;
         const int sprite = need(hooks.sprite, "effect sprite")(
             hooks.context, std::as_bytes(std::span{node, 1}).first<sizeof(SpritePart)>()
         );
         const int32_t x = effect_screen_x(point, game.view_x);
         const int32_t y = effect_screen_y(point, game.view_y);
-        need(hooks.draw_sprite, "effect sprite draw")(hooks.context, sprite, x, y, 0, 0, 0);
+        need(hooks.draw_sprite, "effect sprite draw")(
+            hooks.context, sprite, x, y, 0, 0, 0, world_short(point.y)
+        );
     }
 }
 
@@ -349,7 +353,9 @@ void draw_ground(
     );
     const int32_t x = effect_screen_x(point, game.view_x);
     const int32_t y = effect_screen_y(point, game.view_y);
-    need(hooks.draw_sprite, "effect sprite draw")(hooks.context, sprite, x, y, 0, 0, 0);
+    need(hooks.draw_sprite, "effect sprite draw")(
+        hooks.context, sprite, x, y, 0, 0, 0, world_short(point.y)
+    );
 }
 
 void draw_raised_at(
@@ -366,7 +372,7 @@ void draw_raised_at(
     const int32_t x = effect_screen_x(point, game.view_x);
     const int32_t y =
         screen_difference(screen_difference(world_short(point.z), game.view_y), height >> 1);
-    need(hooks.draw_sprite, "effect sprite draw")(hooks.context, sprite, x, y, 1, 0, 0);
+    need(hooks.draw_sprite, "effect sprite draw")(hooks.context, sprite, x, y, 1, 0, 0, height);
 }
 
 } // namespace
@@ -396,6 +402,73 @@ bool local_seat_sees_point(
         grid,
         los,
         periodic_seat
+    );
+}
+
+bool feature_in_sight(
+    const KingdomsPlayer& seat,
+    int16_t x,
+    int16_t z,
+    int16_t width,
+    int16_t depth,
+    int16_t height,
+    const KingdomsMatchSettings& settings,
+    const uint16_t* grid,
+    const uint8_t* los,
+    uint8_t periodic_seat
+) noexcept {
+    const auto visible = [&](int32_t column, int32_t row) {
+        constexpr int32_t plot_size = 16;
+        return seat_visible(
+            seat,
+            static_cast<int16_t>(column * plot_size),
+            height,
+            static_cast<int16_t>(row * plot_size),
+            settings,
+            grid,
+            los,
+            periodic_seat
+        );
+    };
+    return visible(x, z) || visible(x + width, z + depth);
+}
+
+bool ui_hud_format_unit_number(
+    const KingdomsGame& game,
+    uint8_t viewer,
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    const KingdomsMatchSettings& settings,
+    const SightBuffers& buffers
+) noexcept {
+    constexpr uint8_t hidden = 4;
+    constexpr uint32_t occupancy = 3;
+    if (unit.seat == static_cast<oa_ref32>(viewer) + 1)
+        return true;
+    if ((unit.activity & hidden) || !(unit.flags & occupancy))
+        return false;
+    if (viewer >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
+        not_implemented("unit sight viewer");
+    return oa::sim::sight::corners_visible(
+        {static_cast<uint32_t>(unit.pos_x) + static_cast<uint32_t>(def.extent_min_x),
+         static_cast<uint32_t>(unit.pos_y) + static_cast<uint32_t>(def.extent_or_model),
+         static_cast<uint32_t>(unit.pos_z) + static_cast<uint32_t>(def.extent_min_z)},
+        static_cast<uint32_t>(def.extent_width_x),
+        static_cast<uint32_t>(def.extent_width_y),
+        static_cast<uint32_t>(def.extent_width_z),
+        [&](const auto& p) {
+            const MapPoint point{
+                static_cast<int32_t>(p[0]), static_cast<int32_t>(p[1]), static_cast<int32_t>(p[2])
+            };
+            return local_seat_sees_point(
+                game.players[viewer],
+                point,
+                settings,
+                buffers.grid,
+                buffers.los[viewer],
+                game.periodic_seat
+            );
+        }
     );
 }
 

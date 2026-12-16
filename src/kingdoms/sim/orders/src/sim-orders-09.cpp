@@ -73,12 +73,12 @@ int16_t high_word(int32_t fixed) noexcept {
     return static_cast<int16_t>(static_cast<uint32_t>(fixed) >> 16);
 }
 
-int32_t goal_cell_x(const VtolOrder& order) noexcept {
-    return high_word(order.goal_x);
+int32_t goal_cell_x(const KingdomsOrder& order) noexcept {
+    return high_word(order.pos_x);
 }
 
-int32_t goal_cell_z(const VtolOrder& order) noexcept {
-    return high_word(order.goal_z);
+int32_t goal_cell_z(const KingdomsOrder& order) noexcept {
+    return high_word(order.pos_z);
 }
 
 /// Tests the whole altitude word against the match limit.
@@ -113,9 +113,9 @@ int32_t snap_axis(int32_t coord, int16_t footprint) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(sum) << 19);
 }
 
-void snap_goal(VtolOrder& order, const KingdomsUnit& unit) noexcept {
-    order.goal_x = snap_axis(order.goal_x, unit.footprint_x);
-    order.goal_z = snap_axis(order.goal_z, unit.footprint_z);
+void snap_goal(KingdomsOrder& order, const KingdomsUnit& unit) noexcept {
+    order.pos_x = snap_axis(order.pos_x, unit.footprint_x);
+    order.pos_z = snap_axis(order.pos_z, unit.footprint_z);
 }
 
 uint32_t draw(uint32_t& state, uint32_t bound) noexcept {
@@ -127,7 +127,7 @@ WorldPos unit_pos(const KingdomsUnit& unit) noexcept {
 }
 
 const KingdomsUnitDef& definition_of(const KingdomsUnit& unit, const VtolFormationHooks& hooks) {
-    const KingdomsUnitDef* def = need(hooks.definition_of, "definition_of")(unit);
+    const KingdomsUnitDef* def = need(hooks.definition_of, "definition_of")(hooks.context, unit);
     if (def == nullptr)
         missing("unit definition");
     return *def;
@@ -138,33 +138,33 @@ bool can_fly(const KingdomsUnit& unit, const VtolFormationHooks& hooks) {
 }
 
 KingdomsUnit& unit_of(uint32_t ref, const VtolFormationHooks& hooks, const char* name) {
-    KingdomsUnit* unit = need(hooks.unit_from_ref, "unit_from_ref")(ref);
+    KingdomsUnit* unit = need(hooks.unit_from_ref, "unit_from_ref")(hooks.context, ref);
     if (unit == nullptr)
         missing(name);
     return *unit;
 }
 
-VtolOrder& make_order(const OrderDraft& draft, const VtolFormationHooks& hooks) {
-    VtolOrder* created = need(hooks.make_order, "make_order")(draft);
+KingdomsOrder& make_order(const OrderDraft& draft, const VtolFormationHooks& hooks) {
+    KingdomsOrder* created = need(hooks.make_order, "make_order")(hooks.context, draft);
     if (created == nullptr)
         missing("vtol order");
     return *created;
 }
 
-void queue_order(KingdomsUnit& unit, VtolOrder& created, const VtolFormationHooks& hooks) {
-    need(hooks.queue_order, "queue_order")(unit, created);
+void queue_order(KingdomsUnit& unit, KingdomsOrder& created, const VtolFormationHooks& hooks) {
+    need(hooks.queue_order, "queue_order")(hooks.context, unit, created);
 }
 
-void destroy_order(VtolOrder& created, const VtolFormationHooks& hooks) {
-    need(hooks.destroy_order, "destroy_order")(created);
+void destroy_order(KingdomsOrder& created, const VtolFormationHooks& hooks) {
+    need(hooks.destroy_order, "destroy_order")(hooks.context, created);
 }
 
-void wait_order(VtolOrder& order, int32_t delay, const VtolFormationHooks& hooks) {
-    need(hooks.wait_order, "wait_order")(order, delay);
+void wait_order(KingdomsOrder& order, int32_t delay, const VtolFormationHooks& hooks) {
+    need(hooks.wait_order, "wait_order")(hooks.context, order, delay);
 }
 
 uint8_t script_of(const char* name, const VtolFormationHooks& hooks) {
-    return need(hooks.script_id_of, "script_id_of")(name);
+    return need(hooks.script_id_of, "script_id_of")(hooks.context, name);
 }
 
 OrderDraft blank_draft(uint8_t script) noexcept {
@@ -173,23 +173,26 @@ OrderDraft blank_draft(uint8_t script) noexcept {
     return draft;
 }
 
-MoveTarget* make_move(const WorldPos& position, VtolOrder& order, const VtolFormationHooks& hooks) {
-    return need(hooks.make_move, "make_move")(position, order);
+map::FlyingGoal*
+make_move(const WorldPos& position, KingdomsOrder& order, const VtolFormationHooks& hooks) {
+    return need(hooks.make_move, "make_move")(hooks.context, position, order);
 }
 
-void hold_move(MoveTarget* move, uint16_t hold, const VtolFormationHooks& hooks) {
+void hold_move(map::FlyingGoal* move, uint16_t hold, const VtolFormationHooks& hooks) {
     if (move == nullptr)
         missing("move target");
-    need(hooks.mark_move_hold, "mark_move_hold")(*move, hold);
+    need(hooks.mark_move_hold, "mark_move_hold")(hooks.context, *move, hold);
 }
 
-void apply_move(VtolOrder& order, MoveTarget* move, const VtolFormationHooks& hooks) {
-    need(hooks.apply_move, "apply_move")(order, move);
+void apply_move(KingdomsOrder& order, map::FlyingGoal* move, const VtolFormationHooks& hooks) {
+    need(hooks.apply_move, "apply_move")(hooks.context, order, move);
 }
 
 uint16_t
 heading_between(const WorldPos& from, const WorldPos& to, const VtolFormationHooks& hooks) {
-    return static_cast<uint16_t>(need(hooks.heading_between, "heading_between")(from, to));
+    return static_cast<uint16_t>(
+        need(hooks.heading_between, "heading_between")(hooks.context, from, to)
+    );
 }
 
 WorldPos stepped(const WorldPos& origin, uint16_t heading, int32_t reach) noexcept {
@@ -201,7 +204,10 @@ WorldPos stepped(const WorldPos& origin, uint16_t heading, int32_t reach) noexce
 }
 
 int32_t turn_inside(
-    KingdomsUnit& unit, VtolOrder& order, const KingdomsGame& game, const VtolFormationHooks& hooks
+    KingdomsUnit& unit,
+    KingdomsOrder& order,
+    const KingdomsGame& game,
+    const VtolFormationHooks& hooks
 ) {
     const WorldPos origin = unit_pos(unit);
     WorldPos clamped = origin;
@@ -209,22 +215,22 @@ int32_t turn_inside(
     clamped.z = clamp_axis(origin.z, game.screen_div_y);
     const uint16_t heading = heading_between(origin, clamped, hooks);
     const WorldPos sum = stepped(origin, heading, clamp_reach);
-    MoveTarget* move = make_move(sum, order, hooks);
+    map::FlyingGoal* move = make_move(sum, order, hooks);
     hold_move(move, 0x80, hooks);
-    order.flags |= move_hold_bits;
+    order.pieces |= move_hold_bits;
     apply_move(order, move, hooks);
     return 2;
 }
 
 int32_t
 within_span(KingdomsUnit& unit, int32_t mode, int32_t span, const VtolFormationHooks& hooks) {
-    return need(hooks.within_span, "within_span")(unit, mode, span);
+    return need(hooks.within_span, "within_span")(hooks.context, unit, mode, span);
 }
 
 WorldPos
 span_point(KingdomsUnit& unit, int32_t third, int32_t fourth, const VtolFormationHooks& hooks) {
     WorldPos out{};
-    WorldPos* got = need(hooks.span_point, "span_point")(out, unit, third, fourth);
+    WorldPos* got = need(hooks.span_point, "span_point")(hooks.context, out, unit, third, fourth);
     if (got == nullptr)
         missing("span point");
     return *got;
@@ -232,12 +238,12 @@ span_point(KingdomsUnit& unit, int32_t third, int32_t fourth, const VtolFormatio
 
 void prepare_flight(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     int32_t third,
     int32_t fourth,
     const VtolFormationHooks& hooks
 ) {
-    need(hooks.prepare_flight, "prepare_flight")(unit, order, third, fourth);
+    need(hooks.prepare_flight, "prepare_flight")(hooks.context, unit, order, third, fourth);
 }
 
 bool queue_step_out(
@@ -247,8 +253,8 @@ bool queue_step_out(
     OrderDraft draft = blank_draft(script_of(name, hooks));
     const int32_t sum = roll + static_cast<int32_t>(unit.footprint_x);
     draft.heading_seed = static_cast<int32_t>(static_cast<uint32_t>(sum) << 4);
-    VtolOrder& created = make_order(draft, hooks);
-    if (created.script_id != 0) {
+    KingdomsOrder& created = make_order(draft, hooks);
+    if (created.kind != 0) {
         queue_order(unit, created, hooks);
         return true;
     }
@@ -261,8 +267,8 @@ bool queue_formation(
 ) {
     OrderDraft draft = blank_draft(script_of(name, hooks));
     draft.span = span;
-    VtolOrder& created = make_order(draft, hooks);
-    if (created.script_id != 0) {
+    KingdomsOrder& created = make_order(draft, hooks);
+    if (created.kind != 0) {
         queue_order(unit, created, hooks);
         return true;
     }
@@ -282,27 +288,27 @@ int32_t trunc_distance(int32_t dx, int32_t dz) noexcept {
 }
 
 void start_named(KingdomsUnit& unit, const char* name, const VtolFormationHooks& hooks) {
-    need(hooks.start_script, "start_script")(unit.script, name, 0, 1);
+    need(hooks.start_script, "start_script")(hooks.context, unit.script, name, 0, 1);
 }
 
 int32_t
 landing_delta(const KingdomsUnit& unit, const KingdomsGame& game, const VtolFormationHooks& hooks) {
     const WorldPos pos = unit_pos(unit);
     const int32_t sea = static_cast<int32_t>(game.sea_level);
-    int32_t height = need(hooks.terrain_height, "terrain_height")(pos);
+    int32_t height = need(hooks.terrain_height, "terrain_height")(hooks.context, pos);
     if (height > sea)
-        height = hooks.terrain_height(pos);
+        height = hooks.terrain_height(hooks.context, pos);
     else
         height = sea;
     const int32_t sea_again = static_cast<int32_t>(game.sea_level);
     if (height <= sea_again)
-        return hooks.terrain_height(pos) - sea_again;
+        return hooks.terrain_height(hooks.context, pos) - sea_again;
     return 0;
 }
 
 int32_t repair_search(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     uint32_t caller_flags,
     uint32_t& draw_state,
     const VtolFormationHooks& hooks
@@ -317,63 +323,63 @@ int32_t repair_search(
         point.z = wrap_add(point.z, shift16(roll_z - half));
         point.x = snap_axis(point.x, unit.footprint_x);
         point.z = snap_axis(point.z, unit.footprint_z);
-        if (need(hooks.landing_clear, "landing_clear")(unit, point) != 0) {
-            MoveTarget* move = make_move(point, order, hooks);
+        if (need(hooks.landing_clear, "landing_clear")(hooks.context, unit, point) != 0) {
+            map::FlyingGoal* move = make_move(point, order, hooks);
             apply_move(order, move, hooks);
-            order.flags = move_hold_bits;
+            order.pieces = move_hold_bits;
             return 2;
         }
         span += search_span_step;
         half += search_half_step;
     }
     if ((caller_flags & move_hold_bits) != 0) {
-        order.heading_seed = static_cast<int32_t>(
-            static_cast<uint32_t>(order.heading_seed) + static_cast<uint32_t>(heading_step)
+        order.count = static_cast<int32_t>(
+            static_cast<uint32_t>(order.count) + static_cast<uint32_t>(heading_step)
         );
     }
-    const uint16_t heading = static_cast<uint16_t>(order.heading_seed);
-    const WorldPos goal{order.goal_x, order.goal_y, order.goal_z};
+    const uint16_t heading = static_cast<uint16_t>(order.count);
+    const WorldPos goal{order.pos_x, order.pos_y, order.pos_z};
     const WorldPos step = stepped(goal, heading, search_reach);
-    MoveTarget* move = make_move(step, order, hooks);
+    map::FlyingGoal* move = make_move(step, order, hooks);
     hold_move(move, 0x40, hooks);
     apply_move(order, move, hooks);
-    order.flags |= move_hold_bits;
+    order.pieces |= move_hold_bits;
     return 2;
 }
 
 int32_t repair_phase_2(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     uint32_t caller_flags,
     const KingdomsGame& game,
     uint32_t& draw_state,
     const VtolFormationHooks& hooks
 ) {
     const WorldPos pos = unit_pos(unit);
-    if (need(hooks.landing_clear, "landing_clear")(unit, pos) != 0) {
+    if (need(hooks.landing_clear, "landing_clear")(hooks.context, unit, pos) != 0) {
         const KingdomsUnitDef& def = definition_of(unit, hooks);
         if ((def.capability_flags & OA_KINGDOMS_CAP_CAN_TRANSPORT) != 0)
             start_named(unit, end_transport_name, hooks);
         start_named(unit, begin_landing_name, hooks);
-        need(hooks.notify_script, "notify_script")(unit, begin_landing_name);
-        MoveTarget* move = make_move(pos, order, hooks);
+        need(hooks.notify_script, "notify_script")(hooks.context, unit, begin_landing_name);
+        map::FlyingGoal* move = make_move(pos, order, hooks);
         const int32_t delta = landing_delta(unit, game, hooks);
         if (move == nullptr)
             missing("move target");
-        need(hooks.mark_move_height, "mark_move_height")(*move, delta);
+        need(hooks.mark_move_height, "mark_move_height")(hooks.context, *move, delta);
         apply_move(order, move, hooks);
-        order.flags = move_hold_bits;
-        need(hooks.report_activity, "report_activity")(unit, 1, 0);
+        order.pieces = move_hold_bits;
+        need(hooks.report_activity, "report_activity")(hooks.context, unit, 1, 0);
         return 1;
     }
     return repair_search(unit, order, caller_flags, draw_state, hooks);
 }
 
 int32_t queue_builder(KingdomsUnit& unit, const VtolFormationHooks& hooks) {
-    KingdomsUnit* builder = need(hooks.pick_builder, "pick_builder")(unit);
+    KingdomsUnit* builder = need(hooks.pick_builder, "pick_builder")(hooks.context, unit);
     if (builder == nullptr)
         return 0;
-    return need(hooks.queue_chosen, "queue_chosen")(unit, *builder, 0, 0, 1, 0);
+    return need(hooks.queue_chosen, "queue_chosen")(hooks.context, unit, *builder, 0, 0, 1, 0);
 }
 
 uint32_t weapon_ref(const KingdomsUnitDef& def, uint8_t slot, const VtolFormationHooks& hooks) {
@@ -383,7 +389,7 @@ uint32_t weapon_ref(const KingdomsUnitDef& def, uint8_t slot, const VtolFormatio
         return def.weapon_2;
     if (slot == 2)
         return def.weapon_3;
-    return need(hooks.weapon_ref_at, "weapon_ref_at")(def, slot);
+    return need(hooks.weapon_ref_at, "weapon_ref_at")(hooks.context, def, slot);
 }
 
 uint32_t bad_table(const KingdomsUnitDef& def, uint8_t slot, const VtolFormationHooks& hooks) {
@@ -393,21 +399,24 @@ uint32_t bad_table(const KingdomsUnitDef& def, uint8_t slot, const VtolFormation
         return def.bad_target_secondary;
     if (slot == 2)
         return def.bad_target_special;
-    return need(hooks.bad_target_table, "bad_target_table")(def, slot);
+    return need(hooks.bad_target_table, "bad_target_table")(hooks.context, def, slot);
 }
 
 bool category_set(uint32_t table, uint16_t key, const VtolFormationHooks& hooks) {
     if (table == 0)
         missing("category table");
-    return need(hooks.category_bit, "category_bit")(table, key) != 0;
+    return need(hooks.category_bit, "category_bit")(hooks.context, table, key) != 0;
 }
 
 uint8_t behavior_byte(
-    const KingdomsWeapon& weapon, uint8_t (*query)(const KingdomsWeapon&), const char* name
+    const KingdomsWeapon& weapon,
+    void* context,
+    uint8_t (*query)(void*, const KingdomsWeapon&),
+    const char* name
 ) {
     if (weapon.behavior == 0)
         missing("weapon behavior");
-    return need(query, name)(weapon);
+    return need(query, name)(context, weapon);
 }
 
 const KingdomsWeapon*
@@ -415,11 +424,11 @@ weapon_at(const KingdomsUnitDef& def, uint8_t slot, const VtolFormationHooks& ho
     const uint32_t ref = weapon_ref(def, slot, hooks);
     if (ref == 0)
         return nullptr;
-    return need(hooks.weapon_from_ref, "weapon_from_ref")(ref);
+    return need(hooks.weapon_from_ref, "weapon_from_ref")(hooks.context, ref);
 }
 
-int32_t wait_two(VtolOrder& order, uint32_t& draw_state, const VtolFormationHooks& hooks) {
-    order.flags = move_hold_bits;
+int32_t wait_two(KingdomsOrder& order, uint32_t& draw_state, const VtolFormationHooks& hooks) {
+    order.pieces = move_hold_bits;
     wait_order(order, static_cast<int32_t>(draw(draw_state, 0x0a) + 5), hooks);
     return 2;
 }
@@ -427,30 +436,31 @@ int32_t wait_two(VtolOrder& order, uint32_t& draw_state, const VtolFormationHook
 bool squad_ready(const KingdomsUnit& unit, const VtolFormationHooks& hooks) {
     const uint32_t seat = unit.seat;
     const uint32_t squad = unit.squad_index;
-    if (need(hooks.squad_first, "squad_first")(seat, squad) == 0)
+    if (need(hooks.squad_first, "squad_first")(hooks.context, seat, squad) == 0)
         return false;
-    if (need(hooks.squad_second, "squad_second")(seat, squad) != 0)
+    if (need(hooks.squad_second, "squad_second")(hooks.context, seat, squad) != 0)
         return true;
-    if (need(hooks.squad_third, "squad_third")(seat, squad) != 0)
+    if (need(hooks.squad_third, "squad_third")(hooks.context, seat, squad) != 0)
         return true;
-    return need(hooks.squad_fourth, "squad_fourth")(seat, squad) != 0;
+    return need(hooks.squad_fourth, "squad_fourth")(hooks.context, seat, squad) != 0;
 }
 
 int32_t accept_chosen(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     KingdomsUnit& chosen,
     const KingdomsUnitDef& def,
     uint32_t& draw_state,
     const VtolFormationHooks& hooks
 ) {
-    if (order.tag > 0 && (unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) == move_order_low) {
+    if (order.extra > 0 && (unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) == move_order_low) {
         const int32_t dx = high_word(chosen.pos_x) - goal_cell_x(order);
         const int32_t dz = high_word(chosen.pos_z) - goal_cell_z(order);
         if (trunc_distance(dx, dz) >= static_cast<int32_t>(def.maneuver_leash))
             return wait_two(order, draw_state, hooks);
     }
-    const uint8_t script = need(hooks.choose_script, "choose_script")(3, unit, &chosen, nullptr, 0);
+    const uint8_t script =
+        need(hooks.choose_script, "choose_script")(hooks.context, 3, unit, &chosen, nullptr, 0);
     if (script == 0)
         return wait_two(order, draw_state, hooks);
     apply_move(order, nullptr, hooks);
@@ -458,12 +468,12 @@ int32_t accept_chosen(
     draft.subject = &chosen;
     draft.tag = 1;
     draft.span = static_cast<int32_t>(def.maneuver_leash);
-    VtolOrder& created = make_order(draft, hooks);
-    if (created.script_id == 0) {
+    KingdomsOrder& created = make_order(draft, hooks);
+    if (created.kind == 0) {
         destroy_order(created, hooks);
         return wait_two(order, draw_state, hooks);
     }
-    if (order.tag < 0) {
+    if (order.extra < 0) {
         const int16_t cell_x = high_word(unit.pos_x);
         const int16_t cell_z = high_word(unit.pos_z);
         created.mark_x = cell_x;
@@ -471,13 +481,13 @@ int32_t accept_chosen(
         queue_order(unit, created, hooks);
         order.mark_x = cell_x;
         order.mark_z = cell_z;
-        order.phase = 5;
+        order.state = 5;
         return 4;
     }
     created.mark_x = static_cast<int16_t>(goal_cell_x(order));
     created.mark_z = static_cast<int16_t>(goal_cell_z(order));
     queue_order(unit, created, hooks);
-    order.phase = 0;
+    order.state = 0;
     return 4;
 }
 
@@ -493,8 +503,9 @@ bool credit_ready(
         return false;
     if (!zero_or_unordered(credit.build_remaining))
         return false;
-    KingdomsPlayer* owner = need(hooks.player_from_ref, "player_from_ref")(unit.seat);
-    KingdomsPlayer* other = hooks.player_from_ref(credit.seat);
+    KingdomsPlayer* owner =
+        need(hooks.player_from_ref, "player_from_ref")(hooks.context, unit.seat);
+    KingdomsPlayer* other = hooks.player_from_ref(hooks.context, credit.seat);
     if (owner == nullptr || other == nullptr)
         missing("seat");
     if (other->index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
@@ -520,19 +531,21 @@ bool credit_ready(
     }
     if (category_set(def.no_target, credit.type_index, hooks))
         return false;
-    const uint8_t slot = static_cast<uint8_t>(need(hooks.selected_weapon, "selected_weapon")(unit));
+    const uint8_t slot =
+        static_cast<uint8_t>(need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit));
     if (category_set(bad_table(def, slot, hooks), credit.type_index, hooks))
         return false;
-    const uint32_t selected = hooks.selected_weapon(unit);
-    if (need(hooks.engage, "engage")(unit, credit, selected) != 0)
+    const uint32_t selected = hooks.selected_weapon(hooks.context, unit);
+    if (need(hooks.engage, "engage")(hooks.context, unit, credit, selected) != 0)
         return true;
     int32_t limit = (static_cast<int32_t>(def.maneuver_leash) * 9) / 10;
-    const uint8_t range_slot = static_cast<uint8_t>(hooks.selected_weapon(unit));
+    const uint8_t range_slot = static_cast<uint8_t>(hooks.selected_weapon(hooks.context, unit));
     const KingdomsWeapon* weapon = weapon_at(def, range_slot, hooks);
     if (weapon == nullptr)
         missing("weapon");
-    if (behavior_byte(*weapon, hooks.behavior_range, "behavior_range") == 0) {
-        const uint8_t selected_again = static_cast<uint8_t>(hooks.selected_weapon(unit));
+    if (behavior_byte(*weapon, hooks.context, hooks.behavior_range, "behavior_range") == 0) {
+        const uint8_t selected_again =
+            static_cast<uint8_t>(hooks.selected_weapon(hooks.context, unit));
         const KingdomsWeapon* ranged = weapon_at(def, selected_again, hooks);
         if (ranged == nullptr)
             missing("weapon");
@@ -551,21 +564,22 @@ bool weapon_ready(
     const KingdomsUnitDef& def,
     const VtolFormationHooks& hooks
 ) {
-    const uint8_t slot = static_cast<uint8_t>(need(hooks.selected_weapon, "selected_weapon")(unit));
+    const uint8_t slot =
+        static_cast<uint8_t>(need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit));
     const KingdomsWeapon* weapon = weapon_at(def, slot, hooks);
     if (weapon == nullptr)
         return false;
-    if (behavior_byte(*weapon, hooks.behavior_stone, "behavior_stone") != 0) {
+    if (behavior_byte(*weapon, hooks.context, hooks.behavior_stone, "behavior_stone") != 0) {
         const KingdomsUnitDef& credit_def = definition_of(credit, hooks);
         if ((credit_def.special_flags & OA_KINGDOMS_SPECIAL_CANT_STONE) != 0)
             return false;
     }
-    if (behavior_byte(*weapon, hooks.behavior_freeze, "behavior_freeze") != 0) {
+    if (behavior_byte(*weapon, hooks.context, hooks.behavior_freeze, "behavior_freeze") != 0) {
         const KingdomsUnitDef& credit_def = definition_of(credit, hooks);
         if ((credit_def.special_flags & OA_KINGDOMS_SPECIAL_CANT_FREEZE) != 0)
             return false;
     }
-    if (behavior_byte(*weapon, hooks.behavior_range, "behavior_range") != 0) {
+    if (behavior_byte(*weapon, hooks.context, hooks.behavior_range, "behavior_range") != 0) {
         if ((credit.flags & flag_low_pair) != flag_low_a)
             return false;
     }
@@ -577,22 +591,22 @@ bool weapon_ready(
         if ((credit.flags & flag_low_pair) == flag_low_b)
             return false;
     }
-    return need(hooks.weapon_accepts, "weapon_accepts")(*weapon, credit) != 0;
+    return need(hooks.weapon_accepts, "weapon_accepts")(hooks.context, *weapon, credit) != 0;
 }
 
 int32_t engage_phase(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     uint32_t caller_flags,
     uint32_t& draw_state,
     const VtolFormationHooks& hooks
 ) {
     if ((caller_flags & move_hold_bits) != 0)
         return 1;
-    const bool maze = order.tag < 0 || (unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) != 0;
-    if (order.tag == 0 || !maze)
+    const bool maze = order.extra < 0 || (unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) != 0;
+    if (order.extra == 0 || !maze)
         return wait_two(order, draw_state, hooks);
-    KingdomsUnit* builder = need(hooks.pick_builder, "pick_builder")(unit);
+    KingdomsUnit* builder = need(hooks.pick_builder, "pick_builder")(hooks.context, unit);
     if (builder != nullptr)
         return accept_chosen(unit, order, *builder, definition_of(unit, hooks), draw_state, hooks);
     if (unit.credit_unit == 0)
@@ -606,7 +620,7 @@ int32_t engage_phase(
     return accept_chosen(unit, order, credit, def, draw_state, hooks);
 }
 
-int32_t formation_far(KingdomsUnit& unit, VtolOrder& order, const VtolFormationHooks& hooks) {
+int32_t formation_far(KingdomsUnit& unit, KingdomsOrder& order, const VtolFormationHooks& hooks) {
     const KingdomsUnitDef& def = definition_of(unit, hooks);
     const int32_t goal_x = goal_cell_x(order);
     const int32_t goal_z = goal_cell_z(order);
@@ -615,7 +629,7 @@ int32_t formation_far(KingdomsUnit& unit, VtolOrder& order, const VtolFormationH
         trunc_distance(high_word(unit.pos_x) - goal_x, high_word(unit.pos_z) - goal_z);
     const int32_t limit = static_cast<int32_t>(def.maneuver_leash) / 3 + mark_distance;
     if (unit_distance <= limit) {
-        order.phase = 0;
+        order.state = 0;
         return 4;
     }
     WorldPos point{
@@ -623,29 +637,30 @@ int32_t formation_far(KingdomsUnit& unit, VtolOrder& order, const VtolFormationH
         unit.pos_y,
         static_cast<int32_t>(static_cast<uint32_t>(static_cast<int32_t>(order.mark_z)) << 16)
     };
-    const uint8_t script = need(hooks.choose_script, "choose_script")(2, unit, nullptr, &point, 0);
+    const uint8_t script =
+        need(hooks.choose_script, "choose_script")(hooks.context, 2, unit, nullptr, &point, 0);
     if (script == 0)
         return 7;
     OrderDraft draft = blank_draft(script);
     draft.goal = &point;
     draft.heading_seed = static_cast<int32_t>(def.maneuver_leash >> 2);
     draft.tag = 1;
-    VtolOrder& created = make_order(draft, hooks);
-    if (created.script_id == 0) {
+    KingdomsOrder& created = make_order(draft, hooks);
+    if (created.kind == 0) {
         destroy_order(created, hooks);
         return 7;
     }
     queue_order(unit, created, hooks);
-    order.phase = 0;
+    order.state = 0;
     return 4;
 }
 
-bool farther_than_unit(const VtolOrder& order, const WorldPos& span, const KingdomsUnit& unit) {
+bool farther_than_unit(const KingdomsOrder& order, const WorldPos& span, const KingdomsUnit& unit) {
     const int32_t span_high = oa::base::game_math::squared_magnitude_high(
-        order.goal_x - span.x, order.goal_y - span.y, order.goal_z - span.z
+        order.pos_x - span.x, order.pos_y - span.y, order.pos_z - span.z
     );
     const int32_t unit_high = oa::base::game_math::squared_magnitude_high(
-        order.goal_x - unit.pos_x, order.goal_y - unit.pos_y, order.goal_z - unit.pos_z
+        order.pos_x - unit.pos_x, order.pos_y - unit.pos_y, order.pos_z - unit.pos_z
     );
     return span_high > unit_high;
 }
@@ -656,13 +671,13 @@ static_assert(vtol_formation_not_implemented.size() == 0);
 
 int32_t sim_order_vtol_get_repaired(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     uint32_t caller_flags,
     const KingdomsGame& game,
     uint32_t& draw_state,
     const VtolFormationHooks& hooks
 ) {
-    if (order.blocked != 0)
+    if (order.next != 0)
         return 5;
     if ((caller_flags & cancel_bit) != 0)
         return 5;
@@ -676,29 +691,29 @@ int32_t sim_order_vtol_get_repaired(
     }
     if (within_span(unit, 1, 3, hooks) != 0)
         return queue_formation(unit, formation_standby_name, -2, hooks) ? 5 : 7;
-    switch (order.phase) {
+    switch (order.state) {
     case 0:
         if (unit.motion == 0 || !can_fly(unit, hooks))
             return 7;
-        if (order.goal_x == 0 && order.goal_z == 0 && order.goal_y == 0) {
-            order.goal_x = unit.pos_x;
-            order.goal_y = unit.pos_y;
-            order.goal_z = unit.pos_z;
+        if (order.pos_x == 0 && order.pos_z == 0 && order.pos_y == 0) {
+            order.pos_x = unit.pos_x;
+            order.pos_y = unit.pos_y;
+            order.pos_z = unit.pos_z;
         }
         {
             const uint32_t rolled = draw(draw_state, 0x10000);
-            order.heading_seed = static_cast<int32_t>(rolled);
-            order.tag = static_cast<int32_t>(rolled & 1u);
+            order.count = static_cast<int32_t>(rolled);
+            order.extra = static_cast<int32_t>(rolled & 1u);
         }
         prepare_flight(unit, order, 0, 1, hooks);
         return 1;
     case 1: {
-        if (need(hooks.motion_state, "motion_state")(unit) <= motion_wait)
+        if (need(hooks.motion_state, "motion_state")(hooks.context, unit) <= motion_wait)
             return 1;
         const WorldPos step = stepped(unit_pos(unit), unit.heading, retreat_reach);
-        MoveTarget* move = make_move(step, order, hooks);
+        map::FlyingGoal* move = make_move(step, order, hooks);
         apply_move(order, move, hooks);
-        order.flags = move_hold_bits;
+        order.pieces = move_hold_bits;
         return 1;
     }
     case 2:
@@ -706,7 +721,7 @@ int32_t sim_order_vtol_get_repaired(
     case 3:
         if ((caller_flags & finish_bit) == 0)
             return 8;
-        need(hooks.motion_command, "motion_command")(unit, 1);
+        need(hooks.motion_command, "motion_command")(hooks.context, unit, 1);
         return 5;
     default:
         return 7;
@@ -715,7 +730,7 @@ int32_t sim_order_vtol_get_repaired(
 
 int32_t sim_step_vtol_air_order(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     uint32_t /*caller_flags*/,
     const KingdomsGame& game,
     uint32_t& draw_state,
@@ -731,15 +746,15 @@ int32_t sim_step_vtol_air_order(
     }
     if (within_span(unit, 1, 2, hooks) != 0)
         return queue_formation(unit, formation_standby_name, -1, hooks) ? 0 : 7;
-    switch (order.phase) {
+    switch (order.state) {
     case 0:
         if (unit.motion == 0 || !can_fly(unit, hooks))
             return 7;
-        need(hooks.signal_weapons, "signal_weapons")(unit, 3);
-        order.flags |= step_bit;
+        need(hooks.signal_weapons, "signal_weapons")(hooks.context, unit, 3);
+        order.pieces |= step_bit;
         wait_order(order, 1, hooks);
         {
-            KingdomsUnit& target = unit_of(order.target, hooks, "order target");
+            KingdomsUnit& target = unit_of(order.bound, hooks, "order target");
             order.mark_x = high_word(target.pos_x);
             order.mark_z = high_word(target.pos_z);
         }
@@ -747,24 +762,24 @@ int32_t sim_step_vtol_air_order(
     case 1:
         if (queue_builder(unit, hooks) == 0)
             return 1;
-        order.flags = 0;
-        order.phase = 0;
+        order.pieces = 0;
+        order.state = 0;
         return 3;
     case 2:
         if (can_fly(unit, hooks) && (unit.flags & flag_low_pair) == flag_low_b) {
-            const WorldPos goal{order.goal_x, order.goal_y, order.goal_z};
+            const WorldPos goal{order.pos_x, order.pos_y, order.pos_z};
             OrderDraft draft = blank_draft(script_of(land_if_can_name, hooks));
             draft.goal = &goal;
-            VtolOrder& created = make_order(draft, hooks);
-            if (created.script_id != 0) {
+            KingdomsOrder& created = make_order(draft, hooks);
+            if (created.kind != 0) {
                 queue_order(unit, created, hooks);
                 return 5;
             }
             destroy_order(created, hooks);
         }
-        order.flags |= step_bit;
+        order.pieces |= step_bit;
         wait_order(order, static_cast<int32_t>(draw(draw_state, 7) + 7), hooks);
-        order.phase = 1;
+        order.state = 1;
         return 2;
     default:
         return 7;
@@ -773,7 +788,7 @@ int32_t sim_step_vtol_air_order(
 
 int32_t sim_order_vtol_standby_and_vtol_move_formation(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     uint32_t /*caller_flags*/,
     const KingdomsGame& game,
     uint32_t& draw_state,
@@ -781,38 +796,38 @@ int32_t sim_order_vtol_standby_and_vtol_move_formation(
 ) {
     if (at_altitude_limit(unit, game))
         return turn_inside(unit, order, game, hooks);
-    if (order.phase != 0 && unit.stage >= 5) {
+    if (order.state != 0 && unit.stage >= 5) {
         const char* name =
-            (order.script_flags & formation_bit) != 0 ? step_out_standby_name : step_out_name;
+            (order.marks & formation_bit) != 0 ? step_out_standby_name : step_out_name;
         if (!queue_step_out(unit, name, draw_state, hooks))
             return 8;
         wait_order(order, 1, hooks);
         return 0;
     }
-    const int32_t span = order.span;
+    const int32_t span = order.limit;
     const bool positive_absent_or_exceeded = span <= 0 || within_span(unit, 0, span, hooks) != 0;
     const bool negative_absent_or_exceeded = span >= 0 || within_span(unit, 1, -span, hooks) != 0;
     if (positive_absent_or_exceeded && negative_absent_or_exceeded) {
-        switch (order.phase) {
+        switch (order.state) {
         case 0:
             if (unit.motion == 0 || !can_fly(unit, hooks))
                 return 7;
             {
                 const int32_t nonpositive = span <= 0 ? 1 : 0;
-                const int32_t bit = static_cast<int32_t>((order.script_flags >> 26) & 1u);
+                const int32_t bit = static_cast<int32_t>((order.marks >> 26) & 1u);
                 const WorldPos point = span_point(unit, bit, nonpositive, hooks);
-                order.goal_x = point.x;
-                order.goal_y = point.y;
-                order.goal_z = point.z;
+                order.pos_x = point.x;
+                order.pos_y = point.y;
+                order.pos_z = point.z;
             }
             prepare_flight(unit, order, 0, 0, hooks);
             return 1;
         case 1:
-            need(hooks.clear_weapons, "clear_weapons")(unit, 3);
+            need(hooks.clear_weapons, "clear_weapons")(hooks.context, unit, 3);
             snap_goal(order, unit);
             {
-                const WorldPos goal{order.goal_x, order.goal_y, order.goal_z};
-                MoveTarget* move = make_move(goal, order, hooks);
+                const WorldPos goal{order.pos_x, order.pos_y, order.pos_z};
+                map::FlyingGoal* move = make_move(goal, order, hooks);
                 hold_move(move, 0x10, hooks);
                 apply_move(order, move, hooks);
             }
@@ -822,11 +837,11 @@ int32_t sim_order_vtol_standby_and_vtol_move_formation(
             return 7;
         }
     }
-    if ((order.script_flags & formation_bit) == 0 || !squad_ready(unit, hooks))
+    if ((order.marks & formation_bit) == 0 || !squad_ready(unit, hooks))
         return 5;
     if (queue_builder(unit, hooks) != 0) {
-        order.flags = 0;
-        order.phase = 0;
+        order.pieces = 0;
+        order.state = 0;
         return 3;
     }
     const uint32_t along = draw(draw_state, 0x14);
@@ -837,16 +852,16 @@ int32_t sim_order_vtol_standby_and_vtol_move_formation(
         static_cast<uint16_t>(unit.heading - 0x800) + static_cast<uint16_t>(spin)
     );
     const WorldPos step = stepped(unit_pos(unit), heading, reach);
-    MoveTarget* move = make_move(step, order, hooks);
+    map::FlyingGoal* move = make_move(step, order, hooks);
     hold_move(move, 0x40, hooks);
     apply_move(order, move, hooks);
-    order.flags |= move_hold_bits;
+    order.pieces |= move_hold_bits;
     return 0;
 }
 
 int32_t sim_order_vtol_move_formation_standby(
     KingdomsUnit& unit,
-    VtolOrder& order,
+    KingdomsOrder& order,
     uint32_t caller_flags,
     const KingdomsGame& game,
     uint32_t& draw_state,
@@ -854,7 +869,7 @@ int32_t sim_order_vtol_move_formation_standby(
 ) {
     if (at_altitude_limit(unit, game))
         return turn_inside(unit, order, game, hooks);
-    if (order.phase != 0 && unit.stage >= 5) {
+    if (order.state != 0 && unit.stage >= 5) {
         if (!queue_step_out(unit, step_out_name, draw_state, hooks))
             return 8;
         wait_order(order, 1, hooks);
@@ -863,50 +878,50 @@ int32_t sim_order_vtol_move_formation_standby(
     if (within_span(unit, 1, 3, hooks) != 0) {
         const WorldPos point = span_point(unit, 0, 1, hooks);
         if (farther_than_unit(order, point, unit)) {
-            if ((order.script_flags & yield_bit) != 0 && draw(draw_state, 4) == 0) {
-                need(hooks.release_formation, "release_formation")(unit);
-                need(hooks.clear_hold, "clear_hold")(unit, 0);
+            if ((order.marks & yield_bit) != 0 && draw(draw_state, 4) == 0) {
+                need(hooks.release_formation, "release_formation")(hooks.context, unit);
+                need(hooks.clear_hold, "clear_hold")(hooks.context, unit, 0);
                 return 2;
             }
-            order.script_flags |= yield_bit;
+            order.marks |= yield_bit;
         }
         return queue_formation(unit, formation_name, -2, hooks) ? 0 : 7;
     }
     if (within_span(unit, 0, 4, hooks) != 0)
         return queue_formation(unit, formation_name, 4, hooks) ? 0 : 7;
-    if ((order.script_flags & yield_bit) != 0 && draw(draw_state, 0x0a) == 0)
-        order.script_flags &= ~yield_bit;
-    switch (order.phase) {
+    if ((order.marks & yield_bit) != 0 && draw(draw_state, 0x0a) == 0)
+        order.marks &= ~yield_bit;
+    switch (order.state) {
     case 0:
         if (unit.motion == 0 || !can_fly(unit, hooks))
             return 7;
         prepare_flight(unit, order, 0, 0, hooks);
         return 1;
     case 1: {
-        need(hooks.clear_weapons, "clear_weapons")(unit, 3);
+        need(hooks.clear_weapons, "clear_weapons")(hooks.context, unit, 3);
         snap_goal(order, unit);
-        const WorldPos goal{order.goal_x, order.goal_y, order.goal_z};
-        MoveTarget* move = make_move(goal, order, hooks);
+        const WorldPos goal{order.pos_x, order.pos_y, order.pos_z};
+        map::FlyingGoal* move = make_move(goal, order, hooks);
         const uint32_t ticks = draw(draw_state, 5) + 5;
         hold_move(move, static_cast<uint16_t>(ticks << 4), hooks);
         apply_move(order, move, hooks);
-        order.flags = move_hold_bits;
+        order.pieces = move_hold_bits;
         wait_order(order, static_cast<int32_t>(draw(draw_state, 0x0a) + 5), hooks);
         return 1;
     }
     case 2:
         return engage_phase(unit, order, caller_flags, draw_state, hooks);
     case 3:
-        if (order.blocked != 0)
+        if (order.next != 0)
             return 5;
-        need(hooks.clear_weapons, "clear_weapons")(unit, 3);
+        need(hooks.clear_weapons, "clear_weapons")(hooks.context, unit, 3);
         snap_goal(order, unit);
         {
-            const WorldPos goal{order.goal_x, order.goal_y, order.goal_z};
-            MoveTarget* move = make_move(goal, order, hooks);
+            const WorldPos goal{order.pos_x, order.pos_y, order.pos_z};
+            map::FlyingGoal* move = make_move(goal, order, hooks);
             apply_move(order, move, hooks);
         }
-        order.flags = move_hold_bits;
+        order.pieces = move_hold_bits;
         return 1;
     case 4:
         return 5;

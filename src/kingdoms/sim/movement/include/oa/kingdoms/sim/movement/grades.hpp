@@ -11,6 +11,7 @@
 #include "oa/kingdoms/data/defs_movement.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/movement/goals.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 
@@ -379,6 +380,23 @@ void sim_retarget_grid_link(
     KingdomsUnit& unit, GridCell* cell, GridCell*& linked, const UnitWindow& units
 ) noexcept;
 
+/// Scores a terrain plot before units are placed.
+///
+/// @param move_class depth and slope limits
+/// @param game map width, water level and feature count
+/// @param plots map plots in row order
+/// @param features backing records including any continuation targets
+/// @param index plot being classified
+/// @return a grade of zero, one, four, six or seven
+/// @quirk A continuation follows its anchor without applying the match's feature count.
+[[nodiscard]] uint8_t map_classify_plot_cell(
+    const data::defs_movement::MovementClass& move_class,
+    const KingdomsGame& game,
+    std::span<const map::MapPlot> plots,
+    std::span<const KingdomsFeature> features,
+    int32_t index
+) noexcept;
+
 /// Grades one rectangle of the map for a movement class.
 ///
 /// A rectangle that starts west or north of the map, or that reaches the far
@@ -428,7 +446,7 @@ void sim_retarget_grid_link(
 ///
 /// The window is cleared at the cell one west and one north of the origin,
 /// including when that cell is negative and when the rectangle has no row.
-/// Each remaining cell is graded and stored in row order, x inside z. The one
+/// Each origin scores its class footprint and four edges in row order, x inside z. The one
 /// caller of this routine limits the rectangle to 11 by 11. A span shorter
 /// than the cells that would be stored ends the program and names the grade
 /// window.
@@ -492,6 +510,29 @@ path_init_local_vtol(LocalFlyer& flyer, const KingdomsUnit* unit, const UnitWind
 void path_set_local_vtol_goal(
     LocalFlyer& flyer, oa_ref32 goal, const NavigatorHooks& hooks
 ) noexcept;
+
+/// Checks whether the flyer has a goal to follow.
+/// @param prefix common flying navigator fields
+/// @return 1 for a stored goal, 0 otherwise
+[[nodiscard]] uint32_t path_flyer_has_goal(const FlyerPrefix& prefix) noexcept;
+
+/// Marks a change of flight mode and samples the current goal.
+/// @param[in,out] flyer local navigator and its last sampled point
+/// @param motion steering state of the flying unit
+/// @param game match supplying sea level
+/// @param unit unit being steered
+/// @param def flight characteristics of the unit
+/// @param cruise_byte terrain height used for relative cruise
+/// @param hooks operations on the current goal
+void path_step_local_vtol(
+    LocalFlyer& flyer,
+    const Motion& motion,
+    const KingdomsGame& game,
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    uint8_t cruise_byte,
+    const map::TrackHooks& hooks
+);
 
 /// Builds a remote flyer.
 ///

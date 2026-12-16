@@ -11,6 +11,7 @@
 // written when the stored depth is <= the interpolated depth's integer byte.
 
 #include "oa/present/surface.h"
+#include "oa/present/drawing/polygon.hpp"
 
 #include <cstdint>
 
@@ -28,11 +29,7 @@ struct PolygonVertex {
     int32_t y{};
 };
 
-struct DepthVertex {
-    int32_t x{};
-    int32_t y{};
-    int32_t depth{}; // integer depth; interpolated as 16.16
-};
+using drawing::DepthVertex;
 
 struct ShadedVertex {
     int32_t x{};
@@ -41,24 +38,7 @@ struct ShadedVertex {
     int32_t shade{}; // row of the display shade table
 };
 
-// One scanline of a span table. Edge x values are integers; depth and shade
-// are 16.16. The untextured fills here never touch the four texture words;
-// they take the names model::MeshSpanRow, which has the same layout, gives
-// its texture coordinates.
-struct PolygonSpanRow {
-    int32_t left{};
-    int32_t right{};   // exclusive
-    int32_t left_u{};  // ? 16.16 texture u at the left edge
-    int32_t left_v{};  // ? 16.16 texture v at the left edge
-    int32_t right_u{}; // ? 16.16 texture u at the right edge
-    int32_t right_v{}; // ? 16.16 texture v at the right edge
-    int32_t left_depth{};
-    int32_t right_depth{};
-    int32_t left_shade{};
-    int32_t right_shade{};
-};
-
-static_assert(sizeof(PolygonSpanRow) == 0x28);
+using drawing::PolygonSpanRow;
 
 /// Draws a range ring: a 32-segment circle of clipped lines.
 ///

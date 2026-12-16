@@ -3,6 +3,8 @@
 
 #include "oa/kingdoms/present/model.hpp"
 
+#include "oa/base/game_math/extended.hpp"
+#include "oa/formats/objects3d/piece_tree.hpp"
 #include "oa/kingdoms/core/game.h"
 
 #include <algorithm>
@@ -34,14 +36,6 @@ T required(T operation, const char* name) {
 oa_ref32 piece_slot(const ModelState& state, size_t index) {
     return state.reference +
            static_cast<oa_ref32>(sizeof(KingdomsModelObject) + index * sizeof(KingdomsModelPiece));
-}
-
-/// Resolves a link within the live model's slot range.
-KingdomsModelPiece& resolve(ModelState& state, oa_ref32 slot) {
-    const auto distance = slot - piece_slot(state, 0);
-    if (distance % sizeof(KingdomsModelPiece) != 0)
-        throw std::out_of_range("misaligned model piece link");
-    return state.pieces.at(distance / sizeof(KingdomsModelPiece));
 }
 
 /// Returns a signed extent with the model's 32-bit wrap.
@@ -89,6 +83,40 @@ float displacement(int32_t base, int32_t offset) {
     );
 }
 
+/// Applies one turn in the plane of two basis columns. The angle functions
+/// round to single precision before the two products are accumulated.
+void turn_columns(ModelBasis& basis, size_t a, size_t b, float radians) noexcept {
+    if (radians == 0)
+        return;
+    const auto values = base::game_math::sine_cosine(radians);
+    const double cosine = static_cast<float>(base::game_math::to_double(values.cosine));
+    const double sine = static_cast<float>(base::game_math::to_double(values.sine));
+    for (size_t i = 0; i < 3; ++i) {
+        const double left = basis[a + i];
+        const double right = basis[b + i];
+        basis[a + i] = static_cast<float>(left * cosine + right * sine);
+        basis[b + i] = static_cast<float>(right * cosine - left * sine);
+    }
+}
+
+/// Uses the caller's basis operation when it needs to observe individual turns.
+void compose(
+    const PieceHooks& hooks,
+    ModelBasis& basis,
+    float pitch,
+    float heading,
+    float bank,
+    float x,
+    float y,
+    float z,
+    const ModelBasis& parent
+) {
+    if (hooks.affine)
+        hooks.affine(hooks.context, basis, pitch, heading, bank, x, y, z, parent);
+    else
+        render_affine_effect_matrix(basis, pitch, heading, bank, x, y, z, parent);
+}
+
 /// Accumulates Z, Y, X and origin in double precision. X and Y pass through single
 /// precision before rounding to nearest even. Z rounds directly.
 KingdomsPoint transformed(KingdomsPoint point, const ModelBasis& basis) {
@@ -104,21 +132,107 @@ KingdomsPoint transformed(KingdomsPoint point, const ModelBasis& basis) {
 }
 } // namespace
 
+/// Resolves a link within the live model's slot range.
+KingdomsModelPiece& ModelState::piece(oa_ref32 slot) {
+    const auto distance = slot - piece_slot(*this, 0);
+    if (distance % sizeof(KingdomsModelPiece) != 0)
+        throw std::out_of_range("misaligned model piece link");
+    return pieces.at(distance / sizeof(KingdomsModelPiece));
+}
+
+uint32_t render_count_model_pieces(oa_ref32 root, const PieceHooks& hooks) {
+    namespace objects = formats::objects3d;
+    return objects::count_piece_tree(
+        root, 0, [&](oa_ref32 link) -> std::optional<objects::PieceLinks> {
+            const auto& node = required(hooks.node, "model node")(hooks.context, link);
+            return objects::PieceLinks{node.child, node.sibling};
+        }
+    );
+}
+
+oa_ref32
+render_point_list(ModelState& state, oa_ref32 root, oa_ref32 parent, const PieceHooks& hooks) {
+    constexpr uint16_t polygon = 1;
+    constexpr uint16_t initial_flags = 0x0c;
+    constexpr int32_t minimum_corners = 3;
+    const auto index = static_cast<size_t>(state.object.piece_count);
+    auto& piece = state.pieces.at(index);
+    const auto slot = piece_slot(state, index);
+    piece.flags |= cached_piece;
+    piece.model = root;
+    piece.transform_stamp = 0;
+    const auto& node = required(hooks.node, "model node")(hooks.context, root);
+    const auto count = static_cast<size_t>(node.vertex_count);
+    const auto points = static_cast<oa_ref32>(index + 1);
+    auto& storage = state.points[points];
+    storage = std::make_unique<KingdomsPoint[]>(count);
+    piece.vertices = points;
+    if (count) {
+        const auto* source =
+            required(hooks.vertices, "model vertices")(hooks.context, node.vertices);
+        std::copy_n(source, count, storage.get());
+    }
+    if (node.vertex_count >= minimum_corners)
+        piece.flags |= polygon;
+    else
+        piece.flags &= static_cast<uint16_t>(~polygon);
+    piece.flags |= initial_flags;
+    ++state.object.piece_count;
+    piece.child = node.child ? render_point_list(state, node.child, slot, hooks) : 0;
+    piece.sibling = node.sibling ? render_point_list(state, node.sibling, parent, hooks) : 0;
+    piece.parent = parent;
+    return slot;
+}
+
 std::unique_ptr<ModelState> render_alloc_model_object_state(
     oa_ref32 reference, oa_ref32 root, oa_ref32 palette, const PieceHooks& hooks
 ) {
-    const auto count = required(hooks.count, "render_count_model_pieces")(hooks.context, root);
+    const auto count =
+        hooks.count ? hooks.count(hooks.context, root) : render_count_model_pieces(root, hooks);
     auto state = std::make_unique<ModelState>();
     state->reference = reference;
     state->pieces.resize(count);
     auto& object = state->object;
-    object.root_piece =
-        required(hooks.point_list, "render_point_list")(hooks.context, *state, root, 0);
+    object.root_piece = hooks.point_list ? hooks.point_list(hooks.context, *state, root, 0)
+                                         : render_point_list(*state, root, 0, hooks);
     object.transform_dirty = 1;
     object.refresh_layers = 1;
     object.build_emitter = 0;
     object.palette_slot = palette;
     return state;
+}
+
+void start_picture_cursor(
+    KingdomsFeatureCursor& play, const formats::gaf::Sequence* sequence, oa_ref32 link
+) noexcept {
+    oa::sim::sprite_animation::Cursor cursor{};
+    oa::sim::sprite_animation::initialize(cursor, sequence, 0);
+    play.frame = cursor.frame_index;
+    play.remaining = cursor.remaining_ticks;
+    play.repeat = cursor.repeat_flag;
+    play.sequence = link;
+}
+
+void bind_build_emitter(
+    KingdomsModelObject& object,
+    BuildSlot* slot,
+    oa_ref32 unit,
+    int32_t radius,
+    int32_t height,
+    int32_t amount
+) {
+    if (slot) {
+        slot->links = {slot->head, slot->head, {}};
+        auto& emitter = slot->emitter;
+        emitter.head = slot->head;
+        emitter.live = 0;
+        emitter.capacity = static_cast<uint32_t>(amount);
+        emitter.owner = unit;
+        emitter.methods = slot->methods;
+        emitter.radius = radius;
+        emitter.span = height;
+    }
+    object.build_emitter = slot ? slot->reference : 0;
 }
 
 std::unique_ptr<ModelState> render_build_unit_object_state(
@@ -136,32 +250,29 @@ std::unique_ptr<ModelState> render_build_unit_object_state(
     object.unit = owner.reference;
     const bool structure = (owner.unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0;
     if (!structure && !(definition.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) && definition.shadow) {
-        oa::sim::sprite_animation::Cursor cursor{};
-        oa::sim::sprite_animation::initialize(
-            cursor, required(owner.shadow, "alternate shadow"), 0
+        start_picture_cursor(
+            object.alternate_shadow, required(owner.shadow, "alternate shadow"), definition.shadow
         );
-        object.alternate_shadow.frame = cursor.frame_index;
-        object.alternate_shadow.remaining = cursor.remaining_ticks;
-        object.alternate_shadow.repeat = cursor.repeat_flag;
-        object.alternate_shadow.sequence = definition.shadow;
     }
     const auto radius = build_radius(definition, structure);
     const auto amount = density(owner, radius);
     const auto height = extent(definition.extent_or_model, definition.extent_min_y);
-    if (slot) {
-        slot->links = {slot->head, slot->head};
-        auto& emitter = slot->emitter;
-        emitter.head = slot->head;
-        emitter.count = 0;
-        emitter.density = amount;
-        emitter.unit = owner.reference;
-        emitter.methods = slot->methods;
-        emitter.radius = radius;
-        emitter.height = height;
+    bind_build_emitter(object, slot, owner.reference, radius, height, amount);
+    if (!owner.names.empty()) {
+        if (hooks.order) {
+            hooks.order(hooks.context, state->pieces, owner.names);
+        } else {
+            formats::objects3d::order_script_pieces(
+                std::span{state->pieces},
+                owner.names,
+                [&](const KingdomsModelPiece& piece) -> std::string_view {
+                    const auto& node =
+                        required(hooks.node, "model node")(hooks.context, piece.model);
+                    return required(hooks.name, "model name")(hooks.context, node.name);
+                }
+            );
+        }
     }
-    object.build_emitter = slot ? slot->reference : 0;
-    if (!owner.names.empty())
-        required(hooks.order, "script piece order")(hooks.context, state->pieces, owner.names);
     object.root_piece = render_link_piece_tree(*state, root, 0, hooks);
     return state;
 }
@@ -184,7 +295,7 @@ void render_free_model_object_state(
     drop(object.damage_flame_emitter);
 
     const auto release = [&](KingdomsModelLayer layer, size_t position) {
-        const auto slot = state->reference +
+        const auto slot = (state->cache_owner ? state->cache_owner : state->reference) +
                           static_cast<oa_ref32>(position + offsetof(KingdomsModelLayer, picture));
         core::render_release_surface(layer, cache, slot, pictures);
         return layer;
@@ -203,18 +314,62 @@ void render_free_model_object_state(
     state.reset();
 }
 
+void render_affine_effect_matrix(
+    ModelBasis& basis,
+    float pitch,
+    float heading,
+    float bank,
+    float x,
+    float y,
+    float z,
+    const ModelBasis& parent
+) noexcept {
+    basis = parent;
+    constexpr size_t width = 3;
+    constexpr size_t origin = 9;
+    const float distances[]{x, y, z};
+    for (size_t axis = 0; axis < width; ++axis) {
+        const double distance = distances[axis];
+        if (distance == 0)
+            continue;
+        for (size_t i = 0; i < width; ++i) {
+            auto& coordinate = basis[origin + i];
+            coordinate = static_cast<float>(distance * basis[axis * width + i] + coordinate);
+        }
+    }
+    turn_columns(basis, 6, 0, heading);
+    turn_columns(basis, 3, 6, pitch);
+    turn_columns(basis, 0, 3, bank);
+}
+
+static void
+render_restore_piece_points(ModelView state, oa_ref32 root, bool force, const PieceHooks& hooks);
+static void render_transform_piece(
+    ModelView state, oa_ref32 root, const ModelBasis& parent, const PieceHooks& hooks
+);
+static void render_stamp_piece(ModelView state, oa_ref32 root);
+
 void render_build_object_rotation(
     ModelState& state, const KingdomsUnit& unit, const PieceHooks& hooks
 ) {
+    render_build_object_rotation(ModelView{state}, unit, hooks);
+}
+
+void render_build_object_rotation(
+    ModelView state, const KingdomsUnit& unit, const PieceHooks& hooks
+) {
     auto& object = state.object;
-    render_store_object_angles(object, resolve(state, object.root_piece), unit);
+    render_store_object_angles(object, state.piece(object.root_piece), unit);
     if (!object.transform_dirty)
         return;
     render_restore_piece_points(state, object.root_piece, false, hooks);
     ModelBasis identity{}, rotated{};
-    required(hooks.identity, "render_write_identity_matrix")(hooks.context, identity);
-    required(hooks.affine, "render_affine_effect_matrix")(
-        hooks.context,
+    if (hooks.identity)
+        hooks.identity(hooks.context, identity);
+    else
+        core::render_write_identity_matrix(identity);
+    compose(
+        hooks,
         rotated,
         radians(object.pitch),
         -radians(object.heading),
@@ -250,8 +405,13 @@ render_link_piece_tree(ModelState& state, oa_ref32 node, oa_ref32 parent, const 
 void render_restore_piece_points(
     ModelState& state, oa_ref32 root, bool force, const PieceHooks& hooks
 ) {
+    render_restore_piece_points(ModelView{state}, root, force, hooks);
+}
+
+static void
+render_restore_piece_points(ModelView state, oa_ref32 root, bool force, const PieceHooks& hooks) {
     do {
-        auto& piece = resolve(state, root);
+        auto& piece = state.piece(root);
         const bool restore = !piece.transform_stamp || force;
         if (restore) {
             const auto& node = required(hooks.node, "model node")(hooks.context, piece.model);
@@ -260,7 +420,7 @@ void render_restore_piece_points(
                     required(hooks.vertices, "model vertices")(hooks.context, node.vertices);
                 const oa_ref32 slot = piece.vertices;
                 std::memcpy(
-                    state.points.at(slot).get(),
+                    state.vertices(slot, static_cast<size_t>(node.vertex_count)),
                     source,
                     static_cast<size_t>(node.vertex_count) * sizeof(KingdomsPoint)
                 );
@@ -295,11 +455,17 @@ void render_store_object_angles(
 void render_transform_piece(
     ModelState& state, oa_ref32 root, const ModelBasis& parent, const PieceHooks& hooks
 ) {
-    auto& piece = resolve(state, root);
+    render_transform_piece(ModelView{state}, root, parent, hooks);
+}
+
+static void render_transform_piece(
+    ModelView state, oa_ref32 root, const ModelBasis& parent, const PieceHooks& hooks
+) {
+    auto& piece = state.piece(root);
     const auto& node = required(hooks.node, "model node")(hooks.context, piece.model);
     ModelBasis composed{};
-    required(hooks.affine, "render_affine_effect_matrix")(
-        hooks.context,
+    compose(
+        hooks,
         composed,
         radians(piece.pitch),
         -radians(piece.heading),
@@ -313,7 +479,7 @@ void render_transform_piece(
         piece.centre = transformed(piece.centre, composed);
         if (node.vertex_count > 0) {
             const oa_ref32 slot = piece.vertices;
-            auto* points = state.points.at(slot).get();
+            auto* points = state.vertices(slot, static_cast<size_t>(node.vertex_count));
             for (auto i = node.vertex_count; i > 0;) {
                 auto& point = points[--i];
                 point = transformed(point, composed);
@@ -327,8 +493,12 @@ void render_transform_piece(
 }
 
 void render_stamp_piece(ModelState& state, oa_ref32 root) {
+    render_stamp_piece(ModelView{state}, root);
+}
+
+static void render_stamp_piece(ModelView state, oa_ref32 root) {
     do {
-        auto& piece = resolve(state, root);
+        auto& piece = state.piece(root);
         ++piece.transform_stamp;
         if (piece.child)
             render_stamp_piece(state, piece.child);
@@ -337,8 +507,7 @@ void render_stamp_piece(ModelState& state, oa_ref32 root) {
 }
 
 std::span<const std::string_view> pieces_not_implemented() noexcept {
-    static constexpr std::string_view names[] = {"render_count_model_pieces"};
-    return names;
+    return {};
 }
 
 } // namespace oa::kingdoms::present::model

@@ -7,10 +7,15 @@ add_library(oa::kingdoms::data::defs_sounds ALIAS oa-kingdoms-data-defs-sounds)
 target_include_directories(oa-kingdoms-data-defs-sounds PUBLIC include)
 target_link_libraries(oa-kingdoms-data-defs-sounds
   PUBLIC oa::formats::tdf oa::kingdoms::core::game)
-target_link_libraries(oa-kingdoms-data-defs-sounds PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-data-defs-sounds PRIVATE oa::formats::hpi oa-options)
 target_compile_features(oa-kingdoms-data-defs-sounds PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-data-defs-sounds-load-test tests/sound_load_test.cpp)
+  target_link_libraries(oa-kingdoms-data-defs-sounds-load-test
+    PRIVATE oa-kingdoms-data-defs-sounds oa-formats-hpi oa-test-support oa-options)
+  add_test(NAME kingdoms-data-defs-sounds-load COMMAND oa-kingdoms-data-defs-sounds-load-test)
+
   add_executable(oa-kingdoms-data-defs-sounds-test tests/sounds_test.cpp)
   target_link_libraries(oa-kingdoms-data-defs-sounds-test
     PRIVATE oa-kingdoms-data-defs-sounds oa-formats-hpi oa-test-support oa-test-game-data oa-options)

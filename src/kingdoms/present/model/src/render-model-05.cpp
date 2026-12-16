@@ -4,7 +4,11 @@
 #include "oa/kingdoms/present/model.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/formats/objects3d/model_order.hpp"
 #include "oa/kingdoms/present/core/render_core_05.hpp"
+
+#include <utility>
+#include <vector>
 
 namespace oa::kingdoms::present::model {
 namespace {
@@ -23,6 +27,41 @@ int32_t add_fixed(int32_t left, int32_t right) noexcept {
 }
 
 } // namespace
+
+int32_t render_average_face_vertex(
+    const formats::objects3d::Object& piece, const formats::objects3d::Primitive& face
+) noexcept {
+    return formats::objects3d::mean_vertex_y(piece.vertices, face.vertex_indices);
+}
+
+void render_sort_piece_faces(
+    KingdomsModelNode& node,
+    std::span<KingdomsModelFace> faces,
+    const formats::objects3d::Object& source
+) {
+    if (faces.size() != source.primitives.size() ||
+        faces.size() != static_cast<uint32_t>(node.face_count))
+        not_implemented("piece face count");
+
+    // Heights depend only on the source vertices. Keep them with the loaded
+    // faces, leaving the decoded piece and its corner lists in file order.
+    std::vector<int32_t> heights;
+    heights.reserve(faces.size());
+    for (const auto& face : source.primitives)
+        heights.push_back(render_average_face_vertex(source, face));
+
+    const bool selected = formats::objects3d::order_piece_faces(
+        static_cast<uint32_t>(faces.size()),
+        node.selection_face,
+        [&](uint32_t i) { return heights[i]; },
+        [&](uint32_t a, uint32_t b) {
+            std::swap(faces[a], faces[b]);
+            std::swap(heights[a], heights[b]);
+        }
+    );
+    if (selected)
+        node.selection_face = selection_slot;
+}
 
 int32_t render_pick_model_piece(
     const KingdomsUnit& unit, const KingdomsPoint& point, const ModelPickHooks& hooks
@@ -75,11 +114,7 @@ int32_t render_pick_model_piece(
 }
 
 std::span<const std::string_view> faces_not_implemented() noexcept {
-    static constexpr std::string_view names[] = {
-        "render_average_face_vertex",
-        "render_sort_piece_faces",
-    };
-    return names;
+    return {};
 }
 
 } // namespace oa::kingdoms::present::model

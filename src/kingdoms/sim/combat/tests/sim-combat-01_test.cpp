@@ -5,14 +5,18 @@
 
 #include "oa/kingdoms/sim/combat.hpp"
 
+#include "oa/kingdoms/sim/core/walk.hpp"
+#include "oa/kingdoms/sim/health/experience.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
 #include <span>
+#include <vector>
 #include <cstring>
 
 #ifndef _WIN32
@@ -1415,7 +1419,895 @@ void check_healing() {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set qrqpkhztkn, 22 cases. Do not edit by hand.
+enum SpellCostBuffer : int8_t { spell_cost_unit, spell_cost_definition, spell_cost_spell };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SpellCostRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SpellCostCase {
+    const char* name{};
+    SpellCostRef self{};
+    SpellCostRef owner{};
+    SpellCostRef unit_type{};
+    int32_t unit_experience{};
+    uint32_t unit_override_bits{};
+    uint32_t definition_step{};
+    uint32_t definition_flags{};
+    uint32_t spell_price{};
+    int32_t limit{};
+    uint32_t gain{};
+    /// The 80-bit result's low 64 bits.
+    uint64_t result_low{};
+    /// Its sign and exponent.
+    uint16_t result_high{};
+    bool limit_written{};
+    int32_t limit_after{};
+    bool gain_written{};
+    uint32_t gain_after{};
+};
+inline constexpr SpellCostCase spell_cost_cases[] = {
+    {"initial cap", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 777, 0u, 10u, 0u, 1092616192u, 10, 1036831949u, 0x9fffffec00000000ull, 16385u, false, 0, false, 0},
+    {"under cap", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 37, 0u, 10u, 0u, 1093664768u, 10, 1036831949u, 0x8762761f92ef5800ull, 16386u, false, 0, false, 0},
+    {"exact", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 100, 0u, 10u, 0u, 1094713344u, 10, 1036831949u, 0xbfffffe800000000ull, 16385u, false, 0, false, 0},
+    {"zero", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 0, 0u, 8u, 0u, 1095761920u, 10, 1036831949u, 0xd000000000000000ull, 16386u, false, 0, false, 0},
+    {"below zero", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, -27, 0u, 8u, 0u, 1096810496u, 10, 1036831949u, 0xa000001124924800ull, 16387u, false, 0, false, 0},
+    {"negative divisor", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 32, 0u, 4294967290u, 0u, 1097859072u, 10, 1036831949u, 0xf000003c00001000ull, 16387u, false, 0, false, 0},
+    {"negative limit", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 66, 0u, 10u, 0u, 1098907648u, -9, 1036831949u, 0xa000016800032800ull, 16390u, false, 0, false, 0},
+    {"no veteran", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 123, 0u, 0u, 16u, 1099431936u, 10, 1036831949u, 0x8800000000000000ull, 16387u, false, 0, false, 0},
+    {"ignored override", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 1, 1065353216u, 0u, 16u, 1099956224u, 17, 1036831949u, 0x9000000000000000ull, 16387u, false, 0, false, 0},
+    {"other bit", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 44, 0u, 12u, 32u, 1100480512u, 10, 1036831949u, 0xe9d89d7c5ae33800ull, 16386u, false, 0, false, 0},
+    {"negative zero", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 49, 2147483648u, 10u, 0u, 1101004800u, 10, 1036831949u, 0xe49249143eb1a000ull, 16386u, false, 0, false, 0},
+    {"override", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 1, 1069547520u, 0u, 0u, 1101529088u, 7, 1036831949u, 0xe000000000000000ull, 16386u, false, 0, false, 0},
+    {"negative override", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 0, 3212836864u, 0u, 0u, 1102053376u, -9, 1036831949u, 0xb000000000000000ull, 49155u, false, 0, false, 0},
+    {"infinite", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 0, 2139095040u, 0u, 0u, 1102577664u, 13, 1036831949u, 0x0000000000000000ull, 0u, false, 0, false, 0},
+    {"negative infinity", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 0, 4286578688u, 0u, 0u, 1103101952u, 3, 1036831949u, 0x0000000000000000ull, 32768u, false, 0, false, 0},
+    {"tiny", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 0, 1u, 0u, 0u, 1103626240u, 6, 1036831949u, 0xc800000000000000ull, 16536u, false, 0, false, 0},
+    {"quiet NaN", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 83, 2143289617u, 20u, 0u, 1104150528u, 10, 1036831949u, 0x94924919f58d1000ull, 16387u, false, 0, false, 0},
+    {"signalling NaN", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 17, 2139095041u, 7u, 0u, 1104674816u, 10, 1036831949u, 0xb3fffff880000000ull, 16387u, false, 0, false, 0},
+    {"minimum signed step", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, (-2147483647 - 1), 0u, 2147483648u, 0u, 1105199104u, 10, 1036831949u, 0xcba2e8b58dc08800ull, 16387u, false, 0, false, 0},
+    {"minimum signed experience", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, (-2147483647 - 1), 0u, 1u, 0u, 1105723392u, 10, 1036831949u, 0x90ffffe714000800ull, 49128u, false, 0, false, 0},
+    {"no unit", {spell_cost_spell, 0}, {-1, 0}, {spell_cost_definition, 0}, 0, 0u, 1u, 0u, 1101529088u, 10, 1036831949u, 0x0000000000000000ull, 0u, false, 0, false, 0},
+    {"gain", {spell_cost_spell, 0}, {spell_cost_unit, 0}, {spell_cost_definition, 0}, 30, 0u, 10u, 0u, 3231973376u, 10, 1052770304u, 0x9a5a5a5a5a5a5800ull, 49152u, false, 0, false, 0},
+};
+// End of reference cases qrqpkhztkn.
+// clang-format on
+
+void check_mana() {
+    using namespace sim::core::walk;
+    for (const auto& c : spell_cost_cases) {
+        struct Context {
+            KingdomsUnitDef type{};
+            int32_t limit{};
+            int32_t reads{};
+        } context{};
+
+        context.type.experience = c.definition_step;
+        context.type.special_flags = c.definition_flags;
+        context.limit = c.limit;
+        WalkHooks walk{};
+        walk.context = &context;
+        walk.veteran_step = std::bit_cast<float>(c.gain);
+        walk.record_at = [](void* p, RecordKind kind, oa_ref32 ref) -> void* {
+            auto& live = *static_cast<Context*>(p);
+            OA_CHECK(kind == RecordKind::definition && ref == 1);
+            ++live.reads;
+            return &live.type;
+        };
+        walk.veteran_level = [](void* p, const KingdomsUnit& unit) {
+            const auto& live = *static_cast<Context*>(p);
+            return sim::health::veteran_level(unit, live.type, live.limit);
+        };
+        KingdomsUnit unit{};
+        unit.def = 1;
+        unit.experience = c.unit_experience;
+        unit.level_override = std::bit_cast<float>(c.unit_override_bits);
+        KingdomsWeapon spell{};
+        spell.mana_per_shot = std::bit_cast<float>(c.spell_price);
+        const bool present = c.owner.buffer == spell_cost_unit;
+        const auto price = mana_per_shot(spell, present ? &unit : nullptr, walk);
+        const auto magnitude =
+            std::ldexp(static_cast<double>(c.result_low), (c.result_high & 32767) - 16383 - 63);
+        const auto expected = (c.result_high & 32768) ? -magnitude : magnitude;
+        OA_CHECK(std::bit_cast<uint64_t>(price) == std::bit_cast<uint64_t>(expected));
+        OA_CHECK(context.reads == (present ? 1 : 0));
+        OA_CHECK(!c.limit_written && !c.gain_written);
+    }
+}
+
+// clang-format off
+// Reference cases, generated: set mwgrsnryts, 32 cases. Do not edit by hand.
+enum SpellTickBuffer : int8_t { spell_tick_unit, spell_tick_definition, spell_tick_weapons, spell_tick_thread, spell_tick_game, spell_tick_actions, spell_tick_methods, spell_tick_shot };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SpellTickRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SpellTickCase {
+    SpellTickRef actor{};
+    uint32_t unit_script{};
+    SpellTickRef unit_def{};
+    uint32_t unit_flags{};
+    uint32_t unit_dirty{};
+    uint32_t unit_due{};
+    uint32_t unit_mana{};
+    SpellTickRef unit_link0{};
+    uint16_t unit_timer0{};
+    uint16_t unit_state0{};
+    SpellTickRef unit_link1{};
+    uint16_t unit_timer1{};
+    uint16_t unit_state1{};
+    SpellTickRef unit_link2{};
+    uint16_t unit_timer2{};
+    uint16_t unit_state2{};
+    uint32_t definition_traits{};
+    uint32_t definition_special{};
+    SpellTickRef definition_ref0{};
+    SpellTickRef definition_ref1{};
+    SpellTickRef definition_ref2{};
+    SpellTickRef weapons_handle0{};
+    uint16_t weapons_reload0{};
+    uint16_t weapons_wait0{};
+    uint32_t weapons_cost0{};
+    SpellTickRef weapons_handle1{};
+    uint16_t weapons_reload1{};
+    uint16_t weapons_wait1{};
+    uint32_t weapons_cost1{};
+    SpellTickRef weapons_handle2{};
+    uint16_t weapons_reload2{};
+    uint16_t weapons_wait2{};
+    uint32_t weapons_cost2{};
+    uint32_t thread_seed{};
+    uint32_t game_tick{};
+    SpellTickRef actions_a{};
+    SpellTickRef actions_b{};
+    SpellTickRef actions_c{};
+    uint32_t methods_spawn{};
+    SpellTickRef match{};
+    /// Index into spell_tick_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into spell_tick_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SpellTickCase spell_tick_cases[] = {
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 640422180u, 1651580091u, 0u, 0u, {spell_tick_weapons, 0}, 0u, 16u, {spell_tick_weapons, 216}, 1u, 17u, {spell_tick_weapons, 432}, 65535u, 18u, 0u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 3925421338u, 132u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 0, 0, 0, 0},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 1231351927u, 3550554010u, 0u, 0u, {spell_tick_weapons, 0}, 0u, 0u, {spell_tick_weapons, 216}, 1u, 1u, {spell_tick_weapons, 432}, 65535u, 2u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 411629279u, 132u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 0, 1, 0, 1},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 2721473926u, 4075406801u, 0u, 0u, {spell_tick_weapons, 0}, 0u, 16u, {spell_tick_weapons, 216}, 1u, 17u, {spell_tick_weapons, 432}, 65535u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 852610531u, 132u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 1, 14, 1, 7},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 3735293788u, 3438732498u, 0u, 0u, {spell_tick_weapons, 0}, 0u, 0u, {spell_tick_weapons, 216}, 1u, 1u, {spell_tick_weapons, 432}, 65535u, 2u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 2690300001u, 132u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 15, 2, 8, 3},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 95360777u, 1775158826u, 1300u, 1073741824u, {spell_tick_weapons, 0}, 1u, 16u, {spell_tick_weapons, 216}, 65535u, 17u, {spell_tick_weapons, 432}, 43u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 338154646u, 700u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 17, 9, 11, 5},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 1766111361u, 2737665313u, 1300u, 1073741824u, {spell_tick_weapons, 0}, 1u, 0u, {spell_tick_weapons, 216}, 65535u, 1u, {spell_tick_weapons, 432}, 43u, 2u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1891962772u, 700u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 26, 1, 16, 2},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 2373000779u, 3064271351u, 1300u, 1073741824u, {spell_tick_weapons, 0}, 1u, 16u, {spell_tick_weapons, 216}, 65535u, 17u, {spell_tick_weapons, 432}, 43u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1065222698u, 700u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 27, 17, 18, 10},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 3405037454u, 543430257u, 1300u, 1073741824u, {spell_tick_weapons, 0}, 1u, 0u, {-1, 0}, 65535u, 1u, {spell_tick_weapons, 432}, 43u, 2u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1716720365u, 700u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 44, 7, 28, 10},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 818133720u, 2435698542u, 732u, 1084227584u, {spell_tick_weapons, 0}, 65535u, 16u, {spell_tick_weapons, 216}, 43u, 17u, {spell_tick_weapons, 432}, 0u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 2211193324u, 4294967295u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 51, 16, 38, 8},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 1643048922u, 1788245544u, 732u, 1084227584u, {spell_tick_weapons, 0}, 65535u, 16u, {spell_tick_weapons, 216}, 43u, 17u, {spell_tick_weapons, 432}, 0u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 548423580u, 4294967295u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 67, 17, 46, 7},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 2954308083u, 1701996387u, 732u, 1084227584u, {spell_tick_weapons, 0}, 65535u, 16u, {spell_tick_weapons, 216}, 43u, 17u, {spell_tick_weapons, 432}, 0u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1216256049u, 4294967295u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 84, 4, 53, 5},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 3313888032u, 3902590540u, 732u, 1084227584u, {spell_tick_weapons, 0}, 65535u, 16u, {spell_tick_weapons, 216}, 43u, 17u, {spell_tick_weapons, 432}, 0u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 608255474u, 4294967295u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 88, 2, 58, 3},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 930010905u, 3036816457u, 4294967294u, 1091567616u, {spell_tick_weapons, 0}, 43u, 0u, {spell_tick_weapons, 216}, 0u, 1u, {spell_tick_weapons, 432}, 1u, 2u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1443205656u, 4294966784u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 90, 6, 61, 5},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 1690509271u, 2834690496u, 4294967294u, 1091567616u, {spell_tick_weapons, 0}, 43u, 16u, {spell_tick_weapons, 216}, 0u, 17u, {spell_tick_weapons, 432}, 1u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1699918757u, 4294966784u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 96, 15, 66, 7},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 3218200510u, 3067464480u, 4294967294u, 1091567616u, {spell_tick_weapons, 0}, 43u, 16u, {spell_tick_weapons, 216}, 0u, 17u, {spell_tick_weapons, 432}, 1u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 2813287479u, 4294966784u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 111, 15, 73, 7},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 4215214276u, 780509685u, 4294967294u, 1091567616u, {spell_tick_weapons, 0}, 43u, 16u, {spell_tick_weapons, 216}, 0u, 17u, {spell_tick_weapons, 432}, 1u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1246749870u, 4294966784u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 126, 8, 80, 18},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 319025884u, 2364892688u, 0u, 1101529088u, {spell_tick_weapons, 0}, 0u, 16u, {spell_tick_weapons, 216}, 1u, 17u, {spell_tick_weapons, 432}, 65535u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1188010300u, 132u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 134, 9, 98, 5},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 1553185635u, 3294411587u, 0u, 1101529088u, {spell_tick_weapons, 0}, 0u, 16u, {spell_tick_weapons, 216}, 1u, 17u, {spell_tick_weapons, 432}, 65535u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 3674605786u, 132u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 143, 12, 103, 5},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 2673472757u, 3008592296u, 0u, 1101529088u, {spell_tick_weapons, 0}, 0u, 16u, {spell_tick_weapons, 216}, 1u, 17u, {spell_tick_weapons, 432}, 65535u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1005744085u, 132u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 155, 17, 108, 7},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 4103946598u, 357915817u, 0u, 1101529088u, {spell_tick_weapons, 0}, 0u, 0u, {spell_tick_weapons, 216}, 1u, 1u, {spell_tick_weapons, 432}, 65535u, 2u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 558070710u, 132u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 172, 9, 115, 15},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 852958906u, 845848188u, 1300u, 1101004800u, {spell_tick_weapons, 0}, 1u, 16u, {spell_tick_weapons, 216}, 65535u, 17u, {spell_tick_weapons, 432}, 43u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1545451200u, 700u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 181, 1, 130, 3},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 1552389754u, 3479907537u, 1300u, 1101004800u, {spell_tick_weapons, 0}, 1u, 16u, {spell_tick_weapons, 216}, 65535u, 17u, {spell_tick_weapons, 432}, 43u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 2582788690u, 700u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 182, 11, 133, 5},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 2518443473u, 1901276461u, 1300u, 1101004800u, {spell_tick_weapons, 0}, 1u, 16u, {spell_tick_weapons, 216}, 65535u, 17u, {spell_tick_weapons, 432}, 43u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 56716379u, 700u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 193, 16, 138, 7},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 4254969895u, 2816600919u, 1300u, 1101004800u, {spell_tick_weapons, 0}, 1u, 16u, {spell_tick_weapons, 216}, 65535u, 17u, {spell_tick_weapons, 432}, 43u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 2941779196u, 700u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 209, 8, 145, 18},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 896427969u, 873914536u, 732u, 1117782016u, {spell_tick_weapons, 0}, 65535u, 16u, {spell_tick_weapons, 216}, 43u, 17u, {spell_tick_weapons, 432}, 0u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1678306622u, 4294967295u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 217, 11, 163, 5},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 2101508664u, 2219030687u, 732u, 1117782016u, {spell_tick_weapons, 0}, 65535u, 16u, {spell_tick_weapons, 216}, 43u, 17u, {spell_tick_weapons, 432}, 0u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1169126928u, 4294967295u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 228, 1, 168, 3},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 2715954679u, 1930523387u, 732u, 1117782016u, {spell_tick_weapons, 0}, 65535u, 0u, {spell_tick_weapons, 216}, 43u, 1u, {spell_tick_weapons, 432}, 0u, 2u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1626669507u, 4294967295u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 229, 0, 171, 2},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 3347296460u, 289328534u, 732u, 1117782016u, {spell_tick_weapons, 0}, 65535u, 16u, {spell_tick_weapons, 216}, 43u, 17u, {spell_tick_weapons, 432}, 0u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 201673522u, 4294967295u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 229, 9, 173, 18},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 491034490u, 1506157272u, 4294967294u, 1120403456u, {spell_tick_weapons, 0}, 43u, 0u, {spell_tick_weapons, 216}, 0u, 1u, {spell_tick_weapons, 432}, 1u, 2u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 4197102975u, 4294966784u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 238, 1, 191, 2},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 1697854534u, 1077802318u, 4294967294u, 1120403456u, {spell_tick_weapons, 0}, 43u, 16u, {spell_tick_weapons, 216}, 0u, 17u, {spell_tick_weapons, 432}, 1u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 390618863u, 4294966784u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 239, 16, 193, 8},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 3110721654u, 3226862241u, 4294967294u, 1120403456u, {spell_tick_weapons, 0}, 43u, 16u, {spell_tick_weapons, 216}, 0u, 17u, {spell_tick_weapons, 432}, 1u, 18u, 65536u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 1659133142u, 4294966784u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 255, 1, 201, 3},
+    {{spell_tick_unit, 0}, 11u, {spell_tick_definition, 0}, 3654052273u, 4241418200u, 4294967294u, 1120403456u, {spell_tick_weapons, 0}, 43u, 16u, {spell_tick_weapons, 216}, 0u, 17u, {spell_tick_weapons, 432}, 1u, 18u, 0u, 16u, {spell_tick_weapons, 0}, {spell_tick_weapons, 216}, {spell_tick_weapons, 432}, {spell_tick_actions, 0}, 10u, 65u, 1073741824u, {spell_tick_actions, 4}, 22u, 78u, 1091567616u, {spell_tick_actions, 8}, 34u, 91u, 1101004800u, 929347859u, 4294966784u, {spell_tick_methods, 0}, {spell_tick_methods, 0}, {spell_tick_methods, 0}, 5318160u, {spell_tick_game, 0}, 256, 0, 204, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SpellTickChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SpellTickChange spell_tick_changes[] = {
+    {spell_tick_unit, 60, 0x00},
+    {spell_tick_unit, 32, 0x41},
+    {spell_tick_unit, 75, 0x80},
+    {spell_tick_unit, 88, 0xfe},
+    {spell_tick_unit, 94, 0x02},
+    {spell_tick_unit, 204, 0xdc},
+    {spell_tick_unit, 205, 0x02},
+    {spell_tick_unit, 307, 0x22},
+    {spell_tick_shot, 0, 0xb0},
+    {spell_tick_shot, 1, 0x16},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 100, 0x84},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_shot, 216, 0x08},
+    {spell_tick_unit, 60, 0x00},
+    {spell_tick_unit, 88, 0xfe},
+    {spell_tick_unit, 32, 0x00},
+    {spell_tick_unit, 38, 0x00},
+    {spell_tick_unit, 219, 0x00},
+    {spell_tick_shot, 1, 0x15},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 100, 0xbc},
+    {spell_tick_shot, 101, 0x02},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_unit, 60, 0xfe},
+    {spell_tick_unit, 32, 0x41},
+    {spell_tick_unit, 75, 0x80},
+    {spell_tick_unit, 88, 0x22},
+    {spell_tick_unit, 94, 0x02},
+    {spell_tick_unit, 307, 0x0d},
+    {spell_tick_thread, 20, 0x45},
+    {spell_tick_thread, 21, 0xc0},
+    {spell_tick_thread, 22, 0xbd},
+    {spell_tick_thread, 23, 0xc0},
+    {spell_tick_shot, 0, 0xb0},
+    {spell_tick_shot, 1, 0x16},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 100, 0xbc},
+    {spell_tick_shot, 101, 0x02},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_shot, 216, 0x08},
+    {spell_tick_unit, 32, 0x08},
+    {spell_tick_unit, 88, 0x1d},
+    {spell_tick_unit, 210, 0x67},
+    {spell_tick_thread, 20, 0xcf},
+    {spell_tick_thread, 21, 0x80},
+    {spell_tick_thread, 22, 0x0f},
+    {spell_tick_thread, 23, 0x8d},
+    {spell_tick_unit, 32, 0x08},
+    {spell_tick_unit, 33, 0x00},
+    {spell_tick_unit, 38, 0x00},
+    {spell_tick_unit, 218, 0x40},
+    {spell_tick_thread, 20, 0xff},
+    {spell_tick_thread, 21, 0xe8},
+    {spell_tick_thread, 22, 0x88},
+    {spell_tick_thread, 23, 0x13},
+    {spell_tick_shot, 1, 0x15},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 100, 0xff},
+    {spell_tick_shot, 101, 0xff},
+    {spell_tick_shot, 102, 0xff},
+    {spell_tick_shot, 103, 0xff},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_unit, 32, 0x41},
+    {spell_tick_unit, 33, 0x00},
+    {spell_tick_unit, 47, 0x80},
+    {spell_tick_unit, 60, 0x2a},
+    {spell_tick_unit, 66, 0x01},
+    {spell_tick_unit, 208, 0x68},
+    {spell_tick_unit, 307, 0x21},
+    {spell_tick_shot, 0, 0xd8},
+    {spell_tick_shot, 1, 0x15},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 100, 0xff},
+    {spell_tick_shot, 101, 0xff},
+    {spell_tick_shot, 102, 0xff},
+    {spell_tick_shot, 103, 0xff},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_shot, 216, 0x04},
+    {spell_tick_unit, 32, 0x41},
+    {spell_tick_unit, 33, 0x00},
+    {spell_tick_unit, 75, 0x80},
+    {spell_tick_unit, 307, 0x30},
+    {spell_tick_unit, 32, 0xfe},
+    {spell_tick_unit, 60, 0x2a},
+    {spell_tick_unit, 32, 0x09},
+    {spell_tick_unit, 210, 0x03},
+    {spell_tick_thread, 20, 0x7b},
+    {spell_tick_thread, 21, 0x48},
+    {spell_tick_thread, 22, 0x2c},
+    {spell_tick_thread, 23, 0x2f},
+    {spell_tick_unit, 32, 0x41},
+    {spell_tick_unit, 47, 0x80},
+    {spell_tick_unit, 66, 0x01},
+    {spell_tick_unit, 218, 0x00},
+    {spell_tick_unit, 219, 0x00},
+    {spell_tick_unit, 307, 0x24},
+    {spell_tick_shot, 0, 0xd8},
+    {spell_tick_shot, 1, 0x15},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 101, 0xfe},
+    {spell_tick_shot, 102, 0xff},
+    {spell_tick_shot, 103, 0xff},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_shot, 216, 0x04},
+    {spell_tick_unit, 60, 0x4e},
+    {spell_tick_unit, 75, 0x80},
+    {spell_tick_unit, 88, 0x00},
+    {spell_tick_unit, 94, 0x02},
+    {spell_tick_unit, 208, 0x60},
+    {spell_tick_unit, 307, 0x7f},
+    {spell_tick_shot, 0, 0xb0},
+    {spell_tick_shot, 1, 0x16},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 101, 0xfe},
+    {spell_tick_shot, 102, 0xff},
+    {spell_tick_shot, 103, 0xff},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_shot, 216, 0x08},
+    {spell_tick_unit, 32, 0x08},
+    {spell_tick_unit, 60, 0x14},
+    {spell_tick_unit, 88, 0x22},
+    {spell_tick_unit, 210, 0x87},
+    {spell_tick_thread, 20, 0xfb},
+    {spell_tick_thread, 21, 0x24},
+    {spell_tick_thread, 22, 0xc7},
+    {spell_tick_thread, 23, 0x45},
+    {spell_tick_unit, 38, 0x00},
+    {spell_tick_unit, 204, 0xdc},
+    {spell_tick_unit, 205, 0x02},
+    {spell_tick_unit, 218, 0x98},
+    {spell_tick_shot, 1, 0x15},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 100, 0x84},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_unit, 60, 0x00},
+    {spell_tick_unit, 66, 0x01},
+    {spell_tick_unit, 204, 0xdc},
+    {spell_tick_unit, 205, 0x02},
+    {spell_tick_unit, 218, 0x40},
+    {spell_tick_shot, 0, 0xd8},
+    {spell_tick_shot, 1, 0x15},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 100, 0x84},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_shot, 216, 0x04},
+    {spell_tick_unit, 32, 0x41},
+    {spell_tick_unit, 75, 0x80},
+    {spell_tick_unit, 88, 0xfe},
+    {spell_tick_unit, 94, 0x02},
+    {spell_tick_unit, 204, 0xdc},
+    {spell_tick_unit, 205, 0x02},
+    {spell_tick_unit, 208, 0xe8},
+    {spell_tick_unit, 218, 0x80},
+    {spell_tick_unit, 219, 0x3f},
+    {spell_tick_unit, 307, 0x1f},
+    {spell_tick_shot, 0, 0xb0},
+    {spell_tick_shot, 1, 0x16},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 100, 0x84},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_shot, 216, 0x08},
+    {spell_tick_unit, 32, 0x0b},
+    {spell_tick_unit, 60, 0x14},
+    {spell_tick_unit, 88, 0x1e},
+    {spell_tick_unit, 89, 0x00},
+    {spell_tick_unit, 210, 0x57},
+    {spell_tick_thread, 20, 0x23},
+    {spell_tick_thread, 21, 0x97},
+    {spell_tick_thread, 22, 0x4b},
+    {spell_tick_thread, 23, 0x9e},
+    {spell_tick_unit, 32, 0x00},
+    {spell_tick_unit, 60, 0xfe},
+    {spell_tick_unit, 66, 0x01},
+    {spell_tick_unit, 218, 0x30},
+    {spell_tick_shot, 0, 0xd8},
+    {spell_tick_shot, 1, 0x15},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 100, 0xbc},
+    {spell_tick_shot, 101, 0x02},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_shot, 216, 0x04},
+    {spell_tick_unit, 32, 0x41},
+    {spell_tick_unit, 75, 0x80},
+    {spell_tick_unit, 88, 0x2a},
+    {spell_tick_unit, 94, 0x02},
+    {spell_tick_unit, 208, 0x6d},
+    {spell_tick_unit, 218, 0x00},
+    {spell_tick_unit, 219, 0x00},
+    {spell_tick_unit, 307, 0x16},
+    {spell_tick_shot, 0, 0xb0},
+    {spell_tick_shot, 1, 0x16},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 100, 0xbc},
+    {spell_tick_shot, 101, 0x02},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_shot, 216, 0x08},
+    {spell_tick_unit, 32, 0x0a},
+    {spell_tick_unit, 60, 0x18},
+    {spell_tick_unit, 61, 0x00},
+    {spell_tick_unit, 88, 0x1c},
+    {spell_tick_unit, 210, 0xe3},
+    {spell_tick_thread, 20, 0xc1},
+    {spell_tick_thread, 22, 0x09},
+    {spell_tick_thread, 23, 0x05},
+    {spell_tick_unit, 32, 0xfe},
+    {spell_tick_unit, 38, 0x00},
+    {spell_tick_unit, 218, 0x9c},
+    {spell_tick_shot, 1, 0x15},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 100, 0xff},
+    {spell_tick_shot, 101, 0xff},
+    {spell_tick_shot, 102, 0xff},
+    {spell_tick_shot, 103, 0xff},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_unit, 60, 0x2a},
+    {spell_tick_unit, 32, 0x09},
+    {spell_tick_unit, 33, 0x00},
+    {spell_tick_unit, 60, 0x15},
+    {spell_tick_unit, 88, 0x20},
+    {spell_tick_unit, 210, 0x3f},
+    {spell_tick_thread, 20, 0x0f},
+    {spell_tick_thread, 21, 0x05},
+    {spell_tick_thread, 22, 0x64},
+    {spell_tick_thread, 23, 0xb0},
+    {spell_tick_unit, 32, 0x2a},
+    {spell_tick_unit, 60, 0x13},
+    {spell_tick_unit, 66, 0x01},
+    {spell_tick_unit, 218, 0xb6},
+    {spell_tick_thread, 20, 0xf6},
+    {spell_tick_thread, 21, 0xfd},
+    {spell_tick_thread, 22, 0x51},
+    {spell_tick_thread, 23, 0x10},
+    {spell_tick_shot, 0, 0xd8},
+    {spell_tick_shot, 1, 0x15},
+    {spell_tick_shot, 3, 0x38},
+    {spell_tick_shot, 101, 0xfe},
+    {spell_tick_shot, 102, 0xff},
+    {spell_tick_shot, 103, 0xff},
+    {spell_tick_shot, 125, 0x10},
+    {spell_tick_shot, 127, 0x38},
+    {spell_tick_shot, 216, 0x04},
+    {spell_tick_unit, 88, 0x00},
+};
+enum SpellTickCalled : uint8_t { spell_tick_calls_state, spell_tick_calls_script, spell_tick_calls_after, spell_tick_calls_aim, spell_tick_calls_ready, spell_tick_calls_claim, spell_tick_calls_spawn, spell_tick_calls_target };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SpellTickCall {
+    SpellTickCalled called{};
+    uint8_t argument_count{};
+    SpellTickRef arguments[9]{};
+    SpellTickRef result{};
+};
+inline constexpr SpellTickCall spell_tick_calls[] = {
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 2}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 8}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 0}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 2}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 2}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 8}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 2}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 0}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 1}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 4}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 1}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 4}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 2}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 8}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 1}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 2}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 0}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 1}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 4}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 2}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 8}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 1}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 2}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 1}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 4}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 2}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 8}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 1}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 2}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 0}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 1}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 2}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 12}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 4}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 1}},
+    {spell_tick_calls_state, 0, {}, {spell_tick_thread, 0}},
+    {spell_tick_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {spell_tick_calls_after, 2, {{spell_tick_unit, 0}, {-1, 1}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {spell_tick_shot, 0}},
+    {spell_tick_calls_target, 2, {{spell_tick_unit, 0}, {-1, 1}}, {-1, 0}},
+    {spell_tick_calls_spawn, 4, {{spell_tick_actions, 4}, {spell_tick_shot, 0}, {spell_tick_unit, 0}, {spell_tick_unit, 40}}, {-1, 0}},
+    {spell_tick_calls_aim, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 1}},
+    {spell_tick_calls_ready, 3, {{spell_tick_actions, 8}, {spell_tick_unit, 0}, {spell_tick_unit, 68}}, {-1, 0}},
+    {spell_tick_calls_claim, 0, {}, {-1, 0}},
+};
+// End of reference cases mwgrsnryts.
+// clang-format on
+
+struct SpellPass {
+    Match match{};
+    ShotPool pool{};
+    ShotEnv shots{};
+    sim::core::walk::WalkHooks walk{};
+    KingdomsWeapon spells[4]{};
+    ExpectedCalls<SpellTickCall> calls{};
+    uint32_t seed{};
+
+    static SpellPass& of(void* p) { return *static_cast<SpellPass*>(p); }
+
+    bool check_aim(
+        SpellTickCalled method, oa_ref32 handle, KingdomsUnit& unit, KingdomsWeaponSlot& slot
+    ) {
+        const auto& call = calls.take(method);
+        OA_CHECK(handle == 1 + call.arguments[0].offset / 4);
+        OA_CHECK(call.arguments[1].buffer == spell_tick_unit && &unit == &match.unit[1]);
+        OA_CHECK(
+            call.arguments[2].offset ==
+            reinterpret_cast<const char*>(&slot) - reinterpret_cast<const char*>(&unit)
+        );
+        return call.result.offset != 0;
+    }
+
+    static void script(
+        void* context,
+        oa_ref32 ref,
+        const char* name,
+        int32_t callback,
+        int32_t now,
+        int32_t count,
+        int32_t a,
+        int32_t b,
+        int32_t c,
+        int32_t d
+    ) {
+        auto& sequence = of(context).calls;
+        const bool fire = !sequence.remaining.empty() &&
+                          sequence.remaining.front().called == spell_tick_calls_state;
+        if (fire)
+            sequence.take(spell_tick_calls_state);
+        const auto& call = sequence.take(spell_tick_calls_script);
+        const bool clear = !sequence.remaining.empty() &&
+                           sequence.remaining.front().called == spell_tick_calls_script;
+        OA_CHECK(
+            std::strcmp(
+                name,
+                fire    ? "FireWeapon"
+                : clear ? "TargetCleared"
+                        : "SwitchWeapon"
+            ) == 0
+        );
+        OA_CHECK(ref == call.arguments[0].offset);
+        const int32_t args[] = {callback, now, count, a, b, c, d};
+        for (std::size_t i = 0; i < std::size(args); ++i)
+            OA_CHECK(args[i] == call.arguments[i + 2].offset);
+    }
+
+    void run(const SpellTickCase& row) {
+        auto& u = match.unit[1];
+        u = {};
+        u.def = 1;
+        u.flags = row.unit_flags;
+        u.script = row.unit_script;
+        u.dirty_bits = row.unit_dirty;
+        u.callback_cleared = row.unit_due;
+        u.mana_current = std::bit_cast<float>(row.unit_mana);
+        match.game->sim_tick = row.game_tick;
+        auto& def = match.defs[1];
+        def.trait_flags = row.definition_traits;
+        def.special_flags = row.definition_special;
+        def.weapon_1 = 1;
+        def.weapon_2 = 2;
+        def.weapon_3 = 3;
+        auto set = [&](int i,
+                       SpellTickRef link,
+                       uint16_t delay,
+                       uint16_t flags,
+                       SpellTickRef handle,
+                       uint16_t reload,
+                       uint16_t wait,
+                       uint32_t price) {
+            u.weapons[i].weapon =
+                link.buffer == spell_tick_weapons
+                    ? 1 + static_cast<oa_ref32>(link.offset / sizeof(KingdomsWeapon))
+                    : 0;
+            u.weapons[i].switch_reload = delay;
+            u.weapons[i].flags = flags;
+            auto& spell = spells[i + 1];
+            spell.behavior = 1 + static_cast<oa_ref32>(handle.offset / 4);
+            spell.reload_time = reload;
+            spell.switch_reload_time = wait;
+            spell.mana_per_shot = std::bit_cast<float>(price);
+        };
+        set(0,
+            row.unit_link0,
+            row.unit_timer0,
+            row.unit_state0,
+            row.weapons_handle0,
+            row.weapons_reload0,
+            row.weapons_wait0,
+            row.weapons_cost0);
+        set(1,
+            row.unit_link1,
+            row.unit_timer1,
+            row.unit_state1,
+            row.weapons_handle1,
+            row.weapons_reload1,
+            row.weapons_wait1,
+            row.weapons_cost1);
+        set(2,
+            row.unit_link2,
+            row.unit_timer2,
+            row.unit_state2,
+            row.weapons_handle2,
+            row.weapons_reload2,
+            row.weapons_wait2,
+            row.weapons_cost2);
+
+        // The allocator runs directly. Its recorded return determines available capacity.
+        std::vector<SpellTickCall> external;
+        bool full = false;
+        int32_t claimed = 0;
+        for (const auto& call :
+             std::span(spell_tick_calls).subspan(row.first_call, row.call_count)) {
+            if (call.called == spell_tick_calls_claim) {
+                if (call.result.buffer == spell_tick_shot)
+                    ++claimed;
+                else
+                    full = true;
+            } else
+                external.push_back(call);
+        }
+        calls.remaining = external;
+        if (full)
+            pool.count = ShotPool::capacity;
+        const auto initial_count = pool.count;
+        const auto unused = pool.shots[0];
+        match.world.shots = &shots;
+        shots.game = match.game.get();
+        shots.definitions = {match.defs, 5};
+        shots.units = {match.unit, match.unit + 4};
+        shots.weapons = {spells, 4};
+        shots.pool = &pool;
+        seed = row.thread_seed;
+        shots.random_state = &seed;
+        shots.walk = &walk;
+        walk.context = &def;
+        walk.record_at = [](void* p, sim::core::walk::RecordKind kind, oa_ref32 ref) {
+            OA_CHECK(kind == sim::core::walk::RecordKind::definition && ref == 1);
+            return p;
+        };
+        auto& hooks = match.env.calls;
+        hooks.context = shots.calls.context = this;
+        hooks.aim = [](void* p, oa_ref32 h, KingdomsUnit& unit, KingdomsWeaponSlot& slot) {
+            return of(p).check_aim(spell_tick_calls_aim, h, unit, slot);
+        };
+        hooks.ready = [](void* p, oa_ref32 h, KingdomsUnit& unit, KingdomsWeaponSlot& slot) {
+            return of(p).check_aim(spell_tick_calls_ready, h, unit, slot);
+        };
+        shots.calls.run_script = script;
+        shots.calls.after_fire = [](void* p, KingdomsUnit& unit, int32_t index) {
+            const auto& call = of(p).calls.take(spell_tick_calls_after);
+            OA_CHECK(&unit == &of(p).match.unit[1] && index == call.arguments[1].offset);
+        };
+        hooks.weapon_target = [](void* p, KingdomsUnit& unit, uint32_t index) -> KingdomsUnit* {
+            auto& pass = of(p);
+            const auto& call = pass.calls.take(spell_tick_calls_target);
+            OA_CHECK(&unit == &pass.match.unit[1] && index == call.arguments[1].offset);
+            return nullptr;
+        };
+        hooks.slot_position = [](void*, const KingdomsWeaponSlot&) {
+            return sim::map::CellPoint{};
+        };
+        shots.calls.on_spawn = [](void* p,
+                                  oa_ref32 handle,
+                                  KingdomsShot& shot,
+                                  KingdomsUnit& unit,
+                                  KingdomsWeaponSlot& slot) {
+            auto& pass = of(p);
+            const auto& call = pass.calls.take(spell_tick_calls_spawn);
+            OA_CHECK(handle == 1 + call.arguments[0].offset / 4);
+            OA_CHECK(&unit == &pass.match.unit[1] && &shot == &pass.pool.shots[0]);
+            OA_CHECK(
+                call.arguments[3].offset ==
+                reinterpret_cast<const char*>(&slot) - reinterpret_cast<const char*>(&unit)
+            );
+            OA_CHECK(shot.weapon == slot.weapon && shot.tick == pass.match.game->sim_tick);
+        };
+        const auto before = u;
+        sim_step_weapon_slots(match.env, u);
+        OA_CHECK(calls.remaining.empty());
+        OA_CHECK(pool.count == initial_count + claimed);
+        const auto changes =
+            std::span(spell_tick_changes).subspan(row.first_change, row.change_count);
+        check_changes(u, before, changes, spell_tick_unit);
+        check_changes(seed, row.thread_seed, changes, spell_tick_thread, 20);
+        // The recording stores pointers to the caster and one of three consecutive spells.
+        auto shot = pool.shots[0];
+        if (shot.owner == 2)
+            shot.owner = 0x38001000u;
+        if (shot.weapon >= 1 && shot.weapon <= 3)
+            shot.weapon =
+                0x38001500u + (shot.weapon - 1) * static_cast<uint32_t>(sizeof(KingdomsWeapon));
+        check_changes(shot, unused, changes, spell_tick_shot);
+    }
+};
+
+void check_spell_pass() {
+    for (const auto& row : spell_tick_cases) {
+        SpellPass pass;
+        pass.run(row);
+    }
+}
+
 struct Launch {
+    sim::core::walk::WalkHooks walk{};
     Match m{};
     ShotEnv shots{};
     ShotPool pool{};
@@ -1423,7 +2315,7 @@ struct Launch {
     KingdomsWeaponSlot slot{};
     const LaunchCase& c;
     ExpectedCalls<LaunchCall> expected_calls{};
-    bool charged{};
+    bool cost_read{};
 
     static Launch& of(void* p) { return *static_cast<Launch*>(p); }
 
@@ -1458,26 +2350,28 @@ struct Launch {
         }
     }
 
-    static float cost(void* p, const KingdomsWeapon& weapon, const KingdomsUnit& unit) {
+    static void* resolve(void* p, sim::core::walk::RecordKind kind, oa_ref32 ref) {
         auto& l = of(p);
-        OA_CHECK(&unit == &l.m.unit[1] && &weapon == &l.weapons[1]);
+        OA_CHECK(kind == sim::core::walk::RecordKind::definition && ref == l.m.unit[1].def);
         constexpr uint16_t firing = 0xf0;
         OA_CHECK((l.slot.flags & firing) == 0);
-        return weapon.mana_per_shot / unit.level_override;
+        OA_CHECK(!l.cost_read);
+        l.cost_read = true;
+        return &l.m.defs[1];
     }
 
-    static void spend(void* p, float& mana, float amount) noexcept {
-        auto& l = of(p);
-        OA_CHECK(!l.charged);
-        l.charged = true;
-        if (amount <= mana)
-            mana -= amount;
+    void check_balance() {
+        OA_CHECK(cost_read);
+        auto before = m.unit[1];
+        before.mana_current = std::bit_cast<float>(c.unit_mana);
+        const auto changes = std::span(launch_changes).subspan(c.first_change, c.change_count);
+        check_changes(m.unit[1], before, changes, launch_unit);
     }
 
     static int32_t keep(void* p, oa_ref32 behavior) {
         auto& l = of(p);
         const auto& call = l.expected_calls.take(launch_calls_keep);
-        OA_CHECK(l.charged);
+        l.check_balance();
         OA_CHECK(call.arguments[0].buffer == launch_behavior && behavior == 97);
         return static_cast<int32_t>(call.result.offset);
     }
@@ -1503,7 +2397,7 @@ struct Launch {
     ) {
         auto& l = of(p);
         const auto& call = l.expected_calls.take(launch_calls_rock);
-        OA_CHECK(l.charged);
+        l.check_balance();
         OA_CHECK(script == call.arguments[0].offset);
         OA_CHECK(std::strcmp(name, "RockUnit") == 0);
         const int32_t args[] = {callback, now, count, a, b, third, fourth};
@@ -1542,13 +2436,13 @@ struct Launch {
         shots.calls.on_spawn = spawn;
         shots.calls.run_script = rock;
         m.world.shots = &shots;
-        m.env.mana.context = this;
-        m.env.mana.spend_if_covered = spend;
         auto& calls = m.env.calls;
         calls.context = this;
         calls.weapon_target = target;
         calls.slot_position = position;
-        calls.shot_cost = cost;
+        walk.context = this;
+        walk.record_at = resolve;
+        shots.walk = &walk;
         calls.keep_shot = keep;
         calls.send_projectile = send;
     }
@@ -1562,7 +2456,7 @@ void check_launches() {
         const auto shot = l.pool.shots[0];
         net_send_projectile(l.m.env, 97, l.m.unit[1], l.slot);
         OA_CHECK(l.pool.count == (c.used_written ? c.used_after : c.used));
-        OA_CHECK(l.charged == c.used_written);
+        OA_CHECK(l.cost_read == c.used_written);
         OA_CHECK(l.expected_calls.remaining.empty());
         const auto changes = std::span(launch_changes).subspan(c.first_change, c.change_count);
         for (const auto& change : changes)
@@ -1634,6 +2528,8 @@ int main() {
     check_sweeps();
     check_hits();
     check_healing();
+    check_mana();
+    check_spell_pass();
     check_launches();
     check_hit_values();
 #ifndef _WIN32

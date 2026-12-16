@@ -3270,9 +3270,340 @@ void check_recorded() {
     check_recorded_pose();
 }
 
+// clang-format off
+// Reference cases, generated: set qkrxwgnshj, 2 cases. Do not edit by hand.
+enum ReleaseGroundPathBuffer : int8_t { release_ground_path_game, release_ground_path_service, release_ground_path_nav };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReleaseGroundPathRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ReleaseGroundPathCase {
+    const char* name{};
+    ReleaseGroundPathRef self{};
+    ReleaseGroundPathRef game_search{};
+    uint32_t nav_kind{};
+    uint8_t nav_flags{};
+    ReleaseGroundPathRef current{};
+    /// Index into release_ground_path_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into release_ground_path_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ReleaseGroundPathCase release_ground_path_cases[] = {
+    {"counted", {release_ground_path_nav, 0}, {release_ground_path_service, 0}, 6236708u, 10u, {release_ground_path_game, 0}, 0, 2, 0, 2},
+    {"idle", {release_ground_path_nav, 0}, {release_ground_path_service, 0}, 6236708u, 8u, {release_ground_path_game, 0}, 2, 2, 2, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ReleaseGroundPathChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ReleaseGroundPathChange release_ground_path_changes[] = {
+    {release_ground_path_nav, 0, 0xe0},
+    {release_ground_path_nav, 1, 0x29},
+    {release_ground_path_nav, 0, 0xe0},
+    {release_ground_path_nav, 1, 0x29},
+};
+enum ReleaseGroundPathCalled : uint8_t { release_ground_path_calls_release, release_ground_path_calls_active };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ReleaseGroundPathCall {
+    ReleaseGroundPathCalled called{};
+    uint8_t argument_count{};
+    ReleaseGroundPathRef arguments[2]{};
+    ReleaseGroundPathRef result{};
+};
+inline constexpr ReleaseGroundPathCall release_ground_path_calls[] = {
+    {release_ground_path_calls_release, 2, {{release_ground_path_service, 0}, {release_ground_path_nav, 0}}, {-1, 0}},
+    {release_ground_path_calls_active, 2, {{release_ground_path_nav, 0}, {-1, 0}}, {-1, 0}},
+    {release_ground_path_calls_release, 2, {{release_ground_path_service, 0}, {release_ground_path_nav, 0}}, {-1, 0}},
+    {release_ground_path_calls_active, 2, {{release_ground_path_nav, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases qkrxwgnshj.
+// clang-format on
+
+void check_path_release(const ReleaseGroundPathCase& row) {
+    namespace movement = oa::kingdoms::sim::movement;
+    static KingdomsGame game{};
+    game.ai_search = 1;
+    Navigator nav{};
+    nav.kind = movement::navigator_kind_waypoint_path;
+    nav.flags = row.nav_flags;
+
+    struct Calls {
+        Navigator& nav;
+        uint32_t index;
+    } calls{nav, row.first_call};
+
+    NavigatorHooks hooks{};
+    hooks.context = &calls;
+    hooks.release_search = [](void* ctx, oa_ref32 search, Navigator* path) {
+        auto& state = *static_cast<Calls*>(ctx);
+        const auto& call = release_ground_path_calls[state.index++];
+        OA_CHECK(call.called == release_ground_path_calls_release && search == 1);
+        OA_CHECK(call.arguments[0].buffer == release_ground_path_service);
+        OA_CHECK(call.arguments[1].buffer == release_ground_path_nav && path == &state.nav);
+    };
+    hooks.set_navigator_active = [](void* ctx, Navigator* path, int32_t active) {
+        auto& state = *static_cast<Calls*>(ctx);
+        const auto& call = release_ground_path_calls[state.index++];
+        OA_CHECK(call.called == release_ground_path_calls_active);
+        OA_CHECK(call.arguments[0].buffer == release_ground_path_nav && path == &state.nav);
+        OA_CHECK(call.arguments[1].offset == active);
+    };
+    movement::path_release_ground_path(nav, game, hooks);
+    OA_CHECK(calls.index == row.first_call + row.call_count);
+    // The native navigator keeps a kind tag in place of the method table word.
+    for (uint32_t i = 0; i < row.change_count; ++i) {
+        const auto& change = release_ground_path_changes[row.first_change + i];
+        OA_CHECK(change.buffer == release_ground_path_nav);
+        OA_CHECK(change.offset < sizeof(nav.kind));
+    }
+    OA_CHECK(row.change_count == 2 && nav.kind == movement::navigator_kind_base);
+    OA_CHECK(nav.flags == row.nav_flags);
+}
+
+// clang-format off
+// Reference cases, generated: set gywsqgsgqv, 12 cases. Do not edit by hand.
+enum PathQueryBuffer : int8_t { path_query_nav };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathQueryRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PathQueryCase {
+    const char* name{};
+    PathQueryRef self{};
+    uint8_t nav_flags{};
+    uint32_t result{};
+};
+inline constexpr PathQueryCase path_query_cases[] = {
+    {"bits-00", {path_query_nav, 0}, 0u, 0u},
+    {"bits-01", {path_query_nav, 0}, 1u, 1u},
+    {"bits-02", {path_query_nav, 0}, 2u, 0u},
+    {"bits-03", {path_query_nav, 0}, 3u, 1u},
+    {"bits-08", {path_query_nav, 0}, 8u, 0u},
+    {"bits-09", {path_query_nav, 0}, 9u, 1u},
+    {"bits-10", {path_query_nav, 0}, 16u, 0u},
+    {"bits-20", {path_query_nav, 0}, 32u, 0u},
+    {"bits-40", {path_query_nav, 0}, 64u, 0u},
+    {"bits-80", {path_query_nav, 0}, 128u, 0u},
+    {"bits-fe", {path_query_nav, 0}, 254u, 0u},
+    {"bits-ff", {path_query_nav, 0}, 255u, 1u},
+};
+// End of reference cases gywsqgsgqv.
+
+// Reference cases, generated: set njxxhhkrwz, 12 cases. Do not edit by hand.
+enum PathHeldBuffer : int8_t { path_held_nav };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathHeldRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PathHeldCase {
+    const char* name{};
+    PathHeldRef self{};
+    uint8_t nav_flags{};
+    uint32_t result{};
+};
+inline constexpr PathHeldCase path_held_cases[] = {
+    {"bits-00", {path_held_nav, 0}, 0u, 0u},
+    {"bits-01", {path_held_nav, 0}, 1u, 0u},
+    {"bits-02", {path_held_nav, 0}, 2u, 0u},
+    {"bits-03", {path_held_nav, 0}, 3u, 0u},
+    {"bits-08", {path_held_nav, 0}, 8u, 0u},
+    {"bits-09", {path_held_nav, 0}, 9u, 0u},
+    {"bits-10", {path_held_nav, 0}, 16u, 1u},
+    {"bits-20", {path_held_nav, 0}, 32u, 0u},
+    {"bits-40", {path_held_nav, 0}, 64u, 0u},
+    {"bits-80", {path_held_nav, 0}, 128u, 0u},
+    {"bits-fe", {path_held_nav, 0}, 254u, 1u},
+    {"bits-ff", {path_held_nav, 0}, 255u, 1u},
+};
+// End of reference cases njxxhhkrwz.
+
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set xmttvxsnrk, 10 cases. Do not edit by hand.
+enum FaceHeadingBuffer : int8_t { face_heading_motion, face_heading_nav, face_heading_table };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FaceHeadingRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct FaceHeadingCase {
+    const char* name{};
+    FaceHeadingRef self{};
+    uint32_t wanted{};
+    FaceHeadingRef motion_path{};
+    int16_t motion_heading{};
+    uint16_t motion_flags{};
+    FaceHeadingRef nav_methods{};
+    uint8_t nav_flags{};
+    uint32_t table_refresh{};
+    /// Index into face_heading_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr FaceHeadingCase face_heading_cases[] = {
+    {"heading-0", {face_heading_motion, 0}, 0u, {face_heading_nav, 0}, 0, 0u, {face_heading_table, 0}, 0u, 5136624u, 0, 2},
+    {"heading-1", {face_heading_motion, 0}, 5u, {face_heading_nav, 0}, 4, 0u, {face_heading_table, 0}, 1u, 5136624u, 2, 3},
+    {"heading-2", {face_heading_motion, 0}, 1u, {face_heading_nav, 0}, 1, 16u, {face_heading_table, 0}, 0u, 5136624u, 5, 0},
+    {"heading-3", {face_heading_motion, 0}, 2u, {face_heading_nav, 0}, 1, 16u, {face_heading_table, 0}, 2u, 5136624u, 5, 2},
+    {"heading-4", {face_heading_motion, 0}, 32768u, {face_heading_nav, 0}, (-32767 - 1), 65535u, {face_heading_table, 0}, 255u, 5136624u, 7, 0},
+    {"heading-5", {face_heading_motion, 0}, 65535u, {face_heading_nav, 0}, 32767, 65535u, {face_heading_table, 0}, 16u, 5136624u, 7, 2},
+    {"heading-6", {face_heading_motion, 0}, 0u, {face_heading_nav, 0}, -1, 65519u, {face_heading_table, 0}, 64u, 5136624u, 9, 4},
+    {"heading-7", {face_heading_motion, 0}, 65536u, {face_heading_nav, 0}, 0, 16u, {face_heading_table, 0}, 128u, 5136624u, 13, 0},
+    {"heading-8", {face_heading_motion, 0}, 32769u, {face_heading_nav, 0}, 42, 16u, {face_heading_table, 0}, 0u, 5136624u, 13, 3},
+    {"heading-9", {face_heading_motion, 0}, 32767u, {face_heading_nav, 0}, -12, 32768u, {face_heading_table, 0}, 8u, 5136624u, 16, 3},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FaceHeadingChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr FaceHeadingChange face_heading_changes[] = {
+    {face_heading_motion, 54, 0x10},
+    {face_heading_nav, 276, 0x08},
+    {face_heading_motion, 52, 0x05},
+    {face_heading_motion, 54, 0x10},
+    {face_heading_nav, 276, 0x09},
+    {face_heading_motion, 52, 0x02},
+    {face_heading_nav, 276, 0x0a},
+    {face_heading_motion, 53, 0xff},
+    {face_heading_nav, 276, 0x18},
+    {face_heading_motion, 52, 0x00},
+    {face_heading_motion, 53, 0x00},
+    {face_heading_motion, 54, 0xff},
+    {face_heading_nav, 276, 0x48},
+    {face_heading_motion, 52, 0x01},
+    {face_heading_motion, 53, 0x80},
+    {face_heading_nav, 276, 0x08},
+    {face_heading_motion, 52, 0xff},
+    {face_heading_motion, 53, 0x7f},
+    {face_heading_motion, 54, 0x10},
+};
+// End of reference cases xmttvxsnrk.
+
+// Reference cases, generated: set wszmnygkrj, 10 cases. Do not edit by hand.
+enum ReleaseHeadingBuffer : int8_t { release_heading_motion, release_heading_nav, release_heading_table };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReleaseHeadingRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ReleaseHeadingCase {
+    const char* name{};
+    ReleaseHeadingRef self{};
+    ReleaseHeadingRef motion_path{};
+    int16_t motion_heading{};
+    uint16_t motion_flags{};
+    ReleaseHeadingRef nav_methods{};
+    uint8_t nav_flags{};
+    uint32_t table_refresh{};
+    /// Index into release_heading_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr ReleaseHeadingCase release_heading_cases[] = {
+    {"heading-0", {release_heading_motion, 0}, {release_heading_nav, 0}, 0, 0u, {release_heading_table, 0}, 0u, 5136624u, 0, 0},
+    {"heading-1", {release_heading_motion, 0}, {release_heading_nav, 0}, 4, 0u, {release_heading_table, 0}, 1u, 5136624u, 0, 0},
+    {"heading-2", {release_heading_motion, 0}, {release_heading_nav, 0}, 1, 16u, {release_heading_table, 0}, 0u, 5136624u, 0, 2},
+    {"heading-3", {release_heading_motion, 0}, {release_heading_nav, 0}, 1, 16u, {release_heading_table, 0}, 2u, 5136624u, 2, 2},
+    {"heading-4", {release_heading_motion, 0}, {release_heading_nav, 0}, (-32767 - 1), 65535u, {release_heading_table, 0}, 255u, 5136624u, 4, 1},
+    {"heading-5", {release_heading_motion, 0}, {release_heading_nav, 0}, 32767, 65535u, {release_heading_table, 0}, 16u, 5136624u, 5, 2},
+    {"heading-6", {release_heading_motion, 0}, {release_heading_nav, 0}, -1, 65519u, {release_heading_table, 0}, 64u, 5136624u, 7, 0},
+    {"heading-7", {release_heading_motion, 0}, {release_heading_nav, 0}, 0, 16u, {release_heading_table, 0}, 128u, 5136624u, 7, 2},
+    {"heading-8", {release_heading_motion, 0}, {release_heading_nav, 0}, 42, 16u, {release_heading_table, 0}, 0u, 5136624u, 9, 2},
+    {"heading-9", {release_heading_motion, 0}, {release_heading_nav, 0}, -12, 32768u, {release_heading_table, 0}, 8u, 5136624u, 11, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ReleaseHeadingChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ReleaseHeadingChange release_heading_changes[] = {
+    {release_heading_motion, 54, 0x00},
+    {release_heading_nav, 276, 0x08},
+    {release_heading_motion, 54, 0x00},
+    {release_heading_nav, 276, 0x0a},
+    {release_heading_motion, 54, 0xef},
+    {release_heading_motion, 54, 0xef},
+    {release_heading_nav, 276, 0x18},
+    {release_heading_motion, 54, 0x00},
+    {release_heading_nav, 276, 0x88},
+    {release_heading_motion, 54, 0x00},
+    {release_heading_nav, 276, 0x08},
+};
+// End of reference cases wszmnygkrj.
+
+// clang-format on
+
+template <class Row, class Change, class Step>
+void check_heading(const Row& row, const Change* changes, int8_t record, Step step) {
+    namespace movement = oa::kingdoms::sim::movement;
+    movement::Motion motion{};
+    movement::Navigator path{};
+    motion.rest_heading = row.motion_heading;
+    motion.flags = row.motion_flags;
+    path.flags = row.nav_flags;
+    auto expected = motion;
+    auto route = path;
+    for (uint32_t i = 0; i < row.change_count; ++i) {
+        const auto& change = changes[row.first_change + i];
+        auto* bytes = change.buffer == record ? reinterpret_cast<uint8_t*>(&expected)
+                                              : reinterpret_cast<uint8_t*>(&route);
+        bytes[change.offset] = change.value;
+    }
+    step(motion, path);
+    OA_CHECK(std::memcmp(&motion, &expected, sizeof(motion)) == 0);
+    OA_CHECK(std::memcmp(&path, &route, sizeof(path)) == 0);
+}
+
 } // namespace
 
 int main() {
+    for (const auto& row : face_heading_cases)
+        check_heading(
+            row, face_heading_changes, face_heading_motion, [&](auto& motion, auto& path) {
+                oa::kingdoms::sim::movement::set_rest_heading(
+                    motion, path, static_cast<uint16_t>(row.wanted)
+                );
+            }
+        );
+    for (const auto& row : release_heading_cases)
+        check_heading(
+            row,
+            release_heading_changes,
+            release_heading_motion,
+            oa::kingdoms::sim::movement::clear_rest_heading
+        );
+    for (const auto& row : path_query_cases) {
+        oa::kingdoms::sim::movement::Navigator nav{};
+        nav.flags = row.nav_flags;
+        OA_CHECK(oa::kingdoms::sim::movement::path_has_waypoints(nav) == row.result);
+    }
+    for (const auto& row : path_held_cases) {
+        oa::kingdoms::sim::movement::Navigator nav{};
+        nav.flags = row.nav_flags;
+        OA_CHECK(
+            oa::kingdoms::sim::movement::path_is_held(nav) == static_cast<int32_t>(row.result)
+        );
+    }
+    for (const auto& row : release_ground_path_cases)
+        check_path_release(row);
     check_layout();
     check_init();
     check_store();

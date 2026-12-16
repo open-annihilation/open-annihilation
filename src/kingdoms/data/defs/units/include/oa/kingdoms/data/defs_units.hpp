@@ -183,7 +183,18 @@ struct LoadContext {
     int32_t side_count{};
     bool lava_map{false};
     bool hardware_lightning{false};
+    /// A live match can load geometry before computing the unit bounds.
+    void* model_context{};
+    void (*load_model)(void*, KingdomsUnitDef&){};
 };
+
+/// Appends a weapon from a unit or a map feature to the supplied store.
+/// @param[in,out] table owner of the loaded weapon and its assets
+/// @param section weapon definition
+/// @param context map and display settings, or null for the defaults
+/// @return one-based weapon reference in this store
+[[nodiscard]] uint32_t
+add_weapon(UnitTable* table, const formats::tdf::Block* section, const LoadContext* context);
 
 /// Clears the definitions and the weapons.
 ///
@@ -239,6 +250,22 @@ void reset(UnitTable* table) noexcept;
     UnitTable* table,
     const LoadContext* context,
     formats::tdf::ParseError* error
+);
+
+/// Reads the body of an indexed unit file after match selection and renumbering.
+/// A file missing from the selected directory leaves the definition unchanged.
+/// @param store mounted game files
+/// @param set directory of the selected balance
+/// @param[in,out] table catalogue with its weapon store
+/// @param[in,out] unit selected definition and associated asset names
+/// @param context movement classes, sides and map choices
+/// @return false on a malformed file
+[[nodiscard]] bool load_unit_body(
+    const AssetStore& store,
+    UnitSet set,
+    UnitTable& table,
+    LoadedUnit& unit,
+    const LoadContext& context
 );
 
 /// Finds a definition by its unit name, ignoring ASCII case.

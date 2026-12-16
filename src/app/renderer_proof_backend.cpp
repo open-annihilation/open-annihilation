@@ -30,6 +30,17 @@ double edge(
 
 /// Draws world triangles with an independent CPU depth buffer and nearest texture reads.
 Result draw_cpu(void*, const Frame& frame, std::vector<uint8_t>& pixels, std::string& error) {
+    return draw_depth(frame, nullptr, pixels, error);
+}
+
+} // namespace
+
+Result draw_depth(
+    const Frame& frame,
+    const renderer_live_camera::Matrix* camera,
+    std::vector<uint8_t>& pixels,
+    std::string& error
+) {
     pixels.clear();
     error.clear();
     if (!frame.width || !frame.height || !frame.texture_width || !frame.texture_height ||
@@ -60,7 +71,22 @@ Result draw_cpu(void*, const Frame& frame, std::vector<uint8_t>& pixels, std::st
         std::array<renderer_projection::ScreenPoint, 3> p{};
         for (size_t k = 0; k < p.size(); ++k) {
             const auto& v = frame.vertices[i + k];
-            p[k] = *renderer_projection::project_classic({}, {v.x, v.height, v.z});
+            if (camera) {
+                const auto row = [&](size_t offset) {
+                    const auto& m = *camera;
+                    return m[offset] * v.x + m[offset + 1] * v.height + m[offset + 2] * v.z +
+                           m[offset + 3];
+                };
+                p[k] = {row(0), row(4), row(8)};
+                if (!std::isfinite(p[k].x) || !std::isfinite(p[k].y) ||
+                    !std::isfinite(p[k].depth)) {
+                    pixels.clear();
+                    error = "invalid terrain projection";
+                    return Result::failed;
+                }
+            } else {
+                p[k] = *renderer_projection::project_classic({}, {v.x, v.height, v.z});
+            }
         }
         const double area = edge(p[0], p[1], p[2].x, p[2].y);
         if (area == 0)
@@ -110,6 +136,7 @@ Result draw_cpu(void*, const Frame& frame, std::vector<uint8_t>& pixels, std::st
     return Result::success;
 }
 
+namespace {
 /// Submits the same prepared frame to SDL's offscreen Metal device.
 Result draw_gpu(void*, const Frame& frame, std::vector<uint8_t>& pixels, std::string& error) {
     return renderer_proof_gpu::render(

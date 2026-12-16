@@ -83,6 +83,29 @@ void test_clamp_and_radar_rect() {
     OA_CHECK(game->visibility_flags == 0xf7);
 }
 
+/// Checks both moves on a map narrower than the visible area.
+void test_small_map_moves() {
+    auto game = make_game();
+    game->map_pixel_width = 256;
+    game->map_pixel_height = 128;
+    game->visibility_flags = 0xff;
+    game->radar_blink_flags = 1;
+    wr::camera_set_position(*game, 0, -1, 0);
+    OA_CHECK(cam_x(*game) == -256 && cam_y(*game) == 0);
+    OA_CHECK(game->camera_target_x == -256 && game->camera_target_y == 0);
+    OA_CHECK(game->radar_blink_flags == 3 && game->visibility_flags == 0xf7);
+    const auto rect = game->radar_view_rect;
+    OA_CHECK(rect.x1 == -122 && rect.y1 == 20);
+    game->visibility_flags = 0xff;
+    game->radar_blink_flags = 1;
+    wr::camera_set_position(*game, -1, 0, -1);
+    OA_CHECK(cam_x(*game) == -256 && cam_y(*game) == 0);
+    OA_CHECK(game->camera_target_x == 0 && game->camera_target_y == -288);
+    OA_CHECK(game->radar_blink_flags == 1 && game->visibility_flags == 0xf7);
+    const auto unchanged = game->radar_view_rect;
+    OA_CHECK(unchanged.x1 == rect.x1 && unchanged.y1 == rect.y1);
+}
+
 void test_glide() {
     auto game = make_game();
     wr::camera_set_position(*game, 0, 0, 0);
@@ -139,6 +162,40 @@ void test_follow() {
     OA_CHECK(game->camera_slot_x[0] == 7);
     const oa::FixedVec3 kept = game->follow_point;
     OA_CHECK(kept.x == point.x && kept.y == point.y && kept.z == point.z);
+}
+
+/// Follows an object before a unit and uses the signed half-height before rounding.
+void test_follow_object() {
+    auto game = make_game();
+    game->map_pixel_width = 4096;
+    game->map_pixel_height = 8192;
+    game->viewport_width = 511;
+    game->viewport_height = 415;
+    game->camera_x = 840;
+    game->camera_target_x = 840;
+    game->camera_y = 1220;
+    game->camera_target_y = 1220;
+    const oa::FixedVec3 shot{84738048, -1, 88342527};
+    oa::Unit unit{};
+    unit.flags = OA_UNIT_FLAG_LIVE;
+    unit.position = {73400320, 1769472, 102694935};
+    game->follow_unit = 2;
+    game->follow_target = 2;
+    wr::camera_tick(*game, {&unit, &shot}, {});
+    OA_CHECK(game->camera_target_x == 1038 && game->camera_target_y == 1141);
+    OA_CHECK(cam_x(*game) == 939 && cam_y(*game) == 1181);
+
+    wr::camera_stop_follow(*game);
+    game->camera_target_x = 1000;
+    game->camera_target_y = 1000;
+    game->camera_x = 1320;
+    game->camera_y = 680;
+    wr::camera_tick(*game, {}, {});
+    OA_CHECK(cam_x(*game) == 1160 && cam_y(*game) == 840);
+    game->camera_x = 679;
+    game->camera_y = 1321;
+    wr::camera_tick(*game, {}, {});
+    OA_CHECK(cam_x(*game) == 999 && cam_y(*game) == 1001);
 }
 
 void test_shake() {
@@ -309,8 +366,10 @@ void test_radar() {
 
 int main() {
     test_clamp_and_radar_rect();
+    test_small_map_moves();
     test_glide();
     test_follow();
+    test_follow_object();
     test_shake();
     test_slots_and_start();
     test_mouse_look();

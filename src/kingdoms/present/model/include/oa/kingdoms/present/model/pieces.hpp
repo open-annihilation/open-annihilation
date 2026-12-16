@@ -3,8 +3,10 @@
 
 #pragma once
 
+#include "oa/kingdoms/core/combat/energy.h"
 #include "oa/kingdoms/core/combat/model.h"
 #include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/present/core/model_basis.hpp"
 #include "oa/kingdoms/present/core/render_core_03.hpp"
 #include "oa/sim/sprite_animation.hpp"
 
@@ -18,42 +20,9 @@
 namespace oa::kingdoms::present::model {
 
 /// Three basis columns and an origin, each in X, Y, Z order.
-using ModelBasis = std::array<float, 12>;
+using ModelBasis = core::ModelBasis;
 
-#pragma pack(push, 1)
-
-/// One construction effect. Its list starts empty with both links pointing to the head.
-struct BuildEmitter {
-    oa_ref32 methods{};
-    uint32_t reserved{};
-    oa_ref32 head{};
-    uint32_t count{};
-    int32_t density{};
-    oa_ref32 unit{};
-    int32_t radius{};
-    int32_t height{};
-};
-
-/// Links of the circular list owned by the construction effect.
-struct EmitterLinks {
-    oa_ref32 next{};
-    oa_ref32 previous{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(BuildEmitter, 32);
-OA_ASSERT_OFFSET(BuildEmitter, methods, 0);
-OA_ASSERT_OFFSET(BuildEmitter, reserved, 4);
-OA_ASSERT_OFFSET(BuildEmitter, head, 8);
-OA_ASSERT_OFFSET(BuildEmitter, count, 12);
-OA_ASSERT_OFFSET(BuildEmitter, density, 16);
-OA_ASSERT_OFFSET(BuildEmitter, unit, 20);
-OA_ASSERT_OFFSET(BuildEmitter, radius, 24);
-OA_ASSERT_OFFSET(BuildEmitter, height, 28);
-OA_ASSERT_SIZE(EmitterLinks, 8);
-OA_ASSERT_OFFSET(EmitterLinks, next, 0);
-OA_ASSERT_OFFSET(EmitterLinks, previous, 4);
+using BuildEmitter = KingdomsEnergyEmitter;
 
 /// Storage reserved by the effects owner for the unit's single construction effect.
 struct BuildSlot {
@@ -61,16 +30,22 @@ struct BuildSlot {
     oa_ref32 methods{};
     oa_ref32 head{};
     BuildEmitter emitter{};
-    EmitterLinks links{};
+    KingdomsEnergyNode links{};
 };
 
 /// Owns the live model. Its slot range starts at reference, with the pieces immediately
 /// following the header. Private point arrays keep their own slots across piece swaps.
 struct ModelState {
     oa_ref32 reference{};
+    oa_ref32 cache_owner{}; ///< base of the object's picture links in a shared match cache
     KingdomsModelObject object{};
     std::vector<KingdomsModelPiece> pieces{};
     std::map<oa_ref32, std::unique_ptr<KingdomsPoint[]>> points{};
+
+    /// Resolves one piece in the live model, including a root moved by script ordering.
+    /// @param slot link in this model's piece array
+    /// @return the named piece, throwing on a misaligned or out-of-range link
+    [[nodiscard]] KingdomsModelPiece& piece(oa_ref32 slot);
 };
 
 /// Operations on loaded geometry, live effects and transforms. A missing operation
@@ -81,15 +56,15 @@ struct PieceHooks {
     const KingdomsModelNode& (*node)(void*, oa_ref32){};
     /// Returns the node's original vertices, in loaded order.
     const KingdomsPoint* (*vertices)(void*, oa_ref32){};
-    /// Counts all nodes from the given root, including its sibling chain.
+    /// Optional override for the subtree count, including the sibling chain.
     uint32_t (*count)(void*, oa_ref32 root){};
-    /// Fills pieces and private point arrays, advances piece_count and returns the root slot.
+    /// Optional override for creating private points and linking the pieces.
     oa_ref32 (*point_list)(void*, ModelState&, oa_ref32 root, oa_ref32 parent){};
-    /// Swaps complete pieces into script order using case-insensitive geometry names.
+    /// Optional override for the script name permutation.
     void (*order)(void*, std::span<KingdomsModelPiece>, std::span<const std::string_view>){};
-    /// Writes the identity basis into the supplied destination.
+    /// Optional override for the identity basis.
     void (*identity)(void*, ModelBasis&){};
-    /// Writes the composed basis to the destination, leaving the parent unchanged.
+    /// Optional override for composing a basis with its parent.
     /// Angles are radians and displacements are in raw model units.
     void (*affine)(
         void*,
@@ -104,6 +79,8 @@ struct PieceHooks {
     ){};
     /// Destroys this emitter, freeing it when bit zero is set. Its returned slot is ignored.
     oa_ref32 (*drop_emitter)(void*, oa_ref32 emitter, uint8_t flags){};
+    /// Resolves a geometry name reference for the duration of the script binding.
+    std::string_view (*name)(void*, oa_ref32){};
 };
 
 /// Unit data and display settings used when binding a live model.
@@ -118,6 +95,22 @@ struct UnitModel {
     int32_t maximum_detail{};
 };
 
+/// Counts the subtree and all siblings of the first geometry node.
+/// @param root geometry link or zero
+/// @param hooks lookup of validated nodes
+/// @return number of live pieces required
+[[nodiscard]] uint32_t render_count_model_pieces(oa_ref32 root, const PieceHooks& hooks);
+
+/// Copies each piece's original points and builds the initial links in tree order.
+/// @param[in,out] state object and pieces reserved for this tree
+/// @param root geometry node to bind
+/// @param parent parent piece slot, or zero for the root
+/// @param hooks lookup of loaded nodes and vertices
+/// @return live slot of this node
+/// @quirk Point arrays use one-based allocation slots, retained across script swaps.
+[[nodiscard]] oa_ref32
+render_point_list(ModelState& state, oa_ref32 root, oa_ref32 parent, const PieceHooks& hooks);
+
 /// Allocates a cleared model and asks for a private point list for each piece.
 /// @param reference first slot of the live model
 /// @param root loaded geometry root
@@ -126,6 +119,30 @@ struct UnitModel {
 /// @return a new model requiring a transform and a layer refresh
 [[nodiscard]] std::unique_ptr<ModelState> render_alloc_model_object_state(
     oa_ref32 reference, oa_ref32 root, oa_ref32 palette, const PieceHooks& hooks
+);
+
+/// Starts a feature, texture or shadow at frame zero, preserving the unused bytes.
+/// @param[in,out] play packed cursor to start
+/// @param sequence resolved frames and playback mode
+/// @param link sequence reference in the owner's store
+void start_picture_cursor(
+    KingdomsFeatureCursor& play, const formats::gaf::Sequence* sequence, oa_ref32 link
+) noexcept;
+
+/// Attaches an empty construction list to a unit or feature model.
+/// @param[out] object receives the emitter reference
+/// @param[in,out] slot reserved storage, or null on allocation failure
+/// @param unit owner of the construction effect
+/// @param radius horizontal radius in fixed units
+/// @param height vertical extent in fixed units
+/// @param amount particle density
+void bind_build_emitter(
+    KingdomsModelObject& object,
+    BuildSlot* slot,
+    oa_ref32 unit,
+    int32_t radius,
+    int32_t height,
+    int32_t amount
 );
 
 /// Binds a unit, its optional shadow and construction effect, then rebuilds links in script order.
@@ -154,6 +171,27 @@ void render_free_model_object_state(
     const core::PictureHooks& pictures,
     const PieceHooks& hooks
 );
+
+/// Applies a displacement in the parent's axes, then turns the local frame.
+/// @param[out] basis composed axes and origin
+/// @param pitch rotation about X in radians
+/// @param heading rotation about Y in radians, with the model's sign already applied
+/// @param bank rotation about Z in radians
+/// @param x displacement along the parent's X axis
+/// @param y displacement along the parent's Y axis
+/// @param z displacement along the parent's Z axis
+/// @param parent input frame, which may also be the destination
+/// @quirk Heading is applied before pitch, then bank.
+void render_affine_effect_matrix(
+    ModelBasis& basis,
+    float pitch,
+    float heading,
+    float bank,
+    float x,
+    float y,
+    float z,
+    const ModelBasis& parent
+) noexcept;
 
 /// Rebuilds the model when the unit has turned or a piece has moved.
 /// @param[in,out] state model resolved from the unit's script_machine

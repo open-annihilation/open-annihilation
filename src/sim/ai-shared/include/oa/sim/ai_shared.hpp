@@ -360,6 +360,20 @@ void settle_centre(int32_t& x, int32_t& y, int32_t& z, const Sums& sums, Convert
     z = convert(static_cast<double>(sz) * 65536.0);
 }
 
+/// Schedules the next rally and brings the waiting squad to its partner.
+/// @param tick current simulation tick
+/// @param schedule stores the new deadline before either squad is queried
+/// @param empty tests the waiting squad first and its partner second
+/// @param centre finds the partner's position
+/// @param move issues a move to the waiting squad at that position
+template <class Schedule, class Empty, class Centre, class Move>
+void rally(uint32_t tick, Schedule schedule, Empty empty, Centre centre, Move move) {
+    constexpr uint32_t interval = 150;
+    schedule(tick + interval);
+    if (!empty(false) && !empty(true) && centre())
+        move();
+}
+
 /// One order tick: the countdown, then each due task.
 ///
 /// The countdown is decremented first. When the result is below 1 the reset

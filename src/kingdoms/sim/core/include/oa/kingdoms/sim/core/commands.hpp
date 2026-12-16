@@ -71,23 +71,20 @@ struct CacheHooks {
     void (*report_cache_size)(void* context) noexcept = nullptr;
 };
 
-/// Adds recharge to the current mana, or spends a cloak cost from it.
+/// Adds mana up to the unit's current limit.
 ///
-/// `add_clamped` is called on the current mana. The cap is the next float.
-/// The added value is the whole float argument. The sum is stored, and when
-/// the extended sum is strictly above the cap the cap is stored instead. An
-/// unordered sum keeps the stored sum.
+/// @param[in,out] unit current mana and maximum
+/// @param amount mana to add, which may be negative
+/// @quirk The sum is compared before rounding to a float. An unordered comparison keeps the sum.
+void util_add_clamped_to_cap(KingdomsUnit& unit, float amount) noexcept;
+
+/// Deducts a cost unless it strictly exceeds the balance.
 ///
-/// `spend_if_covered` is called on the current mana. The cost is the float
-/// argument. The cost is subtracted when it is not strictly above the current
-/// mana, including when the comparison is unordered. The low byte of its
-/// result is 1 when the cost was subtracted and 0 when the mana was left as
-/// it was. The caller ignores that result.
-struct ManaHooks {
-    void* context = nullptr;
-    void (*add_clamped)(void* context, float& current, float cap, float addend) noexcept = nullptr;
-    void (*spend_if_covered)(void* context, float& current, float cost) noexcept = nullptr;
-};
+/// @param[in,out] unit owner of the balance
+/// @param cost amount to spend
+/// @return one if spent and zero if the cost exceeded the balance
+/// @quirk An unordered comparison still spends the cost.
+[[nodiscard]] uint8_t util_spend_if_covered(KingdomsUnit& unit, float cost) noexcept;
 
 /// Sets or clears one bit of the unit's activity.
 ///
@@ -162,14 +159,11 @@ struct HeadingVector {
 /// bit 4 is cleared. A retry tick still in the future skips the spend and
 /// clears the bit. Any other alive unit clears the bit.
 ///
-/// `cloak_wait` is the retry tick. It is not a named field of the unit yet;
-/// the caller passes the value that field holds.
+/// The retry tick is stored in `unit.callback_cleared`.
 ///
 /// @param[in,out] unit unit whose mana and activity are updated
 /// @param definition definition the unit's reference names
 /// @param game match whose simulation tick is read
-/// @param[in,out] cloak_wait tick before which cloak mana is not spent
-/// @param mana recharge and spend calls
 /// @param activity activity bit sent for the cloak spend
 /// @quirk Zero of either sign, and a value that is not a number, recharge.
 /// @quirk A cloak cost that is not a number is spent.
@@ -177,8 +171,6 @@ void sim_tick_mana_and_cloak(
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
     const KingdomsGame& game,
-    uint32_t& cloak_wait,
-    const ManaHooks& mana,
     const ActivityHooks& activity
 ) noexcept;
 

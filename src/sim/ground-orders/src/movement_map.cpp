@@ -3,16 +3,12 @@
 
 #include "oa/sim/ground_orders/movement_map.hpp"
 #include <algorithm>
-#include <bit>
+#include "oa/sim/movement_grid.hpp"
 #include <limits>
 
 namespace oa::sim::ground_orders {
 namespace {
 constexpr uint32_t cells_per_word = 16;
-
-int16_t half(uint32_t value) noexcept {
-    return std::bit_cast<int16_t>(static_cast<uint16_t>(value));
-}
 
 // Whether the grid's words fit in memory's address space.
 bool addressable(uint32_t width, uint32_t height) noexcept {
@@ -57,27 +53,16 @@ void MovementMap::store(uint32_t x, uint32_t z, uint8_t value) noexcept {
 }
 
 void MovementMap::refresh(OccupancyRectangle rectangle) {
-    const auto ox = int32_t(half(rectangle.origin)), oz = int32_t(half(rectangle.origin >> 16));
-    const auto ex = int32_t(half(rectangle.extent)), ez = int32_t(half(rectangle.extent >> 16));
-    uint32_t begin_x = static_cast<uint32_t>(ox - footprint_x_),
-             begin_z = static_cast<uint32_t>(oz - footprint_z_);
-    uint32_t end_x = static_cast<uint32_t>(ox + ex + 1), end_z = static_cast<uint32_t>(oz + ez + 1);
-    if (std::bit_cast<int32_t>(begin_x) < 0)
-        begin_x = 0;
-    if (std::bit_cast<int32_t>(begin_z) < 0)
-        begin_z = 0;
-    if (width_ < end_x)
-        end_x = width_;
-    if (height_ < end_z)
-        end_z = height_;
-    if (std::bit_cast<int32_t>(begin_x) < std::bit_cast<int32_t>(end_x))
-        for (auto z = begin_z; std::bit_cast<int32_t>(z) < std::bit_cast<int32_t>(end_z); ++z)
-            for (auto x = begin_x; std::bit_cast<int32_t>(x) < std::bit_cast<int32_t>(end_x); ++x)
-                store(
-                    x,
-                    z,
-                    sampler_->classify_cell(std::bit_cast<int32_t>(x), std::bit_cast<int32_t>(z))
-                );
+    const auto bounds = movement_grid::changed_bounds(
+        rectangle.origin, rectangle.extent, footprint_x_, footprint_z_, width_, height_
+    );
+    if (bounds.west >= bounds.east)
+        return;
+    for (int32_t z = bounds.north; z < bounds.south; ++z)
+        for (int32_t x = bounds.west; x < bounds.east; ++x)
+            store(
+                static_cast<uint32_t>(x), static_cast<uint32_t>(z), sampler_->classify_cell(x, z)
+            );
 }
 
 void MovementMap::prepare_search(
@@ -109,58 +94,24 @@ void MovementMap::release_unit(OccupancyRectangle rectangle, uint32_t changed_ti
         refresh(rectangle);
 }
 
-namespace {
-// One padded line of the whole-map build: line[2 + i] holds cell i, line[0..1]
-// and the footprint-plus-one entries past the end are 0. Output cell i - 1 is
-// the minimum of cells i - 1 .. i + footprint - 2, kept as a running value that
-// is only rescanned when the cell leaving the window was the minimum.
-template <typename Write>
-void filter_line(
-    const std::vector<uint8_t>& line, uint32_t length, int32_t footprint, Write&& write
-) {
-    uint8_t running = 0;
-    for (uint32_t i = 1; i <= length; ++i) {
-        const auto end = footprint - 2 + static_cast<int32_t>(i);
-        const auto entering = line[static_cast<std::size_t>(end + 2)];
-        auto next = entering;
-        if (running < entering) {
-            next = running;
-            if (line[i] <= running) {
-                running = line[i + 1];
-                for (auto u = static_cast<int32_t>(i); u <= end; ++u)
-                    running = std::min(running, line[static_cast<std::size_t>(u + 2)]);
-                next = running;
-            }
-        }
-        running = next;
-        const bool edge_not_clear = line[i] < 3 || line[static_cast<std::size_t>(end + 3)] < 3;
-        write(i - 1, running == 3 && edge_not_clear ? uint8_t{1} : running);
-    }
-}
-} // namespace
-
 void MovementMap::rebuild() {
-    const auto fx = std::max<int32_t>(footprint_x_, 0), fz = std::max<int32_t>(footprint_z_, 0);
-    const auto longest = std::max(
-        uint64_t{width_} + static_cast<uint64_t>(fx), uint64_t{height_} + static_cast<uint64_t>(fz)
+    const auto fx = static_cast<uint32_t>(std::max<int32_t>(footprint_x_, 0));
+    const auto fz = static_cast<uint32_t>(std::max<int32_t>(footprint_z_, 0));
+    std::vector<uint8_t> line(movement_grid::line_size(width_, height_, fx, fz));
+    movement_grid::rebuild(
+        width_,
+        height_,
+        fx,
+        fz,
+        3,
+        1,
+        line,
+        [&](uint32_t x, uint32_t z) {
+            return sampler_->classify_plot(static_cast<int32_t>(x), static_cast<int32_t>(z));
+        },
+        [&](uint32_t x, uint32_t z) { return cell(x, z); },
+        [&](uint32_t x, uint32_t z, uint8_t value, bool) { store(x, z, value); }
     );
-    std::vector<uint8_t> line(static_cast<std::size_t>(longest + 3));
-    for (uint32_t z = 0; z < height_; ++z) {
-        for (uint32_t x = 0; x < width_; ++x)
-            line[2 + x] = sampler_->classify_plot(static_cast<int32_t>(x), static_cast<int32_t>(z));
-        line[0] = line[1] = 0;
-        for (int32_t i = 0; i <= fx; ++i)
-            line[2 + width_ + static_cast<uint32_t>(i)] = 0;
-        filter_line(line, width_, fx, [&](uint32_t x, uint8_t value) { store(x, z, value); });
-    }
-    for (uint32_t x = 0; x < width_; ++x) {
-        for (uint32_t z = 0; z < height_; ++z)
-            line[2 + z] = cell(x, z);
-        line[0] = line[1] = 0;
-        for (int32_t i = 0; i <= fz; ++i)
-            line[2 + height_ + static_cast<uint32_t>(i)] = 0;
-        filter_line(line, height_, fz, [&](uint32_t z, uint8_t value) { store(x, z, value); });
-    }
 }
 
 OccupancyRectangle occupancy_rectangle(const oa::Unit& unit) noexcept {

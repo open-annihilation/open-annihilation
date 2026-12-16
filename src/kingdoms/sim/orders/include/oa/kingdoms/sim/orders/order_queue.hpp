@@ -242,6 +242,12 @@ struct OrderQueueHooks {
     /// released by the binder, which gives its slot back with goal_store_release.
     void (*replace_goal)(void* context, KingdomsOrder& order, uint32_t goal){};
 
+    /// Resolves the current navigator from a live motion. A missing navigator is zero.
+    oa_ref32 (*navigator_of)(void* context, oa_ref32 motion){};
+
+    /// Binds a goal on that navigator. A zero goal detaches the old one.
+    void (*bind_goal)(void* context, oa_ref32 navigator, uint32_t goal){};
+
     /// The goal the unit is moving to. The unit's motion word names an object;
     /// that object's first word names a second object, and the result is the
     /// second object's second word. Compared whole with the order's goal token.
@@ -260,10 +266,6 @@ struct OrderQueueHooks {
     void (*script_piece)(
         void* context, uint32_t handler, KingdomsUnit* bound, KingdomsOrder& order, int32_t code
     ){};
-
-    /// Clears the building started for this order. Both arguments are the
-    /// values destroy passes: the bound unit and the order.
-    void (*clear_building)(void* context, KingdomsUnit* bound, KingdomsOrder& order){};
 
     /// Weapon-slot signal. `code` is the whole argument. Code 3 means all three
     /// slots, walked as 0, then 1, then 2.
@@ -356,7 +358,7 @@ struct OrderQueueHooks {
 
     /// Starts one of the unit's scripts. The program calls it on the unit's
     /// script object. The eight arguments after the unit are the index, then 0,
-    /// 0, 2, the caller's word, 1, 0, 0. Each is a whole register.
+    /// 0, 2, the caller's word, the mobile flag, 0, 0. Each is a whole register.
     void (*start_script)(
         void* context,
         KingdomsUnit& unit,
@@ -370,8 +372,9 @@ struct OrderQueueHooks {
         int32_t g
     ){};
 
-    /// Sends the script call. Arguments are the unit token, the index, 2, the
-    /// word, 1, 0, 0.
+    /// Sends the unit token, script index, argument count and four words.
+    /// Named events use zero arguments. StartBuilding takes the heading
+    /// and mobile flag. Required for both calls.
     void (*send_script_call)(
         void* context,
         uint32_t unit,
@@ -684,6 +687,25 @@ void order_issue_built(
     OrderQueueEnv& env
 ) noexcept;
 
+/// Clear the mark set by the construction script when its order ends.
+/// @param[in,out] order order whose building mark is released
+void sim_clear_building(KingdomsOrder& order) noexcept;
+
+/// Adds the navigator's event bits to the owning order when present.
+void sim_or_child_flag(KingdomsOrder* order, uint32_t bits) noexcept;
+
+/// Return the target of a worker's first order.
+/// @param env live orders and units
+/// @param worker worker to inspect, or null
+/// @return null for a missing worker, empty queue or order without a target
+[[nodiscard]] KingdomsUnit*
+sim_worker_target(const OrderQueueEnv& env, const KingdomsUnit* worker) noexcept;
+
+/// Changes the goal owned by the order and updates its bound unit's navigator.
+/// A unit without motion leaves the order untouched. A previous goal is detached
+/// before it is released. The navigator can change during either call.
+void sim_replace_bound_object(KingdomsOrder& order, uint32_t goal, OrderQueueEnv& env) noexcept;
+
 /// Attaches a circle goal, or detaches the goal when the unit can fly.
 ///
 /// The fly test is trait bit 0x800 on the bound unit's definition. The circle
@@ -724,6 +746,21 @@ void order_attach_ring(
 /// @param env definition and goal calls
 void order_attach_rect(
     KingdomsOrder& order, uint32_t first, uint32_t second, OrderQueueEnv& env
+) noexcept;
+
+/// Moves an order callback from its old target to a live unit.
+/// @param[in,out] order callback and target reference
+/// @param[in,out] target new target or null to remove the callback
+/// @param[in,out] env match order and unit stores
+void order_rebind_target(KingdomsOrder& order, KingdomsUnit* target, OrderQueueEnv& env) noexcept;
+
+/// Starts and announces the builder script with its two arguments.
+/// @param[in,out] unit builder
+/// @param word heading delta for a mobile builder or zero for a building
+/// @param mobile one for a mobile builder and zero for a building
+/// @param[in,out] env match unit array and script calls
+void start_building_script(
+    KingdomsUnit& unit, uint16_t word, int32_t mobile, OrderQueueEnv& env
 ) noexcept;
 
 /// Sets the building mark after starting StartBuilding.
@@ -896,5 +933,13 @@ int32_t sim_queue_chosen_order(
 /// @return the picked unit's token, or 0 when the flags do not match or no
 ///         unit is picked
 uint32_t order_pick_nearby_builder(KingdomsUnit& unit, OrderQueueEnv& env) noexcept;
+
+/// Notifies the orders watching a departing unit and drops unchanged links.
+/// @param[in,out] env match order store and unit window
+/// @param[in,out] unit departing unit
+/// @param notify activity dispatch for a live watcher
+void sim_clear_unit_callbacks(
+    OrderQueueEnv& env, KingdomsUnit& unit, void (*notify)(void*, oa_ref32, int32_t)
+);
 
 } // namespace oa::kingdoms::sim::orders

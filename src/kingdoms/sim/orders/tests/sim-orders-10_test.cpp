@@ -836,8 +836,8 @@ struct World {
     KingdomsUnit units[8]{};
     KingdomsOrder orders[9]{};
     FlightGoal goals[4]{};
-    KingdomsOrder* order_slots[8]{};
-    FlightGoal* goal_slots[4]{};
+    unsigned order_count{};
+    unsigned goal_count{};
     KingdomsUnit* visit_slots[4]{};
     KingdomsOrder followed{};
     KingdomsOrder next_order{};
@@ -1128,7 +1128,7 @@ uint8_t sim_choose_order_script(
     return active->choose;
 }
 
-int32_t carrier_may_lift(
+int32_t can_repair_target(
     const KingdomsUnit& unit,
     const KingdomsUnitDef& def,
     const KingdomsPlayer& seat,
@@ -1384,24 +1384,28 @@ FlightStore open_store() {
     active->queue.choice_hooks = &active->choice;
     active->queue.choice_view = &active->view;
     active->queue.orders = &active->slots;
-    active->slots = {active->orders, active->used, 9, 1};
-    active->used[1] = 1;
+    active->slots = {active->orders, active->used, 9, 0};
     store.queue = &active->queue;
     store.pieces = &active->pieces;
     store.withdrawal = &active->withdrawal;
     store.squads = active->squads;
     store.sea_level = 7;
     store.build_ids = active->ids;
-    store.orders = active->order_slots;
-    store.order_capacity = 8;
-    store.goals = active->goal_slots;
-    store.goal_capacity = 4;
+    store.reserve_order = [](orders::OrderQueueEnv& queue) {
+        OA_CHECK(&queue == &active->queue);
+        OA_CHECK(active->order_count == 0 && active->used[1] == 0);
+        ++active->order_count;
+        active->used[1] = 1;
+        return &active->orders[1];
+    };
+    store.reserve_goal = [](orders::OrderQueueEnv& queue) {
+        OA_CHECK(&queue == &active->queue);
+        OA_CHECK(active->goal_count == 0);
+        ++active->goal_count;
+        return &active->goals[0];
+    };
     store.visited = active->visit_slots;
     store.visit_capacity = 4;
-    for (int slot = 0; slot < 8; ++slot)
-        active->order_slots[slot] = &active->orders[slot + 1];
-    for (int slot = 0; slot < 4; ++slot)
-        active->goal_slots[slot] = &active->goals[slot];
     return store;
 }
 
@@ -2104,7 +2108,7 @@ void check_follow() {
     store = open_store();
     active->within = 0;
     OA_CHECK(sim_order_vtol_unload(craft(), order, 0, *game, state, store, active->hooks) == 2);
-    OA_CHECK(store.order_count == 0);
+    OA_CHECK(active->order_count == 0);
     OA_CHECK(order.wake_tick == 15);
 
     wipe();
@@ -2120,7 +2124,7 @@ void check_follow() {
     OA_CHECK(sim_order_vtol_unload(craft(), order, 0, *game, state, store, active->hooks) == 2);
     OA_CHECK(active->choose_command == 8);
     OA_CHECK(active->choose_other == &cargo_unit());
-    OA_CHECK(store.order_count == 0);
+    OA_CHECK(active->order_count == 0);
     OA_CHECK(order.wake_tick == 15);
 
     wipe();
@@ -2156,7 +2160,7 @@ void check_follow() {
     OA_CHECK(active->destroy_n == 1);
     OA_CHECK(active->used[1] == 0);
     OA_CHECK(active->queue_head == 0);
-    OA_CHECK(store.goal_count == 0);
+    OA_CHECK(active->goal_count == 0);
 }
 
 void check_orbit() {
@@ -2701,12 +2705,11 @@ void check_stops() {
     set_stage(craft(), 5);
     uint32_t state = 15;
     FlightStore store = open_store();
-    store.order_capacity = 0;
+    store.reserve_order = nullptr;
     expect_abort([&] {
         sim_order_vtol_unload(craft(), order, 0, *game, state, store, active->hooks);
     });
-    store.order_capacity = 1;
-    active->order_slots[0] = nullptr;
+    store.reserve_order = [](orders::OrderQueueEnv&) -> KingdomsOrder* { return nullptr; };
     expect_abort([&] {
         sim_order_vtol_unload(craft(), order, 0, *game, state, store, active->hooks);
     });
@@ -2718,12 +2721,11 @@ void check_stops() {
     order = cargo_order();
     state = 1;
     store = open_store();
-    store.goal_capacity = 0;
+    store.reserve_goal = nullptr;
     expect_abort([&] {
         sim_order_vtol_unload(craft(), order, 0, *game, state, store, active->hooks);
     });
-    store.goal_capacity = 1;
-    active->goal_slots[0] = nullptr;
+    store.reserve_goal = [](orders::OrderQueueEnv&) -> FlightGoal* { return nullptr; };
     expect_abort([&] {
         sim_order_vtol_unload(craft(), order, 0, *game, state, store, active->hooks);
     });
@@ -2867,8 +2869,8 @@ void check_calls(
             OA_CHECK(call.argument_count == 1 && call.result.buffer == unload_storage);
             OA_CHECK(
                 call.arguments[0].offset == 114
-                    ? store.order_count == 1
-                    : call.arguments[0].offset == 54 && store.goal_count == 1
+                    ? active->order_count == 1
+                    : call.arguments[0].offset == 54 && active->goal_count == 1
             );
             continue;
         }

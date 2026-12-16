@@ -2030,10 +2030,11 @@ void check_veteran() {
     // recorded experience and step when the core finds no override.
     static oa::kingdoms::KingdomsUnitDef definitions[3]{};
     walk::WalkHooks hooks{};
-    hooks.record_at = [](oa_ref32 ref) -> void* {
+    hooks.record_at = [](void*, walk::RecordKind kind, oa_ref32 ref) -> void* {
+        OA_CHECK(kind == walk::RecordKind::definition);
         return ref < std::size(definitions) ? &definitions[ref] : nullptr;
     };
-    hooks.veteran_level = [](const oa::kingdoms::KingdomsUnit& unit) {
+    hooks.veteran_level = [](void*, const oa::kingdoms::KingdomsUnit& unit) {
         const auto step = static_cast<int32_t>(definitions[unit.def].experience);
         OA_CHECK(step != 0);
         return step == 0 ? 0 : unit.experience / step;
@@ -3288,6 +3289,265 @@ void check_attach() {
         OA_CHECK(std::memcmp(&unit, &expected, sizeof(unit)) == 0);
         check_slot_script(world, attach_slots_calls[row.first_call], "SetMaxReloadTime");
         OA_CHECK(world.after_count == 0);
+    }
+}
+
+// clang-format off
+// Reference cases, generated: set qmrsvsspwg, 36 cases. Do not edit by hand.
+enum SwitchSlotBuffer : int8_t { switch_slot_unit, switch_slot_definition, switch_slot_weapons };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SwitchSlotRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SwitchSlotCase {
+    SwitchSlotRef actor{};
+    uint32_t choice{};
+    uint32_t unit_script{};
+    SwitchSlotRef unit_def{};
+    uint32_t unit_flags{};
+    uint32_t unit_dirty{};
+    uint32_t unit_equipped0{};
+    uint32_t unit_target0{};
+    uint16_t unit_timer0{};
+    uint32_t unit_equipped1{};
+    uint32_t unit_target1{};
+    uint16_t unit_timer1{};
+    uint32_t unit_equipped2{};
+    uint32_t unit_target2{};
+    uint16_t unit_timer2{};
+    uint32_t definition_traits{};
+    SwitchSlotRef definition_ref0{};
+    SwitchSlotRef definition_ref1{};
+    SwitchSlotRef definition_ref2{};
+    uint16_t weapons_time0{};
+    uint16_t weapons_time1{};
+    uint16_t weapons_time2{};
+    /// Index into switch_slot_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into switch_slot_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SwitchSlotCase switch_slot_cases[] = {
+    {{switch_slot_unit, 0}, 0u, 11u, {switch_slot_definition, 0}, 54775985u, 1080517907u, 3u, 2147483648u, 60321u, 2u, 2147483648u, 27740u, 1u, 2147483648u, 27117u, 1156298157u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 0, 0, 0, 0},
+    {{switch_slot_unit, 0}, 0u, 11u, {switch_slot_definition, 0}, 1377510461u, 901284249u, 3u, 2147483648u, 17085u, 2u, 2147483648u, 24065u, 1u, 2147483648u, 22983u, 3987166751u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 0, 4, 0, 1},
+    {{switch_slot_unit, 0}, 0u, 11u, {switch_slot_definition, 0}, 3076100945u, 3606998498u, 3u, 2147483648u, 18902u, 2u, 2147483648u, 16735u, 1u, 2147483648u, 32154u, 1999709713u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 4, 3, 1, 1},
+    {{switch_slot_unit, 0}, 0u, 11u, {switch_slot_definition, 0}, 3736947135u, 1140160673u, 3u, 2147483648u, 20370u, 2u, 2147483648u, 47025u, 1u, 2147483648u, 61791u, 1727875005u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 7, 0, 2, 0},
+    {{switch_slot_unit, 0}, 1u, 11u, {switch_slot_definition, 0}, 721364103u, 914903873u, 3u, 2147483648u, 31645u, 2u, 2147483648u, 12442u, 1u, 2147483648u, 49626u, 907352535u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 7, 3, 2, 1},
+    {{switch_slot_unit, 0}, 1u, 11u, {switch_slot_definition, 0}, 1108249900u, 3421801464u, 3u, 2147483648u, 19523u, 2u, 2147483648u, 29864u, 1u, 2147483648u, 12162u, 2169319487u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 10, 0, 3, 0},
+    {{switch_slot_unit, 0}, 1u, 11u, {switch_slot_definition, 0}, 3062336228u, 2239542095u, 3u, 2147483648u, 37876u, 2u, 2147483648u, 2912u, 1u, 2147483648u, 41983u, 514529624u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 10, 3, 3, 1},
+    {{switch_slot_unit, 0}, 1u, 11u, {switch_slot_definition, 0}, 3338329084u, 4184514636u, 3u, 2147483648u, 40198u, 2u, 2147483648u, 41998u, 1u, 2147483648u, 6330u, 1480526117u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 13, 0, 4, 0},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 726625287u, 2265687764u, 3u, 2147483648u, 52104u, 2u, 2147483648u, 21052u, 1u, 2147483648u, 64064u, 3929876171u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 13, 3, 4, 1},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 1891893350u, 3102871987u, 3u, 2147483648u, 44491u, 2u, 2147483648u, 43437u, 1u, 2147483648u, 35669u, 436327796u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 16, 4, 5, 1},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 2351791265u, 305580751u, 3u, 2147483648u, 19554u, 2u, 2147483648u, 34965u, 1u, 2147483648u, 8868u, 256351929u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 20, 0, 6, 0},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 3943874602u, 3501801840u, 3u, 2147483648u, 61572u, 2u, 2147483648u, 17497u, 1u, 2147483648u, 58921u, 1532203931u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 0u, 65535u, 32768u, 20, 0, 6, 0},
+    {{switch_slot_unit, 0}, 0u, 11u, {switch_slot_definition, 0}, 668842282u, 991077139u, 3u, 622457224u, 52951u, 2u, 2717054202u, 61128u, 1u, 1604889953u, 42730u, 7800976u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 11973u, 42077u, 3935u, 20, 0, 6, 0},
+    {{switch_slot_unit, 0}, 0u, 11u, {switch_slot_definition, 0}, 1554575580u, 3974463991u, 3u, 3454822880u, 60000u, 2u, 3584741079u, 7552u, 1u, 1996737186u, 3269u, 322018907u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 62513u, 59676u, 35434u, 20, 7, 6, 2},
+    {{switch_slot_unit, 0}, 0u, 11u, {switch_slot_definition, 0}, 2661948142u, 3084215730u, 3u, 1234287743u, 55205u, 2u, 849739310u, 25889u, 1u, 2215543852u, 63784u, 4275907415u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 34704u, 9769u, 31649u, 27, 8, 8, 2},
+    {{switch_slot_unit, 0}, 0u, 11u, {switch_slot_definition, 0}, 4256315354u, 4124597721u, 3u, 596462719u, 6483u, 2u, 2822826137u, 54370u, 1u, 2225946319u, 514u, 2160296243u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 9584u, 49487u, 65456u, 35, 0, 10, 0},
+    {{switch_slot_unit, 0}, 1u, 11u, {switch_slot_definition, 0}, 355674930u, 2841903397u, 3u, 2377859851u, 60003u, 2u, 3507752763u, 34954u, 1u, 3736174617u, 17788u, 3389725178u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 59161u, 23187u, 51319u, 35, 8, 10, 2},
+    {{switch_slot_unit, 0}, 1u, 11u, {switch_slot_definition, 0}, 1690192594u, 715233424u, 3u, 2649570514u, 54698u, 2u, 3809815201u, 55120u, 1u, 3515437412u, 21239u, 724558821u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 14808u, 58030u, 61926u, 43, 0, 12, 0},
+    {{switch_slot_unit, 0}, 1u, 11u, {switch_slot_definition, 0}, 3103398203u, 2029546366u, 3u, 1001575328u, 9568u, 2u, 1098139849u, 46558u, 1u, 2682209115u, 42260u, 402870001u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 42151u, 63048u, 58684u, 43, 7, 12, 2},
+    {{switch_slot_unit, 0}, 1u, 11u, {switch_slot_definition, 0}, 3316001979u, 4237105764u, 3u, 1907227040u, 18798u, 2u, 1939456805u, 44659u, 1u, 3952754615u, 65331u, 857341340u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 24610u, 46276u, 30723u, 50, 0, 14, 0},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 836084998u, 1288657581u, 3u, 2213682828u, 40571u, 2u, 1037282709u, 18951u, 1u, 3158205714u, 28305u, 2762948117u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 20001u, 47067u, 55199u, 50, 8, 14, 2},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 1160378541u, 2698164189u, 3u, 1617316887u, 43646u, 2u, 2159657314u, 55137u, 1u, 1726138999u, 17389u, 1441259639u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 24637u, 57291u, 43769u, 58, 6, 16, 2},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 3106031805u, 1737407898u, 3u, 762306355u, 15001u, 2u, 1202492765u, 31022u, 1u, 131947843u, 56394u, 1027024860u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 35253u, 24723u, 3374u, 64, 0, 18, 0},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 3781066365u, 311144273u, 3u, 2494033588u, 35657u, 2u, 2239668535u, 33011u, 1u, 187457407u, 2853u, 692705005u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 62229u, 43050u, 24830u, 64, 0, 18, 0},
+    {{switch_slot_unit, 0}, 0u, 11u, {switch_slot_definition, 0}, 371934971u, 4209407091u, 3u, 3767205578u, 58497u, 2u, 2914790873u, 2262u, 1u, 49314020u, 39344u, 3798107645u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 36055u, 53603u, 25714u, 64, 0, 18, 0},
+    {{switch_slot_unit, 0}, 4294967295u, 11u, {switch_slot_definition, 0}, 1511657462u, 3236104696u, 3u, 3703039702u, 12133u, 2u, 4128823349u, 64764u, 1u, 3280903365u, 19852u, 2397748649u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 40359u, 2617u, 52546u, 64, 0, 18, 0},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 2798278597u, 3371166089u, 3u, 2387070422u, 50558u, 2u, 2913598123u, 11186u, 1u, 3185484139u, 13942u, 275578335u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 20415u, 52597u, 10799u, 64, 0, 18, 0},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 3852209613u, 3112341983u, 3u, 925705129u, 22654u, 2u, 4139075308u, 2610u, 1u, 566025318u, 61469u, 154048496u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 21011u, 47607u, 50200u, 64, 0, 18, 0},
+    {{switch_slot_unit, 0}, 1u, 11u, {switch_slot_definition, 0}, 1047168761u, 1440794463u, 0u, 811438451u, 59479u, 0u, 2748724036u, 64079u, 0u, 1963016493u, 40951u, 3604312001u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 2107u, 42546u, 3328u, 64, 0, 18, 0},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 1894777920u, 1098770945u, 0u, 205412159u, 19771u, 0u, 2619303057u, 62479u, 0u, 612311197u, 34530u, 3746020628u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 9662u, 37781u, 50694u, 64, 0, 18, 0},
+    {{switch_slot_unit, 0}, 0u, 11u, {switch_slot_definition, 0}, 2744509576u, 2013145626u, 0u, 2054835361u, 5202u, 0u, 3826287924u, 27713u, 0u, 2607633178u, 46659u, 2184944564u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 35525u, 30648u, 17378u, 64, 0, 18, 0},
+    {{switch_slot_unit, 0}, 4294967295u, 11u, {switch_slot_definition, 0}, 3544319481u, 2134496321u, 3u, 1256004884u, 1028u, 2u, 3508192073u, 11221u, 1u, 1707784353u, 58535u, 3205314680u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 9188u, 27852u, 59853u, 64, 0, 18, 0},
+    {{switch_slot_unit, 0}, 255u, 11u, {switch_slot_definition, 0}, 877930037u, 102566133u, 3u, 3378703569u, 7967u, 2u, 1938635748u, 20617u, 1u, 443915859u, 47522u, 184234441u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 16932u, 48976u, 61275u, 64, 0, 18, 0},
+    {{switch_slot_unit, 0}, 2u, 11u, {switch_slot_definition, 0}, 1582223032u, 445428309u, 3u, 1860260513u, 14272u, 2u, 2709060806u, 32675u, 1u, 4182249920u, 60705u, 3973130134u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 31767u, 51091u, 2270u, 64, 7, 18, 2},
+    {{switch_slot_unit, 0}, 3u, 11u, {switch_slot_definition, 0}, 2462863150u, 2825427941u, 3u, 2136506887u, 31944u, 2u, 2566955888u, 38059u, 1u, 2370370770u, 24255u, 2899647569u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 62644u, 29343u, 27213u, 71, 0, 20, 0},
+    {{switch_slot_unit, 0}, 1u, 11u, {switch_slot_definition, 0}, 3635577805u, 2737511555u, 3u, 119669455u, 32388u, 2u, 3758879762u, 37705u, 1u, 3177092877u, 14646u, 3241802725u, {switch_slot_weapons, 0}, {switch_slot_weapons, 256}, {switch_slot_weapons, 512}, 20105u, 18480u, 29281u, 71, 0, 20, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SwitchSlotChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SwitchSlotChange switch_slot_changes[] = {
+    {switch_slot_unit, 32, 0x00},
+    {switch_slot_unit, 33, 0x00},
+    {switch_slot_unit, 208, 0xd9},
+    {switch_slot_unit, 307, 0x12},
+    {switch_slot_unit, 32, 0x00},
+    {switch_slot_unit, 33, 0x00},
+    {switch_slot_unit, 307, 0x37},
+    {switch_slot_unit, 60, 0xff},
+    {switch_slot_unit, 61, 0xff},
+    {switch_slot_unit, 307, 0x6a},
+    {switch_slot_unit, 60, 0xff},
+    {switch_slot_unit, 61, 0xff},
+    {switch_slot_unit, 307, 0x76},
+    {switch_slot_unit, 88, 0x00},
+    {switch_slot_unit, 89, 0x80},
+    {switch_slot_unit, 307, 0xab},
+    {switch_slot_unit, 88, 0x00},
+    {switch_slot_unit, 89, 0x80},
+    {switch_slot_unit, 208, 0xf3},
+    {switch_slot_unit, 307, 0xb0},
+    {switch_slot_unit, 32, 0x31},
+    {switch_slot_unit, 33, 0xf4},
+    {switch_slot_unit, 44, 0x00},
+    {switch_slot_unit, 45, 0x00},
+    {switch_slot_unit, 46, 0x00},
+    {switch_slot_unit, 47, 0x80},
+    {switch_slot_unit, 307, 0x1c},
+    {switch_slot_unit, 32, 0x90},
+    {switch_slot_unit, 33, 0x87},
+    {switch_slot_unit, 72, 0x00},
+    {switch_slot_unit, 73, 0x00},
+    {switch_slot_unit, 74, 0x00},
+    {switch_slot_unit, 75, 0x80},
+    {switch_slot_unit, 208, 0xf2},
+    {switch_slot_unit, 307, 0x1e},
+    {switch_slot_unit, 16, 0x00},
+    {switch_slot_unit, 17, 0x00},
+    {switch_slot_unit, 18, 0x00},
+    {switch_slot_unit, 19, 0x80},
+    {switch_slot_unit, 60, 0x93},
+    {switch_slot_unit, 61, 0x5a},
+    {switch_slot_unit, 208, 0x65},
+    {switch_slot_unit, 307, 0x55},
+    {switch_slot_unit, 60, 0x48},
+    {switch_slot_unit, 61, 0xf6},
+    {switch_slot_unit, 72, 0x00},
+    {switch_slot_unit, 73, 0x00},
+    {switch_slot_unit, 74, 0x00},
+    {switch_slot_unit, 75, 0x80},
+    {switch_slot_unit, 307, 0x78},
+    {switch_slot_unit, 16, 0x00},
+    {switch_slot_unit, 17, 0x00},
+    {switch_slot_unit, 18, 0x00},
+    {switch_slot_unit, 19, 0x80},
+    {switch_slot_unit, 88, 0x9f},
+    {switch_slot_unit, 89, 0xd7},
+    {switch_slot_unit, 208, 0xed},
+    {switch_slot_unit, 307, 0xb1},
+    {switch_slot_unit, 44, 0x00},
+    {switch_slot_unit, 45, 0x00},
+    {switch_slot_unit, 46, 0x00},
+    {switch_slot_unit, 88, 0xf9},
+    {switch_slot_unit, 89, 0xaa},
+    {switch_slot_unit, 307, 0x85},
+    {switch_slot_unit, 44, 0x00},
+    {switch_slot_unit, 45, 0x00},
+    {switch_slot_unit, 46, 0x00},
+    {switch_slot_unit, 47, 0x80},
+    {switch_slot_unit, 88, 0xde},
+    {switch_slot_unit, 89, 0x08},
+    {switch_slot_unit, 307, 0x9e},
+};
+enum SwitchSlotCalled : uint8_t { switch_slot_calls_script };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SwitchSlotCall {
+    SwitchSlotCalled called{};
+    uint8_t argument_count{};
+    SwitchSlotRef arguments[9]{};
+    SwitchSlotRef result{};
+};
+inline constexpr SwitchSlotCall switch_slot_calls[] = {
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {switch_slot_calls_script, 9, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases qmrsvsspwg.
+// clang-format on
+
+void check_switch() {
+    for (const auto& row : switch_slot_cases) {
+        World world;
+        bind(world);
+        auto& unit = world.units[1];
+        unit.flags = row.unit_flags;
+        unit.dirty_bits = row.unit_dirty;
+        unit.script = row.unit_script;
+        auto& def = world.defs[1];
+        def.trait_flags = row.definition_traits;
+        def.weapon_1 = 1;
+        def.weapon_2 = 2;
+        def.weapon_3 = 3;
+        world.weapons.resize(4);
+        world.env.weapons = {world.weapons.data(), 4};
+        world.weapons[1].switch_reload_time = row.weapons_time0;
+        world.weapons[2].switch_reload_time = row.weapons_time1;
+        world.weapons[3].switch_reload_time = row.weapons_time2;
+        const auto equip = [&](int index, oa_ref32 ref, uint32_t target, uint16_t timer) {
+            auto& slot = unit.weapons[index];
+            slot.weapon = ref;
+            std::memcpy(slot.block_after_weapon, &target, sizeof target);
+            slot.switch_reload = timer;
+        };
+        equip(0, row.unit_equipped0, row.unit_target0, row.unit_timer0);
+        equip(1, row.unit_equipped1, row.unit_target1, row.unit_timer1);
+        equip(2, row.unit_equipped2, row.unit_target2, row.unit_timer2);
+        auto expected = unit;
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& change = switch_slot_changes[row.first_change + i];
+            OA_CHECK(change.buffer == switch_slot_unit);
+            apply_slot_change(expected, change);
+        }
+
+        struct Calls {
+            const SwitchSlotCase& row;
+            uint32_t count{};
+        } calls{row};
+
+        world.env.calls.context = &calls;
+        world.env.calls.run_script = [](void* context,
+                                        oa_ref32 script,
+                                        const char* name,
+                                        int32_t callback,
+                                        int32_t immediate,
+                                        int32_t count,
+                                        int32_t a,
+                                        int32_t b,
+                                        int32_t c,
+                                        int32_t d) {
+            auto& trace = *static_cast<Calls*>(context);
+            OA_CHECK(trace.count < trace.row.call_count);
+            if (trace.count >= trace.row.call_count)
+                return;
+            const auto& call = switch_slot_calls[trace.row.first_call + trace.count++];
+            OA_CHECK(script == call.arguments[0].offset);
+            const char* event =
+                trace.count == trace.row.call_count ? "SwitchWeapon" : "TargetCleared";
+            OA_CHECK(std::strcmp(name, event) == 0);
+            const int32_t args[] = {callback, immediate, count, a, b, c, d};
+            for (int i = 0; i < 7; ++i)
+                OA_CHECK(args[i] == call.arguments[i + 2].offset);
+        };
+        sim_switch_weapon(unit, row.choice, world.env);
+        OA_CHECK(calls.count == row.call_count);
+        OA_CHECK(std::memcmp(&unit, &expected, sizeof unit) == 0);
     }
 }
 
@@ -7657,9 +7917,110 @@ void check_missing_calls() {
 #endif
 }
 
+// Reference cases, generated: set yqykkxprrg, 6 cases. Do not edit by hand.
+enum SpellRangeBuffer : int8_t { spell_range_caster, spell_range_spells };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SpellRangeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SpellRangeCase {
+    SpellRangeRef unit{};
+    uint32_t slot{};
+    SpellRangeRef caster_spell0{};
+    SpellRangeRef caster_spell1{};
+    SpellRangeRef caster_spell2{};
+    int32_t spells_range0{};
+    int32_t spells_range1{};
+    int32_t spells_range2{};
+    int32_t result{};
+};
+
+inline constexpr SpellRangeCase spell_range_cases[] = {
+    {{spell_range_caster, 0},
+     0u,
+     {spell_range_spells, 216},
+     {spell_range_spells, 432},
+     {spell_range_spells, 0},
+     320,
+     163840,
+     2147483647,
+     163840},
+    {{spell_range_caster, 0},
+     1u,
+     {spell_range_spells, 216},
+     {spell_range_spells, 432},
+     {spell_range_spells, 0},
+     320,
+     163840,
+     2147483647,
+     2147483647},
+    {{spell_range_caster, 0},
+     2u,
+     {spell_range_spells, 216},
+     {spell_range_spells, 432},
+     {spell_range_spells, 0},
+     320,
+     163840,
+     2147483647,
+     320},
+    {{spell_range_caster, 0},
+     256u,
+     {spell_range_spells, 432},
+     {spell_range_spells, 0},
+     {spell_range_spells, 216},
+     320,
+     163840,
+     2147483647,
+     2147483647},
+    {{spell_range_caster, 0},
+     1192961u,
+     {spell_range_spells, 432},
+     {spell_range_spells, 0},
+     {spell_range_spells, 216},
+     320,
+     163840,
+     2147483647,
+     320},
+    {{spell_range_caster, 0},
+     4294967042u,
+     {spell_range_spells, 432},
+     {spell_range_spells, 0},
+     {spell_range_spells, 216},
+     320,
+     163840,
+     2147483647,
+     163840},
+};
+// End of reference cases yqykkxprrg.
+
+void check_spell_range() {
+    using oa::kingdoms::KingdomsUnit;
+    using oa::kingdoms::KingdomsWeapon;
+    for (const auto& c : spell_range_cases) {
+        KingdomsWeapon spells[4]{};
+        spells[1].range = c.spells_range0;
+        spells[2].range = c.spells_range1;
+        spells[3].range = c.spells_range2;
+        KingdomsUnit caster{};
+        const SpellRangeRef slots[] = {c.caster_spell0, c.caster_spell1, c.caster_spell2};
+        for (size_t i = 0; i < std::size(slots); ++i) {
+            OA_CHECK(slots[i].buffer == spell_range_spells);
+            caster.weapons[i].weapon =
+                1 + static_cast<oa_ref32>(slots[i].offset) / sizeof(KingdomsWeapon);
+        }
+        const WeaponTable table{spells, 4};
+        OA_CHECK(oa::kingdoms::sim::combat::sim_spell_range(table, caster, c.slot) == c.result);
+    }
+}
+
 } // namespace
 
 int main() {
+    check_spell_range();
     check_mark();
     check_range();
     check_claim_and_clear();
@@ -7671,6 +8032,7 @@ int main() {
     check_scatter_owner();
     check_scatter();
     check_attach();
+    check_switch();
     check_fire();
     check_spawn();
     check_projectile();

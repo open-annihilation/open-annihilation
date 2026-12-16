@@ -5,15 +5,20 @@
 // are the program's results for the cases recorded beside this unit.
 
 #include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/map/search.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
 
 #include "oa/test/check.hpp"
 
+#include <array>
+#include <bit>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <vector>
 
 #ifndef _WIN32
@@ -6224,6 +6229,82 @@ inline constexpr FindPassableCellCall find_passable_cell_calls[] = {
 };
 // End of reference cases xrrqkytgqr.
 
+// clang-format off
+// Reference cases, generated: set pkmxxytxzp, 12 cases. Do not edit by hand.
+enum RefreshPlotHeightsBuffer : int8_t { refresh_plot_heights_game, refresh_plot_heights_plots };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RefreshPlotHeightsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RefreshPlotHeightsCase {
+    const char* name{};
+    uint32_t origin{};
+    uint32_t extent{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    RefreshPlotHeightsRef game_plots{};
+    uint8_t plots_data[168]{};
+    RefreshPlotHeightsRef match{};
+    /// Index into refresh_plot_heights_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr RefreshPlotHeightsCase refresh_plot_heights_cases[] = {
+    {"full", 0u, 196612u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 0, 12},
+    {"centre", 65537u, 65537u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 12, 2},
+    {"clipped", 4294967295u, 131075u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 14, 4},
+    {"wide", 2u, 2147450879u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 18, 4},
+    {"empty", 0u, 196608u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 22, 0},
+    {"negative", 65538u, 131071u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 22, 0},
+    {"negative_depth", 65537u, 4294901762u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 22, 0},
+    {"edge", 131075u, 196612u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 22, 0},
+    {"above", 4294836224u, 65539u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 22, 0},
+    {"left", 131068u, 65539u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 22, 0},
+    {"right", 1u, 65538u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 22, 4},
+    {"below", 65536u, 131073u, 4, 3, {refresh_plot_heights_plots, 0}, {0u, 0u, 0u, 0u, 170u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 95u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 20u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 11u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 23u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 255u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 201u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 44u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 93u, 44u, 55u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {refresh_plot_heights_game, 0}, 26, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RefreshPlotHeightsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr RefreshPlotHeightsChange refresh_plot_heights_changes[] = {
+    {refresh_plot_heights_plots, 5, 0xff},
+    {refresh_plot_heights_plots, 6, 0x14},
+    {refresh_plot_heights_plots, 19, 0xff},
+    {refresh_plot_heights_plots, 20, 0x02},
+    {refresh_plot_heights_plots, 33, 0x11},
+    {refresh_plot_heights_plots, 34, 0x00},
+    {refresh_plot_heights_plots, 61, 0xff},
+    {refresh_plot_heights_plots, 62, 0x17},
+    {refresh_plot_heights_plots, 75, 0xff},
+    {refresh_plot_heights_plots, 76, 0x11},
+    {refresh_plot_heights_plots, 89, 0xaa},
+    {refresh_plot_heights_plots, 90, 0x00},
+    {refresh_plot_heights_plots, 75, 0xaa},
+    {refresh_plot_heights_plots, 76, 0x00},
+    {refresh_plot_heights_plots, 5, 0x11},
+    {refresh_plot_heights_plots, 6, 0x00},
+    {refresh_plot_heights_plots, 19, 0xc9},
+    {refresh_plot_heights_plots, 20, 0x00},
+    {refresh_plot_heights_plots, 33, 0xff},
+    {refresh_plot_heights_plots, 34, 0x11},
+    {refresh_plot_heights_plots, 89, 0x5d},
+    {refresh_plot_heights_plots, 90, 0x02},
+    {refresh_plot_heights_plots, 19, 0xaa},
+    {refresh_plot_heights_plots, 20, 0x0b},
+    {refresh_plot_heights_plots, 33, 0xff},
+    {refresh_plot_heights_plots, 34, 0x14},
+    {refresh_plot_heights_plots, 61, 0xc9},
+    {refresh_plot_heights_plots, 62, 0x00},
+};
+// End of reference cases pkmxxytxzp.
+
+// clang-format on
+
 namespace {
 
 using oa::kingdoms::KingdomsFeature;
@@ -6720,6 +6801,11 @@ void check_shore() {
         world.plots = plots.data();
         const CellIndex cell{c.cell_x, c.cell_z};
         CellIndex out_cell{};
+        if (c.call_count) {
+            const auto& first = walk_until_shore_change_calls[c.first_call];
+            OA_CHECK(first.arguments[0].buffer == walk_until_shore_change_cell);
+            OA_CHECK(map_cell_height_byte(game, plots, cell) == first.result.offset);
+        }
         const int32_t got = map_walk_until_shore_change(cell, c.heading, out_cell, world);
         if (c.call_count == 0) {
             OA_CHECK((c.result & 0xff) == 0);
@@ -7121,12 +7207,20 @@ void check_visit() {
 
 struct AimState {
     const ResolveAimPositionCase* cse{};
+    uint32_t calls{};
     GridCell* cell{};
     GridCell* off{};
 };
 
-void aim_piece(void* context, CellPoint& out, KingdomsUnit&, int16_t) {
-    const auto* state = static_cast<AimState*>(context);
+void aim_piece(void* context, CellPoint& out, KingdomsUnit&, int16_t piece) {
+    auto* state = static_cast<AimState*>(context);
+    if (state->calls >= state->cse->call_count) {
+        OA_CHECK(false);
+        return;
+    }
+    const auto& call = resolve_aim_position_calls[state->cse->first_call + state->calls++];
+    OA_CHECK(call.called == resolve_aim_position_calls_piece);
+    OA_CHECK(call.arguments[2].offset == piece);
     out = {state->cse->piece_out_x, state->cse->piece_out_y, state->cse->piece_out_z};
 }
 
@@ -7158,7 +7252,7 @@ void check_aim() {
         def.cruise_alt = c.definition_cruise_alt;
         def.trait_flags = c.definition_trait_flags;
         GridCell cell{};
-        cell.plain_aim = c.grid_plain_aim;
+        cell.area_high_height = c.grid_plain_aim;
         GridCell off{};
         AimState state{};
         state.cse = &c;
@@ -7207,6 +7301,7 @@ void check_aim() {
             c.change_count
         );
         const int32_t got = map_resolve_aim_position(aim, out, world, hooks);
+        OA_CHECK(state.calls == c.call_count);
         OA_CHECK(got == c.result);
         OA_CHECK(std::memcmp(&aim, expect_aim, sizeof aim) == 0);
         OA_CHECK(std::memcmp(&out, expect_out, sizeof out) == 0);
@@ -7534,6 +7629,16 @@ void check_link_unlink() {
     OA_CHECK(flyer.link_word == 0u);
     OA_CHECK(flyer.class_stamps == 1);
 
+    // A saved footprint may differ from the unit's current cell.
+    flyer.units[0].slot_index = 1;
+    flyer.units[0].saved_cell_x = 2;
+    flyer.units[0].saved_cell_z = 1;
+    flyer.plots[6].air_unit = 1;
+    flyer.plots[5].air_unit = 2;
+    map_unlink_unit_plot(flyer.units[0], flyer.world, flyer.hooks);
+    OA_CHECK(flyer.plots[6].air_unit == 0);
+    OA_CHECK(flyer.plots[5].air_unit == 2);
+
     TestWorld carried;
     carried.resize_map(4, 4);
     carried.units.resize(1);
@@ -7552,6 +7657,560 @@ void check_link_unlink() {
     OA_CHECK(carried.grid_unlinks == 0);
     OA_CHECK(carried.link_word == 0u);
     OA_CHECK(carried.units[0].track_count == 0);
+}
+
+// Reference cases, generated: set qgrkqzphsj, 10 cases. Do not edit by hand.
+enum YardSearchBuffer : int8_t {
+    yard_search_seat,
+    yard_search_def,
+    yard_search_spell,
+    yard_search_yard,
+    yard_search_origin,
+    yard_search_out,
+    yard_search_game,
+    yard_search_plots,
+    yard_search_features
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct YardSearchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct YardSearchCase {
+    const char* name{};
+    YardSearchRef self{};
+    YardSearchRef definition{};
+    YardSearchRef point{};
+    int32_t radius{};
+    YardSearchRef out_arg{};
+    int16_t seat_land_x{};
+    int16_t seat_land_z{};
+    int16_t seat_land_px{};
+    int16_t seat_land_pz{};
+    int32_t seat_land_margin{};
+    int16_t seat_water_x{};
+    int16_t seat_water_z{};
+    int16_t seat_water_px{};
+    int16_t seat_water_pz{};
+    int32_t seat_water_margin{};
+    int16_t def_width{};
+    int16_t def_depth{};
+    int16_t def_min_depth{};
+    uint8_t def_mobile{};
+    YardSearchRef def_weapon{};
+    uint32_t def_traits{};
+    uint16_t def_menu{};
+    YardSearchRef def_yard{};
+    int32_t spell_reach{};
+    int32_t origin_x{};
+    int32_t origin_z{};
+    uint32_t out_cell{};
+    int32_t game_width{};
+    int32_t game_depth{};
+    YardSearchRef game_plots{};
+    YardSearchRef game_features{};
+    int32_t game_count{};
+    uint32_t features_sacred{};
+    YardSearchRef world{};
+    uint32_t seed{};
+    uint8_t result{};
+    bool seed_written{};
+    uint32_t seed_after{};
+    /// Index into yard_search_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr YardSearchCase yard_search_cases[] = {
+    {"flat",
+     {yard_search_seat, 0},
+     {yard_search_def, 0},
+     {yard_search_origin, 0},
+     40,
+     {yard_search_out, 0},
+     8,
+     11,
+     1,
+     -2,
+     2,
+     13,
+     9,
+     3,
+     2,
+     1,
+     3,
+     4,
+     -1,
+     1u,
+     {yard_search_spell, 0},
+     0u,
+     0u,
+     {yard_search_yard, 0},
+     0,
+     33554565,
+     32508928,
+     4294901759u,
+     64,
+     64,
+     {yard_search_plots, 0},
+     {yard_search_features, 0},
+     1,
+     0u,
+     {yard_search_game, 0},
+     7u,
+     1u,
+     true,
+     452154665u,
+     0,
+     4},
+    {"water",
+     {yard_search_seat, 0},
+     {yard_search_def, 0},
+     {yard_search_origin, 0},
+     50,
+     {yard_search_out, 0},
+     8,
+     11,
+     1,
+     -2,
+     2,
+     13,
+     9,
+     3,
+     2,
+     1,
+     3,
+     4,
+     0,
+     1u,
+     {yard_search_spell, 0},
+     0u,
+     0u,
+     {yard_search_yard, 0},
+     0,
+     16777349,
+     15731712,
+     4294901759u,
+     64,
+     64,
+     {yard_search_plots, 0},
+     {yard_search_features, 0},
+     1,
+     0u,
+     {yard_search_game, 0},
+     44u,
+     1u,
+     true,
+     387848012u,
+     4,
+     4},
+    {"small radius",
+     {yard_search_seat, 0},
+     {yard_search_def, 0},
+     {yard_search_origin, 0},
+     1,
+     {yard_search_out, 0},
+     8,
+     11,
+     1,
+     -2,
+     2,
+     13,
+     9,
+     3,
+     2,
+     1,
+     3,
+     4,
+     -1,
+     1u,
+     {yard_search_spell, 0},
+     0u,
+     0u,
+     {yard_search_yard, 0},
+     0,
+     29360261,
+     29363200,
+     4294901759u,
+     64,
+     64,
+     {yard_search_plots, 0},
+     {yard_search_features, 0},
+     1,
+     0u,
+     {yard_search_game, 0},
+     81u,
+     1u,
+     true,
+     438153446u,
+     8,
+     4},
+    {"large radius",
+     {yard_search_seat, 0},
+     {yard_search_def, 0},
+     {yard_search_origin, 0},
+     640,
+     {yard_search_out, 0},
+     8,
+     11,
+     1,
+     -2,
+     2,
+     13,
+     9,
+     3,
+     2,
+     1,
+     3,
+     4,
+     0,
+     1u,
+     {yard_search_spell, 0},
+     0u,
+     0u,
+     {yard_search_yard, 0},
+     0,
+     24117381,
+     22023168,
+     4294901759u,
+     64,
+     64,
+     {yard_search_plots, 0},
+     {yard_search_features, 0},
+     1,
+     0u,
+     {yard_search_game, 0},
+     118u,
+     1u,
+     true,
+     259234706u,
+     12,
+     4},
+    {"outside",
+     {yard_search_seat, 0},
+     {yard_search_def, 0},
+     {yard_search_origin, 0},
+     20,
+     {yard_search_out, 0},
+     8,
+     11,
+     1,
+     -2,
+     2,
+     13,
+     9,
+     3,
+     2,
+     1,
+     3,
+     4,
+     -1,
+     1u,
+     {yard_search_spell, 0},
+     0u,
+     0u,
+     {yard_search_yard, 0},
+     0,
+     -314572667,
+     -314569728,
+     4294901759u,
+     64,
+     64,
+     {yard_search_plots, 0},
+     {yard_search_features, 0},
+     1,
+     0u,
+     {yard_search_game, 0},
+     155u,
+     0u,
+     true,
+     464340920u,
+     16,
+     0},
+    {"sacred",
+     {yard_search_seat, 0},
+     {yard_search_def, 0},
+     {yard_search_origin, 0},
+     51,
+     {yard_search_out, 0},
+     8,
+     11,
+     1,
+     -2,
+     2,
+     13,
+     9,
+     3,
+     2,
+     1,
+     3,
+     4,
+     0,
+     1u,
+     {yard_search_spell, 0},
+     0u,
+     0u,
+     {yard_search_yard, 0},
+     0,
+     25165957,
+     25168896,
+     4294901759u,
+     64,
+     64,
+     {yard_search_plots, 0},
+     {yard_search_features, 0},
+     1,
+     1065353216u,
+     {yard_search_game, 0},
+     192u,
+     0u,
+     true,
+     90267929u,
+     16,
+     0},
+    {"building",
+     {yard_search_seat, 0},
+     {yard_search_def, 0},
+     {yard_search_origin, 0},
+     105,
+     {yard_search_out, 0},
+     8,
+     11,
+     1,
+     -2,
+     2,
+     13,
+     9,
+     3,
+     2,
+     1,
+     3,
+     4,
+     -1,
+     0u,
+     {yard_search_spell, 0},
+     0u,
+     0u,
+     {yard_search_yard, 0},
+     0,
+     30408837,
+     28314624,
+     4294901759u,
+     64,
+     64,
+     {yard_search_plots, 0},
+     {yard_search_features, 0},
+     1,
+     0u,
+     {yard_search_game, 0},
+     229u,
+     1u,
+     true,
+     66314747u,
+     16,
+     4},
+    {"short reach",
+     {yard_search_seat, 0},
+     {yard_search_def, 0},
+     {yard_search_origin, 0},
+     44,
+     {yard_search_out, 0},
+     8,
+     11,
+     1,
+     -2,
+     2,
+     13,
+     9,
+     3,
+     2,
+     1,
+     3,
+     4,
+     -1,
+     0u,
+     {yard_search_spell, 0},
+     65536u,
+     0u,
+     {yard_search_yard, 0},
+     999,
+     33554565,
+     32508928,
+     4294901759u,
+     64,
+     64,
+     {yard_search_plots, 0},
+     {yard_search_features, 0},
+     1,
+     0u,
+     {yard_search_game, 0},
+     266u,
+     1u,
+     true,
+     1487871058u,
+     20,
+     4},
+    {"long reach",
+     {yard_search_seat, 0},
+     {yard_search_def, 0},
+     {yard_search_origin, 0},
+     44,
+     {yard_search_out, 0},
+     8,
+     11,
+     1,
+     -2,
+     2,
+     13,
+     9,
+     3,
+     2,
+     1,
+     3,
+     4,
+     -1,
+     0u,
+     {yard_search_spell, 0},
+     65536u,
+     0u,
+     {yard_search_yard, 0},
+     1000,
+     33554565,
+     32508928,
+     4294901759u,
+     64,
+     64,
+     {yard_search_plots, 0},
+     {yard_search_features, 0},
+     1,
+     0u,
+     {yard_search_game, 0},
+     303u,
+     1u,
+     true,
+     2085185088u,
+     24,
+     4},
+    {"factory",
+     {yard_search_seat, 0},
+     {yard_search_def, 0},
+     {yard_search_origin, 0},
+     44,
+     {yard_search_out, 0},
+     8,
+     11,
+     1,
+     -2,
+     2,
+     13,
+     9,
+     3,
+     2,
+     1,
+     3,
+     4,
+     -1,
+     0u,
+     {yard_search_spell, 0},
+     65536u,
+     1u,
+     {yard_search_yard, 0},
+     999,
+     33554565,
+     32508928,
+     4294901759u,
+     64,
+     64,
+     {yard_search_plots, 0},
+     {yard_search_features, 0},
+     1,
+     0u,
+     {yard_search_game, 0},
+     340u,
+     1u,
+     true,
+     2020878435u,
+     28,
+     4},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct YardSearchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr YardSearchChange yard_search_changes[] = {
+    {yard_search_out, 0, 0x19}, {yard_search_out, 1, 0x00}, {yard_search_out, 2, 0x14},
+    {yard_search_out, 3, 0x00}, {yard_search_out, 0, 0x17}, {yard_search_out, 1, 0x00},
+    {yard_search_out, 2, 0x0b}, {yard_search_out, 3, 0x00}, {yard_search_out, 0, 0x1b},
+    {yard_search_out, 1, 0x00}, {yard_search_out, 2, 0x15}, {yard_search_out, 3, 0x00},
+    {yard_search_out, 0, 0x09}, {yard_search_out, 1, 0x00}, {yard_search_out, 2, 0x04},
+    {yard_search_out, 3, 0x00}, {yard_search_out, 0, 0x19}, {yard_search_out, 1, 0x00},
+    {yard_search_out, 2, 0x16}, {yard_search_out, 3, 0x00}, {yard_search_out, 0, 0x1a},
+    {yard_search_out, 1, 0x00}, {yard_search_out, 2, 0x17}, {yard_search_out, 3, 0x00},
+    {yard_search_out, 0, 0x19}, {yard_search_out, 1, 0x00}, {yard_search_out, 2, 0x17},
+    {yard_search_out, 3, 0x00}, {yard_search_out, 0, 0x1a}, {yard_search_out, 1, 0x00},
+    {yard_search_out, 2, 0x14}, {yard_search_out, 3, 0x00},
+};
+// End of reference cases qgrkqzphsj.
+
+void check_build_search() {
+    using oa::kingdoms::sim::map::SeatSearch;
+    auto game = std::make_unique<KingdomsGame>();
+    auto seat = std::make_unique<SeatSearch>();
+    for (const auto& c : yard_search_cases) {
+        game->map_tiles_x = c.game_width;
+        game->map_tiles_y = c.game_depth;
+        game->feature_def_count = c.game_count;
+        std::vector<MapPlot> plots(static_cast<size_t>(c.game_width) * c.game_depth);
+        KingdomsFeature feature{};
+        feature.sacred_site = std::bit_cast<float>(c.features_sacred);
+        uint32_t seed = c.seed;
+        MapWorld world{};
+        world.game = game.get();
+        world.plots = plots.data();
+        world.features = &feature;
+        world.random_state = &seed;
+        seat->land_grid = {
+            c.seat_land_x, c.seat_land_z, c.seat_land_px, c.seat_land_pz, c.seat_land_margin
+        };
+        seat->water_grid = {
+            c.seat_water_x, c.seat_water_z, c.seat_water_px, c.seat_water_pz, c.seat_water_margin
+        };
+        KingdomsUnitDef def{};
+        def.footprint_x = c.def_width;
+        def.footprint_z = c.def_depth;
+        def.min_water_depth = c.def_min_depth;
+        def.bmcode = c.def_mobile;
+        def.trait_flags = c.def_traits;
+        def.build_list_a = c.def_menu;
+        def.yard = 1;
+        def.weapon_1 = 1;
+        oa::kingdoms::KingdomsWeapon spell{};
+        spell.range = c.spell_reach;
+        uint8_t yard[64]{};
+        const CellPoint origin{c.origin_x, 0, c.origin_z};
+        uint32_t cell = c.out_cell;
+        const bool accepted =
+            map_find_build_cell(*seat, def, yard, &spell, origin, c.radius, &cell, world, {});
+        uint32_t expected = c.out_cell;
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = yard_search_changes[c.first_change + i];
+            OA_CHECK(change.buffer == yard_search_out && change.offset < sizeof(expected));
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        const auto result = static_cast<uint8_t>(accepted);
+        if (result != c.result || cell != expected || seed != c.seed_after)
+            std::fprintf(stderr, "%s: result %d cell %u seed %u\n", c.name, accepted, cell, seed);
+        OA_CHECK(result == c.result);
+        OA_CHECK(cell == expected);
+        OA_CHECK(seed == c.seed_after);
+    }
 }
 
 void check_move_and_yard() {
@@ -7881,21 +8540,21 @@ void check_footprint_visit() {
     buckets.units[0].cell[1] = 0;
     buckets.units[0].footprint_x = 1;
     buckets.units[0].footprint_z = 1;
-    buckets.grid[2].first = 1;
+    buckets.grid[2].head = 1;
     buckets.bind();
     map_visit_units_in_rect(0x00000008u, 0x00010001u, buckets.world, remember_unit, &buckets);
     OA_CHECK(buckets.visited.size() == 1u);
     OA_CHECK(buckets.visited[0] == 7);
 
     buckets.visited.clear();
-    buckets.grid[2].first = 0;
-    buckets.grid[0].first = 1;
+    buckets.grid[2].head = 0;
+    buckets.grid[0].head = 1;
     map_visit_units_in_rect(0x00000008u, 0x00010001u, buckets.world, remember_unit, &buckets);
     OA_CHECK(buckets.visited.size() == 1u);
 
     buckets.visited.clear();
-    buckets.grid[0].first = 0;
-    buckets.grid[3].first = 1;
+    buckets.grid[0].head = 0;
+    buckets.grid[3].head = 1;
     map_visit_units_in_rect(0x00000008u, 0x00010001u, buckets.world, remember_unit, &buckets);
     OA_CHECK(buckets.visited.empty());
 
@@ -7916,7 +8575,7 @@ void check_footprint_visit() {
     chain.units[1].cell[1] = 0;
     chain.units[1].footprint_x = 2;
     chain.units[1].footprint_z = 1;
-    chain.grid[0].first = 1;
+    chain.grid[0].head = 1;
     chain.bind();
     map_visit_units_in_rect(0x00000006u, 0x00010001u, chain.world, remember_unit, &chain);
     OA_CHECK(chain.visited.size() == 1u);
@@ -7924,6 +8583,25 @@ void check_footprint_visit() {
     chain.visited.clear();
     map_visit_units_in_rect(0x00000008u, 0x00010001u, chain.world, remember_unit, &chain);
     OA_CHECK(chain.visited.empty());
+}
+
+void check_plot_heights() {
+    auto game = std::make_unique<KingdomsGame>();
+    for (const auto& c : refresh_plot_heights_cases) {
+        game->map_tiles_x = c.game_tiles_x;
+        game->map_tiles_y = c.game_tiles_y;
+        std::vector<MapPlot> plots(static_cast<size_t>(c.game_tiles_x * c.game_tiles_y));
+        auto expected = std::to_array(c.plots_data);
+        OA_CHECK(plots.size() * sizeof(MapPlot) == expected.size());
+        std::memcpy(static_cast<void*>(plots.data()), c.plots_data, sizeof c.plots_data);
+        for (const auto& change :
+             std::span{refresh_plot_heights_changes}.subspan(c.first_change, c.change_count)) {
+            OA_CHECK(change.buffer == refresh_plot_heights_plots);
+            expected.at(change.offset) = change.value;
+        }
+        map_refresh_plot_heights(c.origin, c.extent, MapWorld{game.get(), plots.data()});
+        OA_CHECK(std::memcmp(plots.data(), expected.data(), expected.size()) == 0);
+    }
 }
 
 void check_refresh() {
@@ -8095,9 +8773,11 @@ int main() {
     check_passable();
     check_stamp_and_clear();
     check_link_unlink();
+    check_build_search();
     check_move_and_yard();
     check_sacred();
     check_footprint_visit();
+    check_plot_heights();
     check_refresh();
     check_limits();
     return oa::test::check_exit_status();

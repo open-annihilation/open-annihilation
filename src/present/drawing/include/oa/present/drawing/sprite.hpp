@@ -18,6 +18,16 @@
 
 namespace oa::present::drawing {
 
+/// Restores transparency at or below an inclusive depth threshold.
+/// Both planes have one byte per pixel and no row padding.
+inline void clear_below_depth(
+    uint8_t* pixel, const uint8_t* depth, uint32_t total, uint8_t key, uint8_t threshold
+) noexcept {
+    for (uint32_t i = 0; i < total; ++i)
+        if (depth[i] <= threshold)
+            pixel[i] = key;
+}
+
 /// Places a sprite: its rectangle at (x, y) less its hotspot, trimmed to the target's clip and band.
 ///
 /// @param access the caller's record access

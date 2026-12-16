@@ -4,6 +4,7 @@
 #include "oa/sim/spatial_state/spatial.hpp"
 
 #include "oa/sim/occupancy_shared.hpp"
+#include "oa/sim/occupancy_shared/terrain.hpp"
 
 #include <functional>
 #include <algorithm>
@@ -333,35 +334,7 @@ uint8_t footprint_build_height(
 }
 
 namespace {
-constexpr auto plots_per_bucket_shift = shared::cell_shift;
-constexpr uint32_t world_units_per_plot = 16;
 constexpr auto fixed_to_bucket_shift = shared::position_shift;
-
-// Buckets along a map side of `plots` plots: its 16.16 extent rounded up.
-uint32_t bucket_span(uint32_t plots) {
-    const auto extent = (plots * world_units_per_plot) << 16;
-    return static_cast<uint32_t>(static_cast<int32_t>(extent + 0x7fffffu) >> fixed_to_bucket_shift);
-}
-
-// Walks `count` buckets `stride` apart: each takes the highest value of itself
-// and its two neighbours on the line, the last one that of the last pair. The
-// values are high_height, or area_high_height when `from_area` is set.
-void spread_highest(Bucket* first, uint32_t count, std::size_t stride, bool from_area) {
-    const auto value = [from_area](const Bucket& b) {
-        return from_area ? b.area_high_height : b.high_height;
-    };
-    uint8_t pair = 0;
-    uint8_t previous = 0;
-    Bucket* at = first;
-    for (uint32_t i = 1; i < count; ++i) {
-        Bucket* next = at + stride;
-        pair = std::max(value(*at), value(*next));
-        at->area_high_height = std::max(previous, pair);
-        previous = pair;
-        at = next;
-    }
-    at->area_high_height = pair;
-}
 } // namespace
 
 const Bucket& unit_bucket(const World& world, const Unit& unit) noexcept {
@@ -380,39 +353,20 @@ const Bucket& unit_bucket(const World& world, const Unit& unit) noexcept {
 void build_buckets(World& world) {
     world.outside_bucket = Bucket{};
     world.outside_bucket.edges = off_map_bucket_edges;
-    const auto width = bucket_span(world.terrain_width);
-    const auto height = bucket_span(world.terrain_height);
+    const auto width = shared::bucket_span(world.terrain_width);
+    const auto height = shared::bucket_span(world.terrain_height);
     world.bucket_width = width;
     world.bucket_height = height;
     world.buckets.assign(static_cast<std::size_t>(width) * height, Bucket{});
-    if (width == 0 || height == 0)
-        return;
-    const auto at = [&](uint32_t x, uint32_t z) -> Bucket& {
-        return world.buckets[static_cast<std::size_t>(z) * width + x];
-    };
-    for (uint32_t x = 0; x < width; ++x) {
-        at(x, 0).edges |= bucket_edge_north;
-        at(x, height - 1).edges |= bucket_edge_south;
-    }
-    for (uint32_t z = 0; z < height; ++z) {
-        at(0, z).edges |= bucket_edge_west;
-        at(width - 1, z).edges |= bucket_edge_east;
-    }
-    for (auto& b : world.buckets)
-        b.high_height = world.sea_level;
-    if (world.plots.size() == static_cast<std::size_t>(world.terrain_width) * world.terrain_height)
-        for (uint32_t z = 0; z < world.terrain_height; ++z)
-            for (uint32_t x = 0; x < world.terrain_width; ++x) {
-                auto& b = at(x >> plots_per_bucket_shift, z >> plots_per_bucket_shift);
-                b.high_height = std::max(
-                    b.high_height,
-                    world.plots[static_cast<std::size_t>(z) * world.terrain_width + x].high_height
-                );
-            }
-    for (uint32_t z = 0; z < height; ++z)
-        spread_highest(&at(0, z), width, 1, false);
-    for (uint32_t x = 0; x < width; ++x)
-        spread_highest(&at(x, 0), height, width, true);
+    shared::fill_buckets(
+        std::span{world.buckets},
+        width,
+        height,
+        std::span<const Plot>{world.plots},
+        world.terrain_width,
+        world.terrain_height,
+        world.sea_level
+    );
 }
 
 } // namespace oa::sim::spatial_state

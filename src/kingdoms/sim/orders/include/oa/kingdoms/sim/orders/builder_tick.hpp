@@ -4,6 +4,8 @@
 // Choosing a builder squad, rolling its budgets, and ticking one builder.
 #pragma once
 
+#include "oa/kingdoms/sim/features/shore_groups.hpp"
+#include "oa/kingdoms/sim/movement/path_grids.hpp"
 #include "oa/kingdoms/sim/orders/build_sites.hpp"
 #include "oa/kingdoms/sim/orders/builder_squads.hpp"
 
@@ -23,19 +25,8 @@ inline constexpr std::array<std::string_view, 0> builder_tick_not_implemented = 
 /// Units one squad list can hold. Ten seats times the 500-unit modulus.
 inline constexpr int32_t k_builder_unit_limit = 10 * 500;
 
-/// One build site. The live byte is first. The next four bytes are the cell,
-/// little-endian, x then z, each a signed 16-bit cell coordinate.
-struct BuildSite {
-    uint8_t live{};
-    uint8_t cell[4]{};
-    uint8_t carried[96]{};
-};
-
-OA_ASSERT_SIZE(BuildSite, 101);
-OA_ASSERT_OFFSET(BuildSite, live, 0);
-static_assert(alignof(BuildSite) == 1);
-OA_ASSERT_OFFSET(BuildSite, cell, 1);
-OA_ASSERT_OFFSET(BuildSite, carried, 5);
+/// Builder sites are the live starts and sacred sites used by the path grids.
+using BuildSite = movement::PathShoreSample;
 
 /// A table of build sites. A null begin is an empty table.
 struct BuildSiteSpan {
@@ -49,11 +40,11 @@ struct BuildSiteTables {
     BuildSiteSpan alternate{};
 };
 
-/// Resolved ranges of movement-class site references. The movement owner
-/// supplies each span in table order. Identical references name the same site.
+/// Movement class groups in the order of the two site tables.
+/// Equal centre numbers identify sites reachable within the same group.
 struct MotionSiteLists {
-    std::span<const oa_ref32> primary{};
-    std::span<const oa_ref32> alternate{};
+    std::span<const features::ShoreGroups> primary{};
+    std::span<const features::ShoreGroups> alternate{};
 };
 
 /// Scratch for one gather. The caller supplies storage for up to

@@ -40,6 +40,21 @@ struct MotionStore {
     int32_t* free_ids = nullptr;
     int32_t capacity = 0;
     int32_t free_count = 0;
+    /// Optional local ground path per motion. The same one-based slot
+    /// names both records. With no pool the caller supplies a single offer.
+    std::span<movement::Navigator> paths{};
+    /// Remote ground slots follow the local range of navigator references.
+    /// Each path uses the same index as its motion in the corresponding pool.
+    std::span<movement::RemotePath> remote_paths{};
+    /// Flying navigators follow both ground ranges, local first. Each
+    /// supplied range has one slot per motion, including the spare.
+    std::span<movement::LocalFlyer> local_flyers{};
+    std::span<movement::RemoteFlyer> remote_flyers{};
+
+    /// Resolves a local flying navigator in the match's combined path ranges.
+    /// @param ref one-based navigator reference
+    /// @return the pooled flyer, or null for another range or no navigator
+    [[nodiscard]] movement::LocalFlyer* local_flyer(oa_ref32 ref) const noexcept;
 };
 
 #pragma pack(push, 1)
@@ -89,8 +104,9 @@ OA_ASSERT_OFFSET(UnitSpawnMessage, flag_bits, 27);
 /// - `clear_weapon_words`: combat. Clears two words of slot 0, 1 or 2.
 /// - `ready_weapon_slot`: combat. Takes the slot index in the low byte.
 /// - `assign_squad`: sim/ai. The second value is 0. It may write the squad index.
-/// - `release_navigator`: movement. Release the navigator object with flag 1
-///   before returning its motion record to the store.
+/// - `release_navigator`: movement. Release a ground, remote or individually
+///   supplied navigator with flag 1. A pooled local flyer has no owned path
+///   and is returned with its motion record.
 /// - `bind_script`: the script module.
 /// - `seat_type_limit`: sim/ai. The whole result is tested. Zero rejects the placement.
 ///   Takes the low byte of the seat, the type and the number of live units.
@@ -185,6 +201,8 @@ struct UnitEnv {
     combat::ShotEnv* shots = nullptr;
     visibility::SightHooks* sight = nullptr;
     KingdomsMatchSettings* settings = nullptr;
+    /// Single bound player map for an isolated unit operation. A live match
+    /// resolves each sight record through the selected player's map instead.
     uint8_t* los_bytes = nullptr;
     uint16_t* sight_words = nullptr;
     const uint8_t* height_bytes = nullptr;

@@ -245,15 +245,6 @@ void check_pieces() {
     OA_CHECK(shadow_bit == 3);
     OA_CHECK((1U << shadow_bit) == 8U);
     constexpr std::string_view expected[] = {
-        "cob_write_script_short",
-        "cob_bind_script_object",
-        "cob_write_script_bit0",
-        "cob_set_script_bit1",
-        "cob_set_script_bit2",
-        "cob_set_script_bit3",
-        "cob_script_bit0",
-        "cob_script_bit1",
-        "cob_script_bit2",
         "cob_script_bit3",
     };
     OA_CHECK(std::ranges::equal(oa::kingdoms::sim::script::not_implemented_routines(), expected));

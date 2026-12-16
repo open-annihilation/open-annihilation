@@ -4,10 +4,13 @@
 // World effects, order pictures and build energy.
 #pragma once
 
+#include "oa/kingdoms/core/combat/energy.h"
 #include "oa/kingdoms/core/combat/model.h"
+#include "oa/kingdoms/data/defs_effects/animations.hpp"
 #include "oa/kingdoms/present/view/camera.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
 #include "oa/kingdoms/sim/core/cache.hpp"
+#include "oa/kingdoms/sim/script/calls.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/sim/sprite_animation.hpp"
 
@@ -36,69 +39,15 @@ struct SpriteNode {
     view::WorldSprite sprite{};
 };
 
-/// A pooled explosion and its independently timed light.
-struct WorldEffect {
-    KingdomsFeatureCursor cursor{};
-    CellPoint position{};
-    uint32_t start{};
-    int32_t light{};
-    uint8_t timed{};
-    oa_ref32 next{};
-};
-
-/// The cache's current block and allocation cursor.
-struct EffectCache {
-    uint32_t capacity{};
-    oa_ref32 block{};
-    oa_ref32 cursor{};
-    oa_ref32 held{};
-};
-
-/// The fixed match limits are 300 simultaneous explosions and 100 pieces.
-struct EffectPool {
-    WorldEffect nodes[300]{};
-    oa_ref32 active{};
-    oa_ref32 free_head{};
-    EffectCache cache{};
-    static constexpr size_t flying_limit = 100;
-    oa_ref32 flying[flying_limit]{};
-    KingdomsUnit preview{};
-};
+using WorldEffect = sim::script::calls::WorldEffect;
+using EffectPool = sim::script::calls::FlyingPool;
 
 /// A named choice of explosion pictures.
-struct ExplosionClass {
-    oa_ref32 name{};
-    int32_t count{};
-    oa_ref32 sequences{};
-};
+using ExplosionClass = KingdomsExplosionClass;
 
-/// One moving build sparkle.
-struct EnergyParticle {
-    oa_ref32 owner{};
-    CellPoint position{};
-    int32_t step{};
-    int32_t limit{};
-    KingdomsFeatureCursor cursor{};
-};
-
-/// A node in an emitter's circular chain.
-struct EnergyNode {
-    oa_ref32 next{};
-    oa_ref32 previous{};
-    EnergyParticle particle{};
-};
-
-/// Each emitter caps its own live count.
-struct EnergyEmitter {
-    oa_ref32 methods{};
-    oa_ref32 allocator{};
-    oa_ref32 head{};
-    uint32_t live{};
-    uint32_t capacity{};
-    oa_ref32 owner{};
-    int32_t radius{};
-    int32_t span{};
-};
+using EnergyParticle = KingdomsEnergyParticle;
+using EnergyNode = KingdomsEnergyNode;
+using EnergyEmitter = KingdomsEnergyEmitter;
 
 /// A puff drawn from the smoke or steam picture set.
 struct SmokeSprite {
@@ -133,54 +82,10 @@ OA_ASSERT_OFFSET(SpriteNode, next, 0);
 OA_ASSERT_OFFSET(SpriteNode, previous, 4);
 OA_ASSERT_OFFSET(SpriteNode, sprite, 8);
 
-OA_ASSERT_SIZE(WorldEffect, 37);
-OA_ASSERT_OFFSET(WorldEffect, cursor, 0);
-OA_ASSERT_OFFSET(WorldEffect, position, 12);
-OA_ASSERT_OFFSET(WorldEffect, start, 24);
-OA_ASSERT_OFFSET(WorldEffect, light, 28);
-OA_ASSERT_OFFSET(WorldEffect, timed, 32);
-OA_ASSERT_OFFSET(WorldEffect, next, 33);
-
-OA_ASSERT_SIZE(EffectCache, 16);
-OA_ASSERT_OFFSET(EffectCache, capacity, 0);
-OA_ASSERT_OFFSET(EffectCache, block, 4);
-OA_ASSERT_OFFSET(EffectCache, cursor, 8);
-OA_ASSERT_OFFSET(EffectCache, held, 12);
-
-OA_ASSERT_SIZE(EffectPool, 11836);
-OA_ASSERT_OFFSET(EffectPool, nodes, 0);
-OA_ASSERT_OFFSET(EffectPool, active, 11100);
-OA_ASSERT_OFFSET(EffectPool, free_head, 11104);
-OA_ASSERT_OFFSET(EffectPool, cache, 11108);
-OA_ASSERT_OFFSET(EffectPool, flying, 11124);
-OA_ASSERT_OFFSET(EffectPool, preview, 11524);
-
 OA_ASSERT_SIZE(ExplosionClass, 12);
 OA_ASSERT_OFFSET(ExplosionClass, name, 0);
-OA_ASSERT_OFFSET(ExplosionClass, count, 4);
+OA_ASSERT_OFFSET(ExplosionClass, child_count, 4);
 OA_ASSERT_OFFSET(ExplosionClass, sequences, 8);
-
-OA_ASSERT_SIZE(EnergyParticle, 36);
-OA_ASSERT_OFFSET(EnergyParticle, owner, 0);
-OA_ASSERT_OFFSET(EnergyParticle, position, 4);
-OA_ASSERT_OFFSET(EnergyParticle, step, 16);
-OA_ASSERT_OFFSET(EnergyParticle, limit, 20);
-OA_ASSERT_OFFSET(EnergyParticle, cursor, 24);
-
-OA_ASSERT_SIZE(EnergyNode, 44);
-OA_ASSERT_OFFSET(EnergyNode, next, 0);
-OA_ASSERT_OFFSET(EnergyNode, previous, 4);
-OA_ASSERT_OFFSET(EnergyNode, particle, 8);
-
-OA_ASSERT_SIZE(EnergyEmitter, 32);
-OA_ASSERT_OFFSET(EnergyEmitter, methods, 0);
-OA_ASSERT_OFFSET(EnergyEmitter, allocator, 4);
-OA_ASSERT_OFFSET(EnergyEmitter, head, 8);
-OA_ASSERT_OFFSET(EnergyEmitter, live, 12);
-OA_ASSERT_OFFSET(EnergyEmitter, capacity, 16);
-OA_ASSERT_OFFSET(EnergyEmitter, owner, 20);
-OA_ASSERT_OFFSET(EnergyEmitter, radius, 24);
-OA_ASSERT_OFFSET(EnergyEmitter, span, 28);
 
 OA_ASSERT_SIZE(SmokeSprite, 30);
 OA_ASSERT_OFFSET(SmokeSprite, small, 0);
@@ -207,11 +112,16 @@ template <class Record>
 struct EffectRecords {
     oa_ref32 base{};
     std::span<Record> records{};
+    void* context{};
+    /// Optional lookup for records embedded in separate model blocks.
+    Record& (*resolve)(void*, oa_ref32){};
 
     /// Resolves a nonzero slot in this run.
     /// @param slot reference to a record
     /// @return the record in the owner's store
-    Record& at(oa_ref32 slot) const { return records[(slot - base) / sizeof(Record)]; }
+    Record& at(oa_ref32 slot) const {
+        return resolve ? resolve(context, slot) : records[(slot - base) / sizeof(Record)];
+    }
 };
 
 /// Pictures from the match's loaded archives.
@@ -232,6 +142,20 @@ void render_clear_effects_while_loading(WorldSprites& list);
 /// Releases the remaining sprites on leaving a match.
 /// @param[in,out] list live sprites and spare slots
 void render_clear_effects_on_leave(WorldSprites& list);
+/// Draws world sprites in list order through the viewing seat's sight map.
+/// @param list current sprites and circular head
+/// @param game viewport and periodic player
+/// @param settings selects individual coverage or the shared sight grid
+/// @param sight live grids for the players
+/// @param pictures sequence lookup and frame submission
+void gui_draw_visible_effect_nodes(
+    const WorldSprites& list,
+    const KingdomsGame& game,
+    const KingdomsMatchSettings& settings,
+    const sim::visibility::SightBuffers& sight,
+    const PictureHooks& pictures
+);
+
 /// Steps each sprite once and recycles completed entries.
 /// @param[in,out] list live sprites and spare slots
 /// @param pictures archive lookup
@@ -251,12 +175,7 @@ void render_tick_anim_plays(
 /// Owns the class table and its allocations, keyed by their first byte slots.
 /// A selection may begin inside an array. The loader gives each owned name
 /// and array a distinct base slot to release when unloading the table.
-struct ExplosionClasses {
-    int32_t count{};
-    std::unique_ptr<ExplosionClass[]> rows{};
-    std::map<oa_ref32, std::unique_ptr<char[]>> names{};
-    std::map<oa_ref32, std::unique_ptr<oa_ref32[]>> sequences{};
-};
+using ExplosionClasses = data::defs_effects::ExplosionClasses;
 
 /// Releases every class name and sequence array, then the table.
 /// @param[in,out] classes loaded explosion choices
@@ -270,7 +189,7 @@ oa_ref32
 render_random_explosion_sequence(const ExplosionClasses& classes, int32_t index, uint32_t& random);
 
 /// Match storage for one manager. The cache begins with an empty block.
-inline constexpr uint32_t effect_cache_bytes = 100000;
+inline constexpr uint32_t effect_cache_bytes = sim::script::calls::flying_cache_bytes;
 
 /// The first carve starts with one block occupying the entire buffer.
 #pragma pack(push, 1)
@@ -290,7 +209,37 @@ struct EffectStorage {
     EffectCacheBuffer cache{};
     oa_ref32 pool_base{};
     oa_ref32 cache_base{};
+
+    /// Resolve a preview unit's model link back to its cached tree.
+    /// @param machine model reference in the same space as cache_base
+    /// @return the block containing this model and the script request
+    [[nodiscard]] sim::script::calls::FlyingBlock& flying_block(oa_ref32 machine);
+
+    /// Resolve a link in the effect manager's array.
+    /// @param slot nonzero reference from the active or free list
+    /// @return the node shared by simulation and drawing
+    [[nodiscard]] WorldEffect& effect(oa_ref32 slot);
 };
+
+/// The model renderer receives the live preview and the block it names.
+struct FlyingDraw {
+    void* context{};
+    void (*paint)(void*, const KingdomsUnit&, sim::script::calls::FlyingBlock&){};
+};
+
+/// Prepares and draws the visible flying pieces in slot order.
+/// @param[in,out] storage manager with the preview unit and its model cache
+/// @param game viewport and viewing seat
+/// @param settings selects the sight map
+/// @param sight player coverage and shared sight grid
+/// @param draw submits the preview to the unit renderer
+void render_draw_flying_pieces(
+    EffectStorage& storage,
+    const KingdomsGame& game,
+    const KingdomsMatchSettings& settings,
+    const sim::visibility::SightBuffers& sight,
+    const FlyingDraw& draw
+);
 
 /// Match operations required when the corresponding effect is reached.
 struct WorldEffectHooks {
@@ -362,6 +311,46 @@ struct EnergyStore {
     uint32_t& random;
     PictureHooks pictures{};
 };
+
+/// Advances an emitter and returns spent sparkles to the shared free list.
+/// @param[in,out] emitter owner of the circular list
+/// @param[in,out] store live and free nodes and animation lookup
+/// @return whether any live particle remains
+[[nodiscard]] bool render_step_build_energy_freelist(EnergyEmitter& emitter, EnergyStore& store);
+
+/// Release the particles in list order and return the head to the free list last.
+/// @param[in,out] emitter construction list whose owner is going away
+/// @param[in,out] store shared pool of energy nodes
+/// @param flags bit zero requests release of the emitter slot
+/// @param base_methods method token for the inactive emitter
+/// @return whether the owner should free the emitter slot
+[[nodiscard]] bool render_release_build_energy(
+    EnergyEmitter& emitter, EnergyStore& store, uint8_t flags, oa_ref32 base_methods
+);
+
+/// Paints particles with a negative depth offset before the unit body.
+/// @param emitter unit's circular build energy list
+/// @param store live nodes, owners and frames
+/// @param game current view
+/// @param draw match rendering device
+void render_draw_energy_behind(
+    const EnergyEmitter& emitter,
+    const EnergyStore& store,
+    const KingdomsGame& game,
+    const core::HandlerDrawHooks& draw
+);
+
+/// Paints the remaining particles after the unit body.
+/// @param emitter unit's circular build energy list
+/// @param store live nodes, owners and frames
+/// @param game current view
+/// @param draw match rendering device
+void render_draw_energy_in_front(
+    const EnergyEmitter& emitter,
+    const EnergyStore& store,
+    const KingdomsGame& game,
+    const core::HandlerDrawHooks& draw
+);
 
 /// Moves one sparkle and advances its picture if it starts inside the span.
 /// @param[in,out] particle sparkle being stepped

@@ -38,10 +38,6 @@ struct Window {
 /// Returns an empty window when the beginning follows the end.
 [[nodiscard]] Window local_window(const KingdomsGame& game) noexcept;
 
-/// Resolves a checked unit address in the match's pool.
-[[nodiscard]] KingdomsUnit&
-unit_at(const KingdomsGame& game, const IssueTables& tables, uint32_t address);
-
 /// Sets first and count to the local seat's inclusive run, or returns false for an empty run.
 [[nodiscard]] bool seat_run(
     const KingdomsGame& game, const IssueTables& tables, KingdomsUnit*& first, uint32_t& count

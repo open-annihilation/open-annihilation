@@ -28,6 +28,16 @@ OA_ASSERT_SIZE(PicturePoint, 8);
 OA_ASSERT_OFFSET(PicturePoint, x, 0);
 OA_ASSERT_OFFSET(PicturePoint, y, 4);
 
+/// Marks one pixel within the inclusive surface clip.
+/// @param access resolves the pixel plane
+/// @param[in,out] surface destination picture
+/// @param x column in pixels
+/// @param y row in pixels
+/// @param colour low byte is the palette index
+void render_draw_point(
+    const PictureAccess& access, PictureSurface& surface, int32_t x, int32_t y, uint32_t colour
+) noexcept;
+
 /// Drawing operations on the caller's indexed surface.
 struct PictureRasterHooks {
     void* context{};

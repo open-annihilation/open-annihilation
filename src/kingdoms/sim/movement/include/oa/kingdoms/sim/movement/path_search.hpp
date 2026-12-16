@@ -303,6 +303,25 @@ int32_t* path_budget_from_tick_age(
     int32_t path_count_limit
 );
 
+/// Resets each seat's count of active paths.
+///
+/// @param[out] counts the same counters used by path_note_path_active
+void sim_zero_search_block(std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> counts) noexcept;
+
+/// Prepares the match's single path search and resets the active path counts.
+///
+/// @param[in,out] game map dimensions and seat cursors to read, search slot to set
+/// @param search match-owned search record, or null when allocation failed
+/// @param stores grid cells and touched words that remain live with the search
+/// @param[out] counts one active path count for each playing seat
+/// @quirk With no record, the search slot is cleared and all counts still reset.
+void sim_alloc_ai_search(
+    KingdomsGame& game,
+    map::PathSearch* search,
+    const SearchStores& stores,
+    std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> counts
+);
+
 /// Hands the mask, the grid, the nodes and the heap back to their owner.
 ///
 /// @param search the four words

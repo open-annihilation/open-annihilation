@@ -8,9 +8,12 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/text.hpp"
+#include "oa/formats/hpi.hpp"
 
 #include <cstring>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::kingdoms::data::defs_features {
@@ -23,10 +26,6 @@ using formats::tdf::OwnedDocument;
 constexpr uint16_t kNone = OA_KINGDOMS_NO_FEATURE;
 constexpr std::size_t kNameBytes = OA_KINGDOMS_FEATURE_NAME_BYTES;
 constexpr std::size_t kFilenameBytes = OA_KINGDOMS_FEATURE_FILENAME_BYTES;
-
-struct ParsedFiles {
-    std::vector<OwnedDocument> documents;
-};
 
 void write_bit(uint32_t* flags, uint32_t mask, int32_t value) noexcept {
     if ((value & 1) != 0)
@@ -49,7 +48,7 @@ const FeatureHost* host_of(const FeatureSources* sources) noexcept {
     return sources != nullptr ? sources->host : nullptr;
 }
 
-const Block* find_section(const ParsedFiles& files, const char* name) noexcept {
+const Block* find_section(const FeatureFiles& files, const char* name) noexcept {
     for (const OwnedDocument& document : files.documents) {
         if (const Block* found = formats::tdf::find_child(document.root(), name))
             return found;
@@ -479,22 +478,17 @@ uint16_t append_section(
 }
 
 uint16_t resolve_name(
-    FeatureTable* table, const ParsedFiles& files, const char* name, const FeatureSources* sources
+    FeatureTable* table, const FeatureFiles& files, const char* name, const FeatureSources* sources
 ) {
     const uint16_t existing = find(table, name);
     if (existing != kNone)
         return existing;
-    const Block* section = find_section(files, name);
-    if (section == nullptr)
-        return kNone;
-    return append_section(table, section, name, sources);
+    return load_named_feature(files, name, *table, sources);
 }
 
-void link_wrecks(FeatureTable* table, const ParsedFiles& files, const FeatureSources* sources) {
+void link_wrecks(FeatureTable* table, const FeatureFiles& files, const FeatureSources* sources) {
     for (uint32_t index = 0; index < table->features.size(); ++index) {
-        char stored[kNameBytes + 1];
-        terminated_name(table->features[index].name, stored);
-        const Block* section = find_section(files, stored);
+        const Block* section = feature_section(files, table->features[index]);
         char dead_name[feature_text_capacity];
         char burnt_name[feature_text_capacity];
         const bool has_dead =
@@ -554,7 +548,7 @@ void clear_rotting(FeatureTable* table) {
 }
 
 bool parse_files(
-    std::span<const FeatureFile> files, ParsedFiles* parsed, formats::tdf::ParseError* error
+    std::span<const FeatureFile> files, FeatureFiles* parsed, formats::tdf::ParseError* error
 ) {
     parsed->documents.clear();
     parsed->documents.reserve(files.size());
@@ -570,7 +564,7 @@ bool parse_files(
 }
 
 bool load_parsed_catalog(
-    FeatureTable* table, const ParsedFiles& files, const FeatureSources* sources
+    FeatureTable* table, const FeatureFiles& files, const FeatureSources* sources
 ) {
     for (const OwnedDocument& document : files.documents) {
         const uint32_t count = formats::tdf::child_count(document.root());
@@ -590,6 +584,55 @@ bool load_parsed_catalog(
 }
 
 } // namespace
+
+void net_list_feature_files(const AssetStore& store, FeatureFiles& files) {
+    files.documents.clear();
+    // A subdirectory can have entries in several archives. Ask the whole
+    // mount list for its contents each time the directory appears.
+    const auto visit = [&](const auto& self, const std::string& directory) -> void {
+        for (const auto& entry : store.find(directory + "\\*")) {
+            if (entry.name == "." || entry.name == "..")
+                continue;
+            const auto path = directory + "\\" + entry.name;
+            if (entry.directory) {
+                self(self, path);
+                continue;
+            }
+            if (!match_wildcard(entry.name, "*.tdf"))
+                continue;
+            const auto data = store.read_if_present(path);
+            if (!data || data->bytes.empty())
+                continue;
+            const auto& bytes = data->bytes;
+            if (bytes.size() > formats::tdf::max_input_bytes)
+                continue;
+            OwnedDocument document;
+            if (formats::tdf::parse_text(
+                    document.get(),
+                    reinterpret_cast<const char*>(bytes.data()),
+                    static_cast<uint32_t>(bytes.size()),
+                    data->archived,
+                    nullptr
+                ))
+                files.documents.push_back(std::move(document));
+        }
+    };
+    visit(visit, "features");
+}
+
+const Block* feature_section(const FeatureFiles& files, const KingdomsFeature& feature) noexcept {
+    char stored[kNameBytes + 1];
+    terminated_name(feature.name, stored);
+    return find_section(files, stored);
+}
+
+void release_feature_files(FeatureFiles& files) noexcept {
+    std::vector<OwnedDocument>{}.swap(files.documents);
+}
+
+FeatureFiles::~FeatureFiles() noexcept {
+    release_feature_files(*this);
+}
 
 void reset(FeatureTable* table) noexcept {
     if (table == nullptr)
@@ -641,7 +684,7 @@ bool load_catalog(
     if (table == nullptr)
         return false;
     reset(table);
-    ParsedFiles parsed;
+    FeatureFiles parsed;
     if (!parse_files(files, &parsed, error)) {
         reset(table);
         return false;
@@ -658,18 +701,34 @@ bool load_names(
 ) {
     if (table == nullptr)
         return false;
-    reset(table);
-    ParsedFiles parsed;
+    FeatureFiles parsed;
     if (!parse_files(files, &parsed, error)) {
         reset(table);
         return false;
     }
+    return load_feature_names(parsed, names, table, sources);
+}
+
+uint16_t load_named_feature(
+    const FeatureFiles& files, const char* name, FeatureTable& table, const FeatureSources* sources
+) {
+    const Block* section = name != nullptr ? find_section(files, name) : nullptr;
+    if (section == nullptr)
+        return kNone;
+    return append_section(&table, section, name, sources);
+}
+
+bool load_feature_names(
+    const FeatureFiles& parsed,
+    std::span<const char* const> names,
+    FeatureTable* table,
+    const FeatureSources* sources
+) {
+    if (table == nullptr)
+        return false;
+    reset(table);
     for (const char* name : names) {
-        if (name == nullptr || find_section(parsed, name) == nullptr) {
-            reset(table);
-            return false;
-        }
-        if (append_section(table, find_section(parsed, name), name, sources) == kNone) {
+        if (load_named_feature(parsed, name, *table, sources) == kNone) {
             reset(table);
             return false;
         }

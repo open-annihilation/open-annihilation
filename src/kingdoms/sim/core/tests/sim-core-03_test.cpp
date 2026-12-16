@@ -5,6 +5,13 @@
 // count, one simulation step, one frame, the ten seats, and match start.
 
 #include "oa/kingdoms/sim/core.hpp"
+#include "oa/kingdoms/present/view/camera.hpp"
+#include "mission_fixture.hpp"
+#include "oa/kingdoms/sim/scenario/mission_units.hpp"
+#include <memory>
+#include <filesystem>
+#include <vector>
+#include <utility>
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/geometry.hpp"
@@ -34,11 +41,17 @@ using oa::kingdoms::sim::core::tick::TickRecords;
 using oa::kingdoms::sim::core::units::UnitEnv;
 using oa::kingdoms::sim::core::walk::WalkHooks;
 using oa::kingdoms::KingdomsGame;
+using oa::kingdoms::KingdomsPlayer;
+using oa::kingdoms::KingdomsPlayerInfo;
+using oa::kingdoms::oa_ref32;
 using oa::kingdoms::KingdomsMatchSettings;
 
 constexpr int k_log_cap = 192;
 
 struct World {
+    std::string_view load_failure{};
+    uint32_t sampled_ticks[k_log_cap]{};
+    int samples{};
     const char* names[k_log_cap]{};
     int args[k_log_cap][4]{};
     int count{0};
@@ -91,7 +104,11 @@ struct World {
     oa::kingdoms::sim::visibility::SightHooks sight{};
 };
 
+namespace sim = oa::kingdoms::sim;
+using sim::core::tick::MissionFixture;
+
 struct Fixture {
+    std::unique_ptr<MissionFixture> mission{};
     KingdomsGame game{};
     KingdomsMatchSettings settings{};
     oa::kingdoms::sim::visibility::SightBuffers buffers{};
@@ -267,7 +284,7 @@ void virtual_slot(void* context) {
     log_only(context, "cpp_noop_virt");
 }
 
-void walk_phase_mark(oa::kingdoms::KingdomsPhaseTimer&, int32_t slot) {
+void walk_phase_mark(void*, oa::kingdoms::KingdomsPhaseTimer&, int32_t slot) {
     add(*walking_world, "walk_phase_mark", slot);
 }
 
@@ -310,20 +327,8 @@ void step_countdown(void* context) {
     log_only(context, "core_step_countdown_timer");
 }
 
-void reload_definitions(void* context) {
-    log_only(context, "defs_reload_unit_fbi");
-}
-
 void load_controllers(void* context, uint32_t) {
     log_only(context, "net_load_seat_controllers");
-}
-
-void select_units(void* context) {
-    log_only(context, "defs_select_mission_units");
-}
-
-void init_mission(void* context) {
-    log_only(context, "core_init_mission_state");
 }
 
 void spawn_units(void* context) {
@@ -495,21 +500,6 @@ int32_t host_id(void* context) {
     return world_of(context).host_id_value;
 }
 
-void refill_sights(
-    KingdomsGame& game,
-    const KingdomsMatchSettings&,
-    oa::kingdoms::KingdomsUnit* begin,
-    oa::kingdoms::KingdomsUnit* end,
-    const visibility::SightBuffers&,
-    visibility::SightQueue& queue,
-    const visibility::SightHooks& sight
-) {
-    OA_CHECK(&game == world_of(sight.context).game);
-    OA_CHECK(begin == nullptr && end == nullptr);
-    log_only(sight.context, "refill_sight");
-    queue.count = 0;
-}
-
 void refresh_class(void* context, oa::kingdoms::data::defs_movement::MovementClass*) {
     add(world_of(context), "refresh_move_class");
 }
@@ -524,6 +514,12 @@ void bind(TickHooks& hooks, World& world) {
     hooks.phase.context = &world;
     hooks.phase.read_cycles = read_cycles;
     hooks.dispatch_records = dispatch_records;
+    hooks.sample_tick = [](void* context) {
+        auto& observed = world_of(context);
+        OA_CHECK(observed.samples == named(observed, "sim_scan_live_units"));
+        if (observed.samples < k_log_cap)
+            observed.sampled_ticks[observed.samples++] = observed.game->sim_tick;
+    };
     hooks.scan_units = scan_units;
     hooks.step_shots = step_shots;
     hooks.destroy_fixed = destroy_fixed;
@@ -547,7 +543,6 @@ void bind(TickHooks& hooks, World& world) {
     hooks.send_ping = send_ping;
     hooks.step_countdown = step_countdown;
     hooks.init_seat = init_seat;
-    hooks.reload_definitions = reload_definitions;
     hooks.open_account = open_account;
     hooks.section_has_key = section_has_key;
     hooks.load_controllers = load_controllers;
@@ -562,8 +557,6 @@ void bind(TickHooks& hooks, World& world) {
     hooks.resolve_mission = resolve_mission;
     hooks.lookup_text = lookup_text;
     hooks.report_failure = report_failure;
-    hooks.select_units = select_units;
-    hooks.init_mission = init_mission;
     hooks.spawn_units = spawn_units;
     hooks.camera_start = camera_start;
     hooks.load_campaign = load_campaign;
@@ -571,7 +564,6 @@ void bind(TickHooks& hooks, World& world) {
     hooks.release_script = release_script;
     hooks.host_id = host_id;
     world.sight.context = &world;
-    world.sight.refill = refill_sights;
     world.sight.expire = expire_sights;
 }
 
@@ -589,8 +581,83 @@ TickRecords records_of(Fixture& held, World& world) {
 
 void bind_start(MatchStartArgs& args, Fixture& held, World& world) {
     args.settings = &held.settings;
-    args.units_begin = nullptr;
-    args.units_end = nullptr;
+    held.mission = std::make_unique<MissionFixture>(
+        held.game, oa::kingdoms::present::view::render_zero_camera_block
+    );
+    auto& m = *held.mission;
+    auto& setup = m.setup;
+    args.mission = &setup;
+    held.settings.unit_modulus = 1;
+    held.game.unit_def_count = 1;
+    m.schema.header.kind = world.session;
+    m.mission.header.kind = world.session;
+    m.seats.available = 19;
+    m.speed.target = 7;
+    m.shots.count = 13;
+    setup.order.context = &world;
+    setup.order.order_mode = [](void* c) { return world_of(c).session; };
+    setup.script_hooks.context = &m;
+    setup.script_hooks.file_length = [](void*, const char*) { return 0; };
+    setup.script_hooks.init_seat = [](void*, uint8_t, uint8_t, int8_t, const char*) {};
+    setup.script_hooks.player_info = [](void* c, const KingdomsPlayer&) -> KingdomsPlayerInfo& {
+        return static_cast<MissionFixture*>(c)->info;
+    };
+    setup.profile.context = &m;
+    setup.profile.mission_string = [](void* c, oa_ref32, int32_t slot) {
+        return sim::scenario::mission_units::sim_mission_string(
+            static_cast<MissionFixture*>(c)->mission, slot
+        );
+    };
+    setup.profile.load_file = [](void*, const char*, int32_t& n) -> const char* {
+        n = -1;
+        return nullptr;
+    };
+    setup.profile.apply_limits = setup.profile.apply_weights = [](void*, uint32_t) {};
+    setup.grid_hooks.context = &world;
+    setup.init_grids = [](KingdomsPlayer& player,
+                          const KingdomsGame& game,
+                          uint8_t*,
+                          uint32_t,
+                          const sim::orders::SeatGridHooks& calls) {
+        OA_CHECK(player.occupied == 1 && game.sim_tick == 0);
+        log_only(calls.context, "sim_init_seat_grids");
+    };
+    m.lobby.role = OA_KINGDOMS_NET_ROLE_NO_LOBBY;
+    setup.allies.context = &m;
+    setup.allies.setup_for = [](void* c, KingdomsGame&, int32_t) {
+        return &static_cast<MissionFixture*>(c)->lobby;
+    };
+    auto& services = setup.services;
+    services.context = &world;
+    services.clear_messages = [](void* c) {
+        auto& game = *world_of(c).game;
+        game.ring_write = game.ring_read = 0;
+        log_only(c, "clear_message_ring");
+    };
+    auto empty = +[](void*) {};
+    services.load_textures = services.open_features = services.latch_samples = empty;
+    services.create_emitters = services.clear_effects = services.load_explosions = empty;
+    services.load_sounds = services.load_terrain = services.load_movement = empty;
+    services.close_features = services.create_search = services.create_manager = empty;
+    services.register_commands = services.register_startup = empty;
+    services.load_blips = [](void* c, EffectSlot& slot) { OA_CHECK(&slot == &world_of(c).effect); };
+    held.path.start_position = [](void*, uint32_t, sim::movement::PathStartPosition*, int32_t) {
+        return 0;
+    };
+    held.path.clear_sample = [](void*, sim::movement::PathShoreSample* sample) {
+        std::memset(static_cast<void*>(sample), 255, sizeof(*sample));
+        sample->live = 0;
+    };
+    held.path.allocate_path_grid =
+        [](void*, oa::kingdoms::data::defs_movement::MovementClass*, int32_t, int32_t) {};
+    held.path.fill_path_grid = [](void*, oa::kingdoms::data::defs_movement::MovementClass*) {};
+    world.sight.make_object = [](void*) { return &fixture().mission->refresh; };
+    world.sight.arm_object = [](void*, visibility::SightRefreshObject& radar) {
+        OA_CHECK(radar.mark == 1);
+    };
+    world.sight.finish_object = [](void* c, visibility::SightRefreshObject&) {
+        log_only(c, "refill_sight");
+    };
     args.sight = &held.buffers;
     args.sight_queue = &held.queue;
     args.sight_hooks = &world.sight;
@@ -624,9 +691,9 @@ uint32_t accum_bits(float value) {
     return bits;
 }
 
-void check_empty() {
+void check_services() {
     const auto names = oa::kingdoms::sim::core::tick::not_implemented_routines();
-    OA_CHECK(names.size() == 0u);
+    OA_CHECK(names.empty());
 }
 
 void check_shared() {
@@ -2148,6 +2215,7 @@ void check_tick() {
     OA_CHECK(game.sim_tick == 4u);
     OA_CHECK(named(world, "net_dispatch_records") == 0);
     OA_CHECK(named(world, "sim_scan_live_units") == 0);
+    OA_CHECK(world.samples == 0);
     OA_CHECK(named(world, "render_effect_singleton") == 1);
     OA_CHECK(world.count == 3);
 
@@ -2174,6 +2242,10 @@ void check_tick() {
     game.sim_tick = 1;
     game.wind_next = 0xffffffffu;
     run_tick(game, clock, 1, world);
+    OA_CHECK(world.samples == 3);
+    OA_CHECK(world.sampled_ticks[0] == 2);
+    OA_CHECK(world.sampled_ticks[1] == 3);
+    OA_CHECK(world.sampled_ticks[2] == 4);
     OA_CHECK(world.status_n == 3);
     OA_CHECK(world.status_original[0] == 3 && world.status_remaining[0] == 2);
     OA_CHECK(world.status_original[1] == 3 && world.status_remaining[1] == 1);
@@ -2310,6 +2382,56 @@ void run_pump(
     const TickRecords records = records_of(fixture(), world);
     fixture().units.phase = hooks.phase;
     oa::kingdoms::sim::core::tick::sim_pump_frame(game, clock, speed, input, records, hooks);
+}
+
+/// A bounded replay uses the frame pump even when the display clock stands still.
+void check_local_frames() {
+    Fixture& held = fixture();
+    World world{};
+    wipe(held, world);
+    auto& game = held.game;
+    auto clock = open_clock();
+    clock.lock_ratio = 7;
+    GameSpeed speed{};
+    speed.live = speed.target = 10;
+    TickHooks hooks{};
+    bind(hooks, world);
+    const auto records = records_of(held, world);
+    held.units.phase = hooks.phase;
+    game.wind_next = 0xffffffffu;
+    game.loaded_gate = 1;
+    using sim::core::tick::ReplayOutput;
+    const auto run = [&](std::size_t count, ReplayOutput output = ReplayOutput::desktop) {
+        return sim::core::tick::pump_local_ticks(game, clock, speed, records, hooks, count, output);
+    };
+    OA_CHECK(run(3) == 0 && world.samples == 0);
+    game.loaded_gate = 3;
+    game.send_enable = 1;
+    OA_CHECK(run(1) == 0);
+    game.send_enable = 0;
+    game.pause_bit = 1;
+    OA_CHECK(run(1) == 0);
+    game.pause_bit = 0;
+    speed.live = 20;
+    OA_CHECK(run(2) == 0);
+    speed.live = 10;
+    OA_CHECK(run(0) == 0 && game.sim_tick == 0);
+    OA_CHECK(run(3) == 3 && game.sim_tick == 3);
+    OA_CHECK(world.samples == 3 && world.sampled_ticks[0] == 1 && world.sampled_ticks[2] == 3);
+    OA_CHECK(named(world, "net_dispatch_records") == 0);
+    OA_CHECK(named(world, "console_dispatch_key") == 0);
+    OA_CHECK(named(world, "render_list_playfield_units") == 3);
+    OA_CHECK(named(world, "ui_hud_refresh_ingame_desktop") == 3);
+    OA_CHECK(run(1, ReplayOutput::simulation) == 1 && game.sim_tick == 4);
+    OA_CHECK(world.samples == 4);
+    OA_CHECK(named(world, "render_list_playfield_units") == 4);
+    OA_CHECK(named(world, "match_plot_visible_units") == 4);
+    OA_CHECK(named(world, "ui_hud_refresh_ingame_desktop") == 3);
+    game.movie_index = 1;
+    game.movie_due = 9;
+    OA_CHECK(run(1, ReplayOutput::simulation) == 1 && game.sim_tick == 5);
+    OA_CHECK(named(world, "ui_hud_refresh_ingame_desktop") == 4);
+    OA_CHECK(clock.lock_step == 0 && clock.lock_ratio == 7);
 }
 
 void check_pump() {
@@ -2566,6 +2688,142 @@ void check_seats() {
     OA_CHECK(world.seat_mode[0] == 0);
 }
 
+void check_mission_list() {
+    Fixture& held = fixture();
+    World world{};
+    wipe(held, world);
+    auto& game = held.game;
+    game.loaded_gate = 8;
+    game.mission = 11;
+    world.session = 2;
+    auto clock = open_clock();
+    MatchStartArgs args{};
+    TickHooks hooks{};
+    bind(hooks, world);
+    bind_start(args, held, world);
+
+    oa::AssetStore files(std::filesystem::path("no-mission-files"));
+    oa::MutatorLayerEntry entry{};
+    entry.path = "allowed.tdf";
+    entry.owner = "mission";
+    entry.kind = oa::MutatorSourceKind::contents;
+    constexpr char text[] = "[B]{}";
+    entry.contents = std::make_shared<const std::vector<uint8_t>>(text, text + 5);
+    oa::MutatorLayerSpec layer{};
+    layer.label = "available units";
+    layer.entries.push_back(std::move(entry));
+    OA_CHECK(files.mount_mutator_layer(std::move(layer)));
+
+    auto& m = *held.mission;
+    std::memcpy(m.mission.strings[5], "allowed.tdf", sizeof("allowed.tdf"));
+    oa::kingdoms::KingdomsUnitDef defs[2]{};
+    defs[1].unitname[0] = 'B';
+    game.unit_def_count = 2;
+    m.definitions.definitions = defs;
+    m.definitions.files = &files;
+    auto& snapshots = m.definitions.snapshots;
+    snapshots.context = &world;
+    snapshots.discard = [](void* c, std::span<oa::kingdoms::KingdomsUnitDef> rows) {
+        OA_CHECK(rows.size() == 2 && rows[1].trait_flags == 0);
+        log_only(c, "discard_unit_snapshot");
+    };
+    snapshots.store = [](void* c, std::span<const oa::kingdoms::KingdomsUnitDef> rows) {
+        OA_CHECK(rows.size() == 2 && rows[1].trait_flags == 8388608);
+        log_only(c, "store_unit_snapshot");
+    };
+
+    oa::kingdoms::KingdomsFeature feature{};
+    game.feature_def_count = 1;
+    m.features.definitions = {&feature, 1};
+    m.setup.wreck.select = [](void*, const oa::kingdoms::KingdomsFeature&) { return 1u; };
+    m.setup.wreck.read = [](void*, oa_ref32, std::span<char> name, const char*, const char*) {
+        name[0] = 0;
+        return 0;
+    };
+    // A spare live record beyond the pool must never receive a sight update.
+    oa::kingdoms::KingdomsUnit slots[13]{};
+    m.setup.storage.units = slots;
+    m.setup.services.register_startup = [](void*) {
+        auto storage = fixture().mission->setup.storage.units;
+        for (const int i : {10, 11}) {
+            storage[i].flags |= OA_KINGDOMS_UNIT_ALIVE;
+            storage[i].def = 1;
+            storage[i].pos_x = 37;
+        }
+    };
+    world.sight.definition = [](void*, oa_ref32 def) -> const oa::kingdoms::KingdomsUnitDef* {
+        OA_CHECK(def == 1);
+        return &fixture().mission->definitions.definitions[1];
+    };
+    m.setup.point_base = UINT32_MAX - 4159;
+    sim::core::tick::sim_start_match(game, clock, 0, args, hooks);
+    OA_CHECK(m.definitions.filter.settings == &held.settings);
+    OA_CHECK(named(world, "discard_unit_snapshot") == 1);
+    OA_CHECK(named(world, "store_unit_snapshot") == 1);
+    OA_CHECK(game.wreck_load_percent == 100);
+    OA_CHECK(game.assem_pts == UINT32_MAX - 159);
+    OA_CHECK(slots[10].sight.pos_copy[0] == slots[10].pos_x);
+    OA_CHECK(slots[11].sight.pos_copy[0] == 0);
+}
+
+/// The caller can keep the setup screen open after an incomplete load.
+void check_interrupted_load() {
+    auto& held = fixture();
+    World world{};
+    wipe(held, world);
+    auto& game = held.game;
+    game.loaded_gate = 1;
+    game.mission = 11;
+    game.ring_read = 1;
+    game.ring_write = 2;
+    auto clock = open_clock();
+    TickHooks hooks{};
+    MatchStartArgs args{};
+    bind(hooks, world);
+    bind_start(args, held, world);
+    std::string_view failure = "previous attempt";
+    args.missing_service = &failure;
+    args.seed = 1234;
+    auto& services = held.mission->setup.services;
+    services.load_textures = [](void* c) { log_only(c, "textures"); };
+    services.open_features = [](void* c) { log_only(c, "features"); };
+    services.latch_samples = [](void* c) { log_only(c, "samples"); };
+    services.create_emitters = nullptr;
+    services.clear_effects = [](void* c) { log_only(c, "effects"); };
+    sim::core::tick::sim_time_match_load(game, clock, 0, args, hooks);
+    OA_CHECK(failure == "create_smoke_and_spray_emitters");
+    OA_CHECK(named(world, "win_get_high_res_time") == 2);
+    OA_CHECK(clock.generator == 0x66e291a1u);
+    OA_CHECK(held.runtime_seed == 1234u);
+    OA_CHECK(game.ring_read == 0 && game.ring_write == 0);
+    OA_CHECK(held.mission->script.kind == sim::scenario::MapScriptKind::plain);
+    OA_CHECK(named(world, "textures") == 1);
+    OA_CHECK(named(world, "features") == 1);
+    OA_CHECK(named(world, "samples") == 1);
+    OA_CHECK(named(world, "effects") == 0);
+    OA_CHECK(game.load_percent == 10);
+    OA_CHECK(game.loaded_gate == 1 && !game.startup_done);
+    OA_CHECK(named(world, "refill_sight") == 0 && world.status_n == 0);
+    OA_CHECK(named(world, "sleep") == 0);
+
+    // A nested radar failure stops before the seat and visibility callbacks.
+    wipe(held, world);
+    game.loaded_gate = 1;
+    game.mission = 11;
+    clock = open_clock();
+    bind(hooks, world);
+    bind_start(args, held, world);
+    args.missing_service = &world.load_failure;
+    held.mission->setup.services.load_blips = [](void* c, EffectSlot&) {
+        world_of(c).load_failure = "radar pictures";
+    };
+    sim::core::tick::sim_time_match_load(game, clock, 0, args, hooks);
+    OA_CHECK(world.load_failure == "radar pictures");
+    OA_CHECK(game.loaded_gate == 1 && !game.startup_done);
+    OA_CHECK(named(world, "sim_init_seat_grids") == 0);
+    OA_CHECK(named(world, "refill_sight") == 0 && world.status_n == 0);
+}
+
 void check_start() {
     Fixture& held = fixture();
     World world{};
@@ -2594,7 +2852,17 @@ void check_start() {
     OA_CHECK(named(world, "sim_accumulate_phase_cycles") == 0);
     OA_CHECK(game.start_percent == 100);
     OA_CHECK(game.loaded_gate == 0x0e);
-    OA_CHECK(named(world, "defs_reload_unit_fbi") == 1);
+    OA_CHECK(held.mission->definitions.initial_load == 0);
+    OA_CHECK(held.mission->script.kind == sim::scenario::MapScriptKind::plain);
+    OA_CHECK(held.mission->cleanup_pending == 1);
+    OA_CHECK(held.mission->shots.count == 0);
+    OA_CHECK(held.mission->speed.live == 7);
+    OA_CHECK(held.mission->starts.count == 10);
+    OA_CHECK(held.units.unit_count == 11);
+    OA_CHECK(game.seat_objects == 19);
+    OA_CHECK(game.players[9].float_object == 10);
+    OA_CHECK(game.startup_done == 255);
+    OA_CHECK(named(world, "sim_init_seat_grids") == 1);
     OA_CHECK(named(world, "refill_sight") == 1);
     OA_CHECK(named(world, "sim_spawn_mission_units") == 0);
     OA_CHECK(named(world, "net_init_named_seat") == 0);
@@ -2602,6 +2870,24 @@ void check_start() {
     OA_CHECK(world.status_original[0] == 1 && world.status_remaining[0] == 0);
     OA_CHECK(named(world, "sleep") == 0);
     OA_CHECK(named(world, "sim_mission_first_dword") == 2);
+
+    for (const uint32_t seed : {0u, 1234u}) {
+        wipe(held, world);
+        clock = open_clock();
+        game.loaded_gate = 0x08;
+        game.mission = 11;
+        hooks = TickHooks{};
+        args = MatchStartArgs{};
+        bind(hooks, world);
+        world.session = 2;
+        bind_start(args, held, world);
+        args.seed = seed;
+        oa::kingdoms::sim::core::tick::sim_start_match(game, clock, 0, args, hooks);
+        OA_CHECK(clock.match_seed == seed);
+        OA_CHECK(clock.generator == (seed == 0 ? 0x66e29573u : 0x66e291a1u));
+        OA_CHECK(held.runtime_seed == seed);
+        OA_CHECK(clock.autostop_count == 0u);
+    }
 
     wipe(held, world);
     clock = open_clock();
@@ -2684,13 +2970,13 @@ void check_start() {
     OA_CHECK(world.seat_n == 10);
     OA_CHECK(game.local_seat == 3);
     OA_CHECK(named(world, "sim_mission_first_dword") == 2);
-    OA_CHECK(std::strcmp(world.names[2], "open_account") == 0);
-    OA_CHECK(std::strcmp(world.names[3], "section_has_key") == 0);
-    OA_CHECK(std::strcmp(world.names[4], "net_load_seat_controllers") == 0);
-    OA_CHECK(std::strcmp(world.names[5], "sim_mission_first_dword") == 0);
-    OA_CHECK(std::strcmp(world.names[6], "net_init_named_seat") == 0);
-    OA_CHECK(std::strcmp(world.names[16], "sim_mission_first_dword") == 0);
-    OA_CHECK(std::strcmp(world.names[17], "defs_select_mission_units") == 0);
+    OA_CHECK(std::strcmp(world.names[1], "open_account") == 0);
+    OA_CHECK(std::strcmp(world.names[2], "section_has_key") == 0);
+    OA_CHECK(std::strcmp(world.names[3], "net_load_seat_controllers") == 0);
+    OA_CHECK(std::strcmp(world.names[4], "sim_mission_first_dword") == 0);
+    OA_CHECK(std::strcmp(world.names[5], "net_init_named_seat") == 0);
+    OA_CHECK(std::strcmp(world.names[15], "sim_mission_first_dword") == 0);
+    OA_CHECK(std::strcmp(world.names[16], "clear_message_ring") == 0);
 
     wipe(held, world);
     clock = open_clock();
@@ -2872,6 +3158,23 @@ void abort_on_command() {
         return;
 }
 
+void start_with_missing_store(size_t bytes, uint32_t base, bool bind_features) {
+    auto& held = fixture();
+    World world{};
+    wipe(held, world);
+    auto clock = open_clock();
+    TickHooks hooks{};
+    MatchStartArgs args{};
+    bind(hooks, world);
+    bind_start(args, held, world);
+    auto& setup = held.mission->setup;
+    setup.points = setup.points.first(bytes);
+    setup.point_base = base;
+    if (!bind_features)
+        setup.services.open_features = nullptr;
+    sim::core::tick::core_init_mission_state(held.game, clock, args, hooks);
+}
+
 void abort_on_download() {
     Fixture& held = fixture();
     World world{};
@@ -2926,6 +3229,20 @@ void abort_on_movie() {
 
 void check_aborts() {
 #ifndef _WIN32
+    expect_abort(
+        [] { start_with_missing_store(4160, 1, false); },
+        "not implemented: net_list_feature_files\n"
+    );
+    expect_abort(
+        [] { start_with_missing_store(4159, 1, true); }, "not implemented: model point storage\n"
+    );
+    expect_abort(
+        [] { start_with_missing_store(4160, 0, true); }, "not implemented: model point storage\n"
+    );
+    expect_abort(
+        [] { start_with_missing_store(4160, UINT32_MAX - 4158, true); },
+        "not implemented: model point storage\n"
+    );
     expect_abort(abort_on_clock, "not implemented: video_scale_display_clock\n");
     expect_abort(abort_on_command, "not implemented: command line\n");
     expect_abort(abort_on_movie, "not implemented: movie rate\n");
@@ -2937,7 +3254,7 @@ void check_aborts() {
 } // namespace
 
 void check_match_tick() {
-    check_empty();
+    check_services();
     check_shared();
     check_autostop();
     check_autostop_cases();
@@ -2946,7 +3263,10 @@ void check_match_tick() {
     check_prepare_cases();
     check_tick();
     check_pump();
+    check_local_frames();
     check_seats();
+    check_interrupted_load();
     check_start();
+    check_mission_list();
     check_aborts();
 }

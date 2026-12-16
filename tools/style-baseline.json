@@ -374,7 +374,7 @@
    "tier-heap-container": 6
   },
   "src/sim/ground-orders/src/movement_map.cpp": {
-   "tier-heap-container": 2
+   "tier-heap-container": 1
   },
   "src/sim/ground-orders/src/search_trace.cpp": {
    "tier-heap-container": 2

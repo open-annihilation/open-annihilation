@@ -21,6 +21,50 @@
 #include <utility>
 
 namespace oa::app::renderer_proof_scene {
+AtlasRect AtlasShelf::place(uint32_t w, uint32_t h) {
+    if (!w || !h || w > width)
+        throw std::runtime_error("Invalid atlas material dimensions.");
+    if (w > width - x) {
+        x = 0;
+        y += row_height;
+        row_height = 0;
+    }
+    if (y > limit || h > limit - y)
+        throw std::runtime_error("Textures exceed atlas capacity.");
+    const AtlasRect rectangle{x, y, w, h};
+    x += w;
+    row_height = std::max(row_height, h);
+    return rectangle;
+}
+
+void append_cutout(
+    std::vector<renderer_proof_gpu::Vertex>& vertices,
+    AtlasRect rectangle,
+    float left,
+    float top,
+    float anchor,
+    float height,
+    uint32_t width_px,
+    uint32_t height_px
+) {
+    using renderer_proof_gpu::Vertex;
+    const auto vertex = [&](float column, float row) {
+        return Vertex{
+            left + column,
+            height + 2.0F * (anchor - top - row),
+            anchor + height * 0.5F,
+            (rectangle.x + column) / static_cast<float>(width_px),
+            (rectangle.y + row) / static_cast<float>(height_px)
+        };
+    };
+    const Vertex a = vertex(0, 0);
+    const Vertex b = vertex(static_cast<float>(rectangle.width), 0);
+    const Vertex c =
+        vertex(static_cast<float>(rectangle.width), static_cast<float>(rectangle.height));
+    const Vertex d = vertex(0, static_cast<float>(rectangle.height));
+    vertices.insert(vertices.end(), {a, b, c, a, c, d});
+}
+
 namespace {
 namespace wr = oa::present::world_renderer;
 namespace models = oa::formats::objects3d;
@@ -35,19 +79,9 @@ constexpr uint32_t texture_first_row = palette_row + 1;
 constexpr float fixed_unit = 65536.0F;
 constexpr uint32_t solid_color_flag = 1;
 
-/// A material's pixel rectangle in the common atlas.
-struct AtlasRect {
-    uint32_t x{};
-    uint32_t y{};
-    uint32_t width{};
-    uint32_t height{};
-};
-
-/// Tracks bounded shelf placement of model textures below the terrain.
+/// Reuse the proof scene's named materials at their first placement.
 struct AtlasPacking {
-    uint32_t x{};
-    uint32_t y{texture_first_row};
-    uint32_t row_height{};
+    AtlasShelf shelf{atlas_width, atlas_height, texture_first_row};
     std::unordered_map<std::string, AtlasRect> materials{};
 };
 
@@ -92,28 +126,15 @@ float terrain_height(const formats::tnt::Map& map, uint32_t x, uint32_t y) {
 
 /// Adds terrain triangles whose classic projection preserves the crop exactly.
 void add_terrain(Scene& scene, const formats::tnt::Map& map, uint32_t crop_x, uint32_t crop_y) {
-    const auto vertex = [&](uint32_t x, uint32_t y) {
-        const float height = terrain_height(map, crop_x + x, crop_y + y);
-        return Vertex{
-            static_cast<float>(x),
-            height,
-            static_cast<float>(y) + height * 0.5F,
-            static_cast<float>(x) / atlas_width,
-            static_cast<float>(y) / atlas_height
-        };
-    };
-    for (uint32_t y = 0; y < scene_height; y += cell_pixels) {
-        for (uint32_t x = 0; x < scene_width; x += cell_pixels) {
-            const Vertex top_left = vertex(x, y);
-            const Vertex top_right = vertex(x + cell_pixels, y);
-            const Vertex bottom_left = vertex(x, y + cell_pixels);
-            const Vertex bottom_right = vertex(x + cell_pixels, y + cell_pixels);
-            scene.vertices.insert(
-                scene.vertices.end(),
-                {top_left, top_right, bottom_right, top_left, bottom_right, bottom_left}
-            );
-        }
-    }
+    append_ground(
+        scene.vertices,
+        scene_width,
+        scene_height,
+        cell_pixels,
+        atlas_width,
+        atlas_height,
+        [&](uint32_t x, uint32_t y) { return terrain_height(map, crop_x + x, crop_y + y); }
+    );
     scene.terrain_vertex_count = scene.vertices.size();
 }
 
@@ -127,16 +148,7 @@ AtlasRect place_texture(
 ) {
     if (const auto found = packing.materials.find(name); found != packing.materials.end())
         return found->second;
-    if (frame.width == 0 || frame.height == 0 || frame.width > atlas_width)
-        throw std::runtime_error("model texture cannot fit proof atlas");
-    if (packing.x + frame.width > atlas_width) {
-        packing.x = 0;
-        packing.y += packing.row_height;
-        packing.row_height = 0;
-    }
-    if (packing.y + frame.height > atlas_height)
-        throw std::runtime_error("model textures exceed proof atlas capacity");
-    const AtlasRect rectangle{packing.x, packing.y, frame.width, frame.height};
+    const auto rectangle = packing.shelf.place(frame.width, frame.height);
     for (uint32_t y = 0; y < frame.height; ++y) {
         for (uint32_t x = 0; x < frame.width; ++x) {
             const std::size_t index = static_cast<std::size_t>(y) * frame.width + x;
@@ -148,8 +160,6 @@ AtlasRect place_texture(
             );
         }
     }
-    packing.x += frame.width;
-    packing.row_height = std::max(packing.row_height, static_cast<uint32_t>(frame.height));
     packing.materials.emplace(name, rectangle);
     return rectangle;
 }
@@ -289,20 +299,16 @@ std::string add_tree(
     constexpr int32_t tree_y = 180;
     const int32_t left = tree_x - frame.origin_x;
     const int32_t top = tree_y - frame.origin_y;
-    const auto vertex = [&](float column, float row) {
-        return Vertex{
-            left + column,
-            ground_height + 2.0F * (frame.origin_y - row),
-            tree_y + ground_height * 0.5F,
-            (rectangle.x + column) / atlas_width,
-            (rectangle.y + row) / atlas_height
-        };
-    };
-    const Vertex a = vertex(0, 0);
-    const Vertex b = vertex(frame.width, 0);
-    const Vertex c = vertex(frame.width, frame.height);
-    const Vertex d = vertex(0, frame.height);
-    scene.vertices.insert(scene.vertices.end(), {a, b, c, a, c, d});
+    append_cutout(
+        scene.vertices,
+        rectangle,
+        static_cast<float>(left),
+        static_cast<float>(top),
+        tree_y,
+        ground_height,
+        atlas_width,
+        atlas_height
+    );
     for (int32_t y = 0; y < frame.height; ++y) {
         for (int32_t x = 0; x < frame.width; ++x) {
             const auto source = static_cast<std::size_t>(y) * frame.width + x;

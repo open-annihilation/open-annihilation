@@ -8034,40 +8034,26 @@ void check_priority(
     OA_CHECK(std::memcmp(&seat, &expected, sizeof seat) == 0);
 }
 
-template <class Value>
-struct ProfileEntries {
-    std::array<Value, 4> values{};
-    std::array<uint32_t, 4> locks{};
-
-    static uint32_t locked(const ProfileEntries& p, uint32_t index) { return p.locks.at(index); }
-
-    static void lock(ProfileEntries& p, uint32_t index) { p.locks.at(index) = 1; }
-
-    static Value percent(const ProfileEntries& p, uint32_t index) { return p.values.at(index); }
-
-    static void set_percent(ProfileEntries& p, uint32_t index, uint8_t value) {
-        p.values.at(index) = value;
-    }
-
-    static void set_limit(ProfileEntries& p, uint32_t index, int32_t value) {
-        p.values.at(index) = value;
-    }
-};
+using sim::ai::profile::ProfileEntries;
+using sim::ai::profile::ProfileLines;
 
 template <class Case, class Change>
 void check_profile_entries(const Case& c, const Change* changes, int8_t values, int8_t locks) {
     using Value = std::remove_cvref_t<decltype(c.values_entries[0])>;
     using Entries = ProfileEntries<Value>;
-    Entries entries{std::to_array(c.values_entries), std::to_array(c.locks_items)};
-    auto expected = entries;
+    auto actual_values = std::to_array(c.values_entries);
+    auto actual_locks = std::to_array(c.locks_items);
+    Entries entries{actual_values, actual_locks};
+    auto expected_values = actual_values;
+    auto expected_locks = actual_locks;
     for (uint32_t i = 0; i < c.change_count; ++i) {
         const auto change = changes[c.first_change + i];
         if (change.buffer == values)
-            std::as_writable_bytes(std::span(expected.values))[change.offset] =
+            std::as_writable_bytes(std::span(expected_values))[change.offset] =
                 std::byte{change.value};
         else {
             OA_CHECK(change.buffer == locks);
-            std::as_writable_bytes(std::span(expected.locks))[change.offset] =
+            std::as_writable_bytes(std::span(expected_locks))[change.offset] =
                 std::byte{change.value};
         }
     }
@@ -8084,24 +8070,9 @@ void check_profile_entries(const Case& c, const Change* changes, int8_t values, 
         );
     else
         shared::store_limits<Entries, Entries>(entries, count, c.lock != 0, c.limit, selected);
-    OA_CHECK(entries.values == expected.values);
-    OA_CHECK(entries.locks == expected.locks);
+    OA_CHECK(actual_values == expected_values);
+    OA_CHECK(actual_locks == expected_locks);
 }
-
-struct ProfileLines {
-    oa::kingdoms::KingdomsUnitDef defs[6]{};
-    const uint32_t* locks{};
-
-    static bool downloadable(const ProfileLines& lines, uint32_t i) {
-        return (lines.defs[i].trait_flags & OA_KINGDOMS_TRAIT_DOWNLOADABLE) != 0;
-    }
-
-    static bool locked(const ProfileLines& lines, uint32_t i) { return lines.locks[i] == 1; }
-
-    static const char* text(const ProfileLines& lines, uint32_t i) {
-        return lines.defs[i].ai_weight;
-    }
-};
 
 template <class Case, class Call, class Event>
 void check_profile_lines(
@@ -8114,17 +8085,17 @@ void check_profile_lines(
     Event execute
 ) {
     using oa::kingdoms::KingdomsUnitDef;
-    ProfileLines lines{};
-    lines.locks = locks;
+    KingdomsUnitDef units[6]{};
+    ProfileLines lines{units, {locks, std::size(units)}};
     const uint32_t traits[] = {
         c.defs_trait0, c.defs_trait1, c.defs_trait2, c.defs_trait3, c.defs_trait4, c.defs_trait5
     };
     const uint32_t text[] = {
         c.defs_line0, c.defs_line1, c.defs_line2, c.defs_line3, c.defs_line4, c.defs_line5
     };
-    for (size_t i = 0; i < std::size(lines.defs); ++i) {
-        lines.defs[i].trait_flags = traits[i];
-        std::memcpy(lines.defs[i].ai_weight, &text[i], sizeof text[i]);
+    for (size_t i = 0; i < std::size(units); ++i) {
+        units[i].trait_flags = traits[i];
+        std::memcpy(units[i].ai_weight, &text[i], sizeof text[i]);
     }
     bool active = false;
     uint32_t seen = 0;
@@ -8295,6 +8266,409 @@ void check_reader() {
         check_integer_or_error(c, profile_error_changes, profile_error_calls);
 }
 
+// Reference cases, generated: set pryvkgrqss, 16 cases. Do not edit by hand.
+enum SeatAllowsBuffer : int8_t { seat_allows_game, seat_allows_picture, seat_allows_limits };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SeatAllowsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SeatAllowsCase {
+    uint32_t seat{};
+    uint32_t type{};
+    int32_t count{};
+    int32_t game_definitions{};
+    uint8_t game_live{};
+    SeatAllowsRef picture_limits{};
+    int32_t limits_values[4]{};
+    SeatAllowsRef world{};
+    SeatAllowsRef seat_one{};
+    int32_t result{};
+};
+
+inline constexpr SeatAllowsCase seat_allows_cases[] = {
+    {1u,
+     0u,
+     -1,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     0},
+    {1u,
+     1u,
+     2147483647,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     1},
+    {1u,
+     2u,
+     -1,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     1},
+    {1u,
+     2u,
+     0,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     0},
+    {1u,
+     3u,
+     4,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     1},
+    {1u,
+     3u,
+     5,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     0},
+    {1u,
+     3u,
+     6,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     0},
+    {1u,
+     4u,
+     0,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     0},
+    {1u,
+     305397763u,
+     4,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     1},
+    {1u,
+     4294901763u,
+     5,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     0},
+    {1u,
+     0u,
+     0,
+     4,
+     0u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     1},
+    {1u,
+     2u,
+     20,
+     4,
+     0u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     1},
+    {10u,
+     0u,
+     9,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     1},
+    {255u,
+     3u,
+     7,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     1},
+    {257u,
+     3u,
+     5,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     0},
+    {257u,
+     3u,
+     0,
+     4,
+     1u,
+     {seat_allows_limits, 0},
+     {-1, -1, 0, 5},
+     {seat_allows_game, 0},
+     {seat_allows_picture, 0},
+     1},
+};
+// End of reference cases pryvkgrqss.
+
+// Reference cases, generated: set sswqyvzrqq, 10 cases. Do not edit by hand.
+enum BelowLimitBuffer : int8_t { below_limit_game, below_limit_picture, below_limit_limits };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BelowLimitRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct BelowLimitCase {
+    uint32_t seat{};
+    uint32_t type{};
+    int32_t count{};
+    int32_t game_definitions{};
+    uint8_t game_live{};
+    BelowLimitRef picture_limits{};
+    int32_t limits_values[4]{};
+    BelowLimitRef world{};
+    BelowLimitRef seat_one{};
+    int32_t result{};
+};
+
+inline constexpr BelowLimitCase below_limit_cases[] = {
+    {1u,
+     0u,
+     -1,
+     4,
+     1u,
+     {below_limit_limits, 0},
+     {-1, -1, 0, 5},
+     {below_limit_game, 0},
+     {below_limit_picture, 0},
+     0},
+    {1u,
+     1u,
+     2147483647,
+     4,
+     1u,
+     {below_limit_limits, 0},
+     {-1, -1, 0, 5},
+     {below_limit_game, 0},
+     {below_limit_picture, 0},
+     1},
+    {1u,
+     2u,
+     -1,
+     4,
+     1u,
+     {below_limit_limits, 0},
+     {-1, -1, 0, 5},
+     {below_limit_game, 0},
+     {below_limit_picture, 0},
+     1},
+    {1u,
+     2u,
+     0,
+     4,
+     1u,
+     {below_limit_limits, 0},
+     {-1, -1, 0, 5},
+     {below_limit_game, 0},
+     {below_limit_picture, 0},
+     0},
+    {1u,
+     3u,
+     4,
+     4,
+     1u,
+     {below_limit_limits, 0},
+     {-1, -1, 0, 5},
+     {below_limit_game, 0},
+     {below_limit_picture, 0},
+     1},
+    {1u,
+     3u,
+     5,
+     4,
+     1u,
+     {below_limit_limits, 0},
+     {-1, -1, 0, 5},
+     {below_limit_game, 0},
+     {below_limit_picture, 0},
+     0},
+    {1u,
+     3u,
+     6,
+     4,
+     1u,
+     {below_limit_limits, 0},
+     {-1, -1, 0, 5},
+     {below_limit_game, 0},
+     {below_limit_picture, 0},
+     0},
+    {1u,
+     4u,
+     0,
+     4,
+     1u,
+     {below_limit_limits, 0},
+     {-1, -1, 0, 5},
+     {below_limit_game, 0},
+     {below_limit_picture, 0},
+     0},
+    {1u,
+     305397763u,
+     4,
+     4,
+     1u,
+     {below_limit_limits, 0},
+     {-1, -1, 0, 5},
+     {below_limit_game, 0},
+     {below_limit_picture, 0},
+     1},
+    {1u,
+     4294901763u,
+     5,
+     4,
+     1u,
+     {below_limit_limits, 0},
+     {-1, -1, 0, 5},
+     {below_limit_game, 0},
+     {below_limit_picture, 0},
+     0},
+};
+// End of reference cases sswqyvzrqq.
+
+// Reference cases, generated: set gsqzrphwsj, 7 cases. Do not edit by hand.
+enum LiveCountBuffer : int8_t { live_count_game, live_count_picture, live_count_limits };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LiveCountRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LiveCountCase {
+    uint32_t seat{};
+    uint32_t type{};
+    int32_t game_definitions{};
+    uint8_t game_live{};
+    LiveCountRef picture_limits{};
+    int16_t limits_values[4]{};
+    LiveCountRef world{};
+    LiveCountRef seat_one{};
+    int32_t result{};
+};
+
+inline constexpr LiveCountCase live_count_cases[] = {
+    {1u,
+     0u,
+     4,
+     1u,
+     {live_count_limits, 0},
+     {9, 32767, (-32767 - 1), -1},
+     {live_count_game, 0},
+     {live_count_picture, 0},
+     0},
+    {1u,
+     1u,
+     4,
+     1u,
+     {live_count_limits, 0},
+     {9, 32767, (-32767 - 1), -1},
+     {live_count_game, 0},
+     {live_count_picture, 0},
+     32767},
+    {1u,
+     2u,
+     4,
+     1u,
+     {live_count_limits, 0},
+     {9, 32767, (-32767 - 1), -1},
+     {live_count_game, 0},
+     {live_count_picture, 0},
+     -32768},
+    {1u,
+     3u,
+     4,
+     1u,
+     {live_count_limits, 0},
+     {9, 32767, (-32767 - 1), -1},
+     {live_count_game, 0},
+     {live_count_picture, 0},
+     -1},
+    {1u,
+     4u,
+     4,
+     1u,
+     {live_count_limits, 0},
+     {9, 32767, (-32767 - 1), -1},
+     {live_count_game, 0},
+     {live_count_picture, 0},
+     0},
+    {1u,
+     65538u,
+     4,
+     1u,
+     {live_count_limits, 0},
+     {9, 32767, (-32767 - 1), -1},
+     {live_count_game, 0},
+     {live_count_picture, 0},
+     -32768},
+    {1u,
+     4294901763u,
+     4,
+     1u,
+     {live_count_limits, 0},
+     {9, 32767, (-32767 - 1), -1},
+     {live_count_game, 0},
+     {live_count_picture, 0},
+     -1},
+};
+// End of reference cases gsqzrphwsj.
+
 void check_definitions() {
     KingdomsPlayer player{};
     map::SeatSearch seat{};
@@ -8304,6 +8678,30 @@ void check_definitions() {
     uint32_t limits[4]{};
     data.finished = finished;
     data.limits = limits;
+    const k::Knowledge* seats[] = {nullptr, &data};
+    const auto prepare = [&](const auto& row) {
+        game->unit_def_count = row.game_definitions;
+        game->players[1].units_live = row.game_live;
+        std::memcpy(limits, row.limits_values, sizeof limits);
+    };
+    uint16_t live[4]{};
+    data.live = live;
+    for (const auto& row : live_count_cases) {
+        game->unit_def_count = row.game_definitions;
+        std::memcpy(live, row.limits_values, sizeof live);
+        OA_CHECK(k::sim_live_type_count(*game, *seats[row.seat], row.type) == row.result);
+    }
+    for (const auto& row : below_limit_cases) {
+        prepare(row);
+        const bool below = k::sim_below_type_limit(*game, *seats[row.seat], row.type, row.count);
+        OA_CHECK(static_cast<int32_t>(below) == row.result);
+    }
+    for (const auto& row : seat_allows_cases) {
+        prepare(row);
+        OA_CHECK(
+            k::sim_seat_allows_type(*game, seats, row.seat, row.type, row.count) == row.result
+        );
+    }
     for (const auto& c : def_count_cases) {
         game->unit_def_count = c.game_size;
         seat.seat = static_cast<uint8_t>(c.seat);
@@ -8822,7 +9220,7 @@ void check_refresh(const RefreshCase& c) {
 
 void check_knowledge() {
     const auto names = k::not_implemented_routines();
-    OA_CHECK(names.size() == 1 && names.front() == "sim_reset_def_side_rows");
+    OA_CHECK(names.empty());
     for (auto name : names)
         std::printf("%.*s\n", static_cast<int>(name.size()), name.data());
     check_reader();

@@ -18,6 +18,7 @@ target_link_libraries(oa-kingdoms-sim-movement
     oa::data::save_bank
   PRIVATE
     oa::base::bytes
+    oa::sim::movement_grid
     oa::sim::unit_events
     oa::sim::air_flight_shared
     oa::base::game_math
@@ -76,6 +77,16 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-sim-class-motion-test
     PRIVATE oa-kingdoms-sim-movement oa::kingdoms::sim::script oa-test-support oa-options)
   add_test(NAME kingdoms-sim-class-motion COMMAND oa-kingdoms-sim-class-motion-test)
+
+  add_executable(oa-kingdoms-sim-class-passability-test tests/class_passability_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-class-passability-test
+    PRIVATE oa-kingdoms-sim-movement oa::kingdoms::sim::script oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-class-passability COMMAND oa-kingdoms-sim-class-passability-test)
+
+  add_executable(oa-kingdoms-sim-class-grid-test tests/class_grid_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-class-grid-test
+    PRIVATE oa-kingdoms-sim-movement oa::kingdoms::sim::script oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-class-grid COMMAND oa-kingdoms-sim-class-grid-test)
 
   add_executable(oa-kingdoms-sim-nav-goals-test tests/sim-move-05_test.cpp)
   target_link_libraries(oa-kingdoms-sim-nav-goals-test

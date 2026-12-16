@@ -32,3 +32,8 @@ The owner supplies the storage and payload access. A pending pop lets the
 next insertion reuse the root, while a decrease that displaces the root
 frees it by its new position. The heap count includes a pending root and
 can be smaller than the number of allocated slots.
+
+`ai_shared/placement.hpp` seeds the two placement grids with the caller's
+margins and bounded draws. The per-type reset shares the same weights and
+unlocked defaults. The caller determines whether a definition is a builder
+and supplies a second count table when the game tracks finished units too.

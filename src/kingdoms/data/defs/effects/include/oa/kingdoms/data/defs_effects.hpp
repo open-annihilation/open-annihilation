@@ -10,7 +10,13 @@
 #include <cstddef>
 #include <cstdint>
 
+namespace oa {
+class AssetStore;
+}
+
 namespace oa::kingdoms::data::defs_effects {
+
+class AnimationCache;
 
 /// Bytes of a picture or anim name, its terminating NUL included.
 inline constexpr std::size_t picture_name_bytes = 0x104;
@@ -91,8 +97,9 @@ struct ExplosionTable {
 /// The three damage-flame lists. A section name other than smallflame,
 /// mediumflame or largeflame is skipped, and the comparison is case-sensitive.
 /// A pair with an empty picture or an empty anim is not appended. Each pool's
-/// count is how many pairs were stored. The pool's entry reference stays
-/// empty; the picture names are the parallel array.
+/// count is how many pairs were stored. Reading names alone leaves the
+/// entry references empty. A match keeps only hits, with each pool starting
+/// at its one-based slot in the shared list of sequences.
 struct FlameTable {
     oa::kingdoms::KingdomsDamageFlamePool small{};
     oa::kingdoms::KingdomsDamageFlamePool medium{};
@@ -100,6 +107,7 @@ struct FlameTable {
     PictureSequence* small_pictures{};
     PictureSequence* medium_pictures{};
     PictureSequence* large_pictures{};
+    KingdomsDamageFlame* sequences{};
 };
 
 /// Frees every effect and leaves the table empty.
@@ -167,6 +175,16 @@ void reset(FlameTable* table) noexcept;
 [[nodiscard]] bool append_flames(
     const char* text, uint32_t length, FlameTable* table, formats::tdf::ParseError* error
 ) noexcept;
+
+/// Loads the mounted damage flames in directory and section order.
+///
+/// @param store active game files
+/// @param[in,out] animations match pictures and their named sequences
+/// @param palette effect picture sheet
+/// @param[in,out] table empty table or lists already resolved in this match
+void tdf_load_damage_flames(
+    const AssetStore& store, AnimationCache& animations, oa_ref32 palette, FlameTable& table
+);
 
 /// Finds an effect by name, ignoring ASCII case.
 ///

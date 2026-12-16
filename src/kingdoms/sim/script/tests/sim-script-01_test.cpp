@@ -8,6 +8,7 @@
 #include "oa/kingdoms/sim/core/cache.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/test/check.hpp"
+#include "expected_stop.hpp"
 
 #include <algorithm>
 #include <array>
@@ -3469,6 +3470,8 @@ void check_reuse() {
         f.pool.slots[0] = 0;
         f.pool.slots[1] = 8;
         const bool exact = std::string_view(row.name) == "exact";
+        f.pool.storage = 11837;
+        f.pool.cursor = 11837;
         f.pool.capacity = exact ? 628 : 1024;
         f.store.bytes = f.store.bytes.first(static_cast<size_t>(f.pool.capacity));
         new (f.bytes.data()) CacheBlock{2, f.pool.capacity};
@@ -3490,7 +3493,7 @@ void check_reuse() {
         );
         OA_CHECK(f.pool.slots[0] == 8);
         OA_CHECK(f.pool.slots[1] == 0);
-        OA_CHECK(f.pool.cursor == (exact ? 0 : 628));
+        OA_CHECK(f.pool.cursor - 11837 == (exact ? 0 : 628));
         const auto& header = *reinterpret_cast<const CacheBlock*>(f.bytes.data());
         OA_CHECK(header.owner == 1);
         OA_CHECK(header.bytes == 628);
@@ -3584,53 +3587,8 @@ void check_launch() {
 }
 
 #ifndef _WIN32
-void expect_abort_message(void (*body)(), std::string_view message) {
-    int pipe_fds[2] = {-1, -1};
-    OA_CHECK(pipe(pipe_fds) == 0);
-    if (pipe_fds[0] < 0)
-        return;
-    std::fflush(nullptr);
-    const pid_t child = fork();
-    if (child == 0) {
-        dup2(pipe_fds[1], STDERR_FILENO);
-        close(pipe_fds[0]);
-        close(pipe_fds[1]);
-        body();
-        _exit(0);
-    }
-    close(pipe_fds[1]);
-    if (child < 0) {
-        close(pipe_fds[0]);
-        OA_CHECK(child > 0);
-        return;
-    }
-    char buffer[256] = {};
-    std::size_t filled = 0;
-    while (filled + 1 < sizeof buffer) {
-        const ssize_t got = read(pipe_fds[0], buffer + filled, sizeof buffer - 1 - filled);
-        if (got <= 0)
-            break;
-        filled += static_cast<std::size_t>(got);
-    }
-    close(pipe_fds[0]);
-    buffer[filled] = '\0';
-    int status = 0;
-    OA_CHECK(waitpid(child, &status, 0) == child);
-    OA_CHECK(message == buffer);
-    OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
-}
-
-void expect_abort(void (*body)(), std::string_view name) {
-    char expected[80];
-    std::snprintf(
-        expected,
-        sizeof expected,
-        "not implemented: %.*s\n",
-        static_cast<int>(name.size()),
-        name.data()
-    );
-    expect_abort_message(body, expected);
-}
+using oa::kingdoms::sim::script::test::expect_abort;
+using oa::kingdoms::sim::script::test::expect_abort_message;
 
 void abort_turn() {
     KingdomsUnit unit{};

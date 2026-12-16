@@ -9,6 +9,7 @@
 #include "oa/sim/unit_script.hpp"
 #include "oa/test/check.hpp"
 
+#include <cstddef>
 #include <cstdint>
 
 namespace us = oa::sim::unit_script;
@@ -81,7 +82,14 @@ us::UnitValueFields<kg::KingdomsUnit, uint32_t> fields_of() {
 }
 
 void kingdoms_record_reads_and_writes() {
-    kg::KingdomsUnit units[4]{};
+    // A script can own a packed array at an odd address.
+    struct alignas(uint32_t) Storage {
+        uint8_t prefix{};
+        kg::KingdomsUnit records[4]{};
+    } storage;
+
+    static_assert(offsetof(Storage, records) == 1);
+    auto& units = storage.records;
     kingdoms_record::World world{units, 4};
     units[1].slot_index = 11;
     units[1].pos_x = 0x00100000;
@@ -144,6 +152,8 @@ void kingdoms_record_reads_and_writes() {
     units[1].health = -100;
     OA_CHECK(get(static_cast<int32_t>(us::UnitValue::health)) == -25);
     units[1].health = 100;
+    units[1].build_remaining = 0.25f;
+    OA_CHECK(get(static_cast<int32_t>(us::UnitValue::build_percent_left)) == 25);
     OA_CHECK(get(24) == 41);
 
     units[1].script_bits = 0;

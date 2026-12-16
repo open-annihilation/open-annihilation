@@ -5,6 +5,8 @@
 
 #include "oa/kingdoms/sim/script.hpp"
 
+#include "resting_pieces.hpp"
+
 #include "oa/base/bytes.hpp"
 #include "oa/formats/cob.hpp"
 #include "oa/sim/script_vm.hpp"
@@ -24,6 +26,7 @@ namespace vm = oa::sim::script_vm;
 namespace program_group = oa::kingdoms::sim::script::program;
 using oa::base::bytes::load_le32;
 using oa::base::bytes::store_le32;
+using oa::kingdoms::sim::script::test::RestingPieces;
 
 // Reference cases, generated: set hyzvkyxzkg, 6 cases. Do not edit by hand.
 enum ScriptLoadBuffer : int8_t {
@@ -813,63 +816,6 @@ void check_tables(const cob::CobProgram& program, const Image& loaded) {
             OA_CHECK(program.strings.at(i) == text(88 + 4 * i));
     }
 }
-
-/// Supplies zero transforms and flags so the saved motion belongs to the machine alone.
-struct RestingPieces final : vm::Host {
-    int32_t piece_position(uint32_t, uint32_t) const override { return 0; }
-
-    int32_t piece_angle(uint32_t, uint32_t) const override { return 0; }
-
-    uint32_t piece_visible(uint32_t) const override { return 0; }
-
-    uint32_t piece_cached(uint32_t) const override { return 0; }
-
-    uint32_t piece_shaded(uint32_t) const override { return 0; }
-
-    void set_piece_position(uint32_t, uint32_t, int32_t value) override { OA_CHECK(value == 0); }
-
-    void set_piece_angle(uint32_t, uint32_t, uint32_t value) override { OA_CHECK(value == 0); }
-
-    void set_piece_visible(uint32_t, uint32_t value) override { OA_CHECK(value == 0); }
-
-    void set_piece_cached(uint32_t, uint32_t value) override { OA_CHECK(value == 0); }
-
-    void set_piece_shaded(uint32_t, uint32_t value) override { OA_CHECK(value == 0); }
-
-    void emit_sfx(uint32_t, int32_t) override { OA_CHECK(false); }
-
-    void explode(uint32_t, int32_t) override { OA_CHECK(false); }
-
-    int32_t get_unit_value(int32_t, int32_t, int32_t, int32_t, int32_t) override {
-        OA_CHECK(false);
-        return 0;
-    }
-
-    void set_unit_value(int32_t, int32_t) override { OA_CHECK(false); }
-
-    void attach_unit(int32_t, int32_t, int32_t) override { OA_CHECK(false); }
-
-    void drop_unit(int32_t) override { OA_CHECK(false); }
-
-    void ignored_piece_op(uint32_t, uint32_t, uint32_t) override { OA_CHECK(false); }
-
-    void dont_shadow(uint32_t) override { OA_CHECK(false); }
-
-    uint32_t is_carrying_unit(uint32_t) override {
-        OA_CHECK(false);
-        return 0;
-    }
-
-    uint32_t carrier_unit_id() override {
-        OA_CHECK(false);
-        return 0;
-    }
-
-    uint32_t random_bounded(uint32_t) override {
-        OA_CHECK(false);
-        return 0;
-    }
-};
 
 /// Checks the version limit, file identity before table resolution and failure paths.
 void check_load(const ScriptLoadCase& test) {

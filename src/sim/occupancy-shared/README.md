@@ -30,3 +30,9 @@ test. The `sim-occupancy-shared` test exercises a second record layout
 with a single layer, slot-plus-one grid links, live and inactive units,
 yard gates and multi-cell sites. It also checks the height and placement
 results on a rectangular map.
+
+`oa/sim/occupancy_shared/terrain.hpp` prepares the grid from the caller's
+plot records. Total Annihilation updates the last row and column with
+the available vertices. Kingdoms leaves these edges intact. Both games
+spread bucket heights in two passes. `spatial-state`, `map-runtime` and
+`kingdoms-app-match-terrain` cover the two layouts.

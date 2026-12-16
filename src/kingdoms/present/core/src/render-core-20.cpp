@@ -5,6 +5,7 @@
 #include "oa/kingdoms/present/core.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/present/drawing/planes.hpp"
 #include "oa/present/drawing/rle.hpp"
 
 namespace oa::kingdoms::present::core {
@@ -166,11 +167,35 @@ void render_stretch_keyed_sprite(
     }
 }
 
+void render_halve_picture(
+    const Picture& source,
+    const Picture& target,
+    const PictureAccess& access,
+    std::span<const uint8_t> alpha
+) {
+    if (!target.width || !target.height)
+        return;
+    if (!access.resolve || alpha.size() < 65536 || source.width < 2 * target.width ||
+        source.height < 2 * target.height)
+        not_implemented("model colour reduction");
+    drawing::halve_plane(
+        access.pixels(source),
+        source.width,
+        access.pixels(target),
+        target.width,
+        target.height,
+        [&](uint8_t a, uint8_t b) {
+            if (a == source.key)
+                return b;
+            if (b == source.key)
+                return a;
+            return alpha[uint32_t(a) * 256 + b];
+        }
+    );
+}
+
 std::span<const std::string_view> pending_render_core_20() noexcept {
-    static constexpr std::string_view pending[] = {
-        "render_halve_picture (shared downsampling needs transparent pairs)"
-    };
-    return pending;
+    return {};
 }
 
 } // namespace oa::kingdoms::present::core

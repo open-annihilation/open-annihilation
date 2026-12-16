@@ -6,7 +6,9 @@
 
 #include "cinema.hpp"
 #include "input_script.hpp"
+#include "match_keys.hpp"
 #include "menu_controls.hpp"
+#include "terrain.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
@@ -34,10 +36,16 @@ struct Runtime {
     std::filesystem::path snapshot{};
     std::string terrain_map{};
     std::optional<std::size_t> match_ticks{};
+    std::optional<uint32_t> seed{};
+    std::filesystem::path trace_digest{};
+    bool give_orders{};
     std::string terrain_report{};
+    GroundPicture ground{};
+    bool match_completed{};
     std::optional<std::size_t> frame_limit{};
     /// The steps of the input file, and the next one to give.
     InputScript script{};
+    BattleKeyboard keyboard{};
     std::size_t next_step{0};
 
     std::unique_ptr<oa::AssetStore> store{};
@@ -55,9 +63,10 @@ struct Runtime {
     PictureCache pictures{};
     /// The menu's controls as window records, and what input does to them.
     std::unique_ptr<MenuInput> menu{};
-    /// Main menu kept under the F2 menu, when open.
+    /// Main menu kept under the pause or setup menu, when open.
     std::unique_ptr<MenuInput> covered_menu{};
-    oa::formats::gui::Widget pause_root{};
+    oa::formats::gui::Widget panel_root{};
+    bool in_setup{};
     oa::ui::settings::Overlay overlay{};
     /// What clicks did, waiting for standard output.
     std::vector<std::string> pending{};

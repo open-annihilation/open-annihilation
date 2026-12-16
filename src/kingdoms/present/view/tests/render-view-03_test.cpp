@@ -4008,6 +4008,7 @@ struct Sprites {
     gaf::Sequence sequence{};
     const gaf::Frame* frame{};
     uint32_t draws{};
+    uint32_t standing{};
     uint32_t resolutions{};
     int32_t x{}, y{};
     uint8_t blend{};
@@ -4039,6 +4040,9 @@ struct Sprites {
                 self.blend = blend;
                 self.mode = mode;
                 self.alpha = alpha;
+            },
+            [](void* context, const gaf::Frame*, int32_t, int32_t, int32_t) {
+                ++static_cast<Sprites*>(context)->standing;
             }
         };
     }
@@ -4076,6 +4080,9 @@ void check_sprites(const auto& cases, const auto& calls, auto draw) {
         } else {
             draw(game, clip, item, s.hooks());
         }
+        // Clipped sprites use the recorded blend and opacity, even when
+        // the display also accepts a standing picture for the visible list.
+        OA_CHECK(s.standing == 0);
         OA_CHECK(s.draws == c.call_count);
         OA_CHECK(s.resolutions == (slot ? c.call_count : 0));
         if (!c.call_count)
@@ -4625,16 +4632,490 @@ void check_capture() {
     );
     check_picture(pan_cases[0], pan_calls, pan_changes, pan0);
 }
+
+// clang-format off
+// Reference cases, generated: set qvqqxpyyrj, 46 cases. Do not edit by hand.
+enum PlayfieldBuffer : int8_t { playfield_game, playfield_unit, playfield_def, playfield_state, playfield_options, playfield_los, playfield_grid, playfield_slots, playfield_plots };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PlayfieldRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PlayfieldCase {
+    const char* name{};
+    uint8_t game_viewer{};
+    PlayfieldRef game_los{};
+    uint32_t game_pitch{};
+    uint32_t game_rows{};
+    PlayfieldRef game_grid{};
+    PlayfieldRef game_first{};
+    PlayfieldRef game_last{};
+    PlayfieldRef game_output{};
+    int32_t game_count{};
+    int32_t game_camera[2]{};
+    int32_t game_box[4]{};
+    int32_t game_columns{};
+    int32_t game_depth{};
+    PlayfieldRef game_plots{};
+    int32_t unit_pos[3]{};
+    PlayfieldRef unit_kind{};
+    PlayfieldRef unit_seat{};
+    uint8_t unit_activity{};
+    uint32_t unit_flags{};
+    uint16_t unit_id{};
+    uint8_t unit_owner{};
+    uint16_t unit_next_id{};
+    int32_t unit_next_pos[3]{};
+    PlayfieldRef unit_next_kind{};
+    uint8_t unit_next_owner{};
+    uint32_t unit_next_flags{};
+    int32_t def_bounds[9]{};
+    PlayfieldRef state_setting{};
+    uint8_t options_fog{};
+    uint8_t los_cells[16]{};
+    uint16_t grid_words[16]{};
+    uint16_t slots_ids[3]{};
+    uint8_t plots_height{};
+    PlayfieldRef match{};
+    PlayfieldRef session{};
+    /// Index into playfield_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr PlayfieldCase playfield_cases[] = {
+    {"fog 0 cell -1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 0, 6},
+    {"fog 0 cell 0", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 6, 8},
+    {"fog 0 cell 1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 14, 8},
+    {"fog 0 cell 5", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 22, 8},
+    {"fog 0 cell 4", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 30, 8},
+    {"fog 0 cell 2", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 38, 6},
+    {"fog 1 cell -1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 44, 6},
+    {"fog 1 cell 0", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 1u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 50, 8},
+    {"fog 1 cell 1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 1u, {0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 58, 8},
+    {"fog 1 cell 5", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 1u, {0u, 0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 66, 8},
+    {"fog 1 cell 4", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 1u, {0u, 0u, 0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 74, 8},
+    {"fog 1 cell 2", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 1u, {0u, 0u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 82, 6},
+    {"seat pointer", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9492}, 4u, 16777216u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 88, 8},
+    {"hidden activity", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 4u, 16777217u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 96, 6},
+    {"other activity", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 2u, 16777217u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 102, 8},
+    {"no occupancy", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 110, 6},
+    {"fraction", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {589823, 131071, 655359}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777219u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 116, 6},
+    {"wrap", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {(-2147483647 - 1), 0, 0}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777219u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {(-2147483647 - 1), 0, 0, 0, 0, 0, 0, 0, 0}, {playfield_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 122, 6},
+    {"negative position", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {-1572864, 0, -1572864}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 128, 8},
+    {"empty", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 312}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 2u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 136, 4},
+    {"only first", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 140, 6},
+    {"skip dead", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 33554433u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 146, 6},
+    {"last dead", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 0u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 152, 6},
+    {"edge 0 -1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {39, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 158, 6},
+    {"edge 0 0", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {40, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 164, 6},
+    {"edge 0 1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {41, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 170, 4},
+    {"edge 1 -1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 7, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 174, 4},
+    {"edge 1 0", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 8, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 178, 6},
+    {"edge 1 1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 9, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 184, 6},
+    {"edge 2 -1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 41, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 190, 6},
+    {"edge 2 0", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 42, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 196, 6},
+    {"edge 2 1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 43, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 202, 4},
+    {"edge 3 -1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 5}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 206, 4},
+    {"edge 3 0", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 6}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 210, 6},
+    {"edge 3 1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 7}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 216, 6},
+    {"floor 1 2", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 36, 48, 50}, 4, 4, {playfield_plots, 0}, {1048576, 1310720, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777217u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 222, 4},
+    {"floor 1 22", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 36, 48, 50}, 4, 4, {playfield_plots, 0}, {1048576, 1310720, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777217u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 22u, {playfield_game, 0}, {playfield_state, 0}, 226, 4},
+    {"floor 2 2", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 36, 48, 50}, 4, 4, {playfield_plots, 0}, {1048576, 1310720, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 230, 6},
+    {"floor 2 22", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 36, 48, 50}, 4, 4, {playfield_plots, 0}, {1048576, 1310720, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 22u, {playfield_game, 0}, {playfield_state, 0}, 236, 4},
+    {"shift", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {41, 4}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 240, 6},
+    {"far", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 43}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 246, 6},
+    {"wrap projection", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {(-2147483647 - 1), 2147483647}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777216u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 252, 4},
+    {"low activity bit", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 312}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 0, 48, 48}, 4, 4, {playfield_plots, 0}, {1048576, 0, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 1u, 16777217u, 801u, 0u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {2u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 256, 8},
+    {"ground overlap 1", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 32, 48, 52}, 4, 4, {playfield_plots, 0}, {1048576, 1179648, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777217u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 264, 6},
+    {"ground overlap 2", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 32, 48, 52}, 4, 4, {playfield_plots, 0}, {1048576, 1179648, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777218u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 270, 6},
+    {"ground overlap 3", 1u, {playfield_los, 0}, 4u, 4u, {playfield_grid, 0}, {playfield_unit, 0}, {playfield_unit, 0}, {playfield_slots, 0}, 305419896, {0, 0}, {0, 32, 48, 52}, 4, 4, {playfield_plots, 0}, {1048576, 1179648, 1048576}, {playfield_def, 0}, {playfield_game, 9220}, 0u, 16777219u, 801u, 1u, 1111u, {1572864, 0, 1572864}, {playfield_def, 0}, 1u, 16777217u, {-524288, -262144, -524288, 1572864, 262144, 1572864, 2097152, 524288, 2097152}, {playfield_options, 0}, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u}, {34952u, 30583u, 26214u}, 2u, {playfield_game, 0}, {playfield_state, 0}, 276, 6},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PlayfieldChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr PlayfieldChange playfield_changes[] = {
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x57},
+    {playfield_slots, 1, 0x04},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x57},
+    {playfield_slots, 1, 0x04},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x57},
+    {playfield_slots, 1, 0x04},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x57},
+    {playfield_slots, 1, 0x04},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x57},
+    {playfield_slots, 1, 0x04},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x57},
+    {playfield_slots, 1, 0x04},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x57},
+    {playfield_slots, 1, 0x04},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x57},
+    {playfield_slots, 1, 0x04},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x00},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x57},
+    {playfield_slots, 1, 0x04},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x00},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_game, 85652, 0x00},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x00},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_game, 85652, 0x00},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x00},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_game, 85652, 0x00},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x00},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x57},
+    {playfield_slots, 1, 0x04},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x57},
+    {playfield_slots, 1, 0x04},
+    {playfield_game, 85652, 0x00},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_game, 85652, 0x02},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_slots, 2, 0x57},
+    {playfield_slots, 3, 0x04},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+    {playfield_game, 85652, 0x01},
+    {playfield_game, 85653, 0x00},
+    {playfield_game, 85654, 0x00},
+    {playfield_game, 85655, 0x00},
+    {playfield_slots, 0, 0x21},
+    {playfield_slots, 1, 0x03},
+};
+// End of reference cases qvqqxpyyrj.
+// clang-format on
+
+void check_playfield() {
+    for (const auto& c : playfield_cases) {
+        auto game = std::make_unique<kg::KingdomsGame>();
+        game->periodic_seat = c.game_viewer;
+        auto& viewer = game->players[c.game_viewer];
+        viewer.los_pitch = c.game_pitch;
+        viewer.los_rows = c.game_rows;
+        kg::KingdomsMatchSettings settings{};
+        settings.los_on = c.options_fog;
+        kg::KingdomsUnitDef def{};
+        def.extent_min_x = c.def_bounds[0];
+        def.extent_min_y = c.def_bounds[1];
+        def.extent_min_z = c.def_bounds[2];
+        def.extent_max_x = c.def_bounds[3];
+        def.extent_or_model = c.def_bounds[4];
+        def.extent_max_z = c.def_bounds[5];
+        def.extent_width_x = c.def_bounds[6];
+        def.extent_width_y = c.def_bounds[7];
+        def.extent_width_z = c.def_bounds[8];
+        auto los = std::to_array(c.los_cells);
+        auto grid = std::to_array(c.grid_words);
+        kg::sim::visibility::SightBuffers buffers{};
+        buffers.grid = grid.data();
+        buffers.los[c.game_viewer] = los.data();
+        kg::KingdomsUnit unit{};
+        unit.seat = static_cast<uint32_t>((c.unit_seat.offset - 0x2404) / 0x110 + 1);
+        unit.activity = c.unit_activity;
+        unit.flags = c.unit_flags;
+        unit.pos_x = c.unit_pos[0];
+        unit.pos_y = c.unit_pos[1];
+        unit.pos_z = c.unit_pos[2];
+        unit.slot_index = c.unit_id;
+        unit.seat_byte = c.unit_owner;
+        unit.def = 1;
+        kg::KingdomsUnit second{};
+        second.slot_index = c.unit_next_id;
+        second.pos_x = c.unit_next_pos[0];
+        second.pos_y = c.unit_next_pos[1];
+        second.pos_z = c.unit_next_pos[2];
+        second.flags = c.unit_next_flags;
+        second.seat_byte = c.unit_next_owner;
+        second.def = 1;
+        std::array units{unit, second};
+        std::array definitions{kg::KingdomsUnitDef{}, def};
+        std::array<map::MapPlot, 16> plots{};
+        plots[5].height = c.plots_height;
+        game->unit_array_begin = static_cast<uint32_t>(c.game_first.offset) + 1;
+        game->unit_array_end = static_cast<uint32_t>(c.game_last.offset) + 1;
+        game->hot_index = c.game_count;
+        game->map_tiles_x = c.game_columns;
+        game->map_tiles_y = c.game_depth;
+        game->view_x = c.game_camera[0];
+        game->view_y = c.game_camera[1];
+        auto ids = std::to_array(c.slots_ids);
+        auto expected_ids = ids;
+        auto expected = std::make_unique<kg::KingdomsGame>(*game);
+        auto bytes = std::as_writable_bytes(std::span(expected.get(), 1));
+        auto output = std::as_writable_bytes(std::span{expected_ids});
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& delta = playfield_changes[c.first_change + i];
+            if (delta.buffer == playfield_game)
+                bytes[delta.offset] = std::byte(delta.value);
+            else {
+                OA_CHECK(delta.buffer == playfield_slots);
+                output[delta.offset] = std::byte(delta.value);
+            }
+        }
+        view::render_list_playfield_units(
+            *game,
+            settings,
+            {c.game_box[0], c.game_box[1], c.game_box[2], c.game_box[3]},
+            units,
+            definitions,
+            plots,
+            buffers,
+            ids
+        );
+        OA_CHECK(game->hot_index == expected->hot_index);
+        OA_CHECK(ids == expected_ids);
+        OA_CHECK(std::memcmp(game.get(), expected.get(), sizeof *game) == 0);
+    }
+}
+
 } // namespace
 
 int main() {
     constexpr std::string_view expected[] = {
-        "render_center_view_on_message_unit",
-        "render_list_playfield_units",
-        "render_center_view_on_commander"
+        "render_center_view_on_message_unit", "render_center_view_on_commander"
     };
     OA_CHECK(std::ranges::equal(view::projection_not_implemented(), expected));
     OA_CHECK(services::timer_slot_count == 10);
+    check_playfield();
     check_add();
     check_remove();
     check_points(wake_cases, wake_changes, view::render_point_batch_visible);

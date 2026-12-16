@@ -3,11 +3,13 @@
 
 // Solid interface shapes and the lifetime of cursor animations and brush colours.
 #include "oa/kingdoms/present/core.hpp"
+#include "oa/kingdoms/present/core/picture_tiles.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <istream>
 #include <limits>
+#include <optional>
 #include <ostream>
 #include <vector>
 
@@ -120,22 +122,30 @@ HandlerQuad corners(
     const auto y0 = static_cast<float>(static_cast<int32_t>(top));
     const auto x1 = static_cast<float>(static_cast<int32_t>(right));
     const auto y1 = static_cast<float>(static_cast<int32_t>(bottom));
-    return {
-        {{x0, y0, 0, 1, colour, 0, 0, 0},
-         {x1, y0, 0, 1, colour, 0, extent, 0},
-         {x1, y1, 0, 1, colour, 0, extent, extent},
-         {x0, y1, 0, 1, colour, 0, 0, extent}}
-    };
+    return picture_quad(x0, y0, x1, y1, colour, extent, extent);
+}
+
+/// Both battle shapes select copy drawing before setting the flat drawing state.
+void begin_shape(const HandlerDrawHooks& draw, oa_ref32 device) {
+    constexpr int32_t flat = 7;
+    const auto state = require(draw.set_state, "set_state");
+    state(draw.context, device, copy_state);
+    state(draw.context, device, flat);
 }
 
 /// Keeps a solid texture alive through all the quads of one draw.
 void paint(
-    const HandlerDrawHooks& draw, uint16_t sample, int32_t state, std::span<const HandlerQuad> quads
+    const HandlerDrawHooks& draw,
+    uint16_t sample,
+    std::optional<int32_t> state,
+    std::span<const HandlerQuad> quads
 ) {
     auto* context = draw.context;
     const auto holder = require(draw.holder, "draw holder");
     auto& current = holder(context);
     const auto device = require(draw.acquire, "acquire renderer")(context, current);
+    if (!state)
+        begin_shape(draw, device);
     const auto query = require(draw.query_value, "query_value");
     const int32_t width = query(context, device, texture_width);
     const int32_t height = query(context, device, texture_height);
@@ -147,11 +157,12 @@ void paint(
             context, device, direct_colour, width, height, pixels, 0
         );
         const auto blend = require(draw.set_state, "set_state");
-        blend(context, device, state);
+        if (state)
+            blend(context, device, *state);
         for (const auto& quad : quads)
             require(draw.blit_sprite, "blit_sprite")(context, device, handle, quad);
         require(draw.release_surface, "release_surface")(context, device, handle);
-        if (state != copy_state)
+        if (state && *state != copy_state)
             blend(context, device, copy_state);
     }
     require(draw.leave, "release renderer")(context, holder(context));
@@ -232,6 +243,244 @@ BrushColor color_at(const BrushHandler& brush, int32_t index) {
 }
 
 } // namespace
+
+/// Orders textured corners clockwise from the upper left.
+HandlerQuad
+picture_quad(float left, float top, float right, float bottom, uint32_t colour, float u, float v) {
+    return {
+        {{left, top, 0, 1, colour, 0, 0, 0},
+         {right, top, 0, 1, colour, 0, u, 0},
+         {right, bottom, 0, 1, colour, 0, u, v},
+         {left, bottom, 0, 1, colour, 0, 0, v}}
+    };
+}
+
+void submit_picture_quad(
+    const HandlerDrawHooks& draw,
+    oa_ref32 backend,
+    oa_ref32 handle,
+    const HandlerQuad& vertices,
+    bool filter
+) {
+    constexpr int32_t linear = 2;
+    constexpr int32_t nearest = 1;
+    if (filter)
+        require(draw.set_state, "set_state")(draw.context, backend, linear);
+    require(draw.blit_sprite, "blit_sprite")(draw.context, backend, handle, vertices);
+    if (filter)
+        draw.set_state(draw.context, backend, nearest);
+}
+
+void render_picture_tiles(
+    const HandlerDrawHooks& draw,
+    oa_ref32 backend,
+    const PictureTexture& texture,
+    const PictureTiles& hooks,
+    PicturePoint origin,
+    int32_t width,
+    int32_t height,
+    uint32_t colour,
+    const Picture* model,
+    bool filter
+) {
+    const auto surface = texture.handle;
+    const auto tw = texture.width;
+    const auto th = texture.height;
+    const auto picture = texture.source;
+    if (tw <= 0 || th <= 0)
+        not_implemented("picture tile dimensions");
+    const uint32_t x = origin.x;
+    const uint32_t y = origin.y;
+    const int32_t columns = static_cast<int32_t>(uint32_t(tw) - 1 + width) / tw;
+    const int32_t rows = static_cast<int32_t>(uint32_t(th) - 1 + height) / th;
+    if (rows > 0 && columns > 0) {
+        const auto source =
+            model ? model->data : require(hooks.picture, "picture")(hooks.context, picture).pixels;
+        const auto pixels = require(hooks.pixels, "pixels")(hooks.context, source);
+        if (uint64_t(width) * height > pixels.size() || uint64_t(tw) * th > hooks.tile.size())
+            not_implemented("picture tile storage");
+        for (int32_t row = 0; row < rows; ++row) {
+            for (int32_t column = 0; column < columns; ++column) {
+                const int32_t left = column * tw;
+                const int32_t top = row * th;
+                const int32_t w = std::min(width - left, tw);
+                const int32_t h = std::min(height - top, th);
+                for (int32_t line = 0; line < h; ++line) {
+                    std::memcpy(
+                        hooks.tile.data() + std::size_t(line) * tw,
+                        pixels.data() + std::size_t(top + line) * width + left,
+                        w
+                    );
+                }
+                require(hooks.refresh, "refresh")(hooks.context, backend, surface);
+                const float x0 = static_cast<float>(static_cast<int32_t>(x + left));
+                const int32_t y0 = static_cast<int32_t>(y + top);
+                // Models round both origins before adding the tile extent.
+                // The radar and scene nodes keep the row in extended precision.
+                const auto vertices = picture_quad(
+                    x0,
+                    static_cast<float>(y0),
+                    x0 + static_cast<float>(w),
+                    model ? static_cast<float>(y0) + static_cast<float>(h)
+                          : static_cast<float>(double(y0) + h),
+                    colour,
+                    static_cast<float>(double(w) / tw),
+                    static_cast<float>(double(h) / th)
+                );
+                submit_picture_quad(draw, backend, surface, vertices, filter);
+            }
+        }
+    }
+}
+
+namespace {
+/// A leaf has one binding, even when its pixels are uploaded in several parts.
+void draw_leaf(
+    const ScenePictures& scene,
+    oa_ref32 device,
+    const Picture& frame,
+    PicturePoint at,
+    bool shadow,
+    bool fade,
+    uint32_t alpha
+) {
+    constexpr uint8_t fan_frame = 4;
+    constexpr uint8_t keyed_frame = 5;
+    constexpr uint8_t special = 255;
+    constexpr int32_t overlay_state = 8;
+    constexpr int32_t triangle_fan = 6;
+    constexpr int32_t texture_stage = 1;
+    constexpr int32_t alpha_blend = 27;
+    constexpr int32_t filter = 21;
+    constexpr int32_t source_blend = 19;
+    constexpr int32_t destination_blend = 20;
+    constexpr int32_t source_alpha = 5;
+    constexpr int32_t inverse_alpha = 6;
+    constexpr int32_t one = 2;
+    constexpr int32_t nearest = 1;
+    constexpr int32_t linear = 2;
+    if (!frame.after_child_draw_mode)
+        not_implemented("scene picture binding");
+    const auto* binding =
+        reinterpret_cast<const PictureTexture*>(require(scene.access.resolve, "scene texture")(
+            scene.access.context, frame.after_child_draw_mode
+        ));
+    if (!binding || binding->width <= 0 || binding->height <= 0)
+        not_implemented("scene texture dimensions");
+    const auto& draw = scene.draw;
+    const PicturePoint origin{
+        static_cast<int32_t>(uint32_t(at.x) - frame.origin_x),
+        static_cast<int32_t>(uint32_t(at.y) - frame.origin_y)
+    };
+    const auto corners = [&](uint32_t colour) {
+        const auto left = static_cast<float>(origin.x);
+        return picture_quad(
+            left,
+            static_cast<float>(origin.y),
+            left + frame.width,
+            static_cast<float>(double(origin.y) + frame.height),
+            colour,
+            static_cast<float>(double(frame.width) / binding->width),
+            static_cast<float>(double(frame.height) / binding->height)
+        );
+    };
+    if (frame.encoding == fan_frame) {
+        const auto stage = [&](int32_t property, uint32_t value) {
+            require(draw.bind, "scene picture property")(draw.context, device, property, value);
+        };
+        stage(texture_stage, binding->handle);
+        stage(alpha_blend, 1);
+        stage(filter, nearest);
+        stage(source_blend, source_alpha);
+        stage(destination_blend, frame.child_draw_mode == special ? inverse_alpha : one);
+        require(draw.lines, "scene picture fan")(
+            draw.context, device, triangle_fan, corners(white)
+        );
+        stage(filter, linear);
+        stage(source_blend, source_alpha);
+        stage(destination_blend, inverse_alpha);
+        return;
+    }
+    const bool keyed = frame.encoding == keyed_frame;
+    if (keyed) {
+        require(scene.key, "scene picture key")(draw.context, device, 0);
+        shadow = shadow && frame.child_draw_mode != special;
+        fade = false;
+    }
+    const auto state = require(draw.set_state, "scene picture state");
+    state(draw.context, device, overlay_state);
+    state(draw.context, device, shadow ? half_state : (fade ? alpha_state : copy_state));
+    const uint32_t colour = fade ? (alpha << 24) | 0xffffffu : white;
+    if (!keyed && binding->source) {
+        render_picture_tiles(
+            draw, device, *binding, scene.tiles, origin, frame.width, frame.height, colour
+        );
+    } else {
+        require(draw.blit_sprite, "scene picture quad")(
+            draw.context, device, binding->handle, corners(colour)
+        );
+    }
+}
+} // namespace
+
+void ui_hud_draw_scene_node(
+    const ScenePictures& scene,
+    const Picture& frame,
+    PicturePoint at,
+    uint8_t shadow,
+    int32_t fade,
+    uint32_t alpha
+) {
+    const auto& draw = scene.draw;
+    auto* context = draw.context;
+    const auto holder = require(draw.holder, "draw holder");
+    const auto device = require(draw.acquire, "acquire renderer")(context, holder(context));
+    const bool fading = static_cast<uint8_t>(fade) != 0;
+    if (frame.child_count) {
+        if (!scene.access.resolve || !frame.data)
+            not_implemented("scene picture layers");
+        for (int32_t i = 0; i < frame.child_count; ++i) {
+            const auto* child = scene.access.child(frame, i);
+            if (!child)
+                not_implemented("scene picture layer");
+            if (child->child_draw_mode && !fading)
+                shadow = 1;
+            ui_hud_draw_scene_node(scene, *child, at, shadow, fade, alpha);
+        }
+    } else {
+        draw_leaf(scene, device, frame, at, shadow != 0, fading, alpha);
+    }
+    require(draw.leave, "release renderer")(context, holder(context));
+}
+
+void ui_hud_draw_cell_quad(const HandlerDrawHooks& draw, const PictureRect& rect, uint32_t colour) {
+    const auto sample = picture_sample(
+        static_cast<uint8_t>(colour >> 16),
+        static_cast<uint8_t>(colour >> 8),
+        static_cast<uint8_t>(colour),
+        (colour >> 31) != 0
+    );
+    const auto quad = corners(rect.x1, rect.y1, rect.x2, rect.y2, white, 1);
+    paint(draw, sample, std::nullopt, {&quad, 1});
+}
+
+void render_draw_marker_line(
+    const HandlerDrawHooks& draw, PicturePoint from, PicturePoint to, uint32_t colour
+) {
+    constexpr int32_t texture_stage = 1;
+    constexpr int32_t line_list = 2;
+    auto* context = draw.context;
+    const auto holder = require(draw.holder, "draw holder");
+    const auto device = require(draw.acquire, "acquire renderer")(context, holder(context));
+    const HandlerVertex vertices[2]{
+        {float(from.x), float(from.y), 0, 1, colour, 0, 0, 0},
+        {float(to.x), float(to.y), 0, 1, colour, 0, 0, 0}
+    };
+    begin_shape(draw, device);
+    require(draw.bind, "bind line texture")(context, device, texture_stage, 0);
+    require(draw.lines, "draw marker line")(context, device, line_list, std::span{vertices});
+    require(draw.leave, "release renderer")(context, holder(context));
+}
 
 void GraphicsHandler::draw_frame(int32_t x, int32_t y, int32_t width, int32_t height) const {
     if (!record.open_flag)

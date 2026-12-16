@@ -49,12 +49,7 @@ struct Pool {
     int32_t* heads[3]{&active, &settled, &free_head};
 
     void chain_free() {
-        for (int32_t slot = 0; slot < count; ++slot) {
-            records[slot].next = static_cast<int16_t>(slot + 1);
-            records[slot].prev = static_cast<int16_t>(slot - 1);
-        }
-        records[0].prev = empty;
-        records[count - 1].next = empty;
+        lists::initialize_free_list<count>(records);
         active = empty;
         settled = empty;
         free_head = 0;
@@ -67,7 +62,15 @@ struct Pool {
 
 void links_follow_the_record() {
     Pool pool;
+    pool.records[0].before_next[0] = 50;
+    pool.records[3].between[5] = 41;
+    pool.records[7].after[31] = 32;
     pool.chain_free();
+    OA_CHECK(pool.records[0].before_next[0] == 0);
+    OA_CHECK(pool.records[3].between[5] == 0);
+    OA_CHECK(pool.records[7].after[31] == 0);
+    OA_CHECK(pool.records[0].prev == -1 && pool.records[0].next == 1);
+    OA_CHECK(pool.records[7].prev == 6 && pool.records[7].next == -1);
     pool.move(0, &pool.active, true);
     OA_CHECK(pool.free_head == 1);
     OA_CHECK(pool.active == 0);

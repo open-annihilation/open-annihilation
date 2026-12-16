@@ -6,6 +6,8 @@
 // loaded gate opens.
 
 #include "oa/kingdoms/sim/core/tick.hpp"
+#include "oa/kingdoms/sim/core/mission_init.hpp"
+#include "oa/kingdoms/sim/scenario/mission_units.hpp"
 
 #include "oa/base/game_math.hpp"
 
@@ -148,6 +150,8 @@ void one_iteration(
         need(hooks.dispatch_records, "net_dispatch_records")(hooks.context);
         mark_if(game, hooks, 0);
     }
+    if (hooks.sample_tick)
+        hooks.sample_tick(hooks.context);
     need(hooks.scan_units, "sim_scan_live_units")(hooks.context);
     mark_if(game, hooks, 0x1f);
     walk::sim_step_units_and_send_state(
@@ -211,12 +215,17 @@ void stalled_send(KingdomsGame& game, MatchClock& clock, const TickHooks& hooks)
     mark_if(game, hooks, 0);
 }
 
-void frame_tail(KingdomsGame& game, const InputHold& input, const TickHooks& hooks) noexcept {
+/// Finishes the input and visibility updates shared by both replay outputs.
+void update_view(const InputHold& input, const TickHooks& hooks) noexcept {
     if (input.quiet == 0) {
         need(hooks.dispatch_keys, "console_dispatch_key")(hooks.context);
         need(hooks.edge_scroll, "render_edge_scroll_view")(hooks.context);
     }
     need(hooks.list_units, "render_list_playfield_units")(hooks.context);
+}
+
+/// Draws and records the desktop after the match and the visible list are current.
+void draw_frame(KingdomsGame& game, const TickHooks& hooks) noexcept {
     need(hooks.refresh_desktop, "ui_hud_refresh_ingame_desktop")(hooks.context, 1, 1);
     if (game.movie_index > 0 && game.movie_due <= game.sim_tick) {
         need(hooks.write_picture, "write_picture")(hooks.context, game.movie_dir, "FRAM");
@@ -235,11 +244,12 @@ void refill(KingdomsGame& game, const MatchStartArgs& start) noexcept {
         start.sight_hooks == nullptr) {
         missing("refill_sight");
     }
-    need(start.sight_hooks->refill, "refill_sight")(
+    const auto& units = record(start.units, "refill_sight");
+    visibility::refill_sight(
         game,
         *start.settings,
-        start.units_begin,
-        start.units_end,
+        units.units,
+        units.units + units.unit_count - 1,
         *start.sight,
         *start.sight_queue,
         *start.sight_hooks
@@ -437,7 +447,10 @@ void sim_tick(
     after_iterations(game, records, hooks);
 }
 
-void sim_pump_frame(
+namespace {
+
+/// Advances the match through the visible unit list before presentation.
+void update_frame(
     KingdomsGame& game,
     MatchClock& clock,
     commands::GameSpeed& speed,
@@ -465,7 +478,55 @@ void sim_pump_frame(
             mark_if(game, hooks, 0x15);
         }
     }
-    frame_tail(game, input, hooks);
+    update_view(input, hooks);
+}
+
+} // namespace
+
+void sim_pump_frame(
+    KingdomsGame& game,
+    MatchClock& clock,
+    commands::GameSpeed& speed,
+    const InputHold& input,
+    const TickRecords& records,
+    const TickHooks& hooks
+) noexcept {
+    update_frame(game, clock, speed, input, records, hooks);
+    draw_frame(game, hooks);
+}
+
+std::size_t pump_local_ticks(
+    KingdomsGame& game,
+    MatchClock& clock,
+    commands::GameSpeed& speed,
+    const TickRecords& records,
+    const TickHooks& hooks,
+    std::size_t count,
+    ReplayOutput output
+) noexcept {
+    constexpr int32_t normal_speed = 10;
+    const auto locked = clock.lock_step;
+    const auto ratio = clock.lock_ratio;
+    clock.lock_step = 1;
+    clock.lock_ratio = 1;
+    InputHold input{};
+    input.quiet = 1;
+    std::size_t completed = 0;
+    while (completed < count && (game.loaded_gate & loaded_gate_open_bit) &&
+           !(game.send_enable & 1u) && !paused(game) && speed.live == normal_speed &&
+           speed.target == normal_speed && game.clock_accum == 0.0f) {
+        const auto before = game.sim_tick;
+        if (output == ReplayOutput::desktop || game.movie_index > 0)
+            sim_pump_frame(game, clock, speed, input, records, hooks);
+        else
+            update_frame(game, clock, speed, input, records, hooks);
+        if (game.sim_tick == before)
+            break;
+        ++completed;
+    }
+    clock.lock_step = locked;
+    clock.lock_ratio = ratio;
+    return completed;
 }
 
 void sim_apply_seat_modes(KingdomsGame& game, const TickHooks& hooks) noexcept {
@@ -494,12 +555,16 @@ void sim_start_match(
     (void)forwarded;
     CounterParts parts{};
     need(hooks.counter, "performance counter")(hooks.context, parts);
-    oa::base::game_math::seed_random(clock.generator, parts.low + parts.high);
-    runtime_seed(clock) = static_cast<uint32_t>(std::time(nullptr));
+    clock.match_seed = start.seed.value_or(parts.low + parts.high);
+    oa::base::game_math::seed_random(clock.generator, clock.match_seed);
+    runtime_seed(clock) = start.seed ? *start.seed : static_cast<uint32_t>(std::time(nullptr));
     if (sim_read_autostop(clock) != 0)
         reseed(clock);
     game.sim_tick = 0;
-    need(hooks.reload_definitions, "defs_reload_unit_fbi")(hooks.context);
+    auto& setup = record(start.mission, "mission setup");
+    auto& definitions = setup.definitions;
+    definitions.filter.settings = start.settings;
+    data::defs_units::defs_reload_unit_fbi(game, definitions);
 
     const oa_ref32 script = game.mission_script;
     if (script != 0) {
@@ -556,8 +621,15 @@ void sim_start_match(
     }
 
     game.start_percent = 100;
-    need(hooks.select_units, "defs_select_mission_units")(hooks.context);
-    need(hooks.init_mission, "core_init_mission_state")(hooks.context);
+    constexpr int32_t unit_list_slot = 5;
+    data::defs_units::defs_select_mission_units(
+        game,
+        definitions,
+        scenario::mission_units::sim_mission_string(setup.mission, unit_list_slot)
+    );
+    core_init_mission_state(game, clock, start, hooks);
+    if (start.missing_service && !start.missing_service->empty())
+        return;
     refill(game, start);
 
     if (game.mission_script != 0) {
@@ -583,6 +655,8 @@ void sim_start_match(
     }
 
     need(hooks.tick_player_status, "net_tick_player_status")(hooks.context, 1, 0);
+    if (start.missing_service && !start.missing_service->empty())
+        return;
     units::walk_occupied_seats(record(start.units, "walk_occupied_seats"));
     if (game.mission_script != 0) {
         const oa_ref32 current = game.mission_script;
@@ -612,7 +686,7 @@ void sim_time_match_load(
     const double started = need(hooks.seconds, "win_get_high_res_time")(hooks.context);
     sim_start_match(game, clock, forwarded, start, hooks);
     const double elapsed = need(hooks.seconds, "win_get_high_res_time")(hooks.context) - started;
-    if (sim_read_autostop(clock) == 0)
+    if ((start.missing_service && !start.missing_service->empty()) || sim_read_autostop(clock) == 0)
         return;
     char text[1000];
     const int wrote =
@@ -623,10 +697,6 @@ void sim_time_match_load(
     (void)need(hooks.append_timing, "timing file")(
         hooks.context, k_timing_file, k_timing_mode, text, count
     );
-}
-
-std::span<const std::string_view> not_implemented_routines() noexcept {
-    return {};
 }
 
 } // namespace oa::kingdoms::sim::core::tick

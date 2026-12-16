@@ -615,6 +615,366 @@ float float_bits(uint32_t bits) {
     return std::bit_cast<float>(bits);
 }
 
+// clang-format off
+// Reference cases, generated: set gqwznmknjx, 6 cases. Do not edit by hand.
+enum SightWalkBuffer : int8_t { sight_walk_game, sight_walk_owner, sight_walk_settings, sight_walk_player, sight_walk_los, sight_walk_heights, sight_walk_words, sight_walk_effect, sight_walk_unit, sight_walk_home };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SightWalkRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SightWalkCase {
+    const char* name{};
+    SightWalkRef seat{};
+    uint8_t game_periodic{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    SightWalkRef game_words{};
+    uint8_t game_sea{};
+    SightWalkRef game_heights{};
+    int32_t game_columns{};
+    int32_t game_rows{};
+    uint32_t game_occupied{};
+    uint8_t game_status{};
+    uint8_t game_index{};
+    SightWalkRef game_first{};
+    SightWalkRef game_last{};
+    SightWalkRef game_seat_los{};
+    int32_t game_pitch{};
+    SightWalkRef owner_settings{};
+    uint8_t settings_los_on{};
+    uint8_t settings_mapping{};
+    SightWalkRef player_los{};
+    int32_t player_pitch{};
+    uint8_t player_index{};
+    uint16_t heights_peak{};
+    uint16_t heights_slope{};
+    int32_t unit_pos_x{};
+    int32_t unit_pos_y{};
+    int32_t unit_pos_z{};
+    SightWalkRef unit_sight_player{};
+    int32_t unit_sight_pos_x{};
+    int32_t unit_sight_pos_y{};
+    int32_t unit_sight_pos_z{};
+    int16_t unit_sight_cell_x{};
+    int16_t unit_sight_cell_z{};
+    int32_t unit_sight_height{};
+    int16_t unit_sight_distance{};
+    uint8_t unit_sight_extent{};
+    uint8_t unit_sight_live{};
+    uint32_t unit_flags{};
+    SightWalkRef game_ptr{};
+    SightWalkRef owner_ptr{};
+    /// Index into sight_walk_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr SightWalkCase sight_walk_cases[] = {
+    {"grid 0 cell 0", {sight_walk_game, 10580}, 9u, 8, 8, {sight_walk_words, 0}, 2u, {sight_walk_heights, 0}, 4, 4, 1u, 1u, 5u, {sight_walk_unit, 0}, {sight_walk_unit, 0}, {sight_walk_home, 0}, 6, {sight_walk_settings, 0}, 1u, 1u, {sight_walk_los, 0}, 8, 1u, 65535u, 0u, 0, 0, 4194304, {sight_walk_player, 0}, 0, 0, 0, -1, -1, 3, 64, 8u, 0u, 16777216u, {sight_walk_game, 0}, {sight_walk_owner, 0}, 0, 28},
+    {"grid 0 cell 1", {sight_walk_game, 10580}, 9u, 8, 8, {sight_walk_words, 0}, 2u, {sight_walk_heights, 0}, 4, 4, 1u, 1u, 5u, {sight_walk_unit, 0}, {sight_walk_unit, 0}, {sight_walk_home, 0}, 6, {sight_walk_settings, 0}, 1u, 1u, {sight_walk_los, 0}, 8, 1u, 65535u, 255u, 2097152, 0, 4194304, {sight_walk_player, 0}, 0, 0, 0, -1, -1, 3, 64, 8u, 0u, 16777216u, {sight_walk_game, 0}, {sight_walk_owner, 0}, 28, 37},
+    {"grid 0 cell 2", {sight_walk_game, 10580}, 9u, 8, 8, {sight_walk_words, 0}, 2u, {sight_walk_heights, 0}, 4, 4, 1u, 1u, 5u, {sight_walk_unit, 0}, {sight_walk_unit, 0}, {sight_walk_home, 0}, 6, {sight_walk_settings, 0}, 1u, 1u, {sight_walk_los, 0}, 8, 1u, 65535u, 255u, 4194304, 0, 4194304, {sight_walk_player, 0}, 0, 0, 0, -1, -1, 3, 64, 8u, 0u, 16777216u, {sight_walk_game, 0}, {sight_walk_owner, 0}, 65, 39},
+    {"grid 1 cell 0", {sight_walk_game, 10580}, 9u, 8, 8, {sight_walk_words, 0}, 2u, {sight_walk_heights, 0}, 4, 4, 1u, 1u, 5u, {sight_walk_unit, 0}, {sight_walk_unit, 0}, {sight_walk_home, 0}, 6, {sight_walk_settings, 0}, 1u, 1u, {sight_walk_los, 0}, 8, 1u, 65535u, 0u, 0, 0, 4194304, {sight_walk_game, 10580}, 0, 0, 0, -1, -1, 3, 64, 8u, 0u, 16777216u, {sight_walk_game, 0}, {sight_walk_owner, 0}, 104, 28},
+    {"grid 1 cell 1", {sight_walk_game, 10580}, 9u, 8, 8, {sight_walk_words, 0}, 2u, {sight_walk_heights, 0}, 4, 4, 1u, 1u, 5u, {sight_walk_unit, 0}, {sight_walk_unit, 0}, {sight_walk_home, 0}, 6, {sight_walk_settings, 0}, 1u, 1u, {sight_walk_los, 0}, 8, 1u, 65535u, 255u, 2097152, 0, 4194304, {sight_walk_game, 10580}, 0, 0, 0, -1, -1, 3, 64, 8u, 0u, 16777216u, {sight_walk_game, 0}, {sight_walk_owner, 0}, 132, 37},
+    {"grid 1 cell 2", {sight_walk_game, 10580}, 9u, 8, 8, {sight_walk_words, 0}, 2u, {sight_walk_heights, 0}, 4, 4, 1u, 1u, 5u, {sight_walk_unit, 0}, {sight_walk_unit, 0}, {sight_walk_home, 0}, 6, {sight_walk_settings, 0}, 1u, 1u, {sight_walk_los, 0}, 8, 1u, 65535u, 255u, 4194304, 0, 4194304, {sight_walk_game, 10580}, 0, 0, 0, -1, -1, 3, 64, 8u, 0u, 16777216u, {sight_walk_game, 0}, {sight_walk_owner, 0}, 169, 39},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SightWalkChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SightWalkChange sight_walk_changes[] = {
+    {sight_walk_los, 1, 0x01},
+    {sight_walk_los, 8, 0x01},
+    {sight_walk_los, 9, 0x01},
+    {sight_walk_los, 10, 0x01},
+    {sight_walk_los, 16, 0x01},
+    {sight_walk_los, 17, 0x01},
+    {sight_walk_los, 18, 0x01},
+    {sight_walk_los, 24, 0x01},
+    {sight_walk_los, 25, 0x01},
+    {sight_walk_los, 26, 0x01},
+    {sight_walk_words, 2, 0x02},
+    {sight_walk_words, 8, 0x02},
+    {sight_walk_words, 10, 0x02},
+    {sight_walk_words, 12, 0x02},
+    {sight_walk_words, 16, 0x02},
+    {sight_walk_words, 18, 0x02},
+    {sight_walk_words, 20, 0x02},
+    {sight_walk_words, 24, 0x02},
+    {sight_walk_words, 26, 0x02},
+    {sight_walk_words, 28, 0x02},
+    {sight_walk_unit, 146, 0x03},
+    {sight_walk_unit, 150, 0x40},
+    {sight_walk_unit, 152, 0x00},
+    {sight_walk_unit, 153, 0x00},
+    {sight_walk_unit, 154, 0x02},
+    {sight_walk_unit, 155, 0x00},
+    {sight_walk_unit, 156, 0x0b},
+    {sight_walk_unit, 163, 0x01},
+    {sight_walk_los, 1, 0x01},
+    {sight_walk_los, 2, 0x01},
+    {sight_walk_los, 8, 0x01},
+    {sight_walk_los, 9, 0x01},
+    {sight_walk_los, 10, 0x01},
+    {sight_walk_los, 11, 0x01},
+    {sight_walk_los, 16, 0x01},
+    {sight_walk_los, 17, 0x01},
+    {sight_walk_los, 18, 0x01},
+    {sight_walk_los, 19, 0x01},
+    {sight_walk_los, 24, 0x01},
+    {sight_walk_los, 25, 0x01},
+    {sight_walk_los, 26, 0x01},
+    {sight_walk_los, 27, 0x01},
+    {sight_walk_words, 2, 0x02},
+    {sight_walk_words, 4, 0x02},
+    {sight_walk_words, 8, 0x02},
+    {sight_walk_words, 10, 0x02},
+    {sight_walk_words, 12, 0x02},
+    {sight_walk_words, 14, 0x02},
+    {sight_walk_words, 16, 0x02},
+    {sight_walk_words, 18, 0x02},
+    {sight_walk_words, 20, 0x02},
+    {sight_walk_words, 22, 0x02},
+    {sight_walk_words, 24, 0x02},
+    {sight_walk_words, 26, 0x02},
+    {sight_walk_words, 28, 0x02},
+    {sight_walk_words, 30, 0x02},
+    {sight_walk_unit, 142, 0x20},
+    {sight_walk_unit, 146, 0x03},
+    {sight_walk_unit, 150, 0x40},
+    {sight_walk_unit, 152, 0x01},
+    {sight_walk_unit, 153, 0x00},
+    {sight_walk_unit, 154, 0x02},
+    {sight_walk_unit, 155, 0x00},
+    {sight_walk_unit, 156, 0x0b},
+    {sight_walk_unit, 163, 0x01},
+    {sight_walk_los, 1, 0x01},
+    {sight_walk_los, 2, 0x01},
+    {sight_walk_los, 3, 0x01},
+    {sight_walk_los, 8, 0x01},
+    {sight_walk_los, 9, 0x01},
+    {sight_walk_los, 10, 0x01},
+    {sight_walk_los, 11, 0x01},
+    {sight_walk_los, 16, 0x01},
+    {sight_walk_los, 17, 0x01},
+    {sight_walk_los, 18, 0x01},
+    {sight_walk_los, 19, 0x01},
+    {sight_walk_los, 24, 0x01},
+    {sight_walk_los, 25, 0x01},
+    {sight_walk_los, 26, 0x01},
+    {sight_walk_los, 27, 0x01},
+    {sight_walk_words, 2, 0x02},
+    {sight_walk_words, 4, 0x02},
+    {sight_walk_words, 6, 0x02},
+    {sight_walk_words, 8, 0x02},
+    {sight_walk_words, 10, 0x02},
+    {sight_walk_words, 12, 0x02},
+    {sight_walk_words, 14, 0x02},
+    {sight_walk_words, 16, 0x02},
+    {sight_walk_words, 18, 0x02},
+    {sight_walk_words, 20, 0x02},
+    {sight_walk_words, 22, 0x02},
+    {sight_walk_words, 24, 0x02},
+    {sight_walk_words, 26, 0x02},
+    {sight_walk_words, 28, 0x02},
+    {sight_walk_words, 30, 0x02},
+    {sight_walk_unit, 142, 0x40},
+    {sight_walk_unit, 146, 0x03},
+    {sight_walk_unit, 150, 0x40},
+    {sight_walk_unit, 152, 0x02},
+    {sight_walk_unit, 153, 0x00},
+    {sight_walk_unit, 154, 0x02},
+    {sight_walk_unit, 155, 0x00},
+    {sight_walk_unit, 156, 0x0b},
+    {sight_walk_unit, 163, 0x01},
+    {sight_walk_words, 2, 0x20},
+    {sight_walk_words, 8, 0x20},
+    {sight_walk_words, 10, 0x20},
+    {sight_walk_words, 12, 0x20},
+    {sight_walk_words, 16, 0x20},
+    {sight_walk_words, 18, 0x20},
+    {sight_walk_words, 20, 0x20},
+    {sight_walk_words, 24, 0x20},
+    {sight_walk_words, 26, 0x20},
+    {sight_walk_words, 28, 0x20},
+    {sight_walk_unit, 146, 0x03},
+    {sight_walk_unit, 150, 0x40},
+    {sight_walk_unit, 152, 0x00},
+    {sight_walk_unit, 153, 0x00},
+    {sight_walk_unit, 154, 0x02},
+    {sight_walk_unit, 155, 0x00},
+    {sight_walk_unit, 156, 0x0b},
+    {sight_walk_unit, 163, 0x01},
+    {sight_walk_home, 1, 0x01},
+    {sight_walk_home, 6, 0x01},
+    {sight_walk_home, 7, 0x01},
+    {sight_walk_home, 8, 0x01},
+    {sight_walk_home, 12, 0x01},
+    {sight_walk_home, 13, 0x01},
+    {sight_walk_home, 14, 0x01},
+    {sight_walk_home, 18, 0x01},
+    {sight_walk_home, 19, 0x01},
+    {sight_walk_home, 20, 0x01},
+    {sight_walk_words, 2, 0x20},
+    {sight_walk_words, 4, 0x20},
+    {sight_walk_words, 8, 0x20},
+    {sight_walk_words, 10, 0x20},
+    {sight_walk_words, 12, 0x20},
+    {sight_walk_words, 14, 0x20},
+    {sight_walk_words, 16, 0x20},
+    {sight_walk_words, 18, 0x20},
+    {sight_walk_words, 20, 0x20},
+    {sight_walk_words, 22, 0x20},
+    {sight_walk_words, 24, 0x20},
+    {sight_walk_words, 26, 0x20},
+    {sight_walk_words, 28, 0x20},
+    {sight_walk_words, 30, 0x20},
+    {sight_walk_unit, 142, 0x20},
+    {sight_walk_unit, 146, 0x03},
+    {sight_walk_unit, 150, 0x40},
+    {sight_walk_unit, 152, 0x01},
+    {sight_walk_unit, 153, 0x00},
+    {sight_walk_unit, 154, 0x02},
+    {sight_walk_unit, 155, 0x00},
+    {sight_walk_unit, 156, 0x0b},
+    {sight_walk_unit, 163, 0x01},
+    {sight_walk_home, 1, 0x01},
+    {sight_walk_home, 2, 0x01},
+    {sight_walk_home, 6, 0x01},
+    {sight_walk_home, 7, 0x01},
+    {sight_walk_home, 8, 0x01},
+    {sight_walk_home, 9, 0x01},
+    {sight_walk_home, 12, 0x01},
+    {sight_walk_home, 13, 0x01},
+    {sight_walk_home, 14, 0x01},
+    {sight_walk_home, 15, 0x01},
+    {sight_walk_home, 18, 0x01},
+    {sight_walk_home, 19, 0x01},
+    {sight_walk_home, 20, 0x01},
+    {sight_walk_home, 21, 0x01},
+    {sight_walk_words, 2, 0x20},
+    {sight_walk_words, 4, 0x20},
+    {sight_walk_words, 6, 0x20},
+    {sight_walk_words, 8, 0x20},
+    {sight_walk_words, 10, 0x20},
+    {sight_walk_words, 12, 0x20},
+    {sight_walk_words, 14, 0x20},
+    {sight_walk_words, 16, 0x20},
+    {sight_walk_words, 18, 0x20},
+    {sight_walk_words, 20, 0x20},
+    {sight_walk_words, 22, 0x20},
+    {sight_walk_words, 24, 0x20},
+    {sight_walk_words, 26, 0x20},
+    {sight_walk_words, 28, 0x20},
+    {sight_walk_words, 30, 0x20},
+    {sight_walk_unit, 142, 0x40},
+    {sight_walk_unit, 146, 0x03},
+    {sight_walk_unit, 150, 0x40},
+    {sight_walk_unit, 152, 0x02},
+    {sight_walk_unit, 153, 0x00},
+    {sight_walk_unit, 154, 0x02},
+    {sight_walk_unit, 155, 0x00},
+    {sight_walk_unit, 156, 0x0b},
+    {sight_walk_unit, 163, 0x01},
+    {sight_walk_home, 1, 0x01},
+    {sight_walk_home, 2, 0x01},
+    {sight_walk_home, 3, 0x01},
+    {sight_walk_home, 6, 0x01},
+    {sight_walk_home, 7, 0x01},
+    {sight_walk_home, 8, 0x01},
+    {sight_walk_home, 9, 0x01},
+    {sight_walk_home, 12, 0x01},
+    {sight_walk_home, 13, 0x01},
+    {sight_walk_home, 14, 0x01},
+    {sight_walk_home, 15, 0x01},
+    {sight_walk_home, 18, 0x01},
+    {sight_walk_home, 19, 0x01},
+    {sight_walk_home, 20, 0x01},
+    {sight_walk_home, 21, 0x01},
+};
+// End of reference cases gqwznmknjx.
+// clang-format on
+
+/// A unit contributes sight to its selected player, with that player's row pitch.
+void check_sight_walk() {
+    for (const auto& c : sight_walk_cases) {
+        Box& self = fresh();
+        auto& game = self.game;
+        game.periodic_seat = c.game_periodic;
+        game.map_tiles_x = c.game_tiles_x;
+        game.map_tiles_y = c.game_tiles_y;
+        game.sea_level = c.game_sea;
+        game.height_columns = c.game_columns;
+        game.height_rows = c.game_rows;
+        self.settings.los_on = c.settings_los_on;
+        self.settings.mapping_on = c.settings_mapping;
+        auto& owner = game.players[c.game_index];
+        owner.occupied = c.game_occupied;
+        owner.status = c.game_status;
+        owner.index = c.game_index;
+        owner.units_begin = owner.units_end = 1;
+        owner.los_pitch = c.game_pitch;
+        auto& viewer = game.players[c.player_index];
+        viewer.index = c.player_index;
+        viewer.los_pitch = c.player_pitch;
+        auto& unit = self.units[1];
+        unit.flags = c.unit_flags;
+        unit.pos_x = c.unit_pos_x;
+        unit.pos_y = c.unit_pos_y;
+        unit.pos_z = c.unit_pos_z;
+        auto& sight = unit.sight;
+        sight.selected_seat =
+            1u + (c.unit_sight_player.buffer == sight_walk_player ? viewer.index : owner.index);
+        sight.pos_copy[0] = c.unit_sight_pos_x;
+        sight.pos_copy[1] = c.unit_sight_pos_y;
+        sight.pos_copy[2] = c.unit_sight_pos_z;
+        sight.cell_x = c.unit_sight_cell_x;
+        sight.cell_z = c.unit_sight_cell_z;
+        sight.height = c.unit_sight_height;
+        sight.sight_distance = c.unit_sight_distance;
+        sight.extent = c.unit_sight_extent;
+        sight.live = c.unit_sight_live;
+
+        uint8_t home[128]{}, los[128]{};
+        uint16_t words[32]{}, heights[128]{c.heights_peak, c.heights_slope};
+        auto& buffers = self.sight.buffers;
+        buffers.los[owner.index] = home;
+        buffers.los[viewer.index] = los;
+        self.env.los_bytes = nullptr;
+        self.env.sight_words = buffers.grid = words;
+        self.env.height_bytes = buffers.heights = reinterpret_cast<const uint8_t*>(heights);
+
+        uint8_t want_home[sizeof(home)]{}, want_los[sizeof(los)]{}, want_words[sizeof(words)]{};
+        auto expected = unit;
+        for (const auto& change :
+             std::span{sight_walk_changes}.subspan(c.first_change, c.change_count)) {
+            switch (change.buffer) {
+            case sight_walk_home:
+                want_home[change.offset] = change.value;
+                break;
+            case sight_walk_los:
+                want_los[change.offset] = change.value;
+                break;
+            case sight_walk_words:
+                want_words[change.offset] = change.value;
+                break;
+            case sight_walk_unit:
+                reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+                break;
+            default:
+                OA_CHECK(false);
+            }
+        }
+        units::walk_finished_units(self.env, owner);
+        OA_CHECK(std::memcmp(&unit, &expected, sizeof(unit)) == 0);
+        OA_CHECK(std::memcmp(home, want_home, sizeof(home)) == 0);
+        OA_CHECK(std::memcmp(los, want_los, sizeof(los)) == 0);
+        OA_CHECK(std::memcmp(words, want_words, sizeof(words)) == 0);
+    }
+}
+
 void check_walk() {
     for (const auto& c : finished_walk_cases) {
         Box& self = fresh();
@@ -2520,6 +2880,90 @@ void check_removal_calls(const Box& self, const RemovalCase& c) {
     OA_CHECK(log.empty());
 }
 
+// clang-format off
+// Reference cases, generated: set rhqmjqqwny, 2 cases. Do not edit by hand.
+enum ReleaseFlyerBuffer : int8_t { release_flyer_flyer };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReleaseFlyerRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ReleaseFlyerCase {
+    const char* name{};
+    ReleaseFlyerRef object{};
+    uint32_t release{};
+    uint32_t flyer_goal{};
+    uint32_t flyer_unit{};
+    uint8_t flyer_flag{};
+    ReleaseFlyerRef result{};
+    /// Index into release_flyer_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ReleaseFlyerCase release_flyer_cases[] = {
+    {"without a goal", {release_flyer_flyer, 0}, 1u, 0u, 1u, 1u, {release_flyer_flyer, 0}, 0, 1},
+    {"with a goal", {release_flyer_flyer, 0}, 1u, 25u, 2u, 7u, {release_flyer_flyer, 0}, 1, 1},
+};
+enum ReleaseFlyerCalled : uint8_t { release_flyer_calls_free };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ReleaseFlyerCall {
+    ReleaseFlyerCalled called{};
+    uint8_t argument_count{};
+    ReleaseFlyerRef arguments[1]{};
+    ReleaseFlyerRef result{};
+};
+inline constexpr ReleaseFlyerCall release_flyer_calls[] = {
+    {release_flyer_calls_free, 1, {{release_flyer_flyer, 0}}, {-1, 0}},
+    {release_flyer_calls_free, 1, {{release_flyer_flyer, 0}}, {-1, 0}},
+};
+// End of reference cases rhqmjqqwny.
+// clang-format on
+
+/// A local flyer borrows its goal. Only the motion slot goes back on the free list.
+void check_flyer_removal() {
+    namespace movement = oa::kingdoms::sim::movement;
+    for (const auto& c : release_flyer_cases) {
+        Box& self = fresh();
+        arm_remove(self, 0);
+        auto& store = self.env.motion;
+        movement::Navigator ground[2]{};
+        movement::RemotePath mirrored[2]{};
+        movement::LocalFlyer flights[2]{};
+        store.paths = ground;
+        store.remote_paths = mirrored;
+        store.local_flyers = flights;
+        store.free_count = 0;
+        self.env.calls.release_navigator = nullptr;
+        auto& unit = self.units[1];
+        unit.motion = c.flyer_unit;
+        auto& flyer = flights[unit.motion - 1];
+        flyer.prefix.kind = 1;
+        flyer.prefix.unit = c.flyer_unit;
+        flyer.prefix.goal = c.flyer_goal;
+        flyer.flag = c.flyer_flag;
+        self.motions[unit.motion - 1].navigator = 4 + unit.motion;
+        OA_CHECK(store.local_flyer(4) == nullptr);
+        OA_CHECK(store.local_flyer(7) == nullptr);
+        OA_CHECK(store.local_flyer(4 + unit.motion) == &flyer);
+        auto expected = flyer;
+        expected.prefix.kind = 0;
+        units::sim_remove_unit(self.env, unit);
+        OA_CHECK(unit.motion == 0);
+        OA_CHECK(store.free_count == static_cast<int32_t>(c.call_count));
+        const auto& release = release_flyer_calls[c.first_call];
+        const auto freed = release.arguments[0];
+        const auto* returned = store.local_flyer(4 + static_cast<uint32_t>(store.free_ids[0]));
+        if (release.called == release_flyer_calls_free && freed.buffer == release_flyer_flyer &&
+            freed.offset == 0)
+            OA_CHECK(returned == &flyer);
+        else
+            OA_CHECK(false);
+        OA_CHECK(std::memcmp(&flyer, &expected, sizeof flyer) == 0);
+    }
+}
+
 /// Replays the changed bytes on copies of the four affected records. Both
 /// the definition and the script have nonzero low bytes and clear to zero,
 /// so their references can be checked like the other fields.
@@ -2973,7 +3417,7 @@ void check_removed_sight() {
         self.env.map.plots = plots;
         self.env.footprint.stamp_class_grids = [](void*, KingdomsUnit&) { add("classes "); };
         // A second unit in the last slot has a pending footprint in this cell.
-        cell.first = 8;
+        cell.head = 8;
         auto& other = self.units[7];
         other.flags = c.other_flags;
         other.footprint_x = c.other_width;
@@ -5191,45 +5635,73 @@ void check_recorded_fill() {
     for (const auto& row : prepare_slot_cases)
         check_slot_case(row, prepare_slot_changes, prepare_slot_calls);
     for (const auto& row : attach_motion_cases) {
-        Box& self = fresh();
-        auto& unit = self.units[1];
-        unit.def = 1;
-        self.env.unit_count = 2;
-        oa::kingdoms::sim::movement::Navigator path{};
-        oa::kingdoms::sim::movement::RemotePath remote{};
-        oa::kingdoms::sim::movement::LocalFlyer local_flyer{};
-        oa::kingdoms::sim::movement::RemoteFlyer remote_flyer{};
-        self.env.offer = {&path, &remote, &local_flyer, &remote_flyer};
-        self.defs[1].movement_class = row.definition_move_class;
-        self.defs[1].trait_flags = row.definition_traits;
-        self.game.players[0].occupied = row.owner_occupied;
-        self.game.players[0].status = row.owner_status;
-        self.free_ids[0] = 2;
-        SlotResult expected{unit};
-        for (auto& byte : std::as_writable_bytes(std::span{expected.motions}))
-            byte = std::byte{0xa5};
-        expected.motions[0].navigator = row.motions_base;
-        expected.motions[0].movement_class = row.motions_nav_base;
-        std::memcpy(self.motions, expected.motions, sizeof expected.motions);
-        expected.read(attach_motion_changes, row, attach_motion_motions);
-        units::attach_unit_motion(self.env, unit);
-        const auto calls = std::span{attach_motion_calls}.subspan(row.first_call, row.call_count);
-        OA_CHECK(calls.size() == 3);
-        OA_CHECK(calls[1].result.buffer == attach_motion_navigator);
-        const auto& init = calls.back();
-        OA_CHECK(init.arguments[0].buffer == calls[1].result.buffer);
-        OA_CHECK(init.arguments[1].buffer == row.unit.buffer);
-        OA_CHECK(init.arguments[1].offset == row.unit.offset);
-        OA_CHECK(expected.motions[1].navigator == row.motions_nav_base);
-        expected.motions[1].navigator = 1;
-        OA_CHECK(path.unit == (init.called == attach_motion_calls_local ? 1u : 0u));
-        OA_CHECK(remote.unit == (init.called == attach_motion_calls_remote ? 1u : 0u));
-        OA_CHECK(local_flyer.prefix.unit == (init.called == attach_motion_calls_flyer ? 1u : 0u));
-        OA_CHECK(
-            remote_flyer.prefix.unit == (init.called == attach_motion_calls_remote_flyer ? 1u : 0u)
-        );
-        expected.check_motion(self, row.motions_base, calls.first(2), attach_motion_motions);
-        OA_CHECK(std::memcmp(&unit, &expected.unit, sizeof unit) == 0);
+        for (bool pooled : {false, true}) {
+            Box& self = fresh();
+            auto& unit = self.units[1];
+            unit.def = 1;
+            self.env.unit_count = 2;
+            oa::kingdoms::sim::movement::Navigator paths[2]{};
+            oa::kingdoms::sim::movement::RemotePath remotes[2]{};
+            oa::kingdoms::sim::movement::LocalFlyer local_flyers[2]{};
+            oa::kingdoms::sim::movement::RemoteFlyer remote_flyers[2]{};
+            auto& path = paths[pooled];
+            auto& remote = remotes[pooled];
+            if (pooled) {
+                self.env.motion.paths = paths;
+                self.env.motion.remote_paths = remotes;
+                self.env.motion.local_flyers = local_flyers;
+                self.env.motion.remote_flyers = remote_flyers;
+            }
+            auto& local_flyer = local_flyers[pooled];
+            auto& remote_flyer = remote_flyers[pooled];
+            self.env.offer = {paths, remotes, local_flyers, remote_flyers};
+            self.defs[1].movement_class = row.definition_move_class;
+            self.defs[1].trait_flags = row.definition_traits;
+            self.game.players[0].occupied = row.owner_occupied;
+            self.game.players[0].status = row.owner_status;
+            self.free_ids[0] = 2;
+            SlotResult expected{unit};
+            for (auto& byte : std::as_writable_bytes(std::span{expected.motions}))
+                byte = std::byte{0xa5};
+            expected.motions[0].navigator = row.motions_base;
+            expected.motions[0].movement_class = row.motions_nav_base;
+            std::memcpy(self.motions, expected.motions, sizeof expected.motions);
+            expected.read(attach_motion_changes, row, attach_motion_motions);
+            units::attach_unit_motion(self.env, unit);
+            const auto calls =
+                std::span{attach_motion_calls}.subspan(row.first_call, row.call_count);
+            OA_CHECK(calls.size() == 3);
+            OA_CHECK(calls[1].result.buffer == attach_motion_navigator);
+            const auto& init = calls.back();
+            OA_CHECK(init.arguments[0].buffer == calls[1].result.buffer);
+            OA_CHECK(init.arguments[1].buffer == row.unit.buffer);
+            OA_CHECK(init.arguments[1].offset == row.unit.offset);
+            OA_CHECK(expected.motions[1].navigator == row.motions_nav_base);
+            expected.motions[1].navigator = 1;
+            if (pooled) {
+                OA_CHECK(!paths[0].unit && !remotes[0].unit);
+                OA_CHECK(!local_flyers[0].prefix.unit && !remote_flyers[0].prefix.unit);
+                if (init.called == attach_motion_calls_flyer)
+                    expected.motions[1].navigator = 6;
+                if (init.called == attach_motion_calls_remote_flyer)
+                    expected.motions[1].navigator = 8;
+                if (init.called == attach_motion_calls_local)
+                    expected.motions[1].navigator = 2;
+                if (init.called == attach_motion_calls_remote)
+                    expected.motions[1].navigator = 4;
+            }
+            OA_CHECK(path.unit == (init.called == attach_motion_calls_local ? 1u : 0u));
+            OA_CHECK(remote.unit == (init.called == attach_motion_calls_remote ? 1u : 0u));
+            OA_CHECK(
+                local_flyer.prefix.unit == (init.called == attach_motion_calls_flyer ? 1u : 0u)
+            );
+            OA_CHECK(
+                remote_flyer.prefix.unit ==
+                (init.called == attach_motion_calls_remote_flyer ? 1u : 0u)
+            );
+            expected.check_motion(self, row.motions_base, calls.first(2), attach_motion_motions);
+            OA_CHECK(std::memcmp(&unit, &expected.unit, sizeof unit) == 0);
+        }
     }
 }
 
@@ -7346,9 +7818,11 @@ int main() {
     OA_CHECK(names.empty());
     check_scale();
     check_walk();
+    check_sight_walk();
     check_settled_flags();
     check_fill_and_place();
     check_recorded_removal();
+    check_flyer_removal();
     check_removed_sight();
     check_spawn();
     check_live_replacement();

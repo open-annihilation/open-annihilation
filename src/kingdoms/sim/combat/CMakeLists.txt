@@ -9,9 +9,11 @@ add_library(oa-kingdoms-sim-combat src/sim-combat-01.cpp src/sim-combat-02.cpp)
 target_sources(oa-kingdoms-sim-combat PRIVATE src/sim-combat-03.cpp src/sim-combat-04.cpp)
 target_sources(oa-kingdoms-sim-combat PRIVATE src/sim-combat-05.cpp)
 target_sources(oa-kingdoms-sim-combat PRIVATE src/sim-combat-06.cpp)
+target_sources(oa-kingdoms-sim-combat PRIVATE src/slots.cpp src/shot_walk.cpp)
 add_library(oa::kingdoms::sim::combat ALIAS oa-kingdoms-sim-combat)
-# Core removal reaches script code which calls back into the core cache.
-set_property(TARGET oa-kingdoms-sim-combat PROPERTY LINK_INTERFACE_MULTIPLICITY 3)
+# A map feature reaches core removal through combat. Removal reaches scripts,
+# which use the core cache and unit setup, including combat slot initialization.
+set_property(TARGET oa-kingdoms-sim-combat PROPERTY LINK_INTERFACE_MULTIPLICITY 4)
 target_include_directories(oa-kingdoms-sim-combat PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-combat
   PUBLIC
@@ -23,6 +25,7 @@ target_link_libraries(oa-kingdoms-sim-combat
     oa::kingdoms::sim::script
     oa::kingdoms::sim::orders
     oa::kingdoms::data::defs_effects
+    oa::kingdoms::data::defs_units
     oa::base::geometry
     oa::base::game_math
   PRIVATE
@@ -32,10 +35,16 @@ target_link_libraries(oa-kingdoms-sim-combat
 target_compile_features(oa-kingdoms-sim-combat PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-sim-combat-aim-test tests/aim_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-combat-aim-test
+    PRIVATE oa-kingdoms-sim-combat oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-combat-aim COMMAND oa-kingdoms-sim-combat-aim-test)
+
   add_executable(oa-kingdoms-sim-combat-test tests/sim-combat-01_test.cpp)
   target_link_libraries(oa-kingdoms-sim-combat-test
     PRIVATE
       oa-kingdoms-sim-combat
+      oa-kingdoms-sim-health
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-sim-combat COMMAND oa-kingdoms-sim-combat-test)
@@ -78,4 +87,14 @@ if(BUILD_TESTING)
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-sim-combat-hits COMMAND oa-kingdoms-sim-combat-hits-test)
+
+  add_executable(oa-kingdoms-sim-combat-slots-test tests/slots_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-combat-slots-test
+    PRIVATE oa-kingdoms-sim-combat oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-combat-slots COMMAND oa-kingdoms-sim-combat-slots-test)
+
+  add_executable(oa-kingdoms-sim-combat-shot-walk-test tests/shot_walk_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-combat-shot-walk-test
+    PRIVATE oa-kingdoms-sim-combat oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-combat-shot-walk COMMAND oa-kingdoms-sim-combat-shot-walk-test)
 endif()

@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/audio/sound/world.hpp"
 #include "oa/kingdoms/ui/console/dialog.hpp"
+#include "oa/kingdoms/ui/console/registration.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/kingdoms/netgame/records/delivery.hpp"
@@ -29,43 +30,16 @@ struct TokenRecord {
     int32_t count{};
 };
 
-/// Names and handlers are one-based references into the owner's catalogues.
-/// A zero name ends a registration list. A zero fallback handler disables it.
-struct CommandBinding {
-    oa_ref32 name{};
-    oa_ref32 handler{};
-    uint32_t mask{};
-};
-
 #pragma pack(pop)
 
 OA_ASSERT_SIZE(TokenRecord, 644);
 OA_ASSERT_OFFSET(TokenRecord, words, 0);
 OA_ASSERT_OFFSET(TokenRecord, text, 512);
 OA_ASSERT_OFFSET(TokenRecord, count, 640);
-OA_ASSERT_SIZE(CommandBinding, 12);
-OA_ASSERT_OFFSET(CommandBinding, name, 0);
-OA_ASSERT_OFFSET(CommandBinding, handler, 4);
-OA_ASSERT_OFFSET(CommandBinding, mask, 8);
 
 struct CommandLine {
     TokenRecord tokens{};
     const CommandLine* caller{}; ///< must outlive the expanded line
-};
-
-struct CommandContext;
-using CommandHandler = void (*)(CommandContext&, const CommandLine&);
-
-/// The owner reserves one row per registration, including case variants.
-/// Startup has 49 option, 10 cheat and 55 developer entries. AI adds three.
-struct CommandTable {
-    std::span<const char* const> names{};
-    std::span<const CommandHandler> handlers{};
-    std::span<CommandBinding> rows{};
-    size_t count{};
-    uint8_t flag{};
-    oa_ref32 fallback{};
-    uint32_t fallback_mask{};
 };
 
 enum class DebugFault { breakpoint, allocation, named_allocation, division };
@@ -218,16 +192,6 @@ void console_drop_tokens(CommandLine& line, int32_t count);
 /// @param[out] table owner-provided command storage
 /// @param flag table flag
 void console_reset_command_table(CommandTable& table, uint8_t flag);
-
-/// Inserts before case-insensitive peers or replaces an exact first match.
-/// @param[in,out] table sorted command storage
-/// @param binding name, handler and class mask
-void console_register_command(CommandTable& table, CommandBinding binding);
-
-/// Registers rows in order, stopping at a zero name.
-/// @param[in,out] table sorted command storage
-/// @param rows registrations including the terminator
-void console_register_command_list(CommandTable& table, std::span<const CommandBinding> rows);
 
 /// Sets the handler used for missing or disallowed commands.
 /// @param[in,out] table active commands

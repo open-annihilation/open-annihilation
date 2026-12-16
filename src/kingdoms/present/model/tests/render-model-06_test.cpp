@@ -3,6 +3,7 @@
 
 // Live model allocation, script links, cached transforms and resource lifetime.
 #include "oa/kingdoms/present/model/pieces.hpp"
+#include "oa/kingdoms/present/model/scene.hpp"
 
 #include "oa/formats/objects3d.hpp"
 #include "oa/test/check.hpp"
@@ -2193,6 +2194,604 @@ inline constexpr ConstructCall construct_calls[] = {
 // End of reference cases nvgxrzymjn.
 
 /// Slots of the case buffers. Each buffer has a gap before the next one.
+// clang-format off
+// Reference cases, generated: set tznyzzhrkr, 1 case. Do not edit by hand.
+enum ModelIdentityBuffer : int8_t { model_identity_output_matrix };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ModelIdentityRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ModelIdentityCase {
+    ModelIdentityRef output{};
+    /// Index into model_identity_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr ModelIdentityCase model_identity_cases[] = {
+    {{model_identity_output_matrix, 0}, 0, 48},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ModelIdentityChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ModelIdentityChange model_identity_changes[] = {
+    {model_identity_output_matrix, 0, 0x00},
+    {model_identity_output_matrix, 1, 0x00},
+    {model_identity_output_matrix, 2, 0x80},
+    {model_identity_output_matrix, 3, 0x3f},
+    {model_identity_output_matrix, 4, 0x00},
+    {model_identity_output_matrix, 5, 0x00},
+    {model_identity_output_matrix, 6, 0x00},
+    {model_identity_output_matrix, 7, 0x00},
+    {model_identity_output_matrix, 8, 0x00},
+    {model_identity_output_matrix, 9, 0x00},
+    {model_identity_output_matrix, 10, 0x00},
+    {model_identity_output_matrix, 11, 0x00},
+    {model_identity_output_matrix, 12, 0x00},
+    {model_identity_output_matrix, 13, 0x00},
+    {model_identity_output_matrix, 14, 0x00},
+    {model_identity_output_matrix, 15, 0x00},
+    {model_identity_output_matrix, 16, 0x00},
+    {model_identity_output_matrix, 17, 0x00},
+    {model_identity_output_matrix, 18, 0x80},
+    {model_identity_output_matrix, 19, 0x3f},
+    {model_identity_output_matrix, 20, 0x00},
+    {model_identity_output_matrix, 21, 0x00},
+    {model_identity_output_matrix, 22, 0x00},
+    {model_identity_output_matrix, 23, 0x00},
+    {model_identity_output_matrix, 24, 0x00},
+    {model_identity_output_matrix, 25, 0x00},
+    {model_identity_output_matrix, 26, 0x00},
+    {model_identity_output_matrix, 27, 0x00},
+    {model_identity_output_matrix, 28, 0x00},
+    {model_identity_output_matrix, 29, 0x00},
+    {model_identity_output_matrix, 30, 0x00},
+    {model_identity_output_matrix, 31, 0x00},
+    {model_identity_output_matrix, 32, 0x00},
+    {model_identity_output_matrix, 33, 0x00},
+    {model_identity_output_matrix, 34, 0x80},
+    {model_identity_output_matrix, 35, 0x3f},
+    {model_identity_output_matrix, 36, 0x00},
+    {model_identity_output_matrix, 37, 0x00},
+    {model_identity_output_matrix, 38, 0x00},
+    {model_identity_output_matrix, 39, 0x00},
+    {model_identity_output_matrix, 40, 0x00},
+    {model_identity_output_matrix, 41, 0x00},
+    {model_identity_output_matrix, 42, 0x00},
+    {model_identity_output_matrix, 43, 0x00},
+    {model_identity_output_matrix, 44, 0x00},
+    {model_identity_output_matrix, 45, 0x00},
+    {model_identity_output_matrix, 46, 0x00},
+    {model_identity_output_matrix, 47, 0x00},
+};
+// End of reference cases tznyzzhrkr.
+// Reference cases, generated: set tktkhtkhrk, 15 cases. Do not edit by hand.
+enum ModelAffineBuffer : int8_t { model_affine_output_matrix, model_affine_parent_matrix };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ModelAffineRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ModelAffineCase {
+    ModelAffineRef output{};
+    /// Bit pattern.
+    uint32_t pitch{};
+    /// Bit pattern.
+    uint32_t heading{};
+    /// Bit pattern.
+    uint32_t bank{};
+    /// Bit pattern.
+    uint32_t x{};
+    /// Bit pattern.
+    uint32_t y{};
+    /// Bit pattern.
+    uint32_t z{};
+    ModelAffineRef parent{};
+    /// Bit pattern.
+    uint32_t parent_matrix_values[12]{};
+    /// Index into model_affine_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr ModelAffineCase model_affine_cases[] = {
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f000000u, 0x3e800000u, 0xbe000000u, 0x3e800000u, 0xbf000000u, 0x3f400000u, 0x3e000000u, 0x3f400000u, 0x3f000000u, 0x40000000u, 0xc0400000u, 0x40a00000u}, 0, 18},
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u}, 18, 6},
+    {{model_affine_output_matrix, 0}, 0x3fc90fdbu, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u}, 24, 15},
+    {{model_affine_output_matrix, 0}, 0x3fc90fdbu, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f000000u, 0x3e800000u, 0xbe000000u, 0x3e800000u, 0xbf000000u, 0x3f400000u, 0x3e000000u, 0x3f400000u, 0x3f000000u, 0x40000000u, 0xc0400000u, 0x40a00000u}, 39, 27},
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x3fc90fdbu, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u}, 66, 15},
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x3fc90fdbu, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f000000u, 0x3e800000u, 0xbe000000u, 0x3e800000u, 0xbf000000u, 0x3f400000u, 0x3e000000u, 0x3f400000u, 0x3f000000u, 0x40000000u, 0xc0400000u, 0x40a00000u}, 81, 22},
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x00000000u, 0x3fc90fdbu, 0x00000000u, 0x00000000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u}, 103, 15},
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x00000000u, 0x3fc90fdbu, 0x00000000u, 0x00000000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f000000u, 0x3e800000u, 0xbe000000u, 0x3e800000u, 0xbf000000u, 0x3f400000u, 0x3e000000u, 0x3f400000u, 0x3f000000u, 0x40000000u, 0xc0400000u, 0x40a00000u}, 118, 25},
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x00000000u, 0x00000000u, 0xc3058000u, 0x00000000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u}, 143, 9},
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x00000000u, 0x00000000u, 0xc3058000u, 0x00000000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f000000u, 0x3e800000u, 0xbe000000u, 0x3e800000u, 0xbf000000u, 0x3f400000u, 0x3e000000u, 0x3f400000u, 0x3f000000u, 0x40000000u, 0xc0400000u, 0x40a00000u}, 152, 22},
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0xc3058000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u}, 174, 9},
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0xc3058000u, 0x00000000u, {model_affine_parent_matrix, 0}, {0x3f000000u, 0x3e800000u, 0xbe000000u, 0x3e800000u, 0xbf000000u, 0x3f400000u, 0x3e000000u, 0x3f400000u, 0x3f000000u, 0x40000000u, 0xc0400000u, 0x40a00000u}, 183, 20},
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0xc3058000u, {model_affine_parent_matrix, 0}, {0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u}, 203, 9},
+    {{model_affine_output_matrix, 0}, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0xc3058000u, {model_affine_parent_matrix, 0}, {0x3f000000u, 0x3e800000u, 0xbe000000u, 0x3e800000u, 0xbf000000u, 0x3f400000u, 0x3e000000u, 0x3f400000u, 0x3f000000u, 0x40000000u, 0xc0400000u, 0x40a00000u}, 212, 20},
+    {{model_affine_output_matrix, 0}, 0x3f370a3du, 0xc0703127u, 0x3fab851fu, 0x47c37d00u, 0xc0900000u, 0xbf9d70a4u, {model_affine_parent_matrix, 0}, {0x3f000000u, 0x3e800000u, 0xbe000000u, 0x3e800000u, 0xbf000000u, 0x3f400000u, 0x3e000000u, 0x3f400000u, 0x3f000000u, 0x40000000u, 0xc0400000u, 0x40a00000u}, 232, 48},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ModelAffineChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ModelAffineChange model_affine_changes[] = {
+    {model_affine_output_matrix, 3, 0x3f},
+    {model_affine_output_matrix, 6, 0x80},
+    {model_affine_output_matrix, 7, 0x3e},
+    {model_affine_output_matrix, 11, 0xbe},
+    {model_affine_output_matrix, 14, 0x80},
+    {model_affine_output_matrix, 15, 0x3e},
+    {model_affine_output_matrix, 19, 0xbf},
+    {model_affine_output_matrix, 22, 0x40},
+    {model_affine_output_matrix, 23, 0x3f},
+    {model_affine_output_matrix, 27, 0x3e},
+    {model_affine_output_matrix, 30, 0x40},
+    {model_affine_output_matrix, 31, 0x3f},
+    {model_affine_output_matrix, 35, 0x3f},
+    {model_affine_output_matrix, 39, 0x40},
+    {model_affine_output_matrix, 42, 0x40},
+    {model_affine_output_matrix, 43, 0xc0},
+    {model_affine_output_matrix, 46, 0xa0},
+    {model_affine_output_matrix, 47, 0x40},
+    {model_affine_output_matrix, 2, 0x80},
+    {model_affine_output_matrix, 3, 0x3f},
+    {model_affine_output_matrix, 18, 0x80},
+    {model_affine_output_matrix, 19, 0x3f},
+    {model_affine_output_matrix, 34, 0x80},
+    {model_affine_output_matrix, 35, 0x3f},
+    {model_affine_output_matrix, 2, 0x80},
+    {model_affine_output_matrix, 3, 0x3f},
+    {model_affine_output_matrix, 16, 0x2e},
+    {model_affine_output_matrix, 17, 0xbd},
+    {model_affine_output_matrix, 18, 0x3b},
+    {model_affine_output_matrix, 19, 0xb3},
+    {model_affine_output_matrix, 22, 0x80},
+    {model_affine_output_matrix, 23, 0x3f},
+    {model_affine_output_matrix, 27, 0x80},
+    {model_affine_output_matrix, 30, 0x80},
+    {model_affine_output_matrix, 31, 0xbf},
+    {model_affine_output_matrix, 32, 0x2e},
+    {model_affine_output_matrix, 33, 0xbd},
+    {model_affine_output_matrix, 34, 0x3b},
+    {model_affine_output_matrix, 35, 0xb3},
+    {model_affine_output_matrix, 3, 0x3f},
+    {model_affine_output_matrix, 6, 0x80},
+    {model_affine_output_matrix, 7, 0x3e},
+    {model_affine_output_matrix, 11, 0xbe},
+    {model_affine_output_matrix, 12, 0xff},
+    {model_affine_output_matrix, 13, 0xff},
+    {model_affine_output_matrix, 14, 0xff},
+    {model_affine_output_matrix, 15, 0x3d},
+    {model_affine_output_matrix, 18, 0x40},
+    {model_affine_output_matrix, 19, 0x3f},
+    {model_affine_output_matrix, 20, 0xff},
+    {model_affine_output_matrix, 21, 0xff},
+    {model_affine_output_matrix, 22, 0xff},
+    {model_affine_output_matrix, 23, 0x3e},
+    {model_affine_output_matrix, 26, 0x80},
+    {model_affine_output_matrix, 27, 0xbe},
+    {model_affine_output_matrix, 28, 0xff},
+    {model_affine_output_matrix, 29, 0xff},
+    {model_affine_output_matrix, 30, 0xff},
+    {model_affine_output_matrix, 31, 0x3e},
+    {model_affine_output_matrix, 34, 0x40},
+    {model_affine_output_matrix, 35, 0xbf},
+    {model_affine_output_matrix, 39, 0x40},
+    {model_affine_output_matrix, 42, 0x40},
+    {model_affine_output_matrix, 43, 0xc0},
+    {model_affine_output_matrix, 46, 0xa0},
+    {model_affine_output_matrix, 47, 0x40},
+    {model_affine_output_matrix, 0, 0x2e},
+    {model_affine_output_matrix, 1, 0xbd},
+    {model_affine_output_matrix, 2, 0x3b},
+    {model_affine_output_matrix, 3, 0xb3},
+    {model_affine_output_matrix, 7, 0x80},
+    {model_affine_output_matrix, 10, 0x80},
+    {model_affine_output_matrix, 11, 0xbf},
+    {model_affine_output_matrix, 18, 0x80},
+    {model_affine_output_matrix, 19, 0x3f},
+    {model_affine_output_matrix, 26, 0x80},
+    {model_affine_output_matrix, 27, 0x3f},
+    {model_affine_output_matrix, 32, 0x2e},
+    {model_affine_output_matrix, 33, 0xbd},
+    {model_affine_output_matrix, 34, 0x3b},
+    {model_affine_output_matrix, 35, 0xb3},
+    {model_affine_output_matrix, 0, 0x01},
+    {model_affine_output_matrix, 3, 0xbe},
+    {model_affine_output_matrix, 6, 0x40},
+    {model_affine_output_matrix, 7, 0xbf},
+    {model_affine_output_matrix, 11, 0xbf},
+    {model_affine_output_matrix, 14, 0x80},
+    {model_affine_output_matrix, 15, 0x3e},
+    {model_affine_output_matrix, 19, 0xbf},
+    {model_affine_output_matrix, 22, 0x40},
+    {model_affine_output_matrix, 23, 0x3f},
+    {model_affine_output_matrix, 27, 0x3f},
+    {model_affine_output_matrix, 28, 0xfe},
+    {model_affine_output_matrix, 29, 0xff},
+    {model_affine_output_matrix, 30, 0x7f},
+    {model_affine_output_matrix, 31, 0x3e},
+    {model_affine_output_matrix, 32, 0x01},
+    {model_affine_output_matrix, 35, 0xbe},
+    {model_affine_output_matrix, 39, 0x40},
+    {model_affine_output_matrix, 42, 0x40},
+    {model_affine_output_matrix, 43, 0xc0},
+    {model_affine_output_matrix, 46, 0xa0},
+    {model_affine_output_matrix, 47, 0x40},
+    {model_affine_output_matrix, 0, 0x2e},
+    {model_affine_output_matrix, 1, 0xbd},
+    {model_affine_output_matrix, 2, 0x3b},
+    {model_affine_output_matrix, 3, 0xb3},
+    {model_affine_output_matrix, 6, 0x80},
+    {model_affine_output_matrix, 7, 0x3f},
+    {model_affine_output_matrix, 14, 0x80},
+    {model_affine_output_matrix, 15, 0xbf},
+    {model_affine_output_matrix, 16, 0x2e},
+    {model_affine_output_matrix, 17, 0xbd},
+    {model_affine_output_matrix, 18, 0x3b},
+    {model_affine_output_matrix, 19, 0xb3},
+    {model_affine_output_matrix, 23, 0x80},
+    {model_affine_output_matrix, 34, 0x80},
+    {model_affine_output_matrix, 35, 0x3f},
+    {model_affine_output_matrix, 0, 0xff},
+    {model_affine_output_matrix, 1, 0xff},
+    {model_affine_output_matrix, 2, 0x7f},
+    {model_affine_output_matrix, 3, 0x3e},
+    {model_affine_output_matrix, 7, 0xbf},
+    {model_affine_output_matrix, 10, 0x40},
+    {model_affine_output_matrix, 11, 0x3f},
+    {model_affine_output_matrix, 15, 0xbf},
+    {model_affine_output_matrix, 16, 0xff},
+    {model_affine_output_matrix, 17, 0xff},
+    {model_affine_output_matrix, 18, 0x7f},
+    {model_affine_output_matrix, 19, 0xbe},
+    {model_affine_output_matrix, 20, 0xfc},
+    {model_affine_output_matrix, 21, 0xff},
+    {model_affine_output_matrix, 22, 0xff},
+    {model_affine_output_matrix, 23, 0x3d},
+    {model_affine_output_matrix, 27, 0x3e},
+    {model_affine_output_matrix, 30, 0x40},
+    {model_affine_output_matrix, 31, 0x3f},
+    {model_affine_output_matrix, 35, 0x3f},
+    {model_affine_output_matrix, 39, 0x40},
+    {model_affine_output_matrix, 42, 0x40},
+    {model_affine_output_matrix, 43, 0xc0},
+    {model_affine_output_matrix, 46, 0xa0},
+    {model_affine_output_matrix, 47, 0x40},
+    {model_affine_output_matrix, 2, 0x80},
+    {model_affine_output_matrix, 3, 0x3f},
+    {model_affine_output_matrix, 18, 0x80},
+    {model_affine_output_matrix, 19, 0x3f},
+    {model_affine_output_matrix, 34, 0x80},
+    {model_affine_output_matrix, 35, 0x3f},
+    {model_affine_output_matrix, 37, 0x80},
+    {model_affine_output_matrix, 38, 0x05},
+    {model_affine_output_matrix, 39, 0xc3},
+    {model_affine_output_matrix, 3, 0x3f},
+    {model_affine_output_matrix, 6, 0x80},
+    {model_affine_output_matrix, 7, 0x3e},
+    {model_affine_output_matrix, 11, 0xbe},
+    {model_affine_output_matrix, 14, 0x80},
+    {model_affine_output_matrix, 15, 0x3e},
+    {model_affine_output_matrix, 19, 0xbf},
+    {model_affine_output_matrix, 22, 0x40},
+    {model_affine_output_matrix, 23, 0x3f},
+    {model_affine_output_matrix, 27, 0x3e},
+    {model_affine_output_matrix, 30, 0x40},
+    {model_affine_output_matrix, 31, 0x3f},
+    {model_affine_output_matrix, 35, 0x3f},
+    {model_affine_output_matrix, 37, 0x80},
+    {model_affine_output_matrix, 38, 0x81},
+    {model_affine_output_matrix, 39, 0xc2},
+    {model_affine_output_matrix, 41, 0x80},
+    {model_affine_output_matrix, 42, 0x11},
+    {model_affine_output_matrix, 43, 0xc2},
+    {model_affine_output_matrix, 45, 0x80},
+    {model_affine_output_matrix, 46, 0xad},
+    {model_affine_output_matrix, 47, 0x41},
+    {model_affine_output_matrix, 2, 0x80},
+    {model_affine_output_matrix, 3, 0x3f},
+    {model_affine_output_matrix, 18, 0x80},
+    {model_affine_output_matrix, 19, 0x3f},
+    {model_affine_output_matrix, 34, 0x80},
+    {model_affine_output_matrix, 35, 0x3f},
+    {model_affine_output_matrix, 41, 0x80},
+    {model_affine_output_matrix, 42, 0x05},
+    {model_affine_output_matrix, 43, 0xc3},
+    {model_affine_output_matrix, 3, 0x3f},
+    {model_affine_output_matrix, 6, 0x80},
+    {model_affine_output_matrix, 7, 0x3e},
+    {model_affine_output_matrix, 11, 0xbe},
+    {model_affine_output_matrix, 14, 0x80},
+    {model_affine_output_matrix, 15, 0x3e},
+    {model_affine_output_matrix, 19, 0xbf},
+    {model_affine_output_matrix, 22, 0x40},
+    {model_affine_output_matrix, 23, 0x3f},
+    {model_affine_output_matrix, 27, 0x3e},
+    {model_affine_output_matrix, 30, 0x40},
+    {model_affine_output_matrix, 31, 0x3f},
+    {model_affine_output_matrix, 35, 0x3f},
+    {model_affine_output_matrix, 38, 0xfb},
+    {model_affine_output_matrix, 39, 0xc1},
+    {model_affine_output_matrix, 42, 0x7f},
+    {model_affine_output_matrix, 43, 0x42},
+    {model_affine_output_matrix, 45, 0x40},
+    {model_affine_output_matrix, 46, 0xbe},
+    {model_affine_output_matrix, 47, 0xc2},
+    {model_affine_output_matrix, 2, 0x80},
+    {model_affine_output_matrix, 3, 0x3f},
+    {model_affine_output_matrix, 18, 0x80},
+    {model_affine_output_matrix, 19, 0x3f},
+    {model_affine_output_matrix, 34, 0x80},
+    {model_affine_output_matrix, 35, 0x3f},
+    {model_affine_output_matrix, 45, 0x80},
+    {model_affine_output_matrix, 46, 0x05},
+    {model_affine_output_matrix, 47, 0xc3},
+    {model_affine_output_matrix, 3, 0x3f},
+    {model_affine_output_matrix, 6, 0x80},
+    {model_affine_output_matrix, 7, 0x3e},
+    {model_affine_output_matrix, 11, 0xbe},
+    {model_affine_output_matrix, 14, 0x80},
+    {model_affine_output_matrix, 15, 0x3e},
+    {model_affine_output_matrix, 19, 0xbf},
+    {model_affine_output_matrix, 22, 0x40},
+    {model_affine_output_matrix, 23, 0x3f},
+    {model_affine_output_matrix, 27, 0x3e},
+    {model_affine_output_matrix, 30, 0x40},
+    {model_affine_output_matrix, 31, 0x3f},
+    {model_affine_output_matrix, 35, 0x3f},
+    {model_affine_output_matrix, 38, 0x6b},
+    {model_affine_output_matrix, 39, 0xc1},
+    {model_affine_output_matrix, 41, 0x40},
+    {model_affine_output_matrix, 42, 0xce},
+    {model_affine_output_matrix, 43, 0xc2},
+    {model_affine_output_matrix, 46, 0x77},
+    {model_affine_output_matrix, 47, 0xc2},
+    {model_affine_output_matrix, 0, 0x06},
+    {model_affine_output_matrix, 1, 0x26},
+    {model_affine_output_matrix, 2, 0x44},
+    {model_affine_output_matrix, 3, 0x3e},
+    {model_affine_output_matrix, 4, 0xd3},
+    {model_affine_output_matrix, 5, 0x2e},
+    {model_affine_output_matrix, 6, 0x50},
+    {model_affine_output_matrix, 7, 0xbf},
+    {model_affine_output_matrix, 8, 0x4b},
+    {model_affine_output_matrix, 9, 0xcf},
+    {model_affine_output_matrix, 10, 0x4e},
+    {model_affine_output_matrix, 11, 0x3e},
+    {model_affine_output_matrix, 12, 0xf1},
+    {model_affine_output_matrix, 13, 0x0e},
+    {model_affine_output_matrix, 14, 0x0a},
+    {model_affine_output_matrix, 15, 0x3f},
+    {model_affine_output_matrix, 16, 0x4d},
+    {model_affine_output_matrix, 17, 0x41},
+    {model_affine_output_matrix, 18, 0xec},
+    {model_affine_output_matrix, 19, 0x3e},
+    {model_affine_output_matrix, 20, 0x80},
+    {model_affine_output_matrix, 21, 0xd5},
+    {model_affine_output_matrix, 22, 0x72},
+    {model_affine_output_matrix, 23, 0x3e},
+    {model_affine_output_matrix, 24, 0x9d},
+    {model_affine_output_matrix, 25, 0x7a},
+    {model_affine_output_matrix, 26, 0xc8},
+    {model_affine_output_matrix, 27, 0xbc},
+    {model_affine_output_matrix, 28, 0x5e},
+    {model_affine_output_matrix, 29, 0xc0},
+    {model_affine_output_matrix, 30, 0xe1},
+    {model_affine_output_matrix, 31, 0xbc},
+    {model_affine_output_matrix, 32, 0x23},
+    {model_affine_output_matrix, 33, 0xe4},
+    {model_affine_output_matrix, 34, 0x5a},
+    {model_affine_output_matrix, 35, 0xbf},
+    {model_affine_output_matrix, 36, 0xb9},
+    {model_affine_output_matrix, 37, 0x7d},
+    {model_affine_output_matrix, 38, 0x43},
+    {model_affine_output_matrix, 39, 0x47},
+    {model_affine_output_matrix, 40, 0xa8},
+    {model_affine_output_matrix, 41, 0x79},
+    {model_affine_output_matrix, 42, 0xc3},
+    {model_affine_output_matrix, 43, 0x46},
+    {model_affine_output_matrix, 44, 0xf6},
+    {model_affine_output_matrix, 45, 0x78},
+    {model_affine_output_matrix, 46, 0x43},
+    {model_affine_output_matrix, 47, 0xc6},
+};
+// End of reference cases tktkhtkhrk.
+// Reference cases, generated: set msmpqyhrsj, 4 cases. Do not edit by hand.
+enum LiveTransformBuffer : int8_t { live_transform_pieces, live_transform_basis, live_transform_nodes, live_transform_points };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LiveTransformRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct LiveTransformCase {
+    const char* name{};
+    LiveTransformRef arg_0{};
+    LiveTransformRef arg_1{};
+    LiveTransformRef pieces_model{};
+    int32_t pieces_centre[3]{};
+    LiveTransformRef pieces_points{};
+    uint16_t pieces_stamp{};
+    uint16_t pieces_flags{};
+    LiveTransformRef pieces_sibling{};
+    LiveTransformRef pieces_child{};
+    LiveTransformRef pieces_other{};
+    int32_t pieces_child_centre[3]{};
+    uint16_t pieces_child_stamp{};
+    uint16_t pieces_child_flags{};
+    LiveTransformRef pieces_peer{};
+    int32_t pieces_peer_centre[3]{};
+    uint16_t pieces_peer_stamp{};
+    int32_t pieces_offset[3]{};
+    int16_t pieces_angles[3]{};
+    /// Bit pattern.
+    uint32_t basis_values[12]{};
+    int32_t nodes_count{};
+    int32_t nodes_offset[3]{};
+    LiveTransformRef nodes_points{};
+    int32_t points_values[6]{};
+    /// Index into live_transform_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr LiveTransformCase live_transform_cases[] = {
+    {"one point", {live_transform_pieces, 0}, {live_transform_basis, 0}, {live_transform_nodes, 0}, {2, -3, 4}, {live_transform_points, 0}, 0u, 0u, {live_transform_pieces, 112}, {live_transform_pieces, 56}, {live_transform_nodes, 52}, {-2, 3, 4}, 13u, 0u, {live_transform_nodes, 104}, {2, 1, 7}, 22u, {14, -8, 43}, {-1, -17000, 13107}, {0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x40800000u, 0x40e00000u, 0x3f800000u}, 1, {2147483644, 107, -128}, {-1, 0}, {1, 3, 2, 5, 6, 7}, 0, 17},
+    {"compose", {live_transform_pieces, 0}, {live_transform_basis, 0}, {live_transform_nodes, 0}, {7, 2, -19}, {live_transform_points, 0}, 0u, 0u, {live_transform_pieces, 112}, {live_transform_pieces, 56}, {live_transform_nodes, 52}, {-2, 3, 4}, 13u, 0u, {live_transform_nodes, 104}, {2, 1, 7}, 22u, {14, -8, 43}, {-1, -17000, 13107}, {0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x40800000u, 0x40e00000u, 0x3f800000u}, 2, {2147483644, 107, -128}, {-1, 0}, {3, -2, 9, 17, 6, -1}, 17, 18},
+    {"cached", {live_transform_pieces, 0}, {live_transform_basis, 0}, {live_transform_nodes, 0}, {1, 2, 3}, {live_transform_points, 0}, 45u, 0u, {live_transform_pieces, 112}, {live_transform_pieces, 56}, {live_transform_nodes, 52}, {-2, 3, 4}, 13u, 0u, {live_transform_nodes, 104}, {2, 1, 7}, 22u, {14, -8, 43}, {-1, -17000, 13107}, {0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x40800000u, 0x40e00000u, 0x3f800000u}, 2, {2147483644, 107, -128}, {-1, 0}, {1, 2, 3, 4, 5, 6}, 35, 0},
+    {"precision", {live_transform_pieces, 0}, {live_transform_basis, 0}, {live_transform_nodes, 0}, {0, 0, 134217731}, {live_transform_points, 0}, 0u, 0u, {live_transform_pieces, 112}, {live_transform_pieces, 56}, {live_transform_nodes, 52}, {-2, 3, 4}, 13u, 0u, {live_transform_nodes, 104}, {2, 1, 7}, 22u, {14, -8, 43}, {-1, -17000, 13107}, {0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x3f800000u, 0x40800000u, 0x40e00000u, 0x3f800000u}, 2, {2147483644, 107, -128}, {-1, 0}, {16777217, -30, 7, -2000000000, 2000000003, 2000000000}, 35, 33},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LiveTransformChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr LiveTransformChange live_transform_changes[] = {
+    {live_transform_pieces, 24, 0x00},
+    {live_transform_pieces, 27, 0x80},
+    {live_transform_pieces, 28, 0x6b},
+    {live_transform_pieces, 29, 0x00},
+    {live_transform_pieces, 30, 0x00},
+    {live_transform_pieces, 31, 0x00},
+    {live_transform_pieces, 32, 0xa8},
+    {live_transform_pieces, 33, 0xff},
+    {live_transform_pieces, 34, 0xff},
+    {live_transform_pieces, 35, 0xff},
+    {live_transform_points, 0, 0x00},
+    {live_transform_points, 3, 0x80},
+    {live_transform_points, 4, 0x6c},
+    {live_transform_points, 8, 0xae},
+    {live_transform_points, 9, 0xff},
+    {live_transform_points, 10, 0xff},
+    {live_transform_points, 11, 0xff},
+    {live_transform_pieces, 24, 0x00},
+    {live_transform_pieces, 27, 0x80},
+    {live_transform_pieces, 28, 0x71},
+    {live_transform_pieces, 32, 0xad},
+    {live_transform_points, 0, 0x00},
+    {live_transform_points, 3, 0x80},
+    {live_transform_points, 4, 0x6c},
+    {live_transform_points, 5, 0x00},
+    {live_transform_points, 6, 0x00},
+    {live_transform_points, 7, 0x00},
+    {live_transform_points, 8, 0xa9},
+    {live_transform_points, 9, 0xff},
+    {live_transform_points, 10, 0xff},
+    {live_transform_points, 11, 0xff},
+    {live_transform_points, 12, 0x00},
+    {live_transform_points, 15, 0x80},
+    {live_transform_points, 16, 0x7c},
+    {live_transform_points, 20, 0xad},
+    {live_transform_pieces, 25, 0x6e},
+    {live_transform_pieces, 26, 0xfc},
+    {live_transform_pieces, 27, 0x87},
+    {live_transform_pieces, 28, 0x93},
+    {live_transform_pieces, 29, 0x32},
+    {live_transform_pieces, 32, 0x2c},
+    {live_transform_pieces, 33, 0x1e},
+    {live_transform_pieces, 34, 0x87},
+    {live_transform_pieces, 35, 0xff},
+    {live_transform_points, 0, 0x00},
+    {live_transform_points, 1, 0x4f},
+    {live_transform_points, 2, 0xfb},
+    {live_transform_points, 3, 0x7f},
+    {live_transform_points, 4, 0x6f},
+    {live_transform_points, 5, 0x78},
+    {live_transform_points, 6, 0xf3},
+    {live_transform_points, 7, 0x00},
+    {live_transform_points, 8, 0x4a},
+    {live_transform_points, 9, 0x06},
+    {live_transform_points, 10, 0xb1},
+    {live_transform_points, 11, 0xff},
+    {live_transform_points, 12, 0x08},
+    {live_transform_points, 13, 0xfe},
+    {live_transform_points, 14, 0xdf},
+    {live_transform_points, 15, 0xff},
+    {live_transform_points, 16, 0x00},
+    {live_transform_points, 17, 0x2b},
+    {live_transform_points, 18, 0x7a},
+    {live_transform_points, 19, 0xb3},
+    {live_transform_points, 20, 0x8f},
+    {live_transform_points, 21, 0x58},
+    {live_transform_points, 22, 0xea},
+    {live_transform_points, 23, 0x8e},
+};
+// End of reference cases msmpqyhrsj.
+// Reference cases, generated: set xhswhpxvhk, 4 cases. Do not edit by hand.
+enum LiveRotateBuffer : int8_t { live_rotate_unit, live_rotate_state, live_rotate_nodes };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LiveRotateRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct LiveRotateCase {
+    const char* name{};
+    LiveRotateRef arg_0{};
+    uint16_t unit_angles[3]{};
+    LiveRotateRef unit_machine{};
+    uint32_t state_draw{};
+    uint32_t state_dirty{};
+    int16_t state_angles[3]{};
+    LiveRotateRef state_root{};
+    LiveRotateRef state_model{};
+    int32_t state_offset[3]{};
+    uint16_t state_stamp{};
+    uint16_t state_flags{};
+    int32_t nodes_count{};
+    int32_t nodes_offset[3]{};
+    LiveRotateRef nodes_points{};
+    /// Index into live_rotate_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr LiveRotateCase live_rotate_cases[] = {
+    {"clean", {live_rotate_unit, 0}, {2u, 3u, 4u}, {live_rotate_state, 0}, 3u, 0u, {-1, 2, 3}, {live_rotate_state, 460}, {live_rotate_nodes, 0}, {5, 7, 9}, 12u, 2u, 0, {0, 0, 0}, {-1, 0}, 0, 0},
+    {"turn", {live_rotate_unit, 0}, {15678u, 40000u, 65533u}, {live_rotate_state, 0}, 3u, 0u, {-1, 2, 3}, {live_rotate_state, 460}, {live_rotate_nodes, 0}, {5, 7, 9}, 8u, 2u, 0, {0, 0, 0}, {-1, 0}, 0, 14},
+    {"already dirty", {live_rotate_unit, 0}, {0u, 3u, 4u}, {live_rotate_state, 0}, 3u, 3u, {-1, 2, 3}, {live_rotate_state, 460}, {live_rotate_nodes, 0}, {5, 7, 9}, 12u, 2u, 0, {0, 0, 0}, {-1, 0}, 14, 2},
+    {"dirty root", {live_rotate_unit, 0}, {0u, 3u, 4u}, {live_rotate_state, 0}, 3u, 1u, {-1, 2, 3}, {live_rotate_state, 460}, {live_rotate_nodes, 0}, {5, 7, 9}, 0u, 2u, 0, {0, 0, 0}, {-1, 0}, 16, 6},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LiveRotateChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr LiveRotateChange live_rotate_changes[] = {
+    {live_rotate_state, 4, 0x00},
+    {live_rotate_state, 448, 0x3e},
+    {live_rotate_state, 449, 0x3d},
+    {live_rotate_state, 450, 0x40},
+    {live_rotate_state, 451, 0x9c},
+    {live_rotate_state, 452, 0xfd},
+    {live_rotate_state, 453, 0xff},
+    {live_rotate_state, 484, 0x0b},
+    {live_rotate_state, 488, 0x05},
+    {live_rotate_state, 492, 0xfd},
+    {live_rotate_state, 493, 0xff},
+    {live_rotate_state, 494, 0xff},
+    {live_rotate_state, 495, 0xff},
+    {live_rotate_state, 500, 0x01},
+    {live_rotate_state, 8, 0x00},
+    {live_rotate_state, 500, 0x0d},
+    {live_rotate_state, 4, 0x00},
+    {live_rotate_state, 8, 0x00},
+    {live_rotate_state, 484, 0x05},
+    {live_rotate_state, 488, 0x07},
+    {live_rotate_state, 492, 0x09},
+    {live_rotate_state, 500, 0x01},
+};
+// End of reference cases xhswhpxvhk.
+// clang-format on
+
 constexpr oa_ref32 first = 0x38001000;
 
 oa_ref32 slot(auto value, oa_ref32 base) {
@@ -2285,6 +2884,7 @@ struct Geometry {
     std::vector<Composition> calls{};
     unsigned identities{};
     unsigned orders{};
+    const char* strings{};
     oa_ref32 source_slot{};
 
     void tree(const auto& c) {
@@ -2331,6 +2931,7 @@ void check_count() {
         Geometry g{first};
         g.tree(c);
         OA_CHECK(read_count(g.nodes, static_cast<size_t>(c.arg_0.offset) / 52) == c.result);
+        OA_CHECK(render_count_model_pieces(slot(c.arg_0, first), g.hooks()) == c.result);
     }
 }
 
@@ -2530,8 +3131,47 @@ void check_compositions(
     }
 }
 
+void check_basis() {
+    using Bits = std::array<uint8_t, 48>;
+    for (const auto& c : model_identity_cases) {
+        Bits expected{};
+        expected.fill(0xa5);
+        auto basis = std::bit_cast<ModelBasis>(expected);
+        for (const auto& change :
+             std::span{model_identity_changes}.subspan(c.first_change, c.change_count)) {
+            OA_CHECK(change.buffer == model_identity_output_matrix);
+            expected.at(change.offset) = change.value;
+        }
+        present::core::render_write_identity_matrix(basis);
+        OA_CHECK(std::bit_cast<Bits>(basis) == expected);
+    }
+    for (const auto& c : model_affine_cases) {
+        Bits expected{};
+        for (const auto& change :
+             std::span{model_affine_changes}.subspan(c.first_change, c.change_count)) {
+            OA_CHECK(change.buffer == model_affine_output_matrix);
+            expected.at(change.offset) = change.value;
+        }
+        const auto parent = std::bit_cast<ModelBasis>(c.parent_matrix_values);
+        for (const bool in_place : {false, true}) {
+            ModelBasis result = in_place ? parent : ModelBasis{};
+            render_affine_effect_matrix(
+                result,
+                std::bit_cast<float>(c.pitch),
+                std::bit_cast<float>(c.heading),
+                std::bit_cast<float>(c.bank),
+                std::bit_cast<float>(c.x),
+                std::bit_cast<float>(c.y),
+                std::bit_cast<float>(c.z),
+                in_place ? result : parent
+            );
+            OA_CHECK(std::bit_cast<Bits>(result) == expected);
+        }
+    }
+}
+
 void check_transform() {
-    for (const auto& c : transform_cases) {
+    const auto run = [](const auto& c) {
         Branch b(c, first, first + 512, first + 768);
         auto& piece = b.state.pieces[0];
         piece.offset = point(c.pieces_offset);
@@ -2541,15 +3181,29 @@ void check_transform() {
         auto pieces = piece_bytes(b.state);
         auto vertices = b.vertices();
         auto parent = std::bit_cast<ModelBasis>(c.basis_values);
-        render_transform_piece(b.state, slot(c.arg_0, first), parent, b.geometry.hooks());
-        check_buffer(c, transform_changes, transform_pieces, pieces, piece_bytes(b.state));
-        check_buffer(c, transform_changes, transform_points, vertices, b.vertices());
-        check_compositions(b.geometry, c, transform_calls, parent);
-    }
+        auto hooks = b.geometry.hooks();
+        if constexpr (!requires { c.call_count; })
+            hooks.affine = nullptr;
+        render_transform_piece(b.state, slot(c.arg_0, first), parent, hooks);
+        if constexpr (requires { c.call_count; }) {
+            check_buffer(c, transform_changes, transform_pieces, pieces, piece_bytes(b.state));
+            check_buffer(c, transform_changes, transform_points, vertices, b.vertices());
+            check_compositions(b.geometry, c, transform_calls, parent);
+        } else {
+            check_buffer(
+                c, live_transform_changes, live_transform_pieces, pieces, piece_bytes(b.state)
+            );
+            check_buffer(c, live_transform_changes, live_transform_points, vertices, b.vertices());
+        }
+    };
+    for (const auto& c : transform_cases)
+        run(c);
+    for (const auto& c : live_transform_cases)
+        run(c);
 }
 
 void check_rotation() {
-    for (const auto& c : rotate_cases) {
+    const auto run = [](const auto& c, bool cached) {
         Geometry g{first + 1280};
         KingdomsUnit unit{};
         unit.bank = c.unit_angles[0];
@@ -2570,10 +3224,35 @@ void check_rotation() {
         root.transform_stamp = c.state_stamp;
         root.flags = c.state_flags;
         auto before = model_bytes(state);
-        render_build_object_rotation(state, unit, g.hooks());
-        check_buffer(c, rotate_changes, rotate_state, before, model_bytes(state));
-        OA_CHECK(g.identities == (c.call_count ? 1u : 0u));
-        check_compositions(g, c, rotate_calls, identity);
+        auto hooks = g.hooks();
+        if constexpr (!requires { c.call_count; }) {
+            hooks.identity = nullptr;
+            hooks.affine = nullptr;
+        }
+        if (cached) {
+            std::array<uint8_t, sizeof(KingdomsModelPiece)> storage{};
+            auto& live = *new (storage.data()) KingdomsModelPiece(root);
+            const auto base = state.reference + static_cast<oa_ref32>(sizeof(KingdomsModelObject));
+            render_build_object_rotation(ModelView{state.object, storage, base}, unit, hooks);
+            root = live;
+        } else {
+            render_build_object_rotation(state, unit, hooks);
+        }
+        if constexpr (requires { c.call_count; }) {
+            check_buffer(c, rotate_changes, rotate_state, before, model_bytes(state));
+            OA_CHECK(g.identities == (c.call_count ? 1u : 0u));
+            check_compositions(g, c, rotate_calls, identity);
+        } else {
+            check_buffer(c, live_rotate_changes, live_rotate_state, before, model_bytes(state));
+        }
+    };
+    for (const auto& c : rotate_cases) {
+        run(c, false);
+        run(c, true);
+    }
+    for (const auto& c : live_rotate_cases) {
+        run(c, false);
+        run(c, true);
     }
 }
 
@@ -2606,15 +3285,10 @@ void check_build() {
             state.pieces[1].parent = state.reference + 460;
             return state.reference + 460;
         };
-        h.order = [](void* ctx, std::span<Piece> pieces, std::span<const std::string_view> names) {
+        h.name = [](void* ctx, oa_ref32 ref) -> std::string_view {
             auto& geometry = *static_cast<Geometry*>(ctx);
             ++geometry.orders;
-            OA_CHECK(
-                pieces.size() == 2 && pieces[0].model == geometry.base &&
-                pieces[1].model == geometry.base + 52
-            );
-            OA_CHECK(names.size() == 2 && names[0] == "TWO" && names[1] == "one");
-            std::swap(pieces[0], pieces[1]);
+            return geometry.strings + (ref - text);
         };
         KingdomsUnit unit{};
         unit.def = slot(c.unit_definition, definition_slot);
@@ -2635,6 +3309,7 @@ void check_build() {
         sequence.frames.resize(c.sequence_count);
         sequence.frames[0].duration = c.sequence_delay;
         const auto strings = std::bit_cast<std::array<char, 16>>(c.text_words);
+        g.strings = strings.data();
         const std::string_view names[] = {
             strings.data() + c.names_slots[0].offset, strings.data() + c.names_slots[1].offset
         };
@@ -2651,7 +3326,7 @@ void check_build() {
         auto state = render_build_unit_object_state(
             first, slot(c.arg_0, nodes), owner, effect.reference ? &effect : nullptr, h
         );
-        OA_CHECK(g.orders == (c.script_count ? 1u : 0u));
+        OA_CHECK(g.orders == (c.script_count ? 3u : 0u));
         OA_CHECK(state->reference == slot(c.result, first));
         OA_CHECK(
             state->pieces[state->object.root_piece == first + 460 ? 0 : 1].model ==
@@ -2672,10 +3347,10 @@ void check_build() {
             const auto& init = calls[2];
             OA_CHECK(init.called == build_calls_init && init.argument_count == 5);
             OA_CHECK(effect.reference == slot(init.arguments[0], emitter_slot));
-            OA_CHECK(effect.emitter.unit == slot(init.arguments[1], unit_slot));
+            OA_CHECK(effect.emitter.owner == slot(init.arguments[1], unit_slot));
             OA_CHECK(effect.emitter.radius == static_cast<int32_t>(init.arguments[2].offset));
-            OA_CHECK(effect.emitter.height == static_cast<int32_t>(init.arguments[3].offset));
-            OA_CHECK(effect.emitter.density == static_cast<int32_t>(init.arguments[4].offset));
+            OA_CHECK(effect.emitter.span == static_cast<int32_t>(init.arguments[3].offset));
+            OA_CHECK(effect.emitter.capacity == static_cast<uint32_t>(init.arguments[4].offset));
             OA_CHECK(slot(init.result, emitter_slot) == effect.reference);
         }
     }
@@ -2688,8 +3363,8 @@ void check_build() {
         );
         BuildSlot effect{slot(calls[1].result, emitter_slot), methods, head};
         effect.emitter.head = slot(c.emitter_head, head_slot);
-        effect.emitter.count = c.emitter_count;
-        effect.links = {slot(c.head_links[0], head_slot), slot(c.head_links[1], head_slot)};
+        effect.emitter.live = c.emitter_count;
+        effect.links = {slot(c.head_links[0], head_slot), slot(c.head_links[1], head_slot), {}};
 
         const auto expected = [&](int buffer, auto record) {
             auto data = bytes(record);
@@ -2821,8 +3496,7 @@ void check_release() {
 } // namespace
 
 int main() {
-    const auto pending = pieces_not_implemented();
-    OA_CHECK(pending.size() == 1 && pending.front() == "render_count_model_pieces");
+    OA_CHECK(pieces_not_implemented().empty());
     check_count();
     check_angles();
     check_stamp();
@@ -2830,6 +3504,7 @@ int main() {
     check_link();
     check_allocate();
     check_restore();
+    check_basis();
     check_transform();
     check_rotation();
     check_build();

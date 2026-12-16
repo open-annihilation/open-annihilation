@@ -40,6 +40,7 @@ target_link_libraries(oa-kingdoms-sim-orders
   PUBLIC
     oa::kingdoms::core::unit
     oa::kingdoms::core::game
+    oa::kingdoms::sim::core_effect
     oa::data::save_bank
     oa::kingdoms::core::combat
     oa::kingdoms::sim::map
@@ -53,6 +54,7 @@ target_link_libraries(oa-kingdoms-sim-orders
     oa::kingdoms::sim::movement
     oa::kingdoms::sim::visibility
     oa::kingdoms::sim::ai
+    oa::sim::ai_shared
     oa::sim::air_goal_shared
     oa::sim::order_scheduler
     oa::sim::selection_shared

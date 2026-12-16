@@ -37,6 +37,10 @@ void Frame::set_clip(int32_t left, int32_t top, int32_t right, int32_t bottom) {
     clip_bottom_ = bottom;
 }
 
+void Frame::render_apply_surface_extent() {
+    set_clip(0, 0, width(), height());
+}
+
 void Frame::fill(uint32_t colour) {
     const int64_t count64 = int64_t(stride_) * int64_t(height_);
     if (count64 <= 0 || pixels_.empty()) {

@@ -1073,11 +1073,92 @@ void check_required_operations() {
 }
 #endif
 
+// clang-format off
+// Reference cases, generated: set sqtkxyvmxy, 12 cases. Do not edit by hand.
+enum SurfaceDotBuffer : int8_t { surface_dot_surface, surface_dot_pixels };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SurfaceDotRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SurfaceDotCase {
+    SurfaceDotRef target{};
+    int32_t x{};
+    int32_t y{};
+    uint32_t colour{};
+    int32_t surface_dims[3]{};
+    SurfaceDotRef surface_plane{};
+    int32_t surface_clip[4]{};
+    uint32_t surface_flags{};
+    /// Index into surface_dot_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr SurfaceDotCase surface_dot_cases[] = {
+    {{surface_dot_surface, 0}, 0, 0, 2542711075u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 0, 0},
+    {{surface_dot_surface, 0}, 1, 1, 395846054u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 0, 1},
+    {{surface_dot_surface, 0}, 6, 4, 41971699u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 1, 1},
+    {{surface_dot_surface, 0}, 6, 5, 1435557293u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 2, 0},
+    {{surface_dot_surface, 0}, 0, 2, 3334095905u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 2, 0},
+    {{surface_dot_surface, 0}, 7, 4, 854441900u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 2, 0},
+    {{surface_dot_surface, 0}, 3, 0, 958539213u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 2, 0},
+    {{surface_dot_surface, 0}, 3, 2, 3351825602u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 2, 1},
+    {{surface_dot_surface, 0}, 1, 4, 1092089011u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 3, 1},
+    {{surface_dot_surface, 0}, 6, 1, 2982649460u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 4, 1},
+    {{surface_dot_surface, 0}, -1, 2, 2093557687u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 5, 0},
+    {{surface_dot_surface, 0}, 3, -1, 1693672018u, {8, 6, 10}, {surface_dot_pixels, 0}, {1, 1, 6, 4}, 1u, 5, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SurfaceDotChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SurfaceDotChange surface_dot_changes[] = {
+    {surface_dot_pixels, 11, 0xa6},
+    {surface_dot_pixels, 46, 0xf3},
+    {surface_dot_pixels, 23, 0xc2},
+    {surface_dot_pixels, 41, 0xb3},
+    {surface_dot_pixels, 16, 0x74},
+};
+// End of reference cases sqtkxyvmxy.
+// clang-format on
+
+void check_dots() {
+    using namespace oa::kingdoms::present::core;
+    for (const auto& c : surface_dot_cases) {
+        std::array<uint8_t, 60> pixels{};
+        pixels.fill(0x71);
+        auto expected = pixels;
+        for (const auto& delta :
+             std::span{surface_dot_changes}.subspan(c.first_change, c.change_count)) {
+            OA_CHECK(delta.buffer == surface_dot_pixels && delta.offset < pixels.size());
+            if (delta.offset < pixels.size())
+                expected[delta.offset] = delta.value;
+        }
+        PictureSurface target{};
+        target.width = c.surface_dims[0];
+        target.height = c.surface_dims[1];
+        target.pitch = c.surface_dims[2];
+        target.pixels = static_cast<PictureReference>(c.surface_plane.buffer);
+        target.clip = {c.surface_clip[0], c.surface_clip[1], c.surface_clip[2], c.surface_clip[3]};
+        target.flags = c.surface_flags;
+        PictureAccess access{};
+        access.context = pixels.data();
+        access.resolve = [](void* context, PictureReference ref) {
+            OA_CHECK(ref == surface_dot_pixels);
+            return static_cast<uint8_t*>(context);
+        };
+        render_draw_point(access, target, c.x, c.y, c.colour);
+        OA_CHECK(pixels == expected);
+    }
+}
+
 constexpr std::string_view k_names[] = {
     "render_draw_clipped_line",
     "render_clip_line",
     "render_draw_lut_line",
-    "render_draw_point",
     "render_remap_rect_lut",
     "render_clip_rect",
     "render_fill_clipped_rect",
@@ -1095,6 +1176,7 @@ constexpr std::string_view k_names[] = {
 
 void check_render_core_05() {
     const auto names = oa::kingdoms::present::core::pending_render_core_05();
+    check_dots();
     OA_CHECK(std::ranges::equal(names, k_names));
     for (const auto name : names) {
         std::printf("%.*s\n", static_cast<int>(name.size()), name.data());

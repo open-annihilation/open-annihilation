@@ -616,7 +616,8 @@ int32_t info_amount(double value) {
     return oa::base::game_math::truncate_low32(value + 0.5);
 }
 
-/// Updates the crystal and the two separate income and expense labels.
+} // namespace
+
 void info_resource_controls(
     KingdomsWindow& menu,
     const KingdomsPlayer& player,
@@ -659,6 +660,8 @@ void info_resource_controls(
         hud_call(card.caption, "caption", card.context, *expense, text, info_plain);
     }
 }
+
+namespace {
 
 /// Runs the desktop's help line through the display's text service.
 void info_desktop_help(

@@ -1,0 +1,450 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "match_display.hpp"
+#include "oa/base/geometry.hpp"
+#include "terrain.hpp"
+#include "oa/kingdoms/present/model/mesh.hpp"
+
+#include "oa/kingdoms/present/output.hpp"
+#include "oa/kingdoms/present/palette.hpp"
+#include "oa/kingdoms/present/terrain_cache.hpp"
+#include "oa/kingdoms/ui/hud.hpp"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <tuple>
+
+namespace oa::kingdoms::app {
+namespace {
+
+constexpr auto edge = present::terrain_cache::graphic_unit_pixels;
+using Tile = std::array<uint16_t, present::terrain_cache::samples_per_unit>;
+
+/// Reads one aligned tile from the match's palette-bound texture section.
+void read_tile(
+    MatchSoftware& display, const ui::hud::BattleView& view, uint32_t x, uint32_t y, Tile& tile
+) {
+    const auto index = static_cast<std::size_t>(y) * (view.game.map_tiles_x / 2) + x;
+    if (index >= view.texels.size() || view.texels[index].tile >= view.tiles.size())
+        ui::hud::not_implemented("battle tile outside the map");
+    const auto cell = view.texels[index];
+    const auto& texture = display.texture(view.tiles[cell.tile].texture);
+    const auto left = cell.u * edge, top = cell.v * edge;
+    if (!texture.indices || !texture.palette || left + edge > texture.width ||
+        top + edge > texture.height)
+        ui::hud::not_implemented("battle tile section");
+    const auto& access = display.backend.hooks.pixels;
+    const auto* indices = access.resolve(access.context, texture.indices);
+    const auto* ramp =
+        reinterpret_cast<const uint16_t*>(access.resolve(access.context, texture.palette));
+    for (uint32_t row = 0; row < edge; ++row) {
+        const auto* source = indices + (top + row) * texture.width + left;
+        std::transform(source, source + edge, tile.data() + row * edge, [ramp](uint8_t index) {
+            return ramp[index];
+        });
+    }
+}
+
+/// Returns a display sample to the packed plane for destination-dependent blends.
+uint16_t packed(uint32_t colour) {
+    return present::palette::pack_opaque(
+        static_cast<uint8_t>(colour >> 16),
+        static_cast<uint8_t>(colour >> 8),
+        static_cast<uint8_t>(colour)
+    );
+}
+
+/// Collect one layer while the match still owns its piece and animation data.
+struct PosedLayer {
+    const present::model::ModelMesh& model;
+    present::core::PicturePoint at;
+    int32_t height{};
+    const uint16_t* ramp{};
+    std::span<const uint8_t> shades{};
+    MatchSoftware::Body body{};
+    std::vector<present::core::DepthVertex> projected{};
+    std::map<std::tuple<oa_ref32, uint8_t, uint8_t>, std::size_t> bindings{};
+
+    void append(
+        std::span<const KingdomsPoint> points,
+        const present::core::Picture* image,
+        uint8_t colour,
+        uint8_t level
+    ) {
+        // Test the posed faces against sight, excluding the layer's unused corners.
+        projected.clear();
+        for (const auto& point : points)
+            projected.push_back(present::model::project_model_vertex(point, 1, false, false));
+        const auto first = projected.front();
+        const auto box = oa::present::drawing::polygon_bounds(
+            projected.data(),
+            static_cast<int32_t>(projected.size()),
+            {first.x, first.x, first.y, first.y}
+        );
+        body.faces.push_back(
+            {at.x + box.min_x, at.y + box.min_y, at.x + box.max_x, at.y + box.max_y}
+        );
+        auto& materials = body.materials;
+        const auto key = std::tuple{image ? image->data : oa_ref32{}, colour, level};
+        const auto [entry, fresh] = bindings.try_emplace(key, materials.size());
+        if (fresh) {
+            auto& material = materials.emplace_back();
+            material.width = image ? image->width : 1;
+            material.height = image ? image->height : 1;
+            const auto* samples = image ? model.pixels.pixels(*image) : &colour;
+            const auto count = static_cast<std::size_t>(material.width) * material.height;
+            material.pixels.reserve(count);
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto value = samples[i];
+                const auto index = present::core::face_shade(shades, level, value);
+                material.pixels.push_back(
+                    image && value == model.key ? 0 : present::output::display_rgb565(ramp[index])
+                );
+            }
+        }
+        auto& triangles = materials[entry->second].triangles;
+        const auto uv =
+            image ? present::core::face_corners(*image) : std::array<present::core::FaceUV, 4>{};
+        if (image && points.size() > uv.size())
+            ui::hud::not_implemented("posed texture coordinates");
+        const auto emit = [&](std::size_t i) {
+            constexpr float fixed = 65536.0F;
+            const auto& point = points[i];
+            triangles.push_back(
+                {static_cast<float>(at.x) + static_cast<float>(point.x) / fixed,
+                 static_cast<float>(height) + static_cast<float>(point.y) / fixed,
+                 static_cast<float>(at.y + (height >> 1)) - static_cast<float>(point.z) / fixed,
+                 image ? static_cast<float>(uv[i].u) / fixed : 0.5F,
+                 image ? static_cast<float>(uv[i].v) / fixed : 0.5F}
+            );
+        };
+        for (std::size_t i = 2; i < points.size(); ++i) {
+            emit(0);
+            emit(i - 1);
+            emit(i);
+        }
+    }
+};
+
+/// Replays the sorted quads without re-entering the match or advancing effects.
+struct BattlePicture {
+    MatchSoftware& source;
+    const oa::app::GroundWindow& window;
+
+    using Quad = MatchSoftware::WorldQuad;
+    using Cutouts = std::vector<oa::app::GroundMaterial>;
+
+    void draw(MatchSoftware& target, const Quad& command) const {
+        target.record.blend_enabled = command.blend;
+        target.record.weighted_blend = command.weighted;
+        target.record.key_enabled = command.keyed;
+        target.record.index_key = command.index_key;
+        target.record.sample_key = command.sample_key;
+        if (command.texture)
+            target.backend.blit_sprite(source.texture(command.texture), command.vertices);
+        else
+            target.backend.fill_span(command.vertices);
+    }
+
+    /// Decode coverage with the game's own sampler. Borrow just the destination
+    /// rectangle as scratch. On the card its previous colours remain underneath.
+    oa::app::GroundMaterial material(
+        MatchSoftware& target,
+        const Quad& command,
+        std::span<uint32_t> background,
+        std::span<const uint16_t> sight = {}
+    ) const {
+        auto& frame = target.frame;
+        auto* samples = frame.pixels();
+        const auto& v = command.vertices;
+        const auto left = std::max(0, static_cast<int>(v[0].x));
+        const auto top = std::max(0, static_cast<int>(v[0].y));
+        const auto right = std::min(frame.clip_right(), static_cast<int>(v[2].x));
+        const auto bottom = std::min(frame.clip_bottom(), static_cast<int>(v[2].y));
+        if (right <= left || bottom <= top)
+            return {};
+        oa::app::GroundMaterial sprite{
+            left,
+            top,
+            command.foot,
+            command.elevation,
+            static_cast<uint32_t>(right - left),
+            static_cast<uint32_t>(bottom - top)
+        };
+        const auto key =
+            source.texture(command.texture).indices ? uint16_t{0x8000} : command.sample_key;
+        for (int y = top; y < bottom; ++y) {
+            for (int x = left; x < right; ++x) {
+                const auto i = y * frame.stride() + x;
+                if (!background.empty())
+                    background[i] = present::output::display_rgb565(samples[i]);
+                samples[i] = key;
+            }
+        }
+        draw(target, command);
+        sprite.pixels.reserve(static_cast<std::size_t>(sprite.width) * sprite.height);
+        for (int y = top; y < bottom; ++y)
+            for (int x = left; x < right; ++x) {
+                const auto i = y * frame.stride() + x;
+                const bool visible = sight.empty() || (sight[i] & 0x7fff);
+                sprite.pixels.push_back(
+                    visible && samples[i] != key ? present::output::display_rgb565(samples[i]) : 0
+                );
+            }
+        return sprite;
+    }
+
+    /// Shade through the same clipped, paired spans as the ground. A white plane
+    /// measures coverage independently of the picture colour, including black.
+    void standing(MatchSoftware& target, Cutouts& cutouts) const {
+        auto& frame = target.frame;
+        auto* samples = frame.pixels();
+        const auto count = frame.pixel_count();
+        const auto commands = std::span(source.world).subspan(source.terrain_end);
+        const auto shade = [&] {
+            for (const auto& cell : commands)
+                if (cell.sight)
+                    draw(target, cell);
+        };
+        std::fill_n(samples, count, uint16_t{0x7fff});
+        shade();
+        const std::vector<uint16_t> sight(samples, samples + count);
+        for (const auto& command : commands) {
+            if (!command.upright)
+                continue;
+            auto sprite = material(target, command, {}, sight);
+            if (std::none_of(sprite.pixels.begin(), sprite.pixels.end(), [](auto x) {
+                    return x != 0;
+                }))
+                continue;
+            shade();
+            std::size_t offset = 0;
+            for (uint32_t y = 0; y < sprite.height; ++y)
+                for (uint32_t x = 0; x < sprite.width; ++x) {
+                    auto& pixel = sprite.pixels[offset++];
+                    if (pixel)
+                        pixel = present::output::display_rgb565(
+                            samples[(sprite.top + y) * frame.stride() + sprite.left + x]
+                        );
+                }
+            cutouts.push_back(std::move(sprite));
+        }
+    }
+
+    /// Keep partially shaded, clipped or blended bodies in the game's original
+    /// ordered picture. Only replace a complete visible layer by its posed faces.
+    std::vector<bool> submit_models(Cutouts& out) const {
+        std::vector<bool> visible(source.bodies.size() + 1, true);
+        visible[0] = false;
+        const auto commands = std::span(source.world).subspan(source.terrain_end);
+        for (const auto& q : commands) {
+            if (!visible[q.pose])
+                continue;
+            const auto& a = q.vertices[0];
+            const auto& b = q.vertices[2];
+            if (q.blend || a.x < 0 || a.y < 0 || b.x > static_cast<float>(window.width) ||
+                b.y > static_cast<float>(window.height) ||
+                std::any_of(commands.begin(), commands.end(), [&](const Quad& cell) {
+                    if (!cell.sight || cell.vertices[0].x >= b.x || cell.vertices[0].y >= b.y ||
+                        cell.vertices[2].x <= a.x || cell.vertices[2].y <= a.y)
+                        return false;
+                    const oa::Rect32 area{
+                        static_cast<int32_t>(cell.vertices[0].x),
+                        static_cast<int32_t>(cell.vertices[0].y),
+                        static_cast<int32_t>(cell.vertices[2].x) - 1,
+                        static_cast<int32_t>(cell.vertices[2].y) - 1
+                    };
+                    const auto& faces = source.bodies[q.pose - 1].faces;
+                    return std::any_of(faces.begin(), faces.end(), [&](const auto& face) {
+                        return oa::base::geometry::rects_overlap(&face, &area);
+                    });
+                }))
+                visible[q.pose] = false;
+        }
+        for (std::size_t i = 0; i < source.bodies.size(); ++i)
+            if (visible[i + 1]) {
+                const auto& materials = source.bodies[i].materials;
+                out.insert(out.end(), materials.begin(), materials.end());
+            }
+        return visible;
+    }
+
+    /// Uses the card's ground when available. The other paths draw the original texture runs.
+    void paint(std::span<uint32_t> pixels, bool card, oa::app::GroundLayers layers = {}) const {
+        MatchSoftware target(
+            source.frame.width(), source.frame.height(), source.backend.hooks.pixels
+        );
+        auto& frame = target.frame;
+        frame.set_clip(
+            0, 0, static_cast<int32_t>(window.width), static_cast<int32_t>(window.height)
+        );
+        target.backend.fast_fill = source.backend.fast_fill;
+        if (card)
+            std::transform(pixels.begin(), pixels.end(), frame.pixels(), packed);
+        const auto posed = layers.standing ? submit_models(*layers.standing) : std::vector<bool>{};
+        for (const auto& command : std::span(source.world).subspan(card ? source.terrain_end : 0)) {
+            if (layers.standing && (command.upright || posed[command.pose]))
+                continue;
+            if (layers.place && command.texture && command.keyed && !command.blend) {
+                const auto sprite = material(target, command, pixels);
+                if (sprite.pixels.empty())
+                    continue;
+                layers.place(layers.context, sprite);
+                for (uint32_t y = 0; y < sprite.height; ++y) {
+                    const auto start = (sprite.top + y) * frame.stride() + sprite.left;
+                    std::transform(
+                        pixels.data() + start,
+                        pixels.data() + start + sprite.width,
+                        frame.pixels() + start,
+                        packed
+                    );
+                }
+            } else
+                draw(target, command);
+        }
+        present::output::convert_xrgb(
+            frame,
+            0,
+            0,
+            frame.width(),
+            frame.height(),
+            reinterpret_cast<uint8_t*>(pixels.data()),
+            window.screen_width * sizeof(uint32_t),
+            present::output::display_rgb565
+        );
+        if (layers.standing)
+            standing(target, *layers.standing);
+    }
+};
+
+} // namespace
+
+void MatchSoftware::capture_layer(
+    std::size_t start,
+    const present::model::ModelMesh& model,
+    present::core::PicturePoint at,
+    int32_t height,
+    const uint16_t* ramp,
+    bool lit,
+    bool cached
+) {
+    if (start == world.size())
+        return;
+    PosedLayer layer{model, at, height, ramp, lit ? model.shades : std::span<const uint8_t>{}};
+    present::model::visit_posed_faces(
+        model,
+        lit,
+        cached,
+        {&layer,
+         [](void* context,
+            std::span<const KingdomsPoint> points,
+            const present::core::Picture* image,
+            uint8_t colour,
+            uint8_t level) {
+             static_cast<PosedLayer*>(context)->append(points, image, colour, level);
+         }}
+    );
+    if (layer.body.materials.empty())
+        return;
+    bodies.push_back(std::move(layer.body));
+    for (auto& quad : std::span(world).subspan(start))
+        quad.pose = bodies.size();
+}
+
+void MatchSoftware::begin_picture() {
+    world.clear();
+    bodies.clear();
+    terrain_end = 0;
+    std::fill_n(frame.pixels(), frame.pixel_count(), uint16_t{});
+    recording = true;
+}
+
+void MatchSoftware::submit(oa_ref32 handle, const present::core::HandlerQuad& quad, bool sight) {
+    if (recording)
+        world.push_back(
+            {quad,
+             handle,
+             record.blend_enabled,
+             record.weighted_blend,
+             record.key_enabled,
+             record.index_key,
+             record.sample_key,
+             sight}
+        );
+    else if (handle)
+        backend.blit_sprite(texture(handle), quad);
+    else
+        backend.fill_span(quad);
+}
+
+void MatchSoftware::present(
+    GroundPicture& picture,
+    const ui::hud::BattleView& view,
+    const formats::tnt::KingdomsMap& map,
+    std::ostream& report
+) {
+    const auto& game = view.game;
+    if (!terrain_end || game.view_x < 0 || game.view_y < 0)
+        ui::hud::not_implemented("battle camera");
+    const auto x = static_cast<uint32_t>(game.view_x), y = static_cast<uint32_t>(game.view_y);
+    const auto width_bits = game.map_x, height_bits = game.map_y;
+    std::vector<uint32_t> overlay(static_cast<std::size_t>(frame.pixel_count()));
+    const oa::app::GroundWindow window{
+        x % edge,
+        y % edge,
+        std::bit_cast<uint32_t>(width_bits),
+        std::bit_cast<uint32_t>(height_bits),
+        static_cast<uint32_t>(frame.width()),
+        static_cast<uint32_t>(frame.height()),
+        overlay
+    };
+    for (uint32_t row = 0; row < window.screen_height; ++row) {
+        for (uint32_t column = 0; column < window.screen_width; ++column) {
+            const auto i = row * window.screen_width + column;
+            const auto sample = frame.pixels()[i];
+            if (sample || column >= window.width || row >= window.height)
+                overlay[i] = present::output::display_rgb565(sample);
+        }
+    }
+    const auto columns = (window.x + window.width + edge - 1) / edge;
+    const auto rows = (window.y + window.height + edge - 1) / edge;
+    std::vector<Tile> tiles(columns * rows);
+    std::vector<const uint16_t*> samples;
+    samples.reserve(tiles.size());
+    for (uint32_t row = 0; row < rows; ++row) {
+        for (uint32_t column = 0; column < columns; ++column) {
+            auto& tile = tiles[row * columns + column];
+            read_tile(*this, view, x / edge + column, y / edge + row, tile);
+            samples.push_back(tile.data());
+        }
+    }
+    BattlePicture battle{*this, window};
+    oa::app::GroundView ground{};
+    ground.context = &battle;
+    ground.software = [](void* context, std::span<uint32_t> pixels) {
+        static_cast<BattlePicture*>(context)->paint(pixels, false);
+    };
+    ground.finish = [](void* context, std::span<uint32_t> pixels, oa::app::GroundLayers layers) {
+        static_cast<BattlePicture*>(context)->paint(pixels, true, layers);
+    };
+    ground.colour = present::output::display_rgb565;
+    ground.tiles = samples;
+    ground.width = columns * edge;
+    ground.height = rows * edge;
+    ground.left = x - window.x;
+    ground.top = y - window.y;
+    ground.heights = map.heights;
+    ground.columns = map.width;
+    ground.window = &window;
+    const auto mixed = std::count_if(world.begin(), world.end(), [](const WorldQuad& q) {
+        return q.sight && q.weighted;
+    });
+    report << "Mixed shroud cells: " << mixed << ".\n";
+    picture.pixels.resize(overlay.size());
+    picture.presenter.draw(picture.presenter.context, ground, picture.pixels, report);
+    std::transform(picture.pixels.begin(), picture.pixels.end(), frame.pixels(), packed);
+}
+
+} // namespace oa::kingdoms::app

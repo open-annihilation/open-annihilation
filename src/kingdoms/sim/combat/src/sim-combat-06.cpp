@@ -16,7 +16,6 @@ namespace {
 constexpr uint32_t held_for_removal = 0x1000;
 constexpr uint8_t local_player = 1;
 constexpr uint8_t local_computer = 2;
-constexpr uint16_t unit_target = 0x8000;
 constexpr uint8_t hit_mark = 0xf0;
 constexpr uint8_t blood_hit = 1;
 constexpr uint8_t last_script_hit = 3;
@@ -133,7 +132,68 @@ void hit_script(HitEnv& env, const KingdomsUnit& unit, const HitRecord& hit) {
         static_cast<uint16_t>(hit.amount)
     );
 }
+
 } // namespace
+
+bool selected_slot(const ShotEnv& env, const KingdomsUnit& unit, uint32_t slot) {
+    constexpr unsigned selection_shift = 30;
+    if (!env.definitions.items || static_cast<int64_t>(unit.def) >= env.definitions.count)
+        not_implemented("unit definition");
+    const auto traits = env.definitions.items[unit.def].trait_flags;
+    const auto selected = unit.flags & OA_KINGDOMS_UNIT_WEAPON_SELECT;
+    return !(traits & OA_KINGDOMS_TRAIT_HAS_WEAPONS) ||
+           selected == OA_KINGDOMS_UNIT_WEAPON_SELECT || (selected >> selection_shift) == slot;
+}
+
+WeaponTarget read_target(const KingdomsWeaponSlot& slot) {
+    WeaponTarget target{};
+    static_assert(sizeof(target) == sizeof(slot.block_after_weapon));
+    std::memcpy(&target, slot.block_after_weapon, sizeof(target));
+    return target;
+}
+
+KingdomsUnit* sim_weapon_target(const ShotEnv& env, KingdomsUnit& unit, uint32_t slot) {
+    if (slot >= std::size(unit.weapons))
+        not_implemented("weapon slot");
+    if (!selected_slot(env, unit, slot))
+        return nullptr;
+    const auto target = read_target(unit.weapons[slot]);
+    if (target.marker_or_z != unit_target || !target.unit_or_x)
+        return nullptr;
+    const auto index = static_cast<uint16_t>(target.unit_or_x);
+    auto* other = unit_from(env.units, static_cast<oa_ref32>(index) + 1);
+    if (other && (other->flags & OA_KINGDOMS_UNIT_ALIVE) && !(other->flags & held_for_removal))
+        return other;
+    sim_clear_weapon_target(env, unit, slot);
+    return nullptr;
+}
+
+void sim_clear_weapon_target(const ShotEnv& env, KingdomsUnit& unit, uint32_t slot) {
+    if (slot >= std::size(unit.weapons))
+        not_implemented("weapon slot");
+    auto& weapon = unit.weapons[slot];
+    auto target = read_target(weapon);
+    if (target.unit_or_x == 0 && target.marker_or_z == unit_target)
+        return;
+    target.unit_or_x = 0;
+    target.marker_or_z = unit_target;
+    std::memcpy(weapon.block_after_weapon, &target, sizeof target);
+
+    if (!selected_slot(env, unit, slot))
+        return;
+    need(env.calls.run_script, "run_script")(
+        env.calls.context,
+        unit.script,
+        "TargetCleared",
+        0,
+        0,
+        1,
+        static_cast<int32_t>(slot),
+        0,
+        0,
+        0
+    );
+}
 
 void sim_set_weapon_busy(KingdomsUnit& unit, uint8_t slot, const TargetHooks& hooks) {
     change_busy(unit, slot, true, hooks);
@@ -145,9 +205,7 @@ void sim_clear_weapon_busy(KingdomsUnit& unit, uint8_t slot, const TargetHooks& 
 
 int32_t sim_weapon_slot_holds_id(const KingdomsUnit& unit, const KingdomsUnit& other) noexcept {
     for (const auto& slot : unit.weapons) {
-        WeaponTarget target{};
-        static_assert(sizeof(target) == sizeof(slot.block_after_weapon));
-        std::memcpy(&target, slot.block_after_weapon, sizeof(target));
+        const auto target = read_target(slot);
         if (target.marker_or_z == unit_target && target.unit_or_x == other.slot_index)
             return 1;
     }

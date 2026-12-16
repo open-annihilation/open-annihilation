@@ -5,7 +5,6 @@
 #pragma once
 
 #include "oa/kingdoms/sim/combat/shots.hpp"
-#include "oa/kingdoms/sim/core/commands.hpp"
 #include "oa/kingdoms/sim/core/pool.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
 
@@ -13,6 +12,15 @@
 #include <string_view>
 
 namespace oa::kingdoms::sim::combat {
+
+/// Reads the mana cost at the caster's current strength.
+/// @param spell definition supplying the unscaled cost
+/// @param unit caster, or null for a zero cost
+/// @param walk live unit definitions and veteran settings
+/// @return the full quotient before the caller rounds it to a pool value
+[[nodiscard]] double mana_per_shot(
+    const KingdomsWeapon& spell, const KingdomsUnit* unit, const core::walk::WalkHooks& walk
+);
 
 #pragma pack(push, 1)
 
@@ -57,10 +65,29 @@ struct AnnouncementHooks {
     KingdomsUnit* (*weapon_target)(void*, KingdomsUnit&, uint32_t index){};
     /// Reads the slot's three 16.16 coordinates after the target check.
     map::CellPoint (*slot_position)(void*, const KingdomsWeaponSlot&){};
-    /// Returns the weapon's mana cost at the firing unit's level, rounded to float.
-    float (*shot_cost)(void*, const KingdomsWeapon&, const KingdomsUnit&){};
     /// Queries the behavior. Only the low byte decides whether the shot stays local.
     int32_t (*keep_shot)(void*, oa_ref32 behavior){};
+    /// Resolve a target and start aiming, then check the live aim and mana.
+    bool (*aim)(void*, oa_ref32 behavior, KingdomsUnit&, KingdomsWeaponSlot&){};
+    bool (*ready)(void*, oa_ref32 behavior, KingdomsUnit&, KingdomsWeaponSlot&){};
+    /// Resolves a unit's script machine and model pieces. Required for piece queries.
+    script::calls::PieceTable (*pieces)(void*, const KingdomsUnit&){};
+    /// Reads the behavior's low byte. Nonzero aims directly at the unit origin.
+    int32_t (*direct_aim)(void*, oa_ref32 behavior){};
+    /// Computes both aim words for the displacement from the firing piece in 16.16.
+    void (*solve_aim)(
+        void*, oa_ref32 behavior, KingdomsUnit&, KingdomsWeaponSlot&, const map::CellPoint&
+    ){};
+    /// Checks the behavior's range and target restrictions. A nonzero word allows aiming.
+    int32_t (*unit_range)(
+        void*, oa_ref32, const KingdomsUnit&, const KingdomsUnit&, const KingdomsWeapon&
+    ){};
+    /// Checks the ground point with the equipped behavior. A nonzero word allows aiming.
+    int32_t (*point_range)(
+        void*, oa_ref32, const KingdomsUnit&, const map::CellPoint&, const KingdomsWeapon&
+    ){};
+    /// Announces the two updated angles and the slot after AimWeapon returns.
+    void (*send_aim)(void*, const KingdomsUnit&, uint16_t, uint16_t, uint8_t){};
 };
 
 /// The same unit pool and script calls serve a death and the sweep it can start.
@@ -68,7 +95,6 @@ struct Announcements {
     core::units::UnitEnv& units;
     core::pool::DeathHooks death{};
     script::calls::ScriptCallHooks scripts{};
-    core::commands::ManaHooks mana{};
     AnnouncementHooks calls{};
 };
 
@@ -107,6 +133,59 @@ void net_send_weapon_hit(
     uint32_t kind,
     uint32_t heading
 );
+
+/// Resolves the ground or unit point for a spell and leads a moving target.
+/// @param[in,out] env match, terrain, movement and model state
+/// @param[in,out] unit caster, whose stale target is cleared
+/// @param[in,out] point world position in 16.16, unchanged if no target remains
+/// @param slot zero-based spell index
+/// @return whether the slot has a target
+[[nodiscard]] bool
+sim_weapon_point(Announcements& env, KingdomsUnit& unit, map::CellPoint& point, uint32_t slot);
+
+/// Updates the slot's target point and angles from the firing piece.
+/// @param[in,out] env live piece, target and behavior services
+/// @param behavior equipped spell's behavior
+/// @param[in,out] unit casting unit
+/// @param[in,out] slot equipped spell
+void sim_refresh_weapon_aim(
+    Announcements& env, oa_ref32 behavior, KingdomsUnit& unit, KingdomsWeaponSlot& slot
+);
+
+/// Checks mana, reload, aim tolerance and facing before a spell can fire.
+/// @param[in,out] env live match and movement pool
+/// @param behavior equipped spell's behavior
+/// @param[in,out] unit casting unit
+/// @param[in,out] slot equipped spell
+/// @return whether the new aim was accepted
+/// @quirk A rejected aim keeps the updated target position but restores both old angles.
+[[nodiscard]] bool sim_weapon_ready(
+    Announcements& env, oa_ref32 behavior, KingdomsUnit& unit, KingdomsWeaponSlot& slot
+);
+
+/// Checks whether the horizontal distance is below the spell's minimum.
+/// @param unit casting unit
+/// @param point ground point or target position, in 16.16
+/// @param spell equipped definition
+/// @return true only for a point strictly inside the minimum
+[[nodiscard]] bool inside_minimum_range(
+    const KingdomsUnit& unit, const map::CellPoint& point, const KingdomsWeapon& spell
+) noexcept;
+
+/// Chooses a unit or ground target, sets the rest heading and starts AimWeapon.
+/// @param[in,out] env live match, model, path and behavior services
+/// @param behavior equipped spell's behavior
+/// @param[in,out] unit casting unit
+/// @param[in,out] slot equipped spell
+/// @return whether the target is valid, including while an earlier aim is pending
+[[nodiscard]] bool
+sim_aim_weapon(Announcements& env, oa_ref32 behavior, KingdomsUnit& unit, KingdomsWeaponSlot& slot);
+
+/// Advances the equipped spells, including pending releases and selection changes.
+/// @param[in,out] env live definitions, unit walk, shot storage, aim and script services
+/// @param[in,out] unit caster whose slots are due this tick
+/// @quirk An already requested release can proceed without starting a new firing script.
+void sim_step_weapon_slots(Announcements& env, KingdomsUnit& unit);
 
 /// Claims a shot, starts its behavior, spends mana, shares it and runs RockUnit.
 ///

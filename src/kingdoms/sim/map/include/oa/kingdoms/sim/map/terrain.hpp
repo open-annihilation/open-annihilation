@@ -21,6 +21,10 @@ namespace oa::data::save_bank {
 struct Bank;
 }
 
+namespace oa::kingdoms::sim::movement {
+struct Motion;
+}
+
 namespace oa::kingdoms::sim::map {
 
 /// Two cell coordinates, each a signed short.
@@ -34,20 +38,7 @@ using TerrainTile = KingdomsTerrainTile;
 
 /// One corner of a terrain quad. The picture leaves the specular word unset;
 /// stored quads write 0 there.
-struct TerrainVertex {
-    float x{};
-    float y{};
-    float z{};
-    float rhw{};
-    uint32_t colour{};
-    uint32_t specular{};
-    float u{};
-    float v{};
-};
-
-OA_ASSERT_SIZE(TerrainVertex, 32);
-OA_ASSERT_OFFSET(TerrainVertex, colour, 16);
-OA_ASSERT_OFFSET(TerrainVertex, u, 24);
+using TerrainVertex = KingdomsDrawVertex;
 
 /// Wave amplitude, the depth multiplier, and whether detailed water is drawn.
 struct WaveSettings {
@@ -265,6 +256,16 @@ map_cell_height_byte(const KingdomsGame& game, std::span<const MapPlot> plots, C
 [[nodiscard]] int32_t
 map_ground_height(const KingdomsGame& game, std::span<const MapPlot> plots, const CellPoint& pos);
 
+/// Samples the higher of the ground and the supplied water level.
+/// @param game map dimensions
+/// @param plots row-major cells
+/// @param pos world position
+/// @param sea minimum height in whole world units
+/// @return the sampled height in whole world units
+[[nodiscard]] int32_t sampled_height(
+    const KingdomsGame& game, std::span<const MapPlot> plots, const CellPoint& pos, int32_t sea
+);
+
 /// Average of a cell's high and low corner bytes, or -1 off the map.
 ///
 /// The cell is each high half divided by 16 toward zero.
@@ -346,6 +347,27 @@ void map_set_hover_or_ground_height(
     std::span<const MapPlot> plots,
     KingdomsUnit& unit,
     const KingdomsUnitDef& def
+);
+
+/// Fits the unit to the ground under the four corners of the model's selection face.
+/// A unit without a selection face or with any corner outside the grid keeps its pose.
+/// @param game grid, water level and current tick
+/// @param plots height samples
+/// @param[in,out] unit position and orientation to settle
+/// @param def unit type supplying slope scales and hover traits
+/// @param corners selection face in vertex index order, empty when absent
+/// @param motion movement for hover bobbing, required only for a live, free hover unit
+/// @param context display clock owner
+/// @param clock display time read once per hovering corner
+void map_settle_pieces(
+    const KingdomsGame& game,
+    std::span<const MapPlot> plots,
+    KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    std::span<const KingdomsPoint> corners,
+    const movement::Motion* motion,
+    void* context,
+    uint32_t (*clock)(void*)
 );
 
 /// Settles a placed unit and clears the settle flag.

@@ -14,6 +14,14 @@
 
 namespace oa::kingdoms::present::core {
 
+/// Clears samples whose auxiliary depth is at or below the given threshold.
+/// @param picture indexed destination with an equally sized depth plane
+/// @param threshold last depth to erase
+/// @param access resolves both tightly packed planes
+void render_write_picture_key(
+    const Picture& picture, uint8_t threshold, const PictureAccess& access
+) noexcept;
+
 /// Lists picture operations awaiting shared drawing support.
 /// @return names in a fixed order
 [[nodiscard]] std::span<const std::string_view> pending_render_core_21() noexcept;

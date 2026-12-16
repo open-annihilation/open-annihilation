@@ -18,6 +18,7 @@ target_link_libraries(oa-kingdoms-sim-map
     oa-options
     oa::base::game_math
     oa::sim::build_site
+    oa::sim::occupancy_shared
     oa::kingdoms::sim::movement
   PUBLIC
     oa::kingdoms::sim::core_effect)

@@ -4,11 +4,10 @@
 #include "oa/kingdoms/present/model/geometry.hpp"
 
 #include "oa/formats/objects3d.hpp"
+#include "oa/kingdoms/present/model/faces.hpp"
 
 #include <array>
 #include <bit>
-#include <cstdio>
-#include <cstdlib>
 #include <vector>
 
 namespace oa::kingdoms::present::model {
@@ -26,16 +25,20 @@ void store_record(uint8_t* destination, const Record& record) {
 
 } // namespace
 
-base::bytes::DecodeError
-fs_relocate_object3d_tree(oa_ref32 base, std::span<uint8_t> file, const GeometryHooks& hooks) {
+base::bytes::DecodeError fs_relocate_object3d_tree(
+    oa_ref32 base, std::span<uint8_t> file, const GeometryHooks& hooks, int32_t* height
+) {
     namespace model_file = formats::objects3d;
     std::vector<model_file::ObjectOffsets> offsets;
     const auto tree = model_file::load_3do(std::as_bytes(file), &offsets);
     if (!tree.ok())
         return tree.error;
-    if (!hooks.render_sort_piece_faces) {
-        std::fputs("render_sort_piece_faces not implemented\n", stderr);
-        std::abort();
+
+    if (height) {
+        const auto maximum = model_file::maximum_height_fixed(*tree.value);
+        if (!maximum.ok())
+            return maximum.error;
+        *height = *maximum.value;
     }
 
     const auto optional = [base](uint32_t at) { return at ? base + at : 0u; };
@@ -82,7 +85,10 @@ fs_relocate_object3d_tree(oa_ref32 base, std::span<uint8_t> file, const Geometry
             face.flags = static_cast<uint32_t>(source.is_colored);
             faces.push_back(face);
         }
-        hooks.render_sort_piece_faces(hooks.context, base + at.header, node, faces);
+        if (hooks.render_sort_piece_faces)
+            hooks.render_sort_piece_faces(hooks.context, base + at.header, node, faces);
+        else
+            render_sort_piece_faces(node, faces, piece);
         store_record(file.data() + at.header, node);
         auto* target = file.data() + at.primitives;
         for (const auto& face : faces) {

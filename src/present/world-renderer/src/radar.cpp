@@ -4,6 +4,7 @@
 #include "oa/present/world_renderer/world_radar.hpp"
 
 #include "oa/present/blit.hpp"
+#include "oa/present/drawing/radar.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/polygon.hpp"
 #include "oa/present/raster.hpp"
@@ -19,20 +20,18 @@ namespace oa::present::world_renderer {
 
 namespace {
 
-int32_t high_word(oa_fixed value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
-
-// Picture column of a map position.
-int32_t radar_column(const Game& game, const FixedVec3& position) noexcept {
-    return game.radar_width * high_word(position.x) / game.map_pixel_width;
-}
-
-// Picture row of a map position: its z less half its height, as the
-// battlefield projection places it.
-int32_t radar_row(const Game& game, const FixedVec3& position) noexcept {
-    return (high_word(position.z) - (high_word(position.y) >> 1)) * game.radar_height /
-           game.map_pixel_height;
+/// TA uses the whole fitted map, without inside margins.
+drawing::RadarProjection projection(const Game& game) noexcept {
+    return {
+        game.radar_width,
+        game.radar_height,
+        game.map_pixel_width,
+        game.map_pixel_height,
+        0,
+        0,
+        game.radar_offset_x,
+        game.radar_offset_y
+    };
 }
 
 // Picture radius of a map-pixel distance.
@@ -114,8 +113,8 @@ void draw_projectiles(
         if (weapon == nullptr ||
             (host.projectile_hidden != nullptr && host.projectile_hidden(host.user, shot)))
             continue;
-        const auto x = radar_column(game, shot.position);
-        const auto y = radar_row(game, shot.position);
+        const auto [x, y] =
+            projection(game).project(shot.position.x, shot.position.y, shot.position.z);
         const bool seen =
             host.point_visible != nullptr && host.point_visible(host.user, shot.position);
         if ((weapon->flags & radar_icon_weapon_flags) == 0) {
@@ -181,17 +180,11 @@ void radar_build_picture(
     const int32_t map_h = game.map_pixel_height;
     if (map_w <= 0 || map_h <= 0 || host.create_surface == nullptr)
         return;
-    int32_t width = radar_picture_size;
-    int32_t height = radar_picture_size;
-    if (map_w < map_h) {
-        width = map_w * radar_picture_size / map_h;
-        game.radar_offset_x = static_cast<int16_t>((radar_picture_size - width) / 2);
-        game.radar_offset_y = 0;
-    } else {
-        height = map_h * radar_picture_size / map_w;
-        game.radar_offset_x = 0;
-        game.radar_offset_y = static_cast<int16_t>((radar_picture_size - height) / 2);
-    }
+    const auto fit = drawing::fit_radar(map_w, map_h, radar_picture_size, radar_picture_size);
+    const int32_t width = fit.width;
+    const int32_t height = fit.height;
+    game.radar_offset_x = static_cast<int16_t>(fit.x);
+    game.radar_offset_y = static_cast<int16_t>(fit.y);
     game.radar_width = static_cast<int16_t>(width);
     game.radar_height = static_cast<int16_t>(height);
     surfaces.picture = host.create_surface(host.user, radar_picture_name, width, height);
@@ -240,9 +233,11 @@ void radar_build_picture(
 
 void radar_free_surfaces(RadarSurfaces& surfaces, const RadarSurfaceHost& host) noexcept {
     if (host.free_surface != nullptr) {
-        host.free_surface(host.user, surfaces.picture);
-        host.free_surface(host.user, surfaces.mapped);
-        host.free_surface(host.user, surfaces.final_image);
+        drawing::release_radar_surfaces(
+            surfaces.picture, surfaces.mapped, surfaces.final_image, [&](auto* surface) {
+                host.free_surface(host.user, surface);
+            }
+        );
     }
     surfaces.picture = nullptr;
     surfaces.mapped = nullptr;
@@ -306,27 +301,21 @@ void radar_fill_mapped(
         return;
     const auto viewer_bit = static_cast<uint16_t>(1U << (game.viewpoint_player & 0x1f));
     const auto unexplored = game_ui_color(game, ui_color_unexplored);
-    const int32_t width = game.radar_width;
-    const int32_t height = game.radar_height;
-    // The sight grid is sampled at half the map-cell resolution.
-    const auto grid_w = game.map_width / 2;
-    const auto grid_h = game.map_height;
-    const uint8_t* source = surfaces.picture->pixels;
-    uint8_t* target = surfaces.mapped->pixels;
-    int32_t row_acc = 0;
-    for (int32_t row = 0; row < height; ++row) {
-        int32_t col_acc = 0;
-        for (int32_t col = 0; col < width; ++col) {
-            const auto cell = (row_acc / height) * grid_w + col_acc / width;
-            auto color = unexplored;
-            if ((inputs.sight_grid[cell] & viewer_bit) != 0)
-                color = inputs.coverage[cell] == 0 ? inputs.gray_table[*source] : *source;
-            *target++ = color;
-            ++source;
-            col_acc += grid_w;
-        }
-        row_acc += grid_h / 2;
-    }
+    drawing::map_radar_picture(
+        surfaces.mapped->pixels,
+        game.radar_width,
+        surfaces.picture->pixels,
+        game.radar_width,
+        game.radar_width,
+        game.radar_height,
+        game.map_width / 2,
+        game.map_height / 2,
+        viewer_bit,
+        unexplored,
+        inputs.sight_grid,
+        inputs.coverage,
+        inputs.gray_table
+    );
     game.radar_blink_flags = static_cast<uint16_t>(game.radar_blink_flags | radar_flag_redraw);
 }
 
@@ -348,15 +337,12 @@ uint32_t radar_compose_final(
     const bool limited = (game.visibility_flags & visibility_flags_radar_limited) != 0;
     const auto viewer = game.viewpoint_player;
     const bool blink = (game.radar_blink_flags & radar_flag_blink) != 0;
-    for (uint32_t slot = 0; slot < world.unit_slot_count; ++slot) {
-        const Unit& unit = world.units[slot];
-        if (unit.type_index == 0)
-            continue;
-        if (!full_radar && limited && (unit.flags & radar_contact_flags) == 0 &&
-            !shown_as_own(world, unit, viewer, host.allied_units_shown))
-            continue;
-        const auto x = radar_column(game, unit.position);
-        const auto y = radar_row(game, unit.position);
+    const auto visible = [&](const Unit& unit) {
+        return unit.type_index != 0 &&
+               (full_radar || !limited || (unit.flags & radar_contact_flags) != 0 ||
+                shown_as_own(world, unit, viewer, host.allied_units_shown));
+    };
+    const auto draw = [&](const Unit& unit, int32_t x, int32_t y) {
         // A unit hit in the last few seconds flashes between its player's
         // blip and the bright one the unit under the cursor takes. 3.1c drew
         // nothing in place of the bright blip, which in a large battle took
@@ -379,11 +365,19 @@ uint32_t radar_compose_final(
             if ((def->flags & OA_UNIT_DEF_FLAG_ANTI_WEAPONS) != 0)
                 draw_interceptor_rings(world, unit, target, x, y);
         }
-        if (listed < hot_units.size()) {
-            hot_units[listed] = {unit.id, game.radar_offset_x + x, game.radar_offset_y + y};
-            ++listed;
-        }
-    }
+    };
+    const auto append = [&](const Unit& unit, int32_t x, int32_t y) {
+        if (listed < hot_units.size())
+            hot_units[listed++] = {unit.id, x, y};
+    };
+    drawing::plot_radar_units(
+        std::span<const Unit>{world.units, world.unit_slot_count},
+        projection(game),
+        visible,
+        [](const Unit& unit) { return unit.position; },
+        draw,
+        append
+    );
     draw_projectiles(world, target, sprites, host);
     game.radar_blink_flags = static_cast<uint16_t>(game.radar_blink_flags | radar_flag_redraw);
     return listed;

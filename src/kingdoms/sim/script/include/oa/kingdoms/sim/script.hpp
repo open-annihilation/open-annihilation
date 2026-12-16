@@ -7,10 +7,12 @@
 // The piece group checks the owning unit's carry chain.
 #pragma once
 
+#include "oa/kingdoms/sim/script/binding.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
 #include "oa/kingdoms/sim/script/machine.hpp"
 #include "oa/kingdoms/sim/script/pieces.hpp"
 #include "oa/kingdoms/sim/script/program.hpp"
+#include "oa/kingdoms/sim/script/unit_host.hpp"
 #include "oa/kingdoms/sim/script/values.hpp"
 #include "oa/kingdoms/sim/script/wind.hpp"
 
