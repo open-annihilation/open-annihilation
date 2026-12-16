@@ -149,6 +149,15 @@ def main(command):
           chapter + save + resume + [None] * 12, None,
           "OA screen savegame", "Saved chapter to ", "Walk/f.tak", "F2Menu closed at tick 3.",
           "OA screen loadgame", "Restored chapter at tick 3.", "Campaign battle at tick 4,")
+    # Return to the journal, cancel the file list, then load without starting a fresh battle.
+    book_load = click(496, 432)
+    escape = key(27, 41)
+    reopened = check([*command, "--seed", "7"], "load from the campaign book",
+                     chapter + save + [escape, book_load, escape, book_load, key(13, 40), None],
+                     None, "Saved chapter to ", "Restored chapter at tick 3.",
+                     "Campaign battle at tick 4,")
+    if reopened.count("OA screen loadgame") != 2 or reopened.count("Campaign battle at tick 1,") != 1:
+        sys.exit(f"Expected cancellation to leave the book open and a single fresh start\n{reopened}")
     check([*command, "--seed", "7"], "resume the flying escort in Iron Plague",
           iron + [start, key(13, 40)] + [None] * 12 + save + resume + [None] * 15, None,
           "Mission started. Live units: 22.", "Restored chapter at tick 13.",
