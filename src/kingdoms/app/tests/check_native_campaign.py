@@ -9,7 +9,7 @@ import re
 import sys
 import tempfile
 
-from battle_steps import DARIEN_FRAME, check, click, darien_steps, key
+from battle_steps import DARIEN_FRAME, check, click, darien_steps, key, secondary
 
 
 def scroll(scan, cells):
@@ -142,7 +142,8 @@ def main(command):
             for name in ("software", "hardware-2d", "legacy-3d", "full-3d")))
     chapter = darien_steps() + [key(13, 40), click(192, 216), click(260, 180)]
     pause = key(1073741882, 58)
-    save = [pause, click(424, 204), key(102, 9), key(13, 40), key(27, 41)]
+    save_button = click(424, 204)
+    save = [pause, save_button, key(102, 9), key(13, 40), key(27, 41)]
     resume = [None, None, pause, click(340, 204), key(13, 40)]
     check([*command, "--seed", "7"], "resume a chapter while Emen is moving",
           chapter + save + resume + [None] * 12, None,
@@ -152,6 +153,26 @@ def main(command):
           iron + [start, key(13, 40)] + [None] * 12 + save + resume + [None] * 15, None,
           "Mission started. Live units: 22.", "Restored chapter at tick 13.",
           "Campaign battle at tick 14,")
+    # Accept Load from the keyboard while the pointer remains on the east edge.
+    check([*command, "--seed", "7"], "scroll after loading a chapter",
+          chapter + save + resume[:-1] + [click(639, 230)[:1], key(13, 40), None, None], None,
+          "OA screen loadgame", "Restored chapter at tick 3.", "Scrolled view to ")
+    # Save owns the clicks, but releasing an arrow or moving to an edge
+    # still determines whether the camera pans when play resumes.
+    right = key(1073741903, 79)
+    cancel = key(27, 41)
+    paused = darien_steps() + [key(13, 40), pause]
+    dismiss = [cancel, cancel, None, None]
+    released = check(command, "release the arrow inside Save",
+                     paused + [[right[0]], save_button, [right[1]]] + dismiss,
+                     None, "OA screen savegame", "F2Menu closed at tick 1.")
+    if "Scrolled view" in released:
+        sys.exit("The camera kept moving after the arrow was released inside Save")
+    edge = check(command, "secondary click on Save and move to the edge",
+                 paused + [save_button, key(102, 9), secondary(500, 374), click(639, 230)[:1]] + dismiss,
+                 None, "OA screen savegame", "F2Menu closed at tick 1.", "Scrolled view to ")
+    if "Saved chapter to " in edge:
+        sys.exit("A secondary click confirmed the save")
     live = check(command, "play and abandon",
           darien + [start, key(13, 40), click(192, 216), click(260, 180), key(27, 41), back],
           "5b92702a280da947a00fcae47ef9a33d5b29e257aa005a59241581f7e4e8c35f",

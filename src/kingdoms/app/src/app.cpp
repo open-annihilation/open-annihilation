@@ -1029,14 +1029,13 @@ bool chooser_event(Runtime& runtime, const MenuEvent& event) {
     ui::gui::WindowMessage message{};
     if (!chooser_message(event, runtime.dragging, message))
         return false;
-    if (event.kind == MenuEvent::Kind::move) {
-        if (runtime.battle) {
-            runtime.battle_x = event.x;
-            runtime.battle_y = event.y;
-        } else
-            (void)runtime.menu->handle(event);
-    }
+    if (!runtime.battle && event.kind == MenuEvent::Kind::move)
+        (void)runtime.menu->handle(event);
     runtime.chooser->input(message);
+    // Load replaces the battle that received the last mouse motion.
+    if (runtime.chooser->action() == Chooser::Action::load && runtime.showing_battle &&
+        runtime.battle)
+        track_menu_pointer(*runtime.battle, runtime.battle_x, runtime.battle_y, event.focused);
     finish_chooser(runtime);
     return true;
 }
@@ -1511,20 +1510,24 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return runtime.overlay.wheel(event.x, event.y, event.notches);
     if (event.right && !runtime.showing_battle)
         return false;
-    if (runtime.chooser)
-        return chooser_event(runtime, event);
     const bool key = event.kind == MenuEvent::Kind::key;
     if (key || event.kind == MenuEvent::Kind::key_up)
         runtime.keyboard.update(event.key, key);
+    if (runtime.showing_battle && runtime.battle &&
+        (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
+         event.kind == MenuEvent::Kind::release)) {
+        runtime.battle_x = event.x;
+        runtime.battle_y = event.y;
+        if (battle_menu_open(*runtime.battle))
+            track_menu_pointer(*runtime.battle, event.x, event.y, event.focused);
+    }
+    if (runtime.chooser)
+        return !event.right && chooser_event(runtime, event);
     if (runtime.showing_battle) {
         if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape &&
             (!runtime.battle || !battle_menu_open(*runtime.battle)))
             return return_from_battle(runtime);
         if (runtime.battle) {
-            if (event.kind == MenuEvent::Kind::move) {
-                runtime.battle_x = event.x;
-                runtime.battle_y = event.y;
-            }
             if (runtime.overlay.modal()) {
                 if (event.kind == MenuEvent::Kind::move)
                     return runtime.overlay.hover(event.x, event.y);

@@ -87,6 +87,13 @@ enum class BattleAction : uint8_t;
 /// @return true while the menu is open
 [[nodiscard]] bool battle_menu_open(const LiveBattle& battle);
 
+/// Carries the pointer through a dialog or a chapter load without issuing commands.
+/// @param[in,out] battle match to resume at the new position
+/// @param x cursor column
+/// @param y cursor row
+/// @param focused whether the game window has keyboard focus
+void track_menu_pointer(LiveBattle& battle, int32_t x, int32_t y, bool focused);
+
 /// Opens an in-progress save of the selected chapter for the match loader.
 /// @param[in,out] battle new match to receive the saved chapter
 /// @param story selected campaign and mission

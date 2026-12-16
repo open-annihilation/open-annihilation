@@ -21,6 +21,12 @@ def click(x, y):
     return [{"kind": "pointer_move", "x": x, "y": y}, {"kind": "button_down"}, {"kind": "button_up"}]
 
 
+def secondary(x, y):
+    """Click with the secondary pointer button."""
+    move, press, release = click(x, y)
+    return [move, dict(press, button="right"), dict(release, button="right")]
+
+
 def key(code, scan):
     """Press and release a keyboard key."""
     return [{"kind": kind, "keycode": code, "scancode": scan} for kind in ("key_down", "key_up")]

@@ -11,13 +11,7 @@ import re
 import sys
 import tempfile
 
-from battle_steps import check, click, key
-
-
-def secondary(x, y):
-    """Click with the secondary pointer button."""
-    move, press, release = click(x, y)
-    return [move, dict(press, button="right"), dict(release, button="right")]
+from battle_steps import check, click, key, secondary
 
 
 def controls(command):
@@ -110,14 +104,27 @@ def controls(command):
 
     pause = key(1073741896, 72)
     menu = key(1073741882, 58)
+    # A paused camera resumes at the pointer's current position. Check both
+    # directions, including motion handled by Settings while it covers the menu.
+    edge = click(639, 230)[:1]
+    cancel = key(27, 41)
+    steps = start + [edge, menu, click(436, 278), None, None]
+    report = check(command, "resume away from edge", steps, None, "Scrolled view to ",
+                   "F2Menu closed at tick")
+    if "Scrolled view to " in report.split("F2Menu closed at tick")[1]:
+        sys.exit(f"Camera kept scrolling after clicking Resume\n{report}")
+    steps = start + [menu, click(88, 204), edge, cancel, cancel, None]
+    report = check(command, "resume at edge", steps, None, "OA screen oa_settings",
+                   "F2Menu closed at tick")
+    if "Scrolled view to " not in report.split("F2Menu closed at tick")[1]:
+        sys.exit(f"Camera missed the pointer at the edge after Settings\n{report}")
     # Opening the menu interrupts an unfinished press but preserves the selected unit.
-    interrupted = king + [patrol[:2], menu, None, key(27, 41), None, patrol[2:], click(320, 185)]
+    interrupted = king + [patrol[:2], menu, None, cancel, None, patrol[2:], click(320, 185)]
     report = check(command, "menu interrupts patrol press", interrupted + [None] * 90, None,
                    "F2Menu closed at tick")
     check_arrival(report)
     # A release inside a dialog belongs to that dialog. The first order after
     # Resume must work even when it uses the opposite mouse button.
-    cancel = key(27, 41)
     for layout, press, order in (
         (1, secondary(565, 89), click(320, 185)),
         (0, click(320, 185), secondary(320, 185)),

@@ -11936,6 +11936,27 @@ void battle_unit_command(
 
 } // namespace
 
+/// Updates the hover position when the playfield has the pointer again.
+static void update_playfield_pointer(Setup& state) {
+    state.pointer_received = true;
+    state.game.mouse_x = state.pointer.sample.x;
+    state.game.mouse_y = state.pointer.sample.y;
+    state.game.hover_unit = 0;
+}
+
+/// Records the pointer position even while a dialog owns the gesture.
+static void sample_battle_pointer(Setup& state, int32_t x, int32_t y, bool focused) {
+    state.pointer_seen = true;
+    state.pointer_focused = focused;
+    present::core::restore_cursor_sample(state.pointer, {x, y});
+    if (!state.pause_menu)
+        update_playfield_pointer(state);
+}
+
+void track_menu_pointer(LiveBattle& battle, int32_t x, int32_t y, bool focused) {
+    sample_battle_pointer(*battle.state, x, y, focused);
+}
+
 /// Applies a device event to the last displayed battle frame.
 static void apply_battle_input(Setup& state, const MenuEvent& event) {
     auto& game = state.game;
@@ -12002,17 +12023,11 @@ static void apply_battle_input(Setup& state, const MenuEvent& event) {
     using Kind = MenuEvent::Kind;
     if (event.kind != Kind::move && event.kind != Kind::press && event.kind != Kind::release)
         return;
-    state.pointer_seen = true;
-    state.pointer_focused = event.focused;
-    present::core::restore_cursor_sample(state.pointer, {event.x, event.y});
-    state.pointer_received = true;
-    game.mouse_x = event.x;
-    game.mouse_y = event.y;
+    sample_battle_pointer(state, event.x, event.y, event.focused);
     const auto& area = state.play_area;
     constexpr uint32_t captured = 8, radar_drag = 0x20;
     const bool inside =
         event.x >= area.x1 && event.x <= area.x2 && event.y >= area.y1 && event.y <= area.y2;
-    game.hover_unit = 0;
     if (state.battle_map->expanded)
         return;
     constexpr uint32_t motion = 0x200, left_down = 0x201, left_up = 0x202, right_down = 0x204,
@@ -12159,6 +12174,8 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
                 state.hooks.session_kind(&state, state.game.mission)
             );
             state.pause_menu.reset();
+            if (state.pointer_seen)
+                update_playfield_pointer(state);
             state.game.last_clock = display_clock(state);
             *state.report << "F2Menu closed at tick " << state.game.sim_tick << ".\n";
         }
