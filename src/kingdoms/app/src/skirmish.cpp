@@ -393,6 +393,31 @@ struct WaveEmitter {
     effects::ParticleStore<effects::CircleParticle> store{};
 };
 
+/// Hail keeps byte links into a bounded ring, including a live sentinel.
+struct HailSpray {
+    effects::ParticleEmitter emitter{};
+    std::vector<effects::ParticleNode<effects::HailParticle>> nodes{};
+    std::vector<oa_ref32> recycled{};
+    effects::ParticleRange<effects::HailParticle> store{};
+
+    auto& node(oa_ref32 link) { return nodes.at((link - store.base) / sizeof(nodes.front())); }
+
+    oa_ref32 end() const { return emitter.head; }
+
+    oa_ref32 first() { return successor(end()); }
+
+    oa_ref32 successor(oa_ref32 link) { return node(link).next; }
+
+    auto& record(oa_ref32 link) { return node(link).particle; }
+
+    void erase(oa_ref32 previous, oa_ref32 link, oa_ref32 next) {
+        node(previous).next = next;
+        node(next).previous = previous;
+        recycled.at(store.available++) = link;
+        --emitter.count;
+    }
+};
+
 struct Setup {
     AssetStore& artwork;
     std::unique_ptr<MatchState> owned_state;
@@ -668,6 +693,7 @@ struct Setup {
     scenario::mission_state::EffectSteps effect_steps{};
     sim::combat::ShotPool shots{};
     // Shot records move during compaction. Their emitter references remain stable.
+    std::array<std::unique_ptr<HailSpray>, sim::combat::ShotPool::capacity> hail_sprays{};
     std::array<std::unique_ptr<effects::FlameEmitter>, sim::combat::ShotPool::capacity> flames{};
     std::array<WaveEmitter, sim::combat::ShotPool::capacity> waves{};
     std::vector<oa_ref32> wave_pictures{};
@@ -2191,7 +2217,7 @@ void clear_target(void* owner, KingdomsUnit& unit, uint32_t slot) {
 
 /// A model holds one emitter for construction. Its method slot also
 /// distinguishes it from the other kinds released with the model.
-enum class ModelEmitter : oa_ref32 { inactive, construction, wake, damage, flame, wave };
+enum class ModelEmitter : oa_ref32 { inactive, construction, wake, damage, flame, wave, hail };
 
 constexpr auto fire_base = 2 * Setup::model_count;
 
@@ -2556,6 +2582,144 @@ oa_ref32 shadow_animation(Setup& state, const auto& assets) {
         *state.catalogue.files, assets.shadow_gaf.c_str(), state.game.fx_pcx
     );
     return state.animations.find(archive, assets.shadow_art.c_str());
+}
+
+/// The three attachment ranges keep their identity when the shot pool compacts.
+constexpr oa_ref32 hail_base = wave_base + sim::combat::ShotPool::capacity;
+
+HailSpray& hail_spray(Setup& state, oa_ref32 ref) {
+    auto& item = state.hail_sprays.at(ref - hail_base - 1);
+    if (!item)
+        records::not_implemented("missing hail emitter");
+    return *item;
+}
+
+void launch_hail(
+    Setup& state,
+    const KingdomsHailBehavior& hail,
+    KingdomsShot& shot,
+    const KingdomsUnit& unit,
+    const KingdomsWeaponSlot& slot,
+    const sim::combat::LaunchSite& site
+) {
+    auto& pool = state.hail_sprays;
+    const auto free = std::find(pool.begin(), pool.end(), nullptr);
+    if (free == pool.end())
+        records::not_implemented("hail emitter capacity");
+    const auto ref = hail_base + static_cast<oa_ref32>(free - pool.begin() + 1);
+
+    struct Launch {
+        Setup& state;
+        const sim::combat::LaunchSite& site;
+    } launch{state, site};
+
+    sim::combat::HailHooks actions{};
+    actions.context = &launch;
+    actions.launch = [](void* owner,
+                        const KingdomsHailBehavior&,
+                        KingdomsShot& current,
+                        const KingdomsUnit& caster,
+                        const KingdomsWeaponSlot&) {
+        auto& start = *static_cast<Launch*>(owner);
+        sim::combat::sim_launch_remote_shot(
+            current, caster, start.site, start.state.shot_env, start.state.shot_hooks.flight
+        );
+    };
+    sim::combat::HailEmitter ring{};
+    sim::combat::HailNode head{};
+    sim::combat::sim_attach_hail_emitter(
+        hail,
+        shot,
+        unit,
+        slot,
+        {&ring, &head, ref, 1, static_cast<oa_ref32>(ModelEmitter::hail)},
+        state.game,
+        actions
+    );
+    *free = std::make_unique<HailSpray>();
+    auto& spray = **free;
+    spray.emitter = std::bit_cast<effects::ParticleEmitter>(ring);
+    spray.nodes.resize(ring.limit + 1u);
+    spray.recycled.resize(ring.limit);
+    spray.nodes.front().next = head.next;
+    spray.nodes.front().previous = head.previous;
+    spray.store = {ring.head, spray.nodes, 1, spray.recycled, 0};
+}
+
+void bind_hail(Setup& setup) {
+    auto& hooks = setup.shot_hooks.hail;
+    hooks.context = &setup;
+    hooks.burst = [](void* owner,
+                     oa_ref32 child,
+                     int32_t count,
+                     const sim::map::CellPoint& point,
+                     oa_ref32 art,
+                     int32_t explosion,
+                     int32_t delay) {
+        auto& state = match(owner);
+        auto& spray = hail_spray(state, child);
+        effects::render_spawn_velocity_burst(
+            spray.emitter,
+            spray.store,
+            static_cast<uint32_t>(count),
+            point,
+            {art, state.animations.sequence(art)},
+            explosion,
+            delay,
+            state.game
+        );
+    };
+    hooks.reap = [](void* owner, oa_ref32 child) -> uint8_t {
+        auto& state = match(owner);
+        auto& spray = hail_spray(state, child);
+        effects::ParticleHooks particles{};
+        particles.context = owner;
+        particles.smoke = [](void* context,
+                             oa_ref32 ref,
+                             uint32_t count,
+                             const sim::map::CellPoint& point,
+                             int32_t period,
+                             uint8_t kind,
+                             uint8_t steam) {
+            auto& active = match(context);
+            if (!ref || ref != active.spray.smoke)
+                records::not_implemented("hail smoke");
+            effects::render_spawn_smoke(
+                active.smoke,
+                active.emitters.puffs,
+                active.game,
+                effects::ParticleSequences(active.animations),
+                active.runtime_seed,
+                count,
+                point,
+                period,
+                kind,
+                steam
+            );
+        };
+        return oa::sim::particles_shared::walk_particles(
+            spray, [&](effects::HailParticle& particle) {
+                const auto* frames = state.animations.sequence(particle.animation.sequence);
+                if (!frames)
+                    records::not_implemented("hail animation");
+                return !effects::render_step_particle_gravity(
+                    particle, state.world_effects, state.plots, *frames, state.spray, particles
+                );
+            }
+        );
+    };
+    hooks.draw = [](void* owner, oa_ref32 child) {
+        auto& state = match(owner);
+        const auto& spray = hail_spray(state, child);
+        const auto& h = state.battle.hooks;
+        const auto& box = state.play_area;
+        effects::render_draw_list_frames(
+            std::bit_cast<effects::ParticleChain>(spray.emitter),
+            spray.store,
+            {state.game, {box.x1, box.y1, box.x2, box.y2}, state.world_effects.pictures},
+            {h.context, h.holder, h.acquire, h.release}
+        );
+    };
 }
 
 void start_animation(Setup& state, KingdomsFeatureCursor& cursor, oa_ref32 art, int32_t frame) {
@@ -7885,6 +8049,7 @@ void bind_death(Setup& setup) {
             records::not_implemented("spell model");
         return model.table();
     };
+    bind_hail(setup);
     setup.shot_hooks.scripts = announcements.scripts;
     setup.shot_hooks.pieces = [](void* owner, const KingdomsUnit& unit, uint32_t, int32_t) {
         return match(owner).announcements.calls.pieces(owner, unit);
@@ -7916,6 +8081,10 @@ void bind_death(Setup& setup) {
     };
     setup.shot_env.calls.release_attachment = [](void* owner, oa_ref32 ref, int32_t flags) {
         auto& state = match(owner);
+        if (ref > hail_base) {
+            state.hail_sprays.at(ref - hail_base - 1).reset();
+            return;
+        }
         if (ref > wave_base) {
             auto& wave = state.waves.at(ref - wave_base - 1);
             wave.list = {};
@@ -9959,6 +10128,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             WaveContext wave{state, state.types.weapons.at(behavior - 1).assets.remote};
             return sim::combat::render_draw_wave(wave.remote, shot, state.shot_env, wave.hooks());
         }
+        if (kind == hail)
+            return sim::combat::sim_forward_hail_slot_38(shot, state.shot_hooks.hail);
         if (kind == wandering) {
             present::view::DueSprite sprite{};
             sprite.position = {shot.live_x, shot.live_y, shot.live_z};
@@ -10585,6 +10756,8 @@ bool select_types(
             return sim::combat::sim_launch_remote_shot(
                 shot, unit, site, state.shot_env, state.shot_hooks.flight
             );
+        case hail:
+            return launch_hail(state, assets.hail, shot, unit, slot, site);
         case wandering: {
             const auto phase = [&](const std::string& name, uint8_t mode) -> oa_ref32 {
                 if (name.empty())
