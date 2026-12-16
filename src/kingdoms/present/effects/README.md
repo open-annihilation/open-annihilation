@@ -8,7 +8,7 @@ Kingdoms draws battle effects over the world: texture emitters, the world-effect
 
 The moving effects of six classes, the teleport trail, the nano spray, flame, wake, smoke and feature smoke, and the ten-layer queue and pool that hold them, are drawn by the engine's particle code, which this library does not link yet. The cloak circle and the kamikaze blast are the range-ring call; Kingdoms cannot make that call until the range-ring layout takes a direct colour.
 
-The battle owns a node store for each emitter. Slot one is the sentinel, with room for the emitter cap after it. Flames and spray stop at the cap. Ground spots replace the oldest spots first. Spray uses the unit's blood colours and the terrain height, while damage flames run the shared animation clock. The view projects and clips flame and smoke centres. Its `SpriteHooks` resolve sequences and draw frames. Wake and smoke spawning use shared particle routines. Each smoke puff draws once from the runtime stream and starts with eight ticks when the requested period is zero.
+The battle owns a node store for each emitter. Slot one is the sentinel, with room for the emitter cap after it. Flames and spray stop at the cap. Spell rings evenly space the particles that fit and choose one animation per particle from the runtime stream. Ground spots replace the oldest spots first. Spray uses the unit's blood colours and the terrain height, while damage flames run the shared animation clock. The view projects and clips flame and smoke centres. Its `SpriteHooks` resolve sequences and draw frames. Wake and smoke spawning use shared particle routines. Each smoke puff draws once from the runtime stream and starts with eight ticks when the requested period is zero.
 
 `kingdoms-present-effects-05` checks live and free ring links, particle records, random draws, terrain impacts, picture choices and animation timing.
 
@@ -18,7 +18,7 @@ Each unit has a header, a source and a test. A unit whose routines are all the e
 | --- | --- | --- | --- |
 | Texture emitters: building one by name, copying a spray or a line of lightning, and the effect picture's colours. | `render_effects_03.hpp` | `src/render-effects-03.cpp` | 0 |
 | The world-effect list, explosion sequences, effect pieces drawn on a unit, and the shared build-energy and damage-flame list walk. | `render_effects_04.hpp` | `src/render-effects-04.cpp` | 2 |
-| Wake pixels, flame and smoke puffs, falling spray and damage flames. | `render_effects_05.hpp` | `src/render-effects-05.cpp` | 0 |
+| Wake pixels, flame and smoke puffs, falling spray, spell rings and damage flames. | `render_effects_05.hpp` | `src/render-effects-05.cpp` | 0 |
 | Hail and circle particles, the spray and visible-particle draws, the effect grid, and effect copies. | `render_effects_06.hpp` | `src/render-effects-06.cpp` | 1 |
 | Damage flame attachment, wake and smoke on a unit, the piece-effect dispatch, lightning subdivision, the flame, hail and circle draws, and the steam puff draw. | `render_effects_07.hpp` | `src/render-effects-07.cpp` | 1 |
 | The effect queue and the emitter pool: the engine's particle code. | `render_effects_08.hpp` | `src/render-effects-08.cpp` | 0 |

@@ -734,6 +734,496 @@ inline constexpr WakeStartChange wake_start_changes[] = {
 };
 // End of reference cases tkxhpqpynz.
 
+// Reference cases, generated: set jpmjhzvynx, 2 cases. Do not edit by hand.
+enum CircleStartBuffer : int8_t { circle_start_particle, circle_start_origin, circle_start_speed };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CircleStartRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CircleStartCase {
+    CircleStartRef particle_ref{};
+    CircleStartRef origin_ref{};
+    CircleStartRef speed_ref{};
+    int32_t life{};
+    uint32_t sequence{};
+    int32_t origin_point[3]{};
+    int32_t speed_point[3]{};
+    CircleStartRef result{};
+    /// Index into circle_start_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr CircleStartCase circle_start_cases[] = {
+    {{circle_start_particle, 0},
+     {circle_start_origin, 0},
+     {circle_start_speed, 0},
+     137,
+     2265034495u,
+     {(-2147483647 - 1), 1898165334, -13837},
+     {-774, 2147483647, 0},
+     {circle_start_particle, 0},
+     0,
+     36},
+    {{circle_start_particle, 0},
+     {circle_start_origin, 0},
+     {circle_start_speed, 0},
+     1,
+     17u,
+     {20397, 707, 12345678},
+     {1, -2, 3},
+     {circle_start_particle, 0},
+     36,
+     36},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CircleStartChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr CircleStartChange circle_start_changes[] = {
+    {circle_start_particle, 0, 0x00},  {circle_start_particle, 1, 0x00},
+    {circle_start_particle, 2, 0x00},  {circle_start_particle, 3, 0x80},
+    {circle_start_particle, 4, 0x56},  {circle_start_particle, 5, 0xb4},
+    {circle_start_particle, 6, 0x23},  {circle_start_particle, 7, 0x71},
+    {circle_start_particle, 8, 0xf3},  {circle_start_particle, 9, 0xc9},
+    {circle_start_particle, 10, 0xff}, {circle_start_particle, 11, 0xff},
+    {circle_start_particle, 12, 0xfa}, {circle_start_particle, 13, 0xfc},
+    {circle_start_particle, 14, 0xff}, {circle_start_particle, 15, 0xff},
+    {circle_start_particle, 16, 0xff}, {circle_start_particle, 17, 0xff},
+    {circle_start_particle, 18, 0xff}, {circle_start_particle, 19, 0x7f},
+    {circle_start_particle, 20, 0x00}, {circle_start_particle, 21, 0x00},
+    {circle_start_particle, 22, 0x00}, {circle_start_particle, 23, 0x00},
+    {circle_start_particle, 24, 0xff}, {circle_start_particle, 25, 0xae},
+    {circle_start_particle, 26, 0x01}, {circle_start_particle, 27, 0x87},
+    {circle_start_particle, 28, 0x89}, {circle_start_particle, 29, 0x00},
+    {circle_start_particle, 30, 0x00}, {circle_start_particle, 31, 0x00},
+    {circle_start_particle, 32, 0x89}, {circle_start_particle, 33, 0x00},
+    {circle_start_particle, 34, 0x00}, {circle_start_particle, 35, 0x00},
+    {circle_start_particle, 0, 0xad},  {circle_start_particle, 1, 0x4f},
+    {circle_start_particle, 2, 0x00},  {circle_start_particle, 3, 0x00},
+    {circle_start_particle, 4, 0xc3},  {circle_start_particle, 5, 0x02},
+    {circle_start_particle, 6, 0x00},  {circle_start_particle, 7, 0x00},
+    {circle_start_particle, 8, 0x4e},  {circle_start_particle, 9, 0x61},
+    {circle_start_particle, 10, 0xbc}, {circle_start_particle, 11, 0x00},
+    {circle_start_particle, 12, 0x01}, {circle_start_particle, 13, 0x00},
+    {circle_start_particle, 14, 0x00}, {circle_start_particle, 15, 0x00},
+    {circle_start_particle, 16, 0xfe}, {circle_start_particle, 17, 0xff},
+    {circle_start_particle, 18, 0xff}, {circle_start_particle, 19, 0xff},
+    {circle_start_particle, 20, 0x03}, {circle_start_particle, 21, 0x00},
+    {circle_start_particle, 22, 0x00}, {circle_start_particle, 23, 0x00},
+    {circle_start_particle, 24, 0x11}, {circle_start_particle, 25, 0x00},
+    {circle_start_particle, 26, 0x00}, {circle_start_particle, 27, 0x00},
+    {circle_start_particle, 28, 0x01}, {circle_start_particle, 29, 0x00},
+    {circle_start_particle, 30, 0x00}, {circle_start_particle, 31, 0x00},
+    {circle_start_particle, 32, 0x01}, {circle_start_particle, 33, 0x00},
+    {circle_start_particle, 34, 0x00}, {circle_start_particle, 35, 0x00},
+};
+// End of reference cases jpmjhzvynx.
+
+// Reference cases, generated: set jyjpznntqn, 8 cases. Do not edit by hand.
+enum CircleEmitBuffer : int8_t {
+    circle_emit_emitter,
+    circle_emit_nodes,
+    circle_emit_origin,
+    circle_emit_stream,
+    circle_emit_pictures
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CircleEmitRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CircleEmitCase {
+    CircleEmitRef emitter_ref{};
+    uint32_t request{};
+    CircleEmitRef origin_ref{};
+    int32_t life{};
+    int32_t speed{};
+    CircleEmitRef pictures_ref{};
+    uint32_t emitter_base{};
+    uint32_t emitter_live{};
+    uint32_t emitter_cap{};
+    uint32_t nodes_links0[2]{};
+    uint32_t nodes_links1[2]{};
+    uint32_t nodes_links2[2]{};
+    uint32_t nodes_links3[2]{};
+    int32_t origin_point[3]{};
+    uint32_t stream_seed{};
+    CircleEmitRef pictures_first{};
+    CircleEmitRef pictures_last{};
+    uint32_t pictures_values[3]{};
+    CircleEmitRef free_head{};
+    /// Index into circle_emit_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into circle_emit_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr CircleEmitCase circle_emit_cases[] = {
+    {{circle_emit_emitter, 0},
+     0u,
+     {circle_emit_origin, 0},
+     51,
+     65536,
+     {circle_emit_pictures, 0},
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528536u, 0u},
+     {939528580u, 0u},
+     {0u, 0u},
+     {-133422, 7536640, 909009},
+     4711u,
+     {circle_emit_pictures, 12},
+     {circle_emit_pictures, 16},
+     {13u, 420u, 98765u},
+     {circle_emit_nodes, 44},
+     0,
+     0,
+     0,
+     0},
+    {{circle_emit_emitter, 0},
+     1u,
+     {circle_emit_origin, 0},
+     53,
+     65536,
+     {circle_emit_pictures, 0},
+     939528448u,
+     3u,
+     3u,
+     {939528492u, 939528580u},
+     {939528536u, 939528448u},
+     {939528580u, 939528492u},
+     {939528448u, 939528536u},
+     {-133422, 7536640, 909009},
+     65535u,
+     {circle_emit_pictures, 12},
+     {circle_emit_pictures, 20},
+     {13u, 420u, 98765u},
+     {-1, 0},
+     0,
+     0,
+     0,
+     0},
+    {{circle_emit_emitter, 0},
+     1u,
+     {circle_emit_origin, 0},
+     1,
+     234567,
+     {circle_emit_pictures, 0},
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528536u, 0u},
+     {939528580u, 0u},
+     {0u, 0u},
+     {-133422, 7536640, 909009},
+     321u,
+     {circle_emit_pictures, 12},
+     {circle_emit_pictures, 16},
+     {13u, 420u, 98765u},
+     {circle_emit_nodes, 44},
+     0,
+     25,
+     0,
+     1},
+    {{circle_emit_emitter, 0},
+     3u,
+     {circle_emit_origin, 0},
+     17,
+     164720,
+     {circle_emit_pictures, 0},
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528536u, 0u},
+     {939528580u, 0u},
+     {0u, 0u},
+     {-133422, 7536640, 909009},
+     1u,
+     {circle_emit_pictures, 12},
+     {circle_emit_pictures, 24},
+     {13u, 420u, 98765u},
+     {circle_emit_nodes, 44},
+     25,
+     68,
+     1,
+     3},
+    {{circle_emit_emitter, 0},
+     4u,
+     {circle_emit_origin, 0},
+     8,
+     (-2147483647 - 1),
+     {circle_emit_pictures, 0},
+     939528448u,
+     1u,
+     3u,
+     {939528492u, 939528492u},
+     {939528448u, 939528448u},
+     {939528580u, 0u},
+     {0u, 0u},
+     {-133422, 7536640, 909009},
+     32768u,
+     {circle_emit_pictures, 12},
+     {circle_emit_pictures, 20},
+     {13u, 420u, 98765u},
+     {circle_emit_nodes, 88},
+     93,
+     40,
+     4,
+     2},
+    {{circle_emit_emitter, 0},
+     3u,
+     {circle_emit_origin, 0},
+     67,
+     -167777,
+     {circle_emit_pictures, 0},
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528536u, 0u},
+     {939528580u, 0u},
+     {0u, 0u},
+     {-133422, 7536640, 909009},
+     4028364353u,
+     {circle_emit_pictures, 12},
+     {circle_emit_pictures, 24},
+     {13u, 420u, 98765u},
+     {circle_emit_nodes, 44},
+     133,
+     72,
+     6,
+     3},
+    {{circle_emit_emitter, 0},
+     1u,
+     {circle_emit_origin, 0},
+     1,
+     234567,
+     {circle_emit_pictures, 0},
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528536u, 0u},
+     {939528580u, 0u},
+     {0u, 0u},
+     {-133422, 7536640, 909009},
+     3782276673u,
+     {circle_emit_pictures, 12},
+     {circle_emit_pictures, 20},
+     {13u, 420u, 98765u},
+     {circle_emit_nodes, 44},
+     205,
+     26,
+     9,
+     1},
+    {{circle_emit_emitter, 0},
+     1u,
+     {circle_emit_origin, 0},
+     1,
+     234567,
+     {circle_emit_pictures, 0},
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528536u, 0u},
+     {939528580u, 0u},
+     {0u, 0u},
+     {-133422, 7536640, 909009},
+     1000994369u,
+     {circle_emit_pictures, 12},
+     {circle_emit_pictures, 24},
+     {13u, 420u, 98765u},
+     {circle_emit_nodes, 44},
+     231,
+     26,
+     10,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CircleEmitChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr CircleEmitChange circle_emit_changes[] = {
+    {circle_emit_emitter, 12, 0x01}, {circle_emit_nodes, 0, 0x2c},
+    {circle_emit_nodes, 4, 0x2c},    {circle_emit_nodes, 44, 0x00},
+    {circle_emit_nodes, 49, 0x11},   {circle_emit_nodes, 51, 0x38},
+    {circle_emit_nodes, 52, 0xd2},   {circle_emit_nodes, 53, 0xf6},
+    {circle_emit_nodes, 54, 0xfd},   {circle_emit_nodes, 55, 0xff},
+    {circle_emit_nodes, 58, 0x73},   {circle_emit_nodes, 60, 0xd1},
+    {circle_emit_nodes, 61, 0xde},   {circle_emit_nodes, 62, 0x0d},
+    {circle_emit_nodes, 72, 0xb9},   {circle_emit_nodes, 73, 0x6b},
+    {circle_emit_nodes, 74, 0xfc},   {circle_emit_nodes, 75, 0xff},
+    {circle_emit_nodes, 76, 0x0d},   {circle_emit_nodes, 80, 0x01},
+    {circle_emit_nodes, 84, 0x01},   {circle_emit_stream, 20, 0x00},
+    {circle_emit_stream, 21, 0xdf},  {circle_emit_stream, 22, 0x3e},
+    {circle_emit_stream, 23, 0x04},  {circle_emit_emitter, 12, 0x03},
+    {circle_emit_nodes, 0, 0x2c},    {circle_emit_nodes, 4, 0x84},
+    {circle_emit_nodes, 49, 0x11},   {circle_emit_nodes, 51, 0x38},
+    {circle_emit_nodes, 52, 0xd2},   {circle_emit_nodes, 53, 0xf6},
+    {circle_emit_nodes, 54, 0xfd},   {circle_emit_nodes, 55, 0xff},
+    {circle_emit_nodes, 58, 0x73},   {circle_emit_nodes, 60, 0xd1},
+    {circle_emit_nodes, 61, 0xde},   {circle_emit_nodes, 62, 0x0d},
+    {circle_emit_nodes, 72, 0x90},   {circle_emit_nodes, 73, 0x7c},
+    {circle_emit_nodes, 74, 0xfd},   {circle_emit_nodes, 75, 0xff},
+    {circle_emit_nodes, 76, 0x0d},   {circle_emit_nodes, 80, 0x11},
+    {circle_emit_nodes, 84, 0x11},   {circle_emit_nodes, 92, 0x2c},
+    {circle_emit_nodes, 93, 0x11},   {circle_emit_nodes, 95, 0x38},
+    {circle_emit_nodes, 96, 0xd2},   {circle_emit_nodes, 97, 0xf6},
+    {circle_emit_nodes, 98, 0xfd},   {circle_emit_nodes, 99, 0xff},
+    {circle_emit_nodes, 102, 0x73},  {circle_emit_nodes, 104, 0xd1},
+    {circle_emit_nodes, 105, 0xde},  {circle_emit_nodes, 106, 0x0d},
+    {circle_emit_nodes, 108, 0x22},  {circle_emit_nodes, 109, 0xd0},
+    {circle_emit_nodes, 110, 0xfd},  {circle_emit_nodes, 111, 0xff},
+    {circle_emit_nodes, 116, 0x2a},  {circle_emit_nodes, 117, 0x3d},
+    {circle_emit_nodes, 118, 0x01},  {circle_emit_nodes, 120, 0xa4},
+    {circle_emit_nodes, 121, 0x01},  {circle_emit_nodes, 124, 0x11},
+    {circle_emit_nodes, 128, 0x11},  {circle_emit_nodes, 133, 0x11},
+    {circle_emit_nodes, 135, 0x38},  {circle_emit_nodes, 136, 0x58},
+    {circle_emit_nodes, 137, 0x11},  {circle_emit_nodes, 139, 0x38},
+    {circle_emit_nodes, 140, 0xd2},  {circle_emit_nodes, 141, 0xf6},
+    {circle_emit_nodes, 142, 0xfd},  {circle_emit_nodes, 143, 0xff},
+    {circle_emit_nodes, 146, 0x73},  {circle_emit_nodes, 148, 0xd1},
+    {circle_emit_nodes, 149, 0xde},  {circle_emit_nodes, 150, 0x0d},
+    {circle_emit_nodes, 152, 0xf0},  {circle_emit_nodes, 153, 0x2b},
+    {circle_emit_nodes, 154, 0x02},  {circle_emit_nodes, 160, 0xff},
+    {circle_emit_nodes, 161, 0x43},  {circle_emit_nodes, 162, 0x01},
+    {circle_emit_nodes, 164, 0x0d},  {circle_emit_nodes, 168, 0x11},
+    {circle_emit_nodes, 172, 0x11},  {circle_emit_stream, 20, 0x3a},
+    {circle_emit_stream, 21, 0x87},  {circle_emit_stream, 22, 0xbe},
+    {circle_emit_stream, 23, 0x18},  {circle_emit_emitter, 12, 0x03},
+    {circle_emit_nodes, 4, 0x84},    {circle_emit_nodes, 44, 0x58},
+    {circle_emit_nodes, 92, 0x2c},   {circle_emit_nodes, 93, 0x11},
+    {circle_emit_nodes, 95, 0x38},   {circle_emit_nodes, 96, 0xd2},
+    {circle_emit_nodes, 97, 0xf6},   {circle_emit_nodes, 98, 0xfd},
+    {circle_emit_nodes, 99, 0xff},   {circle_emit_nodes, 102, 0x73},
+    {circle_emit_nodes, 104, 0xd1},  {circle_emit_nodes, 105, 0xde},
+    {circle_emit_nodes, 106, 0x0d},  {circle_emit_nodes, 119, 0x80},
+    {circle_emit_nodes, 120, 0x0d},  {circle_emit_nodes, 124, 0x08},
+    {circle_emit_nodes, 128, 0x08},  {circle_emit_nodes, 133, 0x11},
+    {circle_emit_nodes, 135, 0x38},  {circle_emit_nodes, 136, 0x58},
+    {circle_emit_nodes, 137, 0x11},  {circle_emit_nodes, 139, 0x38},
+    {circle_emit_nodes, 140, 0xd2},  {circle_emit_nodes, 141, 0xf6},
+    {circle_emit_nodes, 142, 0xfd},  {circle_emit_nodes, 143, 0xff},
+    {circle_emit_nodes, 146, 0x73},  {circle_emit_nodes, 148, 0xd1},
+    {circle_emit_nodes, 149, 0xde},  {circle_emit_nodes, 150, 0x0d},
+    {circle_emit_nodes, 163, 0x80},  {circle_emit_nodes, 164, 0xa4},
+    {circle_emit_nodes, 165, 0x01},  {circle_emit_nodes, 168, 0x08},
+    {circle_emit_nodes, 172, 0x08},  {circle_emit_stream, 20, 0x7a},
+    {circle_emit_stream, 21, 0x0e},  {circle_emit_stream, 22, 0x2c},
+    {circle_emit_stream, 23, 0x52},  {circle_emit_emitter, 12, 0x03},
+    {circle_emit_nodes, 0, 0x2c},    {circle_emit_nodes, 4, 0x84},
+    {circle_emit_nodes, 49, 0x11},   {circle_emit_nodes, 51, 0x38},
+    {circle_emit_nodes, 52, 0xd2},   {circle_emit_nodes, 53, 0xf6},
+    {circle_emit_nodes, 54, 0xfd},   {circle_emit_nodes, 55, 0xff},
+    {circle_emit_nodes, 58, 0x73},   {circle_emit_nodes, 60, 0xd1},
+    {circle_emit_nodes, 61, 0xde},   {circle_emit_nodes, 62, 0x0d},
+    {circle_emit_nodes, 72, 0x61},   {circle_emit_nodes, 73, 0x8f},
+    {circle_emit_nodes, 74, 0x02},   {circle_emit_nodes, 76, 0xcd},
+    {circle_emit_nodes, 77, 0x81},   {circle_emit_nodes, 78, 0x01},
+    {circle_emit_nodes, 80, 0x43},   {circle_emit_nodes, 84, 0x43},
+    {circle_emit_nodes, 92, 0x2c},   {circle_emit_nodes, 93, 0x11},
+    {circle_emit_nodes, 95, 0x38},   {circle_emit_nodes, 96, 0xd2},
+    {circle_emit_nodes, 97, 0xf6},   {circle_emit_nodes, 98, 0xfd},
+    {circle_emit_nodes, 99, 0xff},   {circle_emit_nodes, 102, 0x73},
+    {circle_emit_nodes, 104, 0xd1},  {circle_emit_nodes, 105, 0xde},
+    {circle_emit_nodes, 106, 0x0d},  {circle_emit_nodes, 108, 0x42},
+    {circle_emit_nodes, 109, 0x3a},  {circle_emit_nodes, 110, 0x02},
+    {circle_emit_nodes, 116, 0xf3},  {circle_emit_nodes, 117, 0xbc},
+    {circle_emit_nodes, 118, 0xfe},  {circle_emit_nodes, 119, 0xff},
+    {circle_emit_nodes, 120, 0xa4},  {circle_emit_nodes, 121, 0x01},
+    {circle_emit_nodes, 124, 0x43},  {circle_emit_nodes, 128, 0x43},
+    {circle_emit_nodes, 133, 0x11},  {circle_emit_nodes, 135, 0x38},
+    {circle_emit_nodes, 136, 0x58},  {circle_emit_nodes, 137, 0x11},
+    {circle_emit_nodes, 139, 0x38},  {circle_emit_nodes, 140, 0xd2},
+    {circle_emit_nodes, 141, 0xf6},  {circle_emit_nodes, 142, 0xfd},
+    {circle_emit_nodes, 143, 0xff},  {circle_emit_nodes, 146, 0x73},
+    {circle_emit_nodes, 148, 0xd1},  {circle_emit_nodes, 149, 0xde},
+    {circle_emit_nodes, 150, 0x0d},  {circle_emit_nodes, 152, 0xbe},
+    {circle_emit_nodes, 153, 0xc9},  {circle_emit_nodes, 154, 0xfd},
+    {circle_emit_nodes, 155, 0xff},  {circle_emit_nodes, 160, 0xfe},
+    {circle_emit_nodes, 161, 0xb5},  {circle_emit_nodes, 162, 0xfe},
+    {circle_emit_nodes, 163, 0xff},  {circle_emit_nodes, 164, 0xa4},
+    {circle_emit_nodes, 165, 0x01},  {circle_emit_nodes, 168, 0x43},
+    {circle_emit_nodes, 172, 0x43},  {circle_emit_stream, 20, 0x7a},
+    {circle_emit_stream, 21, 0x8e},  {circle_emit_stream, 22, 0x1e},
+    {circle_emit_stream, 23, 0x36},  {circle_emit_emitter, 12, 0x01},
+    {circle_emit_nodes, 0, 0x2c},    {circle_emit_nodes, 4, 0x2c},
+    {circle_emit_nodes, 44, 0x00},   {circle_emit_nodes, 49, 0x11},
+    {circle_emit_nodes, 51, 0x38},   {circle_emit_nodes, 52, 0xd2},
+    {circle_emit_nodes, 53, 0xf6},   {circle_emit_nodes, 54, 0xfd},
+    {circle_emit_nodes, 55, 0xff},   {circle_emit_nodes, 58, 0x73},
+    {circle_emit_nodes, 60, 0xd1},   {circle_emit_nodes, 61, 0xde},
+    {circle_emit_nodes, 62, 0x0d},   {circle_emit_nodes, 72, 0xb9},
+    {circle_emit_nodes, 73, 0x6b},   {circle_emit_nodes, 74, 0xfc},
+    {circle_emit_nodes, 75, 0xff},   {circle_emit_nodes, 76, 0xa4},
+    {circle_emit_nodes, 77, 0x01},   {circle_emit_nodes, 80, 0x01},
+    {circle_emit_nodes, 84, 0x01},   {circle_emit_stream, 20, 0x00},
+    {circle_emit_stream, 21, 0x00},  {circle_emit_stream, 22, 0x00},
+    {circle_emit_stream, 23, 0x40},  {circle_emit_emitter, 12, 0x01},
+    {circle_emit_nodes, 0, 0x2c},    {circle_emit_nodes, 4, 0x2c},
+    {circle_emit_nodes, 44, 0x00},   {circle_emit_nodes, 49, 0x11},
+    {circle_emit_nodes, 51, 0x38},   {circle_emit_nodes, 52, 0xd2},
+    {circle_emit_nodes, 53, 0xf6},   {circle_emit_nodes, 54, 0xfd},
+    {circle_emit_nodes, 55, 0xff},   {circle_emit_nodes, 58, 0x73},
+    {circle_emit_nodes, 60, 0xd1},   {circle_emit_nodes, 61, 0xde},
+    {circle_emit_nodes, 62, 0x0d},   {circle_emit_nodes, 72, 0xb9},
+    {circle_emit_nodes, 73, 0x6b},   {circle_emit_nodes, 74, 0xfc},
+    {circle_emit_nodes, 75, 0xff},   {circle_emit_nodes, 76, 0xa4},
+    {circle_emit_nodes, 77, 0x01},   {circle_emit_nodes, 80, 0x01},
+    {circle_emit_nodes, 84, 0x01},   {circle_emit_stream, 20, 0x00},
+    {circle_emit_stream, 21, 0x00},  {circle_emit_stream, 22, 0x55},
+    {circle_emit_stream, 23, 0x55},
+};
+
+enum CircleEmitCalled : uint8_t { circle_emit_calls_stream };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CircleEmitCall {
+    CircleEmitCalled called{};
+    uint8_t argument_count{};
+    CircleEmitRef arguments[1]{};
+    CircleEmitRef result{};
+};
+
+inline constexpr CircleEmitCall circle_emit_calls[] = {
+    {circle_emit_calls_stream, 0, {}, {circle_emit_stream, 0}},
+    {circle_emit_calls_stream, 0, {}, {circle_emit_stream, 0}},
+    {circle_emit_calls_stream, 0, {}, {circle_emit_stream, 0}},
+    {circle_emit_calls_stream, 0, {}, {circle_emit_stream, 0}},
+    {circle_emit_calls_stream, 0, {}, {circle_emit_stream, 0}},
+    {circle_emit_calls_stream, 0, {}, {circle_emit_stream, 0}},
+    {circle_emit_calls_stream, 0, {}, {circle_emit_stream, 0}},
+    {circle_emit_calls_stream, 0, {}, {circle_emit_stream, 0}},
+    {circle_emit_calls_stream, 0, {}, {circle_emit_stream, 0}},
+    {circle_emit_calls_stream, 0, {}, {circle_emit_stream, 0}},
+    {circle_emit_calls_stream, 0, {}, {circle_emit_stream, 0}},
+};
+// End of reference cases jyjpznntqn.
+
 /// Seeds all bytes, including the screen position a later draw will set.
 template <class Record>
 Record marked_particle() {
@@ -787,6 +1277,19 @@ std::array<oa::formats::gaf::Sequence, 2> damage_sequences(const Case& sample) {
 /// Checks the full record for each initial state and each life and animation step.
 void check_particle_records() {
     OA_CHECK(std::size(map::spray_phase_value) == 6);
+    for (const auto& sample : circle_start_cases) {
+        auto particle = marked_particle<fx::CircleParticle>();
+        const auto expected = expected_particle(particle, sample, circle_start_changes);
+        const auto& result = fx::render_start_circle(
+            particle,
+            particle_point(sample.origin_point),
+            particle_point(sample.speed_point),
+            sample.life,
+            sample.sequence
+        );
+        check_particle_start(sample, particle, result, expected);
+    }
+
     for (const auto& sample : flame_start_cases) {
         auto particle = marked_particle<fx::FlameParticle>();
         const auto expected = expected_particle(particle, sample, flame_start_changes);
@@ -3921,6 +4424,28 @@ inline constexpr SmokeSpawnCall smoke_spawn_calls[] = {
 // End of reference cases wmtwnppnmj.
 
 void check_batches() {
+    for (const auto& c : circle_emit_cases) {
+        check_batch<fx::CircleParticle>(
+            c,
+            circle_emit_changes,
+            [&](auto& list, auto& store, uint32_t& seed, map::CellPoint point) {
+                const auto bytes = c.pictures_last.offset - c.pictures_first.offset;
+                const auto count = static_cast<size_t>(bytes) / sizeof(oa_ref32);
+                fx::render_emit_circle(
+                    list,
+                    store,
+                    seed,
+                    c.request,
+                    point,
+                    c.life,
+                    c.speed,
+                    std::span(c.pictures_values).first(count)
+                );
+                check_stream(c, circle_emit_calls, circle_emit_stream, seed);
+            }
+        );
+    }
+
     for (const auto& c : smoke_spawn_cases) {
         auto game = std::make_unique<KingdomsGame>();
         game->fx_bigsmoke = 1;
@@ -4187,6 +4712,13 @@ void check_missing_storage_and_calls() {
         fx::ParticleChain list{};
         fx::ParticleStore<fx::SplashParticle> spots{};
         fx::render_drop_oldest_particles(list, spots, 1, {}, 0);
+    });
+    check_stop("circle pictures", [] {
+        fx::ParticleChain list{};
+        list.cap = 1;
+        fx::ParticleStore<fx::CircleParticle> circles{};
+        uint32_t seed{};
+        fx::render_emit_circle(list, circles, seed, 1, {}, 15, 65536, {});
     });
     check_stop("damage flame sequence", [] {
         fx::DamageFlame flame{};

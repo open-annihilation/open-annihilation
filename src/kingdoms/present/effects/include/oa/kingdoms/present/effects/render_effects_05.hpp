@@ -421,6 +421,45 @@ void render_spawn_spray_variants(
     const DamageFlamePools& choices
 );
 
+struct CircleParticle;
+
+/// Starts one moving picture of a spell ring.
+///
+/// @param[out] particle picture and motion state
+/// @param position initial world point in 16.16 units
+/// @param velocity change in world position per tick in 16.16 units
+/// @param life initial and remaining lifetime in ticks
+/// @param sequence animation to draw
+/// @return the initialized particle
+CircleParticle& render_start_circle(
+    CircleParticle& particle,
+    CellPoint position,
+    CellPoint velocity,
+    int32_t life,
+    oa_ref32 sequence
+);
+
+/// Spreads a spell ring evenly over the slots left in its emitter.
+///
+/// @param[in,out] list live particles and their limit
+/// @param[in,out] store nodes for all rings of this spell and their sentinel
+/// @param[in,out] seed random state advanced once per new picture
+/// @param count particles requested for this ring
+/// @param position centre of the ring in 16.16 world units
+/// @param life lifetime of each picture in ticks
+/// @param speed radial speed per tick in 16.16 world units
+/// @param pictures animation choices for each particle
+void render_emit_circle(
+    ParticleChain& list,
+    ParticleStore<CircleParticle>& store,
+    uint32_t& seed,
+    uint32_t count,
+    CellPoint position,
+    int32_t life,
+    int32_t speed,
+    std::span<const oa_ref32> pictures
+);
+
 /// Names this unit's routines that have no body yet.
 ///
 /// @return those names, in a fixed order

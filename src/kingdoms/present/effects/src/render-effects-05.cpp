@@ -473,6 +473,52 @@ void render_spawn_spray_variants(
     }
 }
 
+CircleParticle& render_start_circle(
+    CircleParticle& particle,
+    CellPoint position,
+    CellPoint velocity,
+    int32_t life,
+    oa_ref32 sequence
+) {
+    particle = {position, velocity, sequence, life, life};
+    return particle;
+}
+
+void render_emit_circle(
+    ParticleChain& list,
+    ParticleStore<CircleParticle>& store,
+    uint32_t& seed,
+    uint32_t count,
+    CellPoint position,
+    int32_t life,
+    int32_t speed,
+    std::span<const oa_ref32> pictures
+) {
+    constexpr uint32_t full_turn = 65536;
+    const auto amount = accepted(list, count);
+    if (!amount)
+        return;
+    if (pictures.empty())
+        not_implemented("circle pictures");
+    const auto spacing = full_turn / amount;
+    uint32_t heading = 0;
+    for (auto left = amount; left; --left) {
+        const auto angle = static_cast<uint16_t>(heading);
+        const CellPoint velocity{
+            subtract(0, oa::base::game_math::sine_scaled(angle, speed)),
+            0,
+            subtract(0, oa::base::game_math::cosine_scaled(angle, speed))
+        };
+        const auto index = choose(seed, static_cast<int32_t>(pictures.size()));
+        CircleParticle particle{};
+        render_start_circle(
+            particle, position, velocity, life, pictures[static_cast<uint32_t>(index)]
+        );
+        append(list, store, particle);
+        heading += spacing;
+    }
+}
+
 std::span<const std::string_view> not_implemented_render_effects_05() noexcept {
     return {};
 }
