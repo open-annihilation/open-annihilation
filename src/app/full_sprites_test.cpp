@@ -431,7 +431,7 @@ struct CardSide {
 
 /// What a card draw gives back.
 struct CardDraw {
-    Picture field;                    ///< the battlefield read back
+    Picture field{};                  ///< the battlefield read back
     full::SpriteStageResult result{}; ///< what the stage did
     card::CardFrame frame;            ///< the frame it emitted
     bool outside_untouched{true};     ///< the window beside the battlefield kept its colour
