@@ -34,4 +34,10 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-data-tdf-reader-test
     PRIVATE oa-kingdoms-data-tdf oa-test-support oa-options oa::formats::tdf)
   add_test(NAME kingdoms-data-tdf-reader COMMAND oa-kingdoms-data-tdf-reader-test)
+
+  add_executable(oa-kingdoms-data-tdf-installed-test tests/installed_test.cpp)
+  target_link_libraries(oa-kingdoms-data-tdf-installed-test
+    PRIVATE oa-kingdoms-data-tdf oa-formats-tdf oa-formats-hpi oa-test-game-data oa-test-support oa-options)
+  add_test(NAME kingdoms-data-tdf-installed-data COMMAND oa-kingdoms-data-tdf-installed-test)
+  oa_kingdoms_game_data_tests(kingdoms-data-tdf-installed-data)
 endif()
