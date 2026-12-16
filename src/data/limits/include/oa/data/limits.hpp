@@ -165,6 +165,20 @@ struct Sides {
     return lists.overflow == BuildListOverflow::dynamic ? highest_build_list_copy : lists.copy;
 }
 
+/// Kingdoms uses a favourite unit limit and a separate menu for each builder.
+/// A profile may narrow the room's range or shorten a menu.
+struct KingdomsLimits {
+    static constexpr uint16_t least_units = 20;
+    static constexpr uint16_t most_units = 500;
+    static constexpr uint16_t favourite_units = 150;
+    static constexpr uint16_t menu_capacity = 32;
+
+    uint16_t default_limit{favourite_units};
+    uint16_t minimum{least_units};
+    uint16_t maximum{most_units};
+    uint16_t build_list_entries{menu_capacity};
+};
+
 /// Every capacity a mod may raise, each defaulting to its 3.1c value.
 struct Limits {
     UnitsPerPlayer units_per_player{};

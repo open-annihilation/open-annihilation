@@ -74,8 +74,7 @@ struct HackState {
 
 /// Returns one game's standard hacks.
 ///
-/// Total Annihilation's are standard_hacks(). Kingdoms' registry names none
-/// yet, so its span is empty. An id that is not a base game is empty too.
+/// Total Annihilation's are standard_hacks(). An unknown id gives an empty span.
 ///
 /// @param base_id the game, as requires.base names it
 /// @return that game's hacks that are not retired, in the registry's order
@@ -84,8 +83,10 @@ struct HackState {
 /// Finds a standard hack's place among standard_hacks.
 ///
 /// @param id the hack's registry id
+/// @param base_id the game, as requires.base names it
 /// @return its index; nothing for an id that is not a hack's
-[[nodiscard]] std::optional<std::size_t> standard_hack_index(std::string_view id) noexcept;
+[[nodiscard]] std::optional<std::size_t>
+standard_hack_index(std::string_view id, std::string_view base_id = base_game_id) noexcept;
 
 /// Returns every standard hack as an effective profile holds it.
 ///
@@ -95,11 +96,12 @@ struct HackState {
 ///     off at the baselines
 [[nodiscard]] std::vector<HackState> hack_states(const Value& effective);
 
-/// Returns every standard hack as 3.1c plays it.
+/// Returns every standard hack at its base value.
 ///
+/// @param base_id the game, as requires.base names it
 /// @return one state for each of standard_hacks, in its order, every one
 ///     off at its baselines
-[[nodiscard]] std::vector<HackState> base_hack_states();
+[[nodiscard]] std::vector<HackState> base_hack_states(std::string_view base_id = base_game_id);
 
 /// Returns the values a hack's parameters take once it is on, before an
 /// override sets any.
@@ -150,8 +152,10 @@ find_override(std::span<const HackOverride> overrides, std::string_view hack) no
 /// it lays it, as it checks a profile.
 ///
 /// @param text the text
+/// @param base_id the game whose retired hacks are ignored
 /// @return the overrides, in the text's order
-[[nodiscard]] std::vector<HackOverride> read_overrides(std::string_view text);
+[[nodiscard]] std::vector<HackOverride>
+read_overrides(std::string_view text, std::string_view base_id = base_game_id);
 
 /// Writes the profile that changes nothing of 3.1c: the plain baseline,
 /// which a game played without a mod resolves to lay its overrides over.
@@ -162,8 +166,7 @@ find_override(std::span<const HackOverride> overrides, std::string_view hack) no
 /// Writes the profile that changes nothing of one base game.
 ///
 /// For Total Annihilation the text is base_game_profile_text(). For Kingdoms
-/// the profile names `tak-30bb` and turns on no hack, because that game's
-/// registry has none.
+/// the profile names `tak-30bb` and turns on no hack.
 ///
 /// @param base_id `ta-3.1c` or `tak-30bb`
 /// @return the profile's text; empty when base_id is not a base game

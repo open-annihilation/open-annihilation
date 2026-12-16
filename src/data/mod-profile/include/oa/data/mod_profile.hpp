@@ -80,6 +80,20 @@ struct Packaging {
     std::string packager{}; ///< who made the package
 };
 
+/// The folders, capacities and file key aliases for a Kingdoms mod.
+/// The selected unit set determines which folder supplies the definitions.
+struct KingdomsProfile {
+    std::string units{};
+    std::string unitscb{};
+    std::string canbuild{};
+    limits::KingdomsLimits limits{};
+    std::string max_mana{};
+    std::string mana_recharge_rate{};
+    std::string mana_per_shot{};
+    std::string unit_set{"standard"};
+    std::string unit_directory{};
+};
+
 /// Everything a resolved profile says about a mod.
 ///
 /// A default-constructed ModProfile is base 3.1c.
@@ -96,7 +110,7 @@ struct ModProfile {
     /// The engine requirement as written; empty when the profile has none.
     std::string requires_engine{};
     /// The base game the profile was resolved for: `ta-3.1c` or `tak-30bb`.
-    /// An omitted requires.base means `ta-3.1c`. Not part of either hash.
+    /// The sim hash uses an omitted game for the original `ta-3.1c` rules.
     std::string base_game{std::string{base_game_id}};
     /// Base games the mod runs with. totala when the profile omits supportedGames.
     std::vector<std::string> supported_games{"totala"};
@@ -104,6 +118,9 @@ struct ModProfile {
     std::vector<std::string> required_expansions{};
     Author author{};
     Packaging packaging{};
+    /// Set only for Kingdoms. The records from identity through media below
+    /// belong to Total Annihilation and stay at their defaults for Kingdoms.
+    std::optional<KingdomsProfile> kingdoms{};
     Identity identity{};
     Layout layout{};
     limits::Limits limits{}; ///< the profile's limits block; 3.1c's when it has none

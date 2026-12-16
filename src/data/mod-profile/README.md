@@ -11,9 +11,21 @@ namespace `oa::data::mod_profile`. It takes bytes and plain values and never
 opens a file; `src/app/mod_profile_loader.cpp` does the file work.
 `supportedGames` and `requiredExpansions` are package facts: written, they
 enter the full hash only, and an omitted list is not filled into the
-canonical form. Omitting `supportedGames` means `totala`.
+canonical form. Omitting `supportedGames` means `totala` for Total Annihilation
+and `kingdoms` for Kingdoms.
 
 ## The registry
+
+`registry_for` selects one catalogue. Kingdoms' table in `src/registry.cpp`
+uses [KingdomsLimits](../limits/README.md), the two unit folders, builder
+menus and one active spelling per mana key. The same resolver reads both
+games. `ModProfile::kingdoms` holds the Kingdoms result. The resolver
+accepts `setup.unit-set` only for development because the game does not yet
+use the selected unit directory. The other game's records stay unused.
+`data-mod-profile` checks the [Kingdoms catalogue](../../../docs/mods/oamod-standard.md#38-kingdoms-profiles),
+overrides, cross-game refusals and the exact sim input. Kingdoms includes
+`base` in that input. Its absence identifies Total Annihilation and keeps
+existing hashes unchanged.
 
 `registry/hack-registry.yaml` is Total Annihilation's registry, and the
 source of truth for that game: every meaning a profile can name, each
@@ -151,8 +163,8 @@ overrides as (`overrides_text`, one JSON object of each hack's id to
 `base_game_profile_text`, the profile that changes nothing, which a game
 without a mod resolves to lay its overrides over 3.1c. The settings keep
 that game's overrides under `base_game_id`, `ta-3.1c`. Kingdoms is
-`kingdoms_base_game_id`, `tak-30bb`, with its own hack registry (no entries
-yet) and its own no-mod settings key,
+`kingdoms_base_game_id`, `tak-30bb`, with its own hack registry
+and its own no-mod settings key,
 `open-annihilation.hack-overrides.tak-30bb`. `ResolveOptions::game` selects
 the game. A profile that names the other base is refused, and the message
 names both games. An omitted `requires.base` still means `ta-3.1c`, so every

@@ -1,7 +1,7 @@
 # The OAMOD standard
 
 A mod profile, `oamod.yaml`, describes how one version of a mod differs from
-Total Annihilation 3.1c. It is a YAML file written for people to read and
+Total Annihilation 3.1c or [Kingdoms](#38-kingdoms-profiles). It is a YAML file written for people to read and
 edit. It names the mod's archives and directories, its engine limits, the
 unit-script values its scripts read, the extra keys in its data files, and
 the **standard hacks** it turns on, each with its parameters. Open
@@ -9,7 +9,7 @@ Annihilation reads the file and plays the mod by those rules, with no code
 of its own for any particular mod.
 
 This document is the format and its rules as the engine implements them.
-The standard hacks themselves are listed in the
+Total Annihilation's standard hacks are listed in the
 [mod support overview](README.md), and each has a page of its own under
 [standard-hacks/](standard-hacks/).
 
@@ -24,7 +24,8 @@ The standard hacks themselves are listed in the
     [3.4 One file per mod](#34-one-file-per-mod) ·
     [3.5 Versioning](#35-versioning) ·
     [3.6 Validation and diagnostics](#36-validation-and-diagnostics) ·
-    [3.7 Two base games](#37-two-base-games)
+    [3.7 Two base games](#37-two-base-games) ·
+    [3.8 Kingdoms profiles](#38-kingdoms-profiles)
 - [4. Where the file lives](#4-where-the-file-lives)
   - [4.1 Copied install and mod folder](#41-copied-install-and-mod-folder) ·
     [4.2 Choosing a mod](#42-choosing-a-mod) ·
@@ -135,7 +136,7 @@ Annihilation's,
 is the source of truth for every name one of its profiles may use: each
 entry, its parameters, their types and bounds, their 3.1c baselines and
 their defaults. The engine's tables and records are generated from it.
-Kingdoms' registry is separate and names no hacks yet.
+[Kingdoms](#38-kingdoms-profiles) has its own registry.
 
 ## 3. The file
 
@@ -396,15 +397,96 @@ refused as not matching the game's base and catalogue.
 | `tak-30bb` | Kingdoms | Kingdoms' own registry, catalogue 1 | `open-annihilation.hack-overrides.tak-30bb` |
 
 The two registries do not share hacks. A Total Annihilation hack written in
-a Kingdoms profile is an unknown hack. Kingdoms' registry names no limits,
-layout, data keys or hacks yet, so a Kingdoms profile that only names the
-base resolves, and one that turns a hack on does not.
+a Kingdoms profile is refused even when set to `false`. For example, the
+error for `repair.rate` names `hacks.repair.rate` and both games.
 
 The settings keep a player's hack overrides of the plain game, with no mod
 selected, under that game's key in the table. A mod's overrides are kept
 under `open-annihilation.hack-overrides.` followed by the mod's id. The two
 plain games therefore never share a key. A mod's own INI and registry
 bindings stay the `settings` block, read against the game's registry.
+
+### 3.8 Kingdoms profiles
+
+For Kingdoms, use `requires.base: tak-30bb`. The example below resolves
+through the profile reader. The Library and game launcher do not yet load
+Kingdoms mod profiles, including with `--mod` and `--print-profile`.
+Sections 6 to 10 describe Total Annihilation's catalogue.
+
+```yaml
+oamod: 1
+id: darien
+name: Darien
+version: "1"
+requires: {base: tak-30bb, catalogue: 1}
+supportedGames: [kingdoms]
+author: {name: unknown}
+packaging: {revision: 1, date: 2026-12-16, packager: Darien}
+layout:
+  directories: {units: regular, unitscb: alternate, canbuild: menus}
+limits:
+  units-per-player: {min: 40, default: 200, max: 300}
+  build-list-entries: 24
+data-keys:
+  unit: {Reserve: units.max-mana, Recover: units.mana-recharge-rate}
+  weapon: {Cost: weapons.mana-per-shot}
+hacks: {setup.unit-set: false}
+```
+
+#### Layout and standard hacks
+
+Under `layout.directories`, each value is one folder name of 1 to 32
+characters. A slash, backslash, colon or the names `.` and `..` are
+invalid. The defaults are the keys themselves.
+
+| Key | Contents |
+| --- | --- |
+| `units` | Standard unit definitions, one FBI file per unit |
+| `unitscb` | Crusades Balance unit definitions |
+| `canbuild` | Build menus for either set, one TDF file per product under the builder's folder |
+
+Omit `setup.unit-set` or write `false` to select the standard folder
+(`regular` above). The game does not yet use the resolved directory.
+The reader refuses a profile that enables this hack and ignores an
+override that enables it, with a warning.
+
+For development, setting `ResolveOptions::accept_unimplemented_hacks` to
+`true` lets the reader resolve an enabled hack with a warning. Replacing
+`false` above with `crusades` selects `alternate` and changes the sim hash.
+The parameter `set` accepts `standard` or `crusades` as a scalar or in a
+mapping. Writing `true` selects Crusades Balance.
+
+#### Limits
+
+| Key under `limits` | Baseline | Rule |
+| --- | --- | --- |
+| `units-per-player` | `{min: 20, default: 150, max: 500}` | Each value is an integer from 20 to 500. Keep `min <= default <= max`. A single number sets `default`. The preset `baseline` restores all three. |
+| `build-list-entries` | `{count: 32}` | Each builder's menu holds 1 to 32 entries. A single number sets `count`. |
+
+Only `units-per-player.default` is adjustable among these limits. A profile
+can bind it to `{registry: FavoriteUnitsPerPlayer}` under `settings`.
+The host's choice takes precedence. The resolved value stays within the
+profile's minimum and maximum.
+
+#### Data keys
+
+A binding gives the spelling in the file on the left and its meaning on
+the right. Both maps refer to the unit's FBI file. The `weapon` map applies
+to a weapon section inside that file.
+
+Each meaning accepts one active spelling. For example, binding both
+`Alpha` and `Beta` to `units.max-mana` is an error in either order.
+A spelling set to `false` is disabled. It leaves the active binding and
+both hashes unchanged.
+
+| Map | Meaning | Usual spelling |
+| --- | --- | --- |
+| `unit` | `units.max-mana` | `MaxMana` |
+| `unit` | `units.mana-recharge-rate` | `ManaRechargeRate` |
+| `weapon` | `weapons.mana-per-shot` | `ManaPerShot` |
+
+All three folders, both limits, the active hack and these bindings enter
+the [sim hash](#11-the-resolved-profile-and-its-hashes).
 
 ## 4. Where the file lives
 
@@ -1247,7 +1329,13 @@ change it, so two profiles that mean the same thing hash the same.
   strings, media, the visual
   hacks and every view value.
 
-Eight keys were added after grammar 1's first release. The canonical form
+The sim hash identifies the base game separately from the catalogue.
+Kingdoms includes `"base":"tak-30bb"` at the top level of the sim input.
+An absent `base` there means Total Annihilation, preserving its existing
+network and save hashes even when the profile spells out `ta-3.1c`.
+The full hash covers `requires.base` as written.
+
+Eight Total Annihilation keys were added after grammar 1's first release. The canonical form
 leaves each out while it stays at its baseline, so every profile that
 leaves them there keeps the sim hash and the full hash it had:
 

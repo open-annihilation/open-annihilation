@@ -511,6 +511,21 @@ void test_mutator_match() {
     OA_CHECK(!match_option_problem(features).has_value());
     features.value = "[no-such-feature]";
     OA_CHECK(match_option_problem(features).has_value());
+    // Only the capacity feature raises the classic ceiling.
+    const std::string wide_limit = "limits: {units-per-player: {max: 6554}}\n";
+    constexpr std::string_view too_many = "outside the range this engine holds (units_per_player)";
+    OA_CHECK(refused_with(profile_text("classic", wide_limit), too_many));
+    OA_CHECK(refused_with(
+        profile_text(
+            "flow", wide_limit + "hacks: {setup.enhanced-mode: {features: [local-flow]}}\n"
+        ),
+        too_many
+    ));
+    OA_CHECK(resolve(profile_text(
+                         "capacity",
+                         wide_limit + "hacks: {setup.enhanced-mode: {features: [capacity]}}\n"
+                     ))
+                 .resolution);
     const registry::Entry* enhanced_entry = registry::find_entry("setup.enhanced-mode");
     OA_CHECK(enhanced_entry != nullptr);
     if (enhanced_entry != nullptr) {
@@ -1825,7 +1840,6 @@ void test_package_keys() {
     OA_CHECK(met.resolution && met.resolution->profile.requires_engine == ">= 0.0.1");
 }
 
-/// supportedGames and requiredExpansions are read, and they change the full hash only.
 /// Base games: an existing profile is unchanged, a Kingdoms base parses, and
 /// a profile that names the other game is refused by name.
 void test_base_games() {
@@ -1882,10 +1896,9 @@ void test_base_games() {
         registry::registry_for(base_game_id).entries.data() == registry::table().entries.data()
     );
     OA_CHECK(!registry::table().entries.empty());
-    OA_CHECK(registry::registry_for(kingdoms_base_game_id).entries.empty());
+    OA_CHECK(!registry::registry_for(kingdoms_base_game_id).entries.empty());
     OA_CHECK(registry::registry_for(kingdoms_base_game_id).catalogue == 1);
     OA_CHECK(standard_hacks(base_game_id).data() == standard_hacks().data());
-    OA_CHECK(standard_hacks(kingdoms_base_game_id).empty());
     OA_CHECK(standard_hacks("nope").empty());
 
     const BaseGame* annihilation = find_base_game(base_game_id);
@@ -1907,6 +1920,315 @@ void test_base_games() {
     OA_CHECK(refused_with(profile_text("game"), "unknown game", unknown));
 }
 
+/// Each Kingdoms mana field has room for one active spelling, in either key order.
+void test_kingdoms_mana_keys() {
+    ResolveOptions options{};
+    options.game = "tak-30bb";
+    const auto text = base_game_profile_text("tak-30bb");
+    for (const std::string meaning :
+         {"units.max-mana", "units.mana-recharge-rate", "weapons.mana-per-shot"}) {
+        const std::string file = meaning.starts_with("units.") ? "unit" : "weapon";
+        const auto start = text + "data-keys: {" + file + ": {";
+        const auto path = "data-keys." + file + ".";
+        OA_CHECK(refused_with(
+            start + "Alpha: " + meaning + ", Beta: " + meaning + "}}\n",
+            path + "Beta: " + meaning + " is already bound to Alpha",
+            options
+        ));
+        OA_CHECK(refused_with(
+            start + "Beta: " + meaning + ", Alpha: " + meaning + "}}\n",
+            path + "Alpha: " + meaning + " is already bound to Beta",
+            options
+        ));
+    }
+    const auto one = resolve(text + "data-keys: {unit: {Alpha: units.max-mana}}\n", options);
+    OA_CHECK(one.resolution && one.resolution->profile.kingdoms);
+    if (!one.resolution || !one.resolution->profile.kingdoms)
+        return;
+    const auto& profile = one.resolution->profile;
+    OA_CHECK(profile.kingdoms->max_mana == "Alpha");
+    for (const auto* keys :
+         {"Beta: false, Alpha: units.max-mana", "Alpha: units.max-mana, Beta: false"}) {
+        const auto result = resolve(text + "data-keys: {unit: {" + keys + "}}\n", options);
+        OA_CHECK(
+            result.resolution && result.resolution->profile.kingdoms &&
+            result.resolution->profile.kingdoms->max_mana == "Alpha" &&
+            result.resolution->profile.sim_hash == profile.sim_hash &&
+            result.resolution->profile.full_hash == profile.full_hash
+        );
+    }
+    // Total Annihilation still accepts more than one spelling of a meaning.
+    OA_CHECK(
+        resolve(profile_text(
+                    "aliases",
+                    "data-keys: {weapon: {Alpha: weapons.not-to-air, Beta: weapons.not-to-air}}\n"
+                ))
+            .resolution
+    );
+}
+
+/// Only the development option can enable a unit set the game does not yet read.
+void test_kingdoms_unit_set() {
+    ResolveOptions options{};
+    options.game = "tak-30bb";
+    const auto text = base_game_profile_text("tak-30bb") +
+                      "layout: {directories: {units: regular, unitscb: alternate}}\n";
+    const auto read = [&](const std::string& input) {
+        return resolve_profile(
+            std::span<const uint8_t>{reinterpret_cast<const uint8_t*>(input.data()), input.size()},
+            "test.oamod",
+            options
+        );
+    };
+    const auto base = read(text);
+    OA_CHECK(base.resolution && base.warnings.empty() && base.resolution->profile.kingdoms);
+    if (!base.resolution || !base.resolution->profile.kingdoms)
+        return;
+    const auto& profile = base.resolution->profile;
+    OA_CHECK(profile.kingdoms->unit_directory == "regular");
+    const auto off = read(text + "hacks: {setup.unit-set: false}\n");
+    OA_CHECK(
+        off.resolution && off.warnings.empty() && off.resolution->profile.kingdoms &&
+        off.resolution->profile.kingdoms->unit_directory == "regular" &&
+        off.resolution->profile.sim_hash == profile.sim_hash &&
+        off.resolution->profile.full_hash == profile.full_hash
+    );
+    const auto on = text + "hacks: {setup.unit-set: crusades}\n";
+    const auto refused = read(on);
+    OA_CHECK(
+        !refused.resolution && refused.errors.size() == 1 &&
+        refused.errors.front().path == "hacks.setup.unit-set" &&
+        refused.errors.front().message == "this engine does not implement the hack yet"
+    );
+    options.overrides = read_overrides("{setup.unit-set: true}", options.game);
+    const auto ignored = read(text);
+    OA_CHECK(left_out_with(ignored, "hacks.setup.unit-set: this engine does not implement") == 1);
+    OA_CHECK(
+        ignored.resolution && ignored.resolution->profile.kingdoms &&
+        ignored.resolution->profile.kingdoms->unit_directory == "regular" &&
+        ignored.resolution->profile.sim_hash == profile.sim_hash &&
+        ignored.resolution->profile.full_hash == profile.full_hash
+    );
+    options.overrides.clear();
+    options.accept_unimplemented_hacks = true;
+    const auto development = read(on);
+    OA_CHECK(
+        development.warnings.size() == 1 &&
+        development.warnings.front().path == "hacks.setup.unit-set" &&
+        development.warnings.front().message ==
+            "this engine does not implement the hack yet; accepted for development"
+    );
+    OA_CHECK(
+        development.resolution && development.resolution->profile.kingdoms &&
+        development.resolution->profile.kingdoms->unit_directory == "alternate" &&
+        development.resolution->profile.sim_hash != profile.sim_hash &&
+        development.resolution->profile.full_hash != profile.full_hash
+    );
+    // An override can be the first thing to enable the hack.
+    options.overrides = read_overrides("{setup.unit-set: true}", options.game);
+    const auto enabled = read(text);
+    OA_CHECK(
+        enabled.warnings.size() == 1 && enabled.warnings.front().path == "hacks.setup.unit-set" &&
+        enabled.warnings.front().message ==
+            "this engine does not implement the hack yet; accepted for development"
+    );
+    OA_CHECK(
+        enabled.resolution && enabled.resolution->profile.kingdoms && development.resolution &&
+        enabled.resolution->profile.kingdoms->unit_directory == "alternate" &&
+        enabled.resolution->profile.sim_hash == development.resolution->profile.sim_hash &&
+        enabled.resolution->profile.full_hash == development.resolution->profile.full_hash
+    );
+    const auto already_on = read(on);
+    OA_CHECK(already_on.resolution && already_on.warnings.size() == 1);
+}
+
+/// Checks the exact network input independently of the registry's indices.
+void test_kingdoms_profile() {
+    ResolveOptions options{};
+    options.game = "tak-30bb";
+    const auto text = with_requires("darien", "requires: {base: tak-30bb, catalogue: 1}\n");
+    const auto base = resolve(text, options);
+    const auto ta = resolve(profile_text("darien"));
+    OA_CHECK(base.resolution && ta.resolution && base.warnings.empty());
+    if (!base.resolution || !ta.resolution)
+        return;
+    OA_CHECK(!ta.resolution->profile.kingdoms);
+    const auto& profile = base.resolution->profile;
+    OA_CHECK(profile.kingdoms.has_value());
+    if (!profile.kingdoms)
+        return;
+    const auto& defaults = *profile.kingdoms;
+    OA_CHECK(defaults.units == "units" && defaults.unitscb == "unitscb");
+    OA_CHECK(defaults.unit_set == "standard" && defaults.unit_directory == "units");
+    OA_CHECK(defaults.canbuild == "canbuild");
+    OA_CHECK(defaults.limits.default_limit == 150);
+    OA_CHECK(defaults.limits.minimum == 20 && defaults.limits.maximum == 500);
+    OA_CHECK(defaults.limits.build_list_entries == 32);
+    OA_CHECK(defaults.max_mana.empty() && defaults.mana_per_shot.empty());
+    OA_CHECK(profile.sim_hash != ta.resolution->profile.sim_hash);
+    OA_CHECK(profile.full_hash != ta.resolution->profile.full_hash);
+    OA_CHECK(base.resolution->canonical.find(R"("base":"tak-30bb")") != std::string::npos);
+    constexpr std::string_view network =
+        R"({"base":"tak-30bb","catalogue":1,"data-keys":{"unit":{},"weapon":{}},"hacks":{},)"
+        R"("identity":{},"layout":{"directories.canbuild":"canbuild","directories.units":"units",)"
+        R"("directories.unitscb":"unitscb"},"limits":{"build-list-entries":{"count":32},)"
+        R"("units-per-player":{"default":150,"max":500,"min":20}},"media":{},"oamod":1,)"
+        R"("script-extensions":{"fidelity":"exact","get":{},"set":{}},"strings":{}})";
+    OA_CHECK(canonical_json(base.resolution->sim) == network);
+    OA_CHECK(
+        profile.sim_hash == oa::base::sha256::digest_of(
+                                {reinterpret_cast<const uint8_t*>(network.data()), network.size()}
+                            )
+    );
+
+    const std::string custom =
+        "layout:\n  directories: {units: regular, unitscb: alternate, canbuild: menus}\n"
+        "limits:\n  units-per-player: {min: 40, default: 200, max: 300}\n"
+        "  build-list-entries: 24\n"
+        "data-keys:\n  unit: {Reserve: units.max-mana, Recover: units.mana-recharge-rate}\n"
+        "  weapon: {Cost: weapons.mana-per-shot}\n"
+        "hacks: {setup.unit-set: crusades}\n";
+    const auto mod = resolve(text + custom, options);
+    OA_CHECK(mod.resolution && mod.warnings.size() == 1 && mod.resolution->profile.kingdoms);
+    if (!mod.resolution || !mod.resolution->profile.kingdoms)
+        return;
+    const auto& game = *mod.resolution->profile.kingdoms;
+    OA_CHECK(game.units == "regular" && game.unitscb == "alternate" && game.canbuild == "menus");
+    OA_CHECK(game.unit_set == "crusades" && game.unit_directory == "alternate");
+    OA_CHECK(game.limits.default_limit == 200 && game.limits.minimum == 40);
+    OA_CHECK(game.limits.maximum == 300 && game.limits.build_list_entries == 24);
+    OA_CHECK(game.max_mana == "Reserve" && game.mana_recharge_rate == "Recover");
+    OA_CHECK(game.mana_per_shot == "Cost");
+    const auto states = hack_states(mod.resolution->effective);
+    OA_CHECK(
+        states.size() == 1 && states.front().on && states.front().values.size() == 1 &&
+        states.front().values.front().text == "crusades"
+    );
+
+    for (const auto* change :
+         {"layout: {directories: {unitscb: other}}\n",
+          "limits: {units-per-player: 20}\n",
+          "limits: {units-per-player: 500}\n",
+          "limits: {build-list-entries: 1}\n",
+          "data-keys: {unit: {Pool: units.max-mana}}\n",
+          "data-keys: {weapon: {Cost: weapons.mana-per-shot}}\n",
+          "hacks: {setup.unit-set: true}\n"}) {
+        const auto changed = resolve(text + change, options);
+        OA_CHECK(changed.resolution && changed.resolution->profile.sim_hash != profile.sim_hash);
+    }
+    const auto preset = resolve(text + "limits: {units-per-player: {preset: baseline}}\n", options);
+    OA_CHECK(preset.resolution && preset.resolution->profile.sim_hash == profile.sim_hash);
+    const auto annotated = resolve(text + "description: Play on Darien\n", options);
+    OA_CHECK(
+        annotated.resolution && annotated.resolution->profile.sim_hash == profile.sim_hash &&
+        annotated.resolution->profile.full_hash != profile.full_hash
+    );
+}
+
+/// Checks both directions of registry isolation, including overrides and host choices.
+void test_kingdoms_registry() {
+    ResolveOptions options{};
+    options.game = "tak-30bb";
+    const auto text = base_game_profile_text(options.game);
+    const auto& rules = registry::registry_for(options.game);
+    OA_CHECK(registry::registry_for("missing").entries.empty());
+    OA_CHECK(registry::area_title("setup", rules) == "Setup");
+    OA_CHECK(registry::area_title("ai", rules) == "ai");
+    OA_CHECK(registry::find_entry("repair.rate", rules) == nullptr);
+    OA_CHECK(registry::find_entry("setup.unit-set") == nullptr);
+    OA_CHECK(
+        registry::literal_value(static_cast<uint16_t>(rules.literals.size()), rules).kind ==
+        ValueKind::null_value
+    );
+    OA_CHECK(rules.script_index_minimum == 0 && rules.script_index_maximum == 65535);
+    OA_CHECK(rules.base_index_first == 1 && rules.base_index_last == 20);
+    const auto hacks = standard_hacks(options.game);
+    OA_CHECK(hacks.size() == 1 && hacks.front()->id == "setup.unit-set");
+    OA_CHECK(standard_hack_index("setup.unit-set", options.game) == 0);
+    OA_CHECK(!standard_hack_index("repair.rate", options.game));
+    const auto off = base_hack_states(options.game);
+    OA_CHECK(
+        off.size() == 1 && !off.front().on && off.front().values.size() == 1 &&
+        off.front().values.front().text == "standard"
+    );
+    if (hacks.size() == 1 && off.size() == 1) {
+        const auto on = on_values(*hacks.front(), off.front());
+        OA_CHECK(on.size() == 1 && on.front().text == "crusades");
+    }
+
+    const auto alias = "layout: {directories: {units: " + std::string(32, 'a');
+    OA_CHECK(resolve(text + alias + "}}\n", options).resolution);
+    OA_CHECK(refused_with(text + alias + "a}}\n", "longer than 32", options));
+    for (const auto* bad :
+         {"limits: {units-per-player: 19}\n",
+          "limits: {units-per-player: 501}\n",
+          "limits: {units-per-player: {min: 151}}\n",
+          "limits: {units-per-player: {max: 149}}\n",
+          "limits: {build-list-entries: 0}\n",
+          "limits: {build-list-entries: 33}\n",
+          "limits: {effects: true}\n",
+          "layout: {directories: {weapons: other}}\n",
+          "layout: {directories: {unitscb: ../bad}}\n",
+          "data-keys: {unit: {UnitCost: weapons.mana-per-shot}}\n",
+          "data-keys: {unit: {Veteran: veterancy.thresholds}}\n",
+          "hacks: {setup.unit-set: bad}\n",
+          "hacks: {setup.unit-set: {set: bad}}\n",
+          "hacks: {repair.rate: false}\n",
+          "hacks: {limits.units-per-player: true}\n",
+          "settings: {limits.units-per-player.min: {registry: Limit}}\n"}) {
+        const auto rejected = resolve(text + bad, options);
+        OA_CHECK(!rejected.resolution && !rejected.errors.empty());
+    }
+    for (const auto* unknown :
+         {"hacks: {bad.name: true}\n",
+          "hacks: {limits.effects: true}\n",
+          "limits: {repair.rate: true}\n"}) {
+        const auto result = resolve(text + unknown, options);
+        OA_CHECK(
+            result.errors.size() == 1 &&
+            result.errors.front().message ==
+                (std::string_view{unknown}.starts_with("limits") ? "unknown limit" : "unknown hack")
+        );
+    }
+    OA_CHECK(refused_with(
+        text + "hacks: {repair.rate: true}\n",
+        "hacks.repair.rate: unknown hack for Kingdoms (tak-30bb), available only in Total "
+        "Annihilation (ta-3.1c)",
+        options
+    ));
+    OA_CHECK(refused_with(profile_text("ta", "hacks: {setup.unit-set: true}\n"), "unknown hack"));
+    OA_CHECK(
+        refused_with(profile_text("ta", "layout: {directories: {unitscb: other}}\n"), "unknown key")
+    );
+    OA_CHECK(refused_with(
+        profile_text("ta", "data-keys: {unit: {Pool: units.max-mana}}\n"), "data-key meaning"
+    ));
+
+    const std::string bound =
+        text + "limits: {units-per-player: {preset: baseline, max: 250}}\n"
+               "settings: {limits.units-per-player: {registry: FavoriteUnitsPerPlayer}}\n";
+    OA_CHECK(read_overrides("{setup.allow-start-with-ai: true}", options.game).size() == 1);
+    options.settings.registry.push_back({"FavoriteUnitsPerPlayer", "300"});
+    options.overrides = read_overrides("{setup.unit-set: true, repair.rate: true}", options.game);
+    const auto overridden = resolve(bound, options);
+    OA_CHECK(overridden.resolution && overridden.warnings.size() == 3);
+    OA_CHECK(left_out_with(overridden, "hacks.repair.rate: unknown hack") == 1);
+    if (overridden.resolution && overridden.resolution->profile.kingdoms) {
+        const auto& game = *overridden.resolution->profile.kingdoms;
+        OA_CHECK(game.unit_directory == "unitscb" && game.limits.default_limit == 250);
+    }
+    options.match = {{"setup.unit-set", "standard"}, {"limits.units-per-player.default", "75"}};
+    const auto host = resolve(bound, options);
+    OA_CHECK(
+        host.resolution && host.resolution->profile.kingdoms &&
+        host.resolution->profile.kingdoms->unit_directory == "units" &&
+        host.resolution->profile.kingdoms->limits.default_limit == 75
+    );
+    OA_CHECK(match_option_reading({"limits.units-per-player", "501"}, options.game).problem);
+    OA_CHECK(!match_option_reading({"limits.units-per-player.default", "501"}).problem);
+}
+
+/// Checks the package facts that change the full hash only.
 void test_content_needs() {
     const ResolveResult omitted = resolve(with_requires("omit", ""));
     OA_CHECK(omitted.resolution.has_value() && omitted.warnings.empty());
@@ -2221,6 +2543,10 @@ int main(int argc, char** argv) {
     test_package_keys();
     test_content_needs();
     test_base_games();
+    test_kingdoms_mana_keys();
+    test_kingdoms_unit_set();
+    test_kingdoms_profile();
+    test_kingdoms_registry();
     test_boneyards_entry();
     return oa::test::check_exit_status();
 }

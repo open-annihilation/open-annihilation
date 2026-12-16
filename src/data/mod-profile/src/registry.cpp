@@ -6,7 +6,7 @@
 
 #include "oa/data/mod_profile/registry.hpp"
 
-#include "oa/data/mod_profile/games.hpp"
+#include "oa/data/limits.hpp"
 
 #include <array>
 #include <regex>
@@ -109,36 +109,194 @@ const Registry& table() noexcept {
 
 namespace {
 
-/// Kingdoms' hack registry. It names no hacks, limits, layout or data keys:
-/// a profile for that base cannot turn a Total Annihilation hack on. Catalogue
-/// 1 matches the catalogue a profile is required to name.
-constexpr Registry kingdoms_registry{
+namespace kingdoms {
+
+using limits::KingdomsLimits;
+using formats::oamod::number_from_integer;
+
+constexpr uint16_t units = 0;
+constexpr uint16_t unitscb = 1;
+constexpr uint16_t canbuild = 2;
+constexpr uint16_t favourite = 3;
+constexpr uint16_t minimum = 4;
+constexpr uint16_t maximum = 5;
+constexpr uint16_t menu_size = 6;
+constexpr uint16_t standard = 7;
+constexpr uint16_t crusades = 8;
+
+const Literal values[]{
+    {.kind = LiteralKind::string, .text = "units"},
+    {.kind = LiteralKind::string, .text = "unitscb"},
+    {.kind = LiteralKind::string, .text = "canbuild"},
+    {.kind = LiteralKind::number, .number = number_from_integer(KingdomsLimits::favourite_units)},
+    {.kind = LiteralKind::number, .number = number_from_integer(KingdomsLimits::least_units)},
+    {.kind = LiteralKind::number, .number = number_from_integer(KingdomsLimits::most_units)},
+    {.kind = LiteralKind::number, .number = number_from_integer(KingdomsLimits::menu_capacity)},
+    {.kind = LiteralKind::string, .text = "standard"},
+    {.kind = LiteralKind::string, .text = "crusades"},
+};
+
+constexpr std::string_view sets[]{"standard", "crusades"};
+
+/// Describes one bounded capacity in a Kingdoms profile.
+ValueSpec capacity(uint16_t low, uint16_t high, uint16_t baseline) {
+    return {
+        .type = ValueType::integer,
+        .has_minimum = true,
+        .minimum = number_from_integer(low),
+        .has_maximum = true,
+        .maximum = number_from_integer(high),
+        .baseline = baseline,
+        .base_id = kingdoms_base_game_id
+    };
+}
+
+constexpr uint16_t preferred = 0;
+constexpr uint16_t lower = 1;
+constexpr uint16_t upper = 2;
+constexpr uint16_t menu = 3;
+constexpr uint16_t unit_set = 4;
+
+const Parameter fields[]{
+    {.name = "default",
+     .value = capacity(KingdomsLimits::least_units, KingdomsLimits::most_units, favourite),
+     .default_value = favourite,
+     .adjustable = Adjustable::match,
+     .setting_source = SettingSource::registry,
+     .setting_name = "FavoriteUnitsPerPlayer",
+     .clamp_low = lower,
+     .clamp_high = upper,
+     .unit = "units"},
+    {.name = "min",
+     .value = capacity(KingdomsLimits::least_units, KingdomsLimits::most_units, minimum),
+     .default_value = minimum,
+     .unit = "units"},
+    {.name = "max",
+     .value = capacity(KingdomsLimits::least_units, KingdomsLimits::most_units, maximum),
+     .default_value = maximum,
+     .unit = "units"},
+    {.name = "count",
+     .value = capacity(1, KingdomsLimits::menu_capacity, menu_size),
+     .default_value = menu_size,
+     .unit = "entries"},
+    {.name = "set",
+     .value =
+         {.type = ValueType::enumeration,
+          .value_count = std::size(sets),
+          .baseline = standard,
+          .base_id = kingdoms_base_game_id},
+     .default_value = crusades,
+     .adjustable = Adjustable::match},
+};
+
+constexpr Constraint bounds[]{
+    {lower, Comparison::less_equal, preferred, "min <= default"},
+    {preferred, Comparison::less_equal, upper, "default <= max"},
+};
+constexpr PresetValue unit_values[]{{preferred, favourite}, {lower, minimum}, {upper, maximum}};
+constexpr Preset unit_presets[]{{"baseline", 0, std::size(unit_values)}};
+
+/// Describes one folder name inside the game's data tree.
+constexpr Entry directory(std::string_view id, std::string_view key, uint16_t baseline) {
+    return {
+        .id = id,
+        .kind = EntryKind::layout,
+        .key = key,
+        .value =
+            {.type = ValueType::string,
+             .max_length = 32,
+             .pattern = R"(^(?!\.\.?$)[^/\\:]+$)",
+             .baseline = baseline,
+             .base_id = kingdoms_base_game_id},
+        .base_id = kingdoms_base_game_id
+    };
+}
+
+/// Names a mana value on a unit or one of its inline weapons.
+constexpr Entry mana_key(std::string_view id, DataFile file, std::string_view key) {
+    return {
+        .id = id,
+        .kind = EntryKind::data_key,
+        .value = {.type = ValueType::decimal, .base_id = kingdoms_base_game_id},
+        .file = file,
+        .standard_key = key,
+        .base_id = kingdoms_base_game_id
+    };
+}
+
+constexpr Entry meanings[]{
+    directory("layout.directories.units", "directories.units", units),
+    directory("layout.directories.unitscb", "directories.unitscb", unitscb),
+    directory("layout.directories.canbuild", "directories.canbuild", canbuild),
+    {.id = "limits.units-per-player",
+     .kind = EntryKind::limit,
+     .first_parameter = preferred,
+     .parameter_count = std::size(unit_values),
+     .shorthand = preferred,
+     .preset_count = std::size(unit_presets),
+     .constraint_count = std::size(bounds),
+     .base_id = kingdoms_base_game_id},
+    {.id = "limits.build-list-entries",
+     .kind = EntryKind::limit,
+     .first_parameter = menu,
+     .parameter_count = 1,
+     .shorthand = 0,
+     .base_id = kingdoms_base_game_id},
+    mana_key("units.max-mana", DataFile::unit, "MaxMana"),
+    mana_key("units.mana-recharge-rate", DataFile::unit, "ManaRechargeRate"),
+    mana_key("weapons.mana-per-shot", DataFile::weapon, "ManaPerShot"),
+    {.id = "setup.unit-set",
+     .kind = EntryKind::hack,
+     .implemented = false,
+     .first_parameter = unit_set,
+     .parameter_count = 1,
+     .shorthand = 0,
+     .summary = "Selects standard or Crusades Balance unit definitions.",
+     .area = "setup",
+     .title = "Unit Set",
+     .base_id = kingdoms_base_game_id},
+};
+constexpr AreaTitle areas[]{{"setup", "Setup"}};
+
+constexpr Registry rules{
     .catalogue = 1,
     .script_index_minimum = 0,
     .script_index_maximum = 65535,
     .base_index_first = 1,
     .base_index_last = 20,
     .default_fidelity = "exact",
+    .entries = meanings,
+    .parameters = fields,
+    .literals = values,
+    .enum_values = sets,
+    .presets = unit_presets,
+    .preset_values = unit_values,
+    .constraints = bounds,
+    .area_titles = areas,
 };
+
+} // namespace kingdoms
+
+constexpr Registry unknown_game{};
 
 } // namespace
 
 const Registry& registry_for(std::string_view base_id) noexcept {
     if (base_id == kingdoms_base_game_id)
-        return kingdoms_registry;
-    return registry_value;
+        return kingdoms::rules;
+    return base_id == base_game_id ? registry_value : unknown_game;
 }
 
-const Entry* find_entry(std::string_view id) noexcept {
-    for (const Entry& entry : entries) {
+const Entry* find_entry(std::string_view id, const Registry& rules) noexcept {
+    for (const Entry& entry : rules.entries) {
         if (entry.id == id)
             return &entry;
     }
     return nullptr;
 }
 
-std::string_view area_title(std::string_view area) noexcept {
-    for (const AreaTitle& named : area_titles) {
+std::string_view area_title(std::string_view area, const Registry& rules) noexcept {
+    for (const AreaTitle& named : rules.area_titles) {
         if (named.area == area)
             return named.title;
     }
@@ -146,9 +304,8 @@ std::string_view area_title(std::string_view area) noexcept {
 }
 
 std::span<const Parameter> parameters_of(const Entry& entry) noexcept {
-    return std::span<const Parameter>{parameters}.subspan(
-        entry.first_parameter, entry.parameter_count
-    );
+    return registry_for(entry.base_id)
+        .parameters.subspan(entry.first_parameter, entry.parameter_count);
 }
 
 int find_parameter(const Entry& entry, std::string_view name) noexcept {
@@ -161,23 +318,22 @@ int find_parameter(const Entry& entry, std::string_view name) noexcept {
 }
 
 std::span<const Preset> presets_of(const Entry& entry) noexcept {
-    return std::span<const Preset>{presets}.subspan(entry.first_preset, entry.preset_count);
+    return registry_for(entry.base_id).presets.subspan(entry.first_preset, entry.preset_count);
 }
 
 std::span<const Constraint> constraints_of(const Entry& entry) noexcept {
-    return std::span<const Constraint>{constraints}.subspan(
-        entry.first_constraint, entry.constraint_count
-    );
+    return registry_for(entry.base_id)
+        .constraints.subspan(entry.first_constraint, entry.constraint_count);
 }
 
 std::span<const std::string_view> enum_values_of(const ValueSpec& spec) noexcept {
-    return std::span<const std::string_view>{enum_values}.subspan(
-        spec.first_value, spec.value_count
-    );
+    return registry_for(spec.base_id).enum_values.subspan(spec.first_value, spec.value_count);
 }
 
-Value literal_value(uint16_t literal) {
-    const Literal& written = literals.at(literal);
+Value literal_value(uint16_t literal, const Registry& rules) {
+    if (literal >= rules.literals.size())
+        return {};
+    const Literal& written = rules.literals[literal];
     switch (written.kind) {
     case LiteralKind::boolean:
         return make_boolean(written.boolean);
@@ -188,7 +344,9 @@ Value literal_value(uint16_t literal) {
     case LiteralKind::list: {
         Value list = make_list();
         for (uint16_t index = 0; index < written.item_count; ++index)
-            list.items.push_back(literal_value(static_cast<uint16_t>(written.first_item + index)));
+            list.items.push_back(
+                literal_value(static_cast<uint16_t>(written.first_item + index), rules)
+            );
         return list;
     }
     }

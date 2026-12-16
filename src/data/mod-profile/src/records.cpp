@@ -54,11 +54,12 @@ const Value* find_dotted(const Value* map, std::string_view key) {
 /// Stores each meaning of an effective profile in its field.
 struct Filler {
     const Value* effective{};
+    const registry::Registry& rules;
 
     /// Stores an identity, layout, string or media value.
     template <class Field>
     void value(std::string_view id, Field& field) {
-        const auto* entry = registry::find_entry(id);
+        const auto* entry = registry::find_entry(id, rules);
         const Value* value =
             find_dotted(find_member(*effective, value_block(entry->kind)), entry->key);
         if (value != nullptr)
@@ -73,7 +74,7 @@ struct Filler {
     /// Stores a limit's or hack's parameter; an absent hack keeps its baselines.
     template <class Field>
     void parameter(std::string_view id, std::string_view name, Field& field) {
-        const auto* entry = registry::find_entry(id);
+        const auto* entry = registry::find_entry(id, rules);
         const bool limit = entry->kind == EntryKind::limit;
         const Value* values = find_member(
             *find_member(*effective, limit ? "limits" : "hacks"),
@@ -119,7 +120,23 @@ void fill_mounts(const Value& mounts, match_rules::ScriptExtensionTable& table) 
 } // namespace
 
 void fill_records(const Value& effective, ModProfile& profile) {
-    Filler filler{&effective};
+    Filler filler{&effective, registry::registry_for(profile.base_game)};
+    if (profile.base_game == kingdoms_base_game_id) {
+        auto& game = profile.kingdoms.emplace();
+        filler.value("layout.directories.units", game.units);
+        filler.value("layout.directories.unitscb", game.unitscb);
+        filler.value("layout.directories.canbuild", game.canbuild);
+        filler.parameter("limits.units-per-player", "default", game.limits.default_limit);
+        filler.parameter("limits.units-per-player", "min", game.limits.minimum);
+        filler.parameter("limits.units-per-player", "max", game.limits.maximum);
+        filler.parameter("limits.build-list-entries", "count", game.limits.build_list_entries);
+        filler.data_key("units.max-mana", game.max_mana);
+        filler.data_key("units.mana-recharge-rate", game.mana_recharge_rate);
+        filler.data_key("weapons.mana-per-shot", game.mana_per_shot);
+        filler.parameter("setup.unit-set", "set", game.unit_set);
+        game.unit_directory = game.unit_set == "crusades" ? game.unitscb : game.units;
+        return;
+    }
     visit_bindings(filler, profile);
     const Value& extensions = *find_member(effective, "script-extensions");
     fill_mounts(*find_member(extensions, "get"), profile.rules.script_get);

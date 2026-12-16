@@ -7,11 +7,12 @@
 // 3.1c baseline, default, adjustability and scope, and each hack's presets,
 // constraints and whether this engine implements it.
 //
-// The tables are generated from src/data/mod-profile/registry/hack-registry.yaml
+// Total Annihilation's tables are generated from src/data/mod-profile/registry/hack-registry.yaml
 // by tools/gen_mod_registry.py (registry_table.inc); the mod-registry-sync
 // test fails when they differ from what the registry gives.
 #pragma once
 
+#include "oa/data/mod_profile/games.hpp"
 #include "oa/data/mod_profile/value.hpp"
 #include "oa/formats/oamod.hpp"
 
@@ -138,7 +139,8 @@ struct ValueSpec {
     std::string_view pattern{};    ///< a regular expression a string must contain a match of
     uint16_t first_value{};        ///< the first allowed spelling, an index into the value table
     uint16_t value_count{};        ///< allowed spellings for an enumeration or restricted integer
-    uint16_t baseline{no_literal}; ///< the 3.1c value, a literal; no_literal for a data key's
+    uint16_t baseline{no_literal}; ///< the base value, or no_literal for a data key
+    std::string_view base_id{base_game_id}; ///< owns the spelling and literal indices
 };
 
 /// One parameter of a limit or hack.
@@ -216,6 +218,7 @@ struct Entry {
     /// interface shows it through its catalogue
     /// (oa/data/languages/interface_text.hpp).
     std::string_view title{};
+    std::string_view base_id{base_game_id}; ///< owns the parameter, preset and constraint indices
 };
 
 /// The name players see for one area of the hacks.
@@ -251,10 +254,7 @@ struct Registry {
 
 /// Returns one game's hack registry.
 ///
-/// Total Annihilation's is table(). Kingdoms' names no entries yet: a
-/// profile for that base cannot turn on a Total Annihilation hack. An id
-/// that is not a base game is not a registry; this returns table() so a
-/// caller still has a table, and resolve_profile refuses the id.
+/// Total Annihilation's is table(). An unknown id gives an empty registry.
 ///
 /// @param base_id `ta-3.1c` or `tak-30bb`
 /// @return that game's registry
@@ -263,15 +263,19 @@ struct Registry {
 /// Finds an entry by its id.
 ///
 /// @param id the entry's id, such as "units.id-reuse-delay"
+/// @param rules the game registry to search
 /// @return the entry, or null when the registry has none
-[[nodiscard]] const Entry* find_entry(std::string_view id) noexcept;
+[[nodiscard]] const Entry*
+find_entry(std::string_view id, const Registry& rules = table()) noexcept;
 
 /// Returns the name players see for an area of the hacks.
 ///
 /// @param area the area, such as "ui"
+/// @param rules the game registry to search
 /// @return its name in English, such as "Interface"; the area itself when
 ///     the registry names none
-[[nodiscard]] std::string_view area_title(std::string_view area) noexcept;
+[[nodiscard]] std::string_view
+area_title(std::string_view area, const Registry& rules = table()) noexcept;
 
 /// Returns an entry's parameters.
 ///
@@ -307,8 +311,9 @@ struct Registry {
 /// Makes a value of a literal.
 ///
 /// @param literal an index into the literals
+/// @param rules the registry that owns the index
 /// @return the value
-[[nodiscard]] Value literal_value(uint16_t literal);
+[[nodiscard]] Value literal_value(uint16_t literal, const Registry& rules = table());
 
 /// What is wrong with a value, and where.
 struct Problem {

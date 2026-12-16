@@ -1,4 +1,11 @@
-# Capacities a mod may raise
+# Mod limits
+
+`KingdomsLimits` holds Kingdoms' unit range (20 to 500, favourite 150)
+and builder menu capacity (32 entries). The Kingdoms registry uses these
+bounds for [profile validation](../../../docs/mods/oamod-standard.md#38-kingdoms-profiles).
+`data-mod-profile` checks both ends of each range and narrower mod limits.
+
+## Total Annihilation
 
 `oa-data-limits` holds `Limits`, one plain record of every capacity of the
 engine that a mod may raise, each field defaulting to its 3.1c value. A

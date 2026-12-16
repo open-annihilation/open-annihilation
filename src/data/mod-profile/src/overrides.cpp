@@ -30,28 +30,25 @@ constexpr char base_game_author_chars[] = {0x43, 0x61, 0x76, 0x65, 0x64, 0x6f, 0
 constexpr std::string_view base_game_author{base_game_author_chars, sizeof base_game_author_chars};
 static_assert(base_game_author.size() == 21);
 
-/// Returns the registry's standard hacks, gathered once.
-///
-/// @return every hack that is not retired, in the registry's order
-const std::vector<const registry::Entry*>& gathered_hacks() {
-    static const std::vector<const registry::Entry*> hacks = [] {
-        std::vector<const registry::Entry*> found;
-        for (const registry::Entry& entry : registry::table().entries)
-            if (entry.kind == registry::EntryKind::hack && !entry.retired)
-                found.push_back(&entry);
-        return found;
-    }();
-    return hacks;
+/// Collects the standard hacks a player can override for one game.
+std::vector<const registry::Entry*> gathered_hacks(std::string_view base_id) {
+    std::vector<const registry::Entry*> found;
+    for (const registry::Entry& entry : registry::registry_for(base_id).entries)
+        if (entry.kind == registry::EntryKind::hack && !entry.retired)
+            found.push_back(&entry);
+    return found;
 }
 
 /// Returns a hack's baselines.
 ///
 /// @param hack a standard hack
-/// @return each parameter's 3.1c value, by index
+/// @return each parameter's base value, by index
 std::vector<Value> baselines(const registry::Entry& hack) {
     std::vector<Value> values;
     for (const registry::Parameter& parameter : registry::parameters_of(hack))
-        values.push_back(registry::literal_value(parameter.value.baseline));
+        values.push_back(
+            registry::literal_value(parameter.value.baseline, registry::registry_for(hack.base_id))
+        );
     return values;
 }
 
@@ -66,7 +63,8 @@ bool operator==(const HackOverride& left, const HackOverride& right) noexcept {
 }
 
 std::span<const registry::Entry* const> standard_hacks() {
-    return gathered_hacks();
+    static const auto hacks = gathered_hacks(base_game_id);
+    return hacks;
 }
 
 std::span<const registry::Entry* const> standard_hacks(std::string_view base_id) {
@@ -74,19 +72,13 @@ std::span<const registry::Entry* const> standard_hacks(std::string_view base_id)
         return standard_hacks();
     if (base_id != kingdoms_base_game_id)
         return {};
-    static const std::vector<const registry::Entry*> hacks = [] {
-        std::vector<const registry::Entry*> found;
-        for (const registry::Entry& entry : registry::registry_for(kingdoms_base_game_id).entries) {
-            if (entry.kind == registry::EntryKind::hack && !entry.retired)
-                found.push_back(&entry);
-        }
-        return found;
-    }();
+    static const auto hacks = gathered_hacks(kingdoms_base_game_id);
     return hacks;
 }
 
-std::optional<std::size_t> standard_hack_index(std::string_view id) noexcept {
-    const auto& hacks = gathered_hacks();
+std::optional<std::size_t>
+standard_hack_index(std::string_view id, std::string_view base_id) noexcept {
+    const auto hacks = standard_hacks(base_id);
     for (std::size_t index = 0; index < hacks.size(); ++index)
         if (hacks[index]->id == id)
             return index;
@@ -94,9 +86,11 @@ std::optional<std::size_t> standard_hack_index(std::string_view id) noexcept {
 }
 
 std::vector<HackState> hack_states(const Value& effective) {
+    const Value* requirements = find_member(effective, "requires");
+    const Value* base = requirements ? find_member(*requirements, "base") : nullptr;
     const Value* hacks = find_member(effective, hacks_key);
     std::vector<HackState> states;
-    for (const registry::Entry* hack : gathered_hacks()) {
+    for (const registry::Entry* hack : standard_hacks(base ? base->text : base_game_id)) {
         HackState state{};
         state.values = baselines(*hack);
         const Value* written = hacks != nullptr ? find_member(*hacks, hack->id) : nullptr;
@@ -112,9 +106,9 @@ std::vector<HackState> hack_states(const Value& effective) {
     return states;
 }
 
-std::vector<HackState> base_hack_states() {
+std::vector<HackState> base_hack_states(std::string_view base_id) {
     std::vector<HackState> states;
-    for (const registry::Entry* hack : gathered_hacks())
+    for (const registry::Entry* hack : standard_hacks(base_id))
         states.push_back(HackState{false, baselines(*hack)});
     return states;
 }
@@ -125,7 +119,9 @@ std::vector<Value> on_values(const registry::Entry& hack, const HackState& profi
         return profile.values;
     std::vector<Value> values;
     for (const registry::Parameter& parameter : parameters)
-        values.push_back(registry::literal_value(parameter.default_value));
+        values.push_back(
+            registry::literal_value(parameter.default_value, registry::registry_for(hack.base_id))
+        );
     return values;
 }
 
@@ -168,7 +164,7 @@ std::string overrides_text(std::span<const HackOverride> overrides) {
     return canonical_json(text);
 }
 
-std::vector<HackOverride> read_overrides(std::string_view text) {
+std::vector<HackOverride> read_overrides(std::string_view text, std::string_view base_id) {
     std::vector<HackOverride> overrides;
     formats::oamod::Node root{};
     formats::oamod::ReadError error{};
@@ -181,7 +177,8 @@ std::vector<HackOverride> read_overrides(std::string_view text) {
     for (const formats::oamod::Node& member : root.children) {
         if (member.key.kind != formats::oamod::KeyKind::string)
             continue;
-        if (const registry::Entry* entry = registry::find_entry(member.key.text);
+        if (const registry::Entry* entry =
+                registry::find_entry(member.key.text, registry::registry_for(base_id));
             entry != nullptr && entry->retired)
             continue;
         HackOverride override{};
