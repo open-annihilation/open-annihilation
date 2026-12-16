@@ -76,6 +76,10 @@ struct GroundView {
     void (*finish)(void*, std::span<uint32_t>, GroundLayers){};
 };
 
+/// Automatic and Software draw straight to the game's packed desktop.
+/// A layered presentation also needs the world commands and a separate overlay.
+enum class GroundPath { automatic, software, layered };
+
 /// A synchronous terrain picture requested by the application.
 struct GroundPresenter {
     /// The application's drawing options.
@@ -84,10 +88,15 @@ struct GroundPresenter {
     void (*draw)(void*, const GroundView&, std::span<uint32_t>, std::ostream&){};
     bool turned{}; ///< the caller also needs world geometry
     /// Queries the menu choice when a match starts. Null always uses the supplied draw function.
-    bool (*selected)(void*){};
+    GroundPath (*selected)(void*){};
 
-    /// Does this match use the shared presenter?
-    [[nodiscard]] bool active() const { return draw && (!selected || selected(context)); }
+    /// Selects the drawing path at the start of a match.
+    /// @return the game's default when the shell supplies no draw function
+    [[nodiscard]] GroundPath path() const {
+        if (!draw)
+            return GroundPath::automatic;
+        return selected ? selected(context) : GroundPath::layered;
+    }
 };
 
 } // namespace oa::app

@@ -179,17 +179,21 @@ def main(scene, setup, renderer, comparison, *args):
 def play(renderer, backend, *args):
     """Use the menu and the live input clock, keeping the default window's entire picture."""
     command = [*args, "--seed", "7", f"--renderer={renderer}"]
-    path = f"Renderer: {renderer} ({backend})"
+    # In play the packed desktop goes straight to the window in Software.
+    path = ("Renderer: software (packed desktop)" if renderer == "software" else
+            f"Renderer: {renderer} ({backend})")
     king = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
-    check(command, "walk from Play", king + [click(320, 185)] + [None] * 55,
-          "ee6fa6c6ce393d5478c575c2ecb6a08b5216cf3af2b5d6834368b8634e737fd0",
-          path, "Selected slot 127", "MOVE slot 127 final XYZ 42521902,4063232,199321319 arrived at tick 42")
+    walk = check(command, "walk from Play", king + [click(320, 185)] + [None] * 55,
+                 "36e915d2b2315d117865b80bd7634991a69ee499634ce53bbb5a911d04c24044",
+                 path, "Selected slot 127", "MOVE slot 127 final XYZ 42521902,4063232,199321319 arrived at tick 42")
+    if walk.count("Renderer: ") != 1 or (renderer == "software" and "Mixed shroud cells:" in walk):
+        sys.exit(f"Unexpected second presentation during the walk\n{walk}")
     check(command, "pause over selection", king + [key(1073741882, 58), None, None],
-          "eef2c51e47f46080c30445b0b4ce78a95c835f4aa5b7727ce5eaebdd3b910992",
+          "c79ee2aadf23872bbc4e7dfda3d4c1868071a679e29255bed9850e0849371f61",
           path, "F2Menu at 13,116 opened at tick 5.")
     chapter = darien_steps() + [key(13, 40), click(192, 216), click(260, 180), None, None]
     check(command, "move in Darien", chapter,
-          "7c4850d2c394b5ecfe5ad4000f390179592773200556a310f66d0b6d9d084c46",
+          "61f3f23f13a660eb4c426932003ea233474f77d43798edee0c3420c894c1e77d",
           path, "Selected slot 110", "MOVE slot 110 Move_Ground target XYZ 81002496,5242880,179044352")
 
 

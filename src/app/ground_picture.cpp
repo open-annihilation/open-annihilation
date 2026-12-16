@@ -628,7 +628,10 @@ GroundPresenter ground_presenter(Options& options) {
     // A renderer chosen in Settings can change between matches.
     if (playing && options.terrain_map.empty())
         return {&options, present_ground, false, [](void* context) {
-                    return static_cast<const Options*>(context)->renderer.has_value();
+                    const auto mode = static_cast<const Options*>(context)->renderer;
+                    if (!mode)
+                        return GroundPath::automatic;
+                    return *mode == Renderer::software ? GroundPath::software : GroundPath::layered;
                 }};
     return {&options, present_ground, options.check_live_renderer};
 }

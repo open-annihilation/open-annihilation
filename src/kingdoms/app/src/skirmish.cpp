@@ -11575,6 +11575,7 @@ struct LiveBattle {
     std::optional<data::persist::SavedGame> resume{};
     bool external_saves{};
     bool use_left_click{};
+    bool software_selected{}; ///< explicit choice of the game's packed desktop
     uint32_t display_frames{};
     std::ostringstream report{};
     formats::tnt::KingdomsMap terrain{};
@@ -12388,6 +12389,8 @@ std::string step_battle(
         state.picture->pixels.clear();
     }
     frame = state.software->frame;
+    if (battle.software_selected && (first || finished))
+        messages.emplace_back("Renderer: software (packed desktop)");
     if (report_picture)
         messages.push_back(battle.report.str());
     battle.report.str({});
@@ -12566,8 +12569,13 @@ std::string check_match(
     setup->trace_path = trace_digest;
     setup->report = &out;
     setup->snapshot_tick = ticks;
-    if ((snapshot || live) && picture && picture->presenter.active())
-        setup->picture = picture;
+    if ((snapshot || live) && picture) {
+        const auto path = picture->presenter.path();
+        if (path == oa::app::GroundPath::layered)
+            setup->picture = picture;
+        if (live)
+            live->software_selected = path == oa::app::GroundPath::software;
+    }
     if (setup->picture) {
         setup->visual.damage_bars = setup->picture->show_damage;
         if (picture->pointer) {
