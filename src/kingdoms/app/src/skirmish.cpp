@@ -6613,6 +6613,7 @@ int32_t ground_order(
             air.sleep_order = flight.wait_order;
             air.replace_bound = queue.hooks.replace_goal;
             air.beyond_span = flight.within_span;
+            air.rewrite_squad = flight.release_formation;
             air.begin_flight = flight.prepare_flight;
             air.selected_weapon = queue.hooks.weapon_slot;
             air.unit_from_ref = flight.unit_from_ref;
@@ -6654,6 +6655,7 @@ int32_t ground_order(
                 pass.carried_weapon = queue.nearby_hooks->slot_weapon;
                 pass.sleep_order = air.sleep_order;
                 pass.within_span = flight.within_span;
+                pass.rewrite_squad = air.rewrite_squad;
                 pass.begin_flight = air.begin_flight;
                 pass.set_weapon_busy = air.set_busy;
                 pass.clear_weapon_busy = air.clear_busy;
