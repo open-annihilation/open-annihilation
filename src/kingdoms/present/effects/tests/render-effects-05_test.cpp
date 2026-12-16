@@ -4423,6 +4423,28 @@ inline constexpr SmokeSpawnCall smoke_spawn_calls[] = {
 };
 // End of reference cases wmtwnppnmj.
 
+/// Model heads occupy the low slots, including when a second block is attached.
+void check_build_particle_blocks() {
+    constexpr oa_ref32 heads = 11;
+    constexpr size_t block = 8192 / sizeof(fx::EnergyNode);
+    std::array<fx::EnergyNode, 2 * block> nodes{};
+    fx::ParticleStore<fx::EnergyParticle, fx::EnergyNode> pool{nodes};
+    OA_CHECK(pool.refill(heads));
+    OA_CHECK(pool.used == block);
+    OA_CHECK(pool.free_head == heads + block);
+    OA_CHECK(nodes.front().next == 0);
+    nodes.back().previous = heads;
+    pool.free_head = 0;
+    OA_CHECK(pool.refill(heads));
+    OA_CHECK(pool.used == nodes.size());
+    OA_CHECK(pool.free_head == heads + nodes.size());
+    OA_CHECK(nodes[block].next == 0);
+    OA_CHECK(nodes[block - 1].next == heads + block - 1);
+    OA_CHECK(nodes.back().previous == heads);
+    OA_CHECK(nodes.back().next == heads + nodes.size() - 1);
+    OA_CHECK(!pool.refill(heads));
+}
+
 void check_batches() {
     for (const auto& c : circle_emit_cases) {
         check_batch<fx::CircleParticle>(
@@ -4747,6 +4769,7 @@ int main() {
     OA_CHECK(fx::not_implemented_render_effects_05().empty());
     check_particle_records();
     check_draw_and_fall();
+    check_build_particle_blocks();
     check_batches();
     check_emitter_lifetime();
 #ifndef _WIN32

@@ -610,9 +610,8 @@ struct Setup {
     music::MusicPlayer player{};
     std::string_view load_failure{};
     uint32_t runtime_seed{1};
-    // The first 8 KiB block holds 186 whole 44-byte nodes. Each active
-    // model separately owns a sentinel in its construction slot.
-    std::array<effects::EnergyNode, 8192 / sizeof(effects::EnergyNode)> sparks{};
+    // Each model owns a list head. Construction particles share the following slots.
+    std::vector<effects::EnergyNode> sparks{};
     effects::EnergyStore energy{{}, 0, {}, runtime_seed, {}};
     // The first slot is the circular list head. A new match has no live sprites.
     std::vector<effects::SpriteNode> sprite_nodes{{1, 1, {}}};
@@ -2250,19 +2249,19 @@ auto& model_fire(Setup& active, oa_ref32 link) {
 }
 
 /// Supply a whole block when the shared particle free list is empty.
-template <class Particle>
-void reserve_fire_node(
-    effects::ParticleStore<Particle>& store, std::vector<effects::ParticleNode<Particle>>& nodes
+template <class Particle, class Node>
+void reserve_particle_node(
+    effects::ParticleStore<Particle, Node>& store, std::vector<Node>& nodes, oa_ref32 base = 0
 ) {
     if (store.free_head)
         return;
     if (store.used == store.nodes.size()) {
-        constexpr size_t block = 8192 / sizeof(effects::ParticleNode<Particle>);
+        constexpr size_t block = 8192 / sizeof(Node);
         nodes.resize(store.used + block);
         store.nodes = nodes;
     }
-    if (!store.refill())
-        records::not_implemented("fire particles");
+    if (!store.refill(base))
+        records::not_implemented("particle storage");
 }
 
 /// Reserve one independently owned emitter and the head of its circular list.
@@ -2275,7 +2274,7 @@ void launch_flame(Setup& state, KingdomsShot& shot, const KingdomsFlameWeapon& b
     free->reset(new (std::nothrow) effects::FlameEmitter{});
     auto& store = state.flame_store;
     if (*free) {
-        reserve_fire_node(store, state.flame_nodes);
+        reserve_particle_node(store, state.flame_nodes);
         slot.reference = static_cast<oa_ref32>(free - slots.begin() + 1);
         slot.operations = static_cast<oa_ref32>(ModelEmitter::flame);
         slot.head = store.free_head;
@@ -2308,7 +2307,7 @@ void emit_fire(
 ) {
     auto& fire = active.fires.at(slot - 1);
     if (!model.damage_flame_emitter) {
-        reserve_fire_node(active.fire_store, active.fire_nodes);
+        reserve_particle_node(active.fire_store, active.fire_nodes);
         auto& store = active.fire_store;
         fire.reference = static_cast<oa_ref32>(fire_base + slot);
         fire.operations = static_cast<oa_ref32>(ModelEmitter::damage);
@@ -2328,7 +2327,7 @@ void emit_fire(
                 head.previous = attached.sentinel.previous;
             }
             if (list.count < list.cap)
-                reserve_fire_node(state.fire_store, state.fire_nodes);
+                reserve_particle_node(state.fire_store, state.fire_nodes);
             const auto& table = state.spray.flames;
             const auto total =
                 static_cast<size_t>(table.small.count + table.medium.count + table.large.count);
@@ -2489,10 +2488,6 @@ void bind_model_effects(Setup& setup) {
             return state.build_slots.at(link - 1).links;
         return state.sparks.at(link - Setup::model_count - 1);
     };
-    for (size_t i = setup.sparks.size(); i != 0; --i) {
-        setup.sparks[i - 1].next = store.free_head;
-        store.free_head = static_cast<oa_ref32>(Setup::model_count + i);
-    }
     // The model and its emitter hold the same one-based unit slot.
     store.units.context = &setup;
     store.units.resolve = [](void* owner, oa_ref32 ref) -> const KingdomsUnit& {
@@ -5448,8 +5443,19 @@ void emit_build_effect(void* owner, uint32_t machine, int32_t direction, int32_t
     effects::EffectRecords<const KingdomsSide> sides{};
     sides.context = owner;
     sides.resolve = active.alerts.side;
+    const auto& model = active.models.at(machine - 1).state->object;
+    if (model.build_emitter && !active.energy.free_head) {
+        const auto& emitter = emitters.at(model.build_emitter);
+        if (emitter.live < emitter.capacity) {
+            effects::ParticleStore<effects::EnergyParticle, effects::EnergyNode> pool{
+                active.sparks, 0, static_cast<uint32_t>(active.sparks.size())
+            };
+            reserve_particle_node(pool, active.sparks, Setup::model_count);
+            active.energy.free_head = pool.free_head;
+        }
+    }
     effects::render_emit_side_particle_burst(
-        active.models.at(machine - 1).state->object,
+        model,
         emitters,
         active.energy,
         definitions,

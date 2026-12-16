@@ -145,8 +145,9 @@ struct ParticleStore {
 
     /// Adds the next block of slots to the free chain.
     ///
+    /// @param base number of list heads stored separately before the first node
     /// @return false if the owner has no space left for particles
-    [[nodiscard]] bool refill() noexcept {
+    [[nodiscard]] bool refill(oa_ref32 base = 0) noexcept {
         constexpr uint32_t block_bytes = 8192;
         constexpr uint32_t per_block = block_bytes / sizeof(Node);
         if (used >= nodes.size())
@@ -154,7 +155,7 @@ struct ParticleStore {
         const auto count = std::min<std::size_t>(per_block, nodes.size() - used);
         for (std::size_t i = 0; i < count; ++i) {
             nodes[used].next = free_head;
-            free_head = ++used;
+            free_head = base + ++used;
         }
         return true;
     }
