@@ -16,6 +16,7 @@ add_library(oa-kingdoms-ui-hud
   src/messages.cpp
   src/playfield.cpp
   src/radar.cpp
+  src/radar_preview.cpp
   src/radar_setup.cpp
   src/ui-hud-14.cpp)
 add_library(oa::kingdoms::ui::hud ALIAS oa-kingdoms-ui-hud)
@@ -23,6 +24,7 @@ target_include_directories(oa-kingdoms-ui-hud PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-hud
   PUBLIC oa-kingdoms-sim-visibility oa-kingdoms-sim-map oa-kingdoms-ui-gui oa::kingdoms::core::ui
      oa-kingdoms-core-combat oa-kingdoms-core-game oa-kingdoms-core-unit
+    oa-kingdoms-present-palette
     oa-kingdoms-media-video oa-kingdoms-present-core oa-kingdoms-sim-orders oa-kingdoms-ui-text
     oa-kingdoms-sim-ai oa-kingdoms-sim-movement oa-kingdoms-sim-combat oa-kingdoms-sim-visibility
     oa-kingdoms-ui-ingame-menus oa-kingdoms-ui-frontend oa-kingdoms-sim-core oa-data-save-bank
@@ -31,6 +33,10 @@ target_link_libraries(oa-kingdoms-ui-hud
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-ui-hud-radar-preview-test tests/radar_preview_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-radar-preview-test PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-radar-preview COMMAND oa-kingdoms-ui-hud-radar-preview-test)
+
   add_executable(oa-kingdoms-ui-hud-radar-rectangles-test tests/radar_rectangles_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-radar-rectangles-test PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud-radar-rectangles COMMAND oa-kingdoms-ui-hud-radar-rectangles-test)

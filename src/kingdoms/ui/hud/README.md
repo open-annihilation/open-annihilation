@@ -37,6 +37,10 @@ the indexed image store, scaled picture draw, renderer and texture operations.
 `kingdoms-ui-hud-radar-pictures` checks the selections, fill, scale and binding order.
 `release_radar_pictures` also handles partially populated slots at shutdown.
 
+`render_load_effect_palette` in `radar_preview.hpp` captures the compact map for
+the saved game chooser. It takes the terrain and effect ramps already bound
+to the match. `kingdoms-ui-hud-radar-preview` checks the samples and panel mode.
+
 `ui_hud_release_radar` asks the display to release the radar pictures before
 clearing the five blip and five highlight sequences and freeing their archive.
 The display must supply `RadarHooks::release_pictures`. The
