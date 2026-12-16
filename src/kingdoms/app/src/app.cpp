@@ -15,6 +15,7 @@
 #include "campaign.hpp"
 #include "cinema.hpp"
 #include "input_script.hpp"
+#include "lan.hpp"
 #include "menu_controls.hpp"
 #include "menu_input.hpp"
 #include "run_frames.hpp"
@@ -252,7 +253,7 @@ bool compose_menu(Runtime& runtime) {
             return false;
         }
     }
-    if (runtime.in_setup || runtime.story)
+    if (runtime.in_setup || runtime.in_multiplayer || runtime.story)
         return true;
     if (runtime.overlay.modal()) {
         // Centre the game's menu under the Library, dimmed like the other main menu.
@@ -489,10 +490,70 @@ std::optional<bool> setup_rule(std::string_view name, const KingdomsMatchSetting
     return {};
 }
 
+/// Reads the installed captions shared by the battle and connection screens.
+bool prepare_captions(Runtime& runtime) {
+    const auto text = runtime.store->read_if_present("translate/gui_text.tdf");
+    oa::formats::tdf::OwnedDocument labels;
+    if (text &&
+        !labels.parse({reinterpret_cast<const char*>(text->bytes.data()), text->bytes.size()})) {
+        fail(runtime, "The interface text could not be read.");
+        return false;
+    }
+    for (auto& control : runtime.panel_root.children) {
+        for (auto& line : control.texts) {
+            auto& key = line.text.text;
+            if (!labels.root() || key.size() < 2 || key.front() != '_' || key.back() != '_')
+                continue;
+            const auto* block = oa::formats::tdf::find_child(labels.root(), key.c_str());
+            if (const auto* value = oa::formats::tdf::find_value(block, "English")) {
+                key = value;
+                line.text.length = static_cast<int32_t>(key.size());
+            }
+        }
+    }
+    return true;
+}
+
+/// Shows the selected instance using the list row and labels from the installed screen.
+void show_listing(Runtime& runtime) {
+    const auto* row = runtime.lan->selection();
+    auto& controls = runtime.panel_root.children;
+    std::vector<oa::formats::gui::Widget> fields;
+    for (auto& control : controls) {
+        if (same_name(control.name.text, "GameList") && row) {
+            for (auto& entry : control.children)
+                if (same_name(entry.name.text, "GameInfoTemplate"))
+                    for (auto& label : entry.children) {
+                        if (same_name(label.name.text, "GameName"))
+                            caption(label, row->game);
+                        else if (same_name(label.name.text, "HostName"))
+                            caption(label, row->host);
+                        else
+                            continue;
+                        fields.push_back(std::move(label));
+                    }
+        } else if (same_name(control.name.text, "GameStatus"))
+            caption(control, row ? "Open" : "No games");
+        else if (row) {
+            if (same_name(control.name.text, "Game"))
+                caption(control, row->game);
+            if (same_name(control.name.text, "Host"))
+                caption(control, row->host);
+            if (same_name(control.name.text, "MapName"))
+                caption(control, row->map);
+            if (same_name(control.name.text, "NumPlayers"))
+                caption(control, std::to_string(row->current_players));
+        }
+    }
+    for (auto& label : fields)
+        controls.push_back(std::move(label));
+}
+
 /// Selects the setup's read-only fields. The screen gives their positions
 /// in panel coordinates, even inside a group or the map list.
 bool prepare_setup(Runtime& runtime) {
-    const auto& rules = skirmish_settings();
+    const auto* room = runtime.in_room ? runtime.lan.get() : nullptr;
+    const auto rules = room ? room->settings() : skirmish_settings();
     const auto source = runtime.store->read_if_present("gamedata/sidedata.tdf");
     data::defs_sides::SideTable sides;
     if (!source || source->bytes.size() > UINT32_MAX ||
@@ -508,26 +569,11 @@ bool prepare_setup(Runtime& runtime) {
         return false;
     }
 
-    const auto text = runtime.store->read_if_present("translate/gui_text.tdf");
-    oa::formats::tdf::OwnedDocument labels;
-    if (text &&
-        !labels.parse({reinterpret_cast<const char*>(text->bytes.data()), text->bytes.size()})) {
-        fail(runtime, "The interface text could not be read.");
-        return false;
-    }
     auto& controls = runtime.panel_root.children;
     std::vector<oa::formats::gui::Widget> fields;
     for (auto& control : controls) {
-        for (auto& line : control.texts) {
-            auto& key = line.text.text;
-            if (!labels.root() || key.size() < 2 || key.front() != '_' || key.back() != '_')
-                continue;
-            const auto* block = oa::formats::tdf::find_child(labels.root(), key.c_str());
-            if (const auto* value = oa::formats::tdf::find_value(block, "English")) {
-                key = value;
-                line.text.length = static_cast<int32_t>(key.size());
-            }
-        }
+        if (room && same_name(control.name.text, "MapName"))
+            caption(control, room->host_info().map_name);
         if (same_name(control.name.text, "MapDescription"))
             caption(control, "Fixed seats and settings");
         if (same_name(control.name.text, "MapList")) {
@@ -543,8 +589,9 @@ bool prepare_setup(Runtime& runtime) {
             fields.push_back(std::move(control));
             continue;
         }
-        const bool local = control.name.text == "0";
-        const bool computer = control.name.text == "1";
+        const bool first = control.name.text == "0";
+        const bool second = control.name.text == "1";
+        const uint8_t slot = first ? 0 : 1;
         bool show_labels = false;
         for (const auto& child : control.children)
             if (same_name(child.name.text, "NumberOfUnits") ||
@@ -552,11 +599,18 @@ bool prepare_setup(Runtime& runtime) {
                  setup_rule(child.name.text, rules)))
                 show_labels = true;
         for (auto& child : control.children) {
-            if (same_name(child.name.text, "PlayerName") && (local || computer))
-                caption(child, local ? "Player" : "Computer");
-            else if (same_name(child.name.text, "PlayerSide") && (local || computer))
-                caption(child, sides.sides[local ? rules.side : rules.enemy_side].name);
-            else if (same_name(child.name.text, "NumberOfUnits"))
+            if (same_name(child.name.text, "PlayerName") && (first || second))
+                caption(
+                    child, room ? room->game().players[slot].name : (first ? "Player" : "Computer")
+                );
+            else if (same_name(child.name.text, "PlayerSide") && (first || second))
+                caption(child, sides.sides[first ? rules.side : rules.enemy_side].name);
+            else if (room && same_name(child.name.text, "PlayerReady") && (first || second)) {
+                namespace face = oa::boneyards::ops::face;
+                constexpr uint8_t ready_flag = 0x20;
+                child.state = (room->info(slot).session_flags & ready_flag) ? face::checked_up
+                                                                            : face::unchecked_up;
+            } else if (same_name(child.name.text, "NumberOfUnits"))
                 caption(child, std::to_string(rules.unit_modulus));
             else if (child.kind == oa::formats::gui::Kind::check_box) {
                 const auto value = setup_rule(child.name.text, rules);
@@ -580,17 +634,28 @@ bool open_panel(Runtime& runtime, const char* name) {
         return false;
     }
     runtime.in_setup = same_name(name, kSkirmishScreen);
-    if (runtime.in_setup && !prepare_setup(runtime))
+    runtime.in_room = same_name(name, "battlemenumulti");
+    runtime.in_multiplayer = runtime.in_room || same_name(name, "selectgame");
+    if ((runtime.in_setup || runtime.in_multiplayer) && !prepare_captions(runtime))
+        return false;
+    if (runtime.in_multiplayer && !runtime.in_room && runtime.lan &&
+        runtime.lan->stage() <= LanStage::listed)
+        show_listing(runtime);
+    if ((runtime.in_setup || runtime.in_room) && !prepare_setup(runtime))
         return false;
     runtime.covered_menu = std::move(runtime.menu);
     runtime.menu = std::make_unique<MenuInput>(runtime.panel_root);
-    if (runtime.in_setup) {
+    if (runtime.in_setup || runtime.in_multiplayer) {
         (void)runtime.menu->handle(
             {MenuEvent::Kind::move,
              runtime.covered_menu->pointer_x(),
              runtime.covered_menu->pointer_y()}
         );
-        runtime.pending.emplace_back("Skirmish setup: fixed seats and settings.");
+        runtime.pending.emplace_back(
+            runtime.in_room          ? "Multiplayer screen battlemenumulti"
+            : runtime.in_multiplayer ? "Multiplayer screen selectgame"
+                                     : "Skirmish setup: fixed seats and settings."
+        );
     }
     runtime.overlay.open_menu(name, {runtime.screen.width, runtime.screen.height});
     return true;
@@ -608,9 +673,12 @@ bool open_pause(Runtime& runtime) {
 
 /// Restores the main menu after Previous or Resume.
 void close_panel(Runtime& runtime) {
-    if (runtime.in_setup || runtime.story) {
+    if (runtime.in_setup || runtime.in_multiplayer || runtime.story) {
         runtime.story.reset();
         runtime.in_setup = false;
+        runtime.in_multiplayer = false;
+        runtime.in_room = false;
+        runtime.lan.reset();
         runtime.covered_menu = std::make_unique<MenuInput>(runtime.root);
         (void)runtime.covered_menu->handle(
             {MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()}
@@ -675,6 +743,101 @@ bool settings_event(settings::Overlay& overlay, const MenuEvent& event) {
         }
     }
     return false;
+}
+
+/// Report failed connections in the browser. Automated starts also fail the run.
+bool connection_error(Runtime& runtime, std::string problem) {
+    runtime.lan.reset();
+    if (runtime.headless) {
+        fail(runtime, std::move(problem));
+        return false;
+    }
+    runtime.pending.push_back(std::move(problem));
+    if (!open_panel(runtime, "selectgame"))
+        return false;
+    for (auto& control : runtime.panel_root.children)
+        if (same_name(control.name.text, "GameStatus"))
+            caption(control, "Disconnected");
+    return true;
+}
+
+/// Keeps the same connection from Update through Join, and while waiting for a guest.
+bool connect_room(Runtime& runtime, MenuAction action) {
+    if (!runtime.in_multiplayer || runtime.in_room ||
+        (runtime.lan && runtime.lan->stage() >= LanStage::waiting))
+        return false;
+    const bool hosting = action == MenuAction::host;
+    if (hosting || !runtime.lan) {
+        runtime.lan = std::make_unique<LanRoom>(hosting, std::cout);
+        const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
+        const auto host = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS");
+        if (!runtime.lan->addresses(bind.value_or("127.0.0.1"), host.value_or("127.0.0.1")))
+            return connection_error(runtime, "Could not resolve the local or host address.");
+    }
+    auto& lan = *runtime.lan;
+    if (!hosting && (action == MenuAction::refresh || !lan.selection())) {
+        if (auto error = lan.search(); !error.empty())
+            return connection_error(runtime, std::move(error));
+        if (action == MenuAction::refresh || !lan.selection())
+            return open_panel(runtime, "selectgame");
+    }
+    if (auto error = lan.connect(); !error.empty())
+        return connection_error(runtime, std::move(error));
+    for (auto& control : runtime.panel_root.children)
+        if (same_name(control.name.text, "GameStatus"))
+            caption(control, hosting ? "Hosting" : "Joining");
+    return true;
+}
+
+/// A headless run spends no frame budget while waiting for the other process.
+bool poll_room(Runtime& runtime) {
+    if (!runtime.lan || runtime.lan->stage() < LanStage::waiting ||
+        runtime.lan->stage() >= LanStage::catalogue)
+        return false;
+    auto& lan = *runtime.lan;
+    const auto before = lan.stage();
+    const bool host = lan.info(lan.game().local_seat).host != 0;
+    if (before == LanStage::ready && host)
+        return false;
+    if (before != LanStage::starting) {
+        do {
+            if (auto error = lan.poll(); !error.empty())
+                return connection_error(runtime, std::move(error));
+        } while (runtime.headless && lan.stage() < LanStage::starting &&
+                 !(host && lan.stage() == LanStage::ready) &&
+                 !(!host && lan.stage() == LanStage::seated));
+    }
+    if (lan.stage() == LanStage::starting) {
+        std::string report;
+        const auto problem = check_terrain(
+            runtime.keyboard,
+            *runtime.store,
+            lan.host_info().map_name,
+            false,
+            runtime.match_ticks.value_or(0),
+            runtime.frame,
+            report,
+            runtime.match_completed,
+            runtime.seed,
+            runtime.trace_digest,
+            nullptr,
+            runtime.give_orders,
+            nullptr,
+            nullptr,
+            nullptr,
+            &lan
+        );
+        if (!problem.empty())
+            return connection_error(runtime, problem);
+        runtime.pending.push_back(std::move(report));
+    }
+    if (lan.stage() < LanStage::seated || before == lan.stage())
+        return false;
+    if (!open_panel(runtime, "battlemenumulti"))
+        return false;
+    if (before < LanStage::seated)
+        runtime.pending.emplace_back("OA screen " + std::string(runtime.overlay.screen().id));
+    return true;
 }
 
 /// Swaps between the journal and its player dialog without losing the main menu.
@@ -885,28 +1048,36 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         !menu_key(static_cast<uint32_t>(event.key)))
         return false;
     const bool pad = event.kind == MenuEvent::Kind::pad;
+    const bool panel = runtime.in_setup || runtime.in_multiplayer;
     if (!runtime.overlay.modal()) {
         const bool pause = (key && event.key == menu_keys::f2) ||
                            (pad && event.key == static_cast<int32_t>(Button::start));
         const bool resume = (key && event.key == menu_keys::escape) ||
                             (pad && event.key == static_cast<int32_t>(Button::b));
-        if (runtime.covered_menu && ((!runtime.in_setup && pause) || resume)) {
+        if (runtime.covered_menu && ((!panel && pause) || resume)) {
             close_panel(runtime);
             return true;
         }
-        if (pause && !runtime.in_setup)
+        if (pause && !panel)
             return open_pause(runtime);
     }
     if (event.kind == MenuEvent::Kind::move) {
-        const bool highlight = !runtime.in_setup && runtime.overlay.hover(event.x, event.y);
+        const bool highlight = !panel && runtime.overlay.hover(event.x, event.y);
         return runtime.menu->handle(event) || highlight;
     }
-    if (!runtime.in_setup && settings_event(runtime.overlay, event))
+    if (!panel && settings_event(runtime.overlay, event))
         return true;
     if (runtime.overlay.modal())
         return false;
     const bool changed = runtime.menu->handle(event);
-    switch (runtime.menu->take_action()) {
+    const auto action = runtime.menu->take_action();
+    switch (action) {
+    case MenuAction::host:
+    case MenuAction::refresh:
+    case MenuAction::join:
+        return connect_room(runtime, action);
+    case MenuAction::multiplayer:
+        return open_panel(runtime, "selectgame");
     case MenuAction::story:
         runtime.story = std::make_unique<Campaign>();
         runtime.story->moves = runtime.script.moves;
@@ -929,6 +1100,14 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         break;
     case MenuAction::play:
+        if (runtime.in_room && runtime.lan->start_host())
+            return true;
+        if (runtime.in_room && !runtime.lan->info(runtime.lan->game().local_seat).host &&
+            runtime.lan->stage() == LanStage::seated) {
+            if (auto error = runtime.lan->ready_guest(); !error.empty())
+                return connection_error(runtime, std::move(error));
+            return open_panel(runtime, "battlemenumulti");
+        }
         if (runtime.in_setup) {
             auto battle = begin_battle();
             std::string report;
@@ -1048,6 +1227,11 @@ bool receive_input(void* context) {
         if (runtime.menu->quit() || runtime.overlay.switching())
             break;
     }
+    changed = poll_room(runtime) || changed;
+    if (!runtime.problem.empty()) {
+        runtime.failed = true;
+        return false;
+    }
     if (runtime.showing_battle) {
         runtime.changed = true;
         return open;
@@ -1119,9 +1303,7 @@ void write_report(const Runtime& runtime) {
         std::cout << "The frame is presented in the window.\n";
     else
         std::cout << "The frame is not presented: this run has no window.\n";
-    std::cout << "Play starts a fixed skirmish. Escape returns to setup. Saved games and network "
-                 "play are unavailable.\n"
-              << std::flush;
+    std::cout << "The main menu is ready.\n" << std::flush;
 }
 
 /// Writes what clicks did since the last frame.
@@ -1239,10 +1421,13 @@ int started(const Launch& launch) {
         write_problem("--seed and --trace-digest require --match-ticks.");
         return 2;
     }
-    const bool chapter_run =
+    const bool scripted_match =
         launch.headless && launch.terrain_map.empty() && !launch.input_events.empty();
-    if (launch.match_ticks && !chapter_run && (launch.terrain_map.empty() || !single_view)) {
-        write_problem("--match-ticks needs --headless-check, --terrain and one frame.");
+    if (launch.match_ticks && !scripted_match && (launch.terrain_map.empty() || !single_view)) {
+        write_problem(
+            "--match-ticks needs --headless-check with either --terrain and one frame "
+            "or menu --input-events."
+        );
         return 2;
     }
     if (!launch.terrain_map.empty()) {
@@ -1303,7 +1488,7 @@ int started(const Launch& launch) {
             return 2;
         }
         if (!runtime.script.moves.empty() &&
-            ((!chapter_run && launch.terrain_map.empty()) || launch.give_orders ||
+            ((!scripted_match && launch.terrain_map.empty()) || launch.give_orders ||
              runtime.script.moves.back().tick >= launch.match_ticks.value_or(0))) {
             write_problem(
                 "Match moves need headless ticks after the last order and no --give-orders."
@@ -1319,7 +1504,7 @@ int started(const Launch& launch) {
     runtime.ground.view_unit = runtime.script.view_unit;
     runtime.ground.show_damage = runtime.script.show_damage;
     runtime.ground.select_visible = runtime.script.select_visible;
-    if (launch.match_ticks && !chapter_run && !launch.input_events.empty()) {
+    if (launch.match_ticks && !scripted_match && !launch.input_events.empty()) {
         runtime.ground.moves = runtime.script.moves;
         if ((!runtime.script.sides || !runtime.script.steps.empty() ||
              !runtime.script.moves.empty()) &&
@@ -1398,7 +1583,7 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 15> kHonouredOptions{
+constexpr std::array<std::string_view, 17> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -1414,6 +1599,8 @@ constexpr std::array<std::string_view, 15> kHonouredOptions{
     "--trace-digest",
     "--give-orders",
     "--resolution",
+    "--host",
+    "--join",
 };
 
 } // namespace
@@ -1431,7 +1618,8 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         message.append(
             " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
             "--preferences-file, --headless-check, --frames, --snapshot, --input-events, "
-            "--terrain, --match-ticks, --seed, --trace-digest, --give-orders and --resolution."
+            "--terrain, --match-ticks, --seed, --trace-digest, --give-orders, --resolution, --host "
+            "and --join."
         );
         write_problem(message);
         return 2;
@@ -1446,6 +1634,37 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
             "for: give --frames, or --headless-check."
         );
         return 2;
+    }
+    const bool host = std::ranges::find(facts.command_words, "--host") != facts.command_words.end();
+    const bool join = std::ranges::find(facts.command_words, "--join") != facts.command_words.end();
+    if (host || join) {
+        if (!facts.headless || host == join || (join && facts.join_address.empty()) ||
+            facts.frame_limit || !facts.input_events.empty() || !facts.snapshot.empty() ||
+            !facts.terrain_map.empty() || facts.match_ticks || facts.seed || facts.give_orders ||
+            !facts.trace_digest.empty() || facts.match_width || facts.match_height) {
+            write_problem(
+                "Kingdoms takes --host or --join ADDRESS alone with --headless-check for the "
+                "opening exchange."
+            );
+            return 2;
+        }
+        auto folder = facts.folder;
+        if (folder.empty()) {
+            if (const auto installed = oa::platform::environment_value("OA_KINGDOMS_GAME_DIR"))
+                folder = *installed;
+        }
+        if (folder.empty() || !oa::inspect_kingdoms_install(folder).present) {
+            write_problem("Network play needs the full Kingdoms installation.");
+            return 1;
+        }
+        const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
+        const auto error =
+            exchange_lan_setup(host, std::cout, bind.value_or("127.0.0.1"), facts.join_address);
+        if (!error.empty()) {
+            write_problem(error);
+            return 1;
+        }
+        return 0;
     }
     Launch launch;
     launch.folder = facts.folder;

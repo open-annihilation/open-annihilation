@@ -78,8 +78,7 @@ constexpr const char* kMenu =
     "pointer, and Exit ends the game. Play the Machine opens skirmish setup. Credits plays over "
     "the menu.\n"
     "The frame is not presented: this run has no window.\n"
-    "Play starts a fixed skirmish. Escape returns to setup. Saved games and network play are "
-    "unavailable.\n";
+    "The main menu is ready.\n";
 
 std::string
 run_installed(const oa::kingdoms::app::Launch& launch, int expected_status, std::string& err) {

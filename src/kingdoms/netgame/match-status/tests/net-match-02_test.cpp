@@ -1522,9 +1522,162 @@ void check_unavailable_services() {
 }
 #endif
 
+// clang-format off
+// Reference cases, generated: set jzzjyztwnm, 11 cases. Do not edit by hand.
+enum ReportTimerBuffer : int8_t { report_timer_session };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReportTimerRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ReportTimerCase {
+    const char* name{};
+    uint8_t session_online{};
+    int32_t session_countdown{};
+    ReportTimerRef launch{};
+    uint32_t loaded{};
+    ReportTimerRef timer{};
+    bool loaded_written{};
+    uint32_t loaded_after{};
+    /// Index into report_timer_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into report_timer_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ReportTimerCase report_timer_cases[] = {
+    {"absent", 0u, 0, {-1, 0}, 0u, {-1, 131104}, false, 0, 0, 0, 0, 0},
+    {"library only", 0u, 0, {-1, 0}, 1u, {-1, 131104}, false, 0, 0, 0, 0, 1},
+    {"offline", 0u, 0, {report_timer_session, 0}, 0u, {-1, 131104}, false, 0, 0, 0, 1, 0},
+    {"offline timer", 0u, 2, {report_timer_session, 0}, 1u, {-1, 131104}, false, 0, 0, 0, 1, 1},
+    {"disabled", 1u, -1, {report_timer_session, 0}, 1u, {-1, 131104}, false, 0, 0, 0, 2, 1},
+    {"negative", 1u, (-2147483647 - 1), {report_timer_session, 0}, 0u, {-1, 131104}, false, 0, 0, 0, 3, 0},
+    {"tick", 1u, 2, {report_timer_session, 0}, 1u, {-1, 131104}, false, 0, 0, 1, 3, 1},
+    {"last", 1u, 1, {report_timer_session, 0}, 0u, {-1, 131104}, false, 0, 1, 1, 4, 0},
+    {"zero", 1u, 0, {report_timer_session, 0}, 0u, {-1, 131104}, false, 0, 2, 1, 4, 1},
+    {"both", 255u, 0, {report_timer_session, 0}, 1u, {-1, 131104}, false, 0, 3, 1, 5, 2},
+    {"maximum", 1u, 2147483647, {report_timer_session, 0}, 1u, {-1, 131104}, false, 0, 4, 1, 7, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ReportTimerChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ReportTimerChange report_timer_changes[] = {
+    {report_timer_session, 62, 0x01},
+    {report_timer_session, 62, 0x00},
+    {report_timer_session, 62, 0x3c},
+    {report_timer_session, 62, 0x3c},
+    {report_timer_session, 62, 0xfe},
+};
+enum ReportTimerCalled : uint8_t { report_timer_calls_interval, report_timer_calls_event };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ReportTimerCall {
+    ReportTimerCalled called{};
+    uint8_t argument_count{};
+    ReportTimerRef arguments[2]{};
+    ReportTimerRef result{};
+};
+inline constexpr ReportTimerCall report_timer_calls[] = {
+    {report_timer_calls_interval, 0, {}, {-1, 0}},
+    {report_timer_calls_interval, 0, {}, {-1, 0}},
+    {report_timer_calls_interval, 0, {}, {-1, 0}},
+    {report_timer_calls_interval, 0, {}, {-1, 0}},
+    {report_timer_calls_event, 2, {{-1, 99}, {-1, 3}}, {-1, 0}},
+    {report_timer_calls_interval, 0, {}, {-1, 0}},
+    {report_timer_calls_event, 2, {{-1, 99}, {-1, 3}}, {-1, 0}},
+    {report_timer_calls_interval, 0, {}, {-1, 0}},
+};
+// End of reference cases jzzjyztwnm.
+// clang-format on
+
+void check_timer() {
+    for (const auto& c : report_timer_cases) {
+        ReportLaunch launch{};
+        launch.online = c.session_online;
+        launch.countdown = c.session_countdown;
+        auto expected = launch;
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto change = report_timer_changes[c.first_change + i];
+            OA_CHECK(change.buffer == report_timer_session);
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+
+        struct Calls {
+            uint32_t count{};
+            std::array<ReportTimerCalled, 2> sequence{};
+            int32_t event{};
+            uint8_t routes{};
+        } calls;
+
+        ReportHooks hooks{};
+        hooks.context = &calls;
+        hooks.interval = [](void* ctx) {
+            auto& log = *static_cast<Calls*>(ctx);
+            log.sequence.at(log.count++) = report_timer_calls_interval;
+        };
+        hooks.submit = [](void* ctx, int32_t event, uint8_t routes) {
+            auto& log = *static_cast<Calls*>(ctx);
+            log.sequence.at(log.count++) = report_timer_calls_event;
+            log.event = event;
+            log.routes = routes;
+            return 0u;
+        };
+        auto* session = c.launch.buffer == report_timer_session ? &launch : nullptr;
+        core_step_countdown_timer(session, c.loaded != 0, hooks);
+        OA_CHECK(std::memcmp(&launch, &expected, sizeof(launch)) == 0);
+        OA_CHECK(calls.count == c.call_count);
+        for (uint32_t i = 0; i < c.call_count; ++i) {
+            const auto& call = report_timer_calls[c.first_call + i];
+            OA_CHECK(calls.sequence[i] == call.called);
+            if (call.called == report_timer_calls_event) {
+                OA_CHECK(calls.event == call.arguments[0].offset);
+                OA_CHECK(calls.routes == call.arguments[1].offset);
+            }
+        }
+    }
+}
+
+// clang-format off
+// Reference cases, generated: set tvjxvzyszz, 3 cases. Do not edit by hand.
+struct DirectEventCase {
+    const char* name{};
+    int32_t event{};
+    uint8_t routes{};
+    uint32_t library{};
+    uint32_t active{};
+    uint32_t result{};
+    bool library_written{};
+    uint32_t library_after{};
+    bool active_written{};
+    uint32_t active_after{};
+};
+inline constexpr DirectEventCase direct_event_cases[] = {
+    {"room", 10, 3u, 0u, 0u, 4u, false, 0, false, 0},
+    {"placed", 6, 3u, 0u, 0u, 4u, false, 0, false, 0},
+    {"interval", 99, 3u, 0u, 0u, 4u, false, 0, false, 0},
+};
+// End of reference cases tvjxvzyszz.
+// clang-format on
+
+void check_direct_launch() {
+    for (const auto& c : direct_event_cases) {
+        ReportTables tables{};
+        tables.library_loaded = c.library != 0;
+        tables.active = c.active;
+        OA_CHECK(net_submit_match_report(tables, c.event, c.routes, {}) == c.result);
+    }
+}
+
 } // namespace
 
 int main() {
+    check_direct_launch();
+    check_timer();
     check_discard();
     check_radar();
     check_tables();

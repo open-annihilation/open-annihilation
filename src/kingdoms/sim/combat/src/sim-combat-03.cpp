@@ -207,13 +207,8 @@ void sim_step_owned_shot(KingdomsShot& shot, ShotEnv& env, const FlightHooks& fl
     sim_step_turned_shot(shot, env, flight);
 }
 
-void sim_step_wobble_shot(
-    KingdomsShot& shot,
-    ShotEnv& env,
-    const script::calls::PieceTable& pieces,
-    const script::calls::ScriptCallHooks& scripts,
-    const TrailHooks& hooks
-) {
+void sim_step_wobble_shot(KingdomsShot& shot, ShotEnv& env, const ShotWalkHooks& walk) {
+    const auto& hooks = walk.trails;
     auto& owner = *required(unit_from(env.units, shot.owner), "shot owner");
     if (!active_owner(owner)) {
         if (shot.object_a && !required(hooks.step, "step_emitter")(hooks.context, shot.object_a))
@@ -241,8 +236,11 @@ void sim_step_wobble_shot(
         return;
     }
     const auto slot = (shot.flags >> slot_shift) & slot_mask;
+    // A flame can outlive the model that launched it. Only emission needs the piece.
+    const auto pieces =
+        required(walk.pieces, "weapon pieces")(walk.context, owner, slot, query_piece);
     const auto origin =
-        script::calls::query_weapon_world(owner, pieces, slot, query_piece, scripts);
+        script::calls::query_weapon_world(owner, pieces, slot, query_piece, walk.scripts);
     std::memcpy(shot.block_after_live, &origin, sizeof origin);
     FlameImpact impact{};
     std::memcpy(&impact, shot.block_after_cleared, sizeof impact);

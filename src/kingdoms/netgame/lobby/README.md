@@ -17,8 +17,7 @@ within names survive. The browser's owner supplies the bounded table.
 The battle menu loads a skirmish, network or online screen. Online play
 also connects the chat controls and builds the player list from its template.
 
-The seven entries in `not_implemented_routines()` need shared colour management
-and session changes for long names, connection settings, shutdown and search.
+The four entries in `not_implemented_routines()` need session changes for long names, connection settings, shutdown and search.
 Shared shutdown closes the active engine. The lobby owner still needs to
 release the other connections and clear the settings buffer and its size.
 `colour_free_mark` equals the number of seats. A required service that has
@@ -85,3 +84,14 @@ services stop the game when reached. With sending disabled, leaving the
 room skips both the drops and reporter shutdown.
 `kingdoms-netgame-lobby-seats` checks the seat limits, flags, colour
 arguments and order of departure calls.
+
+The host assigns each machine its lowest free group from one to ten.
+Only occupied local, computer and remote seats with a playing index hold a
+group. `kingdoms-netgame-lobby-groups` checks assignment and the shared
+machine flag, including full rooms and out-of-range groups.
+
+The host keeps one owner per colour. It resends local settings when a local
+or computer seat changes colour and replies to a remote seat with its
+assignment. Guests send their request to the host or broadcast while the
+host is unknown. `kingdoms-netgame-lobby-colours` covers the search, release,
+ownership changes and messages.

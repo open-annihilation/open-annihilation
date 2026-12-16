@@ -4,12 +4,15 @@
 #include "input_script.hpp"
 #include "match_keys.hpp"
 #include "terrain.hpp"
+#include "oa/base/bytes.hpp"
+#include "oa/base/sha256.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 
 #include <algorithm>
 #include <iostream>
+#include <string_view>
 
 namespace {
 
@@ -53,6 +56,14 @@ void inspect_battle(
     }));
 }
 
+/// Hash the displayed samples in BGRA order on every host.
+void check_colours(std::span<const uint32_t> pixels, std::string_view expected) {
+    std::vector<uint8_t> samples(pixels.size_bytes());
+    for (size_t i = 0; i < pixels.size(); ++i)
+        oa::base::bytes::store_le32(samples.data() + i * sizeof(uint32_t), pixels[i]);
+    OA_CHECK(oa::base::sha256::digest_of(samples) == oa::base::sha256::parse_hex(expected));
+}
+
 /// Inspect the flight and fire layers before the two unit plates.
 template <bool burning>
 void inspect_gate(
@@ -88,6 +99,30 @@ void inspect_gate(
             return !c || (c >> 24) == alpha;
         }));
     };
+    // Check the full software frame, the ground draws isolated on black,
+    // then the sight-shaded pictures in submission order. Equal coverage
+    // alone would miss a flame blended twice or a damaged bar still green.
+    constexpr std::string_view flight[]{
+        "790f8eb12f9992e58d5a8fe96c994a776f0f5f3ab89daf04a5865d13602edb24",
+        "08bc02a1dfd8c428818f5b022c5737723b33deb7a5c84c3b8eb480df379e60a1",
+        "c0f9686bf95218946ad78ed8cc7123572044a7b7f9643afcef30ad3dc6cdf12d",
+        "cc7861fdfa20d12c14e20d7efc92b2f5b15d66d5c3ae23749e1bf6e7dd116326",
+        "390f74760e1888db72f6c64d87939b2aec23b0b644de1279626eae4b4abc85e8",
+        "ffb7ad5bb5fefa4b74a25ae01d3cb157025a21e9c30e6b4f8316cef6aabe6ff3"
+    };
+    constexpr std::string_view fire[]{
+        "cdf43a9e2fbf37e05c2b1755d19150027dc81420655175b6aea8900807707cf7",
+        "8f9fa03be0b450ee8c734a758933ad4e558e62f7c8447fdab36dc9c649b410a5",
+        "6a434327ff37ac7965c4d6d251ea2b0fc4085350f745f3deef9b7ecbfdef565a",
+        "3e68d72ed3df1bb7fdce4f5cf8cdcb823fd51c473bd2d1921e1520121a7abc27",
+        "390f74760e1888db72f6c64d87939b2aec23b0b644de1279626eae4b4abc85e8",
+        "720bbe478f3d71e5adebefe318310bb63af79c0fefca51d542e4b137081425d3"
+    };
+    const auto& colours = burning ? fire : flight;
+    check_colours(pixels, colours[0]);
+    check_colours(page, colours[1]);
+    for (size_t i = 0; i < labels.size(); ++i)
+        check_colours(labels[i].picture.pixels, colours[i + 2]);
     if constexpr (burning) {
         // Each tower has a separate half-blended flame.
         check_layer(0, 2163, 161, 558, 153, 99, 19, 56, 575, 128);

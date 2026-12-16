@@ -3677,9 +3677,197 @@ void check_heading(const Row& row, const Change* changes, int8_t record, Step st
     OA_CHECK(std::memcmp(&path, &route, sizeof(path)) == 0);
 }
 
+// clang-format off
+// Reference cases, generated: set rghtpkygxk, 11 cases. Do not edit by hand.
+enum RemoteStepBuffer : int8_t { remote_step_path, remote_step_unit };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RemoteStepRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RemoteStepCase {
+    const char* name{};
+    RemoteStepRef nav{};
+    RemoteStepRef path_kind{};
+    RemoteStepRef path_unit{};
+    int16_t path_x0{};
+    int16_t path_z0{};
+    int16_t path_x1{};
+    int16_t path_z1{};
+    int16_t path_x2{};
+    int16_t path_z2{};
+    int32_t path_count{};
+    int32_t path_extra{};
+    int32_t unit_x{};
+    int32_t unit_z{};
+    /// Index into remote_step_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr RemoteStepCase remote_step_cases[] = {
+    {"negative", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 0, 0, 70, 99, -1, -1, 123, 65000, 0, 0},
+    {"empty", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 0, 0, 70, 99, 0, 0, 123, 65000, 0, 0},
+    {"single", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 0, 0, 70, 99, 1, 1, 123, 65000, 0, 0},
+    {"near", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 22, 13, 70, 99, 2, 2, 1441915, 916968, 0, 3},
+    {"radius", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 25, 17, 70, 99, 3, 9, 1441915, 916968, 3, 5},
+    {"outside", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 27, 14, 70, 99, 3, -42, 1441915, 916968, 8, 0},
+    {"axial", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, -7, -14, 70, 99, 2, 4, -458629, -524824, 8, 5},
+    {"further", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, -7, -15, 70, 99, 2, -99, -458629, -524824, 13, 0},
+    {"x alone", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 16, 10, 70, 99, 3, 32767, 655483, 720360, 13, 0},
+    {"signed wrap", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 32767, 32767, 70, 99, 3, (-2147483647 - 1), -2147483525, -2147418648, 13, 9},
+    {"third close", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 70, 123, 70, 99, 3, 2147483647, 4587643, 6553064, 22, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RemoteStepChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr RemoteStepChange remote_step_changes[] = {
+    {remote_step_path, 12, 0x16},
+    {remote_step_path, 14, 0x0d},
+    {remote_step_path, 24, 0x01},
+    {remote_step_path, 12, 0x19},
+    {remote_step_path, 14, 0x11},
+    {remote_step_path, 16, 0x46},
+    {remote_step_path, 18, 0x63},
+    {remote_step_path, 24, 0x02},
+    {remote_step_path, 12, 0xf9},
+    {remote_step_path, 13, 0xff},
+    {remote_step_path, 14, 0xf2},
+    {remote_step_path, 15, 0xff},
+    {remote_step_path, 24, 0x01},
+    {remote_step_path, 12, 0xff},
+    {remote_step_path, 13, 0x7f},
+    {remote_step_path, 14, 0xff},
+    {remote_step_path, 15, 0x7f},
+    {remote_step_path, 16, 0x46},
+    {remote_step_path, 17, 0x00},
+    {remote_step_path, 18, 0x63},
+    {remote_step_path, 19, 0x00},
+    {remote_step_path, 24, 0x02},
+};
+// End of reference cases rghtpkygxk.
+// Reference cases, generated: set jjnrrsyyrk, 11 cases. Do not edit by hand.
+enum RemoteReadyBuffer : int8_t { remote_ready_path, remote_ready_unit };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RemoteReadyRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RemoteReadyCase {
+    const char* name{};
+    RemoteReadyRef nav{};
+    RemoteReadyRef path_kind{};
+    RemoteReadyRef path_unit{};
+    int16_t path_x0{};
+    int16_t path_z0{};
+    int16_t path_x1{};
+    int16_t path_z1{};
+    int16_t path_x2{};
+    int16_t path_z2{};
+    int32_t path_count{};
+    int32_t path_extra{};
+    int32_t unit_x{};
+    int32_t unit_z{};
+    uint32_t result{};
+};
+inline constexpr RemoteReadyCase remote_ready_cases[] = {
+    {"negative", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 0, 0, 70, 99, -1, -1, 123, 65000, 0u},
+    {"empty", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 0, 0, 70, 99, 0, 0, 123, 65000, 0u},
+    {"single", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 0, 0, 70, 99, 1, 1, 123, 65000, 0u},
+    {"near", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 22, 13, 70, 99, 2, 2, 1441915, 916968, 1u},
+    {"radius", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 25, 17, 70, 99, 3, 9, 1441915, 916968, 1u},
+    {"outside", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 27, 14, 70, 99, 3, -42, 1441915, 916968, 1u},
+    {"axial", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, -7, -14, 70, 99, 2, 4, -458629, -524824, 1u},
+    {"further", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, -7, -15, 70, 99, 2, -99, -458629, -524824, 1u},
+    {"x alone", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 16, 10, 70, 99, 3, 32767, 655483, 720360, 1u},
+    {"signed wrap", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 32767, 32767, 70, 99, 3, (-2147483647 - 1), -2147483525, -2147418648, 1u},
+    {"third close", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 70, 123, 70, 99, 3, 2147483647, 4587643, 6553064, 1u},
+};
+// End of reference cases jjnrrsyyrk.
+// Reference cases, generated: set ppnrtkpnts, 11 cases. Do not edit by hand.
+enum RemoteExtraBuffer : int8_t { remote_extra_path, remote_extra_unit };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RemoteExtraRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RemoteExtraCase {
+    const char* name{};
+    RemoteExtraRef nav{};
+    RemoteExtraRef path_kind{};
+    RemoteExtraRef path_unit{};
+    int16_t path_x0{};
+    int16_t path_z0{};
+    int16_t path_x1{};
+    int16_t path_z1{};
+    int16_t path_x2{};
+    int16_t path_z2{};
+    int32_t path_count{};
+    int32_t path_extra{};
+    int32_t unit_x{};
+    int32_t unit_z{};
+    int32_t result{};
+};
+inline constexpr RemoteExtraCase remote_extra_cases[] = {
+    {"negative", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 0, 0, 70, 99, -1, -1, 123, 65000, -1},
+    {"empty", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 0, 0, 70, 99, 0, 0, 123, 65000, 0},
+    {"single", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 0, 0, 70, 99, 1, 1, 123, 65000, 1},
+    {"near", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 22, 13, 70, 99, 2, 2, 1441915, 916968, 2},
+    {"radius", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 25, 17, 70, 99, 3, 9, 1441915, 916968, 9},
+    {"outside", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 27, 14, 70, 99, 3, -42, 1441915, 916968, -42},
+    {"axial", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, -7, -14, 70, 99, 2, 4, -458629, -524824, 4},
+    {"further", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, -7, -15, 70, 99, 2, -99, -458629, -524824, -99},
+    {"x alone", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 16, 10, 70, 99, 3, 32767, 655483, 720360, 32767},
+    {"signed wrap", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 32767, 32767, 70, 99, 3, (-2147483647 - 1), -2147483525, -2147418648, (-2147483647 - 1)},
+    {"third close", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 70, 123, 70, 99, 3, 2147483647, 4587643, 6553064, 2147483647},
+};
+// End of reference cases ppnrtkpnts.
+// clang-format on
+
+void check_remote_segments() {
+    namespace movement = oa::kingdoms::sim::movement;
+    for (const auto& row : remote_ready_cases) {
+        RemotePath path{};
+        path.count = row.path_count;
+        OA_CHECK(movement::path_remote_ready(path) == row.result);
+    }
+    for (const auto& row : remote_extra_cases) {
+        RemotePath path{};
+        path.spare = row.path_extra;
+        OA_CHECK(movement::path_remote_extra(path) == row.result);
+    }
+    for (const auto& row : remote_step_cases) {
+        RemotePath path{};
+        path.kind = movement::navigator_kind_remote_path;
+        path.unit = 1;
+        path.count = row.path_count;
+        path.spare = row.path_extra;
+        path.points[0] = {row.path_x0, row.path_z0};
+        path.points[1] = {row.path_x1, row.path_z1};
+        path.points[2] = {row.path_x2, row.path_z2};
+        KingdomsUnit unit{};
+        unit.pos_x = row.unit_x;
+        unit.pos_z = row.unit_z;
+        auto expected = path;
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& change = remote_step_changes[row.first_change + i];
+            OA_CHECK(change.buffer == remote_step_path && change.offset < sizeof expected);
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        movement::path_step_remote(path, unit);
+        OA_CHECK(std::memcmp(&path, &expected, sizeof path) == 0);
+    }
+}
+
 } // namespace
 
 int main() {
+    check_remote_segments();
     namespace movement = oa::kingdoms::sim::movement;
     const auto face = [](const auto& row) {
         return [wanted = row.wanted](auto& motion, auto& path) {

@@ -4366,9 +4366,6 @@ void test_shared() {
 }
 
 constexpr std::string_view k_expected[] = {
-    "net_allocate_colour",
-    "net_resolve_player_colour",
-    "net_release_player_colour",
     "net_create_session",
     "net_create_or_join_lobby_game",
     "net_shutdown_multiplayer",

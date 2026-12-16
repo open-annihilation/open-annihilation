@@ -516,6 +516,19 @@ void info_resource_controls(
     const InfoHooks& hooks
 );
 
+/// Resolves the viewed seat's order target and updates the action caption when present.
+/// @param unit inspected or selected unit, or null for open ground
+/// @param game viewing seat
+/// @param[in,out] action optional action label
+/// @param hooks order and caption services
+/// @return The target of the current order or null for no visible target.
+const KingdomsUnit* info_order_target(
+    const KingdomsUnit* unit,
+    const KingdomsGame& game,
+    KingdomsWindow* action,
+    const InfoHooks& hooks
+);
+
 /// Updates the hover and target cards, action text and local mogrium controls.
 ///
 /// @param[in,out] bar bottom bar and picture cache

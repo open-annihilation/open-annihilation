@@ -1,0 +1,154 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#pragma once
+
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/ui/frontend/messages.hpp"
+
+#include <iosfwd>
+#include <memory>
+#include <string>
+
+namespace oa::kingdoms::data::defs_units {
+struct UnitTable;
+}
+
+namespace oa::kingdoms::netgame::records {
+struct StatusVictory;
+}
+
+namespace oa::kingdoms::netgame::match_status {
+struct UnitStreamHooks;
+}
+
+namespace oa::kingdoms::sim::orders {
+struct ConstructionEnv;
+}
+
+namespace oa::kingdoms::app {
+
+struct MatchState;
+
+/// Progress of a single two-player network room.
+enum class LanStage {
+    idle,
+    listed,
+    waiting,
+    opening,
+    groups,
+    count,
+    seated,
+    ready,
+    starting,
+    catalogue,
+    agreed,
+    loading,
+    loaded,
+    placed
+};
+
+/// Keeps one session from a connection screen search through loading.
+class LanRoom {
+  public:
+
+    /// Starts with an empty roster and a closed connection.
+    /// @param hosting true for the machine advertising the game
+    /// @param[out] output connection progress and wire records
+    LanRoom(bool hosting, std::ostream& output);
+    /// Closes the room and releases both network endpoints.
+    ~LanRoom();
+
+    /// Sets the socket interface and directed search target before opening a room.
+    /// @param local address of this machine on the selected network
+    /// @param target host address for a guest, unused by a host
+    /// @return false if the socket is open or an address is unavailable
+    [[nodiscard]] bool addresses(const std::string& local, const std::string& target);
+    /// Refreshes the list of compatible games on the selected network.
+    /// @return an error or an empty string after a successful search
+    [[nodiscard]] std::string search();
+    /// Opens the advertised game or joins the instance selected by search.
+    /// @return empty on success, otherwise a description of the problem
+    [[nodiscard]] std::string connect();
+    /// Pumps the network until the next frame or a room transition.
+    /// @return empty while the session remains usable
+    [[nodiscard]] std::string poll();
+    /// Sends the guest's ready flag after receiving the complete roster.
+    /// @return empty on success or the reason the guest cannot ready
+    [[nodiscard]] std::string ready_guest();
+    /// Requests a start once the guest has confirmed both seats.
+    [[nodiscard]] bool start_host();
+    /// @return the shared mission, player records and delivery services
+    [[nodiscard]] MatchState& state();
+    /// @return game rules chosen by the host, with the sides of both seats
+    [[nodiscard]] KingdomsMatchSettings settings() const;
+    /// Publishes the selected map and waits for both players to begin loading.
+    /// @return empty on success or the reason the start failed
+    [[nodiscard]] std::string start_loading();
+    /// Checks that both machines have selected the same unit files.
+    /// @param units local definitions filtered by the occupied sides
+    /// @return empty after receiving the peer's completion and matching checksum
+    [[nodiscard]] std::string exchange_units(const data::defs_units::UnitTable& units);
+    /// @return the current host ID, or -1 if the connection failed
+    [[nodiscard]] int32_t host_id() const;
+    /// Pumps ready and roster acknowledgements at the loader's wait point.
+    /// @param owner active match
+    /// @param send publishes the loaded flag and host assignments
+    /// @return true while the load can proceed
+    [[nodiscard]] bool poll_load(void* owner, uint32_t (*send)(void*));
+    /// Sends this player's commander and applies the other player's placement and completion.
+    /// @param[in,out] build match construction and activity services
+    /// @param type remote side's starting unit
+    /// @return empty once both placements have completed, otherwise the network error
+    [[nodiscard]] std::string
+    exchange_commanders(sim::orders::ConstructionEnv& build, uint16_t type);
+    /// Flushes the room's active channels at the network step.
+    /// @param now current scaled display time
+    /// @param force send even when a channel is not due
+    /// @return whether delivery is still working
+    [[nodiscard]] bool flush(uint32_t now, bool force);
+    /// Reports this seat's current placement to a peer or to the whole room.
+    /// @param seat controlled seat
+    /// @param destination receiving player id, zero for broadcast
+    /// @param request nonzero for a placement confirmation request
+    void send_status(const KingdomsPlayer& seat, uint32_t destination, uint8_t request);
+    /// Flushes the local update and waits for the other owner at the same
+    /// tick during a bounded headless match.
+    /// @param rules live settings used to rotate full state records
+    /// @param hooks services for the remote owner's unit window
+    /// @param victory mission controller for placement acknowledgements
+    /// @return false on a failed send, receive or malformed update
+    [[nodiscard]] bool dispatch(
+        const KingdomsMatchSettings& rules,
+        const netgame::match_status::UnitStreamHooks& hooks,
+        const netgame::records::StatusVictory& victory
+    );
+    /// @return the stage reached by both the connection and room controls
+    [[nodiscard]] LanStage stage() const;
+    /// @return the current compatible row, or null if there is no selection
+    [[nodiscard]] const ui::frontend::messages::ListedGame* selection() const;
+    /// @return the two playing seats and the remaining vacant seats
+    [[nodiscard]] const KingdomsGame& game() const;
+    /// @return the settings published by the host on either machine
+    [[nodiscard]] const KingdomsPlayerInfo& host_info() const;
+    /// @param seat playing seat index
+    /// @return the seat's current local or received setup
+    [[nodiscard]] const KingdomsPlayerInfo& info(uint8_t seat) const;
+
+  private:
+
+    struct Room;
+    std::unique_ptr<Room> room;
+};
+
+/// Hosts or joins a two-player game through guest readiness.
+/// @param hosting true to advertise, false to search for the host
+/// @param[out] output session progress and wire bytes
+/// @param local address of the local interface
+/// @param target address to search when joining
+/// @return empty on success or the reason the connection stopped
+[[nodiscard]] std::string exchange_lan_setup(
+    bool hosting, std::ostream& output, const std::string& local, const std::string& target
+);
+
+} // namespace oa::kingdoms::app

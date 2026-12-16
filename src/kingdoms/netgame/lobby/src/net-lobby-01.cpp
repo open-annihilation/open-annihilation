@@ -19,9 +19,6 @@ namespace {
 static_assert(colour_free_mark == OA_KINGDOMS_PLAYER_COUNT);
 
 constexpr std::string_view k_pending[] = {
-    "net_allocate_colour",
-    "net_resolve_player_colour",
-    "net_release_player_colour",
     "net_create_session",
     "net_create_or_join_lobby_game",
     "net_shutdown_multiplayer",

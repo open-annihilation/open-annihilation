@@ -82,6 +82,11 @@ constexpr std::string_view kPlainButtons[] = {
     "Previous",
     "Play",
     "LoadSkirmish",
+    "MainMenu",
+    "HostGame",
+    "Join",
+    "EnterTCPIPAddress",
+    "Update",
     "OK",
     "Cancel",
     "ChangeUser",
@@ -278,13 +283,42 @@ struct MenuInput::Records {
             return static_cast<int32_t>(labels.size() - 1);
         };
         hooks.add_image = [](void* p, int32_t image) {
+            // A card clears its old portrait by assigning the empty handle.
+            if (image == -1)
+                return;
             ++static_cast<Owner*>(p)->windows.images.at(static_cast<size_t>(image)).references;
         };
         hooks.release_image = [](void* p, int32_t image) {
+            if (image == -1)
+                return;
             auto& entry = static_cast<Owner*>(p)->windows.images.at(static_cast<size_t>(image));
             if (!--entry.references)
                 entry.frame = {};
         };
+    }
+
+    template <class Owner>
+    static void bind_portrait(ui::hud::CardHooks& card) {
+        card.picture_size = [](void* p, const char* path) -> int32_t {
+            const auto file = static_cast<Owner*>(p)->files.read_if_present(path);
+            return file ? static_cast<int32_t>(file->bytes.size()) : 0;
+        };
+        card.load_picture = [](void* p, const char* path, int32_t mode) {
+            return static_cast<Owner*>(p)->windows.image(path, mode);
+        };
+    }
+
+    void apply_images(
+        formats::gui::Widget& widget, const KingdomsWindow& child, const gui::ToolkitAccess& access
+    ) {
+        for (int32_t face = 0; face < child.state_count; ++face) {
+            const auto handle = access.image_at(child, face);
+            if (handle < 0)
+                continue;
+            if (widget.frames.size() < static_cast<size_t>(child.state_count))
+                widget.frames.resize(static_cast<size_t>(child.state_count));
+            widget.frames[face] = images.at(static_cast<size_t>(handle)).frame;
+        }
     }
 
     void update_orders(
@@ -395,12 +429,29 @@ struct MenuInput::Records {
             action = MenuAction::prior_page;
             return;
         }
-        if (same_name(name, "Cancel") || same_name(name, "Resume") || same_name(name, "Previous")) {
+        if (same_name(name, "Cancel") || same_name(name, "Resume") || same_name(name, "Previous") ||
+            same_name(name, "MainMenu")) {
             action = MenuAction::previous;
             return;
         }
         if (same_name(name, "Play")) {
             action = MenuAction::play;
+            return;
+        }
+        if (same_name(name, "HostGame")) {
+            action = MenuAction::host;
+            return;
+        }
+        if (same_name(name, "Update")) {
+            action = MenuAction::refresh;
+            return;
+        }
+        if (same_name(name, "Join")) {
+            action = MenuAction::join;
+            return;
+        }
+        if (!demo && same_name(name, "PlayPlayer")) {
+            action = MenuAction::multiplayer;
             return;
         }
         if (!demo && same_name(name, "PlayComputer")) {
@@ -928,13 +979,7 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
             service_hooks
         );
     };
-    info.card.picture_size = [](void* p, const char* path) -> int32_t {
-        const auto file = Controls::from(p).files.read_if_present(path);
-        return file ? static_cast<int32_t>(file->bytes.size()) : 0;
-    };
-    info.card.load_picture = [](void* p, const char* path, int32_t mode) {
-        return Controls::from(p).windows.image(path, mode);
-    };
+    Records::bind_portrait<Controls>(info.card);
     info.load = [](void* p, KingdomsGafFile& file, const char* path) {
         return Controls::from(p).open(file, path);
     };
@@ -973,11 +1018,7 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
         widget.y = child.top;
         widget.enabled = child.enabled;
         widget.state = child.state_index;
-        for (int32_t state = 0; state < child.state_count; ++state) {
-            const auto image = access.image_at(child, state);
-            if (image >= 0)
-                widget.frames.push_back(records.images.at(static_cast<size_t>(image)).frame);
-        }
+        records.apply_images(widget, child, access);
     }
     return desktop;
 }
@@ -1133,14 +1174,7 @@ void MenuInput::Records::update_orders(
         [&](auto&& self, formats::gui::Widget& widget, KingdomsWindow& child) -> void {
         widget.state = child.state_index;
         widget.enabled = child.enabled;
-        for (int32_t face = 0; face < child.state_count; ++face) {
-            const auto handle = access.image_at(child, face);
-            if (handle < 0)
-                continue;
-            if (widget.frames.size() < static_cast<size_t>(child.state_count))
-                widget.frames.resize(static_cast<size_t>(child.state_count));
-            widget.frames[face] = images.at(static_cast<size_t>(handle)).frame;
-        }
+        apply_images(widget, child, access);
         for (size_t i = 0; i < widget.children.size(); ++i)
             self(self, widget.children[i], *access.child_at(&child, static_cast<int32_t>(i)));
     };
@@ -1158,25 +1192,15 @@ void MenuInput::update_unit_menu(
 ) {
     MenuInput desktop(root);
     auto& records = *desktop.records_;
-    for (size_t i = 0; i < root.children.size(); ++i) {
-        auto& menu = root.children[i];
-        if (!same_name(menu.name.text, "UnitMenu"))
-            continue;
-        const auto ref = records.controls[i].window;
+    const auto update = [&](formats::gui::Widget& menu,
+                            oa_ref32 ref,
+                            bool unit_card,
+                            const KingdomsUnit* shown) {
         const auto children = records.add_children(ref, menu);
-        if (!orders.selected.empty()) {
-            records.update_orders(orders, info.card, menu, children);
-        } else {
-            ui::hud::CommandUi commands{};
-            commands.store = records.store;
-            commands.hooks = records.hooks;
-            ui::hud::ui_hud_set_unit_menu_help(
-                &records.record<KingdomsWindow>(records.panel), commands
-            );
-        }
-
         struct Controls {
-            Records& records;
+            Records& windows;
+            AssetStore& files;
+            const ui::hud::CardHooks& source;
             oa::formats::gui::Widget& menu;
             const std::vector<oa_ref32>& children;
 
@@ -1184,7 +1208,7 @@ void MenuInput::update_unit_menu(
                 const auto it = std::find(children.begin(), children.end(), window);
                 return menu.children.at(static_cast<size_t>(it - children.begin()));
             }
-        } controls{records, menu, children};
+        } controls{records, orders.files, info.card, menu, children};
 
         gui::DesktopRecords windows{records.store, {}, records.desktop};
         windows.hooks.context = &controls;
@@ -1193,46 +1217,116 @@ void MenuInput::update_unit_menu(
             return widget.kind == oa::formats::gui::Kind::static_widget &&
                    same_name(name, "Static");
         };
-        windows.hooks.create_text = [](void* context, const char* text, int32_t) {
-            auto& labels = static_cast<Controls*>(context)->records.helps;
-            labels.emplace_back(text);
-            return static_cast<int32_t>(labels.size() - 1);
+        Records::bind_images<Controls>(windows.hooks);
+        auto card = info.card;
+        card.context = &controls;
+        card.caption = [](void* context, KingdomsWindow& window, const char* text, int32_t style) {
+            auto& row = *static_cast<Controls*>(context);
+            auto& widget = row.widget(row.windows.reference_of(&window));
+            const auto state = static_cast<size_t>(window.state_index);
+            if (state >= static_cast<size_t>(window.state_count))
+                return;
+            if (widget.texts.size() <= state)
+                widget.texts.resize(state + 1);
+            auto& caption = widget.texts[state];
+            caption.text.text = text;
+            caption.text.length = static_cast<int32_t>(caption.text.text.size());
+            caption.alignment = style;
         };
-        if (playfield) {
-            auto& screen = records.record<KingdomsWindow>(records.panel);
-            ui::hud::info_desktop_help(screen, inspected, game, windows, info);
-            if (screen.help_text >= 0)
-                records.help_text = records.helps.at(static_cast<size_t>(screen.help_text));
-        }
-        info.card.context = &controls;
-        info.card.caption =
-            [](void* context, KingdomsWindow& window, const char* text, int32_t style) {
-                auto& row = *static_cast<Controls*>(context);
-                auto& widget = row.widget(row.records.reference_of(&window));
-                const auto state = static_cast<size_t>(window.state_index);
-                if (state >= static_cast<size_t>(window.state_count))
-                    return;
-                if (widget.texts.size() <= state)
-                    widget.texts.resize(state + 1);
-                auto& caption = widget.texts[state];
-                caption.text.text = text;
-                caption.text.length = static_cast<int32_t>(caption.text.text.size());
-                caption.alignment = style;
+        if (unit_card) {
+            for (const auto id : children)
+                records.allocate_frames(records.record<KingdomsWindow>(id));
+            card.store = windows.store;
+            card.toolkit = windows.hooks;
+            Records::bind_portrait<Controls>(card);
+            card.definition = [](void* owner, oa_ref32 link) {
+                const auto& source = static_cast<Controls*>(owner)->source;
+                return source.definition(source.context, link);
             };
-        ui::hud::info_resource_controls(
-            records.record<KingdomsWindow>(ref), game.players[game.local_seat], windows, info
-        );
+            card.owner = [](void* owner, oa_ref32 link) {
+                const auto& source = static_cast<Controls*>(owner)->source;
+                return source.owner(source.context, link);
+            };
+            card.type = [](void* owner, uint16_t id) {
+                const auto& source = static_cast<Controls*>(owner)->source;
+                return source.type(source.context, id);
+            };
+            card.level = [](void* owner, const KingdomsUnit& unit) {
+                const auto& source = static_cast<Controls*>(owner)->source;
+                return source.level(source.context, unit);
+            };
+            ui::hud::BottomBar bar{};
+            ui::hud::ui_hud_fill_selected_unit_card(
+                bar, shown, records.record<KingdomsWindow>(ref), card
+            );
+        } else {
+            if (!orders.selected.empty()) {
+                records.update_orders(orders, info.card, menu, children);
+            } else {
+                ui::hud::CommandUi commands{};
+                commands.store = records.store;
+                commands.hooks = records.hooks;
+                ui::hud::ui_hud_set_unit_menu_help(
+                    &records.record<KingdomsWindow>(records.panel), commands
+                );
+            }
+
+            if (playfield) {
+                auto& screen = records.record<KingdomsWindow>(records.panel);
+                ui::hud::info_desktop_help(screen, inspected, game, windows, info);
+                if (screen.help_text >= 0)
+                    records.help_text = records.helps.at(static_cast<size_t>(screen.help_text));
+            }
+            auto resources = info;
+            resources.card = card;
+            ui::hud::info_resource_controls(
+                records.record<KingdomsWindow>(ref),
+                game.players[game.local_seat],
+                windows,
+                resources
+            );
+        }
+        const gui::ToolkitAccess access(windows.store, windows.hooks);
         menu.state = records.record<KingdomsWindow>(ref).state_index;
         for (size_t j = 0; j < children.size(); ++j) {
             const auto& window = records.record<KingdomsWindow>(children[j]);
             menu.children[j].state = window.state_index;
             menu.children[j].enabled = window.enabled;
             auto& child = menu.children[j];
+            if (unit_card)
+                records.apply_images(child, window, access);
             if (same_name(child.name.text, kHelpControl) && child.state >= 0 &&
                 static_cast<size_t>(child.state) < child.texts.size())
                 set_hover_text(child.texts[child.state], desktop.help_text());
         }
-        return;
+    };
+    records.bytes.resize(records.bytes.size() + kStoreBytes);
+    for (size_t i = 0; i < root.children.size(); ++i) {
+        auto& menu = root.children[i];
+        const auto ref = records.controls[i].window;
+        if (same_name(menu.name.text, "UnitMenu")) {
+            update(menu, ref, false, nullptr);
+        } else if (same_name(menu.name.text, "BottomBar")) {
+            const auto groups = records.add_children(ref, menu);
+            for (size_t j = 0; j < groups.size(); ++j) {
+                auto& group = menu.children[j];
+                if (!same_name(group.name.text, "UnitInfoGroup"))
+                    continue;
+                const auto cards = records.add_children(groups[j], group);
+                for (size_t k = 0; k < cards.size(); ++k) {
+                    auto& panel = group.children[k];
+                    if (same_name(panel.name.text, "UnitInfo1"))
+                        update(panel, cards[k], true, inspected);
+                    else if (same_name(panel.name.text, "UnitInfo2"))
+                        update(
+                            panel,
+                            cards[k],
+                            true,
+                            ui::hud::info_order_target(inspected, game, nullptr, info)
+                        );
+                }
+            }
+        }
     }
 }
 

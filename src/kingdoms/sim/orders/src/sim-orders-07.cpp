@@ -216,8 +216,20 @@ squad_in(const BuildSquadTable& table, int32_t slot, const SquadLinks& links) {
     return need(need(links.seat_at, "seat_at")(links.context, seat), "squad_seat");
 }
 
-[[nodiscard]] SquadHelper& builder_of(const BuildSquad& squad, const BuildQueueHooks& hooks) {
-    return *need(need(hooks.builder_at, "builder_at")(hooks.context, squad.state), "builder_squad");
+/// Use the same membership for redistribution and subsequent position and strength reads.
+template <typename Work>
+auto with_builder(BuildSquad& squad, const BuildQueueHooks& hooks, Work work) {
+    const auto& builders = *need(hooks.squads, "builder_squads");
+    if (builders.links.state_at)
+        return work(squad, builders);
+    auto* view = need(hooks.builder_at, "builder_at")(hooks.context, squad.state);
+    return work(*need(view, "builder_squad"), builders);
+}
+
+bool builder_position(BuildSquad& squad, int32_t point[3], const BuildQueueHooks& hooks) {
+    return with_builder(squad, hooks, [&](const auto& current, const BuilderSquadHooks& builders) {
+        return sim_average_squad_position(current, point, 0, builders);
+    });
 }
 
 [[nodiscard]] KingdomsUnit*
@@ -329,15 +341,12 @@ void bind_helper(
 
 [[nodiscard]] int32_t
 builder_slot(BuildSquad& helper, const int32_t point[3], const BuildQueueHooks& hooks) {
-    if (hooks.squads == nullptr) {
-        not_implemented("builder_squads");
-    }
-    SquadHelper& builder = builder_of(helper, hooks);
-    const int32_t first = sim_sum_squad_weapon_field(builder, 0, *hooks.squads);
-    int32_t minimum = k_workforce_floor;
-    if (first >= k_workforce_floor) {
-        minimum = sim_sum_squad_weapon_field(builder, 0, *hooks.squads);
-    }
+    const auto minimum =
+        with_builder(helper, hooks, [](const auto& builder, const BuilderSquadHooks& builders) {
+            const auto first = sim_sum_squad_weapon_field(builder, 0, builders);
+            return first < k_workforce_floor ? k_workforce_floor
+                                             : sim_sum_squad_weapon_field(builder, 0, builders);
+        });
     const auto& table = table_of(helper.table, hooks.sites.links);
     int32_t slot = nearest_builder(table, point, minimum, hooks);
     if (slot == 0) {
@@ -436,9 +445,7 @@ void issue_dropped(
         need(hooks.assign_squad, "assign_squad")(hooks.context, *unit, slot_index);
         sim_drop_order_pieces(*unit, 0, *need(hooks.sites.pieces, "order_pieces"));
         int32_t anchor[3]{};
-        if (!sim_average_squad_position(
-                builder_of(slot, hooks), anchor, 0, *need(hooks.squads, "builder_squads")
-            )) {
+        if (!builder_position(slot, anchor, hooks)) {
             continue;
         }
         int32_t radius = 0;
@@ -465,14 +472,14 @@ opening_slot(BuildSquadTable& roster, KingdomsUnit& unit, const BuildQueueHooks&
         int32_t radius = 0;
         int32_t anchor[3]{};
         if (build_search_radius(slot, k_opening_spacing, radius, hooks.sites) &&
-            sim_average_squad_position(
-                builder_of(slot, hooks), anchor, 0, *need(hooks.squads, "builder_squads")
-            ) &&
+            builder_position(slot, anchor, hooks) &&
             !opening_too_far(delta(anchor[0], unit.pos_x), delta(anchor[2], unit.pos_z), radius)) {
             return nearest;
         }
     }
-    const int32_t empty = sim_find_empty_squad_slot(*need(hooks.group, "squad_group"));
+    const int32_t empty = hooks.squads->links.state_at
+                              ? sim_find_empty_squad_slot(roster, hooks.squads->links)
+                              : sim_find_empty_squad_slot(*need(hooks.group, "squad_group"));
     if (empty <= 0) {
         return k_dump_slot;
     }
@@ -1063,9 +1070,7 @@ void sim_tick_vtol_squad(
         return;
     }
     int32_t point[3]{};
-    if (!sim_average_squad_position(
-            builder_of(helper, hooks), point, 0, *need(hooks.squads, "builder_squads")
-        )) {
+    if (!builder_position(helper, point, hooks)) {
         return;
     }
     const int32_t slot_index = sim_vtol_builder_slot(helper, point, hooks);
@@ -1235,27 +1240,21 @@ void sim_tick_build_queue(
     BuildSquadTable& roster = table_of(helper.table, links);
     const int32_t span = draw(random_state, k_strike_span);
     helper.wake_tick = game.sim_tick + static_cast<uint32_t>(span) + k_tick_margin;
-    const auto redistribute = [&](auto& squad) {
+    with_builder(helper, hooks, [&](auto& squad, const BuilderSquadHooks& builders) {
         sim_walk_builder_orders(
             squad,
             order.values[squad_value_paired_slot],
             order.values[squad_value_threshold],
-            *hooks.squads
+            builders
         );
-    };
-    if (hooks.squads->links.state_at)
-        redistribute(helper);
-    else
-        redistribute(builder_of(helper, hooks));
+    });
     if (squad_list_empty(order)) {
         order.values[strike_state] = 0;
         set_changed(hooks, roster, order, 0);
         return;
     }
     int32_t point[3]{};
-    if (!sim_average_squad_position(
-            builder_of(helper, hooks), point, 0, *need(hooks.squads, "builder_squads")
-        )) {
+    if (!builder_position(helper, point, hooks)) {
         return;
     }
     const int32_t builder = sim_strike_builder_slot(helper, point, hooks);

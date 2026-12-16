@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <type_traits>
 
 namespace oa::kingdoms::sim::movement {
 namespace {
@@ -495,15 +496,19 @@ void probe_surface(
     }
 }
 
+template <class Path>
 bool skip_waypoint(
     const Motion& motion,
     const KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
-    Navigator& path,
+    Path& path,
     bool floating
 ) {
     int32_t words[9]{};
-    path_expand_waypoints(path, words, 3);
+    if constexpr (std::is_same_v<Path, RemotePath>)
+        path_expand_remote_points(path, words, 3);
+    else
+        path_expand_waypoints(path, words, 3);
     const WorldPoint start{words[0], words[1], words[2]};
     const WorldPoint middle{words[3], words[4], words[5]};
     const WorldPoint end{words[6], words[7], words[8]};
@@ -537,13 +542,14 @@ bool skip_waypoint(
 }
 } // namespace
 
+template <class Path>
 void movement_step_around_cells(
     Motion& motion,
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
     const KingdomsPlayer& seat,
     const KingdomsGame& game,
-    Navigator* path,
+    Path* path,
     const RouteSurvey& survey
 ) {
     const bool floating = unit.motion && (definition.trait_flags & OA_KINGDOMS_TRAIT_FLOATER) &&
@@ -571,9 +577,31 @@ void movement_step_around_cells(
         }
         if (!skip_waypoint(motion, unit, definition, *require_hook(path, "ground route"), floating))
             return;
-        path_drop_waypoint_prefix(*path, 1);
+        if constexpr (std::is_same_v<Path, RemotePath>)
+            path_drop_remote_prefix(*path, 1);
+        else
+            path_drop_waypoint_prefix(*path, 1);
     }
 }
+
+template void movement_step_around_cells(
+    Motion&,
+    KingdomsUnit&,
+    const KingdomsUnitDef&,
+    const KingdomsPlayer&,
+    const KingdomsGame&,
+    Navigator*,
+    const RouteSurvey&
+);
+template void movement_step_around_cells(
+    Motion&,
+    KingdomsUnit&,
+    const KingdomsUnitDef&,
+    const KingdomsPlayer&,
+    const KingdomsGame&,
+    RemotePath*,
+    const RouteSurvey&
+);
 
 int32_t movement_segment_offset(const RouteSpan& line, const WorldPoint& point) noexcept {
     const auto& a = line.from;

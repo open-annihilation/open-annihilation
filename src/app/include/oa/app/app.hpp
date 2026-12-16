@@ -321,6 +321,8 @@ struct Options {
     /// values the options took. Another game's start refuses the ones it
     /// cannot honour.
     std::vector<std::string> command_words{};
+    /// The destination consumed by --join, empty for other starts.
+    std::string join_address{};
     // True when the command line named --game-dir, set before
     // find_game_directory fills game_dir. That folder is played as it
     // stands: the content check still runs, and its notice stays closed.

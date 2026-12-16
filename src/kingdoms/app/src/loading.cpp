@@ -56,9 +56,14 @@ void InterfaceLabels::load(AssetStore& store) {
 }
 
 LoadDialog::LoadDialog(
-    AssetStore& store, present::surface::Frame& target, std::string map_name, int32_t kind
+    AssetStore& store,
+    present::surface::Frame& target,
+    std::string map_name,
+    int32_t kind,
+    std::span<const KingdomsPlayerInfo> players
 )
-    : LoadMovie{store, target}, store_(store), map_(std::move(map_name)), kind_(kind) {
+    : LoadMovie{store, target}, store_(store), map_(std::move(map_name)), kind_(kind),
+      players_(players) {
     auto& h = hooks_;
     h = services();
     h.open_screen = [](void* p, void*, const char* name, int32_t) { dialog(p).open(name); };
@@ -98,6 +103,12 @@ LoadDialog::LoadDialog(
             );
         };
     h.mission_kind = [](void* p, uint32_t) { return dialog(p).kind_; };
+    h.load_mark = [](void* p, oa_ref32 ref) {
+        const auto seats = dialog(p).players_;
+        if (!ref || ref > seats.size())
+            throw std::runtime_error("Missing player settings for the loading screen.");
+        return seats[ref - 1].lobby_role;
+    };
     h.load_percent = [](void* p) { return dialog(p).percent; };
     h.step_screen = [](void* p, front::LoadScreen*) { dialog(p).draw(); };
     // Map setup owns the text and has no window cursor or button handlers.

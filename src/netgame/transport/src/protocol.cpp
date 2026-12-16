@@ -358,10 +358,12 @@ ParseError read_super_packed_player(const Reader& r, std::size_t* at, PlayerInfo
     return ParseError::ok;
 }
 
-void read_optional_string(const Reader& r, uint32_t offset, char* out) {
+/// Reads a name or password, leaving room for the terminating byte.
+template <std::size_t Size>
+void read_optional_string(const Reader& r, uint32_t offset, char (&out)[Size]) {
     std::size_t at = 0;
     if (play_offset(r, offset, &at))
-        (void)read_utf16z(r, at, out, max_name_chars);
+        (void)read_utf16z(r, at, out, Size - 1);
 }
 
 ParseError read_player_message(const Reader& r, Message* m) {

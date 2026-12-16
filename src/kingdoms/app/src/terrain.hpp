@@ -25,6 +25,7 @@ struct Campaign;
 struct LiveBattle;
 struct SkirmishSides;
 struct BattleKeyboard;
+class LanRoom;
 struct MatchMove;
 
 /// The selected presenter and its packed display pixels, empty without a presenter.
@@ -48,6 +49,7 @@ struct GroundPicture {
 /// Checks a map and optionally draws the ground around StartPos1, in the
 /// colours of the map's kingdom (`palettes/<kingdom>.pcx`).
 ///
+/// @param lan connected battle room, null for a local match
 /// @param keyboard live keys from the window or input script
 /// @param store the installation with its archives mounted
 /// @param name the map name under maps, without an extension
@@ -79,7 +81,8 @@ struct GroundPicture {
     bool give_orders = false,
     GroundPicture* picture = nullptr,
     LiveBattle* live = nullptr,
-    const SkirmishSides* sides = nullptr
+    const SkirmishSides* sides = nullptr,
+    LanRoom* lan = nullptr
 );
 
 } // namespace oa::kingdoms::app

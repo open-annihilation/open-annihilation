@@ -2455,8 +2455,8 @@ struct Flame {
     KingdomsFeature feature{};
     MapPlot ground{};
     combat::ShotEnv env{};
-    combat::TrailHooks hooks{};
-    calls::ScriptCallHooks scripts{};
+    combat::ShotWalkHooks walk{};
+    uint32_t lookups{};
     uint32_t seed{};
     uint32_t final_seed{};
     oa_ref32 emitter{};
@@ -2542,14 +2542,22 @@ struct Flame {
             current.flags |= 2;
             current.object_a = 0;
         };
-        scripts.context = this;
-        scripts.query_script = [](void* ctx,
-                                  oa_ref32 script,
-                                  const char* name,
-                                  int32_t* piece,
-                                  int32_t* slot,
-                                  int32_t* a,
-                                  int32_t* b) -> int32_t {
+        walk.context = this;
+        walk.pieces = [](void* ctx, const KingdomsUnit& unit, uint32_t, int32_t piece) {
+            auto& f = *static_cast<Flame*>(ctx);
+            OA_CHECK(&unit == &f.units[0]);
+            OA_CHECK(piece == -1);
+            ++f.lookups;
+            return calls::PieceTable{};
+        };
+        walk.scripts.context = this;
+        walk.scripts.query_script = [](void* ctx,
+                                       oa_ref32 script,
+                                       const char* name,
+                                       int32_t* piece,
+                                       int32_t* slot,
+                                       int32_t* a,
+                                       int32_t* b) -> int32_t {
             auto& f = *static_cast<Flame*>(ctx);
             const auto& call = f.log.take(wobble_calls_position);
             OA_CHECK(call.arguments[0].buffer == wobble_owner && script == 47);
@@ -2590,8 +2598,8 @@ struct Flame {
             auto& f = match(impact_hooks.context);
             OA_CHECK(f.spawned && &current == &f.shot && !score && !current.hit_unit);
         };
-        hooks.context = this;
-        hooks.step = [](void* ctx, oa_ref32 particles) -> uint8_t {
+        walk.trails.context = this;
+        walk.trails.step = [](void* ctx, oa_ref32 particles) -> uint8_t {
             auto& f = *static_cast<Flame*>(ctx);
             OA_CHECK(f.seed == f.final_seed);
             while (f.log.used < f.log.count &&
@@ -2601,12 +2609,12 @@ struct Flame {
             OA_CHECK(call.arguments[0].buffer == wobble_particles && particles == f.emitter);
             return static_cast<uint8_t>(call.result.offset);
         };
-        hooks.emit = [](void* ctx,
-                        oa_ref32 particles,
-                        uint32_t count,
-                        const CellPoint& origin,
-                        const CellPoint& velocity,
-                        int32_t ticks) {
+        walk.trails.emit = [](void* ctx,
+                              oa_ref32 particles,
+                              uint32_t count,
+                              const CellPoint& origin,
+                              const CellPoint& velocity,
+                              int32_t ticks) {
             auto& f = *static_cast<Flame*>(ctx);
             const auto& call = f.log.take(wobble_calls_emit);
             OA_CHECK(call.arguments[0].buffer == wobble_particles && particles == f.emitter);
@@ -2657,7 +2665,7 @@ void check_bad_match() {
     });
     Counters counters{};
     auto f = std::make_unique<Flame>(wobble_cases[5], counters);
-    auto run = [&] { combat::sim_step_wobble_shot(f->shot, f->env, {}, f->scripts, f->hooks); };
+    auto run = [&] { combat::sim_step_wobble_shot(f->shot, f->env, f->walk); };
     f->shot.weapon = 0;
     check_stop("not implemented: shot weapon\n", run);
     f->shot.weapon = 2;
@@ -2696,7 +2704,7 @@ void check_credit() {
             world.credit.take(credit_calls_frame);
             OA_CHECK(state == world.shot.weapon_art_state);
         };
-        f->scripts.query_script =
+        f->walk.scripts.query_script =
             [](
                 void* ctx, oa_ref32, const char* name, int32_t*, int32_t* slot, int32_t*, int32_t*
             ) -> int32_t {
@@ -2747,19 +2755,19 @@ void check_credit() {
             OA_CHECK(damage == call.arguments[2].offset && kind == call.arguments[3].offset);
             OA_CHECK(heading == call.arguments[4].offset);
         };
-        f->hooks.step = [](void* ctx, oa_ref32 emitter) -> uint8_t {
+        f->walk.trails.step = [](void* ctx, oa_ref32 emitter) -> uint8_t {
             auto& world = *static_cast<Flame*>(ctx);
             OA_CHECK(world.seed == world.final_seed && emitter == world.emitter);
             for (int i = 0; i < 3; ++i)
                 world.credit.take(credit_calls_thread);
             return static_cast<uint8_t>(world.credit.take(credit_calls_step).result.offset);
         };
-        f->hooks.emit = [](void* ctx,
-                           oa_ref32 emitter,
-                           uint32_t count,
-                           const CellPoint& origin,
-                           const CellPoint& velocity,
-                           int32_t ticks) {
+        f->walk.trails.emit = [](void* ctx,
+                                 oa_ref32 emitter,
+                                 uint32_t count,
+                                 const CellPoint& origin,
+                                 const CellPoint& velocity,
+                                 int32_t ticks) {
             auto& world = *static_cast<Flame*>(ctx);
             const auto& call = world.credit.take(credit_calls_emit);
             OA_CHECK(
@@ -2769,7 +2777,7 @@ void check_credit() {
             OA_CHECK(origin.x == 91 && origin.y == 85 && origin.z == -45);
             OA_CHECK(velocity.x == 78572 && velocity.y == -19170 && velocity.z == -4818);
         };
-        combat::sim_step_wobble_shot(f->shot, f->env, {}, f->scripts, f->hooks);
+        combat::sim_step_wobble_shot(f->shot, f->env, f->walk);
         OA_CHECK(f->credit.used == row.call_count);
         OA_CHECK(std::memcmp(&want_shot, &f->shot, sizeof want_shot) == 0);
         OA_CHECK(std::memcmp(&want_owner, &f->units[0], sizeof want_owner) == 0);
@@ -2782,7 +2790,12 @@ void check_flames() {
     for (const auto& row : wobble_cases) {
         auto f = std::make_unique<Flame>(row, counters);
         const auto want = expected(f->shot, row, wobble_changes, wobble_shot);
-        combat::sim_step_wobble_shot(f->shot, f->env, {}, f->scripts, f->hooks);
+        combat::sim_step_wobble_shot(f->shot, f->env, f->walk);
+        uint32_t queries = 0;
+        for (uint32_t i = 0; i < row.call_count; ++i)
+            if (f->log.calls[i].called == wobble_calls_position)
+                ++queries;
+        OA_CHECK(f->lookups == queries);
         OA_CHECK(f->log.used == row.call_count);
         OA_CHECK(std::memcmp(&want, &f->shot, sizeof want) == 0);
         OA_CHECK(f->seed == f->final_seed);

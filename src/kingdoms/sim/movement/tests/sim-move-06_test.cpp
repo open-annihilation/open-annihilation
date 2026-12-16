@@ -3337,9 +3337,86 @@ void check_flight_sample() {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set qgxxhmprpt, 5 cases. Do not edit by hand.
+enum RemoteGoalBuffer : int8_t { remote_goal_path };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RemoteGoalRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RemoteGoalCase {
+    const char* name{};
+    RemoteGoalRef nav{};
+    uint32_t next{};
+    uint32_t path_goal{};
+    /// Index into remote_goal_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into remote_goal_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr RemoteGoalCase remote_goal_cases[] = {
+    {"0 to 0", {remote_goal_path, 0}, 0u, 0u, 0, 0, 0, 0},
+    {"0 to 9", {remote_goal_path, 0}, 9u, 0u, 0, 1, 0, 0},
+    {"3 to 9", {remote_goal_path, 0}, 9u, 3u, 1, 1, 0, 1},
+    {"9 to 9", {remote_goal_path, 0}, 9u, 9u, 2, 0, 1, 1},
+    {"5 to 0", {remote_goal_path, 0}, 0u, 5u, 2, 1, 2, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RemoteGoalChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr RemoteGoalChange remote_goal_changes[] = {
+    {remote_goal_path, 4, 0x09},
+    {remote_goal_path, 4, 0x09},
+    {remote_goal_path, 4, 0x00},
+};
+enum RemoteGoalCalled : uint8_t { remote_goal_calls_mark };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RemoteGoalCall {
+    RemoteGoalCalled called{};
+    uint8_t argument_count{};
+    RemoteGoalRef arguments[2]{};
+    RemoteGoalRef result{};
+};
+inline constexpr RemoteGoalCall remote_goal_calls[] = {
+    {remote_goal_calls_mark, 2, {{-1, 3}, {-1, 1024}}, {-1, 0}},
+    {remote_goal_calls_mark, 2, {{-1, 9}, {-1, 1024}}, {-1, 0}},
+    {remote_goal_calls_mark, 2, {{-1, 5}, {-1, 1024}}, {-1, 0}},
+};
+// End of reference cases qgxxhmprpt.
+// clang-format on
+
+void check_remote_goal() {
+    for (const auto& row : remote_goal_cases) {
+        Hooks hooks{};
+        oa::kingdoms::sim::movement::RemotePath path{};
+        path.goal = row.path_goal;
+        auto expected = path;
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& change = remote_goal_changes[row.first_change + i];
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        path_set_goal(path, row.next, hooks.navigator());
+        OA_CHECK(std::memcmp(&path, &expected, sizeof path) == 0);
+        OA_CHECK(hooks.log.size() == row.call_count);
+        if (row.call_count) {
+            const auto& args = remote_goal_calls[row.first_call].arguments;
+            OA_CHECK(hooks.marked_goal == args[0].offset);
+            OA_CHECK(hooks.marked_bits == args[1].offset);
+        }
+    }
+}
 } // namespace
 
 int main() {
+    check_remote_goal();
     check_cells_and_add();
     check_overlap();
     check_grid();

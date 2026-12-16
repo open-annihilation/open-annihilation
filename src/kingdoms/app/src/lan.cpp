@@ -1,0 +1,1028 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The connection and battle room of a two-player local network game.
+#include "lan.hpp"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/netgame/transport/wire.hpp"
+
+#include "match_state.hpp"
+#include "load_clock.hpp"
+#include "skirmish.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "prepare_seat.hpp"
+#include "oa/kingdoms/netgame/lobby/battle_room.hpp"
+#include "oa/kingdoms/netgame/lobby/roster.hpp"
+#include "oa/kingdoms/netgame/lobby/seats.hpp"
+#include "oa/kingdoms/ui/console/message_ring.hpp"
+#include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
+#include "oa/kingdoms/netgame/records/status_records.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/netgame/transport/receive.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/orders/construction_orders.hpp"
+#include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/netgame/socket/socket_host.hpp"
+#include "oa/netgame/transport/frame.hpp"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <vector>
+#include <cstring>
+#include <memory>
+#include <ostream>
+#include <span>
+#include <string_view>
+
+namespace oa::kingdoms::app {
+namespace {
+namespace wire = oa::netgame;
+namespace sock = wire::sock;
+namespace session = wire::session;
+namespace lobby = netgame::lobby;
+namespace records = netgame::records;
+namespace transport = netgame::transport;
+
+constexpr auto layout = records::kingdoms_record_layout();
+constexpr uint32_t wait_ms = 30000;
+constexpr uint32_t pump_ms = 10;
+constexpr uint8_t mirrored = 3;
+constexpr uint8_t unset_colour = 255;
+constexpr uint8_t colour_request = 0x16, assignment = 0x17, player_setup = 0x1e;
+constexpr uint8_t group_request = 0x1f, group_reply = 0x20;
+constexpr uint8_t ready = 0x20, start_requested = 0x40, entering = 0x80;
+constexpr uint8_t ping = 0x02;
+constexpr uint8_t seat_status = 0x24;
+constexpr uint8_t owner_state = 0x2c;
+constexpr uint8_t placement = 0x06, completion = 0x12;
+constexpr uint8_t loaded = 0x14, positions = 0x1c, positions_ack = 0x1d;
+constexpr uint8_t load_state = 0x26, unit_names = 0x2d;
+constexpr int32_t network_mission = 3;
+constexpr uint8_t player_count_mask = 0x0f;
+constexpr int32_t joining = 2;
+constexpr char map[] = "abnar's terrace";
+constexpr char host_name[] = "Host";
+constexpr char guest_name[] = "Join";
+constexpr char game_name[] = "Capture";
+constexpr uint32_t player_limit = 8;
+constexpr uint16_t host_units = 150, guest_units = 100;
+constexpr uint8_t playing_seat = 1;
+constexpr uint8_t initial_high_flags = 8;
+constexpr uint8_t host_rule_byte = 1;
+constexpr uint8_t host_options = OA_KINGDOMS_INFO_LOW_OPTION | OA_KINGDOMS_INFO_MAPPING |
+                                 OA_KINGDOMS_INFO_LINE_OF_SIGHT | OA_KINGDOMS_INFO_MONARCH_DEATH |
+                                 OA_KINGDOMS_INFO_RANDOM_START | OA_KINGDOMS_INFO_NO_MAP_SCRIPT;
+constexpr std::string_view identity = "{B2820763-1BF1-11D2-949A-00104B1FAC10}";
+
+/// Displays a frame without changing the stream's number format.
+std::string hex_bytes(std::span<const uint8_t> bytes) {
+    constexpr char digits[] = "0123456789abcdef";
+    std::string line;
+    for (auto byte : bytes) {
+        line += digits[byte >> 4];
+        line += digits[byte & 15];
+    }
+    return line;
+}
+
+/// Formats a name field that can contain spaces.
+std::string field(std::string_view name) {
+    return std::to_string(name.size()) + " " + std::string(name);
+}
+
+} // namespace
+
+/// Owns the socket, send channels and the current peer's receive ring until close.
+struct LanRoom::Room : MatchState {
+    bool hosting{};
+    std::ostream& out;
+    sock::Host socket{};
+    sock::HostConfig config{.bind_ip = {127, 0, 0, 1}, .enum_target = {127, 0, 0, 1}};
+    KingdomsNetSession network{};
+    std::array<uint8_t, wire::max_receive_frame_bytes> packet{};
+    session::Session& connection = delivery.delivery;
+    records::Session match{game, network, env, info, packet};
+    std::array<KingdomsNetPlayerSetup, OA_KINGDOMS_PLAYER_COUNT> setups{};
+    sim::orders::ConstructionEnv* construction{};
+    records::StatusSession placements{delivery, std::span(info).first<OA_KINGDOMS_PLAYER_COUNT>()};
+    const records::StatusVictory* result{};
+    const KingdomsMatchSettings* rules{};
+    const netgame::match_status::UnitStreamHooks* stream{};
+    uint16_t commander_type{}, commander_slot{};
+    records::UnitNameExchange names{delivery, selected.header, setups};
+    // The local unit directory bounds the two lists for this installed game.
+    std::array<std::vector<records::UnitName>, 2> keys{};
+    wire::Condenser condenser{};
+    wire::SendChannel directed{}, broadcast{}, local_channel{};
+    wire::PeerFrameState incoming{};
+    wire::PeerRecords& ring = incoming.records;
+    uint32_t local_id{}, remote_id{};
+    LanStage stage{LanStage::idle};
+    ui::frontend::messages::ListedGame listed{};
+    session::Guid instance{};
+    bool connected{};
+    bool failed{};
+    lobby::ColourOwners owners{};
+    uint32_t began{}, load_poll{};
+    size_t consumed{};
+    bool have_setup{}, have_colour{};
+    std::string received{};
+    // Each machine lists its own controller first. The host publishes
+    // map starts by player ID, independently of the local seat numbers.
+    static constexpr uint8_t local = 0, remote = 1;
+    const uint8_t host_seat;
+    const uint8_t guest_seat;
+
+    /// Sets up the empty seats before their network ids become available.
+    Room(bool host, std::ostream& output)
+        : hosting(host), out(output), host_seat(host ? local : remote),
+          guest_seat(host ? remote : local) {
+        // A fresh session clears chat and leaves vacant IDs after every real
+        // player in the network unit pool. Retain our own join data.
+        const auto join_data = info[local];
+        lobby::net_reset_player_roster(
+            game,
+            0,
+            {.context = this,
+             .info_for = info_for,
+             .set_status = set_status<info_for>,
+             .clear_chat = [](void*, KingdomsGame& state) {
+                 ui::console::clear_message_ring(state);
+             }}
+        );
+        info[local] = join_data;
+        selected.header.kind = network_mission;
+        game.local_seat = local;
+        game.periodic_seat = local;
+        game.match_phase = joining;
+        owners.fill(lobby::colour_free_mark);
+        auto& own = info[local];
+        own.host = hosting;
+        own.colour = unset_colour;
+        own.lobby_role = playing_seat;
+        own.unit_modulus_low = hosting ? host_units : guest_units;
+        own.flags_hi = initial_high_flags;
+        if (hosting) {
+            std::memcpy(own.map_name, map, sizeof map);
+            own.session_flags = host_rule_byte;
+            own.flags = host_options;
+        }
+    }
+
+    ~Room() {
+        if (connected)
+            sock::host_close(&socket);
+    }
+
+    /// Opens both DirectPlay endpoints on the selected local interface.
+    bool open() {
+        if (!sock::host_open(&socket, config))
+            return false;
+        connected = true;
+        static_assert(OA_KINGDOMS_NET_SESSION_NAME_BYTES == wire::dplay::max_session_chars + 1);
+        socket.engine.config.session_name_limit = OA_KINGDOMS_NET_SESSION_NAME_BYTES - 1;
+        wire::WireRules wire_rules{};
+        if (!wire::parse_application_guid(identity, wire_rules.application_guid.data()))
+            return false;
+        wire_rules.max_players = player_limit;
+        wire_rules.session_flags = wire::session_flag_game | wire::session_flag_favour_latency;
+        wire_rules.join_version_word = info[local].version;
+        wire_rules.join_version_mark = 0;
+        wire_rules.records = layout;
+        session::session_init_multiplay(&connection, sock::host_session_backend(&socket), {});
+        session::session_use_rules(&connection, wire_rules);
+        session::session_set_guaranteed(&connection, true);
+        return true;
+    }
+
+    /// Publishes the host's rule bytes and three length-prefixed names.
+    bool advertise() {
+        const auto name = field(game_name) + " " + field(host_name) + " " + field(map);
+        constexpr auto start = ui::frontend::messages::game_rules_start;
+        std::array<uint32_t, 4> words{};
+        static_assert(sizeof words == sizeof(KingdomsPlayerInfo) - start);
+        std::memcpy(
+            words.data(), reinterpret_cast<const uint8_t*>(&info[local]) + start, sizeof words
+        );
+        return session::session_create_game(
+            &connection, name.c_str(), "", words[0], words[1], words[2], words[3]
+        );
+    }
+
+    /// Reads the complete enumerated name before selecting the requested game.
+    bool discover() {
+        network.name_count = 0;
+        stage = LanStage::idle;
+        std::array<session::GameEntry, session::max_game_entries> entries{};
+        const auto count = session::session_get_games(&connection, entries.data(), entries.size());
+        if (count < 0)
+            return false;
+        std::array<ui::frontend::messages::ListedGame, session::max_game_entries> rows{};
+        for (int32_t i = 0; i < count; ++i) {
+            const auto& found = socket.engine.sessions[i];
+            if (!netgame::lobby::net_on_enumerate_sessions(
+                    network, rows, found.desc, found.name, 0
+                ))
+                return false;
+            const auto& row = rows[i];
+            if (std::strncmp(row.game, game_name, sizeof row.game) ||
+                std::strncmp(row.host, host_name, sizeof row.host) ||
+                std::strncmp(row.map, map, sizeof row.map) ||
+                row.description.version != connection.join_version_word ||
+                row.description.stored_mark != transport::net_player_data_size())
+                continue;
+            out << "Kingdoms game " << row.session_name << '\n';
+            listed = row;
+            instance = entries[i].instance;
+            stage = LanStage::listed;
+            break;
+        }
+        return true;
+    }
+
+    /// Registers this machine before the other player arrives.
+    bool add_local() {
+        const char* name = hosting ? host_name : guest_name;
+        if (!session::session_add_player(
+                &connection,
+                &local_id,
+                name,
+                name,
+                "",
+                connection.join_version_word,
+                connection.join_version_mark
+            ))
+            return false;
+        if (hosting)
+            out << "Kingdoms host listening" << std::endl;
+        began = sock::host_now_ms(&socket);
+        stage = LanStage::waiting;
+        return true;
+    }
+
+    /// Admits a real player with the same join data, ignoring system players.
+    bool admit() {
+        sock::host_pump(&socket, pump_ms);
+        if (session::session_enum_players(
+                &connection,
+                [](void* context, uint32_t id) { static_cast<Room*>(context)->remote_id = id; },
+                this
+            ) != wire::transport_result::ok)
+            return false;
+        if (!remote_id)
+            return true;
+        const auto* player = wire::dplay::engine_find_player(&socket.engine, remote_id);
+        if (!player || remote_id == local_id ||
+            wire::check_create_player_data(
+                player->info.data,
+                player->info.data_size,
+                false,
+                "",
+                connection.join_version_word,
+                connection.join_version_mark
+            ) != wire::JoinVerdict::accepted)
+            return false;
+        for (auto slot : {local, remote}) {
+            auto& seat = game.players[slot];
+            seat.index = slot;
+            set_status<info_for>(
+                this, seat, slot == local ? records::setup_seat_rules.status_local : mirrored
+            );
+            seat.occupied = 1;
+            seat.directplay_id = slot == local ? local_id : remote_id;
+            char long_name[sizeof seat.name]{};
+            if (!session::session_player_names(
+                    &connection, seat.directplay_id, seat.name, long_name, sizeof seat.name
+                ) ||
+                !seat.name[0])
+                return false;
+            sim::core::phases::sim_clear_seat_alliance(seat, info[slot]);
+            ++game.player_count;
+        }
+        out << "Kingdoms local " << local_id << " remote " << remote_id << '\n';
+        return true;
+    }
+
+    static KingdomsPlayerInfo* info_for(void* context, oa_ref32 reference) {
+        return &static_cast<Room*>(context)->info[reference - 1];
+    }
+
+    /// Seals and sends a complete frame, reporting both forms for comparison.
+    static void emit(void* context, uint32_t from, uint32_t to, const uint8_t* data, size_t size) {
+        auto& self = *static_cast<Room*>(context);
+        auto& stats = self.delivery.traffic;
+        const auto before = stats.condensed_bytes;
+        const auto link = session::session_transport(&self.connection);
+        if (!transport::net_log_send_size(
+                self.condenser,
+                link,
+                stats,
+                from,
+                to,
+                {data, size},
+                0,
+                self.connection.guaranteed,
+                false,
+                0
+            )) {
+            self.failed = true;
+            return;
+        }
+        self.out << (to == self.local_id ? "Kingdoms local frame " : "Kingdoms sent frame ")
+                 << hex_bytes({data, size}) << " sealed "
+                 << hex_bytes({self.condenser.frame, stats.condensed_bytes - before}) << '\n';
+    }
+
+    /// Queues a directed or broadcast record on the channel for its recipient.
+    uint32_t queue(uint32_t from, uint32_t to, std::span<const uint8_t> bytes) {
+        auto& channel = to == wire::broadcast_destination_id
+                            ? broadcast
+                            : (to == local_id ? local_channel : directed);
+        if (from != local_id || (to && to != local_id && to != remote_id) ||
+            wire::send_channel_queue(&channel, from, bytes.data(), bytes.size(), 0, {this, emit}) !=
+                wire::WireError::ok)
+            failed = true;
+        return !failed;
+    }
+
+    /// Exchanges the initial player settings and colour choices before applying replies.
+    bool send_setup() {
+        if (hosting)
+            lobby::net_resolve_player_colour(owners, match, delivery, game.players[local], 0);
+        game.send_enable |= OA_KINGDOMS_SEND_ENABLE;
+        wire::send_channel_init(&local_channel, local_id, 0);
+        wire::send_channel_init(&directed, remote_id, 0);
+        wire::send_channel_init(&broadcast, wire::broadcast_destination_id, 0);
+        delivery.queued = true;
+        delivery.hooks.context = this;
+        delivery.hooks.directed =
+            [](void* context, uint32_t from, uint32_t to, std::span<const uint8_t> bytes) {
+                return static_cast<Room*>(context)->queue(from, to, bytes);
+            };
+        delivery.hooks.enqueue = [](void* context, uint32_t from, std::span<const uint8_t> bytes) {
+            return static_cast<Room*>(context)->queue(from, wire::broadcast_destination_id, bytes);
+        };
+        delivery.hooks.flush = [](void* context, uint32_t force) {
+            auto& peer = *static_cast<Room*>(context);
+            peer.flush(sock::host_now_ms(&peer.socket), force != 0);
+        };
+        match.hooks.context = this;
+        match.hooks.direct = [](void* context,
+                                uint32_t from,
+                                uint32_t to,
+                                std::span<const uint8_t> bytes,
+                                records::Delivery mode) {
+            auto& peer = *static_cast<Room*>(context);
+            if (mode == records::Delivery::unguaranteed)
+                return records::net_send_directed_unguaranteed(peer.delivery, from, to, bytes);
+            return peer.queue(from, to, bytes);
+        };
+        auto& hooks = match.hooks;
+        hooks.broadcast = [](void* ctx,
+                             uint32_t from,
+                             std::span<const uint8_t> bytes,
+                             records::Delivery) {
+            return records::net_broadcast_record(static_cast<Room*>(ctx)->delivery, from, bytes);
+        };
+        hooks.receive = [](void* ctx,
+                           std::span<uint8_t> bytes,
+                           KingdomsNetSession& net,
+                           records::SessionNotice&) {
+            return static_cast<Room*>(ctx)->read_record(bytes, net);
+        };
+        hooks.tick = [](void* ctx) { return sock::host_now_ms(&static_cast<Room*>(ctx)->socket); };
+        hooks.seconds = [](void* ctx) {
+            const auto now = sock::host_now_ms(&static_cast<Room*>(ctx)->socket);
+            return static_cast<double>(now) / OA_KINGDOMS_NET_CLOCK_SCALE;
+        };
+        hooks.timeout = [](void* ctx) {
+            auto& room = *static_cast<Room*>(ctx);
+            if (room.expired())
+                room.failed = true;
+        };
+        hooks.groups = [](void* ctx) {
+            lobby::net_note_shared_machines(static_cast<Room*>(ctx)->game);
+        };
+        hooks.free_group = [](void* ctx) {
+            return lobby::net_free_machine_group(static_cast<Room*>(ctx)->game);
+        };
+        hooks.colour = [](void* ctx, KingdomsPlayer& seat, int32_t wanted) {
+            auto& room = *static_cast<Room*>(ctx);
+            lobby::net_resolve_player_colour(room.owners, room.match, room.delivery, seat, wanted);
+        };
+        if (hosting) {
+            records::net_send_player_setup(match);
+            lobby::net_forward_player_colour(game.players[remote], -1, hooks);
+        } else {
+            // The guest tries the default colour twice and then asks for any free one.
+            for (const auto colour : {0, 0, -1})
+                lobby::net_forward_player_colour(game.players[local], colour, hooks);
+            records::net_send_player_setup(match);
+        }
+        return flush();
+    }
+
+    bool flush(uint32_t now = 0, bool force = true) {
+        const wire::FrameSink sink{this, emit};
+        wire::send_channel_flush(&broadcast, now, force, sink);
+        wire::send_channel_flush(&directed, now, force, sink);
+        wire::send_channel_flush(&local_channel, now, force, sink);
+        return !failed;
+    }
+
+    bool expired() { return sock::host_now_ms(&socket) - began >= wait_ms; }
+
+    /// Admit only the other player's room messages before the match starts.
+    bool accept(std::span<const uint8_t> bytes) {
+        const auto type = bytes.front();
+        if (type == ping)
+            return bytes.size() == sizeof(records::wire::ClockMessage);
+        if (type == player_setup) {
+            records::wire::PlayerSetup message{};
+            std::memcpy(&message, bytes.data(), sizeof message);
+            const auto& peer = message.info;
+            if (peer.version != connection.join_version_word ||
+                peer.stored_mark != transport::net_player_data_size() ||
+                bool(peer.host) == hosting || peer.lobby_role != playing_seat ||
+                (peer.colour != unset_colour && peer.colour >= owners.size()) ||
+                ((!hosting || peer.map_name[0]) &&
+                 std::strncmp(peer.map_name, map, sizeof peer.map_name)))
+                return false;
+            have_setup = true;
+        } else if (type == seat_status) {
+            return stage == LanStage::placed && result &&
+                   bytes.size() == sizeof(records::wire::PlayerStatus);
+        } else if (type == owner_state) {
+            return stage == LanStage::placed && stream && rules;
+        } else if (type == placement) {
+            if (stage != LanStage::loaded || !construction || commander_slot)
+                return false;
+            sim::core::units::UnitSpawnMessage spawn{};
+            std::memcpy(&spawn, bytes.data(), sizeof spawn);
+            const auto& seat = game.players[remote];
+            if (seat.status != mirrored || spawn.type != commander_type || !spawn.slot ||
+                spawn.slot < seat.units_begin || spawn.slot > seat.units_end ||
+                spawn.slot >= env.unit_count ||
+                (env.units[spawn.slot].flags & OA_KINGDOMS_UNIT_ALIVE))
+                return false;
+            commander_slot = spawn.slot;
+        } else if (type == completion) {
+            return stage == LanStage::loaded && construction && commander_slot;
+        } else if (type == loaded || type == (hosting ? positions_ack : positions)) {
+            return stage >= LanStage::loading;
+        } else if (type == unit_names) {
+            // The last catalogue completion can follow the commander even
+            // on the reliable stream. Keep dispatching that empty record to
+            // the exchange, but never add names to a running match.
+            return names.active && stage >= LanStage::catalogue &&
+                   (stage < LanStage::placed || bytes.size() == sizeof(records::UnitRecordHeader));
+        } else if (type == load_state) {
+            return stage >= LanStage::ready;
+        } else if (type == (hosting ? colour_request : assignment)) {
+            if (!hosting && bytes[1] >= owners.size())
+                return false;
+            have_colour = true;
+        } else if (type != (hosting ? group_request : group_reply))
+            return false;
+        return true;
+    }
+
+    /// The ring owns its own copy. Dispatch can reuse the session packet for a reply.
+    size_t read_record(std::span<uint8_t> bytes, KingdomsNetSession& net) {
+        const uint8_t* data{};
+        uint16_t length{};
+        // The host can append both commander records to its last loaded
+        // announcement. Keep them in the transport ring until placement is bound.
+        if (stage == LanStage::loading && game.loaded_ack[remote] && ring.count &&
+            ring.copy[ring.records[ring.read_index].offset] == placement)
+            return 0;
+        if (failed || !wire::pop_due_record(&ring, 0, &data, &length))
+            return 0;
+        uint16_t expected{};
+        if (!length || length > bytes.size() || consumed + length > ring.copy_size ||
+            wire::record_wire_length(data, length, &expected, &layout) != wire::WireError::ok ||
+            length != expected || !accept({data, length})) {
+            failed = true;
+            return 0;
+        }
+        net.receive_from = ring.from_id;
+        net.receive_to = ring.to_id;
+        consumed += length;
+        received += " " + hex_bytes({data, 1});
+        std::memcpy(bytes.data(), data, length);
+        return length;
+    }
+
+    /// Dispatch consumes every queued record, including late load retries
+    /// filtered by the match phase. A partial frame stays in the peer ring.
+    bool drain() {
+        const auto queued = ring.count;
+        const auto count = records::net_dispatch_records(match);
+        return !failed && !match.malformed && count && count + ring.count == queued &&
+               (ring.count || consumed == ring.copy_size);
+    }
+
+    bool unpack(std::span<const uint8_t> frame) {
+        wire::UnpackOutcome outcome{};
+        if (transport::net_unpack_received_frame(
+                ring, frame, 0, remote_id, local_id, false, outcome
+            ) != wire::WireError::ok ||
+            outcome != wire::UnpackOutcome::unpacked)
+            return false;
+        consumed = wire::frame_header_bytes;
+        return ring.copy_size == frame.size() && drain();
+    }
+
+    /// Resumes a pending frame before taking another one from the socket.
+    bool receive() {
+        if (ring.count)
+            return drain();
+        if (stream && incoming.saved_length) {
+            const auto length = incoming.saved_length;
+            incoming.saved_length = 0;
+            return unpack({incoming.saved_frame, length});
+        }
+        sock::host_pump(&socket, pump_ms);
+        auto size = static_cast<uint32_t>(packet.size());
+        const auto decoded = transport::net_decode_condenser_frame(
+            condenser, connection, delivery.traffic, packet.data(), size
+        );
+        if (decoded == wire::transport_result::no_messages)
+            return true;
+        if (decoded != wire::transport_result::ok)
+            return false;
+        if (connection.recv_from == wire::system_message_sender_id ||
+            connection.recv_from == local_id)
+            return true;
+        if (connection.recv_from != remote_id || connection.recv_to != local_id ||
+            size <= wire::frame_header_bytes)
+            return false;
+        out << "Kingdoms received frame " << hex_bytes({packet.data(), size}) << '\n';
+        // The first owner datagram can overtake the guaranteed placement
+        // on the stream. Keep it in the peer's saved frame until dispatch
+        // has the completed commander and its unit stream hooks.
+        if (stage >= LanStage::loading && stage < LanStage::placed &&
+            packet[wire::frame_header_bytes] == owner_state) {
+            if (incoming.saved_length)
+                return false;
+            std::memcpy(incoming.saved_frame, packet.data(), size);
+            incoming.saved_length = size;
+            return true;
+        }
+        return unpack({packet.data(), size});
+    }
+
+    bool grouped() const {
+        return game.players[local].group && game.players[remote].group && !game.shared_machines;
+    }
+
+    /// A group reply can share a frame with settings. Advance every satisfied
+    /// transition before waiting for another packet.
+    bool advance() {
+        if (stage == LanStage::waiting) {
+            if (!admit())
+                return false;
+            if (!remote_id)
+                return true;
+            began = sock::host_now_ms(&socket);
+            stage = LanStage::opening;
+            return send_setup();
+        }
+        if (!receive())
+            return false;
+        auto& own = info[local];
+        const auto& host = info[host_seat];
+        if (!hosting && stage == LanStage::ready && (host.session_flags & start_requested))
+            stage = LanStage::starting;
+        if (stage == LanStage::opening && have_setup && have_colour) {
+            out << "Kingdoms " << (hosting ? "host" : "join") << " received" << received << '\n';
+            if (lobby::net_find_host_seat(match) != host_seat)
+                return false;
+            if (!hosting) {
+                std::memcpy(own.map_name, host.map_name, sizeof own.map_name);
+                own.flags |= host.flags & OA_KINGDOMS_INFO_LOW_OPTION;
+                records::net_send_player_setup(match);
+                if (!flush())
+                    return false;
+            }
+            stage = LanStage::groups;
+        }
+        if (stage == LanStage::groups && grouped()) {
+            if (hosting) {
+                own.session_flags = static_cast<uint8_t>(
+                    (own.session_flags & ~player_count_mask) | game.player_count
+                );
+                records::net_send_player_setup(match);
+            }
+            stage = LanStage::count;
+        }
+        if (stage == LanStage::count) {
+            if (!flush())
+                return false;
+            if ((host.session_flags & player_count_mask) == game.player_count) {
+                stage = LanStage::seated;
+                began = sock::host_now_ms(&socket);
+            }
+        }
+        if (stage == LanStage::seated && hosting) {
+            if (!flush())
+                return false;
+            if (info[guest_seat].session_flags & ready)
+                return confirm();
+        }
+        return true;
+    }
+
+    bool confirm() {
+        const auto& host = info[host_seat];
+        const auto& guest = info[guest_seat];
+        if (!grouped() || host.colour >= owners.size() || guest.colour >= owners.size() ||
+            host.colour == guest.colour ||
+            (hosting && (owners[host.colour] != host_seat || owners[guest.colour] != guest_seat)) ||
+            std::strncmp(host.map_name, guest.map_name, sizeof host.map_name))
+            return false;
+        stage = LanStage::ready;
+        began = sock::host_now_ms(&socket);
+        out << "Kingdoms room " << host.map_name << " players " << game.player_count << '\n';
+        for (auto slot : {host_seat, guest_seat}) {
+            const auto& p = game.players[slot];
+            const auto& settings = info[slot];
+            out << "Kingdoms seat " << int(p.index) << " " << p.name << " id " << p.directplay_id
+                << " host " << int(settings.host) << " colour " << int(settings.colour) << " group "
+                << p.group << " ready " << bool(settings.session_flags & ready) << '\n';
+        }
+        out.flush();
+        return true;
+    }
+};
+
+LanRoom::LanRoom(bool hosting, std::ostream& output)
+    : room(std::make_unique<Room>(hosting, output)) {
+}
+
+LanRoom::~LanRoom() = default;
+
+LanStage LanRoom::stage() const {
+    return room->stage;
+}
+
+const KingdomsGame& LanRoom::game() const {
+    return room->game;
+}
+
+const KingdomsPlayerInfo& LanRoom::host_info() const {
+    return room->info[room->host_seat];
+}
+
+const KingdomsPlayerInfo& LanRoom::info(uint8_t seat) const {
+    return room->info[seat];
+}
+
+const ui::frontend::messages::ListedGame* LanRoom::selection() const {
+    return stage() == LanStage::listed ? &room->listed : nullptr;
+}
+
+bool LanRoom::addresses(const std::string& local, const std::string& target) {
+    auto config = room->config;
+    if (room->connected || !sock::resolve_ipv4(local.c_str(), config.bind_ip) ||
+        !config.bind_ip[0] ||
+        (!room->hosting && !sock::resolve_ipv4(target.c_str(), config.enum_target)))
+        return false;
+    room->config = config;
+    return true;
+}
+
+std::string LanRoom::search() {
+    if (room->hosting || stage() > LanStage::listed)
+        return "A game is already open.";
+    if (!room->connected && !room->open())
+        return "Could not open the network connection.";
+    if (!room->discover())
+        return "Could not search for Kingdoms games.";
+    return {};
+}
+
+std::string LanRoom::connect() {
+    if (room->hosting) {
+        if (!room->open() || !room->advertise())
+            return "Could not advertise the Kingdoms game.";
+    } else if (!selection() || !session::session_join_game(&room->connection, room->instance))
+        return "Could not join the Kingdoms game.";
+    if (!room->add_local())
+        return "Could not register the local player.";
+    return {};
+}
+
+std::string LanRoom::poll() {
+    if (stage() < LanStage::waiting || stage() >= LanStage::starting)
+        return {};
+    if (room->expired())
+        return "Timed out waiting for the other Kingdoms player.";
+    if (!room->advance())
+        return "The players could not agree on the Kingdoms battle room.";
+    return {};
+}
+
+std::string LanRoom::ready_guest() {
+    if (room->hosting || stage() != LanStage::seated)
+        return "Only the seated guest can ready.";
+    room->info[room->guest_seat].session_flags |= ready;
+    records::net_send_player_setup(room->match);
+    if (!room->flush() || !room->confirm())
+        return "Could not confirm the guest's settings.";
+    return {};
+}
+
+/// Reads the host's settings and the side selected by each player.
+KingdomsMatchSettings LanRoom::settings() const {
+    auto rules = skirmish_settings();
+    const auto& host = host_info();
+    rules.side = info(0).side;
+    rules.enemy_side = info(1).side;
+    rules.unit_modulus = host.unit_modulus_low;
+    rules.mapping_on = (host.flags & OA_KINGDOMS_INFO_MAPPING) != 0;
+    rules.los_on = (host.flags & OA_KINGDOMS_INFO_LINE_OF_SIGHT) != 0;
+    rules.monarch_death = (host.flags & OA_KINGDOMS_INFO_MONARCH_DEATH) != 0;
+    rules.random_start_locations = (host.flags & OA_KINGDOMS_INFO_RANDOM_START) != 0;
+    rules.crusades_balance = (host.flags_hi & OA_KINGDOMS_INFO_HI_CRUSADES) != 0;
+    rules.disable_map_script = (host.flags & OA_KINGDOMS_INFO_NO_MAP_SCRIPT) != 0;
+    rules.option_low = (host.flags & OA_KINGDOMS_INFO_LOW_OPTION) != 0;
+    rules.option_high = (host.flags & OA_KINGDOMS_INFO_HIGH_OPTION) != 0;
+    return rules;
+}
+
+MatchState& LanRoom::state() {
+    return *room;
+}
+
+bool LanRoom::start_host() {
+    if (!room->hosting || stage() != LanStage::ready)
+        return false;
+    room->stage = LanStage::starting;
+    return true;
+}
+
+std::string LanRoom::start_loading() {
+    auto& r = *room;
+    if (stage() != LanStage::starting || !r.selected.after_kingdom)
+        return "The network mission is not selected.";
+    auto& own = r.info[r.local];
+    auto& hooks = r.delivery.hooks;
+    hooks.progress = [](void* context) {
+        const auto& g = static_cast<Room*>(context)->game;
+        const ui::hud::HudLoadStages stages{
+            g.map_load_percent,
+            g.terrain_load_percent,
+            g.plot_load_percent,
+            g.unit_load_percent,
+            g.wreck_load_percent,
+            g.path_setup_percent
+        };
+        return static_cast<uint8_t>(ui::hud::hud_load_progress(g, g.texture_percent, stages));
+    };
+    hooks.ready = [](void* context, oa_ref32 mission) -> uint8_t {
+        const auto& state = *static_cast<Room*>(context);
+        return mission && mission == state.game.mission ? state.selected.after_kingdom : 0;
+    };
+    r.began = sock::host_now_ms(&r.socket);
+    records::net_broadcast_load_state(r.delivery);
+    own.session_flags = static_cast<uint8_t>(
+        (own.session_flags & ~player_count_mask) | r.game.player_count | ready
+    );
+    if (r.hosting) {
+        own.session_flags |= start_requested;
+        records::net_send_player_setup(r.match);
+    }
+    own.session_flags |= entering;
+    records::net_send_player_setup(r.match);
+    if (!r.flush())
+        return "Could not send the mission settings.";
+    while (!(r.info[r.remote].session_flags & entering) ||
+           !(r.game.players[r.remote].load_flag & OA_KINGDOMS_LOAD_MARK)) {
+        if (r.expired() || !r.receive())
+            return "The other Kingdoms player did not start loading.";
+    }
+    r.stage = LanStage::catalogue;
+    r.out << "Kingdoms loading " << r.selected.mission_name << " players " << r.game.player_count
+          << '\n';
+    return {};
+}
+
+std::string LanRoom::exchange_units(const data::defs_units::UnitTable& units) {
+    auto& r = *room;
+    if (stage() != LanStage::catalogue || units.units.size() <= 1)
+        return "No unit catalogue for this mission.";
+    const auto count = units.units.size() - 1;
+    auto& exchange = r.names;
+    for (size_t i = 0; i < r.setups.size(); ++i)
+        r.setups[i] = std::bit_cast<KingdomsNetPlayerSetup>(r.info[i]);
+    for (size_t i = 0; i < r.keys.size(); ++i) {
+        r.keys[i].resize(count);
+        exchange.storage[i] = r.keys[i];
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const auto& name = units.units[i + 1].stem;
+        auto& key = r.keys[r.local][i];
+        if (name.empty() || name.size() >= sizeof(key.text))
+            return "Invalid network unit name.";
+        std::memcpy(key.text, name.c_str(), name.size() + 1);
+    }
+    // The loader has already filtered and sorted the directory. Expose its one-based slots.
+    exchange.hooks.filter = [](void*, records::UnitNameList list) {
+        list.slots.names_begin = 1;
+        list.slots.names_end = list.slots.names_capacity =
+            static_cast<uint32_t>(list.storage.size()) + 1;
+    };
+    r.match.hooks.names = [](void* context, std::span<const uint8_t> bytes, uint8_t seat) {
+        auto& owner = *static_cast<Room*>(context);
+        if (!records::net_accept_unit_name_list(owner.names, bytes, seat))
+            owner.failed = true;
+    };
+    records::net_start_unit_names(exchange);
+    r.began = sock::host_now_ms(&r.socket);
+    bool finished = false;
+    while (!finished || !records::net_unit_names_ready(exchange)) {
+        if (r.expired())
+            return "Timed out waiting for the peer's unit catalogue.";
+        if (!finished && (exchange.list.zero < count || exchange.list.checksum_ack[r.remote])) {
+            records::net_send_unit_name_list(exchange);
+            finished = exchange.list.checksum_ack[r.remote] != 0;
+        }
+        if (!r.flush() || !r.receive() || !r.flush())
+            return "Failed to exchange the selected unit names.";
+    }
+    const auto& received = exchange.list.names[r.remote];
+    if (received.names_end - received.names_begin != count ||
+        !std::ranges::equal(r.keys[r.local], r.keys[r.remote], [](const auto& a, const auto& b) {
+            return std::strcmp(a.text, b.text) == 0;
+        }))
+        return "The players selected different unit files.";
+    r.out << "Kingdoms agreed units " << count << " checksum "
+          << records::net_checksum_unit_names(exchange, r.local) << '\n';
+    r.stage = LanStage::agreed;
+    return {};
+}
+
+int32_t LanRoom::host_id() const {
+    return room->failed ? -1 : static_cast<int32_t>(records::net_setup_host_id(room->match));
+}
+
+bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
+    auto& r = *room;
+    auto& g = r.game;
+    const bool first = stage() == LanStage::agreed;
+    if (first) {
+        r.stage = LanStage::loading;
+        r.began = sock::host_now_ms(&r.socket);
+    }
+    if (stage() != LanStage::loading || r.expired() || !r.receive()) {
+        r.failed = true;
+        return false;
+    }
+    // The loading loop repeats the barrier until acknowledged. A peer
+    // still loading when the first 14 arrives cannot yet mark us loaded.
+    constexpr uint32_t load_poll_ms = 200;
+    const auto now = sock::host_now_ms(&r.socket);
+    if (first || now - r.load_poll >= load_poll_ms ||
+        (g.loaded_ack[r.remote] && (!r.hosting || g.roster_ack[r.remote]))) {
+        app::poll_load(g, owner, send);
+        r.load_poll = now;
+    }
+    const bool complete = (g.loaded_gate & sim::core::tick::loaded_gate_ready_bit) != 0;
+    if (complete)
+        records::net_broadcast_load_state(r.delivery);
+    if (!r.flush())
+        return false;
+    if (complete) {
+        // Progress is a periodic display sample. Only the acknowledged
+        // roster and loaded records control the gate.
+        r.stage = LanStage::loaded;
+        r.out << "Kingdoms loaded " << g.loaded_ack[r.host_seat] << ' '
+              << g.loaded_ack[r.guest_seat] << " starts " << +g.players[r.host_seat].roster_flag
+              << ' ' << +g.players[r.guest_seat].roster_flag << '\n';
+    }
+    return true;
+}
+
+bool LanRoom::flush(uint32_t now, bool force) {
+    return room->flush(now, force);
+}
+
+void LanRoom::send_status(const KingdomsPlayer& seat, uint32_t destination, uint8_t request) {
+    auto& r = *room;
+    const KingdomsPlayer* target = nullptr;
+    if (destination) {
+        const auto slot = records::net_find_player_slot(r.match, destination);
+        if (slot >= OA_KINGDOMS_PLAYER_COUNT || r.game.players[slot].directplay_id != destination) {
+            r.failed = true;
+            return;
+        }
+        target = &r.game.players[slot];
+    }
+    records::net_send_player_status(r.placements, seat, target, request);
+}
+
+bool LanRoom::dispatch(
+    const KingdomsMatchSettings& rules,
+    const netgame::match_status::UnitStreamHooks& hooks,
+    const netgame::records::StatusVictory& victory
+) {
+    auto& r = *room;
+    if (r.stage != LanStage::placed || r.failed)
+        return false;
+    r.rules = &rules;
+    r.result = &victory;
+    r.match.hooks.placement =
+        [](void* context, std::span<const uint8_t> bytes, KingdomsPlayer& sender) {
+            auto& peer = *static_cast<Room*>(context);
+            records::wire::PlayerStatus message{};
+            std::memcpy(&message, bytes.data(), sizeof message);
+            records::net_handle_player_status(peer.placements, message, &sender, *peer.result);
+        };
+    r.stream = &hooks;
+    r.match.hooks.state =
+        [](void* context, KingdomsPlayer& sender, std::span<const uint8_t> bytes) {
+            auto& peer = *static_cast<Room*>(context);
+            if (&sender != &peer.game.players[peer.remote] ||
+                netgame::match_status::net_apply_unit_state(
+                    peer.env, &sender, bytes, *peer.rules, *peer.stream
+                ) != wire::WireError::ok)
+                peer.failed = true;
+        };
+    r.began = sock::host_now_ms(&r.socket);
+    const auto through = r.game.players[r.local].body_tick;
+    bool ok = !r.failed;
+    // A single datagram can advance the remote seat by several ticks.
+    // Dispatch applies all its records in order, including the newest tick.
+    while (ok && r.game.players[r.remote].body_tick < through)
+        ok = !r.expired() && r.receive();
+    r.result = nullptr;
+    r.stream = nullptr;
+    r.rules = nullptr;
+    return ok;
+}
+
+std::string LanRoom::exchange_commanders(sim::orders::ConstructionEnv& build, uint16_t type) {
+    auto& r = *room;
+    if (stage() != LanStage::loaded || !type || type >= r.env.def_count ||
+        !r.game.players[r.local].unit_limit)
+        return "Missing starting commander.";
+    r.commander_type = type;
+    r.construction = &build;
+    r.match.hooks.builder =
+        [](void* owner, KingdomsUnit* source, KingdomsUnit& unit, int32_t mode) {
+            auto& peer = *static_cast<Room*>(owner);
+            if (!peer.construction || source != &unit || unit.slot_index != peer.commander_slot ||
+                unit.type_index != peer.commander_type) {
+                peer.failed = true;
+                return;
+            }
+            sim::orders::sim_finish_construction(source, &unit, mode, *peer.construction);
+            // Completion clears the build fraction. Only the owner's state stream
+            // supplies current health for a remote unit.
+            if (unit.seat_byte != peer.remote || !(unit.flags & OA_KINGDOMS_UNIT_ALIVE) ||
+                (unit.flags & OA_KINGDOMS_UNIT_DYING) || unit.build_remaining != 0.0f) {
+                peer.failed = true;
+                return;
+            }
+            peer.stage = LanStage::placed;
+        };
+    r.began = sock::host_now_ms(&r.socket);
+    while (stage() != LanStage::placed) {
+        if (r.expired() || !r.flush() || !r.receive()) {
+            r.construction = nullptr;
+            return "The peer's commander could not be placed.";
+        }
+    }
+    r.construction = nullptr;
+    // Deliver the last loading records on the stream before switching to
+    // datagrams for live owner updates and placement reports.
+    if (!r.flush())
+        return "The last loading records could not be sent.";
+    session::session_set_guaranteed(&r.connection, false);
+    return {};
+}
+
+std::string exchange_lan_setup(
+    bool hosting, std::ostream& output, const std::string& local, const std::string& target
+) {
+    LanRoom peer(hosting, output);
+    if (!peer.addresses(local, target))
+        return "Could not resolve the local or host address.";
+    if (!hosting) {
+        if (auto error = peer.search(); !error.empty())
+            return error;
+    }
+    if (auto error = peer.connect(); !error.empty())
+        return error;
+    while (peer.stage() != LanStage::ready) {
+        if (!hosting && peer.stage() == LanStage::seated)
+            return peer.ready_guest();
+        if (auto error = peer.poll(); !error.empty())
+            return error;
+    }
+    return {};
+}
+
+} // namespace oa::kingdoms::app

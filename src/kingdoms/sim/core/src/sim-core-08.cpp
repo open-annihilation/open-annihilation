@@ -8,19 +8,6 @@
 namespace oa::kingdoms::sim::core::remote {
 namespace {
 
-uint32_t read_stream_bit(BitCursor& cursor) noexcept {
-    const uint32_t shift = static_cast<uint32_t>(cursor.bit_index) & bit_index_mask;
-    const uint32_t mask = 1u << shift;
-    const uint32_t word = cursor.words[cursor.word_index];
-    const uint32_t bit = (word & mask) != 0u ? 1u : 0u;
-    cursor.bit_index += 1;
-    if (cursor.bit_index == cursor_word_bits) {
-        cursor.bit_index = 0;
-        cursor.word_index += 1;
-    }
-    return bit;
-}
-
 uint32_t read_field(BitCursor& cursor, int32_t bit_count, const MotionBitHooks& hooks) noexcept {
     if (hooks.read_bits == nullptr)
         not_implemented("read_bits");
@@ -44,7 +31,7 @@ uint16_t replace_mode_bit(uint16_t mode, uint16_t bit_value, uint32_t stream_bit
 uint16_t read_coordinate(
     BitCursor& cursor, int32_t width, int16_t footprint, const MotionBitHooks& hooks
 ) noexcept {
-    const uint32_t absolute = read_stream_bit(cursor);
+    const uint32_t absolute = cursor.take_bit();
     if (absolute != 0u)
         return static_cast<uint16_t>(read_field(cursor, absolute_coordinate_bits, hooks));
     const uint32_t sample = read_field(cursor, width, hooks);
@@ -63,6 +50,24 @@ seat_setup(KingdomsGame& game, int32_t seat, const AlliedHooks& hooks) noexcept 
 
 } // namespace
 
+uint32_t BitCursor::take_bit() noexcept {
+    if (stream) {
+        if (!single_bit)
+            not_implemented("single_bit");
+        return single_bit(stream);
+    }
+    const uint32_t shift = static_cast<uint32_t>(bit_index) & bit_index_mask;
+    const uint32_t mask = 1u << shift;
+    const uint32_t word = words[word_index];
+    const uint32_t bit = (word & mask) != 0u ? 1u : 0u;
+    bit_index += 1;
+    if (bit_index == cursor_word_bits) {
+        bit_index = 0;
+        word_index += 1;
+    }
+    return bit;
+}
+
 void sim_unpack_motion_bits(
     RemotePath& path,
     const KingdomsUnit& unit,
@@ -71,10 +76,10 @@ void sim_unpack_motion_bits(
     const MapCoordBits& widths,
     const MotionBitHooks& hooks
 ) noexcept {
-    const uint32_t lead = read_stream_bit(cursor);
+    const uint32_t lead = cursor.take_bit();
     motion.mode = replace_mode_bit(motion.mode, motion_mode_lead, lead);
 
-    const uint32_t present = read_stream_bit(cursor);
+    const uint32_t present = cursor.take_bit();
     if (present == 0u) {
         path.extra_present = 0;
         path.extra_value = 0;
@@ -106,7 +111,7 @@ void sim_unpack_motion_bits(
     }
     path.count = kept;
 
-    const uint32_t marked = read_stream_bit(cursor);
+    const uint32_t marked = cursor.take_bit();
     motion.mode = replace_mode_bit(motion.mode, motion_mode_marked, marked);
     if ((motion.mode & motion_mode_marked) != 0u) {
         const uint32_t sample = read_field(cursor, mark_value_bits, hooks);

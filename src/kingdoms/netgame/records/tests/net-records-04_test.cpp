@@ -3127,6 +3127,86 @@ struct Fixture {
     }
 };
 
+// clang-format off
+// Reference cases, generated: set qjqmnzgtrh, 10 cases. Do not edit by hand.
+enum NoticePlayerBuffer : int8_t { notice_player_game };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct NoticePlayerRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct NoticePlayerCase {
+    const char* name{};
+    uint32_t id{};
+    uint8_t game_local{};
+    uint8_t game_blocked0{};
+    uint8_t game_status0{};
+    uint32_t game_id0{};
+    uint8_t game_blocked9{};
+    uint8_t game_status9{};
+    uint32_t game_id9{};
+    NoticePlayerRef match{};
+    /// Index into notice_player_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr NoticePlayerCase notice_player_cases[] = {
+    {"host", 20u, 0u, 0u, 1u, 20u, 0u, 3u, 30u, {notice_player_game, 0}, 0, 1},
+    {"last", 30u, 0u, 0u, 1u, 20u, 0u, 3u, 30u, {notice_player_game, 0}, 1, 1},
+    {"unknown", 10u, 9u, 0u, 1u, 20u, 0u, 3u, 30u, {notice_player_game, 0}, 2, 0},
+    {"absent", 4294967295u, 0u, 0u, 1u, 20u, 0u, 3u, 30u, {notice_player_game, 0}, 2, 0},
+    {"closed", 30u, 9u, 1u, 1u, 20u, 0u, 4u, 30u, {notice_player_game, 0}, 2, 1},
+    {"local block", 20u, 9u, 0u, 1u, 20u, 1u, 3u, 30u, {notice_player_game, 0}, 3, 0},
+    {"target block", 30u, 0u, 0u, 1u, 20u, 1u, 3u, 30u, {notice_player_game, 0}, 3, 1},
+    {"other value", 30u, 0u, 2u, 1u, 20u, 0u, 3u, 30u, {notice_player_game, 0}, 4, 1},
+    {"duplicate", 20u, 0u, 0u, 1u, 20u, 0u, 3u, 20u, {notice_player_game, 0}, 5, 1},
+    {"zero", 20u, 0u, 0u, 0u, 20u, 0u, 3u, 30u, {notice_player_game, 0}, 6, 0},
+};
+enum NoticePlayerCalled : uint8_t { notice_player_calls_post };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct NoticePlayerCall {
+    NoticePlayerCalled called{};
+    uint8_t argument_count{};
+    NoticePlayerRef arguments[1]{};
+    NoticePlayerRef result{};
+};
+inline constexpr NoticePlayerCall notice_player_calls[] = {
+    {notice_player_calls_post, 1, {{notice_player_game, 9220}}, {-1, 0}},
+    {notice_player_calls_post, 1, {{notice_player_game, 11668}}, {-1, 0}},
+    {notice_player_calls_post, 1, {{notice_player_game, 11668}}, {-1, 0}},
+    {notice_player_calls_post, 1, {{notice_player_game, 11668}}, {-1, 0}},
+    {notice_player_calls_post, 1, {{notice_player_game, 11668}}, {-1, 0}},
+    {notice_player_calls_post, 1, {{notice_player_game, 9220}}, {-1, 0}},
+};
+// End of reference cases qjqmnzgtrh.
+// clang-format on
+
+void check_death_notices() {
+    auto f = std::make_unique<Fixture>();
+    auto& game = f->game;
+    for (const auto& c : notice_player_cases) {
+        game.local_seat = c.game_local;
+        game.players[0].status = c.game_status0;
+        game.players[0].send_block = c.game_blocked0;
+        game.players[0].directplay_id = c.game_id0;
+        game.players[9].status = c.game_status9;
+        game.players[9].send_block = c.game_blocked9;
+        game.players[9].directplay_id = c.game_id9;
+        const auto* seat = net_death_notice_player(game, c.id);
+        OA_CHECK((seat != nullptr) == (c.call_count == 1));
+        if (seat && c.call_count) {
+            const auto& post = notice_player_calls[c.first_call];
+            OA_CHECK(post.called == notice_player_calls_post);
+            OA_CHECK(post.arguments[0].buffer == notice_player_game);
+            const auto at =
+                reinterpret_cast<const uint8_t*>(seat) - reinterpret_cast<const uint8_t*>(&game);
+            OA_CHECK(at == post.arguments[0].offset);
+        }
+    }
+}
+
 void check_seats() {
     constexpr auto rules = setup_seat_rules;
     auto f = std::make_unique<Fixture>();
@@ -3374,9 +3454,76 @@ void check_path(const PathCase& c) {
     OA_CHECK(words == expected);
     OA_CHECK(std::memcmp(&nav, &after, sizeof nav) == 0);
 }
+
+// clang-format off
+// Reference cases, generated: set wypvjkhmsr, 32 cases. Do not edit by hand.
+enum PathChangeBuffer : int8_t { path_change_path, path_change_unit, path_change_motion };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathChangeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PathChangeCase {
+    const char* name{};
+    PathChangeRef nav{};
+    PathChangeRef path_unit{};
+    uint8_t path_flags{};
+    PathChangeRef unit_motion{};
+    uint16_t motion_flags{};
+    uint32_t result{};
+};
+inline constexpr PathChangeCase path_change_cases[] = {
+    {"path 0 motion 0", {path_change_path, 0}, {path_change_unit, 0}, 0u, {path_change_motion, 0}, 0u, 0u},
+    {"path 0 motion 4", {path_change_path, 0}, {path_change_unit, 0}, 0u, {path_change_motion, 0}, 4u, 1u},
+    {"path 0 motion 65531", {path_change_path, 0}, {path_change_unit, 0}, 0u, {path_change_motion, 0}, 65531u, 0u},
+    {"path 0 motion 65535", {path_change_path, 0}, {path_change_unit, 0}, 0u, {path_change_motion, 0}, 65535u, 1u},
+    {"path 4 motion 0", {path_change_path, 0}, {path_change_unit, 0}, 4u, {path_change_motion, 0}, 0u, 1u},
+    {"path 4 motion 4", {path_change_path, 0}, {path_change_unit, 0}, 4u, {path_change_motion, 0}, 4u, 0u},
+    {"path 4 motion 65531", {path_change_path, 0}, {path_change_unit, 0}, 4u, {path_change_motion, 0}, 65531u, 1u},
+    {"path 4 motion 65535", {path_change_path, 0}, {path_change_unit, 0}, 4u, {path_change_motion, 0}, 65535u, 0u},
+    {"path 8 motion 0", {path_change_path, 0}, {path_change_unit, 0}, 8u, {path_change_motion, 0}, 0u, 1u},
+    {"path 8 motion 4", {path_change_path, 0}, {path_change_unit, 0}, 8u, {path_change_motion, 0}, 4u, 1u},
+    {"path 8 motion 65531", {path_change_path, 0}, {path_change_unit, 0}, 8u, {path_change_motion, 0}, 65531u, 1u},
+    {"path 8 motion 65535", {path_change_path, 0}, {path_change_unit, 0}, 8u, {path_change_motion, 0}, 65535u, 1u},
+    {"path 12 motion 0", {path_change_path, 0}, {path_change_unit, 0}, 12u, {path_change_motion, 0}, 0u, 1u},
+    {"path 12 motion 4", {path_change_path, 0}, {path_change_unit, 0}, 12u, {path_change_motion, 0}, 4u, 1u},
+    {"path 12 motion 65531", {path_change_path, 0}, {path_change_unit, 0}, 12u, {path_change_motion, 0}, 65531u, 1u},
+    {"path 12 motion 65535", {path_change_path, 0}, {path_change_unit, 0}, 12u, {path_change_motion, 0}, 65535u, 1u},
+    {"path 243 motion 0", {path_change_path, 0}, {path_change_unit, 0}, 243u, {path_change_motion, 0}, 0u, 0u},
+    {"path 243 motion 4", {path_change_path, 0}, {path_change_unit, 0}, 243u, {path_change_motion, 0}, 4u, 1u},
+    {"path 243 motion 65531", {path_change_path, 0}, {path_change_unit, 0}, 243u, {path_change_motion, 0}, 65531u, 0u},
+    {"path 243 motion 65535", {path_change_path, 0}, {path_change_unit, 0}, 243u, {path_change_motion, 0}, 65535u, 1u},
+    {"path 247 motion 0", {path_change_path, 0}, {path_change_unit, 0}, 247u, {path_change_motion, 0}, 0u, 1u},
+    {"path 247 motion 4", {path_change_path, 0}, {path_change_unit, 0}, 247u, {path_change_motion, 0}, 4u, 0u},
+    {"path 247 motion 65531", {path_change_path, 0}, {path_change_unit, 0}, 247u, {path_change_motion, 0}, 65531u, 1u},
+    {"path 247 motion 65535", {path_change_path, 0}, {path_change_unit, 0}, 247u, {path_change_motion, 0}, 65535u, 0u},
+    {"path 251 motion 0", {path_change_path, 0}, {path_change_unit, 0}, 251u, {path_change_motion, 0}, 0u, 1u},
+    {"path 251 motion 4", {path_change_path, 0}, {path_change_unit, 0}, 251u, {path_change_motion, 0}, 4u, 1u},
+    {"path 251 motion 65531", {path_change_path, 0}, {path_change_unit, 0}, 251u, {path_change_motion, 0}, 65531u, 1u},
+    {"path 251 motion 65535", {path_change_path, 0}, {path_change_unit, 0}, 251u, {path_change_motion, 0}, 65535u, 1u},
+    {"path 255 motion 0", {path_change_path, 0}, {path_change_unit, 0}, 255u, {path_change_motion, 0}, 0u, 1u},
+    {"path 255 motion 4", {path_change_path, 0}, {path_change_unit, 0}, 255u, {path_change_motion, 0}, 4u, 1u},
+    {"path 255 motion 65531", {path_change_path, 0}, {path_change_unit, 0}, 255u, {path_change_motion, 0}, 65531u, 1u},
+    {"path 255 motion 65535", {path_change_path, 0}, {path_change_unit, 0}, 255u, {path_change_motion, 0}, 65535u, 1u},
+};
+// End of reference cases wypvjkhmsr.
+// clang-format on
+
+void check_path_changes() {
+    for (const auto& c : path_change_cases) {
+        movement::Navigator nav{};
+        nav.flags = c.path_flags;
+        movement::Motion motion{};
+        motion.flags = c.motion_flags;
+        OA_CHECK(net_path_changed(nav, motion) == c.result);
+    }
+}
 } // namespace
 
 int main() {
+    check_path_changes();
+    check_death_notices();
     check_seats();
     check_colour_reply();
     for (const auto& c : reply_cases)

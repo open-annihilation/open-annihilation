@@ -18,6 +18,10 @@ from battle_steps import check, click, key
 # last tick when a result interrupts a longer request.
 BASE_TRACE = "4179e5e7f92b12182dca8c0de3d0ac311356b9254036a6052258f6b5dabf894f"
 FRAMES = {
+    "spells-early": (10, None, "b3b4e1e30fd76c3d27657b28e15a806e974c9135660f0fd2832731f68a8aa564",
+                     "3e7ea526f3e4c5212fc261461db887240f368474763722a0c959c21e9c58a633"),
+    "spells-ready": (2400, None, "2f06e892c27c0ee02fa4c730f488cd8d3e8899f6dfb0d28c4b4d53f4f43c44f4",
+                     "1bdc91ed0ac027949c93eebda0f0fc2b98b3fda256d662b2b6928d769a529d3e"),
     "aramon": (3000, 54, "a50aebfa31dc5880bf4da816830820ef37c7657b43c63b3778c8b0de51040698", BASE_TRACE),
     "taros": (3000, 285, "d0e4d802669fd8e7e24c3616fbfa3e350ab0c7125cad51d5647c9ba4baf4beb7", BASE_TRACE),
     "factory": (6000, 54, "4fa266c1fad85600cba8dc7c460fc4ab99c15b9b74f46f5640edf39875e9e3d9",
@@ -37,19 +41,20 @@ FRAMES = {
 }
 
 
-def frame(command, name, moves, *facts):
+def frame(command, name, moves, *facts, terrain="Inner Circle", **options):
     """The camera can change without changing a single tick of either route."""
     ticks, focus, picture, digest = FRAMES[name]
-    display = {"moves": moves}
-    requested = 6000
+    display = dict(options)
+    if moves:
+        display["moves"] = moves
+    requested = 6000 if name in ("Victory", "Defeat") else ticks
     if focus is not None:
         display["view_unit"] = focus
-        requested = ticks
     ladder = [f"Renderer ladder: {mode}, 0 differing pixels."
               for mode in ("software", "hardware-2d", "legacy-3d", "full-3d")]
     with tempfile.TemporaryDirectory() as folder:
         trace = Path(folder) / "battle.oat"
-        report = check([*command, "--terrain", "Inner Circle", "--seed", "7", "--check-renderer-ladder",
+        report = check([*command, "--terrain", terrain, "--seed", "7", "--check-renderer-ladder",
                         "--resolution", "640x480", "--match-ticks", str(requested), "--trace-digest", trace],
                        name, [None], picture, f"Ticks run: {ticks} of {requested}.", *ladder, *facts,
                        display=display)
@@ -62,7 +67,12 @@ def frame(command, name, moves, *facts):
 
 def battle_frame(name, orders, command):
     """Check both bases or the uninterrupted gate attack, without a retreat."""
-    moves = json.loads(Path(orders).read_text(encoding="utf-8"))["moves"]
+    script = json.loads(Path(orders).read_text(encoding="utf-8"))
+    if name.startswith("spells-"):
+        frame(command, name, [], "Selected local units: 1.", "Build menu: ARAWALL ARANGATE",
+              terrain="Abnar's Terrace", select_visible=script["select_visible"])
+        return
+    moves = script["moves"]
     if name in ("aramon", "taros", "factory"):
         frame(command, name, moves, "FINAL slot 98 ARAAT ", "FINAL slot 285 TARCASTL ",
               "FINAL slot 225 TARBLACK ", "FINAL slot 227 TARTROOP ", "FINAL slot 264 TARTB ")
@@ -102,6 +112,32 @@ def result(flight, command, victory):
         sys.exit(f"The losing monarch survived\n{report}")
 
 
+def contact(command, hover):
+    """Leave the tower early and meet the computer's defenders at their factory."""
+    if hover:
+        x, z, ticks = 21, 162, 6000
+        route = [(690, 154, 164), (1969, 154, 135), (2299, 162, 131), (2459, 162, 36), (3499, 133, 36)]
+        facts = ("Defeat at tick 5340.", "Ticks run: 5340 of 6000.", "FINAL slot 277 TARNECRO ")
+    else:
+        x, z, ticks = 37, 165, 3000
+        route = [(420, 154, 164), (1580, 154, 135), (1890, 162, 131), (1990, 162, 36)]
+        facts = ("FINAL slot 223 TARCASTL ", "FINAL slot 189 TARTROOP ", "Ticks run: 3000 of 3000.")
+    orders = [{"tick": 1, "slot": 54, "x": x, "z": z, "build": "ARAAT"}]
+    orders.extend(dict(tick=t, slot=54, x=col, z=row) for t, col, row in route)
+    report = check([*command, "--terrain", "Inner Circle", "--seed", "7", "--match-ticks", str(ticks),
+                    "--resolution", "640x480"], "hover" if hover else "stationary attack", [None], None,
+                   "Order after tick 1: BUILD ARAAT", *facts, display={"moves": orders}, snapshot=True)
+    if hover:
+        if "FINAL slot 54 " in report:
+            sys.exit(f"The defeated commander survived the hover route\n{report}")
+        return
+    if not re.search(r"^Tick 2800: .*projectiles [1-9]\d*$", report, re.MULTILINE):
+        sys.exit(f"No projectile in flight at tick 2800\n{report}")
+    health = re.findall(r"^(?:LIVE|FINAL) slot 54 ARAKING .* health (\d+)$", report, re.MULTILINE)
+    if len(health) != 2 or not 0 < int(health[1]) < int(health[0]):
+        sys.exit(f"Expected a surviving wounded commander\n{report}")
+
+
 def main(command):
     """The menu seeds each match independently, so follow its actual slot."""
     play = click(563, 432)
@@ -135,7 +171,9 @@ def main(command):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--frame":
+    if sys.argv[1] in ("--contact", "--hover"):
+        contact(sys.argv[2:], sys.argv[1] == "--hover")
+    elif sys.argv[1] == "--frame":
         battle_frame(sys.argv[2], sys.argv[3], sys.argv[4:])
     elif sys.argv[1] in ("--defeat", "--victory"):
         result(sys.argv[2], sys.argv[3:], sys.argv[1] == "--victory")

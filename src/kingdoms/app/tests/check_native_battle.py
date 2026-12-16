@@ -40,7 +40,7 @@ def circle_frame(scene, setup, facts):
         if scene == "lightning":
             facts += ["Model slot 54 at 256,217", "Model slot 277 at 55,237"]
             return (3047, 3047, dict(moves=orders, view_unit=54),
-                    "9d0f3ec88193e8c72a49af1cbc505fe8e326110b2c6e5bfd666e002c7d789db9",
+                    "fae33712681b96f6b10e2ee1a425bb4e15390f2cfab93495ce4b97599e9a6e2a",
                     "7a047a6075f8215bfefa8d579a590a531d569daf5dbb2a43f4a2c9e574038431")
         outcome = "Victory" if won else "Defeat"
         ticks, _, frame, trace = FRAMES[outcome]
@@ -48,8 +48,8 @@ def circle_frame(scene, setup, facts):
         display = dict(moves=[*orders, retreat])
         if scene.endswith("-close"):
             display.update(view_unit=54 if won else 277)
-            frame = ("f75a174aa0da577d5ebab419853ec11bd2f2f0f3bb12ad8f0019a055f5c3f89c" if won else
-                     "fd1c66f59876ab762ecb14d12b00742800c54d3a8d00d6e9dc060892c565e322")
+            frame = ("3fd5c2569646b78f44187ec940b3914351c1237cf2f6ac8222365c459b82adb4" if won else
+                     "f1c816972247705bc40ab6fee7ba299fc2cd7369824ece7081e9b35d27ff8b19")
         return ticks, 6000, display, frame, trace
 
     base = scene in ("aramon", "taros", "factory", "factory-late")
@@ -93,7 +93,11 @@ def main(scene, setup, renderer, comparison, *args):
         ticks, requested, display, frame, trace = circle_frame(scene, setup, facts)
         x, y, count, mixed, standing, triangles = CIRCLE[scene]
         view = f"{x},{y} pixels, visible units: {count}"
-        if scene == "siege":
+        if scene.startswith(("victory", "defeat")):
+            # The solid stem of the gold T stays on the desktop in both cameras.
+            left = 249 if scene.startswith("victory") else 340
+            region = (left, 209, 6, 28, "b78670290c23345399c2d624277acc8514850fc7e44f6005c0f421c05cfc99d6")
+        elif scene == "siege":
             # The bright centre of the projectile stays visible over the left tower.
             left, top = (158, 227) if turned else (176, 209)
             region = (left, top, 11, 11, "8a3684e82bcb41d7c10d233882adaa2a6a5b1bc8c5fab77ff1236a14b99a1eca")
@@ -112,7 +116,10 @@ def main(scene, setup, renderer, comparison, *args):
             if scene == "darien-selection":
                 display = dict(show_damage=True, select_visible=True)
                 facts.append("Selected local units: 12.")
-                frame = "9ecb0113b35666b6ac407bc1767bc260ab1ff152e8b16941479d90eb8c7f1976"
+                # The selected group fills the command panel. Keep the earlier battlefield crop.
+                frame = "0823dee55ce6af599bd4718c095418a83a293447da80510c0558fa1e14637d27"
+                if not turned:
+                    region = (0, 0, 512, 432, "534ef181167b805da214a5b2b3ed75f08c94267884c67a09171efd28860a6a2e")
             trace = "ee02026473d4c3ee7491b16242614cb22310706e8e5d8aeace59a642dac06dd0"
             facts.append("Map ticks: 100, trigger hits: 22, victory checks: 4, defeat checks: 4.")
             view, mixed, standing, triangles = "976,2512 pixels, visible units: 12", 24, 3, 2136

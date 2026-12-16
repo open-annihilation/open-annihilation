@@ -3,6 +3,7 @@
 
 #include "oa/boneyards/reporter.hpp"
 
+#include "oa/netgame/match_records/report_timer.hpp"
 #include "oa/data/campaign/campaign_file.hpp"
 #include "oa/sim/simulation_state.hpp"
 #include "oa/ui/frontend_multiplayer/connect.hpp"
@@ -605,7 +606,9 @@ int32_t report_event(
 ) noexcept {
     if (!simulation_permitted(hooks))
         return result::refused;
-    if (reporter.active == 0 && !reporter.library_loaded)
+    if (!oa::netgame::match_records::has_report_destination(
+            reporter.active, reporter.library_loaded
+        ))
         return result::unavailable;
     if (!reporter.buffers)
         return result::no_buffers;
@@ -664,16 +667,17 @@ report_chat(Reporter& reporter, World& world, const char* line, const Hooks& hoo
 void step_reporter(Reporter& reporter, World& world, const Hooks& hooks) noexcept {
     if (!simulation_permitted(hooks))
         return;
-    if (reporter.library_loaded)
-        reporter.library.interval_timer(reporter.library.context);
-    if (!uploads_online(hooks) || reporter.upload_countdown < 0)
-        return;
-    if (reporter.upload_countdown == 0) {
-        report_event(reporter, world, event::interval, route_all, hooks);
-        reporter.upload_countdown = upload_interval;
-        return;
-    }
-    --reporter.upload_countdown;
+    oa::netgame::match_records::step_report_timer(
+        upload_interval,
+        [&] {
+            if (reporter.library_loaded)
+                reporter.library.interval_timer(reporter.library.context);
+        },
+        [&] { return uploads_online(hooks); },
+        [&] { return reporter.upload_countdown; },
+        [&](int32_t value) { reporter.upload_countdown = value; },
+        [&] { report_event(reporter, world, event::interval, route_all, hooks); }
+    );
 }
 
 bool reporter_library_loaded(const Reporter& reporter) noexcept {

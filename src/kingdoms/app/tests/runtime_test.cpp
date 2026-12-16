@@ -351,9 +351,7 @@ std::string three_block_snapshot() {
     return bytes;
 }
 
-constexpr char kPlayHelp[] =
-    "Play starts a fixed skirmish. Escape returns to setup. Saved games and network play are "
-    "unavailable.\n";
+constexpr char kPlayHelp[] = "The main menu is ready.\n";
 
 std::string picture_report(bool window) {
     return std::string(
@@ -1492,9 +1490,8 @@ int main() {
     const std::string takes_only =
         " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
         "--preferences-file, --headless-check, --frames, --snapshot, --input-events, --terrain, "
-        "--match-ticks, --seed, --trace-digest, --give-orders and --resolution.";
-    for (const char* word :
-         {"--host", "--join", "--mod", "--content", "--record", "--trace-units"}) {
+        "--match-ticks, --seed, --trace-digest, --give-orders, --resolution, --host and --join.";
+    for (const char* word : {"--mod", "--content", "--record", "--trace-units"}) {
         const int refused = run_options(empty.path(), {"--game", word}, out, err);
         expect_refused(
             refused, out, err, std::string("Kingdoms cannot do what ") + word + takes_only, 2
@@ -1514,8 +1511,22 @@ int main() {
         OA_CHECK(none == 2);
         OA_CHECK(errors.str() == "Kingdoms draws at least one frame: --frames 0 asks for none.\n");
     }
+    for (const char* word : {"--host", "--join"}) {
+        const int refused = run_options(empty.path(), {"--game", word, "--frames"}, out, err);
+        expect_refused(
+            refused,
+            out,
+            err,
+            "Kingdoms takes --host or --join ADDRESS alone with --headless-check for the opening "
+            "exchange.",
+            2
+        );
+    }
+    auto listed_options = honoured;
+    listed_options.push_back("--host");
+    listed_options.push_back("--join");
     const auto listed = oa::kingdoms::app::honoured_options();
-    OA_CHECK(std::vector<std::string>(listed.begin(), listed.end()) == honoured);
+    OA_CHECK(std::vector<std::string>(listed.begin(), listed.end()) == listed_options);
 
     const TemporaryDirectory stub("oa-kingdoms-no-menu");
     write_version_stub(stub.path());

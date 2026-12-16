@@ -532,6 +532,24 @@ path_init_remote_path(RemotePath& nav, const KingdomsUnit* unit, const UnitWindo
     return nav;
 }
 
+uint32_t path_remote_ready(const RemotePath& nav) noexcept {
+    return nav.count >= 2;
+}
+
+void path_step_remote(RemotePath& nav, const KingdomsUnit& unit) {
+    if (!path_remote_ready(nav))
+        return;
+    const auto dx = static_cast<uint32_t>(high_half(unit.pos_x) - nav.points[1].x);
+    const auto dz = static_cast<uint32_t>(high_half(unit.pos_z) - nav.points[1].z);
+    constexpr int32_t radius_squared = 25;
+    if (static_cast<int32_t>(dx * dx + dz * dz) <= radius_squared)
+        path_drop_remote_prefix(nav, 1);
+}
+
+int32_t path_remote_extra(const RemotePath& nav) noexcept {
+    return nav.spare;
+}
+
 void path_expand_remote_points(const RemotePath& nav, int32_t* out, int32_t request) {
     if (nav.count > path_remote_points) {
         not_implemented("path_expand_remote_points");

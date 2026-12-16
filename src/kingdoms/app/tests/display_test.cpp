@@ -7712,6 +7712,254 @@ void check_standing(
     display.recording = false;
 }
 
+// Reference cases, generated: set xtthjyyqyt, 1 case. Do not edit by hand.
+enum EffectSurfacesBuffer : int8_t {
+    effect_surfaces_match,
+    effect_surfaces_holder,
+    effect_surfaces_device,
+    effect_surfaces_table,
+    effect_surfaces_tiles,
+    effect_surfaces_pixel,
+    effect_surfaces_bars,
+    effect_surfaces_frames
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct EffectSurfacesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct EffectSurfacesCase {
+    const char* name{};
+    EffectSurfacesRef game{};
+    /// Index into effect_surfaces_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into effect_surfaces_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr EffectSurfacesCase effect_surfaces_cases[] = {
+    {"software", {effect_surfaces_match, 0}, 0, 2, 0, 83},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct EffectSurfacesChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr EffectSurfacesChange effect_surfaces_changes[] = {
+    {effect_surfaces_pixel, 0, 0xff},
+    {effect_surfaces_pixel, 1, 0xff},
+};
+
+enum EffectSurfacesCalled : uint8_t {
+    effect_surfaces_calls_holder,
+    effect_surfaces_calls_acquire,
+    effect_surfaces_calls_leave,
+    effect_surfaces_calls_query,
+    effect_surfaces_calls_state,
+    effect_surfaces_calls_key,
+    effect_surfaces_calls_extra,
+    effect_surfaces_calls_solid,
+    effect_surfaces_calls_indexed,
+    effect_surfaces_calls_palette,
+    effect_surfaces_calls_allocate,
+    effect_surfaces_calls_free,
+    effect_surfaces_calls_atlas,
+    effect_surfaces_calls_indexed_atlas,
+    effect_surfaces_calls_find,
+    effect_surfaces_calls_jpeg,
+    effect_surfaces_calls_extent,
+    effect_surfaces_calls_scan
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct EffectSurfacesCall {
+    EffectSurfacesCalled called{};
+    uint8_t argument_count{};
+    EffectSurfacesRef arguments[7]{};
+    EffectSurfacesRef result{};
+};
+
+inline constexpr EffectSurfacesCall effect_surfaces_calls[] = {
+    {effect_surfaces_calls_palette, 1, {{-3, 0}}, {-1, 11}},
+    {effect_surfaces_calls_palette, 1, {{-3, 0}}, {-1, 12}},
+    {effect_surfaces_calls_palette, 1, {{-3, 0}}, {-1, 13}},
+    {effect_surfaces_calls_palette, 1, {{-3, 0}}, {-1, 14}},
+    {effect_surfaces_calls_holder, 0, {}, {effect_surfaces_holder, 0}},
+    {effect_surfaces_calls_acquire, 1, {{effect_surfaces_holder, 0}}, {effect_surfaces_device, 0}},
+    {effect_surfaces_calls_allocate, 1, {{-1, 262144}}, {effect_surfaces_tiles, 0}},
+    {effect_surfaces_calls_state, 2, {{effect_surfaces_device, 0}, {-1, 8}}, {-1, 0}},
+    {effect_surfaces_calls_key, 2, {{effect_surfaces_device, 0}, {-1, 9}}, {-1, 0}},
+    {effect_surfaces_calls_indexed,
+     6,
+     {{effect_surfaces_device, 0},
+      {-1, 6},
+      {-1, 256},
+      {-1, 256},
+      {effect_surfaces_tiles, 0},
+      {-1, 12}},
+     {-1, 51}},
+    {effect_surfaces_calls_query, 2, {{effect_surfaces_device, 0}, {-1, 10}}, {-1, 1}},
+    {effect_surfaces_calls_query, 2, {{effect_surfaces_device, 0}, {-1, 9}}, {-1, 1}},
+    {effect_surfaces_calls_allocate, 1, {{-1, 2}}, {effect_surfaces_pixel, 0}},
+    {effect_surfaces_calls_query, 2, {{effect_surfaces_device, 0}, {-1, 10}}, {-1, 1}},
+    {effect_surfaces_calls_query, 2, {{effect_surfaces_device, 0}, {-1, 9}}, {-1, 1}},
+    {effect_surfaces_calls_solid,
+     7,
+     {{effect_surfaces_device, 0},
+      {-1, 2},
+      {-1, 1},
+      {-1, 1},
+      {effect_surfaces_pixel, 0},
+      {-1, 0},
+      {-1, 0}},
+     {-1, 52}},
+    {effect_surfaces_calls_query, 2, {{effect_surfaces_device, 0}, {-1, 10}}, {-1, 1}},
+    {effect_surfaces_calls_query, 2, {{effect_surfaces_device, 0}, {-1, 9}}, {-1, 1}},
+    {effect_surfaces_calls_solid,
+     7,
+     {{effect_surfaces_device, 0},
+      {-1, 2},
+      {-1, 1},
+      {-1, 1},
+      {effect_surfaces_pixel, 0},
+      {-1, 0},
+      {-1, 0}},
+     {-1, 53}},
+    {effect_surfaces_calls_atlas, 1, {{-3, 0}}, {-1, 21}},
+    {effect_surfaces_calls_find, 2, {{-1, 21}, {-3, 0}}, {effect_surfaces_frames, 0}},
+    {effect_surfaces_calls_atlas, 1, {{-3, 0}}, {-1, 22}},
+    {effect_surfaces_calls_find, 2, {{-1, 22}, {-3, 0}}, {effect_surfaces_frames, 8}},
+    {effect_surfaces_calls_atlas, 1, {{-3, 0}}, {-1, 23}},
+    {effect_surfaces_calls_find, 2, {{-1, 23}, {-3, 0}}, {effect_surfaces_frames, 16}},
+    {effect_surfaces_calls_atlas, 1, {{-3, 0}}, {-1, 24}},
+    {effect_surfaces_calls_find, 2, {{-1, 24}, {-3, 0}}, {effect_surfaces_frames, 24}},
+    {effect_surfaces_calls_indexed_atlas, 2, {{-3, 0}, {-1, 12}}, {-1, 31}},
+    {effect_surfaces_calls_find, 2, {{-1, 31}, {-3, 0}}, {effect_surfaces_frames, 32}},
+    {effect_surfaces_calls_atlas, 1, {{-3, 0}}, {-1, 25}},
+    {effect_surfaces_calls_find, 2, {{-1, 25}, {-3, 0}}, {effect_surfaces_frames, 40}},
+    {effect_surfaces_calls_indexed_atlas, 2, {{-3, 0}, {-1, 13}}, {-1, 32}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 48}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 56}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 64}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 72}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 80}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 88}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 96}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 104}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 112}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 120}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 128}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 136}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 144}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 152}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 160}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 168}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 176}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 184}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 192}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 200}},
+    {effect_surfaces_calls_find, 2, {{-1, 32}, {-3, 0}}, {effect_surfaces_frames, 208}},
+    {effect_surfaces_calls_indexed_atlas, 2, {{-3, 0}, {-1, 12}}, {-1, 33}},
+    {effect_surfaces_calls_find, 2, {{-1, 33}, {-3, 0}}, {effect_surfaces_frames, 216}},
+    {effect_surfaces_calls_find, 2, {{-1, 33}, {-3, 0}}, {effect_surfaces_frames, 224}},
+    {effect_surfaces_calls_find, 2, {{-1, 33}, {-3, 0}}, {effect_surfaces_frames, 232}},
+    {effect_surfaces_calls_indexed_atlas, 2, {{-3, 0}, {-1, 12}}, {-1, 34}},
+    {effect_surfaces_calls_find, 2, {{-1, 34}, {-3, 0}}, {effect_surfaces_frames, 240}},
+    {effect_surfaces_calls_atlas, 1, {{-3, 0}}, {-1, 26}},
+    {effect_surfaces_calls_find, 2, {{-1, 26}, {-3, 0}}, {effect_surfaces_frames, 248}},
+    {effect_surfaces_calls_indexed_atlas, 2, {{-3, 0}, {-1, 12}}, {-1, 35}},
+    {effect_surfaces_calls_find, 2, {{-1, 35}, {-3, 0}}, {effect_surfaces_frames, 256}},
+    {effect_surfaces_calls_indexed_atlas, 2, {{-3, 0}, {-1, 12}}, {-1, 36}},
+    {effect_surfaces_calls_find, 2, {{-1, 36}, {-3, 0}}, {effect_surfaces_frames, 264}},
+    {effect_surfaces_calls_indexed_atlas, 2, {{-3, 0}, {-1, 12}}, {-1, 37}},
+    {effect_surfaces_calls_find, 2, {{-1, 37}, {-3, 0}}, {effect_surfaces_frames, 272}},
+    {effect_surfaces_calls_atlas, 1, {{-3, 0}}, {-1, 27}},
+    {effect_surfaces_calls_find, 2, {{-1, 27}, {-3, 0}}, {effect_surfaces_frames, 280}},
+    {effect_surfaces_calls_jpeg, 2, {{-3, 0}, {-1, 0}}, {-1, 41}},
+    {effect_surfaces_calls_jpeg, 2, {{-3, 0}, {-1, 0}}, {-1, 42}},
+    {effect_surfaces_calls_jpeg, 2, {{-3, 0}, {-1, 0}}, {-1, 43}},
+    {effect_surfaces_calls_jpeg, 2, {{-3, 0}, {-1, 0}}, {-1, 44}},
+    {effect_surfaces_calls_extra, 3, {{effect_surfaces_device, 0}, {-1, 41}, {-1, 0}}, {-1, 0}},
+    {effect_surfaces_calls_extent, 4, {{-1, 32}, {-1, 155}, {-2, 0}, {-2, 0}}, {-1, 0}},
+    {effect_surfaces_calls_allocate, 1, {{-1, 9920}}, {effect_surfaces_bars, 0}},
+    {effect_surfaces_calls_solid,
+     7,
+     {{effect_surfaces_device, 0},
+      {-1, 2},
+      {-1, 32},
+      {-1, 155},
+      {effect_surfaces_bars, 0},
+      {-1, 0},
+      {-1, 0}},
+     {-1, 54}},
+    {effect_surfaces_calls_scan, 2, {{-3, 0}, {-2, 0}}, {-1, 0}},
+    {effect_surfaces_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {effect_surfaces_calls_free, 1, {{effect_surfaces_bars, 0}}, {-1, 0}},
+    {effect_surfaces_calls_free, 1, {{effect_surfaces_pixel, 0}}, {-1, 0}},
+    {effect_surfaces_calls_holder, 0, {}, {effect_surfaces_holder, 0}},
+    {effect_surfaces_calls_leave, 1, {{effect_surfaces_holder, 0}}, {-1, 0}},
+};
+// End of reference cases xtthjyyqyt.
+
+/// Check the two effect uploads before the health strip reuses the device.
+void check_effect_surfaces() {
+    using namespace oa::kingdoms;
+    for (const auto& row : effect_surfaces_cases) {
+        auto game = std::make_unique<KingdomsGame>();
+        app::MatchRadar pictures;
+        const auto access = pictures.access();
+        {
+            app::MatchSoftware screen(64, 64, access);
+            screen.load_effect_textures(*game);
+            OA_CHECK(screen.counts.textures == 2);
+            OA_CHECK(screen.holder.use_count == 0);
+            const oa_ref32 handles[]{game->fx_black_texture, game->fx_white_texture};
+            OA_CHECK(handles[0] && handles[1] && handles[0] != handles[1]);
+            // The first upload sees opaque black. The last contents are the white upload.
+            std::array<uint8_t, 2> last{};
+            for (const auto& change :
+                 std::span{effect_surfaces_changes}.subspan(row.first_change, row.change_count)) {
+                OA_CHECK(change.buffer == effect_surfaces_pixel);
+                last.at(change.offset) = change.value;
+            }
+            const uint16_t samples[]{0x8000, std::bit_cast<uint16_t>(last)};
+            size_t count = 0;
+            for (const auto& call :
+                 std::span{effect_surfaces_calls}.subspan(row.first_call, row.call_count)) {
+                if (call.called != effect_surfaces_calls_solid ||
+                    call.arguments[4].buffer != effect_surfaces_pixel)
+                    continue;
+                OA_CHECK(count < 2);
+                if (count >= 2)
+                    break;
+                const auto& texture = screen.texture(handles[count]);
+                OA_CHECK(texture.format == call.arguments[1].offset);
+                OA_CHECK(texture.width == call.arguments[2].offset);
+                OA_CHECK(texture.height == call.arguments[3].offset);
+                OA_CHECK(texture.owns_pixels == 1);
+                OA_CHECK(texture.palette == call.arguments[6].offset);
+                uint16_t sample{};
+                std::memcpy(
+                    &sample, access.resolve(access.context, texture.samples), sizeof sample
+                );
+                OA_CHECK(sample == samples[count]);
+                ++count;
+            }
+            OA_CHECK(count == 2);
+        }
+        OA_CHECK(game->fx_black_texture == 0 && game->fx_white_texture == 0);
+    }
+}
+
 /// Compare the complete plate image and scale before and after a second binding.
 void check_health_texture() {
     using namespace oa::kingdoms;
@@ -7840,6 +8088,7 @@ void check_holder(oa::kingdoms::app::MatchSoftware& display) {
 
 int main() {
     check_model_layers();
+    check_effect_surfaces();
     check_health_texture();
     check_uploads();
     check_indexed_scene();

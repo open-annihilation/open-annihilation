@@ -8,6 +8,8 @@
 #include "input_script.hpp"
 #include "load_clock.hpp"
 #include "loading.hpp"
+#include "match_state.hpp"
+#include "lan.hpp"
 #include "match_display.hpp"
 #include "menu_controls.hpp"
 #include "menu_input.hpp"
@@ -90,7 +92,13 @@
 #include "oa/kingdoms/media/video/player.hpp"
 #include "oa/kingdoms/sim/core/session.hpp"
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
+#include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
+#include "oa/kingdoms/sim/core/session.hpp"
 #include "oa/kingdoms/netgame/match_status/status.hpp"
+#include "oa/kingdoms/netgame/match_status/reports.hpp"
+#include "oa/kingdoms/netgame/records/setup_records.hpp"
+#include "oa/kingdoms/netgame/records/unit_records.hpp"
+#include "oa/kingdoms/netgame/records/status_records.hpp"
 #include "oa/kingdoms/netgame/records/delivery.hpp"
 #include "oa/kingdoms/sim/ai/squads.hpp"
 #include "oa/kingdoms/sim/scenario/mission_units.hpp"
@@ -212,7 +220,6 @@ constexpr std::size_t occupied_seats = 2;
 constexpr int32_t scale = formats::tnt::layout::attribute_cell_pixels;
 constexpr int32_t start_marker = 1;
 constexpr uint32_t normal_clock_scale = 30;
-constexpr std::size_t max_tail_pad = 6992;
 // The opening maps of both books request 200 units per seat.
 constexpr int32_t max_seat_units = 200;
 constexpr std::size_t slot_count = pool::seat_windows * max_seat_units + 1;
@@ -351,6 +358,10 @@ struct MatchModel {
         links.vertices = [](void* context, oa_ref32 link) -> const KingdomsPoint* {
             return static_cast<MatchModel*>(context)->state->points.at(link).get();
         };
+        links.model_vertices = [](void* context, oa_ref32 link) {
+            auto hooks = static_cast<MatchModel*>(context)->geometry->pieces();
+            return hooks.vertices(hooks.context, link);
+        };
         return {state->pieces, links};
     }
 };
@@ -365,12 +376,11 @@ struct ShotLayer {
 
 struct Setup {
     AssetStore& artwork;
-    std::array<uint8_t, sizeof(KingdomsGame) + max_tail_pad> storage{};
-    sim::core::phases::CycleSnapshots snapshots{};
-    KingdomsPlayerInfo info[OA_KINGDOMS_PLAYER_RECORD_COUNT]{};
+    std::unique_ptr<MatchState> owned_state;
+    KingdomsPlayerInfo (&info)[OA_KINGDOMS_PLAYER_RECORD_COUNT];
     KingdomsNetPlayerSetup seat_setup{};
     KingdomsGame& game;
-    scenario::mission_state::Mission selected{.header = {skirmish_kind}};
+    scenario::mission_state::Mission& selected;
     scenario::ScriptSchema schema{.header = {skirmish_kind}};
     KingdomsMatchSettings rules{settings};
     std::array<KingdomsUnit, slot_count> slots{};
@@ -478,7 +488,7 @@ struct Setup {
     features::FeatureTable scenery{};
     features::FeatureHost feature_host{};
     defs::UnitTable feature_weapons{};
-    units::UnitEnv env{};
+    units::UnitEnv& env;
     sim::combat::Announcements announcements{env};
     sim::orders::IssueOrderHooks activity{};
     sim::movement::PathHooks goals{};
@@ -498,6 +508,7 @@ struct Setup {
     std::array<oa_ref32, OA_KINGDOMS_PLAYER_COUNT * sim::orders::seat_squad_slots * member_capacity>
         member_slots{};
     std::array<sim::movement::Navigator, slot_count + 1> paths{};
+    std::array<sim::movement::RemotePath, slot_count + 1> remote_paths{};
     std::array<sim::movement::LocalFlyer, slot_count + 1> local_flyers{};
     // A single active order per unit, two temporary entries and reserved slot zero.
     std::array<sim::orders::KingdomsOrder, slot_count + 3> nodes{};
@@ -613,12 +624,14 @@ struct Setup {
     ui::hud::HudSelection panel_selection{};
     bool trace_failed{};
     tick::MatchStartArgs start{};
-    records::StartRoster roster{};
-    records::RecordSession delivery{game};
+    records::StartRoster& roster;
+    records::UnitStateCursors state_cursors{};
+    records::RecordSession& delivery;
     KingdomsNetSession network{};
     records::Session session{game, network, env, info, {}};
     sim::map::PathSearch search{};
     sim::movement::SearchStores searches{};
+    netgame::match_status::ReportTables reports{};
     netgame::match_status::StatusState status{search, searches};
 
     defs::MissionUnits catalogue{};
@@ -627,6 +640,10 @@ struct Setup {
     scenario::mission_state::SeatStore seats{};
     scenario::mission_state::EffectSteps effect_steps{};
     sim::combat::ShotPool shots{};
+    // Shot records move during compaction. Their emitter references remain stable.
+    std::array<std::unique_ptr<effects::FlameEmitter>, sim::combat::ShotPool::capacity> flames{};
+    std::vector<effects::ParticleNode<effects::FlameParticle>> flame_nodes{};
+    effects::ParticleStore<effects::FlameParticle> flame_store{};
     sim::features::FeatureEvents feature_events{feature_objects, runtime_seed};
     sim::combat::ShotEnv shot_env{};
     sim::combat::DamageScale damage_scale{};
@@ -690,7 +707,8 @@ struct Setup {
     std::array<std::byte, 2400 + 1600 + 160> points{};
     std::array<std::vector<uint8_t>, OA_KINGDOMS_PLAYER_COUNT> los{};
 
-    explicit Setup(AssetStore& store);
+    LanRoom* room{};
+    Setup(AssetStore& store, MatchState& state);
     ~Setup();
     Setup(const Setup&) = delete;
     Setup& operator=(const Setup&) = delete;
@@ -699,7 +717,7 @@ struct Setup {
 /// The two build labels are stored as references in the match.
 constexpr std::string_view build_labels[] = {"Feb 17 2000", "17:45:38"};
 
-KingdomsGame& allocate_match(Setup& setup) {
+KingdomsGame& allocate_match(MatchState& setup) {
     sim::map::TailStore store{setup.storage.data(), static_cast<uint32_t>(setup.storage.size())};
 
     struct Seats {
@@ -724,10 +742,19 @@ KingdomsGame& allocate_match(Setup& setup) {
     return *sim::map::sim_alloc_game_object(store, {.seconds = elapsed}, setup.snapshots, hooks);
 }
 
-Setup::Setup(AssetStore& store) : artwork(store), game(allocate_match(*this)) {
-    oa::audio::mixer_init(mixer);
+} // namespace
+
+MatchState::MatchState() : game(allocate_match(*this)) {
+    selected.header = {skirmish_kind};
     game.mission = 1;
     game.mission_end = 1;
+}
+
+namespace {
+Setup::Setup(AssetStore& store, MatchState& state)
+    : artwork(store), info(state.info), game(state.game), selected(state.selected), env(state.env),
+      roster(state.roster), delivery(state.delivery) {
+    oa::audio::mixer_init(mixer);
     end.lists.enabled = 1;
     reset_skirmish_interface(options);
     commands.state.interface_options = &options;
@@ -1263,7 +1290,7 @@ bool read_features(const AssetStore& store, const formats::tnt::Map& terrain, Se
 
 /// Opens the empty unit windows with the skirmish seat order.
 void open_pool(Setup& setup, units::UnitEnv& env) {
-    if (!setup.chapter) {
+    if (!setup.chapter && !setup.room) {
         setup.game.player_count = occupied_seats;
         for (uint8_t index = 0; index < occupied_seats; ++index) {
             const auto mode = index == 0 ? tick::seat_mode_local : tick::seat_mode_remote;
@@ -1898,8 +1925,6 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
     sites.order_at = [](void* owner, oa_ref32 ref) -> sim::orders::KingdomsOrder* {
         return match(owner).formations.order(ref);
     };
-    bind_builder_orders(setup, sites);
-    builders.build = sites;
     ai.orders.set_slot_changed =
         [](void* owner, KingdomsPlayer* player, int32_t number, int32_t value) {
             if (!player || !player->squads)
@@ -1909,6 +1934,13 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
             sim::orders::sim_set_slot_watched(player, number, value, copy.data());
             rows = std::bit_cast<squads::SquadTable>(copy);
         };
+    sites.note_empty_slot = [](void* owner, oa_ref32 ref, int32_t number, int32_t value) {
+        auto& orders = match(owner).ai_hooks.at(ref - 1).orders;
+        const auto& lookup = orders.sites.links;
+        orders.set_slot_changed(owner, lookup.seat_at(lookup.context, ref), number, value);
+    };
+    bind_builder_orders(setup, sites);
+    builders.build = sites;
     ai.run_squad = [](void* owner, sim::orders::BuildSquad& squad) {
         auto& active = match(owner);
         const auto index = squad.table - 1;
@@ -1958,7 +1990,7 @@ void clear_target(void* owner, KingdomsUnit& unit, uint32_t slot) {
 
 /// A model holds one emitter for construction. Its method slot also
 /// distinguishes it from the other kinds released with the model.
-enum class ModelEmitter : oa_ref32 { inactive, construction, wake, damage };
+enum class ModelEmitter : oa_ref32 { inactive, construction, wake, damage, flame };
 
 constexpr auto fire_base = 2 * Setup::model_count;
 
@@ -1995,18 +2027,53 @@ auto& model_fire(Setup& active, oa_ref32 link) {
     return fire;
 }
 
-/// Grow the shared node store only when every particle and head is in use.
-void reserve_fire_node(Setup& active) {
-    auto& store = active.fire_store;
+/// Supply a whole block when the shared particle free list is empty.
+template <class Particle>
+void reserve_fire_node(
+    effects::ParticleStore<Particle>& store, std::vector<effects::ParticleNode<Particle>>& nodes
+) {
     if (store.free_head)
         return;
     if (store.used == store.nodes.size()) {
-        constexpr size_t block = 8192 / sizeof(effects::ParticleNode<effects::DamageFlame>);
-        active.fire_nodes.resize(store.used + block);
-        store.nodes = active.fire_nodes;
+        constexpr size_t block = 8192 / sizeof(effects::ParticleNode<Particle>);
+        nodes.resize(store.used + block);
+        store.nodes = nodes;
     }
     if (!store.refill())
-        records::not_implemented("model damage particles");
+        records::not_implemented("fire particles");
+}
+
+/// Reserve one independently owned emitter and the head of its circular list.
+void launch_flame(Setup& state, KingdomsShot& shot, const KingdomsFlameWeapon& behavior) {
+    auto& slots = state.flames;
+    const auto free = std::find(slots.begin(), slots.end(), nullptr);
+    if (free == slots.end())
+        records::not_implemented("flame emitter capacity");
+    effects::EmitterSlot<effects::FlameEmitter> slot{};
+    free->reset(new (std::nothrow) effects::FlameEmitter{});
+    auto& store = state.flame_store;
+    if (*free) {
+        reserve_fire_node(store, state.flame_nodes);
+        slot.reference = static_cast<oa_ref32>(free - slots.begin() + 1);
+        slot.operations = static_cast<oa_ref32>(ModelEmitter::flame);
+        slot.head = store.free_head;
+        store.free_head = store.nodes[slot.head - 1].next;
+    }
+    effects::render_attach_flame(shot, behavior, slot);
+    if (*free) {
+        **free = slot.emitter;
+        auto& head = store.nodes[slot.head - 1];
+        head.next = slot.sentinel.next;
+        head.previous = slot.sentinel.previous;
+    }
+}
+
+/// Follow the projectile's attachment through pool compaction.
+effects::FlameEmitter& flame_emitter(Setup& state, oa_ref32 ref) {
+    const auto& emitter = state.flames.at(ref - 1);
+    if (!emitter)
+        records::not_implemented("missing flame emitter");
+    return *emitter;
 }
 
 /// Resolve the model and its animation pool before inserting at the tail.
@@ -2019,7 +2086,7 @@ void emit_fire(
 ) {
     auto& fire = active.fires.at(slot - 1);
     if (!model.damage_flame_emitter) {
-        reserve_fire_node(active);
+        reserve_fire_node(active.fire_store, active.fire_nodes);
         auto& store = active.fire_store;
         fire.reference = static_cast<oa_ref32>(fire_base + slot);
         fire.operations = static_cast<oa_ref32>(ModelEmitter::damage);
@@ -2039,7 +2106,7 @@ void emit_fire(
                 head.previous = attached.sentinel.previous;
             }
             if (list.count < list.cap)
-                reserve_fire_node(state);
+                reserve_fire_node(state.fire_store, state.fire_nodes);
             const auto& table = state.spray.flames;
             const auto total =
                 static_cast<size_t>(table.small.count + table.medium.count + table.large.count);
@@ -2059,6 +2126,92 @@ void emit_fire(
             );
         };
     effects::render_emit_damage_flame(point, variant, model, fire, hooks);
+}
+
+/// Draw the flame only when one of its two endpoints is in sight.
+void draw_flame(Setup& state, const KingdomsShot& shot) {
+    struct Segment {
+        Setup& active;
+        const KingdomsShot& shot;
+        oa_ref32 holder{};
+    } segment{state, shot};
+
+    sim::map::SegmentEnds ends{};
+    ends.hud = {shot.live_x, shot.live_y, shot.live_z};
+    std::memcpy(&ends.first, shot.block_after_live, sizeof ends.first);
+    ends.second = {shot.pos_a, shot.pos_b, shot.pos_c};
+    sim::map::SegmentHooks draw{};
+    draw.context = &segment;
+    draw.endpoint_visible = [](void* context, const sim::map::CellPoint& point) -> int32_t {
+        auto& active = static_cast<Segment*>(context)->active;
+        return present::view::console_test_point_in_view(active.game, point);
+    };
+    draw.hud_key = [](void* context, const sim::map::SegmentMark*) -> int32_t {
+        auto& source = *static_cast<Segment*>(context);
+        const auto& visible = source.active.battle.sight.effect_hooks;
+        return visible.sprite(
+            visible.context, std::as_bytes(std::span{source.shot.weapon_art_state})
+        );
+    };
+    draw.draw_hud = [](void* context,
+                       int32_t slot,
+                       int32_t x,
+                       int32_t y,
+                       int32_t shadow,
+                       int32_t fade,
+                       int32_t alpha) {
+        auto& source = *static_cast<Segment*>(context);
+        const auto& visible = source.active.battle.sight.effect_hooks;
+        visible.draw_sprite(
+            visible.context, slot, x, y, shadow, fade, alpha, source.shot.live_y >> 16
+        );
+    };
+    draw.begin_scene = [](void* context) {
+        auto& source = *static_cast<Segment*>(context);
+        const auto& h = source.active.battle.hooks;
+        source.holder = h.holder(h.context);
+    };
+    draw.device = [](void* context) -> void* {
+        auto& source = *static_cast<Segment*>(context);
+        const auto& h = source.active.battle.hooks;
+        (void)h.acquire(h.context, source.holder);
+        return &source.active.software->backend;
+    };
+    draw.begin_pass = [](void* context, int32_t mode) {
+        static_cast<Segment*>(context)->active.software->backend.set_state(mode);
+    };
+    draw.draw_object = [](void* context) {
+        auto& source = *static_cast<Segment*>(context);
+        auto& active = source.active;
+        const auto& h = active.battle.hooks;
+        const auto& box = active.play_area;
+        const effects::ParticleView camera{
+            active.game, {box.x1, box.y1, box.x2, box.y2}, active.world_effects.pictures
+        };
+        const effects::ParticleDrawHooks device{h.context, h.holder, h.acquire, h.release};
+        effects::render_draw_flame_frames(
+            flame_emitter(active, source.shot.object_a).list,
+            active.flame_store.nodes,
+            camera,
+            device
+        );
+    };
+    draw.end_scene = [](void* context) {
+        auto& source = *static_cast<Segment*>(context);
+        const auto& h = source.active.battle.hooks;
+        h.release(h.context, source.holder);
+    };
+    const auto* spell = sim::combat::weapon_from(state.shot_env.weapons, shot.weapon);
+    sim::map::map_draw_segment_if_visible(
+        state.game,
+        ends,
+        state.rules,
+        state.sight_words,
+        state.los.at(state.game.periodic_seat),
+        spell->weapon_art != 0,
+        nullptr,
+        draw
+    );
 }
 
 /// Side, feature and spell pictures share a single archive directory.
@@ -3458,9 +3611,22 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
     info.unit = [](void* owner, oa_ref32 link) -> const KingdomsUnit* {
         return match(owner).pieces.hooks.unit_for_ref(owner, link);
     };
+    info.target = [](void* owner, const KingdomsUnit& unit) -> const KingdomsUnit* {
+        return sim::orders::sim_worker_target(match(owner).order_queue, &unit);
+    };
     info.card.context = &setup;
     info.card.definition = setup.sight.definition;
     info.card.lookup = setup.pieces.hooks.lookup_text;
+    info.card.game_mode = static_cast<uint32_t>(mission::campaign_kind(&setup.selected.header));
+    info.card.type = [](void* owner, uint16_t index) -> const KingdomsUnitDef* {
+        return &match(owner).definitions.at(index);
+    };
+    info.card.owner = [](void* owner, oa_ref32 ref) -> const KingdomsPlayer* {
+        return match(owner).activity.player_from_ref(owner, ref);
+    };
+    info.card.level = [](void* owner, const KingdomsUnit& unit) -> int32_t {
+        return match(owner).walk_state.level(unit);
+    };
     const auto& area = setup.play_area;
     const bool playfield = setup.pointer_received && game.mouse_x >= area.x1 &&
                            game.mouse_x <= area.x2 && game.mouse_y >= area.y1 &&
@@ -3477,7 +3643,7 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         inspected,
         playfield,
         info,
-        {selection, setup.slots, selected, setup.types.weapons, setup.battle.hooks}
+        {selection, setup.slots, selected, setup.types.weapons, setup.battle.hooks, store}
     );
     setup.build_buttons.reset();
     if (selection.count == 1 && selection.last_slot) {
@@ -3527,7 +3693,11 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
                      child.kind == formats::gui::Kind::check_box ||
                      child.kind == formats::gui::Kind::radio_button) &&
                     (!grouped || same_name(panel.name.text, "UnitMenu") ||
-                     same_name(child.name.text, "Static0"))
+                     same_name(child.name.text, "Static0") ||
+                     ((same_name(parent.name.text, "UnitInfo1") ||
+                       same_name(parent.name.text, "UnitInfo2")) &&
+                      !same_name(child.name.text, "HealthBar") &&
+                      !same_name(child.name.text, "ManaBar")))
                 )
                     fields.push_back(std::move(child));
             }
@@ -4085,6 +4255,18 @@ sim::movement::Navigator& ground_path(void* object) {
     return *path;
 }
 
+/// The two packed navigator records start with the same kind word.
+sim::movement::RemotePath* remote_path(void* object) {
+    namespace movement = sim::movement;
+    static_assert(offsetof(movement::RemotePath, kind) == 0);
+    static_assert(offsetof(movement::Navigator, kind) == 0);
+    uint32_t kind{};
+    if (object)
+        std::memcpy(&kind, object, sizeof kind);
+    return kind == movement::navigator_kind_remote_path ? static_cast<movement::RemotePath*>(object)
+                                                        : nullptr;
+}
+
 /// The footprint grader expects a class index, while live definitions carry a name.
 sim::movement::RouteOccupants
 grade_route(void* owner, const KingdomsUnit& unit, int32_t cell, int32_t mode) {
@@ -4153,17 +4335,23 @@ void check_motion_route(void* owner, sim::movement::Motion& motion, KingdomsUnit
             );
         }
     };
-    movement::movement_step_around_cells(
-        motion,
-        unit,
-        *unit_definition(owner, unit),
-        *unit_owner(owner, unit),
-        state.game,
-        state.env.motion.local_flyer(motion.navigator)
-            ? nullptr
-            : &ground_path(&state.paths.at(motion.navigator - 1)),
-        survey
-    );
+    auto check = [&](auto* path) {
+        movement::movement_step_around_cells(
+            motion,
+            unit,
+            *unit_definition(owner, unit),
+            *unit_owner(owner, unit),
+            state.game,
+            path,
+            survey
+        );
+    };
+    if (state.env.motion.local_flyer(motion.navigator))
+        check(static_cast<movement::Navigator*>(nullptr));
+    else if (motion.navigator > state.paths.size())
+        check(&state.remote_paths.at(motion.navigator - state.paths.size() - 1));
+    else
+        check(&ground_path(&state.paths.at(motion.navigator - 1)));
 }
 
 /// Ground steering and class motion consult the same navigator, even after a
@@ -4194,6 +4382,10 @@ void bind_waypoints(Setup& setup) {
         };
     world.motion.navigator_step = [](void* owner, void* object) {
         auto& state = match(owner);
+        if (auto* route = remote_path(object)) {
+            movement::path_step_remote(*route, state.slots.at(route->unit));
+            return;
+        }
         if (auto* flight = local_flight(object)) {
             const auto& actor = state.slots.at(flight->prefix.unit);
             const auto* cell = linked_cell(state, actor.grid_cell);
@@ -4288,6 +4480,8 @@ void bind_waypoints(Setup& setup) {
         );
     };
     world.motion.navigator_query = [](void*, void* object) {
+        if (auto* route = remote_path(object))
+            return movement::path_remote_ready(*route);
         if (const auto* flight = local_flight(object))
             return movement::path_flyer_has_goal(flight->prefix);
         return movement::path_has_waypoints(ground_path(object));
@@ -4333,10 +4527,21 @@ void bind_waypoints(Setup& setup) {
         return out;
     };
     steering.goal_present = [](void*, const movement::LiveNavigator& navigator) {
+        if (auto* route = remote_path(navigator.object))
+            return static_cast<int32_t>(movement::path_remote_ready(*route));
         return static_cast<int32_t>(movement::path_has_waypoints(ground_path(navigator.object)));
     };
     steering.terrain_enabled = [](void*, const movement::LiveNavigator& navigator) {
+        if (auto* route = remote_path(navigator.object))
+            return movement::path_remote_extra(*route);
         return movement::path_is_held(ground_path(navigator.object));
+    };
+    steering.terrain_factor = [](void*, const movement::LiveNavigator& navigator, int32_t* out) {
+        if (auto* route = remote_path(navigator.object))
+            movement::path_copy_remote_dword(*route, *out);
+        else
+            movement::path_clear_dword(*out);
+        return out;
     };
     steering.read_route = [](void*,
                              const movement::LiveNavigator& navigator,
@@ -4347,7 +4552,10 @@ void bind_waypoints(Setup& setup) {
         std::array<int32_t, 9> points{};
         if (count < 2 || count > 3)
             records::not_implemented("steering span");
-        movement::path_expand_waypoints(ground_path(navigator.object), points.data(), count);
+        if (auto* route = remote_path(navigator.object))
+            movement::path_expand_remote_points(*route, points.data(), count);
+        else
+            movement::path_expand_waypoints(ground_path(navigator.object), points.data(), count);
         out->from = {points[0], points[1], points[2]};
         out->to = {points[3], points[4], points[5]};
     };
@@ -4806,6 +5014,239 @@ sim::orders::FormationView formation_view(Setup& state, const KingdomsUnit& unit
         unit_definition(&state, unit),
         state.formations.order(unit.node_list)
     };
+}
+
+namespace remote = sim::core::remote;
+
+/// Keeps single-bit and wider reads at one bounded position, including the
+/// final partial word of a record.
+remote::BitCursor stream_cursor(oa::netgame::BitReader& reader) {
+    return {
+        .stream = &reader, .single_bit = [](void* source) -> uint32_t {
+            return oa::netgame::bit_reader_read_bit(static_cast<oa::netgame::BitReader*>(source));
+        }
+    };
+}
+
+uint32_t stream_field(void*, remote::BitCursor& cursor, int32_t width) {
+    return oa::netgame::bit_reader_read(static_cast<oa::netgame::BitReader*>(cursor.stream), width);
+}
+
+remote::MapCoordBits coordinate_bits(const KingdomsGame& game) {
+    return {game.map_bits_x, game.map_bits_y};
+}
+
+/// Apply the remote navigator's point and motion fields without disturbing
+/// the owning unit or the active goal.
+void read_owner_path(void* owner, KingdomsUnit& unit, oa::netgame::BitReader& reader) {
+    auto& active = match(owner);
+    auto& motion = active.motions.at(unit.motion - 1);
+    auto& route = active.remote_paths.at(motion.navigator - active.paths.size() - 1);
+    remote::RemotePath points{};
+    static_assert(std::size(points.points) == sim::movement::path_remote_points);
+    for (size_t i = 0; i < std::size(points.points); ++i)
+        points.points[i] = {route.points[i].x, route.points[i].z};
+    remote::MotionMarks marks{};
+    marks.mode = motion.flags;
+    marks.mark = static_cast<uint16_t>(motion.rest_heading);
+    auto cursor = stream_cursor(reader);
+    remote::sim_unpack_motion_bits(
+        points, unit, marks, cursor, coordinate_bits(active.game), {owner, stream_field}
+    );
+    if (oa::netgame::bit_reader_overrun(&reader))
+        return;
+    for (size_t i = 0; i < std::size(points.points); ++i)
+        route.points[i] = {points.points[i].x, points.points[i].z};
+    route.count = points.count;
+    route.spare = points.extra_present;
+    route.copied = points.extra_value;
+    motion.flags = marks.mode;
+    motion.rest_heading = static_cast<int16_t>(marks.mark);
+    motion.due = marks.step_hold;
+}
+
+/// Prints live units at placement and replay end. A traced network game
+/// records each owner update, including those batched in the same datagram.
+std::optional<std::size_t> report_units(
+    Setup& state, const char* stage, std::ostream& out, const KingdomsPlayer* owner = nullptr
+) {
+    std::size_t live = 0;
+    std::span<const KingdomsUnit> slots = state.slots;
+    if (owner) {
+        const auto begin = owner->units_begin;
+        const auto end = owner->units_end;
+        if (!begin || end < begin || end >= slots.size())
+            return std::nullopt;
+        slots = slots.subspan(begin, end - begin + 1);
+    }
+    for (const auto& unit : slots) {
+        if (!(unit.flags & OA_KINGDOMS_UNIT_ALIVE))
+            continue;
+        if (!unit.type_index || unit.type_index >= state.env.def_count)
+            return std::nullopt;
+        ++live;
+        out << stage << " slot " << unit.slot_index << " "
+            << state.env.defs[unit.type_index].unitname << " #" << unit.type_index << " XYZ "
+            << unit.pos_x << ',' << unit.pos_y << ',' << unit.pos_z << " facing " << unit.heading
+            << " health " << unit.health;
+        if (owner) {
+            const auto& seat = *owner;
+            if (unit.seat_byte >= OA_KINGDOMS_PLAYER_COUNT || unit.seat_byte != seat.index)
+                return std::nullopt;
+            const auto pool = seat.float_object;
+            if (!pool || pool > state.pools.size())
+                return std::nullopt;
+            const auto& info = state.info[unit.seat_byte];
+            out << " tick " << state.game.sim_tick << " update " << seat.body_tick << " seat "
+                << +seat.index << " id " << seat.directplay_id << " status " << +seat.status
+                << " group " << seat.group << " colour " << +info.colour << " mana "
+                << state.pools[pool - 1].level << " build " << unit.build_remaining << " dying "
+                << bool(unit.flags & OA_KINGDOMS_UNIT_DYING) << " selected "
+                << bool(unit.flags & sim::orders::k_order_selected);
+        }
+        if (state.chapter) {
+            out << " seat " << +unit.seat_byte;
+            auto link = unit.node_list;
+            std::size_t count = 0;
+            while (link) {
+                const auto* order = state.formations.order(link);
+                if (!order || ++count > state.nodes.size())
+                    return std::nullopt;
+                out << (count == 1 ? " orders " : ",") << state.labels.labels.at(order->kind).name;
+                link = order->next;
+            }
+        }
+        out << '\n';
+    }
+    return live;
+}
+
+/// The owner clock can run ahead of the local clock. Sample only after
+/// the corresponding unit walk or receipt of the complete update.
+void report_owner_update(Setup& state, uint8_t seat) {
+    if (state.trace_path.empty() || !state.load_failure.empty())
+        return;
+    if (seat >= OA_KINGDOMS_PLAYER_COUNT ||
+        !report_units(state, "NET", *state.report, &state.game.players[seat]))
+        state.load_failure = "invalid network unit or controller";
+}
+
+/// Apply the sender's rotating full record to the same map and scripts used
+/// by local placement.
+void read_owner_unit(void* owner, KingdomsUnit& unit, oa::netgame::BitReader& reader) {
+    namespace session = sim::core::session;
+    auto& active = match(owner);
+    auto cursor = stream_cursor(reader);
+    session::ApplyHooks apply{};
+    apply.context = owner;
+    apply.read_bits = stream_field;
+    apply.read_signed_bits = [](void*, remote::BitCursor& source, int32_t width) {
+        return static_cast<int32_t>(oa::netgame::bit_reader_read_signed(
+            static_cast<oa::netgame::BitReader*>(source.stream), width
+        ));
+    };
+    apply.clear_script_word = [](void* context, KingdomsUnit& target) {
+        sim::script::model_object(match(context).scripts, target.script_machine).draw_count = 0;
+    };
+    apply.motion_record = [](void* context, KingdomsUnit& target) {
+        return &match(context).motions.at(target.motion - 1);
+    };
+    apply.reparent = [](void* context, const session::CarryLink* link, uint32_t flag) {
+        sim::movement::net_handle_carry_link(
+            match(context).walk.world.ground.carry, std::bit_cast<KingdomsCarryRecord>(*link), flag
+        );
+    };
+    apply.unit_at = active.pieces.hooks.unit_for_ref;
+    apply.activity = active.activity;
+    constexpr uint32_t level_bits = 4;
+    session::sim_apply_full_unit_state(
+        active.env, cursor, unit, level_bits, active.env.map, active.env.footprint, apply
+    );
+    if (!oa::netgame::bit_reader_overrun(&reader))
+        report_owner_update(active, unit.seat_byte);
+}
+
+netgame::match_status::UnitStreamHooks owner_stream(Setup& active) {
+    netgame::match_status::UnitStreamHooks hooks{};
+    hooks.context = &active;
+    hooks.delta = read_owner_path;
+    hooks.ground = [](void* owner, oa::netgame::BitReader& reader) {
+        sim::movement::RemotePath scratch{};
+        netgame::match_status::net_read_discarded_unit_delta(
+            scratch, reader, coordinate_bits(match(owner).game)
+        );
+    };
+    hooks.move = [](void* owner, KingdomsUnit& unit) {
+        auto& state = match(owner);
+        sim::core::walk::step_motion(state.game, unit, *unit_definition(owner, unit), state.walk);
+    };
+    hooks.settle = [](void* owner, KingdomsUnit& unit) {
+        auto& state = match(owner);
+        sim::core::walk::settle_unit(state.game, unit, *unit_definition(owner, unit), state.walk);
+    };
+    hooks.full = read_owner_unit;
+    return hooks;
+}
+
+/// Broadcasts the commanded seat after its live units have stepped.
+void send_owner_state(void* context, KingdomsPlayer& player) {
+    auto& walk = *static_cast<MatchWalk*>(context);
+    auto& state = match(walk.env.calls.context);
+    const auto first = player.units_begin;
+    const auto last = player.units_end;
+    if (!first || last < first || last >= state.slots.size() || last - first >= favourite_units ||
+        state.rules.unit_modulus <= 0 ||
+        static_cast<uint32_t>(state.rules.unit_modulus) > last - first + 1)
+        records::not_implemented("owner unit window");
+    auto units = std::span(state.slots).subspan(first, last - first + 1);
+    std::array<sim::movement::UnitLinks, favourite_units> links{};
+    for (size_t i = 0; i < units.size(); ++i) {
+        const auto& unit = units[i];
+        if (!(unit.flags & OA_KINGDOMS_UNIT_ALIVE))
+            continue;
+        const auto* motion = unit.motion ? &state.motions.at(unit.motion - 1) : nullptr;
+        links[i] =
+            sim::core::walk::motion_links(unit, *unit_definition(&state, unit), motion, state.walk);
+    }
+    records::UnitStateHooks hooks{};
+    hooks.context = &state;
+    hooks.veteran_level = [](void* owner, const KingdomsUnit& unit) {
+        return match(owner).walk_state.level(unit);
+    };
+    hooks.changed = [](void* owner, oa_ref32 ref) {
+        auto& active = match(owner);
+        const auto& path = ground_path(&active.paths.at(ref - 1));
+        const auto& unit = active.slots.at(path.unit);
+        return records::net_path_changed(path, active.motions.at(unit.motion - 1));
+    };
+    hooks.write_delta = [](void* owner, oa_ref32 ref, oa::netgame::BitWriter& writer) {
+        auto& active = match(owner);
+        auto& path = ground_path(&active.paths.at(ref - 1));
+        const auto& unit = active.slots.at(path.unit);
+        const auto view = formation_view(active, unit);
+        records::net_pack_path_state(
+            path,
+            unit,
+            active.motions.at(unit.motion - 1),
+            *view.definition,
+            view.seat,
+            view.slots,
+            active.game,
+            active.game.map_bits_x,
+            active.game.map_bits_y,
+            writer
+        );
+    };
+    records::net_send_unit_state(
+        state.delivery,
+        state.state_cursors,
+        player,
+        state.rules,
+        {units.data(), &units.back()},
+        std::span(links).first(units.size()),
+        hooks
+    );
+    report_owner_update(state, player.index);
 }
 
 /// Ground and flight orders write the same packed order in the match store.
@@ -5686,6 +6127,14 @@ void bind_order_goals(Setup& setup) {
             movement::path_set_local_vtol_goal(*flight, goal, state.env.navigator_hooks);
             return;
         }
+        if (navigator > state.paths.size()) {
+            movement::path_set_goal(
+                state.remote_paths.at(navigator - state.paths.size() - 1),
+                goal,
+                state.env.navigator_hooks
+            );
+            return;
+        }
         auto& path = ground_path(&state.paths.at(navigator - 1));
         movement::path_bind_goal(
             path,
@@ -5929,6 +6378,8 @@ void bind_activity(Setup& setup) {
         const auto navigator = state.motions.at(unit.motion - 1).navigator;
         if (const auto* flight = state.env.motion.local_flyer(navigator))
             return flight->prefix.goal;
+        if (navigator > state.paths.size())
+            return state.remote_paths.at(navigator - state.paths.size() - 1).goal;
         return navigator ? state.paths.at(navigator - 1).goal : 0u;
     };
     queue.signal_effect = [](void* owner, KingdomsUnit& unit, int32_t code) {
@@ -6035,6 +6486,46 @@ void bind_death(Setup& setup) {
         if (!model.state || !model.geometry)
             records::not_implemented("spell model");
         return model.table();
+    };
+    setup.shot_hooks.scripts = announcements.scripts;
+    setup.shot_hooks.pieces = [](void* owner, const KingdomsUnit& unit, uint32_t, int32_t) {
+        return match(owner).announcements.calls.pieces(owner, unit);
+    };
+    auto& trails = setup.shot_hooks.trails;
+    trails.context = &setup;
+    trails.step = [](void* owner, oa_ref32 ref) -> uint8_t {
+        auto& state = match(owner);
+        return effects::render_reap_life_particles(
+            flame_emitter(state, ref).list, state.flame_store
+        );
+    };
+    trails.emit = [](void* owner,
+                     oa_ref32 ref,
+                     uint32_t count,
+                     const sim::map::CellPoint& at,
+                     const sim::map::CellPoint& velocity,
+                     int32_t life) {
+        auto& state = match(owner);
+        auto& emitter = flame_emitter(state, ref);
+        auto& store = state.flame_store;
+        // The batch may use the last free slot partway through an append.
+        if (store.nodes.size() - store.used < count) {
+            constexpr size_t block = 8192 / sizeof(effects::ParticleNode<effects::FlameParticle>);
+            state.flame_nodes.resize(store.used + std::max<size_t>(block, count));
+            store.nodes = state.flame_nodes;
+        }
+        effects::render_splice_particle_records(emitter, store, count, at, velocity, life);
+    };
+    setup.shot_env.calls.release_attachment = [](void* owner, oa_ref32 ref, int32_t flags) {
+        auto& state = match(owner);
+        auto& emitter = flame_emitter(state, ref);
+        if (effects::render_release_flames(
+                emitter.list,
+                state.flame_store,
+                static_cast<uint8_t>(flags),
+                static_cast<oa_ref32>(ModelEmitter::inactive)
+            ))
+            state.flames.at(ref - 1).reset();
     };
     setup.shot_hooks.guided = [](void* owner,
                                  const KingdomsGuidedBehavior& guide,
@@ -6273,6 +6764,13 @@ void bind_death(Setup& setup) {
     };
     env.calls.release_navigator = [](void* owner, oa_ref32 ref, int32_t) {
         auto& state = match(owner);
+        if (ref > state.paths.size()) {
+            auto& remote = state.remote_paths.at(ref - state.paths.size() - 1);
+            if (remote.kind != sim::movement::navigator_kind_remote_path || remote.goal)
+                records::not_implemented("release remote path goal");
+            remote = {};
+            return;
+        }
         auto& path = state.paths.at(ref - 1);
         if (path.kind != sim::movement::navigator_kind_waypoint_path)
             records::not_implemented("release non-ground navigator");
@@ -6331,6 +6829,11 @@ void bind_death(Setup& setup) {
         env.calls.send_unit_death = [](void* owner, KingdomsUnit& unit, int32_t kind) {
             sim::combat::net_send_unit_death(match(owner).announcements, unit, kind);
         };
+    env.calls.mission_word_three = [](void* owner, uint32_t id) {
+        auto& active = match(owner);
+        if (auto* player = records::net_death_notice_player(active.game, id))
+            active.env.calls.mission_word_two(owner, *player);
+    };
     auto& piece = setup.pieces.hooks;
     piece.lookup_text = [](void* owner, const char* key) {
         return data::languages::translate(&match(owner).battle_labels, key);
@@ -6358,6 +6861,22 @@ void bind_death(Setup& setup) {
             };
         ui::hud::ui_hud_post_death_text(player, match(owner).runtime_seed, hooks);
     };
+}
+
+/// Local result checks and placement replies consult the same end conditions.
+goals::Controller& current_victory(Setup& active) {
+    auto& victory = active.objectives;
+    const auto& lists = active.end.lists;
+    victory.enabled = lists.enabled;
+    victory.scripted = lists.scripted;
+    victory.won = lists.win;
+    return victory;
+}
+
+sim::core::session::SeatInfoHooks victory_seats(Setup& active) {
+    return {&active, [](void* context, const KingdomsPlayer& seat) {
+                return player_info(context, seat.player_info);
+            }};
 }
 
 /// The first sixteen references name victories, the next sixteen defeats.
@@ -6518,6 +7037,16 @@ void bind_player_status(Setup& setup) {
     auto& services = status.hooks;
     services.context = &setup;
     services.mission_kind = setup.hooks.session_kind;
+    // Direct LAN games have neither an online launch record nor a reporting library.
+    if (setup.room)
+        services.send_status =
+            [](void* owner, KingdomsPlayer& seat, uint32_t destination, uint8_t request) {
+                match(owner).room->send_status(seat, destination, request);
+            };
+    services.step_countdown = [](void*) {
+        netgame::match_status::core_step_countdown_timer(nullptr, false, {});
+    };
+    setup.hooks.step_countdown = services.step_countdown;
     services.info = [](void* owner, oa_ref32 ref) -> const KingdomsPlayerInfo& {
         return *player_info(owner, ref);
     };
@@ -6589,16 +7118,8 @@ void bind_player_status(Setup& setup) {
             records::not_implemented("mission end reference");
         if (active.chapter)
             ++active.chapter->victory_checks;
-        auto& victory = active.objectives;
-        const auto& lists = active.end.lists;
-        victory.enabled = lists.enabled;
-        victory.scripted = lists.scripted;
-        victory.won = lists.win;
-        const sim::core::session::SeatInfoHooks info{
-            owner, [](void* context, const KingdomsPlayer& seat) {
-                return player_info(context, seat.player_info);
-            }
-        };
+        auto& victory = current_victory(active);
+        const auto info = victory_seats(active);
         goals::Hooks hooks{};
         hooks.context = owner;
         hooks.campaign_victory = [](void* context, goals::Controller&) {
@@ -6783,7 +7304,14 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     const auto capacity = static_cast<int32_t>(setup.motions.size());
     for (int32_t i = 0; i < capacity; ++i)
         setup.free_motions[static_cast<std::size_t>(i)] = capacity - i;
-    env.motion = {setup.motions.data(), setup.free_motions.data(), capacity, capacity, setup.paths};
+    env.motion = {
+        setup.motions.data(),
+        setup.free_motions.data(),
+        capacity,
+        capacity,
+        setup.paths,
+        setup.remote_paths
+    };
     env.motion.local_flyers = setup.local_flyers;
     constexpr std::size_t cells_per_word = 4;
     setup.sight_words.resize((map.heights.size() + cells_per_word - 1) / cells_per_word);
@@ -6942,6 +7470,10 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         auto& active = match(owner);
         auto& pictures = active.animations;
         const auto& files = *active.catalogue.files;
+        active.software->load_effect_textures(active.game);
+        active.game.fx_flame = animation(active, "flame", "flame");
+        active.game.fx_blue_fire = animation(active, "BlueFire", "BlueFire");
+        active.game.fx_diesel_flame = animation(active, "DieselFlame", "DieselFlame");
         const auto death = pictures.open_gaf(files, "deathmagic", active.game.fx_pcx);
         active.game.fx_purpledeath = active.game.fx_purpledeath_b =
             pictures.find(death, "purpledeath");
@@ -7391,6 +7923,12 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     script.context = &setup;
     script.units = &env;
     script.sight_buffers = &setup.sight.buffers;
+    script.finish_starts = [](void* owner, int32_t event, int32_t routes) {
+        auto& state = match(owner);
+        (void)netgame::match_status::net_submit_match_report(
+            state.reports, event, static_cast<uint8_t>(routes), {}
+        );
+    };
     script.set_view = [](void* owner, int32_t x, int32_t y, int32_t glide) {
         auto& state = match(owner);
         present::view::render_set_view_or_target(state.game, x, y, glide, state.view_radar);
@@ -7490,6 +8028,25 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     auto& hooks = setup.hooks;
     hooks.context = &setup;
     hooks.seconds = elapsed;
+    if (setup.room)
+        hooks.sync_object = [](void* owner, int32_t force) {
+            auto& active = match(owner);
+            if (active.load_failure.empty() &&
+                !active.room->flush(display_clock(active), force != 0))
+                active.load_failure = "network channel flush";
+        };
+    if (setup.room)
+        hooks.dispatch_records = [](void* owner) {
+            auto& active = match(owner);
+            if (!active.load_failure.empty())
+                return;
+            auto& victory = current_victory(active);
+            const auto seats = victory_seats(active);
+            if (!active.room->dispatch(
+                    active.rules, owner_stream(active), {victory, active.selected.header, seats, {}}
+                ))
+                active.load_failure = "network state dispatch";
+        };
     hooks.scan_units = [](void* owner) { match(owner).formations.scan(); };
     hooks.virtual_slot = [](void* owner) {
         auto& state = match(owner);
@@ -7604,6 +8161,38 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     auto& visible = setup.battle.sight.effect_hooks;
     visible.context = &setup;
     visible.linked_draw = draw_shot_model;
+    visible.draw_frame = [](void* owner,
+                            int32_t x,
+                            int32_t y,
+                            int32_t half_width,
+                            int32_t half_height,
+                            int32_t alpha) {
+        auto pictures = model_picture_hooks(owner);
+        pictures.query = [](void* context, int32_t selector) {
+            return match(context).software->backend.query_value(selector);
+        };
+        pictures.mode = [](void* context, int32_t mode) {
+            match(context).software->backend.set_state(mode);
+        };
+        pictures.quad = [](void* context,
+                           oa_ref32 texture,
+                           std::span<const present::core::MarkerVertex, 4> corners) {
+            auto& state = match(context);
+            const auto& display = state.battle.hooks;
+            display.quad(
+                display.context, state.software->holder.backend, texture, corners, nullptr
+            );
+        };
+        present::core::render_draw_alpha_marker(
+            x,
+            y,
+            half_width,
+            half_height,
+            static_cast<uint32_t>(alpha),
+            match(owner).game.fx_white_texture,
+            pictures
+        );
+    };
     visible.prepare = [](void* owner, sim::visibility::EffectOwner&) {
         auto& state = match(owner);
         effects::FlyingDraw draw{};
@@ -7708,6 +8297,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             const auto& assets = state.types.weapons.at(behavior - 1).assets;
             return effects::render_draw_textured_beam(assets.lightning, shot, bolt);
         }
+        if (kind == fire || kind == bluefire || kind == dieselflame)
+            return draw_flame(state, shot);
         auto draw = sim::visibility::draw_timed_effect;
         switch (kind) {
         case ballistic:
@@ -7985,9 +8576,30 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             state.game, iterations, remaining, state.status
         );
     };
-    // Local play has no downloads or remote peers. Poll the roster at the
-    // loader's wait point so that the main thread can own the whole load.
-    hooks.sleep = [](void* owner, uint32_t) { poll_load(match(owner).game, owner, send_roster); };
+    hooks.mission_name = [](void* owner, oa_ref32 ref) -> const char* {
+        auto& state = match(owner);
+        if (ref != state.game.mission)
+            records::not_implemented("selected network mission");
+        return state.selected.mission_name;
+    };
+    hooks.mission_ready = [](void* owner, oa_ref32 ref, const char* name) -> uint32_t {
+        const auto& state = match(owner);
+        return ref == state.game.mission && state.selected.after_kingdom &&
+               !std::strcmp(name, state.selected.mission_name);
+    };
+    hooks.resolve_mission = [](void* owner, oa_ref32 ref, const char* name) -> int32_t {
+        auto& state = match(owner);
+        return state.hooks.mission_ready(owner, ref, name) && state.selected.strings[1][0] &&
+               state.game.unit_def_count > 1;
+    };
+    hooks.host_id = [](void* owner) { return match(owner).room->host_id(); };
+    hooks.sleep = [](void* owner, uint32_t) {
+        auto& state = match(owner);
+        if (!state.room)
+            poll_load(state.game, owner, send_roster);
+        else if (!state.room->poll_load(owner, send_roster))
+            state.load_failure = "network load acknowledgement";
+    };
 }
 
 /// Switches from the installed directory to the active sides. Keep the directory
@@ -8206,6 +8818,13 @@ bool select_types(
             return sim::combat::sim_init_ballistic_velocity(shot, unit, slot, site, state.shot_env);
         case dropped:
             return sim::combat::sim_init_interpolated_shot(shot, unit, slot, site, state.shot_env);
+        case fire:
+        case bluefire:
+        case dieselflame:
+            sim::combat::sim_init_timed_shot(
+                shot, unit, slot, site, state.shot_env, state.shot_hooks.flight
+            );
+            return launch_flame(state, shot, assets.flame);
         case lightning:
             // Software spells have no hardware effect name or texture table.
             return sim::combat::sim_bind_named_weapon(
@@ -8258,6 +8877,8 @@ bool select_types(
     bind_waypoints(setup);
     bind_model_effects(setup);
     bind_death(setup);
+    if (setup.room)
+        setup.walk.send_state = send_owner_state;
     setup.walk_state.bind(setup.walk);
     sim::combat::bind_weapon_slots<clear_target>(env.calls);
     setup.images.resize(setup.types.units.size());
@@ -8720,44 +9341,21 @@ static bool issue_replay_move(Setup& state, uint32_t slot, std::ostream& out) {
     return issue_ground_order(state, slot, destination, out);
 }
 
-/// Prints the same live records at placement and after a completed replay.
-static std::optional<std::size_t> report_units(Setup& state, const char* stage, std::ostream& out) {
-    std::size_t live = 0;
-    for (const auto& unit : state.slots) {
-        if (!(unit.flags & OA_KINGDOMS_UNIT_ALIVE))
-            continue;
-        if (!unit.type_index || unit.type_index >= state.env.def_count)
-            return std::nullopt;
-        ++live;
-        out << stage << " slot " << unit.slot_index << " "
-            << state.env.defs[unit.type_index].unitname << " #" << unit.type_index << " XYZ "
-            << unit.pos_x << ',' << unit.pos_y << ',' << unit.pos_z << " facing " << unit.heading
-            << " health " << unit.health;
-        if (state.chapter) {
-            out << " seat " << +unit.seat_byte;
-            auto link = unit.node_list;
-            std::size_t count = 0;
-            while (link) {
-                const auto* order = state.formations.order(link);
-                if (!order || ++count > state.nodes.size())
-                    return std::nullopt;
-                out << (count == 1 ? " orders " : ",") << state.labels.labels.at(order->kind).name;
-                link = order->next;
-            }
-        }
-        out << '\n';
-    }
-    return live;
-}
-
 /// The local result is latched by the match, even if more input is scheduled.
 static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput output) {
     const tick::TickRecords records{&state.env, &state.walk, &state.queue, &state.sight};
     auto& game = state.game;
     std::size_t done = 0;
-    while (done < count && game.finish_clock < 0) {
-        if (!tick::pump_local_ticks(
-                game, state.clock, state.speed, records, state.hooks, 1, output
+    while (done < count && state.load_failure.empty() && game.finish_clock < 0) {
+        if (!tick::pump_match_ticks(
+                game,
+                state.clock,
+                state.speed,
+                records,
+                state.hooks,
+                1,
+                output,
+                state.room ? tick::ReplaySession::network : tick::ReplaySession::local
             ))
             break;
         ++done;
@@ -8979,12 +9577,26 @@ std::string check_match(
     bool give_orders,
     GroundPicture* picture,
     LiveBattle* live,
-    const SkirmishSides* sides
+    const SkirmishSides* sides,
+    LanRoom* lan
 ) {
     completed = false;
     if (!story && !metadata.has_scenario.empty() && metadata.has_scenario != "0")
         return "A scripted map cannot use fixed skirmish starts.";
-    auto setup = std::make_unique<Setup>(store);
+    auto state = lan ? nullptr : std::make_unique<MatchState>();
+    auto setup = std::make_unique<Setup>(store, lan ? lan->state() : *state);
+    setup->owned_state = std::move(state);
+    if (lan) {
+        setup->room = lan;
+        setup->rules = lan->settings();
+        // The host publishes the god appearance time in its player setup.
+        // Map scripts can still cancel the schedule during mission setup.
+        setup->gods.second = lan->host_info().copied_word;
+        out << "Kingdoms god appearance second " << setup->gods.second << '\n';
+        setup->schema.header = setup->selected.header;
+        if (setup->rules.unit_modulus <= 0 || setup->rules.unit_modulus > favourite_units)
+            return "The network unit limit is outside the pool.";
+    }
     setup->terrain_file = std::move(terrain_file);
     setup->walk_state.keyboard = &keyboard;
     auto& game = setup->game;
@@ -9011,7 +9623,17 @@ std::string check_match(
     selected.water_does_damage = formats::tdf::parse_int(metadata.water_does_damage.c_str());
     selected.water_damage = formats::tdf::parse_int(metadata.water_damage.c_str());
     selected.has_scenario = formats::tdf::parse_int(metadata.has_scenario.c_str());
-    LoadDialog loading(store, loading_frame, metadata.mission_name, setup->selected.header.kind);
+    if (lan) {
+        const auto& host = lan->host_info();
+        static_assert(sizeof(selected.mission_name) >= sizeof(host.map_name));
+        std::memcpy(selected.mission_name, host.map_name, sizeof(host.map_name));
+        selected.after_kingdom = 1;
+        if (auto error = lan->start_loading(); !error.empty())
+            return error;
+    }
+    LoadDialog loading(
+        store, loading_frame, metadata.mission_name, setup->selected.header.kind, setup->info
+    );
     // The map description, ground and map data have already been read.
     constexpr uint8_t complete = 100;
     ui::frontend::LoadStageMarks stages{.map = complete, .terrain = complete, .map_data = complete};
@@ -9040,7 +9662,10 @@ std::string check_match(
             return "Unknown or unplayable side: " + sides->player + ".";
         if (setup->rules.enemy_side < 0)
             return "Unknown or unplayable side: " + sides->computer + ".";
-    } else if (!story && game.side_count <= setup->rules.enemy_side)
+    } else if (
+        !story &&
+        (game.side_count <= setup->rules.side || game.side_count <= setup->rules.enemy_side)
+    )
         return "The two skirmish sides are missing.";
     if (!read_table(
             store, "gamedata/moveinfo.tdf", setup->movement, data::defs_movement::load_text
@@ -9119,8 +9744,8 @@ std::string check_match(
         word(hash, setup->rules.random_start_locations);
         word(hash, setup->rules.crusades_balance);
         hash_pool(hash, *setup);
-        out << "Skirmish setup: " << game.side_count << " sides, " << env.def_count - 1
-            << " unit types, " << game.feature_def_count << " feature types\n"
+        out << (lan ? "Network setup: " : "Skirmish setup: ") << game.side_count << " sides, "
+            << env.def_count - 1 << " unit types, " << game.feature_def_count << " feature types\n"
             << "Unit pool: " << env.unit_count << " slots, " << game.units_per_player
             << " per seat, one spare\n";
         for (const auto& player : game.players) {
@@ -9152,10 +9777,11 @@ std::string check_match(
             const std::string_view name(key);
             sha::update(hash, {reinterpret_cast<const uint8_t*>(name.data()), name.size()});
             out << "Seat " << +player.index << " ("
-                << (player.status == tick::seat_mode_local ? "local" : "computer") << ", "
-                << side.nameprefix << "), slots " << player.units_begin << '-' << player.units_end
-                << ": " << marker.special_what << " " << marker.x << ',' << marker.z
-                << " cells, raw XZ " << x << ',' << z << ", definition " << name << " #"
+                << (player.status == tick::seat_mode_local ? "local"
+                                                           : (lan ? "remote" : "computer"))
+                << ", " << side.nameprefix << "), slots " << player.units_begin << '-'
+                << player.units_end << ": " << marker.special_what << " " << marker.x << ','
+                << marker.z << " cells, raw XZ " << x << ',' << z << ", definition " << name << " #"
                 << definition.id << ", max health " << definition.max_damage << '\n';
         }
         const auto digest = sha::to_hex(sha::finish(hash));
@@ -9171,6 +9797,11 @@ std::string check_match(
     }
     if (!select_types(*setup, store, context, out))
         return "Missing commander in the match unit table.";
+    if (lan) {
+        if (auto error = lan->exchange_units(types); !error.empty())
+            return error;
+        out << "Network mission selected. Unit names agreed.\n";
+    }
     ui::hud::set_hud_bounds(game, setup->play_area, display_width, display_height);
     const auto& area = setup->play_area;
     if (picture && picture->drag_start) {
@@ -9183,6 +9814,18 @@ std::string check_match(
         bind_story(*setup);
     uint32_t local_slot = 0;
     const auto pending = ui_start_match_loading(*setup, out);
+    if (lan) {
+        if (!pending.empty() || lan->stage() != LanStage::loaded)
+            return "The network match did not finish loading." + pending;
+        const auto& script = setup->load.script_hooks.owner;
+        const auto& remote = game.players[game.local_seat == 0 ? 1 : 0];
+        const auto side = script.player_info(script.context, remote)->side;
+        const auto id = script.type_id(script.context, game.sides[side].commander);
+        sim::orders::ConstructionEnv build{};
+        bind_build_completion(*setup, build.hooks);
+        if (auto error = lan->exchange_commanders(build, static_cast<uint16_t>(id)); !error.empty())
+            return error;
+    }
     if (story) {
         auto& chapter = *setup->chapter;
         out << "Scenario: " << setup->schema.cob;
@@ -9237,6 +9880,14 @@ std::string check_match(
                 return "Missing skirmish seat " + std::to_string(i) + ".";
             const auto side = script.player_info(script.context, seat)->side;
             const auto id = script.type_id(script.context, game.sides[side].commander);
+            if (lan && i != game.local_seat) {
+                // exchange_commanders checked this slot and the completed build.
+                // The first full state from its owner is still outstanding.
+                if (seat.unit_limit != 1 || lan->stage() != LanStage::placed)
+                    return "Missing remote commander placement.";
+                out << "Remote commander built. Awaiting owner state.\n";
+                continue;
+            }
             const auto slot = live_type_slot(seat, setup->slots, id);
             if (i == game.local_seat)
                 local_slot = slot;
@@ -9305,6 +9956,11 @@ std::string check_match(
             }
         }
         advanced += advance(ticks - advanced);
+        // Receive the peer's final update before closing both channels.
+        if (lan && advanced && setup->load_failure.empty())
+            setup->hooks.dispatch_records(setup.get());
+        if (!setup->load_failure.empty())
+            return "Match stopped at " + std::string(setup->load_failure) + ".";
         if (!setup->trace_failed &&
             (advanced != setup->sampled || (advanced != ticks && game.finish_clock < 0)))
             return "The skirmish stopped before the requested tick.";
@@ -9350,7 +10006,7 @@ std::string check_match(
         out << "Battle view: " << frame.width() << 'x' << frame.height() << " at " << game.view_x
             << ',' << game.view_y << " pixels, visible units: " << game.hot_index << ".\n"
             << "Not drawn: ";
-        out << "unit cards.\n";
+        out << "unit gauges and action text.\n";
         if (setup->next_layer)
             out << "Linked shot pictures: " << setup->next_layer << ".\n";
         if (setup->picture)

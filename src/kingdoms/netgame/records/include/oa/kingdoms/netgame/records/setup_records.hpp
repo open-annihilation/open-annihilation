@@ -42,6 +42,12 @@ struct SetupSeatAccess {
     static uint32_t in_use(const KingdomsPlayer& p) { return p.occupied; }
 };
 
+/// Finds the player whose last unit was removed in a network match.
+/// @param game live seats and the local player's notice gate
+/// @param id network id of the owner
+/// @return the player to announce, or null for a suppressed or unknown player
+[[nodiscard]] KingdomsPlayer* net_death_notice_player(KingdomsGame& game, uint32_t id);
+
 namespace wire {
 #pragma pack(push, 1)
 
@@ -56,6 +62,12 @@ OA_ASSERT_SIZE(PlayerSetup, 157);
 OA_ASSERT_OFFSET(PlayerSetup, type, 0);
 OA_ASSERT_OFFSET(PlayerSetup, info, 1);
 } // namespace wire
+
+/// @param nav ground path with the last transmitted blockage
+/// @param motion current motion of its unit
+/// @return one if the path was edited or the blocked state changed, zero otherwise
+[[nodiscard]] uint32_t
+net_path_changed(const sim::movement::Navigator& nav, const sim::movement::Motion& motion) noexcept;
 
 /// Appends a ground path to the unit-state stream and acknowledges its change.
 ///

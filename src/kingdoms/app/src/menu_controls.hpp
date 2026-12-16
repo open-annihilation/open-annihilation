@@ -55,13 +55,17 @@ void set_hover_text(oa::formats::gui::Caption& caption, const std::string& text)
 /// @param[in,out] frame destination
 /// @param x first column
 /// @param y first row
+/// @param width destination width, zero keeps the source dimensions
+/// @param height destination height, zero keeps the source dimensions
 /// @return empty on success or the error
 [[nodiscard]] std::string draw_jpeg(
     oa::AssetStore& store,
     const std::string& file,
     present::surface::Frame& frame,
     int32_t x,
-    int32_t y
+    int32_t y,
+    int32_t width = 0,
+    int32_t height = 0
 );
 
 /// The picture file that holds the pointer's cursor.

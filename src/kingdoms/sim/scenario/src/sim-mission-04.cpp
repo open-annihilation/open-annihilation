@@ -102,15 +102,7 @@ void sim_open_match_kind(
         info(hooks, player).colour = no_colour;
     for (const auto& player : seats) {
         auto& record = info(hooks, player);
-        static_assert(sizeof record.block_after_unit_modulus_low == sizeof(uint8_t));
-        uint8_t flags{};
-        std::memcpy(
-            &flags, record.block_after_unit_modulus_low, sizeof record.block_after_unit_modulus_low
-        );
-        flags &= keep_setup;
-        std::memcpy(
-            record.block_after_unit_modulus_low, &flags, sizeof record.block_after_unit_modulus_low
-        );
+        record.session_flags &= keep_setup;
     }
     ai::knowledge::sim_load_ai_names(lobby, names, seed, hooks.names);
     if (kind == campaign || kind == skirmish) {

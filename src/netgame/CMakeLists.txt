@@ -3,12 +3,12 @@
 
 # Network play's transport and wire formats: the condenser and its frames,
 # records, bitstream and unit-state codecs, the DirectPlay 4 core protocol
-# over TCP/IP, TA's session layer, the player slots and the sockets
-# (socket/socket_host.cpp, the one source that calls the system's socket
-# functions). The session, frame, condenser and wire rules live in
-# transport/, which both games may call. The modules below build the match,
+# over TCP/IP, the session layer and the player slots. Both games share
+# the sockets in socket/ and the session, frame, condenser and wire rules
+# in transport/. The modules below build the match,
 # the multiplayer frontend states and the network console commands on it.
 add_subdirectory(transport)
+add_subdirectory(socket)
 add_subdirectory(match-records)
 add_library(oa-netgame
   network.cpp
@@ -23,20 +23,9 @@ add_library(oa-netgame
 add_library(oa::netgame ALIAS oa-netgame)
 target_link_libraries(oa-netgame PRIVATE oa-base-game-math oa-base-text oa-present)
 target_include_directories(oa-netgame PUBLIC include)
-target_link_libraries(oa-netgame PUBLIC oa-netgame-transport oa-netgame-match-records
+target_link_libraries(oa-netgame PUBLIC oa-netgame-transport oa-netgame-socket oa-netgame-match-records
   oa-base-bytes oa-formats-sqsh oa-options oa-core-types
   PRIVATE oa-base-game-loop)
-# The sockets, and the system library they need on Windows.
-add_subdirectory(socket)
-if(WIN32)
-  if(OA_WINDOWS_95)
-    # Windows 95 ships Winsock 1.1. Winsock 2 arrived with an update to it and
-    # with Windows 98, so ws2_32.dll is not on a Windows 95 CD at all.
-    target_link_libraries(oa-netgame PUBLIC wsock32)
-  else()
-    target_link_libraries(oa-netgame PUBLIC ws2_32)
-  endif()
-endif()
 
 # The frame commands: condenser frames decoded, re-encoded, stored and
 # encoded.

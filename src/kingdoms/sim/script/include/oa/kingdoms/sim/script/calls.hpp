@@ -260,6 +260,9 @@ struct PieceLinks {
     ScriptPiece* (*piece)(void*, oa_ref32){};
     const PieceModel* (*model)(void*, oa_ref32){};
     const ScriptVertex* (*vertices)(void*, oa_ref32){};
+    /// Original mesh vertices when the model and its animated instance use separate stores.
+    /// A single address space resolves both through vertices.
+    const ScriptVertex* (*model_vertices)(void*, oa_ref32){};
 };
 
 /// Calls on the effects object, its emitter and its two surfaces.

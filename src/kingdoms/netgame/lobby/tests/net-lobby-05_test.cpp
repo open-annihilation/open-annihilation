@@ -349,7 +349,7 @@ struct Room {
         auto& seat = game.players[slot];
         seat.occupied = used;
         seat.status = status;
-        std::memcpy(info[slot].block_after_unit_modulus_low, &options, sizeof options);
+        info[slot].session_flags = options;
         info[slot].flags_hi = flags;
     }
 };

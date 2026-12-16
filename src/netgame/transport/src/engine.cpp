@@ -22,9 +22,11 @@ uint32_t next_random(Engine* e) {
     return x;
 }
 
-void copy_name(char* out, const char* in) {
+/// Keeps names within both their field and the current game's limit.
+template <std::size_t Size>
+void copy_name(char (&out)[Size], const char* in, std::size_t limit = max_name_chars) {
     std::size_t n = 0;
-    for (; in != nullptr && in[n] != '\0' && n < max_name_chars; ++n)
+    for (; in != nullptr && n < limit && n < Size - 1 && in[n] != '\0'; ++n)
         out[n] = in[n];
     out[n] = '\0';
 }
@@ -266,7 +268,8 @@ void post_destroy_player(Engine* e, const PlayerInfo& p) {
 }
 
 void post_session_desc(Engine* e) {
-    uint8_t image[system_message::session_desc_image_bytes + 2 * (max_name_chars + 1)]{};
+    uint8_t image
+        [system_message::session_desc_image_bytes + sizeof e->session_name + sizeof e->password]{};
     std::size_t at = system_message::session_desc_image_bytes;
     SessionDesc d = e->desc;
     d.name_pointer = image_string(image, &at, e->session_name);
@@ -810,7 +813,7 @@ void peer_roster(Engine* e, const Message& m, const Address& source) {
         return;
     e->joined_roster_pending = false;
     e->desc = m.desc;
-    copy_name(e->session_name, m.session_name);
+    copy_name(e->session_name, m.session_name, e->config.session_name_limit);
     copy_name(e->password, m.password);
     e->desc.current_players = 0;
     for (uint32_t i = 0; i < m.roster_count; ++i) {
@@ -853,7 +856,7 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
             return;
         entry->instance = instance;
         entry->desc = m.desc;
-        copy_name(entry->name, m.session_name);
+        copy_name(entry->name, m.session_name, e->config.session_name_limit);
         entry->host = sender_endpoint(m.reply_to, source);
         return;
     }
@@ -903,7 +906,7 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
     case command::session_desc_changed:
         if (e->state == EngineState::open_client) {
             e->desc = m.desc;
-            copy_name(e->session_name, m.session_name);
+            copy_name(e->session_name, m.session_name, e->config.session_name_limit);
             copy_name(e->password, m.password);
             post_session_desc(e);
         }
@@ -1171,7 +1174,7 @@ uint32_t engine_host(
     e->id_key = next_random(e);
     e->desc.reserved[0] = e->id_key;
     e->desc.current_players = 0;
-    copy_name(e->session_name, name);
+    copy_name(e->session_name, name, e->config.session_name_limit);
     copy_name(e->password, password);
     if (e->password[0] != '\0')
         e->desc.flags |= session_flag::password_required;
@@ -1230,7 +1233,7 @@ uint32_t engine_join(Engine* e, const Guid& instance, const char* password, uint
     for (auto& p : e->players)
         p = EnginePlayer{};
     e->desc = entry->desc;
-    copy_name(e->session_name, entry->name);
+    copy_name(e->session_name, entry->name, e->config.session_name_limit);
     copy_name(e->password, password);
     e->name_server = entry->host;
     e->session_lost = false;
@@ -1395,7 +1398,7 @@ uint32_t engine_set_session_desc(
     d.reserved[0] = e->id_key;
     d.current_players = e->desc.current_players;
     e->desc = d;
-    copy_name(e->session_name, name);
+    copy_name(e->session_name, name, e->config.session_name_limit);
     copy_name(e->password, password);
     if (e->password[0] != '\0')
         e->desc.flags |= session_flag::password_required;

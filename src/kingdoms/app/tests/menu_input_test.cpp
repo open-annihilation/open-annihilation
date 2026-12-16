@@ -21,7 +21,6 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <vector>
 
 namespace {
@@ -397,13 +396,11 @@ void the_screen_receives_the_other_controls() {
     (void)menu.handle(release(121, 298));
     OA_CHECK(menu.take_action() == MenuAction::none);
     OA_CHECK(menu.take_reports().empty());
-    for (const auto& [x, y, name] : {
-             std::tuple{518, 300, "PlayPlayer"},
-         }) {
-        (void)menu.handle(press(x, y));
-        (void)menu.handle(release(x, y));
-        OA_CHECK(menu.take_choice() == name);
-    }
+    (void)menu.handle(press(518, 300));
+    OA_CHECK(menu.take_action() == MenuAction::multiplayer);
+    (void)menu.handle(release(518, 300));
+    OA_CHECK(menu.take_action() == MenuAction::none);
+    OA_CHECK(menu.take_reports().empty());
     (void)menu.handle(press(159, 107));
     OA_CHECK(menu.take_choice() == "Credits");
     OA_CHECK(menu.take_choice().empty());

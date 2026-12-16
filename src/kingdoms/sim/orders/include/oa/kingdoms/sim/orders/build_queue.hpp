@@ -51,7 +51,8 @@ struct BuildQueueHooks {
     NearbyHooks nearby{};
     uint8_t block_when_clear{};
 
-    /// The builder routines use their seat's low slots and squad views.
+    /// A queue with live squad links uses the packed table directly. Otherwise
+    /// the builder routines use their seat's low slots and squad views.
     /// Resolve a state reference to its current builder view, including the
     /// same unit list. Assignment updates both views before returning.
     SquadHelper* (*builder_at)(void* context, oa_ref32 state){};

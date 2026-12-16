@@ -52,6 +52,13 @@ struct MatchSoftware {
     void* owner{};
     const ui::hud::Radar* radar{};
     ui::hud::HudDrag drag{};
+    /// Match holding this device's two solid textures. It outlives the display.
+    KingdomsGame* effect_owner{};
+
+    /// Uploads the black and white effect textures when the match artwork loads.
+    /// @param[out] game match that keeps both handles until the display closes
+    void load_effect_textures(KingdomsGame& game);
+
     /// One five-row health plate for each of the 31 damage steps.
     std::vector<uint16_t> health_samples{};
     oa_ref32 health_texture{};

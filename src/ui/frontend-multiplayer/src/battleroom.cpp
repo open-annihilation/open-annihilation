@@ -12,6 +12,7 @@
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mod_profile/overrides.hpp"
+#include "oa/netgame/match_records/seats.hpp"
 #include "oa/netgame/player_slots.hpp"
 #include "oa/netgame/presence.hpp"
 #include "oa/netgame/private_channel.hpp"
@@ -4288,22 +4289,17 @@ bool lobby_color_available(Lobby& lobby, uint32_t player_id, int32_t color) noex
 }
 
 bool lobby_assign_free_color(Lobby& lobby, uint32_t player_id, uint32_t color) noexcept {
-    auto candidate = color;
-    for (int32_t tries = 0;;) {
-        if (candidate >= static_cast<uint32_t>(kColorCount))
-            candidate = 0;
-        bool used = false;
-        for (int32_t slot = 0; slot < kSlotCount && !used; ++slot) {
-            auto& player = slot_player(lobby, slot);
-            used = player.status != kSlotOpen && player.status != kSlotBlocked &&
-                   player.player_id != player_id && info_of(lobby, player).color == candidate;
+    const auto candidate = netgame::match_records::choose_colour(
+        color, kColorCount, netgame::match_records::FullPalette::after_last, [&](uint32_t choice) {
+            for (int32_t slot = 0; slot < kSlotCount; ++slot) {
+                auto& player = slot_player(lobby, slot);
+                if (player.status != kSlotOpen && player.status != kSlotBlocked &&
+                    player.player_id != player_id && info_of(lobby, player).color == choice)
+                    return false;
+            }
+            return true;
         }
-        if (!used)
-            break;
-        ++candidate;
-        if (++tries >= kColorCount)
-            break;
-    }
+    );
     const auto value = static_cast<uint8_t>(candidate);
     if (player_id == local_player(lobby).player_id) {
         local_info(lobby).color = value;
@@ -4883,29 +4879,21 @@ void lobby_add_computer(Lobby& lobby, int32_t slot) noexcept {
 // ---------------------------------------------------------------------------
 // Machine groups
 
+namespace {
+uint32_t active_machine(const Player& player) noexcept {
+    return slot_active(player) ? player.machine_group : 0;
+}
+} // namespace
+
 void note_shared_machines(Game& game) noexcept {
-    uint32_t members[kMachineGroupCount + 1]{};
-    game.shared_machines = 0;
-    for (const auto& player : game.players) {
-        const auto group = player.machine_group;
-        if (!slot_active(player) || group == 0 || group > kMachineGroupCount)
-            continue;
-        if (++members[group] > 1) {
-            game.shared_machines = 1;
-            return;
-        }
-    }
+    game.shared_machines =
+        netgame::match_records::shared_machine<kMachineGroupCount>(game.players, active_machine);
 }
 
 uint32_t free_machine_group(const Game& game) noexcept {
-    for (uint32_t group = 1; group <= kMachineGroupCount; ++group) {
-        bool held = false;
-        for (const auto& player : game.players)
-            held = held || (slot_active(player) && player.machine_group == group);
-        if (!held)
-            return group;
-    }
-    return 0;
+    return netgame::match_records::free_machine_group(
+        game.players, kMachineGroupCount, active_machine
+    );
 }
 
 int32_t machine_broadcast_targets(const Game& game, uint32_t (&ids)[kSlotCount]) noexcept {

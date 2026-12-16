@@ -213,12 +213,19 @@ def play_demo(game, archive):
 
 
 def skirmish(game):
-    """Check the four setup buttons, Previous, Play and the return to setup."""
+    """Open the connection screen before and after running a local battle."""
     def click(x, y):
         return [dict(kind=kind, x=x, y=y) for kind in ("pointer_move", "button_down", "button_up")]
 
     enter = click(121, 298)
-    steps = [enter, click(78, 432), enter, click(563, 432), tap("key", "cancel"), tap("key", "cancel"), enter]
+    opponent = click(518, 300)
+    previous = click(78, 432)
+    cancel = tap("key", "cancel")
+    # Escape leaves a live battle in its setup panel. Return to the menu
+    # there and check that network play is still reachable after teardown.
+    steps = [opponent, previous, opponent, cancel,
+             enter, previous, enter, click(563, 432), cancel, previous,
+             opponent, cancel, enter]
     with tempfile.TemporaryDirectory() as home:
         root = Path(home)
         script = root / "battle.json"
@@ -239,7 +246,9 @@ def skirmish(game):
         setup = "battlemenusingle"
         screens = [line.removeprefix("OA screen ") for line in run.stdout.splitlines()
                    if line.startswith("OA screen ")]
-        if (run.returncode or screens != [setup, "mainmenu1", setup, "mainmenu1", setup] or
+        connection = ["selectgame", "mainmenu1"]
+        expected = connection * 2 + [setup, "mainmenu1"] * 2 + connection + [setup]
+        if (run.returncode or screens != expected or
                 run.stdout.count("Skirmish battle at tick 1, visible units 1.") != 1 or
                 run.stdout.count("Terrain: Abnar's Terrace, 288x224 cells") != 1 or
                 "Seat 0 (local, ARA)" not in run.stdout or "Seat 1 (computer, TAR)" not in run.stdout):

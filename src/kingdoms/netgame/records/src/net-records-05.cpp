@@ -23,17 +23,7 @@ using oa::netgame::load_u32;
 using oa::netgame::store_u16;
 using oa::netgame::store_u32;
 using Bytes = std::span<const uint8_t>;
-constexpr auto layout = [] {
-    constexpr auto numbers = kingdoms_record_layout();
-    oa::netgame::RecordLayout result{};
-    result.first_type = numbers.first_type;
-    result.last_type = numbers.last_type;
-    result.self_sized_first = numbers.self_sized_first;
-    result.self_sized_last = numbers.self_sized_last;
-    std::copy_n(numbers.length, record_slot_count, result.length);
-    std::copy_n(numbers.phase, record_slot_count, result.phase);
-    return result;
-}();
+constexpr auto layout = kingdoms_record_layout();
 constexpr uint8_t seats = OA_KINGDOMS_PLAYER_COUNT;
 constexpr uint8_t local = 1, computer = 2, mirrored = 3;
 constexpr uint32_t absent = static_cast<uint32_t>(OA_KINGDOMS_NET_NO_ID);

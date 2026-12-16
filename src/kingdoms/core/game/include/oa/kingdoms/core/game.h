@@ -211,8 +211,10 @@ typedef struct KingdomsMatchSettings {
 
 /* The block a seat's player_info slot points at. */
 typedef struct KingdomsPlayerInfo {
-    uint8_t block_before_colour[0x85]; /* carried with the info block */
-    uint8_t side;                      /* index of the side whose commander starts for this seat */
+    char map_name[129]; /* the host's map, empty for a guest */
+    uint8_t block_after_map_name[3];
+    uint8_t lobby_role; /* 1 for a playing seat */
+    uint8_t side;       /* index of the side whose commander starts for this seat */
     uint8_t colour;
     uint8_t host;         /* nonzero: colour and machine-group updates are applied */
     uint16_t copied_word; /* ? stored from the match setup; a simulation step does not read it */
@@ -222,9 +224,9 @@ typedef struct KingdomsPlayerInfo {
     char stored_text[OA_KINGDOMS_INFO_TEXT_BYTES]; /* ? copied when the info block is created */
     uint8_t block_after_stored_text[0x2];          /* carried with the info block */
     uint16_t unit_modulus_low;                     /* low half of the match's unit modulus */
-    uint8_t block_after_unit_modulus_low[0x1];     /* carried with the info block */
-    uint8_t flags;                                 /* OA_KINGDOMS_INFO_* */
-    uint8_t flags_hi;                              /* OA_KINGDOMS_INFO_HI_* */
+    uint8_t session_flags; /* player count in the low nibble, session and ready bits above */
+    uint8_t flags;         /* OA_KINGDOMS_INFO_* */
+    uint8_t flags_hi;      /* OA_KINGDOMS_INFO_HI_* */
 } KingdomsPlayerInfo;
 
 /* One slot of a seat's pool window: the level, what was produced, and what
@@ -392,7 +394,7 @@ typedef struct KingdomsGame {
     KingdomsMessage messages[OA_KINGDOMS_MESSAGE_COUNT];
     uint32_t ping_stamp; /* compared with the clock, then advanced */
     KingdomsPlayer players[OA_KINGDOMS_PLAYER_RECORD_COUNT];
-    uint8_t block_after_players[0x4];           /* carried with the match record */
+    uint32_t shared_machines; /* nonzero when two active seats share a machine group */
     uint32_t loaded_ack[OA_KINGDOMS_ACK_COUNT]; /* 1 per seat once that seat has loaded */
     uint32_t roster_ack[OA_KINGDOMS_ACK_COUNT]; /* 1 per seat index below the walked count */
     uint8_t block_after_roster_ack[0x58];       /* carried with the match record */
@@ -460,7 +462,9 @@ typedef struct KingdomsGame {
     oa_ref32 fx_pcx;                                 /* effect picture sheet */
     oa_ref32 colorlogos_pcx;                         /* coloured side logos */
     oa_ref32 radar_tile_pixels;                      /* pixel storage for the radar tile */
-    uint8_t block_after_radar_tile_pixels[0x44];     /* carried with the match record */
+    uint8_t block_after_radar_tile_pixels[0x3c];     /* carried with the match record */
+    oa_ref32 fx_black_texture;                       /* opaque black for shaded rectangles */
+    oa_ref32 fx_white_texture;                       /* opaque white for effect markers */
     oa_ref32 weapon_up;                              /* weapon picture, raised */
     oa_ref32 weapon_down;                            /* weapon picture, pressed */
     oa_ref32 weapon_disabled;                        /* weapon picture, unavailable */
@@ -690,7 +694,9 @@ OA_ASSERT_OFFSET(KingdomsMatchSettings, enemy_side, 0x1d);
 OA_ASSERT_OFFSET(KingdomsMatchSettings, favorite_units, 0x21);
 
 OA_ASSERT_SIZE(KingdomsPlayerInfo, 0x9c);
-OA_ASSERT_OFFSET(KingdomsPlayerInfo, block_before_colour, 0x0);
+OA_ASSERT_OFFSET(KingdomsPlayerInfo, map_name, 0x0);
+OA_ASSERT_OFFSET(KingdomsPlayerInfo, block_after_map_name, 0x81);
+OA_ASSERT_OFFSET(KingdomsPlayerInfo, lobby_role, 0x84);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, side, 0x85);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, colour, 0x86);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, host, 0x87);
@@ -701,7 +707,7 @@ OA_ASSERT_OFFSET(KingdomsPlayerInfo, stored_mark, 0x8e);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, stored_text, 0x8f);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, block_after_stored_text, 0x95);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, unit_modulus_low, 0x97);
-OA_ASSERT_OFFSET(KingdomsPlayerInfo, block_after_unit_modulus_low, 0x99);
+OA_ASSERT_OFFSET(KingdomsPlayerInfo, session_flags, 0x99);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, flags, 0x9a);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, flags_hi, 0x9b);
 
@@ -823,7 +829,7 @@ OA_ASSERT_OFFSET(KingdomsGame, assem_pts, 0x20);
 OA_ASSERT_OFFSET(KingdomsGame, messages, 0x24);
 OA_ASSERT_OFFSET(KingdomsGame, ping_stamp, 0x2400);
 OA_ASSERT_OFFSET(KingdomsGame, players, 0x2404);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_players, 0x2fb4);
+OA_ASSERT_OFFSET(KingdomsGame, shared_machines, 0x2fb4);
 OA_ASSERT_OFFSET(KingdomsGame, loaded_ack, 0x2fb8);
 OA_ASSERT_OFFSET(KingdomsGame, roster_ack, 0x2fe0);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_roster_ack, 0x3008);
@@ -883,6 +889,8 @@ OA_ASSERT_OFFSET(KingdomsGame, fx_pcx, 0x17410);
 OA_ASSERT_OFFSET(KingdomsGame, colorlogos_pcx, 0x17414);
 OA_ASSERT_OFFSET(KingdomsGame, radar_tile_pixels, 0x17418);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_radar_tile_pixels, 0x1741c);
+OA_ASSERT_OFFSET(KingdomsGame, fx_black_texture, 0x17458);
+OA_ASSERT_OFFSET(KingdomsGame, fx_white_texture, 0x1745c);
 OA_ASSERT_OFFSET(KingdomsGame, weapon_up, 0x17460);
 OA_ASSERT_OFFSET(KingdomsGame, weapon_down, 0x17464);
 OA_ASSERT_OFFSET(KingdomsGame, weapon_disabled, 0x17468);

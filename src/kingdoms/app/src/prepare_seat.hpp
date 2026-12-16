@@ -7,6 +7,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/net.hpp"
 #include "oa/kingdoms/netgame/transport/condenser.hpp"
+#include "oa/kingdoms/netgame/transport/receive.hpp"
 
 #include <bit>
 #include <cstdint>
@@ -22,7 +23,6 @@ namespace oa::kingdoms::app {
 /// @return the prepared seat
 inline KingdomsPlayer&
 prepare_seat(KingdomsPlayer& seat, KingdomsPlayerInfo& info, oa_ref32 reference) noexcept {
-    constexpr uint16_t join_version = 0x0011;
     constexpr char join_label[] = "4.0BB";
     static_assert(sizeof join_label == sizeof info.stored_text);
 
@@ -38,7 +38,7 @@ prepare_seat(KingdomsPlayer& seat, KingdomsPlayerInfo& info, oa_ref32 reference)
 
     info = {};
     info.stored_mark = netgame::transport::net_player_data_size();
-    info.version = join_version;
+    info.version = static_cast<uint16_t>(netgame::transport::net_join_version_word());
     std::memcpy(info.stored_text, join_label, sizeof join_label);
     return seat;
 }

@@ -451,7 +451,9 @@ void expand_piece_box(
     for (;;) {
         const auto& model = model_of(links, *node);
         if (model.vertex_count) {
-            const auto* vertices = points(links, model.vertices);
+            const auto* vertices = links.model_vertices
+                                       ? links.model_vertices(links.context, model.vertices)
+                                       : points(links, model.vertices);
             for (int32_t i = 0; i < model.vertex_count; ++i) {
                 const auto& v = vertices[i];
                 extend(v.x, low.x, high.x);

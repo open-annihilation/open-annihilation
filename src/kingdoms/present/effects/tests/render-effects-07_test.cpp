@@ -19,6 +19,826 @@ using namespace oa::kingdoms;
 using namespace oa::kingdoms::present::effects;
 namespace picture = oa::kingdoms::present::core;
 
+// Reference cases, generated: set tyjrwqwgmg, 6 cases. Do not edit by hand.
+enum FlameLaunchBuffer : int8_t {
+    flame_launch_behavior,
+    flame_launch_shot,
+    flame_launch_actor,
+    flame_launch_slot,
+    flame_launch_emitter,
+    flame_launch_node
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FlameLaunchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct FlameLaunchCase {
+    const char* name{};
+    FlameLaunchRef arg_behavior{};
+    FlameLaunchRef arg_shot{};
+    FlameLaunchRef arg_actor{};
+    FlameLaunchRef arg_slot{};
+    uint32_t behavior_time{};
+    uint32_t behavior_kind{};
+    uint32_t shot_ready{};
+    FlameLaunchRef free_head{};
+    /// Index into flame_launch_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into flame_launch_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr FlameLaunchCase flame_launch_cases[] = {
+    {"normal",
+     {flame_launch_behavior, 0},
+     {flame_launch_shot, 0},
+     {flame_launch_actor, 0},
+     {flame_launch_slot, 0},
+     30u,
+     0u,
+     10u,
+     {flame_launch_node, 0},
+     0,
+     14,
+     0,
+     2},
+    {"blue",
+     {flame_launch_behavior, 0},
+     {flame_launch_shot, 0},
+     {flame_launch_actor, 0},
+     {flame_launch_slot, 0},
+     17u,
+     1u,
+     3072u,
+     {flame_launch_node, 0},
+     14,
+     16,
+     2,
+     2},
+    {"diesel",
+     {flame_launch_behavior, 0},
+     {flame_launch_shot, 0},
+     {flame_launch_actor, 0},
+     {flame_launch_slot, 0},
+     21u,
+     2u,
+     4294967294u,
+     {flame_launch_node, 0},
+     30,
+     15,
+     4,
+     2},
+    {"instant",
+     {flame_launch_behavior, 0},
+     {flame_launch_shot, 0},
+     {flame_launch_actor, 0},
+     {flame_launch_slot, 0},
+     0u,
+     1u,
+     4294967295u,
+     {flame_launch_node, 0},
+     45,
+     18,
+     6,
+     2},
+    {"negative",
+     {flame_launch_behavior, 0},
+     {flame_launch_shot, 0},
+     {flame_launch_actor, 0},
+     {flame_launch_slot, 0},
+     4294967295u,
+     0u,
+     2u,
+     {flame_launch_node, 0},
+     63,
+     14,
+     8,
+     2},
+    {"no storage",
+     {flame_launch_behavior, 0},
+     {flame_launch_shot, 0},
+     {flame_launch_actor, 0},
+     {flame_launch_slot, 0},
+     8u,
+     2u,
+     30u,
+     {flame_launch_node, 0},
+     77,
+     1,
+     10,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FlameLaunchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr FlameLaunchChange flame_launch_changes[] = {
+    {flame_launch_shot, 112, 0x28},   {flame_launch_shot, 169, 0x15},
+    {flame_launch_shot, 171, 0x38},   {flame_launch_emitter, 0, 0xb4},
+    {flame_launch_emitter, 1, 0x37},  {flame_launch_emitter, 2, 0x5f},
+    {flame_launch_emitter, 9, 0x16},  {flame_launch_emitter, 11, 0x38},
+    {flame_launch_emitter, 16, 0xf4}, {flame_launch_emitter, 17, 0x01},
+    {flame_launch_node, 1, 0x16},     {flame_launch_node, 3, 0x38},
+    {flame_launch_node, 5, 0x16},     {flame_launch_node, 7, 0x38},
+    {flame_launch_shot, 112, 0x11},   {flame_launch_shot, 113, 0x0c},
+    {flame_launch_shot, 169, 0x15},   {flame_launch_shot, 171, 0x38},
+    {flame_launch_emitter, 0, 0xb4},  {flame_launch_emitter, 1, 0x37},
+    {flame_launch_emitter, 2, 0x5f},  {flame_launch_emitter, 9, 0x16},
+    {flame_launch_emitter, 11, 0x38}, {flame_launch_emitter, 16, 0xf4},
+    {flame_launch_emitter, 17, 0x01}, {flame_launch_emitter, 20, 0x01},
+    {flame_launch_node, 1, 0x16},     {flame_launch_node, 3, 0x38},
+    {flame_launch_node, 5, 0x16},     {flame_launch_node, 7, 0x38},
+    {flame_launch_shot, 112, 0x13},   {flame_launch_shot, 169, 0x15},
+    {flame_launch_shot, 171, 0x38},   {flame_launch_emitter, 0, 0xb4},
+    {flame_launch_emitter, 1, 0x37},  {flame_launch_emitter, 2, 0x5f},
+    {flame_launch_emitter, 9, 0x16},  {flame_launch_emitter, 11, 0x38},
+    {flame_launch_emitter, 16, 0xf4}, {flame_launch_emitter, 17, 0x01},
+    {flame_launch_emitter, 20, 0x02}, {flame_launch_node, 1, 0x16},
+    {flame_launch_node, 3, 0x38},     {flame_launch_node, 5, 0x16},
+    {flame_launch_node, 7, 0x38},     {flame_launch_shot, 112, 0xff},
+    {flame_launch_shot, 113, 0xff},   {flame_launch_shot, 114, 0xff},
+    {flame_launch_shot, 115, 0xff},   {flame_launch_shot, 169, 0x15},
+    {flame_launch_shot, 171, 0x38},   {flame_launch_emitter, 0, 0xb4},
+    {flame_launch_emitter, 1, 0x37},  {flame_launch_emitter, 2, 0x5f},
+    {flame_launch_emitter, 9, 0x16},  {flame_launch_emitter, 11, 0x38},
+    {flame_launch_emitter, 16, 0xf4}, {flame_launch_emitter, 17, 0x01},
+    {flame_launch_emitter, 20, 0x01}, {flame_launch_node, 1, 0x16},
+    {flame_launch_node, 3, 0x38},     {flame_launch_node, 5, 0x16},
+    {flame_launch_node, 7, 0x38},     {flame_launch_shot, 112, 0x01},
+    {flame_launch_shot, 169, 0x15},   {flame_launch_shot, 171, 0x38},
+    {flame_launch_emitter, 0, 0xb4},  {flame_launch_emitter, 1, 0x37},
+    {flame_launch_emitter, 2, 0x5f},  {flame_launch_emitter, 9, 0x16},
+    {flame_launch_emitter, 11, 0x38}, {flame_launch_emitter, 16, 0xf4},
+    {flame_launch_emitter, 17, 0x01}, {flame_launch_node, 1, 0x16},
+    {flame_launch_node, 3, 0x38},     {flame_launch_node, 5, 0x16},
+    {flame_launch_node, 7, 0x38},     {flame_launch_shot, 112, 0x26},
+};
+
+enum FlameLaunchCalled : uint8_t { flame_launch_calls_timed, flame_launch_calls_allocate };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct FlameLaunchCall {
+    FlameLaunchCalled called{};
+    uint8_t argument_count{};
+    FlameLaunchRef arguments[4]{};
+    FlameLaunchRef result{};
+};
+
+inline constexpr FlameLaunchCall flame_launch_calls[] = {
+    {flame_launch_calls_timed,
+     4,
+     {{flame_launch_behavior, 0},
+      {flame_launch_shot, 0},
+      {flame_launch_actor, 0},
+      {flame_launch_slot, 0}},
+     {-1, 0}},
+    {flame_launch_calls_allocate, 1, {{-1, 24}}, {flame_launch_emitter, 0}},
+    {flame_launch_calls_timed,
+     4,
+     {{flame_launch_behavior, 0},
+      {flame_launch_shot, 0},
+      {flame_launch_actor, 0},
+      {flame_launch_slot, 0}},
+     {-1, 0}},
+    {flame_launch_calls_allocate, 1, {{-1, 24}}, {flame_launch_emitter, 0}},
+    {flame_launch_calls_timed,
+     4,
+     {{flame_launch_behavior, 0},
+      {flame_launch_shot, 0},
+      {flame_launch_actor, 0},
+      {flame_launch_slot, 0}},
+     {-1, 0}},
+    {flame_launch_calls_allocate, 1, {{-1, 24}}, {flame_launch_emitter, 0}},
+    {flame_launch_calls_timed,
+     4,
+     {{flame_launch_behavior, 0},
+      {flame_launch_shot, 0},
+      {flame_launch_actor, 0},
+      {flame_launch_slot, 0}},
+     {-1, 0}},
+    {flame_launch_calls_allocate, 1, {{-1, 24}}, {flame_launch_emitter, 0}},
+    {flame_launch_calls_timed,
+     4,
+     {{flame_launch_behavior, 0},
+      {flame_launch_shot, 0},
+      {flame_launch_actor, 0},
+      {flame_launch_slot, 0}},
+     {-1, 0}},
+    {flame_launch_calls_allocate, 1, {{-1, 24}}, {flame_launch_emitter, 0}},
+    {flame_launch_calls_timed,
+     4,
+     {{flame_launch_behavior, 0},
+      {flame_launch_shot, 0},
+      {flame_launch_actor, 0},
+      {flame_launch_slot, 0}},
+     {-1, 0}},
+    {flame_launch_calls_allocate, 1, {{-1, 24}}, {-1, 0}},
+};
+// End of reference cases tyjrwqwgmg.
+
+// Reference cases, generated: set ymgnrrnngj, 6 cases. Do not edit by hand.
+enum FlameReapBuffer : int8_t { flame_reap_emitter, flame_reap_nodes };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FlameReapRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct FlameReapCase {
+    const char* name{};
+    FlameReapRef self{};
+    FlameReapRef emitter_head{};
+    uint32_t emitter_count{};
+    FlameReapRef nodes_next0{};
+    FlameReapRef nodes_previous0{};
+    int32_t nodes_x0{};
+    int32_t nodes_dx0{};
+    int32_t nodes_life0{};
+    FlameReapRef nodes_next1{};
+    FlameReapRef nodes_previous1{};
+    int32_t nodes_x1{};
+    int32_t nodes_dx1{};
+    int32_t nodes_life1{};
+    FlameReapRef nodes_next2{};
+    FlameReapRef nodes_previous2{};
+    int32_t nodes_x2{};
+    int32_t nodes_dx2{};
+    int32_t nodes_life2{};
+    FlameReapRef free_head{};
+    uint8_t result{};
+    /// Index into flame_reap_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr FlameReapCase flame_reap_cases[] = {
+    {"empty",
+     {flame_reap_emitter, 0},
+     {flame_reap_nodes, 0},
+     0u,
+     {flame_reap_nodes, 0},
+     {flame_reap_nodes, 0},
+     0,
+     0,
+     0,
+     {flame_reap_nodes, 0},
+     {flame_reap_nodes, 0},
+     500,
+     3,
+     0,
+     {flame_reap_nodes, 0},
+     {flame_reap_nodes, 0},
+     1000,
+     6,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     0},
+    {"one",
+     {flame_reap_emitter, 0},
+     {flame_reap_nodes, 0},
+     1u,
+     {flame_reap_nodes, 44},
+     {flame_reap_nodes, 44},
+     0,
+     0,
+     0,
+     {flame_reap_nodes, 0},
+     {flame_reap_nodes, 0},
+     500,
+     3,
+     1,
+     {flame_reap_nodes, 44},
+     {flame_reap_nodes, 44},
+     1000,
+     6,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     6},
+    {"both",
+     {flame_reap_emitter, 0},
+     {flame_reap_nodes, 0},
+     2u,
+     {flame_reap_nodes, 44},
+     {flame_reap_nodes, 88},
+     0,
+     0,
+     0,
+     {flame_reap_nodes, 88},
+     {flame_reap_nodes, 0},
+     500,
+     3,
+     2,
+     {flame_reap_nodes, 0},
+     {flame_reap_nodes, 44},
+     1000,
+     6,
+     5,
+     {-1, 0},
+     1u,
+     6,
+     4},
+    {"first",
+     {flame_reap_emitter, 0},
+     {flame_reap_nodes, 0},
+     2u,
+     {flame_reap_nodes, 44},
+     {flame_reap_nodes, 88},
+     0,
+     0,
+     0,
+     {flame_reap_nodes, 88},
+     {flame_reap_nodes, 0},
+     500,
+     3,
+     0,
+     {flame_reap_nodes, 0},
+     {flame_reap_nodes, 44},
+     1000,
+     6,
+     2,
+     {-1, 0},
+     1u,
+     10,
+     12},
+    {"last",
+     {flame_reap_emitter, 0},
+     {flame_reap_nodes, 0},
+     2u,
+     {flame_reap_nodes, 44},
+     {flame_reap_nodes, 88},
+     0,
+     0,
+     0,
+     {flame_reap_nodes, 88},
+     {flame_reap_nodes, 0},
+     500,
+     3,
+     3,
+     {flame_reap_nodes, 0},
+     {flame_reap_nodes, 44},
+     1000,
+     6,
+     1,
+     {-1, 0},
+     1u,
+     22,
+     8},
+    {"all",
+     {flame_reap_emitter, 0},
+     {flame_reap_nodes, 0},
+     2u,
+     {flame_reap_nodes, 44},
+     {flame_reap_nodes, 88},
+     0,
+     0,
+     0,
+     {flame_reap_nodes, 88},
+     {flame_reap_nodes, 0},
+     500,
+     3,
+     1,
+     {flame_reap_nodes, 0},
+     {flame_reap_nodes, 44},
+     1000,
+     6,
+     -6,
+     {-1, 0},
+     0u,
+     30,
+     10},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FlameReapChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr FlameReapChange flame_reap_changes[] = {
+    {flame_reap_emitter, 12, 0x00}, {flame_reap_nodes, 0, 0x00},    {flame_reap_nodes, 4, 0x00},
+    {flame_reap_nodes, 45, 0x00},   {flame_reap_nodes, 47, 0x00},   {flame_reap_nodes, 76, 0x00},
+    {flame_reap_nodes, 52, 0xf7},   {flame_reap_nodes, 76, 0x01},   {flame_reap_nodes, 96, 0xee},
+    {flame_reap_nodes, 120, 0x04},  {flame_reap_emitter, 12, 0x01}, {flame_reap_nodes, 0, 0x58},
+    {flame_reap_nodes, 44, 0x00},   {flame_reap_nodes, 45, 0x00},   {flame_reap_nodes, 47, 0x00},
+    {flame_reap_nodes, 76, 0xff},   {flame_reap_nodes, 77, 0xff},   {flame_reap_nodes, 78, 0xff},
+    {flame_reap_nodes, 79, 0xff},   {flame_reap_nodes, 92, 0x00},   {flame_reap_nodes, 96, 0xee},
+    {flame_reap_nodes, 120, 0x01},  {flame_reap_emitter, 12, 0x01}, {flame_reap_nodes, 4, 0x2c},
+    {flame_reap_nodes, 44, 0x00},   {flame_reap_nodes, 52, 0xf7},   {flame_reap_nodes, 76, 0x02},
+    {flame_reap_nodes, 89, 0x00},   {flame_reap_nodes, 91, 0x00},   {flame_reap_nodes, 120, 0x00},
+    {flame_reap_emitter, 12, 0x00}, {flame_reap_nodes, 0, 0x00},    {flame_reap_nodes, 4, 0x00},
+    {flame_reap_nodes, 44, 0x00},   {flame_reap_nodes, 45, 0x00},   {flame_reap_nodes, 47, 0x00},
+    {flame_reap_nodes, 76, 0x00},   {flame_reap_nodes, 88, 0x2c},   {flame_reap_nodes, 92, 0x00},
+    {flame_reap_nodes, 120, 0xf9},
+};
+// End of reference cases ymgnrrnngj.
+
+// Reference cases, generated: set xggtxhgnvz, 6 cases. Do not edit by hand.
+enum FlameReleaseBuffer : int8_t { flame_release_emitter, flame_release_nodes };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FlameReleaseRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct FlameReleaseCase {
+    const char* name{};
+    FlameReleaseRef self{};
+    uint32_t flags{};
+    FlameReleaseRef emitter_head{};
+    uint32_t emitter_count{};
+    FlameReleaseRef nodes_next0{};
+    FlameReleaseRef nodes_previous0{};
+    int32_t nodes_x0{};
+    int32_t nodes_dx0{};
+    int32_t nodes_life0{};
+    FlameReleaseRef nodes_next1{};
+    FlameReleaseRef nodes_previous1{};
+    int32_t nodes_x1{};
+    int32_t nodes_dx1{};
+    int32_t nodes_life1{};
+    FlameReleaseRef nodes_next2{};
+    FlameReleaseRef nodes_previous2{};
+    int32_t nodes_x2{};
+    int32_t nodes_dx2{};
+    int32_t nodes_life2{};
+    FlameReleaseRef free_head{};
+    FlameReleaseRef result{};
+    /// Index into flame_release_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into flame_release_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr FlameReleaseCase flame_release_cases[] = {
+    {"empty",
+     {flame_release_emitter, 0},
+     0u,
+     {flame_release_nodes, 0},
+     0u,
+     {flame_release_nodes, 0},
+     {flame_release_nodes, 0},
+     0,
+     0,
+     0,
+     {flame_release_nodes, 0},
+     {flame_release_nodes, 0},
+     500,
+     3,
+     0,
+     {flame_release_nodes, 0},
+     {flame_release_nodes, 0},
+     1000,
+     6,
+     0,
+     {-1, 0},
+     {flame_release_emitter, 0},
+     0,
+     7,
+     0,
+     0},
+    {"one",
+     {flame_release_emitter, 0},
+     1u,
+     {flame_release_nodes, 0},
+     1u,
+     {flame_release_nodes, 44},
+     {flame_release_nodes, 44},
+     0,
+     0,
+     0,
+     {flame_release_nodes, 0},
+     {flame_release_nodes, 0},
+     500,
+     3,
+     1,
+     {flame_release_nodes, 44},
+     {flame_release_nodes, 44},
+     1000,
+     6,
+     0,
+     {-1, 0},
+     {flame_release_emitter, 0},
+     7,
+     9,
+     0,
+     1},
+    {"both",
+     {flame_release_emitter, 0},
+     2u,
+     {flame_release_nodes, 0},
+     2u,
+     {flame_release_nodes, 44},
+     {flame_release_nodes, 88},
+     0,
+     0,
+     0,
+     {flame_release_nodes, 88},
+     {flame_release_nodes, 0},
+     500,
+     3,
+     2,
+     {flame_release_nodes, 0},
+     {flame_release_nodes, 44},
+     1000,
+     6,
+     5,
+     {-1, 0},
+     {flame_release_emitter, 0},
+     16,
+     13,
+     1,
+     0},
+    {"first",
+     {flame_release_emitter, 0},
+     3u,
+     {flame_release_nodes, 0},
+     2u,
+     {flame_release_nodes, 44},
+     {flame_release_nodes, 88},
+     0,
+     0,
+     0,
+     {flame_release_nodes, 88},
+     {flame_release_nodes, 0},
+     500,
+     3,
+     0,
+     {flame_release_nodes, 0},
+     {flame_release_nodes, 44},
+     1000,
+     6,
+     2,
+     {-1, 0},
+     {flame_release_emitter, 0},
+     29,
+     13,
+     1,
+     1},
+    {"last",
+     {flame_release_emitter, 0},
+     4u,
+     {flame_release_nodes, 0},
+     2u,
+     {flame_release_nodes, 44},
+     {flame_release_nodes, 88},
+     0,
+     0,
+     0,
+     {flame_release_nodes, 88},
+     {flame_release_nodes, 0},
+     500,
+     3,
+     3,
+     {flame_release_nodes, 0},
+     {flame_release_nodes, 44},
+     1000,
+     6,
+     1,
+     {-1, 0},
+     {flame_release_emitter, 0},
+     42,
+     13,
+     2,
+     0},
+    {"all",
+     {flame_release_emitter, 0},
+     5u,
+     {flame_release_nodes, 0},
+     2u,
+     {flame_release_nodes, 44},
+     {flame_release_nodes, 88},
+     0,
+     0,
+     0,
+     {flame_release_nodes, 88},
+     {flame_release_nodes, 0},
+     500,
+     3,
+     1,
+     {flame_release_nodes, 0},
+     {flame_release_nodes, 44},
+     1000,
+     6,
+     -6,
+     {-1, 0},
+     {flame_release_emitter, 0},
+     55,
+     13,
+     2,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FlameReleaseChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr FlameReleaseChange flame_release_changes[] = {
+    {flame_release_emitter, 0, 0xb8},  {flame_release_emitter, 1, 0x03},
+    {flame_release_emitter, 2, 0x5f},  {flame_release_emitter, 9, 0x00},
+    {flame_release_emitter, 11, 0x00}, {flame_release_nodes, 1, 0x00},
+    {flame_release_nodes, 3, 0x00},    {flame_release_emitter, 0, 0xb8},
+    {flame_release_emitter, 1, 0x03},  {flame_release_emitter, 2, 0x5f},
+    {flame_release_emitter, 9, 0x00},  {flame_release_emitter, 11, 0x00},
+    {flame_release_emitter, 12, 0x00}, {flame_release_nodes, 4, 0x00},
+    {flame_release_nodes, 45, 0x00},   {flame_release_nodes, 47, 0x00},
+    {flame_release_emitter, 0, 0xb8},  {flame_release_emitter, 1, 0x03},
+    {flame_release_emitter, 2, 0x5f},  {flame_release_emitter, 9, 0x00},
+    {flame_release_emitter, 11, 0x00}, {flame_release_emitter, 12, 0x00},
+    {flame_release_nodes, 0, 0x58},    {flame_release_nodes, 4, 0x00},
+    {flame_release_nodes, 44, 0x00},   {flame_release_nodes, 45, 0x00},
+    {flame_release_nodes, 47, 0x00},   {flame_release_nodes, 88, 0x2c},
+    {flame_release_nodes, 92, 0x00},   {flame_release_emitter, 0, 0xb8},
+    {flame_release_emitter, 1, 0x03},  {flame_release_emitter, 2, 0x5f},
+    {flame_release_emitter, 9, 0x00},  {flame_release_emitter, 11, 0x00},
+    {flame_release_emitter, 12, 0x00}, {flame_release_nodes, 0, 0x58},
+    {flame_release_nodes, 4, 0x00},    {flame_release_nodes, 44, 0x00},
+    {flame_release_nodes, 45, 0x00},   {flame_release_nodes, 47, 0x00},
+    {flame_release_nodes, 88, 0x2c},   {flame_release_nodes, 92, 0x00},
+    {flame_release_emitter, 0, 0xb8},  {flame_release_emitter, 1, 0x03},
+    {flame_release_emitter, 2, 0x5f},  {flame_release_emitter, 9, 0x00},
+    {flame_release_emitter, 11, 0x00}, {flame_release_emitter, 12, 0x00},
+    {flame_release_nodes, 0, 0x58},    {flame_release_nodes, 4, 0x00},
+    {flame_release_nodes, 44, 0x00},   {flame_release_nodes, 45, 0x00},
+    {flame_release_nodes, 47, 0x00},   {flame_release_nodes, 88, 0x2c},
+    {flame_release_nodes, 92, 0x00},   {flame_release_emitter, 0, 0xb8},
+    {flame_release_emitter, 1, 0x03},  {flame_release_emitter, 2, 0x5f},
+    {flame_release_emitter, 9, 0x00},  {flame_release_emitter, 11, 0x00},
+    {flame_release_emitter, 12, 0x00}, {flame_release_nodes, 0, 0x58},
+    {flame_release_nodes, 4, 0x00},    {flame_release_nodes, 44, 0x00},
+    {flame_release_nodes, 45, 0x00},   {flame_release_nodes, 47, 0x00},
+    {flame_release_nodes, 88, 0x2c},   {flame_release_nodes, 92, 0x00},
+};
+
+enum FlameReleaseCalled : uint8_t { flame_release_calls_drop };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct FlameReleaseCall {
+    FlameReleaseCalled called{};
+    uint8_t argument_count{};
+    FlameReleaseRef arguments[1]{};
+    FlameReleaseRef result{};
+};
+
+inline constexpr FlameReleaseCall flame_release_calls[] = {
+    {flame_release_calls_drop, 1, {{flame_release_emitter, 0}}, {-1, 0}},
+    {flame_release_calls_drop, 1, {{flame_release_emitter, 0}}, {-1, 0}},
+    {flame_release_calls_drop, 1, {{flame_release_emitter, 0}}, {-1, 0}},
+};
+// End of reference cases xggtxhgnvz.
+
+/// Rebuild the recorded ring, then compare the list size, particle motion and lifetime.
+/// Links are local slots, so compare their traversal separately from the sample bytes.
+template <class Case, class Changes>
+void check_flame_walk(const Case& row, const Changes& changes) {
+    using Node = ParticleNode<FlameParticle>;
+    std::array<Node, 3> nodes{};
+    auto set = [&](size_t i, auto next, auto previous, int32_t x, int32_t dx, int32_t life) {
+        nodes[i].next = static_cast<oa_ref32>(next.offset / sizeof(Node) + 1);
+        nodes[i].previous = static_cast<oa_ref32>(previous.offset / sizeof(Node) + 1);
+        nodes[i].particle.position.x = x;
+        nodes[i].particle.velocity.x = dx;
+        nodes[i].particle.life = life;
+    };
+    set(0, row.nodes_next0, row.nodes_previous0, row.nodes_x0, row.nodes_dx0, row.nodes_life0);
+    set(1, row.nodes_next1, row.nodes_previous1, row.nodes_x1, row.nodes_dx1, row.nodes_life1);
+    set(2, row.nodes_next2, row.nodes_previous2, row.nodes_x2, row.nodes_dx2, row.nodes_life2);
+    ParticleChain list{};
+    list.count = row.emitter_count;
+    ParticleStore<FlameParticle> store{nodes, 0, 3};
+    auto expected = nodes;
+    auto expected_list = list;
+    for (const auto& change : std::span{changes}.subspan(row.first_change, row.change_count)) {
+        if (change.buffer == 0)
+            reinterpret_cast<unsigned char*>(&expected_list)[change.offset] = change.value;
+        else
+            reinterpret_cast<unsigned char*>(expected.data())[change.offset] = change.value;
+    }
+    if constexpr (std::is_same_v<Case, FlameReleaseCase>) {
+        const auto released =
+            render_release_flames(list, store, static_cast<uint8_t>(row.flags), 0);
+        const auto drops = std::span(flame_release_calls).subspan(row.first_call, row.call_count);
+        OA_CHECK(drops.size() == (released ? 1u : 0u));
+        for (const auto& drop : drops) {
+            OA_CHECK(drop.called == flame_release_calls_drop);
+            OA_CHECK(drop.arguments[0].buffer == row.self.buffer);
+            OA_CHECK(drop.arguments[0].offset == row.self.offset);
+        }
+        // The original frees the head. Its address and our one-based slot
+        // have different low bytes before release.
+        OA_CHECK(list.sentinel == 0);
+        OA_CHECK(store.free_head == 1);
+    } else {
+        OA_CHECK(render_reap_life_particles(list, store) == bool(row.result));
+        auto link = nodes[0].next;
+        for (size_t i = 1; i <= row.emitter_count; ++i) {
+            if (expected[i].particle.life > 0) {
+                OA_CHECK(link == i + 1);
+                link = nodes[i].next;
+            }
+        }
+        OA_CHECK(link == list.sentinel);
+    }
+    OA_CHECK(list.count == expected_list.count);
+    for (size_t i = 0; i < nodes.size(); ++i)
+        OA_CHECK(
+            std::memcmp(&nodes[i].particle, &expected[i].particle, sizeof(FlameParticle)) == 0
+        );
+    auto free_node = store.free_head;
+    if constexpr (std::is_same_v<Case, FlameReleaseCase>)
+        free_node = nodes[0].next;
+    for (size_t i = row.emitter_count; i > 0; --i) {
+        if (!list.sentinel || expected[i].particle.life <= 0) {
+            OA_CHECK(free_node == i + 1);
+            free_node = nodes[i].next;
+        }
+    }
+    OA_CHECK(free_node == 0);
+}
+
+/// Compare the launch suffix with the recorded timed call and allocation.
+void check_flame_launch() {
+    for (const auto& row : flame_launch_cases) {
+        const auto calls = std::span{flame_launch_calls}.subspan(row.first_call, row.call_count);
+        OA_CHECK(calls.size() == 2);
+        OA_CHECK(calls.front().called == flame_launch_calls_timed);
+        OA_CHECK(calls.back().called == flame_launch_calls_allocate);
+        OA_CHECK(calls.back().arguments[0].offset == sizeof(FlameEmitter));
+        KingdomsShot expected{};
+        FlameEmitter emitter{};
+        // The allocation in the recording starts zeroed, including the low byte of the head.
+        emitter.list.sentinel = 0;
+        ParticleLinks sentinel{};
+        for (const auto& change :
+             std::span{flame_launch_changes}.subspan(row.first_change, row.change_count)) {
+            const auto write = [&](auto& object) {
+                OA_CHECK(change.offset < sizeof(object));
+                if (change.offset < sizeof(object))
+                    reinterpret_cast<unsigned char*>(&object)[change.offset] = change.value;
+            };
+            if (change.buffer == flame_launch_shot)
+                write(expected);
+            else if (change.buffer == flame_launch_emitter)
+                write(emitter);
+            else if (change.buffer == flame_launch_node)
+                write(sentinel);
+            else
+                OA_CHECK(false);
+        }
+        KingdomsShot shot{};
+        shot.ready_tick = row.shot_ready;
+        KingdomsFlameWeapon behavior{};
+        behavior.emit_time = static_cast<int32_t>(row.behavior_time);
+        behavior.kind = static_cast<int32_t>(row.behavior_kind);
+        EmitterSlot<FlameEmitter> slot{};
+        if (calls.back().result.buffer == flame_launch_emitter) {
+            slot.reference = 1;
+            slot.operations = 2;
+            slot.head = 3;
+        }
+        render_attach_flame(shot, behavior, slot);
+        OA_CHECK(shot.next_tick == expected.next_tick);
+        OA_CHECK(bool(shot.object_a) == bool(expected.object_a));
+        if (!expected.object_a)
+            continue;
+        OA_CHECK(shot.object_a == slot.reference);
+        OA_CHECK(slot.emitter.kind == emitter.kind);
+        OA_CHECK(slot.emitter.list.count == emitter.list.count);
+        OA_CHECK(slot.emitter.list.cap == emitter.list.cap);
+        OA_CHECK(slot.emitter.list.calls == slot.operations);
+        OA_CHECK(slot.emitter.list.sentinel == slot.head);
+        OA_CHECK(
+            sentinel.next == emitter.list.sentinel && sentinel.previous == emitter.list.sentinel
+        );
+        OA_CHECK(slot.sentinel.next == slot.head && slot.sentinel.previous == slot.head);
+    }
+}
+
 // Reference cases, generated: set jjgsztqgyw, 4 cases. Do not edit by hand.
 enum BatchBuffer : int8_t {
     batch_list,
@@ -3122,6 +3942,11 @@ void check_piece_effects() {
 } // namespace
 
 int main() {
+    check_flame_launch();
+    for (const auto& row : flame_reap_cases)
+        check_flame_walk(row, flame_reap_changes);
+    for (const auto& row : flame_release_cases)
+        check_flame_walk(row, flame_release_changes);
     OA_CHECK(not_implemented_render_effects_07().empty());
     check_piece_effects();
     check_lightning();

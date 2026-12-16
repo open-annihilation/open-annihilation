@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/netgame/unit_state.hpp"
+#include "oa/netgame/match_records/unit_stream.hpp"
 #include "oa/base/game_math.hpp"
 
 #include <cstdint>
@@ -42,9 +43,7 @@ bool unit_state_build_fraction_differs(uint8_t wire, float current) noexcept {
 }
 
 int32_t unit_state_full_record_slot(uint32_t sender_tick, uint16_t units_per_player) noexcept {
-    if (units_per_player == 0)
-        return 0;
-    return static_cast<int32_t>(sender_tick) % static_cast<int32_t>(units_per_player);
+    return match_records::rotation_slot(sender_tick, units_per_player);
 }
 
 void write_full_unit_record(

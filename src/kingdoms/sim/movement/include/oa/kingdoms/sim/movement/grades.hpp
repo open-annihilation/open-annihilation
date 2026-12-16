@@ -307,7 +307,8 @@ Navigator& path_init_navigator(
 /// @param navigator navigator whose goal changes
 /// @param goal new goal slot, or 0 for none
 /// @param hooks mark of the goal being left
-void path_set_goal(Navigator& navigator, oa_ref32 goal, const NavigatorHooks& hooks) noexcept;
+template <class Path>
+void path_set_goal(Path& navigator, oa_ref32 goal, const NavigatorHooks& hooks) noexcept;
 
 /// Binds a goal and may rewrite the first points.
 ///

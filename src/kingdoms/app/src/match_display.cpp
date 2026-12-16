@@ -49,6 +49,14 @@ MatchSoftware::MatchSoftware(
 MatchSoftware::~MatchSoftware() {
     if (health_texture)
         backend.release_surface(health_texture);
+    if (effect_owner) {
+        auto black = effect_owner->fx_black_texture;
+        auto white = effect_owner->fx_white_texture;
+        backend.release_surface(black);
+        backend.release_surface(white);
+        effect_owner->fx_black_texture = black;
+        effect_owner->fx_white_texture = white;
+    }
     for (auto& item : animations) {
         auto& binding = item.second.binding;
         if (binding.owns_texture) {
@@ -56,6 +64,28 @@ MatchSoftware::~MatchSoftware() {
             backend.release_surface(handle);
         }
     }
+}
+
+void MatchSoftware::load_effect_textures(KingdomsGame& game) {
+    constexpr int32_t minimum_height = 10, minimum_width = 9;
+    constexpr int32_t argb1555 = 2;
+    constexpr uint16_t black = 0x8000, white = 0xffff;
+    auto& device = display(this, acquire()).backend;
+    const auto& pixels = device.hooks.pixels;
+    const auto rows = device.query_value(minimum_height);
+    const auto columns = device.query_value(minimum_width);
+    std::vector<uint16_t> samples(static_cast<size_t>(rows) * columns, black);
+    const auto source = pixels.refer(pixels.context, samples.data());
+    const auto upload = [&] {
+        const auto height = device.query_value(minimum_height);
+        const auto width = device.query_value(minimum_width);
+        return device.track_create(argb1555, width, height, source, 0, 0);
+    };
+    effect_owner = &game;
+    game.fx_black_texture = upload();
+    std::fill(samples.begin(), samples.end(), white);
+    game.fx_white_texture = upload();
+    leave();
 }
 
 void MatchSoftware::bind_health(ui::hud::BattleFrameDisplay& target) {

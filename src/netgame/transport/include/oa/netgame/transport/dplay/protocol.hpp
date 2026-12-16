@@ -168,6 +168,8 @@ void store_sockaddr(uint8_t* out, const Address& in) noexcept;
 /// @return The endpoint, port in host order.
 [[nodiscard]] Address load_sockaddr(const uint8_t* in) noexcept;
 
+/// Longest hosted name, including the lengths and separators of all three fields.
+inline constexpr std::size_t max_session_chars = 179;
 inline constexpr std::size_t max_name_chars = 32; // ANSI names, NUL excluded
 inline constexpr std::size_t max_player_data_bytes = 256;
 inline constexpr std::size_t max_roster_players = 32;
@@ -208,7 +210,7 @@ struct Message {
     uint32_t tick{};    // ping tick, add-forward tick
     Guid application{}; // enum request
     SessionDesc desc{};
-    char session_name[max_name_chars + 1]{};
+    char session_name[max_session_chars + 1]{};
     char password[max_name_chars + 1]{};
     /// Create / add-forward: the player. Name server announcement: its
     /// addresses. Name or data change: the new names or data.

@@ -3,6 +3,8 @@
 
 #include "oa/kingdoms/netgame/match_status.hpp"
 
+#include "oa/netgame/match_records/unit_stream.hpp"
+
 #include <cstdio>
 #include <cstdlib>
 
@@ -32,7 +34,6 @@ constexpr const char* pending[] = {
     "match_plot_visible_units",
     "add_unit_to_radar",
     "remove_unit_from_radar",
-    "net_apply_unit_state",
     "net_update_session_info",
 };
 
@@ -304,6 +305,69 @@ void net_tick_player_status(
         if (player.occupied && (player.status == local || player.status == computer))
             share_mogrium(game, seat, state.hooks);
     }
+}
+
+oa::netgame::WireError net_apply_unit_state(
+    sim::core::units::UnitEnv& world,
+    KingdomsPlayer* sender,
+    std::span<const uint8_t> bytes,
+    const KingdomsMatchSettings& settings,
+    const UnitStreamHooks& hooks
+) {
+    namespace net = oa::netgame;
+    namespace shared = net::match_records;
+    if (!sender || !sender->units_begin || !sender->units_end)
+        return net::WireError::ok;
+    if (!world.game || !world.units || !world.defs || world.unit_count <= 0 ||
+        sender->units_begin > sender->units_end ||
+        sender->units_end >= static_cast<uint32_t>(world.unit_count) ||
+        settings.unit_modulus <= 0 || world.game->unit_def_count <= 0 ||
+        world.game->unit_def_count > world.def_count)
+        return net::WireError::bad_argument;
+    auto& game = *world.game;
+    const auto begin = [&](uint32_t tick) {
+        sender->body_tick = tick;
+        return std::span<KingdomsUnit>(
+            world.units + sender->units_begin, sender->units_end - sender->units_begin + 1u
+        );
+    };
+    auto* ctx = hooks.context;
+    const auto delta = [&](KingdomsUnit& unit, uint16_t type, net::BitReader& reader) {
+        const auto* owner = unit.seat && unit.seat <= OA_KINGDOMS_PLAYER_RECORD_COUNT
+                                ? &game.players[unit.seat - 1]
+                                : nullptr;
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) && unit.motion && owner && owner->occupied &&
+            owner->status == remote && unit.type_index == type)
+            need(hooks.delta, "navigator delta")(ctx, unit, reader);
+        else if (world.defs[type].trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) {
+            need(hooks.flyer, "path_read_remote_vtol")(ctx, reader);
+            need(hooks.release_flyer, "release flyer")(ctx);
+        } else
+            need(hooks.ground, "net_read_discarded_unit_delta")(ctx, reader);
+        return net::bit_reader_overrun(&reader) ? net::WireError::truncated : net::WireError::ok;
+    };
+    const auto advance = [&](KingdomsUnit& unit) {
+        constexpr uint32_t skip_motion = 0x1000;
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) && !(unit.flags & skip_motion) && unit.motion)
+            need(hooks.move, "sim_step_motion")(ctx, unit);
+        if (unit.flags & OA_KINGDOMS_UNIT_ALIVE)
+            need(hooks.settle, "map_settle_placed_height")(ctx, unit);
+    };
+    const auto finish = [&](KingdomsUnit& unit, net::BitReader& reader) {
+        need(hooks.full, "sim_apply_full_unit_state")(ctx, unit, reader);
+        return net::bit_reader_overrun(&reader) ? net::WireError::truncated : net::WireError::ok;
+    };
+    return shared::apply_unit_stream(
+        bytes,
+        game.type_id_bits,
+        game.unit_def_count,
+        settings.unit_modulus,
+        shared::FullUpdate::required,
+        begin,
+        delta,
+        advance,
+        finish
+    );
 }
 
 } // namespace oa::kingdoms::netgame::match_status

@@ -1539,9 +1539,7 @@ void check_named_seats() {
         std::memset(f.state.info, 0xa5, sizeof f.state.info);
         auto& info = f.state.info[item.slot];
         info.side = 5;
-        std::memset(
-            info.block_after_unit_modulus_low, 0xff, sizeof info.block_after_unit_modulus_low
-        );
+        info.session_flags = 0xff;
         game.mission_script = item.game_script;
         std::memcpy(game.sides[item.side < 0 ? 5 : item.side].name, "Faction", 8);
         f.mode = item.mode_value;

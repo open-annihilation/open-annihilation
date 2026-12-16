@@ -19,6 +19,8 @@ struct NamedStart {
     std::string game{};
     fs::path game_dir{};
     std::vector<std::string> command_words{};
+    /// The destination consumed by --join, empty for other starts.
+    std::string join_address{};
     bool headless_check{};
     fs::path snapshot{};
     std::string terrain_map{};
@@ -52,6 +54,7 @@ struct Run {
     fs::path folder{};
     bool headless{};
     std::vector<std::string> words{};
+    std::string address{};
     fs::path picture{};
     std::string terrain_map{};
     std::optional<std::size_t> match_ticks{};
@@ -82,6 +85,7 @@ int play(const GameStartFacts& facts) {
     run.folder = facts.folder;
     run.headless = facts.headless;
     run.words.assign(facts.command_words.begin(), facts.command_words.end());
+    run.address = facts.join_address;
     run.picture = facts.snapshot;
     run.terrain_map = facts.terrain_map;
     run.match_ticks = facts.match_ticks;
@@ -127,6 +131,15 @@ void explicit_start(const fs::path& root) {
     OA_CHECK(run.folder == root / "named" && run.words == options.command_words);
     OA_CHECK(run.frames == 6 && run.picture == "menu.ppm" && run.events == "events.json");
     OA_CHECK(!run.seed && run.trace_digest.empty() && !run.give_orders);
+    NamedStart join;
+    join.game = "kingdoms";
+    join.game_dir = options.game_dir;
+    join.headless_check = true;
+    join.command_words = {"--game-dir", "--headless-check", "--join"};
+    join.join_address = "127.0.0.1";
+    run = {};
+    OA_CHECK(start_named_game(join, games, {}, {}, choose) == 17);
+    OA_CHECK(run.started && run.headless && run.address == "127.0.0.1");
     options.game_dir.clear();
     options.seed = 0;
     options.trace_digest = "castle.oat";

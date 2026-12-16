@@ -495,14 +495,15 @@ void sim_pump_frame(
     draw_frame(game, hooks);
 }
 
-std::size_t pump_local_ticks(
+std::size_t pump_match_ticks(
     KingdomsGame& game,
     MatchClock& clock,
     commands::GameSpeed& speed,
     const TickRecords& records,
     const TickHooks& hooks,
     std::size_t count,
-    ReplayOutput output
+    ReplayOutput output,
+    ReplaySession session
 ) noexcept {
     constexpr int32_t normal_speed = 10;
     const auto locked = clock.lock_step;
@@ -513,8 +514,10 @@ std::size_t pump_local_ticks(
     input.quiet = 1;
     std::size_t completed = 0;
     while (completed < count && (game.loaded_gate & loaded_gate_open_bit) &&
-           !(game.send_enable & 1u) && !paused(game) && speed.live == normal_speed &&
-           speed.target == normal_speed && game.clock_accum == 0.0f) {
+           ((game.send_enable & OA_KINGDOMS_SEND_ENABLE) != 0) ==
+               (session == ReplaySession::network) &&
+           !paused(game) && speed.live == normal_speed && speed.target == normal_speed &&
+           game.clock_accum == 0.0f) {
         const auto before = game.sim_tick;
         if (output == ReplayOutput::desktop || game.movie_index > 0)
             sim_pump_frame(game, clock, speed, input, records, hooks);

@@ -2435,6 +2435,8 @@ void write_startup_line(std::string_view text) {
                     extension, argv[index], values, effects
                 ))
                 throw std::runtime_error("unknown option: " + std::string(argument));
+            if (argument == "--join")
+                result.join_address = argv[index];
             if ((effects & option_effect::headless_check) != 0)
                 result.headless_check = true;
             if ((effects & option_effect::skip_intro) != 0)

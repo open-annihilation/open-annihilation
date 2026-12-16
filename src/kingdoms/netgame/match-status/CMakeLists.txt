@@ -10,10 +10,15 @@ target_link_libraries(oa-kingdoms-netgame-match-status
     oa::kingdoms::sim::combat oa::kingdoms::sim::core oa::kingdoms::sim::movement
     oa::kingdoms::sim::orders oa::kingdoms::sim::map oa::kingdoms::sim::visibility
     oa::netgame::transport
-  PRIVATE oa-options)
+  PRIVATE oa-netgame-match-records oa-options)
 target_compile_features(oa-kingdoms-netgame-match-status PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-netgame-unit-stream-test tests/unit_stream_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-unit-stream-test
+    PRIVATE oa-kingdoms-netgame-match-status oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-unit-stream COMMAND oa-kingdoms-netgame-unit-stream-test)
+
   add_executable(oa-kingdoms-netgame-match-status-status-test tests/net-match-01_test.cpp)
   target_link_libraries(oa-kingdoms-netgame-match-status-status-test
     PRIVATE oa-kingdoms-netgame-match-status oa-test-support oa-options

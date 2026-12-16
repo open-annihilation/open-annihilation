@@ -25,6 +25,7 @@ constexpr uint8_t mirrored = 3;
 constexpr auto rules = setup_seat_rules;
 constexpr int32_t playing = 3;
 constexpr uint32_t host_group = 1;
+constexpr uint16_t blocked = 4;
 constexpr uint8_t setup_type = 0x1e;
 using GroupRequest = shared::MachineGroupRequest<0x1f>;
 
@@ -62,6 +63,10 @@ struct HostAccess {
 
 } // namespace
 
+uint32_t net_path_changed(const movement::Navigator& nav, const movement::Motion& motion) noexcept {
+    return (nav.flags & movement::path_mark_changed) || ((nav.flags ^ motion.flags) & blocked);
+}
+
 void net_pack_path_state(
     movement::Navigator& nav,
     const KingdomsUnit& unit,
@@ -74,7 +79,6 @@ void net_pack_path_state(
     unsigned z_bits,
     oa::netgame::BitWriter& writer
 ) {
-    constexpr uint16_t blocked = 4;
     constexpr unsigned speed_bits = 32;
     constexpr unsigned count_bits = 2;
     constexpr unsigned heading_bits = 8;
@@ -167,6 +171,12 @@ void net_exchange_machine_group(Session& session) {
         const auto from = shared::first_machine_player_id<Seat, Access>(seats, rules);
         send(session, from, target, bytes);
     }
+}
+
+KingdomsPlayer* net_death_notice_player(KingdomsGame& game, uint32_t id) {
+    if (game.players[game.local_seat].send_block == 1)
+        return nullptr;
+    return shared::seat_of_id<Seat, Access>({game.players, seat_count}, id, rules);
 }
 
 void net_send_player_setup(Session& session) {

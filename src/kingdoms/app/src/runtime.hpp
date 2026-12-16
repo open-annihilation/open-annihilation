@@ -6,6 +6,7 @@
 
 #include "cinema.hpp"
 #include "input_script.hpp"
+#include "lan.hpp"
 #include "match_keys.hpp"
 #include "menu_controls.hpp"
 #include "terrain.hpp"
@@ -76,6 +77,9 @@ struct Runtime {
     std::unique_ptr<MenuInput> covered_menu{};
     oa::formats::gui::Widget panel_root{};
     bool in_setup{};
+    bool in_multiplayer{};
+    bool in_room{};
+    std::unique_ptr<LanRoom> lan{};
     std::unique_ptr<Campaign> story{};
     /// Keep the loaded battle alive across shell frames, including the mission briefing.
     std::shared_ptr<LiveBattle> battle{};

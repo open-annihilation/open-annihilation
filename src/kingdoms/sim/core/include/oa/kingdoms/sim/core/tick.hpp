@@ -437,25 +437,30 @@ void sim_pump_frame(
 /// Chooses whether a local replay presents each frame or only updates the match.
 enum class ReplayOutput { desktop, simulation };
 
-/// Runs a bounded local replay at normal speed, one clock step per frame.
-/// Stops on a closed gate, network play, pause, speed change or stalled frame.
+/// The match must stay in the selected session for the entire replay.
+enum class ReplaySession { local, network };
+
+/// Runs a bounded replay at normal speed, one clock step per frame.
+/// Stops on a closed gate, session change, pause, speed change or stalled frame.
 /// The display clock is still sampled. The previous lock settings are restored.
-/// @param[in,out] game local match after placement
+/// @param[in,out] game match after placement
 /// @param[in,out] clock match clock and generators
 /// @param[in,out] speed normal play speed
 /// @param records active units and sight queue
 /// @param hooks frame and simulation services
 /// @param count maximum number of simulation ticks
 /// @param output simulation keeps the visible unit list but draws no frames
+/// @param session whether the frame also dispatches remote records
 /// @return number of completed ticks
-[[nodiscard]] std::size_t pump_local_ticks(
+[[nodiscard]] std::size_t pump_match_ticks(
     KingdomsGame& game,
     MatchClock& clock,
     commands::GameSpeed& speed,
     const TickRecords& records,
     const TickHooks& hooks,
     std::size_t count,
-    ReplayOutput output
+    ReplayOutput output,
+    ReplaySession session
 ) noexcept;
 
 /// Sets up each of the ten seats from its status byte.

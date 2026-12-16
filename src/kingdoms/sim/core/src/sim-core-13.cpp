@@ -97,20 +97,6 @@ info_at(const SeatInfoHooks& info, const KingdomsPlayer& player) noexcept {
     return *block;
 }
 
-[[nodiscard]] uint32_t take_bit(remote::BitCursor& cursor) noexcept {
-    const int32_t bit_index = cursor.bit_index;
-    const uint32_t value =
-        (cursor.words[cursor.word_index] >> static_cast<uint32_t>(bit_index)) & 1u;
-    const int32_t next = bit_index + 1;
-    if (next == static_cast<int32_t>(remote::cursor_word_bits)) {
-        cursor.bit_index = 0;
-        cursor.word_index += 1;
-    } else {
-        cursor.bit_index = next;
-    }
-    return value;
-}
-
 [[nodiscard]] uint32_t
 read_bits(const ApplyHooks& hooks, remote::BitCursor& cursor, uint32_t width) noexcept {
     return require_hook(hooks.read_bits, "read_bits")(
@@ -284,7 +270,7 @@ void sim_apply_full_unit_state(
     if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 &&
         unit.type_index == static_cast<uint16_t>(type_id))
         replace = false;
-    if (take_bit(cursor) != 0)
+    if (cursor.take_bit() != 0)
         return;
 
     units::UnitSpawnMessage message{};
@@ -305,7 +291,7 @@ void sim_apply_full_unit_state(
     }
 
     const uint32_t occupy = read_bits(hooks, cursor, occupy_bits);
-    const uint32_t carrier = take_bit(cursor);
+    const uint32_t carrier = cursor.take_bit();
     CarryLink link{};
     if (carrier != 0) {
         link.slot = unit.slot_index;
@@ -381,10 +367,10 @@ void sim_apply_full_unit_state(
     motion->along = static_cast<int32_t>(read_bits(hooks, cursor, motion_bits));
     motion->cross = static_cast<int32_t>(read_bits(hooks, cursor, motion_bits));
     motion->lateral = static_cast<int32_t>(read_bits(hooks, cursor, motion_bits));
-    const uint32_t low_bit = take_bit(cursor);
+    const uint32_t low_bit = cursor.take_bit();
     motion->flags =
         static_cast<uint16_t>((motion->flags & motion_keep_low) | (low_bit << motion_low_shift));
-    const uint32_t high_bit = take_bit(cursor);
+    const uint32_t high_bit = cursor.take_bit();
     motion->flags =
         static_cast<uint16_t>((motion->flags & motion_keep_high) | (high_bit << motion_high_shift));
 }

@@ -20,6 +20,13 @@ constexpr uint8_t remote = 3;
 constexpr uint8_t seat_ready = 0x20;
 constexpr uint16_t single_player = 1;
 
+/// Unoccupied seats and the spare slot do not reserve machine numbers.
+uint32_t active_machine(const KingdomsPlayer& seat) noexcept {
+    const bool active = seat.status == remote || seat.status == rules.status_local ||
+                        seat.status == rules.status_computer;
+    return seat.occupied && active && seat.index != OA_KINGDOMS_PLAYER_COUNT ? seat.group : 0;
+}
+
 /// Host eligibility depends on the role, even when the occupied word is clear.
 struct HostAccess {
     /// Includes every assigned role.
@@ -71,9 +78,7 @@ bool net_report_empty_or_unflagged_seat(const records::Session& session, const S
         const auto& info = session.info[i];
         if (seat.status == rules.status_local || seat.status == rules.status_computer ||
             seat.status == remote) {
-            static_assert(sizeof info.block_after_unit_modulus_low == sizeof(uint8_t));
-            uint8_t options{};
-            std::memcpy(&options, info.block_after_unit_modulus_low, sizeof options);
+            const auto options = info.session_flags;
             if (!(options & seat_ready))
                 return false;
         }
@@ -93,6 +98,18 @@ uint8_t net_find_host_seat(const records::Session& session) {
         }
     );
     return static_cast<uint8_t>(slot);
+}
+
+uint8_t net_free_machine_group(const KingdomsGame& game) noexcept {
+    const auto seats = std::span(game.players).first<OA_KINGDOMS_PLAYER_COUNT>();
+    return static_cast<uint8_t>(
+        match::free_machine_group(seats, OA_KINGDOMS_PLAYER_COUNT, active_machine)
+    );
+}
+
+void net_note_shared_machines(KingdomsGame& game) noexcept {
+    const auto seats = std::span(game.players).first<OA_KINGDOMS_PLAYER_COUNT>();
+    game.shared_machines = match::shared_machine<OA_KINGDOMS_PLAYER_COUNT>(seats, active_machine);
 }
 
 } // namespace oa::kingdoms::netgame::lobby

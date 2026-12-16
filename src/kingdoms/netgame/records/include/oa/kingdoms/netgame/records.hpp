@@ -18,6 +18,8 @@
 #include "oa/kingdoms/netgame/records/transfer_records.hpp"
 #include "oa/kingdoms/netgame/records/unit_records.hpp"
 
+#include "oa/netgame/transport/wire.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -42,14 +44,8 @@ static_assert(not_implemented_count == 13);
 inline constexpr std::size_t record_slot_count = 0x2f;
 
 /// Lengths, phases, and the accepted type range.
-struct RecordNumbers {
-    uint16_t length[record_slot_count]{};
-    uint8_t phase[record_slot_count]{};
-    uint8_t first_type{};
-    uint8_t last_type{};
-    uint8_t self_sized_first{};
-    uint8_t self_sized_last{};
-};
+using RecordNumbers = oa::netgame::RecordLayout;
+static_assert(record_slot_count == oa::netgame::record_layout_count);
 
 /// Lengths and phases a Kingdoms match accepts: types 0x02..0x2e, self-sized 0x2c..0x2e.
 [[nodiscard]] constexpr RecordNumbers kingdoms_record_layout() noexcept {

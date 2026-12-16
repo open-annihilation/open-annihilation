@@ -42,16 +42,8 @@ void advance(
         return sim_step_owned_shot(shot, env, hooks.flight);
     case fire:
     case bluefire:
-    case dieselflame: {
-        const auto& owner = *need(unit_from(env.units, shot.owner), "shot owner");
-        constexpr uint32_t slot_shift = 2;
-        constexpr uint32_t slot_mask = 3;
-        constexpr int32_t current_piece = -1;
-        const auto pieces = need(hooks.pieces, "weapon pieces")(
-            hooks.context, owner, (shot.flags >> slot_shift) & slot_mask, current_piece
-        );
-        return sim_step_wobble_shot(shot, env, pieces, hooks.scripts, hooks.trails);
-    }
+    case dieselflame:
+        return sim_step_wobble_shot(shot, env, hooks);
     case line_mind:
         return sim_step_convert_shot(shot, env);
     case line_stone:

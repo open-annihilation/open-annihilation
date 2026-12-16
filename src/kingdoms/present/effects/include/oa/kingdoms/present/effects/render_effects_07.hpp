@@ -4,6 +4,7 @@
 // Model emitters, particle drawing and lightning.
 #pragma once
 
+#include "oa/kingdoms/core/combat.h"
 #include "oa/kingdoms/core/combat/model.h"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/unit.h"
@@ -157,6 +158,30 @@ void render_emit_damage_flame(
     KingdomsModelObject& owner,
     EmitterSlot<ParticleChain>& slot,
     const ParticleSpawnHooks& hooks
+);
+
+/// Attach a moving flame after the timed launch has established the start tick.
+/// @param[in,out] shot receives the deadline and the emitter reference
+/// @param behavior duration and picture variant
+/// @param[in,out] slot reserved emitter and list head, or a zero reference on allocation failure
+void render_attach_flame(
+    KingdomsShot& shot, const KingdomsFlameWeapon& behavior, EmitterSlot<FlameEmitter>& slot
+);
+
+/// Advance all the moving flames and recycle those whose lifetime ends.
+/// @param[in,out] list active particle chain
+/// @param[in,out] store particle storage shared by all moving flames
+/// @return whether any particles remain
+bool render_reap_life_particles(ParticleChain& list, ParticleStore<FlameParticle>& store);
+
+/// Return every moving flame and the sentinel to the pool.
+/// @param[in,out] list attached emitter
+/// @param[in,out] store one-based node storage
+/// @param flags bit zero requests storage release
+/// @param base_methods inactive emitter operations
+/// @return whether to release the emitter storage
+bool render_release_flames(
+    ParticleChain& list, ParticleStore<FlameParticle>& store, uint8_t flags, oa_ref32 base_methods
 );
 
 /// Advance this model's fires and recycle spent particles.

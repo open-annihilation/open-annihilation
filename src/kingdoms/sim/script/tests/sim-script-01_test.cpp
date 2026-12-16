@@ -3059,6 +3059,12 @@ void check_walks() {
         };
         ScriptVertex expected[]{box[0], box[1]};
         apply_script_changes(expected, box_tree_bounds, row, box_tree_changes);
+        ScriptVertex mesh_box[]{box[0], box[1]};
+        auto separate = tree.links;
+        separate.model_vertices = tree.links.vertices;
+        separate.vertices = nullptr;
+        calls::expand_piece_box(tree.pieces[0], mesh_box[0], mesh_box[1], separate);
+        OA_CHECK(std::memcmp(mesh_box, expected, sizeof mesh_box) == 0);
         calls::expand_piece_box(tree.pieces[0], box[0], box[1], tree.links);
         OA_CHECK(std::memcmp(box, expected, sizeof box) == 0);
     }

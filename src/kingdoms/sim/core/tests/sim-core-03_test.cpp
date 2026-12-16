@@ -2402,7 +2402,9 @@ void check_local_frames() {
     game.loaded_gate = 1;
     using sim::core::tick::ReplayOutput;
     const auto run = [&](std::size_t count, ReplayOutput output = ReplayOutput::desktop) {
-        return sim::core::tick::pump_local_ticks(game, clock, speed, records, hooks, count, output);
+        return sim::core::tick::pump_match_ticks(
+            game, clock, speed, records, hooks, count, output, sim::core::tick::ReplaySession::local
+        );
     };
     OA_CHECK(run(3) == 0 && world.samples == 0);
     game.loaded_gate = 3;
@@ -2431,6 +2433,22 @@ void check_local_frames() {
     game.movie_due = 9;
     OA_CHECK(run(1, ReplayOutput::simulation) == 1 && game.sim_tick == 5);
     OA_CHECK(named(world, "ui_hud_refresh_ingame_desktop") == 4);
+    OA_CHECK(clock.lock_step == 0 && clock.lock_ratio == 7);
+    game.movie_index = 0;
+    game.send_enable = OA_KINGDOMS_SEND_ENABLE;
+    OA_CHECK(
+        sim::core::tick::pump_match_ticks(
+            game,
+            clock,
+            speed,
+            records,
+            hooks,
+            2,
+            ReplayOutput::simulation,
+            sim::core::tick::ReplaySession::network
+        ) == 2
+    );
+    OA_CHECK(game.sim_tick == 7 && named(world, "net_dispatch_records") == 2);
     OA_CHECK(clock.lock_step == 0 && clock.lock_ratio == 7);
 }
 

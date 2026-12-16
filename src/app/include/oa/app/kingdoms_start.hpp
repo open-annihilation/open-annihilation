@@ -103,6 +103,7 @@ template <class Command, class Choose>
     return chosen->start({
         .folder = options.game_dir,
         .command_words = options.command_words,
+        .join_address = options.join_address,
         .headless = options.headless_check,
         .snapshot = options.snapshot,
         .input_events = options.input_events,

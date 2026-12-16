@@ -523,7 +523,7 @@ struct GameRules {
     char stored_text[OA_KINGDOMS_INFO_TEXT_BYTES]{};
     uint8_t block_after_stored_text[0x2]{};
     uint16_t unit_modulus_low{};
-    uint8_t block_after_unit_modulus_low[0x1]{};
+    uint8_t session_flags{};
     uint8_t flags{};
     uint8_t flags_hi{};
 };
@@ -566,8 +566,8 @@ static_assert(
     offsetof(KingdomsPlayerInfo, unit_modulus_low)
 );
 static_assert(
-    offsetof(GameRules, block_after_unit_modulus_low) + game_rules_start ==
-    offsetof(KingdomsPlayerInfo, block_after_unit_modulus_low)
+    offsetof(GameRules, session_flags) + game_rules_start ==
+    offsetof(KingdomsPlayerInfo, session_flags)
 );
 static_assert(offsetof(GameRules, flags) + game_rules_start == offsetof(KingdomsPlayerInfo, flags));
 static_assert(

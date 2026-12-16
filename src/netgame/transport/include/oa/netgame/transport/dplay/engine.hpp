@@ -56,6 +56,8 @@ struct EngineConfig {
     uint16_t enum_port{dplay::enum_port};
     uint32_t seed{1}; // instance GUID and id-key source
     uint32_t request_timeout_ms{15000};
+    /// Maximum length of a session name, excluding the terminator.
+    std::size_t session_name_limit{max_name_chars};
 };
 
 inline constexpr std::size_t max_players = 32;
@@ -205,7 +207,7 @@ struct EnginePlayer {
 struct SessionEntry {
     Guid instance{};
     SessionDesc desc{};
-    char name[max_name_chars + 1]{};
+    char name[max_session_chars + 1]{};
     Address host{}; // name server's stream endpoint
 };
 
@@ -224,7 +226,7 @@ struct Engine {
     uint32_t rng{};
 
     SessionDesc desc{};
-    char session_name[max_name_chars + 1]{};
+    char session_name[max_session_chars + 1]{};
     char password[max_name_chars + 1]{};
     /// Session descriptions published again leave their password field 0
     /// (network.session-desc-clear).

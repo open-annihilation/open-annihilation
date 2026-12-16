@@ -3,6 +3,7 @@
 
 #include "oa/netgame/replication.hpp"
 #include "oa/netgame/replication/route_batches.hpp"
+#include "oa/netgame/match_records/unit_stream.hpp"
 
 #include <cstdint>
 #include <exception>
@@ -370,38 +371,14 @@ WireError replication_apply_unit_state(
     if (sender == nullptr || bytes == nullptr)
         return WireError::bad_argument;
     const auto def_bits = static_cast<unsigned>(world->game.unit_def_id_bits);
-    if (def_bits < 1 || def_bits > unit_state_max_def_index_bits)
-        return WireError::bad_argument;
-    if (size < unit_state_header_bytes)
-        return WireError::truncated;
-    if (bytes[0] != static_cast<uint8_t>(RecordType::unit_state))
-        return WireError::invalid_type;
-    const auto length = load_u16(bytes + 1);
-    if (length < unit_state_header_bytes || length > size)
-        return WireError::length_mismatch;
-
-    BitReader reader;
-    bit_reader_init(&reader, bytes, length);
-    (void)bit_reader_read(&reader, 8);
-    (void)bit_reader_read(&reader, 16);
-    const auto tick = bit_reader_read(&reader, 32);
-    sender->last_sim_tick = static_cast<int32_t>(tick);
-    uint32_t count = 0;
-    Unit* first = world_player_units(world, sender, &count);
-    if (first == nullptr)
-        return WireError::ok;
-
-    auto index = static_cast<uint16_t>(bit_reader_read(&reader, unit_state_unit_index_bits));
-    while (index != no_unit_index) {
-        if (bit_reader_overrun(&reader))
-            return WireError::truncated;
-        const auto slot = static_cast<int16_t>(index);
-        if (slot < 0 || static_cast<uint32_t>(slot) >= count)
-            return WireError::bad_argument;
-        Unit* unit = &first[slot];
-        const auto def_index = static_cast<uint16_t>(bit_reader_read(&reader, def_bits));
-        if (bit_reader_overrun(&reader))
-            return WireError::truncated;
+    auto begin = [&](uint32_t tick) {
+        sender->last_sim_tick = static_cast<int32_t>(tick);
+        uint32_t count = 0;
+        Unit* first = world_player_units(world, sender, &count);
+        return first ? std::span<Unit>(first, count) : std::span<Unit>{};
+    };
+    auto apply_delta = [&](Unit& target, uint16_t def_index, BitReader& reader) {
+        auto* unit = &target;
         if (unit->type_index != def_index) {
             // The delta is read to its end, in the layout the recreated
             // unit's driver takes, before the unit is recreated, so a body
@@ -423,25 +400,31 @@ WireError replication_apply_unit_state(
         if (error != WireError::ok)
             return error;
         movement_apply_delta(world, sim, unit, m, delta);
-        index = static_cast<uint16_t>(bit_reader_read(&reader, unit_state_unit_index_bits));
-    }
-    if (bit_reader_overrun(&reader))
-        return WireError::truncated;
-    for (uint32_t i = 0; i < count; ++i) {
-        Unit* unit = &first[i];
+        return WireError::ok;
+    };
+    auto advance = [&](Unit& target) {
+        auto* unit = &target;
         if (!unit_live(unit) || unit->movement == 0 || sim == nullptr)
-            continue;
+            return;
         if (sim->movement_tick != nullptr)
             sim->movement_tick(sim->context, world, unit);
         if (sim->sight_update != nullptr)
             sim->sight_update(sim->context, world, unit);
-    }
-    if (!bit_reader_read_bit(&reader))
-        return bit_reader_overrun(&reader) ? WireError::truncated : WireError::ok;
-    const auto slot = unit_state_full_record_slot(tick, world->game.units_per_player);
-    if (slot < 0 || static_cast<uint32_t>(slot) >= count)
-        return WireError::bad_argument;
-    return replication_apply_full_record(world, sim, &first[slot], &reader);
+    };
+    auto finish = [&](Unit& unit, BitReader& reader) {
+        return replication_apply_full_record(world, sim, &unit, &reader);
+    };
+    return match_records::apply_unit_stream(
+        {bytes, size},
+        def_bits,
+        UINT16_MAX + 1u,
+        world->game.units_per_player,
+        match_records::FullUpdate::optional,
+        begin,
+        apply_delta,
+        advance,
+        finish
+    );
 }
 
 namespace {

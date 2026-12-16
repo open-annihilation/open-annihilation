@@ -647,7 +647,7 @@ one, for the engine's developers.
 | `--benchmark-shots DIR` | Leaves in `DIR` the frame each drawn run of `--benchmark-suite` presented once its span ended, `+stats` panel and all, as `SCENE-RUN.png`. |
 | `--benchmark-resolution WxH` | Plays `--benchmark-suite`'s drawn scenes in a window of this size, 640x480 to 7680x4320, in place of 1920x1080: one that every machine of a comparison holds, such as 1280x720 for a laptop's screen. |
 | `--benchmark-check` | Plays `--benchmark-suite`'s scenes as the engine's checks do: a tenth of their units, 30 ticks of warm-up and a short span, with no rests and no wait for a quiet machine. Its numbers measure nothing. |
-| `--match-ticks N` | With `--headless-check`, plays a skirmish, a campaign mission or a recording for `N` ticks. For Kingdoms, add `--terrain NAME` to check skirmish setup. Zero requests the start alone. The snapshot is optional. A blocked start reports pending work, exits with status 2 and writes no tick trace. |
+| `--match-ticks N` | With `--headless-check`, plays a skirmish, a campaign mission or a recording for `N` ticks. For Kingdoms, use `--terrain NAME` with one frame for a skirmish or `--input-events FILE` to enter and play a two-player LAN game through the battle room. Zero requests the start alone. The snapshot is optional. A blocked start reports pending work, exits with status 2 and writes no tick trace. |
 | `--campaign NAME` | The campaign of the mission a headless run plays. It needs `--mission`. |
 | `--mission N` | The mission of `--campaign` a headless run plays. |
 | `--past-outcome` | Plays the mission on past its victory or defeat. |

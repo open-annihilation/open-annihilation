@@ -266,6 +266,18 @@ void render_make_fx_list(
 void render_submerged_bubbles(const KingdomsPoint&, const KingdomsPoint&, int32_t, int32_t) {
 }
 
+void render_attach_flame(
+    KingdomsShot& shot, const KingdomsFlameWeapon& behavior, EmitterSlot<FlameEmitter>& slot
+) {
+    constexpr uint32_t flame_limit = 500;
+    shot.next_tick = shot.ready_tick + static_cast<uint32_t>(behavior.emit_time);
+    if (slot.reference) {
+        start_list(slot.emitter.list, slot.sentinel, slot.head, slot.operations, flame_limit);
+        slot.emitter.kind = behavior.kind;
+    }
+    shot.object_a = slot.reference;
+}
+
 void render_emit_damage_flame(
     const KingdomsPoint& point,
     int32_t variant,

@@ -5,7 +5,7 @@
 add_library(oa-kingdoms-netgame-lobby src/net-lobby-01.cpp src/net-lobby-02.cpp src/net-lobby-03.cpp)
 add_library(oa::kingdoms::netgame::lobby ALIAS oa-kingdoms-netgame-lobby)
 target_sources(oa-kingdoms-netgame-lobby PRIVATE src/net-lobby-04.cpp)
-target_sources(oa-kingdoms-netgame-lobby PRIVATE src/net-lobby-05.cpp)
+target_sources(oa-kingdoms-netgame-lobby PRIVATE src/net-lobby-05.cpp src/colours.cpp)
 target_link_libraries(oa-kingdoms-netgame-lobby PRIVATE oa::netgame::match_records)
 target_link_libraries(oa-kingdoms-netgame-lobby PUBLIC oa::kingdoms::ui::frontend)
 target_include_directories(oa-kingdoms-netgame-lobby PUBLIC include)
@@ -48,4 +48,14 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-netgame-lobby-seats-test
     PRIVATE oa-kingdoms-netgame-lobby oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-lobby-seats COMMAND oa-kingdoms-netgame-lobby-seats-test)
+
+  add_executable(oa-kingdoms-netgame-lobby-groups-test tests/groups_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-lobby-groups-test
+    PRIVATE oa-kingdoms-netgame-lobby oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-lobby-groups COMMAND oa-kingdoms-netgame-lobby-groups-test)
+
+  add_executable(oa-kingdoms-netgame-lobby-colours-test tests/colours_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-lobby-colours-test
+    PRIVATE oa-kingdoms-netgame-lobby oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-lobby-colours COMMAND oa-kingdoms-netgame-lobby-colours-test)
 endif()

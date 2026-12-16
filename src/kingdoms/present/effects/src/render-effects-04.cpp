@@ -434,11 +434,12 @@ bool release_particles(
     return (flags & release_storage) != 0;
 }
 
-/// Particle slots in a model's fire list are one-based.
-auto damage_nodes(ParticleStore<DamageFlame>& store) {
-    return [&store](oa_ref32 link) -> ParticleNode<DamageFlame>& {
+/// Both kinds of fire use one-based particle slots.
+template <class Particle>
+auto fire_nodes(ParticleStore<Particle>& store) {
+    return [&store](oa_ref32 link) -> ParticleNode<Particle>& {
         if (!link || link > store.nodes.size())
-            not_implemented("damage flame node");
+            not_implemented("flame node");
         return store.nodes[link - 1];
     };
 }
@@ -469,11 +470,33 @@ bool render_release_build_energy(
     return release;
 }
 
+bool render_reap_life_particles(ParticleChain& list, ParticleStore<FlameParticle>& store) {
+    auto head = list.sentinel;
+    auto count = list.count;
+    recycle_particles(head, count, store.free_head, fire_nodes(store), [](auto& particle) {
+        return !render_step_particle_life(particle);
+    });
+    list.count = count;
+    return count != 0;
+}
+
+bool render_release_flames(
+    ParticleChain& list, ParticleStore<FlameParticle>& store, uint8_t flags, oa_ref32 base_methods
+) {
+    auto head = list.sentinel;
+    auto count = list.count;
+    const auto release = release_particles(head, count, store.free_head, fire_nodes(store), flags);
+    list.sentinel = head;
+    list.count = count;
+    list.calls = base_methods;
+    return release;
+}
+
 bool render_step_damage_flames(
     ParticleChain& list, ParticleStore<DamageFlame>& store, ParticleSequences sequences
 ) {
     recycle_particles(
-        list.sentinel, list.count, store.free_head, damage_nodes(store), [&](auto& particle) {
+        list.sentinel, list.count, store.free_head, fire_nodes(store), [&](auto& particle) {
             return !render_step_particle_transform(particle, sequences);
         }
     );
@@ -484,7 +507,7 @@ bool render_release_damage_flames(
     ParticleChain& list, ParticleStore<DamageFlame>& store, uint8_t flags, oa_ref32 base_methods
 ) {
     const auto release =
-        release_particles(list.sentinel, list.count, store.free_head, damage_nodes(store), flags);
+        release_particles(list.sentinel, list.count, store.free_head, fire_nodes(store), flags);
     list.calls = base_methods;
     return release;
 }

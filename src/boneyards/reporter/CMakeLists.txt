@@ -11,7 +11,7 @@ add_library(oa::boneyards::reporter ALIAS oa-boneyards-reporter)
 target_include_directories(oa-boneyards-reporter PUBLIC include)
 target_compile_features(oa-boneyards-reporter PUBLIC cxx_std_20)
 target_link_libraries(oa-boneyards-reporter PUBLIC oa-core-types
-  PRIVATE oa-data-campaign oa-sim-simulation-state oa-ui-frontend-multiplayer oa-options)
+  PRIVATE oa-netgame-match-records oa-data-campaign oa-sim-simulation-state oa-ui-frontend-multiplayer oa-options)
 
 if(BUILD_TESTING)
   add_executable(oa-boneyards-reporter-test tests/reporter_test.cpp)

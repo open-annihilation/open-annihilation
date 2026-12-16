@@ -2112,7 +2112,7 @@ void check_lobby() {
         for (size_t i = 0; i < state.info.size(); ++i) {
             state.game.players[i].player_info = static_cast<oa_ref32>(i + 1);
             state.info[i].colour = colours.begin()[i];
-            std::memcpy(state.info[i].block_after_unit_modulus_low, flags.begin() + i, 1);
+            state.info[i].session_flags = flags.begin()[i];
         }
         LobbyFields controls{};
         controls.active = test.lobby_active;

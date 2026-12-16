@@ -1963,7 +1963,7 @@ GameRules rules(
     result.block_after_stored_text[0] = 0x42;
     result.block_after_stored_text[1] = 0x18;
     result.unit_modulus_low = 0xabcd;
-    result.block_after_unit_modulus_low[0] = players;
+    result.session_flags = players;
     result.flags = flags;
     result.flags_hi = flags_hi;
     return result;
@@ -2513,7 +2513,7 @@ void check_description() {
     OA_CHECK(copy.version == 17 && copy.stored_mark == 21);
     OA_CHECK(string_view(copy.stored_text) == "3.2AA");
     OA_CHECK(copy.block_after_stored_text[0] == 0x42 && copy.block_after_stored_text[1] == 0x18);
-    OA_CHECK(copy.unit_modulus_low == 0xabcd && copy.block_after_unit_modulus_low[0] == 7);
+    OA_CHECK(copy.unit_modulus_low == 0xabcd && copy.session_flags == 7);
     OA_CHECK(copy.flags == 78 && copy.flags_hi == 8);
     OA_CHECK(copy.colour == 0x77 && copy.block_after_copied_word[1] == 0x77);
     for (const auto& item : copy_rules_cases) {
@@ -2533,7 +2533,7 @@ void check_description() {
     for (const auto& item : join_mode_cases) {
         KingdomsPlayerInfo info{};
         info.stored_mark = item.info_bytes_per_player;
-        info.block_after_unit_modulus_low[0] = item.info_players;
+        info.session_flags = item.info_players;
         b.online = item.online_mode;
         OA_CHECK(static_cast<int>(ui_can_join_game(info, b.hooks)) == item.result);
     }
@@ -2737,10 +2737,10 @@ void check_join() {
     b.click("Join");
     OA_CHECK(b.calls == "GAME_LOCKED_OR_IN_PROGRESS");
     b.description().flags_hi = 0;
-    b.description().block_after_unit_modulus_low[0] = 128;
+    b.description().session_flags = 128;
     b.click("Join");
     OA_CHECK(b.calls == "GAME_LOCKED_OR_IN_PROGRESS");
-    b.description().block_after_unit_modulus_low[0] = 7;
+    b.description().session_flags = 7;
     b.description().flags_hi = 4;
     b.click("Join");
     OA_CHECK(b.calls == "password");

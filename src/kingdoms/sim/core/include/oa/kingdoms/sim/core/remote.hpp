@@ -174,6 +174,13 @@ struct BitCursor {
     const uint32_t* words{};
     int32_t word_index{};
     int32_t bit_index{};
+    /// A bounded byte stream can own the position instead of the word array.
+    void* stream{};
+    /// Reads a single bit from that stream, sharing its position with wider reads.
+    uint32_t (*single_bit)(void*){};
+
+    /// @return the next bit, advancing the active source
+    [[nodiscard]] uint32_t take_bit() noexcept;
 };
 
 /// Reads wider fields from the cursor. An unset call ends the program and

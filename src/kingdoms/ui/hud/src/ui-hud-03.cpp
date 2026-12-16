@@ -759,6 +759,26 @@ void info_desktop_help(
     gui::gui_set_widget_text(desktop, text, records);
 }
 
+const KingdomsUnit* info_order_target(
+    const KingdomsUnit* unit,
+    const KingdomsGame& game,
+    KingdomsWindow* action,
+    const InfoHooks& hooks
+) {
+    const auto& card = hooks.card;
+    const KingdomsUnit* target = nullptr;
+    if (unit && unit->seat_byte == game.periodic_seat) {
+        if (action) {
+            const char* title = hud_call(hooks.action, "order text", hooks.context, *unit);
+            hud_call(card.caption, "caption", card.context, *action, title, info_plain);
+        }
+        target = hud_call(hooks.target, "order target", hooks.context, *unit);
+    } else if (action) {
+        hud_call(card.caption, "caption", card.context, *action, nullptr, info_plain);
+    }
+    return target;
+}
+
 void ui_hud_update_unit_info_text(
     BottomBar& bar, const KingdomsGame& game, const InfoHooks& hooks
 ) {
@@ -813,16 +833,7 @@ void ui_hud_update_unit_info_text(
             ui_hud_fill_selected_unit_card(bar, unit, *panel, card);
     }
     auto* action = gui::window_named(records, bar.panel, "ActionText", "Static");
-    const KingdomsUnit* target = nullptr;
-    if (unit && unit->seat_byte == game.periodic_seat) {
-        if (action) {
-            const char* title = hud_call(hooks.action, "order text", hooks.context, *unit);
-            hud_call(card.caption, "caption", card.context, *action, title, info_plain);
-        }
-        target = hud_call(hooks.target, "order target", hooks.context, *unit);
-    } else if (action) {
-        hud_call(card.caption, "caption", card.context, *action, nullptr, info_plain);
-    }
+    const auto* target = info_order_target(unit, game, action, hooks);
     if (auto* panel = gui::window_named(records, bar.panel, "UnitInfo2", nullptr))
         ui_hud_fill_selected_unit_card(bar, target, *panel, card);
     if (auto* back = gui::window_named(records, bar.panel, "ActionTextBack", "Static"))

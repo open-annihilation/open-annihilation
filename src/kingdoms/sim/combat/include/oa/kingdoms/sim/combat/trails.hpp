@@ -129,22 +129,16 @@ void sim_bind_named_weapon(
 /// @param flight particle grid call
 void sim_step_owned_shot(KingdomsShot& shot, ShotEnv& env, const FlightHooks& flight);
 
+struct ShotWalkHooks;
+
 /// Predicts a flame's destination, then emits a particle each tick until expiry.
 ///
 /// @param[in,out] shot live position, predicted impact and particle lifetime
 /// @param[in,out] env match clock, units, map, pictures, impacts and random stream
-/// @param pieces owner's script pieces
-/// @param scripts synchronous weapon piece query
-/// @param hooks particle operations
+/// @param walk particle operations and the live owner's weapon query
 /// @quirk Without a collision the particle lifetime includes one extra tick.
 /// A lost owner with no emitter leaves the shot alone.
-void sim_step_wobble_shot(
-    KingdomsShot& shot,
-    ShotEnv& env,
-    const script::calls::PieceTable& pieces,
-    const script::calls::ScriptCallHooks& scripts,
-    const TrailHooks& hooks
-);
+void sim_step_wobble_shot(KingdomsShot& shot, ShotEnv& env, const ShotWalkHooks& walk);
 
 /// Resolves the unit's death explosion without allocating a projectile slot.
 /// @param unit position and owning seat

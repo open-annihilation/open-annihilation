@@ -7,6 +7,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/netgame/match_records/seats.hpp"
+#include "oa/netgame/match_records/unit_stream.hpp"
 
 #include <algorithm>
 #include <array>
@@ -417,7 +418,7 @@ void net_send_unit_state(
             break;
     }
     net::bit_writer_write(&writer, end_deltas, short_bits);
-    const int32_t index = static_cast<int32_t>(game.sim_tick) % settings.unit_modulus;
+    const int32_t index = net::match_records::rotation_slot(game.sim_tick, settings.unit_modulus);
     net_write_unit_full_state(writer, game, units.begin + index, links[index], hooks);
     const auto length = net::bit_writer_byte_length(&writer);
     constexpr auto length_index = offsetof(UnitRecordHeader, length);

@@ -3,6 +3,8 @@
 
 #include "oa/kingdoms/netgame/match_status/reports.hpp"
 
+#include "oa/netgame/match_records/report_timer.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -124,6 +126,32 @@ sim::movement::RemotePath& net_read_discarded_unit_delta(
 
 void net_mark_radar_unit(KingdomsUnit& unit, const RadarHooks& hooks) {
     need(hooks.add_unit_to_radar, "add_unit_to_radar")(hooks.context, unit);
+}
+
+uint32_t net_submit_match_report(
+    const ReportTables& tables, int32_t event, uint8_t routes, const ReportHooks& hooks
+) {
+    if (!oa::netgame::match_records::has_report_destination(tables.active, tables.library_loaded))
+        return report_unavailable;
+    return need(hooks.submit, "report event")(hooks.context, event, routes);
+}
+
+void core_step_countdown_timer(
+    ReportLaunch* launch, bool library_loaded, const ReportHooks& hooks
+) {
+    constexpr int32_t period = 60, interval_event = 99;
+    constexpr uint8_t all_routes = 3;
+    oa::netgame::match_records::step_report_timer(
+        period,
+        [&] {
+            if (library_loaded)
+                need(hooks.interval, "report interval")(hooks.context);
+        },
+        [&] { return launch && launch->online; },
+        [&] { return launch->countdown; },
+        [&](int32_t value) { launch->countdown = value; },
+        [&] { need(hooks.submit, "report event")(hooks.context, interval_event, all_routes); }
+    );
 }
 
 uint32_t net_alloc_report_tables(ReportTables& tables, const ReportHooks& hooks) {

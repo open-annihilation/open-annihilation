@@ -420,7 +420,8 @@ Navigator& path_init_navigator(
     return navigator;
 }
 
-void path_set_goal(Navigator& navigator, oa_ref32 goal, const NavigatorHooks& hooks) noexcept {
+template <class Path>
+void path_set_goal(Path& navigator, oa_ref32 goal, const NavigatorHooks& hooks) noexcept {
     if (navigator.goal != 0) {
         need(hooks.mark_goal, "mark_goal")(hooks.context, navigator.goal, 0x400u);
         navigator.goal = goal;
@@ -428,6 +429,9 @@ void path_set_goal(Navigator& navigator, oa_ref32 goal, const NavigatorHooks& ho
     }
     navigator.goal = goal;
 }
+
+template void path_set_goal(Navigator&, oa_ref32, const NavigatorHooks&) noexcept;
+template void path_set_goal(RemotePath&, oa_ref32, const NavigatorHooks&) noexcept;
 
 void path_bind_goal(
     Navigator& navigator,

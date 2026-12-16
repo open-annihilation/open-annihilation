@@ -345,7 +345,7 @@ constexpr int32_t notice_question = 4;
 
 /// Returns the byte after the unit modulus: player count and session bits.
 uint8_t published_players(const KingdomsPlayerInfo& info) {
-    return info.block_after_unit_modulus_low[0];
+    return info.session_flags;
 }
 
 /// Returns the password word that follows the version text.

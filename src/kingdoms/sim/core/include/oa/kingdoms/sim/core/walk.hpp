@@ -271,6 +271,37 @@ void advance_selection(KingdomsGame& game, const WalkHooks& hooks);
 ///        definition-count check. A direct index is not.
 void sim_step_units_and_send_state(KingdomsGame& game, const WalkHooks& hooks);
 
+/// Steps a unit with its live navigator and movement class.
+/// @param[in,out] game active match
+/// @param[in,out] unit mobile unit
+/// @param def current unit type
+/// @param hooks live movement and map services
+void step_motion(
+    KingdomsGame& game, KingdomsUnit& unit, const KingdomsUnitDef& def, const WalkHooks& hooks
+);
+
+/// Settles a live unit against the current terrain after movement.
+/// @param[in,out] game active match
+/// @param[in,out] unit unit whose height is being checked
+/// @param def current unit type
+/// @param hooks live map and model services
+void settle_unit(
+    KingdomsGame& game, KingdomsUnit& unit, const KingdomsUnitDef& def, const WalkHooks& hooks
+);
+
+/// Resolves the links used by both motion stepping and the state stream.
+/// @param unit live unit in the seat's window
+/// @param def definition of that unit
+/// @param motion active movement, or null for a stationary structure
+/// @param hooks the walk's reference resolver
+/// @return the seat, carrier, definition and motion records
+[[nodiscard]] movement::UnitLinks motion_links(
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    const movement::Motion* motion,
+    const WalkHooks& hooks
+);
+
 /// Applies one unit's script, selection, health sample, heal, motion and gods.
 ///
 /// A build time or a heal time counts as zero when it is neither below nor

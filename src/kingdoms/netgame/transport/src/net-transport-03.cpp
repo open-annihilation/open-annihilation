@@ -6,7 +6,6 @@
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/netgame/transport/condenser.hpp"
 
-#include <algorithm>
 #include <cstddef>
 
 namespace oa::kingdoms::netgame::transport {
@@ -15,15 +14,7 @@ namespace net = oa::netgame;
 namespace {
 
 constexpr uint32_t build_increment = 0x11;
-constexpr auto layout = [] {
-    constexpr auto numbers = records::kingdoms_record_layout();
-    net::RecordLayout result{
-        numbers.first_type, numbers.last_type, numbers.self_sized_first, numbers.self_sized_last
-    };
-    std::ranges::copy(numbers.length, result.length);
-    std::ranges::copy(numbers.phase, result.phase);
-    return result;
-}();
+constexpr auto layout = records::kingdoms_record_layout();
 
 } // namespace
 

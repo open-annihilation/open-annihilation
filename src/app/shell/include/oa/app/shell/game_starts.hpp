@@ -25,6 +25,8 @@ struct GameStartFacts {
     /// Every option and switch the command line gave, in order, without the
     /// values the options took. A start refuses the ones it cannot honour.
     std::span<const std::string> command_words{};
+    /// The destination consumed by --join, empty for other starts.
+    std::string join_address{};
     /// True when `--headless-check` was given: the run opens no window.
     bool headless{false};
     /// The picture `--snapshot` named, or empty when it was not given.

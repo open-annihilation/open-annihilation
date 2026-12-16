@@ -107,8 +107,8 @@ struct Launch {
 /// The options this start honours: `--game`, `--game-dir`, `--skip-intro`,
 /// `--mute`, `--preferences-file`, `--headless-check`, `--frames`,
 /// `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`,
-/// `--trace-digest`, `--give-orders` and `--resolution`. The last four require
-/// a match. Only the native 640x480 layout is accepted explicitly.
+/// `--trace-digest`, `--give-orders`, `--resolution`, `--host` and `--join`. The last two
+/// select the headless network opening exchange.
 ///
 /// @return the options, valid for the process
 [[nodiscard]] std::span<const std::string_view> honoured_options() noexcept;
@@ -118,6 +118,7 @@ struct Launch {
 /// The first command word that is not one of honoured_options() ends the
 /// start: standard error names it, nothing is read and the status is 2. So
 /// does `--frames 0`, and `--snapshot` with a window but without `--frames`.
+/// A headless host or join exchanges player setup over loopback and exits.
 /// Otherwise the folder, `--headless-check`, `--frames`, `--snapshot`,
 /// `--input-events`, `--terrain`, `--match-ticks`, `--seed` and `--trace-digest`
 /// go to run().

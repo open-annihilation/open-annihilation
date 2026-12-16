@@ -131,6 +131,10 @@ enum class MenuAction : uint8_t {
     next_page,
     prior_page,
     setup,
+    multiplayer,
+    host,
+    refresh,
+    join,
     play,
     previous,
 };
@@ -167,6 +171,7 @@ class MenuInput {
         std::span<const KingdomsUnit* const> selected;
         std::span<const data::defs_units::LoadedWeapon> weapons;
         const ui::hud::BattleFrameHooks& battle;
+        AssetStore& files;
     };
 
     /// Applies the HUD's selection and resource state to the installed unit panel.

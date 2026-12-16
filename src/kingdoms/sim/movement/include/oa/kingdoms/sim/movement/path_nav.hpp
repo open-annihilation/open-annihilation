@@ -459,6 +459,20 @@ void clear_rest_heading(Motion& motion, LocalNavigator path) noexcept;
 RemotePath&
 path_init_remote_path(RemotePath& nav, const KingdomsUnit* unit, const UnitWindow& units);
 
+/// @param nav the stored remote route
+/// @return one if the route has a segment, zero otherwise
+[[nodiscard]] uint32_t path_remote_ready(const RemotePath& nav) noexcept;
+
+/// Drops the first point when the unit reaches the next one.
+/// @param[in,out] nav the stored remote route
+/// @param unit the unit following that route
+/// @quirk The squared distance wraps in one word before the signed comparison.
+void path_step_remote(RemotePath& nav, const KingdomsUnit& unit);
+
+/// @param nav the stored remote route
+/// @return the complete extra flag word
+[[nodiscard]] int32_t path_remote_extra(const RemotePath& nav) noexcept;
+
 /// Expands the remote points into 16.16 triples.
 ///
 /// Same shape as the waypoint expand. A request above zero with a count at

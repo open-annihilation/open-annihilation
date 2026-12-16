@@ -45,6 +45,7 @@ namespace oa::kingdoms::app {
 struct GroundPicture;
 
 struct BattleKeyboard;
+class LanRoom;
 
 /// Returns the map script's defeat sweep policy for plain and COB maps.
 [[nodiscard]] uint8_t skirmish_map_sweep(const sim::scenario::ActiveMapScript& script) noexcept;
@@ -107,6 +108,7 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
 /// Checks the seats, definitions and empty unit pool before match start.
 ///
 /// @param store the mounted installation
+/// @param lan connected battle room, null for a local match
 /// @param keyboard live keys from the window or input script
 /// @param terrain_path terrain name inside the archive or map package
 /// @param terrain_file selected terrain bytes retained until the world has loaded
@@ -153,7 +155,8 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
     bool give_orders = false,
     GroundPicture* picture = nullptr,
     LiveBattle* live = nullptr,
-    const SkirmishSides* sides = nullptr
+    const SkirmishSides* sides = nullptr,
+    LanRoom* lan = nullptr
 );
 
 } // namespace oa::kingdoms::app

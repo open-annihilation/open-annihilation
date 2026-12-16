@@ -8,6 +8,7 @@
 // a game's own.
 #include "oa/sim/match_records.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -128,6 +129,70 @@ highest_id_seat_index(std::span<const Seat> seats, uint8_t status_a, uint8_t sta
         }
     }
     return chosen;
+}
+
+/// Finds the lowest unused machine number in a room.
+///
+/// @param seats the playing slots, excluding any spare record
+/// @param limit highest machine number
+/// @param group_of reads the machine number, or zero for inactive seats
+/// @return the available number or zero if all are taken
+template <class Seats, class Group>
+[[nodiscard]] uint32_t
+free_machine_group(const Seats& seats, uint32_t limit, Group group_of) noexcept {
+    for (uint32_t group = 1; group <= limit; ++group) {
+        bool held = false;
+        for (const auto& player : seats)
+            held = held || group_of(player) == group;
+        if (!held)
+            return group;
+    }
+    return 0;
+}
+
+/// Checks whether two active seats play on one machine.
+///
+/// @tparam Limit highest machine number
+/// @param seats the playing slots, excluding any spare record
+/// @param group_of reads the machine number, or zero for inactive seats
+/// @return true for a repeated group within the room's range
+template <uint32_t Limit, class Seats, class Group>
+[[nodiscard]] bool shared_machine(const Seats& seats, Group group_of) noexcept {
+    std::array<bool, Limit + 1> taken{};
+    for (const auto& player : seats) {
+        const auto group = group_of(player);
+        if (group == 0 || group > Limit)
+            continue;
+        if (taken[group])
+            return true;
+        taken[group] = true;
+    }
+    return false;
+}
+
+/// Result when every colour is held by another player.
+enum class FullPalette { first_choice, after_last };
+
+/// Searches a player's palette once, wrapping at its end.
+///
+/// @param preferred requested colour, with out-of-range requests starting at zero
+/// @param count number of colours in the room
+/// @param full rule for an exhausted palette
+/// @param available tests whether the player may take a given colour
+/// @return the first available colour, or the game's fallback
+template <class Available>
+[[nodiscard]] uint32_t
+choose_colour(uint32_t preferred, uint32_t count, FullPalette full, Available available) noexcept {
+    const uint32_t first = preferred < count ? preferred : 0;
+    auto candidate = first;
+    for (uint32_t tried = 0; tried < count; ++tried) {
+        if (candidate >= count)
+            candidate = 0;
+        if (available(candidate))
+            return candidate;
+        ++candidate;
+    }
+    return full == FullPalette::first_choice ? first : candidate;
 }
 
 } // namespace oa::netgame::match_records

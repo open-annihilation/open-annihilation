@@ -9,6 +9,8 @@
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/screens_movies.hpp"
 
+#include <span>
+
 namespace oa::kingdoms::app {
 
 /// Owns the installed interface translation table for a screen's lifetime.
@@ -30,8 +32,13 @@ class LoadDialog : public ui::screens_movies::LoadMovie {
     /// @param target loading picture
     /// @param map_name name of the selected map
     /// @param kind kind of mission being prepared
+    /// @param players live seat settings for a multiplayer load, empty for local games
     LoadDialog(
-        AssetStore& store, present::surface::Frame& target, std::string map_name, int32_t kind
+        AssetStore& store,
+        present::surface::Frame& target,
+        std::string map_name,
+        int32_t kind,
+        std::span<const KingdomsPlayerInfo> players = {}
     );
     LoadDialog(const LoadDialog&) = delete;
     LoadDialog& operator=(const LoadDialog&) = delete;
@@ -60,6 +67,7 @@ class LoadDialog : public ui::screens_movies::LoadMovie {
     AssetStore& store_;
     std::string map_;
     int32_t kind_;
+    std::span<const KingdomsPlayerInfo> players_{};
     PictureCache pictures_{};
     formats::gui::Widget panel_{};
     std::vector<KingdomsProgress> controls_{};

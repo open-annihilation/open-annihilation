@@ -128,6 +128,7 @@ src/netgame/match totala
 src/netgame/match-records shared
 src/netgame/messages totala
 src/netgame/replication totala
+src/netgame/socket shared
 src/netgame/sync totala
 src/netgame/transport shared
 src/platform shared

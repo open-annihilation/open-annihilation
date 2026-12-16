@@ -112,3 +112,8 @@ Both `unit_slot` and `unit_cursor[seat]` are slots in the match's `SearchCaller:
 The caller supplies the terrain class query. The map search-grid owner binds the grid release. The shared heap in `map/path_heap.hpp` opens and cheapens nodes, completes deferred pops and reuses freed slots in the owner's spans. A missing record or invalid word names the routine and the missing part. A cell, a node, a heap slot or a seat index past the storage the owner gave names that list and ends the program.
 
 `kingdoms-sim-path-search` checks the budgets, the mark bits, the neighbor costs, the pop, the stored corners, the turn and road costs, the seat shares, and that a missing record or a full list ends the program and names it.
+
+A remote ground path has a segment when it holds at least two points.
+`path_step_remote` drops the first point when the unit reaches the five-pixel radius of the next.
+`path_remote_extra` reads the full extra flag word. The path test covers the radius boundary,
+the signed distance comparison and negative positions.

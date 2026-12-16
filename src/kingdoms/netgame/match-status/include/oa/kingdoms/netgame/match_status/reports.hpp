@@ -194,7 +194,27 @@ struct ReportHooks {
     uint8_t (*upload)(void*, uint32_t, const char*, uint32_t, std::string_view){};
     /// Sends the refreshed local report and line to the library. Returns its full status.
     uint32_t (*library_chat)(void*, const ReportPlayer&, std::string_view){};
+    /// Steps the timer in the loaded reporting library.
+    void (*interval)(void*){};
+    /// Delivers an event to the selected routes.
+    uint32_t (*submit)(void*, int32_t event, uint8_t routes){};
 };
+
+/// Submits an event only when this launch has a score destination.
+/// @param tables active destinations and library state
+/// @param event match event number
+/// @param routes destination mask
+/// @param hooks online reporting services
+/// @return the report result, or four for a direct game with neither service
+uint32_t net_submit_match_report(
+    const ReportTables& tables, int32_t event, uint8_t routes, const ReportHooks& hooks
+);
+
+/// Advances the library timer and an online match's reporting interval.
+/// @param[in,out] launch launch data, null for a direct start
+/// @param library_loaded whether a reporting library is active
+/// @param hooks timer and event destinations
+void core_step_countdown_timer(ReportLaunch* launch, bool library_loaded, const ReportHooks& hooks);
 
 /// Reserves and links the settings, player and scoreboard blocks in seat order.
 ///

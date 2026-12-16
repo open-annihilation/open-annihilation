@@ -7,6 +7,8 @@
 #include "oa/kingdoms/netgame/match_status/reports.hpp"
 #include "oa/kingdoms/netgame/match_status/status.hpp"
 
+#include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
+
 #include <stdint.h>
 
 #include <span>

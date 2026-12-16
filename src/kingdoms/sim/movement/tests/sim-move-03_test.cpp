@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 #include <cstring>
 
 #ifndef _WIN32
@@ -2485,8 +2486,428 @@ void check_occupants() {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set rktqxxjhtm, 22 cases. Do not edit by hand.
+enum RemoteSurveyBuffer : int8_t { remote_survey_game, remote_survey_system, remote_survey_main, remote_survey_motion, remote_survey_unit, remote_survey_defn, remote_survey_seat, remote_survey_grid, remote_survey_nav };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RemoteSurveyRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RemoteSurveyCase {
+    const char* name{};
+    RemoteSurveyRef self{};
+    RemoteSurveyRef actor{};
+    uint8_t game_seat{};
+    RemoteSurveyRef game_grid{};
+    uint32_t game_tick{};
+    RemoteSurveyRef system_main{};
+    uint8_t main_disabled{};
+    RemoteSurveyRef motion_nav{};
+    uint32_t motion_due{};
+    uint16_t motion_flags{};
+    RemoteSurveyRef unit_motion{};
+    int32_t unit_x{};
+    int32_t unit_y{};
+    int32_t unit_z{};
+    int16_t unit_width{};
+    uint16_t unit_heading{};
+    RemoteSurveyRef unit_definition{};
+    RemoteSurveyRef unit_seat{};
+    int32_t defn_water{};
+    int32_t defn_road{};
+    uint16_t defn_rate{};
+    int16_t defn_depth{};
+    int16_t defn_sight{};
+    uint8_t defn_interval{};
+    uint32_t defn_traits{};
+    uint32_t seat_pitch{};
+    uint32_t seat_rows{};
+    uint16_t grid_visible{};
+    RemoteSurveyRef nav_methods{};
+    RemoteSurveyRef nav_unit{};
+    int16_t nav_coords[6]{};
+    int32_t nav_count{};
+    RemoteSurveyRef match{};
+    RemoteSurveyRef options{};
+    /// Index into remote_survey_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into remote_survey_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr RemoteSurveyCase remote_survey_cases[] = {
+    {"disabled", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 1u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, 0, 2, 0u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 0, 6, 0, 0},
+    {"flyer", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, 0, 2, 0u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 2048u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 6, 6, 0, 0},
+    {"blocked", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, 0, 2, 0u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 12, 6, 0, 1},
+    {"last neighbour", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 4357u, {remote_survey_motion, 0}, 0, 0, 0, 2, 0u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 18, 6, 1, 8},
+    {"unchanged pair", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 4294967293u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, 0, 2, 0u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 24, 6, 9, 8},
+    {"near", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, 0, 2, 0u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 31, 0, 96, 0}, 3, {remote_survey_game, 0}, {remote_survey_system, 0}, 30, 9, 17, 16},
+    {"far", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, 0, 2, 0u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 144, 0, 192, 0}, 3, {remote_survey_game, 0}, {remote_survey_system, 0}, 39, 6, 33, 8},
+    {"route 0", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 0u, {remote_survey_motion, 0}, 0, 0, 0, 2, 0u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 1000u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 48, 0, 96, 0}, 3, {remote_survey_game, 0}, {remote_survey_system, 0}, 45, 7, 41, 16},
+    {"route 1", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 2048u, {remote_survey_motion, 0}, 0, 0, 0, 2, 7001u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 1, 64, 77, -1, 3}, 3, {remote_survey_game, 0}, {remote_survey_system, 0}, 52, 4, 57, 8},
+    {"route 2", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 4096u, {remote_survey_motion, 0}, 0, 0, 0, 2, 14002u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 999u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, -8, 32, 0, 4, -3}, 3, {remote_survey_game, 0}, {remote_survey_system, 0}, 56, 11, 65, 16},
+    {"route 3", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 6144u, {remote_survey_motion, 0}, 0, 0, 0, 2, 21003u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 1120u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {3, 99, 0, 85, 73, 12}, 3, {remote_survey_game, 0}, {remote_survey_system, 0}, 67, 4, 81, 8},
+    {"route 4", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 0u, {remote_survey_motion, 0}, 0, 0, 0, 2, 28004u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 100u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {12, 12, 143, 1, 2, 78}, 3, {remote_survey_game, 0}, {remote_survey_system, 0}, 71, 4, 89, 8},
+    {"route 5", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 2048u, {remote_survey_motion, 0}, 0, 0, 0, 2, 35005u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 800u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {-20, -1, 10, 44, 51, 0}, 3, {remote_survey_game, 0}, {remote_survey_system, 0}, 75, 4, 97, 8},
+    {"route 6", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 4096u, {remote_survey_motion, 0}, 0, 0, 0, 2, 42006u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 1234u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 45, 64, 85, 64}, 3, {remote_survey_game, 0}, {remote_survey_system, 0}, 79, 4, 105, 8},
+    {"route 7", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 6144u, {remote_survey_motion, 0}, 0, 0, 0, 2, 49007u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 765u, 4, 32, 7u, 0u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {20, 30, 90, -95, -4, -5}, 3, {remote_survey_game, 0}, {remote_survey_system, 0}, 83, 11, 113, 16},
+    {"water 0", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, -524288, 2, 32768u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 524288u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 94, 6, 129, 2},
+    {"water 1", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, -524288, 2, 32768u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 524288u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 100, 6, 131, 2},
+    {"water 2", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, -524288, 2, 32768u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 524288u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 106, 6, 133, 9},
+    {"water 3", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, -524288, 2, 32768u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 524288u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 112, 6, 142, 9},
+    {"water 4", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, -524288, 2, 32768u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 524288u, 16u, 16u, 2u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 118, 6, 151, 10},
+    {"shoal", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 0, 0, 0, 2, 0u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 0, 32, 7u, 524288u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 124, 6, 161, 8},
+    {"visible edge", {remote_survey_motion, 0}, {remote_survey_unit, 0}, 1u, {remote_survey_grid, 0}, 901u, {remote_survey_main, 0}, 0u, {remote_survey_nav, 0}, 305419896u, 65535u, {remote_survey_motion, 0}, 12582912, 0, 12582912, 2, 12345u, {remote_survey_defn, 0}, {remote_survey_seat, 0}, 32768, 98304, 500u, 4, 32, 7u, 524288u, 16u, 16u, 0u, {-1, 6236776}, {remote_survey_unit, 0}, {0, 0, 0, 32, 0, 32}, 2, {remote_survey_game, 0}, {remote_survey_system, 0}, 130, 6, 169, 9},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RemoteSurveyChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr RemoteSurveyChange remote_survey_changes[] = {
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x1f},
+    {remote_survey_motion, 55, 0xf8},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x1f},
+    {remote_survey_motion, 55, 0xf8},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x3f},
+    {remote_survey_motion, 55, 0xf8},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x25},
+    {remote_survey_motion, 55, 0x10},
+    {remote_survey_motion, 48, 0x04},
+    {remote_survey_motion, 49, 0x00},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x1f},
+    {remote_survey_motion, 55, 0xf8},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x1f},
+    {remote_survey_motion, 55, 0xf8},
+    {remote_survey_nav, 12, 0x1f},
+    {remote_survey_nav, 16, 0x60},
+    {remote_survey_nav, 24, 0x02},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x1f},
+    {remote_survey_motion, 55, 0xf8},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_nav, 12, 0x30},
+    {remote_survey_nav, 16, 0x60},
+    {remote_survey_nav, 24, 0x02},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_nav, 12, 0x20},
+    {remote_survey_nav, 14, 0x00},
+    {remote_survey_nav, 15, 0x00},
+    {remote_survey_nav, 16, 0x04},
+    {remote_survey_nav, 18, 0xfd},
+    {remote_survey_nav, 19, 0xff},
+    {remote_survey_nav, 24, 0x02},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_nav, 12, 0x5a},
+    {remote_survey_nav, 14, 0xa1},
+    {remote_survey_nav, 15, 0xff},
+    {remote_survey_nav, 16, 0xfc},
+    {remote_survey_nav, 17, 0xff},
+    {remote_survey_nav, 18, 0xfb},
+    {remote_survey_nav, 24, 0x02},
+    {remote_survey_motion, 48, 0x9a},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x3f},
+    {remote_survey_motion, 55, 0xfa},
+    {remote_survey_motion, 48, 0x9a},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x3f},
+    {remote_survey_motion, 55, 0xfa},
+    {remote_survey_motion, 48, 0x93},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x1f},
+    {remote_survey_motion, 55, 0xf9},
+    {remote_survey_motion, 48, 0x93},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x1f},
+    {remote_survey_motion, 55, 0xf9},
+    {remote_survey_motion, 48, 0x9a},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x1f},
+    {remote_survey_motion, 55, 0xfa},
+    {remote_survey_motion, 48, 0x8c},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x1f},
+    {remote_survey_motion, 55, 0xf8},
+    {remote_survey_motion, 48, 0x93},
+    {remote_survey_motion, 49, 0x03},
+    {remote_survey_motion, 50, 0x00},
+    {remote_survey_motion, 51, 0x00},
+    {remote_survey_motion, 54, 0x1f},
+    {remote_survey_motion, 55, 0xf9},
+};
+enum RemoteSurveyCalled : uint8_t { remote_survey_calls_probe };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RemoteSurveyCall {
+    RemoteSurveyCalled called{};
+    uint8_t argument_count{};
+    RemoteSurveyRef arguments[4]{};
+    RemoteSurveyRef result{};
+};
+inline constexpr RemoteSurveyCall remote_survey_calls[] = {
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 4294967295}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 3}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 524288}}, {-1, 0}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293394432}}, {-1, 0}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 524288}}, {-1, 3}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293394432}}, {-1, 3}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 524288}}, {-1, 4}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293394432}}, {-1, 4}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4294443008}}, {-1, 4}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 524288}}, {-1, 4}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293394432}}, {-1, 4}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 524288}}, {-1, 4}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293394432}}, {-1, 4}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4294443008}}, {-1, 4}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 524288}}, {-1, 4}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 524288}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293394432}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4294443008}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 524288}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293394432}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 524288}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293394432}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4294443008}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 524288}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 524288}}, {-1, 5}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1572864}}, {-1, 3}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293394432}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4294443008}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 524288}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293394432}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 524288}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293394432}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4294443008}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 524288}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 4293918720}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 4293918720}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 0}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 1048576}, {-1, 0}, {-1, 1048576}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 11614208}, {-1, 0}, {-1, 12181632}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 11534336}, {-1, 0}, {-1, 11534336}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 11534336}, {-1, 0}, {-1, 12582912}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 11534336}, {-1, 0}, {-1, 13631488}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 12582912}, {-1, 0}, {-1, 11534336}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 12582912}, {-1, 0}, {-1, 13631488}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 13631488}, {-1, 0}, {-1, 11534336}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 13631488}, {-1, 0}, {-1, 12582912}}, {-1, 7}},
+    {remote_survey_calls_probe, 4, {{remote_survey_unit, 0}, {-1, 13631488}, {-1, 0}, {-1, 13631488}}, {-1, 7}},
+};
+// End of reference cases rktqxxjhtm.
+// clang-format on
+
+template <
+    class Path,
+    auto& Rows,
+    auto& Changes,
+    auto& Events,
+    auto UnitBuffer,
+    auto MotionBuffer,
+    auto NavBuffer>
 void check_routes() {
-    for (const auto& row : check_route_cases) {
+    for (const auto& row : Rows) {
         KingdomsGame game{};
         game.periodic_seat = row.game_seat;
         game.sim_tick = row.game_tick;
@@ -2513,20 +2934,26 @@ void check_routes() {
         motion.navigator = 1;
         motion.due = row.motion_due;
         motion.flags = row.motion_flags;
-        movement::Navigator nav{};
-        nav.point_count = row.nav_count;
-        nav.flags = row.nav_flags;
-        std::memcpy(
-            reinterpret_cast<uint8_t*>(&nav) + offsetof(movement::Navigator, anchor_x),
-            row.nav_coords,
-            sizeof row.nav_coords
-        );
+        Path nav{};
+        if constexpr (std::is_same_v<Path, movement::RemotePath>) {
+            nav.count = row.nav_count;
+            for (size_t i = 0; i < std::size(nav.points); ++i)
+                nav.points[i] = {row.nav_coords[i * 2], row.nav_coords[i * 2 + 1]};
+        } else {
+            nav.point_count = row.nav_count;
+            nav.flags = row.nav_flags;
+            std::memcpy(
+                reinterpret_cast<uint8_t*>(&nav) + offsetof(movement::Navigator, anchor_x),
+                row.nav_coords,
+                sizeof row.nav_coords
+            );
+        }
         auto expected_motion = motion;
         auto expected_nav = nav;
         for (uint32_t i = 0; i < row.change_count; ++i) {
-            const auto& delta = check_route_changes[row.first_change + i];
-            OA_CHECK(delta.buffer == check_route_motion || delta.buffer == check_route_nav);
-            auto* bytes = delta.buffer == check_route_motion
+            const auto& delta = Changes[row.first_change + i];
+            OA_CHECK(delta.buffer == MotionBuffer || delta.buffer == NavBuffer);
+            auto* bytes = delta.buffer == MotionBuffer
                               ? reinterpret_cast<uint8_t*>(&expected_motion)
                               : reinterpret_cast<uint8_t*>(&expected_nav);
             bytes[delta.offset] = delta.value;
@@ -2547,9 +2974,9 @@ void check_routes() {
             OA_CHECK(calls.next < calls.end);
             if (calls.next >= calls.end)
                 return -1;
-            const auto& event = check_route_calls[calls.next++];
+            const auto& event = Events[calls.next++];
             OA_CHECK(&mover == calls.unit);
-            OA_CHECK(event.arguments[0].buffer == check_route_unit);
+            OA_CHECK(event.arguments[0].buffer == UnitBuffer);
             OA_CHECK(static_cast<int32_t>(event.arguments[1].offset) == point.x);
             OA_CHECK(static_cast<int32_t>(event.arguments[2].offset) == point.y);
             OA_CHECK(static_cast<int32_t>(event.arguments[3].offset) == point.z);
@@ -2566,7 +2993,22 @@ void check_routes() {
 
 int main() {
     check_occupants();
-    check_routes();
+    check_routes<
+        movement::Navigator,
+        check_route_cases,
+        check_route_changes,
+        check_route_calls,
+        check_route_unit,
+        check_route_motion,
+        check_route_nav>();
+    check_routes<
+        movement::RemotePath,
+        remote_survey_cases,
+        remote_survey_changes,
+        remote_survey_calls,
+        remote_survey_unit,
+        remote_survey_motion,
+        remote_survey_nav>();
     check_segment_offsets();
     check_shared_names();
     check_speed_cases();

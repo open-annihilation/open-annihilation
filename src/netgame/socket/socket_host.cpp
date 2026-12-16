@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "oa/netgame/dplay.hpp"
-#include "oa/netgame/overlay_route.hpp"
-#include "oa/netgame/socket_host.hpp"
-#include "oa/netgame/stream_socket.hpp"
+#include "oa/netgame/transport/dplay.hpp"
+#include "oa/netgame/socket/overlay_route.hpp"
+#include "oa/netgame/socket/socket_host.hpp"
+#include "oa/netgame/socket/stream_socket.hpp"
 
 #include <algorithm>
 #include <chrono>

@@ -11,6 +11,7 @@
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/jpeg.hpp"
 #include "oa/kingdoms/present/core/render_core_19.hpp"
+#include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
@@ -257,10 +258,17 @@ const gaf::Sequence* sequence_of(const PictureFile& picture, const gui::Frame& n
 }
 
 /// Draws the frame a control names with its origin at (x, y).
-bool draw_named(Cache& cache, const gui::Frame& named, int32_t x, int32_t y) {
+bool draw_named(
+    Cache& cache,
+    const gui::Frame& named,
+    int32_t x,
+    int32_t y,
+    int32_t width = 0,
+    int32_t height = 0
+) {
     const std::string file = std::string(kPictureFolder) + named.gaf.text;
     if (jpeg_name(file)) {
-        cache.problem = draw_jpeg(*cache.store, file, *cache.frame, x, y);
+        cache.problem = draw_jpeg(*cache.store, file, *cache.frame, x, y, width, height);
         return cache.problem.empty();
     }
     const PictureFile* picture = picture_file(cache, file);
@@ -409,7 +417,7 @@ std::string draw_control(Cache& cache, const gui::Widget& control, std::string_v
 
     bool picture_drawn = false;
     if (named != nullptr) {
-        if (!draw_named(cache, *named, control.x, control.y))
+        if (!draw_named(cache, *named, control.x, control.y, control.width, control.height))
             return {};
         picture_drawn = true;
     }
@@ -495,8 +503,15 @@ PictureCache::Parts::Parts() {
     host.tables = &tables;
 }
 
-std::string
-draw_jpeg(oa::AssetStore& store, const std::string& file, Frame& frame, int32_t x, int32_t y) {
+std::string draw_jpeg(
+    oa::AssetStore& store,
+    const std::string& file,
+    Frame& frame,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height
+) {
     if (!jpeg_name(file)) {
         return "Only JPEG pictures are drawn, and " + file + " is not one.";
     }
@@ -517,7 +532,21 @@ draw_jpeg(oa::AssetStore& store, const std::string& file, Frame& frame, int32_t 
         static_cast<int32_t>(rgb.bytes_per_row),
         picture
     );
-    present::output::draw_picture(frame, picture, x, y);
+    if (width > 0 && height > 0 && (width != picture.width() || height != picture.height())) {
+        if (width > frame.width() || height > frame.height())
+            return "The picture control is larger than the desktop.";
+        Frame scaled(width, height);
+        present::blit::Picture source{picture.width(), picture.height(), picture.pixels()};
+        present::blit::Draw draw{};
+        draw.dest_right = width;
+        draw.dest_bottom = height;
+        draw.x_step = static_cast<int32_t>((int64_t(picture.width()) << 16) / width);
+        draw.y_step = static_cast<int32_t>((int64_t(picture.height()) << 16) / height);
+        present::blit::scale_picture(scaled, source, draw);
+        present::output::draw_picture(frame, scaled, x, y);
+    } else {
+        present::output::draw_picture(frame, picture, x, y);
+    }
     return {};
 }
 

@@ -96,11 +96,7 @@ void net_init_named_seat(
     seat.roster_flag = slot;
     if (side >= 0)
         info.side = static_cast<uint8_t>(side);
-    static_assert(sizeof info.block_after_unit_modulus_low == sizeof(uint8_t));
-    uint8_t options{};
-    std::memcpy(&options, info.block_after_unit_modulus_low, sizeof options);
-    options &= static_cast<uint8_t>(~seat_ready);
-    std::memcpy(info.block_after_unit_modulus_low, &options, sizeof options);
+    info.session_flags &= static_cast<uint8_t>(~seat_ready);
     seat.group = 0;
     seat.directplay_id = slot;
     seat.send_block = 0;

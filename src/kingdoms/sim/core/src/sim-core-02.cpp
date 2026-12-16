@@ -464,38 +464,6 @@ void place_god(KingdomsGame& game, KingdomsUnit& unit, const WalkHooks& hooks) {
     (void)units::sim_place_unit(env, unit.seat_byte, id, x, 0, z, 1, 1, 0, 0, 1);
 }
 
-void step_motion(
-    KingdomsGame& game, KingdomsUnit& unit, const KingdomsUnitDef& def, const WalkHooks& hooks
-) {
-    auto& motion =
-        need_record<movement::Motion>(RecordKind::motion, unit.motion, hooks, "unit motion");
-    movement::UnitLinks links{};
-    links.definition = &def;
-    links.seat = seen<KingdomsPlayer>(RecordKind::player, unit.seat, hooks);
-    links.carrier = seen<KingdomsUnit>(RecordKind::carrier, unit.carrier, hooks);
-    links.motion = &motion;
-    if (links.carrier != nullptr)
-        links.carrier_motion =
-            seen<movement::Motion>(RecordKind::motion, links.carrier->motion, hooks);
-    movement::LiveNavigator navigator{};
-    navigator.object = seen<void>(RecordKind::navigator, motion.navigator, hooks);
-    const WalkWorld& world = hooks.world;
-    movement::sim_step_motion(
-        motion,
-        unit,
-        game,
-        links,
-        navigator,
-        world.motion,
-        world.ground,
-        world.scripts,
-        world.motion_plots,
-        world.map_world,
-        world.footprint
-    );
-    sim::map::map_settle_placed_height(game, world.plots, unit, def, world.settle);
-}
-
 void run_shift(KingdomsUnit& unit, ScriptMachine& machine, const WalkHooks& hooks) {
     const int32_t held = need(hooks.key_held, "key_held")(hooks.context, k_shift_key);
     if (held == 0) {
@@ -578,6 +546,54 @@ void refresh(KingdomsGame& game, const WalkHooks& hooks) {
 }
 
 } // namespace
+
+void step_motion(
+    KingdomsGame& game, KingdomsUnit& unit, const KingdomsUnitDef& def, const WalkHooks& hooks
+) {
+    auto& motion =
+        need_record<movement::Motion>(RecordKind::motion, unit.motion, hooks, "unit motion");
+    const auto links = motion_links(unit, def, &motion, hooks);
+    movement::LiveNavigator navigator{};
+    navigator.object = seen<void>(RecordKind::navigator, motion.navigator, hooks);
+    const WalkWorld& world = hooks.world;
+    movement::sim_step_motion(
+        motion,
+        unit,
+        game,
+        links,
+        navigator,
+        world.motion,
+        world.ground,
+        world.scripts,
+        world.motion_plots,
+        world.map_world,
+        world.footprint
+    );
+}
+
+void settle_unit(
+    KingdomsGame& game, KingdomsUnit& unit, const KingdomsUnitDef& def, const WalkHooks& hooks
+) {
+    const auto& world = hooks.world;
+    sim::map::map_settle_placed_height(game, world.plots, unit, def, world.settle);
+}
+
+movement::UnitLinks motion_links(
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    const movement::Motion* motion,
+    const WalkHooks& hooks
+) {
+    movement::UnitLinks links{};
+    links.definition = &def;
+    links.seat = seen<KingdomsPlayer>(RecordKind::player, unit.seat, hooks);
+    links.carrier = seen<KingdomsUnit>(RecordKind::carrier, unit.carrier, hooks);
+    links.motion = motion;
+    if (links.carrier != nullptr)
+        links.carrier_motion =
+            seen<movement::Motion>(RecordKind::motion, links.carrier->motion, hooks);
+    return links;
+}
 
 double unit_strength_scale(const KingdomsUnit& unit, const WalkHooks& hooks) {
     const KingdomsUnitDef& def = definition_of(unit, hooks);
@@ -709,6 +725,7 @@ void sim_apply_unit_effects(KingdomsGame& game, KingdomsUnit& unit, const WalkHo
     mark(game, k_mark_weapons, hooks);
     if (unit.motion != 0) {
         step_motion(game, unit, def, hooks);
+        settle_unit(game, unit, def, hooks);
         mark(game, k_mark_motion, hooks);
     }
     place_god(game, unit, hooks);

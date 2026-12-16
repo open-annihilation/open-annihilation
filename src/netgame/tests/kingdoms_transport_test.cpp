@@ -28,6 +28,7 @@
 #include <iterator>
 #include <memory>
 #include <span>
+#include <string>
 #include <vector>
 
 using namespace oa::netgame;
@@ -392,6 +393,26 @@ void session_publishes_totala() {
     );
     CHECK(desc.flags == (session_flag_game | session_flag_join_disabled));
     CHECK(desc.user[0] == 0x22222222);
+}
+
+void session_name_limits() {
+    current_test = "session_name_limits";
+    auto engine = std::make_unique<dplay::Engine>();
+    const std::string name = "7 Capture 4 Host 15 abnar's terrace";
+    const auto host = [&](dplay::EngineConfig config, const std::string& title) {
+        dplay::engine_init(engine.get(), config, {});
+        CHECK(dplay::engine_host(engine.get(), {}, title.c_str(), "", 0) == dplay::result::ok);
+        return std::string(engine->session_name);
+    };
+    CHECK(host({}, name) == name.substr(0, 32));
+    dplay::EngineConfig config{};
+    config.session_name_limit = 179;
+    CHECK(host(config, name) == name);
+    const std::string full(179, 'x');
+    CHECK(host(config, full) == full);
+    CHECK(host(config, full + "!") == full);
+    config.session_name_limit = 180;
+    CHECK(host(config, full + "!") == full);
 }
 
 void session_publishes_ten_seat() {
@@ -879,5 +900,6 @@ int main(int argc, char** argv) {
     synthetic_pcap();
     session_publishes_totala();
     session_publishes_ten_seat();
+    session_name_limits();
     return oa::test::check_exit_status();
 }
