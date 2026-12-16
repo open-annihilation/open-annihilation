@@ -4,12 +4,13 @@
 
 """Check both live skirmish seats, movement and the battle view on installed maps."""
 
+from math import dist
 import os
 from pathlib import Path
 import re
 import sys
 
-from battle_steps import check
+from battle_steps import check, click, key
 
 
 # Names, prefixes and starting units from the installed side definitions.
@@ -114,6 +115,46 @@ def main(case, *command):
                 sys.exit(f"Flight ended short of the offshore target\n{report}")
     if computer == "zhon" and not re.search(r"^FINAL slot \d+ zonlode .* health [1-9]\d*", report, re.M):
         sys.exit(f"The flying builder did not start its lodestone\n{report}")
+    if case == "land":
+        # A press on the build icon must not send the king to the ground behind it.
+        display["steps"] = [{"frame": 2, "events": click(256, 185)},
+                            {"frame": 4, "events": key(115, 22)},
+                            {"frame": 5, "events": click(352, 405)},
+                            {"frame": 7, "events": click(352, 185)[:1]},
+                            {"frame": 9, "events": click(352, 185)}]
+        report = check([*run, "--match-ticks", "300"], "barracks from the build menu",
+                       [None], None, "UnitCommand Stop mode 1", f"Place ARAKEEP from slot {local}",
+                       f"ORDER slot {local} MobileBuild", "Ticks run: 300 of 300.",
+                       display=display, snapshot=True)
+        if f"MOVE slot {local} " in report or not re.search(r"^FINAL slot \d+ ARAKEEP ", report, re.M):
+            sys.exit(f"The barracks did not start at the chosen site\n{report}")
+        display["steps"].extend([
+            {"frame": 2400, "events": click(260, 205)[:1] + [
+                {"kind": "button_down", "button": "right"}, {"kind": "button_up", "button": "right"}]},
+            {"frame": 2402, "events": click(352, 170)},
+            {"frame": 2406, "events": key(109, 16)},
+            {"frame": 2407, "events": click(150, 287)},
+            {"frame": 2450, "events": click(96, 405)},
+        ])
+        report = check([*run, "--match-ticks", "3850"], "barracks rally point",
+                       [None], None, "UnitCommand Move mode 2", "Ticks run: 3850 of 3850.",
+                       display=display, snapshot=True)
+        rally = re.search(r"^ORDER slot (\d+) QMove target XYZ (\d+),-?\d+,(\d+)", report, re.M)
+        if not rally:
+            sys.exit(f"The barracks did not receive a rally point\n{report}")
+        barracks, goal_x, goal_z = map(int, rally.groups())
+        trained = re.search(
+            rf"^Construction slot (\d+) ARASWORD XYZ (\d+),-?\d+,(\d+) by slot {barracks} ",
+            report, re.M)
+        if not trained:
+            sys.exit(f"The rallying barracks did not train a swordsman\n{report}")
+        slot, start_x, start_z = map(int, trained.groups())
+        final = re.search(rf"^FINAL slot {slot} ARASWORD #\d+ XYZ (\d+),-?\d+,(\d+)", report, re.M)
+        if not final:
+            sys.exit(f"Missing swordsman after setting the rally point\n{report}")
+        position = tuple(map(int, final.groups()))
+        if dist(position, (goal_x, goal_z)) >= dist(position, (start_x, start_z)):
+            sys.exit(f"The swordsman stayed nearer the barracks than the rally point\n{report}")
     print(name, player, computer, "300 ticks")
 
 
