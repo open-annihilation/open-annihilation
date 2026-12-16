@@ -12987,7 +12987,7 @@ void check_saved_orders() {
 }
 
 // clang-format off
-// Reference cases, generated: set mhxtwswkqm, 25 cases. Do not edit by hand.
+// Reference cases, generated: set vjjtyxnnts, 28 cases. Do not edit by hand.
 enum RestoreOrderBuffer : int8_t { restore_order_order, restore_order_units, restore_order_bank, restore_order_key, restore_order_script_text, restore_order_type, restore_order_game, restore_order_goal };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -13068,6 +13068,9 @@ inline constexpr RestoreOrderCase restore_order_cases[] = {
     {"absent_owner", {restore_order_order, 0}, {-1, 0}, {restore_order_bank, 0}, {restore_order_key, 0}, 0u, {-1, 0}, {-1, 0}, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 16777216u, 2u, 16777216u, {restore_order_script_text, 0}, {restore_order_units, 0}, {restore_order_units, 624}, 823u, {restore_order_game, 0}, {restore_order_order, 0}, 1272, 81, 191, 11},
     {"unknown_script", {restore_order_order, 0}, {restore_order_units, 312}, {restore_order_bank, 0}, {restore_order_key, 0}, 0u, {-1, 0}, {-1, 0}, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 16777216u, 2u, 16777216u, {restore_order_script_text, 0}, {restore_order_units, 0}, {restore_order_units, 624}, 823u, {restore_order_game, 0}, {restore_order_order, 0}, 1353, 10, 202, 6},
     {"live_target_goal", {restore_order_order, 0}, {restore_order_units, 312}, {restore_order_bank, 0}, {restore_order_key, 0}, 0u, {-1, 0}, {-1, 0}, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 16777216u, 2u, 16777216u, {restore_order_script_text, 0}, {restore_order_units, 0}, {restore_order_units, 624}, 823u, {restore_order_game, 0}, {restore_order_order, 0}, 1363, 93, 208, 13},
+    {"owner_at_end", {restore_order_order, 0}, {restore_order_units, 312}, {restore_order_bank, 0}, {restore_order_key, 0}, 0u, {-1, 0}, {-1, 0}, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 16777216u, 2u, 16777216u, {restore_order_script_text, 0}, {restore_order_units, 0}, {restore_order_units, 312}, 823u, {restore_order_game, 0}, {restore_order_order, 0}, 1456, 84, 221, 11},
+    {"owner_past_end", {restore_order_order, 0}, {restore_order_units, 312}, {restore_order_bank, 0}, {restore_order_key, 0}, 0u, {-1, 0}, {-1, 0}, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 16777216u, 2u, 16777216u, {restore_order_script_text, 0}, {restore_order_units, 0}, {restore_order_units, 0}, 823u, {restore_order_game, 0}, {restore_order_order, 0}, 1540, 10, 232, 6},
+    {"follow_flying_target", {restore_order_order, 0}, {restore_order_units, 312}, {restore_order_bank, 0}, {restore_order_key, 0}, 0u, {-1, 0}, {-1, 0}, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 16777216u, 2u, 16777216u, {restore_order_script_text, 0}, {restore_order_units, 0}, {restore_order_units, 624}, 823u, {restore_order_game, 0}, {restore_order_order, 0}, 1550, 93, 238, 13},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct RestoreOrderChange {
@@ -14532,6 +14535,193 @@ inline constexpr RestoreOrderChange restore_order_changes[] = {
     {restore_order_units, 820, 0x12},
     {restore_order_units, 821, 0x10},
     {restore_order_units, 823, 0x38},
+    {restore_order_order, 0, 0x14},
+    {restore_order_order, 1, 0x28},
+    {restore_order_order, 2, 0x5f},
+    {restore_order_order, 4, 0x0a},
+    {restore_order_order, 5, 0x45},
+    {restore_order_order, 6, 0x12},
+    {restore_order_order, 7, 0x22},
+    {restore_order_order, 8, 0x44},
+    {restore_order_order, 9, 0x88},
+    {restore_order_order, 10, 0x13},
+    {restore_order_order, 11, 0x22},
+    {restore_order_order, 12, 0x44},
+    {restore_order_order, 13, 0x88},
+    {restore_order_order, 14, 0x38},
+    {restore_order_order, 15, 0x12},
+    {restore_order_order, 17, 0x38},
+    {restore_order_order, 18, 0xf4},
+    {restore_order_order, 19, 0x31},
+    {restore_order_order, 20, 0x5f},
+    {restore_order_order, 31, 0x10},
+    {restore_order_order, 33, 0x38},
+    {restore_order_order, 34, 0x15},
+    {restore_order_order, 35, 0x22},
+    {restore_order_order, 36, 0x44},
+    {restore_order_order, 37, 0x88},
+    {restore_order_order, 38, 0x16},
+    {restore_order_order, 39, 0x22},
+    {restore_order_order, 40, 0x44},
+    {restore_order_order, 41, 0x88},
+    {restore_order_order, 42, 0x17},
+    {restore_order_order, 43, 0x22},
+    {restore_order_order, 44, 0x44},
+    {restore_order_order, 45, 0x88},
+    {restore_order_order, 46, 0x18},
+    {restore_order_order, 47, 0x22},
+    {restore_order_order, 48, 0x44},
+    {restore_order_order, 49, 0x88},
+    {restore_order_order, 50, 0x19},
+    {restore_order_order, 51, 0x22},
+    {restore_order_order, 52, 0x44},
+    {restore_order_order, 53, 0x88},
+    {restore_order_order, 54, 0x1a},
+    {restore_order_order, 55, 0x22},
+    {restore_order_order, 56, 0x44},
+    {restore_order_order, 57, 0x88},
+    {restore_order_order, 58, 0x1b},
+    {restore_order_order, 59, 0x22},
+    {restore_order_order, 60, 0x44},
+    {restore_order_order, 61, 0x88},
+    {restore_order_order, 62, 0x1c},
+    {restore_order_order, 63, 0x22},
+    {restore_order_order, 64, 0x44},
+    {restore_order_order, 65, 0x88},
+    {restore_order_order, 66, 0x1d},
+    {restore_order_order, 67, 0x22},
+    {restore_order_order, 68, 0x44},
+    {restore_order_order, 69, 0x88},
+    {restore_order_order, 70, 0x1e},
+    {restore_order_order, 71, 0x22},
+    {restore_order_order, 72, 0x44},
+    {restore_order_order, 73, 0x88},
+    {restore_order_order, 74, 0x1f},
+    {restore_order_order, 75, 0x22},
+    {restore_order_order, 76, 0x44},
+    {restore_order_order, 77, 0x88},
+    {restore_order_order, 78, 0x03},
+    {restore_order_order, 80, 0x54},
+    {restore_order_order, 81, 0x76},
+    {restore_order_order, 82, 0x20},
+    {restore_order_order, 83, 0x22},
+    {restore_order_order, 84, 0x44},
+    {restore_order_order, 85, 0x88},
+    {restore_order_order, 86, 0x21},
+    {restore_order_order, 87, 0x22},
+    {restore_order_order, 88, 0x44},
+    {restore_order_order, 89, 0x88},
+    {restore_order_order, 91, 0x04},
+    {restore_order_order, 92, 0x02},
+    {restore_order_order, 94, 0x37},
+    {restore_order_order, 95, 0x03},
+    {restore_order_order, 106, 0x14},
+    {restore_order_order, 107, 0x22},
+    {restore_order_order, 108, 0x44},
+    {restore_order_order, 109, 0x88},
+    {restore_order_order, 0, 0x14},
+    {restore_order_order, 1, 0x28},
+    {restore_order_order, 2, 0x5f},
+    {restore_order_order, 18, 0xf4},
+    {restore_order_order, 19, 0x31},
+    {restore_order_order, 20, 0x5f},
+    {restore_order_order, 31, 0x10},
+    {restore_order_order, 33, 0x38},
+    {restore_order_order, 94, 0x37},
+    {restore_order_order, 95, 0x03},
+    {restore_order_order, 0, 0x14},
+    {restore_order_order, 1, 0x28},
+    {restore_order_order, 2, 0x5f},
+    {restore_order_order, 4, 0x0a},
+    {restore_order_order, 5, 0x45},
+    {restore_order_order, 6, 0x12},
+    {restore_order_order, 7, 0x22},
+    {restore_order_order, 8, 0x44},
+    {restore_order_order, 9, 0x88},
+    {restore_order_order, 10, 0x13},
+    {restore_order_order, 11, 0x22},
+    {restore_order_order, 12, 0x44},
+    {restore_order_order, 13, 0x88},
+    {restore_order_order, 14, 0x38},
+    {restore_order_order, 15, 0x12},
+    {restore_order_order, 17, 0x38},
+    {restore_order_order, 18, 0xf4},
+    {restore_order_order, 19, 0x31},
+    {restore_order_order, 20, 0x5f},
+    {restore_order_order, 22, 0x70},
+    {restore_order_order, 23, 0x13},
+    {restore_order_order, 25, 0x38},
+    {restore_order_order, 31, 0x10},
+    {restore_order_order, 33, 0x38},
+    {restore_order_order, 34, 0x15},
+    {restore_order_order, 35, 0x22},
+    {restore_order_order, 36, 0x44},
+    {restore_order_order, 37, 0x88},
+    {restore_order_order, 38, 0x16},
+    {restore_order_order, 39, 0x22},
+    {restore_order_order, 40, 0x44},
+    {restore_order_order, 41, 0x88},
+    {restore_order_order, 42, 0x17},
+    {restore_order_order, 43, 0x22},
+    {restore_order_order, 44, 0x44},
+    {restore_order_order, 45, 0x88},
+    {restore_order_order, 46, 0x18},
+    {restore_order_order, 47, 0x22},
+    {restore_order_order, 48, 0x44},
+    {restore_order_order, 49, 0x88},
+    {restore_order_order, 50, 0x19},
+    {restore_order_order, 51, 0x22},
+    {restore_order_order, 52, 0x44},
+    {restore_order_order, 53, 0x88},
+    {restore_order_order, 54, 0x1a},
+    {restore_order_order, 55, 0x22},
+    {restore_order_order, 56, 0x44},
+    {restore_order_order, 57, 0x88},
+    {restore_order_order, 58, 0x1b},
+    {restore_order_order, 59, 0x22},
+    {restore_order_order, 60, 0x44},
+    {restore_order_order, 61, 0x88},
+    {restore_order_order, 62, 0x1c},
+    {restore_order_order, 63, 0x22},
+    {restore_order_order, 64, 0x44},
+    {restore_order_order, 65, 0x88},
+    {restore_order_order, 66, 0x1d},
+    {restore_order_order, 67, 0x22},
+    {restore_order_order, 68, 0x44},
+    {restore_order_order, 69, 0x88},
+    {restore_order_order, 70, 0x1e},
+    {restore_order_order, 71, 0x22},
+    {restore_order_order, 72, 0x44},
+    {restore_order_order, 73, 0x88},
+    {restore_order_order, 74, 0x1f},
+    {restore_order_order, 75, 0x22},
+    {restore_order_order, 76, 0x44},
+    {restore_order_order, 77, 0x88},
+    {restore_order_order, 78, 0x03},
+    {restore_order_order, 80, 0x54},
+    {restore_order_order, 81, 0x76},
+    {restore_order_order, 82, 0x20},
+    {restore_order_order, 83, 0x22},
+    {restore_order_order, 84, 0x44},
+    {restore_order_order, 85, 0x88},
+    {restore_order_order, 86, 0x21},
+    {restore_order_order, 87, 0x22},
+    {restore_order_order, 88, 0x44},
+    {restore_order_order, 89, 0x88},
+    {restore_order_order, 91, 0x04},
+    {restore_order_order, 92, 0x02},
+    {restore_order_order, 94, 0x37},
+    {restore_order_order, 95, 0x03},
+    {restore_order_order, 106, 0x14},
+    {restore_order_order, 107, 0x22},
+    {restore_order_order, 108, 0x44},
+    {restore_order_order, 109, 0x88},
+    {restore_order_order, 111, 0xb9},
+    {restore_order_order, 112, 0x01},
+    {restore_order_order, 113, 0x38},
+    {restore_order_units, 820, 0x12},
+    {restore_order_units, 821, 0x10},
+    {restore_order_units, 823, 0x38},
 };
 enum RestoreOrderCalled : uint8_t { restore_order_calls_open, restore_order_calls_seek, restore_order_calls_format, restore_order_calls_script, restore_order_calls_read, restore_order_calls_name_text, restore_order_calls_identify, restore_order_calls_resolve, restore_order_calls_lookup, restore_order_calls_allocate, restore_order_calls_goal2, restore_order_calls_goal3, restore_order_calls_goal4, restore_order_calls_goal5, restore_order_calls_goal6 };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -14764,8 +14954,38 @@ inline constexpr RestoreOrderCall restore_order_calls[] = {
     {restore_order_calls_format, 4, {{-2, 0}, {-3, 0}, {restore_order_key, 0}, {-3, 0}}, {-1, 0}},
     {restore_order_calls_allocate, 1, {{-1, 20}}, {restore_order_goal, 0}},
     {restore_order_calls_goal4, 4, {{restore_order_goal, 0}, {restore_order_order, 0}, {restore_order_bank, 0}, {-2, 0}}, {restore_order_goal, 0}},
+    {restore_order_calls_open, 2, {{restore_order_bank, 0}, {restore_order_key, 0}}, {-1, 1}},
+    {restore_order_calls_seek, 2, {{restore_order_bank, 0}, {-1, 0}}, {-1, 0}},
+    {restore_order_calls_read, 3, {{restore_order_bank, 0}, {-2, 0}, {-1, 82}}, {-1, 82}},
+    {restore_order_calls_format, 4, {{-2, 0}, {-3, 0}, {restore_order_key, 0}, {-3, 0}}, {-1, 0}},
+    {restore_order_calls_name_text, 3, {{restore_order_bank, 0}, {-2, 0}, {-1, 0}}, {restore_order_script_text, 0}},
+    {restore_order_calls_identify, 2, {{-2, 0}, {restore_order_script_text, 0}}, {-1, 0}},
+    {restore_order_calls_resolve, 2, {{-1, 0}, {restore_order_bank, 0}}, {-1, 0}},
+    {restore_order_calls_script, 1, {{restore_order_order, 4}}, {restore_order_type, 0}},
+    {restore_order_calls_script, 1, {{restore_order_order, 4}}, {restore_order_type, 0}},
+    {restore_order_calls_script, 1, {{restore_order_order, 4}}, {restore_order_type, 0}},
+    {restore_order_calls_format, 4, {{-2, 0}, {-3, 0}, {restore_order_key, 0}, {-3, 0}}, {-1, 0}},
+    {restore_order_calls_open, 2, {{restore_order_bank, 0}, {restore_order_key, 0}}, {-1, 1}},
+    {restore_order_calls_seek, 2, {{restore_order_bank, 0}, {-1, 0}}, {-1, 0}},
+    {restore_order_calls_read, 3, {{restore_order_bank, 0}, {-2, 0}, {-1, 82}}, {-1, 82}},
+    {restore_order_calls_format, 4, {{-2, 0}, {-3, 0}, {restore_order_key, 0}, {-3, 0}}, {-1, 0}},
+    {restore_order_calls_name_text, 3, {{restore_order_bank, 0}, {-2, 0}, {-1, 0}}, {restore_order_script_text, 0}},
+    {restore_order_calls_identify, 2, {{-2, 0}, {restore_order_script_text, 0}}, {-1, 0}},
+    {restore_order_calls_open, 2, {{restore_order_bank, 0}, {restore_order_key, 0}}, {-1, 1}},
+    {restore_order_calls_seek, 2, {{restore_order_bank, 0}, {-1, 0}}, {-1, 0}},
+    {restore_order_calls_read, 3, {{restore_order_bank, 0}, {-2, 0}, {-1, 82}}, {-1, 82}},
+    {restore_order_calls_format, 4, {{-2, 0}, {-3, 0}, {restore_order_key, 0}, {-3, 0}}, {-1, 0}},
+    {restore_order_calls_name_text, 3, {{restore_order_bank, 0}, {-2, 0}, {-1, 0}}, {restore_order_script_text, 0}},
+    {restore_order_calls_identify, 2, {{-2, 0}, {restore_order_script_text, 0}}, {-1, 0}},
+    {restore_order_calls_resolve, 2, {{-1, 131074}, {restore_order_bank, 0}}, {restore_order_units, 624}},
+    {restore_order_calls_script, 1, {{restore_order_order, 4}}, {restore_order_type, 0}},
+    {restore_order_calls_script, 1, {{restore_order_order, 4}}, {restore_order_type, 0}},
+    {restore_order_calls_script, 1, {{restore_order_order, 4}}, {restore_order_type, 0}},
+    {restore_order_calls_format, 4, {{-2, 0}, {-3, 0}, {restore_order_key, 0}, {-3, 0}}, {-1, 0}},
+    {restore_order_calls_allocate, 1, {{-1, 54}}, {restore_order_goal, 0}},
+    {restore_order_calls_goal2, 4, {{restore_order_goal, 0}, {restore_order_order, 0}, {restore_order_bank, 0}, {-2, 0}}, {restore_order_goal, 0}},
 };
-// End of reference cases mhxtwswkqm.
+// End of reference cases vjjtyxnnts.
 
 // Recorded inputs and resulting fields. Match unit tokens start at one.
 struct LoadImage {
@@ -14802,6 +15022,9 @@ constexpr LoadImage load_images[]{
     {{"u0001m0000", "Move", {0, 0, 0, 0, 0, 0, 0, 0, 4, 69, 18, 34, 68, 136, 19, 34, 68, 136, 21, 34, 68, 136, 22, 34, 68, 136, 23, 34, 68, 136, 24, 34, 68, 136, 25, 34, 68, 136, 26, 34, 68, 136, 27, 34, 68, 136, 28, 34, 68, 136, 29, 34, 68, 136, 30, 34, 68, 136, 31, 34, 68, 136, 3, 0, 84, 118, 32, 34, 68, 136, 33, 34, 68, 136, 0, 4, 2, 0, 20, 34, 68, 136}}, 10, 0, 0, 0, 0},
     {{"u0001m0000", "Move", {1, 0, 0, 0, 0, 0, 0, 0, 4, 69, 18, 34, 68, 136, 19, 34, 68, 136, 21, 34, 68, 136, 22, 34, 68, 136, 23, 34, 68, 136, 24, 34, 68, 136, 25, 34, 68, 136, 26, 34, 68, 136, 27, 34, 68, 136, 28, 34, 68, 136, 29, 34, 68, 136, 30, 34, 68, 136, 31, 34, 68, 136, 3, 0, 84, 118, 32, 34, 68, 136, 33, 34, 68, 136, 0, 4, 2, 0, 20, 34, 68, 136}}, 0, 0, 0, 0, 0},
     {{"u0001m0000", "Move", {1, 0, 2, 0, 4, 0, 0, 0, 4, 69, 18, 34, 68, 136, 19, 34, 68, 136, 21, 34, 68, 136, 22, 34, 68, 136, 23, 34, 68, 136, 24, 34, 68, 136, 25, 34, 68, 136, 26, 34, 68, 136, 27, 34, 68, 136, 28, 34, 68, 136, 29, 34, 68, 136, 30, 34, 68, 136, 31, 34, 68, 136, 3, 0, 84, 118, 32, 34, 68, 136, 33, 34, 68, 136, 0, 4, 2, 0, 20, 34, 68, 136}}, 10, 313, 625, 1, 5},
+    {{"u0001m0000", "Move", {1, 0, 0, 0, 0, 0, 0, 0, 4, 69, 18, 34, 68, 136, 19, 34, 68, 136, 21, 34, 68, 136, 22, 34, 68, 136, 23, 34, 68, 136, 24, 34, 68, 136, 25, 34, 68, 136, 26, 34, 68, 136, 27, 34, 68, 136, 28, 34, 68, 136, 29, 34, 68, 136, 30, 34, 68, 136, 31, 34, 68, 136, 3, 0, 84, 118, 32, 34, 68, 136, 33, 34, 68, 136, 0, 4, 2, 0, 20, 34, 68, 136}}, 10, 313, 0, 0, 0},
+    {{"u0001m0000", "Move", {1, 0, 0, 0, 0, 0, 0, 0, 4, 69, 18, 34, 68, 136, 19, 34, 68, 136, 21, 34, 68, 136, 22, 34, 68, 136, 23, 34, 68, 136, 24, 34, 68, 136, 25, 34, 68, 136, 26, 34, 68, 136, 27, 34, 68, 136, 28, 34, 68, 136, 29, 34, 68, 136, 30, 34, 68, 136, 31, 34, 68, 136, 3, 0, 84, 118, 32, 34, 68, 136, 33, 34, 68, 136, 0, 4, 2, 0, 20, 34, 68, 136}}, 10, 0, 0, 0, 0},
+    {{"u0001m0000", "Move", {1, 0, 2, 0, 2, 0, 0, 0, 4, 69, 18, 34, 68, 136, 19, 34, 68, 136, 21, 34, 68, 136, 22, 34, 68, 136, 23, 34, 68, 136, 24, 34, 68, 136, 25, 34, 68, 136, 26, 34, 68, 136, 27, 34, 68, 136, 28, 34, 68, 136, 29, 34, 68, 136, 30, 34, 68, 136, 31, 34, 68, 136, 3, 0, 84, 118, 32, 34, 68, 136, 33, 34, 68, 136, 0, 4, 2, 0, 20, 34, 68, 136}}, 10, 313, 625, 1, 2},
 };
 // clang-format on
 
@@ -14837,12 +15060,17 @@ void check_restored_orders() {
         env.goals = &goals;
         env.unit_defs = defs;
 
+        // A flying goal and its order can watch the same unit. The goal links
+        // ahead of the order and must leave it in place when detached.
+        const bool follow = saved.goal_tag == 2 && saved.target != 0;
+
         struct Binding {
             KingdomsUnit* units{};
             const LoadImage& saved;
             const RestoreOrderCall* lookup{};
+            bool follow{};
             int calls{};
-        } binding{units, saved};
+        } binding{units, saved, nullptr, follow};
 
         uint32_t size = 82;
         bool named = true;
@@ -14859,6 +15087,15 @@ void check_restored_orders() {
         env.hooks.saved_unit = [](void* context, uint32_t word, bank::Bank&) -> KingdomsUnit* {
             auto& active = *static_cast<Binding*>(context);
             ++active.calls;
+            if (active.follow && active.calls > 1) {
+                if (active.calls == 2) {
+                    OA_CHECK(word == 1);
+                    return &active.units[1];
+                }
+                OA_CHECK(active.calls == 3);
+                OA_CHECK(word == 0x00cd0002u);
+                return &active.units[2];
+            }
             OA_CHECK(active.lookup != nullptr);
             if (!active.lookup)
                 return nullptr;
@@ -14887,6 +15124,14 @@ void check_restored_orders() {
             OA_CHECK(bank::bank_set_text(&account, key, input.label));
         }
         OA_CHECK(bank::bank_set_text(&account, "UTYPENAME   3", "sCoUt"));
+        if (follow) {
+            oa::kingdoms::sim::movement::AirborneGoalRecord flight{};
+            flight.held_slot = 1;
+            flight.bound_slot = 2;
+            flight.flags = 0x00cd;
+            (void)bank::bank_open_blob_name(&account, "u0001m0000g");
+            OA_CHECK(bank::bank_blob_write(&account, &flight, sizeof flight) == sizeof flight);
+        }
         auto* actor = sample.actor.buffer < 0 ? nullptr : &units[sample.actor.offset / 312];
         const auto& node = orders::sim_parse_build_script(
             nodes[1],
@@ -14896,7 +15141,7 @@ void check_restored_orders() {
             env
         );
         OA_CHECK(&node == &nodes[1]);
-        OA_CHECK(binding.calls == (binding.lookup ? 1 : 0));
+        OA_CHECK(binding.calls == (follow ? 3 : binding.lookup ? 1 : 0));
         OA_CHECK(node.self == 1);
         OA_CHECK(node.bound == saved.owner);
         OA_CHECK(node.target == saved.target);
@@ -14906,6 +15151,16 @@ void check_restored_orders() {
             const auto owner = goals.read<orders::OrderTarget::Owner>(node.tail_b);
             OA_CHECK(owner.order == 1);
             OA_CHECK(owner.kind == saved.goal_tag);
+            if (follow) {
+                const auto goal = goals.read<oa::kingdoms::sim::movement::VtolGoal>(node.tail_b);
+                OA_CHECK(goal.unit == 1);
+                OA_CHECK(goal.target == saved.target);
+                OA_CHECK(goal.flags == 0x00cd);
+                OA_CHECK(units[2].callback_list == 0x80000001u);
+                orders::unlink_flying_goal(env, node.tail_b);
+                OA_CHECK(units[2].callback_list == 1);
+                OA_CHECK(node.target == saved.target);
+            }
         }
         // The order starts empty in these cases. Reassemble its recorded changes,
         // checking scalar fields separately from the live reference tokens above.
