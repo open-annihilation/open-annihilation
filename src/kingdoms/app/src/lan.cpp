@@ -323,6 +323,9 @@ struct LanRoom::Room : MatchState {
     /// Seals and sends a complete frame, reporting both forms for comparison.
     static void emit(void* context, uint32_t from, uint32_t to, const uint8_t* data, size_t size) {
         auto& self = *static_cast<Room*>(context);
+        // The last local ticks can outlive the remote endpoint.
+        if (!self.remote_id && to != self.local_id)
+            return;
         auto& stats = self.delivery.traffic;
         const auto before = stats.condensed_bytes;
         const auto link = session::session_transport(&self.connection);
@@ -589,6 +592,12 @@ struct LanRoom::Room : MatchState {
                 player.player_type == wire::dplay::system_message::player_type_player &&
                 player.id == remote_id) {
                 out << "The other Kingdoms player left the game.\n";
+                // The losing player may already be back at the menu. Let the
+                // normal result check run after the final death has completed.
+                if (stream && !awaiting_owner()) {
+                    remote_id = 0;
+                    return true;
+                }
                 return false;
             }
             return !socket.engine.session_lost;
@@ -611,6 +620,20 @@ struct LanRoom::Room : MatchState {
             return true;
         }
         return unpack({packet.data(), size});
+    }
+
+    /// A defeated player can leave the last silhouette fading on this machine.
+    /// The local unit walk finishes that animation without another owner update.
+    bool awaiting_owner() const {
+        const auto& seat = game.players[remote];
+        if (!seat.unit_limit)
+            return false;
+        for (uint32_t slot = seat.units_begin; slot <= seat.units_end; ++slot) {
+            const auto flags = env.units[slot].flags;
+            if ((flags & OA_KINGDOMS_UNIT_ALIVE) && !(flags & OA_KINGDOMS_UNIT_DYING))
+                return true;
+        }
+        return false;
     }
 
     bool grouped() const {
@@ -996,7 +1019,8 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
 }
 
 void LanRoom::send_ping() {
-    records::net_send_ping(room->match);
+    if (room->remote_id)
+        records::net_send_ping(room->match);
 }
 
 bool LanRoom::flush(uint32_t now, bool force) {
@@ -1027,6 +1051,8 @@ bool LanRoom::dispatch(
     auto& r = *room;
     if (r.stage != LanStage::placed || r.failed)
         return false;
+    if (!r.remote_id)
+        return true;
     r.rules = &rules;
     r.events = &events;
     r.match.scripts = events.scripts;
@@ -1089,8 +1115,11 @@ bool LanRoom::dispatch(
         // display frame so pings and the resume record can still get through.
         ok = r.receive();
     } else {
-        while (ok && !paused() && r.game.players[r.remote].body_tick < through)
+        while (ok && !paused() && r.game.players[r.remote].body_tick < through) {
             ok = !r.expired() && r.receive();
+            if (ok && r.game.players[r.remote].body_tick < through && !r.awaiting_owner())
+                break;
+        }
     }
     r.events = nullptr;
     r.match.scripts = {};
