@@ -140,6 +140,10 @@ struct Campaign {
     /// @return whether the displayed chapter can be played
     [[nodiscard]] bool playable() const { return cursor.current <= unlocked; }
 
+    /// Displays the saved game dialog's message in the journal.
+    /// @param key message from the dialog
+    void show_notice(const std::string& key);
+
     /// Looks up a saved chapter by the file and mission title stored with the battle.
     /// @param store mounted installation
     /// @param file saved campaign filename

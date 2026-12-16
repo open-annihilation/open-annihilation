@@ -397,6 +397,10 @@ void Campaign::select(uint32_t page) {
         pages[i].links = {i == cursor.count ? 0 : i + 1, i ? i - 1 : cursor.count};
 }
 
+void Campaign::show_notice(const std::string& key) {
+    notice = languages::translate(&labels->table, key.c_str());
+}
+
 std::optional<ChapterLocation> Campaign::find_chapter(
     const AssetStore& store, std::string_view file, std::string_view title
 ) const {

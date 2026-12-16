@@ -1012,8 +1012,14 @@ void finish_chooser(Runtime& runtime) {
     const auto action = runtime.chooser->action();
     if (action == Chooser::Action::none)
         return;
-    if (!runtime.chooser->notice().empty())
-        runtime.pending.push_back(runtime.chooser->notice());
+    const auto& message = runtime.chooser->notice();
+    if (!message.empty()) {
+        if (runtime.story && !runtime.battle) {
+            runtime.story->show_notice(message);
+            runtime.pending.push_back(runtime.story->notice);
+        } else
+            runtime.pending.push_back(message);
+    }
     runtime.chooser.reset();
     runtime.dragging = false;
     if (action == Chooser::Action::corrupt && !runtime.battle && !runtime.story)
