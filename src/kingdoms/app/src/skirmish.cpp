@@ -12572,7 +12572,7 @@ std::string check_match(
     const SkirmishSides* sides,
     LanRoom* lan,
     GameSound* sound_device,
-    std::optional<bool> random_start_locations,
+    const KingdomsMatchSettings* solo_rules,
     const std::string& language
 ) {
     completed = false;
@@ -12581,8 +12581,8 @@ std::string check_match(
     auto state = lan ? nullptr : std::make_unique<MatchState>();
     auto setup = std::make_unique<Setup>(store, lan ? lan->state() : *state);
     setup->owned_state = std::move(state);
-    if (!story && !lan && random_start_locations)
-        setup->rules.random_start_locations = *random_start_locations;
+    if (!story && !lan && solo_rules)
+        setup->rules = *solo_rules;
     if (live) {
         setup->external_saves = live->external_saves;
         setup->options.use_left_click = live->use_left_click;

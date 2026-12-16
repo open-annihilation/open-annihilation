@@ -528,6 +528,169 @@ void start_locations_change_only_on_release_over_the_box() {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set mtqxghnxxr, 4 cases. Do not edit by hand.
+enum VisibilityRuleBuffer : int8_t { visibility_rule_controls, visibility_rule_owner, visibility_rule_game, visibility_rule_notice, visibility_rule_box, visibility_rule_rules };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct VisibilityRuleRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct VisibilityRuleCase {
+    const char* name{};
+    VisibilityRuleRef self{};
+    uint32_t panel{};
+    VisibilityRuleRef notification{};
+    int32_t box_face{};
+    uint8_t rules_sight{};
+    uint8_t rules_mapping{};
+    VisibilityRuleRef options{};
+    VisibilityRuleRef match{};
+    uint32_t locked{};
+    /// Index into visibility_rule_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr VisibilityRuleCase visibility_rule_cases[] = {
+    {"LineOfSight", {visibility_rule_controls, 0}, 0u, {visibility_rule_notice, 0}, 3, 1u, 1u, {visibility_rule_owner, 0}, {visibility_rule_game, 0}, 0u, 0, 1},
+    {"Mapping", {visibility_rule_controls, 0}, 0u, {visibility_rule_notice, 0}, 4, 0u, 1u, {visibility_rule_owner, 0}, {visibility_rule_game, 0}, 0u, 1, 1},
+    {"LineOfSight", {visibility_rule_controls, 0}, 0u, {visibility_rule_notice, 0}, 4, 0u, 0u, {visibility_rule_owner, 0}, {visibility_rule_game, 0}, 0u, 2, 1},
+    {"Mapping", {visibility_rule_controls, 0}, 0u, {visibility_rule_notice, 0}, 3, 1u, 0u, {visibility_rule_owner, 0}, {visibility_rule_game, 0}, 0u, 3, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct VisibilityRuleChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr VisibilityRuleChange visibility_rule_changes[] = {
+    {visibility_rule_rules, 21, 0x00},
+    {visibility_rule_rules, 22, 0x00},
+    {visibility_rule_rules, 21, 0x01},
+    {visibility_rule_rules, 22, 0x01},
+};
+// End of reference cases mtqxghnxxr.
+// clang-format on
+
+/// Checks that each visibility choice changes only its own rule.
+void solo_visibility_choices() {
+    using oa::kingdoms::KingdomsMatchSettings;
+    auto root = control(gui::Kind::panel, "BattleMenu", 0, 0, 640, 480, 1, 2, {}, "");
+    root.hittable = 1;
+    root.children = {
+        control(gui::Kind::check_box, "LineOfSight", 558, 65, 13, 13, 4, 5, {}, ""),
+        control(gui::Kind::check_box, "Mapping", 558, 87, 13, 13, 3, 5, {}, ""),
+        control(gui::Kind::check_box, "StartLocations", 558, 131, 13, 13, 4, 5, {}, "")
+    };
+    KingdomsMatchSettings rules{};
+    rules.los_on = 1;
+    rules.mapping_on = 1;
+    rules.random_start_locations = 1;
+    MenuInput menu(root);
+    menu.bind_skirmish(rules);
+    (void)menu.handle(press(564, 71));
+    (void)menu.handle(move(564, 93));
+    (void)menu.handle(release(564, 93));
+    OA_CHECK(menu.state(0) == 4 && menu.state(1) == 3);
+    for (const auto& choice : visibility_rule_cases) {
+        const bool sight = std::string_view(choice.name) == "LineOfSight";
+        const int y = sight ? 71 : 93;
+        OA_CHECK(rules.los_on == choice.rules_sight);
+        OA_CHECK(rules.mapping_on == choice.rules_mapping);
+        auto expected = rules;
+        for (uint32_t i = 0; i < choice.change_count; ++i) {
+            const auto& change = visibility_rule_changes[choice.first_change + i];
+            OA_CHECK(change.buffer == visibility_rule_rules);
+            if (sight) {
+                OA_CHECK(change.offset == offsetof(KingdomsMatchSettings, los_on));
+                expected.los_on = change.value;
+            } else {
+                OA_CHECK(change.offset == offsetof(KingdomsMatchSettings, mapping_on));
+                expected.mapping_on = change.value;
+            }
+        }
+        OA_CHECK(menu.handle(press(564, y)));
+        OA_CHECK(rules.los_on == choice.rules_sight);
+        OA_CHECK(rules.mapping_on == choice.rules_mapping);
+        OA_CHECK(menu.handle(release(564, y)));
+        OA_CHECK(menu.state(sight ? 0 : 1) == choice.box_face);
+        OA_CHECK(menu.state(2) == 4);
+        OA_CHECK(std::memcmp(&rules, &expected, sizeof rules) == 0);
+    }
+}
+
+// clang-format off
+// Reference cases, generated: set wpjmyzhkzh, 2 cases. Do not edit by hand.
+enum MonarchRuleBuffer : int8_t { monarch_rule_controls, monarch_rule_owner, monarch_rule_game, monarch_rule_notice, monarch_rule_box, monarch_rule_rules };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MonarchRuleRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MonarchRuleCase {
+    const char* name{};
+    MonarchRuleRef self{};
+    uint32_t panel{};
+    MonarchRuleRef notification{};
+    int32_t box_face{};
+    int32_t rules_death{};
+    MonarchRuleRef options{};
+    MonarchRuleRef match{};
+    uint32_t locked{};
+    /// Index into monarch_rule_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr MonarchRuleCase monarch_rule_cases[] = {
+    {"Monarch Expendable", {monarch_rule_controls, 0}, 0u, {monarch_rule_notice, 0}, 4, 1, {monarch_rule_owner, 0}, {monarch_rule_game, 0}, 0u, 0, 1},
+    {"Monarch required", {monarch_rule_controls, 0}, 0u, {monarch_rule_notice, 0}, 3, 0, {monarch_rule_owner, 0}, {monarch_rule_game, 0}, 0u, 1, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MonarchRuleChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr MonarchRuleChange monarch_rule_changes[] = {
+    {monarch_rule_rules, 8, 0x00},
+    {monarch_rule_rules, 8, 0x01},
+};
+// End of reference cases wpjmyzhkzh.
+// clang-format on
+
+/// Checks the inverse of the rule on the Monarch Expendable box.
+void solo_monarch_choice() {
+    using oa::kingdoms::KingdomsMatchSettings;
+    auto root = control(gui::Kind::panel, "BattleMenu", 0, 0, 640, 480, 1, 2, {}, "");
+    root.hittable = 1;
+    root.children = {
+        control(gui::Kind::check_box, "MonarchDeath", 558, 109, 13, 13, 3, 5, {}, ""),
+        control(gui::Kind::check_box, "CheatCodes", 558, 153, 13, 13, 3, 5, {}, "")
+    };
+    KingdomsMatchSettings rules{};
+    rules.monarch_death = 1;
+    MenuInput menu(root);
+    menu.bind_skirmish(rules);
+    for (const auto& choice : monarch_rule_cases) {
+        OA_CHECK(rules.monarch_death == choice.rules_death);
+        auto expected = rules;
+        for (uint32_t i = 0; i < choice.change_count; ++i) {
+            const auto& change = monarch_rule_changes[choice.first_change + i];
+            OA_CHECK(change.buffer == monarch_rule_rules);
+            OA_CHECK(change.offset == offsetof(KingdomsMatchSettings, monarch_death));
+            expected.monarch_death = change.value;
+        }
+        OA_CHECK(menu.handle(press(564, 115)));
+        OA_CHECK(rules.monarch_death == choice.rules_death);
+        OA_CHECK(menu.handle(release(564, 115)));
+        OA_CHECK(menu.state(0) == choice.box_face);
+        OA_CHECK(menu.state(1) == 3);
+        OA_CHECK(std::memcmp(&rules, &expected, sizeof rules) == 0);
+    }
+}
+
 void play_accepts_enter_or_release_over_the_button() {
     auto root = control(gui::Kind::panel, "BattleMenu", 0, 0, 640, 480, 1, 2, {}, "");
     root.hittable = 1;
@@ -887,6 +1050,8 @@ int main() {
     a_button_let_go_off_it_does_nothing();
     the_screen_receives_the_other_controls();
     start_locations_change_only_on_release_over_the_box();
+    solo_visibility_choices();
+    solo_monarch_choice();
     play_accepts_enter_or_release_over_the_button();
     escape_clicks_what_the_help_text_names();
     player_names_follow_the_edit_control();

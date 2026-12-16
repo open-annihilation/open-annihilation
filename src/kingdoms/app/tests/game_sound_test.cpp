@@ -497,6 +497,8 @@ void play(
     std::string report;
     bool completed = false;
     heard.requests.clear();
+    auto fixed = run.skirmish_rules;
+    fixed.random_start_locations = 0;
     const auto problem = app::check_terrain(
         keyboard,
         *run.store,
@@ -515,7 +517,7 @@ void play(
         nullptr,
         nullptr,
         &sound,
-        false
+        &fixed
     );
     if (!problem.empty())
         std::fprintf(stderr, "%s\n", problem.c_str());
@@ -555,7 +557,7 @@ void play(
         nullptr,
         nullptr,
         &sound,
-        false
+        &fixed
     );
     std::printf("Coast %s %s\n", coast.c_str(), report.c_str());
     OA_CHECK(coast.empty() && completed);

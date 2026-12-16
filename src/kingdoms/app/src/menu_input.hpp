@@ -200,7 +200,7 @@ class MenuInput {
     MenuInput(const MenuInput&) = delete;
     MenuInput& operator=(const MenuInput&) = delete;
 
-    /// Enables the solo setup's start location choice.
+    /// Binds the solo setup's start locations, visibility and monarch rule.
     /// @param[in,out] settings rules kept by the room for the life of the menu
     void bind_skirmish(KingdomsMatchSettings& settings);
 

@@ -141,6 +141,7 @@ if(BUILD_TESTING)
   target_include_directories(oa-kingdoms-app-battle-picture-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-battle-picture-test PRIVATE oa-kingdoms-app oa-app-automation-input
     oa-base-sha256 oa-kingdoms-data-defs-effects oa-kingdoms-present-surface oa-ui-key-bindings
+    oa-formats-ota oa-formats-tnt oa-kingdoms-core-game oa-kingdoms-core-unit oa-kingdoms-platform
     oa-formats-hpi oa-test-support oa-test-game-data oa-options)
   add_test(NAME kingdoms-app-battle-picture-data COMMAND oa-kingdoms-app-battle-picture-test)
   oa_kingdoms_game_data_tests(kingdoms-app-battle-picture-data)

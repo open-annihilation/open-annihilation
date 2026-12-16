@@ -122,10 +122,19 @@ enum class Role : uint8_t {
     ready_box,    ///< the guest’s own ready check box
     radio_button, ///< mutually exclusive choices in the unit menu
     start_rule,   ///< random or fixed starts in solo setup
+    sight_rule,   ///< line of sight in solo setup
+    map_rule,     ///< map revealed in solo setup
+    monarch_rule, ///< whether the player can continue without a monarch
     group_box,    ///< forwards notifications to the enclosing menu
     movie_button, ///< the four movie buttons
     other,        ///< a static, the help line included
 };
+
+/// Identifies the check boxes that edit the local battle settings.
+bool solo_rule(Role role) {
+    return role == Role::start_rule || role == Role::sight_rule || role == Role::map_rule ||
+           role == Role::monarch_rule;
+}
 
 /// Maps device navigation keys to the desktop's key codes.
 int32_t desktop_key(int32_t code) {
@@ -667,10 +676,10 @@ struct MenuInput::Records {
         const auto codes = gui::window_codes();
         auto& record = this->record<KingdomsWindow>(window);
         const Role kind = role(window);
-        const bool checkbox = kind == Role::start_rule || kind == Role::ready_box;
+        const bool checkbox = solo_rule(kind) || kind == Role::ready_box;
         if ((kind == Role::plain_button || kind == Role::radio_button || checkbox) &&
             (code == codes.mouse_move || code == codes.left_down || code == codes.left_up ||
-             (kind == Role::start_rule && code == codes.key_down))) {
+             (solo_rule(kind) && code == codes.key_down))) {
             const int32_t before = record.state_index;
             bool taken;
             if (checkbox) {
@@ -1067,9 +1076,20 @@ struct MenuInput::Records {
                     self.action = MenuAction::previous;
                 return;
             }
-            if (self.role(note->source) == Role::start_rule) {
+            const Role role = self.role(note->source);
+            if (solo_rule(role)) {
                 const auto& box = self.record<KingdomsCheckBox>(note->source);
-                self.battle_settings->random_start_locations = gui::gui_is_checked_up(box);
+                const bool checked = gui::gui_is_checked_up(box);
+                auto& rules = *self.battle_settings;
+                if (role == Role::start_rule)
+                    rules.random_start_locations = checked;
+                else if (role == Role::sight_rule)
+                    rules.los_on = checked;
+                else if (role == Role::map_rule)
+                    rules.mapping_on = !checked;
+                else
+                    rules.monarch_death =
+                        checked ? OA_KINGDOMS_MONARCH_DEATH_OFF : OA_KINGDOMS_MONARCH_DEATH_ON;
                 return;
             }
             if (!self.battle_game) {
@@ -1640,10 +1660,19 @@ MenuInput::~MenuInput() = default;
 void MenuInput::bind_skirmish(KingdomsMatchSettings& settings) {
     auto& r = *records_;
     r.battle_settings = &settings;
-    for (auto& child : r.controls)
-        if (child.kind == formats::gui::Kind::check_box &&
-            same_name(r.name_of(child.window), "StartLocations"))
+    for (auto& child : r.controls) {
+        if (child.kind != formats::gui::Kind::check_box)
+            continue;
+        const auto name = r.name_of(child.window);
+        if (same_name(name, "StartLocations"))
             child.role = Role::start_rule;
+        else if (same_name(name, "LineOfSight"))
+            child.role = Role::sight_rule;
+        else if (same_name(name, "Mapping"))
+            child.role = Role::map_rule;
+        else if (same_name(name, "MonarchDeath"))
+            child.role = Role::monarch_rule;
+    }
 }
 
 gui::DesktopRecords MenuInput::desktop_records() const {

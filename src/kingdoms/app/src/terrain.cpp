@@ -182,7 +182,7 @@ std::string check_terrain(
     const SkirmishSides* sides,
     LanRoom* lan,
     GameSound* sound_device,
-    std::optional<bool> random_start_locations,
+    const KingdomsMatchSettings* solo_rules,
     const std::string& language
 ) {
     match_completed = false;
@@ -257,7 +257,7 @@ std::string check_terrain(
             sides,
             lan,
             sound_device,
-            random_start_locations,
+            solo_rules,
             language
         );
         if (!problem.empty())

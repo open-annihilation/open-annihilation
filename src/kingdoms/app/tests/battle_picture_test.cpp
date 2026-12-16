@@ -3,6 +3,7 @@
 
 #include "input_script.hpp"
 #include "match_keys.hpp"
+#include "skirmish.hpp"
 #include "terrain.hpp"
 #include "oa/base/bytes.hpp"
 #include "oa/base/sha256.hpp"
@@ -230,6 +231,55 @@ void inspect_effects(
     check_layer(3, 2256, 63, 576, 240, 225, 32, 5, 160);
 }
 
+/// Checks that a finished tower can keep its player in the game after the king is lost.
+void monarch_loss(oa::AssetStore& store) {
+    using namespace oa::kingdoms;
+    app::BattleKeyboard keyboard{};
+    const app::MatchMove orders[]{
+        {1, 54, 34, 164, "ARAAT"}, {1200, 54, 48, 164}, {1800, 54, 0, 0, {}, true}
+    };
+    app::GroundPicture picture{};
+    picture.moves = orders;
+    auto rules = app::skirmish_settings();
+    rules.random_start_locations = 0;
+    for (int death : {1, 0}) {
+        rules.monarch_death = death;
+        std::optional<present::surface::Frame> frame{};
+        bool completed = false;
+        std::string report;
+        const auto problem = app::check_terrain(
+            keyboard,
+            store,
+            "Inner Circle",
+            false,
+            2400,
+            frame,
+            report,
+            completed,
+            7,
+            {},
+            nullptr,
+            false,
+            &picture,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            &rules
+        );
+        if (!problem.empty())
+            std::cerr << problem << '\n';
+        OA_CHECK(problem.empty() && completed);
+        OA_CHECK(report.find("SelfDestruct slot 54") != std::string::npos);
+        OA_CHECK(report.find("FINAL slot 54 ") == std::string::npos);
+        const auto final = report.find("FINAL slot ");
+        OA_CHECK(final != std::string::npos);
+        const auto tower = report.find(" ARAAT #2 XYZ 36175872,4128768,172490752 ", final);
+        OA_CHECK((tower != std::string::npos) == (death == 0));
+        OA_CHECK((report.find("Defeat at tick ") != std::string::npos) == (death == 1));
+    }
+}
+
 } // namespace
 
 int main() {
@@ -237,6 +287,7 @@ int main() {
     oa::AssetStore store(oa::test::require_kingdoms_game_directory("battle picture"));
     store.discover(oa::kingdoms_discovery_plan());
     check_shadows(store);
+    monarch_loss(store);
     app::BattleKeyboard keyboard{};
     bool inspected = false, completed = false;
     app::GroundPicture picture{{&inspected, inspect_battle, true}};
@@ -265,6 +316,8 @@ int main() {
     OA_CHECK(frame && frame->width() == 640 && frame->height() == 480);
 
     // The gate encounter uses fixed starts. The naval battle uses the room default.
+    auto fixed = app::skirmish_settings();
+    fixed.random_start_locations = 0;
     const app::MatchMove gate[]{
         {1, 54, 154, 164},
         {1280, 54, 154, 135},
@@ -303,7 +356,7 @@ int main() {
             navy ? &sides : nullptr,
             nullptr,
             nullptr,
-            navy ? std::nullopt : std::optional{false}
+            navy ? nullptr : &fixed
         );
         if (!failure.empty())
             std::cerr << failure << '\n';
@@ -341,7 +394,7 @@ int main() {
         nullptr,
         nullptr,
         nullptr,
-        false
+        &fixed
     );
     if (!unattended.empty())
         std::cerr << unattended << '\n';
@@ -372,7 +425,7 @@ int main() {
         &riverbed,
         nullptr,
         nullptr,
-        false
+        &fixed
     );
     if (!assistance.empty())
         std::cerr << assistance << '\n';

@@ -471,6 +471,8 @@ bool create_game(void* context) {
     if (play_sound)
         runtime.sound->open(*runtime.store, runtime.options);
     if (!runtime.terrain_map.empty()) {
+        if (runtime.script.random_start_locations)
+            runtime.skirmish_rules.random_start_locations = *runtime.script.random_start_locations;
         runtime.problem = check_terrain(
             runtime.keyboard,
             *runtime.store,
@@ -489,7 +491,7 @@ bool create_game(void* context) {
             runtime.script.sides ? &*runtime.script.sides : nullptr,
             nullptr,
             runtime.sound.get(),
-            runtime.script.random_start_locations,
+            &runtime.skirmish_rules,
             runtime.options.language()
         );
         return runtime.problem.empty();
@@ -1221,7 +1223,7 @@ bool poll_room(Runtime& runtime) {
             nullptr,
             &lan,
             runtime.sound.get(),
-            std::nullopt,
+            nullptr,
             runtime.options.language()
         );
         if (!problem.empty())
@@ -1451,7 +1453,7 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         nullptr,
         nullptr,
         runtime.sound.get(),
-        std::nullopt,
+        nullptr,
         runtime.options.language()
     );
     runtime.showing_battle = error.empty() && runtime.match_completed && runtime.match_ticks &&
@@ -1492,7 +1494,7 @@ bool start_skirmish(Runtime& runtime) {
         &runtime.seats,
         nullptr,
         runtime.sound.get(),
-        runtime.skirmish_rules.random_start_locations != 0,
+        &runtime.skirmish_rules,
         runtime.options.language()
     );
     if (!problem.empty()) {
