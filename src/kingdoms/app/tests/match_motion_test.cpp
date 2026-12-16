@@ -297,6 +297,147 @@ void check_routes() {
     formations.scan();
     OA_CHECK(!membership[0][1].occupied && membership[1][1].occupied);
 }
+
+// clang-format off
+// Reference cases, generated: set txjzxyrjtp, 4 cases. Do not edit by hand.
+enum SquadRouteBuffer : int8_t { squad_route_game, squad_route_table, squad_route_units, squad_route_defs, squad_route_motions, squad_route_orders, squad_route_paths };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SquadRouteRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SquadRouteCase {
+    const char* name{};
+    uint8_t game_send{};
+    int32_t game_occupied{};
+    uint8_t game_status{};
+    uint8_t game_index{};
+    int32_t table_watch_first{};
+    int16_t units_size0[2]{};
+    int32_t units_slot0{};
+    uint32_t units_flags0{};
+    uint32_t defs_traits0{};
+    uint32_t orders_marks0{};
+    uint8_t paths_flags0{};
+    SquadRouteRef match{};
+    /// Index into squad_route_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr SquadRouteCase squad_route_cases[] = {
+    {"local ground", 1u, 1, 1u, 9u, 1, {2, 3}, 1, 16777216u, 0u, 50331648u, 0u, {squad_route_game, 0}, 0, 6},
+    {"remote ground", 1u, 1, 3u, 9u, 1, {2, 3}, 1, 16777216u, 0u, 50331648u, 0u, {squad_route_game, 0}, 6, 6},
+    {"local flyer", 1u, 1, 2u, 9u, 1, {2, 3}, 1, 16777216u, 2048u, 50331648u, 0u, {squad_route_game, 0}, 12, 5},
+    {"remote flyer", 1u, 1, 3u, 9u, 1, {2, 3}, 1, 16777216u, 2048u, 50331648u, 0u, {squad_route_game, 0}, 17, 6},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SquadRouteChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SquadRouteChange squad_route_changes[] = {
+    {squad_route_table, 240, 0x01},
+    {squad_route_table, 244, 0x01},
+    {squad_route_table, 248, 0x01},
+    {squad_route_table, 252, 0x06},
+    {squad_route_table, 256, 0x06},
+    {squad_route_paths, 276, 0x18},
+    {squad_route_table, 240, 0x01},
+    {squad_route_table, 244, 0x01},
+    {squad_route_table, 248, 0x01},
+    {squad_route_table, 252, 0x06},
+    {squad_route_table, 256, 0x06},
+    {squad_route_table, 372, 0x01},
+    {squad_route_table, 240, 0x01},
+    {squad_route_table, 332, 0x01},
+    {squad_route_table, 336, 0x01},
+    {squad_route_table, 340, 0x06},
+    {squad_route_table, 344, 0x06},
+    {squad_route_table, 240, 0x01},
+    {squad_route_table, 332, 0x01},
+    {squad_route_table, 336, 0x01},
+    {squad_route_table, 340, 0x06},
+    {squad_route_table, 344, 0x06},
+    {squad_route_table, 372, 0x01},
+};
+// End of reference cases txjzxyrjtp.
+// clang-format on
+
+/// Scans a held unit through the match's actual motion pools. All four contribute
+/// to the roster, but only the local ground path carries formation marks.
+void check_squad_routes() {
+    for (const auto& c : squad_route_cases) {
+        auto game = std::make_unique<KingdomsGame>();
+        game->send_enable = c.game_send;
+        auto& seat = game->players[c.game_index];
+        seat.index = c.game_index;
+        seat.occupied = c.game_occupied;
+        seat.status = c.game_status;
+        seat.units_begin = seat.units_end = 1;
+        std::array<app::MatchFormations::Squads, OA_KINGDOMS_PLAYER_COUNT> membership{};
+        auto& table = membership.at(c.game_index);
+        seat.squads = static_cast<oa_ref32>(1 + c.game_index * sizeof(table));
+        table[1].formation = c.table_watch_first;
+
+        KingdomsUnit units[2]{};
+        auto& unit = units[1];
+        unit.seat = c.game_index + 1u;
+        unit.def = 1;
+        unit.flags = c.units_flags0;
+        unit.squad_index = static_cast<uint32_t>(c.units_slot0);
+        unit.footprint_x = c.units_size0[0];
+        unit.footprint_z = c.units_size0[1];
+        KingdomsUnitDef types[2]{};
+        types[1].trait_flags = c.defs_traits0;
+        sim::movement::Motion motions[1]{};
+        sim::movement::Navigator paths[1]{};
+        sim::movement::RemotePath remote[1]{};
+        sim::movement::LocalFlyer local_air[1]{};
+        sim::movement::RemoteFlyer remote_air[1]{};
+        int32_t ids[] = {1};
+        sim::core::units::UnitEnv env{};
+        env.game = game.get();
+        env.units = units;
+        env.unit_count = 2;
+        env.defs = types;
+        env.def_count = 2;
+        env.motion = {motions, ids, 1, 1, paths, remote, local_air, remote_air};
+        sim::core::units::attach_unit_motion(env, unit);
+        paths[0].flags = c.paths_flags0;
+        sim::orders::KingdomsOrder head[2]{};
+        uint8_t used[] = {0, 1};
+        sim::orders::OrderStore orders{head, used, 2, 1};
+        head[1].marks = c.orders_marks0;
+        unit.node_list = 1;
+
+        const auto bytes = [](const auto& record) {
+            return std::bit_cast<std::array<uint8_t, sizeof(record)>>(record);
+        };
+        auto expected = bytes(table);
+        auto waypoint = bytes(paths);
+        const auto ground = bytes(remote);
+        const auto local = bytes(local_air);
+        const auto peer = bytes(remote_air);
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = squad_route_changes[c.first_change + i];
+            if (change.buffer == squad_route_table)
+                expected.at(change.offset) = change.value;
+            else {
+                OA_CHECK(change.buffer == squad_route_paths);
+                waypoint.at(change.offset) = change.value;
+            }
+        }
+        app::MatchFormations formations{env, membership, orders};
+        formations.scan();
+        OA_CHECK(bytes(table) == expected);
+        OA_CHECK(bytes(paths) == waypoint);
+        OA_CHECK(bytes(remote) == ground);
+        OA_CHECK(bytes(local_air) == local);
+        OA_CHECK(bytes(remote_air) == peer);
+    }
+}
 } // namespace
 
 int main() {
@@ -304,5 +445,6 @@ int main() {
     check_options();
     check_start_windows();
     check_routes();
+    check_squad_routes();
     return oa::test::check_exit_status();
 }

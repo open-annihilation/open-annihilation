@@ -5280,7 +5280,53 @@ sim::movement::GoalHooks point_links() {
     return links;
 }
 
-enum class ConstructionKind { mobile, flying, help, building, repair };
+/// Draws the construction spark at one end of a builder's energy beam.
+void emit_build_effect(void* owner, uint32_t machine, int32_t direction, int32_t sequence) {
+    auto& active = match(owner);
+    effects::EffectRecords<effects::EnergyEmitter> emitters{};
+    emitters.context = owner;
+    emitters.resolve = [](void* context, oa_ref32 ref) -> effects::EnergyEmitter& {
+        return match(context).build_slots.at(ref - 1).emitter;
+    };
+    effects::EffectRecords<const KingdomsUnitDef> definitions{};
+    definitions.context = owner;
+    definitions.resolve = active.alerts.definition;
+    effects::EffectRecords<const KingdomsSide> sides{};
+    sides.context = owner;
+    sides.resolve = active.alerts.side;
+    effects::render_emit_side_particle_burst(
+        active.models.at(machine - 1).state->object,
+        emitters,
+        active.energy,
+        definitions,
+        sides,
+        static_cast<uint8_t>(direction),
+        static_cast<oa_ref32>(sequence)
+    );
+}
+
+/// Starts flight for both construction orders and navigation orders.
+void begin_order_flight(
+    void* owner, KingdomsUnit& actor, sim::orders::KingdomsOrder&, int32_t third, int32_t fourth
+) {
+    auto& active = match(owner);
+    auto& world = active.walk.world;
+    auto& motion = active.motions.at(actor.motion - 1);
+    sim::movement::UnitLinks links{};
+    links.definition = unit_definition(owner, actor);
+    links.seat = unit_owner(owner, actor);
+    links.motion = &motion;
+    sim::movement::sim_begin_flight(
+        actor, 0, third, fourth, &motion, active.game, links, world.motion, world.ground
+    );
+}
+
+/// Measures the bearing from a flyer to its next destination.
+uint32_t flight_heading(void*, const sim::map::CellPoint& from, const sim::map::CellPoint& to) {
+    return static_cast<uint32_t>(sim::movement::sim_heading_between_points(from, to));
+}
+
+enum class ConstructionKind { mobile, flying, flying_help, help, building, repair };
 
 int32_t construction_order(
     Setup& state,
@@ -5396,29 +5442,7 @@ int32_t construction_order(
             );
         };
     calls.advance_build = advance_construction;
-    calls.emit_effect = [](void* owner, uint32_t machine, int32_t direction, int32_t sequence) {
-        auto& active = match(owner);
-        effects::EffectRecords<effects::EnergyEmitter> emitters{};
-        emitters.context = owner;
-        emitters.resolve = [](void* context, oa_ref32 ref) -> effects::EnergyEmitter& {
-            return match(context).build_slots.at(ref - 1).emitter;
-        };
-        effects::EffectRecords<const KingdomsUnitDef> definitions{};
-        definitions.context = owner;
-        definitions.resolve = active.alerts.definition;
-        effects::EffectRecords<const KingdomsSide> sides{};
-        sides.context = owner;
-        sides.resolve = active.alerts.side;
-        effects::render_emit_side_particle_burst(
-            active.models.at(machine - 1).state->object,
-            emitters,
-            active.energy,
-            definitions,
-            sides,
-            static_cast<uint8_t>(direction),
-            static_cast<oa_ref32>(sequence)
-        );
-    };
+    calls.emit_effect = emit_build_effect;
     calls.run_script = [](void* owner, KingdomsUnit& builder, const char* name) {
         match(owner).activity.start_script(owner, builder.script, name, 0, 1);
     };
@@ -5431,6 +5455,62 @@ int32_t construction_order(
     };
     calls.can_help_build = state.pieces.choice.can_help_build;
     calls.can_repair = state.pieces.choice.can_repair;
+    if (kind == ConstructionKind::flying_help) {
+        auto help = state.named_build;
+        help.unit_from_ref = calls.unit_at;
+        help.chatter = calls.unit_chatter;
+        help.clear_subject = [](void* owner, orders::KingdomsOrder& piece, int32_t) {
+            orders::order_rebind_target(piece, nullptr, match(owner).order_queue);
+        };
+        help.begin_query = [](void* owner, KingdomsUnit& actor, KingdomsUnit& target) -> int32_t {
+            return match(owner).pieces.choice.can_help_build(owner, actor, target);
+        };
+        help.run_script = [](void* owner,
+                             KingdomsUnit& actor,
+                             const char* name,
+                             int32_t callback,
+                             int32_t immediate) {
+            match(owner).activity.start_script(owner, actor.script, name, callback, immediate);
+        };
+        help.begin_flight = begin_order_flight;
+        help.set_goal_heading = [](void*, void* goal, uint16_t heading) {
+            orders::air_goal_set_bearing(*static_cast<orders::OrderTarget*>(goal), heading);
+        };
+        help.notify_unit = state.activity.walk_callbacks;
+        help.heading_between = flight_heading;
+        help.turn_toward = calls.start_building;
+        help.advance_build = calls.advance_build;
+        help.step_script =
+            [](void* owner, KingdomsUnit& actor, int32_t direction, int32_t sequence) {
+                emit_build_effect(owner, actor.script_machine, direction, sequence);
+            };
+        help.queue_park = [](void* owner, const orders::ParkCall& call) {
+            orders::order_issue_built(
+                call.index,
+                call.one,
+                *call.target,
+                nullptr,
+                nullptr,
+                call.distance,
+                call.tail_0,
+                call.tail_1,
+                call.tail_2,
+                nullptr,
+                nullptr,
+                match(owner).order_queue
+            );
+        };
+        return orders::sim_order_vtol_mobile_build(
+            unit,
+            order,
+            flags,
+            unit.held_altitude,
+            state.game,
+            *env.random_state,
+            state.order_queue,
+            help
+        );
+    }
     if (kind == ConstructionKind::repair) {
         calls.advance_repair = [](void* owner,
                                   KingdomsUnit& builder,
@@ -6263,26 +6343,8 @@ int32_t ground_order(
             auto& ground = match(owner).walk.world.ground;
             ground.clear_weapon_busy(owner, &actor, slot);
         };
-        flight.prepare_flight = [](void* owner,
-                                   KingdomsUnit& actor,
-                                   orders::KingdomsOrder&,
-                                   int32_t third,
-                                   int32_t fourth) {
-            auto& active = match(owner);
-            auto& world = active.walk.world;
-            auto& motion = active.motions.at(actor.motion - 1);
-            movement::UnitLinks links{};
-            links.definition = unit_definition(owner, actor);
-            links.seat = unit_owner(owner, actor);
-            links.motion = &motion;
-            movement::sim_begin_flight(
-                actor, 0, third, fourth, &motion, active.game, links, world.motion, world.ground
-            );
-        };
-        flight.heading_between =
-            [](void*, const orders::WorldPos& from, const orders::WorldPos& to) {
-                return static_cast<uint32_t>(movement::sim_heading_between_points(from, to));
-            };
+        flight.prepare_flight = begin_order_flight;
+        flight.heading_between = flight_heading;
         const auto altitude = [](void*, const KingdomsUnit& actor) { return actor.held_altitude; };
         if (action == GroundAction::evade) {
             auto evade = state.named_build;
@@ -6297,17 +6359,10 @@ int32_t ground_order(
             evade.weapon_slot = [](void* owner, const KingdomsUnit& actor) {
                 return static_cast<uint8_t>(chosen_spell(owner, actor));
             };
-            evade.init_goal = flight_point;
-            evade.set_goal_limit = [](void*, void* bytes, uint16_t radius) {
-                orders::air_goal_set_arrival_radius(
-                    *static_cast<orders::OrderTarget*>(bytes), static_cast<int16_t>(radius)
-                );
-            };
             evade.bind_area_goal = flight_seek;
             evade.aim_goal = [](void*, void* bytes, uint16_t heading) {
                 orders::seek_goal_set_heading(*static_cast<orders::SeekGoal*>(bytes), heading);
             };
-            evade.attach_goal = attach_flight_goal;
             return orders::sim_order_vtol_reclaim_area(
                 unit,
                 order,
@@ -6922,6 +6977,8 @@ int32_t order_handler(
         const auto step = cloak ? orders::sim_order_deactivate : orders::sim_order_cloak_on;
         return step(activity, *unit, *unit_definition(&state, *unit), order, flags);
     }
+    if (handles("VTOL_HelpBuild"))
+        return construction_order(state, *unit, order, flags, ConstructionKind::flying_help);
     if (handles("VTOL_MobileBuild"))
         return construction_order(state, *unit, order, flags, ConstructionKind::flying);
     if (handles("MobileBuild"))
@@ -8994,6 +9051,13 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     auto& named = setup.named_build;
     named.context = &setup;
     named.unit_definition = unit_definition;
+    named.init_goal = flight_point;
+    named.attach_goal = attach_flight_goal;
+    named.set_goal_limit = [](void*, void* bytes, uint16_t radius) {
+        sim::orders::air_goal_set_arrival_radius(
+            *static_cast<sim::orders::OrderTarget*>(bytes), static_cast<int16_t>(radius)
+        );
+    };
     named.type_id = [](void* owner, const char* name) {
         const auto& lookup = match(owner).load.script_hooks.owner;
         return static_cast<uint16_t>(lookup.type_id(lookup.context, name));
