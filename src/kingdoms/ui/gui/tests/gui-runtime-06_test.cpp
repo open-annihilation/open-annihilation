@@ -4034,6 +4034,43 @@ void check_unlink() {
         // The toolkit also invokes destruction after unlinking.
         OA_CHECK(visited.size() == 2 && visited.front() == &root && visited.back() == &root);
     }
+    // The toolkit's combined release also visits each live child in list order.
+    // Compare the closing and delete events, including children on both sides of a gap.
+    for (const auto& c : release_window_cases) {
+        if (c.window_kids[0].buffer < 0)
+            continue;
+        visited.clear();
+        VisitedWindow first{}, last{};
+        first.ops = last.ops = &ops;
+        first.visited = last.visited = &visited;
+        first.parent = last.parent = &root;
+        root.color = root.font = root.text_handle = -1;
+        const auto slots = std::size(c.children_elements);
+        auto** items = static_cast<kit::Window**>(std::calloc(slots, sizeof(kit::Window*)));
+        if (!items)
+            std::abort();
+        const auto count = static_cast<int32_t>(slots);
+        root.children = {items, count, count};
+        auto child_for = [&](int buffer) -> kit::Window* {
+            if (buffer == release_window_first)
+                return &first;
+            if (buffer == release_window_last)
+                return &last;
+            return nullptr;
+        };
+        for (size_t i = 0; i < slots; ++i)
+            items[i] = child_for(c.children_elements[i].buffer);
+        kit::window_release(&root);
+        std::vector<kit::Window*> expected;
+        for (const auto& call :
+             std::span(release_window_calls).subspan(c.first_call, c.call_count)) {
+            if (call.called == release_window_calls_notify ||
+                call.called == release_window_calls_destroy)
+                expected.push_back(child_for(call.arguments[0].buffer));
+        }
+        OA_CHECK(visited == expected);
+        OA_CHECK(!root.children.items && !root.children.count && !root.children.capacity);
+    }
     kit::services_install(saved);
 }
 
@@ -4078,6 +4115,7 @@ void check_lifetime() {
             w.reserved_after_text_handle == expected.write_children
         );
         kit::window_release(&w);
+        OA_CHECK(!w.states.images && !w.states.texts && !w.states.sounds);
     }
     for (const auto& c : resize_cases) {
         kit::Window w{};
