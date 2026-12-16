@@ -29,6 +29,14 @@ has no retained send pool or separate allocation and release of receive
 buffers. Rebinding a slot clears its ring. Delivery of parked frames and
 the connection to the packet pump remain pending.
 
+The session uses `oa::netgame::session` and its in-memory or socket backend.
+`kingdoms-netgame-transport-04` exercises the shared calls with the Kingdoms
+application identity, session flags and join data. It checks the sender,
+recipient and delivery mode on the wire, receive retries, player changes
+and leaving a game. The shared session keeps a boolean delivery setting
+and up to 16 characters of the game name. It does not expose provider
+handles, formatted error descriptions or a player address buffer.
+
 Each unit has a header, a source and a test.
 
 | Unit | Header | Source |

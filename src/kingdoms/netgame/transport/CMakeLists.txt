@@ -38,7 +38,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-netgame-transport-04-test tests/net-transport-04_test.cpp)
   target_link_libraries(oa-kingdoms-netgame-transport-04-test
-    PRIVATE oa-kingdoms-netgame-transport oa-test-support oa-options)
+    PRIVATE oa-kingdoms-netgame-transport oa-kingdoms-core-net oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-transport-04 COMMAND oa-kingdoms-netgame-transport-04-test)
 
   add_executable(oa-kingdoms-netgame-transport-05-test tests/net-transport-05_test.cpp)
