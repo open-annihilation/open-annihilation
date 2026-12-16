@@ -89,6 +89,13 @@ void set_switch_hooks(const SwitchHooks& value) noexcept {
     hooks = value;
 }
 
+void bind_sound_options(SoundOptions options) {
+    if (hooks.bind_sound && options.read && options.write) {
+        hooks.bind_sound(hooks.context, options);
+        hooks.sound_controls = true;
+    }
+}
+
 OpenRequest current_request() noexcept {
     return hooks.request;
 }
@@ -334,7 +341,7 @@ bool Overlay::handle(Action action) {
         if (!settings_)
             settings_ = std::make_unique<SettingsDialog>();
         settings_open_ = true;
-        settings_->open(viewport_, fonts_.get());
+        settings_->open(viewport_, fonts_.get(), hooks);
         return refresh_settings(false);
     }
     if (action == Action::confirm_switch) {

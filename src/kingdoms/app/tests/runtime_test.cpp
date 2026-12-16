@@ -1016,15 +1016,11 @@ std::string clicks_and_escape() {
            R"("scancode": 41, "keycode": 27}]}]})";
 }
 
-/// What the stand-in's clicks print after the report: Options clicked, then
-/// clicked again by Escape, which the menu's help text gives it.
-constexpr std::string_view kClickLines = "Options was clicked, which is not available yet.\n"
-                                         "Options was clicked, which is not available yet.\n";
+/// The installed button and the settings mark open the same dialog.
+constexpr std::string_view kClickLines = "OA screen oa_settings\nOA screen mainmenu1\n";
 
-// The input file reaches the menu: a click on Options and Escape, which the
-// menu's help text names Options for, are each reported once, after the
-// report, headless and in a window alike; the hover shows Options' help
-// caption on the help line, so the picture differs from the one at rest.
+// Escape dismisses Settings. The pointer still rests on Options and the
+// help caption differs from the one at rest.
 void the_input_file_drives_the_menu() {
     const ControlsFolder stand_in;
     std::string out;

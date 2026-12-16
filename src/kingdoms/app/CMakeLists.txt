@@ -21,7 +21,7 @@ add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-formats-hpi
   oa-formats-gui oa-formats-tsf oa-formats-jpeg oa-platform-shims oa-platform-preferences
-  oa-options oa-ui-key-bindings oa-ui-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
+  oa-options oa-ui-key-bindings oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui oa-kingdoms-ui-gui
   oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
@@ -46,7 +46,7 @@ if(OA_BUILD_PLATFORM)
   target_sources(oa-kingdoms-app PRIVATE src/score.cpp)
   target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-audio-sdl oa-kingdoms-data-defs-misc
-    oa-app-shell-render-host oa-ui-engine-settings
+    oa-app-shell-render-host
     oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
     oa-ui-kit SDL3::SDL3)
 endif()
@@ -1283,11 +1283,13 @@ if(BUILD_TESTING)
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"key_down\", "
       "\"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, "
       "\"keycode\": 27}]}")
-    oa_kingdoms_input_check(menu-not-available 6 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
-      OUTPUT "Options was clicked, which is not available yet.\n"
+    oa_kingdoms_input_check(menu-options-return 6 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
+      OUTPUT "OA screen oa_settings\nOA screen mainmenu1\n"
       STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"button_down\", \"x\": 553, \"y\": 434}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}, "
-      "{\"frame\": 4, \"events\": [{\"kind\": \"pointer_move\", \"x\": 320, \"y\": 300}]}")
+      "{\"frame\": 4, \"events\": [{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, "
+      "{\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}]}, "
+      "{\"frame\": 5, \"events\": [{\"kind\": \"pointer_move\", \"x\": 320, \"y\": 300}]}")
     oa_kingdoms_input_check(menu-exit-click 10 absent
       OUTPUT "Exit was clicked: the game ends.\n"
       "The run ended after 2 of 10 frames: no snapshot is written.\n"

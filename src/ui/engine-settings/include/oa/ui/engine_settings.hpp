@@ -1734,6 +1734,11 @@ struct EngineSettings {
     /// turns it on: the badges are drawn on the 3.1c game's own panel.
     /// Absent in the preferences is off.
     bool show_keys_on_buttons{false};
+    /// Volume levels and switches for games with sound controls on this page.
+    uint32_t effects_volume{32};
+    uint32_t music_volume{64};
+    bool music_enabled{true};
+    bool unit_speech{true};
     /// Whether a window keeps the pointer while a match's battlefield
     /// shows. Full screen holds the pointer either way.
     WindowEdge window_edge{WindowEdge::capture};

@@ -41,7 +41,9 @@
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/kingdoms/platform/options.hpp"
 #include "oa/platform/preferences/identity.hpp"
+#include "oa/ui/engine_settings.hpp"
 #include "oa/platform/system.hpp"
 
 #include <cstddef>
@@ -160,15 +162,7 @@ bool compose_menu(Runtime& runtime) {
     oa::formats::gui::Widget shown = runtime.covered_menu ? runtime.panel_root : runtime.root;
     for (std::size_t index = 0; index < shown.children.size(); ++index)
         shown.children[index].state = runtime.menu->state(index);
-    if (runtime.menu->help_line() < shown.children.size()) {
-        auto& line = shown.children[runtime.menu->help_line()];
-        if (line.state >= 0) {
-            const auto state = static_cast<std::size_t>(line.state);
-            if (line.texts.size() <= state)
-                line.texts.resize(state + 1);
-            set_hover_text(line.texts[state], runtime.overlay.help_text(runtime.menu->help_text()));
-        }
-    }
+    runtime.menu->apply_help(shown, runtime.overlay.help_text(runtime.menu->help_text()));
     runtime.composed = *runtime.background_frame;
     if (runtime.story) {
         auto& story = *runtime.story;
@@ -256,7 +250,7 @@ bool compose_menu(Runtime& runtime) {
             return false;
         }
     }
-    if (runtime.in_setup || runtime.in_multiplayer || runtime.story)
+    if ((runtime.in_setup || runtime.in_multiplayer || runtime.story) && !runtime.overlay.modal())
         return true;
     if (runtime.overlay.modal()) {
         // Centre the game's menu under the Library, dimmed like the other main menu.
@@ -685,6 +679,9 @@ bool prepare_setup(Runtime& runtime) {
         const bool first = control.name.text == "0";
         const bool second = control.name.text == "1";
         const uint8_t slot = first ? 0 : 1;
+        const auto colour = std::ranges::find_if(control.children, [](const auto& child) {
+            return same_name(child.name.text, "PlayerColor");
+        });
         bool show_labels = false;
         for (const auto& child : control.children)
             if (same_name(child.name.text, "NumberOfUnits") ||
@@ -700,6 +697,9 @@ bool prepare_setup(Runtime& runtime) {
                 const std::string side =
                     room ? sides.sides[first ? rules.side : rules.enemy_side].name
                          : (first ? runtime.seats.player : runtime.seats.computer);
+                // The room has a narrower side column. Use the gap up to the colour swatch.
+                if (room && colour != control.children.end() && colour->x > child.x)
+                    child.width = colour->x - child.x;
                 caption(child, side);
                 if (child.state >= 0 && static_cast<size_t>(child.state) < child.texts.size()) {
                     const auto text = child.texts[static_cast<size_t>(child.state)].text;
@@ -1056,6 +1056,80 @@ bool choose_row(
     return false;
 }
 
+/// Load the selected chapter for either Play or Restart.
+bool start_chapter(Runtime& runtime) {
+    auto& story = *runtime.story;
+    story.reading = true;
+    runtime.pending.push_back(story.orders);
+    std::string report;
+    if (!runtime.match_ticks)
+        runtime.battle = begin_battle(runtime.options);
+    const auto error = check_terrain(
+        runtime.keyboard,
+        *runtime.store,
+        story.chapter().file,
+        !runtime.snapshot.empty() && runtime.match_ticks.has_value(),
+        runtime.match_ticks.value_or(0),
+        runtime.frame,
+        report,
+        runtime.match_completed,
+        runtime.seed,
+        runtime.trace_digest,
+        &story,
+        runtime.give_orders,
+        &runtime.ground,
+        runtime.battle.get(),
+        nullptr,
+        nullptr,
+        runtime.sound.get()
+    );
+    runtime.showing_battle = error.empty() && runtime.match_completed && runtime.match_ticks &&
+                             !runtime.snapshot.empty();
+    if (!error.empty() || !runtime.match_completed)
+        runtime.battle.reset();
+    if (runtime.battle)
+        runtime.pending.emplace_back("Press Enter to play or Escape to return to the book.");
+    if (!error.empty())
+        story.notice = error;
+    runtime.pending.push_back(error.empty() ? std::move(report) : error);
+    if (error.empty() && story.victory)
+        return return_from_battle(runtime);
+    return true;
+}
+
+/// Load the chosen map and seats for either Play or Restart.
+bool start_skirmish(Runtime& runtime) {
+    auto battle = begin_battle(runtime.options);
+    std::string report;
+    const auto problem = check_terrain(
+        runtime.keyboard,
+        *runtime.store,
+        runtime.maps.at(runtime.map_list.selection),
+        false,
+        0,
+        runtime.frame,
+        report,
+        runtime.match_completed,
+        runtime.seed,
+        {},
+        nullptr,
+        false,
+        &runtime.ground,
+        battle.get(),
+        &runtime.seats,
+        nullptr,
+        runtime.sound.get()
+    );
+    if (!problem.empty()) {
+        runtime.pending.push_back(problem);
+        return true;
+    }
+    runtime.pending.push_back(std::move(report));
+    if (runtime.match_completed)
+        enter_battle(runtime, std::move(battle));
+    return true;
+}
+
 /// Routes the story dialog, page arrows and menu keys.
 bool story_input(Runtime& runtime, const MenuEvent& event) {
     auto& story = *runtime.story;
@@ -1135,42 +1209,7 @@ bool story_input(Runtime& runtime, const MenuEvent& event) {
          profiles::ui_previous_campaign_page(story.cursor, story.pages)))
         return story_panel(runtime, false);
     if (action == MenuAction::play && story.playable()) {
-        story.reading = true;
-        runtime.pending.push_back(story.orders);
-        std::string report;
-        if (!runtime.match_ticks)
-            runtime.battle = begin_battle(runtime.options);
-        const auto error = check_terrain(
-            runtime.keyboard,
-            *runtime.store,
-            story.chapter().file,
-            !runtime.snapshot.empty() && runtime.match_ticks.has_value(),
-            runtime.match_ticks.value_or(0),
-            runtime.frame,
-            report,
-            runtime.match_completed,
-            runtime.seed,
-            runtime.trace_digest,
-            &story,
-            runtime.give_orders,
-            &runtime.ground,
-            runtime.battle.get(),
-            nullptr,
-            nullptr,
-            runtime.sound.get()
-        );
-        runtime.showing_battle = error.empty() && runtime.match_completed && runtime.match_ticks &&
-                                 !runtime.snapshot.empty();
-        if (!error.empty() || !runtime.match_completed)
-            runtime.battle.reset();
-        if (runtime.battle)
-            runtime.pending.emplace_back("Press Enter to play or Escape to return to the book.");
-        if (!error.empty())
-            story.notice = error;
-        runtime.pending.push_back(error.empty() ? std::move(report) : error);
-        if (error.empty() && story.victory)
-            return return_from_battle(runtime);
-        return true;
+        return start_chapter(runtime);
     }
     return changed;
 }
@@ -1191,13 +1230,26 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 runtime.battle_x = event.x;
                 runtime.battle_y = event.y;
             }
-            battle_input(*runtime.battle, event, runtime.pending);
+            const auto action = battle_input(*runtime.battle, event, runtime.pending);
+            if (action == BattleAction::quit) {
+                runtime.cinema.quit = true;
+                return true;
+            }
+            if (action == BattleAction::restart || action == BattleAction::main_menu) {
+                if (!return_from_battle(runtime))
+                    return false;
+                if (action == BattleAction::restart)
+                    return runtime.story ? start_chapter(runtime) : start_skirmish(runtime);
+                close_panel(runtime);
+                return true;
+            }
         }
         return false;
     }
     if (runtime.story)
         return story_input(runtime, event);
-    if (runtime.in_setup && choose_row(runtime, runtime.map_list, "MapNameTemplate", event))
+    if (runtime.in_setup && !runtime.overlay.modal() &&
+        choose_row(runtime, runtime.map_list, "MapNameTemplate", event))
         return open_panel(runtime, kSkirmishScreen);
     if (key || event.kind == MenuEvent::Kind::key_up) {
         if (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
@@ -1223,10 +1275,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return open_pause(runtime);
     }
     if (event.kind == MenuEvent::Kind::move) {
-        const bool highlight = !panel && runtime.overlay.hover(event.x, event.y);
+        const bool highlight =
+            (!panel || runtime.overlay.modal()) && runtime.overlay.hover(event.x, event.y);
         return runtime.menu->handle(event) || highlight;
     }
-    if (!panel && settings_event(runtime.overlay, event))
+    if ((!panel || runtime.overlay.modal()) && settings_event(runtime.overlay, event))
         return true;
     if (runtime.overlay.modal())
         return false;
@@ -1293,35 +1346,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return open_panel(runtime, "battlemenumulti");
         }
         if (runtime.in_setup) {
-            auto battle = begin_battle(runtime.options);
-            std::string report;
-            const auto problem = check_terrain(
-                runtime.keyboard,
-                *runtime.store,
-                runtime.maps.at(runtime.map_list.selection),
-                false,
-                0,
-                runtime.frame,
-                report,
-                runtime.match_completed,
-                runtime.seed,
-                {},
-                nullptr,
-                false,
-                &runtime.ground,
-                battle.get(),
-                &runtime.seats,
-                nullptr,
-                runtime.sound.get()
-            );
-            if (!problem.empty()) {
-                runtime.pending.push_back(problem);
-                return true;
-            }
-            runtime.pending.push_back(std::move(report));
-            if (runtime.match_completed)
-                enter_battle(runtime, std::move(battle));
-            return true;
+            return start_skirmish(runtime);
         }
         break;
     case MenuAction::none:
@@ -1377,8 +1402,12 @@ bool receive_input(void* context) {
         cinema.input.pop_front();
         const std::string_view before = runtime.overlay.screen().id;
         changed = take_menu_input(runtime, event) || changed;
+        if (runtime.cinema.quit)
+            return false;
         const auto choice = runtime.menu->take_choice();
-        if (same_name(choice, "Credits") && open) {
+        if (same_name(choice, "Options") && open) {
+            changed = runtime.overlay.handle(settings::Action::open_settings) || changed;
+        } else if (same_name(choice, "Credits") && open) {
             auto movies = cinema.screens(*runtime.store);
             movies.video_play_menu_movie();
             if (cinema.failure)
@@ -1609,7 +1638,32 @@ void drive_game(Runtime& runtime) {
         session.drive();
 }
 
+/// Read and write the same option sections that the game uses for playback.
+void read_sound_options(
+    const settings::SoundOptions::Values& values, oa::ui::engine_settings::EngineSettings& target
+) {
+    platform::Options options;
+    options.restore(values);
+    target.effects_volume = options.clamped_dword("SoundOptions", "SoundVolume", 0, 64, 32);
+    target.music_volume = options.clamped_dword("MusicOptions", "MusicVolume", 0, 127, 64);
+    target.music_enabled = options.flag("MusicOptions", "MusicOn", true);
+    target.unit_speech = options.flag("SoundOptions", "SpeechFXOn", true);
+}
+
+void write_sound_options(
+    settings::SoundOptions::Values& values, const oa::ui::engine_settings::EngineSettings& chosen
+) {
+    platform::Options options;
+    options.restore(values);
+    options.set_dword("SoundOptions", "SoundVolume", chosen.effects_volume);
+    options.set_dword("MusicOptions", "MusicVolume", chosen.music_volume);
+    options.set_flag("MusicOptions", "MusicOn", chosen.music_enabled);
+    options.set_flag("SoundOptions", "SpeechFXOn", chosen.unit_speech);
+    values = options.preference_entries();
+}
+
 int started(const Launch& launch) {
+    settings::bind_sound_options({read_sound_options, write_sound_options});
     const bool single_view = launch.headless && launch.frame_limit.value_or(1) == 1;
     if (launch.give_orders && !launch.match_ticks.value_or(0)) {
         write_problem("--give-orders requires a positive --match-ticks count.");

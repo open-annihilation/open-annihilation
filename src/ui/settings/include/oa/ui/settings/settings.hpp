@@ -14,8 +14,13 @@
 #include <array>
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
+
+namespace oa::ui::engine_settings {
+struct EngineSettings;
+}
 
 namespace oa::ui::settings {
 
@@ -136,6 +141,15 @@ open_choose_game(bool ta_ready = true, bool kingdoms_ready = true, bool phone = 
 /// @return true when every hit is large enough
 [[nodiscard]] bool targets_fit(const Screen& screen) noexcept;
 
+/// Game-owned sound options stored alongside the engine preferences.
+struct SoundOptions {
+    using Values = std::map<std::string, std::string>;
+    /// Reads levels and flags at startup.
+    void (*read)(const Values&, engine_settings::EngineSettings&){};
+    /// Merges the accepted sound values without replacing unrelated settings.
+    void (*write)(Values&, const engine_settings::EngineSettings&){};
+};
+
 /// What the shell supplies for the duration of one game.
 struct SwitchHooks {
     OpenRequest request{};
@@ -146,10 +160,22 @@ struct SwitchHooks {
     bool (*press)(void*, library::GameSlot){};
     /// Requested size for the window and dialogs. Zero keeps the menu's size.
     kit::Point viewport{};
+    /// Current settings for the active game. Null keeps settings in this dialog only.
+    const engine_settings::EngineSettings* settings{};
+    /// Applies accepted changes. Null leaves them local to the dialog.
+    void (*accept_settings)(void*, const engine_settings::EngineSettings&, bool restored){};
+    /// Connects the active game's sound preferences to this profile.
+    void (*bind_sound)(void*, SoundOptions){};
+    /// True once the game has supplied its sound options.
+    bool sound_controls{};
 };
 
 /// Binds the current menu to the shell. An empty table detaches it.
 void set_switch_hooks(const SwitchHooks& hooks) noexcept;
+
+/// Supplies the active game's sound options for the current session.
+/// @param options game-specific preference readers and writers
+void bind_sound_options(SoundOptions options);
 
 /// The current game's settings and folder availability.
 [[nodiscard]] OpenRequest current_request() noexcept;
@@ -182,6 +208,8 @@ class Overlay {
     /// @param fallback the help caption under the pointer
     /// @return the focused mark’s caption or the original menu caption
     [[nodiscard]] std::string help_text(const std::string& fallback = {}) const;
+    /// Opens or closes a dialog, or asks the shell to change games.
+    bool handle(Action action);
     /// Routes a keyboard press.
     bool key(Key key);
     /// Routes a pad press.
@@ -250,9 +278,6 @@ class Overlay {
     Screen menu_{};
     OpenRequest request_{};
     std::unique_ptr<oa::platform::text_font::FontStack> fonts_{};
-
-    /// Opens or closes a dialog, or asks the shell to change games.
-    bool handle(Action action);
 };
 
 } // namespace oa::ui::settings

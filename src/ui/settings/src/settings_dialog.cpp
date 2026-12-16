@@ -4,10 +4,16 @@
 #include "settings_dialog.hpp"
 
 #include "oa/ui/kit/components.hpp"
+#include "oa/ui/settings/settings.hpp"
 
 namespace oa::ui::settings {
 
-void SettingsDialog::open(kit::Point viewport, oa::platform::text_font::FontStack* fonts) {
+void SettingsDialog::open(
+    kit::Point viewport, oa::platform::text_font::FontStack* fonts, const SwitchHooks& hooks
+) {
+    hooks_ = &hooks;
+    if (hooks.settings)
+        current_ = *hooks.settings;
     fonts_.modern = fonts;
     fonts_.size_class = kit::size_class_of(viewport.x, viewport.y);
     const auto& size = kit::metrics_of(fonts_.size_class);
@@ -20,6 +26,7 @@ void SettingsDialog::open(kit::Point viewport, oa::platform::text_font::FontStac
         "v" OA_ENGINE_VERSION,
         dialog_.page
     );
+    dialog_.sound_controls = hooks.sound_controls;
     dialog_.drawn_fonts = &fonts_;
     engine_settings::set_dialog_size_class(dialog_, fonts_.size_class);
 }
@@ -34,6 +41,8 @@ void SettingsDialog::draw(const kit::Canvas& canvas, const kit::DisplayList& lis
 
 bool SettingsDialog::finish(engine_settings::DialogAction action) {
     if (action == engine_settings::DialogAction::accepted) {
+        if (hooks_->accept_settings)
+            hooks_->accept_settings(hooks_->context, dialog_.chosen, dialog_.restored);
         current_ = dialog_.chosen;
         return true;
     }

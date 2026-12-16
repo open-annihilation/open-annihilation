@@ -501,6 +501,10 @@ struct ScreenHooks {
     char* (*reserve_phrase)(void*, uint32_t bytes){};
     /// Releases a key phrase the string owner reserved.
     void (*release_phrase)(void*, char* text){};
+    /// A frame-driven desktop can select a temporary cursor without a synchronous repaint.
+    void (*hold_frame_cursor)(void*, uint32_t index){};
+    /// Reactivates a retained main menu instead of constructing a new panel.
+    void (*restore_menu)(void*){};
 };
 
 /// Clears both words of a screen file.

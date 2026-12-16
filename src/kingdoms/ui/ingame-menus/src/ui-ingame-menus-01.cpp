@@ -74,6 +74,10 @@ int32_t mode(const Menus& m) {
     return need(m.dialogs.mission_kind, "mission kind")(m.dialogs.context, m.game.mission);
 }
 
+const char* exit_file(const Menus& m) {
+    return mode(m) == multiplayer ? "MultiPlayerExitMenu.gui" : "SinglePlayerExitMenu.gui";
+}
+
 /// Holds the desktop until the child dialog closes.
 oa_ref32 hold(const Menus& m, int32_t show, int32_t hide_menu) {
     const auto block = allocate(m, desktop_hold_bytes);
@@ -253,7 +257,9 @@ void ui_bind_pause_menu(BattleMenu& menu, const Click& click, Menus& m) {
     } else if (clicked(m, click, "GameInfo")) {
         ui_open_game_information(m);
     } else if (clicked(m, click, "Exit")) {
-        if (auto* d = create<BattleMenu>(m))
+        if (m.hooks.open_exit)
+            m.hooks.open_exit(m.hooks.context, exit_file(m));
+        else if (auto* d = create<BattleMenu>(m))
             ui_open_exit_menu(*d, m);
     } else if (clicked(m, click, "Resume")) {
         menu.dialog.help.window.close = 1;
@@ -414,9 +420,7 @@ ControlDialog& ui_open_multiplayer_control(ControlDialog& d, Menus& m) {
 BattleMenu& ui_open_exit_menu(BattleMenu& d, Menus& m) {
     screens::build_empty_dialog(d.dialog, 1, 1, 1, m.screen);
     d.dialog.help.window.calls = m.exit_calls;
-    load(
-        d.dialog, mode(m) == multiplayer ? "MultiPlayerExitMenu.gui" : "SinglePlayerExitMenu.gui", m
-    );
+    load(d.dialog, exit_file(m), m);
     d.held = hold(m, 0, 1);
     return d;
 }

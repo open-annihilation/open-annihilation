@@ -710,6 +710,8 @@ struct Setup {
     std::unique_ptr<MenuInput> battle_controls{};
     std::unique_ptr<MenuInput> pause_menu{};
     formats::gui::Widget pause_root{};
+    std::unique_ptr<MenuInput> exit_menu{};
+    formats::gui::Widget exit_root{};
     tick::MissionSetup load{
         selected,
         schema,
@@ -4098,8 +4100,9 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             *setup.report << line << '\n';
     }
     if (setup.pause_menu) {
-        auto& menu = setup.pause_root;
-        setup.pause_menu->build_states(menu);
+        auto& menu = setup.exit_menu ? setup.exit_root : setup.pause_root;
+        auto& dialog = setup.exit_menu ? setup.exit_menu : setup.pause_menu;
+        dialog->build_states(menu);
         if (auto problem = draw_panel(store, menu, frame, cache); !problem.empty())
             return problem;
         if (auto drawn = draw_controls(store, menu, frame, cache); !drawn.problem.empty())
@@ -8248,8 +8251,10 @@ void bind_profile(Setup& setup) {
         auto& active = match(command.hooks.context);
         auto& root = active.pause_root;
         root = formats::gui::Widget{};
-        if (auto problem = read_panel(*active.catalogue.files, "f2menuskirmish", root);
-            !problem.empty())
+        const auto* screen = active.chapter ? "f2menusingleplayer"
+                             : active.room  ? "f2menumultiplayer"
+                                            : "f2menuskirmish";
+        if (auto problem = read_panel(*active.catalogue.files, screen, root); !problem.empty())
             throw std::runtime_error(problem);
         active.pause_menu = active.battle_controls->open_battle_menu(
             root, active.game, active.rules, *command.desktop, active.software->frame
@@ -10986,10 +10991,9 @@ static void apply_battle_input(Setup& state, const MenuEvent& event) {
         const bool squad_key = same_name(action, "CreateSquad") ||
                                same_name(action, "RetrieveSquad") ||
                                same_name(action, "RetrieveSquadAdd");
-        if ((state.battle_controls && !state.chapter && same_name(binding, "F2Menu")) ||
-            filter_key || squad_key || same_name(binding, "TogglePause") ||
-            same_name(binding, "SelectAllUnits") || same_name(binding, "ClearChat") ||
-            same_name(binding, "ToggleDamageBars") ||
+        if ((state.battle_controls && same_name(binding, "F2Menu")) || filter_key || squad_key ||
+            same_name(binding, "TogglePause") || same_name(binding, "SelectAllUnits") ||
+            same_name(binding, "ClearChat") || same_name(binding, "ToggleDamageBars") ||
             (state.panel_root && state.panel_selection.count && unit_key)) {
             BattleGesture input(state);
             state.pending_key = code;
@@ -11134,12 +11138,30 @@ static void apply_battle_input(Setup& state, const MenuEvent& event) {
     );
 }
 
-void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages) {
+BattleAction
+battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages) {
     if (!battle.state->presenting || battle.state->game.finish_clock >= 0)
-        return;
+        return BattleAction::none;
     auto& state = *battle.state;
+    auto action = BattleAction::none;
     if (state.pause_menu) {
-        if (!event.right && state.pause_menu->battle_menu_input(event)) {
+        auto& dialog = state.exit_menu ? state.exit_menu : state.pause_menu;
+        if (!event.right)
+            action = dialog->battle_menu_input(event);
+        if (action == BattleAction::exit_dialog) {
+            state.exit_menu = state.pause_menu->open_exit_menu(
+                *state.catalogue.files,
+                state.exit_root,
+                state.software->frame,
+                state.cursors,
+                state.active_cursor
+            );
+            *state.report << "Exit menu at " << state.exit_root.x << ',' << state.exit_root.y
+                          << " opened at tick " << state.game.sim_tick << ".\n";
+        } else if (action == BattleAction::cancel) {
+            state.exit_menu.reset();
+        } else if (action != BattleAction::none) {
+            state.exit_menu.reset();
             BattleGesture input(state);
             state.pause_menu->update_battle_hold(
                 *state.battle_controls,
@@ -11155,6 +11177,7 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
     if (!battle.report.view().empty())
         messages.push_back(battle.report.str());
     battle.report.str({});
+    return action;
 }
 
 /// Reads the local result before shutdown can trigger any further unit events.
@@ -11453,7 +11476,7 @@ std::string check_match(
     setup->trace_path = trace_digest;
     setup->report = &out;
     setup->snapshot_tick = ticks;
-    if ((snapshot || live) && picture && picture->presenter.draw)
+    if ((snapshot || live) && picture && picture->presenter.active())
         setup->picture = picture;
     if (setup->picture) {
         setup->visual.damage_bars = setup->picture->show_damage;

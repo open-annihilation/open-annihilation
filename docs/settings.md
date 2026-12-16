@@ -114,16 +114,19 @@ subfolder of **Open Annihilation**.
 
 ### Settings in Kingdoms
 
-Choose the gold **gear** beside the books at the top right of the map.
-The original Options wheel still responds to a press but opens no dialog.
-Tab or D-pad Right moves through the controls. The help line shows
-**Settings** when the gear has focus.
+Choose **Options** on the main menu or in skirmish setup. The gold
+**gear** beside the books also opens Settings. Tab or D-pad Right moves
+through the controls. The help line shows **Settings** when the gear has focus.
 
-Kingdoms shows the shared dialog in parchment and bronze. **OK** keeps
-your choices in the dialog until you leave Kingdoms. **Cancel**, Escape
-or B discards edits. The Kingdoms runtime does not yet apply or save
-these choices. Some rows describe Total Annihilation features. External
-actions such as opening folders and editing keys are unavailable here.
+**OK** saves your choices in the Kingdoms profile. **Cancel**, Escape or B
+discards edits. Choose **Graphics** to set the renderer for the next battle.
+Under **Controls**, adjust **Sound effects** and **Music volume** or scroll
+down to switch music and unit speech on or off. These choices use the
+Kingdoms sound and music preferences. Playback depends on the sound service.
+
+Kingdoms keeps these settings separate from Total Annihilation. Some rows
+describe features only available in Total Annihilation. Actions such as
+opening folders and editing key layouts are unavailable here.
 The descriptions below cover Total Annihilation.
 
 ## OK, Cancel and Restore defaults

@@ -42,7 +42,7 @@ def darien_steps():
 
 
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
-          region=None, preferences=None):
+          region=None, preferences=None, preferences_file=None):
     """Pin the entire native PPM and verify the matching report from this run."""
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
@@ -56,7 +56,7 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
             script["moves"] = [dict(tick=t, slot=slot, x=x, z=z) for t, slot, x, z in moves]
         inputs.write_text(json.dumps(script), encoding="utf-8")
         capture = ["--snapshot", picture] if digest is not None or turned or snapshot or region else []
-        profile = native_offline.ensure(home / "preferences.conf")
+        profile = native_offline.ensure(preferences_file or home / "preferences.conf")
         if preferences:
             with profile.open("a", encoding="utf-8") as file:
                 for option, value in preferences.items():

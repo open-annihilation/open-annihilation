@@ -8,8 +8,9 @@
 
 namespace oa::ui::settings {
 
-/// Hosts the shared Settings dialog over the Kingdoms menu. Accepted choices
-/// last until the player leaves this game.
+struct SwitchHooks;
+
+/// Hosts the shared Settings dialog over the Kingdoms menu.
 class SettingsDialog {
   public:
 
@@ -17,7 +18,9 @@ class SettingsDialog {
     ///
     /// @param viewport the available width and height in points
     /// @param fonts the menu's text faces, kept by the host
-    void open(kit::Point viewport, oa::platform::text_font::FontStack* fonts);
+    /// @param hooks profile maintained by the shell while the menu is open
+    void
+    open(kit::Point viewport, oa::platform::text_font::FontStack* fonts, const SwitchHooks& hooks);
 
     /// Locates the dialog's controls in the menu.
     ///
@@ -57,6 +60,7 @@ class SettingsDialog {
     /// @return true on OK and Cancel
     [[nodiscard]] bool finish(engine_settings::DialogAction action);
 
+    const SwitchHooks* hooks_{};
     kit::Point origin_{};
     kit::Fonts fonts_{};
     engine_settings::EngineSettings current_{engine_settings::default_settings({})};

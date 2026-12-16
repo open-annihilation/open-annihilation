@@ -81,6 +81,11 @@ struct GroundPresenter {
     /// Draw into packed opaque XRGB and report the path. Null keeps the game's own surface.
     void (*draw)(void*, const GroundView&, std::span<uint32_t>, std::ostream&){};
     bool turned{}; ///< the caller also needs world geometry
+    /// Queries the menu choice when a match starts. Null always uses the supplied draw function.
+    bool (*selected)(void*){};
+
+    /// Does this match use the shared presenter?
+    [[nodiscard]] bool active() const { return draw && (!selected || selected(context)); }
 };
 
 } // namespace oa::app

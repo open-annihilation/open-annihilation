@@ -161,6 +161,8 @@ struct MenuHooks {
     void (*write_summary)(void*, const char* path, const char* description, int32_t flag){};
     /// Replaces the edit's string and updates the caret.
     void (*set_name)(void*, KingdomsSingleEdit&, const char* text){};
+    /// Opens the child on a desktop that retains its own dialog stack.
+    void (*open_exit)(void*, const char* file){};
 };
 
 /// Live battle, screen services, and the flags shared with the closing handlers.

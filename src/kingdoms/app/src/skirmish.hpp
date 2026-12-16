@@ -80,6 +80,7 @@ struct Campaign;
 struct LiveBattle;
 struct SkirmishSides;
 struct MenuEvent;
+enum class BattleAction : uint8_t;
 
 /// Checks whether the battle dialog owns Escape.
 /// @param battle active match
@@ -95,7 +96,9 @@ struct MenuEvent;
 /// @param[in,out] battle running match
 /// @param event key or pointer input in the battle view
 /// @param[out] messages selection and order reports
-void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages);
+/// @return a request from the active dialog, if any
+[[nodiscard]] BattleAction
+battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages);
 
 /// Reserves the session that receives the loaded match after Start.
 /// @param options active Kingdoms preferences

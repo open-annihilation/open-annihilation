@@ -1148,6 +1148,8 @@ struct RowContext {
     /// Controls lists Key layout with the mod being played
     /// (Dialog::played_mod). Off, that row is left out.
     bool played_mod{};
+    /// Controls includes this game's sound settings.
+    bool sound_controls{};
 };
 
 /// Returns what a dialog shows beyond each setting's own rows and lines.

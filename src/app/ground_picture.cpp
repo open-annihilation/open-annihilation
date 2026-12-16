@@ -610,8 +610,8 @@ void present_ground(
 
 GroundPresenter ground_presenter(Options& options) {
     const bool chapter = options.match_ticks && !options.input_events.empty();
-    const bool playing = options.renderer && !options.match_ticks && !options.check_live_renderer &&
-                         !options.check_renderer_ladder;
+    const bool playing =
+        !options.match_ticks && !options.check_live_renderer && !options.check_renderer_ladder;
     if ((!chapter && !playing && options.terrain_map.empty()) ||
         (options.match_ticks && options.snapshot.empty()))
         return {};
@@ -622,6 +622,11 @@ GroundPresenter ground_presenter(Options& options) {
                word == "--hardware-acceleration" || word == "--no-hardware-acceleration" ||
                word == "--check-renderer-ladder" || word == "--check-live-renderer";
     });
+    // A renderer chosen in Settings can change between matches.
+    if (playing && options.terrain_map.empty())
+        return {&options, present_ground, false, [](void* context) {
+                    return static_cast<const Options*>(context)->renderer.has_value();
+                }};
     return {&options, present_ground, options.check_live_renderer};
 }
 

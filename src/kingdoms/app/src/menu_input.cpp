@@ -8,6 +8,7 @@
 #include "menu_input.hpp"
 #include "game_sound.hpp"
 
+#include "campaign.hpp"
 #include "demo.hpp"
 #include "loading.hpp"
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
@@ -19,6 +20,7 @@
 #include "oa/kingdoms/core/ui.hpp"
 #include "oa/kingdoms/ui/console/commands.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
+#include "oa/kingdoms/ui/frontend/messages.hpp"
 #include "oa/kingdoms/ui/frontend/screens.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/progress_group.hpp"
@@ -82,25 +84,11 @@ constexpr std::string_view kHelpControl = "HelpText";
 
 /// The plain buttons of the main menu, skirmish setup and pause menus.
 constexpr std::string_view kPlainButtons[] = {
-    "Options",
-    "Exit",
-    "Resume",
-    "Proceed",
-    "Previous",
-    "Play",
-    "LoadSkirmish",
-    "PlayerSide",
-    "MainMenu",
-    "HostGame",
-    "Join",
-    "EnterTCPIPAddress",
-    "Update",
-    "OK",
-    "Cancel",
-    "ChangeUser",
-    "NextPage",
-    "PreviousPage",
-    "LoadGame"
+    "Options",      "Exit",     "ExitToWindows", "ExitToMainMenu", "Restart",
+    "Resume",       "Proceed",  "Previous",      "Play",           "LoadSkirmish",
+    "PlayerSide",   "MainMenu", "HostGame",      "Join",           "EnterTCPIPAddress",
+    "Update",       "OK",       "Cancel",        "ChangeUser",     "NextPage",
+    "PreviousPage", "LoadGame"
 };
 
 struct MovieBox {
@@ -184,6 +172,12 @@ struct MenuInput::Records {
     formats::gui::Kind panel_kind{};
     KingdomsGame* battle_game{};
     KingdomsMatchSettings* battle_settings{};
+    int32_t battle_kind{};
+    BattleAction battle_action{};
+    std::string exit_file{};
+    std::span<const oa_ref32> cursors{};
+    oa_ref32* battle_cursor{};
+    oa_ref32 held_cursor{};
     oa_ref32 player_edit{};
     oa_ref32 accept{};
     static constexpr uint32_t player_limit = OA_KINGDOMS_PLAYER_NAME_BYTES - 1;
@@ -631,6 +625,47 @@ struct MenuInput::Records {
         return result;
     }
 
+    void place_dialog(
+        formats::gui::Widget& root,
+        KingdomsGame& game,
+        KingdomsMatchSettings& settings,
+        const present::surface::Frame& frame
+    ) {
+        auto& window = record<frontend::LeaveDialog>(this->panel).dialog.help.window;
+        battle_game = &game;
+        battle_settings = &settings;
+        ui::frontend::profiles::WindowHooks placement{};
+        placement.move = [](void*, KingdomsWindow& w, int32_t x, int32_t y) {
+            w.left = x;
+            w.top = y;
+        };
+        const ui::frontend::profiles::ViewSize view{frame.width(), frame.height()};
+        if (game.match_phase == 3)
+            ui::frontend::profiles::ui_center_in_play_area(window, view, placement);
+        else
+            ui::frontend::profiles::ui_center_in_view(window, view, placement);
+        // Child coordinates in the screen file and the desktop are absolute.
+        const auto dx = window.left - root.x;
+        const auto dy = window.top - root.y;
+        root.x = window.left;
+        root.y = window.top;
+        window.enabled = 1;
+        const gui::ToolkitAccess access(store, hooks, desktop);
+        for (size_t i = 0; i < root.children.size(); ++i) {
+            auto& child = root.children[i];
+            auto& button = record<KingdomsWindow>(controls.at(i).window);
+            child.x += dx;
+            child.y += dy;
+            button.left = child.x;
+            button.top = child.y;
+            if (!battle_cursor && child.kind == formats::gui::Kind::button &&
+                !same_name(child.name.text, "Resume") && !same_name(child.name.text, "Exit")) {
+                gui::toolkit_ops::window_set_state(&button, 0, access);
+                button.hittable = 0;
+            }
+        }
+    }
+
     void build(const oa::formats::gui::Widget& root) {
         desktop = allocate(sizeof(KingdomsUiBlock));
         const oa_ref32 list = allocate(4);
@@ -639,7 +674,9 @@ struct MenuInput::Records {
             bytes.resize(bytes.size() + sizeof(ui::hud::SelectionDesktop));
             panel = allocate(sizeof(ui::hud::SelectionDesktop));
             std::construct_at(reinterpret_cast<ui::hud::SelectionDesktop*>(at(panel)));
-        } else if (same_name(root.name.text, "F2Menu")) {
+        } else if (
+            same_name(root.name.text, "F2Menu") || same_name(root.name.text, "ChooseExitMenu")
+        ) {
             panel = allocate(sizeof(ui::ingame_menus::BattleMenu));
             std::construct_at(reinterpret_cast<ui::ingame_menus::BattleMenu*>(at(panel)));
         } else {
@@ -831,15 +868,36 @@ struct MenuInput::Records {
                 self.clicked(note->source);
                 return;
             }
-            if (!same_name(self.name_of(note->source), "Resume"))
+            if (self.battle_cursor) {
+                auto& dialog = self.record<frontend::LeaveDialog>(self.panel);
+                frontend::ui_handle_leave_match_clicks(
+                    dialog,
+                    {static_cast<uint32_t>(note->code), note->source},
+                    *self.battle_game,
+                    self.screen_state,
+                    self.screen_hooks
+                );
+                if (dialog.dialog.help.window.close && self.battle_action == BattleAction::none)
+                    self.battle_action =
+                        self.battle_game->restart ? BattleAction::restart : BattleAction::cancel;
                 return;
+            }
             namespace menus = ui::ingame_menus;
             const auto windows = self.desk();
             ui::frontend::DialogHooks dialogs{};
+            dialogs.context = &self;
+            dialogs.mission_kind = [](void* owner, oa_ref32) {
+                return static_cast<Records*>(owner)->battle_kind;
+            };
             menus::MenuHooks actions{};
             actions.context = &self;
             actions.resume = [](void* owner) {
-                static_cast<Records*>(owner)->action = MenuAction::previous;
+                static_cast<Records*>(owner)->battle_action = BattleAction::resume;
+            };
+            actions.open_exit = [](void* owner, const char* file) {
+                auto& records = *static_cast<Records*>(owner);
+                records.exit_file = file;
+                records.battle_action = BattleAction::exit_dialog;
             };
             menus::Menus active{
                 *self.battle_game,
@@ -1216,39 +1274,7 @@ std::unique_ptr<MenuInput> MenuInput::open_battle_menu(
             throw std::runtime_error("The battle menu has no F2Menu dialog.");
         open.result = std::make_unique<MenuInput>(panel, nullptr, open.playback);
         auto& r = *open.result->records_;
-        auto& window = r.record<menus::BattleMenu>(r.panel).dialog.help.window;
-        r.battle_game = &open.game;
-        r.battle_settings = &open.settings;
-        ui::frontend::profiles::WindowHooks placement{};
-        placement.move = [](void*, KingdomsWindow& w, int32_t x, int32_t y) {
-            w.left = x;
-            w.top = y;
-        };
-        const ui::frontend::profiles::ViewSize view{open.frame.width(), open.frame.height()};
-        if (open.game.match_phase == 3)
-            ui::frontend::profiles::ui_center_in_play_area(window, view, placement);
-        else
-            ui::frontend::profiles::ui_center_in_view(window, view, placement);
-        // Child coordinates in the screen file and the desktop are absolute.
-        const auto dx = window.left - panel.x;
-        const auto dy = window.top - panel.y;
-        panel.x = window.left;
-        panel.y = window.top;
-        window.enabled = 1;
-        const gui::ToolkitAccess access(r.store, r.hooks, r.desktop);
-        for (size_t i = 0; i < panel.children.size(); ++i) {
-            auto& child = panel.children[i];
-            auto& button = r.record<KingdomsWindow>(r.controls.at(i).window);
-            child.x += dx;
-            child.y += dy;
-            button.left = child.x;
-            button.top = child.y;
-            if (child.kind == formats::gui::Kind::button && !same_name(child.name.text, "Resume")) {
-                // The live battle has no owners for the child dialogs yet.
-                gui::toolkit_ops::window_set_state(&button, 0, access);
-                button.hittable = 0;
-            }
-        }
+        r.place_dialog(panel, open.game, open.settings, open.frame);
         ui::hud::cancel_hud_drag(&open.game, 0, open.desktop.hooks);
     };
     menus::ui_lookup_ingame_dialogs(lookup);
@@ -1261,6 +1287,7 @@ void MenuInput::update_battle_hold(
     namespace menus = ui::ingame_menus;
     namespace hud = ui::hud;
     auto& r = *records_;
+    r.battle_kind = mission_kind;
     auto& dialog = r.record<menus::BattleMenu>(r.panel);
     auto& controls = *battle.records_;
     auto& hooks = desktop.hooks;
@@ -1305,7 +1332,50 @@ void MenuInput::update_battle_hold(
     }
 }
 
-bool MenuInput::battle_menu_input(const MenuEvent& event) {
+std::unique_ptr<MenuInput> MenuInput::open_exit_menu(
+    const AssetStore& store,
+    formats::gui::Widget& root,
+    const present::surface::Frame& frame,
+    std::span<const uint32_t> cursors,
+    uint32_t& cursor
+) {
+    auto& owner = *records_;
+    const auto stem = owner.exit_file.substr(0, owner.exit_file.rfind('.'));
+    if (auto error = read_panel(store, stem.c_str(), root); !error.empty())
+        throw std::runtime_error(error);
+    if (!same_name(root.name.text, "ChooseExitMenu"))
+        throw std::runtime_error("The exit menu has no ChooseExitMenu dialog.");
+    auto result = std::make_unique<MenuInput>(root, nullptr, owner.playback);
+    auto& r = *result->records_;
+    r.battle_cursor = &cursor;
+    r.cursors = cursors;
+    r.place_dialog(root, *owner.battle_game, *owner.battle_settings, frame);
+    auto& screen = r.screen_hooks;
+    screen.widget_named = [](void* p, oa_ref32 ref, const char* name) -> uint8_t {
+        return same_name(static_cast<Records*>(p)->name_of(ref), name);
+    };
+    screen.hold_frame_cursor = [](void* p, uint32_t index) {
+        auto& self = *static_cast<Records*>(p);
+        self.held_cursor = std::exchange(*self.battle_cursor, self.cursors[index]);
+    };
+    screen.apply_cursor = [](void* p, oa_ref32) {
+        auto& self = *static_cast<Records*>(p);
+        *self.battle_cursor = self.held_cursor;
+    };
+    screen.restore_display = [](void* p) {
+        // The main menu uses its own pointer, independent of the battle command.
+        static_cast<Records*>(p)->held_cursor = 0;
+    };
+    screen.restore_menu = [](void* p) {
+        static_cast<Records*>(p)->battle_action = BattleAction::main_menu;
+    };
+    screen.leave_windows = [](void* p) {
+        static_cast<Records*>(p)->battle_action = BattleAction::quit;
+    };
+    return result;
+}
+
+BattleAction MenuInput::battle_menu_input(const MenuEvent& event) {
     auto& r = *records_;
     if (event.kind == MenuEvent::Kind::key &&
         (event.key == menu_keys::f1 || event.key == menu_keys::escape)) {
@@ -1315,8 +1385,7 @@ bool MenuInput::battle_menu_input(const MenuEvent& event) {
     } else {
         (void)handle(event);
     }
-    return r.record<ui::ingame_menus::BattleMenu>(r.panel).dialog.help.window.close &&
-           take_action() == MenuAction::previous;
+    return std::exchange(r.battle_action, BattleAction::none);
 }
 
 void MenuInput::build_states(formats::gui::Widget& panel) const {
@@ -1326,6 +1395,8 @@ void MenuInput::build_states(formats::gui::Widget& panel) const {
     int32_t index = 0;
     for (auto& child : panel.children)
         child.state = access.child_at(&parent, index++)->state_index;
+    if (r.battle_game)
+        apply_help(panel, help_text());
 }
 
 bool MenuInput::build_input(const MenuEvent& event, ui::hud::BuildControls& controls) {
@@ -1841,6 +1912,18 @@ std::string MenuInput::player_name() const {
 int32_t MenuInput::state(std::size_t index) const {
     Records& r = *records_;
     return r.record<KingdomsWindow>(r.controls.at(index).window).state_index;
+}
+
+void MenuInput::apply_help(formats::gui::Widget& panel, const std::string& text) const {
+    if (help_line() >= panel.children.size())
+        return;
+    auto& line = panel.children[help_line()];
+    if (line.state < 0)
+        return;
+    const auto state = static_cast<std::size_t>(line.state);
+    if (line.texts.size() <= state)
+        line.texts.resize(state + 1);
+    set_hover_text(line.texts[state], text);
 }
 
 std::size_t MenuInput::help_line() const noexcept {

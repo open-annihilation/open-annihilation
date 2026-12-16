@@ -270,10 +270,25 @@ class MenuInput {
     /// @param mission_kind mode of the running match
     void update_battle_hold(MenuInput& battle, ui::hud::Desktop& desktop, int32_t mission_kind);
 
-    /// Routes an event through the battle dialog and its Resume handler.
+    /// Builds the selected exit dialog over the paused desktop.
+    /// @param store mounted interface files
+    /// @param[out] root loaded controls and their final positions
+    /// @param frame current display
+    /// @param cursors battle cursor sequences
+    /// @param[in,out] cursor currently selected sequence
+    /// @return modal child of this menu
+    [[nodiscard]] std::unique_ptr<MenuInput> open_exit_menu(
+        const AssetStore& store,
+        formats::gui::Widget& root,
+        const present::surface::Frame& frame,
+        std::span<const uint32_t> cursors,
+        uint32_t& cursor
+    );
+
+    /// Routes an event through the active battle dialog.
     /// @param event pointer or key event
-    /// @return true when the dialog has closed and play should resume
-    bool battle_menu_input(const MenuEvent& event);
+    /// @return the action to take after releasing pointer capture
+    BattleAction battle_menu_input(const MenuEvent& event);
 
     /// Sends a pointer event to the selected builder's buttons.
     /// @param event pointer in desktop coordinates
@@ -309,6 +324,11 @@ class MenuInput {
     /// pointer, through cross_platform_caption; empty when the pointer is
     /// over no control that has one.
     [[nodiscard]] const std::string& help_text() const noexcept;
+
+    /// Updates the panel's active help caption.
+    /// @param[in,out] panel displayed controls
+    /// @param text current hover help
+    void apply_help(formats::gui::Widget& panel, const std::string& text) const;
 
     /// The name of the window under the pointer, empty for none.
     [[nodiscard]] std::string hover_name() const;

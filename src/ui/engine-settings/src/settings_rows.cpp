@@ -46,7 +46,7 @@ using Stepper = kit::Stepper<SettingsModel>;
 using Hint = std::array<std::string_view, 2>;
 
 /// The number of settings: Setting's enumerators.
-constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::cursor_size) + 1;
+constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::unit_speech) + 1;
 
 // ---------------------------------------------------------------------------
 // The sections' rows.
@@ -77,6 +77,18 @@ constexpr std::array<Setting, 15> kControlsRows{
     Setting::focus_lost,
     Setting::group_keys_centre,
 };
+/// Keep the two key rows first and the remaining camera controls below sound.
+constexpr auto kControlsWithSound = [] {
+    constexpr std::array audio{
+        Setting::effects_volume, Setting::music_volume, Setting::music_enabled, Setting::unit_speech
+    };
+    std::array<Setting, kControlsRows.size() + audio.size()> rows{};
+    auto at = std::copy_n(kControlsRows.begin(), 2, rows.begin());
+    at = std::copy(audio.begin(), audio.end(), at);
+    std::copy(kControlsRows.begin() + 2, kControlsRows.end(), at);
+    return rows;
+}();
+
 /// Controls while a mod is played: Key layout with that mod under Key layout.
 constexpr std::array<Setting, 16> kControlsModRows{
     Setting::key_layout,
@@ -2332,6 +2344,12 @@ constexpr Spec linear(std::string_view id, std::string_view label, Hint hint) no
     );
 }
 
+/// Express the saved level in the game's own scale.
+template <uint32_t EngineSettings::* Field>
+std::string sound_level(const SettingsModel& model) {
+    return std::to_string(model.settings->*Field);
+}
+
 /// Returns an effect intensity as a percentage, including its Off endpoint.
 template <uint32_t EngineSettings::* Field>
 std::string intensity_text(const SettingsModel& model) {
@@ -3598,6 +3616,16 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                               DropDown<CursorSize, 5, cursor_size_choices, &E::cursor_size, kCursorSizeCaptions, &text_word<&cursor_size_text, CursorSize>>::stepper(),
                               {"How large the mouse cursor is drawn. 100% is the original game's size."}),
                   choice_width)},
+    {.setting = S::effects_volume,
+     .spec = linear<Linear<uint32_t, &E::effects_volume, 0, 64, 1>, &sound_level<&E::effects_volume>>(
+         "effects-volume", "Sound effects", {"0 to 64.", {}})},
+    {.setting = S::music_volume,
+     .spec = linear<Linear<uint32_t, &E::music_volume, 0, 127, 1>, &sound_level<&E::music_volume>>(
+         "music-volume", "Music volume", {"0 to 127.", {}})},
+    {.setting = S::music_enabled,
+     .spec = engine_switch<&E::music_enabled>("music-enabled", "Play music", {})},
+    {.setting = S::unit_speech,
+     .spec = engine_switch<&E::unit_speech>("unit-speech", "Unit speech", {})},
 }};
 // clang-format on
 
@@ -3756,6 +3784,10 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "water",
     "play-any-game",
     "cursor-size",
+    "effects-volume",
+    "music-volume",
+    "music-enabled",
+    "unit-speech",
 };
 
 /// Tells whether every row stands at its setting's place and is named by
@@ -4038,6 +4070,8 @@ section_settings(Page page, const SectionHooks* section, const RowContext& conte
             return std::span<const Setting>(kSteamInputControllerRows);
         if (page == Page::language && context.library_link)
             return std::span<const Setting>(kLanguageLibraryRows);
+        if (page == Page::controls && context.sound_controls)
+            return std::span<const Setting>(kControlsWithSound);
         if (page == Page::controls && context.played_mod)
             return std::span<const Setting>(kControlsModRows);
         return page_settings(page);

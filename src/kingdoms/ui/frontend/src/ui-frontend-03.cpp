@@ -176,6 +176,10 @@ void hold_slot(int32_t& slot, uint32_t code, const ScreenHooks& hooks) {
 }
 
 void hold_on_stack(const ScreenHooks& hooks, int32_t code) {
+    if (hooks.hold_frame_cursor) {
+        hooks.hold_frame_cursor(hooks.context, static_cast<uint32_t>(code));
+        return;
+    }
     int32_t saved = 0;
     hold_slot(saved, static_cast<uint32_t>(code), hooks);
 }
@@ -228,6 +232,10 @@ SessionView& online_session(const ScreenMenuState& menu, const ScreenHooks& hook
 }
 
 void build_main_menu(ScreenMenuState& menu, const ScreenHooks& hooks) {
+    if (hooks.restore_menu) {
+        hooks.restore_menu(hooks.context);
+        return;
+    }
     HelpPrefix* menu_page = need(hooks.make_menu, "make menu")(hooks.context, 0x99);
     if (menu_page == nullptr)
         return;

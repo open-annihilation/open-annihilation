@@ -212,6 +212,32 @@ def play_demo(game, archive):
             sys.exit("Switched Kingdoms demo differs from a fresh start")
 
 
+def saved_settings(game):
+    """Accept on one launch, cancel a change on the next and enter battle on a third."""
+    from battle_steps import check, click
+
+    command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
+    options = click(553, 434)
+    graphics = click(135, 166)
+    other = '"open-annihilation.renderer" "legacy-3d"'
+    with tempfile.TemporaryDirectory() as home:
+        prefs = Path(home, "preferences.conf")
+        prefs.write_text(native_offline.preferences_text() + other + "\n", encoding="utf-8")
+        check(command, "accept controls and graphics",
+              [options, click(524, 237), graphics, click(355, 202), click(518, 377)],
+              None, "OA screen mainmenu1", preferences_file=prefs)
+        check(command, "discard different renderer",
+              [options, graphics, click(516, 202), tap("key", "cancel")],
+              None, "OA screen mainmenu1", preferences_file=prefs)
+        check(command, "start with saved renderer", [click(121, 298), click(563, 432)],
+              None, "Renderer: hardware-2d (", preferences_file=prefs)
+        saved = prefs.read_text(encoding="utf-8").splitlines()
+        for item in (other, '"open-annihilation.kingdoms.settings.keys.show-on-buttons" "1"',
+                     '"open-annihilation.kingdoms.settings.renderer" "hardware-2d"'):
+            if item not in saved:
+                sys.exit(f"Missing {item} after restart in {saved}")
+
+
 def skirmish(game):
     """Open the connection screen before and after running a local battle."""
     def click(x, y):
@@ -232,6 +258,33 @@ def skirmish(game):
           "map package from setup", [enter, click(263, 305), click(563, 432), cancel,
                                       click(263, 285), click(563, 432)],
           None, "Terrain: Adamantine Gate, 192x192 cells", "Terrain: Abnar's Terrace, 288x224 cells")
+    from battle_steps import darien_steps, key
+
+    pause = key(1073741882, 58)
+    leave = click(256, 204)
+    main_menu = click(256, 200)
+    command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
+    check(command, "cancel exit and return to main menu",
+          [enter, click(563, 432), pause, leave, click(175, 264), leave, main_menu, opponent],
+          None, "F2Menu closed at tick 1.", "OA screen mainmenu1", "OA screen selectgame")
+    check(command, "leave the campaign battle",
+          [*darien_steps(), key(13, 40), pause, leave, main_menu, enter],
+          None, "Campaign battle at tick 1,", "OA screen mainmenu1", "OA screen battlemenusingle")
+    restart = click(325, 200)
+    chapter = key(13, 40)
+    for name, begin, resume, facts in (
+        ("skirmish", [enter, click(231, 70), click(231, 93), click(263, 305), click(563, 432)],
+         [], ("Terrain: Adamantine Gate,", "Seat 0 (local, TAR)", "Seat 1 (computer, VER)",
+              "Skirmish battle at tick 1,")),
+        ("campaign", [*darien_steps(), chapter], [chapter],
+         ("Terrain: takmission01_mt.ota,", "Press Enter to play", "Campaign battle at tick 1,")),
+    ):
+        report = check(command, f"restart {name}", [*begin, pause, leave, restart, *resume],
+                       None, "F2Menu closed at tick 1.")
+        before, after = report.split("F2Menu closed at tick 1.", 1)
+        for fact in facts:
+            if fact not in before or fact not in after:
+                sys.exit(f"Restart lost {fact!r} in {name}\n{report}")
     # Escape leaves a live battle in its setup panel. Return to the menu
     # there and check that network play is still reachable after teardown.
     steps = [opponent, previous, opponent, cancel,
@@ -296,6 +349,7 @@ def main():
     picture(sys.argv[1], locked)
     if locked:
         skirmish(sys.argv[1])
+        saved_settings(sys.argv[1])
     demo = os.environ.get("OA_KINGDOMS_DEMO_DIR")
     if not locked and demo and (Path(demo) / "demo.hpi").is_file():
         play_demo(sys.argv[1], Path(demo) / "demo.hpi")

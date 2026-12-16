@@ -1958,6 +1958,79 @@ struct GameLibrary {
     Slot playing{};
     std::optional<Slot> requested{};
     LibraryDemoDownload& download;
+    fs::path settings_file{};
+    oa::ui::engine_settings::EngineSettings settings{};
+    Options* active_options{};
+    oa::ui::settings::SoundOptions sound{};
+
+    static void bind_sound(void* context, oa::ui::settings::SoundOptions options) {
+        auto& self = *static_cast<GameLibrary*>(context);
+        self.sound = options;
+        if (!self.settings_file.empty())
+            options.read(oa::platform::preferences::load(self.settings_file), self.settings);
+    }
+
+    /// Give the shared settings codec only this game's values.
+    static constexpr std::string_view engine_prefix = "open-annihilation.";
+    static constexpr std::string_view settings_prefix = "open-annihilation.kingdoms.settings.";
+
+    static oa::platform::preferences::Values
+    settings_values(const oa::platform::preferences::Values& all) {
+        oa::platform::preferences::Values values;
+        for (const auto& [name, value] : all)
+            if (name.starts_with(settings_prefix))
+                values.emplace(
+                    std::string(engine_prefix) + name.substr(settings_prefix.size()), value
+                );
+        return values;
+    }
+
+    /// Command-line rendering takes precedence over the profile.
+    void open_settings(Options& options, bool use_profile) {
+        namespace prefs = oa::platform::preferences;
+        namespace graphics = oa::ui::engine_settings;
+        active_options = &options;
+        settings_file = use_profile ? preference_file(options.preferences_file) : fs::path{};
+        const auto values =
+            use_profile ? settings_values(prefs::load(settings_file)) : prefs::Values{};
+        settings = graphics::read_settings(values, {}, false);
+        if (!options.renderer && values.contains(std::string(graphics::key::renderer)))
+            options.renderer = settings.renderer;
+    }
+
+    /// Merge only accepted changes into the latest profile, keeping other games intact.
+    static void accept_settings(
+        void* context, const oa::ui::engine_settings::EngineSettings& chosen, bool restored
+    ) {
+        namespace prefs = oa::platform::preferences;
+        namespace graphics = oa::ui::engine_settings;
+        auto& self = *static_cast<GameLibrary*>(context);
+        if (!self.settings_file.empty()) {
+            auto all = prefs::load(self.settings_file);
+            auto values = settings_values(all);
+            graphics::write_settings(
+                values, self.settings, chosen, graphics::default_settings({}), restored
+            );
+            std::erase_if(all, [](const auto& item) {
+                return item.first.starts_with(settings_prefix);
+            });
+            for (const auto& [name, value] : values)
+                if (name.starts_with(engine_prefix))
+                    all.emplace(
+                        std::string(settings_prefix) + name.substr(engine_prefix.size()), value
+                    );
+            if (self.sound.write &&
+                (restored || chosen.effects_volume != self.settings.effects_volume ||
+                 chosen.music_volume != self.settings.music_volume ||
+                 chosen.music_enabled != self.settings.music_enabled ||
+                 chosen.unit_speech != self.settings.unit_speech))
+                self.sound.write(all, chosen);
+            prefs::save(self.settings_file, all);
+        }
+        if (chosen.renderer != self.settings.renderer)
+            self.active_options->renderer = chosen.renderer;
+        self.settings = chosen;
+    }
 
     /// Returns the row's installation. A missing full game enters Game files.
     const fs::path& folder(Slot slot) const {
@@ -3463,8 +3536,14 @@ int main(int argc, char** argv) {
                     std::clamp(parsed.match_width, 640, 7680),
                     std::clamp(parsed.match_height, 480, 4320)
                 };
-            menus::set_switch_hooks(hooks);
             auto options = parsed;
+            if (kingdoms) {
+                games.open_settings(options, profile);
+                hooks.settings = &games.settings;
+                hooks.bind_sound = GameLibrary::bind_sound;
+                hooks.accept_settings = GameLibrary::accept_settings;
+            }
+            menus::set_switch_hooks(hooks);
             if (switched) {
                 options.skip_intro = true;
                 options.command_words.clear();
@@ -3547,6 +3626,9 @@ int main(int argc, char** argv) {
                     menu.playing = menus::GameShown::totala;
                     games.playing = Slot::totala;
                     hooks.request = menu;
+                    hooks.settings = nullptr;
+                    hooks.bind_sound = nullptr;
+                    hooks.accept_settings = nullptr;
                     menus::set_switch_hooks(hooks);
                 }
                 if (switched || kingdoms) {
