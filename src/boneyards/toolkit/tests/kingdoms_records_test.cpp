@@ -4904,8 +4904,8 @@ void lifetime() {
             if (scene.colours >= 2)
                 std::abort();
             if (scene.colours == 0) {
-                ToolkitAccess a(scene.store(), scene.hooks());
-                const auto* row = a.resolve<KingdomsListBox>(block(0));
+                ToolkitAccess access(scene.store(), scene.hooks());
+                const auto* row = access.resolve<KingdomsListBox>(block(0));
                 OA_CHECK(row->selected_brush == -1 && row->row_brush == -1);
             }
             const auto& call = list_box_init_calls[1 + scene.colours++];
