@@ -2164,7 +2164,8 @@ struct Restore {
     uint8_t used[5]{};
     orders::OrderStore store{nodes, used, 5};
     std::array<sim::ai::squads::SquadTable, 1> tables{};
-    app::UnitRestore match{pool, queue, tables};
+    sim::script::UnitScripts scripts_store{};
+    app::UnitSession match{pool, queue, tables, scripts_store};
     const SimEvalUnitExprCase& row;
     const UnitCase& input;
     sb::Bank bank{};
@@ -2289,8 +2290,8 @@ struct Restore {
             OA_CHECK(call && index == call->arguments[1].offset);
             OA_CHECK(&actor == &test.actors[2]);
         };
-        match.script = [](void* owner, KingdomsUnit& actor, sb::Bank& section) {
-            auto& test = state(owner);
+        match.script = [](app::UnitSession& session, KingdomsUnit& actor, sb::Bank& section) {
+            auto& test = state(session.pool.calls.context);
             ++test.scripts;
             OA_CHECK(&actor == &test.actors[2]);
             OA_CHECK(&section == &test.bank);

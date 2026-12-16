@@ -555,8 +555,6 @@ struct Setup {
     std::array<units::UnitMotion, slot_count + 1> motions{};
     std::array<int32_t, slot_count + 1> free_motions{};
     std::array<squads::SquadTable, OA_KINGDOMS_PLAYER_COUNT> squads{};
-    UnitRestore restore_units{env, order_queue, squads};
-    data::persist::UnitSaveHooks saved_units{};
     std::array<squads::SquadLists, OA_KINGDOMS_PLAYER_COUNT> members{};
     static constexpr size_t member_capacity = std::bit_ceil(static_cast<size_t>(max_seat_units));
     std::array<oa_ref32, OA_KINGDOMS_PLAYER_COUNT * sim::orders::seat_squad_slots * member_capacity>
@@ -727,6 +725,8 @@ struct Setup {
     std::array<sim::script::UnitScriptSlot, slot_count> machines{};
     std::array<const char*, formats::cob::ParseLimits{}.max_scripts> names{};
     sim::script::UnitScripts scripts{};
+    UnitSession unit_session{env, order_queue, squads, scripts};
+    data::persist::UnitSaveHooks saved_units{unit_save_hooks(unit_session)};
     uint32_t cleanup{};
     sim::features::FeatureTable features{game};
     MapFeatures map_features{feature_files, scenery, {}, features, feature_objects};
@@ -8016,29 +8016,7 @@ void bind_activity(Setup& setup) {
 
 /// Unit links and movement goals can refer to a slot before its numbered record is visited.
 void bind_saved_units(Setup& setup) {
-    setup.restore_units.type = mission_type;
-    setup.restore_units.script =
-        [](void* owner, KingdomsUnit& unit, oa::data::save_bank::Bank& bank) {
-            auto& state = match(owner);
-            if (!unit.script && !oa::data::save_bank::bank_blob_size(&bank))
-                return;
-            const auto image = state.definitions.at(unit.def).script;
-            if (!unit.script || unit.script > state.machines.size() || !image ||
-                image > state.scripts.images.size())
-                throw std::runtime_error("missing saved unit program");
-            auto& slot = state.machines.at(unit.script - 1);
-            if (!slot.owner || !oa::app::shell::read_script_state(
-                                   bank,
-                                   slot.owner->machine,
-                                   state.scripts.images[image - 1],
-                                   {sim::script::machine::thread_count}
-                               ))
-                throw std::runtime_error("could not restore the unit script");
-        };
-    setup.saved_units.context = &setup;
-    setup.saved_units.restore = [](void* owner, uint16_t slot, oa::data::save_bank::Bank& bank) {
-        return sim_eval_unit_expr(match(owner).restore_units, slot, bank);
-    };
+    setup.unit_session.type = mission_type;
     setup.order_queue.hooks.saved_unit =
         [](void* owner, uint32_t word, oa::data::save_bank::Bank& bank) {
             auto& saved = match(owner).saved_units;

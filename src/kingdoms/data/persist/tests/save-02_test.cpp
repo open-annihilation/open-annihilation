@@ -3738,7 +3738,7 @@ const KingdomsUnitDef& definition(void* context, oa_ref32 ref) {
 }
 
 /// Follows a nonzero reference to a live or vacant slot.
-const KingdomsUnit& linked_unit(void* context, oa_ref32 ref) {
+const KingdomsUnit& linked_unit(void* context, oa_ref32 ref, SavedLink) {
     auto& f = *static_cast<UnitFixture*>(context);
     OA_CHECK(ref == token({write_units_slots, 0}) || ref == token({write_units_slots, 624}));
     return f.units[ref == token({write_units_slots, 0}) ? 0 : 2];

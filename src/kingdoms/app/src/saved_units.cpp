@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "saved_units.hpp"
+#include "oa/app/shell/script_save.hpp"
+#include "oa/kingdoms/sim/script/machine.hpp"
+#include "oa/sim/script_state.hpp"
 #include "oa/kingdoms/sim/combat/hits.hpp"
 
 #include <bit>
@@ -105,7 +108,7 @@ void restore_orders(KingdomsUnit& unit, int32_t count, sb::Bank& bank, orders::O
         orders::sim_notify_bound_object(env.orders->orders[unit.node_list], env);
 }
 
-void restore_squad(UnitRestore& match, KingdomsUnit& unit, const SavedUnit& saved) {
+void restore_squad(UnitSession& match, KingdomsUnit& unit, const SavedUnit& saved) {
     constexpr uint32_t marked = 0x10;
     auto& calls = match.pool.calls;
     require(calls.assign_squad, "sim_assign_unit_squad")(
@@ -126,7 +129,7 @@ void restore_squad(UnitRestore& match, KingdomsUnit& unit, const SavedUnit& save
 }
 
 KingdomsUnit*
-restore_unit(UnitRestore& match, const SavedUnit& saved, int32_t index, sb::Bank& bank) {
+restore_unit(UnitSession& match, const SavedUnit& saved, int32_t index, sb::Bank& bank) {
     auto& pool = match.pool;
     auto& calls = pool.calls;
     char name[sizeof saved.unitname + 1]{};
@@ -207,7 +210,7 @@ restore_unit(UnitRestore& match, const SavedUnit& saved, int32_t index, sb::Bank
     char script[32]{};
     std::snprintf(script, sizeof script, "Script%i", index);
     sb::bank_open_blob_name(&bank, script);
-    require(match.script, "sim_load_piece_states")(calls.context, unit, bank);
+    require(match.script, "sim_load_piece_states")(match, unit, bank);
     restore_slots(unit, saved);
     constexpr uint8_t refresh = 4;
     if (unit.script_bits & refresh)
@@ -216,7 +219,7 @@ restore_unit(UnitRestore& match, const SavedUnit& saved, int32_t index, sb::Bank
 }
 } // namespace
 
-KingdomsUnit* sim_eval_unit_expr(UnitRestore& match, uint16_t slot, sb::Bank& bank) {
+KingdomsUnit* sim_eval_unit_expr(UnitSession& match, uint16_t slot, sb::Bank& bank) {
     auto& pool = match.pool;
     const auto& game = *pool.game;
     if (!slot || slot >= pool.unit_count || game.unit_array_end < game.unit_array_begin ||
@@ -237,6 +240,120 @@ KingdomsUnit* sim_eval_unit_expr(UnitRestore& match, uint16_t slot, sb::Bank& ba
             return restore_unit(match, saved, index, bank);
     }
     return nullptr;
+}
+
+namespace {
+UnitSession& session(void* owner) {
+    return *static_cast<UnitSession*>(owner);
+}
+
+const KingdomsUnitDef& unit_definition(void* owner, oa_ref32 ref) {
+    const auto& pool = session(owner).pool;
+    if (!ref || ref >= static_cast<uint32_t>(pool.def_count))
+        throw std::runtime_error("missing saved unit definition");
+    return pool.defs[ref];
+}
+
+/// The script machine belongs to the slot, while the program belongs to its type.
+struct UnitProgram {
+    oa::sim::script_vm::Vm& machine;
+    const oa::formats::cob::CobProgram& image;
+};
+
+UnitProgram unit_program(UnitSession& match, oa_ref32 script) {
+    const auto& pool = match.pool;
+    auto& scripts = match.scripts;
+    if (!script || script > scripts.slots.size() || script > static_cast<uint32_t>(pool.unit_count))
+        throw std::runtime_error("missing saved unit script");
+    const auto& unit = pool.units[script - 1];
+    const auto image = unit_definition(&match, unit.def).script;
+    auto& slot = scripts.slots[script - 1];
+    if (!slot.owner || !image || image > scripts.images.size())
+        throw std::runtime_error("missing saved unit program");
+    return {slot.owner->machine, scripts.images[image - 1]};
+}
+
+void write_unit_script(void* owner, oa_ref32 script, sb::Bank& bank) {
+    if (!script)
+        return;
+    const auto program = unit_program(session(owner), script);
+    if (!oa::app::shell::write_script_state(
+            bank, program.machine, program.image, {sim::script::machine::thread_count}
+        ))
+        throw std::runtime_error("could not save the unit script");
+}
+
+const squads::SquadTable& squad_table(const UnitSession& match, oa_ref32 seat) {
+    if (!seat || seat > match.squads.size() || seat > OA_KINGDOMS_PLAYER_COUNT)
+        throw std::runtime_error("missing saved squad owner");
+    return match.squads[seat - 1];
+}
+} // namespace
+
+void read_unit_script(UnitSession& match, KingdomsUnit& unit, sb::Bank& bank) {
+    if (!unit.script && !sb::bank_blob_size(&bank))
+        return;
+    const auto program = unit_program(match, unit.script);
+    if (!oa::app::shell::read_script_state(
+            bank, program.machine, program.image, {sim::script::machine::thread_count}
+        ))
+        throw std::runtime_error("could not restore the unit script");
+}
+
+persist::UnitSaveHooks unit_save_hooks(UnitSession& match) {
+    persist::UnitSaveHooks hooks{};
+    hooks.context = &match;
+    hooks.restore = [](void* owner, uint16_t slot, sb::Bank& bank) {
+        return sim_eval_unit_expr(session(owner), slot, bank);
+    };
+    hooks.write_script = write_unit_script;
+    hooks.write_order =
+        [](void* owner, oa_ref32 ref, const KingdomsUnit& actor, sb::Bank& bank, const char* name) {
+            auto& queue = session(owner).queue;
+            const auto* store = queue.orders;
+            if (!store || !ref || ref >= store->capacity || !store->in_use[ref])
+                throw std::runtime_error("missing saved order");
+            auto& node = store->orders[ref];
+            (void)orders::sim_lookup_build_script(node, actor, &bank, name, queue);
+            return node.next;
+        };
+    hooks.write_mobility = [](void* owner, sb::Bank& bank, const KingdomsUnit& actor) {
+        const auto& motions = session(owner).pool.motion;
+        if (!motions.blocks || !actor.motion ||
+            actor.motion > static_cast<uint32_t>(motions.capacity))
+            throw std::runtime_error("missing saved unit motion");
+        persist::save_write_unit_mobility(bank, actor, motions.blocks[actor.motion - 1]);
+    };
+    hooks.definition = unit_definition;
+    hooks.linked_unit =
+        [](void* owner, oa_ref32 ref, persist::SavedLink link) -> const KingdomsUnit& {
+        const auto& pool = session(owner).pool;
+        const auto count = static_cast<uint32_t>(pool.unit_count);
+        if (link == persist::SavedLink::carrier)
+            return orders::seat_selection::unit_at(*pool.game, {pool.units, count}, ref);
+        if (!ref || ref > count)
+            throw std::runtime_error("missing credited unit");
+        return pool.units[ref - 1];
+    };
+    hooks.squad_value = [](void* owner, oa_ref32 seat, int32_t squad, int32_t slot) {
+        const auto& state = session(owner);
+        const auto& table = squad_table(state, seat);
+        return squads::sim_squad_dword(&state.pool.game->players[seat - 1], squad, slot, table);
+    };
+    hooks.formation = [](void* owner, oa_ref32 seat, int32_t squad) {
+        const auto& state = session(owner);
+        const auto& table = squad_table(state, seat);
+        return squads::sim_squad_field(&state.pool.game->players[seat - 1], squad, table);
+    };
+    hooks.model = [](void* owner, oa_ref32 ref) -> const KingdomsModelObject& {
+        return sim::script::model_object(session(owner).scripts, ref);
+    };
+    hooks.reload_state = [](void*, const KingdomsWeaponSlot& slot) {
+        const auto target = sim::combat::read_target(slot);
+        return static_cast<uint16_t>(target.unit_or_x) |
+               (static_cast<uint32_t>(target.marker_or_z) << 16);
+    };
+    return hooks;
 }
 
 } // namespace oa::kingdoms::app

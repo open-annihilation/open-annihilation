@@ -61,15 +61,15 @@ if(BUILD_TESTING)
   target_include_directories(oa-kingdoms-app-saved-units-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-saved-units-test PRIVATE oa-kingdoms-app
     oa-kingdoms-data-persist oa-kingdoms-sim-core oa-kingdoms-sim-ai
-    oa-kingdoms-sim-orders oa-test-support oa-options)
+    oa-kingdoms-sim-orders oa-kingdoms-sim-script oa-test-support oa-options)
   add_test(NAME kingdoms-app-saved-units COMMAND oa-kingdoms-app-saved-units-test)
   add_executable(oa-kingdoms-app-campaign-save-test tests/campaign_save_test.cpp)
   target_include_directories(oa-kingdoms-app-campaign-save-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-campaign-save-test PRIVATE oa-kingdoms-app
     oa-kingdoms-data-persist oa-kingdoms-sim-features-placement oa-kingdoms-ui-hud
     oa-data-mission-bind oa-data-saves oa-app-shell-script-save
-    oa-kingdoms-sim-script oa-kingdoms-sim-scenario
-    oa-kingdoms-present-view oa-kingdoms-sim-movement oa-kingdoms-ui-ingame-menus
+    oa-kingdoms-sim-script oa-kingdoms-sim-scenario oa-kingdoms-sim-core oa-kingdoms-sim-ai
+    oa-kingdoms-sim-orders oa-kingdoms-sim-combat oa-kingdoms-present-view oa-kingdoms-sim-movement oa-kingdoms-ui-ingame-menus
     oa-test-support oa-options)
   add_test(NAME kingdoms-app-campaign-save COMMAND oa-kingdoms-app-campaign-save-test)
   add_executable(oa-kingdoms-app-campaign-restore-test tests/campaign_restore_test.cpp)

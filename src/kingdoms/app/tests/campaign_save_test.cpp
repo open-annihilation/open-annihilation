@@ -3,6 +3,8 @@
 
 #include "campaign_restore.hpp"
 #include "campaign_save.hpp"
+#include "saved_units.hpp"
+#include "oa/kingdoms/sim/combat/hits.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/app/shell/script_save.hpp"
 #include "oa/formats/cob.hpp"
@@ -385,7 +387,7 @@ struct Script {
     oa::formats::cob::CobProgram program{};
     std::optional<vm::Vm> running;
 
-    void write(sb::Bank& bank, uint32_t token) {
+    void prepare(uint32_t token) {
         program.file_hash = token;
         program.header.static_variable_count = 1;
         program.entry_points = {0};
@@ -401,15 +403,23 @@ struct Script {
             0,
             vm::opcode::return_
         };
+    }
+
+    void start(vm::Vm& machine) {
+        OA_CHECK(machine.set_static(0, 73));
+        for (int i = 0; i < 16; ++i)
+            OA_CHECK(machine.start(0).ok());
+        OA_CHECK(machine.tick(0).ok());
+        OA_CHECK(machine.context(15).sleep_remaining > 0);
+    }
+
+    void write(sb::Bank& bank, uint32_t token) {
+        prepare(token);
         running.emplace(
             vm::Program{program.code, program.entry_points, 1, 0},
             sim::script::machine::profile(30, {})
         );
-        OA_CHECK(running->set_static(0, 73));
-        for (int i = 0; i < 16; ++i)
-            OA_CHECK(running->start(0).ok());
-        OA_CHECK(running->tick(0).ok());
-        OA_CHECK(running->context(15).sleep_remaining > 0);
+        start(*running);
         OA_CHECK(
             oa::app::shell::write_script_state(
                 bank, *running, program, {sim::script::machine::thread_count}
@@ -431,17 +441,159 @@ struct Script {
         OA_CHECK(!oa::app::shell::read_script_state(bank, resumed, program, {8}));
         OA_CHECK(resumed.static_value(0) == 0);
         OA_CHECK(oa::app::shell::read_script_state(bank, resumed, program, layout));
+        compare(*running, resumed);
+    }
+
+    void compare(vm::Vm& live, vm::Vm& resumed) {
         OA_CHECK(resumed.static_value(0) == 73);
-        OA_CHECK(resumed.context(15).sleep_remaining == running->context(15).sleep_remaining);
+        OA_CHECK(resumed.context(15).sleep_remaining == live.context(15).sleep_remaining);
         for (int step = 0; step < 40; ++step) {
-            OA_CHECK(running->tick(1).ok());
+            OA_CHECK(live.tick(1).ok());
             OA_CHECK(resumed.tick(1).ok());
-            const auto uninterrupted = running->export_state(program.file_hash);
+            const auto uninterrupted = live.export_state(program.file_hash);
             const auto loaded = resumed.export_state(program.file_hash);
             OA_CHECK(uninterrupted.ok() && loaded.ok());
             OA_CHECK(uninterrupted.state == loaded.state);
         }
         OA_CHECK(resumed.static_value(0) == 42);
+    }
+};
+
+/// A match pool with a worker followed by its carrier and the unit credited for it.
+struct ChapterUnits {
+    KingdomsUnit units[4]{};
+    KingdomsUnitDef types[2]{};
+    sim::script::UnitScriptSlot slots[4]{};
+    sim::script::UnitScripts scripts{};
+    sim::core::units::UnitEnv pool{};
+    sim::movement::Motion motion{};
+    sim::orders::OrderQueueEnv queue{};
+    sim::orders::KingdomsOrder nodes[4]{};
+    uint8_t occupied[4]{};
+    sim::orders::OrderStore orders{nodes, occupied, 4};
+    std::array<sim::ai::squads::SquadTable, 1> tables{};
+    app::UnitSession session{pool, queue, tables, scripts};
+    persist::UnitSaveHooks owners{app::unit_save_hooks(session)};
+    unsigned placed{};
+    int carried{};
+
+    ChapterUnits(KingdomsGame& game, oa::formats::cob::CobProgram& image) {
+        game.unit_array_begin = 1;
+        game.unit_array_end = 937;
+        game.players[0].squads = 1;
+        std::memcpy(types[1].unitname, "Scout", 6);
+        types[1].script = 1;
+        scripts.slots = slots;
+        scripts.images = {&image, 1};
+        scripts.definitions = types;
+        pool.game = &game;
+        pool.units = units;
+        pool.unit_count = 4;
+        pool.defs = types;
+        pool.def_count = 2;
+        pool.motion.blocks = &motion;
+        pool.motion.capacity = 1;
+        pool.calls.context = this;
+        queue.game = &game;
+        queue.units = units;
+        queue.unit_count = 4;
+        queue.unit_defs = types;
+        queue.orders = &orders;
+        queue.hooks.context = this;
+        queue.hooks.script_name = [](void*, uint8_t kind) { return kind == 3 ? "Patrol" : "Move"; };
+        queue.hooks.kind_for_name = [](void*, const char* name) {
+            return static_cast<uint8_t>(std::strcmp(name, "Patrol") == 0 ? 3 : 2);
+        };
+        queue.hooks.saved_unit = [](void* owner, uint32_t word, sb::Bank& bank) {
+            auto& state = *static_cast<ChapterUnits*>(owner);
+            return app::sim_eval_unit_expr(state.session, static_cast<uint16_t>(word), bank);
+        };
+        session.type = [](void*, const char* name) -> uint16_t {
+            OA_CHECK(std::strcmp(name, "Scout") == 0);
+            return 1;
+        };
+        session.place = [](sim::core::units::UnitEnv& env,
+                           uint32_t seat,
+                           uint32_t type,
+                           int32_t,
+                           int32_t,
+                           int32_t,
+                           int32_t,
+                           uint32_t,
+                           uint32_t slot,
+                           int32_t,
+                           int32_t) {
+            auto& state = *static_cast<ChapterUnits*>(env.calls.context);
+            ++state.placed;
+            OA_CHECK(seat == 0 && type == 1);
+            return &state.create(slot);
+        };
+        pool.calls.assign_squad = [](void*, KingdomsUnit& actor, int32_t index) {
+            actor.squad_index = static_cast<uint32_t>(index);
+        };
+        pool.calls.send_carry_link =
+            [](void* owner, KingdomsUnit& child, int32_t parent, int32_t piece, int32_t, int32_t) {
+                auto& state = *static_cast<ChapterUnits*>(owner);
+                OA_CHECK(child.slot_index == 1 && parent == 625 && piece == -2);
+                OA_CHECK(state.units[2].flags & 0x01000000u);
+                child.carrier = static_cast<oa_ref32>(parent);
+                ++state.carried;
+            };
+    }
+
+    KingdomsUnit& create(uint32_t slot) {
+        auto& actor = units[slot];
+        actor.slot_index = static_cast<uint16_t>(slot);
+        actor.flags = 0x01000000u;
+        actor.seat = 1;
+        actor.def = 1;
+        if (slot == 1) {
+            actor.motion = 1;
+            actor.script = 2;
+            const auto& image = scripts.images[0];
+            slots[1].owner.emplace(
+                "Scout",
+                vm::Vm(
+                    vm::Program{image.code, image.entry_points, 1, 0},
+                    sim::script::machine::profile(30, {})
+                )
+            );
+        }
+        return actor;
+    }
+
+    void prepare(Script& program) {
+        program.prepare(818);
+        auto& actor = create(1);
+        create(2);
+        create(3);
+        program.start(slots[1].owner->machine);
+        actor.carrier = 625;
+        actor.credit_unit = 4;
+        actor.attach_piece = -2;
+        actor.health = 247;
+        actor.mana_current = 9.25f;
+        actor.squad_index = 2;
+        sim::combat::WeaponTarget target{};
+        target.unit_or_x = -37;
+        target.marker_or_z = 0x8000;
+        std::memcpy(actor.weapons[2].block_after_weapon, &target, sizeof target);
+        motion.along = -1234;
+        motion.due = 941;
+        for (int i = 0; i < 8; ++i)
+            tables[0][2].values[i] = 11 + i;
+        tables[0][2].formation = 1;
+        actor.node_list = 1;
+        actor.flagged_node_list = 3;
+        for (unsigned i = 1; i <= 3; ++i) {
+            auto& node = sim::orders::order_store_take(queue);
+            node.bound = 313;
+            node.kind = i == 3 ? 3 : 2;
+            node.pos_x = static_cast<int32_t>(300 * i);
+        }
+        nodes[1].next = 2;
+        nodes[1].target = 937;
+        nodes[3].marks = 0x20000;
     }
 };
 
@@ -460,68 +612,11 @@ struct Save {
     int scripts{};
     Script map_script;
     Script unit_script;
-    KingdomsUnitDef definition{};
-    int units_read{};
+    std::unique_ptr<ChapterUnits> original;
+    ChapterUnits* restored{};
     int ends_read{};
     int feature_opens{};
     int feature_closes{};
-
-    void prepare_unit(KingdomsUnit& unit, persist::UnitSaveHooks& owners) {
-        unit.flags = OA_KINGDOMS_UNIT_ALIVE;
-        unit.slot_index = 1;
-        unit.def = 12;
-        unit.script = 33;
-        unit.motion = 54;
-        unit.health = 247;
-        unit.mana_current = 9.25f;
-        std::memcpy(definition.unitname, "Scout", 6);
-        owners.context = this;
-        owners.definition = [](void* context, oa_ref32 id) -> const KingdomsUnitDef& {
-            OA_CHECK(id == 12);
-            return static_cast<Save*>(context)->definition;
-        };
-        owners.write_script = [](void* context, oa_ref32 script, sb::Bank& bank) {
-            OA_CHECK(script == 33);
-            static_cast<Save*>(context)->unit_script.write(bank, 818);
-        };
-        owners.write_mobility = [](void*, sb::Bank& bank, const KingdomsUnit& actor) {
-            OA_CHECK(actor.motion == 54);
-            sim::movement::Motion motion{};
-            motion.along = -1234;
-            motion.due = 941;
-            persist::save_write_unit_mobility(bank, actor, motion);
-        };
-        owners.squad_value = [](void*, oa_ref32, int32_t, int32_t index) { return 11 + index; };
-        owners.formation = [](void*, oa_ref32, int32_t) { return 1; };
-        owners.reload_state = [](void*, const KingdomsWeaponSlot&) -> uint32_t { return 63; };
-    }
-
-    // Inspect what reaches the unit resolver. The resolver owns creating a live actor.
-    static KingdomsUnit* observe_unit(void* context, uint16_t slot, sb::Bank& bank) {
-        auto& save = *static_cast<Save*>(context);
-        ++save.units_read;
-        OA_CHECK(slot == 1 && save.feature_closes == 1);
-        OA_CHECK(sb::bank_get_int(&bank, "Version", 0) == 44);
-        OA_CHECK(sb::bank_get_int(&bank, "Number of Units", 0) == 1);
-        OA_CHECK(sb::bank_open_blob_id(&bank, 0));
-        sb::bank_blob_seek(&bank, 0);
-        persist::SavedUnit stored{};
-        OA_CHECK(sb::bank_blob_read(&bank, &stored, sizeof stored) == 235);
-        OA_CHECK(std::memcmp(stored.unitname, "Scout", 6) == 0);
-        OA_CHECK(oa::base::bytes::load_le16(stored.health) == 247);
-        OA_CHECK(oa::base::bytes::load_le32(stored.squad_values[7]) == 18);
-        OA_CHECK(oa::base::bytes::load_le32(stored.weapons[2].reload_state) == 63);
-        KingdomsUnit actor{};
-        actor.slot_index = slot;
-        persist::save_read_unit_acc(bank, actor);
-        OA_CHECK(actor.mana_current == 9.25f);
-        sim::movement::Motion motion{};
-        persist::save_read_unit_mobility(bank, actor, motion);
-        OA_CHECK(motion.along == -1234 && motion.due == 941);
-        OA_CHECK(sb::bank_open_blob_name(&bank, "Script0"));
-        save.unit_script.resume_script(bank);
-        return nullptr;
-    }
 
     void read_chapter(sb::Bank& bank, const persist::PlayerScoreHooks& scores) {
         auto destination = std::make_unique<KingdomsGame>();
@@ -550,9 +645,20 @@ struct Save {
             world.view_x = x;
             world.view_y = z;
         };
-        persist::UnitSaveHooks actors{};
-        actors.context = this;
-        actors.restore = observe_unit;
+        auto loaded = std::make_unique<ChapterUnits>(*destination, unit_script.program);
+        restored = loaded.get();
+        OA_CHECK(sb::bank_open_account(&bank, "Units"));
+        OA_CHECK(sb::bank_get_int(&bank, "Version", 0) == 44);
+        OA_CHECK(sb::bank_get_int(&bank, "Number of Units", 0) == 3);
+        OA_CHECK(sb::bank_open_blob_id(&bank, 0));
+        persist::SavedUnit stored{};
+        OA_CHECK(sb::bank_blob_read(&bank, &stored, sizeof stored) == 235);
+        OA_CHECK(std::memcmp(stored.unitname, "Scout", 6) == 0);
+        OA_CHECK(oa::base::bytes::load_le16(stored.health) == 247);
+        OA_CHECK(oa::base::bytes::load_le32(stored.squad_values[7]) == 18);
+        OA_CHECK(oa::base::bytes::load_le32(stored.weapons[2].reload_state) == 0x8000ffdbu);
+        OA_CHECK(oa::base::bytes::load_le16(stored.carrier) == 2);
+        OA_CHECK(oa::base::bytes::load_le16(stored.credit_unit) == 3);
         scenario::mission_end::EndState end{};
         end.lists.victory_count = 1;
         end.lists.victory[0] = 17;
@@ -560,7 +666,7 @@ struct Save {
         hooks.context = this;
         hooks.load = [](void* context, oa_ref32 id, sb::Bank&) {
             auto& save = *static_cast<Save*>(context);
-            OA_CHECK(save.units_read == 1 && id == 17);
+            OA_CHECK(save.restored->placed == 3 && save.feature_closes == 1 && id == 17);
             ++save.ends_read;
         };
         KingdomsMatchSettings rules{};
@@ -575,7 +681,7 @@ struct Save {
             hooks,
             scores,
             camera,
-            actors,
+            loaded->owners,
             rules
         };
         OA_CHECK(app::campaign_load_session_state(bank, load) == 1);
@@ -585,7 +691,23 @@ struct Save {
         OA_CHECK(destination->view_x == 108 && destination->view_y == 209);
         OA_CHECK(grid[0] == 0x87 && plots[0].metal == 5 && plots[1].metal == 9);
         OA_CHECK(feature_opens == 1 && feature_closes == 1);
-        OA_CHECK(units_read == 1 && ends_read == 1);
+        OA_CHECK(loaded->placed == 3 && loaded->carried == 1 && ends_read == 1);
+        auto& actor = loaded->units[1];
+        OA_CHECK(actor.health == 247 && actor.mana_current == 9.25f);
+        OA_CHECK(actor.carrier == 625 && actor.credit_unit == 4);
+        OA_CHECK(loaded->motion.along == -1234 && loaded->motion.due == 941);
+        OA_CHECK(loaded->tables[0][2].values[7] == 18);
+        OA_CHECK(loaded->tables[0][2].occupied == 1);
+        auto target = sim::combat::read_target(actor.weapons[2]);
+        OA_CHECK(target.unit_or_x == -37 && target.marker_or_z == 0x8000);
+        OA_CHECK(actor.node_list == 1 && actor.flagged_node_list == 3);
+        OA_CHECK(loaded->nodes[1].next == 2 && loaded->nodes[2].next == 0);
+        OA_CHECK(loaded->nodes[1].target == 937 && loaded->units[3].callback_list == 1);
+        OA_CHECK(loaded->nodes[2].pos_x == 600 && loaded->nodes[3].kind == 3);
+        OA_CHECK(loaded->slots[1].owner.has_value());
+        if (loaded->slots[1].owner)
+            unit_script.compare(original->slots[1].owner->machine, loaded->slots[1].owner->machine);
+        restored = nullptr;
     }
 
     int occurrences(SummaryCalled called) const {
@@ -730,7 +852,7 @@ struct Save {
                 OA_CHECK(image[8 + i] == i);
             for (const char* key : {"Camera", "Players", "Mapping", "Features", "PlayerFeatures"})
                 OA_CHECK(sb::bank_open_account(&bank, key));
-            if (unit_script.running)
+            if (original)
                 read_chapter(bank, scores);
             else
                 OA_CHECK(!sb::bank_open_account(&bank, "Units"));
@@ -802,14 +924,14 @@ struct Save {
         std::array<KingdomsUnit, 2> units{};
         persist::UnitSaveHooks unit_hooks{};
         if (std::string_view(sample.name) == "chapter_match") {
-            game.unit_array_end = sizeof(KingdomsUnit);
+            original = std::make_unique<ChapterUnits>(game, unit_script.program);
             game.view_x = 108;
             game.view_y = 209;
             game.players[0].pos_c = 126;
             pool.level = 15.5f;
             plots[0].metal = 5;
             plots[1].metal = 9;
-            prepare_unit(units[1], unit_hooks);
+            original->prepare(unit_script);
         }
         persist::PlayerScoreHooks scores{};
         scores.context = this;
@@ -864,8 +986,9 @@ struct Save {
             {},
             packed,
             {41, grid},
-            units,
-            unit_hooks,
+            original ? std::span<const KingdomsUnit>(original->units)
+                     : std::span<const KingdomsUnit>(units),
+            original ? original->owners : unit_hooks,
             scores,
             end,
             hooks,

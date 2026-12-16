@@ -337,10 +337,10 @@ Call unit_save_call(Call call, const char* name) {
 }
 
 /// Returns the saved slot of a live link, zero for no link or a dead unit.
-uint16_t saved_link(const UnitSaveHooks& hooks, oa_ref32 link) {
+uint16_t saved_link(const UnitSaveHooks& hooks, oa_ref32 link, SavedLink kind) {
     if (!link)
         return 0;
-    const auto& unit = unit_save_call(hooks.linked_unit, "linked_unit")(hooks.context, link);
+    const auto& unit = unit_save_call(hooks.linked_unit, "linked_unit")(hooks.context, link, kind);
     return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) ? unit.slot_index : 0;
 }
 
@@ -396,10 +396,10 @@ void fill_saved_unit(
     const float level = unit.level_override;
     store_le32(saved.level_override, std::bit_cast<uint32_t>(level));
 
-    const uint16_t carrier = saved_link(hooks, unit.carrier);
+    const uint16_t carrier = saved_link(hooks, unit.carrier, SavedLink::carrier);
     store_le16(saved.carrier, carrier);
     saved.attach_piece = carrier ? unit.attach_piece : -1;
-    store_le16(saved.credit_unit, saved_link(hooks, unit.credit_unit));
+    store_le16(saved.credit_unit, saved_link(hooks, unit.credit_unit, SavedLink::credit));
     for (int32_t i = 0; i < static_cast<int32_t>(std::size(saved.squad_values)); ++i) {
         const int32_t value = unit_save_call(hooks.squad_value, "sim_squad_dword")(
             hooks.context, unit.seat, static_cast<int32_t>(unit.squad_index), i

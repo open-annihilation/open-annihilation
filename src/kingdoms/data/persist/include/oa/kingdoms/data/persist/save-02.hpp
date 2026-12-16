@@ -380,6 +380,9 @@ OA_ASSERT_OFFSET(SavedUnit, extra_flags, 0xe7);
 
 #pragma pack(pop)
 
+/// A carrier uses a pool address. A credit link is one plus the slot number.
+enum class SavedLink { carrier, credit };
+
 /// Connects the unit section with the simulation. Each missing call ends
 /// the program and names the call when the save or load reaches it.
 struct UnitSaveHooks {
@@ -399,7 +402,7 @@ struct UnitSaveHooks {
     /// Resolves a unit's type to its definition.
     const KingdomsUnitDef& (*definition)(void*, oa_ref32){};
     /// Resolves a nonzero carrier or credit link.
-    const KingdomsUnit& (*linked_unit)(void*, oa_ref32){};
+    const KingdomsUnit& (*linked_unit)(void*, oa_ref32, SavedLink){};
     /// Reads a squad value through sim_squad_dword, zero for a missing squad.
     int32_t (*squad_value)(void*, oa_ref32 seat, int32_t squad, int32_t slot){};
     /// Reads the squad's formation through sim_squad_field, zero for a missing squad.
