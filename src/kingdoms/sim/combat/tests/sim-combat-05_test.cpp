@@ -5086,6 +5086,7 @@ void put(auto& block, auto value) {
 }
 
 enum class Event {
+    bolt,
     launch,
     burst,
     reap,
@@ -5622,10 +5623,96 @@ void check_score(Fixture& f, const auto& c) {
         OA_CHECK(f.level_calls == 0);
 }
 
+// clang-format off
+// Reference cases, generated: set znrmzrjhwm, 2 cases. Do not edit by hand.
+enum BoltExpiryBuffer : int8_t { bolt_expiry_game, bolt_expiry_behavior, bolt_expiry_unit, bolt_expiry_shot, bolt_expiry_spell };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BoltExpiryRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BoltExpiryCase {
+    const char* name{};
+    BoltExpiryRef arg_behavior{};
+    BoltExpiryRef arg_shot{};
+    uint32_t game_tick{};
+    int32_t behavior_buildup{};
+    int32_t behavior_decay{};
+    uint32_t behavior_art{};
+    uint32_t unit_flags{};
+    uint32_t shot_ready{};
+    BoltExpiryRef shot_owner{};
+    int32_t shot_x{};
+    int32_t shot_y{};
+    int32_t shot_z{};
+    int32_t shot_a{};
+    int32_t shot_b{};
+    int32_t shot_c{};
+    uint32_t shot_sequence{};
+    uint32_t shot_first{};
+    uint32_t shot_strike{};
+    uint32_t shot_end{};
+    BoltExpiryRef shot_weapon{};
+    int32_t shot_dx{};
+    int32_t shot_dy{};
+    int32_t shot_dz{};
+    uint32_t shot_frame{};
+    uint32_t spell_step{};
+    int32_t spell_divisor{};
+    int32_t spell_period{};
+    BoltExpiryRef clock{};
+    /// Index into bolt_expiry_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr BoltExpiryCase bolt_expiry_cases[] = {
+    {"mind", {bolt_expiry_behavior, 0}, {bolt_expiry_shot, 0}, 4294967295u, 90, 90, 71u, 16777216u, 33u, {bolt_expiry_unit, 0}, 2490469, 4390868, 1376433, 786445, 4653153, 2818032, 0u, 39u, 129u, 0u, {bolt_expiry_spell, 0}, -122899, 71013, 46301, 0u, 181333u, 2, 30, {bolt_expiry_game, 0}, 0, 1},
+    {"freeze", {bolt_expiry_behavior, 0}, {bolt_expiry_shot, 0}, 4294967295u, 90, 90, 71u, 16777216u, 33u, {bolt_expiry_unit, 0}, 2490469, 4390868, 1376433, 786445, 4653153, 2818032, 0u, 39u, 129u, 0u, {bolt_expiry_spell, 0}, -122899, 71013, 46301, 0u, 181333u, 2, 30, {bolt_expiry_game, 0}, 1, 1},
+};
+enum BoltExpiryCalled : uint8_t { bolt_expiry_calls_release, bolt_expiry_calls_begin, bolt_expiry_calls_rings, bolt_expiry_calls_impact, bolt_expiry_calls_start, bolt_expiry_calls_advance };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BoltExpiryCall {
+    BoltExpiryCalled called{};
+    uint8_t argument_count{};
+    BoltExpiryRef arguments[1]{};
+    BoltExpiryRef result{};
+};
+inline constexpr BoltExpiryCall bolt_expiry_calls[] = {
+    {bolt_expiry_calls_release, 1, {{bolt_expiry_shot, 0}}, {-1, 0}},
+    {bolt_expiry_calls_release, 1, {{bolt_expiry_shot, 0}}, {-1, 0}},
+};
+// End of reference cases znrmzrjhwm.
+// clang-format on
+
+/// A wrapped deadline expires the outer wave before either pulse can run.
+void test_bolt_expiry() {
+    for (const auto& c : bolt_expiry_cases) {
+        Fixture f;
+        f.game->sim_tick = c.game_tick;
+        f.owner.flags = c.unit_flags;
+        f.shot.ready_tick = c.shot_ready;
+        f.shot.next_tick = c.shot_end;
+        put(f.shot.block_after_tick, PulseTimes{c.shot_first, c.shot_strike});
+        const auto kind = c.name[0] == 'm' ? WaveImpact::convert : WaveImpact::freeze;
+        auto area = f.beam_hooks();
+        sim_step_wave({}, f.shot, f.env, {}, kind, &area);
+        OA_CHECK(
+            c.call_count == 1 && bolt_expiry_calls[c.first_call].called == bolt_expiry_calls_release
+        );
+        OA_CHECK(f.events == std::vector<Event>{Event::release});
+    }
+}
+
 void test_beam(
-    const auto& cases, const auto& calls, const auto& changes, auto pulse, const auto& scores
+    const auto& cases,
+    const auto& calls,
+    const auto& changes,
+    WaveImpact schedule,
+    const auto& scores
 ) {
-    for (const auto& c : cases) {
+    const auto replay = [&](const auto& c, bool through_wave) {
         Fixture f;
         f.owner.flags = c.unit_flags;
         f.owner.pos_x = static_cast<int32_t>(c.unit_x);
@@ -5634,6 +5721,8 @@ void test_beam(
         f.game->sim_tick = c.game_tick;
         f.seed = c.stream_seed;
         f.weapons[1].area_of_effect = c.weapon_area;
+        if (through_wave)
+            f.shot.next_tick = c.game_tick + 1;
         put(f.shot.block_after_tick, PulseTimes{c.shot_due, c.shot_stamp});
         put(f.shot.block_after_objects, c.shot_index);
         const auto expected = after(f.shot, c, changes, c.arg_shot.buffer);
@@ -5659,7 +5748,13 @@ void test_beam(
                 break;
             }
         }
-        pulse(f.shot, f.env, f.beam_hooks());
+        auto area = f.beam_hooks();
+        if (through_wave)
+            sim_step_wave({}, f.shot, f.env, {}, schedule, &area);
+        else if (schedule == WaveImpact::convert)
+            sim_pulse_convert_beam(f.shot, f.env, area);
+        else
+            sim_pulse_kind15_beam(f.shot, f.env, area);
         compare(c.name, expected, f.shot);
         OA_CHECK(f.events == order && f.radius == radius);
         OA_CHECK(f.seed == after(c.stream_seed, c, changes, convert_stream, 20));
@@ -5668,6 +5763,13 @@ void test_beam(
             for (const auto& score : scores)
                 check_score(f, score);
         }
+    };
+    for (const auto& c : cases) {
+        replay(c, false);
+        // A pulse can be reached through a live wave only with a later deadline.
+        // At the last unsigned tick test_bolt_expiry checks the enclosing wave.
+        if (c.game_tick < UINT32_MAX)
+            replay(c, true);
     }
 }
 
@@ -5901,6 +6003,104 @@ void expect_wave_hit(std::vector<Event>& events, const auto& args) {
     if (args[3].offset == 1)
         events.push_back(Event::burst);
     events.push_back(Event::impact);
+}
+
+// clang-format off
+// Reference cases, generated: set ywjmxphmmn, 8 cases. Do not edit by hand.
+enum BoltDrawBuffer : int8_t { bolt_draw_game, bolt_draw_behavior, bolt_draw_shot };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BoltDrawRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BoltDrawCase {
+    const char* name{};
+    BoltDrawRef arg_behavior{};
+    BoltDrawRef arg_shot{};
+    uint32_t game_tick{};
+    int32_t game_left{};
+    int32_t game_top{};
+    uint32_t shot_ready{};
+    uint32_t shot_sequence{};
+    int32_t shot_x{};
+    int32_t shot_y{};
+    int32_t shot_z{};
+    BoltDrawRef clock{};
+    /// Index into bolt_draw_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr BoltDrawCase bolt_draw_cases[] = {
+    {"mind 30", {bolt_draw_behavior, 0}, {bolt_draw_shot, 0}, 30u, 55, 71, 31u, 0u, 6218801, 2023224, 6990966, {bolt_draw_game, 0}, 0, 0},
+    {"mind 31", {bolt_draw_behavior, 0}, {bolt_draw_shot, 0}, 31u, 55, 71, 31u, 0u, 6218801, 2023224, 6990966, {bolt_draw_game, 0}, 0, 2},
+    {"mind 32", {bolt_draw_behavior, 0}, {bolt_draw_shot, 0}, 32u, 55, 71, 31u, 71u, 6218801, 2023224, 6990966, {bolt_draw_game, 0}, 2, 3},
+    {"mind 33", {bolt_draw_behavior, 0}, {bolt_draw_shot, 0}, 33u, 55, 71, 31u, 0u, 6218801, 2023224, 6990966, {bolt_draw_game, 0}, 5, 2},
+    {"freeze 30", {bolt_draw_behavior, 0}, {bolt_draw_shot, 0}, 30u, 55, 71, 31u, 0u, 6218801, 2023224, 6990966, {bolt_draw_game, 0}, 7, 0},
+    {"freeze 31", {bolt_draw_behavior, 0}, {bolt_draw_shot, 0}, 31u, 55, 71, 31u, 0u, 6218801, 2023224, 6990966, {bolt_draw_game, 0}, 7, 2},
+    {"freeze 32", {bolt_draw_behavior, 0}, {bolt_draw_shot, 0}, 32u, 55, 71, 31u, 71u, 6218801, 2023224, 6990966, {bolt_draw_game, 0}, 9, 3},
+    {"freeze 33", {bolt_draw_behavior, 0}, {bolt_draw_shot, 0}, 33u, 55, 71, 31u, 0u, 6218801, 2023224, 6990966, {bolt_draw_game, 0}, 12, 2},
+};
+enum BoltDrawCalled : uint8_t { bolt_draw_calls_draw, bolt_draw_calls_clip, bolt_draw_calls_frame, bolt_draw_calls_sprite, bolt_draw_calls_mind, bolt_draw_calls_freeze };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BoltDrawCall {
+    BoltDrawCalled called{};
+    uint8_t argument_count{};
+    BoltDrawRef arguments[6]{};
+    BoltDrawRef result{};
+};
+inline constexpr BoltDrawCall bolt_draw_calls[] = {
+    {bolt_draw_calls_mind, 2, {{bolt_draw_behavior, 0}, {bolt_draw_shot, 0}}, {-1, 0}},
+    {bolt_draw_calls_draw, 2, {{bolt_draw_behavior, 0}, {bolt_draw_shot, 0}}, {-1, 0}},
+    {bolt_draw_calls_clip, 3, {{bolt_draw_game, 106052}, {-1, 39}, {-1, 20}}, {-1, 1}},
+    {bolt_draw_calls_frame, 1, {{bolt_draw_shot, 60}}, {-1, 58}},
+    {bolt_draw_calls_sprite, 6, {{-1, 58}, {-1, 39}, {-1, 20}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {bolt_draw_calls_mind, 2, {{bolt_draw_behavior, 0}, {bolt_draw_shot, 0}}, {-1, 0}},
+    {bolt_draw_calls_draw, 2, {{bolt_draw_behavior, 0}, {bolt_draw_shot, 0}}, {-1, 0}},
+    {bolt_draw_calls_freeze, 2, {{bolt_draw_behavior, 0}, {bolt_draw_shot, 0}}, {-1, 0}},
+    {bolt_draw_calls_draw, 2, {{bolt_draw_behavior, 0}, {bolt_draw_shot, 0}}, {-1, 0}},
+    {bolt_draw_calls_clip, 3, {{bolt_draw_game, 106052}, {-1, 39}, {-1, 20}}, {-1, 1}},
+    {bolt_draw_calls_frame, 1, {{bolt_draw_shot, 60}}, {-1, 58}},
+    {bolt_draw_calls_sprite, 6, {{-1, 58}, {-1, 39}, {-1, 20}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {bolt_draw_calls_freeze, 2, {{bolt_draw_behavior, 0}, {bolt_draw_shot, 0}}, {-1, 0}},
+    {bolt_draw_calls_draw, 2, {{bolt_draw_behavior, 0}, {bolt_draw_shot, 0}}, {-1, 0}},
+};
+// End of reference cases ywjmxphmmn.
+// clang-format on
+
+/// Check the order of the bolt and ring pictures, including the travelling phase.
+void test_bolt_draw() {
+    for (const auto& c : bolt_draw_cases) {
+        Fixture f;
+        f.game->sim_tick = c.game_tick;
+        f.shot.ready_tick = c.shot_ready;
+        put(f.shot.weapon_art_state, KingdomsFeatureCursor{0, 0, 0, {}, c.shot_sequence});
+        KingdomsRemoteBehavior remote{};
+        remote.radius_begin = 1;
+        remote.radius_end = 5;
+        RingHooks hooks{};
+        hooks.context = &f;
+        hooks.picture = [](void* context, map::CellPoint, KingdomsFeatureCursor) {
+            Fixture::get(context).events.push_back(Event::advance);
+        };
+        hooks.bolt = [](void* context) { Fixture::get(context).events.push_back(Event::bolt); };
+        hooks.draw = [](void* context, oa_ref32) {
+            Fixture::get(context).events.push_back(Event::draw);
+        };
+        const auto kind = c.name[0] == 'm' ? WaveImpact::convert : WaveImpact::freeze;
+        render_draw_wave(remote, f.shot, f.env, hooks, kind);
+        std::vector<Event> events;
+        for (const auto& call : std::span{bolt_draw_calls}.subspan(c.first_call, c.call_count)) {
+            if (call.called == bolt_draw_calls_mind || call.called == bolt_draw_calls_freeze)
+                events.push_back(Event::bolt);
+            if (call.called == bolt_draw_calls_draw)
+                events.push_back(Event::draw);
+            if (call.called == bolt_draw_calls_sprite)
+                events.push_back(Event::advance);
+        }
+        OA_CHECK(f.events == events);
+    }
 }
 
 /// Records the first ring and subsequent advances alongside the shot events.
@@ -6163,16 +6363,14 @@ int main() {
     test_wave_launch();
     test_wave();
     test_earthquake();
+    test_bolt_draw();
+    test_bolt_expiry();
     test_remote_rings();
     test_attach();
     test_dispatch();
     test_hail();
-    test_beam(
-        convert_cases, convert_calls, convert_changes, sim_pulse_convert_beam, score_mind_cases
-    );
-    test_beam(
-        freeze_cases, freeze_calls, freeze_changes, sim_pulse_kind15_beam, score_freeze_cases
-    );
+    test_beam(convert_cases, convert_calls, convert_changes, WaveImpact::convert, score_mind_cases);
+    test_beam(freeze_cases, freeze_calls, freeze_changes, WaveImpact::freeze, score_freeze_cases);
     test_ground();
     test_wander(arm_cases, arm_calls, arm_changes, true);
     test_wander(phased_cases, phased_calls, phased_changes, false);

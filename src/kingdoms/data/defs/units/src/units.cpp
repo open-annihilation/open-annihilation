@@ -418,6 +418,7 @@ void select_behavior(
             same_name(subtype.c_str(), "turntofrozen")) {
             assets->kind = same_name(subtype.c_str(), "mindcontrol") ? BehaviorKind::remote_mind
                                                                      : BehaviorKind::remote_frozen;
+            assets->remote = remote;
             copy_remote(&assets->bolt, remote);
             fill_bolt(section, &assets->bolt);
             return;

@@ -375,7 +375,8 @@ void sim_step_wave(
     KingdomsShot& shot,
     ShotEnv& env,
     const RingHooks& hooks,
-    WaveImpact schedule
+    WaveImpact schedule,
+    const BeamHooks* area
 ) {
     const auto tick = now(env);
     if (tick < shot.ready_tick) {
@@ -414,17 +415,24 @@ void sim_step_wave(
     if (tick >= shot.next_tick)
         return release(shot, env);
     sim_step_remote_rings(remote, shot, env, hooks);
-    if (schedule == WaveImpact::earthquake)
-        sim_pulse_earthquake(shot, env);
-    else
-        sim_pulse_wave(shot, env);
+    switch (schedule) {
+    case WaveImpact::convert:
+        return sim_pulse_convert_beam(shot, env, *require(area, "conversion area"));
+    case WaveImpact::freeze:
+        return sim_pulse_kind15_beam(shot, env, *require(area, "freezing area"));
+    case WaveImpact::earthquake:
+        return sim_pulse_earthquake(shot, env);
+    case WaveImpact::strike:
+        return sim_pulse_wave(shot, env);
+    }
 }
 
 void render_draw_wave(
     const KingdomsRemoteBehavior& remote,
     const KingdomsShot& shot,
     const ShotEnv& env,
-    const RingHooks& hooks
+    const RingHooks& hooks,
+    WaveImpact schedule
 ) {
     if (now(env) < shot.ready_tick)
         return;
@@ -433,8 +441,11 @@ void render_draw_wave(
         require(hooks.picture, "wave picture")(
             hooks.context, {shot.live_x, shot.live_y, shot.live_z}, cursor
         );
-    else
+    else {
+        if (schedule == WaveImpact::convert || schedule == WaveImpact::freeze)
+            require(hooks.bolt, "area bolt")(hooks.context);
         render_draw_remote_rings(remote, shot, hooks);
+    }
 }
 
 void sim_attach_hail_emitter(

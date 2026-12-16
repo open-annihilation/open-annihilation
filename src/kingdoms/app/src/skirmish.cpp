@@ -658,6 +658,8 @@ struct Setup {
     effects::WorldSprites world_sprites{{1, sprite_nodes}, 1};
     effects::WorldEffects world_effects{game, explosions, runtime_seed};
     std::vector<present::core::PicturePoint> bolt_points{};
+    // A single map visit can return every occupied slot once.
+    std::array<const KingdomsUnit*, slot_count> bolt_targets{};
     tick::MatchClock clock{.runtime_seed = &runtime_seed, .command_line = ""};
     tick::TickHooks hooks{};
     sim::core::walk::WalkHooks walk{};
@@ -2507,13 +2509,113 @@ void bind_wave_pictures(Setup& state, defs::WeaponAssets& assets) {
     remote.radius_cap = remote.radius_end;
 }
 
+/// The operation table selects the pulse and any bolt that precedes the rings.
+std::optional<sim::combat::WaveImpact> wave_impact(defs::BehaviorKind kind) {
+    using enum defs::BehaviorKind;
+    using sim::combat::WaveImpact;
+    switch (kind) {
+    case remote_other:
+        return WaveImpact::strike;
+    case earthquake:
+        return WaveImpact::earthquake;
+    case remote_mind:
+        return WaveImpact::convert;
+    case remote_frozen:
+        return WaveImpact::freeze;
+    default:
+        return std::nullopt;
+    }
+}
+
+/// The pulse and picture visit the same units in terrain order.
+sim::combat::BeamHooks beam_area(Setup& state) {
+    sim::combat::BeamHooks hooks{};
+    hooks.context = &state;
+    hooks.storage = state.bolt_targets;
+    hooks.visit = [](void* owner,
+                     const sim::map::CellPoint& point,
+                     int32_t radius,
+                     void (*accept)(void*, const KingdomsUnit&),
+                     void* data) {
+        struct Visit {
+            void (*call)(void*, const KingdomsUnit&){};
+            void* context{};
+        } visit{accept, data};
+        sim::map::sim_visit_area(
+            point,
+            radius,
+            match(owner).env.map,
+            [](void* context, KingdomsUnit& unit) {
+                const auto& op = *static_cast<Visit*>(context);
+                op.call(op.context, unit);
+            },
+            &visit
+        );
+    };
+    return hooks;
+}
+
+/// Line and area spells share the camera, drawing device and caster's muzzle.
+void draw_bolt(Setup& state, const defs::WeaponAssets& assets, KingdomsShot& shot) {
+    auto* owner = &state;
+    const auto* caster = sim::combat::unit_from(state.shot_env.units, shot.owner);
+    if (!caster)
+        records::not_implemented("lightning caster");
+    const auto& frame = state.software->frame;
+    effects::LightningDraw bolt{state.shot_env};
+    bolt.clip = {frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom()};
+    bolt.width = frame.width();
+    bolt.height = frame.height();
+    // Two signed whole coordinates, half the height and a quarter of the short axis.
+    constexpr size_t reach = 65535 + 32767 + 65535 / 4;
+    state.bolt_points.resize(reach + 1);
+    bolt.points = state.bolt_points;
+    bolt.lines.context = owner;
+    bolt.lines.visible = state.battle.sight.effect_hooks.on_screen;
+    bolt.lines.draw = state.software->drawing();
+    bolt.lines.state = [](void* context, oa_ref32 device, uint32_t mode, uint32_t value) {
+        const auto draw = match(context).software->drawing();
+        draw.bind(draw.context, device, static_cast<int32_t>(mode), value);
+    };
+    bolt.lines.submit = [](void* context,
+                           oa_ref32 device,
+                           uint32_t primitive,
+                           std::span<const present::core::HandlerVertex> vertices) {
+        const auto draw = match(context).software->drawing();
+        draw.lines(draw.context, device, static_cast<int32_t>(primitive), vertices);
+    };
+    bolt.sprites = state.world_effects.pictures;
+    bolt.hooks.subdivide = [](void*,
+                              std::span<present::core::PicturePoint> points,
+                              int32_t first,
+                              int32_t last,
+                              int32_t amplitude,
+                              uint32_t& seed) {
+        effects::render_subdivide_lightning(points, first, last, amplitude, seed);
+    };
+    const auto& calls = state.announcements;
+    bolt.pieces = calls.calls.pieces(owner, *caster);
+    bolt.scripts = calls.scripts;
+    bolt.settings = &state.rules;
+    bolt.sight_grid = state.sight.buffers.grid;
+    bolt.seat_sight = state.los.at(state.game.periodic_seat).data();
+
+    if (assets.kind == defs::BehaviorKind::lightning)
+        return effects::render_draw_textured_beam(assets.lightning, shot, bolt);
+    bolt.area = beam_area(state);
+    if (assets.kind == defs::BehaviorKind::remote_mind)
+        return effects::render_draw_mind_control_lightning(assets.bolt, shot, bolt);
+    effects::render_draw_freeze_lightning(assets.bolt, shot, bolt);
+}
+
 /// The shot release call shares one reference space with flame emitters.
 constexpr oa_ref32 wave_base = sim::combat::ShotPool::capacity;
 
 /// Match resources for one spell step or draw. The shot owns the emitter across frames.
 struct WaveContext {
     Setup& state;
-    const KingdomsRemoteBehavior& remote;
+    const defs::WeaponAssets& assets;
+    KingdomsShot& shot;
 
     WaveEmitter& emitter(oa_ref32 ref) const {
         auto& wave = state.waves.at(ref - wave_base - 1);
@@ -2547,7 +2649,7 @@ struct WaveContext {
                           int32_t speed) {
             auto& source = *static_cast<WaveContext*>(owner);
             auto& wave = source.emitter(ref);
-            const auto& remote = source.remote;
+            const auto& remote = source.assets.remote;
             const auto pictures = std::span{source.state.wave_pictures}.subspan(
                 (remote.radius_begin - 1) / sizeof(oa_ref32),
                 (remote.radius_end - remote.radius_begin) / sizeof(oa_ref32)
@@ -2585,6 +2687,10 @@ struct WaveContext {
             active.software->backend.set_state(ring_state);
             effects::render_draw_sequence_frames(wave.list, wave.store.nodes, camera, device);
             h.release(h.context, holder);
+        };
+        actions.bolt = [](void* owner) {
+            auto& source = *static_cast<WaveContext*>(owner);
+            draw_bolt(source.state, source.assets, source.shot);
         };
         actions.picture = [](void* owner, sim::map::CellPoint point, KingdomsFeatureCursor cursor) {
             auto& active = static_cast<WaveContext*>(owner)->state;
@@ -4915,8 +5021,7 @@ void publish_types(Setup& setup) {
     size_t pictures = 0;
     size_t capacity = 0;
     for (const auto& spell : setup.types.weapons) {
-        if (spell.assets.kind != defs::BehaviorKind::remote_other &&
-            spell.assets.kind != defs::BehaviorKind::earthquake)
+        if (!wave_impact(spell.assets.kind))
             continue;
         const auto& remote = spell.assets.remote;
         pictures += spell.assets.radius_art.size();
@@ -8152,18 +8257,12 @@ void bind_death(Setup& setup) {
                                  const defs::LoadedWeapon& spell,
                                  KingdomsShot& shot,
                                  sim::combat::ShotEnv& shots) {
-        const bool quake = spell.assets.kind == defs::BehaviorKind::earthquake;
-        if (!quake && spell.assets.kind != defs::BehaviorKind::remote_other)
+        const auto impact = wave_impact(spell.assets.kind);
+        if (!impact)
             records::not_implemented("remote effect");
-        WaveContext wave{match(owner), spell.assets.remote};
-        using sim::combat::WaveImpact;
-        sim::combat::sim_step_wave(
-            wave.remote,
-            shot,
-            shots,
-            wave.hooks(),
-            quake ? WaveImpact::earthquake : WaveImpact::strike
-        );
+        WaveContext wave{match(owner), spell.assets, shot};
+        const auto area = beam_area(wave.state);
+        sim::combat::sim_step_wave(wave.assets.remote, shot, shots, wave.hooks(), *impact, &area);
     };
     setup.shot_hooks.guided = [](void* owner,
                                  const KingdomsGuidedBehavior& guide,
@@ -10247,58 +10346,15 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         const auto kind = state.walk_state.spell_kind(behavior);
         if (kind == melee)
             return; // Melee has no flying picture.
-        if (kind == lightning) {
-            const auto* caster = sim::combat::unit_from(state.shot_env.units, shot.owner);
-            if (!caster)
-                records::not_implemented("lightning caster");
-            const auto& frame = state.software->frame;
-            effects::LightningDraw bolt{state.shot_env};
-            bolt.clip = {
-                frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom()
-            };
-            bolt.width = frame.width();
-            bolt.height = frame.height();
-            // Two signed whole coordinates, half the height and a quarter of the short axis.
-            constexpr size_t reach = 65535 + 32767 + 65535 / 4;
-            state.bolt_points.resize(reach + 1);
-            bolt.points = state.bolt_points;
-            bolt.lines.context = owner;
-            bolt.lines.visible = state.battle.sight.effect_hooks.on_screen;
-            bolt.lines.draw = state.software->drawing();
-            bolt.lines.state = [](void* context, oa_ref32 device, uint32_t mode, uint32_t value) {
-                const auto draw = match(context).software->drawing();
-                draw.bind(draw.context, device, static_cast<int32_t>(mode), value);
-            };
-            bolt.lines.submit = [](void* context,
-                                   oa_ref32 device,
-                                   uint32_t primitive,
-                                   std::span<const present::core::HandlerVertex> vertices) {
-                const auto draw = match(context).software->drawing();
-                draw.lines(draw.context, device, static_cast<int32_t>(primitive), vertices);
-            };
-            bolt.sprites = state.world_effects.pictures;
-            bolt.hooks.subdivide = [](void*,
-                                      std::span<present::core::PicturePoint> points,
-                                      int32_t first,
-                                      int32_t last,
-                                      int32_t amplitude,
-                                      uint32_t& seed) {
-                effects::render_subdivide_lightning(points, first, last, amplitude, seed);
-            };
-            const auto& calls = state.announcements;
-            bolt.pieces = calls.calls.pieces(owner, *caster);
-            bolt.scripts = calls.scripts;
-            bolt.settings = &state.rules;
-            bolt.sight_grid = state.sight.buffers.grid;
-            bolt.seat_sight = state.los.at(state.game.periodic_seat).data();
-            const auto& assets = state.types.weapons.at(behavior - 1).assets;
-            return effects::render_draw_textured_beam(assets.lightning, shot, bolt);
-        }
+        if (kind == lightning)
+            return draw_bolt(state, state.types.weapons.at(behavior - 1).assets, shot);
         if (kind == fire || kind == bluefire || kind == dieselflame)
             return draw_flame(state, shot);
-        if (kind == remote_other || kind == earthquake) {
-            WaveContext wave{state, state.types.weapons.at(behavior - 1).assets.remote};
-            return sim::combat::render_draw_wave(wave.remote, shot, state.shot_env, wave.hooks());
+        if (const auto impact = wave_impact(kind)) {
+            WaveContext wave{state, state.types.weapons.at(behavior - 1).assets, shot};
+            return sim::combat::render_draw_wave(
+                wave.assets.remote, shot, state.shot_env, wave.hooks(), *impact
+            );
         }
         if (kind == hail)
             return sim::combat::sim_forward_hail_slot_38(shot, state.shot_hooks.hail);
@@ -10923,6 +10979,8 @@ bool select_types(
         }
         const sim::combat::LaunchSite site{calls.calls.pieces(owner, unit), calls.scripts, sides};
         switch (kind) {
+        case remote_mind:
+        case remote_frozen:
         case earthquake:
         case remote_other:
             bind_wave_pictures(state, assets);
