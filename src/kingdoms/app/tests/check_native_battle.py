@@ -194,7 +194,15 @@ def play(renderer, backend, *args):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "play":
+    if sys.argv[1] == "tall":
+        # At maximum height the terrain leaves too little space on its page for the commander.
+        renderer = sys.argv[2]
+        check([*sys.argv[3:], "--terrain", "Abnar's Terrace", "--resolution", "640x2048",
+               "--match-ticks", "100", "--seed", "7", f"--renderer={renderer}", "--check-live-renderer"],
+              "tall battlefield", [None], None, "Battle view: 640x2048", "Posed triangles: 241.",
+              "Turned terrain: stable at the same focus.", f"Renderer ladder: {renderer}, 0 differing pixels.",
+              turned=True, size=(640, 2048))
+    elif sys.argv[1] == "play":
         play(*sys.argv[2:])
     else:
         main(*sys.argv[1:])

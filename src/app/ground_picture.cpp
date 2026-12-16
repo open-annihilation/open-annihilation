@@ -362,7 +362,10 @@ void live(void* context, const seam::Scene& scene) {
     std::vector<GroundLabel> labels;
     if (window)
         shade_playfield(ground, atlas, cutouts, labels);
-    renderer_proof_scene::AtlasShelf shelf{ground.width, texture_limit, ground.height};
+    // The screen can fill the ground page. Materials occupy additional rows below it.
+    constexpr auto atlas_limit =
+        std::min(renderer_legacy_gpu::largest_edge, renderer_live_gpu::largest_edge);
+    renderer_proof_scene::AtlasShelf shelf{ground.width, atlas_limit, ground.height};
     std::vector<renderer_proof_scene::AtlasRect> materials;
     for (const auto& sprite : cutouts) {
         materials.push_back(shelf.place(sprite.width, sprite.height));

@@ -42,7 +42,7 @@ def darien_steps():
 
 
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
-          region=None, preferences=None, preferences_file=None):
+          region=None, preferences=None, preferences_file=None, size=(640, 480)):
     """Pin the entire native PPM and verify the matching report from this run."""
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
@@ -77,11 +77,11 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
             from check_native_start import ppm_size, region_digest
 
             data = picture.read_bytes()
-            if ppm_size(data) != (640, 480):
+            if ppm_size(data) != size:
                 sys.exit(f"{name} has the wrong picture size")
             if region:
                 x, y, width, height, expected = region
-                actual = region_digest(data, 640, x, y, width, height)
+                actual = region_digest(data, size[0], x, y, width, height)
                 if actual != expected:
                     sys.exit(f"{name} region {region[:4]} has digest {actual}, expected {expected}")
         if digest is None:
