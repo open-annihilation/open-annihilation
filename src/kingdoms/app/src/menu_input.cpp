@@ -6,6 +6,11 @@
 // toolkit. The frontend handles the menu panel's keys.
 
 #include "menu_input.hpp"
+#include "gauge_images.hpp"
+#include "oa/kingdoms/ui/gui/dialog.hpp"
+#include "oa/kingdoms/ui/gui/anim_buttons.hpp"
+#include "oa/kingdoms/present/palette.hpp"
+#include <map>
 #include "game_sound.hpp"
 
 #include "campaign.hpp"
@@ -287,11 +292,32 @@ struct MenuInput::Records {
     /// Rounds a record or string to the next word boundary.
     static uint32_t word_bytes(uint32_t size) { return (size + 3U) & ~3U; }
 
+    /// The unit cards resize image rows and child lists during construction.
+    /// Each freed span remains in the arena for a subsequent allocation of the same size.
+    struct Blocks {
+        std::map<oa_ref32, uint32_t> live;
+        std::multimap<uint32_t, oa_ref32> free;
+    };
+
+    std::unique_ptr<Blocks> blocks;
+
     oa_ref32 allocate(uint32_t size) {
         const uint32_t rounded = word_bytes(size);
+        if (blocks && rounded) {
+            auto slot = blocks->free.find(rounded);
+            if (slot != blocks->free.end()) {
+                const auto ref = slot->second;
+                blocks->free.erase(slot);
+                blocks->live.emplace(ref, rounded);
+                std::memset(at(ref), 0, rounded);
+                return ref;
+            }
+        }
         if (used + rounded > bytes.size())
             throw std::runtime_error("The main menu has more controls than its records hold.");
         const oa_ref32 reference = kStoreBase + used;
+        if (blocks && rounded)
+            blocks->live.emplace(reference, rounded);
         used += rounded;
         return reference;
     }
@@ -345,10 +371,18 @@ struct MenuInput::Records {
     }
 
     int32_t image(const char* path, int32_t mode) {
-        auto& frame = images.emplace_back().frame;
+        auto free = std::find_if(images.begin(), images.end(), [](const Image& item) {
+            return !item.references;
+        });
+        const auto index = static_cast<size_t>(free - images.begin());
+        if (free == images.end())
+            images.emplace_back();
+        auto& item = images[index];
+        item.references = 1;
+        auto& frame = item.frame;
         frame.gaf.text = path;
         frame.flag = mode;
-        return static_cast<int32_t>(images.size() - 1);
+        return static_cast<int32_t>(index);
     }
 
     template <class Owner>
@@ -678,6 +712,8 @@ struct MenuInput::Records {
 
     /// Returns the storage needed for a control in the menu tree.
     static uint32_t window_bytes(const formats::gui::Widget& child) {
+        if (same_name(child.name.text, "BottomBar"))
+            return sizeof(ui::hud::BottomBar);
         return same_name(child.name.text, "PlayerEditName") ? sizeof(KingdomsSingleEdit)
                                                             : sizeof(KingdomsWindow);
     }
@@ -1070,6 +1106,429 @@ struct MenuInput::Records {
         return cross_platform_caption(helps[help]);
     }
 };
+
+/// The bottom bar outlives each command desktop. Its animated labels retain
+/// their own playback state and their child masks between selection changes.
+struct MenuInput::Cards {
+    struct Gauge {
+        gui::AnimStatic* label{};
+        KingdomsProgress* mask{};
+        std::array<gui::AnimRange, 2> rows{};
+        std::array<uint32_t, 2> flags{};
+        std::array<std::vector<int32_t>, 2> frames{};
+        std::array<gui::AnimBuffer<int32_t>, 2> pictures{};
+
+        // Each gauge owns a separate reference space, starting beyond the null reference.
+        static constexpr oa_ref32 row_base = sizeof(oa_ref32);
+        static constexpr oa_ref32 flag_base = row_base + sizeof(rows);
+        static constexpr oa_ref32 picture_base = flag_base + sizeof(flags);
+
+        gui::AnimStore storage() { return {{row_base, rows}, {flag_base, flags}, pictures}; }
+    };
+
+    struct Panel {
+        oa_ref32 ref{};
+        std::vector<oa_ref32> fields;
+    };
+
+    /// The toolkit uses the current screen's image manager during each call.
+    struct Images {
+        boneyards::Services previous;
+
+        explicit Images(GaugeImages& host) : previous(boneyards::services()) {
+            auto current = previous;
+            current.images = &host.images;
+            boneyards::services_install(current);
+        }
+
+        ~Images() { boneyards::services_install(previous); }
+    };
+
+    Records windows;
+    GaugeImages host;
+    gui::AnimHooks animation{};
+    std::array<Panel, 2> panels{};
+    std::array<Gauge, 4> gauges{};
+    std::vector<oa_ref32> labels;
+    std::vector<oa_ref32> sources;
+    std::vector<int32_t> source_images;
+    std::map<int32_t, size_t> brushes;
+    size_t used{};
+    oa_ref32 bottom{};
+    ui::hud::BottomBar* bar{};
+
+    static Cards& self(void* p) { return *static_cast<Cards*>(p); }
+
+    gui::ToolkitAccess access() const { return {windows.store, windows.hooks, windows.desktop}; }
+
+    Gauge* find(oa_ref32 ref) {
+        for (auto& gauge : gauges)
+            if (gauge.label && windows.reference_of(gauge.label) == ref)
+                return &gauge;
+        return nullptr;
+    }
+
+    bool is_class(oa_ref32 ref, const char* type) {
+        if (find(ref))
+            return gui::anim_progress_bar_class_name_is(type);
+        for (const auto& gauge : gauges)
+            if (gauge.mask && windows.reference_of(gauge.mask) == ref)
+                return gui::progress_class_name_is(type);
+        return std::find(labels.begin(), labels.end(), ref) != labels.end() &&
+               same_name(type, "Static");
+    }
+
+    void bind_brushes() {
+        auto& h = windows.hooks;
+        h.create_color = [](void* p, uint8_t red, uint8_t green, uint8_t blue, uint8_t) -> int32_t {
+            const int32_t packed = present::palette::pack_sample(red, green, blue);
+            ++self(p).brushes[packed];
+            return packed;
+        };
+        h.release_color = [](void* p, int32_t brush) {
+            auto& entries = self(p).brushes;
+            if (!--entries.at(brush))
+                entries.erase(brush);
+        };
+        h.fill_color = [](void* p, int32_t x, int32_t y, int32_t w, int32_t height, int32_t color) {
+            fill_progress(*self(p).host.target, x, y, w, height, color);
+        };
+    }
+
+    void attach(KingdomsWindow& child, KingdomsWindow& parent) {
+        const auto a = access();
+        a.set_parent(child, &parent);
+        a.add_child(&parent, &child);
+    }
+
+    void bind_labels() {
+        auto& h = animation;
+        h.context = this;
+        host.bind(h);
+        h.static_init = [](void* p, KingdomsWindow& w) {
+            gui::Window::construct(w, self(p).animation.static_calls, self(p).windows.desk());
+            w.hittable = 0;
+        };
+        h.resize_states = [](void* p, KingdomsWindow& w, int32_t n) {
+            gui::toolkit_ops::window_set_state_count(&w, n, self(p).access());
+        };
+        h.set_state = [](void* p, KingdomsWindow& w, int32_t index) {
+            gui::toolkit_ops::window_set_state(&w, index, self(p).access());
+        };
+        h.set_width = [](void* p, KingdomsWindow& w, int32_t width) {
+            self(p).access().set_width(w, width);
+        };
+        h.set_height = [](void* p, KingdomsWindow& w, int32_t height) {
+            self(p).access().set_height(w, height);
+        };
+        h.shown = [](void* p, const KingdomsWindow& w) {
+            return gui::toolkit_ops::window_is_shown(&w, self(p).access());
+        };
+        h.set_name = [](void* p, KingdomsWindow& w, oa_ref32 name) {
+            auto& deck = self(p).windows;
+            boneyards::assign_name(w, deck.store.name_text(&deck, name), self(p).access());
+        };
+        h.set_parent = [](void* p, KingdomsWindow& w, oa_ref32 parent) {
+            self(p).attach(w, self(p).windows.record<KingdomsWindow>(parent));
+        };
+        h.handles = [](void* p, oa_ref32 row) -> std::span<const int32_t> {
+            return {
+                reinterpret_cast<const int32_t*>(self(p).windows.at(row)), OA_KINGDOMS_WINDOW_STATES
+            };
+        };
+        h.label = [](void* p, const KingdomsUi&, int32_t id) {
+            return id < 0 ? std::string{} : self(p).windows.helps.at(static_cast<size_t>(id));
+        };
+        h.state_text =
+            [](void* p, KingdomsWindow& w, int32_t index, const char* text, int32_t style) {
+                gui::toolkit_ops::window_set_state_text(&w, index, text, style, self(p).access());
+            };
+        h.notify_parent = [](void* p, KingdomsWindow& w, int32_t code) {
+            gui::toolkit_ops::window_notify_parent(&w, code, 0, self(p).access());
+        };
+        h.children = [](void* p, KingdomsWindow& w) {
+            auto& deck = self(p);
+            auto* gauge = deck.find(deck.windows.reference_of(&w));
+            (void)gui::toolkit_ops::progress_draw(gauge->mask, deck.access());
+        };
+        h.plain_draw = [](void*, KingdomsWindow& w) {
+            return gui::toolkit_ops::window_plain_draw(&w);
+        };
+        h.release_window = [](void* p, KingdomsWindow& w) {
+            auto& deck = self(p);
+            gui::gui_clear_brush(w, deck.windows.desk());
+            gui::toolkit_ops::release_state_handles(&w, deck.access());
+            deck.access().remove_child(deck.access().parent(&w), &w);
+        };
+    }
+
+    void place() {
+        ui::hud::UnitBarHooks hooks{};
+        hooks.context = this;
+        hooks.storage = [](void* p, gui::AnimStatic& w) {
+            auto& deck = self(p);
+            auto& gauge = deck.gauges.at(deck.used++);
+            gauge.label = &w;
+            return gauge.storage();
+        };
+        hooks.animation = animation;
+        auto& widgets = hooks.widgets;
+        widgets.context = this;
+        widgets.make_progress = [](void* p, uint32_t size) {
+            auto& deck = self(p);
+            auto& mask = deck.gauges.at(deck.used - 1).mask;
+            mask = std::construct_at(
+                reinterpret_cast<KingdomsProgress*>(deck.windows.at(deck.windows.allocate(size)))
+            );
+            return mask;
+        };
+        widgets.create_progress = [](void* p, KingdomsProgress& mask) {
+            gui::ProgressGroupServices services{};
+            services.context = p;
+            services.store = self(p).windows.store;
+            services.gadget_construct = [](void* context,
+                                           KingdomsProgress& bar) -> KingdomsProgress& {
+                gui::Window::construct(bar.window, 0, self(context).windows.desk());
+                return bar;
+            };
+            return &gui::progress_construct(mask, services, self(p).windows.hooks);
+        };
+        widgets.place_child = [](void* p,
+                                 KingdomsProgress* child,
+                                 const char* name,
+                                 int32_t x,
+                                 int32_t y,
+                                 int32_t width,
+                                 int32_t height,
+                                 KingdomsWindow* parent,
+                                 int32_t shown) {
+            auto& w = child->window;
+            auto a = self(p).access();
+            boneyards::assign_name(w, name, a);
+            w.left = x;
+            w.top = y;
+            w.width = width;
+            w.height = height;
+            w.enabled = static_cast<uint8_t>(shown);
+            self(p).attach(w, *parent);
+        };
+        widgets.set_colour =
+            [](void* p, KingdomsProgress* child, int32_t r, int32_t g, int32_t b, int32_t alpha) {
+                gui::gui_set_brush(
+                    self(p).windows.desk(),
+                    child->window,
+                    static_cast<uint8_t>(r),
+                    static_cast<uint8_t>(g),
+                    static_cast<uint8_t>(b),
+                    static_cast<uint8_t>(alpha)
+                );
+            };
+        ui::hud::ui_hud_place_unit_bars(*bar, windows.desk(), hooks);
+        for (auto ref : sources) {
+            auto& old = windows.record<KingdomsWindow>(ref);
+            if (old.close)
+                access().remove_child(access().parent(&old), &old);
+        }
+        for (auto id : source_images)
+            boneyards::image_release(id);
+    }
+
+    void source(oa_ref32 ref, const formats::gui::Widget& widget) {
+        auto& w = windows.record<KingdomsWindow>(ref);
+        if (widget.kind == formats::gui::Kind::static_widget)
+            labels.push_back(ref);
+        windows.allocate_frames(w);
+        if (!same_name(widget.name.text, "HealthBar") && !same_name(widget.name.text, "ManaBar"))
+            return;
+        if (w.state_count != OA_KINGDOMS_WINDOW_STATES || widget.frames.empty())
+            throw std::runtime_error("Unexpected unit bar picture states.");
+        const auto& named = widget.frames.front();
+        auto& gauge = gauges.at(sources.size());
+        uint32_t start = Gauge::picture_base;
+        const auto stem = std::filesystem::path(named.gaf.text).stem().string();
+        for (size_t i = 0; i < gauge.frames.size(); ++i) {
+            const auto name = stem + std::to_string(i);
+            auto& images = host.images;
+            const auto count =
+                images.frame_count(images.self, named.gaf.text.c_str(), name.c_str(), 0);
+            gauge.frames[i].resize(static_cast<size_t>(std::max(count, 1)));
+            gauge.pictures[i] = {start, gauge.frames[i]};
+            start += static_cast<uint32_t>(gauge.frames[i].size() * sizeof(int32_t));
+        }
+        const int32_t image = boneyards::image_load(
+            named.gaf.text.c_str(), named.sequence.text.c_str(), named.frame, named.flag
+        );
+        if (image < 0)
+            throw std::runtime_error("Missing unit bar image " + named.gaf.text);
+        windows.write_word(w.frame_begin, static_cast<uint32_t>(image));
+        source_images.push_back(image);
+        sources.push_back(ref);
+        constexpr uint32_t text_bytes = OA_KINGDOMS_WINDOW_STATES * sizeof(int32_t);
+        w.text_begin = windows.allocate(text_bytes);
+        w.text_end = w.text_cap = w.text_begin + text_bytes;
+        for (size_t i = 0; i < OA_KINGDOMS_WINDOW_STATES; ++i) {
+            int32_t handle = -1;
+            if (i < widget.texts.size() && !widget.texts[i].text.text.empty()) {
+                handle = static_cast<int32_t>(windows.helps.size());
+                windows.helps.push_back(widget.texts[i].text.text);
+            }
+            windows.write_word(
+                w.text_begin + static_cast<uint32_t>(4 * i), static_cast<uint32_t>(handle)
+            );
+        }
+    }
+
+    Cards(AssetStore& files, PictureCache& cache, const formats::gui::Widget& root)
+        : host(files, cache), files_(files), cache_(cache) {
+        Images installed(host);
+        windows.bind();
+        windows.blocks = std::make_unique<Records::Blocks>();
+        windows.store.release = [](void* p, oa_ref32 ref) {
+            if (!ref)
+                return;
+            auto& pool = *static_cast<Records*>(p)->blocks;
+            pool.free.emplace(pool.live.at(ref), ref);
+            pool.live.erase(ref);
+        };
+        windows.build(root);
+        windows.bytes.resize(windows.bytes.size() + 2 * kStoreBytes);
+        host.ui.block = windows.desktop;
+        auto& toolkit = windows.hooks;
+        const auto base_notify = toolkit.notify;
+        toolkit = {};
+        toolkit.context = this;
+        toolkit.is_class = [](void* p, oa_ref32 ref, const char* type) {
+            return self(p).is_class(ref, type);
+        };
+        toolkit.create_text = [](void* p, const char* text, int32_t) {
+            auto& strings = self(p).windows.helps;
+            strings.emplace_back(text);
+            return static_cast<int32_t>(strings.size() - 1);
+        };
+        toolkit.release_text = [](void* p, int32_t id) {
+            if (id >= 0)
+                self(p).windows.helps.at(static_cast<size_t>(id)).clear();
+        };
+        root_notify = base_notify;
+        toolkit.notify = [](void* p, oa_ref32 target, const gui::WindowNotify* notice) {
+            auto& deck = self(p);
+            auto& w = deck.windows.record<KingdomsWindow>(target);
+            if (target == deck.windows.panel)
+                deck.root_notify(&deck.windows, target, notice);
+            else if (target == deck.bottom)
+                gui::toolkit_ops::forward_notify(&w, notice, deck.access());
+            else
+                gui::group_box_forward_message(w, notice, deck.access());
+        };
+        toolkit.pulse_tree = [](void* p, oa_ref32 root_ref) {
+            auto& deck = self(p);
+            gui::toolkit_ops::window_pulse_tree(
+                &deck.windows.record<KingdomsWindow>(root_ref), deck.access()
+            );
+        };
+        toolkit.pulse = [](void* p, oa_ref32 id) {
+            auto& deck = self(p);
+            if (auto* gauge = deck.find(id))
+                gauge->label->pulse(gauge->storage(), deck.animation);
+        };
+        bind_brushes();
+        bind_labels();
+        for (size_t i = 0; i < root.children.size(); ++i) {
+            const auto& menu = root.children[i];
+            if (!same_name(menu.name.text, "BottomBar"))
+                continue;
+            bottom = windows.controls[i].window;
+            bar = &windows.record<ui::hud::BottomBar>(bottom);
+            const auto groups = windows.add_children(bottom, menu);
+            for (size_t j = 0; j < groups.size(); ++j) {
+                const auto& group = menu.children[j];
+                if (!same_name(group.name.text, "UnitInfoGroup"))
+                    continue;
+                const auto ids = windows.add_children(groups[j], group);
+                for (size_t k = 0; k < ids.size(); ++k) {
+                    const auto& panel = group.children[k];
+                    const auto index = same_name(panel.name.text, "UnitInfo1")   ? 0
+                                       : same_name(panel.name.text, "UnitInfo2") ? 1
+                                                                                 : -1;
+                    if (index < 0)
+                        continue;
+                    auto& card = panels[static_cast<size_t>(index)];
+                    card.ref = ids[k];
+                    card.fields = windows.add_children(ids[k], panel);
+                    for (size_t n = 0; n < card.fields.size(); ++n)
+                        source(card.fields[n], panel.children[n]);
+                }
+            }
+            place();
+        }
+    }
+
+    ~Cards() {
+        Images installed(host);
+        for (auto& gauge : gauges) {
+            if (!gauge.label)
+                continue;
+            gui::gui_clear_brush(gauge.mask->window, windows.desk());
+            gauge.label->destroy(gauge.storage(), animation);
+        }
+    }
+
+    void draw(present::surface::Frame& frame) {
+        Images installed(host);
+        host.target = &frame;
+        for (auto& gauge : gauges)
+            if (gauge.label)
+                (void)gauge.label->draw(gauge.storage(), animation);
+        host.target = nullptr;
+    }
+
+    decltype(gui::ToolkitHooks::notify) root_notify{};
+    AssetStore& files_;
+    PictureCache& cache_;
+    std::map<std::string, int32_t> frames;
+    int32_t countdown{};
+    std::string cursor;
+
+    void pulse(uint32_t now, std::string_view sequence) {
+        Images installed(host);
+        cursor = sequence;
+        const uint32_t elapsed = now - host.ui.closing_object;
+        host.ui.closing_object = now;
+        gui::FrameCursor step{};
+        step.context = this;
+        step.step = [](void* p, oa_ref32) {
+            auto& deck = self(p);
+            formats::gui::Frame picture{};
+            picture.gaf.text = cursor_file;
+            picture.sequence.text = deck.cursor;
+            const auto count = picture_count(deck.files_, deck.cache_, picture);
+            gui::toolkit_ops::cursor_step_frame(
+                deck.frames[deck.cursor], count, deck.countdown, [&](int32_t index) {
+                    picture.frame = index;
+                    return static_cast<int32_t>(picture_delay(deck.files_, deck.cache_, picture));
+                }
+            );
+        };
+        gui::gui_pulse_desktop(host.ui, elapsed, windows.desk(), step);
+    }
+};
+
+void MenuInput::pulse_cards(uint32_t now, std::string_view sequence) {
+    if (cards_)
+        cards_->pulse(now, sequence);
+}
+
+int32_t MenuInput::cursor_frame(std::string_view name) const {
+    if (!cards_)
+        return 0;
+    const auto found = cards_->frames.find(std::string(name));
+    return found == cards_->frames.end() ? 0 : found->second;
+}
+
+void MenuInput::draw_cards(present::surface::Frame& frame) {
+    if (cards_)
+        cards_->draw(frame);
+}
 
 MenuInput::MenuInput(
     const oa::formats::gui::Widget& root, const oa::AssetStore* demo, GameSound* sound
@@ -1853,28 +2312,40 @@ void MenuInput::update_unit_menu(
 ) {
     auto desktop = std::make_unique<MenuInput>(root, nullptr, playback);
     auto& records = *desktop->records_;
-    const auto update = [&](formats::gui::Widget& menu,
+    if (active)
+        desktop->cards_ = std::move(active->cards_);
+    if (!desktop->cards_)
+        desktop->cards_ = std::make_unique<Cards>(orders.files, orders.cache, root);
+    auto& cards = *desktop->cards_;
+    const auto update = [&](Records& host_records,
+                            formats::gui::Widget& menu,
                             oa_ref32 ref,
+                            const std::vector<oa_ref32>& children,
                             bool unit_card,
                             const KingdomsUnit* shown) {
-        const auto children = records.add_children(ref, menu);
         struct Controls {
             Records& windows;
             AssetStore& files;
             const ui::hud::CardHooks& source;
             oa::formats::gui::Widget& menu;
             const std::vector<oa_ref32>& children;
+            Cards* gauges;
 
             oa::formats::gui::Widget& widget(oa_ref32 window) {
                 const auto it = std::find(children.begin(), children.end(), window);
                 return menu.children.at(static_cast<size_t>(it - children.begin()));
             }
-        } controls{records, orders.files, info.card, menu, children};
+        } controls{
+            host_records, orders.files, info.card, menu, children, unit_card ? &cards : nullptr
+        };
 
-        gui::DesktopRecords windows{records.store, {}, records.desktop};
+        gui::DesktopRecords windows{host_records.store, {}, host_records.desktop};
         windows.hooks.context = &controls;
         windows.hooks.is_class = [](void* context, oa_ref32 id, const char* name) {
-            const auto& widget = static_cast<Controls*>(context)->widget(id);
+            auto& row = *static_cast<Controls*>(context);
+            if (row.gauges)
+                return row.gauges->is_class(id, name);
+            const auto& widget = row.widget(id);
             return widget.kind == oa::formats::gui::Kind::static_widget &&
                    same_name(name, "Static");
         };
@@ -1895,8 +2366,32 @@ void MenuInput::update_unit_menu(
             caption.alignment = style;
         };
         if (unit_card) {
-            for (const auto id : children)
-                records.allocate_frames(records.record<KingdomsWindow>(id));
+            windows.hooks.create_color = [](void* p, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+                auto& h = static_cast<Controls*>(p)->windows.hooks;
+                return h.create_color(h.context, r, g, b, a);
+            };
+            windows.hooks.release_color = [](void* p, int32_t id) {
+                auto& h = static_cast<Controls*>(p)->windows.hooks;
+                h.release_color(h.context, id);
+            };
+            card.progress_limit = [](void* p, KingdomsWindow& label, uint32_t limit) {
+                auto& deck = static_cast<Controls*>(p)->windows;
+                ui::hud::CommandUi ui{};
+                ui.store = deck.store;
+                ui.hooks = deck.hooks;
+                ui::hud::ui_hud_find_progress_widget(ui, label, static_cast<int32_t>(limit));
+            };
+            card.progress_amount = [](void* p, KingdomsWindow& label, uint32_t amount) {
+                auto& deck = static_cast<Controls*>(p)->windows;
+                ui::hud::CommandUi ui{};
+                ui.store = deck.store;
+                ui.hooks = deck.hooks;
+                ui::hud::DesktopHooks hooks{};
+                hooks.progress_value = [](void*, KingdomsProgress& mask, int32_t value) {
+                    gui::progress_set_value(mask, value);
+                };
+                ui::hud::ui_hud_find_progress_bar(ui, label, static_cast<int32_t>(amount), hooks);
+            };
             card.store = windows.store;
             card.toolkit = windows.hooks;
             Records::bind_portrait<Controls>(card);
@@ -1918,47 +2413,48 @@ void MenuInput::update_unit_menu(
             };
             ui::hud::BottomBar bar{};
             ui::hud::ui_hud_fill_selected_unit_card(
-                bar, shown, records.record<KingdomsWindow>(ref), card
+                bar, shown, host_records.record<KingdomsWindow>(ref), card
             );
         } else {
             if (!orders.selected.empty()) {
-                records.unit_panel = ref;
-                records.update_orders(
+                host_records.unit_panel = ref;
+                host_records.update_orders(
                     orders, info.card, menu, children, active ? active->records_.get() : nullptr
                 );
             } else {
                 ui::hud::CommandUi commands{};
-                commands.store = records.store;
-                commands.hooks = records.hooks;
+                commands.store = host_records.store;
+                commands.hooks = host_records.hooks;
                 ui::hud::ui_hud_set_unit_menu_help(
-                    &records.record<KingdomsWindow>(records.panel), commands
+                    &host_records.record<KingdomsWindow>(host_records.panel), commands
                 );
             }
 
             if (playfield) {
-                auto& screen = records.record<KingdomsWindow>(records.panel);
+                auto& screen = host_records.record<KingdomsWindow>(host_records.panel);
                 ui::hud::info_desktop_help(screen, inspected, game, windows, info);
                 if (screen.help_text >= 0)
-                    records.help_text = records.helps.at(static_cast<size_t>(screen.help_text));
+                    host_records.help_text =
+                        host_records.helps.at(static_cast<size_t>(screen.help_text));
             }
             auto resources = info;
             resources.card = card;
             ui::hud::info_resource_controls(
-                records.record<KingdomsWindow>(ref),
+                host_records.record<KingdomsWindow>(ref),
                 game.players[game.local_seat],
                 windows,
                 resources
             );
         }
         const gui::ToolkitAccess access(windows.store, windows.hooks);
-        menu.state = records.record<KingdomsWindow>(ref).state_index;
+        menu.state = host_records.record<KingdomsWindow>(ref).state_index;
         for (size_t j = 0; j < children.size(); ++j) {
-            const auto& window = records.record<KingdomsWindow>(children[j]);
+            const auto& window = host_records.record<KingdomsWindow>(children[j]);
             menu.children[j].state = window.state_index;
             menu.children[j].enabled = window.enabled;
             auto& child = menu.children[j];
-            if (unit_card)
-                records.apply_images(child, window, access);
+            if (unit_card && !window.close)
+                host_records.apply_images(child, window, access);
             if (same_name(child.name.text, kHelpControl) && child.state >= 0 &&
                 static_cast<size_t>(child.state) < child.texts.size())
                 set_hover_text(child.texts[child.state], desktop->help_text());
@@ -1969,25 +2465,25 @@ void MenuInput::update_unit_menu(
         auto& menu = root.children[i];
         const auto ref = records.controls[i].window;
         if (same_name(menu.name.text, "UnitMenu")) {
-            update(menu, ref, false, nullptr);
+            update(records, menu, ref, records.add_children(ref, menu), false, nullptr);
         } else if (same_name(menu.name.text, "BottomBar")) {
-            const auto groups = records.add_children(ref, menu);
-            for (size_t j = 0; j < groups.size(); ++j) {
-                auto& group = menu.children[j];
+            for (auto& group : menu.children) {
                 if (!same_name(group.name.text, "UnitInfoGroup"))
                     continue;
-                const auto cards = records.add_children(groups[j], group);
-                for (size_t k = 0; k < cards.size(); ++k) {
-                    auto& panel = group.children[k];
-                    if (same_name(panel.name.text, "UnitInfo1"))
-                        update(panel, cards[k], true, inspected);
-                    else if (same_name(panel.name.text, "UnitInfo2"))
-                        update(
-                            panel,
-                            cards[k],
-                            true,
-                            ui::hud::info_order_target(inspected, game, nullptr, info)
-                        );
+                for (auto& panel : group.children) {
+                    const bool primary = same_name(panel.name.text, "UnitInfo1");
+                    if (!primary && !same_name(panel.name.text, "UnitInfo2"))
+                        continue;
+                    const auto& card = cards.panels[primary ? 0 : 1];
+                    update(
+                        cards.windows,
+                        panel,
+                        card.ref,
+                        card.fields,
+                        true,
+                        primary ? inspected
+                                : ui::hud::info_order_target(inspected, game, nullptr, info)
+                    );
                 }
             }
         }

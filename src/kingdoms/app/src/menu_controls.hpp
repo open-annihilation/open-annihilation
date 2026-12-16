@@ -233,14 +233,16 @@ picture_delay(AssetStore& store, PictureCache& cache, const formats::gui::Frame&
 /// @param y the pointer's row
 /// @param[in,out] cache the files read so far
 /// @param sequence cursor art selected by the menu or battle command
-/// @return empty when it was drawn; otherwise why it could not be
+/// @param index current frame of the cursor sequence
+/// @return an empty string on success or the drawing error
 [[nodiscard]] std::string draw_cursor(
     oa::AssetStore& store,
     oa::kingdoms::present::surface::Frame& frame,
     int32_t x,
     int32_t y,
     PictureCache& cache,
-    std::string_view sequence = cursor_sequence
+    std::string_view sequence = cursor_sequence,
+    int32_t index = 0
 );
 
 } // namespace oa::kingdoms::app

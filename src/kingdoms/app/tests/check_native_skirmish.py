@@ -213,15 +213,15 @@ def attack(flight, command):
 # last tick when a result interrupts a longer request.
 BASE_TRACE = "8bf0a869ca02cc55960774682f156649558bf76525ad2c6ceb1c9ad3e9c4183d"
 FRAMES = {
-    "target-barracks": (900, 54, "38bd8bf1603b2e1325504e044d161dd8cef33f8569d9f77429425e142979670d",
+    "target-barracks": (900, 54, "adbbe973af5073b79db91d60eb3d01edec770a2f026f3994c6b26850a7599656",
                         "494cc7c851b0d0ef5bc04f5b40b39e43443757792ef71573d94d117f533a2e45"),
-    "target-tower": (900, 54, "509411875a700d7b9f79ee58b5e9cefa54ae31276db55ae0c99aaf7307c25eaf",
+    "target-tower": (900, 54, "aee71dd286fc48446eae074811df03e8fec20a41ea0e2a68a3070c79abfec8d0",
                      "d73362819d80c25c6d93c8534f7205acf715685171a2b16f15bd62d005284617"),
     "target-cleared": (1800, 54, "71d4e364b5f564e68b06610d835dc0814ef887ea8376a66fe1ac8ffbdeaa8ed4",
                        "19f23581ac684047d1de151fd96f8535c74a11c5c1c54ff51bcbb9b168c75391"),
-    "spells-early": (10, None, "5a7db193af39484ef39c92d43497a6cff4f750b7678f3103c7a27e7b2293bf2d",
+    "spells-early": (10, None, "c565ba49b5f903321a911d096baa8f49dd1bdd5b7d529da0990185845718a27a",
                      "4a2120584e84602001de77eb56f9ca49c2a749305ea456a76e9acdaa0bdcf43b"),
-    "spells-ready": (2400, None, "e9fb2f84b0e3c322d030799ad46af8b4bfa1ff86b0fe715251eb7cd4bca86f07",
+    "spells-ready": (2400, None, "43e0d2a3e704170118e7ce79a86e6e6802013b5ee1d8c05fa0de45f0fccdc9a4",
                      "ce034968da0f6025535e47d56a7c60a5242470fe18ee6ebedbdfb8cb1d0e2359"),
     "aramon": (3000, 54, "a50aebfa31dc5880bf4da816830820ef37c7657b43c63b3778c8b0de51040698", BASE_TRACE),
     "taros": (3000, 285, "d0e4d802669fd8e7e24c3616fbfa3e350ab0c7125cad51d5647c9ba4baf4beb7", BASE_TRACE),

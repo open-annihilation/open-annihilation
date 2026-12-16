@@ -92,6 +92,11 @@ enum class BattleAction : uint8_t;
 /// @return cursor sequence in the match archive
 [[nodiscard]] std::string_view battle_cursor(LiveBattle& battle);
 
+/// Returns the displayed cursor's animation index.
+/// @param battle live match
+/// @return zero before the first pulse
+[[nodiscard]] int32_t battle_cursor_frame(LiveBattle& battle);
+
 /// Routes view keys, selection and movement to a running match.
 /// @param[in,out] battle running match
 /// @param event key or pointer input in the battle view

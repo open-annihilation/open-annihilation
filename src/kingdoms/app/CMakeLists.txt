@@ -649,7 +649,7 @@ if(BUILD_TESTING)
     file(WRITE "${oa_setup_path}-frame-selected.txt" ${oa_frame_setup} ${oa_castle_start}
       "Selected local units: 1.\n" ${oa_player_units} ${oa_selected_panels} ${oa_player_end})
     oa_skirmish_frame_check("Abnar's Terrace" selected 594
-      294f4adeda9bf1a86f0ea2e9e5a573e24b6caef2b8195b65adc1f3bac91ce00b
+      b2801cfbdef6fa5354f0d57de3c2014902ae0335032de5c0a9ed6766c31f70bb
       ${oa_castle_trace} selected --input-events "${oa_setup_path}-selected.json")
     file(WRITE "${oa_setup_path}-frame-construction.txt" ${oa_frame_setup} ${oa_castle_start}
       "Viewing seat 1, slot 285, build remaining 0.709627.\n"
@@ -672,7 +672,7 @@ if(BUILD_TESTING)
     # Isolate the selection ring and builder panel from health plates.
     file(WRITE "${oa_setup_path}-builder.json" [=[{"select_visible":true,"steps":[]}]=])
     oa_skirmish_frame_check("Abnar's Terrace" builder 594
-      4696f86d957df6b3bfb202cddc1110623d468a071c7fa10b7f8df4ea4c17aad7
+      e160ff4eef1f14eee57bc70b375c669b1f1e131e1ee0a5beceac3be6145a339b
       ${oa_castle_trace} selected --input-events "${oa_setup_path}-builder.json")
     file(WRITE "${oa_setup_path}-health.json" [=[{"view_unit":285,"show_damage":true,"steps":[]}]=])
     oa_skirmish_frame_check("Abnar's Terrace" health 594

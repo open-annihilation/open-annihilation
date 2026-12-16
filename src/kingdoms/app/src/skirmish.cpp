@@ -4312,7 +4312,13 @@ void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
         inspected,
         playfield,
         info,
-        {selection, setup.slots, selected, setup.types.weapons, setup.battle.hooks, setup.artwork},
+        {selection,
+         setup.slots,
+         selected,
+         setup.types.weapons,
+         setup.battle.hooks,
+         setup.artwork,
+         setup.panel_pictures},
         setup.sound_device
     );
 }
@@ -4421,6 +4427,7 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         if (auto drawn = draw_controls(store, panel, frame, cache); !drawn.problem.empty())
             return drawn.problem;
     }
+    setup.battle_controls->draw_cards(frame);
     if (game.finish_clock >= 0) {
         const bool cleared = (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0;
         const std::string_view file = cleared ? ui::hud::victory_file : ui::hud::defeat_file;
@@ -11348,6 +11355,11 @@ std::string_view battle_cursor(LiveBattle& battle) {
                : cursor_sequence;
 }
 
+int32_t battle_cursor_frame(LiveBattle& battle) {
+    auto& controls = battle.state->battle_controls;
+    return controls ? controls->cursor_frame(battle_cursor(battle)) : 0;
+}
+
 std::shared_ptr<LiveBattle> begin_battle(const platform::Options& options) {
     auto battle = std::make_shared<LiveBattle>();
     battle->use_left_click = options.flag("InterfaceOptions", "UseLeftClickIface", true);
@@ -11988,6 +12000,10 @@ std::string step_battle(
             frame = state.software->frame;
         return {};
     }
+    if (state.battle_controls)
+        state.battle_controls->pulse_cards(
+            fixed ? battle.display_frames : display_clock(state), battle_cursor(battle)
+        );
     const bool first = !state.presenting;
     const bool had_arrived = state.arrived.has_value();
     if (first) {

@@ -230,7 +230,20 @@ class MenuInput {
         std::span<const data::defs_units::LoadedWeapon> weapons;
         const ui::hud::BattleFrameHooks& battle;
         AssetStore& files;
+        PictureCache& cache;
     };
+
+    /// Updates active unit labels and the battle pointer.
+    /// @param now sampled desktop clock
+    /// @param sequence active cursor name
+    void pulse_cards(uint32_t now, std::string_view sequence);
+    /// Paints unit gauges above the installed card backgrounds.
+    /// @param[in,out] frame battle picture
+    void draw_cards(present::surface::Frame& frame);
+    /// Returns the active frame of the named pointer.
+    /// @param name cursor sequence
+    /// @return zero before the first pulse
+    [[nodiscard]] int32_t cursor_frame(std::string_view name) const;
 
     /// Applies the HUD's selection and resource state to the installed unit panel.
     /// @param[in,out] active desktop that owns capture between frames
@@ -393,6 +406,8 @@ class MenuInput {
 
     struct Records;
     std::unique_ptr<Records> records_;
+    struct Cards;
+    std::unique_ptr<Cards> cards_;
 };
 
 } // namespace oa::kingdoms::app

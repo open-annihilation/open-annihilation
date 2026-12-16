@@ -13,6 +13,17 @@
 
 namespace oa::kingdoms::app {
 
+/// Clips and fills a progress rectangle on a software frame.
+/// @param[in,out] target destination picture
+/// @param x left edge
+/// @param y top edge
+/// @param w pixel width
+/// @param h pixel height
+/// @param brush packed colour
+void fill_progress(
+    present::surface::Frame& target, int32_t x, int32_t y, int32_t w, int32_t h, int32_t brush
+);
+
 /// Owns the installed interface translation table for a screen's lifetime.
 struct InterfaceLabels : data::languages::TranslationTable {
     /// Reads all installed translations.

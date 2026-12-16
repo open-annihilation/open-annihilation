@@ -651,12 +651,14 @@ std::string draw_cursor(
     int32_t x,
     int32_t y,
     PictureCache& cache,
-    std::string_view sequence
+    std::string_view sequence,
+    int32_t index
 ) {
     Drawing drawing(store, frame, *cache.parts);
     gui::Frame named;
     named.gaf.text = std::string(cursor_file);
     named.sequence.text = std::string(sequence);
+    named.frame = index;
     if (!draw_named(*cache.parts, named, x, y))
         return cache.parts->problem.empty() ? "The cursor could not be drawn."
                                             : cache.parts->problem;

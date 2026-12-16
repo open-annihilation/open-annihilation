@@ -1623,7 +1623,8 @@ bool step_game(void* context) {
             runtime.battle_x,
             runtime.battle_y,
             runtime.pictures,
-            battle_cursor(*runtime.battle)
+            battle_cursor(*runtime.battle),
+            battle_cursor_frame(*runtime.battle)
         );
     if (!problem.empty()) {
         fail(runtime, std::move(problem));

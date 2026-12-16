@@ -127,6 +127,22 @@ LoadDialog::~LoadDialog() {
     front::ui_close_load_screen(screen, hooks_);
 }
 
+void fill_progress(
+    present::surface::Frame& target, int32_t x, int32_t y, int32_t w, int32_t h, int32_t brush
+) {
+    const auto first = std::max<int64_t>(0, x);
+    const auto end = std::min<int64_t>(target.width(), int64_t(x) + w);
+    const auto bottom = std::min<int64_t>(target.height(), int64_t(y) + h);
+    if (first >= end)
+        return;
+    for (auto row = std::max<int64_t>(0, y); row < bottom; ++row)
+        std::fill_n(
+            target.pixels() + row * target.stride() + first,
+            end - first,
+            static_cast<uint16_t>(brush)
+        );
+}
+
 void LoadDialog::draw() {
     if (const auto problem = draw_panel(store_, panel_, canvas, pictures_); !problem.empty())
         throw std::runtime_error(problem);
@@ -135,18 +151,7 @@ void LoadDialog::draw() {
     ui::gui::ToolkitHooks paint{};
     paint.context = &canvas;
     paint.fill_color = [](void* p, int32_t x, int32_t y, int32_t w, int32_t h, int32_t brush) {
-        auto& target = *static_cast<present::surface::Frame*>(p);
-        const auto first = std::max<int64_t>(0, x);
-        const auto end = std::min<int64_t>(target.width(), int64_t(x) + w);
-        const auto bottom = std::min<int64_t>(target.height(), int64_t(y) + h);
-        if (first >= end)
-            return;
-        for (auto row = std::max<int64_t>(0, y); row < bottom; ++row)
-            std::fill_n(
-                target.pixels() + row * target.stride() + first,
-                end - first,
-                static_cast<uint16_t>(brush)
-            );
+        fill_progress(*static_cast<present::surface::Frame*>(p), x, y, w, h, brush);
     };
     const ui::gui::ToolkitAccess access(records, paint);
     formats::gui::Widget visible;
