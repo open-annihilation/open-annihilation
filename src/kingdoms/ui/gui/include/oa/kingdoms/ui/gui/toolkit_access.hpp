@@ -11,6 +11,7 @@
 #pragma once
 
 #include "oa/boneyards/controls.hpp"
+#include "oa/boneyards/drawing.hpp"
 #include "oa/boneyards/routing.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 #include "oa/kingdoms/ui/gui.hpp"
@@ -23,6 +24,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <string_view>
 #include <type_traits>
 
@@ -144,6 +146,17 @@ inline constexpr boneyards::ops::ControlRules controls{
     boneyards::ops::ControlSlots::fixed,
     boneyards::ops::MoveMiss::handle,
     boneyards::ops::CheckTracking::transitions_only
+};
+
+/// Draws keep the original caption, pass the full check-box width, and use
+/// left-aligned byte text. The single-line edit has no child draw.
+inline constexpr toolkit_ops::DrawRules drawing{
+    controls.slots,
+    toolkit_ops::CaptionRead::before_face,
+    toolkit_ops::LabelWidth::full,
+    toolkit_ops::EmptyRange::fill_zero,
+    toolkit_ops::EditChildren::none,
+    1
 };
 
 /// Desktop inset in pixels when placing a top-level window.
@@ -640,6 +653,187 @@ class ToolkitAccess {
     /// Fills a rectangle with a brush.
     void fill_color(int32_t x, int32_t y, int32_t width, int32_t height, int32_t brush) const {
         need(hooks_.fill_color, "fill_color")(hooks_.context, x, y, width, height, brush);
+    }
+
+    /// Rules for the controls' paint handlers.
+    static constexpr auto draw_rules = toolkit_rules::drawing;
+
+    /// Sends the draw message to each live child.
+    void draw_children(KingdomsWindow* w) const {
+        toolkit_ops::window_draw_children(w, codes(), *this);
+    }
+
+    /// Frames a focused control when the desktop has a drawing service.
+    void focus_frame(toolkit_ops::FrameRect r) const {
+        toolkit_ops::draw_focus_frame(
+            hooks_.draw_service,
+            r,
+            [this](oa_ref32 service, int32_t x, int32_t y, int32_t width, int32_t height) {
+                need(hooks_.focus_frame, "focus_frame")(
+                    hooks_.context, service, x, y, width, height
+                );
+            }
+        );
+    }
+
+    /// Uses the regular text service for all static labels.
+    bool custom_label(KingdomsWindow*, int32_t) const { return false; }
+
+    /// Paints a stored caption.
+    void draw_label(int32_t font, toolkit_ops::FrameRect r, int32_t text) const {
+        need(hooks_.draw_label, "draw_label")(
+            hooks_.context, font, r.x, r.y, r.width, r.height, text
+        );
+    }
+
+    /// Measures an icon.
+    void image_size(int32_t image, int32_t* width, int32_t* height) const {
+        need(hooks_.image_size, "image_size")(hooks_.context, image, width, height);
+    }
+
+    /// The gap after the check mark in pixels.
+    int32_t label_gap(KingdomsCheckBox* box) const { return box->caption_inset; }
+
+    /// Text retained during the press.
+    int32_t saved_text(KingdomsStageButton* stage) const { return stage->latched_text; }
+
+    /// The frame is showing its icon.
+    bool minimized(KingdomsIWindow* frame) const { return frame->filled != 0; }
+
+    /// The list's highlight is hidden.
+    bool hide_selection(KingdomsListBox* list) const { return list->hide_selection != 0; }
+
+    /// Row compared with the visible interval.
+    int32_t selection_index(KingdomsListBox* list) const { return list_selected(list); }
+
+    /// Unfocused row brush.
+    int32_t highlight(KingdomsListBox* list) const { return list->selected_brush; }
+
+    /// Focused row brush.
+    int32_t focused_highlight(KingdomsListBox* list) const { return list->row_brush; }
+
+    /// A drag has a drop outline to show.
+    bool dragging(KingdomsDockBar* bar) const { return bar->draw_frame != 0; }
+
+    /// The proposed drop rectangle in desktop coordinates.
+    toolkit_ops::FrameRect outline(KingdomsDockBar* bar) const {
+        return {bar->rect_left, bar->rect_top, bar->rect_width, bar->rect_height};
+    }
+
+    /// Stores the proposed left edge.
+    void set_outline_x(KingdomsDockBar* bar, int32_t value) const { bar->rect_left = value; }
+
+    /// Stores the proposed top edge.
+    void set_outline_y(KingdomsDockBar* bar, int32_t value) const { bar->rect_top = value; }
+
+    /// Stores the proposed width.
+    void set_outline_width(KingdomsDockBar* bar, int32_t value) const { bar->rect_width = value; }
+
+    /// Stores the proposed height.
+    void set_outline_height(KingdomsDockBar* bar, int32_t value) const { bar->rect_height = value; }
+
+    /// Paints the drop target.
+    void draw_frame(toolkit_ops::FrameRect r) const {
+        need(hooks_.draw_frame, "draw_frame")(hooks_.context, r.x, r.y, r.width, r.height);
+    }
+
+    /// The edit box displays its byte buffer directly.
+    const char* box_display(KingdomsEditBox* box) const { return box_text(box); }
+
+    /// Horizontal text margin in pixels.
+    template <class Edit>
+    int32_t inset(Edit* edit) const {
+        return edit->inset;
+    }
+
+    /// Height of the edit box's caret.
+    int32_t caret_height(KingdomsEditBox* box) const { return box->pixel_measure; }
+
+    /// Measures through the last byte before the caret.
+    int32_t prefix_width(KingdomsEditBox* box, int32_t last) const {
+        return need(hooks_.prefix_width, "prefix_width")(
+            hooks_.context, font(*box), box_text(box), last
+        );
+    }
+
+    /// Paints the edit box caret.
+    void draw_caret(int32_t x, int32_t y, int32_t visible, int32_t height) const {
+        need(hooks_.draw_caret, "draw_caret")(hooks_.context, x, y, visible, height);
+    }
+
+    /// Paints the given characters before the temporary string expires.
+    void
+    draw_string(int32_t face, toolkit_ops::FrameRect r, const char* text, int32_t style) const {
+        need(hooks_.draw_string, "draw_string")(
+            hooks_.context, face, r.x, r.y, r.width, r.height, text, style
+        );
+    }
+
+    /// Draws since the start of the cycle, compared as an unsigned count.
+    uint32_t counter(KingdomsSingleEdit* edit) const {
+        return static_cast<uint32_t>(edit->repeat_counter);
+    }
+
+    /// Stores the advanced or reset blink counter.
+    void set_counter(KingdomsSingleEdit* edit, int32_t value) const {
+        edit->repeat_counter = value;
+    }
+
+    /// Length of a complete blink cycle.
+    uint32_t period(KingdomsSingleEdit* edit) const {
+        return static_cast<uint32_t>(edit->repeat_period);
+    }
+
+    /// The caret waits until the second half of the cycle.
+    bool blinks(KingdomsSingleEdit* edit) const { return edit->repeat_gated != 0; }
+
+    /// The caret is enabled.
+    bool caret_visible(KingdomsSingleEdit* edit) const { return edit->repeat_on != 0; }
+
+    /// Default height of the selection band.
+    int32_t caret_height(KingdomsSingleEdit* edit) const { return edit->text_size; }
+
+    /// Brush for the selection.
+    int32_t selection_color(KingdomsSingleEdit* edit) const { return edit->colour_tail; }
+
+    /// First visible character.
+    int32_t first_visible(KingdomsSingleEdit* edit) const { return edit->visible_start; }
+
+    /// End of the visible span, exclusive.
+    int32_t last_visible(KingdomsSingleEdit* edit) const { return edit->visible_end; }
+
+    /// Height in pixels before subtracting the line's leading.
+    int32_t line_height(int32_t face) const {
+        return need(hooks_.line_height, "line_height")(hooks_.context, face);
+    }
+
+    /// Checks the first stored character, independently of the visible span.
+    bool has_text(KingdomsSingleEdit* edit) const {
+        const char* text = resolve<char>(edit->text.characters);
+        return text != nullptr && *text != '\0';
+    }
+
+    /// Measures a selection endpoint from the first visible character.
+    int32_t span_width(KingdomsSingleEdit* edit, int32_t first, int32_t last) const {
+        const auto run = edit_span(edit, first, last);
+        return need(hooks_.text_width, "text_width")(hooks_.context, font(*edit), run.c_str());
+    }
+
+    /// Paints only the visible bytes.
+    void draw_entry(
+        KingdomsSingleEdit* edit,
+        toolkit_ops::FrameRect r,
+        int32_t first,
+        int32_t last,
+        int32_t style
+    ) const {
+        const auto run = edit_span(edit, first, last);
+        draw_string(font(*edit), r, run.c_str(), style);
+    }
+
+    /// Asks the control's own handler to draw the caret.
+    void draw_edit_caret(KingdomsSingleEdit* edit) const {
+        need(hooks_.draw_edit_caret, "draw_edit_caret")(hooks_.context, reference(edit));
     }
 
     /// Makes a text handle from bytes in a style.
@@ -1609,6 +1803,20 @@ class ToolkitAccess {
         if (desk != nullptr) {
             desk->leading[word] = value;
         }
+    }
+
+    /// Copies a byte range, clipping a long count at the stored string's end.
+    std::string edit_span(KingdomsSingleEdit* edit, int32_t first, int32_t last) const {
+        const auto begin = static_cast<uint32_t>(first);
+        const auto count = static_cast<uint32_t>(last) - begin;
+        const auto length = edit->text.length;
+        if (begin >= length) {
+            return {};
+        }
+        const auto available = length - begin;
+        return std::string(
+            resolve<char>(edit->text.characters) + begin, count < available ? count : available
+        );
     }
 
     /// The box's text buffer.

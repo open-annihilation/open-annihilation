@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "draw_access.hpp"
 #include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "ops_defaults.hpp"
@@ -37,10 +38,7 @@ Area desktop_area() {
 }
 
 void set_outline(DockBar* bar, int32_t x, int32_t y, int32_t width, int32_t height) {
-    bar->outline_x = x;
-    bar->outline_y = y;
-    bar->outline_width = width;
-    bar->outline_height = height;
+    ops::set_outline(bar, {x, y, width, height}, detail::DrawAccess{});
 }
 
 /// Tests whether a class name is "DockBar".
@@ -120,24 +118,7 @@ bool dock_bar_mouse_move(Window* self, const Message* msg) {
 /// @param self bar (a DockBar record) to draw
 /// @return true (handled)
 bool dock_bar_draw(Window* self) {
-    if (window_is_shown(self)) {
-        const int32_t state = self->states.current;
-        const Handle image =
-            state >= 0 && state < self->states.count ? self->states.images[state] : k_no_handle;
-        if (image < 0) {
-            if (self->color >= 0) {
-                color_fill(self->x, self->y, self->width, self->height, self->color);
-            }
-        } else {
-            image_draw(self->x, self->y, self->width, self->height, image);
-        }
-        window_draw_children(self);
-        DockBar* bar = as_dock(self);
-        if (bar->dragging != 0) {
-            draw_frame(bar->outline_x, bar->outline_y, bar->outline_width, bar->outline_height);
-        }
-    }
-    return true;
+    return ops::dock_bar_draw(as_dock(self), detail::DrawAccess{});
 }
 
 void dock_bar_destroy(Window* self) {

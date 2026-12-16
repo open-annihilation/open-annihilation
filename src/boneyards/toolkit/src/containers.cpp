@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "draw_access.hpp"
 #include "list.hpp"
 #include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/routing.hpp"
@@ -41,24 +42,6 @@ void destroy_record(Window* self) {
 
 int32_t zero_type_code() {
     return 0;
-}
-
-// Image or caption of the current state, then the children.
-bool draw_image_text_children(Window* self) {
-    if (window_is_shown(self)) {
-        const int32_t state = self->states.current;
-        const bool valid = state >= 0 && state < self->states.count;
-        const Handle image = valid ? self->states.images[state] : k_no_handle;
-        const Handle text = valid ? self->states.texts[state] : k_no_handle;
-        if (image >= 0) {
-            image_draw(self->x, self->y, self->width, self->height, image);
-        }
-        if (text >= 0) {
-            text_draw(self->font, self->x, self->y, self->width, self->height, text);
-        }
-        window_draw_children(self);
-    }
-    return true;
 }
 
 /// Field and service calls for the containers' focus scans, the forward
@@ -399,7 +382,7 @@ Window* group_box_child_at(Window* self, int32_t x, int32_t y) {
 /// @param self window to draw
 /// @return true (handled)
 bool group_box_draw(Window* self) {
-    return draw_image_text_children(self);
+    return ops::group_box_draw(self, detail::DrawAccess{});
 }
 
 constexpr WindowOps make_group_box_ops() {
@@ -496,24 +479,7 @@ const char* iwindow_state_name(Window* self, int32_t state) {
 /// @param self window (an IWindow record) to draw
 /// @return true (handled)
 bool iwindow_draw(Window* self) {
-    if (!window_is_shown(self)) {
-        return true;
-    }
-    auto* w = reinterpret_cast<IWindow*>(self);
-    const int32_t state = self->states.current;
-    const Handle image =
-        state >= 0 && state < self->states.count ? self->states.images[state] : k_no_handle;
-    if (image >= 0) {
-        image_draw(self->x, self->y, self->width, self->height, image);
-    } else if (self->color >= 0) {
-        color_fill(self->x, self->y, self->width, self->height, self->color);
-    }
-    if (w->minimized == 0) {
-        window_draw_children(self);
-    } else if (self->focused != 0) {
-        draw_focus_frame(self->x, self->y, self->width, self->height);
-    }
-    return true;
+    return ops::iwindow_draw(reinterpret_cast<IWindow*>(self), detail::DrawAccess{});
 }
 
 constexpr WindowOps make_iwindow_ops() {

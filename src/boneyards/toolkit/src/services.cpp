@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Service singletons and their null-safe call wrappers.
+#include "oa/boneyards/drawing.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/present/surface.hpp"
 
@@ -263,10 +264,15 @@ void sound_beep() {
 }
 
 void draw_focus_frame(int32_t x, int32_t y, int32_t width, int32_t height) {
-    DrawService* s = g_services.draw;
-    if (s != nullptr && s->focus_frame != nullptr) {
-        s->focus_frame(s->self, x, y, width, height);
-    }
+    ops::draw_focus_frame(
+        g_services.draw,
+        {x, y, width, height},
+        [](DrawService* s, int32_t left, int32_t top, int32_t w, int32_t h) {
+            if (s->focus_frame != nullptr) {
+                s->focus_frame(s->self, left, top, w, h);
+            }
+        }
+    );
 }
 
 void draw_frame(int32_t x, int32_t y, int32_t width, int32_t height) {

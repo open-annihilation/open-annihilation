@@ -6,7 +6,9 @@
 // is what was typed. Text is kept as typed, one character at a time.
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
+#include "draw_access.hpp"
 #include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/boneyards/utf8.hpp"
@@ -240,6 +242,59 @@ int32_t edit_box_type_code() {
     return 0;
 }
 
+/// Masks the typed and composing characters alike.
+std::string masked_text(const EditBox* box) {
+    const auto count = box->length + composition_count(box);
+    return std::string(static_cast<size_t>(count), box->mask);
+}
+
+/// Measures the visual prefix including the input method's composition.
+int32_t displayed_prefix(const EditBox* box, int32_t last) {
+    const int32_t through = last + composition_count(box);
+    if (box->mask != '\0') {
+        const auto shown = masked_text(box);
+        return text_prefix_width(box->base.font, shown.c_str(), through);
+    }
+    if (box->text == nullptr || (box->caret <= 0 && !composing(box))) {
+        return 0;
+    }
+    std::string shown(box->text);
+    shown.insert(
+        static_cast<size_t>(utf8::offset(box->text, box->caret)), edit_box_composition(box)
+    );
+    shown.resize(static_cast<size_t>(utf8::offset(shown.c_str(), through + 1)));
+    return text_width(box->base.font, shown.c_str());
+}
+
+struct BoxDrawAccess : detail::DrawAccess {
+    mutable std::string masked;
+
+    /// Keeps the mask alive until the draw returns.
+    const char* box_display(EditBox* box) const {
+        if (box->mask == '\0') {
+            return edit_box_shown(box);
+        }
+        masked = masked_text(box);
+        return masked.c_str();
+    }
+
+    int32_t caret(EditBox* box) const { return box->caret; }
+
+    int32_t caret_height(EditBox* box) const { return box->caret_height; }
+
+    int32_t inset(EditBox* box) const { return box->padding; }
+
+    int32_t prefix_width(EditBox* box, int32_t last) const { return displayed_prefix(box, last); }
+
+    void draw_string(Handle font, ops::FrameRect r, const char* text, int32_t style) const {
+        text_draw_string(font, r.x, r.y, r.width, r.height, text, style);
+    }
+
+    void draw_caret(int32_t left, int32_t top, int32_t visible, int32_t height) const {
+        boneyards::draw_caret(left, top, visible, height);
+    }
+};
+
 /// Draws an edit box: its face, the text left-aligned inside the padding and,
 /// while focused, the focus frame and a 1-pixel caret.
 ///
@@ -253,58 +308,7 @@ int32_t edit_box_type_code() {
 /// @param self edit box (an EditBox record) to draw
 /// @return true (handled)
 bool edit_box_draw(Window* self) {
-    if (!window_is_shown(self)) {
-        return true;
-    }
-    EditBox* box = as_edit(self);
-    const int32_t state = self->states.current;
-    const Handle image =
-        state >= 0 && state < self->states.count ? self->states.images[state] : k_no_handle;
-    if (image < 0) {
-        color_fill(self->x, self->y, self->width, self->height, self->color);
-    } else {
-        image_draw(self->x, self->y, self->width, self->height, image);
-    }
-    const int32_t masks = box->length + composition_count(box);
-    char stack[k_edit_box_capacity + 1];
-    char* heap = nullptr;
-    char* shown = stack;
-    if (box->mask != '\0' && masks > k_edit_box_capacity) {
-        heap = static_cast<char*>(std::malloc(static_cast<std::size_t>(masks) + 1));
-        if (heap == nullptr) {
-            std::abort();
-        }
-        shown = heap;
-    }
-    const char* drawn = box->text;
-    if (box->mask != '\0') {
-        fill_repeated(shown, box->mask, masks);
-        drawn = shown;
-    } else {
-        drawn = edit_box_shown(box);
-    }
-    if (drawn[0] != '\0') {
-        text_draw_string(
-            self->font,
-            box->padding + self->x,
-            self->y,
-            usable_width(box),
-            self->height,
-            drawn,
-            text_style::left
-        );
-    }
-    if (self->focused != 0) {
-        draw_focus_frame(self->x, self->y, self->width, self->height);
-        draw_caret(
-            edit_box_caret_distance(box) + self->x,
-            (self->height - box->caret_height) / 2 + self->y,
-            1,
-            box->caret_height
-        );
-    }
-    std::free(heap);
-    return true;
+    return ops::edit_box_draw(as_edit(self), BoxDrawAccess{});
 }
 
 /// Handles typing and caret keys in an edit box.
@@ -426,39 +430,7 @@ const char* edit_box_shown(EditBox* box) {
 }
 
 int32_t edit_box_caret_distance(const EditBox* box) {
-    const int32_t visual = box->caret + composition_count(box);
-    int32_t prefix = 0;
-    if (box->mask != '\0') {
-        const int32_t masks = box->length + composition_count(box);
-        char stack[k_edit_box_capacity + 1];
-        char* heap = nullptr;
-        char* shown = stack;
-        if (masks > k_edit_box_capacity) {
-            heap = static_cast<char*>(std::malloc(static_cast<std::size_t>(masks) + 1));
-            if (heap == nullptr) {
-                std::abort();
-            }
-            shown = heap;
-        }
-        fill_repeated(shown, box->mask, masks);
-        prefix = text_prefix_width(box->base.font, shown, visual - 1);
-        std::free(heap);
-    } else if (box->text != nullptr && (box->caret > 0 || composing(box))) {
-        const int32_t bytes = static_cast<int32_t>(std::strlen(box->text)) +
-                              static_cast<int32_t>(std::strlen(edit_box_composition(box))) + 1;
-        auto* shown = static_cast<char*>(std::malloc(static_cast<std::size_t>(bytes)));
-        if (shown == nullptr) {
-            std::abort();
-        }
-        utf8::splice_into(shown, box->text, box->caret, box->composition);
-        const int32_t cut = utf8::offset(shown, visual);
-        const char saved = shown[cut];
-        shown[cut] = '\0';
-        prefix = text_width(box->base.font, shown);
-        shown[cut] = saved;
-        std::free(shown);
-    }
-    return prefix + box->padding + 1;
+    return displayed_prefix(box, box->caret - 1) + box->padding + 1;
 }
 
 void edit_box_insert_text(EditBox* box, const char* text) {

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "draw_access.hpp"
 #include "list.hpp"
 #include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/toolkit.hpp"
@@ -30,24 +31,6 @@ void destroy_record(Window* self) {
 
 bool horizontal(const Window* w) {
     return w->height < w->width;
-}
-
-// Background image or colour, focus frame, then children.
-bool draw_body(Window* self, bool focus_frame) {
-    const int32_t state = self->states.current;
-    const Handle image =
-        state >= 0 && state < self->states.count ? self->states.images[state] : k_no_handle;
-    if (image < 0) {
-        if (self->color >= 0) {
-            color_fill(self->x, self->y, self->width, self->height, self->color);
-        }
-    } else {
-        image_draw(self->x, self->y, self->width, self->height, image);
-    }
-    if (focus_frame && self->focused != 0) {
-        draw_focus_frame(self->x, self->y, self->width, self->height);
-    }
-    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -258,11 +241,7 @@ void slider_on_notify(Window* self, const Notify* notify) {
 /// @param self slider to draw
 /// @return true (handled)
 bool slider_draw(Window* self) {
-    if (window_is_shown(self)) {
-        draw_body(self, true);
-        window_draw_children(self);
-    }
-    return true;
+    return ops::slider_draw(self, detail::DrawAccess{});
 }
 
 /// Moves the slider from the keyboard: Page Up and Page Down by the page
@@ -590,24 +569,7 @@ void list_on_notify(Window* self, const Notify* notify) {
 /// @param self list (a ListBox record) to draw
 /// @return true (handled)
 bool list_draw(Window* self) {
-    if (!window_is_shown(self)) {
-        return true;
-    }
-    ListBox* list = as_list(self);
-    draw_body(self, false);
-    if (list->no_highlight == 0) {
-        const int32_t selected = list_box_selected(list);
-        if (selected + 1 < self->children.count && list->top <= list->selected &&
-            list->selected <= list->last) {
-            Window* item = self->children.items[selected + 1];
-            if (item != nullptr && list->highlight >= 0) {
-                const Handle color = self->focused != 0 ? list->focused_highlight : list->highlight;
-                color_fill(item->x, item->y, item->width, item->height, color);
-            }
-        }
-    }
-    window_draw_children(self);
-    return true;
+    return ops::list_draw(as_list(self), detail::DrawAccess{});
 }
 
 /// Lays the list out again after a geometry change (the refresh slot),

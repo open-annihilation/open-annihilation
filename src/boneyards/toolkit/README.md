@@ -50,6 +50,25 @@ storage for each slot they use. The stage stores the previous state and
 caption through a callback, and radios check the sibling count again after
 each selection notice.
 
+### Widget drawing
+
+`oa/boneyards/drawing.hpp` shares the paints for buttons, labels, sliders,
+lists, grids, dock bars, frames, progress bars and both text edits. A radio
+uses `button_draw` and a page uses `group_box_draw`. Pass the base window
+to these two, `static_draw`, `slider_draw` and `grid_box_draw`. The other
+draws take the control itself. Each takes the owner's access last.
+`set_outline` stores the proposed dock rectangle. `draw_focus_frame`
+takes the service, the rectangle and the function that calls the service.
+
+`DrawRules` selects the state row bounds, when a button reads its caption,
+the width beside a check mark, the zero-range fill, the single-line edit's
+child draw and the left alignment style. The toolkit uses the remaining
+width beside a check mark and paints a single-line edit's children even
+when it is hidden. Its access also handles modern labels, input method
+composition and password masks. Kingdoms uses `ToolkitAccess` with
+`toolkit_rules::drawing`. Its owner binds the image, text and frame
+services, the edit caret slot and the child handlers.
+
 ## State
 
 Reads the installed services and the font atlases. Writes the windows'
@@ -88,6 +107,11 @@ The test links the GUI target for that access. The shared header library
 remains independent of the GUI.
 `boneyards-shared-bodies` exercises the toolkit's control tables, a radio
 group that grows during notification, and state operations on a third shape.
+
+The same tests exercise every widget draw. The toolkit test checks the
+ordered paints through the actual control tables and a progress bar with
+a different record layout. The packed test checks reference rectangles,
+brushes, strings, child order and all changes to the control.
 
 ## Limitations
 

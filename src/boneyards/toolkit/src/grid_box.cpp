@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "draw_access.hpp"
 #include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "ops_defaults.hpp"
@@ -125,18 +126,7 @@ void grid_box_on_notify(Window* self, const Notify* notify) {
 /// @param self grid to draw
 /// @return true (handled)
 bool grid_box_draw(Window* self) {
-    if (window_is_shown(self)) {
-        const int32_t state = self->states.current;
-        const Handle image =
-            state >= 0 && state < self->states.count ? self->states.images[state] : k_no_handle;
-        if (image >= 0) {
-            image_draw(self->x, self->y, self->width, self->height, image);
-        } else {
-            color_fill(self->x, self->y, self->width, self->height, self->color);
-        }
-        window_draw_children(self);
-    }
-    return true;
+    return ops::grid_box_draw(self, detail::DrawAccess{});
 }
 
 /// Frees a GridBox: its items, the empty-cell image, the cell sounds that are

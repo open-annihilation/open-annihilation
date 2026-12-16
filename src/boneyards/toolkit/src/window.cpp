@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "draw_access.hpp"
 #include "list.hpp"
 #include "ops_defaults.hpp"
 #include "oa/boneyards/operations.hpp"
@@ -17,14 +18,9 @@ namespace {
 
 /// Reads and writes a toolkit window, and calls the toolkit services. The
 /// shared operations call these instead of taking a pointer to a member.
-struct WindowAccess {
-    int32_t x(const Window& self) const { return self.x; }
-
-    int32_t y(const Window& self) const { return self.y; }
-
-    int32_t width(const Window& self) const { return self.width; }
-
-    int32_t height(const Window& self) const { return self.height; }
+struct WindowAccess : detail::DrawAccess {
+    using DrawAccess::state;
+    using DrawAccess::state_count;
 
     void set_x(Window& self, int32_t value) const { self.x = value; }
 
@@ -34,11 +30,7 @@ struct WindowAccess {
 
     void set_height(Window& self, int32_t value) const { self.height = value; }
 
-    Window* parent(const Window* self) const { return self->parent; }
-
     void set_parent(Window& self, Window* parent) const { self.parent = parent; }
-
-    uint8_t shown(const Window* self) const { return self->visible; }
 
     void set_shown(Window& self, uint8_t value) const { self.visible = value; }
 
@@ -46,11 +38,7 @@ struct WindowAccess {
 
     void set_name(Window& self, char* value) const { self.name = value; }
 
-    int32_t state(const Window& self) const { return self.states.current; }
-
     int32_t state(const WindowStates& self) const { return self.current; }
-
-    int32_t state_count(const Window& self) const { return self.states.count; }
 
     int32_t state_count(const WindowStates& self) const { return self.count; }
 
@@ -64,8 +52,6 @@ struct WindowAccess {
 
     void set_focusable(Window& self, uint8_t value) const { self.focusable = value; }
 
-    uint8_t focused(const Window& self) const { return self.focused; }
-
     uint8_t keep_place(const Window& self) const { return self.keep_place; }
 
     void set_keep_place(Window& self, uint8_t value) const { self.keep_place = value; }
@@ -74,11 +60,7 @@ struct WindowAccess {
 
     void set_cursor_id(Window& self, int32_t value) const { self.cursor = value; }
 
-    int32_t color(const Window& self) const { return self.color; }
-
     void set_color(Window& self, int32_t value) const { self.color = value; }
-
-    int32_t font(const Window& self) const { return self.font; }
 
     void set_font(Window& self, int32_t value) const { self.font = value; }
 
@@ -100,14 +82,6 @@ struct WindowAccess {
 
     void set_ops(Window& self, const WindowOps* ops) const { self.ops = ops; }
 
-    int32_t empty_handle() const { return k_no_handle; }
-
-    int32_t child_count(const Window* self) const { return self->children.count; }
-
-    Window* child_at(const Window* self, int32_t index) const {
-        return self->children.items[index];
-    }
-
     void remove_child_at(Window* self, int32_t index) const {
         list_remove_at(&self->children, index);
     }
@@ -126,13 +100,9 @@ struct WindowAccess {
 
     void free_children(Window* self) const { list_free(&self->children); }
 
-    int32_t image_at(const Window& self, int32_t index) const { return self.states.images[index]; }
-
     void set_image_at(Window& self, int32_t index, int32_t value) const {
         self.states.images[index] = value;
     }
-
-    int32_t text_at(const Window& self, int32_t index) const { return self.states.texts[index]; }
 
     void set_text_at(Window& self, int32_t index, int32_t value) const {
         self.states.texts[index] = value;
@@ -147,10 +117,6 @@ struct WindowAccess {
     void release_image(int32_t handle) const { image_release(handle); }
 
     void add_image(int32_t handle) const { image_add_ref(handle); }
-
-    void draw_image(int32_t x, int32_t y, int32_t width, int32_t height, int32_t image) const {
-        image_draw(x, y, width, height, image);
-    }
 
     void release_text(int32_t handle) const { text_release(handle); }
 
@@ -187,10 +153,6 @@ struct WindowAccess {
 
     int32_t create_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a) const {
         return color_create(r, g, b, a);
-    }
-
-    void fill_color(int32_t x, int32_t y, int32_t width, int32_t height, int32_t color) const {
-        color_fill(x, y, width, height, color);
     }
 
     void release_font(int32_t handle) const { font_release(handle); }

@@ -11,6 +11,9 @@
 #include <cstring>
 
 #include <initializer_list>
+#include <string>
+#include <vector>
+#include "oa/boneyards/drawing.hpp"
 
 #include "oa/test/check.hpp"
 #include "oa/boneyards/controls.hpp"
@@ -754,6 +757,404 @@ void test_control_shape() {
 
 } // namespace
 
+namespace drawing {
+
+enum class Kind {
+    image,
+    fill,
+    label,
+    size,
+    focus,
+    child,
+    frame,
+    text,
+    caret,
+    measure,
+    prefix,
+    line,
+    lookup
+};
+
+struct Paint {
+    Kind kind{};
+    int32_t x{}, y{}, width{}, height{}, handle{}, font{};
+    std::string text{};
+    bool operator==(const Paint&) const = default;
+};
+
+std::vector<Paint> paints;
+Window* change_state{};
+
+void install(Services& services) {
+    static ImageService images{};
+    static TextService texts{};
+    static ColorService colors{};
+    static DrawService draw{};
+    static FontService fonts{};
+    images.size = [](void*, Handle image, int32_t* w, int32_t* h) {
+        paints.push_back({Kind::size, 0, 0, 0, 0, image});
+        *w = 13;
+        *h = 8;
+    };
+    images.draw = [](void*, int32_t x, int32_t y, int32_t w, int32_t h, Handle id) {
+        paints.push_back({Kind::image, x, y, w, h, id});
+        if (change_state)
+            change_state->states.current = 2;
+    };
+    colors.fill = [](void*, int32_t x, int32_t y, int32_t w, int32_t h, Handle id) {
+        paints.push_back({Kind::fill, x, y, w, h, id});
+    };
+    texts.draw = [](void*, Handle font, int32_t x, int32_t y, int32_t w, int32_t h, Handle id) {
+        paints.push_back({Kind::label, x, y, w, h, id, font});
+    };
+    texts.get = [](void*, Handle id) {
+        paints.push_back({Kind::lookup, 0, 0, 0, 0, id});
+        return "abc";
+    };
+    texts.draw_string = [](void*,
+                           Handle font,
+                           int32_t x,
+                           int32_t y,
+                           int32_t w,
+                           int32_t h,
+                           const char* text,
+                           int32_t style) {
+        paints.push_back({Kind::text, x, y, w, h, style, font, text});
+    };
+    texts.measure_string = [](void*, Handle font, int32_t* w, int32_t* h, const char* text) {
+        paints.push_back({Kind::measure, 0, 0, 0, 0, 0, font, text});
+        *w = static_cast<int32_t>(std::strlen(text)) * 5;
+        *h = 11;
+    };
+    texts.prefix_width = [](void*, Handle font, const char* text, int32_t last) {
+        paints.push_back({Kind::prefix, 0, 0, 0, 0, last, font, text});
+        return 23;
+    };
+    fonts.line_height = [](void*, Handle font) {
+        paints.push_back({Kind::line, 0, 0, 0, 0, 0, font});
+        return 14;
+    };
+    draw.focus_frame = [](void*, int32_t x, int32_t y, int32_t w, int32_t h) {
+        paints.push_back({Kind::focus, x, y, w, h});
+    };
+    draw.frame = [](void*, int32_t x, int32_t y, int32_t w, int32_t h) {
+        paints.push_back({Kind::frame, x, y, w, h});
+    };
+    draw.caret = [](void*, int32_t x, int32_t y, int32_t visible, int32_t h) {
+        paints.push_back({Kind::caret, x, y, visible, h});
+    };
+    services.images = &images;
+    services.texts = &texts;
+    services.colors = &colors;
+    services.draw = &draw;
+    services.fonts = &fonts;
+}
+
+void face(Window* w) {
+    window_set_state_count(w, 3);
+    w->visible = 1;
+    w->focused = 1;
+    w->font = 12;
+    w->x = 11;
+    w->y = -3;
+    w->width = 73;
+    w->height = 23;
+    w->color = 33;
+    w->states.current = 1;
+    w->states.images[1] = 9;
+    w->states.texts[1] = 63;
+    w->states.texts[2] = 72;
+}
+
+void expect(Window* w, std::initializer_list<Paint> events) {
+    // A null slot separates two children so a row after the gap can be selected.
+    WindowOps ops = k_window_ops;
+    ops.draw = [](Window* child) {
+        paints.push_back({Kind::child, child->x});
+        return true;
+    };
+    Window first{};
+    Window last{};
+    first.ops = last.ops = &ops;
+    last.x = 19;
+    last.y = 37;
+    last.width = 51;
+    last.height = 8;
+    Window* children[] = {&first, nullptr, &last};
+    const auto saved = w->children;
+    w->children = {children, 3, 3};
+    paints.clear();
+    OA_CHECK(w->ops->draw(w));
+    w->children = saved;
+    OA_CHECK(paints == std::vector<Paint>(events));
+}
+
+void draws(Services services) {
+    install(services);
+    const auto previous = services_install(services);
+    using enum Kind;
+    const Paint picture{image, 11, -3, 73, 23, 9};
+    const Paint band{fill, 11, -3, 73, 23, 33};
+    const Paint ring{focus, 11, -3, 73, 23};
+    const Paint caption{label, 11, -3, 73, 23, 63, 12};
+    const Paint first{child};
+    const Paint last{child, 19};
+    for (auto* button : {button_create(), radio_button_create()}) {
+        face(button);
+        expect(button, {picture, {label, 12, -2, 73, 23, 63, 12}, ring});
+        change_state = button;
+        expect(button, {picture, {label, 11, -3, 73, 23, 72, 12}, ring});
+        change_state = nullptr;
+        button->states.current = 0;
+        button->states.images[0] = 0;
+        button->states.texts[0] = 0;
+        expect(button, {{image, 11, -3, 73, 23, 0}, {label, 11, -3, 73, 23, 0, 12}, ring});
+        button->states.current = 3;
+        button->focused = 0;
+        expect(button, {band});
+        button->visible = 0;
+        expect(button, {});
+        window_destroy(button);
+    }
+    auto* stage = stage_button_create();
+    face(&stage->base);
+    stage->base.states.images[1] = -1;
+    stage->base.states.texts[1] = -1;
+    stage->saved_text = 55;
+    expect(&stage->base, {band, {label, 17, -2, 73, 23, 55, 12}, ring});
+    stage->base.states.texts[1] = -2;
+    expect(&stage->base, {band, ring});
+    window_destroy(&stage->base);
+
+    auto* mark = check_box_create();
+    face(&mark->base);
+    mark->label_gap = 7;
+    expect(
+        &mark->base,
+        {{size, 0, 0, 0, 0, 9}, {image, 11, 4, 13, 8, 9}, {label, 31, -3, 53, 23, 63, 12}, ring}
+    );
+    mark->base.states.images[1] = -1;
+    expect(&mark->base, {{label, 18, -3, 66, 23, 63, 12}, ring});
+    window_destroy(&mark->base);
+
+    auto* title = static_create();
+    face(title);
+    expect(title, {picture, {lookup, 0, 0, 0, 0, 63}, caption});
+    window_destroy(title);
+    auto* page = group_box_create();
+    face(page);
+    expect(page, {picture, caption, first, last});
+    window_destroy(page);
+    auto* track = slider_create();
+    face(&track->base);
+    expect(&track->base, {picture, ring, first, last});
+    track->base.states.images[1] = -1;
+    track->base.color = -1;
+    expect(&track->base, {ring, first, last});
+    window_destroy(&track->base);
+    auto* grid = grid_box_create();
+    face(&grid->base);
+    grid->base.states.images[1] = -1;
+    grid->base.color = -1;
+    expect(&grid->base, {{fill, 11, -3, 73, 23, -1}, first, last});
+    window_destroy(&grid->base);
+    auto* frame_window = iwindow_create();
+    face(&frame_window->base);
+    expect(&frame_window->base, {picture, first, last});
+    frame_window->minimized = 1;
+    expect(&frame_window->base, {picture, ring});
+    window_destroy(&frame_window->base);
+    auto* dock = dock_bar_create();
+    face(&dock->base);
+    const Message press = message(MessageCode::left_down, 0, 15, 4, 1);
+    OA_CHECK(dock->base.ops->left_down(&dock->base, &press));
+    expect(&dock->base, {picture, first, last, {frame, 11, -3, 73, 23}});
+    dock->dragging = 0;
+    expect(&dock->base, {picture, first, last});
+    window_destroy(&dock->base);
+
+    auto* list = list_box_create();
+    face(&list->base);
+    list->top = list->last = list->selected = 1;
+    list->highlight = 35;
+    list->focused_highlight = 65;
+    expect(&list->base, {picture, {fill, 19, 37, 51, 8, 65}, first, last});
+    list->base.focused = 0;
+    expect(&list->base, {picture, {fill, 19, 37, 51, 8, 35}, first, last});
+    list->log_mode = 1;
+    expect(&list->base, {picture, first, last});
+    list->log_mode = 0;
+    list->no_highlight = 1;
+    expect(&list->base, {picture, first, last});
+    window_destroy(&list->base);
+
+    auto* meter = progress_create();
+    face(&meter->base);
+    meter->reverse = 1;
+    progress_set(meter, 3, 7);
+    expect(&meter->base, {{fill, 53, -3, 31, 23, 33}});
+    meter->base.width = 17;
+    meter->base.height = 17;
+    expect(&meter->base, {{fill, 11, 0, 17, 7, 33}});
+    progress_set(meter, 3, 0);
+    expect(&meter->base, {});
+    window_destroy(&meter->base);
+
+    auto* box = edit_box_create();
+    face(&box->base);
+    std::memcpy(box->text, "abcde", 6);
+    box->length = 5;
+    box->caret = 3;
+    box->padding = 5;
+    box->caret_height = 14;
+    expect(
+        &box->base,
+        {picture,
+         {text, 16, -3, 63, 23, 1, 12, "abcde"},
+         ring,
+         {measure, 0, 0, 0, 0, 0, 12, "abc"},
+         {caret, 32, 1, 1, 14}}
+    );
+    box->caret = 1;
+    box->caret_height = 10;
+    expect(
+        &box->base,
+        {picture,
+         {text, 16, -3, 63, 23, 1, 12, "abcde"},
+         ring,
+         {measure, 0, 0, 0, 0, 0, 12, "a"},
+         {caret, 22, 3, 1, 10}}
+    );
+    box->caret_height = 14;
+    box->caret = 0;
+    expect(
+        &box->base, {picture, {text, 16, -3, 63, 23, 1, 12, "abcde"}, ring, {caret, 17, 1, 1, 14}}
+    );
+    box->caret = 3;
+    box->mask = '*';
+    edit_box_set_composition(box, "xy");
+    expect(
+        &box->base,
+        {picture,
+         {text, 16, -3, 63, 23, 1, 12, "*******"},
+         ring,
+         {prefix, 0, 0, 0, 0, 4, 12, "*******"},
+         {caret, 40, 1, 1, 14}}
+    );
+    paints.clear();
+    OA_CHECK(edit_box_caret_distance(box) == 29);
+    OA_CHECK(paints == std::vector<Paint>({{prefix, 0, 0, 0, 0, 4, 12, "*******"}}));
+    window_destroy(&box->base);
+
+    auto* edit = single_edit_create();
+    face(&edit->base);
+    single_edit_set_text(edit, "abcde");
+    edit->first_visible = 1;
+    edit->last_visible = 4;
+    edit->selection_start = 2;
+    edit->selection_end = 5;
+    edit->selection_height = -1;
+    edit->caret_height = -1;
+    edit->selection_color = 77;
+    edit->padding = 4;
+    edit->blink_period = 8;
+    edit->blink_counter = 3;
+    edit->blink = 1;
+    edit->focus_frame = 1;
+    edit->caret_visible = 1;
+    expect(
+        &edit->base,
+        {picture,
+         {line, 0, 0, 0, 0, 0, 12},
+         {measure, 0, 0, 0, 0, 0, 12, "b"},
+         {measure, 0, 0, 0, 0, 0, 12, "bcd"},
+         {fill, 20, 2, 10, 12, 77},
+         {text, 15, -3, 65, 23, 1, 12, "bcd"},
+         ring,
+         first,
+         last}
+    );
+    OA_CHECK(edit->blink_counter == 4);
+    edit->selection_start = edit->selection_end;
+    edit->caret = 1;
+    edit->caret_height = 9;
+    edit->caret_color = 76;
+    edit->blink_counter = 7;
+    edit->mask = '*';
+    expect(
+        &edit->base,
+        {picture, {text, 15, -3, 65, 23, 1, 12, "***"}, ring, {fill, 13, 4, 2, 9, 76}, first, last}
+    );
+    OA_CHECK(edit->blink_counter == 0);
+    // A scrolled password with no visible characters paints no text.
+    edit->base.focused = 0;
+    edit->last_visible = edit->first_visible;
+    expect(&edit->base, {picture, first, last});
+    edit->mask = '\0';
+    single_edit_set_text(edit, "q");
+    edit->first_visible = 0;
+    edit->last_visible = 1;
+    expect(&edit->base, {picture, {text, 15, -3, 65, 23, 1, 12, "q"}, first, last});
+    single_edit_set_text(edit, "");
+    edit->blink_counter = 0;
+    expect(&edit->base, {picture, first, last});
+    OA_CHECK(edit->blink_counter == 1);
+    edit->blink_counter = 0;
+    edit->base.visible = 0;
+    expect(&edit->base, {first, last});
+    OA_CHECK(edit->blink_counter == 0);
+    window_destroy(&edit->base);
+    services_install(previous);
+}
+
+// A third shape puts a wide serial before a window with reordered coordinates.
+void other_shape() {
+    struct Pane {
+        int32_t height{}, left{}, brush{}, width{}, top{};
+    };
+
+    struct Gauge {
+        uint64_t serial{};
+        int32_t range{};
+        Pane pane{};
+        uint8_t reverse{};
+        int32_t value{};
+    };
+
+    struct Fields {
+        Paint* result{};
+        ops::DrawRules draw_rules{};
+
+        Pane& window_of(Gauge& g) const { return g.pane; }
+
+        Pane* parent(const Pane*) const { return nullptr; }
+
+        int32_t shown(const Pane*) const { return 1; }
+
+        int32_t x(const Pane& p) const { return p.left; }
+
+        int32_t y(const Pane& p) const { return p.top; }
+
+        int32_t width(const Pane& p) const { return p.width; }
+
+        int32_t height(const Pane& p) const { return p.height; }
+
+        int32_t color(const Pane& p) const { return p.brush; }
+
+        void fill_color(int32_t x, int32_t y, int32_t w, int32_t h, int32_t id) const {
+            *result = {Kind::fill, x, y, w, h, id};
+        }
+    };
+
+    Gauge bars[2]{};
+    bars[1] = {42, 7, {23, 11, 33, 73, -3}, 1, 3};
+    Paint result{};
+    OA_CHECK(ops::progress_draw(&bars[1], Fields{&result}));
+    const Paint expected{Kind::fill, 53, -3, 31, 23, 33};
+    OA_CHECK(result == expected);
+}
+} // namespace drawing
+
 int main() {
     g_images.release = image_release;
     g_images.add_ref = image_add_ref;
@@ -785,6 +1186,8 @@ int main() {
     s.cursors = &g_cursors;
     services_install(s);
 
+    drawing::draws(s);
+    drawing::other_shape();
     test_state_rows();
     test_parent_font();
     test_default_handlers();

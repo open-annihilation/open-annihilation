@@ -4,8 +4,11 @@
 // SingleEdit: one-line entry with a selection, word movement, a password
 // mask and an optional scrolling view over text wider than the box.
 #include <cstdlib>
+#include <algorithm>
 #include <cstring>
+#include <string>
 
+#include "draw_access.hpp"
 #include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/boneyards/utf8.hpp"
@@ -144,10 +147,10 @@ int32_t composition_width(const SingleEdit* edit) {
 
 // The visible slice, with characters being composed at the caret. The caller
 // frees it.
-char* visible_text(const SingleEdit* edit) {
+char* visible_text(const SingleEdit* edit, int32_t first, int32_t last) {
     const char* body = edit->text != nullptr ? edit->text : "";
-    const int32_t from_byte = utf8::offset(body, edit->first_visible);
-    const int32_t to_byte = utf8::offset(body, edit->last_visible);
+    const int32_t from_byte = utf8::offset(body, first);
+    const int32_t to_byte = utf8::offset(body, last);
     const bool splice = composition_in_view(edit);
     const char* extra = splice ? edit->composition : "";
     const int32_t mid = splice ? utf8::offset(body, edit->caret) : to_byte;
@@ -257,12 +260,12 @@ void draw_caret_bar(SingleEdit* edit) {
 
 // The visible text, left-aligned inside the padding. A marked entry uses the
 // modern faces while they are on, centred on their line.
-void draw_entry_text(SingleEdit* edit, const char* shown) {
+void draw_entry_text(SingleEdit* edit, const char* shown, ops::FrameRect rect, int32_t style) {
     const Window& box = edit->base;
-    const int32_t x = box.x + edit->padding;
-    const int32_t width = box.width + edit->padding * -2;
+    const int32_t x = rect.x;
+    const int32_t width = rect.width;
     if (!entry_modern(edit)) {
-        text_draw_string(box.font, x, box.y, width, box.height, shown, text_style::left);
+        text_draw_string(box.font, x, box.y, width, box.height, shown, style);
         return;
     }
     const ModernChatLine* line = modern_chat_line();
@@ -276,6 +279,58 @@ void draw_entry_text(SingleEdit* edit, const char* shown) {
     }
     modern_chat_paint(shown, x, top + line->ascent, box.modern_ink, x, box.y, width, box.height);
 }
+
+/// Measures and draws character spans using the edit's font and input method.
+struct EntryDrawAccess : detail::DrawAccess {
+    int32_t counter(SingleEdit* edit) const { return edit->blink_counter; }
+
+    void set_counter(SingleEdit* edit, int32_t value) const { edit->blink_counter = value; }
+
+    int32_t period(SingleEdit* edit) const { return edit->blink_period; }
+
+    bool blinks(SingleEdit* edit) const { return edit->blink != 0; }
+
+    bool caret_visible(SingleEdit* edit) const { return edit->caret_visible != 0; }
+
+    int32_t caret_height(SingleEdit* edit) const { return edit->caret_height; }
+
+    int32_t inset(SingleEdit* edit) const { return edit->padding; }
+
+    int32_t first_visible(SingleEdit* edit) const { return edit->first_visible; }
+
+    int32_t last_visible(SingleEdit* edit) const { return edit->last_visible; }
+
+    int32_t selection_color(SingleEdit* edit) const { return edit->selection_color; }
+
+    int32_t line_height(Handle font) const { return font_line_height(font); }
+
+    int32_t span_width(SingleEdit* edit, int32_t first, int32_t last) const {
+        return boneyards::span_width(edit, first, last);
+    }
+
+    void draw_edit_caret(SingleEdit* edit) const { draw_caret_bar(edit); }
+
+    bool has_text(SingleEdit* edit) const { return edit->length > 0 || composing(edit); }
+
+    void draw_entry(
+        SingleEdit* edit, ops::FrameRect rect, int32_t first, int32_t last, int32_t style
+    ) const {
+        if (edit->mask != '\0') {
+            int32_t count = std::max(0, last - first);
+            if (composition_in_view(edit)) {
+                count += utf8::characters(edit->composition);
+            }
+            if (count > 0) {
+                const std::string shown(static_cast<size_t>(count), edit->mask);
+                draw_entry_text(edit, shown.c_str(), rect, style);
+            }
+        } else {
+            char* shown = visible_text(edit, first, last);
+            draw_entry_text(edit, shown, rect, style);
+            std::free(shown);
+        }
+    }
+};
 
 /// Draws a SingleEdit and advances its caret blink.
 ///
@@ -293,91 +348,7 @@ void draw_entry_text(SingleEdit* edit, const char* shown) {
 ///     advances
 /// @return true (handled)
 bool single_edit_draw(Window* self) {
-    if (!window_is_shown(self)) {
-        window_draw_children(self);
-        return true;
-    }
-    SingleEdit* edit = as_single_edit(self);
-    ++edit->blink_counter;
-    const int32_t state = self->states.current;
-    const Handle image =
-        state >= 0 && state < self->states.count ? self->states.images[state] : k_no_handle;
-    if (image >= 0) {
-        image_draw(self->x, self->y, self->width, self->height, image);
-    }
-    if (self->font >= 0) {
-        if (has_selection(edit)) {
-            int32_t height = edit->selection_height;
-            if (height == -1) {
-                height = edit->caret_height;
-                if (height == -1) {
-                    height = font_line_height(self->font) - 2;
-                }
-            }
-            const int32_t left = span_width(edit, edit->first_visible, edit->selection_start);
-            const int32_t end =
-                edit->last_visible < edit->selection_end ? edit->last_visible : edit->selection_end;
-            const int32_t right = span_width(edit, edit->first_visible, end);
-            if (right - left > 0) {
-                color_fill(
-                    edit->padding + self->x + left,
-                    (self->height - height) / 2 + self->y,
-                    right - left,
-                    height,
-                    edit->selection_color
-                );
-            }
-        }
-        const bool show_text = edit->length > 0 || composing(edit);
-        if (show_text) {
-            int32_t count = edit->last_visible - edit->first_visible;
-            if (count < 0) {
-                count = 0;
-            }
-            if (composition_in_view(edit)) {
-                count += utf8::characters(edit->composition);
-            }
-            if (edit->mask != '\0') {
-                if (count > 0) {
-                    constexpr int32_t k_stack = 128;
-                    char stack[k_stack + 1];
-                    char* shown = stack;
-                    char* heap = nullptr;
-                    if (count > k_stack) {
-                        heap = static_cast<char*>(std::malloc(static_cast<size_t>(count) + 1));
-                        if (heap == nullptr) {
-                            std::abort();
-                        }
-                        shown = heap;
-                    }
-                    std::memset(
-                        shown, static_cast<unsigned char>(edit->mask), static_cast<size_t>(count)
-                    );
-                    shown[count] = '\0';
-                    draw_entry_text(edit, shown);
-                    std::free(heap);
-                }
-            } else {
-                char* shown = visible_text(edit);
-                draw_entry_text(edit, shown);
-                std::free(shown);
-            }
-        }
-        if (self->focused != 0) {
-            if (edit->focus_frame != 0) {
-                draw_focus_frame(self->x, self->y, self->width, self->height);
-            }
-            const bool lit = edit->blink == 0 || edit->blink_counter > edit->blink_period / 2;
-            if (lit && edit->caret_visible != 0) {
-                draw_caret_bar(edit);
-            }
-        }
-    }
-    if (edit->blink_period <= edit->blink_counter) {
-        edit->blink_counter = 0;
-    }
-    window_draw_children(self);
-    return true;
+    return ops::single_edit_draw(as_single_edit(self), EntryDrawAccess{});
 }
 
 /// Field and service calls for single_edit_key_down. Shift and Control are read

@@ -21,6 +21,7 @@
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "control_cases.hpp"
+#include "draw_cases.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 
 using namespace oa::boneyards;
@@ -3845,7 +3846,422 @@ void controls() {
 }
 } // namespace control_replay
 
+namespace draw_replay {
+namespace gui = oa::kingdoms::ui::gui;
+using namespace draw_cases;
+using gui::ToolkitAccess;
+
+// All draw sets use the same buffers and service order. Give each buffer
+// its own range of byte references, leaving zero for null.
+constexpr oa_ref32 block_size = 256;
+
+constexpr oa_ref32 block(int32_t buffer) {
+    return static_cast<oa_ref32>(buffer + 1) * block_size;
+}
+
+constexpr oa_ref32 service_ref = block(8);
+
+template <class Ref>
+oa_ref32 address(Ref ref) {
+    return block(ref.buffer) + static_cast<oa_ref32>(ref.offset);
+}
+
+template <class Widget, class Case, class Change>
+void apply(Widget& expected, const Case& c, const Change* changes) {
+    auto* bytes = reinterpret_cast<uint8_t*>(&expected);
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const auto change = changes[c.first_change + i];
+        OA_CHECK(change.buffer == 0 && change.offset < sizeof expected);
+        if (change.offset < sizeof expected)
+            bytes[change.offset] = change.value;
+    }
+}
+
+struct Scene {
+    void* widget{};
+    KingdomsWindow row{};
+    KingdomsWindow other{};
+    int32_t pictures[3]{};
+    int32_t captions[3]{};
+    oa_ref32 children[3]{};
+    char text[8]{};
+
+    template <class Case>
+    void prepare(KingdomsWindow& w, const Case& c) {
+        widget = &w;
+        w.left = c.widget_left;
+        w.top = c.widget_top;
+        w.width = c.widget_width;
+        w.height = c.widget_height;
+        w.enabled = c.widget_enabled;
+        w.active = c.widget_active;
+        w.brush_id = c.widget_brush;
+        w.font_id = c.widget_font;
+        w.state_index = c.widget_state;
+        w.state_count = c.widget_count;
+        w.frame_begin = address(c.widget_images);
+        w.text_begin = address(c.widget_texts);
+        w.children_begin = address(c.widget_begin);
+        w.children_end = address(c.widget_finish);
+        for (int i = 0; i < 3; ++i) {
+            pictures[i] = c.pictures_id[i];
+            captions[i] = c.captions_id[i];
+            children[i] = address(c.children_items[i]);
+        }
+        std::memcpy(text + 1, c.chars_data, sizeof c.chars_data);
+        row.left = 19;
+        row.top = 37;
+        row.width = 51;
+        row.height = 8;
+    }
+
+    gui::ToolkitStore store() {
+        gui::ToolkitStore s{};
+        s.context = this;
+        s.bytes = [](void* p, oa_ref32 ref) -> uint8_t* {
+            auto& scene = *static_cast<Scene*>(p);
+            void* buffers[] = {
+                scene.widget,
+                scene.pictures,
+                scene.captions,
+                scene.children,
+                &scene.row,
+                &scene.other,
+                scene.text
+            };
+            const auto index = ref / block_size - 1;
+            if (index >= std::size(buffers))
+                std::abort();
+            return static_cast<uint8_t*>(buffers[index]) + ref % block_size;
+        };
+        s.reference_of = [](void* p, const void* w) {
+            auto& scene = *static_cast<Scene*>(p);
+            if (w == scene.widget)
+                return block(slider_draw_widget);
+            if (w == &scene.row)
+                return block(slider_draw_row);
+            if (w == &scene.other)
+                return block(slider_draw_other);
+            std::abort();
+        };
+        return s;
+    }
+};
+
+/// Compares the service stream as it arrives. The edit's temporary strings
+/// have value semantics here, so check their bytes against the requested
+/// slice between the construction and release calls.
+template <class Call>
+struct Script {
+    Scene& scene;
+    std::span<const Call> remaining;
+    static constexpr uint32_t stack = UINT32_MAX - 1;
+    static constexpr auto chars = block(slider_draw_chars);
+
+    const Call& take(SliderDrawCalled kind) {
+        if (remaining.empty()) {
+            OA_CHECK(!remaining.empty());
+            static constexpr Call missing{};
+            return missing;
+        }
+        const auto& call = remaining.front();
+        remaining = remaining.subspan(1);
+        OA_CHECK(static_cast<int>(call.called) == static_cast<int>(kind));
+        return call;
+    }
+
+    int32_t expect(SliderDrawCalled kind, std::initializer_list<int32_t> args) {
+        const auto& call = take(kind);
+        OA_CHECK(call.argument_count == args.size());
+        if (call.argument_count == args.size()) {
+            size_t i = 0;
+            for (auto arg : args) {
+                const auto ref = call.arguments[i++];
+                const uint32_t expected = ref.buffer == -2 ? stack : address(ref);
+                OA_CHECK(static_cast<uint32_t>(arg) == expected);
+            }
+        }
+        return static_cast<int32_t>(call.result.offset);
+    }
+
+    void slice(const char* text) {
+        const auto& call = take(slider_draw_calls_slice);
+        OA_CHECK(call.argument_count == 4);
+        OA_CHECK(call.arguments[0].buffer == single_edit_draw_widget);
+        OA_CHECK(call.arguments[0].offset == offsetof(KingdomsSingleEdit, text));
+        OA_CHECK(call.arguments[1].buffer == -2);
+        const auto first = static_cast<size_t>(call.arguments[2].offset);
+        const auto count = static_cast<size_t>(call.arguments[3].offset);
+        const std::string_view stored(scene.text + 1);
+        OA_CHECK(first <= stored.size() && std::string_view(text) == stored.substr(first, count));
+    }
+
+    gui::ToolkitHooks hooks() {
+        gui::ToolkitHooks h{};
+        h.context = this;
+        h.draw_service = service_ref;
+        h.draw_image = [](void* p, int32_t x, int32_t y, int32_t w, int32_t height, int32_t image) {
+            auto& s = *static_cast<Script*>(p);
+            s.expect(slider_draw_calls_image, {x, y, w, height, image});
+            // This image advances the state before its caption is painted.
+            if (image == 81)
+                static_cast<KingdomsWindow*>(s.scene.widget)->state_index = 2;
+        };
+        h.fill_color = [](void* p, int32_t x, int32_t y, int32_t w, int32_t height, int32_t color) {
+            static_cast<Script*>(p)->expect(slider_draw_calls_fill, {x, y, w, height, color});
+        };
+        h.focus_frame =
+            [](void* p, oa_ref32 service, int32_t x, int32_t y, int32_t w, int32_t height) {
+                OA_CHECK(service == service_ref);
+                static_cast<Script*>(p)->expect(slider_draw_calls_focus, {x, y, w, height});
+            };
+        h.draw_label = [](void* p,
+                          int32_t font,
+                          int32_t x,
+                          int32_t y,
+                          int32_t w,
+                          int32_t height,
+                          int32_t text) {
+            static_cast<Script*>(p)->expect(slider_draw_calls_label, {font, x, y, w, height, text});
+        };
+        h.handle = [](void* p, oa_ref32 child, int32_t code, const gui::WindowMessage* msg) {
+            OA_CHECK(code == 1 && msg == nullptr);
+            return static_cast<Script*>(p)->expect(
+                       slider_draw_calls_child, {static_cast<int32_t>(child), -2}
+                   ) != 0;
+        };
+        h.image_size = [](void* p, int32_t image, int32_t* w, int32_t* height) {
+            static_cast<Script*>(p)->expect(slider_draw_calls_size, {image, -2, -2});
+            *w = 13;
+            *height = 8;
+        };
+        h.draw_frame = [](void* p, int32_t x, int32_t y, int32_t w, int32_t height) {
+            static_cast<Script*>(p)->expect(slider_draw_calls_frame, {x, y, w, height});
+        };
+        h.draw_string = [](void* p,
+                           int32_t font,
+                           int32_t x,
+                           int32_t y,
+                           int32_t w,
+                           int32_t height,
+                           const char* text,
+                           int32_t style) {
+            auto& s = *static_cast<Script*>(p);
+            const bool entry = text != s.scene.text + 1;
+            if (entry)
+                s.slice(text);
+            s.expect(
+                slider_draw_calls_string,
+                {font, x, y, w, height, static_cast<int32_t>(chars) + (entry ? 2 : 1), style}
+            );
+            if (entry)
+                s.expect(slider_draw_calls_release, {-2});
+        };
+        h.prefix_width = [](void* p, int32_t font, const char* text, int32_t last) {
+            auto& s = *static_cast<Script*>(p);
+            OA_CHECK(text == s.scene.text + 1);
+            return s.expect(slider_draw_calls_prefix, {font, chars + 1, last});
+        };
+        h.draw_caret = [](void* p, int32_t x, int32_t y, int32_t visible, int32_t height) {
+            static_cast<Script*>(p)->expect(slider_draw_calls_caret, {x, y, visible, height});
+        };
+        h.line_height = [](void* p, int32_t font) {
+            return static_cast<Script*>(p)->expect(slider_draw_calls_line, {font});
+        };
+        h.text_width = [](void* p, int32_t font, const char* text) {
+            auto& s = *static_cast<Script*>(p);
+            s.slice(text);
+            s.expect(slider_draw_calls_measure, {font, -2, -2, chars + 2});
+            s.expect(slider_draw_calls_release, {-2});
+            return font == 27 ? 1 : 17;
+        };
+        h.draw_edit_caret = [](void* p, oa_ref32 edit) {
+            static_cast<Script*>(p)->expect(slider_draw_calls_blink, {static_cast<int32_t>(edit)});
+        };
+        return h;
+    }
+};
+
+template <class Widget, class Cases, class Calls, class Draw>
+void run(const Cases& cases, const Calls& calls, Draw draw) {
+    for (const auto& c : cases) {
+        Widget widget{};
+        Scene scene{};
+        scene.prepare(ToolkitAccess::window_of(widget), c);
+        if constexpr (std::is_same_v<Widget, KingdomsCheckBox>) {
+            widget.caption_inset = c.widget_gap;
+        } else if constexpr (std::is_same_v<Widget, KingdomsStageButton>) {
+            widget.latched_text = c.widget_saved;
+        } else if constexpr (std::is_same_v<Widget, KingdomsProgress>) {
+            widget.value = c.widget_value;
+            widget.range = c.widget_range;
+            widget.reverse = c.widget_reverse;
+        } else if constexpr (std::is_same_v<Widget, KingdomsDockBar>) {
+            widget.draw_frame = c.widget_drag;
+            widget.rect_left = c.widget_ox;
+            widget.rect_top = c.widget_oy;
+            widget.rect_width = c.widget_ow;
+            widget.rect_height = c.widget_oh;
+        } else if constexpr (std::is_same_v<Widget, KingdomsIWindow>) {
+            widget.filled = c.widget_icon;
+        } else if constexpr (std::is_same_v<Widget, KingdomsListBox>) {
+            widget.first_visible = c.widget_first;
+            widget.selection = c.widget_selection;
+            widget.last_visible = c.widget_last;
+            widget.selected_brush = c.widget_normal;
+            widget.row_brush = c.widget_bright;
+            widget.hide_selection = c.widget_hide;
+        } else if constexpr (std::is_same_v<Widget, KingdomsEditBox>) {
+            widget.text = address(c.widget_chars);
+            widget.moving_index = c.widget_caret;
+            widget.pixel_measure = c.widget_pixels;
+            widget.inset = c.widget_inset;
+        } else if constexpr (std::is_same_v<Widget, KingdomsSingleEdit>) {
+            widget.window.calls = address(c.widget_calls);
+            widget.text.characters = address(c.widget_chars);
+            widget.text.length = static_cast<uint32_t>(c.widget_length);
+            widget.selection_start = c.widget_start;
+            widget.selection_end = c.widget_end;
+            widget.text_size = c.widget_size;
+            widget.colour_tail = c.widget_ink;
+            widget.selection_height = c.widget_band;
+            widget.repeat_counter = c.widget_counter;
+            widget.inset = c.widget_inset;
+            widget.repeat_period = c.widget_period;
+            widget.repeat_gated = c.widget_blink;
+            widget.repeat_on = c.widget_lit;
+            widget.focus_frame = c.widget_ring;
+            widget.visible_start = c.widget_first;
+            widget.visible_end = c.widget_last;
+        }
+        auto expected = widget;
+        using C = std::remove_cvref_t<decltype(c)>;
+        if constexpr (std::is_same_v<C, SingleEditDrawCase>)
+            apply(expected, c, single_edit_draw_changes);
+        if constexpr (std::is_same_v<C, ButtonDrawCase>)
+            apply(expected, c, button_draw_changes);
+        if constexpr (std::is_same_v<C, CheckBoxDrawCase>)
+            apply(expected, c, check_box_draw_changes);
+        if constexpr (std::is_same_v<C, StageDrawCase>)
+            apply(expected, c, stage_draw_changes);
+        if constexpr (std::is_same_v<C, StaticDrawCase>)
+            apply(expected, c, static_draw_changes);
+        if constexpr (std::is_same_v<C, GroupBoxDrawCase>)
+            apply(expected, c, group_box_draw_changes);
+        Script<std::remove_extent_t<Calls>> script{
+            scene, std::span(calls).subspan(c.first_call, c.call_count)
+        };
+        const ToolkitAccess a(scene.store(), script.hooks());
+        OA_CHECK(static_cast<uint8_t>(draw(widget, a)) == c.result);
+        OA_CHECK(script.remaining.empty());
+        OA_CHECK(std::memcmp(&widget, &expected, sizeof widget) == 0);
+    }
+}
+
+void draws() {
+    for (const auto& c : set_outline_cases) {
+        KingdomsDockBar bar{};
+        auto expected = bar;
+        apply(expected, c, set_outline_changes);
+        ops::set_outline(&bar, {c.x, c.y, c.width, c.height}, ToolkitAccess({}, {}));
+        OA_CHECK(std::memcmp(&bar, &expected, sizeof bar) == 0);
+    }
+    for (const auto& c : draw_focus_frame_cases) {
+        auto calls = std::span(draw_focus_frame_calls).subspan(c.first_call, c.call_count);
+        gui::ToolkitHooks hooks{};
+        hooks.draw_service = address(c.draw);
+        hooks.context = &calls;
+        hooks.focus_frame =
+            [](void* p, oa_ref32 service, int32_t x, int32_t y, int32_t w, int32_t h) {
+                auto& left = *static_cast<decltype(calls)*>(p);
+                OA_CHECK(!left.empty());
+                if (!left.empty()) {
+                    const auto& call = left.front();
+                    OA_CHECK(
+                        call.called == draw_focus_frame_calls_frame && call.argument_count == 5
+                    );
+                    const uint32_t actual[] = {
+                        service,
+                        static_cast<uint32_t>(x),
+                        static_cast<uint32_t>(y),
+                        static_cast<uint32_t>(w),
+                        static_cast<uint32_t>(h)
+                    };
+                    for (size_t i = 0; i < 5; ++i)
+                        OA_CHECK(actual[i] == address(call.arguments[i]));
+                    left = left.subspan(1);
+                }
+            };
+        ToolkitAccess({}, hooks).focus_frame({c.x, c.y, c.width, c.height});
+        OA_CHECK(calls.empty());
+    }
+    run<KingdomsButton>(button_draw_cases, button_draw_calls, [](auto& w, const ToolkitAccess& a) {
+        return ops::button_draw(&w, a);
+    });
+    run<KingdomsRadioButton>(
+        radio_draw_cases, radio_draw_calls, [](auto& w, const ToolkitAccess& a) {
+            return ops::button_draw(&w, a);
+        }
+    );
+    run<KingdomsStageButton>(
+        stage_draw_cases, stage_draw_calls, [](auto& w, const ToolkitAccess& a) {
+            return ops::stage_draw(&w, a);
+        }
+    );
+    run<KingdomsStatic>(static_draw_cases, static_draw_calls, [](auto& w, const ToolkitAccess& a) {
+        return ops::static_draw(&w, a);
+    });
+    run<KingdomsPageControl>(
+        group_box_draw_cases, group_box_draw_calls, [](auto& w, const ToolkitAccess& a) {
+            return ops::group_box_draw(&w.window, a);
+        }
+    );
+    run<KingdomsGridBox>(
+        grid_box_draw_cases, grid_box_draw_calls, [](auto& w, const ToolkitAccess& a) {
+            return ops::grid_box_draw(&w.window, a);
+        }
+    );
+    run<KingdomsSlider>(slider_draw_cases, slider_draw_calls, [](auto& w, const ToolkitAccess& a) {
+        return ops::slider_draw(&w.window, a);
+    });
+    run<KingdomsCheckBox>(
+        check_box_draw_cases, check_box_draw_calls, [](auto& w, const ToolkitAccess& a) {
+            return ops::check_box_draw(&w, a);
+        }
+    );
+    run<KingdomsEditBox>(
+        edit_box_draw_cases, edit_box_draw_calls, [](auto& w, const ToolkitAccess& a) {
+            return ops::edit_box_draw(&w, a);
+        }
+    );
+    run<KingdomsSingleEdit>(
+        single_edit_draw_cases, single_edit_draw_calls, [](auto& w, const ToolkitAccess& a) {
+            return ops::single_edit_draw(&w, a);
+        }
+    );
+    run<KingdomsDockBar>(
+        dock_bar_draw_cases, dock_bar_draw_calls, [](auto& w, const ToolkitAccess& a) {
+            return ops::dock_bar_draw(&w, a);
+        }
+    );
+    run<KingdomsIWindow>(
+        iwindow_draw_cases, iwindow_draw_calls, [](auto& w, const ToolkitAccess& a) {
+            return ops::iwindow_draw(&w, a);
+        }
+    );
+    run<KingdomsProgress>(
+        progress_draw_cases, progress_draw_calls, [](auto& w, const ToolkitAccess& a) {
+            return ops::progress_draw(&w, a);
+        }
+    );
+    run<KingdomsListBox>(list_draw_cases, list_draw_calls, [](auto& w, const ToolkitAccess& a) {
+        return ops::list_draw(&w, a);
+    });
+}
+} // namespace draw_replay
+
 int main() {
+    draw_replay::draws();
     control_replay::controls();
     static_assert(offsetof(KingdomsSlider, maximum) % 4 != 0);
     static_assert(offsetof(KingdomsWindow, parent) == 0x28);

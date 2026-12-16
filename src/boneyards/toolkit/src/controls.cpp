@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <iterator>
 
+#include "draw_access.hpp"
 #include "oa/boneyards/controls.hpp"
 #include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/toolkit.hpp"
@@ -125,7 +126,6 @@ struct ControlAccess {
     void activate(Window* self) const;
 };
 
-constexpr int32_t k_stage_text_inset = 5;
 constexpr ops::ControlRules control_rules{
     toolkit_keys(),
     ' ',
@@ -156,21 +156,6 @@ const char* const k_stage_state_names[] = {
     "Stage9"
 };
 const char* const k_progress_state_names[] = {"Disabled", "Left Side", "Center", "Right Side"};
-
-Handle current_state_handle(const Handle* handles, const Window* self) {
-    const int32_t state = self->states.current;
-    return state >= 0 && state < self->states.count ? handles[state] : k_no_handle;
-}
-
-// Image of the current state, or the background colour.
-void draw_face(Window* self) {
-    const Handle image = current_state_handle(self->states.images, self);
-    if (image < 0) {
-        color_fill(self->x, self->y, self->width, self->height, self->color);
-    } else {
-        image_draw(self->x, self->y, self->width, self->height, image);
-    }
-}
 
 void destroy_record(Window* self) {
     window_release(self);
@@ -289,20 +274,7 @@ void ControlAccess::activate(Window* self) const {
 /// @param self button to draw
 /// @return true (handled)
 bool button_draw(Window* self) {
-    if (window_is_shown(self)) {
-        draw_face(self);
-        const Handle text = current_state_handle(self->states.texts, self);
-        if (text >= 0) {
-            const int32_t shift = self->states.current == button_state::pressed ? 1 : 0;
-            text_draw(
-                self->font, self->x + shift, self->y + shift, self->width, self->height, text
-            );
-        }
-        if (self->focused != 0) {
-            draw_focus_frame(self->x, self->y, self->width, self->height);
-        }
-    }
-    return detail::window_plain_draw(self);
+    return ops::button_draw(self, detail::DrawAccess{});
 }
 
 /// Activates an enabled button on Enter or Space; other keys, and any key on
@@ -515,17 +487,7 @@ void static_set_caption(Window* self, const char* text, int32_t style) {
 /// @param self label to draw
 /// @return true (handled)
 bool static_draw(Window* self) {
-    if (window_is_shown(self)) {
-        const Handle image = current_state_handle(self->states.images, self);
-        const Handle text = current_state_handle(self->states.texts, self);
-        if (image >= 0) {
-            image_draw(self->x, self->y, self->width, self->height, image);
-        }
-        if (text >= 0 && !modern_chat_paint_window(self, text_get(text))) {
-            text_draw(self->font, self->x, self->y, self->width, self->height, text);
-        }
-    }
-    return true;
+    return ops::static_draw(self, detail::DrawAccess{});
 }
 
 /// Reports a press on the label to the parent as NotifyCode::activated.
@@ -604,31 +566,7 @@ void check_box_set_caption(Window* self, const char* text, int32_t style) {
 /// @param self check box (a CheckBox record) to draw
 /// @return true (handled)
 bool check_box_draw(Window* self) {
-    if (window_is_shown(self)) {
-        auto* box = reinterpret_cast<CheckBox*>(self);
-        const Handle image = current_state_handle(self->states.images, self);
-        const Handle text = current_state_handle(self->states.texts, self);
-        int32_t image_w = 0;
-        int32_t image_h = 0;
-        if (image >= 0) {
-            image_size(image, &image_w, &image_h);
-            image_draw(self->x, (self->height - image_h) / 2 + self->y, image_w, image_h, image);
-        }
-        if (text >= 0) {
-            text_draw(
-                self->font,
-                box->label_gap + image_w + self->x,
-                self->y,
-                (self->width - box->label_gap) - image_w,
-                self->height,
-                text
-            );
-        }
-        if (self->focused != 0) {
-            draw_focus_frame(self->x, self->y, self->width, self->height);
-        }
-    }
-    return true;
+    return ops::check_box_draw(reinterpret_cast<CheckBox*>(self), detail::DrawAccess{});
 }
 
 /// Toggles the box on Enter or Space and reports the toggle; other keys take
@@ -813,31 +751,7 @@ const char* stage_state_name(Window* self, int32_t state) {
 /// @param self stage button (a StageButton record) to draw
 /// @return true (handled)
 bool stage_draw(Window* self) {
-    if (window_is_shown(self)) {
-        auto* stage = reinterpret_cast<StageButton*>(self);
-        draw_face(self);
-        Handle text = current_state_handle(self->states.texts, self);
-        bool skip = false;
-        if (text == -1) {
-            text = stage->saved_text;
-            skip = text == -1;
-        }
-        if (!skip && text > -2) {
-            const bool pressed = detail::window_is_pressed(self);
-            text_draw(
-                self->font,
-                self->x + k_stage_text_inset + (pressed ? 1 : 0),
-                self->y + (pressed ? 1 : 0),
-                self->width,
-                self->height,
-                text
-            );
-        }
-        if (self->focused != 0) {
-            draw_focus_frame(self->x, self->y, self->width, self->height);
-        }
-    }
-    return true;
+    return ops::stage_draw(reinterpret_cast<StageButton*>(self), detail::DrawAccess{});
 }
 
 /// Advances the stage on Enter or Space; other keys take the default key
@@ -949,34 +863,7 @@ const char* progress_state_name(Window* self, int32_t state) {
 ///     ends `fill` pixels above the bottom edge instead of starting at the
 ///     top edge.
 bool progress_draw(Window* self) {
-    auto* bar = reinterpret_cast<Progress*>(self);
-    if (!window_is_shown(self) || bar->value == 0 || bar->range == 0) {
-        return true;
-    }
-    const int32_t w = self->width;
-    const int32_t h = self->height;
-    int32_t x = self->x;
-    int32_t y = self->y;
-    if (h < w) {
-        int32_t fill = static_cast<int32_t>(static_cast<double>(bar->value * w) / bar->range);
-        if (w < fill) {
-            fill = w;
-        }
-        if (bar->reverse != 0) {
-            x = (x - fill) + w;
-        }
-        color_fill(x, y, fill, h, self->color);
-        return true;
-    }
-    int32_t fill = static_cast<int32_t>(static_cast<double>(bar->value * h) / bar->range);
-    if (h < fill) {
-        fill = h;
-    }
-    if (bar->reverse != 0) {
-        y -= fill;
-    }
-    color_fill(x, (y + h) - fill, w, fill, self->color);
-    return true;
+    return ops::progress_draw(reinterpret_cast<Progress*>(self), detail::DrawAccess{});
 }
 
 constexpr WindowOps make_progress_ops() {

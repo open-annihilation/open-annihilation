@@ -168,6 +168,40 @@ struct ToolkitHooks {
 
     /// Returns the owner's table for this window and control class.
     CallTable (*control_table)(void* context, oa_ref32 window, ControlTable kind){};
+
+    /// Installed frame service. Zero leaves focus rectangles undrawn.
+    oa_ref32 draw_service{};
+    /// Draws the outer focus rectangle on the installed service.
+    void (*focus_frame)(
+        void*, oa_ref32 service, int32_t x, int32_t y, int32_t width, int32_t height
+    ){};
+    /// Draws the proposed dock rectangle after the children.
+    void (*draw_frame)(void*, int32_t x, int32_t y, int32_t width, int32_t height){};
+    /// Measures the icon into two pixel counts.
+    void (*image_size)(void*, int32_t image, int32_t* width, int32_t* height){};
+    /// Draws the caption handle in the given font.
+    void (*draw_label)(
+        void*, int32_t font, int32_t x, int32_t y, int32_t width, int32_t height, int32_t text
+    ){};
+    /// Paints a byte string valid for the duration of the call.
+    void (*draw_string)(
+        void*,
+        int32_t font,
+        int32_t x,
+        int32_t y,
+        int32_t width,
+        int32_t height,
+        const char* text,
+        int32_t style
+    ){};
+    /// Measures through the inclusive last byte. A last index of -1 precedes the text.
+    int32_t (*prefix_width)(void*, int32_t font, const char* text, int32_t last){};
+    /// Returns the height of one font line in pixels.
+    int32_t (*line_height)(void*, int32_t font){};
+    /// Paints the edit box's caret at the measured position.
+    void (*draw_caret)(void*, int32_t x, int32_t y, int32_t visible, int32_t height){};
+    /// Calls the single-line edit's caret handler.
+    void (*draw_edit_caret)(void*, oa_ref32 edit){};
 };
 
 } // namespace oa::kingdoms::ui::gui
