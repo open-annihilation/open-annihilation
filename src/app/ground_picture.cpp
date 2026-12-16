@@ -610,7 +610,9 @@ void present_ground(
 
 GroundPresenter ground_presenter(Options& options) {
     const bool chapter = options.match_ticks && !options.input_events.empty();
-    if ((!chapter && options.terrain_map.empty()) ||
+    const bool playing = options.renderer && !options.match_ticks && !options.check_live_renderer &&
+                         !options.check_renderer_ladder;
+    if ((!chapter && !playing && options.terrain_map.empty()) ||
         (options.match_ticks && options.snapshot.empty()))
         return {};
     // The shell has parsed these options and its presenter honours them.

@@ -1122,6 +1122,11 @@ if(BUILD_TESTING)
         list(APPEND outputs --stdout "${expected}")
       endforeach()
       set(backends ${ARGN})
+      if(NOT turn)
+        oa_add_kingdoms_native_check(native-kingdoms-play-${mode} ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle.py" play ${renderer} ${backends}
+          $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+      endif()
       oa_kingdoms_battle_renderer(battle 2 241 ${oa_replay_100})
       oa_kingdoms_battle_renderer(pointer 2 241 ${oa_replay_pointer})
       oa_kingdoms_battle_renderer(walking 2 241 ${oa_replay_walking})

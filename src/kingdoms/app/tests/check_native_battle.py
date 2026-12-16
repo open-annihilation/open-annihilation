@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 import tempfile
 
-from battle_steps import DARIEN_FRAME, check, darien_steps
+from battle_steps import DARIEN_FRAME, check, click, darien_steps, key
 from check_native_skirmish import FRAMES, result_orders
 
 
@@ -175,5 +175,25 @@ def main(scene, setup, renderer, comparison, *args):
             sys.exit(f"{scene} trace {actual} differs from {trace}\n{report}")
 
 
+def play(renderer, backend, *args):
+    """Use the menu and the live input clock, keeping the default window's entire picture."""
+    command = [*args, "--seed", "7", f"--renderer={renderer}"]
+    path = f"Renderer: {renderer} ({backend})"
+    king = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
+    check(command, "walk from Play", king + [click(320, 185)] + [None] * 55,
+          "8eb4b9e8c2cc6f61d8b50df02e4c1bd5408d1c34d3ad5f328a0829ba21139ca4",
+          path, "Selected slot 54", "MOVE slot 54 final XYZ 42521902,4063232,199321319 arrived at tick 42")
+    check(command, "pause over selection", king + [key(1073741882, 58), None, None],
+          "eef2c51e47f46080c30445b0b4ce78a95c835f4aa5b7727ce5eaebdd3b910992",
+          path, "F2Menu at 13,116 opened at tick 5.")
+    chapter = darien_steps() + [key(13, 40), click(192, 216), click(260, 180), None, None]
+    check(command, "move in Darien", chapter,
+          "7c4850d2c394b5ecfe5ad4000f390179592773200556a310f66d0b6d9d084c46",
+          path, "Selected slot 110", "MOVE slot 110 Move_Ground target XYZ 81002496,5242880,179044352")
+
+
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    if sys.argv[1] == "play":
+        play(*sys.argv[2:])
+    else:
+        main(*sys.argv[1:])

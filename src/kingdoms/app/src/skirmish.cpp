@@ -11009,14 +11009,18 @@ std::string step_battle(
             std::to_string(game.sim_tick) + ", visible units " + std::to_string(game.hot_index) +
             "."
         );
-    if (!finished && !battle.report.view().empty())
+    const bool report_picture = finished || (first && state.picture);
+    if (!report_picture && !battle.report.view().empty())
         messages.push_back(battle.report.str());
     if (auto problem = draw_battle_panels(state, store, state.picture); !problem.empty())
         return problem;
-    if (state.picture)
+    if (state.picture) {
         state.software->present(*state.picture, state.battle, battle.terrain, battle.report);
+        // Live snapshots use the final window frame, including its colour expansion.
+        state.picture->pixels.clear();
+    }
     frame = state.software->frame;
-    if (finished)
+    if (report_picture)
         messages.push_back(battle.report.str());
     battle.report.str({});
     return {};

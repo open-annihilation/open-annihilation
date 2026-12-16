@@ -231,7 +231,9 @@ open-annihilation --game kingdoms --skip-intro --mute --headless-check --terrain
 
 The [ground view](../../app/shell/include/oa/app/shell/ground_picture.hpp) borrows the cached tiles, map height grid, display colour conversion and software draw for one submission. [The shell](../../app/ground_picture.cpp) registers the selected draw in a renderer session. Software draws the packed frame. Hardware 2D uploads it through a tiled texture. Both 3D renderers at the classic angle draw the cached tiles as textured quads through the card executor. These offscreen checks use SDL's software renderer for the texture and card paths.
 
-With `--check-live-renderer`, the selected 3D renderer draws two triangles per height cell with the live camera. The report names the live GPU path or the CPU depth fallback. The snapshot holds the turned frame. The comparison with Software is at the classic angle. These options apply to the ground check alone. They do not select a renderer for a running Kingdoms match.
+With `--check-live-renderer`, the selected 3D renderer draws two triangles per height cell with the live camera. The report names the live GPU path or the CPU depth fallback. The snapshot holds the turned frame. The comparison with Software is at the classic angle. The turn and comparison switches apply to snapshots.
+
+For games started through Play, pass `--renderer=software`, `--renderer=hardware-2d`, `--renderer=legacy-3d` or `--renderer=full-3d`. The first battle frame reports the path. All four use the classic camera for play, so clicks and radar orders stay in the same map coordinates. The texture and card paths use SDL software surfaces before the window presents the packed frame. Without a selection the game draws straight to that frame.
 
 
 ### Sound in a session
