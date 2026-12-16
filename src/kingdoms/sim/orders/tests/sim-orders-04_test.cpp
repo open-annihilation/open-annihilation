@@ -146,10 +146,6 @@ UnitRange seat_units(void*, const KingdomsPlayer& seat) {
     return {};
 }
 
-int32_t unit_worth(void*, const KingdomsUnit&) {
-    return active->worth;
-}
-
 int32_t hud_interest(void*, const KingdomsPlayer*, const KingdomsUnit& unit) {
     if (active->quiet_interest != nullptr && &unit == active->quiet_interest) {
         return 0;
@@ -157,7 +153,9 @@ int32_t hud_interest(void*, const KingdomsPlayer*, const KingdomsUnit& unit) {
     return active->interest;
 }
 
-uint8_t probe_placement(void*, int32_t, int32_t, int32_t, int32_t range_pair, int32_t, int32_t) {
+uint8_t probe_placement(
+    void*, const KingdomsUnit&, int32_t, int32_t, int32_t, int32_t range_pair, int32_t, int32_t
+) {
     active->probe_range = range_pair;
     return 1;
 }
@@ -284,7 +282,6 @@ void bind(World& world) {
     world.hooks.unit_motion = motion_of;
     world.hooks.unit_array = unit_array;
     world.hooks.seat_units = seat_units;
-    world.hooks.unit_worth = unit_worth;
     world.hooks.weapon_damage = [](void*, const KingdomsWeapon& weapon, const KingdomsUnit&) {
         OA_CHECK(&weapon == &active->weapon);
         return active->worth;
@@ -2604,10 +2601,12 @@ struct JitterTrace {
         h.unit_motion = [](void* p, const KingdomsUnit&) -> const Motion* {
             return &trace(p).motion;
         };
-        h.unit_worth = [](void* p, const KingdomsUnit& u) {
+        h.weapon_damage = [](void* p, const KingdomsWeapon& weapon, const KingdomsUnit& u) {
+            OA_CHECK(&weapon == &trace(p).weapon);
             return trace(p).call(jitter_calls_worth, u);
         };
         h.probe_placement = [](void* p,
+                               const KingdomsUnit& builder,
                                int32_t origin,
                                int32_t footprint,
                                int32_t target,
@@ -2619,6 +2618,7 @@ struct JitterTrace {
             if (f.count >= f.row.call_count)
                 return uint8_t{0};
             const auto& call = jitter_calls[f.row.first_call + f.count++];
+            OA_CHECK(builder.motion == 1);
             OA_CHECK(call.called == jitter_calls_probe && call.argument_count == 6);
             const int32_t args[] = {origin, footprint, target, range, one, water};
             for (int i = 0; i < 6; ++i)

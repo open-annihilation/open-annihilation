@@ -451,6 +451,7 @@ enum class ReplaySession { local, network };
 /// @param count maximum number of simulation ticks
 /// @param output simulation keeps the visible unit list but draws no frames
 /// @param session whether the frame also dispatches remote records
+/// @param input local desktop controls, quiet for unattended replays
 /// @return number of completed ticks
 [[nodiscard]] std::size_t pump_match_ticks(
     KingdomsGame& game,
@@ -460,7 +461,8 @@ enum class ReplaySession { local, network };
     const TickHooks& hooks,
     std::size_t count,
     ReplayOutput output,
-    ReplaySession session
+    ReplaySession session,
+    InputHold input = {.quiet = 1}
 ) noexcept;
 
 /// Sets up each of the ten seats from its status byte.

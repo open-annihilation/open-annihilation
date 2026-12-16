@@ -621,12 +621,18 @@ draw_panel(oa::AssetStore& store, const gui::Widget& root, Frame& frame, Picture
     return {};
 }
 
-std::string
-draw_cursor(oa::AssetStore& store, Frame& frame, int32_t x, int32_t y, PictureCache& cache) {
+std::string draw_cursor(
+    oa::AssetStore& store,
+    Frame& frame,
+    int32_t x,
+    int32_t y,
+    PictureCache& cache,
+    std::string_view sequence
+) {
     Drawing drawing(store, frame, *cache.parts);
     gui::Frame named;
     named.gaf.text = std::string(cursor_file);
-    named.sequence.text = std::string(cursor_sequence);
+    named.sequence.text = std::string(sequence);
     if (!draw_named(*cache.parts, named, x, y))
         return cache.parts->problem.empty() ? "The cursor could not be drawn."
                                             : cache.parts->problem;

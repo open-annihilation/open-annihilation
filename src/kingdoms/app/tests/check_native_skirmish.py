@@ -14,10 +14,107 @@ import tempfile
 from battle_steps import check, click, key
 
 
+def controls(command):
+    """Scroll from the start, then exercise the live selection and modal controls."""
+    start = [None, click(121, 298), click(563, 432), None]
+    right = key(1073741903, 79)
+
+    def secondary(x, y):
+        move, press, release = click(x, y)
+        return [move, dict(press, button="right"), dict(release, button="right")]
+
+    camera = start + [click(639, 230)[:1], None, click(300, 185)[:1], [right[0]], [right[1]]]
+    check(command, "scroll and centre", camera + [secondary(565, 89)], None,
+          "Scrolled view to 368,2824 at tick 3.", "Scrolled view to 400,2824 at tick 4.",
+          "Scrolled view to 448,2824 at tick 6.", "Radar view at 1632,2439.")
+
+    ctrl = key(1073742048, 224)
+    select_all = [ctrl[0]] + key(97, 4) + [ctrl[1]]
+    king = start + [click(256, 185), None, None]
+    # A minimap order takes effect on the press, before the mouse button comes up.
+    report = check(command, "minimap order", king + [click(565, 89)[:2]], None)
+    selected = re.search(r"^Selected slot (\d+)", report, re.MULTILINE)
+    if not selected or f"MOVE slot {selected[1]} Move_Ground target XYZ " not in report:
+        sys.exit(f"The minimap press did not move the selected unit\n{report}")
+    orders = king + [key(103, 10), key(112, 19), click(320, 185), None, key(115, 22)]
+    report = check(command, "guard, patrol and stop", orders + [None] * 90, None,
+                   "UnitCommand Guard mode 7", "UnitCommand Patrol mode 9", "UnitCommand Stop mode 1")
+    selected = re.search(r"^Selected slot (\d+)", report, re.MULTILINE)
+    if not selected or f"ORDER slot {selected[1]} Patrol target XYZ 42991616,4063232,199229440" not in report:
+        sys.exit(f"The patrol order did not reach the selected unit\n{report}")
+
+    # A press released over a different order must leave the default ground move intact.
+    attack = click(543, 201)
+    patrol = click(611, 166)
+    dragged = king + [attack[:2], None, patrol[::2], click(320, 185)]
+    check_arrival(check(command, "cancel command drag", dragged + [None] * 90, None))
+    # A press and release on the same button dispatches to the selected unit across frames.
+    issued = king + [patrol[:2], None, patrol[2:], click(320, 185)]
+    report = check(command, "patrol button", issued + [None] * 10, None)
+    selected = re.search(r"^Selected slot (\d+)", report, re.MULTILINE)
+    if not selected or f"ORDER slot {selected[1]} Patrol target XYZ 42991616,4063232,199229440" not in report:
+        sys.exit(f"The command panel did not send the patrol order\n{report}")
+
+    pause = key(1073741896, 72)
+    menu = key(1073741882, 58)
+    # Opening the menu interrupts an unfinished press but preserves the selected unit.
+    interrupted = king + [patrol[:2], menu, None, key(27, 41), None, patrol[2:], click(320, 185)]
+    report = check(command, "menu interrupts patrol press", interrupted + [None] * 90, None,
+                   "F2Menu closed at tick")
+    check_arrival(report)
+    steps = start + [select_all, None, click(224, 405), secondary(160, 185), click(320, 185)]
+    steps += [pause, menu] + [None] * 10 + [click(436, 278)] + [None] * 10 + [pause]
+    report = check(command, "menu while paused", steps + [None] * 90 + [secondary(180, 190)],
+                   None, "Placement cancelled.", "F2Menu at ", "Selected local units: 0.")
+    ticks = re.findall(r"(?:Paused|opened|closed|Resumed) at tick (\d+)\.", report)
+    if len(ticks) != 4 or len(set(ticks)) != 1:
+        sys.exit(f"The dialog did not preserve the paused simulation clock\n{report}")
+    check_arrival(report)
+
+
+def construction(command):
+    """A refused site leaves the tower armed for a second try."""
+    steps = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
+    steps += [click(224, 405), click(256, 185), click(160, 185)[:1], click(160, 185)]
+    report = check(command, "place tower", steps + [None] * 100, None, "Building site refused.")
+    king = re.search(r"^LIVE slot (\d+) ARAKING ", report, re.MULTILINE)
+    if not king or f"Place ARAAT from slot {king[1]}" not in report:
+        sys.exit(f"Could not choose a tower for the selected king\n{report}")
+    site = "33030144,4063232,199753728"
+    order = f"ORDER slot {king[1]} MobileBuild target XYZ {site}"
+    if report.count("MobileBuild") != 1 or report.find(order) < report.index("Building site refused."):
+        sys.exit(f"The king did not issue one build after the refusal\n{report}")
+    started = re.search(rf"^Construction slot (\d+) ARAAT XYZ {site} by slot {king[1]} "
+                        r"remaining ([0-9.]+) at tick (\d+)", report, re.MULTILINE)
+    if not started or started[1] == king[1] or not 0 < float(started[2]) < 1:
+        sys.exit(f"No construction progress on the tower at the ordered site\n{report}")
+
+
+def attack(flight, command):
+    """Reach the other monarch, centre both in view and target him by mouse."""
+    moves = json.loads(Path(flight).read_text(encoding="utf-8"))["moves"]
+    steps = [{"frame": 3102, "events": key(1073741903, 79) * 111 + key(1073741906, 82) * 129},
+             {"frame": 3104, "events": click(263, 208)},
+             {"frame": 3106, "events": click(152, 215)}]
+    check([*command, "--terrain", "Inner Circle", "--seed", "7",
+           "--resolution", "640x480", "--match-ticks", "3106"],
+          "attack the opposing monarch", [None], None, "Selected slot 54",
+          "ORDER slot 54 Attack_Chase target XYZ 138936320,4128768,38666240 target slot 277",
+          "FINAL slot 54 ARAKING #14 XYZ 146204885,4128768,39029336 ",
+          "FINAL slot 277 TARNECRO #59 XYZ 138936319,4128768,39321599 ",
+          display={"steps": steps, "moves": moves}, snapshot=True)
+
+
 # Full PPM and OAT1 hashes for the same seed and move queue, including the
 # last tick when a result interrupts a longer request.
 BASE_TRACE = "4179e5e7f92b12182dca8c0de3d0ac311356b9254036a6052258f6b5dabf894f"
 FRAMES = {
+    "target-barracks": (900, 54, "38bd8bf1603b2e1325504e044d161dd8cef33f8569d9f77429425e142979670d",
+                        "a95fe7726fdacaa7456345515528ab0fff674eec3990c13f016c6aa4f120b0ee"),
+    "target-tower": (900, 54, "509411875a700d7b9f79ee58b5e9cefa54ae31276db55ae0c99aaf7307c25eaf",
+                     "223eb5d531d5e00566061a7e87dc37e97cd778e8b049657c479e9b7b76d29e52"),
+    "target-cleared": (1800, 54, "71d4e364b5f564e68b06610d835dc0814ef887ea8376a66fe1ac8ffbdeaa8ed4",
+                       "f51369b314ec97e97ed27fcb305b0ef53a7549e4cb2e3846bf3b319d06d5ed3f"),
     "spells-early": (10, None, "b3b4e1e30fd76c3d27657b28e15a806e974c9135660f0fd2832731f68a8aa564",
                      "3e7ea526f3e4c5212fc261461db887240f368474763722a0c959c21e9c58a633"),
     "spells-ready": (2400, None, "2f06e892c27c0ee02fa4c730f488cd8d3e8899f6dfb0d28c4b4d53f4f43c44f4",
@@ -73,7 +170,15 @@ def battle_frame(name, orders, command):
               terrain="Abnar's Terrace", select_visible=script["select_visible"])
         return
     moves = script["moves"]
-    if name in ("aramon", "taros", "factory"):
+    if name.startswith("target-"):
+        barracks = name == "target-barracks"
+        if barracks:
+            moves[0]["build"] = "ARAKEEP"
+        count = 2 if name == "target-cleared" else 1
+        target = "108 ARAKEEP" if barracks else "98 ARAAT"
+        frame(command, name, moves, f"Selected local units: {count}.", f"FINAL slot {target} ",
+              select_visible=True)
+    elif name in ("aramon", "taros", "factory"):
         frame(command, name, moves, "FINAL slot 98 ARAAT ", "FINAL slot 285 TARCASTL ",
               "FINAL slot 225 TARBLACK ", "FINAL slot 227 TARTROOP ", "FINAL slot 264 TARTB ")
     elif name == "siege":
@@ -147,31 +252,62 @@ def main(command):
     steps += [None] * 90 + [escape, None, play, None, click(256, 185), None, None]
     # Let go off the first icon, then press and release on the tower across two frames.
     steps += [click(32, 404)[:2], click(224, 404)[::2], click(224, 404)[:2],
-              click(224, 404)[2:], None, click(336, 185)]
+              click(224, 404)[2:], None, click(160, 185)]
     steps += [None] * 100 + [escape, click(78, 432)]
     report = check(command, "skirmish restart", steps, None, "OA screen mainmenu1")
     for fact in ("Ready for play.", "Skirmish battle at tick 1, visible units 1.",
                  " ARAKING #14 XYZ ", " TARNECRO #59 XYZ "):
         if report.count(fact) != 2:
             sys.exit(f"Expected two starts with {fact!r}\n{report}")
+    check_arrival(report)
+    king = re.search(r"^LIVE slot (\d+) ARAKING ", report, re.MULTILINE)
+    if ("UnitCommand Attack" not in report or "UnitCommand Move" not in report or
+            f"ORDER slot {king[1]} Suppress target XYZ 44040192,4063232,199229440" not in report):
+        sys.exit(f"The commander did not receive the attack and move bindings\n{report}")
+    second = re.findall(r"^LIVE slot (\d+) ARAKING ", report, re.MULTILINE)[-1]
+    if (report.count("Place ") != 1 or f"Place ARAAT from slot {second}" not in report or
+            f"ORDER slot {second} MobileBuild target XYZ 33030144,4063232,199753728" not in report):
+        sys.exit(f"The second commander did not receive the tower order\n{report}")
+
+    # Cross a frame boundary with the button held. The box starts on empty
+    # ground and ends beyond the commander, so neither corner can select him.
+    start = [None, click(121, 298), play, None]
+    down = click(202, 119)[:2]
+    crossing, _, release = click(308, 236)
+    held = start + [down, [crossing]]
+    before = check(command, "held selection box", held, None)
+    if "Selected slot " in before or "MOVE slot " in before:
+        sys.exit(f"Drag changed the selection or gave an order before release\n{before}")
+    marched = check(command, "box and march", held + [[release], click(320, 185)] + [None] * 90,
+                    None, "Selected local units: 1.")
+    check_arrival(marched)
+
+
+def check_arrival(report):
+    """Check both the queued destination and the commander's final position."""
     king = re.search(r"^LIVE slot (\d+) ARAKING ", report, re.MULTILINE)
     if not king or f"Selected slot {king[1]}\n" not in report:
         sys.exit(f"Could not select the local commander\n{report}")
-    if ("UnitCommand Attack" not in report or "UnitCommand Move" not in report or
-            f"ATTACK slot {king[1]} Suppress target XYZ 44040192,4063232,199229440" not in report):
-        sys.exit(f"The commander did not receive the attack and move bindings\n{report}")
     move = f"MOVE slot {king[1]}"
-    if (f"{move} Move_Ground target XYZ 42991616,4063232,199229440" not in report or
-            not re.search(rf"^{move} final XYZ .* arrived at tick [1-9]\d*$", report, re.MULTILINE)):
+    final = re.search(rf"^{move} final XYZ (-?\d+),(-?\d+),(-?\d+) arrived at tick [1-9]\d*$",
+                      report, re.MULTILINE)
+    if f"{move} Move_Ground target XYZ 42991616,4063232,199229440" not in report or not final:
         sys.exit(f"The commander did not reach the requested ground area\n{report}")
-    second = re.findall(r"^LIVE slot (\d+) ARAKING ", report, re.MULTILINE)[-1]
-    if (report.count("Build selected ") != 1 or "Build selected ARAAT" not in report or
-            f"BUILD ARAAT slot {second} MobileBuild target XYZ 44040192,4063232,199229440" not in report):
-        sys.exit(f"The second commander did not receive the tower order\n{report}")
+    x, y, z = map(int, final.groups())
+    # The click is four map cells east. The walker stops within a cell of its goal.
+    cell = 16 * 65536
+    if abs(x - 42991616) > cell or y != 4063232 or abs(z - 199229440) > cell:
+        sys.exit(f"The arrival report is outside the target cell's neighbourhood\n{report}")
 
 
 if __name__ == "__main__":
-    if sys.argv[1] in ("--contact", "--hover"):
+    if sys.argv[1] == "--controls":
+        controls(sys.argv[2:])
+    elif sys.argv[1] == "--build":
+        construction(sys.argv[2:])
+    elif sys.argv[1] == "--attack":
+        attack(sys.argv[2], sys.argv[3:])
+    elif sys.argv[1] in ("--contact", "--hover"):
         contact(sys.argv[2:], sys.argv[1] == "--hover")
     elif sys.argv[1] == "--frame":
         battle_frame(sys.argv[2], sys.argv[3], sys.argv[4:])

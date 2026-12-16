@@ -16,16 +16,22 @@
 
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/ui.hpp"
+#include "oa/kingdoms/ui/console/commands.hpp"
+#include "oa/kingdoms/ui/console/unit_commands.hpp"
 #include "oa/kingdoms/ui/frontend/screens.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
+#include "oa/kingdoms/ui/gui/progress_group.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/ui/ingame_menus.hpp"
 #include "oa/kingdoms/ui/hud/selection.hpp"
 #include "oa/kingdoms/data/defs_units.hpp"
 
 #include <algorithm>
 #include <filesystem>
+#include <functional>
 #include <cstring>
 #include <stdexcept>
 #include <type_traits>
@@ -112,6 +118,8 @@ constexpr MovieBox kMovieBoxes[] = {
 enum class Role : uint8_t {
     panel,        ///< the menu's own panel
     plain_button, ///< Options and Exit
+    radio_button, ///< mutually exclusive choices in the unit menu
+    group_box,    ///< forwards notifications to the enclosing menu
     movie_button, ///< the four movie buttons
     other,        ///< a static, the help line included
 };
@@ -169,6 +177,11 @@ struct MenuInput::Records {
     oa_ref32 desktop{};
     oa_ref32 panel{};
     oa_ref32 build_panel{};
+    oa_ref32 unit_panel{};
+    std::function<void(oa_ref32, const gui::WindowNotify&)> unit_click{};
+    formats::gui::Kind panel_kind{};
+    KingdomsGame* battle_game{};
+    KingdomsMatchSettings* battle_settings{};
     oa_ref32 player_edit{};
     oa_ref32 accept{};
     static constexpr uint32_t player_limit = OA_KINGDOMS_PLAYER_NAME_BYTES - 1;
@@ -325,8 +338,46 @@ struct MenuInput::Records {
         const Orders& orders,
         const ui::hud::CardHooks& card,
         oa::formats::gui::Widget& menu,
-        std::span<const oa_ref32> children
+        std::span<const oa_ref32> children,
+        Records* previous
     );
+
+    struct Controls {
+        Records& records;
+        ui::hud::DesktopHooks& hooks;
+        oa_ref32 lock{};
+
+        static Controls& from(void* context) { return *static_cast<Controls*>(context); }
+
+        /// Binds the installed desktop and its interface lock to this gesture.
+        ui::hud::CommandUi bind() {
+            ui::hud::CommandUi command_ui{};
+            command_ui.store = records.store;
+            command_ui.hooks = records.hooks;
+            command_ui.context = this;
+            command_ui.lock = [](void* p) {
+                auto& current = Controls::from(p);
+                auto& h = current.hooks;
+                current.lock = h.gui_lock(h.context);
+                h.enter(h.context, current.lock);
+                return current.lock;
+            };
+            command_ui.unlock = [](void* p) {
+                auto& current = Controls::from(p);
+                current.hooks.leave(current.hooks.context, current.lock);
+            };
+            command_ui.desktop = [](void* p) -> KingdomsWindow* {
+                auto& current = Controls::from(p);
+                auto& h = current.hooks;
+                const auto found = h.find_panel(h.context, "InGameDesktop", "Panel");
+                if (!found.window || !found.in_game)
+                    return nullptr;
+                return &current.records.record<ui::hud::SelectionDesktop>(current.records.panel)
+                            .panel;
+            };
+            return command_ui;
+        }
+    };
 
     // --- Lookups -------------------------------------------------------------
 
@@ -348,6 +399,19 @@ struct MenuInput::Records {
         const KingdomsWindow& record = this->record<KingdomsWindow>(window);
         return record.name == 0 ? std::string()
                                 : std::string(reinterpret_cast<char*>(at(record.name)));
+    }
+
+    /// Finds an installed top-level window by its name and toolkit class.
+    KingdomsWindow* find_window(const char* name, const char* kind) {
+        const gui::ToolkitAccess access(store, hooks, desktop);
+        const auto& list = record<KingdomsUiBlock>(desktop);
+        for (int32_t i = 0; i < access.window_count(&list); ++i) {
+            auto* window = access.window_at(&list, i);
+            if (window && gui::toolkit_ops::window_is_named(window, name, access) &&
+                access.is_class(window, kind))
+                return window;
+        }
+        return nullptr;
     }
 
     // --- The menu's own handlers -----------------------------------------------
@@ -477,7 +541,7 @@ struct MenuInput::Records {
         const auto codes = gui::window_codes();
         auto& record = this->record<KingdomsWindow>(window);
         const Role kind = role(window);
-        if (kind == Role::plain_button &&
+        if ((kind == Role::plain_button || kind == Role::radio_button) &&
             (code == codes.mouse_move || code == codes.left_down || code == codes.left_up)) {
             const int32_t before = record.state_index;
             bool taken;
@@ -485,6 +549,13 @@ struct MenuInput::Records {
                 taken = gui::track_button(desk(), record, message);
             else if (code == codes.left_down)
                 taken = gui::press_button(desk(), record);
+            else if (kind == Role::radio_button)
+                taken = gui::toolkit_ops::radio_left_up(
+                    &record,
+                    message,
+                    gui::toolkit_rules::controls,
+                    gui::ToolkitAccess(store, hooks, desktop)
+                );
             else
                 taken = message != nullptr && gui::release_button(desk(), record, *message);
             if (record.state_index != before)
@@ -550,7 +621,17 @@ struct MenuInput::Records {
     void build(const oa::formats::gui::Widget& root) {
         desktop = allocate(sizeof(KingdomsUiBlock));
         const oa_ref32 list = allocate(4);
-        panel = allocate(sizeof(frontend::HelpPrefix));
+        panel_kind = root.kind;
+        if (same_name(root.name.text, "InGameDesktop")) {
+            bytes.resize(bytes.size() + sizeof(ui::hud::SelectionDesktop));
+            panel = allocate(sizeof(ui::hud::SelectionDesktop));
+            std::construct_at(reinterpret_cast<ui::hud::SelectionDesktop*>(at(panel)));
+        } else if (same_name(root.name.text, "F2Menu")) {
+            panel = allocate(sizeof(ui::ingame_menus::BattleMenu));
+            std::construct_at(reinterpret_cast<ui::ingame_menus::BattleMenu*>(at(panel)));
+        } else {
+            panel = allocate(sizeof(frontend::HelpPrefix));
+        }
 
         {
             auto& desk = record<KingdomsUiBlock>(desktop);
@@ -677,6 +758,15 @@ struct MenuInput::Records {
         };
 
         hooks.context = this;
+        hooks.is_class = [](void* context, oa_ref32 id, const char* kind) {
+            auto& self = *static_cast<Records*>(context);
+            if (id != self.panel || self.panel_kind != formats::gui::Kind::dialog)
+                return false;
+            const auto name = self.name_of(id);
+            return same_name(kind, "Dialog") || same_name(name, kind) ||
+                   (same_name(kind, "SaveLoadGame") &&
+                    (same_name(name, "SaveGame") || same_name(name, "LoadGame")));
+        };
         hooks.dispatch = [](void* context, oa_ref32 window, const WindowMessage* message) {
             return message != nullptr &&
                    static_cast<Records*>(context)->handle(window, message->code, message);
@@ -718,8 +808,40 @@ struct MenuInput::Records {
         };
         hooks.notify = [](void* context, oa_ref32 window, const gui::WindowNotify* note) {
             auto& self = *static_cast<Records*>(context);
-            if (window == self.panel && note != nullptr && note->code == gui::activated_code())
+            if (self.unit_click && note) {
+                self.unit_click(window, *note);
+                return;
+            }
+            if (window != self.panel || !note || note->code != gui::activated_code())
+                return;
+            if (!self.battle_game) {
                 self.clicked(note->source);
+                return;
+            }
+            if (!same_name(self.name_of(note->source), "Resume"))
+                return;
+            namespace menus = ui::ingame_menus;
+            const auto windows = self.desk();
+            ui::frontend::DialogHooks dialogs{};
+            menus::MenuHooks actions{};
+            actions.context = &self;
+            actions.resume = [](void* owner) {
+                static_cast<Records*>(owner)->action = MenuAction::previous;
+            };
+            menus::Menus active{
+                *self.battle_game,
+                *self.battle_settings,
+                self.screen_state,
+                self.screen_hooks,
+                dialogs,
+                windows,
+                actions
+            };
+            menus::ui_bind_pause_menu(
+                self.record<menus::BattleMenu>(self.panel),
+                {static_cast<uint32_t>(note->code), note->source},
+                active
+            );
         };
         hooks.apply_cursor = [](void*, int32_t) {
             // Every menu control uses the resting cursor.
@@ -797,6 +919,10 @@ MenuInput::MenuInput(const oa::formats::gui::Widget& root, const oa::AssetStore*
 }
 
 MenuInput::~MenuInput() = default;
+
+gui::DesktopRecords MenuInput::desktop_records() const {
+    return records_->desk();
+}
 
 void MenuInput::center_result(formats::gui::Widget& desktop, const present::surface::Frame& frame) {
     MenuInput menu(desktop);
@@ -885,7 +1011,8 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
             widget.width = width;
             widget.height = height;
             widget.hittable = true;
-            widget.state_count = 3;
+            widget.state_count = gui::toolkit_ops::face::button_count;
+            widget.state = gui::toolkit_ops::face::unpressed;
             const auto slot = windows.allocate(sizeof(hud::BuildButton));
             auto& button = windows.record<hud::BuildButton>(slot);
             button.construct(type, display);
@@ -1023,18 +1150,275 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
     return desktop;
 }
 
-std::string MenuInput::choose_build(const MenuEvent& event, std::string& pressed) {
+std::unique_ptr<MenuInput> MenuInput::open_battle_menu(
+    formats::gui::Widget& root,
+    KingdomsGame& game,
+    KingdomsMatchSettings& settings,
+    ui::hud::Desktop& desktop,
+    const present::surface::Frame& frame
+) {
+    namespace menus = ui::ingame_menus;
+    auto& owner = *records_;
+
+    struct Request {
+        formats::gui::Widget& root;
+        KingdomsGame& game;
+        KingdomsMatchSettings& settings;
+        ui::hud::Desktop& desktop;
+        const present::surface::Frame& frame;
+        std::unique_ptr<MenuInput> result{};
+    } request{root, game, settings, desktop, frame};
+
+    gui::WidgetHooks widgets{};
+    widgets.context = &owner;
+    widgets.store = owner.store;
+    widgets.toolkit = &owner.hooks;
+    widgets.desktop = owner.desktop;
+    frontend::ScreenHooks screen{};
+    screen.context = desktop.hooks.context;
+    screen.text_lock = desktop.hooks.gui_lock;
+    screen.text_acquire = desktop.hooks.enter;
+    screen.text_release = desktop.hooks.leave;
+    ui::frontend::DialogHooks dialogs{};
+    dialogs.context = &owner;
+    dialogs.find_window = [](void* context, const char* name, const char* kind) -> KingdomsWindow* {
+        auto& records = *static_cast<Records*>(context);
+        return records.find_window(name, kind);
+    };
+    menus::ActionHooks lookup{&request, widgets, screen, owner.screen_state, dialogs};
+    lookup.open_menu = [](void* context) {
+        auto& open = *static_cast<Request*>(context);
+        auto& panel = open.root;
+        if (!same_name(panel.name.text, "F2Menu"))
+            throw std::runtime_error("The battle menu has no F2Menu dialog.");
+        open.result = std::make_unique<MenuInput>(panel);
+        auto& r = *open.result->records_;
+        auto& window = r.record<menus::BattleMenu>(r.panel).dialog.help.window;
+        r.battle_game = &open.game;
+        r.battle_settings = &open.settings;
+        ui::frontend::profiles::WindowHooks placement{};
+        placement.move = [](void*, KingdomsWindow& w, int32_t x, int32_t y) {
+            w.left = x;
+            w.top = y;
+        };
+        const ui::frontend::profiles::ViewSize view{open.frame.width(), open.frame.height()};
+        if (open.game.match_phase == 3)
+            ui::frontend::profiles::ui_center_in_play_area(window, view, placement);
+        else
+            ui::frontend::profiles::ui_center_in_view(window, view, placement);
+        // Child coordinates in the screen file and the desktop are absolute.
+        const auto dx = window.left - panel.x;
+        const auto dy = window.top - panel.y;
+        panel.x = window.left;
+        panel.y = window.top;
+        window.enabled = 1;
+        const gui::ToolkitAccess access(r.store, r.hooks, r.desktop);
+        for (size_t i = 0; i < panel.children.size(); ++i) {
+            auto& child = panel.children[i];
+            auto& button = r.record<KingdomsWindow>(r.controls.at(i).window);
+            child.x += dx;
+            child.y += dy;
+            button.left = child.x;
+            button.top = child.y;
+            if (child.kind == formats::gui::Kind::button && !same_name(child.name.text, "Resume")) {
+                // The live battle has no owners for the child dialogs yet.
+                gui::toolkit_ops::window_set_state(&button, 0, access);
+                button.hittable = 0;
+            }
+        }
+        ui::hud::cancel_hud_drag(&open.game, 0, open.desktop.hooks);
+    };
+    menus::ui_lookup_ingame_dialogs(lookup);
+    return std::move(request.result);
+}
+
+void MenuInput::update_battle_hold(
+    MenuInput& battle, ui::hud::Desktop& desktop, int32_t mission_kind
+) {
+    namespace menus = ui::ingame_menus;
+    namespace hud = ui::hud;
+    auto& r = *records_;
+    auto& dialog = r.record<menus::BattleMenu>(r.panel);
+    auto& controls = *battle.records_;
+    auto& hooks = desktop.hooks;
+    Records::Controls owner{controls, hooks};
+    auto ui = owner.bind();
+    ui.hooks.context = &hooks;
+    ui.hooks.apply_cursor = [](void* p, int32_t cursor) {
+        auto& h = *static_cast<hud::DesktopHooks*>(p);
+        h.show_cursor(h.context, static_cast<oa_ref32>(cursor));
+    };
+
+    auto screen = r.screen_hooks;
+    screen.context = hooks.context;
+    screen.text_lock = hooks.gui_lock;
+    screen.text_acquire = hooks.enter;
+    screen.text_release = hooks.leave;
+
+    struct Dialog {
+        Records& records;
+        int32_t mode;
+    } source{r, mission_kind};
+
+    ui::frontend::DialogHooks dialogs{};
+    dialogs.context = &source;
+    dialogs.mission_kind = [](void* p, oa_ref32) { return static_cast<Dialog*>(p)->mode; };
+    dialogs.find_window = [](void* p, const char* name, const char* kind) {
+        return static_cast<Dialog*>(p)->records.find_window(name, kind);
+    };
+    const auto windows = r.desk();
+    menus::MenuHooks actions{};
+    menus::Menus active{
+        desktop.game, *r.battle_settings, r.screen_state, screen, dialogs, windows, actions
+    };
+    if (dialog.held) {
+        hud::ui_hud_query_desktop(ui, active, r.record<hud::BattleHold>(dialog.held), hooks);
+        dialog.held = 0;
+    } else {
+        gui::desktop_capture(controls.desk(), nullptr);
+        dialog.held = r.allocate(sizeof(hud::BattleHold));
+        auto& hold = *std::construct_at(reinterpret_cast<hud::BattleHold*>(r.at(dialog.held)));
+        hud::ui_hud_query_desktop_panel(ui, active, hold, 1, 0, 1, 1, hooks);
+    }
+}
+
+bool MenuInput::battle_menu_input(const MenuEvent& event) {
+    auto& r = *records_;
+    if (event.kind == MenuEvent::Kind::key &&
+        (event.key == menu_keys::f1 || event.key == menu_keys::escape)) {
+        WindowMessage message{};
+        message.key = menu_keys::escape;
+        (void)r.panel_key_down(&message);
+    } else {
+        (void)handle(event);
+    }
+    return r.record<ui::ingame_menus::BattleMenu>(r.panel).dialog.help.window.close &&
+           take_action() == MenuAction::previous;
+}
+
+void MenuInput::build_states(formats::gui::Widget& panel) const {
+    auto& r = *records_;
+    auto& parent = r.record<KingdomsWindow>(r.battle_game ? r.panel : r.build_panel);
+    const gui::ToolkitAccess access(r.store, r.hooks, r.desktop);
+    int32_t index = 0;
+    for (auto& child : panel.children)
+        child.state = access.child_at(&parent, index++)->state_index;
+}
+
+bool MenuInput::build_input(const MenuEvent& event, ui::hud::BuildControls& controls) {
+    auto& r = *records_;
+    auto& parent = r.record<KingdomsWindow>(r.build_panel);
+    auto& desk = controls.display.records;
+    desk = r.desk();
+    auto* window = gui::desktop_captured(desk);
+    const auto codes = gui::window_codes();
+    if (!window) {
+        if (event.kind == MenuEvent::Kind::release)
+            return false;
+        window = gui::window_child_at(desk, parent, event.x, event.y);
+        if (!window || window == &parent)
+            return false;
+        if (event.kind == MenuEvent::Kind::press)
+            return ui::hud::ui_hud_build_button_press(
+                r.record<ui::hud::BuildButton>(r.reference_of(window)), controls.desktop.game, desk
+            );
+        return true;
+    }
+    WindowMessage message{};
+    message.x = event.x;
+    message.y = event.y;
+    message.buttons = controls.desktop.game.mouse_keys;
+    if (event.kind == MenuEvent::Kind::move) {
+        message.code = codes.mouse_move;
+        return gui::track_button(desk, *window, &message);
+    }
+    if (event.kind == MenuEvent::Kind::release) {
+        message.code = codes.left_up;
+        auto& button = r.record<ui::hud::BuildButton>(r.reference_of(window));
+        return ui::hud::ui_hud_build_button_add(button, &message, controls);
+    }
+    return true;
+}
+
+bool MenuInput::unit_input(
+    UnitInput input,
+    ui::console::CommandContext& state,
+    sim::orders::CommandIssue& issue,
+    uint32_t& random_state,
+    const ui::hud::DispatchHooks& hooks
+) {
+    namespace hud = ui::hud;
     auto& records = *records_;
-    auto& panel = records.record<KingdomsWindow>(records.build_panel);
-    auto* child = gui::window_child_at(records.desk(), panel, event.x, event.y);
-    const auto name = panel.enabled && child && child->enabled
-                          ? records.name_of(records.reference_of(child))
-                          : std::string{};
-    if (event.kind == MenuEvent::Kind::press)
-        pressed = name;
-    if (event.kind == MenuEvent::Kind::release && std::exchange(pressed, {}) == name)
-        return name;
-    return {};
+    const auto panel = records.unit_panel;
+    if (!panel)
+        return false;
+    const auto pointer = std::get_if<const MenuEvent*>(&input);
+    KingdomsWindow* target{};
+    if (pointer) {
+        const auto& event = **pointer;
+        target = gui::desktop_captured(records.desk());
+        if (!target) {
+            if (event.kind != MenuEvent::Kind::press)
+                return false;
+            auto& menu = records.record<KingdomsWindow>(panel);
+            target = gui::window_hit(records.desk(), menu, event.x, event.y);
+            const auto role = records.role(records.reference_of(target));
+            if (role != Role::plain_button && role != Role::radio_button)
+                return false;
+        }
+    }
+    auto& screen = records.record<hud::SelectionDesktop>(records.panel);
+
+    Records::Controls owner{records, state.desktop->hooks};
+    auto controls = owner.bind();
+
+    records.unit_click = [&](oa_ref32 window, const gui::WindowNotify& event) {
+        if (records.role(window) == Role::group_box)
+            gui::group_box_forward_message(
+                records.record<KingdomsGroupBox>(window),
+                &event,
+                gui::ToolkitAccess(records.store, records.hooks, records.desktop)
+            );
+        if (records.role(window) == Role::radio_button)
+            gui::toolkit_ops::radio_on_notify(
+                &records.record<KingdomsWindow>(window),
+                &event,
+                gui::toolkit_rules::controls,
+                gui::ToolkitAccess(records.store, records.hooks, records.desktop)
+            );
+        if (window == panel && event.code == gui::activated_code())
+            hud::ui_hud_sync_command_buttons(
+                controls,
+                screen.commands,
+                &screen.panel,
+                &event,
+                state.game,
+                issue,
+                random_state,
+                hooks
+            );
+    };
+    if (pointer) {
+        const auto& event = **pointer;
+        const auto codes = gui::window_codes();
+        WindowMessage message{};
+        message.x = event.x;
+        message.y = event.y;
+        message.buttons = state.game.mouse_keys;
+        message.code = event.kind == MenuEvent::Kind::move    ? codes.mouse_move
+                       : event.kind == MenuEvent::Kind::press ? codes.left_down
+                                                              : codes.left_up;
+        (void)records.handle(records.reference_of(target), message.code, &message);
+    } else {
+        auto command = state;
+        command.selection = &screen;
+        command.command_ui = &controls;
+        ui::console::console_apply_unit_command(
+            command, *std::get<const ui::console::CommandLine*>(input)
+        );
+    }
+    records.unit_click = {};
+    return true;
 }
 
 /// Fold the selected slots into the installed UnitMenu using the HUD's command rules.
@@ -1042,7 +1426,8 @@ void MenuInput::Records::update_orders(
     const Orders& orders,
     const ui::hud::CardHooks& card,
     oa::formats::gui::Widget& menu,
-    std::span<const oa_ref32> children
+    std::span<const oa_ref32> children,
+    Records* previous
 ) {
     namespace hud = ui::hud;
 
@@ -1082,6 +1467,13 @@ void MenuInput::Records::update_orders(
     );
     const auto prepare =
         [&](auto&& self, const formats::gui::Widget& widget, oa_ref32 ref) -> void {
+        using Kind = formats::gui::Kind;
+        if (widget.kind == Kind::group_box)
+            controls.push_back({ref, Role::group_box});
+        else if (widget.kind == Kind::radio_button)
+            controls.push_back({ref, Role::radio_button});
+        else if (widget.kind == Kind::button)
+            controls.push_back({ref, Role::plain_button});
         auto& child = record<KingdomsWindow>(ref);
         if (child.state_count > 0)
             allocate_frames(child);
@@ -1111,7 +1503,7 @@ void MenuInput::Records::update_orders(
         const auto path = std::string("weaponpic\\") + name + ".jpg";
         return windows.image(path.c_str(), static_cast<int32_t>(mode));
     };
-    hud::CommandSummary summary{};
+    auto& summary = record<hud::SelectionDesktop>(panel).commands;
     hud::ui_hud_reset_selected_orders(summary, &screen);
     const auto definition = allocate(sizeof(KingdomsUnitDef));
     const auto spells = allocate(slots * sizeof(KingdomsWeapon));
@@ -1169,6 +1561,19 @@ void MenuInput::Records::update_orders(
         );
     };
     hud::ui_hud_build_command_menu(summary, &screen, ui, commands);
+    // The frame refreshes mana and button artwork while a press may still be held.
+    if (previous) {
+        if (auto* captured_button = gui::desktop_captured(previous->desk())) {
+            const auto name = previous->name_of(previous->reference_of(captured_button));
+            auto* button = gui::window_named(
+                desk(), record<KingdomsWindow>(unit_panel), name.c_str(), nullptr
+            );
+            if (button && button->enabled && button->state_index) {
+                button->state_index = captured_button->state_index;
+                gui::desktop_capture(desk(), button);
+            }
+        }
+    }
     const gui::ToolkitAccess access(ui.store, ui.hooks);
     const auto apply =
         [&](auto&& self, formats::gui::Widget& widget, KingdomsWindow& child) -> void {
@@ -1183,6 +1588,7 @@ void MenuInput::Records::update_orders(
 }
 
 void MenuInput::update_unit_menu(
+    std::unique_ptr<MenuInput>& active,
     oa::formats::gui::Widget& root,
     const KingdomsGame& game,
     const KingdomsUnit* inspected,
@@ -1190,8 +1596,8 @@ void MenuInput::update_unit_menu(
     ui::hud::InfoHooks info,
     const Orders& orders
 ) {
-    MenuInput desktop(root);
-    auto& records = *desktop.records_;
+    auto desktop = std::make_unique<MenuInput>(root);
+    auto& records = *desktop->records_;
     const auto update = [&](formats::gui::Widget& menu,
                             oa_ref32 ref,
                             bool unit_card,
@@ -1261,7 +1667,10 @@ void MenuInput::update_unit_menu(
             );
         } else {
             if (!orders.selected.empty()) {
-                records.update_orders(orders, info.card, menu, children);
+                records.unit_panel = ref;
+                records.update_orders(
+                    orders, info.card, menu, children, active ? active->records_.get() : nullptr
+                );
             } else {
                 ui::hud::CommandUi commands{};
                 commands.store = records.store;
@@ -1297,7 +1706,7 @@ void MenuInput::update_unit_menu(
                 records.apply_images(child, window, access);
             if (same_name(child.name.text, kHelpControl) && child.state >= 0 &&
                 static_cast<size_t>(child.state) < child.texts.size())
-                set_hover_text(child.texts[child.state], desktop.help_text());
+                set_hover_text(child.texts[child.state], desktop->help_text());
         }
     };
     records.bytes.resize(records.bytes.size() + kStoreBytes);
@@ -1328,6 +1737,7 @@ void MenuInput::update_unit_menu(
             }
         }
     }
+    active = std::move(desktop);
 }
 
 bool MenuInput::handle(const MenuEvent& event) {

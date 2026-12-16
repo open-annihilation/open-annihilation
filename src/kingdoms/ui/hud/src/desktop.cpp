@@ -4,7 +4,9 @@
 // Battle view, pointer commands and the selection display.
 #include "oa/kingdoms/ui/hud.hpp"
 
+#include "oa/kingdoms/sim/construction/site_click.hpp"
 #include "oa/kingdoms/sim/core/walk.hpp"
+#include "oa/kingdoms/sim/orders/command_dispatch.hpp"
 #include "oa/sim/selection_shared.hpp"
 
 #include <algorithm>
@@ -18,6 +20,7 @@ namespace {
 constexpr uint32_t selected_bit = sim::core::walk::selected_mark;
 constexpr uint8_t normal_mode = 1;
 constexpr uint32_t temporary_order = 0x40;
+constexpr uint32_t build_pressed = 0x200;
 constexpr uint32_t shift_key = 4;
 constexpr uint32_t control_key = 8;
 constexpr uint32_t scroll_available = 1;
@@ -144,8 +147,10 @@ std::span<KingdomsUnit> local_units(const Desktop& desktop) {
     const auto& player = game.players[game.local_seat];
     if (player.units_begin > player.units_end)
         return {};
-    const auto first = (player.units_begin - game.unit_array_begin) / sizeof(KingdomsUnit);
-    const auto count = (player.units_end - player.units_begin) / sizeof(KingdomsUnit) + 1;
+    const auto stride = desktop.seat_slots ? 1u : sizeof(KingdomsUnit);
+    const auto base = desktop.seat_slots ? 0u : game.unit_array_begin;
+    const auto first = (player.units_begin - base) / stride;
+    const auto count = (player.units_end - player.units_begin) / stride + 1;
     if (first > desktop.units.size() || count > desktop.units.size() - first)
         not_implemented("local unit range");
     return desktop.units.subspan(first, count);
@@ -175,6 +180,20 @@ bool unit_listed(const Desktop& desktop, const KingdomsUnit& unit) {
         static_cast<uint32_t>(desktop.visible.size()),
         unit.slot_index
     );
+}
+
+void select_all_units(Desktop& desktop) {
+    const auto units = local_units(desktop);
+    (void)selection::select_where<KingdomsUnit, SelectionAccess>(
+        units.data(),
+        static_cast<uint32_t>(units.size()),
+        false,
+        walk::selected_mark,
+        [&](const KingdomsUnit& unit) { return selectable(desktop, unit); },
+        [](const KingdomsUnit&) { return true; }
+    );
+    reset_order(desktop);
+    refresh_selection(desktop);
 }
 
 void select_matching_types(Desktop& desktop, bool shown) {
@@ -358,7 +377,7 @@ int32_t hud_load_progress(
 void update_playfield_drag(Desktop& desktop, uint32_t clock, bool consumed) {
     constexpr uint32_t left_down = 0x201, right_down = 0x204;
     constexpr uint32_t left = 1, right = 2, both = left | right;
-    constexpr uint32_t right_drag = 0x10, build_pressed = 0x200;
+    constexpr uint32_t right_drag = 0x10;
     auto& game = desktop.game;
     const auto buttons = game.mouse_keys & both;
     if (!(game.command_flags & hud_drag_held)) {
@@ -366,8 +385,18 @@ void update_playfield_drag(Desktop& desktop, uint32_t clock, bool consumed) {
             return;
         if (game.mouse_msg == left_down)
             game.command_flags &= ~build_pressed;
-        if (consumed || !(game.command_flags & selection_available))
+        if (consumed)
             return;
+        if (!(game.command_flags & selection_available)) {
+            if (game.command_flags & scroll_available) {
+                const auto action =
+                    game.mouse_msg == left_down ? FieldAction::click : FieldAction::stored;
+                require_hook(desktop.hooks.field_action, "field_action")(
+                    desktop.hooks.context, action
+                );
+            }
+            return;
+        }
         game.command_flags |= hud_drag_held;
         if (game.mouse_msg == right_down)
             game.command_flags |= right_drag;
@@ -389,6 +418,22 @@ void update_playfield_drag(Desktop& desktop, uint32_t clock, bool consumed) {
     game.drag_x1 = game.point_x;
     game.drag_z1 = game.point_z;
     game.drag_y1 = game.point_y;
+}
+
+void render_dispatch_view_input(Desktop& desktop, uint32_t clock, bool consumed, bool dragging) {
+    constexpr uint32_t left_up = 0x202, right_up = 0x205;
+    constexpr uint32_t right_drag = 0x10, both = 3;
+    auto& game = desktop.game;
+    const bool right = (game.command_flags & right_drag) != 0;
+    if ((game.command_flags & hud_drag_held) && (game.mouse_keys & both) != both &&
+        game.mouse_msg == (right ? right_up : left_up)) {
+        const auto action = right ? (dragging ? FieldAction::move : FieldAction::stored)
+                                  : (dragging ? FieldAction::box : FieldAction::click);
+        require_hook(desktop.hooks.field_action, "field_action")(desktop.hooks.context, action);
+        game.command_flags &= ~hud_drag_held;
+        return;
+    }
+    update_playfield_drag(desktop, clock, consumed);
 }
 
 bool hud_drag_active(
@@ -453,6 +498,57 @@ void select_hovered_unit(
         );
     }
     refresh_selection(desktop);
+}
+
+bool sim_confirm_build(
+    Desktop& desktop,
+    const sim::orders::OrderGesture& mouse,
+    bool alternate,
+    std::span<const oa_ref32> cursors,
+    sim::orders::OrderQueueEnv& queue,
+    const sim::orders::VtolBuildHooks& orders
+) {
+    namespace site = sim::construction;
+    auto& game = desktop.game;
+    if (game.order_mode == site::build_order_mode) {
+        const auto play = [&](std::string_view sound) {
+            require_hook(orders.play_build_sound, "play_build_sound")(
+                orders.context,
+                sound.data(),
+                site::site_sound_priority,
+                site::site_sound_flag,
+                site::site_sound_volume
+            );
+        };
+        if (!(game.command_flags & site::placement_accepted)) {
+            play(site::refused_site_sound);
+            return true;
+        }
+        const sim::orders::MobileBuildSource source{.select_bits = mouse.flags};
+        if (sim::orders::sim_issue_mobile_build(
+                source,
+                0,
+                game,
+                desktop.definitions.data(),
+                static_cast<int32_t>(desktop.definitions.size()),
+                queue,
+                orders
+            ))
+            game.command_flags |= build_pressed;
+        play(site::accepted_site_sound);
+        sim::orders::DispatchHooks dispatch{};
+        dispatch.context = &desktop;
+        dispatch.reset = [](void* context, KingdomsGame&) {
+            reset_order(*static_cast<Desktop*>(context));
+        };
+        sim::orders::sim_latch_command_bit(game, mouse.flags & shift_key, dispatch);
+        return true;
+    }
+    if (!(game.command_flags & scroll_available) || alternate || game.order_mode != normal_mode)
+        return false;
+    game.command_flags |= hud_drag_alternate;
+    select_hud_cursor(desktop.hooks, cursors, normal_cursor);
+    return true;
 }
 
 bool handle_right_press(

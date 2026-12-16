@@ -508,6 +508,106 @@ inline constexpr RadarMapCall radar_map_calls[] = {
 // End of reference cases nmhkskwghn.
 // clang-format on
 
+// clang-format off
+// Reference cases, generated: set sqzwhnnwnj, 10 cases. Do not edit by hand.
+enum RadarWorldBuffer : int8_t { radar_world_game, radar_world_radar, radar_world_cursor, radar_world_world };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RadarWorldRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RadarWorldCase {
+    const char* name{};
+    RadarWorldRef widget{};
+    RadarWorldRef mouse{};
+    RadarWorldRef out_x{};
+    RadarWorldRef out_y{};
+    int32_t game_scale_x{};
+    int32_t game_scale_y{};
+    int32_t radar_x{};
+    int32_t radar_y{};
+    int32_t radar_left{};
+    int32_t radar_top{};
+    int32_t radar_width{};
+    int32_t radar_height{};
+    int32_t cursor_x{};
+    int32_t cursor_y{};
+    RadarWorldRef match{};
+    /// Index into radar_world_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr RadarWorldCase radar_world_cases[] = {
+    {"upper left", {radar_world_radar, 0}, {radar_world_cursor, 0}, {radar_world_world, 0}, {radar_world_world, 4}, 6144, 4608, 27, 53, 6, 12, 120, 90, 33, 65, {radar_world_game, 0}, 0, 0},
+    {"lower right", {radar_world_radar, 0}, {radar_world_cursor, 0}, {radar_world_world, 0}, {radar_world_world, 4}, 6144, 4608, 27, 53, 6, 12, 120, 90, 153, 155, {radar_world_game, 0}, 0, 2},
+    {"interior", {radar_world_radar, 0}, {radar_world_cursor, 0}, {radar_world_world, 0}, {radar_world_world, 4}, 6144, 4608, 27, 53, 6, 12, 120, 90, 109, 112, {radar_world_game, 0}, 2, 4},
+    {"negative fractions", {radar_world_radar, 0}, {radar_world_cursor, 0}, {radar_world_world, 0}, {radar_world_world, 4}, 6144, 4608, 27, 53, 6, 12, 119, 91, 25, 50, {radar_world_game, 0}, 6, 8},
+    {"outside", {radar_world_radar, 0}, {radar_world_cursor, 0}, {radar_world_world, 0}, {radar_world_world, 4}, 3168, 2640, 100, -50, 4, 10, 138, 165, 72, 400, {radar_world_game, 0}, 14, 6},
+    {"fractional scale", {radar_world_radar, 0}, {radar_world_cursor, 0}, {radar_world_world, 0}, {radar_world_world, 4}, 202, 235, 25, 52, 1, 1, 340, 471, 27, 55, {radar_world_game, 0}, 20, 0},
+    {"wrapped product", {radar_world_radar, 0}, {radar_world_cursor, 0}, {radar_world_world, 0}, {radar_world_world, 4}, 60001, 37091, 433, 377, 18, 23, 339, 266, 75644, 173455, {radar_world_game, 0}, 20, 6},
+    {"wrapped difference", {radar_world_radar, 0}, {radar_world_cursor, 0}, {radar_world_world, 0}, {radar_world_world, 4}, 3501, 2291, -547, 523, 9, 7, 83, 129, 2147483645, -2147483646, {radar_world_game, 0}, 26, 7},
+    {"negative divisors", {radar_world_radar, 0}, {radar_world_cursor, 0}, {radar_world_world, 0}, {radar_world_world, 4}, 3001, 2087, 74, 33, 14, 7, -170, -201, 52, 95, {radar_world_game, 0}, 33, 6},
+    {"signed map spans", {radar_world_radar, 0}, {radar_world_cursor, 0}, {radar_world_world, 0}, {radar_world_world, 4}, -715, -599, -189, -97, 23, 9, 83, 127, -115, 87, {radar_world_game, 0}, 39, 8},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RadarWorldChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr RadarWorldChange radar_world_changes[] = {
+    {radar_world_world, 1, 0x18},
+    {radar_world_world, 5, 0x12},
+    {radar_world_world, 0, 0x33},
+    {radar_world_world, 1, 0x0f},
+    {radar_world_world, 4, 0x66},
+    {radar_world_world, 5, 0x09},
+    {radar_world_world, 0, 0x63},
+    {radar_world_world, 1, 0xfe},
+    {radar_world_world, 2, 0xff},
+    {radar_world_world, 3, 0xff},
+    {radar_world_world, 4, 0x09},
+    {radar_world_world, 5, 0xfd},
+    {radar_world_world, 6, 0xff},
+    {radar_world_world, 7, 0xff},
+    {radar_world_world, 0, 0x22},
+    {radar_world_world, 1, 0xfd},
+    {radar_world_world, 2, 0xff},
+    {radar_world_world, 3, 0xff},
+    {radar_world_world, 4, 0x80},
+    {radar_world_world, 5, 0x1b},
+    {radar_world_world, 0, 0xdd},
+    {radar_world_world, 1, 0xc0},
+    {radar_world_world, 2, 0x09},
+    {radar_world_world, 4, 0x8d},
+    {radar_world_world, 5, 0xd4},
+    {radar_world_world, 6, 0x79},
+    {radar_world_world, 0, 0x96},
+    {radar_world_world, 1, 0x8c},
+    {radar_world_world, 2, 0x75},
+    {radar_world_world, 3, 0xfe},
+    {radar_world_world, 4, 0x56},
+    {radar_world_world, 5, 0xdf},
+    {radar_world_world, 6, 0xfd},
+    {radar_world_world, 0, 0x7b},
+    {radar_world_world, 1, 0x02},
+    {radar_world_world, 4, 0xc5},
+    {radar_world_world, 5, 0xfd},
+    {radar_world_world, 6, 0xff},
+    {radar_world_world, 7, 0xff},
+    {radar_world_world, 0, 0x49},
+    {radar_world_world, 1, 0xfe},
+    {radar_world_world, 2, 0xff},
+    {radar_world_world, 3, 0xff},
+    {radar_world_world, 4, 0xc7},
+    {radar_world_world, 5, 0xfc},
+    {radar_world_world, 6, 0xff},
+    {radar_world_world, 7, 0xff},
+};
+// End of reference cases sqzwhnnwnj.
+// clang-format on
+
 /// Applies a recorded change to the expected copy only.
 template <class Record, class Change>
 void apply(Record& record, const Change& change) {
@@ -549,6 +649,28 @@ void view_cases() {
         }
         hud::render_project_view_to_widget(game, radar);
         OA_CHECK(std::memcmp(&expected, &radar, sizeof radar) == 0);
+    }
+}
+
+void pointer_cases() {
+    for (const auto& c : radar_world_cases) {
+        KingdomsGame game{};
+        game.screen_div_x = c.game_scale_x;
+        game.screen_div_y = c.game_scale_y;
+        auto radar = widget(c);
+        auto& panel = radar.blink.panel;
+        panel.x = c.radar_x;
+        panel.y = c.radar_y;
+        core::PicturePoint expected{};
+        for (const auto& change :
+             std::span{radar_world_changes}.subspan(c.first_change, c.change_count)) {
+            OA_CHECK(change.buffer == radar_world_world);
+            apply(expected, change);
+        }
+        const auto point =
+            hud::render_project_widget_to_world(game, panel, {c.cursor_x, c.cursor_y});
+        OA_CHECK(point.x == expected.x);
+        OA_CHECK(point.y == expected.y);
     }
 }
 
@@ -2545,6 +2667,7 @@ void plot_cases() {
 
 int main() {
     view_cases();
+    pointer_cases();
     map_cases();
     plot_cases();
     return oa::test::check_exit_status();

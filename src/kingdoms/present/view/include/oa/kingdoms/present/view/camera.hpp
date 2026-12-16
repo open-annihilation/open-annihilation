@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/media/video/display.hpp"
+#include "oa/kingdoms/present/core/render_core_01.hpp"
 #include "oa/kingdoms/present/core/render_core_07.hpp"
 #include "oa/kingdoms/sim/ai/profile.hpp"
 #include "oa/kingdoms/sim/map/minimap.hpp"
@@ -84,6 +85,37 @@ void render_set_view_or_target(
 /// Releases any timed point, tracked shot and tracked unit.
 /// @param[in,out] game match holding the focus slots
 void render_clear_view_focus(KingdomsGame& game) noexcept;
+
+/// The live display and input services used for manual camera movement.
+struct ViewScrollHooks {
+    void* context{};
+    /// Gets the display containing the latest game cursor sample.
+    const present::core::CursorDisplay& (*display)(void*){};
+    /// Writes the current desktop pointer coordinates, including outside the game window.
+    void (*position)(void*, int32_t& x, int32_t& y){};
+    /// Returns the handle of the window with keyboard focus.
+    oa_ref32 (*focus)(void*){};
+    /// Checks whether the open windows allow battle scrolling.
+    bool (*allowed)(void*){};
+    /// Checks one arrow key by its game control code.
+    bool (*key)(void*, int32_t code){};
+};
+
+/// Moves the view with the screen edges and held arrows, dropping follow on movement.
+/// @param[in,out] game match holding the clock step, window handle and camera
+/// @param speed scroll speed in pixels per clock unit
+/// @param width display width in pixels
+/// @param height display height in pixels
+/// @param hooks cursor, focus, desktop and key services
+/// @param radar radar refresh for an immediate move
+void render_edge_scroll_view(
+    KingdomsGame& game,
+    int32_t speed,
+    int32_t width,
+    int32_t height,
+    const ViewScrollHooks& hooks,
+    const ViewRadarHooks& radar
+);
 
 /// Centres the camera or its glide target on a projected world point.
 /// @param[in,out] game match holding the origin and viewport

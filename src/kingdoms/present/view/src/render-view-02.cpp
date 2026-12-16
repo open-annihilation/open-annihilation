@@ -154,6 +154,47 @@ void render_clear_view_focus(KingdomsGame& game) noexcept {
     });
 }
 
+void render_edge_scroll_view(
+    KingdomsGame& game,
+    int32_t speed,
+    int32_t width,
+    int32_t height,
+    const ViewScrollHooks& hooks,
+    const ViewRadarHooks& radar
+) {
+    constexpr base::geometry::ScrollArrows<int32_t> arrows{0x193, 0x194, 0x195, 0x196};
+    const auto step = base::geometry::camera_scroll_step(speed, game.clock_step);
+    if (step == 0)
+        return;
+    present::core::CursorSample sample{};
+    present::core::save_cursor_sample(
+        require(hooks.display, "cursor display")(hooks.context), sample
+    );
+    base::geometry::ScrollPointer pointer{sample.x, sample.y};
+    require(hooks.position, "desktop pointer")(hooks.context, pointer.desktop_x, pointer.desktop_y);
+    const auto at = base::geometry::camera_scroll_pointer(pointer, width, height, [&] {
+        return require(hooks.focus, "focused window")(hooks.context) == game.window;
+    });
+    const int32_t x = game.view_x;
+    const int32_t y = game.view_y;
+    if (!require(hooks.allowed, "ui_hud_pick_end_banner")(hooks.context))
+        return;
+    base::geometry::scroll_camera(
+        x,
+        y,
+        width,
+        height,
+        step,
+        at,
+        arrows,
+        [&](int32_t key) { return require(hooks.key, "held key")(hooks.context, key); },
+        [&](int32_t column, int32_t row) {
+            render_set_view_or_target(game, column, row, immediate, radar);
+            render_clear_view_focus(game);
+        }
+    );
+}
+
 void render_center_view_on_point(
     KingdomsGame& game, CellPoint point, int32_t glide, const ViewRadarHooks& hooks
 ) {
@@ -400,7 +441,6 @@ std::span<const std::string_view> camera_not_implemented() noexcept {
         "render_cycle_focus_unit",
         "render_begin_mouse_look",
         "render_drag_mouse_look",
-        "render_edge_scroll_view",
         "render_store_camera_preset",
         "render_restore_saved_view",
         "render_screen_outcode",

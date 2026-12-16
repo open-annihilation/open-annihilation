@@ -426,6 +426,7 @@ bool headless_event(
     Runtime& runtime, const oa::app::automation::InputEvent& event, MenuEvent& made
 ) {
     namespace automation = oa::app::automation;
+    made.right = false;
     if (event.has_point && event.space != automation::PointSpace::game) {
         fail(runtime, "A run without a window takes points in the game's space only.");
         return false;
@@ -453,7 +454,8 @@ bool headless_event(
     case automation::InputKind::button_up:
         made.kind = event.kind == automation::InputKind::button_down ? MenuEvent::Kind::press
                                                                      : MenuEvent::Kind::release;
-        return event.button == automation::PointerButton::left;
+        made.right = event.button == automation::PointerButton::right;
+        return made.right || event.button == automation::PointerButton::left;
     case automation::InputKind::key_down:
     case automation::InputKind::key_up:
         if (event.keycode == 0) {
@@ -1021,11 +1023,14 @@ bool story_input(Runtime& runtime, const MenuEvent& event) {
 
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
+    if (event.right && !runtime.showing_battle)
+        return false;
     const bool key = event.kind == MenuEvent::Kind::key;
     if (key || event.kind == MenuEvent::Kind::key_up)
         runtime.keyboard.update(event.key, key);
     if (runtime.showing_battle) {
-        if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape)
+        if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape &&
+            (!runtime.battle || !battle_menu_open(*runtime.battle)))
             return return_from_battle(runtime);
         if (runtime.battle) {
             if (event.kind == MenuEvent::Kind::move) {
@@ -1259,7 +1264,12 @@ bool step_game(void* context) {
     );
     if (problem.empty() && !result && runtime.window)
         problem = draw_cursor(
-            *runtime.store, *runtime.frame, runtime.battle_x, runtime.battle_y, runtime.pictures
+            *runtime.store,
+            *runtime.frame,
+            runtime.battle_x,
+            runtime.battle_y,
+            runtime.pictures,
+            battle_cursor(*runtime.battle)
         );
     if (!problem.empty()) {
         fail(runtime, std::move(problem));
@@ -1512,18 +1522,31 @@ int started(const Launch& launch) {
             write_problem("Skirmish input needs --resolution 640x480 and --snapshot.");
             return 2;
         }
+        MenuEvent point{};
         for (const auto& step : runtime.script.steps) {
-            if (step.frame != 1) {
-                write_problem("A skirmish snapshot takes input on frame 1 only.");
+            if (step.frame > 1 && step.frame > *launch.match_ticks) {
+                write_problem("The input frame is after the requested skirmish.");
                 return 2;
             }
             for (const auto& event : step.events) {
-                MenuEvent point{};
+                if (step.frame > 1) {
+                    if (!headless_event(runtime, event, point) ||
+                        point.kind == MenuEvent::Kind::pad) {
+                        write_problem(
+                            "A battle frame takes a mouse or keyboard event in game space."
+                        );
+                        return 2;
+                    }
+                    runtime.ground.input.emplace_back(step.frame, point);
+                    if (point.kind == MenuEvent::Kind::move || event.has_point)
+                        runtime.ground.pointer.emplace(point.x, point.y);
+                    continue;
+                }
                 using oa::app::automation::InputKind;
                 const bool press = event.kind == InputKind::button_down;
                 if ((!press && event.kind != InputKind::pointer_move) || !event.has_point ||
                     !headless_event(runtime, event, point) ||
-                    (press && runtime.ground.drag_start)) {
+                    (press && (point.right || runtime.ground.drag_start))) {
                     write_problem(
                         "A skirmish snapshot takes pointer moves and one held left press in game "
                         "space."

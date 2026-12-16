@@ -29,28 +29,14 @@ uint32_t scroll_clock_advance(ScrollClock& clock, uint32_t now_ms) noexcept {
 }
 
 int32_t scroll_step(uint8_t scroll_speed, uint32_t frame_elapsed) noexcept {
-    const auto step = static_cast<int32_t>(scroll_speed * frame_elapsed);
-    return step > kMaxScrollStep ? kMaxScrollStep : step;
+    return base::geometry::camera_scroll_step(scroll_speed, static_cast<int32_t>(frame_elapsed));
 }
 
 ScrollPointer
 scroll_pointer_position(const ScrollPointer& pointer, int32_t width, int32_t height) noexcept {
-    ScrollPointer out = pointer;
-    if (!pointer.captured) {
-        const auto x = pointer.desktop_x;
-        const auto y = pointer.desktop_y;
-        if ((width <= x || height <= y) && x < width + kEdgeCatchPixels &&
-            y < height + kEdgeCatchPixels && pointer.focused) {
-            out.cursor_x = width <= x ? width - 1 : x;
-            out.cursor_y = height <= y ? height - 1 : y;
-        }
-    } else {
-        if (width <= out.cursor_x)
-            out.cursor_x = width - 1;
-        if (height <= out.cursor_y)
-            out.cursor_y = height - 1;
-    }
-    return out;
+    return base::geometry::camera_scroll_pointer(pointer, width, height, [&] {
+        return pointer.focused;
+    });
 }
 
 EdgeScroll edge_scroll(int32_t x, int32_t y, int32_t width, int32_t height, int32_t edge) noexcept {
@@ -78,24 +64,23 @@ bool scroll_camera(
     const auto width = static_cast<int32_t>(game.offscreen_width);
     const auto height = static_cast<int32_t>(game.offscreen_height);
     const auto at = scroll_pointer_position(pointer, width, height);
-    auto x = static_cast<int32_t>(game.camera_x);
-    auto y = static_cast<int32_t>(game.camera_y);
-    if ((keys.left && !keys.talk_open) || (at.cursor_x == 0 && at.cursor_y < height))
-        x -= step;
-    else if ((keys.right && !keys.talk_open) || at.cursor_x == width - 1)
-        x += step;
-    if ((keys.up && !keys.talk_open) || (at.cursor_y == 0 && at.cursor_x < width))
-        y -= step;
-    else if ((keys.down && !keys.talk_open) || at.cursor_y == height - 1)
-        y += step;
-    if (static_cast<int32_t>(game.camera_x) == x && static_cast<int32_t>(game.camera_y) == y)
-        return false;
-    if (mover.set_position != nullptr)
-        mover.set_position(mover.user, x, y);
-    game.follow_point_ticks = 0;
-    game.follow_unit = 0;
-    game.follow_target = 0;
-    return true;
+    return base::geometry::scroll_camera(
+        static_cast<int32_t>(game.camera_x),
+        static_cast<int32_t>(game.camera_y),
+        width,
+        height,
+        step,
+        at,
+        base::geometry::ScrollArrows<bool>{keys.left, keys.up, keys.right, keys.down},
+        [&](bool down) { return down && !keys.talk_open; },
+        [&](int32_t x, int32_t y) {
+            if (mover.set_position != nullptr)
+                mover.set_position(mover.user, x, y);
+            game.follow_point_ticks = 0;
+            game.follow_unit = 0;
+            game.follow_target = 0;
+        }
+    );
 }
 
 } // namespace oa::ui::hud

@@ -193,7 +193,7 @@ int32_t picture_count(AssetStore& store, PictureCache& cache, const formats::gui
     PictureCache& cache
 );
 
-/// Draws the resting pointer's cursor, the first frame of cursor_sequence in
+/// Draws the first frame of the requested cursor in
 /// `anims/` cursor_file in that file's colours, with its origin at the
 /// pointer, leaving out its transparent samples.
 ///
@@ -202,13 +202,15 @@ int32_t picture_count(AssetStore& store, PictureCache& cache, const formats::gui
 /// @param x the pointer's column
 /// @param y the pointer's row
 /// @param[in,out] cache the files read so far
+/// @param sequence cursor art selected by the menu or battle command
 /// @return empty when it was drawn; otherwise why it could not be
 [[nodiscard]] std::string draw_cursor(
     oa::AssetStore& store,
     oa::kingdoms::present::surface::Frame& frame,
     int32_t x,
     int32_t y,
-    PictureCache& cache
+    PictureCache& cache,
+    std::string_view sequence = cursor_sequence
 );
 
 } // namespace oa::kingdoms::app

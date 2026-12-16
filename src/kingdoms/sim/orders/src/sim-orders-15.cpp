@@ -97,6 +97,14 @@ T& must(T* table, const char* name) noexcept {
 
 } // namespace
 
+[[nodiscard]] const ScriptKind& order_script_at(const OrderQueueEnv& env, uint8_t kind) noexcept {
+    const ScriptKind* found = need(env.hooks.script_at, "script_at")(env.hooks.context, kind);
+    if (found == nullptr) {
+        not_implemented("script_at");
+    }
+    return *found;
+}
+
 KingdomsOrder& order_store_take(OrderQueueEnv& env) noexcept {
     OrderStore* store = env.orders;
     if (store == nullptr || store->orders == nullptr || store->in_use == nullptr ||
@@ -146,14 +154,6 @@ template <uint32_t bytes>
         }
     }
     list_full("goal");
-}
-
-[[nodiscard]] const ScriptKind& script_of(const OrderQueueEnv& env, uint8_t kind) noexcept {
-    const ScriptKind* found = need(env.hooks.script_at, "script_at")(env.hooks.context, kind);
-    if (found == nullptr) {
-        not_implemented("script_at");
-    }
-    return *found;
 }
 
 void link_callback(OrderQueueEnv& env, KingdomsOrder& order, KingdomsUnit* unit) noexcept {
@@ -674,7 +674,7 @@ KingdomsOrder& order_construct(
         order.pos_y = position[1];
         order.pos_z = position[2];
     }
-    order.marks = script_of(env, kind).marks;
+    order.marks = order_script_at(env, kind).marks;
     order.bound = 0;
     order.next = 0;
     order.tail_b = 0;
@@ -702,7 +702,7 @@ void order_destroy(KingdomsOrder& order, OrderQueueEnv& env) noexcept {
             need(env.hooks.release_piece, "release_piece")(env.hooks.context, order.link_pad);
         }
         if ((order.pieces & 2u) != 0) {
-            const ScriptKind& kind = script_of(env, order.kind);
+            const ScriptKind& kind = order_script_at(env, order.kind);
             if (kind.handler == 0) {
                 not_implemented("script_piece");
             }
@@ -742,7 +742,7 @@ void order_destroy(KingdomsOrder& order, OrderQueueEnv& env) noexcept {
 
 void order_set_kind(KingdomsOrder& order, uint8_t kind, OrderQueueEnv& env) noexcept {
     order.kind = kind;
-    const uint32_t script_marks = script_of(env, kind).marks;
+    const uint32_t script_marks = order_script_at(env, kind).marks;
     order.marks = (order.marks & 0x600u) | (script_marks & 0xfffff9ffu);
 }
 

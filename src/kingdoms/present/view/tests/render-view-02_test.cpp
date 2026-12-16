@@ -1645,6 +1645,683 @@ void check_point_in_view() {
         OA_CHECK(static_cast<uint32_t>(visible) == row.result);
     }
 }
+
+// clang-format off
+// Reference cases, generated: set nkmqyyztsw, 35 cases. Do not edit by hand.
+enum ViewScrollBuffer : int8_t { view_scroll_game, view_scroll_settings, view_scroll_options, view_scroll_dimensions, view_scroll_display, view_scroll_host, view_scroll_widget };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ViewScrollRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ViewScrollCase {
+    const char* name{};
+    uint32_t game_window{};
+    uint32_t game_unit{};
+    uint32_t game_object{};
+    int32_t game_x{};
+    int32_t game_y{};
+    int32_t game_target_x{};
+    int32_t game_target_y{};
+    int16_t game_hold{};
+    int32_t game_width{};
+    int32_t game_height{};
+    int32_t game_limit_x{};
+    int32_t game_limit_y{};
+    int32_t game_elapsed{};
+    ViewScrollRef settings_options{};
+    ViewScrollRef settings_dimensions{};
+    int32_t options_speed{};
+    int32_t dimensions_width{};
+    int32_t dimensions_height{};
+    int32_t display_x{};
+    int32_t display_y{};
+    int32_t host_x{};
+    int32_t host_y{};
+    ViewScrollRef match{};
+    ViewScrollRef inputs{};
+    ViewScrollRef position_service{};
+    ViewScrollRef focus_service{};
+    /// Index into view_scroll_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into view_scroll_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ViewScrollCase view_scroll_cases[] = {
+    {"still", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 24, 42, 24, 42, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 0, 0, 0, 7},
+    {"right catch", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 24, 42, 739, 30, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 0, 8, 7, 10},
+    {"top left", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 0, 0, 0, 0, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 8, 7, 17, 7},
+    {"stationary clock", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 0, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 24, 42, 24, 42, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 15, 0, 24, 0},
+    {"disabled", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 0, 640, 480, 24, 42, 24, 42, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 15, 0, 24, 0},
+    {"modal", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 0, 0, 0, 0, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 15, 0, 24, 3},
+    {"left", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 0, 479, 50, 45, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 15, 7, 27, 8},
+    {"right", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 639, 70, 639, 70, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 22, 8, 35, 9},
+    {"top", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 43, 0, 43, 0, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 30, 6, 44, 8},
+    {"bottom", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 40, 479, 40, 479, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 36, 6, 52, 9},
+    {"inner margin", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 1, 1, 1, 1, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 42, 0, 61, 7},
+    {"last inner", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 638, 478, 638, 478, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 42, 0, 68, 7},
+    {"right and bottom", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 639, 479, 639, 479, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 42, 9, 75, 9},
+    {"right missed", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 24, 42, 740, 47, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 51, 0, 84, 7},
+    {"bottom missed", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 24, 42, 26, 580, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 51, 0, 91, 7},
+    {"bottom catch", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 24, 42, 48, 579, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 51, 6, 98, 10},
+    {"both catch", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 24, 42, 640, 480, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 57, 9, 108, 10},
+    {"focus elsewhere", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 24, 42, 640, 480, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 66, 0, 118, 8},
+    {"left ignored", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 0, 480, 1, 1, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 66, 0, 126, 7},
+    {"up ignored", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 640, 0, 1, 1, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 66, 0, 133, 7},
+    {"edge with negative other axis", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 0, -15, 0, -15, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 66, 6, 140, 8},
+    {"right at overflow", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 639, 481, 1, 1, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 72, 8, 148, 9},
+    {"bottom at overflow", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 648, 479, 1, 1, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 80, 6, 157, 9},
+    {"key priority", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 639, 479, 639, 479, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 86, 7, 166, 7},
+    {"key diagonals", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 24, 42, 24, 42, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 93, 9, 173, 9},
+    {"one key", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 24, 42, 24, 42, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 102, 8, 182, 9},
+    {"signed reversal", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, -21, 640, 480, 0, 0, 0, 0, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 110, 9, 191, 7},
+    {"negative elapsed", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, -1, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 24, 42, 24, 42, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 119, 9, 198, 8},
+    {"cap", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 3, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 43, 640, 480, 0, 0, 0, 0, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 128, 7, 206, 7},
+    {"wrapped product", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 2147483647, 640, 480, 0, 0, 0, 0, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 135, 7, 213, 7},
+    {"wrapped origin", 27u, 17u, 20u, 2147483647, 2147483647, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 639, 479, 639, 479, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 142, 15, 220, 9},
+    {"clamped in place", 27u, 17u, 20u, 0, 0, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 0, 0, 0, 0, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 157, 7, 229, 7},
+    {"tiny display", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 1, 1, 0, 0, 0, 0, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 164, 7, 236, 7},
+    {"nondefault display", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 800, 600, 799, 599, 799, 599, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 171, 9, 243, 9},
+    {"focus over left", 27u, 17u, 20u, 500, 900, 432, 976, 19, 450, 313, 3000, 2000, 2, {view_scroll_options, 0}, {view_scroll_dimensions, 0}, 17, 640, 480, 0, 0, 640, 250, {view_scroll_game, 0}, {view_scroll_settings, 0}, {-1, 196864}, {-1, 196880}, 180, 8, 252, 10},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ViewScrollChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ViewScrollChange view_scroll_changes[] = {
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x16},
+    {view_scroll_game, 85713, 0x02},
+    {view_scroll_game, 85720, 0x16},
+    {view_scroll_game, 85721, 0x02},
+    {view_scroll_game, 85724, 0x84},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0xd2},
+    {view_scroll_game, 85716, 0x62},
+    {view_scroll_game, 85720, 0xd2},
+    {view_scroll_game, 85724, 0x62},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0xd2},
+    {view_scroll_game, 85716, 0xa6},
+    {view_scroll_game, 85720, 0xd2},
+    {view_scroll_game, 85724, 0xa6},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x16},
+    {view_scroll_game, 85713, 0x02},
+    {view_scroll_game, 85720, 0x16},
+    {view_scroll_game, 85721, 0x02},
+    {view_scroll_game, 85724, 0x84},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85716, 0x62},
+    {view_scroll_game, 85720, 0xf4},
+    {view_scroll_game, 85724, 0x62},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85716, 0xa6},
+    {view_scroll_game, 85720, 0xf4},
+    {view_scroll_game, 85724, 0xa6},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x16},
+    {view_scroll_game, 85713, 0x02},
+    {view_scroll_game, 85716, 0xa6},
+    {view_scroll_game, 85720, 0x16},
+    {view_scroll_game, 85721, 0x02},
+    {view_scroll_game, 85724, 0xa6},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85716, 0xa6},
+    {view_scroll_game, 85720, 0xf4},
+    {view_scroll_game, 85724, 0xa6},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x16},
+    {view_scroll_game, 85713, 0x02},
+    {view_scroll_game, 85716, 0xa6},
+    {view_scroll_game, 85720, 0x16},
+    {view_scroll_game, 85721, 0x02},
+    {view_scroll_game, 85724, 0xa6},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0xd2},
+    {view_scroll_game, 85720, 0xd2},
+    {view_scroll_game, 85724, 0x84},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x16},
+    {view_scroll_game, 85713, 0x02},
+    {view_scroll_game, 85720, 0x16},
+    {view_scroll_game, 85721, 0x02},
+    {view_scroll_game, 85724, 0x84},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85716, 0xa6},
+    {view_scroll_game, 85720, 0xf4},
+    {view_scroll_game, 85724, 0xa6},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0xd2},
+    {view_scroll_game, 85716, 0x62},
+    {view_scroll_game, 85720, 0xd2},
+    {view_scroll_game, 85724, 0x62},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x16},
+    {view_scroll_game, 85713, 0x02},
+    {view_scroll_game, 85716, 0xa6},
+    {view_scroll_game, 85720, 0x16},
+    {view_scroll_game, 85721, 0x02},
+    {view_scroll_game, 85724, 0xa6},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x16},
+    {view_scroll_game, 85713, 0x02},
+    {view_scroll_game, 85720, 0x16},
+    {view_scroll_game, 85721, 0x02},
+    {view_scroll_game, 85724, 0x84},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x1e},
+    {view_scroll_game, 85713, 0x02},
+    {view_scroll_game, 85716, 0xae},
+    {view_scroll_game, 85720, 0x1e},
+    {view_scroll_game, 85721, 0x02},
+    {view_scroll_game, 85724, 0xae},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x05},
+    {view_scroll_game, 85713, 0x02},
+    {view_scroll_game, 85716, 0x73},
+    {view_scroll_game, 85720, 0x05},
+    {view_scroll_game, 85721, 0x02},
+    {view_scroll_game, 85724, 0x73},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x74},
+    {view_scroll_game, 85716, 0x04},
+    {view_scroll_game, 85720, 0x74},
+    {view_scroll_game, 85724, 0x04},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0xf6},
+    {view_scroll_game, 85716, 0x86},
+    {view_scroll_game, 85720, 0xf6},
+    {view_scroll_game, 85724, 0x86},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x00},
+    {view_scroll_game, 85713, 0x00},
+    {view_scroll_game, 85714, 0x00},
+    {view_scroll_game, 85715, 0x00},
+    {view_scroll_game, 85716, 0x00},
+    {view_scroll_game, 85717, 0x00},
+    {view_scroll_game, 85718, 0x00},
+    {view_scroll_game, 85719, 0x00},
+    {view_scroll_game, 85720, 0x00},
+    {view_scroll_game, 85721, 0x00},
+    {view_scroll_game, 85724, 0x00},
+    {view_scroll_game, 85725, 0x00},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85720, 0x00},
+    {view_scroll_game, 85721, 0x00},
+    {view_scroll_game, 85724, 0x00},
+    {view_scroll_game, 85725, 0x00},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0xd2},
+    {view_scroll_game, 85716, 0x62},
+    {view_scroll_game, 85720, 0xd2},
+    {view_scroll_game, 85724, 0x62},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x16},
+    {view_scroll_game, 85713, 0x02},
+    {view_scroll_game, 85716, 0xa6},
+    {view_scroll_game, 85720, 0x16},
+    {view_scroll_game, 85721, 0x02},
+    {view_scroll_game, 85724, 0xa6},
+    {view_scroll_game, 85752, 0x00},
+    {view_scroll_game, 85668, 0x00},
+    {view_scroll_game, 85672, 0x00},
+    {view_scroll_game, 85712, 0x16},
+    {view_scroll_game, 85713, 0x02},
+    {view_scroll_game, 85720, 0x16},
+    {view_scroll_game, 85721, 0x02},
+    {view_scroll_game, 85724, 0x84},
+    {view_scroll_game, 85752, 0x00},
+};
+enum ViewScrollCalled : uint8_t { view_scroll_calls_sample, view_scroll_calls_position, view_scroll_calls_focus, view_scroll_calls_allowed, view_scroll_calls_key, view_scroll_calls_radar, view_scroll_calls_refresh };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ViewScrollCall {
+    ViewScrollCalled called{};
+    uint8_t argument_count{};
+    ViewScrollRef arguments[1]{};
+    ViewScrollRef result{};
+};
+inline constexpr ViewScrollCall view_scroll_calls[] = {
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_focus, 0, {}, {-1, 27}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 256}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_focus, 0, {}, {-1, 27}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_focus, 0, {}, {-1, 27}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_focus, 0, {}, {-1, 28}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 1}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 1}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 1}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+    {view_scroll_calls_sample, 0, {}, {view_scroll_display, 0}},
+    {view_scroll_calls_position, 1, {{-2, 0}}, {-1, 1}},
+    {view_scroll_calls_focus, 0, {}, {-1, 27}},
+    {view_scroll_calls_allowed, 0, {}, {-1, 1}},
+    {view_scroll_calls_key, 1, {{-1, 403}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 405}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 404}}, {-1, 0}},
+    {view_scroll_calls_key, 1, {{-1, 406}}, {-1, 0}},
+    {view_scroll_calls_radar, 0, {}, {view_scroll_widget, 0}},
+    {view_scroll_calls_refresh, 1, {{view_scroll_widget, 0}}, {-1, 0}},
+};
+// End of reference cases nkmqyyztsw.
+// clang-format on
+
+/// Replays the input services and checks their order, including skipped key queries.
+struct ScrollRun {
+    const ViewScrollCase& row;
+    const KingdomsGame& expected;
+    std::span<const ViewScrollCall> calls;
+    present::core::CursorDisplay screen{};
+
+    /// Checks the next operation without advancing past the end on failure.
+    ViewScrollCall next(ViewScrollCalled kind, unsigned count = 0) {
+        OA_CHECK(!calls.empty());
+        if (calls.empty())
+            return {};
+        const auto call = calls.front();
+        calls = calls.subspan(1);
+        OA_CHECK(call.called == kind && call.argument_count == count);
+        return call;
+    }
+
+    /// Supplies the game's current cursor display.
+    static const present::core::CursorDisplay& display(void* context) {
+        auto& run = *static_cast<ScrollRun*>(context);
+        const auto result = run.next(view_scroll_calls_sample).result;
+        OA_CHECK(result.buffer == view_scroll_display && result.offset == 0);
+        return run.screen;
+    }
+
+    /// Supplies the desktop position independently of the last game sample.
+    static void position(void* context, int32_t& x, int32_t& y) {
+        auto& run = *static_cast<ScrollRun*>(context);
+        const auto call = run.next(view_scroll_calls_position, 1);
+        OA_CHECK(call.arguments[0].buffer == -2);
+        x = run.row.host_x;
+        y = run.row.host_y;
+    }
+
+    /// Returns the focused window for a desktop edge catch.
+    static oa_ref32 focus(void* context) {
+        return static_cast<oa_ref32>(
+            static_cast<ScrollRun*>(context)->next(view_scroll_calls_focus).result.offset
+        );
+    }
+
+    /// The window test returns its decision in a byte.
+    static bool allowed(void* context) {
+        return static_cast<uint8_t>(
+                   static_cast<ScrollRun*>(context)->next(view_scroll_calls_allowed).result.offset
+               ) != 0;
+    }
+
+    /// Verifies the exact control code and returns its recorded state.
+    static bool key(void* context, int32_t code) {
+        const auto call = static_cast<ScrollRun*>(context)->next(view_scroll_calls_key, 1);
+        OA_CHECK(call.arguments[0].buffer == -1 && call.arguments[0].offset == code);
+        return call.result.offset != 0;
+    }
+
+    /// Checks the clamped origin, with the target and focus still intact.
+    static void project(void* context, const KingdomsGame& game) {
+        auto& run = *static_cast<ScrollRun*>(context);
+        const auto widget = run.next(view_scroll_calls_radar).result;
+        OA_CHECK(widget.buffer == view_scroll_widget && widget.offset == 0);
+        const auto argument = run.next(view_scroll_calls_refresh, 1).arguments[0];
+        OA_CHECK(argument.buffer == widget.buffer && argument.offset == widget.offset);
+        OA_CHECK(game.view_x == run.expected.view_x && game.view_y == run.expected.view_y);
+        OA_CHECK(
+            game.view_target_x == run.row.game_target_x &&
+            game.view_target_y == run.row.game_target_y
+        );
+        OA_CHECK(
+            game.view_hold == run.row.game_hold && game.focus_unit == run.row.game_unit &&
+            game.focus_object == run.row.game_object
+        );
+    }
+};
+
+/// Checks all camera writes and that every other byte of the match is unchanged.
+void check_scroll() {
+    for (const auto& row : view_scroll_cases) {
+        KingdomsGame game{};
+        game.window = row.game_window;
+        game.focus_unit = row.game_unit;
+        game.focus_object = row.game_object;
+        game.view_x = row.game_x;
+        game.view_y = row.game_y;
+        game.view_target_x = row.game_target_x;
+        game.view_target_y = row.game_target_y;
+        game.view_hold = row.game_hold;
+        game.map_x = std::bit_cast<float>(row.game_width);
+        game.map_y = std::bit_cast<float>(row.game_height);
+        game.screen_div_x = row.game_limit_x;
+        game.screen_div_y = row.game_limit_y;
+        game.clock_step = row.game_elapsed;
+        auto expected = game;
+        for (const auto& change :
+             std::span{view_scroll_changes}.subspan(row.first_change, row.change_count)) {
+            OA_CHECK(change.buffer == view_scroll_game);
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        ScrollRun run{
+            row, expected, std::span{view_scroll_calls}.subspan(row.first_call, row.call_count)
+        };
+        run.screen.sample.x = row.display_x;
+        run.screen.sample.y = row.display_y;
+        const view::ViewScrollHooks hooks{
+            &run,
+            ScrollRun::display,
+            ScrollRun::position,
+            ScrollRun::focus,
+            ScrollRun::allowed,
+            ScrollRun::key
+        };
+        view::render_edge_scroll_view(
+            game,
+            row.options_speed,
+            row.dimensions_width,
+            row.dimensions_height,
+            hooks,
+            {&run, ScrollRun::project}
+        );
+        OA_CHECK(run.calls.empty());
+        OA_CHECK(std::memcmp(&game, &expected, sizeof game) == 0);
+    }
+}
 } // namespace
 
 int main() {
@@ -1652,7 +2329,6 @@ int main() {
         "render_cycle_focus_unit",
         "render_begin_mouse_look",
         "render_drag_mouse_look",
-        "render_edge_scroll_view",
         "render_store_camera_preset",
         "render_restore_saved_view",
         "render_screen_outcode",
@@ -1664,6 +2340,7 @@ int main() {
     OA_CHECK(std::ranges::equal(view::camera_not_implemented(), expected));
     OA_CHECK(OA_KINGDOMS_VIEW_LIMIT == 320);
     check_point_in_view();
+    check_scroll();
     check_reset();
     check_load();
     check_save();

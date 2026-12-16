@@ -114,12 +114,13 @@ struct UnitList {
 ///
 /// `unit_array_begin` and `unit_array_end` are 32-bit addresses. `units[slot]`
 /// is the unit at `unit_array_begin + slot * sizeof(KingdomsUnit)`. A seat's
-/// `units_begin` and `units_end` are addresses in that same space.
+/// `units_begin` and `units_end` are addresses in that same space unless
+/// `seat_slots` is set, in which case they index the unit pool directly.
 /// `KingdomsUnit::def` and `KingdomsUnit::script_machine` are indexes into
 /// `definitions` and `machines`. `KingdomsUnit::node_list` is an index into
-/// `nodes`, and zero means the unit has no order. A script id is an index into
-/// `scripts`. A reference those tables do not hold ends the program and names
-/// the table.
+/// `nodes`, and zero means the unit has no order. A script id indexes
+/// `scripts` when present, otherwise the order queue's registered labels.
+/// An invalid reference ends the program and names the table.
 struct IssueTables {
     KingdomsUnit* units{};
     uint32_t unit_count{};
@@ -135,6 +136,7 @@ struct IssueTables {
     const CommandRect* command_rect{};
     ScriptMachineMarks* machines{};
     uint32_t machine_count{};
+    bool seat_slots{};
 };
 
 namespace seat_selection {
@@ -147,6 +149,11 @@ namespace seat_selection {
 /// @return resolved unit, ending the match on an invalid reference
 [[nodiscard]] KingdomsUnit&
 unit_at(const KingdomsGame& game, const IssueTables& tables, uint32_t address);
+
+/// Sets first and count to the local seat's inclusive run, or returns false for an empty run.
+[[nodiscard]] bool seat_run(
+    const KingdomsGame& game, const IssueTables& tables, KingdomsUnit*& first, uint32_t& count
+);
 
 } // namespace seat_selection
 

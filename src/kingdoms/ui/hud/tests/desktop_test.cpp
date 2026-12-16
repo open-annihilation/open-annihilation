@@ -3,6 +3,7 @@
 
 // Selection, pointer events, display layout, loading and battle cleanup.
 #include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/sim/orders/vtol_build.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
@@ -1283,6 +1284,627 @@ void expect_change(auto& expected, const auto& change) {
         bytes[change.offset] = static_cast<std::byte>(change.value);
 }
 
+// Reference cases, generated: set rqwqvnzvyx, 10 cases. Do not edit by hand.
+enum ConfirmSiteBuffer : int8_t {
+    confirm_site_game,
+    confirm_site_unit,
+    confirm_site_defs,
+    confirm_site_prefs,
+    confirm_site_controls,
+    confirm_site_mouse,
+    confirm_site_scripts
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ConfirmSiteRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ConfirmSiteCase {
+    const char* name{};
+    ConfirmSiteRef sample{};
+    uint8_t game_mode{};
+    uint32_t game_flags{};
+    ConfirmSiteRef game_begin{};
+    ConfirmSiteRef game_end{};
+    uint32_t game_cursor{};
+    int32_t game_sounds{};
+    uint8_t game_refused[13]{};
+    uint8_t game_accepted[10]{};
+    ConfirmSiteRef game_types{};
+    uint16_t game_product{};
+    ConfirmSiteRef unit_defp{};
+    uint32_t unit_flags{};
+    uint32_t defs_builder{};
+    int16_t defs_width{};
+    int16_t defs_depth{};
+    ConfirmSiteRef prefs_controls{};
+    uint8_t controls_enabled{};
+    uint32_t mouse_keys{};
+    ConfirmSiteRef scripts_reserve{};
+    ConfirmSiteRef scripts_build{};
+    uint8_t scripts_name[12]{};
+    ConfirmSiteRef match{};
+    ConfirmSiteRef settings{};
+    ConfirmSiteRef first_kind{};
+    ConfirmSiteRef last_kind{};
+    int32_t result{};
+    /// Index into confirm_site_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into confirm_site_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ConfirmSiteCase confirm_site_cases[] = {
+    {"start pan",
+     {confirm_site_mouse, 0},
+     1u,
+     1u,
+     {confirm_site_unit, 0},
+     {confirm_site_unit, 0},
+     213u,
+     2,
+     {110u, 111u, 116u, 111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {confirm_site_defs, 0},
+     1u,
+     {confirm_site_defs, 0},
+     16777232u,
+     256u,
+     2,
+     2,
+     {confirm_site_controls, 0},
+     0u,
+     1u,
+     {confirm_site_scripts, 50},
+     {confirm_site_scripts, 51},
+     {77u, 79u, 66u, 73u, 76u, 69u, 66u, 85u, 73u, 76u, 68u, 0u},
+     {confirm_site_game, 0},
+     {confirm_site_prefs, 0},
+     {confirm_site_scripts, 0},
+     {confirm_site_scripts, 50},
+     1,
+     0,
+     1,
+     0,
+     5},
+    {"alternate",
+     {confirm_site_mouse, 0},
+     1u,
+     1u,
+     {confirm_site_unit, 0},
+     {confirm_site_unit, 0},
+     213u,
+     2,
+     {110u, 111u, 116u, 111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {confirm_site_defs, 0},
+     1u,
+     {confirm_site_defs, 0},
+     16777232u,
+     256u,
+     2,
+     2,
+     {confirm_site_controls, 0},
+     1u,
+     1u,
+     {confirm_site_scripts, 50},
+     {confirm_site_scripts, 51},
+     {77u, 79u, 66u, 73u, 76u, 69u, 66u, 85u, 73u, 76u, 68u, 0u},
+     {confirm_site_game, 0},
+     {confirm_site_prefs, 0},
+     {confirm_site_scripts, 0},
+     {confirm_site_scripts, 50},
+     0,
+     1,
+     0,
+     5,
+     0},
+    {"no pan",
+     {confirm_site_mouse, 0},
+     1u,
+     2u,
+     {confirm_site_unit, 0},
+     {confirm_site_unit, 0},
+     213u,
+     2,
+     {110u, 111u, 116u, 111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {confirm_site_defs, 0},
+     1u,
+     {confirm_site_defs, 0},
+     16777232u,
+     256u,
+     2,
+     2,
+     {confirm_site_controls, 0},
+     0u,
+     1u,
+     {confirm_site_scripts, 50},
+     {confirm_site_scripts, 51},
+     {77u, 79u, 66u, 73u, 76u, 69u, 66u, 85u, 73u, 76u, 68u, 0u},
+     {confirm_site_game, 0},
+     {confirm_site_prefs, 0},
+     {confirm_site_scripts, 0},
+     {confirm_site_scripts, 50},
+     0,
+     1,
+     0,
+     5,
+     0},
+    {"other command",
+     {confirm_site_mouse, 0},
+     2u,
+     1u,
+     {confirm_site_unit, 0},
+     {confirm_site_unit, 0},
+     213u,
+     2,
+     {110u, 111u, 116u, 111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {confirm_site_defs, 0},
+     1u,
+     {confirm_site_defs, 0},
+     16777232u,
+     256u,
+     2,
+     2,
+     {confirm_site_controls, 0},
+     0u,
+     1u,
+     {confirm_site_scripts, 50},
+     {confirm_site_scripts, 51},
+     {77u, 79u, 66u, 73u, 76u, 69u, 66u, 85u, 73u, 76u, 68u, 0u},
+     {confirm_site_game, 0},
+     {confirm_site_prefs, 0},
+     {confirm_site_scripts, 0},
+     {confirm_site_scripts, 50},
+     0,
+     1,
+     0,
+     5,
+     0},
+    {"refuse",
+     {confirm_site_mouse, 0},
+     14u,
+     5u,
+     {confirm_site_unit, 0},
+     {confirm_site_unit, 0},
+     213u,
+     2,
+     {110u, 111u, 116u, 111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {confirm_site_defs, 0},
+     1u,
+     {confirm_site_defs, 0},
+     16777232u,
+     256u,
+     2,
+     2,
+     {confirm_site_controls, 0},
+     0u,
+     1u,
+     {confirm_site_scripts, 50},
+     {confirm_site_scripts, 51},
+     {77u, 79u, 66u, 73u, 76u, 69u, 66u, 85u, 73u, 76u, 68u, 0u},
+     {confirm_site_game, 0},
+     {confirm_site_prefs, 0},
+     {confirm_site_scripts, 0},
+     {confirm_site_scripts, 50},
+     1,
+     1,
+     0,
+     5,
+     1},
+    {"place",
+     {confirm_site_mouse, 0},
+     14u,
+     196u,
+     {confirm_site_unit, 0},
+     {confirm_site_unit, 0},
+     213u,
+     2,
+     {110u, 111u, 116u, 111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {confirm_site_defs, 0},
+     1u,
+     {confirm_site_defs, 0},
+     16777232u,
+     256u,
+     2,
+     2,
+     {confirm_site_controls, 0},
+     1u,
+     1u,
+     {confirm_site_scripts, 50},
+     {confirm_site_scripts, 51},
+     {77u, 79u, 66u, 73u, 76u, 69u, 66u, 85u, 73u, 76u, 68u, 0u},
+     {confirm_site_game, 0},
+     {confirm_site_prefs, 0},
+     {confirm_site_scripts, 0},
+     {confirm_site_scripts, 50},
+     1,
+     1,
+     2,
+     6,
+     2},
+    {"repeat",
+     {confirm_site_mouse, 0},
+     14u,
+     132u,
+     {confirm_site_unit, 0},
+     {confirm_site_unit, 0},
+     213u,
+     2,
+     {110u, 111u, 116u, 111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {confirm_site_defs, 0},
+     1u,
+     {confirm_site_defs, 0},
+     16777232u,
+     256u,
+     2,
+     2,
+     {confirm_site_controls, 0},
+     0u,
+     5u,
+     {confirm_site_scripts, 50},
+     {confirm_site_scripts, 51},
+     {77u, 79u, 66u, 73u, 76u, 69u, 66u, 85u, 73u, 76u, 68u, 0u},
+     {confirm_site_game, 0},
+     {confirm_site_prefs, 0},
+     {confirm_site_scripts, 0},
+     {confirm_site_scripts, 50},
+     1,
+     3,
+     1,
+     8,
+     2},
+    {"remove queued",
+     {confirm_site_mouse, 0},
+     14u,
+     132u,
+     {confirm_site_unit, 0},
+     {confirm_site_unit, 0},
+     213u,
+     2,
+     {110u, 111u, 116u, 111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {confirm_site_defs, 0},
+     1u,
+     {confirm_site_defs, 0},
+     16777232u,
+     256u,
+     2,
+     2,
+     {confirm_site_controls, 0},
+     0u,
+     5u,
+     {confirm_site_scripts, 50},
+     {confirm_site_scripts, 51},
+     {77u, 79u, 66u, 73u, 76u, 69u, 66u, 85u, 73u, 76u, 68u, 0u},
+     {confirm_site_game, 0},
+     {confirm_site_prefs, 0},
+     {confirm_site_scripts, 0},
+     {confirm_site_scripts, 50},
+     1,
+     4,
+     2,
+     10,
+     2},
+    {"locked repeat",
+     {confirm_site_mouse, 0},
+     14u,
+     388u,
+     {confirm_site_unit, 0},
+     {confirm_site_unit, 0},
+     213u,
+     2,
+     {110u, 111u, 116u, 111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {confirm_site_defs, 0},
+     1u,
+     {confirm_site_defs, 0},
+     16777232u,
+     256u,
+     2,
+     2,
+     {confirm_site_controls, 0},
+     0u,
+     13u,
+     {confirm_site_scripts, 50},
+     {confirm_site_scripts, 51},
+     {77u, 79u, 66u, 73u, 76u, 69u, 66u, 85u, 73u, 76u, 68u, 0u},
+     {confirm_site_game, 0},
+     {confirm_site_prefs, 0},
+     {confirm_site_scripts, 0},
+     {confirm_site_scripts, 50},
+     1,
+     6,
+     1,
+     12,
+     2},
+    {"control",
+     {confirm_site_mouse, 0},
+     14u,
+     132u,
+     {confirm_site_unit, 0},
+     {confirm_site_unit, 0},
+     213u,
+     2,
+     {110u, 111u, 116u, 111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {111u, 107u, 116u, 111u, 98u, 117u, 105u, 108u, 100u, 0u},
+     {confirm_site_defs, 0},
+     1u,
+     {confirm_site_defs, 0},
+     16777232u,
+     256u,
+     2,
+     2,
+     {confirm_site_controls, 0},
+     0u,
+     9u,
+     {confirm_site_scripts, 50},
+     {confirm_site_scripts, 51},
+     {77u, 79u, 66u, 73u, 76u, 69u, 66u, 85u, 73u, 76u, 68u, 0u},
+     {confirm_site_game, 0},
+     {confirm_site_prefs, 0},
+     {confirm_site_scripts, 0},
+     {confirm_site_scripts, 50},
+     1,
+     7,
+     1,
+     14,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ConfirmSiteChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ConfirmSiteChange confirm_site_changes[] = {
+    {confirm_site_game, 95795, 0x21},
+    {confirm_site_game, 95788, 0x01},
+    {confirm_site_game, 95795, 0x84},
+    {confirm_site_game, 95795, 0xc4},
+    {confirm_site_game, 95795, 0xc4},
+    {confirm_site_game, 95796, 0x02},
+    {confirm_site_game, 95788, 0x01},
+    {confirm_site_game, 95788, 0x01},
+};
+
+enum ConfirmSiteCalled : uint8_t {
+    confirm_site_calls_lock,
+    confirm_site_calls_enter,
+    confirm_site_calls_leave,
+    confirm_site_calls_show,
+    confirm_site_calls_issue,
+    confirm_site_calls_play
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ConfirmSiteCall {
+    ConfirmSiteCalled called{};
+    uint8_t argument_count{};
+    ConfirmSiteRef arguments[10]{};
+    ConfirmSiteRef result{};
+};
+
+inline constexpr ConfirmSiteCall confirm_site_calls[] = {
+    {confirm_site_calls_lock, 0, {}, {-1, 37}},
+    {confirm_site_calls_enter, 1, {{-1, 37}}, {-1, 0}},
+    {confirm_site_calls_show, 1, {{-1, 213}}, {-1, 0}},
+    {confirm_site_calls_lock, 0, {}, {-1, 37}},
+    {confirm_site_calls_leave, 1, {{-1, 37}}, {-1, 0}},
+    {confirm_site_calls_play, 4, {{-1, 0}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {confirm_site_calls_issue,
+     10,
+     {{-2, 0},
+      {-1, 0},
+      {-1, 0},
+      {confirm_site_unit, 0},
+      {-1, 0},
+      {-2, 0},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {confirm_site_calls_play, 4, {{-1, 1}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {confirm_site_calls_issue,
+     10,
+     {{-2, 0},
+      {-1, 1},
+      {-1, 0},
+      {confirm_site_unit, 0},
+      {-1, 0},
+      {-2, 0},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {confirm_site_calls_play, 4, {{-1, 1}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {confirm_site_calls_issue,
+     10,
+     {{-2, 0},
+      {-1, 1},
+      {-1, 0},
+      {confirm_site_unit, 0},
+      {-1, 0},
+      {-2, 0},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 1}},
+    {confirm_site_calls_play, 4, {{-1, 1}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {confirm_site_calls_issue,
+     10,
+     {{-2, 0},
+      {-1, 0},
+      {-1, 0},
+      {confirm_site_unit, 0},
+      {-1, 0},
+      {-2, 0},
+      {-1, 1},
+      {-1, 10000000},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {confirm_site_calls_play, 4, {{-1, 1}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {confirm_site_calls_issue,
+     10,
+     {{-2, 0},
+      {-1, 1},
+      {-1, 1},
+      {confirm_site_unit, 0},
+      {-1, 0},
+      {-2, 0},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {confirm_site_calls_play, 4, {{-1, 1}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+};
+// End of reference cases rqwqvnzvyx.
+
+/// Verifies the order and arguments of the desktop, builder and sound calls.
+struct SiteReplay {
+    const ConfirmSiteCase& sample;
+    std::span<const ConfirmSiteCall> calls;
+    KingdomsUnit builder{};
+    KingdomsUnitDef types[2]{};
+    KingdomsGame game{};
+
+    static SiteReplay& from(void* context) { return *static_cast<SiteReplay*>(context); }
+
+    const ConfirmSiteCall& take(ConfirmSiteCalled kind) {
+        OA_CHECK(!calls.empty());
+        if (calls.empty()) {
+            static constexpr ConfirmSiteCall missing{};
+            return missing;
+        }
+        const auto& call = calls.front();
+        calls = calls.subspan(1);
+        OA_CHECK(call.called == kind);
+        return call;
+    }
+
+    DesktopHooks cursor() {
+        DesktopHooks hooks{};
+        hooks.context = this;
+        hooks.gui_lock = [](void* ctx) {
+            return static_cast<oa_ref32>(from(ctx).take(confirm_site_calls_lock).result.offset);
+        };
+        hooks.enter = [](void* ctx, oa_ref32 lock) {
+            OA_CHECK(lock == from(ctx).take(confirm_site_calls_enter).arguments[0].offset);
+        };
+        hooks.leave = [](void* ctx, oa_ref32 lock) {
+            OA_CHECK(lock == from(ctx).take(confirm_site_calls_leave).arguments[0].offset);
+        };
+        hooks.show_cursor = [](void* ctx, oa_ref32 value) {
+            OA_CHECK(value == from(ctx).take(confirm_site_calls_show).arguments[0].offset);
+        };
+        return hooks;
+    }
+
+    sim::orders::VtolBuildHooks orders() {
+        sim::orders::VtolBuildHooks hooks{};
+        hooks.context = this;
+        hooks.seat_units = [](void* ctx, const KingdomsPlayer& player) {
+            auto& f = from(ctx);
+            OA_CHECK(&player == &f.game.players[0]);
+            return sim::map::UnitWindow{&f.builder, &f.builder};
+        };
+        hooks.unit_definition = [](void* ctx, const KingdomsUnit& unit) -> const KingdomsUnitDef* {
+            auto& f = from(ctx);
+            OA_CHECK(&unit == &f.builder);
+            return &f.types[0];
+        };
+        hooks.find_named_index = [](void* ctx, const char* name) -> uint8_t {
+            const auto& row = from(ctx).sample;
+            OA_CHECK(std::strcmp(name, reinterpret_cast<const char*>(row.scripts_name)) == 0);
+            return 1;
+        };
+        hooks.issue_mobile = [](void* ctx, const sim::orders::IssueCall& issue) {
+            auto& f = from(ctx);
+            const auto& call = f.take(confirm_site_calls_issue);
+            const auto& args = call.arguments;
+            OA_CHECK(call.argument_count == 10);
+            OA_CHECK(issue.index == 1 && issue.select_wide == args[1].offset);
+            OA_CHECK(issue.select_bit == args[2].offset);
+            OA_CHECK(args[3].buffer == confirm_site_unit && issue.unit == &f.builder);
+            OA_CHECK(issue.zero == args[4].offset);
+            OA_CHECK(args[5].buffer == -2 && issue.position != nullptr);
+            if (issue.position)
+                OA_CHECK(
+                    issue.position->x == 0 && issue.position->y == 0 && issue.position->z == 0
+                );
+            OA_CHECK(issue.order_def == args[6].offset && issue.priority == args[7].offset);
+            OA_CHECK(issue.argument == args[8].offset && issue.one == args[9].offset);
+            return static_cast<uint8_t>(call.result.offset);
+        };
+        hooks.play_build_sound =
+            [](void* ctx, const char* name, int32_t group, int32_t repeat, int32_t volume) {
+                auto& f = from(ctx);
+                const auto& call = f.take(confirm_site_calls_play);
+                const auto index = call.arguments[0].offset;
+                OA_CHECK(call.argument_count == 4 && index >= 0 && index < f.game.sound_count);
+                if (index >= 0 && index < f.game.sound_count)
+                    OA_CHECK(std::strcmp(name, f.game.sound_key[index]) == 0);
+                OA_CHECK(group == call.arguments[1].offset);
+                OA_CHECK(repeat == call.arguments[2].offset);
+                OA_CHECK(volume == call.arguments[3].offset);
+            };
+        return hooks;
+    }
+};
+
+void check_build_press() {
+    for (const auto& row : confirm_site_cases) {
+        SiteReplay f{row, std::span(confirm_site_calls).subspan(row.first_call, row.call_count)};
+        f.game.order_mode = row.game_mode;
+        f.game.command_flags = row.game_flags;
+        f.game.order_def = row.game_product;
+        f.game.sound_count = row.game_sounds;
+        std::memcpy(f.game.sound_key[0], row.game_refused, sizeof row.game_refused);
+        std::memcpy(f.game.sound_key[1], row.game_accepted, sizeof row.game_accepted);
+        f.builder.flags = row.unit_flags;
+        f.types[0].trait_flags = row.defs_builder;
+        f.types[1].footprint_x = row.defs_width;
+        f.types[1].footprint_z = row.defs_depth;
+        Desktop desktop{f.game, {&f.builder, 1}, {}, f.types, f.cursor()};
+        std::array<oa_ref32, 22> cursors{};
+        cursors[19] = row.game_cursor;
+        sim::orders::OrderQueueEnv queue{};
+        const sim::orders::OrderGesture gesture{.flags = row.mouse_keys};
+        auto expected = std::make_unique<KingdomsGame>(f.game);
+        const auto saved = f.builder;
+        const bool consumed = sim_confirm_build(
+            desktop, gesture, row.controls_enabled != 0, cursors, queue, f.orders()
+        );
+        OA_CHECK(static_cast<int32_t>(consumed) == row.result);
+        OA_CHECK(f.calls.empty());
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& change = confirm_site_changes[row.first_change + i];
+            OA_CHECK(change.buffer == confirm_site_game);
+            expect_change(*expected, change);
+        }
+        OA_CHECK(std::memcmp(expected.get(), &f.game, sizeof f.game) == 0);
+        OA_CHECK(std::memcmp(&saved, &f.builder, sizeof saved) == 0);
+    }
+}
+
 void check_desktop() {
     for (const auto& row : hover_pick_cases) {
         PointerFixture fixture(row);
@@ -2247,30 +2869,277 @@ inline constexpr FieldDragCall field_drag_calls[] = {
 // End of reference cases vthkthtkvg.
 // clang-format on
 
+// clang-format off
+// Reference cases, generated: set gmjyyqmjxh, 7 cases. Do not edit by hand.
+enum FieldReleaseBuffer : int8_t { field_release_game, field_release_panel };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FieldReleaseRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct FieldReleaseCase {
+    const char* name{};
+    FieldReleaseRef game_desktop{};
+    uint32_t game_keys{};
+    uint32_t game_msg{};
+    int32_t game_start[3]{};
+    int32_t game_stop[3]{};
+    int32_t game_point[3]{};
+    uint32_t game_clock{};
+    uint8_t game_mode{};
+    uint32_t game_flags{};
+    FieldReleaseRef match{};
+    /// Index into field_release_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into field_release_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr FieldReleaseCase field_release_cases[] = {
+    {"click", {field_release_panel, 0}, 0u, 514u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 14u, {field_release_game, 0}, 0, 1, 0, 5},
+    {"box", {field_release_panel, 0}, 4u, 514u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 14u, {field_release_game, 0}, 1, 1, 5, 5},
+    {"stored", {field_release_panel, 0}, 0u, 517u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 30u, {field_release_game, 0}, 2, 1, 10, 5},
+    {"move", {field_release_panel, 0}, 0u, 517u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 30u, {field_release_game, 0}, 3, 1, 15, 5},
+    {"lost", {field_release_panel, 0}, 0u, 514u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 30u, {field_release_game, 0}, 4, 1, 20, 3},
+    {"other", {field_release_panel, 0}, 1u, 517u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 14u, {field_release_game, 0}, 5, 8, 23, 3},
+    {"idle", {field_release_panel, 0}, 0u, 514u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 6u, {field_release_game, 0}, 13, 0, 26, 3},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FieldReleaseChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr FieldReleaseChange field_release_changes[] = {
+    {field_release_game, 95795, 0x06},
+    {field_release_game, 95795, 0x06},
+    {field_release_game, 95795, 0x16},
+    {field_release_game, 95795, 0x16},
+    {field_release_game, 95795, 0x16},
+    {field_release_game, 95752, 0x00},
+    {field_release_game, 95754, 0x96},
+    {field_release_game, 95756, 0x00},
+    {field_release_game, 95757, 0x00},
+    {field_release_game, 95758, 0x41},
+    {field_release_game, 95760, 0x00},
+    {field_release_game, 95762, 0x36},
+    {field_release_game, 95763, 0x01},
+};
+enum FieldReleaseCalled : uint8_t { field_release_calls_refresh, field_release_calls_pick, field_release_calls_hover, field_release_calls_left, field_release_calls_right, field_release_calls_clock, field_release_calls_reset, field_release_calls_active, field_release_calls_click, field_release_calls_stored, field_release_calls_box, field_release_calls_move };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct FieldReleaseCall {
+    FieldReleaseCalled called{};
+    uint8_t argument_count{};
+    FieldReleaseRef arguments[1]{};
+    FieldReleaseRef result{};
+};
+inline constexpr FieldReleaseCall field_release_calls[] = {
+    {field_release_calls_refresh, 1, {{field_release_panel, 0}}, {-1, 0}},
+    {field_release_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_active, 0, {}, {-1, 0}},
+    {field_release_calls_click, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_refresh, 1, {{field_release_panel, 0}}, {-1, 0}},
+    {field_release_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_active, 0, {}, {-1, 1}},
+    {field_release_calls_box, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_refresh, 1, {{field_release_panel, 0}}, {-1, 0}},
+    {field_release_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_active, 0, {}, {-1, 0}},
+    {field_release_calls_stored, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_refresh, 1, {{field_release_panel, 0}}, {-1, 0}},
+    {field_release_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_active, 0, {}, {-1, 1}},
+    {field_release_calls_move, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_refresh, 1, {{field_release_panel, 0}}, {-1, 0}},
+    {field_release_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_refresh, 1, {{field_release_panel, 0}}, {-1, 0}},
+    {field_release_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_refresh, 1, {{field_release_panel, 0}}, {-1, 0}},
+    {field_release_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_release_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+};
+// End of reference cases gmjyyqmjxh.
+
+// Reference cases, generated: set xgjzkkzxrz, 10 cases. Do not edit by hand.
+enum RadarPressBuffer : int8_t { radar_press_game, radar_press_panel, radar_press_radar };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RadarPressRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RadarPressCase {
+    const char* name{};
+    RadarPressRef game_desktop{};
+    uint32_t game_keys{};
+    uint32_t game_msg{};
+    int32_t game_start[3]{};
+    int32_t game_stop[3]{};
+    int32_t game_point[3]{};
+    uint32_t game_clock{};
+    uint8_t game_mode{};
+    uint32_t game_flags{};
+    uint8_t radar_expanded{};
+    RadarPressRef match{};
+    /// Index into radar_press_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into radar_press_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr RadarPressCase radar_press_cases[] = {
+    {"left", {radar_press_panel, 0}, 1u, 513u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 5u, 0u, {radar_press_game, 0}, 0, 0, 0, 8},
+    {"right", {radar_press_panel, 0}, 2u, 516u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 5u, 0u, {radar_press_game, 0}, 0, 0, 8, 8},
+    {"pan", {radar_press_panel, 0}, 1u, 513u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 5u, 0u, {radar_press_game, 0}, 0, 0, 16, 4},
+    {"cancel", {radar_press_panel, 0}, 2u, 516u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 5u, 0u, {radar_press_game, 0}, 0, 0, 20, 4},
+    {"shift", {radar_press_panel, 0}, 5u, 513u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 517u, 0u, {radar_press_game, 0}, 0, 1, 24, 8},
+    {"both", {radar_press_panel, 0}, 3u, 513u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 5u, 0u, {radar_press_game, 0}, 1, 0, 32, 3},
+    {"release", {radar_press_panel, 0}, 0u, 514u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 5u, 0u, {radar_press_game, 0}, 1, 0, 35, 3},
+    {"outside", {radar_press_panel, 0}, 1u, 513u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 0u, 0u, {radar_press_game, 0}, 1, 0, 38, 5},
+    {"motion", {radar_press_panel, 0}, 1u, 512u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 5u, 0u, {radar_press_game, 0}, 1, 0, 43, 3},
+    {"right_shift", {radar_press_panel, 0}, 6u, 516u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 517u, 0u, {radar_press_game, 0}, 1, 0, 46, 8},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RadarPressChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr RadarPressChange radar_press_changes[] = {
+    {radar_press_game, 95796, 0x00},
+};
+enum RadarPressCalled : uint8_t { radar_press_calls_refresh, radar_press_calls_pick, radar_press_calls_hover, radar_press_calls_left, radar_press_calls_right, radar_press_calls_clock, radar_press_calls_reset, radar_press_calls_active, radar_press_calls_click, radar_press_calls_stored, radar_press_calls_box, radar_press_calls_move, radar_press_calls_map, radar_press_calls_hit };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RadarPressCall {
+    RadarPressCalled called{};
+    uint8_t argument_count{};
+    RadarPressRef arguments[3]{};
+    RadarPressRef result{};
+};
+inline constexpr RadarPressCall radar_press_calls[] = {
+    {radar_press_calls_refresh, 1, {{radar_press_panel, 0}}, {-1, 0}},
+    {radar_press_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_left, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_map, 0, {}, {radar_press_radar, 0}},
+    {radar_press_calls_hit, 3, {{radar_press_radar, 0}, {-1, 0}, {-1, 0}}, {-1, 1}},
+    {radar_press_calls_map, 0, {}, {radar_press_radar, 0}},
+    {radar_press_calls_click, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_refresh, 1, {{radar_press_panel, 0}}, {-1, 0}},
+    {radar_press_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_right, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_map, 0, {}, {radar_press_radar, 0}},
+    {radar_press_calls_hit, 3, {{radar_press_radar, 0}, {-1, 0}, {-1, 0}}, {-1, 1}},
+    {radar_press_calls_map, 0, {}, {radar_press_radar, 0}},
+    {radar_press_calls_stored, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_refresh, 1, {{radar_press_panel, 0}}, {-1, 0}},
+    {radar_press_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_left, 1, {{-2, 0}}, {-1, 1}},
+    {radar_press_calls_refresh, 1, {{radar_press_panel, 0}}, {-1, 0}},
+    {radar_press_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_right, 1, {{-2, 0}}, {-1, 1}},
+    {radar_press_calls_refresh, 1, {{radar_press_panel, 0}}, {-1, 0}},
+    {radar_press_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_left, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_map, 0, {}, {radar_press_radar, 0}},
+    {radar_press_calls_hit, 3, {{radar_press_radar, 0}, {-1, 0}, {-1, 0}}, {-1, 1}},
+    {radar_press_calls_map, 0, {}, {radar_press_radar, 0}},
+    {radar_press_calls_click, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_refresh, 1, {{radar_press_panel, 0}}, {-1, 0}},
+    {radar_press_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_refresh, 1, {{radar_press_panel, 0}}, {-1, 0}},
+    {radar_press_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_refresh, 1, {{radar_press_panel, 0}}, {-1, 0}},
+    {radar_press_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_map, 0, {}, {radar_press_radar, 0}},
+    {radar_press_calls_hit, 3, {{radar_press_radar, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {radar_press_calls_refresh, 1, {{radar_press_panel, 0}}, {-1, 0}},
+    {radar_press_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_refresh, 1, {{radar_press_panel, 0}}, {-1, 0}},
+    {radar_press_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_right, 1, {{-2, 0}}, {-1, 0}},
+    {radar_press_calls_map, 0, {}, {radar_press_radar, 0}},
+    {radar_press_calls_hit, 3, {{radar_press_radar, 0}, {-1, 0}, {-1, 0}}, {-1, 1}},
+    {radar_press_calls_map, 0, {}, {radar_press_radar, 0}},
+    {radar_press_calls_stored, 1, {{-2, 0}}, {-1, 0}},
+};
+// End of reference cases xgjzkkzxrz.
+// clang-format on
+
+/// Compares all changed game bytes and capture state when the gesture issues an action.
+template <class Case, class Changes>
+void check_gesture(
+    const Case& row,
+    const Changes& changes,
+    uint32_t sample,
+    bool consumed,
+    bool active,
+    const FieldAction* action
+) {
+    auto game = std::make_unique<KingdomsGame>();
+    game->mouse_keys = row.game_keys;
+    game->mouse_msg = row.game_msg;
+    game->drag_x0 = row.game_start[0];
+    game->drag_z0 = row.game_start[1];
+    game->drag_y0 = row.game_start[2];
+    game->drag_x1 = row.game_stop[0];
+    game->drag_z1 = row.game_stop[1];
+    game->drag_y1 = row.game_stop[2];
+    game->point_x = row.game_point[0];
+    game->point_z = row.game_point[1];
+    game->point_y = row.game_point[2];
+    game->click_clock = row.game_clock;
+    game->order_mode = row.game_mode;
+    game->command_flags = row.game_flags;
+    auto expected = std::make_unique<KingdomsGame>(*game);
+    for (const auto& change : std::span(changes).subspan(row.first_change, row.change_count)) {
+        OA_CHECK(change.buffer == row.match.buffer);
+        std::as_writable_bytes(std::span(expected.get(), 1))[change.offset] =
+            std::byte{change.value};
+    }
+    Desktop desktop{*game};
+
+    struct Seen {
+        KingdomsGame& game;
+        const FieldAction* expected{};
+        uint32_t flags{};
+        uint32_t calls{};
+    } seen{*game, action, row.game_flags};
+
+    desktop.hooks.context = &seen;
+    desktop.hooks.field_action = [](void* owner, FieldAction actual) {
+        auto& call = *static_cast<Seen*>(owner);
+        OA_CHECK(call.expected && actual == *call.expected);
+        OA_CHECK((call.game.command_flags & 8u) == (call.flags & 8u));
+        ++call.calls;
+    };
+    render_dispatch_view_input(desktop, sample, consumed, active);
+    OA_CHECK(seen.calls == (action ? 1u : 0u));
+    OA_CHECK(std::memcmp(game.get(), expected.get(), sizeof(KingdomsGame)) == 0);
+}
+
 void check_field_drag() {
     for (const auto& row : field_drag_cases) {
-        auto game = std::make_unique<KingdomsGame>();
-        game->mouse_keys = row.game_keys;
-        game->mouse_msg = row.game_msg;
-        game->drag_x0 = row.game_start[0];
-        game->drag_z0 = row.game_start[1];
-        game->drag_y0 = row.game_start[2];
-        game->drag_x1 = row.game_stop[0];
-        game->drag_z1 = row.game_stop[1];
-        game->drag_y1 = row.game_stop[2];
-        game->point_x = row.game_point[0];
-        game->point_z = row.game_point[1];
-        game->point_y = row.game_point[2];
-        game->click_clock = row.game_clock;
-        game->order_mode = row.game_mode;
-        game->command_flags = row.game_flags;
-        auto expected = std::make_unique<KingdomsGame>(*game);
-        for (const auto& change :
-             std::span(field_drag_changes).subspan(row.first_change, row.change_count)) {
-            OA_CHECK(change.buffer == field_drag_game);
-            std::as_writable_bytes(std::span(expected.get(), 1))[change.offset] =
-                std::byte{change.value};
-        }
         uint32_t sample = 0;
         bool consumed = false;
         for (const auto& call :
@@ -2280,9 +3149,39 @@ void check_field_drag() {
             if (call.called == field_drag_calls_left || call.called == field_drag_calls_right)
                 consumed = call.result.offset != 0;
         }
-        Desktop desktop{*game};
-        update_playfield_drag(desktop, sample, consumed);
-        OA_CHECK(std::memcmp(game.get(), expected.get(), sizeof(KingdomsGame)) == 0);
+        check_gesture(row, field_drag_changes, sample, consumed, false, nullptr);
+    }
+    for (const auto& row : radar_press_cases) {
+        bool consumed = false;
+        const FieldAction* expected = nullptr;
+        constexpr FieldAction actions[] = {FieldAction::click, FieldAction::stored};
+        for (const auto& call :
+             std::span(radar_press_calls).subspan(row.first_call, row.call_count)) {
+            if (call.called == radar_press_calls_left || call.called == radar_press_calls_right)
+                consumed = call.result.offset != 0;
+            if (call.called == radar_press_calls_click || call.called == radar_press_calls_stored) {
+                OA_CHECK(call.argument_count == 1 && call.arguments[0].buffer == -2);
+                expected = &actions[call.called - radar_press_calls_click];
+            }
+        }
+        check_gesture(row, radar_press_changes, 0, consumed, false, expected);
+    }
+    for (const auto& row : field_release_cases) {
+        bool active = false;
+        const FieldAction* expected = nullptr;
+        constexpr FieldAction actions[] = {
+            FieldAction::click, FieldAction::stored, FieldAction::box, FieldAction::move
+        };
+        for (const auto& call :
+             std::span(field_release_calls).subspan(row.first_call, row.call_count)) {
+            if (call.called == field_release_calls_active)
+                active = call.result.offset != 0;
+            if (call.called >= field_release_calls_click) {
+                OA_CHECK(call.argument_count == 1 && call.arguments[0].buffer == -2);
+                expected = &actions[call.called - field_release_calls_click];
+            }
+        }
+        check_gesture(row, field_release_changes, 0, false, active, expected);
     }
 }
 
@@ -4635,6 +5534,112 @@ void check_carry_selection() {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set ypqzxzswsy, 10 cases. Do not edit by hand.
+enum SelectRosterBuffer : int8_t { select_roster_match, select_roster_pool, select_roster_list, select_roster_defs };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SelectRosterRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SelectRosterCase {
+    const char* name{};
+    SelectRosterRef match_last{};
+    int32_t match_count{};
+    uint32_t pool_flags1{};
+    uint32_t pool_flags2{};
+    uint8_t pool_seat3{};
+    uint32_t pool_flags3{};
+    uint32_t pool_flags4{};
+    /// Bit pattern.
+    uint32_t pool_remain{};
+    uint32_t pool_busy{};
+    SelectRosterRef pool_carrier{};
+    uint32_t defs_traits{};
+    SelectRosterRef game{};
+    /// Index into select_roster_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into select_roster_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SelectRosterCase select_roster_cases[] = {
+    {"full", {select_roster_pool, 1248}, 4, 16777264u, 50331824u, 2u, 16777248u, 150994976u, 0x00000000u, 0u, {-1, 0}, 256u, {select_roster_match, 0}, 0, 4, 0, 1},
+    {"busy", {select_roster_pool, 936}, 4, 16777264u, 50331824u, 2u, 16777248u, 150994976u, 0x00000000u, 1u, {-1, 0}, 256u, {select_roster_match, 0}, 4, 2, 1, 1},
+    {"incomplete", {select_roster_pool, 1248}, 4, 16777264u, 50331824u, 2u, 16777248u, 150994976u, 0x3f000000u, 0u, {-1, 0}, 256u, {select_roster_match, 0}, 6, 3, 2, 1},
+    {"excluded", {select_roster_pool, 1248}, 4, 16777264u, 50331824u, 2u, 16781344u, 150994976u, 0x00000000u, 0u, {-1, 0}, 256u, {select_roster_match, 0}, 9, 3, 3, 1},
+    {"wrong-seat-tag", {select_roster_pool, 1248}, 4, 16777264u, 50331824u, 5u, 16777248u, 150994976u, 0x00000000u, 0u, {-1, 0}, 256u, {select_roster_match, 0}, 12, 4, 4, 1},
+    {"transported", {select_roster_pool, 1248}, 4, 16777264u, 50331824u, 2u, 16777248u, 150994976u, 0x00000000u, 0u, {select_roster_pool, 312}, 256u, {select_roster_match, 0}, 16, 3, 5, 1},
+    {"airbase", {select_roster_pool, 1248}, 4, 83886112u, 50331824u, 2u, 16777248u, 150994976u, 0x00000000u, 0u, {select_roster_pool, 312}, 256u, {select_roster_match, 0}, 19, 5, 6, 1},
+    {"none", {select_roster_pool, 312}, 4, 16u, 16777248u, 2u, 16777248u, 150994976u, 0x00000000u, 0u, {-1, 0}, 256u, {select_roster_match, 0}, 24, 2, 7, 1},
+    {"empty", {select_roster_pool, 0}, 4, 16777248u, 50331824u, 2u, 16777248u, 150994976u, 0x00000000u, 0u, {-1, 0}, 256u, {select_roster_match, 0}, 26, 2, 8, 1},
+    {"last", {select_roster_pool, 312}, 4, 16777248u, 50331824u, 2u, 16777248u, 150994976u, 0x00000000u, 0u, {-1, 0}, 256u, {select_roster_match, 0}, 28, 3, 9, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SelectRosterChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SelectRosterChange select_roster_changes[] = {
+    {select_roster_match, 95788, 0x01},
+    {select_roster_match, 95795, 0x07},
+    {select_roster_pool, 1240, 0x30},
+    {select_roster_pool, 1552, 0x30},
+    {select_roster_match, 95788, 0x01},
+    {select_roster_match, 95795, 0x07},
+    {select_roster_match, 95788, 0x01},
+    {select_roster_match, 95795, 0x07},
+    {select_roster_pool, 1552, 0x30},
+    {select_roster_match, 95788, 0x01},
+    {select_roster_match, 95795, 0x07},
+    {select_roster_pool, 1552, 0x30},
+    {select_roster_match, 95788, 0x01},
+    {select_roster_match, 95795, 0x07},
+    {select_roster_pool, 1240, 0x30},
+    {select_roster_pool, 1552, 0x30},
+    {select_roster_match, 95788, 0x01},
+    {select_roster_match, 95795, 0x07},
+    {select_roster_pool, 1552, 0x30},
+    {select_roster_match, 95788, 0x01},
+    {select_roster_match, 95795, 0x07},
+    {select_roster_pool, 616, 0x30},
+    {select_roster_pool, 1240, 0x30},
+    {select_roster_pool, 1552, 0x30},
+    {select_roster_match, 95788, 0x01},
+    {select_roster_match, 95795, 0x07},
+    {select_roster_match, 95788, 0x01},
+    {select_roster_match, 95795, 0x07},
+    {select_roster_match, 95788, 0x01},
+    {select_roster_match, 95795, 0x07},
+    {select_roster_pool, 616, 0x30},
+};
+enum SelectRosterCalled : uint8_t { select_roster_calls_refresh };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SelectRosterCall {
+    SelectRosterCalled called{};
+    uint8_t argument_count{};
+    SelectRosterRef arguments[1]{};
+    SelectRosterRef result{};
+};
+inline constexpr SelectRosterCall select_roster_calls[] = {
+    {select_roster_calls_refresh, 0, {}, {-1, 0}},
+    {select_roster_calls_refresh, 0, {}, {-1, 0}},
+    {select_roster_calls_refresh, 0, {}, {-1, 0}},
+    {select_roster_calls_refresh, 0, {}, {-1, 0}},
+    {select_roster_calls_refresh, 0, {}, {-1, 0}},
+    {select_roster_calls_refresh, 0, {}, {-1, 0}},
+    {select_roster_calls_refresh, 0, {}, {-1, 0}},
+    {select_roster_calls_refresh, 0, {}, {-1, 0}},
+    {select_roster_calls_refresh, 0, {}, {-1, 0}},
+    {select_roster_calls_refresh, 0, {}, {-1, 0}},
+};
+// End of reference cases ypqzxzswsy.
+// clang-format on
+
 struct SelectionFixture {
     static constexpr uint32_t base = 1000;
     static inline KingdomsUnit* active_pool{};
@@ -4750,6 +5755,30 @@ void check_selection() {
         SelectionFixture f(row);
         const bool listed = unit_listed(f.desktop, *f.pointer(row.subject));
         OA_CHECK(static_cast<uint32_t>(listed) == row.result);
+    }
+    for (const auto& row : select_roster_cases) {
+        SelectionFixture f(row);
+        SelectionFixture slots(row);
+        slots.desktop.seat_slots = true;
+        auto& seat = slots.game.players[slots.game.local_seat];
+        const auto index = [&](uint32_t address) {
+            return static_cast<uint32_t>(
+                (address - slots.game.unit_array_begin) / sizeof(KingdomsUnit)
+            );
+        };
+        seat.units_begin = index(seat.units_begin);
+        seat.units_end = index(seat.units_end);
+        auto& expected_seat = slots.expected_game.players[slots.game.local_seat];
+        expected_seat.units_begin = index(expected_seat.units_begin);
+        expected_seat.units_end = index(expected_seat.units_end);
+        select_all_units(slots.desktop);
+        slots.check_display(
+            row, select_roster_changes, select_roster_calls, select_roster_calls_refresh
+        );
+        select_all_units(f.desktop);
+        f.check_display(
+            row, select_roster_changes, select_roster_calls, select_roster_calls_refresh
+        );
     }
     for (const auto& row : select_matching_types_cases) {
         SelectionFixture f(row);
@@ -4880,6 +5909,7 @@ void check_selection_storage() {
 int main() {
     OA_CHECK(oa::kingdoms::ui::hud::not_implemented_desktop().empty());
     check_desktop();
+    check_build_press();
     check_cleanup();
     check_viewport();
     check_selection();

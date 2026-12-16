@@ -24,6 +24,10 @@ namespace oa::kingdoms::sim::core::walk {
 struct WalkHooks;
 }
 
+namespace oa::kingdoms::sim::orders {
+struct VtolBuildHooks;
+}
+
 namespace oa::kingdoms::ui::hud {
 
 /// Names this part of the battle display still has to implement.
@@ -36,6 +40,9 @@ struct DesktopPanel {
     oa_ref32 window{};
     bool in_game{};
 };
+
+/// Actions taken on release of the button that started a playfield gesture.
+enum class FieldAction : uint8_t { click, box, stored, move };
 
 /// Services of the match, desktop and renderer. Each is required on the path
 /// that uses it. A missing service ends the program with its name.
@@ -65,6 +72,8 @@ struct DesktopHooks {
     void (*show_cursor)(void*, oa_ref32){};
     /// Clears the drag latch and restores the saved pointer position. Required when latched.
     void (*release_drag)(void*){};
+    /// Dispatches an unconsumed radar press or a captured playfield release.
+    void (*field_action)(void*, FieldAction){};
 
     /// Returns the low byte indicating whether the selection display is populated.
     uint8_t (*has_selection)(void*){};
@@ -94,6 +103,7 @@ struct Desktop {
     oa_ref32 order_object{}; ///< model owned by the current order
     /// Live sessions reuse the unit walk, including its per-match address resolver.
     const sim::core::walk::WalkHooks* walk{};
+    bool seat_slots{}; ///< player intervals are slots in the live local pool
 };
 
 /// Drops a selected unit that can no longer participate after its carrier changes.
@@ -138,6 +148,24 @@ void select_hovered_unit(
     const sim::orders::OrderSoundHooks& sound
 );
 
+/// Checks the current building site or starts a map drag on a left press.
+///
+/// @param[in,out] desktop current selection, command and preview
+/// @param mouse pointer event with the modifier keys
+/// @param alternate whether the alternate mouse controls are enabled
+/// @param cursors battle cursor references indexed by action
+/// @param[in,out] queue orders of the selected builders
+/// @param orders building and sound services
+/// @return true if the press was consumed
+[[nodiscard]] bool sim_confirm_build(
+    Desktop& desktop,
+    const sim::orders::OrderGesture& mouse,
+    bool alternate,
+    std::span<const oa_ref32> cursors,
+    sim::orders::OrderQueueEnv& queue,
+    const sim::orders::VtolBuildHooks& orders
+);
+
 /// Handles a right press before the battle view starts a drag.
 ///
 /// @param[in,out] desktop order, selection and pointer state
@@ -163,6 +191,10 @@ inline constexpr uint32_t selection_type_count =
 /// @param unit unit whose slot to find
 /// @return true when the slot is listed
 [[nodiscard]] bool unit_listed(const Desktop& desktop, const KingdomsUnit& unit);
+
+/// Adds every selectable unit in the local seat's range and refreshes the controls.
+/// @param[in,out] desktop unit pool, current order and selection display
+void select_all_units(Desktop& desktop);
 
 /// Adds selectable units of every currently selected type and refreshes the display.
 ///
@@ -290,12 +322,19 @@ void set_hud_bounds(
 [[nodiscard]] int32_t
 hud_load_progress(const KingdomsGame& game, uint8_t textures, const HudLoadStages& stages) noexcept;
 
-/// Advances a press or motion on the playfield after the terrain pick and command handling.
+/// Dispatches a radar press or advances playfield capture after picking and command handling.
 /// Releases that issue orders are handled separately.
 /// @param[in,out] desktop live command and drag state
 /// @param clock display sample for a new press
 /// @param consumed whether a command took the press
 void update_playfield_drag(Desktop& desktop, uint32_t clock, bool consumed);
+
+/// Routes the playfield gesture after picking the point and resolving the command.
+/// @param[in,out] desktop live input records and command services
+/// @param clock display sample for a press
+/// @param consumed whether a command took the press
+/// @param dragging whether the held gesture has passed the drag threshold
+void render_dispatch_view_input(Desktop& desktop, uint32_t clock, bool consumed, bool dragging);
 
 /// Tests whether a held click has lasted or travelled far enough to drag.
 ///

@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/present/core/render_core_01.hpp"
+#include "oa/kingdoms/present/core/render_core_05.hpp"
 #include "oa/kingdoms/sim/orders/issue_orders.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
@@ -25,6 +26,15 @@ struct RadarDisplay {
 /// @param game match with nonzero visible map spans
 /// @param[in,out] radar receives the projected position in screen coordinates
 void render_project_view_to_widget(const KingdomsGame& game, Radar& radar) noexcept;
+
+/// Converts a pointer on the radar to a map pixel.
+/// @param game match with the map spans in pixels
+/// @param panel radar with nonzero fitted width and height
+/// @param mouse pointer in screen pixels
+/// @return map coordinates before clipping to the terrain
+[[nodiscard]] present::core::PicturePoint render_project_widget_to_world(
+    const KingdomsGame& game, const RadarPanel& panel, present::core::PicturePoint mouse
+) noexcept;
 
 /// Updates the fitted map rectangle when sight has changed.
 /// @param game match with the current seat and terrain dimensions

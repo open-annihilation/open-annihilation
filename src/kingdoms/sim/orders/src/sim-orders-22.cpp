@@ -200,8 +200,12 @@ void clear_list(UnitList& list) noexcept {
     return id;
 }
 
-[[nodiscard]] const ScriptKind& script_of(const IssueTables& tables, uint32_t script_id) {
+/// Uses the queue's live script table when the caller has no separate array.
+[[nodiscard]] const ScriptKind&
+script_of(const IssueTables& tables, const IssueOrderHooks& hooks, uint32_t script_id) {
     const uint8_t id = low_of(script_id);
+    if (tables.scripts.empty() && hooks.envs.queue)
+        return order_script_at(*hooks.envs.queue, id);
     if (id >= tables.scripts.size())
         not_implemented("script table");
     return tables.scripts[id];
@@ -386,7 +390,7 @@ void queue_far_move(IssueWork& work) {
 
 void issue_toward_point(IssueWork& work, KingdomsUnit& unit) {
     if (work.point != nullptr) {
-        const ScriptKind& record = script_of(work.tables, work.script_id);
+        const ScriptKind& record = script_of(work.tables, work.hooks, work.script_id);
         if ((record.marks & k_close_bit) != 0) {
             const int32_t dx = wrap_sub(unit.pos_x, work.center_x);
             const int32_t dz = wrap_sub(unit.pos_z, work.center_z);
@@ -452,7 +456,7 @@ bool standing_accepts(IssueWork& work, KingdomsUnit& unit) {
     if (id == order && (definition.capability_flags & OA_KINGDOMS_CAP_UNIT_STAND) == 0)
         return false;
     if (work.countdown <= 0) {
-        const ScriptKind& record = script_of(work.tables, work.script_id);
+        const ScriptKind& record = script_of(work.tables, work.hooks, work.script_id);
         const IssueRoutineEnvs& envs = work.hooks.envs;
         if (envs.sound_hooks == nullptr)
             not_implemented("sound_hooks");
@@ -720,7 +724,7 @@ void append_units_in_drag(
     int32_t bottom
 ) {
     clear_list(out);
-    const Window window = local_window(game);
+    const Window window = local_window(game, tables.seat_slots);
     if (window.empty)
         return;
     for (uint32_t address = window.begin; address <= window.end; address += k_unit_stride) {
@@ -792,7 +796,7 @@ void refresh_selected_order_marks(
     };
     const bool build = builds(pointed) || builds(battle) || builds(hover);
     const bool reclaim = reclaims(pointed) || reclaims(battle) || reclaims(hover);
-    const Window window = local_window(game);
+    const Window window = local_window(game, tables.seat_slots);
     if (window.empty)
         return;
     for (uint32_t address = window.begin; address <= window.end; address += k_unit_stride) {
@@ -1015,14 +1019,14 @@ void sim_issue_build_or_move(
     };
     int32_t gate = 0;
     if (low_of(command) == 0) {
-        const ScriptKind& record = script_of(tables, script_id);
+        const ScriptKind& record = script_of(tables, hooks, script_id);
         gate = static_cast<int32_t>((record.marks >> k_mark_bit) & 1u);
     } else {
         gate = static_cast<int32_t>(sim_order_code_passes(command));
     }
     if (gate != 0 && param_7 == 0)
         work.excluded = need(hooks.hover_unit, "hover_unit")(hooks.context, game);
-    const Window window = local_window(game);
+    const Window window = local_window(game, tables.seat_slots);
     if (window.empty)
         return;
     int32_t count = 0;

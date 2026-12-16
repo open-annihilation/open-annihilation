@@ -21900,7 +21900,8 @@ template <class Row>
     return ok;
 }
 
-void run_issue() {
+/// Compares both the array and registered label paths with the same issued orders.
+void run_issue(bool use_queue_scripts) {
     constexpr BufferIds ids = ids_of(
         {{c_game, issue_game},
          {c_units, issue_units},
@@ -21931,6 +21932,8 @@ void run_issue() {
         bind(fx);
         load_case(fx, ids, c);
         prepare_issue(fx, issue_extras[index]);
+        if (use_queue_scripts)
+            fx.tables.scripts = {};
         expect_calls(ids, issue_calls, c.first_call, c.call_count, names);
         UnitList collected{fx.store_units.data(), 0, static_cast<int32_t>(fx.store_units.size())};
         UnitList local{fx.local_units.data(), 0, static_cast<int32_t>(fx.local_units.size())};
@@ -22053,7 +22056,8 @@ int main() {
     run_marks();
     run_under_cursor();
     run_at_point();
-    run_issue();
+    run_issue(false);
+    run_issue(true);
     run_armed();
     return oa::test::check_exit_status();
 }

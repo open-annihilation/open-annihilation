@@ -5,6 +5,7 @@
 #include "oa/kingdoms/ui/hud/commands.hpp"
 
 #include "oa/kingdoms/ui/hud.hpp"
+#include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/gui/window_record.hpp"
@@ -208,6 +209,17 @@ void ui_hud_close_all_windows(CommandUi& ui, const KingdomsUiBlock& desktop) {
     unlock_gui(ui);
 }
 
+void BattleHold::pause(KingdomsGame& game) {
+    paused = game.pause_bit & OA_KINGDOMS_PAUSE_BIT;
+    game.pause_bit |= OA_KINGDOMS_PAUSE_BIT;
+}
+
+void BattleHold::restore(KingdomsGame& game) const {
+    game.pause_bit = static_cast<uint16_t>(
+        (game.pause_bit & ~OA_KINGDOMS_PAUSE_BIT) | (paused & OA_KINGDOMS_PAUSE_BIT)
+    );
+}
+
 BattleHold& ui_hud_query_desktop_panel(
     CommandUi& ui,
     ingame_menus::Menus& menus,
@@ -219,10 +231,8 @@ BattleHold& ui_hud_query_desktop_panel(
     const DesktopHooks& hooks
 ) {
     auto& game = menus.game;
-    if (battle_mode(menus) != multiplayer_mode) {
-        saved.paused = game.pause_bit & OA_KINGDOMS_PAUSE_BIT;
-        game.pause_bit |= OA_KINGDOMS_PAUSE_BIT;
-    }
+    if (battle_mode(menus) != multiplayer_mode)
+        saved.pause(game);
     saved.hidden_menu = ingame_menus::ui_f2_menu_enabled(menus) && hide_menu;
     if (saved.hidden_menu)
         ingame_menus::ui_hide_f2_menu(menus);
@@ -248,9 +258,7 @@ void ui_hud_query_desktop(
 ) {
     auto& game = menus.game;
     if (battle_mode(menus) != multiplayer_mode)
-        game.pause_bit = static_cast<uint16_t>(
-            (game.pause_bit & ~OA_KINGDOMS_PAUSE_BIT) | (saved.paused & OA_KINGDOMS_PAUSE_BIT)
-        );
+        saved.restore(game);
 
     if (saved.dismiss_menu)
         ingame_menus::ui_close_f2_menu(menus);
@@ -709,6 +717,14 @@ void ui_hud_click_command_button(KingdomsWindow* button, CommandUi& ui) {
     (void)access.left_up(button, &message);
 }
 
+const CommandSummary& ui_hud_query_desktop_page(CommandUi& ui, const SelectionDesktop& desktop) {
+    lock_gui(ui);
+    const auto* panel = find_desktop(ui);
+    const auto* summary = panel == &desktop.panel ? &desktop.commands : nullptr;
+    unlock_gui(ui);
+    return *required(summary, "InGameDesktop");
+}
+
 void ui_hud_sync_patrol_buttons(KingdomsGame& game, const char* command, CommandUi& ui) {
     lock_gui(ui);
     auto* menu = find_child(ui, *find_desktop(ui), "UnitMenu");
@@ -738,10 +754,11 @@ void switch_selected_weapons(
     const DispatchHooks& hooks,
     uint32_t index
 ) {
-    const auto& seat = game.players[game.local_seat];
-    constexpr uint32_t stride = sizeof(KingdomsUnit);
-    for (uint32_t ref = seat.units_begin; ref <= seat.units_end; ref += stride) {
-        auto& unit = command_unit(tables, (ref - game.unit_array_begin) / stride);
+    KingdomsUnit* first{};
+    uint32_t count{};
+    if (!sim::orders::seat_selection::seat_run(game, tables, first, count))
+        return;
+    for (auto& unit : std::span(first, count)) {
         const uint32_t flags = unit.flags;
         if ((flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (flags & sim::orders::k_order_held) == 0 &&
             (flags & sim::orders::k_order_selected) != 0)

@@ -3,9 +3,9 @@
 
 #pragma once
 
+#include "menu_event.hpp"
 #include "oa/app/shell/ground_picture.hpp"
 #include "oa/kingdoms/present/surface.hpp"
-#include <vector>
 
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace oa {
 class AssetStore;
@@ -44,6 +45,8 @@ struct GroundPicture {
     bool select_visible{};
     /// Local orders for the match being presented, in tick order.
     std::span<const MatchMove> moves{};
+    /// Button, motion and key events before the indicated battle frame.
+    std::vector<std::pair<std::size_t, MenuEvent>> input{};
 };
 
 /// Checks a map and optionally draws the ground around StartPos1, in the

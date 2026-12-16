@@ -559,17 +559,13 @@ void place_or_keep(
     int32_t score,
     KingdomsUnit& candidate,
     KingdomsUnit& builder,
+    const KingdomsWeapon& weapon,
     const BuilderSquadHooks& hooks
 ) {
     if (best_score >= score) {
         return;
     }
-    const KingdomsWeapon* weapon =
-        need(hooks.slot_weapon, "slot_weapon")(hooks.context, builder, 0);
-    if (weapon == nullptr) {
-        not_implemented("slot_weapon");
-    }
-    int32_t range = toward_zero(weapon->range, 4, 15);
+    int32_t range = toward_zero(weapon.range, 4, 15);
     if (range < 1) {
         range = 1;
     }
@@ -597,11 +593,16 @@ void place_or_keep(
         (static_cast<int32_t>(static_cast<uint16_t>(candidate.cell[1])) << 16);
     const int32_t range_pair = static_cast<int32_t>(static_cast<uint16_t>(range)) |
                                (static_cast<int32_t>(static_cast<uint16_t>(range)) << 16);
-    const bool open =
-        motion->movement_class == 0 ||
-        need(hooks.probe_placement, "probe_placement")(
-            hooks.context, packed_cell, packed_foot, target_cell, range_pair, k_issue_one, water
-        ) != 0;
+    const bool open = motion->movement_class == 0 || need(hooks.probe_placement, "probe_placement")(
+                                                         hooks.context,
+                                                         builder,
+                                                         packed_cell,
+                                                         packed_foot,
+                                                         target_cell,
+                                                         range_pair,
+                                                         k_issue_one,
+                                                         water
+                                                     ) != 0;
     if (open) {
         best = &candidate;
         best_score = score;
@@ -835,12 +836,15 @@ KingdomsUnit* sim_jitter_near_unit(
                 (unit->activity & k_activity_search) != 0) {
                 continue;
             }
-            if (need(hooks.unit_worth, "unit_worth")(hooks.context, *unit) <= 0) {
+            const auto* weapon = need(hooks.slot_weapon, "slot_weapon")(hooks.context, builder, 0);
+            if (!weapon)
+                not_implemented("slot_weapon");
+            if (need(hooks.weapon_damage, "weapon_damage")(hooks.context, *weapon, *unit) <= 0) {
                 continue;
             }
             const int32_t score =
                 score_unit(game, seat, *unit, builder, origin_x, origin_z, random_state, hooks);
-            place_or_keep(game, best, best_score, score, *unit, builder, hooks);
+            place_or_keep(game, best, best_score, score, *unit, builder, *weapon, hooks);
         }
     }
     return best;

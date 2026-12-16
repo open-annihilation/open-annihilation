@@ -134,13 +134,10 @@ struct BuilderSquadHooks {
     /// untouched. The destination gains the unit and the unit stores its index.
     void (*assign_squad)(void* context, KingdomsUnit& unit, int32_t squad_index){};
 
-    /// Damage of the chosen spell against the attacker. Zero prevents a counterattack.
+    /// Damage against the candidate. A nearby search tests the first spell for positive damage.
     int32_t (*weapon_damage)(
         void* context, const KingdomsWeapon& weapon, const KingdomsUnit& unit
     ){};
-
-    /// A value above zero keeps the unit in the search.
-    int32_t (*unit_worth)(void* context, const KingdomsUnit& unit){};
 
     /// Nonzero skips the extra pair of draws. The seat is the builder's seat.
     int32_t (*hud_interest)(void* context, const KingdomsPlayer* seat, const KingdomsUnit& unit){};
@@ -148,6 +145,7 @@ struct BuilderSquadHooks {
     /// Nonzero low byte accepts the placement. Called only when the motion gate is nonzero.
     uint8_t (*probe_placement)(
         void* context,
+        const KingdomsUnit& builder,
         int32_t origin_cell,
         int32_t origin_footprint,
         int32_t target_cell,

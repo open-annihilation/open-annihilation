@@ -26,6 +26,10 @@ window. It queries the renderer for the tile size, limits both dimensions to 512
 and projects the camera using the current picture fit. `kingdoms-ui-hud-radar-rectangles`
 checks both layouts and the sequence of renderer calls.
 
+`render_project_widget_to_world` in `radar.hpp` converts the pointer to map pixels
+using the fitted picture and its margins. The hover picker and camera each apply
+their own limits. `kingdoms-ui-hud-radar-map` checks both directions of projection.
+
 `render_size_radar_pictures` uses the same panel. It releases the previous textures
 and owned images, centers the map and creates the sight and contact layers. Large
 panels share one tile buffer between the two texture bindings. The display supplies

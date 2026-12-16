@@ -18,6 +18,11 @@
 #include <span>
 #include <string_view>
 
+namespace oa::kingdoms::ui::hud {
+struct CommandUi;
+struct SelectionDesktop;
+} // namespace oa::kingdoms::ui::hud
+
 namespace oa::kingdoms::ui::console {
 
 #pragma pack(push, 1)
@@ -130,6 +135,8 @@ struct CommandContext {
     uint8_t developer{};
     uint8_t breaks{};
     char previous[200]{};
+    hud::SelectionDesktop* selection{}; ///< summary on the active desktop
+    hud::CommandUi* command_ui{};       ///< controls for the unit command menu
 };
 
 /// Posts a nonempty line when the interface allows message lines. The ring

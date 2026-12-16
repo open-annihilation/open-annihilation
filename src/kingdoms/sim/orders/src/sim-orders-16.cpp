@@ -154,9 +154,10 @@ definition_of(const KingdomsUnit& unit, const OrderCommandWorld& world) noexcept
 }
 
 const KingdomsPlayer* player_of(const KingdomsUnit& unit, const OrderCommandWorld& world) noexcept {
-    if (unit.seat == 0 || world.players == nullptr || unit.seat >= world.player_count)
+    const auto index = unit.seat - world.first_player_ref;
+    if (unit.seat == 0 || world.players == nullptr || index >= world.player_count)
         impossible("unit seat");
-    return &world.players[unit.seat];
+    return &world.players[index];
 }
 
 const KingdomsUnit* unit_at(uint32_t ref, const OrderCommandWorld& world) noexcept {
@@ -176,11 +177,14 @@ weapon_at(const KingdomsUnit& unit, uint32_t slot, const OrderCommandWorld& worl
 }
 
 uint8_t behavior_byte(
-    uint8_t (*fn)(const KingdomsWeapon&), const char* name, const KingdomsWeapon& weapon
+    void* context,
+    uint8_t (*fn)(void*, const KingdomsWeapon&),
+    const char* name,
+    const KingdomsWeapon& weapon
 ) noexcept {
     if (weapon.behavior == 0)
         impossible("weapon behavior");
-    return need(fn, name)(weapon);
+    return need(fn, name)(context, weapon);
 }
 
 int32_t high_half(int32_t fixed) noexcept {
@@ -248,7 +252,7 @@ bool type_blocked(
     if (definition.no_target == 0)
         impossible("no-target table");
     const std::span<const uint32_t> words =
-        need(hooks.no_target_words, "no-target words")(definition.no_target);
+        need(hooks.no_target_words, "no-target words")(hooks.context, definition.no_target);
     const uint32_t type = type_index;
     const uint32_t word = type >> type_shift;
     const uint32_t bit = 1u << (type & type_mask);
@@ -335,13 +339,13 @@ bool can_repair_or_continue(
     const OrderCommandHooks& hooks
 ) noexcept {
     const KingdomsPlayer* target_seat = player_of(live, world);
-    if (need(hooks.can_repair, "can_repair_target")(unit, live) != 0)
+    if (need(hooks.can_repair, "can_repair_target")(hooks.context, unit, live) != 0)
         return true;
     const KingdomsUnitDef& definition = *definition_of(unit, world);
     const KingdomsPlayer& seat = *player_of(unit, world);
     std::span<const int16_t> build_ids;
     if ((definition.capability_flags & OA_KINGDOMS_CAP_BUILDER_LIMITED) != 0)
-        build_ids = need(hooks.build_ids, "build ids")(definition.build_list_b);
+        build_ids = need(hooks.build_ids, "build ids")(hooks.context, definition.build_list_b);
     return unfinished_build_target(unit, definition, seat, &live, target_seat, build_ids) != 0;
 }
 
@@ -352,16 +356,18 @@ int32_t moving_target_attack(
     const OrderCommandWorld& world,
     const OrderCommandHooks& hooks
 ) noexcept {
-    const int32_t accepted = need(hooks.weapon_accepts, "weapon accepts target")(weapon, target);
+    const int32_t accepted =
+        need(hooks.weapon_accepts, "weapon accepts target")(hooks.context, weapon, target);
     if (accepted <= 0)
         return attack_no;
     if (type_blocked(definition, target.type_index, hooks))
         return attack_no;
     const KingdomsUnitDef* target_def = definition_of(target, world);
-    if (behavior_byte(hooks.behavior_stone, "weapon behavior stone", weapon) != 0 &&
+    if (behavior_byte(hooks.context, hooks.behavior_stone, "weapon behavior stone", weapon) != 0 &&
         has_bit(target_def->special_flags, stone_bit))
         return attack_no;
-    if (behavior_byte(hooks.behavior_freeze, "weapon behavior freeze", weapon) != 0 &&
+    if (behavior_byte(hooks.context, hooks.behavior_freeze, "weapon behavior freeze", weapon) !=
+            0 &&
         has_bit(target_def->special_flags, freeze_bit))
         return attack_no;
     const uint32_t occupy = target.flags & occupy_mask;
@@ -384,19 +390,20 @@ int32_t still_target_attack(
     const OrderCommandHooks& hooks
 ) noexcept {
     const KingdomsUnitDef* target_def = definition_of(target, world);
-    if (behavior_byte(hooks.behavior_stone, "weapon behavior stone", weapon) != 0 &&
+    if (behavior_byte(hooks.context, hooks.behavior_stone, "weapon behavior stone", weapon) != 0 &&
         has_bit(target_def->special_flags, stone_bit))
         return attack_no;
-    if (behavior_byte(hooks.behavior_freeze, "weapon behavior freeze", weapon) != 0 &&
+    if (behavior_byte(hooks.context, hooks.behavior_freeze, "weapon behavior freeze", weapon) !=
+            0 &&
         has_bit(target_def->special_flags, freeze_bit))
         return attack_no;
     if (type_blocked(definition, target.type_index, hooks))
         return attack_no;
-    const uint32_t selected = need(hooks.selected_weapon, "selected weapon")(unit);
-    if (need(hooks.reach_target, "reach target")(unit, target, selected) != 0)
+    const uint32_t selected = need(hooks.selected_weapon, "selected weapon")(hooks.context, unit);
+    if (need(hooks.reach_target, "reach target")(hooks.context, unit, target, selected) != 0)
         return attack_no;
-    const uint32_t again = need(hooks.selected_weapon, "selected weapon")(unit);
-    if (need(hooks.reach_target_last, "reach target last")(unit, target, again) != 0)
+    const uint32_t again = need(hooks.selected_weapon, "selected weapon")(hooks.context, unit);
+    if (need(hooks.reach_target_last, "reach target last")(hooks.context, unit, target, again) != 0)
         return attack_ok;
     return attack_no;
 }
@@ -407,13 +414,13 @@ int32_t still_point_attack(
     const KingdomsWeapon& weapon,
     const OrderCommandHooks& hooks
 ) noexcept {
-    const uint32_t selected = need(hooks.selected_weapon, "selected weapon")(unit);
-    if (need(hooks.reach_point, "reach point")(unit, point, selected) == 0)
+    const uint32_t selected = need(hooks.selected_weapon, "selected weapon")(hooks.context, unit);
+    if (need(hooks.reach_point, "reach point")(hooks.context, unit, point, selected) == 0)
         return attack_no;
     if (has_bit(weapon.flags, to_air_bit))
         return attack_no;
-    const uint32_t again = need(hooks.selected_weapon, "selected weapon")(unit);
-    if (need(hooks.reach_point_again, "reach point again")(unit, point, again) != 0)
+    const uint32_t again = need(hooks.selected_weapon, "selected weapon")(hooks.context, unit);
+    if (need(hooks.reach_point_again, "reach point again")(hooks.context, unit, point, again) != 0)
         return attack_no;
     return attack_ok;
 }
@@ -430,7 +437,7 @@ int32_t resolve_attack(
 ) noexcept {
     if (!has_bit(definition.capability_flags, weapon1_bit))
         return refused;
-    const uint32_t selected = need(hooks.selected_weapon, "selected weapon")(unit);
+    const uint32_t selected = need(hooks.selected_weapon, "selected weapon")(hooks.context, unit);
     const KingdomsWeapon* weapon = weapon_at(unit, selected & slot_mask, world);
     if (has_bit(weapon->flags, dropped_bit))
         return dropped_attack;
@@ -443,7 +450,9 @@ int32_t resolve_attack(
             return attack_no;
         return still_target_attack(unit, *live, definition, *weapon, world, hooks);
     }
-    if (hostile || behavior_byte(hooks.behavior_ground, "weapon behavior ground", *weapon) == 0) {
+    if (hostile ||
+        behavior_byte(hooks.context, hooks.behavior_ground, "weapon behavior ground", *weapon) ==
+            0) {
         if (live == nullptr)
             return attack_ok;
         if (!hostile)
@@ -569,7 +578,7 @@ Decision resolve_once(
         if (live != nullptr && unit.motion != 0 && !feature_marked) {
             if (allied && can_repair_or_continue(unit, *live, world, hooks))
                 return stop(repair_or_continue_order);
-            if (need(hooks.can_load, "transport_can_load")(unit, *live) != 0 &&
+            if (need(hooks.can_load, "transport_can_load")(hooks.context, unit, *live) != 0 &&
                 selection_is_single_transport(game, world.tables, load_arg_fallback) != 0)
                 return stop(load_order);
             if (has_bit(definition().capability_flags, guard_bit) && allied)
@@ -585,7 +594,8 @@ Decision resolve_once(
             return stop(refused);
         {
             const KingdomsWeapon* weapon = weapon_at(unit, special_slot, world);
-            const float cost = need(hooks.special_mana_cost, "special weapon mana")(*weapon, unit);
+            const float cost =
+                need(hooks.special_mana_cost, "special weapon mana")(hooks.context, *weapon, unit);
             if (cost > unit.mana_current)
                 return stop(attack_no);
             return stop(attack_ok);
@@ -602,7 +612,7 @@ Decision resolve_once(
                 return stop(load_order);
             return stop(refused);
         }
-        if (need(hooks.can_load, "transport_can_load")(unit, *live) == 0)
+        if (need(hooks.can_load, "transport_can_load")(hooks.context, unit, *live) == 0)
             return stop(refused);
         if (selection_is_single_transport(game, world.tables, load_arg_plain) == 0)
             return stop(refused);

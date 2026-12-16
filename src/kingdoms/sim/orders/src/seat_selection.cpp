@@ -10,7 +10,7 @@
 namespace oa::kingdoms::sim::orders {
 namespace seat_selection {
 
-[[nodiscard]] Window local_window(const KingdomsGame& game) noexcept {
+[[nodiscard]] Window local_window(const KingdomsGame& game, bool seat_slots) noexcept {
     if (game.local_seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         not_implemented("local seat");
     const KingdomsPlayer& player = game.players[game.local_seat];
@@ -18,6 +18,13 @@ namespace seat_selection {
     window.begin = player.units_begin;
     window.end = player.units_end;
     window.empty = window.begin > window.end;
+    if (seat_slots && !window.empty) {
+        const auto base = game.unit_array_begin;
+        if (base > game.unit_array_end || window.end > (game.unit_array_end - base) / k_unit_stride)
+            not_implemented("local unit range");
+        window.begin = base + window.begin * k_unit_stride;
+        window.end = base + window.end * k_unit_stride;
+    }
     return window;
 }
 
@@ -40,7 +47,7 @@ unit_at(const KingdomsGame& game, const IssueTables& tables, uint32_t address) {
 [[nodiscard]] bool seat_run(
     const KingdomsGame& game, const IssueTables& tables, KingdomsUnit*& first, uint32_t& count
 ) {
-    const Window window = local_window(game);
+    const Window window = local_window(game, tables.seat_slots);
     if (window.empty)
         return false;
     KingdomsUnit& begin = unit_at(game, tables, window.begin);

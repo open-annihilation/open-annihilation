@@ -792,8 +792,6 @@ struct Replay {
     bool unexpected = false;
 };
 
-Replay* replay = nullptr;
-
 bool hooked(ResolveCalled called) {
     switch (called) {
     case resolve_calls_can_repair:
@@ -813,7 +811,8 @@ bool hooked(ResolveCalled called) {
     }
 }
 
-ResolveRef unit_ref(const KingdomsUnit& unit) {
+ResolveRef unit_ref(void* context, const KingdomsUnit& unit) {
+    auto* replay = static_cast<Replay*>(context);
     return {resolve_units, (&unit - replay->sandbox->units) * static_cast<int64_t>(sizeof unit)};
 }
 
@@ -822,7 +821,8 @@ ResolveRef number_ref(int64_t value) {
 }
 
 /// The next listed call of this kind that the engine has not yet matched, which gives the answer.
-const ResolveCall* answer_for(ResolveCalled called, Seen*& slot) {
+const ResolveCall* answer_for(void* context, ResolveCalled called, Seen*& slot) {
+    auto* replay = static_cast<Replay*>(context);
     if (replay->seen_count >= seen_limit) {
         replay->unexpected = true;
         return nullptr;
@@ -845,19 +845,20 @@ uint32_t listed_value(const ResolveCall* call) {
     return call == nullptr ? 0u : static_cast<uint32_t>(call->result.offset);
 }
 
-uint32_t selected_weapon(const KingdomsUnit& unit) {
+uint32_t selected_weapon(void* context, const KingdomsUnit& unit) {
     Seen* seen = nullptr;
-    const ResolveCall* call = answer_for(resolve_calls_weapon_choice, seen);
+    const ResolveCall* call = answer_for(context, resolve_calls_weapon_choice, seen);
     if (seen != nullptr) {
         seen->argument_count = 1;
-        seen->arguments[0] = unit_ref(unit);
+        seen->arguments[0] = unit_ref(context, unit);
     }
     return listed_value(call);
 }
 
-uint8_t behavior_answer(ResolveCalled called, const KingdomsWeapon& weapon) {
+uint8_t behavior_answer(void* context, ResolveCalled called, const KingdomsWeapon& weapon) {
+    auto* replay = static_cast<Replay*>(context);
     Seen* seen = nullptr;
-    const ResolveCall* call = answer_for(called, seen);
+    const ResolveCall* call = answer_for(context, called, seen);
     if (seen != nullptr) {
         const uint32_t slot = static_cast<uint32_t>(&weapon - replay->sandbox->weapons);
         seen->argument_count = 1;
@@ -866,43 +867,49 @@ uint8_t behavior_answer(ResolveCalled called, const KingdomsWeapon& weapon) {
     return static_cast<uint8_t>(listed_value(call));
 }
 
-uint8_t behavior_ground(const KingdomsWeapon& weapon) {
-    return behavior_answer(resolve_calls_behavior_ground, weapon);
+uint8_t behavior_ground(void* context, const KingdomsWeapon& weapon) {
+    return behavior_answer(context, resolve_calls_behavior_ground, weapon);
 }
 
-uint8_t behavior_stone(const KingdomsWeapon& weapon) {
-    return behavior_answer(resolve_calls_behavior_stone, weapon);
+uint8_t behavior_stone(void* context, const KingdomsWeapon& weapon) {
+    return behavior_answer(context, resolve_calls_behavior_stone, weapon);
 }
 
-uint8_t behavior_freeze(const KingdomsWeapon& weapon) {
-    return behavior_answer(resolve_calls_behavior_freeze, weapon);
+uint8_t behavior_freeze(void* context, const KingdomsWeapon& weapon) {
+    return behavior_answer(context, resolve_calls_behavior_freeze, weapon);
 }
 
-int32_t weapon_accepts(const KingdomsWeapon& weapon, const KingdomsUnit& target) {
+int32_t weapon_accepts(void* context, const KingdomsWeapon& weapon, const KingdomsUnit& target) {
+    auto* replay = static_cast<Replay*>(context);
     Seen* seen = nullptr;
-    const ResolveCall* call = answer_for(resolve_calls_weapon_accepts, seen);
+    const ResolveCall* call = answer_for(context, resolve_calls_weapon_accepts, seen);
     if (seen != nullptr) {
         const int64_t slot = &weapon - replay->sandbox->weapons;
         seen->argument_count = 2;
         seen->arguments[0] = {resolve_weapons, slot * static_cast<int64_t>(sizeof weapon)};
-        seen->arguments[1] = unit_ref(target);
+        seen->arguments[1] = unit_ref(context, target);
     }
     return static_cast<int32_t>(listed_value(call));
 }
 
 /// The weapon's own mana cost, as the call the game's routine makes reads it.
-float special_mana_cost(const KingdomsWeapon& weapon, const KingdomsUnit&) {
+float special_mana_cost(void*, const KingdomsWeapon& weapon, const KingdomsUnit&) {
     return weapon.mana_per_shot;
 }
 
 int32_t reach_point_call(
-    ResolveCalled called, const KingdomsUnit& unit, const OrderPoint* point, uint32_t index
+    void* context,
+    ResolveCalled called,
+    const KingdomsUnit& unit,
+    const OrderPoint* point,
+    uint32_t index
 ) {
+    auto* replay = static_cast<Replay*>(context);
     Seen* seen = nullptr;
-    const ResolveCall* call = answer_for(called, seen);
+    const ResolveCall* call = answer_for(context, called, seen);
     if (seen != nullptr) {
         seen->argument_count = 3;
-        seen->arguments[0] = unit_ref(unit);
+        seen->arguments[0] = unit_ref(context, unit);
         seen->arguments[1] =
             point == &replay->sandbox->point ? ResolveRef{resolve_point, 0} : number_ref(-1);
         seen->arguments[2] = number_ref(index);
@@ -910,54 +917,65 @@ int32_t reach_point_call(
     return static_cast<int32_t>(listed_value(call));
 }
 
-int32_t reach_point(const KingdomsUnit& unit, const OrderPoint* point, uint32_t index) {
-    return reach_point_call(resolve_calls_reach_point, unit, point, index);
+int32_t
+reach_point(void* context, const KingdomsUnit& unit, const OrderPoint* point, uint32_t index) {
+    return reach_point_call(context, resolve_calls_reach_point, unit, point, index);
 }
 
-int32_t reach_point_again(const KingdomsUnit& unit, const OrderPoint* point, uint32_t index) {
-    return reach_point_call(resolve_calls_reach_point_again, unit, point, index);
+int32_t reach_point_again(
+    void* context, const KingdomsUnit& unit, const OrderPoint* point, uint32_t index
+) {
+    return reach_point_call(context, resolve_calls_reach_point_again, unit, point, index);
 }
 
 int32_t reach_target_call(
-    ResolveCalled called, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t index
+    void* context,
+    ResolveCalled called,
+    const KingdomsUnit& unit,
+    const KingdomsUnit& target,
+    uint32_t index
 ) {
     Seen* seen = nullptr;
-    const ResolveCall* call = answer_for(called, seen);
+    const ResolveCall* call = answer_for(context, called, seen);
     if (seen != nullptr) {
         seen->argument_count = 3;
-        seen->arguments[0] = unit_ref(unit);
-        seen->arguments[1] = unit_ref(target);
+        seen->arguments[0] = unit_ref(context, unit);
+        seen->arguments[1] = unit_ref(context, target);
         seen->arguments[2] = number_ref(index);
     }
     return static_cast<int32_t>(listed_value(call));
 }
 
-int32_t reach_target(const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t index) {
-    return reach_target_call(resolve_calls_reach_target, unit, target, index);
+int32_t
+reach_target(void* context, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t index) {
+    return reach_target_call(context, resolve_calls_reach_target, unit, target, index);
 }
 
-int32_t reach_target_last(const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t index) {
-    return reach_target_call(resolve_calls_reach_target_last, unit, target, index);
+int32_t reach_target_last(
+    void* context, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t index
+) {
+    return reach_target_call(context, resolve_calls_reach_target_last, unit, target, index);
 }
 
-std::span<const uint32_t> no_target_words(uint32_t stored) {
+std::span<const uint32_t> no_target_words(void* context, uint32_t stored) {
+    auto* replay = static_cast<Replay*>(context);
     OA_CHECK(stored != 0);
     return std::span<const uint32_t>(replay->sandbox->type_bits, type_word_count);
 }
 
-std::span<const int16_t> build_ids(uint32_t) {
+std::span<const int16_t> build_ids(void*, uint32_t) {
     OA_CHECK(false); // no case gives the actor a limited build list
     return {};
 }
 
 template <ResolveCalled check_kind>
-int32_t target_answer(const KingdomsUnit& actor, const KingdomsUnit& target) {
+int32_t target_answer(void* context, const KingdomsUnit& actor, const KingdomsUnit& target) {
     Seen* seen = nullptr;
-    const ResolveCall* call = answer_for(check_kind, seen);
+    const ResolveCall* call = answer_for(context, check_kind, seen);
     if (seen != nullptr) {
         seen->argument_count = 2;
-        seen->arguments[0] = unit_ref(actor);
-        seen->arguments[1] = unit_ref(target);
+        seen->arguments[0] = unit_ref(context, actor);
+        seen->arguments[1] = unit_ref(context, target);
     }
     return static_cast<int32_t>(listed_value(call));
 }
@@ -1062,14 +1080,26 @@ void check(bool ok, const char* name, const char* what) {
     OA_CHECK(ok);
 }
 
-void run_resolve_case(const ResolveCase& c) {
+/// Checks each command with byte ranges and with the live match's slot ranges.
+void run_resolve_case(const ResolveCase& c, bool seat_slots) {
     auto sandbox = std::make_unique<Sandbox>();
     fill_resolve(*sandbox, c);
+    if (seat_slots) {
+        auto& player = sandbox->game.players[sandbox->game.local_seat];
+        const auto base = sandbox->game.unit_array_begin;
+        constexpr uint32_t stride = sizeof(KingdomsUnit);
+        player.units_begin = (player.units_begin - base) / stride;
+        player.units_end = (player.units_end - base) / stride;
+        sandbox->world.tables.seat_slots = true;
+        sandbox->world.players = sandbox->players + 1;
+        sandbox->world.player_count = player_count - 1;
+        sandbox->world.first_player_ref = 1;
+    }
     bind(sandbox->hooks);
     auto state = std::make_unique<Replay>();
     state->sandbox = sandbox.get();
     state->current = &c;
-    replay = state.get();
+    sandbox->hooks.context = state.get();
 
     for (uint32_t i = 0; i < c.call_count; ++i) {
         const ResolveCall& call = resolve_calls[c.first_call + i];
@@ -1108,7 +1138,6 @@ void run_resolve_case(const ResolveCase& c) {
         check(same, c.name, "a call differs from the game's");
     }
     check(matched == state->seen_count && !state->unexpected, c.name, "the engine made more calls");
-    replay = nullptr;
 }
 
 void run_allowed_case(const AllowedCase& c) {
@@ -1190,7 +1219,7 @@ int32_t resolve_changed(const char* name, bool give_target, bool give_point, Cha
     auto state = std::make_unique<Replay>();
     state->sandbox = sandbox.get();
     state->current = &c;
-    replay = state.get();
+    sandbox->hooks.context = state.get();
     change(*sandbox);
     const KingdomsUnit* target = give_target ? &sandbox->units[2] : nullptr;
     const OrderPoint* point = give_point ? &sandbox->point : nullptr;
@@ -1204,12 +1233,11 @@ void test_move_without_selection() {
     const int32_t result = resolve_changed("move loads", true, false, [](Sandbox& s) {
         s.game.players[0].units_end = unit_base + 936;
     });
-    replay = nullptr;
     OA_CHECK(result == 14);
 }
 
 #ifndef _WIN32
-uint32_t choice_past_the_third_weapon(const KingdomsUnit&) {
+uint32_t choice_past_the_third_weapon(void*, const KingdomsUnit&) {
     return 3;
 }
 
@@ -1263,8 +1291,10 @@ void test_names() {
 int main() {
     test_names();
     test_move_without_selection();
-    for (const ResolveCase& c : resolve_cases)
-        run_resolve_case(c);
+    for (const ResolveCase& c : resolve_cases) {
+        run_resolve_case(c, false);
+        run_resolve_case(c, true);
+    }
     for (const AllowedCase& c : allowed_cases)
         run_allowed_case(c);
 #ifndef _WIN32

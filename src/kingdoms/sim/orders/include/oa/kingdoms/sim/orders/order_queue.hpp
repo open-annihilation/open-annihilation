@@ -421,6 +421,13 @@ struct OrderQueueEnv {
     OrderQueueHooks hooks{};
 };
 
+/// Resolves an order's script through the match's registered labels.
+///
+/// @param env match owning the order queue
+/// @param kind index into the sorted label table
+/// @return the matching script, ending the program for an invalid index
+[[nodiscard]] const ScriptKind& order_script_at(const OrderQueueEnv& env, uint8_t kind) noexcept;
+
 /// Takes the next free nonzero slot, clears it and advances the queue's cursor.
 ///
 /// @param env match owning the slots and their usage bytes

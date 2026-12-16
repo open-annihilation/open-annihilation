@@ -7,14 +7,87 @@
 #include "oa/base/bytes.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/data/defs_effects/animations.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 
 #include <algorithm>
 #include <iostream>
+#include <optional>
 #include <string_view>
 
 namespace {
+
+// clang-format off
+// Reference cases, generated: set gpjvknwnmz, 4 cases. Do not edit by hand.
+enum ShadowPictureBuffer : int8_t { shadow_picture_archive, shadow_picture_key, shadow_picture_sequences };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ShadowPictureRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ShadowPictureCase {
+    const char* name{};
+    ShadowPictureRef file{};
+    ShadowPictureRef search{};
+    uint16_t archive_count{};
+    uint16_t archive_palette{};
+    uint32_t archive_binding{};
+    ShadowPictureRef archive_links[17]{};
+    uint8_t key_letters[13]{};
+    ShadowPictureRef result{};
+    /// Index into shadow_picture_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ShadowPictureCase shadow_picture_cases[] = {
+    {"weaponshad01", {shadow_picture_archive, 0}, {shadow_picture_key, 0}, 17u, 1u, 90u, {{shadow_picture_sequences, 23600}, {shadow_picture_sequences, 23688}, {shadow_picture_sequences, 23792}, {shadow_picture_sequences, 23912}, {shadow_picture_sequences, 23960}, {shadow_picture_sequences, 24040}, {shadow_picture_sequences, 24176}, {shadow_picture_sequences, 24296}, {shadow_picture_sequences, 24416}, {shadow_picture_sequences, 24536}, {shadow_picture_sequences, 24656}, {shadow_picture_sequences, 24752}, {shadow_picture_sequences, 24872}, {shadow_picture_sequences, 24992}, {shadow_picture_sequences, 25096}, {shadow_picture_sequences, 25192}, {shadow_picture_sequences, 25288}}, {119u, 101u, 97u, 112u, 111u, 110u, 115u, 104u, 97u, 100u, 48u, 49u, 0u}, {shadow_picture_sequences, 23912}, 0, 1},
+    {"WeaponShad02", {shadow_picture_archive, 0}, {shadow_picture_key, 0}, 17u, 1u, 91u, {{shadow_picture_sequences, 23600}, {shadow_picture_sequences, 23688}, {shadow_picture_sequences, 23792}, {shadow_picture_sequences, 23912}, {shadow_picture_sequences, 23960}, {shadow_picture_sequences, 24040}, {shadow_picture_sequences, 24176}, {shadow_picture_sequences, 24296}, {shadow_picture_sequences, 24416}, {shadow_picture_sequences, 24536}, {shadow_picture_sequences, 24656}, {shadow_picture_sequences, 24752}, {shadow_picture_sequences, 24872}, {shadow_picture_sequences, 24992}, {shadow_picture_sequences, 25096}, {shadow_picture_sequences, 25192}, {shadow_picture_sequences, 25288}}, {87u, 101u, 97u, 112u, 111u, 110u, 83u, 104u, 97u, 100u, 48u, 50u, 0u}, {shadow_picture_sequences, 23960}, 1, 1},
+    {"WEAPONSHAD01", {shadow_picture_archive, 0}, {shadow_picture_key, 0}, 17u, 1u, 92u, {{shadow_picture_sequences, 23600}, {shadow_picture_sequences, 23688}, {shadow_picture_sequences, 23792}, {shadow_picture_sequences, 23912}, {shadow_picture_sequences, 23960}, {shadow_picture_sequences, 24040}, {shadow_picture_sequences, 24176}, {shadow_picture_sequences, 24296}, {shadow_picture_sequences, 24416}, {shadow_picture_sequences, 24536}, {shadow_picture_sequences, 24656}, {shadow_picture_sequences, 24752}, {shadow_picture_sequences, 24872}, {shadow_picture_sequences, 24992}, {shadow_picture_sequences, 25096}, {shadow_picture_sequences, 25192}, {shadow_picture_sequences, 25288}}, {87u, 69u, 65u, 80u, 79u, 78u, 83u, 72u, 65u, 68u, 48u, 49u, 0u}, {shadow_picture_sequences, 23912}, 2, 1},
+    {"weaponshad00", {shadow_picture_archive, 0}, {shadow_picture_key, 0}, 17u, 1u, 93u, {{shadow_picture_sequences, 23600}, {shadow_picture_sequences, 23688}, {shadow_picture_sequences, 23792}, {shadow_picture_sequences, 23912}, {shadow_picture_sequences, 23960}, {shadow_picture_sequences, 24040}, {shadow_picture_sequences, 24176}, {shadow_picture_sequences, 24296}, {shadow_picture_sequences, 24416}, {shadow_picture_sequences, 24536}, {shadow_picture_sequences, 24656}, {shadow_picture_sequences, 24752}, {shadow_picture_sequences, 24872}, {shadow_picture_sequences, 24992}, {shadow_picture_sequences, 25096}, {shadow_picture_sequences, 25192}, {shadow_picture_sequences, 25288}}, {119u, 101u, 97u, 112u, 111u, 110u, 115u, 104u, 97u, 100u, 48u, 48u, 0u}, {-1, 0}, 3, 1},
+};
+enum ShadowPictureCalled : uint8_t { shadow_picture_calls_prepare };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ShadowPictureCall {
+    ShadowPictureCalled called{};
+    uint8_t argument_count{};
+    ShadowPictureRef arguments[2]{};
+    ShadowPictureRef result{};
+};
+inline constexpr ShadowPictureCall shadow_picture_calls[] = {
+    {shadow_picture_calls_prepare, 2, {{shadow_picture_sequences, 23912}, {-1, 90}}, {-1, 0}},
+    {shadow_picture_calls_prepare, 2, {{shadow_picture_sequences, 23960}, {-1, 91}}, {-1, 0}},
+    {shadow_picture_calls_prepare, 2, {{shadow_picture_sequences, 23912}, {-1, 92}}, {-1, 0}},
+    {shadow_picture_calls_prepare, 2, {{-1, 0}, {-1, 93}}, {-1, 0}},
+};
+// End of reference cases gpjvknwnmz.
+// clang-format on
+
+/// Match the installed shadow directory and the palette bound to each frame.
+void check_shadows(const oa::AssetStore& store) {
+    for (const auto& c : shadow_picture_cases) {
+        oa::kingdoms::data::defs_effects::AnimationCache pictures;
+        const auto file = pictures.open_gaf(store, "shadows", c.archive_binding);
+        OA_CHECK(file != 0);
+        const auto link = pictures.find(file, reinterpret_cast<const char*>(c.key_letters));
+        const auto& prepare = shadow_picture_calls[c.first_call];
+        OA_CHECK(c.call_count == 1 && prepare.arguments[0].offset == c.result.offset);
+        if (c.result.buffer != shadow_picture_sequences) {
+            OA_CHECK(!link && !pictures.sequence(link));
+            continue;
+        }
+        OA_CHECK(link && link <= c.archive_count);
+        if (link && link <= c.archive_count)
+            OA_CHECK(c.archive_links[link - 1].offset == c.result.offset);
+        const auto* sequence = pictures.sequence(link);
+        OA_CHECK(sequence && !sequence->frames.empty());
+        if (sequence)
+            for (const auto& frame : sequence->frames)
+                OA_CHECK(frame.palette_handle == prepare.arguments[1].offset);
+    }
+}
 
 /// At the end of this move a mixed sight cell crosses the upper right of the
 /// commander's rectangular picture, clear of the actual posed faces.
@@ -64,9 +137,11 @@ void check_colours(std::span<const uint32_t> pixels, std::string_view expected) 
     OA_CHECK(oa::base::sha256::digest_of(samples) == oa::base::sha256::parse_hex(expected));
 }
 
-/// Inspect the flight and fire layers before the two unit plates.
-template <bool burning>
-void inspect_gate(
+enum class Encounter { flight, fire, shore, yard };
+
+/// Inspect the layered spell pictures, shadows and unit plates.
+template <Encounter scene>
+void inspect_effects(
     void* context, const oa::app::GroundView& view, std::span<uint32_t> pixels, std::ostream&
 ) {
     *static_cast<bool*>(context) = true;
@@ -75,6 +150,24 @@ void inspect_gate(
     std::vector<oa::app::GroundMaterial> materials;
     std::vector<oa::app::GroundLabel> labels;
     view.finish(view.context, page, {.standing = &materials, .labels = &labels});
+    if constexpr (scene == Encounter::yard) {
+        // The shot at the coast is outside the shipyard camera.
+        OA_CHECK(labels.empty());
+        return;
+    }
+    // The ship casts a shot across the shore. Its half-blended shadow at
+    // ground height must stay in the terrain page, below both flight layers.
+    if constexpr (scene == Encounter::shore) {
+        check_colours(pixels, "3601ea5d3b70318acda7bad7e75bf20be23bdda1c85ff9742bf4c3690e9c93d5");
+        check_colours(page, "64dcec91b5a9a7c20976a1d706b321f7f381ed3615622b0fc9d7905674ea1490");
+        OA_CHECK(labels.size() == 2);
+        if (labels.size() == 2) {
+            OA_CHECK(labels[0].x == 1751 && labels[0].elevation == 73 && labels[0].z == 3599);
+            OA_CHECK(labels[1].x == 1763 && labels[1].elevation == 78 && labels[1].z == 3471);
+        }
+        return;
+    }
+    constexpr bool burning = scene == Encounter::fire;
     OA_CHECK(labels.size() == 4);
     if (labels.size() != 4)
         return;
@@ -142,6 +235,7 @@ int main() {
     using namespace oa::kingdoms;
     oa::AssetStore store(oa::test::require_kingdoms_game_directory("battle picture"));
     store.discover(oa::kingdoms_discovery_plan());
+    check_shadows(store);
     app::BattleKeyboard keyboard{};
     bool inspected = false, completed = false;
     app::GroundPicture picture{{&inspected, inspect_battle, true}};
@@ -169,7 +263,7 @@ int main() {
     OA_CHECK(report.find("Mixed shroud cells: 58.") != std::string::npos);
     OA_CHECK(frame && frame->width() == 640 && frame->height() == 480);
 
-    const app::MatchMove orders[]{
+    const app::MatchMove gate[]{
         {1, 54, 154, 164},
         {1280, 54, 154, 135},
         {1610, 54, 162, 131},
@@ -177,19 +271,24 @@ int main() {
         {2810, 54, 151, 36},
         {2960, 54, 141, 36, "ARANGATE"}
     };
-    picture.moves = orders;
-    picture.view_unit = 75;
-    picture.show_damage = true;
-    for (const bool burning : {false, true}) {
+    const app::MatchMove shore[]{
+        {1, 54, 108, 169, "VERASY"}, {2040, 2, 115, 185, "VERMAN"}, {3900, 137, 111, 215}
+    };
+    const app::SkirmishSides sides{"Veruna", "Taros"};
+    const auto replay = [&](size_t tick, auto draw, std::optional<size_t> navy = {}) {
+        picture.moves =
+            navy ? std::span<const app::MatchMove>(shore) : std::span<const app::MatchMove>(gate);
+        picture.view_unit = navy.value_or(75);
+        picture.show_damage = !navy;
         inspected = completed = false;
-        picture.presenter.draw = burning ? inspect_gate<true> : inspect_gate<false>;
+        picture.presenter.draw = draw;
         frame.emplace(640, 480);
-        const auto siege = app::check_terrain(
+        const auto failure = app::check_terrain(
             keyboard,
             store,
-            "Inner Circle",
+            navy ? "Ladron's Tarn" : "Inner Circle",
             true,
-            burning ? 4750 : 4500,
+            tick,
             frame,
             report,
             completed,
@@ -197,13 +296,25 @@ int main() {
             {},
             nullptr,
             false,
-            &picture
+            &picture,
+            nullptr,
+            navy ? &sides : nullptr
         );
-        if (!siege.empty())
-            std::cerr << siege << '\n';
-        OA_CHECK(siege.empty());
+        if (!failure.empty())
+            std::cerr << failure << '\n';
+        OA_CHECK(failure.empty());
         OA_CHECK(completed && inspected);
-    }
+    };
+    replay(4500, inspect_effects<Encounter::flight>);
+    replay(4750, inspect_effects<Encounter::fire>);
+    // Only the camera following the product announces its completion.
+    replay(4220, inspect_effects<Encounter::shore>, 137);
+    OA_CHECK(report.find("Factory slot 2 completed slot 137.\n") != std::string::npos);
+    OA_CHECK(report.find("Model slot 137 at 256,217 ") != std::string::npos);
+    replay(4220, inspect_effects<Encounter::yard>, 2);
+    OA_CHECK(report.find("Factory slot ") == std::string::npos);
+    OA_CHECK(report.find("Model slot 2 at 256,217 ") != std::string::npos);
+    OA_CHECK(report.find("FINAL slot 137 VERMAN ") != std::string::npos);
 
     // Without a resolution the larger map view has no desktop. The loading
     // dialog must not silently select its own smaller battle layout.

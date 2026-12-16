@@ -4,6 +4,9 @@
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
 
 #include "command_lookup.hpp"
+#include "oa/data/mission_bind.hpp"
+#include "oa/kingdoms/ui/console/commands.hpp"
+#include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/defs_misc.hpp"
 
@@ -104,6 +107,51 @@ std::string_view UnitKeys::find(int32_t code) const noexcept {
     if (pos == end || pos->code != code)
         return {};
     return pos->command;
+}
+
+void console_apply_unit_command(CommandContext& state, const CommandLine& line) {
+    if (line.tokens.count <= 1)
+        return;
+    auto& ui = *command_lookup::need(state.command_ui, "unit menu");
+    const auto& desktop = *command_lookup::need(state.selection, "selection desktop");
+    // Resolve the summary under the first lock. The button looks up its own
+    // state under a second lock and never reads the summary's labels.
+    (void)hud::ui_hud_query_desktop_page(ui, desktop);
+    hud::ui_hud_sync_patrol_buttons(state.game, console_get_token(line, 1, ""), ui);
+}
+
+void console_select_all_units(CommandContext& state, const CommandLine&) {
+    hud::select_all_units(*command_lookup::need(state.desktop, "battle desktop"));
+}
+
+void console_exec_key_binding(CommandContext& state, const UnitKeys& keys, int32_t code) {
+    const auto binding = keys.find(code);
+    if (binding.empty())
+        return;
+    // A command may replace the bindings before the rest of the line runs.
+    char bound_commands[sizeof(UnitKey::command)]{};
+    std::memcpy(bound_commands, binding.data(), binding.size());
+    auto* command = bound_commands;
+    for (;;) {
+        auto* comma = std::strchr(command, ',');
+        if (comma)
+            *comma = '\0';
+        (void)console_exec_typed_line(state, command, 0);
+        if (!comma)
+            return;
+        command = comma + 1;
+    }
+}
+
+uint8_t console_effective_cheats(
+    const KingdomsGame& game,
+    const KingdomsMatchSettings& rules,
+    const sim::core::units::MissionHeader& mission
+) noexcept {
+    constexpr int32_t campaign = 1;
+    if (!game.mission || oa::data::mission_bind::campaign_kind(&mission) == campaign)
+        return 0;
+    return rules.allow_cheating;
 }
 
 std::span<const char* const> unit_command_names() noexcept {

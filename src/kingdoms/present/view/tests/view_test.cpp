@@ -22,6 +22,6 @@ int main() {
             std::printf("not implemented: %.*s\n", static_cast<int>(name.size()), name.data());
         }
     }
-    OA_CHECK(names.size() == 13);
+    OA_CHECK(names.size() == 12);
     return oa::test::check_exit_status();
 }

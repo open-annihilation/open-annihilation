@@ -13,6 +13,7 @@
 // the help caption of the control under the pointer.
 #pragma once
 
+#include "menu_event.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
 
@@ -22,12 +23,15 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace oa::kingdoms {
 struct KingdomsGame;
-struct KingdomsUnit;
+struct KingdomsMatchSettings;
+struct KingdomsPlayer;
 struct KingdomsUnitDef;
+struct KingdomsUnit;
 
 namespace present::surface {
 class Frame;
@@ -42,33 +46,30 @@ class AnimationCache;
 }
 } // namespace oa::kingdoms
 
+namespace oa::kingdoms::sim::orders {
+struct CommandIssue;
+}
+
+namespace oa::kingdoms::ui::console {
+struct CommandContext;
+struct CommandLine;
+} // namespace oa::kingdoms::ui::console
+
+namespace oa::kingdoms::ui::gui {
+struct DesktopRecords;
+}
+
 namespace oa::kingdoms::ui::hud {
+struct Desktop;
 struct InfoHooks;
-struct BattleFrameHooks;
+struct BuildControls;
+struct DispatchHooks;
 struct HudSelection;
+struct BattleFrameHooks;
 } // namespace oa::kingdoms::ui::hud
 
 namespace oa::kingdoms::app {
 struct PictureCache;
-
-/// One pointer or key event, in the menu's 640x480 coordinates.
-struct MenuEvent {
-    /// What happened.
-    enum class Kind : uint8_t {
-        move,    ///< the pointer moved to (x, y)
-        press,   ///< the left button went down at (x, y)
-        release, ///< the left button came up at (x, y)
-        key,     ///< a key went down
-        key_up,  ///< a key came up
-        pad,     ///< a gamepad button went down
-    };
-    Kind kind{};
-    int32_t x{}; ///< the pointer's column
-    int32_t y{}; ///< the pointer's row
-    /// A key's SDL code or a gamepad button's SDL number.
-    int32_t key{};
-    bool system{}; ///< system key chord during a movie
-};
 
 /// The key codes the menu reads.
 namespace menu_keys {
@@ -78,6 +79,8 @@ inline constexpr int32_t enter = 0x0d;
 inline constexpr int32_t escape = 0x1b;
 /// SDL navigation keys, also taken by the menu without a window.
 inline constexpr int32_t tab = 9;
+inline constexpr int32_t f1 = 0x4000003a;
+/// The F2 key.
 inline constexpr int32_t f2 = 0x4000003b;
 inline constexpr int32_t right = 0x4000004f;
 inline constexpr int32_t left = 0x40000050;
@@ -164,6 +167,23 @@ class MenuInput {
     static void
     center_result(oa::formats::gui::Widget& desktop, const present::surface::Frame& frame);
 
+    using UnitInput = std::variant<const MenuEvent*, const ui::console::CommandLine*>;
+
+    /// Routes a pointer or shortcut through the displayed UnitMenu.
+    /// @param input pointer message or parsed key binding
+    /// @param[in,out] state command table, selection and GUI lock
+    /// @param[in,out] issue order services and unit lists
+    /// @param[in,out] random_state match draw state
+    /// @param hooks selection, sound and weapon services
+    /// @return whether a command button took the input
+    bool unit_input(
+        UnitInput input,
+        ui::console::CommandContext& state,
+        sim::orders::CommandIssue& issue,
+        uint32_t& random_state,
+        const ui::hud::DispatchHooks& hooks
+    );
+
     /// The match's packed selection and services used by the command buttons.
     struct Orders {
         const ui::hud::HudSelection& selection;
@@ -175,6 +195,7 @@ class MenuInput {
     };
 
     /// Applies the HUD's selection and resource state to the installed unit panel.
+    /// @param[in,out] active desktop that owns capture between frames
     /// @param[in,out] root installed InGameDesktop and panel descriptions
     /// @param game live seats and local resource history
     /// @param inspected hovered or single selected unit
@@ -182,6 +203,7 @@ class MenuInput {
     /// @param info match resource history service
     /// @param orders selected units and their command menu services
     static void update_unit_menu(
+        std::unique_ptr<MenuInput>& active,
         oa::formats::gui::Widget& root,
         const KingdomsGame& game,
         const KingdomsUnit* inspected,
@@ -198,8 +220,8 @@ class MenuInput {
     /// @param[in,out] animations match archive cache
     /// @param types match definitions
     /// @param products indices in the builder's menu order
-    /// @return the desktop retaining the displayed buttons for input, or null if absent
-    static std::unique_ptr<MenuInput> update_build_menu(
+    /// @return the active desktop holding the buttons, empty for an absent menu
+    [[nodiscard]] static std::unique_ptr<MenuInput> update_build_menu(
         formats::gui::Widget& root,
         AssetStore& files,
         PictureCache& cache,
@@ -209,11 +231,45 @@ class MenuInput {
         std::span<const uint16_t> products
     );
 
-    /// Returns the installed unit name when a press and release hit the same build button.
-    /// @param event pointer input on the displayed desktop
-    /// @param[in,out] pressed button that took the press, cleared on release
-    /// @return the chosen product or an empty string
-    std::string choose_build(const MenuEvent& event, std::string& pressed);
+    /// Gives the desktop owner access to this window store under the interface lock.
+    /// @return the toolkit references for this desktop
+    [[nodiscard]] ui::gui::DesktopRecords desktop_records() const;
+
+    /// Checks the live desktop for blocking dialogs and opens the installed battle menu.
+    /// @param[in,out] root F2 dialog with its child controls
+    /// @param[in,out] game match covered by the dialog
+    /// @param[in,out] settings current match rules
+    /// @param[in,out] desktop input and display services for the current gesture
+    /// @param frame full battle frame
+    /// @return the active dialog, or empty if another screen blocks it
+    [[nodiscard]] std::unique_ptr<MenuInput> open_battle_menu(
+        formats::gui::Widget& root,
+        KingdomsGame& game,
+        KingdomsMatchSettings& settings,
+        ui::hud::Desktop& desktop,
+        const present::surface::Frame& frame
+    );
+
+    /// Suspends the selection display for the open dialog or restores it on close.
+    /// @param[in,out] battle command and cursor owner
+    /// @param[in,out] desktop current input gesture
+    /// @param mission_kind mode of the running match
+    void update_battle_hold(MenuInput& battle, ui::hud::Desktop& desktop, int32_t mission_kind);
+
+    /// Routes an event through the battle dialog and its Resume handler.
+    /// @param event pointer or key event
+    /// @return true when the dialog has closed and play should resume
+    bool battle_menu_input(const MenuEvent& event);
+
+    /// Sends a pointer event to the selected builder's buttons.
+    /// @param event pointer in desktop coordinates
+    /// @param[in,out] controls local selection, order and sound services
+    /// @return whether the menu took the event
+    bool build_input(const MenuEvent& event, ui::hud::BuildControls& controls);
+
+    /// Copies the current button states to the drawn panel.
+    /// @param[in,out] panel build panel or battle menu in the same control order
+    void build_states(formats::gui::Widget& panel) const;
 
     /// Routes one event through the desktop.
     ///

@@ -3,6 +3,7 @@
 
 // Radar interaction, zoom, camera panning and move/patrol orders.
 #include "oa/app/runtime.hpp"
+#include "oa/base/geometry/camera.hpp"
 #include "oa_layer.hpp"
 #include "oa/app/far_view.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
@@ -154,11 +155,14 @@ bool Runtime::radar_contains(float x, float y) const {
 std::optional<oa::sim::ground_orders::Point> Runtime::radar_world_point(float x, float y) {
     if (!radar_contains(x, y) || !selected_tnt_ || radar_map_w_ <= 0 || radar_map_h_ <= 0)
         return std::nullopt;
-    const auto rx = static_cast<int>(x) - radar_picture_.x;
-    const auto ry = static_cast<int>(y) - radar_picture_.y;
-    return map_world_point(
-        rx * radar_map_w_ / radar_picture_.width, ry * radar_map_h_ / radar_picture_.height
+    using oa::base::geometry::unproject_view_axis;
+    const auto column = unproject_view_axis(
+        static_cast<int32_t>(x), radar_picture_.width, radar_map_w_, radar_picture_.x
     );
+    const auto row = unproject_view_axis(
+        static_cast<int32_t>(y), radar_picture_.height, radar_map_h_, radar_picture_.y
+    );
+    return map_world_point(column, row);
 }
 
 std::optional<oa::sim::ground_orders::Point>

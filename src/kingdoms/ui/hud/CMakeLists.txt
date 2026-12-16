@@ -26,7 +26,7 @@ target_link_libraries(oa-kingdoms-ui-hud
     oa-kingdoms-media-video oa-kingdoms-present-core oa-kingdoms-sim-orders oa-kingdoms-ui-text
     oa-kingdoms-sim-ai oa-kingdoms-sim-movement oa-kingdoms-sim-combat oa-kingdoms-sim-visibility
     oa-kingdoms-ui-ingame-menus oa-kingdoms-ui-frontend oa-kingdoms-sim-core oa-data-save-bank
-  PRIVATE oa-options oa-sim-selection-shared oa-base-game-math oa-base-text oa-base-bytes oa-base-rand15
+  PRIVATE oa-kingdoms-sim-construction oa-options oa-sim-selection-shared oa-base-game-math oa-base-text oa-base-bytes oa-base-rand15
     oa-kingdoms-sim-economy)
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
 

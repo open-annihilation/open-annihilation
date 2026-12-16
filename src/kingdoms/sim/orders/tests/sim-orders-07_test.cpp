@@ -1201,7 +1201,12 @@ struct Strike {
             return &world(c).motion;
         };
         builders.unit_owner = [](void* c, const KingdomsUnit&) { return &world(c).seat; };
-        builders.unit_worth = [](void*, const KingdomsUnit&) { return 1; };
+        builders.weapon_damage =
+            [](void* c, const KingdomsWeapon& weapon, const KingdomsUnit& target) {
+                OA_CHECK(&weapon == &world(c).weapon);
+                OA_CHECK(&target == &world(c).units[2]);
+                return 1;
+            };
         builders.hud_interest = [](void*, const KingdomsPlayer*, const KingdomsUnit&) { return 1; };
         builders.seat_units = [](void* c, const KingdomsPlayer&) {
             KingdomsUnit* candidate = world(c).units + 2;

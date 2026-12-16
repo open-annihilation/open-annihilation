@@ -217,8 +217,8 @@ void sim_visit_repair_target(
         return;
     const auto& rules = entry(hooks.rules, visit.rules, "area repair");
     const std::span seats(world.players, world.player_count);
-    const auto& owner = entry(seats, actor.seat, "repair owner");
-    const auto index = entry(seats, target.seat, "target owner").index;
+    const auto& owner = entry(seats, actor.seat - world.first_player_ref, "repair owner");
+    const auto index = entry(seats, target.seat - world.first_player_ref, "target owner").index;
     if (index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         not_implemented("alliance index");
     if ((owner.allied[index] != 0) == (rules.enemies != 0))

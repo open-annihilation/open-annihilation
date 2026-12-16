@@ -35,13 +35,12 @@ struct Window {
     bool empty{true};
 };
 
-/// Returns an empty window when the beginning follows the end.
-[[nodiscard]] Window local_window(const KingdomsGame& game) noexcept;
-
-/// Sets first and count to the local seat's inclusive run, or returns false for an empty run.
-[[nodiscard]] bool seat_run(
-    const KingdomsGame& game, const IssueTables& tables, KingdomsUnit*& first, uint32_t& count
-);
+/// Resolves the local seat's inclusive range in the match's unit pool.
+///
+/// @param game match holding the seat and pool bounds
+/// @param seat_slots whether the seat stores slot indices
+/// @return byte references, or an empty window when the beginning follows the end
+[[nodiscard]] Window local_window(const KingdomsGame& game, bool seat_slots = false) noexcept;
 
 /// Counts selected live units that are free to take orders.
 [[nodiscard]] int32_t selected_count(const KingdomsGame& game, const IssueTables& tables);

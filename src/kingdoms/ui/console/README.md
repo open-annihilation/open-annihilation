@@ -43,6 +43,10 @@ checks traffic, all 158 bindings, handler sharing and fallback dispatch.
 
 `tdf_load_keys` clears the previous bindings. A loose Keys.tdf with a CUSTOMKEYS section takes precedence over GameData/Keys.tdf. Empty commands bind nothing. The key map keeps the full code, including modifiers. The two unit command tests check registration, file selection, all 335 available key codes and the 152 active keys in the installed game.
 
+`console_exec_key_binding` looks up a complete key code and executes its comma-separated commands without changing command history. A comma always ends a command, even inside quotes. `console_effective_cheats` reads the match's cheat switch only when a mission is active and it is outside the campaign.
+
+`console_apply_unit_command` resolves the active desktop before asking the unit menu to click the named button. `console_select_all_units` covers the local seat's full roster, including units outside the view. Even an empty roster resets the current order and refreshes the selection.
+
 ## Commands
 
 `console_exec_typed_line` and `console_exec_script` run commands against a

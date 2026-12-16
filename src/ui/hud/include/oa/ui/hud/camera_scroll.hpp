@@ -4,17 +4,15 @@
 // Keyboard and screen-edge scrolling of the battlefield camera.
 #pragma once
 
+#include "oa/base/geometry/camera.hpp"
 #include "oa/core/game_state.h"
 
 #include <cstdint>
 
 namespace oa::ui::hud {
 
-/// Most pixels the camera moves in one frame.
-inline constexpr int32_t kMaxScrollStep = 0x80;
-/// How far past the right/bottom window edge the desktop cursor still
-/// counts as touching that edge.
-inline constexpr int32_t kEdgeCatchPixels = 100;
+using base::geometry::kEdgeCatchPixels;
+using base::geometry::kMaxScrollStep;
 /// Units per real second of the clock that paces scrolling.
 inline constexpr uint32_t kScrollClockHz = 30;
 
@@ -44,16 +42,7 @@ uint32_t scroll_clock_advance(ScrollClock& clock, uint32_t now_ms) noexcept;
 /// @return Scroll distance in pixels, 0..kMaxScrollStep.
 [[nodiscard]] int32_t scroll_step(uint8_t scroll_speed, uint32_t frame_elapsed) noexcept;
 
-/// Pointer position the edge test uses: the game cursor, pinned to the last
-/// pixel. When the pointer is not captured, a desktop cursor within
-/// kEdgeCatchPixels past the right or bottom edge of a focused window counts
-/// as sitting on that edge.
-struct ScrollPointer {
-    int32_t cursor_x{}, cursor_y{};   // game cursor
-    bool captured{};                  // exclusive pointer: only the game cursor counts
-    int32_t desktop_x{}, desktop_y{}; // desktop cursor
-    bool focused{};                   // the game window has keyboard focus
-};
+using base::geometry::ScrollPointer;
 
 /// Arrow keys held this frame and whether the chat line (TALK.GUI) is open,
 /// which keeps the arrows for text editing.

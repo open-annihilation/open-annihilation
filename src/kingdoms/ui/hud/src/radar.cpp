@@ -45,6 +45,16 @@ void render_project_view_to_widget(const KingdomsGame& game, Radar& radar) noexc
         project_view_axis(game.view_y, panel.map_height, game.screen_div_y, panel.y, panel.inset_y);
 }
 
+present::core::PicturePoint render_project_widget_to_world(
+    const KingdomsGame& game, const RadarPanel& panel, present::core::PicturePoint mouse
+) noexcept {
+    using oa::base::geometry::unproject_view_axis;
+    return {
+        unproject_view_axis(mouse.x, panel.map_width, game.screen_div_x, panel.x, panel.inset_x),
+        unproject_view_axis(mouse.y, panel.map_height, game.screen_div_y, panel.y, panel.inset_y)
+    };
+}
+
 void radar_fill_mapped(
     const KingdomsGame& game,
     Radar& radar,

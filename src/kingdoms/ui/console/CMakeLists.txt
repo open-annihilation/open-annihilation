@@ -14,7 +14,7 @@ target_link_libraries(oa-kingdoms-ui-console
 target_compile_features(oa-kingdoms-ui-console PUBLIC cxx_std_20)
 target_sources(oa-kingdoms-ui-console PRIVATE src/message_ring.cpp)
 target_sources(oa-kingdoms-ui-console PRIVATE src/registration.cpp src/unit_commands.cpp)
-target_link_libraries(oa-kingdoms-ui-console PRIVATE oa-kingdoms-data-defs-misc oa-formats-hpi)
+target_link_libraries(oa-kingdoms-ui-console PRIVATE oa-kingdoms-data-defs-misc oa-formats-hpi oa::data::mission_bind)
 
 target_sources(oa-kingdoms-ui-console PRIVATE src/startup.cpp)
 target_link_libraries(oa-kingdoms-ui-console PRIVATE oa-netgame-transport)

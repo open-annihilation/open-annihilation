@@ -4,6 +4,7 @@
 // Unit commands and the key bindings active for a match.
 #pragma once
 
+#include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/ui/console/registration.hpp"
 
 #include <array>
@@ -44,6 +45,33 @@ struct UnitKeys {
     /// Looks up a full key code, returning empty text for an unbound key.
     [[nodiscard]] std::string_view find(int32_t code) const noexcept;
 };
+
+/// Clicks the menu command named by the first argument.
+/// @param[in,out] state match and controls of the active desktop
+/// @param line parsed unit command
+void console_apply_unit_command(CommandContext& state, const CommandLine& line);
+
+/// Selects every available unit of the local seat.
+/// @param[in,out] state match and current selection
+/// @param line command line, with no arguments required
+void console_select_all_units(CommandContext& state, const CommandLine& line);
+
+/// Executes the comma-separated commands bound to a key without storing them in history.
+/// @param[in,out] state live command table and match
+/// @param keys active key bindings
+/// @param code full key code including modifiers
+void console_exec_key_binding(CommandContext& state, const UnitKeys& keys, int32_t code);
+
+/// Reads the match's cheat switch outside the campaign.
+/// @param game current match
+/// @param rules match settings
+/// @param mission header named by game.mission when a mission is active
+/// @return zero without a mission or during the campaign, otherwise the settings byte
+[[nodiscard]] uint8_t console_effective_cheats(
+    const KingdomsGame& game,
+    const KingdomsMatchSettings& rules,
+    const sim::core::units::MissionHeader& mission
+) noexcept;
 
 /// Lists the command names for the owner's catalogue in registration order.
 /// @return names with match-independent lifetime

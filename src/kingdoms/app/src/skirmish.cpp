@@ -57,6 +57,10 @@
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 #include "oa/kingdoms/ui/hud/battle_widgets.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/ui/hud/footprints.hpp"
+#include "oa/kingdoms/netgame/records/transfer_records.hpp"
+#include "oa/kingdoms/present/core/render_core_01.hpp"
+#include "oa/kingdoms/ui/hud/commands.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
@@ -455,7 +459,8 @@ struct Setup {
     RadarRenderer radar_device{};
     present::view::ViewRadarHooks view_radar{};
     ui::hud::BattleView battle{game};
-    ui::hud::DragView selection{};
+    // The preview has its own unit immediately beyond the pool's one-based references.
+    ui::hud::DragView selection{.ghost_slot = static_cast<oa_ref32>(slot_count + 1)};
     KingdomsUi label_ui{};
     PictureCache battle_fonts{};
     InterfaceLabels battle_labels{};
@@ -464,6 +469,8 @@ struct Setup {
     int32_t window_height{};
     present::model::TextureFiles textures{};
     present::model::ModelCache geometry{};
+    // One model per live unit and animated feature. Unit slot zero is unused,
+    // leaving one model available for the building under the pointer.
     static constexpr auto model_count = slot_count + OA_KINGDOMS_FEATURE_ANIM_COUNT;
     std::array<present::model::BuildSlot, model_count> build_slots{};
     std::array<effects::EmitterSlot<effects::ParticleChain>, model_count> fires{};
@@ -472,6 +479,7 @@ struct Setup {
     std::array<sim::orders::BuildSquadTable, OA_KINGDOMS_PLAYER_COUNT> order_tables{};
     std::array<sim::ai::knowledge::SeatHooks, OA_KINGDOMS_PLAYER_COUNT> ai_hooks{};
     sim::orders::VtolBuildHooks named_build{};
+    int32_t build_height{};
     std::array<sim::orders::BuilderTickHooks, OA_KINGDOMS_PLAYER_COUNT> builders{};
     std::array<sim::orders::SeatSquadStore, OA_KINGDOMS_PLAYER_COUNT> order_stores{};
     std::array<const sim::ai::knowledge::Knowledge*, OA_KINGDOMS_PLAYER_COUNT> seat_data{};
@@ -615,9 +623,12 @@ struct Setup {
     std::size_t snapshot_tick{};
     bool presenting{};
     std::optional<formats::gui::Widget> panel_root{};
+    static constexpr size_t normal_cursor = 19;
+    std::array<oa_ref32, normal_cursor + 2> cursors{};
+    oa_ref32 active_cursor{};
     std::unique_ptr<MenuInput> build_buttons{};
-    std::string pressed_build{};
-    std::string selected_build{};
+    uint16_t build_owner{};
+    formats::gui::Widget build_panel{};
     PictureCache panel_pictures{};
     GroundPicture* picture{};
     bool focused{};
@@ -686,6 +697,13 @@ struct Setup {
         .anti_alias = 1, .draw_shadows = 1, .shading = 1, .unit_redraw_pct = 101
     };
     ui::console::UnitKeys keys{};
+    int32_t pending_key{};
+    present::core::CursorDisplay pointer{};
+    bool pointer_seen{};
+    bool pointer_focused{};
+    std::unique_ptr<MenuInput> battle_controls{};
+    std::unique_ptr<MenuInput> pause_menu{};
+    formats::gui::Widget pause_root{};
     tick::MissionSetup load{
         selected,
         schema,
@@ -762,7 +780,17 @@ Setup::Setup(AssetStore& store, MatchState& state)
     video::video_set_time_scale(display, normal_clock_scale, timers, {.seconds = elapsed});
 }
 
+/// Releases the building's layers and model before reusing the preview unit.
+void release_build_preview(Setup& setup, oa_ref32 model) {
+    if (model != setup.selection.machine)
+        records::not_implemented("build preview reference");
+    setup.env.calls.release_script_machine(&setup, model);
+    setup.selection.machine = 0;
+}
+
 Setup::~Setup() {
+    if (selection.machine)
+        release_build_preview(*this, selection.machine);
     for (auto& layer : shot_layers)
         software->backend.release_surface(layer->picture.texture);
     if (env.units)
@@ -1418,6 +1446,34 @@ sim::orders::CategoryTable category_table(void* owner, oa_ref32 link) {
     return sim::orders::CategoryTable{words.data(), static_cast<uint32_t>(words.size())};
 }
 
+/// Tests the feature under the pointer with the match's current animation records.
+template <auto Check>
+uint32_t command_feature(void* owner, const sim::map::MapPlot* plot) {
+    auto& state = match(owner);
+    return static_cast<uint32_t>(Check(
+        plot, state.game, state.features.definitions.data(), state.map_features.animations.data()
+    ));
+}
+
+/// The seat window includes its last unit even for a seat without computer orders.
+sim::map::UnitWindow seat_units(void* owner, const KingdomsPlayer& player) {
+    auto& slots = match(owner).slots;
+    if (player.units_begin > player.units_end || player.units_end >= slots.size())
+        records::not_implemented("seat unit window");
+    return {slots.data() + player.units_begin, slots.data() + player.units_end};
+}
+
+/// Sound and AI both use the viewer's sight of the unit footprint.
+int32_t unit_in_sight(void* context, const KingdomsPlayer& viewer, const KingdomsUnit& unit) {
+    auto& state = match(context);
+    const auto* def = unit_definition(context, unit);
+    if (!def)
+        records::not_implemented("sight definition");
+    return sim::visibility::ui_hud_format_unit_number(
+        state.game, viewer.index, unit, *def, state.rules, state.sight.buffers
+    );
+}
+
 void bind_builder_orders(Setup& setup, sim::orders::BuildSiteHooks& sites) {
     sites.motion_probe = [](void* owner, oa_ref32 ref) -> void* {
         auto& state = match(owner);
@@ -1465,6 +1521,33 @@ void bind_builder_orders(Setup& setup, sim::orders::BuildSiteHooks& sites) {
     pieces.hooks.script_by_kind = sites.order_kind;
     pieces.hooks.script_id_by_name = sites.order_id;
     pieces.choice.context = &setup;
+    pieces.choice.feature_can_resurrect = command_feature<sim::orders::feature_flight_mark>;
+    pieces.choice.feature_can_animate = command_feature<sim::orders::feature_wide_mark>;
+    pieces.choice.feature_can_reclaim = command_feature<sim::orders::feature_low_byte_mark>;
+    pieces.choice.can_load =
+        [](void* owner, const KingdomsUnit& actor, const KingdomsUnit& target) {
+            auto& state = match(owner);
+            return sim::orders::transport_can_load(
+                actor,
+                *unit_definition(owner, actor),
+                *unit_owner(owner, actor),
+                &target,
+                unit_definition(owner, target),
+                unit_owner(owner, target),
+                state.slots,
+                state.definitions,
+                state.game.sea_level
+            );
+        };
+    pieces.choice.local_builders = [](void* owner, int32_t mode) {
+        auto& state = match(owner);
+        auto tables = state.battle.tables;
+        tables.seat_slots = true;
+        return sim::orders::selection_is_single_transport(state.game, tables, mode);
+    };
+    pieces.choice.unit_at = [](void* owner, oa_ref32 ref) -> const KingdomsUnit* {
+        return match(owner).pieces.hooks.unit_for_ref(owner, ref);
+    };
     pieces.choice.script_index = sites.order_id;
     pieces.choice.definition_of = unit_definition;
     pieces.choice.seat_of = unit_owner;
@@ -1621,6 +1704,26 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
         if (!move)
             records::not_implemented("builder movement class");
         return &state.class_paths.at(static_cast<size_t>(move - state.movement.classes)).lists;
+    };
+    builders.squad.seat_units = seat_units;
+    builders.squad.hud_interest =
+        [](void* owner, const KingdomsPlayer* viewer, const KingdomsUnit& candidate) {
+            return unit_in_sight(owner, *viewer, candidate);
+        };
+    ai.orders.motion_gate = [](void* owner, const KingdomsUnit& actor) {
+        return static_cast<int32_t>(match(owner).motions.at(actor.motion - 1).movement_class);
+    };
+    ai.orders.probe_placement = builders.squad.probe_placement = [](void* owner,
+                                                                    const KingdomsUnit& actor,
+                                                                    int32_t origin,
+                                                                    int32_t span,
+                                                                    int32_t other,
+                                                                    int32_t rect,
+                                                                    int32_t mode,
+                                                                    int32_t water) {
+        const auto& site = match(owner).ai_hooks.at(actor.seat_byte).orders.sites;
+        auto* probe = site.motion_probe(owner, actor.motion);
+        return site.probe_cell(owner, probe, origin, span, other, rect, mode, water);
     };
     builders.squad.links = links;
     builders.squad.sea_level = setup.game.sea_level;
@@ -2220,6 +2323,14 @@ oa_ref32 animation(Setup& state, const char* file, const char* name) {
     return state.animations.find(archive, name);
 }
 
+/// Unit and flight shadows use indexed pictures in the effects palette.
+oa_ref32 shadow_animation(Setup& state, const auto& assets) {
+    const auto archive = state.animations.open_gaf(
+        *state.catalogue.files, assets.shadow_gaf.c_str(), state.game.fx_pcx
+    );
+    return state.animations.find(archive, assets.shadow_art.c_str());
+}
+
 void start_animation(Setup& state, KingdomsFeatureCursor& cursor, oa_ref32 art, int32_t frame) {
     const auto* sequence = state.animations.sequence(art);
     if (!sequence)
@@ -2403,6 +2514,8 @@ void bind_models(Setup& setup) {
         instance.state = present::model::render_alloc_model_object_state(
             slot, root, palette, instance.geometry->pieces()
         );
+        instance.state->cache_owner =
+            static_cast<oa_ref32>(1 + (slot - 1) * sizeof(KingdomsModelObject));
         return slot;
     };
     hooks.build_object =
@@ -2411,12 +2524,8 @@ void bind_models(Setup& setup) {
             const auto slot = reserve_model(state);
             auto& definition = state.scripts.definitions[unit.def];
             const auto& assets = state.types.units.at(unit.def).assets;
-            if (definition.shadow) {
-                const auto archive = state.animations.open_gaf(
-                    *state.catalogue.files, assets.shadow_gaf.c_str(), state.game.fx_pcx
-                );
-                definition.shadow = state.animations.find(archive, assets.shadow_art.c_str());
-            }
+            if (definition.shadow)
+                definition.shadow = shadow_animation(state, assets);
             const std::vector<std::string_view> names(
                 image.piece_names.begin(), image.piece_names.end()
             );
@@ -2504,8 +2613,6 @@ void bind_feature_assets(Setup& setup) {
     hooks.bind_bounds = [](void* owner, oa_ref32 slot, const sim::features::FeatureBounds& bounds) {
         auto& state = match(owner);
         auto& build = reserve_emitter(state, slot);
-        state.models.at(slot - 1).state->cache_owner =
-            static_cast<oa_ref32>(1 + (slot - 1) * sizeof(KingdomsModelObject));
         present::model::bind_build_emitter(
             state.models.at(slot - 1).state->object,
             &build,
@@ -2566,17 +2673,6 @@ void launch_script_piece(void* owner, const sim::combat::SpreadBurst& burst) {
         table.links,
         state.announcements.scripts,
         {}
-    );
-}
-
-/// Sound and AI both use the viewer's sight of the unit footprint.
-int32_t unit_in_sight(void* context, const KingdomsPlayer& viewer, const KingdomsUnit& unit) {
-    auto& state = match(context);
-    const auto* def = unit_definition(context, unit);
-    if (!def)
-        records::not_implemented("sight definition");
-    return sim::visibility::ui_hud_format_unit_number(
-        state.game, viewer.index, unit, *def, state.rules, state.sight.buffers
     );
 }
 
@@ -3082,32 +3178,77 @@ static int32_t cursor_hits(void* owner, KingdomsUnit* unit, const int32_t*) {
     );
 }
 
-/// Samples terrain, features and visible models for a pointer on the playfield.
-sim::map::CellPoint pick_battle_pointer(Setup& state) {
+/// Provides the fitted, half-open bounds used for radar clicks and pointer picking.
+sim::orders::CommandArea battle_radar_area(const ui::hud::RadarPanel& panel) {
+    sim::orders::CommandArea area{};
+    area.origin_x = panel.x;
+    area.origin_y = panel.y;
+    area.pad_x = panel.inset_x;
+    area.pad_y = panel.inset_y;
+    area.extent_x = panel.map_width;
+    area.extent_y = panel.map_height;
+    return area;
+}
+
+/// Returns the game's radar hit result for the command picker.
+int32_t on_battle_radar(void*, const sim::orders::CursorObject& map, int32_t x, int32_t y) {
+    return static_cast<int32_t>(
+        sim::orders::command_rect_contains(battle_radar_area(map.blink.panel), x, y)
+    );
+}
+
+/// Tracks the pointer while the map owns the button and releases any camera focus.
+void pan_battle_radar(Setup& state) {
+    sim::map::ViewShiftHooks hooks{};
+    hooks.context = &state;
+    hooks.effect = [](void* owner) -> void* {
+        auto* widget = ui::hud::render_effect_singleton(match(owner).battle_map);
+        if (!widget)
+            records::not_implemented("battle map");
+        return widget;
+    };
+    hooks.project = [](void*, void* effect, const KingdomsGame& game, int32_t& x, int32_t& y) {
+        const auto& panel = static_cast<ui::hud::Radar*>(effect)->blink.panel;
+        const auto point =
+            ui::hud::render_project_widget_to_world(game, panel, {game.mouse_x, game.mouse_y});
+        x = point.x;
+        y = point.y;
+    };
+    hooks.place_view = [](void* owner, KingdomsGame& game, int32_t x, int32_t y, int32_t glide) {
+        present::view::render_set_view_or_target(game, x, y, glide, match(owner).view_radar);
+    };
+    hooks.clear_focus = [](void*, KingdomsGame& game) {
+        present::view::render_clear_view_focus(game);
+    };
+    sim::map::map_shift_saved_point_by_half_map(state.game, hooks);
+}
+
+/// Samples terrain and features under the pointer on the playfield or radar.
+void pick_battle_point(Setup& state) {
     auto& game = state.game;
     const auto& area = state.play_area;
     const auto& map = *state.battle_map;
-    const auto& panel = map.blink.panel;
 
     struct MapArea {
-        sim::orders::CommandArea bounds{};
-        uint8_t expanded{};
-    } radar;
+        const KingdomsGame& game;
+        const ui::hud::Radar& map;
+        sim::orders::CommandArea bounds;
+    } radar{game, map, battle_radar_area(map.blink.panel)};
 
-    radar.expanded = map.expanded;
-    radar.bounds.origin_x = panel.x;
-    radar.bounds.origin_y = panel.y;
-    radar.bounds.pad_x = panel.inset_x;
-    radar.bounds.pad_y = panel.inset_y;
-    radar.bounds.extent_x = panel.map_width;
-    radar.bounds.extent_y = panel.map_height;
     present::view::RadarHooks picking{};
     picking.context = &radar;
     picking.radar = [](void* context, uint8_t& expanded) -> const sim::orders::CommandArea& {
-        auto& geometry = *static_cast<MapArea*>(context);
-        expanded = geometry.expanded;
+        const auto& geometry = *static_cast<MapArea*>(context);
+        expanded = geometry.map.expanded;
         return geometry.bounds;
     };
+    picking.project =
+        [](void* context, const sim::orders::CommandArea&, present::core::PicturePoint point) {
+            const auto& geometry = *static_cast<MapArea*>(context);
+            return ui::hud::render_project_widget_to_world(
+                geometry.game, geometry.map.blink.panel, point
+            );
+        };
     sim::map::CellIndex cell{};
     present::view::render_pick_hovered_feature(
         game,
@@ -3117,6 +3258,13 @@ sim::map::CellPoint pick_battle_pointer(Setup& state) {
         cell,
         picking
     );
+}
+
+/// Samples both terrain and visible units for a held snapshot gesture.
+void pick_battle_pointer(Setup& state) {
+    pick_battle_point(state);
+    auto& game = state.game;
+    const auto& area = state.play_area;
     namespace orders = sim::orders;
     auto tables = state.battle.tables;
     const orders::CommandRect rect{area.x1, area.y1, area.x2, area.y2};
@@ -3126,9 +3274,9 @@ sim::map::CellPoint pick_battle_pointer(Setup& state) {
     hooks.cursor_object = [](void* owner) -> const orders::CursorObject* {
         return match(owner).battle_map.get();
     };
+    hooks.inside_command_rect = on_battle_radar;
     hooks.cursor_hits_unit = cursor_hits;
     game.hover_unit = orders::unit_under_cursor(game, tables, hooks);
-    return {game.point_x, game.point_z, game.point_y};
 }
 
 /// Feed both corners through the command picker, including the terrain height at each pixel.
@@ -3453,9 +3601,14 @@ void draw_match_model(void* context, present::model::ModelView view) {
     auto& object = view.object;
     const auto& feature = active.map_features.feature_unit;
     const bool placed = object.unit == game.feature_unit;
-    const auto& unit = placed ? feature.unit : active.slots.at(object.unit - 1);
+    const bool preview = object.unit == active.selection.ghost_slot;
+    const auto& unit = placed    ? feature.unit
+                       : preview ? active.selection.ghost
+                                 : active.slots.at(object.unit - 1);
     auto& live = match_model(context, unit.script_machine);
-    const auto& type = placed ? feature.definition : active.definitions.at(unit.def);
+    // The preview carries a packed definition reference and its catalogue index.
+    const auto& type =
+        placed ? feature.definition : active.definitions.at(preview ? unit.type_index : unit.def);
     const auto& side = active.scene.side(context, object.palette_slot);
     auto& colours = &side == &active.feature_colours
                         ? active.scenery_colours
@@ -3533,6 +3686,8 @@ void draw_match_model(void* context, present::model::ModelView view) {
         auto& out = *active.report;
         if (placed)
             out << "Feature model " << unit.script_machine;
+        else if (preview)
+            out << "Build preview " << type.unitname;
         else
             out << "Model slot " << unit.slot_index;
         out << " at " << at.x << ',' << at.y << " layers";
@@ -3556,28 +3711,25 @@ void display_unit(Setup& active, const KingdomsUnit& unit) {
     present::model::render_draw_unit_models(active.scene, unit);
 }
 
-/// Visit the local selection in the order used for the command summary.
+/// Visits the live selection in local slot order for the desktop and the command picker.
 template <class Visit>
-void visit_panel_units(const Setup& setup, Visit visit) {
+void visit_selected(Setup& setup, Visit visit) {
     const auto& local = setup.game.players[setup.game.local_seat];
     const auto units =
         std::span(setup.slots).subspan(local.units_begin, local.units_end - local.units_begin + 1);
-    for (const auto& unit : units) {
+    for (auto& unit : units) {
         constexpr auto mask = OA_KINGDOMS_UNIT_ALIVE | sim::orders::k_order_selected;
-        if ((unit.flags & (mask | sim::orders::k_order_held)) == mask) {
+        if ((unit.flags & (mask | sim::orders::k_order_held)) == mask)
             visit(unit);
-        }
     }
 }
 
-/// Read the local slot range used by the order service for the unit panel.
+/// Updates the panel with the number of selected units and the last selected slot.
 void refresh_unit_panel(void* owner) {
     auto& setup = match(owner);
     auto& selection = setup.panel_selection;
-    setup.pressed_build.clear();
-    setup.selected_build.clear();
     selection = {};
-    visit_panel_units(setup, [&](const KingdomsUnit& unit) {
+    visit_selected(setup, [&](const KingdomsUnit& unit) {
         ++selection.count;
         selection.last_slot = unit.slot_index;
     });
@@ -3585,28 +3737,12 @@ void refresh_unit_panel(void* owner) {
         *setup.report << "Selected local units: " << selection.count << ".\n";
 }
 
-/// Paints the side's panel backgrounds at their native positions over the last battle frame.
-std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPicture* picture) {
+/// Updates the interactive command panel from the latest selection and spell costs.
+void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     const auto& game = setup.game;
-    const auto& viewer = game.players[game.periodic_seat];
-    const auto side = player_info(&setup, viewer.player_info)->side;
-    if (side >= game.side_count)
-        return "Missing battle panel side.";
-    if (!setup.panel_root) {
-        const auto stem = std::string(game.sides[side].nameprefix) + "ingame";
-        formats::gui::Widget root{};
-        if (auto problem = read_panel(store, stem.c_str(), root); !problem.empty())
-            return problem;
-        if (!same_name(root.name.text, "InGameDesktop"))
-            return "Could not read the desktop in " + stem + ".";
-        setup.panel_root = std::move(root);
-    }
-    auto root = *setup.panel_root;
     ui::hud::InfoHooks info{};
     info.context = setup.status.hooks.context;
     info.pool = setup.status.hooks.pool;
-    auto& frame = setup.software->frame;
-    auto& cache = setup.panel_pictures;
     const auto& selection = setup.panel_selection;
     info.unit = [](void* owner, oa_ref32 link) -> const KingdomsUnit* {
         return match(owner).pieces.hooks.unit_for_ref(owner, link);
@@ -3631,35 +3767,75 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
     const bool playfield = setup.pointer_received && game.mouse_x >= area.x1 &&
                            game.mouse_x <= area.x2 && game.mouse_y >= area.y1 &&
                            game.mouse_y <= area.y2 && !setup.battle_map->expanded;
-    const auto* inspected = playfield && game.hover_unit ? &setup.slots.at(game.hover_unit)
-                            : selection.count == 1       ? &setup.slots.at(selection.last_slot)
-                                                         : nullptr;
+    // A stationary pointer can outlive the model under it. The selected
+    // builder can also disappear between input events, including at defeat.
+    if (playfield && setup.presenting)
+        pick_battle_pointer(setup);
     std::vector<const KingdomsUnit*> selected;
-    if (selection.count)
-        visit_panel_units(setup, [&](const KingdomsUnit& unit) { selected.push_back(&unit); });
+    if (selection.count) {
+        visit_selected(setup, [&](const KingdomsUnit& unit) { selected.push_back(&unit); });
+        if (selected.size() != selection.count ||
+            selected.back()->slot_index != selection.last_slot)
+            refresh_unit_panel(&setup);
+    }
+    const auto* inspected = playfield && game.hover_unit ? &setup.slots.at(game.hover_unit)
+                            : selected.size() == 1       ? selected.front()
+                                                         : nullptr;
     MenuInput::update_unit_menu(
+        setup.battle_controls,
         root,
         game,
         inspected,
         playfield,
         info,
-        {selection, setup.slots, selected, setup.types.weapons, setup.battle.hooks, store}
+        {selection, setup.slots, selected, setup.types.weapons, setup.battle.hooks, setup.artwork}
     );
-    setup.build_buttons.reset();
-    if (selection.count == 1 && selection.last_slot) {
-        const auto& builder = setup.slots.at(selection.last_slot);
-        const auto products = build_menu(&setup, *unit_definition(&setup, builder));
-        setup.build_buttons = MenuInput::update_build_menu(
-            root, store, cache, frame, setup.animations, setup.definitions, products
-        );
+}
+
+/// Paints the side's panel backgrounds at their native positions over the last battle frame.
+std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPicture* picture) {
+    const auto& game = setup.game;
+    const auto& viewer = game.players[game.periodic_seat];
+    const auto side = player_info(&setup, viewer.player_info)->side;
+    if (side >= game.side_count)
+        return "Missing battle panel side.";
+    if (!setup.panel_root) {
+        const auto stem = std::string(game.sides[side].nameprefix) + "ingame";
+        formats::gui::Widget root{};
+        if (auto problem = read_panel(store, stem.c_str(), root); !problem.empty())
+            return problem;
+        if (!same_name(root.name.text, "InGameDesktop"))
+            return "Could not read the desktop in " + stem + ".";
+        setup.panel_root = std::move(root);
+    }
+    auto root = *setup.panel_root;
+    refresh_battle_controls(setup, root);
+    auto& frame = setup.software->frame;
+    auto& cache = setup.panel_pictures;
+    const auto& selection = setup.panel_selection;
+    const auto builder_slot = selection.count == 1 ? selection.last_slot : uint16_t{};
+    const bool changed = builder_slot != setup.build_owner;
+    if (changed) {
+        setup.build_buttons.reset();
+        setup.build_owner = builder_slot;
+        if (builder_slot) {
+            const auto& builder = setup.slots.at(builder_slot);
+            const auto products = build_menu(&setup, *unit_definition(&setup, builder));
+            setup.build_buttons = MenuInput::update_build_menu(
+                root, store, cache, frame, setup.animations, setup.definitions, products
+            );
+        }
     }
     for (auto& panel : root.children) {
         if (same_name(panel.name.text, "BuildMenu")) {
-            if (selection.count == 1 && panel.enabled && !panel.children.empty()) {
-                for (auto& button : panel.children)
-                    if (button.state_count > 1 && (button.name.text == setup.pressed_build ||
-                                                   button.name.text == setup.selected_build))
-                        button.state = 1;
+            if (setup.build_buttons) {
+                if (changed)
+                    setup.build_panel = panel;
+                else
+                    panel = setup.build_panel;
+                setup.build_buttons->build_states(panel);
+            }
+            if (setup.build_buttons && panel.enabled && !panel.children.empty()) {
                 auto drawn = draw_controls(store, panel, frame, cache);
                 if (!drawn.problem.empty())
                     return drawn.problem;
@@ -3721,6 +3897,14 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             return drawn.problem;
         for (const auto& line : drawn.lines)
             *setup.report << line << '\n';
+    }
+    if (setup.pause_menu) {
+        auto& menu = setup.pause_root;
+        setup.pause_menu->build_states(menu);
+        if (auto problem = draw_panel(store, menu, frame, cache); !problem.empty())
+            return problem;
+        if (auto drawn = draw_controls(store, menu, frame, cache); !drawn.problem.empty())
+            return drawn.problem;
     }
     if (picture && picture->pointer) {
         const auto [x, y] = *picture->pointer;
@@ -3812,6 +3996,74 @@ void bind_model_scene(Setup& setup) {
     setup.battle.hooks.model = [](void* context, KingdomsUnit& unit) {
         display_unit(display_match(context), unit);
     };
+}
+
+/// Resolves the owner of the HUD's selection and placement drawing services.
+Setup& preview_match(void* context) {
+    return display_match(static_cast<ui::hud::BattleView*>(context)->hooks.context);
+}
+
+/// Uses the match's geometry, picture cache and renderer for the pending building.
+ui::hud::DragHooks placement_drawing(ui::hud::BattleView& view) {
+    auto draw = selection_drawing(view);
+    draw.definition = [](void* context, oa_ref32 ref) -> KingdomsUnitDef& {
+        auto& state = preview_match(context);
+        return state.definitions.at((ref - state.game.unit_defs) / sizeof(KingdomsUnitDef));
+    };
+    draw.clear = [](void* context) {
+        auto& hooks = preview_match(context).scripts.hooks;
+        hooks.unlock(hooks.context);
+    };
+    draw.object_name = [](void* context, KingdomsUnitDef& def) {
+        return preview_match(context).types.units.at(def.id).assets.object_name.c_str();
+    };
+    draw.load = [](void* context, const char* name) {
+        auto& hooks = preview_match(context).scripts.hooks;
+        return hooks.geometry(hooks.context, name);
+    };
+    draw.model = [](void* context, KingdomsUnitDef& def) {
+        return sim::script::unit_model(def, def.unitname, preview_match(context).scripts.hooks);
+    };
+    draw.height = [](void* context, oa_ref32 root) {
+        auto& hooks = preview_match(context).scripts.hooks;
+        return hooks.height(hooks.context, root);
+    };
+    draw.make = [](void* context, oa_ref32 root, oa_ref32 palette) {
+        auto& hooks = preview_match(context).scripts.hooks;
+        return hooks.allocate_object(hooks.context, root, palette);
+    };
+    draw.machine = [](void* context, oa_ref32 model) -> KingdomsModelObject& {
+        return sim::script::model_object(preview_match(context).scripts, model);
+    };
+    draw.state = [](void* context, oa_ref32 device, uint32_t mode) {
+        const auto& hooks = static_cast<ui::hud::BattleView*>(context)->hooks;
+        hooks.state(hooks.context, device, static_cast<int32_t>(mode));
+    };
+    draw.draw_model = [](void* context, KingdomsUnit& unit) {
+        const auto& hooks = static_cast<ui::hud::BattleView*>(context)->hooks;
+        hooks.model(hooks.context, unit);
+    };
+    draw.frame = [](void* context, oa_ref32 sequence, int32_t index) {
+        auto& state = preview_match(context);
+        const auto* frame = formats::gaf::frame_at(state.animations.sequence(sequence), index);
+        const auto pixels = state.radar_images.access();
+        return pixels.refer(pixels.context, frame);
+    };
+    draw.picture = [](void* context,
+                      oa_ref32 frame,
+                      int32_t x,
+                      int32_t y,
+                      uint8_t shadow,
+                      int32_t fade,
+                      uint32_t alpha) {
+        auto& state = preview_match(context);
+        const auto pixels = state.radar_images.access();
+        const auto* picture =
+            reinterpret_cast<const formats::gaf::Frame*>(pixels.resolve(pixels.context, frame));
+        const auto& images = state.world_effects.pictures;
+        images.draw(images.context, picture, x, y, shadow, fade, alpha);
+    };
+    return draw;
 }
 
 /// Draw features from the terrain and animation pool populated during loading.
@@ -4238,6 +4490,66 @@ void bind_footprint(Setup& setup) {
             *cell, unit, {active.env.map.units, active.env.map.units_end}
         );
     };
+    footprint.cell_height = [](void* owner, int16_t x, int16_t z) {
+        const auto& state = match(owner);
+        return static_cast<uint8_t>(
+            sim::map::map_cell_height_byte(state.game, state.env.plots, {x, z})
+        );
+    };
+
+    auto& build = setup.named_build;
+    build.yard_test = [](void* owner,
+                         const KingdomsUnitDef& def,
+                         uint32_t cell,
+                         int32_t allowed_slot,
+                         KingdomsPlayer& seat,
+                         int32_t allow_moving) {
+        auto& state = match(owner);
+        const auto& yard = state.types.units.at(def.id).assets.yard;
+        return static_cast<uint32_t>(sim::map::map_test_yard_cells(
+            def,
+            yard.data(),
+            cell,
+            static_cast<uint16_t>(allowed_slot),
+            &seat,
+            state.los.at(seat.index).data(),
+            state.rules.los_on != 0,
+            allow_moving,
+            state.build_height,
+            state.env.map,
+            state.env.footprint
+        ));
+    };
+    build.place_byte = [](void* owner) { return static_cast<uint8_t>(match(owner).build_height); };
+    build.footprint_height = [](void* owner, const KingdomsUnitDef& def, uint32_t cell) {
+        const auto& state = match(owner);
+        const auto& yard = state.types.units.at(def.id).assets.yard;
+        return sim::map::map_footprint_base_height(def, yard.data(), cell, state.env.map);
+    };
+    build.seat_units = [](void* owner, const KingdomsPlayer& seat) -> sim::map::UnitWindow {
+        auto& slots = match(owner).slots;
+        return {&slots.at(seat.units_begin), &slots.at(seat.units_end)};
+    };
+    build.build_list_has = [](void* owner, KingdomsUnit& builder, uint16_t product) {
+        const auto& def = *unit_definition(owner, builder);
+        return sim::orders::build_list_has_type(def, build_ids(owner, def), product);
+    };
+    build.issue_mobile = [](void* owner, const sim::orders::IssueCall& call) {
+        const int32_t point[] = {call.position->x, call.position->y, call.position->z};
+        return static_cast<uint8_t>(sim::orders::sim_issue_pickup(
+            call.index,
+            call.select_wide,
+            call.select_bit,
+            *call.unit,
+            nullptr,
+            point,
+            static_cast<int32_t>(call.order_def),
+            call.priority,
+            call.argument,
+            call.one,
+            match(owner).order_queue
+        ));
+    };
 }
 
 sim::movement::LocalFlyer* local_flight(void* object) {
@@ -4352,6 +4664,16 @@ void check_motion_route(void* owner, sim::movement::Motion& motion, KingdomsUnit
         check(&state.remote_paths.at(motion.navigator - state.paths.size() - 1));
     else
         check(&ground_path(&state.paths.at(motion.navigator - 1)));
+}
+
+/// Orders and speed limits use the formation scan from the start of this tick.
+const sim::orders::SquadSlot* formation_slots(const Setup& state, const KingdomsPlayer& seat) {
+    return seat.squads ? state.formations.movement.at(seat.index).data() : nullptr;
+}
+
+template <auto Read>
+int32_t steering_slot(void* owner, KingdomsPlayer* seat, int32_t number) {
+    return Read(seat, number, formation_slots(match(owner), *seat));
 }
 
 /// Ground steering and class motion consult the same navigator, even after a
@@ -4536,6 +4858,9 @@ void bind_waypoints(Setup& setup) {
             return movement::path_remote_extra(*route);
         return movement::path_is_held(ground_path(navigator.object));
     };
+    steering.terrain_present = steering_slot<sim::orders::sim_slot_occupied>;
+    steering.terrain_ground = steering_slot<sim::orders::sim_ground_top_speed>;
+    steering.terrain_water = steering_slot<sim::orders::sim_floater_top_speed>;
     steering.terrain_factor = [](void*, const movement::LiveNavigator& navigator, int32_t* out) {
         if (auto* route = remote_path(navigator.object))
             movement::path_copy_remote_dword(*route, *out);
@@ -4665,9 +4990,17 @@ int32_t advance_construction(void* owner, KingdomsUnit& worker, KingdomsUnit& ta
             complete_product(context, builder, &subject, mode);
         };
     transitions.damage = submit_local_hit;
-    return sim::orders::sim_advance_build_remaining(
-        worker, target, work, *unit_definition(owner, target), pool, transitions
-    );
+    const auto remaining = target.build_remaining;
+    const auto& type = *unit_definition(owner, target);
+    const auto changed =
+        sim::orders::sim_advance_build_remaining(worker, target, work, type, pool, transitions);
+    if (state.presenting && remaining == 1.0f && target.build_remaining < remaining) {
+        *state.report << "Construction slot " << target.slot_index << " " << type.unitname
+                      << " XYZ " << target.pos_x << ',' << target.pos_y << ',' << target.pos_z
+                      << " by slot " << worker.slot_index << " remaining " << target.build_remaining
+                      << " at tick " << state.game.sim_tick << '\n';
+    }
+    return changed;
 }
 
 /// Fixed flight destinations construct an empty unit callback.
@@ -4971,10 +5304,13 @@ int32_t construction_order(
             [](void* owner, KingdomsUnit& builder, KingdomsUnit* product, int32_t mode) {
                 complete_product(owner, builder, product, mode);
                 auto& active = match(owner);
-                if (product && active.picture && active.picture->view_unit == product->slot_index &&
-                    product->build_remaining == 0 && (product->flags & OA_KINGDOMS_UNIT_ALIVE)) {
+                if (!product || !active.picture)
+                    return;
+                const auto slot = product->slot_index;
+                if (active.picture->view_unit == slot && product->build_remaining == 0 &&
+                    (product->flags & OA_KINGDOMS_UNIT_ALIVE)) {
                     *active.report << "Factory slot " << builder.slot_index << " completed slot "
-                                   << product->slot_index << ".\n";
+                                   << slot << ".\n";
                 }
             };
         factory.damage = submit_local_hit;
@@ -5010,7 +5346,7 @@ sim::orders::FormationView formation_view(Setup& state, const KingdomsUnit& unit
     const auto* seat = unit_owner(&state, unit);
     return {
         seat,
-        seat->squads ? state.formations.movement.at(seat->index).data() : nullptr,
+        formation_slots(state, *seat),
         unit_definition(&state, unit),
         state.formations.order(unit.node_list)
     };
@@ -5291,6 +5627,7 @@ uint8_t choose_match_script(
 
 /// Common queue services for standing orders, movement and mission patrols.
 enum class GroundAction {
+    stop,
     self_destruct,
     move,
     fly,
@@ -5798,6 +6135,9 @@ int32_t ground_order(
             unit, order, flags, state.game, *state.env.draw_state, flight
         );
     }
+    case GroundAction::stop:
+        hooks.clear_weapon_target = clear_target;
+        return orders::sim_try_vtol_land_if_can(env, unit, def, order, flags);
     case GroundAction::self_destruct:
         hooks.weapon_hit = submit_local_hit;
         return orders::sim_order_build_weapon_and_self_destruct(env, unit, def, order, flags);
@@ -6006,6 +6346,8 @@ int32_t order_handler(
     const auto ground = [&](GroundAction action) {
         return ground_order(state, *unit, order, flags, action);
     };
+    if (handles("Stop"))
+        return ground(GroundAction::stop);
     if (handles("SelfDestruct"))
         return ground(GroundAction::self_destruct);
     if (handles("VTOL_StepOut") || handles("VTOL_StepOutStandby") ||
@@ -6081,6 +6423,18 @@ int32_t order_handler(
             };
         // The order table names the on and off actions in this order.
         const auto step = activate ? orders::sim_order_attack_no_move : orders::sim_order_activate;
+        return step(activity, *unit, *unit_definition(&state, *unit), order, flags);
+    }
+    const bool cloak = handles("Cloak_On");
+    if (cloak || handles("Cloak_Off")) {
+        namespace orders = sim::orders;
+        orders::OrderEnv activity{};
+        activity.hooks.context = &state;
+        activity.hooks.start_script = [](void* owner, uint32_t ref, const char* name) {
+            auto& calls = match(owner).activity;
+            calls.start_script(calls.context, ref, name, 0, 0);
+        };
+        const auto step = cloak ? orders::sim_order_deactivate : orders::sim_order_cloak_on;
         return step(activity, *unit, *unit_definition(&state, *unit), order, flags);
     }
     if (handles("VTOL_MobileBuild"))
@@ -6896,10 +7250,8 @@ goals::Hooks objective_hooks(Setup& state) {
     goals::Hooks hooks{};
     hooks.context = &state;
     const auto units = [&](size_t seat) -> std::span<const KingdomsUnit> {
-        const auto& player = state.game.players[seat];
-        if (player.units_begin > player.units_end || player.units_end >= state.slots.size())
-            records::not_implemented("mission objective seat");
-        return {state.slots.data() + player.units_begin, state.slots.data() + player.units_end + 1};
+        const auto range = seat_units(&state, state.game.players[seat]);
+        return {range.begin, range.end + 1};
     };
     hooks.local = units(0);
     hooks.enemy = units(1);
@@ -7172,6 +7524,10 @@ void bind_player_status(Setup& setup) {
 }
 
 /// Binds the installed computer profile to the same filters, seats and command table as play.
+void battle_unit_command(
+    ui::console::CommandContext& command, const ui::console::CommandLine& line
+);
+
 void bind_profile(Setup& setup) {
     namespace profile = sim::ai::profile;
     namespace console = ui::console;
@@ -7179,6 +7535,47 @@ void bind_profile(Setup& setup) {
     console::register_profile_commands(setup.commands);
     auto& commands = setup.commands.state.hooks;
     commands.context = &setup;
+    commands.run_binding = [](void* owner, int32_t code) {
+        auto& active = match(owner);
+        console::console_exec_key_binding(active.commands.state, active.keys, code);
+    };
+    commands.cheats = [](void* owner, const KingdomsMatchSettings& rules) {
+        auto& active = match(owner);
+        return console::console_effective_cheats(active.game, rules, active.selected.header);
+    };
+    commands.pop_key = [](void* owner) { return std::exchange(match(owner).pending_key, 0); };
+    constexpr size_t unit_command = 0, toggle_pause = 1, select_all = 8;
+    setup.commands.handlers[unit_command] = battle_unit_command;
+    constexpr size_t f2_menu = 21;
+    setup.commands.handlers[f2_menu] = [](console::CommandContext& command,
+                                          const console::CommandLine&) {
+        auto& active = match(command.hooks.context);
+        auto& root = active.pause_root;
+        root = formats::gui::Widget{};
+        if (auto problem = read_panel(*active.catalogue.files, "f2menuskirmish", root);
+            !problem.empty())
+            throw std::runtime_error(problem);
+        active.pause_menu = active.battle_controls->open_battle_menu(
+            root, active.game, active.rules, *command.desktop, active.software->frame
+        );
+        if (active.pause_menu) {
+            active.pause_menu->update_battle_hold(
+                *active.battle_controls,
+                *command.desktop,
+                active.hooks.session_kind(&active, active.game.mission)
+            );
+            *active.report << "F2Menu at " << root.x << ',' << root.y << " opened at tick "
+                           << active.game.sim_tick << ".\n";
+        }
+    };
+    setup.commands.handlers[select_all] = console::console_select_all_units;
+    setup.commands.handlers[toggle_pause] = [](console::CommandContext& command,
+                                               const console::CommandLine&) {
+        records::net_broadcast_pause_toggle(*command.session);
+        auto& active = match(command.hooks.context);
+        *active.report << ((active.game.pause_bit & OA_KINGDOMS_PAUSE_BIT) ? "Paused" : "Resumed")
+                       << " at tick " << active.game.sim_tick << ".\n";
+    };
     commands.parse_mask = [](void* owner, console::UnitMask& mask, const char* text) -> int32_t {
         auto& state = match(owner);
         return defs::defs_or_name_into_bitset(
@@ -7781,13 +8178,9 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             active.clock.generator
         ));
         const auto& player = active.game.players[seat];
-        if (player.units_begin > player.units_end || player.units_end >= active.slots.size())
-            records::not_implemented("build picture unit window");
         active.seat_data[seat] = &data;
         active.status.pictures[seat] = data.picture;
-        data.owned = {
-            active.slots.data() + player.units_begin, active.slots.data() + player.units_end
-        };
+        data.owned = seat_units(owner, player);
         data.pool_units = {active.env.units, active.env.map.units_end};
         data.sight.context = owner;
         data.sight.owner = [](void* context, const KingdomsUnit& unit) -> const KingdomsPlayer* {
@@ -8396,7 +8789,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         if (active.sampled == active.snapshot_tick && active.picture && active.picture->drag_start)
             pick_selection_drag(active, video::video_scale_display_clock(active.display, clock));
         ui::hud::ui_hud_draw_selected_model(
-            active.game, band, world, active.display, clock, selection_drawing(view)
+            active.game, band, world, active.display, clock, placement_drawing(view)
         );
     };
     battle.shroud_picture = [](void* context) -> sim::visibility::ShroudPicture& {
@@ -8511,6 +8904,70 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         if (active.picture && (active.presenting || active.sampled == active.snapshot_tick))
             active.software->begin_picture();
         ui::hud::ui_hud_refresh_ingame_desktop(view, draw);
+    };
+    hooks.dispatch_keys = [](void* owner) {
+        ui::console::console_dispatch_key(match(owner).commands.state);
+    };
+    hooks.edge_scroll = [](void* owner) {
+        auto& state = match(owner);
+        if (!state.battle_controls || state.pause_menu)
+            return;
+        auto& game = state.game;
+        if (!state.pointer_seen)
+            present::core::restore_cursor_sample(
+                state.pointer, {state.window_width / 2, state.window_height / 2}
+            );
+        present::view::ViewScrollHooks scroll{};
+        scroll.context = owner;
+        scroll.display = [](void* context) -> const present::core::CursorDisplay& {
+            return match(context).pointer;
+        };
+        scroll.position = [](void* context, int32_t& x, int32_t& y) {
+            const auto& point = match(context).pointer.sample;
+            x = point.x;
+            y = point.y;
+        };
+        scroll.focus = [](void* context) {
+            auto& current = match(context);
+            return current.pointer_focused ? current.game.window : oa_ref32{};
+        };
+        scroll.key = [](void* context, int32_t key) {
+            return match(context).walk_state.keyboard->held(key);
+        };
+        scroll.allowed = [](void* context) {
+            ui::hud::ScrollHooks access{};
+            access.context = context;
+            access.mutex = [](void* p) {
+                auto& h = match(p).battle.hooks;
+                return h.text_lock(h.context);
+            };
+            access.acquire = [](void* p, oa_ref32 lock) {
+                auto& current = match(p);
+                auto& h = current.battle.hooks;
+                const auto& ui = h.enter(h.context, lock);
+                const auto& pixels = current.software->backend.hooks.pixels;
+                return pixels.refer(pixels.context, &ui);
+            };
+            access.release = [](void* p, oa_ref32 lock) {
+                auto& h = match(p).battle.hooks;
+                h.leave(h.context, lock);
+            };
+            access.root = [](void* p) { return match(p).battle_controls->desktop_records(); };
+            return ui::hud::ui_hud_pick_end_banner(access);
+        };
+        const int32_t x = game.view_x, y = game.view_y;
+        const auto options = std::bit_cast<ui::frontend::messages::InterfaceSettings>(state.speed);
+        present::view::render_edge_scroll_view(
+            game,
+            options.scroll_speed,
+            state.window_width,
+            state.window_height,
+            scroll,
+            state.view_radar
+        );
+        if (x != game.view_x || y != game.view_y)
+            *state.report << "Scrolled view to " << game.view_x << ',' << game.view_y << " at tick "
+                          << game.sim_tick << ".\n";
     };
     hooks.list_units = [](void* owner) {
         auto& active = match(owner);
@@ -8794,7 +9251,7 @@ bool select_types(
             weapon.weapon_art =
                 animation(state, assets.weapon_art.c_str(), assets.weapon_art.c_str());
         if (!assets.shadow_gaf.empty())
-            weapon.shadow = animation(state, assets.shadow_gaf.c_str(), assets.shadow_art.c_str());
+            weapon.shadow = shadow_animation(state, assets);
         const auto geometry = [&](const std::string& name) {
             const auto root = state.scripts.hooks.geometry(owner, name);
             if (!root)
@@ -9355,7 +9812,8 @@ static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOu
                 state.hooks,
                 1,
                 output,
-                state.room ? tick::ReplaySession::network : tick::ReplaySession::local
+                state.room ? tick::ReplaySession::network : tick::ReplaySession::local,
+                {.quiet = static_cast<uint8_t>(!state.presenting)}
             ))
             break;
         ++done;
@@ -9372,24 +9830,379 @@ struct LiveBattle {
     std::unique_ptr<Setup> state{};
 };
 
+bool battle_menu_open(const LiveBattle& battle) {
+    return battle.state->pause_menu != nullptr;
+}
+
+std::string_view battle_cursor(LiveBattle& battle) {
+    auto& state = *battle.state;
+    return state.active_cursor
+               ? std::string_view(state.animations.sequence(state.active_cursor)->name)
+               : cursor_sequence;
+}
+
 std::shared_ptr<LiveBattle> begin_battle() {
     return std::make_shared<LiveBattle>();
 }
 
-void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages) {
-    auto& state = *battle.state;
-    if (!state.presenting || state.game.finish_clock >= 0)
-        return;
+namespace {
+namespace orders = sim::orders;
+
+/// Binds the pointer picker, order dispatcher and queue to one live seat.
+/// The hover scan can collect the entire pool. Only one seat can give commands.
+struct BattleGesture {
+    Setup& state;
+    KingdomsGame& game{state.game};
+    ui::hud::Desktop desktop{game, state.slots, state.hot, state.definitions};
+    orders::OrderCommandWorld world{};
+    orders::OrderCommandHooks commands{};
+    orders::IssueOrderHooks issue{state.activity};
+    orders::OrderSoundHooks sound{&state, play_map_sound};
+    orders::DispatchHooks actions{};
+    std::array<KingdomsUnit*, slot_count> visible{};
+    std::array<KingdomsUnit*, max_seat_units> local{};
+    orders::UnitList collected{visible.data(), 0, static_cast<int32_t>(visible.size())};
+    orders::UnitList selected{local.data(), 0, max_seat_units};
+    orders::DispatchEnv dispatch{
+        game,
+        world,
+        commands,
+        issue,
+        actions,
+        collected,
+        selected,
+        *state.env.draw_state,
+        *state.env.slot_seed,
+        state.walk,
+        sim::core::walk::clear_selected_units
+    };
+    int32_t cursor{};
+    bool dragging{};
+
+    /// Returns the active gesture for this dispatch.
+    static BattleGesture& from(void* context) { return *static_cast<BattleGesture*>(context); }
+
+    /// Resolves cursor and command questions from the same tables as the unit walk.
+    explicit BattleGesture(Setup& setup) : state(setup) {
+        world.plain_command_byte = state.options.use_left_click;
+        world.sight_words = state.sight_words.data();
+        world.sight_word_count = static_cast<uint32_t>(state.sight_words.size());
+        world.feature_defs = state.features.definitions.data();
+        world.feature_def_limit = static_cast<uint32_t>(state.features.definitions.size());
+        world.feature_animations = state.map_features.animations.data();
+        world.plots = state.env.plots;
+        world.players = game.players;
+        world.player_count = std::size(game.players);
+        world.first_player_ref = 1;
+        world.weapons = state.weapons.data();
+        world.weapon_count = static_cast<uint32_t>(state.weapons.size());
+        world.tables = state.battle.tables;
+        world.tables.seat_slots = true;
+        world.tables.nodes = state.nodes.data();
+        world.tables.node_count = static_cast<uint32_t>(state.nodes.size());
+        commands.context = &state;
+        commands.selected_weapon = chosen_spell;
+        commands.behavior_ground = melee_query;
+        commands.behavior_stone = stone_query;
+        commands.behavior_freeze = freeze_query;
+        commands.weapon_accepts = spell_damage;
+        commands.no_target_words = [](void* owner, uint32_t ref) -> std::span<const uint32_t> {
+            return match(owner).active_types.categories.masks.at(ref - 1);
+        };
+        commands.can_repair = state.pieces.choice.can_repair;
+        commands.can_load = state.pieces.choice.can_load;
+        commands.build_ids = [](void* owner, uint32_t ref) -> std::span<const int16_t> {
+            for (const auto& def : match(owner).definitions)
+                if (def.build_list_b == ref)
+                    return build_ids(owner, def);
+            records::not_implemented("command build list");
+        };
+        issue.envs = {
+            &world,
+            &commands,
+            &state.pieces.choice,
+            &state.pieces.view,
+            state.pieces.assist_mode,
+            &state.order_queue,
+            &state.named_build,
+            &sound,
+            -1,
+            1
+        };
+        issue.script_id = [](void* owner, uint8_t* id, const char* name) {
+            *id = match(owner).labels.find(name);
+        };
+        issue.hover_unit = [](void* owner, KingdomsGame& current) {
+            auto& active = match(owner);
+            return ui::hud::hovered_unit({current, active.slots});
+        };
+        issue.unit_in_sight = [](void* owner, const KingdomsPlayer* player, KingdomsUnit* unit) {
+            return unit_in_sight(owner, *player, *unit);
+        };
+        actions.context = this;
+        actions.collect = [](void* context, orders::UnitList& list) {
+            auto& input = from(context);
+            visit_selected(input.state, [&](KingdomsUnit& unit) {
+                if (list.count >= list.capacity)
+                    records::not_implemented("selected unit list");
+                list.units[list.count++] = &unit;
+            });
+        };
+        actions.cursor = [](void* context) { return from(context).cursor; };
+        actions.toggle = [](void* context, const orders::OrderGesture& mouse) {
+            auto& input = from(context);
+            ui::hud::select_hovered_unit(input.desktop, mouse, -1, 1, input.sound);
+        };
+        actions.reset = [](void* context, KingdomsGame&) {
+            ui::hud::reset_order(from(context).desktop);
+        };
+        actions.show_desktop = actions.refresh_selection = [](void* context) {
+            auto& active = from(context).state;
+            refresh_unit_panel(&active);
+            *active.report << "Selected local units: " << active.panel_selection.count << ".\n";
+            visit_selected(active, [&](const KingdomsUnit& unit) {
+                *active.report << "Selected slot " << unit.slot_index << '\n';
+            });
+        };
+        desktop.walk = &state.walk;
+        desktop.seat_slots = true;
+        desktop.hooks.context = this;
+        desktop.hooks.gui_lock = [](void* context) {
+            auto& h = from(context).state.battle.hooks;
+            return h.text_lock(h.context);
+        };
+        desktop.hooks.enter = [](void* context, oa_ref32 lock) {
+            auto& h = from(context).state.battle.hooks;
+            (void)h.enter(h.context, lock);
+        };
+        desktop.hooks.leave = [](void* context, oa_ref32 lock) {
+            auto& h = from(context).state.battle.hooks;
+            h.leave(h.context, lock);
+        };
+        desktop.hooks.show_cursor = [](void* context, oa_ref32 ref) {
+            from(context).state.active_cursor = ref;
+        };
+        desktop.hooks.find_panel = [](void* context, const char* name, const char* kind) {
+            auto& active = from(context).state;
+            if (!active.panel_root || !same_name(active.panel_root->name.text, name) ||
+                !same_name(kind, "Panel"))
+                return ui::hud::DesktopPanel{};
+            const auto& pixels = active.software->backend.hooks.pixels;
+            return ui::hud::DesktopPanel{pixels.refer(pixels.context, &*active.panel_root), true};
+        };
+        desktop.hooks.reset_panel = [](void* context, oa_ref32) {
+            auto& active = from(context).state;
+            active.build_buttons.reset();
+            active.build_owner = 0;
+            active.panel_selection = {};
+        };
+        desktop.order_object = state.selection.machine;
+        desktop.hooks.release_order = [](void* context, oa_ref32 model) {
+            release_build_preview(from(context).state, model);
+        };
+        desktop.hooks.has_selection = [](void* context) -> uint8_t {
+            return from(context).state.panel_selection.count != 0;
+        };
+        desktop.hooks.clear_selection_display = [](void* context) {
+            ui::hud::ui_hud_query_desktop_root(from(context).desktop.hooks);
+        };
+        desktop.hooks.menu_cursor = [](void* context, const KingdomsGame&) {
+            return static_cast<int32_t>(from(context).state.cursors[Setup::normal_cursor]);
+        };
+        desktop.hooks.window_cursor = [](void*, KingdomsWindow& window, int32_t cursor) {
+            // The match animation cache owns the sequences for the entire battle.
+            window.cursor_id = cursor;
+        };
+        desktop.hooks.dispatch_view_input = [](void* context) {
+            auto& input = from(context);
+            const video::ClockHooks clock{.seconds = elapsed};
+            ui::hud::render_dispatch_view_input(
+                input.desktop,
+                video::video_scale_display_clock(input.state.display, clock),
+                true,
+                ui::hud::hud_drag_active(input.game, input.state.display, clock)
+            );
+        };
+        desktop.hooks.resting_cursor = [](void* context, oa_ref32) {
+            return static_cast<int32_t>(from(context).state.active_cursor);
+        };
+        desktop.hooks.refresh_selection = actions.refresh_selection;
+        desktop.hooks.field_action = [](void* context, ui::hud::FieldAction action) {
+            from(context).dispatch_action(action);
+        };
+    }
+
+    /// Routes radar presses and playfield releases through the same order queue.
+    void dispatch_action(ui::hud::FieldAction action) {
+        const orders::OrderGesture gesture{.flags = game.mouse_keys};
+        using enum ui::hud::FieldAction;
+        switch (action) {
+        case click:
+            orders::sim_dispatch_order_command(gesture, 0, dispatch);
+            break;
+        case stored:
+            orders::sim_issue_stored_order(gesture, 0, dispatch);
+            break;
+        case box:
+            orders::sim_issue_or_select(gesture, 0, dispatch);
+            break;
+        case move:
+            orders::issue_move_when_command_armed(
+                game,
+                world.tables,
+                gesture,
+                collected,
+                selected,
+                dispatch.random_state,
+                dispatch.crt_seed,
+                issue
+            );
+            break;
+        }
+        constexpr int32_t select_cursor = 15, first_non_order = 17;
+        if (action != click || cursor == select_cursor || cursor >= first_non_order)
+            return;
+        report_orders();
+    }
+
+    /// Reads back the head of each selected unit's live order queue.
+    void report_orders() {
+        visit_selected(state, [&](KingdomsUnit& unit) {
+            const auto* order = state.formations.order(unit.node_list);
+            if (!order)
+                return;
+            const auto* name = state.labels.labels.at(order->kind).name;
+            if (same_name(name, "Move_Ground") || same_name(name, "VTOL_Move")) {
+                state.ordered_unit = &unit;
+                state.arrived.reset();
+                *state.report << "MOVE";
+            } else {
+                if (state.ordered_unit == &unit)
+                    state.ordered_unit = nullptr;
+                *state.report << "ORDER";
+            }
+            *state.report << " slot " << unit.slot_index << " " << name << " target XYZ "
+                          << order->pos_x << ',' << order->pos_y << ',' << order->pos_z;
+            if (order->target)
+                *state.report << " target slot "
+                              << state.pieces.hooks.unit_for_ref(&state, order->target)->slot_index;
+            *state.report << '\n';
+        });
+    }
+
+    /// Sends the cursor code selected by the command picker to the input dispatcher.
+    void pick() {
+        const auto& area = state.play_area;
+        const orders::CommandRect rect{area.x1, area.y1, area.x2, area.y2};
+        auto& tables = world.tables;
+        tables.command_rect = &rect;
+        orders::IssueOrderHooks picker{};
+        picker.context = this;
+        picker.envs = issue.envs;
+        picker.cursor_object = [](void* context) -> const orders::CursorObject* {
+            return from(context).state.battle_map.get();
+        };
+        picker.inside_command_rect = on_battle_radar;
+        picker.cursor_hits_unit = [](void* context, KingdomsUnit* unit, const int32_t* point) {
+            return cursor_hits(&from(context).state, unit, point);
+        };
+        picker.drag_held = [](void* context, KingdomsGame&) -> int32_t {
+            return from(context).dragging;
+        };
+        picker.command_result = [](void* context, uint32_t command, int32_t skip) {
+            auto& input = from(context);
+            return orders::sim_best_order_command(command, skip, input.selected, input.dispatch);
+        };
+        picker.show_command = [](void* context, int32_t code) {
+            auto& input = from(context);
+            input.cursor = code;
+            if (static_cast<uint32_t>(code) < input.state.cursors.size())
+                ui::hud::select_hud_cursor(
+                    input.desktop.hooks, input.state.cursors, static_cast<uint32_t>(code)
+                );
+        };
+        int32_t point[] = {game.mouse_x, game.mouse_y};
+        orders::issue_command_at_point(game, tables, point, collected, picker);
+        tables.command_rect = nullptr;
+    }
+};
+
+/// Dispatches button and key activations through the same live order services.
+bool battle_unit_input(BattleGesture& input, MenuInput::UnitInput event) {
+    auto& active = input.state;
+    orders::CommandIssue issue{
+        input.world.tables, input.collected, input.selected, input.dispatch.crt_seed, input.issue
+    };
+    ui::hud::DispatchHooks hooks{};
+    hooks.context = &active;
+    hooks.switch_weapon = [](void* p, KingdomsUnit& unit, uint32_t index) {
+        auto& battle = match(p);
+        sim::combat::sim_switch_weapon(unit, index, battle.shot_env);
+        *battle.report << "Selected spell " << (unit.flags >> 30) << " for slot " << unit.slot_index
+                       << ".\n";
+    };
+    hooks.selected_slot = [](void* p) -> uint16_t {
+        const auto& selected = match(p).panel_selection;
+        return selected.count == 1 ? selected.last_slot : 0;
+    };
+    hooks.play_named_sound =
+        [](void* p, const char* name, int32_t priority, int32_t flags, int32_t volume) {
+            play_map_sound(p, priority, name, flags, volume);
+        };
+    auto command = active.commands.state;
+    command.desktop = &input.desktop;
+    return active.battle_controls->unit_input(
+        event, command, issue, input.dispatch.random_state, hooks
+    );
+}
+
+/// A binding may follow a selection change before the next display frame.
+void battle_unit_command(
+    ui::console::CommandContext& command, const ui::console::CommandLine& line
+) {
+    auto& input = BattleGesture::from(command.desktop->hooks.context);
+    auto root = *input.state.panel_root;
+    refresh_battle_controls(input.state, root);
+    (void)battle_unit_input(input, &line);
+}
+
+} // namespace
+
+/// Applies a device event to the last displayed battle frame.
+static void apply_battle_input(Setup& state, const MenuEvent& event) {
     auto& game = state.game;
     if (event.kind == MenuEvent::Kind::key) {
-        const auto binding = state.keys.find(event.key);
-        const bool attack = same_name(binding, "UnitCommand Attack");
-        if (state.panel_selection.count && (attack || same_name(binding, "UnitCommand Move"))) {
-            state.selected_build.clear();
-            sim::orders::sim_set_order_mode(
-                game, attack ? attack_mode : sim::orders::k_move_command
-            );
-            messages.emplace_back(binding);
+        constexpr int32_t pause = 0x40000048, pause_binding = 407, first_function = 256,
+                          first_control = 305, first_both = 331, control_key = 0x199,
+                          shift_key = 0x198;
+        const bool shift = state.walk_state.keyboard->held(shift_key);
+        const bool control = state.walk_state.keyboard->held(control_key);
+        int32_t code = event.key;
+        if (code == pause)
+            code = pause_binding;
+        else if (code >= menu_keys::f1 && code < menu_keys::f1 + 12) {
+            constexpr int32_t shifted = 268, controlled = 281, combined = 293;
+            const int32_t first =
+                control ? (shift ? combined : controlled) : (shift ? shifted : first_function);
+            code = first + (code - menu_keys::f1);
+        } else if (code >= 'a' && code <= 'z') {
+            const int32_t first =
+                control ? (shift ? first_both : first_control) : (shift ? 'A' : 'a');
+            code = first + (code - 'a');
+        }
+        const auto binding = state.keys.find(code);
+        const bool unit_key =
+            same_name(binding.substr(0, binding.find_first_of(" \t")), "UnitCommand");
+        if ((state.battle_controls && !state.chapter && same_name(binding, "F2Menu")) ||
+            same_name(binding, "TogglePause") || same_name(binding, "SelectAllUnits") ||
+            (state.panel_root && state.panel_selection.count && unit_key)) {
+            BattleGesture input(state);
+            state.pending_key = code;
+            state.commands.state.desktop = &input.desktop;
+            state.hooks.dispatch_keys(&state);
+            state.commands.state.desktop = nullptr;
+            if (unit_key)
+                *state.report << binding << " mode " << +game.order_mode << '\n';
             return;
         }
         const int32_t dx = (event.key == menu_keys::right) - (event.key == menu_keys::left);
@@ -9400,67 +10213,150 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
             );
         return;
     }
-    if (state.build_buttons &&
-        (event.kind == MenuEvent::Kind::press || event.kind == MenuEvent::Kind::release)) {
-        auto choice = state.build_buttons->choose_build(event, state.pressed_build);
-        if (!choice.empty()) {
-            state.selected_build = std::move(choice);
-            messages.push_back("Build selected " + state.selected_build);
-            return;
-        }
-        if (!state.pressed_build.empty())
-            return;
-    }
-    if (event.kind != MenuEvent::Kind::move && event.kind != MenuEvent::Kind::press)
+    using Kind = MenuEvent::Kind;
+    if (event.kind != Kind::move && event.kind != Kind::press && event.kind != Kind::release)
         return;
+    state.pointer_seen = true;
+    state.pointer_focused = event.focused;
+    present::core::restore_cursor_sample(state.pointer, {event.x, event.y});
     state.pointer_received = true;
     game.mouse_x = event.x;
     game.mouse_y = event.y;
     const auto& area = state.play_area;
+    constexpr uint32_t captured = 8, radar_drag = 0x20;
+    const bool inside =
+        event.x >= area.x1 && event.x <= area.x2 && event.y >= area.y1 && event.y <= area.y2;
     game.hover_unit = 0;
-    ui::hud::Desktop desktop{game, state.slots, state.hot, state.definitions};
-    desktop.walk = &state.walk;
-    if (event.x < area.x1 || event.x >= area.x2 || event.y < area.y1 || event.y >= area.y2 ||
-        state.battle_map->expanded)
+    if (state.battle_map->expanded)
         return;
-    namespace orders = sim::orders;
-    const auto point = pick_battle_pointer(state);
-    if (event.kind != MenuEvent::Kind::press)
+    constexpr uint32_t motion = 0x200, left_down = 0x201, left_up = 0x202, right_down = 0x204,
+                       right_up = 0x205;
+    constexpr uint32_t left = 1, right = 2, shift = 4, control = 8;
+    constexpr int32_t shift_key = 0x198, control_key = 0x199;
+    auto& keys = *state.walk_state.keyboard;
+    const auto button = event.right ? right : left;
+    auto held = game.mouse_keys & (left | right);
+    game.mouse_msg = motion;
+    if (event.kind == Kind::press) {
+        game.mouse_msg = event.right ? right_down : left_down;
+        held |= button;
+    } else if (event.kind == Kind::release) {
+        game.mouse_msg = event.right ? right_up : left_up;
+        held &= ~button;
+    }
+    game.mouse_keys =
+        held | (keys.held(shift_key) ? shift : 0u) | (keys.held(control_key) ? control : 0u);
+    BattleGesture input(state);
+    constexpr uint8_t placement = 14;
+    if (game.command_flags & radar_drag) {
+        pan_battle_radar(state);
+        if (event.kind != Kind::move || !held) {
+            game.command_flags &= ~radar_drag;
+            *state.report << "Radar view at " << game.view_x << ',' << game.view_y << ".\n";
+        }
         return;
-    auto* hovered = game.hover_unit ? &state.slots.at(game.hover_unit) : nullptr;
-    const bool explicit_move = game.order_mode == orders::k_move_command;
-    const bool hostile = hovered && !game.players[game.local_seat].allied[hovered->seat_byte];
-    const bool attack = state.selected_build.empty() &&
-                        (game.order_mode == attack_mode ||
-                         (hostile && state.panel_selection.count && !explicit_move));
-    if (hovered && !attack && !explicit_move && state.selected_build.empty()) {
-        desktop.hooks.context = &battle;
-        desktop.hooks.refresh_selection = [](void* owner) {
-            auto& live = *static_cast<LiveBattle*>(owner);
-            refresh_unit_panel(live.state.get());
-            live.report << "Selected slot " << live.state->game.hover_unit << '\n';
-        };
-        ui::hud::select_hovered_unit(desktop, {}, -1, 1, {&state, play_map_sound});
-    } else {
-        const auto& local = game.players[game.local_seat];
-        bool issued = false;
-        for (uint32_t i = local.units_begin; i <= local.units_end; ++i)
-            if (state.slots.at(i).flags & orders::k_order_selected)
-                issued |= issue_ground_order(
-                    state,
-                    i,
-                    {point.x, point.y, point.z},
-                    battle.report,
-                    state.selected_build,
-                    false,
-                    attack ? attack_mode : orders::k_move_command,
-                    attack && hostile ? hovered : nullptr
+    }
+    state.active_cursor = state.cursors[Setup::normal_cursor];
+    if (!(game.command_flags & captured)) {
+        if (!event.right && state.build_buttons && game.order_mode != placement &&
+            state.panel_selection.count == 1 &&
+            state.panel_selection.last_slot == state.build_owner) {
+            ui::hud::BattleDisplay display{};
+            display.hooks.context = &state;
+            display.hooks.selected = [](void* owner) -> uint16_t {
+                return match(owner).panel_selection.last_slot;
+            };
+            display.hooks.play = [](void* owner,
+                                    const char* name,
+                                    int32_t priority,
+                                    int32_t repeat,
+                                    int32_t volume) {
+                match(owner).named_build.play_build_sound(
+                    owner, name, priority, static_cast<uint8_t>(repeat), volume
                 );
-        if (issued) {
-            state.selected_build.clear();
-            ui::hud::reset_order(desktop);
+            };
+            const uint32_t latch = 0;
+            ui::hud::BuildControls controls{
+                input.desktop, latch, state.pieces, state.named_build, display
+            };
+            if (state.build_buttons->build_input(event, controls)) {
+                if (game.order_mode == placement)
+                    *state.report << "Place " << state.definitions.at(game.order_def).unitname
+                                  << " from slot " << state.build_owner << '\n';
+                return;
+            }
+        }
+        if (!event.right && state.battle_controls && state.panel_selection.count &&
+            battle_unit_input(input, &event))
+            return;
+        if (!inside && !static_cast<uint8_t>(sim::orders::command_rect_contains(
+                           battle_radar_area(state.battle_map->blink.panel), event.x, event.y
+                       )))
+            return;
+    }
+    pick_battle_point(state);
+    const video::ClockHooks clock{.seconds = elapsed};
+    input.dragging = ui::hud::hud_drag_active(game, state.display, clock);
+    input.pick();
+    constexpr uint32_t build_pressed = 0x200, active = 4;
+    const bool alternate = state.options.use_left_click != 0;
+    if (game.mouse_msg == right_down && (game.command_flags & active)) {
+        // Control with the secondary button belongs to mouse look.
+        if ((game.mouse_keys & control) && game.order_mode == 1 && (game.command_flags & 2))
+            return;
+        const bool placing = game.order_mode == placement;
+        if (ui::hud::handle_right_press(
+                input.desktop, {.flags = game.mouse_keys}, alternate, state.cursors
+            )) {
+            if (placing)
+                *state.report << "Placement cancelled.\n";
+            else if (!(game.command_flags & radar_drag))
+                input.actions.refresh_selection(&input);
+            return;
         }
     }
+    if (game.mouse_msg == left_down && (game.command_flags & active)) {
+        game.command_flags &= ~build_pressed;
+        constexpr uint32_t accepted_site = 0x80;
+        const bool accepted = game.command_flags & accepted_site;
+        if (ui::hud::sim_confirm_build(
+                input.desktop,
+                {.flags = game.mouse_keys},
+                alternate,
+                state.cursors,
+                state.order_queue,
+                state.named_build
+            )) {
+            if (accepted)
+                input.report_orders();
+            else if (game.order_mode == placement)
+                *state.report << "Building site refused.\n";
+            return;
+        }
+    }
+    ui::hud::render_dispatch_view_input(
+        input.desktop, video::video_scale_display_clock(state.display, clock), false, input.dragging
+    );
+}
+
+void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages) {
+    if (!battle.state->presenting || battle.state->game.finish_clock >= 0)
+        return;
+    auto& state = *battle.state;
+    if (state.pause_menu) {
+        if (!event.right && state.pause_menu->battle_menu_input(event)) {
+            BattleGesture input(state);
+            state.pause_menu->update_battle_hold(
+                *state.battle_controls,
+                input.desktop,
+                state.hooks.session_kind(&state, state.game.mission)
+            );
+            state.pause_menu.reset();
+            state.game.last_clock = display_clock(state);
+            *state.report << "F2Menu closed at tick " << state.game.sim_tick << ".\n";
+        }
+    } else
+        apply_battle_input(state, event);
     if (!battle.report.view().empty())
         messages.push_back(battle.report.str());
     battle.report.str({});
@@ -9515,16 +10411,33 @@ std::string step_battle(
     const bool first = !state.presenting;
     const bool had_arrived = state.arrived.has_value();
     if (first) {
+        constexpr const char* names[] = {nullptr,          "cursorattack",   "cursorairstrike",
+                                         "cursortoofar",   "cursorcapture",  "cursordefend",
+                                         "cursorrepair",   "cursorpatrol",   "cursorpickup",
+                                         "cursorteleport", "cursorrevive",   "cursorreclamate",
+                                         "cursorload",     "cursorunload",   "cursormove",
+                                         "cursorselect",   "cursorfindsite", "cursorred",
+                                         "cursorgrn",      "cursornormal",   "cursorhourglass"};
+        static_assert(std::size(names) == std::tuple_size_v<decltype(state.cursors)>);
+        const auto cursors = state.animations.open_gaf(store, "cursors", 0);
+        for (size_t i = 1; i < state.cursors.size(); ++i)
+            state.cursors[i] = state.animations.find(cursors, names[i]);
+        const auto archive = state.animations.open_gaf(store, "nobuild", game.fx_pcx);
+        game.fx_nobuild = state.animations.find(archive, "nobuildx");
+        if (!game.fx_nobuild)
+            return "Could not load the building placement marker.";
         state.presenting = true;
         game.last_clock = display_clock(state);
     }
-    if (fixed) {
+    if (fixed && (game.pause_bit & OA_KINGDOMS_PAUSE_BIT)) {
+        state.hooks.list_units(&state);
+        state.hooks.refresh_desktop(&state, 1, 1);
+    } else if (fixed) {
         if (!advance_match(state, 1, tick::ReplayOutput::desktop))
             return "The battle clock stopped.";
     } else {
         const tick::TickRecords records{&state.env, &state.walk, &state.queue, &state.sight};
         tick::InputHold input{};
-        input.quiet = 1;
         tick::sim_pump_frame(game, state.clock, state.speed, input, records, state.hooks);
     }
     if (!had_arrived && state.arrived) {
@@ -9541,6 +10454,8 @@ std::string step_battle(
             std::to_string(game.sim_tick) + ", visible units " + std::to_string(game.hot_index) +
             "."
         );
+    if (!finished && !battle.report.view().empty())
+        messages.push_back(battle.report.str());
     if (!victory) {
         if (auto problem = draw_battle_panels(state, store, state.picture); !problem.empty())
             return problem;
@@ -9910,8 +10825,26 @@ std::string check_match(
         setup->hooks.refresh_desktop(setup.get(), 1, 1);
     }
     if (ticks && pending.empty() && missing.empty()) {
+        std::size_t next_input = 0;
         const auto advance = [&](std::size_t count) {
-            return advance_match(*setup, count, output);
+            std::size_t done = 0;
+            while (picture && game.finish_clock < 0 && next_input < picture->input.size()) {
+                const auto& [frame, event] = picture->input[next_input];
+                if (frame > setup->sampled + count - done)
+                    break;
+                const auto wait = frame - 1 - setup->sampled;
+                if (wait) {
+                    const auto ran = advance_match(*setup, wait, output);
+                    done += ran;
+                    if (ran != wait || game.finish_clock >= 0)
+                        return done;
+                }
+                if (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)
+                    keyboard.update(event.key, event.kind == MenuEvent::Kind::key);
+                apply_battle_input(*setup, event);
+                ++next_input;
+            }
+            return done + advance_match(*setup, count - done, output);
         };
         // Let the opening script make its units selectable before giving an order.
         std::size_t advanced = 0;

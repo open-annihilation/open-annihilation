@@ -79,6 +79,16 @@ struct LiveBattle;
 struct SkirmishSides;
 struct MenuEvent;
 
+/// Checks whether the battle dialog owns Escape.
+/// @param battle active match
+/// @return true while the menu is open
+[[nodiscard]] bool battle_menu_open(const LiveBattle& battle);
+
+/// Gets the active command's pointer artwork.
+/// @param battle live desktop
+/// @return cursor sequence in the match archive
+[[nodiscard]] std::string_view battle_cursor(LiveBattle& battle);
+
 /// Routes view keys, selection and movement to a running match.
 /// @param[in,out] battle running match
 /// @param event key or pointer input in the battle view

@@ -49,6 +49,7 @@ struct OrderCommandWorld {
     uint32_t player_count{};
     const KingdomsWeapon* weapons{};
     uint32_t weapon_count{};
+    oa_ref32 first_player_ref{}; ///< seat reference of players[0]
 };
 
 /// Calls these routines make into units that are not declared yet.
@@ -69,45 +70,51 @@ struct OrderCommandWorld {
 /// unit, the point or the target, and the weapon choice's whole register.
 /// None of these calls writes a record.
 struct OrderCommandHooks {
+    /// Match context passed to every query. Unused by queries with no external state.
+    void* context{};
     /// Weapon choice. The low byte is a slot of 0, 1 or 2.
-    uint32_t (*selected_weapon)(const KingdomsUnit& unit) = nullptr;
+    uint32_t (*selected_weapon)(void* context, const KingdomsUnit& unit){};
     /// Low byte. Nonzero when the attack looks at the feature under the point.
-    uint8_t (*behavior_ground)(const KingdomsWeapon& weapon) = nullptr;
+    uint8_t (*behavior_ground)(void* context, const KingdomsWeapon& weapon){};
     /// Low byte. Nonzero when a unit that cannot be turned to stone is refused.
-    uint8_t (*behavior_stone)(const KingdomsWeapon& weapon) = nullptr;
+    uint8_t (*behavior_stone)(void* context, const KingdomsWeapon& weapon){};
     /// Low byte. Nonzero when a unit that cannot be frozen is refused.
-    uint8_t (*behavior_freeze)(const KingdomsWeapon& weapon) = nullptr;
+    uint8_t (*behavior_freeze)(void* context, const KingdomsWeapon& weapon){};
     /// Signed. Above zero, the weapon accepts `target`.
-    int32_t (*weapon_accepts)(const KingdomsWeapon& weapon, const KingdomsUnit& target) = nullptr;
+    int32_t (*weapon_accepts)(
+        void* context, const KingdomsWeapon& weapon, const KingdomsUnit& target
+    ){};
     /// Mana the special weapon asks for, compared with the unit's mana.
-    float (*special_mana_cost)(const KingdomsWeapon& weapon, const KingdomsUnit& unit) = nullptr;
+    float (*special_mana_cost)(
+        void* context, const KingdomsWeapon& weapon, const KingdomsUnit& unit
+    ){};
     /// Nonzero when a standing unit can attack `point`. Zero refuses the attack.
     int32_t (*reach_point)(
-        const KingdomsUnit& unit, const OrderPoint* point, uint32_t weapon_index
-    ) = nullptr;
+        void* context, const KingdomsUnit& unit, const OrderPoint* point, uint32_t weapon_index
+    ){};
     /// Nonzero refuses the standing attack. Zero allows it.
     int32_t (*reach_point_again)(
-        const KingdomsUnit& unit, const OrderPoint* point, uint32_t weapon_index
-    ) = nullptr;
+        void* context, const KingdomsUnit& unit, const OrderPoint* point, uint32_t weapon_index
+    ){};
     /// Nonzero refuses the standing attack on `target`.
     int32_t (*reach_target)(
-        const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t weapon_index
-    ) = nullptr;
+        void* context, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t weapon_index
+    ){};
     /// Nonzero allows the standing attack. Zero refuses it.
     int32_t (*reach_target_last)(
-        const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t weapon_index
-    ) = nullptr;
+        void* context, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t weapon_index
+    ){};
     /// Words of the table a definition's `no_target` field names: one bit per
     /// unit type, the bit `type % 32` of word `type / 32`. `stored` is that
     /// field.
-    std::span<const uint32_t> (*no_target_words)(uint32_t stored) = nullptr;
+    std::span<const uint32_t> (*no_target_words)(void* context, uint32_t stored){};
     /// Build ids the field `build_list_b` of a definition names. `stored` is
     /// that field.
-    std::span<const int16_t> (*build_ids)(uint32_t stored) = nullptr;
+    std::span<const int16_t> (*build_ids)(void* context, uint32_t stored){};
     /// The repair and load checks take the actor as receiver and the target
     /// as their only argument. Both return a whole word and change neither unit.
-    int32_t (*can_repair)(const KingdomsUnit& actor, const KingdomsUnit& target) = nullptr;
-    int32_t (*can_load)(const KingdomsUnit& actor, const KingdomsUnit& target) = nullptr;
+    int32_t (*can_repair)(void* context, const KingdomsUnit& actor, const KingdomsUnit& target){};
+    int32_t (*can_load)(void* context, const KingdomsUnit& actor, const KingdomsUnit& target){};
 };
 
 /// Reports whether a command with no target and no point is still allowed.

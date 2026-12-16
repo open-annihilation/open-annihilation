@@ -23,6 +23,110 @@ clamp_view_axis(int32_t value, int32_t map_size, int32_t extent) noexcept {
     return value > limit ? limit : value;
 }
 
+/// Most pixels the camera moves in one frame.
+inline constexpr int32_t kMaxScrollStep = 0x80;
+/// How far past the right/bottom window edge the desktop cursor still
+/// counts as touching that edge.
+inline constexpr int32_t kEdgeCatchPixels = 100;
+
+/// Pointer position the edge test uses: the game cursor, pinned to the last
+/// pixel. When the pointer is not captured, a desktop cursor within
+/// kEdgeCatchPixels past the right or bottom edge of a focused window counts
+/// as sitting on that edge.
+struct ScrollPointer {
+    int32_t cursor_x{}, cursor_y{};   // game cursor
+    bool captured{};                  // exclusive pointer: only the game cursor counts
+    int32_t desktop_x{}, desktop_y{}; // desktop cursor
+    bool focused{};                   // the game window has keyboard focus
+};
+
+/// Four directional controls, either live key codes or sampled button states.
+template <class Key>
+struct ScrollArrows {
+    Key left{}, up{}, right{}, down{};
+};
+
+/// Computes the signed scroll step with a ceiling on forward progress.
+/// @param speed pixels per unit of elapsed time
+/// @param elapsed time since the last frame
+/// @return the capped signed product after wrapping to 32 bits
+[[nodiscard]] constexpr int32_t camera_scroll_step(int32_t speed, int32_t elapsed) noexcept {
+    const auto step =
+        static_cast<int32_t>(static_cast<uint32_t>(speed) * static_cast<uint32_t>(elapsed));
+    return step > kMaxScrollStep ? kMaxScrollStep : step;
+}
+
+/// Pins a captured pointer or catches the desktop cursor just beyond the last pixel.
+/// @param pointer game and desktop coordinates
+/// @param width display width
+/// @param height display height
+/// @param focused asks for window focus only inside the catch area
+/// @return the pointer with the game cursor adjusted for edge scrolling
+template <class Focus>
+[[nodiscard]] ScrollPointer
+camera_scroll_pointer(ScrollPointer pointer, int32_t width, int32_t height, Focus focused) {
+    const auto limit = [](int32_t size) {
+        return static_cast<int32_t>(static_cast<uint32_t>(size) + kEdgeCatchPixels);
+    };
+    if (!pointer.captured) {
+        const auto x = pointer.desktop_x;
+        const auto y = pointer.desktop_y;
+        if ((x < width && y < height) || x >= limit(width) || y >= limit(height) || !focused())
+            return pointer;
+        pointer.cursor_x = x;
+        pointer.cursor_y = y;
+    }
+    if (width <= pointer.cursor_x)
+        pointer.cursor_x = static_cast<int32_t>(static_cast<uint32_t>(width) - 1u);
+    if (height <= pointer.cursor_y)
+        pointer.cursor_y = static_cast<int32_t>(static_cast<uint32_t>(height) - 1u);
+    return pointer;
+}
+
+/// Scrolls one step per axis. Left and up have priority over opposite requests.
+/// @param x current horizontal origin
+/// @param y current vertical origin
+/// @param width display width
+/// @param height display height
+/// @param step signed distance in pixels
+/// @param at pointer after edge adjustment
+/// @param keys four arrow controls
+/// @param held checks a control when reached
+/// @param move places the camera and releases its focus
+/// @return true when the requested position changed, before clamping
+template <class Key, class Held, class Move>
+bool scroll_camera(
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    int32_t step,
+    const ScrollPointer& at,
+    ScrollArrows<Key> keys,
+    Held held,
+    Move move
+) {
+    const auto axis = [&](int32_t origin,
+                          int32_t cursor,
+                          int32_t size,
+                          bool inside,
+                          Key first,
+                          Key last) {
+        auto value = static_cast<uint32_t>(origin);
+        if (held(first) || (cursor == 0 && inside))
+            value -= static_cast<uint32_t>(step);
+        else if (held(last) || static_cast<uint32_t>(cursor) == static_cast<uint32_t>(size) - 1u)
+            value += static_cast<uint32_t>(step);
+        return static_cast<int32_t>(value);
+    };
+    const auto column = axis(x, at.cursor_x, width, at.cursor_y < height, keys.left, keys.right);
+    const auto row = axis(y, at.cursor_y, height, at.cursor_x < width, keys.up, keys.down);
+    if (column == x && row == y)
+        return false;
+    move(column, row);
+    return true;
+}
+
 /// Moves immediately and copies the clamped origin, or sets a glide target.
 /// @param[in,out] game match holding the current camera and target
 /// @param x requested map column in pixels
@@ -189,6 +293,22 @@ void shake_view(
     return static_cast<int32_t>(
         distance + static_cast<uint32_t>(offset) + static_cast<uint32_t>(inset)
     );
+}
+
+/// Maps a screen coordinate back through the fitted picture without clipping.
+/// @param pixel pointer coordinate in screen pixels
+/// @param extent nonzero fitted picture span in pixels
+/// @param map_size map span in pixels
+/// @param offset picture position in screen pixels
+/// @param inset fitted margin inside the picture in pixels
+/// @return map coordinate with the signed distance rounded toward zero
+[[nodiscard]] constexpr int32_t unproject_view_axis(
+    int32_t pixel, int32_t extent, int32_t map_size, int32_t offset, int32_t inset = 0
+) noexcept {
+    const auto distance = static_cast<int32_t>(
+        static_cast<uint32_t>(pixel) - static_cast<uint32_t>(inset) - static_cast<uint32_t>(offset)
+    );
+    return project_view_axis(distance, map_size, extent, 0);
 }
 
 } // namespace oa::base::geometry

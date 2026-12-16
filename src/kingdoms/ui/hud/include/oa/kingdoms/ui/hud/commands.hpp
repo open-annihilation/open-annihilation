@@ -119,6 +119,13 @@ void ui_hud_refresh_build_menu(
 
 /// State kept while a dialog covers the battle display.
 struct BattleHold {
+    /// Saves the current pause state and stops the local clock.
+    /// @param[in,out] game match under the menu
+    void pause(KingdomsGame& game);
+    /// Restores the local clock without disturbing other flags.
+    /// @param[in,out] game match uncovered by the menu
+    void restore(KingdomsGame& game) const;
+
     uint8_t paused{};
     uint8_t hidden_menu{};
     uint8_t dismiss_menu{};

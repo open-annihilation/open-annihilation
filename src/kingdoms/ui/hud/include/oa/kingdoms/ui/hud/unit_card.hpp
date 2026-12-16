@@ -61,6 +61,13 @@ OA_ASSERT_OFFSET(SelectionDesktop, commands, 206);
 OA_ASSERT_OFFSET(SelectionDesktop, before_groups, 346);
 OA_ASSERT_OFFSET(SelectionDesktop, groups, 351);
 
+/// Looks up the selection's command summary under the interface lock.
+/// @param[in,out] ui window services for this battle
+/// @param desktop storage of the active desktop
+/// @return the summary owned by that desktop
+[[nodiscard]] const CommandSummary&
+ui_hud_query_desktop_page(CommandUi& ui, const SelectionDesktop& desktop);
+
 /// Command display services. A missing operation ends the program when requested.
 struct SelectionHooks {
     void* context{};

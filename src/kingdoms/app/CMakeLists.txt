@@ -111,8 +111,8 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-battle-picture-test tests/battle_picture_test.cpp)
   target_include_directories(oa-kingdoms-app-battle-picture-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-battle-picture-test PRIVATE oa-kingdoms-app oa-app-automation-input
-    oa-base-sha256 oa-kingdoms-present-surface oa-ui-key-bindings oa-formats-hpi oa-test-support
-    oa-test-game-data oa-options)
+    oa-base-sha256 oa-kingdoms-data-defs-effects oa-kingdoms-present-surface oa-ui-key-bindings
+    oa-formats-hpi oa-test-support oa-test-game-data oa-options)
   add_test(NAME kingdoms-app-battle-picture-data COMMAND oa-kingdoms-app-battle-picture-test)
   oa_kingdoms_game_data_tests(kingdoms-app-battle-picture-data)
 
@@ -458,6 +458,12 @@ if(BUILD_TESTING)
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-play ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-build ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --build
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-controls ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --controls
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
     function(oa_skirmish_opening group case)
       set(name native-kingdoms-skirmish-${group}-${case})
       oa_add_kingdoms_native_check(${name} ${Python3_EXECUTABLE}
@@ -710,7 +716,7 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --${route}
         $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
     endforeach()
-    foreach(outcome IN ITEMS defeat victory)
+    foreach(outcome IN ITEMS attack defeat victory)
       oa_add_kingdoms_native_check(native-kingdoms-skirmish-${outcome} ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --${outcome} "${oa_setup_path}-flight.json"
         $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
@@ -986,10 +992,11 @@ if(BUILD_TESTING)
       3d938004a0cedab625f0d90ed5c25d346c9ba5a769a3abb641361041e9c0499a
       wreck --input-events "${oa_setup_path}-wreck.json")
 
-    foreach(scene IN ITEMS aramon taros factory siege duel remains ruins spells-early spells-ready)
+    foreach(scene IN ITEMS aramon taros factory siege duel remains ruins spells-early spells-ready
+        target-barracks target-tower target-cleared)
       if(scene MATCHES "^spells-")
         set(orders "${oa_setup_path}-builder.json")
-      elseif(scene MATCHES "^(aramon|taros|factory)$")
+      elseif(scene MATCHES "^(aramon|taros|factory|target-.*)$")
         set(orders "${oa_setup_path}-tower.json")
       else()
         set(orders "${oa_setup_path}-gate.json")

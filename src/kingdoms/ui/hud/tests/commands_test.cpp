@@ -6180,8 +6180,14 @@ struct Match {
 };
 
 /// Checks all written bytes and the order of dispatch, sound and weapon calls.
-void check_button(const DispatchButtonCase& row) {
+void check_button(const DispatchButtonCase& row, bool slots = false) {
     Match match(row);
+    if (slots) {
+        auto& seat = match.game.players[1];
+        seat.units_begin = static_cast<uint32_t>(row.game_first.offset) / 312u;
+        seat.units_end = static_cast<uint32_t>(row.game_last.offset) / 312u;
+        match.issue.tables.seat_slots = true;
+    }
     auto expected_game = match.game;
     auto expected_button = match.button;
     CommandSummary summary{};
@@ -6224,8 +6230,12 @@ void check_button(const DispatchButtonCase& row) {
 
 /// Exercises both immediate and standing commands and the selection filters.
 void test_dispatch() {
-    for (const auto& row : dispatch_button_cases)
+    for (const auto& row : dispatch_button_cases) {
         dispatch_checks::check_button(row);
+        const std::string_view name(row.name);
+        if (name == "PrimaryWeapon" || name == "SecondaryWeapon" || name == "SpecialWeapon")
+            dispatch_checks::check_button(row, true);
+    }
 }
 #ifndef _WIN32
 /// An incomplete owner table must stop the walk before the last unit is accessed.

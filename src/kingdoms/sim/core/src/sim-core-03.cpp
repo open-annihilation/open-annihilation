@@ -503,15 +503,14 @@ std::size_t pump_match_ticks(
     const TickHooks& hooks,
     std::size_t count,
     ReplayOutput output,
-    ReplaySession session
+    ReplaySession session,
+    InputHold input
 ) noexcept {
     constexpr int32_t normal_speed = 10;
     const auto locked = clock.lock_step;
     const auto ratio = clock.lock_ratio;
     clock.lock_step = 1;
     clock.lock_ratio = 1;
-    InputHold input{};
-    input.quiet = 1;
     std::size_t completed = 0;
     while (completed < count && (game.loaded_gate & loaded_gate_open_bit) &&
            ((game.send_enable & OA_KINGDOMS_SEND_ENABLE) != 0) ==

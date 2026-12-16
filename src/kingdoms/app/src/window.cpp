@@ -251,7 +251,9 @@ namespace {
         return true;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (event.button.button != SDL_BUTTON_LEFT || event.button.which == SDL_TOUCH_MOUSEID)
+        made.right = event.button.button == SDL_BUTTON_RIGHT;
+        if ((!made.right && event.button.button != SDL_BUTTON_LEFT) ||
+            event.button.which == SDL_TOUCH_MOUSEID)
             return false;
         made.kind = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? MenuEvent::Kind::press
                                                               : MenuEvent::Kind::release;
@@ -299,6 +301,7 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
             parts_->remake();
         } else {
             MenuEvent made;
+            made.focused = SDL_GetKeyboardFocus() == parts_->window;
             if (oa::app::convert_event_to_frame(parts_->host.renderer(), event) &&
                 menu_event(event, made))
                 events.push_back(made);
