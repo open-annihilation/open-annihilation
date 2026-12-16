@@ -49,8 +49,8 @@ the order of controller changes, the name limits and the saved account walk.
 An empty address searches the subnet. `net_reject_selected_seat` takes the
 screen lock and clears the selection on every answer. Confirmation sends the
 rejection, names the seat Empty, clears it and announces the roster change.
-The match supplies the screen and session services. Confirmation needs the
-player setup sender, which is still pending in the records module.
+The match supplies the screen and session services. Confirmation sends the
+local player setup to the remaining peers before the roster update.
 
 `kingdoms-netgame-lobby-selection` checks address limits, the rejection
 message, changes to the match and the order of the notifications.

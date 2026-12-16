@@ -15,6 +15,7 @@
 #include "oa/kingdoms/netgame/records/session_records.hpp"
 #include "oa/kingdoms/netgame/records/setup_records.hpp"
 #include "oa/kingdoms/netgame/records/status_records.hpp"
+#include "oa/kingdoms/netgame/records/transfer_records.hpp"
 #include "oa/kingdoms/netgame/records/unit_records.hpp"
 
 #include <array>

@@ -351,6 +351,7 @@ struct Room {
     int32_t initial{};
     uint32_t dropped{};
     int depth{};
+    /// Notifications observed by the dialog, including directed player setup.
     std::vector<SeatCall> calls_seen;
 
     /// Installs the screen lock and the session services the rejection uses.
@@ -375,10 +376,9 @@ struct Room {
         auto& local = game.players[1];
         local.occupied = 1;
         local.status = 1;
+        local.index = 1;
         local.directplay_id = 305419889;
         local.group = 1;
-        info[1] = {};
-        info[1].colour = 9;
 
         screen.context = this;
         screen.text_lock = [](void* context) -> oa_ref32 {
@@ -419,14 +419,12 @@ struct Room {
                           std::span<const uint8_t> bytes,
                           records::Delivery mode) -> uint32_t {
             auto& room = *static_cast<Room*>(context);
-            OA_CHECK(room.depth == 1);
+            OA_CHECK(room.depth == 1 && room.selected == room.initial);
             OA_CHECK(from == 305419889);
-            OA_CHECK(to == room.game.players[room.initial == 0 ? 9 : 0].directplay_id);
+            OA_CHECK(to == (room.initial == 0 ? 12345678u : 2557891634u));
             OA_CHECK(mode == records::Delivery::normal);
-            const records::wire::PlayerSetup setup{30, room.info[1]};
-            OA_CHECK(
-                bytes.size() == sizeof setup && std::memcmp(bytes.data(), &setup, sizeof setup) == 0
-            );
+            OA_CHECK(bytes.size() == 157 && bytes.front() == 30);
+            OA_CHECK(std::ranges::all_of(bytes.subspan(1), [](uint8_t b) { return b == 0xa5; }));
             room.calls_seen.push_back({seat_calls_send_setup});
             return 1;
         };
@@ -476,11 +474,9 @@ void check_decisions() {
                              : std::as_writable_bytes(std::span(&expected_info[row.selected], 1));
             bytes[change.offset] = std::byte{change.value};
         }
-        // The setup sender also caches the colour-9 setup on the remaining peer.
-        for (const auto& call : std::span(seat_calls).subspan(row.first_call, row.call_count)) {
-            if (call.called == seat_calls_send_setup)
-                expected.players[row.selected == 0 ? 9 : 0].setup_checksums[1] = 155388169;
-        }
+        // The remaining peer remembers the local setup after a confirmed rejection.
+        if (row.answer == 1)
+            expected.players[row.selected == 0 ? 9 : 0].setup_checksums[1] = 3838443660u;
         lobby::net_reject_selected_seat(room.session, room.selected, row.answer, room.screen);
         OA_CHECK(room.selected == (row.selected_written ? row.selected_after : row.selected));
         OA_CHECK(room.depth == 0);

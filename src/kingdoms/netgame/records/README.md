@@ -4,7 +4,7 @@ Target `oa-kingdoms-netgame-records`, header
 `oa/kingdoms/netgame/records.hpp`, namespace
 `oa::kingdoms::netgame::records`.
 
-The library builds and reads records for a Kingdoms network match. Its ten
+The library builds and reads records for a Kingdoms network match. Its eleven
 units have thirteen routines that are named and have no body yet.
 `not_implemented_routines()` lists them. Calling `not_implemented` prints `not implemented:`
 and the routine name, then ends the program.
@@ -152,3 +152,16 @@ terminator and rotating full unit follow even at the threshold. The shared
 bit writer uses bounded storage. The match supplies navigator operations
 and the veteran level. `kingdoms-netgame-records-unit-records` checks both
 protocols, including retries, malformed names, movement and attached units.
+
+## Transfers and traffic
+
+`transfer_records.hpp` holds the ten loading transfers, seat commands, pause
+and rejection controls, and the traffic display. The match supplies directed
+delivery, file access within the game folders and a maximum file size.
+Requests carry a terminated name. Data packets always occupy 522 bytes,
+including the last packet. A receiver uses the first total and writes the
+file only on an exact match. A rejection ends loading.
+
+`kingdoms-netgame-records-transfers` exercises these operations and the
+shared bit streams and traffic counters. The display samples every 30
+ticks and uses the received count for both packet rates.
