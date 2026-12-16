@@ -4,7 +4,7 @@
 add_library(oa-sim-unit-effects src/effects.cpp src/offline.cpp)
 add_library(oa::sim::unit_effects ALIAS oa-sim-unit-effects)
 target_include_directories(oa-sim-unit-effects PUBLIC include)
-target_link_libraries(oa-sim-unit-effects PUBLIC oa-sim-match-runtime)
+target_link_libraries(oa-sim-unit-effects PUBLIC oa-sim-match-runtime PRIVATE oa-sim-particles-shared)
 target_compile_features(oa-sim-unit-effects PUBLIC cxx_std_20)
 if(TARGET oa-options)
  target_link_libraries(oa-sim-unit-effects PUBLIC oa-options)

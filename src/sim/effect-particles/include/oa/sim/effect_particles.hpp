@@ -8,6 +8,7 @@
 #include "oa/core/world.h"
 #include "oa/data/limits.hpp"
 #include "oa/sim/debris_pool.hpp"
+#include "oa/sim/particles_shared/pool.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/sim/sprite_animation.hpp"
@@ -87,7 +88,7 @@ inline constexpr uint16_t layer_nano = 6;
 inline constexpr uint16_t layer_thrust = 7;
 inline constexpr uint16_t layer_smoke = 9;
 
-inline constexpr uint16_t no_record = 0xffffU;
+using particles_shared::no_record;
 
 // Every emitter takes a slot of one shared pool, 1000 in 3.1c
 // (data::limits::Effects::reserve); the "SFX" console command makes the pool
@@ -156,12 +157,7 @@ struct SmokeParticle {
 // The six emitter classes.
 enum class EmitterKind : uint8_t { teleport_trail, nano, flame, wake, smoke, feature_smoke };
 
-// An emitter's particles, oldest first, as a chain through its class's pool.
-struct ParticleList {
-    uint16_t first{no_record};
-    uint16_t last{no_record};
-    uint16_t count{};
-};
+using particles_shared::ParticleList;
 
 struct Emitter {
     EmitterKind kind{};
@@ -223,18 +219,7 @@ struct EmitterBlock {
     return (limits.queue < limits.reserve ? limits.queue : limits.reserve) + 1U;
 }
 
-// Fixed pool of one particle class, shared by every emitter of that class;
-// 3.1c keeps each emitter's particles without a limit, so the capacity is the
-// engine's own. A spawn that finds its pool full still draws its random
-// numbers, so the stream stays in step, and is then dropped.
-template <class Record, uint16_t Capacity>
-struct ParticlePool {
-    Record records[Capacity]{};
-    uint16_t next[Capacity]{};
-    uint16_t free_head{no_record};
-    uint16_t high_water{};
-    uint16_t live{};
-};
+using particles_shared::ParticlePool;
 
 inline constexpr uint16_t trail_pool_capacity = 2048;
 inline constexpr uint16_t nano_pool_capacity = 8192;

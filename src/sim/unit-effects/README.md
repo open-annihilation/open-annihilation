@@ -1,6 +1,8 @@
 # Unit effects
 
-The COB emit-sfx and explode effects. Simulation emits typed events through
+The COB emit-sfx and explode effects. The shared
+[piece effect dispatcher](../particles-shared/README.md) takes the unit
+slot, model host and event sink. Simulation emits typed events through
 `Sink`; rendering and audio stay outside. Explosion random bounds, velocity
 constants, the 900-tick debris lifetime, flag routing and piece transforms
 follow the game.

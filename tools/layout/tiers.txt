@@ -188,6 +188,7 @@ src/sim/model-runtime totala
 src/sim/occupancy-shared shared
 src/sim/occupy shared
 src/sim/order-scheduler shared
+src/sim/particles-shared shared
 src/sim/piece-query shared
 src/sim/profile shared
 src/sim/scenario totala
