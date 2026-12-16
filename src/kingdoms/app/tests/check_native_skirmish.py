@@ -335,6 +335,43 @@ def mind_control(command):
           region=(420, 200, 60, 132, "1101071124ce4c02d2edfc79f771e41c70dbedefce0cd3e267330649e5659994"))
 
 
+def conversion(command):
+    """Capture an enemy Weather Witch and archer, then send them in opposite directions."""
+    moves = [dict(tick=1, slot=54, x=211, z=89), dict(tick=530, slot=54, x=217, z=131),
+             dict(tick=2220, slot=54, x=217, z=138, build="TARHELL"),
+             dict(tick=15000, slot=84, x=224, z=138, build="TARMIND")]
+    right, left = key(1073741903, 79), key(1073741904, 80)
+    down, up = key(1073741905, 81), key(1073741906, 82)
+
+    def scroll(frame, events):
+        # Keep the camera path across frames. Drawing each view advances the match stream.
+        return [dict(frame=frame + i // 32, events=events[i:i+32]) for i in range(0, len(events), 32)]
+
+    steps = [
+        *scroll(23000, right * 18 + down * 67),
+        dict(frame=23905, events=click(256, 61)), dict(frame=23910, events=click(578, 322)),
+        *scroll(23915, left * 15 + down * 36),
+        dict(frame=23940, events=key(97, 4)), dict(frame=23945, events=click(256, 178)),
+        *scroll(24751, right * 12 + up * 37),
+        dict(frame=24760, events=click(200, 185)), dict(frame=24765, events=click(112, 174)),
+        dict(frame=24770, events=click(302, 182)), dict(frame=24775, events=click(397, 184)),
+    ]
+    # Both players are Taros. Check the computer's original slots and the player's new ones.
+    report = check([*command, "--terrain", "Mud Fern Lakes", "--resolution", "640x480",
+                    "--match-ticks", "25100"], "command captured units", [None], None,
+                   "Construction slot 152 TARARCH ", "Construction slot 205 TARWITCH ",
+                   "Selected spell 1 for slot 56.", "ORDER slot 56 Suppress target",
+                   "Selected slot 52\nMOVE slot 52 Move_Ground target",
+                   "Selected slot 98\nMOVE slot 98 Move_Ground target",
+                   "FINAL slot 52 TARWITCH #37 XYZ 215439368,4063232,161254597 ",
+                   "FINAL slot 98 TARARCH #3 XYZ 233317936,4063232,162483720 ",
+                   "MOVE slot 98 final XYZ 233317936,4063232,162483720 arrived at tick 24862",
+                   display=dict(sides=dict(player="Taros", computer="Taros"), random_start_locations=False,
+                                steps=steps, moves=moves), snapshot=True)
+    if "FINAL slot 152 " in report or "FINAL slot 205 " in report:
+        sys.exit(f"The enemy still has a captured unit\n{report}")
+
+
 def attack(flight, command):
     """Reach the other monarch, centre both in view and target him by mouse."""
     moves = json.loads(Path(flight).read_text(encoding="utf-8"))["moves"]
@@ -570,6 +607,8 @@ if __name__ == "__main__":
         production(sys.argv[2:])
     elif sys.argv[1] == "--mind-control":
         mind_control(sys.argv[2:])
+    elif sys.argv[1] == "--conversion":
+        conversion(sys.argv[2:])
     elif sys.argv[1] == "--attack":
         attack(sys.argv[2], sys.argv[3:])
     elif sys.argv[1] in ("--contact", "--hover"):

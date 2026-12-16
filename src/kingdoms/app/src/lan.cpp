@@ -12,6 +12,8 @@
 #include "skirmish.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "prepare_seat.hpp"
+#include "oa/base/bytes.hpp"
+#include "oa/data/mission_bind.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
 #include "oa/kingdoms/netgame/lobby/seats.hpp"
@@ -20,7 +22,6 @@
 #include "oa/kingdoms/netgame/records/status_records.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/netgame/transport/receive.hpp"
-#include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/orders/construction_orders.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 #include "oa/netgame/socket/socket_host.hpp"
@@ -295,13 +296,22 @@ struct LanRoom::Room : MatchState {
                 connection.join_version_mark
             ) != wire::JoinVerdict::accepted)
             return false;
+        const lobby::RosterHooks hooks{
+            .context = this,
+            .info_for = info_for,
+            .set_status = set_status<info_for>,
+            .mission_kind = [](void* context, oa_ref32) {
+                const auto& header = static_cast<Room*>(context)->selected.header;
+                return static_cast<uint32_t>(oa::data::mission_bind::campaign_kind(&header));
+            }
+        };
         for (auto slot : {local, remote}) {
-            auto& seat = game.players[slot];
-            seat.index = slot;
-            set_status<info_for>(
-                this, seat, slot == local ? records::setup_seat_rules.status_local : mirrored
+            const auto controller =
+                slot == local ? records::setup_seat_rules.status_local : mirrored;
+            lobby::net_init_named_seat(
+                game, slot, static_cast<int8_t>(controller), -1, nullptr, nullptr, hooks
             );
-            seat.occupied = 1;
+            auto& seat = game.players[slot];
             seat.directplay_id = slot == local ? local_id : remote_id;
             char long_name[sizeof seat.name]{};
             if (!session::session_player_names(
@@ -309,7 +319,6 @@ struct LanRoom::Room : MatchState {
                 ) ||
                 !seat.name[0])
                 return false;
-            sim::core::phases::sim_clear_seat_alliance(seat, info[slot]);
             ++game.player_count;
         }
         out << "Kingdoms local " << local_id << " remote " << remote_id << '\n';
@@ -451,6 +460,13 @@ struct LanRoom::Room : MatchState {
 
     bool expired() { return sock::host_now_ms(&socket) - began >= wait_ms; }
 
+    /// Unit creation and attachment messages belong to the sending seat's pool.
+    bool remote_slot(uint16_t slot) const {
+        const auto& seat = game.players[remote];
+        return seat.status == mirrored && slot && slot >= seat.units_begin &&
+               slot <= seat.units_end && slot < env.unit_count;
+    }
+
     /// Admit only the other player's room messages before the match starts.
     bool accept(std::span<const uint8_t> bytes) {
         const auto type = bytes.front();
@@ -486,15 +502,20 @@ struct LanRoom::Room : MatchState {
                 return false;
             sim::core::units::UnitSpawnMessage spawn{};
             std::memcpy(&spawn, bytes.data(), sizeof spawn);
-            const auto& seat = game.players[remote];
-            if (seat.status != mirrored || !spawn.type || spawn.type >= env.def_count ||
-                (opening && spawn.type != commander_type) || !spawn.slot ||
-                spawn.slot < seat.units_begin || spawn.slot > seat.units_end ||
-                spawn.slot >= env.unit_count ||
+            if (!remote_slot(spawn.slot) || !spawn.type || spawn.type >= env.def_count ||
+                (opening && spawn.type != commander_type) ||
                 (env.units[spawn.slot].flags & OA_KINGDOMS_UNIT_ALIVE))
                 return false;
             if (opening)
                 commander_slot = spawn.slot;
+        } else if (type == OA_KINGDOMS_NET_CARRY_LINK) {
+            if (!events || !match.links || bytes.size() != sizeof(KingdomsCarryRecord))
+                return false;
+            KingdomsCarryRecord link{};
+            std::memcpy(&link, bytes.data(), sizeof link);
+            const auto parent = base::bytes::load_le16(link.parent);
+            return remote_slot(base::bytes::load_le16(link.child)) &&
+                   (!parent || remote_slot(parent));
         } else if (type == completion) {
             return events || (stage == LanStage::loaded && construction && commander_slot);
         } else if (
@@ -1057,6 +1078,7 @@ bool LanRoom::dispatch(
     r.events = &events;
     r.match.scripts = events.scripts;
     r.match.death = events.death;
+    r.match.links = events.links;
     r.match.hooks.chat =
         [](void* owner, std::string_view text, uint8_t channel, uint16_t flags, uint8_t seat) {
             const auto& calls = static_cast<Room*>(owner)->events->hooks;
@@ -1124,6 +1146,7 @@ bool LanRoom::dispatch(
     r.events = nullptr;
     r.match.scripts = {};
     r.match.death = nullptr;
+    r.match.links = nullptr;
     r.result = nullptr;
     r.stream = nullptr;
     r.rules = nullptr;

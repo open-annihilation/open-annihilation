@@ -8589,6 +8589,7 @@ void bind_death(Setup& setup) {
         };
         sim::combat::net_handle_weapon_hit(hit_env, hit);
     };
+    setup.session.links = &carry;
     setup.session.hooks.hit = announcements.calls.apply_hit;
     setup.session.scripts = announcements.scripts;
     announcements.calls.send_death = broadcast_notice<pool::KillRecord>;
