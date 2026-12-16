@@ -328,8 +328,54 @@ void sim_pulse_wave(KingdomsShot& shot, ShotEnv& env) {
         impact(shot, env, nullptr, true);
 }
 
+void sim_pulse_earthquake(KingdomsShot& shot, ShotEnv& env) {
+    const auto began = read_part<PulseTimes>(shot.block_after_tick).impact_or_visit;
+    const auto interval = static_cast<uint32_t>(weapon_of(shot, env).shake_duration);
+    if ((now(env) - began) % require(interval, "earthquake interval") == 0)
+        impact(shot, env, nullptr, true);
+}
+
+namespace {
+/// Measures travel in whole pixels, then applies one truncated 16.16 reciprocal to all axes.
+bool begin_wave_flight(KingdomsShot& shot, const ShotEnv& env) {
+    const auto square = [](int32_t target, int32_t from) {
+        const auto delta =
+            static_cast<uint32_t>((target >> fractional_bits) - (from >> fractional_bits));
+        return delta * delta;
+    };
+    const auto squared = static_cast<int32_t>(
+        square(shot.pos_a, shot.live_x) + square(shot.pos_b, shot.live_y) +
+        square(shot.pos_c, shot.live_z)
+    );
+    const auto pixels = math::truncate_low32(math::square_root(static_cast<double>(squared)));
+    const auto& weapon = weapon_of(shot, env);
+    const auto speed = weapon.velocity_step * static_cast<uint32_t>(weapon.velocity_divisor);
+    const auto ticks =
+        (static_cast<uint32_t>(pixels) << fractional_bits) / require(speed, "wave speed");
+    if (!ticks)
+        return false;
+    const auto duration = static_cast<int32_t>(ticks << fractional_bits);
+    const auto scale =
+        math::truncate_low32((1.0 / (static_cast<double>(duration) / fixed_unit)) * fixed_unit);
+    const auto step = [scale](int32_t target, int32_t from) {
+        const auto delta =
+            static_cast<int32_t>(static_cast<uint32_t>(target) - static_cast<uint32_t>(from));
+        return static_cast<int32_t>((int64_t{delta} * scale) >> fractional_bits);
+    };
+    shot.step_component_a = step(shot.pos_a, shot.live_x);
+    shot.step_y = step(shot.pos_b, shot.live_y);
+    shot.step_component_b = step(shot.pos_c, shot.live_z);
+    shot.next_tick = now(env) + ticks;
+    return true;
+}
+} // namespace
+
 void sim_step_wave(
-    const KingdomsRemoteBehavior& remote, KingdomsShot& shot, ShotEnv& env, const RingHooks& hooks
+    const KingdomsRemoteBehavior& remote,
+    KingdomsShot& shot,
+    ShotEnv& env,
+    const RingHooks& hooks,
+    WaveImpact schedule
 ) {
     const auto tick = now(env);
     if (tick < shot.ready_tick) {
@@ -337,10 +383,25 @@ void sim_step_wave(
             release(shot, env);
         return;
     }
-    if (tick == shot.ready_tick) {
-        auto cursor = read_part<KingdomsFeatureCursor>(shot.weapon_art_state);
-        cursor.sequence = 0;
-        store_part(shot.weapon_art_state, cursor);
+    auto cursor = read_part<KingdomsFeatureCursor>(shot.weapon_art_state);
+    if (tick == shot.ready_tick || cursor.sequence) {
+        if (tick == shot.ready_tick && remote.shot_art) {
+            start(shot, env, remote.shot_art);
+            if (begin_wave_flight(shot, env))
+                return;
+        } else {
+            if (tick != shot.ready_tick) {
+                require(env.calls.step_art, "step_art")(env.calls.context, shot.weapon_art_state);
+                shot.live_x = add(shot.live_x, shot.step_component_a);
+                shot.live_y = add(shot.live_y, shot.step_y);
+                shot.live_z = add(shot.live_z, shot.step_component_b);
+                if (tick < shot.next_tick)
+                    return;
+                cursor = read_part<KingdomsFeatureCursor>(shot.weapon_art_state);
+            }
+            cursor.sequence = 0;
+            store_part(shot.weapon_art_state, cursor);
+        }
         shot.live_x = shot.pos_a;
         shot.live_y = shot.pos_b;
         shot.live_z = shot.pos_c;
@@ -353,7 +414,10 @@ void sim_step_wave(
     if (tick >= shot.next_tick)
         return release(shot, env);
     sim_step_remote_rings(remote, shot, env, hooks);
-    sim_pulse_wave(shot, env);
+    if (schedule == WaveImpact::earthquake)
+        sim_pulse_earthquake(shot, env);
+    else
+        sim_pulse_wave(shot, env);
 }
 
 void render_draw_wave(
@@ -362,7 +426,14 @@ void render_draw_wave(
     const ShotEnv& env,
     const RingHooks& hooks
 ) {
-    if (now(env) >= shot.ready_tick)
+    if (now(env) < shot.ready_tick)
+        return;
+    const auto cursor = read_part<KingdomsFeatureCursor>(shot.weapon_art_state);
+    if (cursor.sequence)
+        require(hooks.picture, "wave picture")(
+            hooks.context, {shot.live_x, shot.live_y, shot.live_z}, cursor
+        );
+    else
         render_draw_remote_rings(remote, shot, hooks);
 }
 

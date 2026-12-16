@@ -26,8 +26,10 @@ The camera uses the match's origin and target, two focus references and a
 temporary hold position. Each tick it follows a held point, a tracked
 shot or a live unit, in that order. The camera moves halfway toward
 its target on each axis for gaps up to 320 pixels. For larger gaps it
-moves 320 pixels. An active
-shake draws two samples from the match's 15-bit stream before the
+moves 320 pixels. Unless the player disables shake, an impact starts
+a shake for its full duration. A second impact adds its amplitude,
+averages the durations and restarts the timer. An active shake
+draws two samples from the match's 15-bit stream before the
 view is clamped and projected onto the radar. The
 `kingdoms-present-view-focus` test checks the timer, references, camera
 coordinates, random state and radar calls.

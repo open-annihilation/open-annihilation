@@ -134,6 +134,8 @@ struct RingHooks {
     void (*step)(void*, oa_ref32 emitter){};
     /// Selects the ring drawing state and draws the emitter under the display lock. Null ends play.
     void (*draw)(void*, oa_ref32 emitter){};
+    /// Projects, clips and draws a travelling spell picture. Null ends play during flight.
+    void (*picture)(void*, map::CellPoint, KingdomsFeatureCursor){};
 };
 
 /// Emits the first ring and schedules any later rings.
@@ -191,16 +193,29 @@ void sim_launch_remote_shot(
 /// @param[in,out] env match clock and map
 void sim_pulse_wave(KingdomsShot& shot, ShotEnv& env);
 
-/// Places a stationary wave at its target and follows its rings until expiry.
-/// @param remote timings and art for a stationary wave
+/// Applies a shock at each shake interval since the rings began.
+/// @param[in,out] shot active earthquake
+/// @param[in,out] env match clock, spell and map
+void sim_pulse_earthquake(KingdomsShot& shot, ShotEnv& env);
+
+/// Selects the impact schedule while the rings expand.
+enum class WaveImpact { strike, earthquake };
+
+/// Moves a wave to its target and follows its rings until expiry.
+/// @param remote timings and art for the wave
 /// @param[in,out] shot active spell
 /// @param[in,out] env match clock, caster and map
 /// @param hooks particle operations
+/// @param schedule single strike or repeated shocks
 void sim_step_wave(
-    const KingdomsRemoteBehavior& remote, KingdomsShot& shot, ShotEnv& env, const RingHooks& hooks
+    const KingdomsRemoteBehavior& remote,
+    KingdomsShot& shot,
+    ShotEnv& env,
+    const RingHooks& hooks,
+    WaveImpact schedule = WaveImpact::strike
 );
 
-/// Draws the stationary wave once the caster has finished summoning it.
+/// Draws the travelling picture or the rings once the caster has finished summoning.
 /// @param remote ring art
 /// @param shot active spell
 /// @param env match clock

@@ -101,9 +101,10 @@ range. A missing target releases the rest heading. A valid target can change
 the heading even while an aim is pending. The match announces new angles
 after the script runs.
 
-Stationary waves start at the caster, wait for the side's nimbus and place
+Waves start at the caster, wait for the side's nimbus and place
 concentric rings at the target. The rings advance before the area impact
 on the strike tick. The match supplies the emitter, its pictures and the
 display lock. The pulses test covers launch, cancellation, ring timing,
-area damage and expiry. Moving remote pictures and specialized remote
-spells use different paths.
+area damage and expiry. A travelling spell draws its picture until it reaches
+the target. Earthquake starts the rings there and repeats the impact at
+each shake interval.

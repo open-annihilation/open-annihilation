@@ -21,6 +21,15 @@
 
 namespace oa::kingdoms::present::view {
 
+/// Starts a camera shake or combines it with the active impact.
+/// @param[in,out] game match holding the camera shake
+/// @param no_shake nonzero when the player has disabled shaking
+/// @param magnitude amplitude to add on both axes
+/// @param duration requested lifetime in ticks
+void console_blend_saved_point(
+    KingdomsGame& game, uint8_t no_shake, int32_t magnitude, int32_t duration
+) noexcept;
+
 /// Checks the inclusive viewport after projecting height in fixed point.
 /// @param game camera origin and dimensions in pixels
 /// @param point world coordinates in 16.16

@@ -4261,6 +4261,797 @@ inline constexpr WaveStepCall wave_step_calls[] = {
 };
 // End of reference cases qzrmhpvspx.
 
+// Reference cases, generated: set snrsnrxvxh, 4 cases. Do not edit by hand.
+enum QuakeDrawBuffer : int8_t { quake_draw_game, quake_draw_behavior, quake_draw_shot };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct QuakeDrawRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct QuakeDrawCase {
+    const char* name{};
+    QuakeDrawRef arg_behavior{};
+    QuakeDrawRef arg_shot{};
+    uint32_t game_tick{};
+    int32_t game_left{};
+    int32_t game_top{};
+    uint32_t shot_ready{};
+    uint32_t shot_sequence{};
+    int32_t shot_x{};
+    int32_t shot_y{};
+    int32_t shot_z{};
+    QuakeDrawRef clock{};
+    /// Index into quake_draw_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr QuakeDrawCase quake_draw_cases[] = {
+    {"30",
+     {quake_draw_behavior, 0},
+     {quake_draw_shot, 0},
+     30u,
+     55,
+     71,
+     31u,
+     71u,
+     6218801,
+     2023224,
+     6990966,
+     {quake_draw_game, 0},
+     0,
+     0},
+    {"31",
+     {quake_draw_behavior, 0},
+     {quake_draw_shot, 0},
+     31u,
+     55,
+     71,
+     31u,
+     71u,
+     6218801,
+     2023224,
+     6990966,
+     {quake_draw_game, 0},
+     0,
+     3},
+    {"32",
+     {quake_draw_behavior, 0},
+     {quake_draw_shot, 0},
+     32u,
+     55,
+     71,
+     31u,
+     71u,
+     6218801,
+     2023224,
+     6990966,
+     {quake_draw_game, 0},
+     3,
+     3},
+    {"33",
+     {quake_draw_behavior, 0},
+     {quake_draw_shot, 0},
+     33u,
+     55,
+     71,
+     31u,
+     0u,
+     6218801,
+     2023224,
+     6990966,
+     {quake_draw_game, 0},
+     6,
+     1},
+};
+
+enum QuakeDrawCalled : uint8_t {
+    quake_draw_calls_draw,
+    quake_draw_calls_clip,
+    quake_draw_calls_frame,
+    quake_draw_calls_sprite
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct QuakeDrawCall {
+    QuakeDrawCalled called{};
+    uint8_t argument_count{};
+    QuakeDrawRef arguments[6]{};
+    QuakeDrawRef result{};
+};
+
+inline constexpr QuakeDrawCall quake_draw_calls[] = {
+    {quake_draw_calls_clip, 3, {{quake_draw_game, 106052}, {-1, 39}, {-1, 20}}, {-1, 1}},
+    {quake_draw_calls_frame, 1, {{quake_draw_shot, 60}}, {-1, 58}},
+    {quake_draw_calls_sprite,
+     6,
+     {{-1, 58}, {-1, 39}, {-1, 20}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {quake_draw_calls_clip, 3, {{quake_draw_game, 106052}, {-1, 39}, {-1, 20}}, {-1, 1}},
+    {quake_draw_calls_frame, 1, {{quake_draw_shot, 60}}, {-1, 58}},
+    {quake_draw_calls_sprite,
+     6,
+     {{-1, 58}, {-1, 39}, {-1, 20}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {quake_draw_calls_draw, 2, {{quake_draw_behavior, 0}, {quake_draw_shot, 0}}, {-1, 0}},
+};
+// End of reference cases snrsnrxvxh.
+
+// Reference cases, generated: set xjzpxhsvsj, 7 cases. Do not edit by hand.
+enum QuakePulseBuffer : int8_t {
+    quake_pulse_game,
+    quake_pulse_behavior,
+    quake_pulse_shot,
+    quake_pulse_spell
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct QuakePulseRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct QuakePulseCase {
+    const char* name{};
+    QuakePulseRef arg_behavior{};
+    QuakePulseRef arg_shot{};
+    uint32_t game_tick{};
+    QuakePulseRef shot_weapon{};
+    uint32_t shot_first{};
+    int32_t spell_period{};
+    QuakePulseRef clock{};
+    /// Index into quake_pulse_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr QuakePulseCase quake_pulse_cases[] = {
+    {"9",
+     {quake_pulse_behavior, 0},
+     {quake_pulse_shot, 0},
+     9u,
+     {quake_pulse_spell, 0},
+     9u,
+     7,
+     {quake_pulse_game, 0},
+     0,
+     1},
+    {"15",
+     {quake_pulse_behavior, 0},
+     {quake_pulse_shot, 0},
+     15u,
+     {quake_pulse_spell, 0},
+     9u,
+     7,
+     {quake_pulse_game, 0},
+     1,
+     0},
+    {"16",
+     {quake_pulse_behavior, 0},
+     {quake_pulse_shot, 0},
+     16u,
+     {quake_pulse_spell, 0},
+     9u,
+     7,
+     {quake_pulse_game, 0},
+     1,
+     1},
+    {"17",
+     {quake_pulse_behavior, 0},
+     {quake_pulse_shot, 0},
+     17u,
+     {quake_pulse_spell, 0},
+     9u,
+     7,
+     {quake_pulse_game, 0},
+     2,
+     0},
+    {"23",
+     {quake_pulse_behavior, 0},
+     {quake_pulse_shot, 0},
+     23u,
+     {quake_pulse_spell, 0},
+     9u,
+     7,
+     {quake_pulse_game, 0},
+     2,
+     1},
+    {"2",
+     {quake_pulse_behavior, 0},
+     {quake_pulse_shot, 0},
+     2u,
+     {quake_pulse_spell, 0},
+     4294967291u,
+     7,
+     {quake_pulse_game, 0},
+     3,
+     1},
+    {"3",
+     {quake_pulse_behavior, 0},
+     {quake_pulse_shot, 0},
+     3u,
+     {quake_pulse_spell, 0},
+     4294967291u,
+     7,
+     {quake_pulse_game, 0},
+     4,
+     0},
+};
+
+enum QuakePulseCalled : uint8_t { quake_pulse_calls_impact };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct QuakePulseCall {
+    QuakePulseCalled called{};
+    uint8_t argument_count{};
+    QuakePulseRef arguments[5]{};
+    QuakePulseRef result{};
+};
+
+inline constexpr QuakePulseCall quake_pulse_calls[] = {
+    {quake_pulse_calls_impact,
+     5,
+     {{quake_pulse_shot, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {quake_pulse_calls_impact,
+     5,
+     {{quake_pulse_shot, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {quake_pulse_calls_impact,
+     5,
+     {{quake_pulse_shot, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {quake_pulse_calls_impact,
+     5,
+     {{quake_pulse_shot, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+};
+// End of reference cases xjzpxhsvsj.
+
+// Reference cases, generated: set yxntktvtyp, 12 cases. Do not edit by hand.
+enum QuakeStepBuffer : int8_t {
+    quake_step_game,
+    quake_step_behavior,
+    quake_step_unit,
+    quake_step_shot,
+    quake_step_spell
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct QuakeStepRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct QuakeStepCase {
+    const char* name{};
+    QuakeStepRef arg_behavior{};
+    QuakeStepRef arg_shot{};
+    uint32_t game_tick{};
+    int32_t behavior_buildup{};
+    int32_t behavior_decay{};
+    uint32_t behavior_art{};
+    uint32_t unit_flags{};
+    uint32_t shot_ready{};
+    QuakeStepRef shot_owner{};
+    int32_t shot_x{};
+    int32_t shot_y{};
+    int32_t shot_z{};
+    int32_t shot_a{};
+    int32_t shot_b{};
+    int32_t shot_c{};
+    uint32_t shot_sequence{};
+    uint32_t shot_first{};
+    uint32_t shot_strike{};
+    uint32_t shot_end{};
+    QuakeStepRef shot_weapon{};
+    int32_t shot_dx{};
+    int32_t shot_dy{};
+    int32_t shot_dz{};
+    uint32_t shot_frame{};
+    uint32_t spell_step{};
+    int32_t spell_divisor{};
+    int32_t spell_period{};
+    QuakeStepRef clock{};
+    /// Index into quake_step_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into quake_step_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr QuakeStepCase quake_step_cases[] = {
+    {"launch",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     33u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     786445,
+     4653153,
+     2818032,
+     0u,
+     0u,
+     0u,
+     0u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     0,
+     12,
+     0,
+     1},
+    {"near",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     33u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     2490478,
+     4390568,
+     1376445,
+     0u,
+     0u,
+     0u,
+     0u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     12,
+     9,
+     1,
+     2},
+    {"slope",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     33u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     -180073,
+     2601999,
+     21908845,
+     0u,
+     0u,
+     0u,
+     0u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     21,
+     13,
+     3,
+     1},
+    {"zero",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     33u,
+     90,
+     90,
+     0u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     786445,
+     4653153,
+     2818032,
+     0u,
+     0u,
+     0u,
+     0u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     34,
+     11,
+     4,
+     1},
+    {"flight",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     34u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     786445,
+     4653153,
+     2818032,
+     71u,
+     0u,
+     0u,
+     39u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     45,
+     8,
+     5,
+     1},
+    {"arrival",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     39u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     786445,
+     4653153,
+     2818032,
+     71u,
+     0u,
+     0u,
+     39u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     53,
+     12,
+     6,
+     2},
+    {"late",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     40u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     786445,
+     4653153,
+     2818032,
+     71u,
+     0u,
+     0u,
+     39u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     65,
+     12,
+     8,
+     2},
+    {"wrap",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     34u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     -2147483647,
+     2147483647,
+     2147483640,
+     786445,
+     4653153,
+     2818032,
+     71u,
+     0u,
+     0u,
+     39u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     77,
+     12,
+     10,
+     1},
+    {"early",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     68u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     786445,
+     4653153,
+     2818032,
+     0u,
+     39u,
+     129u,
+     219u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     89,
+     0,
+     11,
+     1},
+    {"shock",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     69u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     786445,
+     4653153,
+     2818032,
+     0u,
+     39u,
+     129u,
+     219u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     89,
+     0,
+     12,
+     2},
+    {"again",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     99u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     786445,
+     4653153,
+     2818032,
+     0u,
+     39u,
+     129u,
+     219u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     89,
+     0,
+     14,
+     2},
+    {"finish",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     219u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     786445,
+     4653153,
+     2818032,
+     0u,
+     39u,
+     129u,
+     219u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     89,
+     0,
+     16,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct QuakeStepChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr QuakeStepChange quake_step_changes[] = {
+    {quake_step_shot, 28, 0xc0},  {quake_step_shot, 29, 0xcc},  {quake_step_shot, 30, 0xfa},
+    {quake_step_shot, 32, 0xe8},  {quake_step_shot, 33, 0xcc},  {quake_step_shot, 34, 0x00},
+    {quake_step_shot, 36, 0x3b},  {quake_step_shot, 37, 0x66},  {quake_step_shot, 38, 0x04},
+    {quake_step_shot, 62, 0x02},  {quake_step_shot, 68, 0x47},  {quake_step_shot, 112, 0x26},
+    {quake_step_shot, 4, 0x6e},   {quake_step_shot, 8, 0xa8},   {quake_step_shot, 9, 0xfe},
+    {quake_step_shot, 12, 0xbd},  {quake_step_shot, 62, 0x02},  {quake_step_shot, 68, 0x47},
+    {quake_step_shot, 104, 0x21}, {quake_step_shot, 108, 0x7b}, {quake_step_shot, 112, 0xd5},
+    {quake_step_shot, 28, 0x1b},  {quake_step_shot, 29, 0x49},  {quake_step_shot, 30, 0xff},
+    {quake_step_shot, 32, 0x7c},  {quake_step_shot, 33, 0x85},  {quake_step_shot, 34, 0xff},
+    {quake_step_shot, 35, 0xff},  {quake_step_shot, 36, 0x2d},  {quake_step_shot, 37, 0x7e},
+    {quake_step_shot, 38, 0x05},  {quake_step_shot, 62, 0x02},  {quake_step_shot, 68, 0x47},
+    {quake_step_shot, 112, 0x5a}, {quake_step_shot, 4, 0x0d},   {quake_step_shot, 6, 0x0c},
+    {quake_step_shot, 8, 0x61},   {quake_step_shot, 9, 0x00},   {quake_step_shot, 10, 0x47},
+    {quake_step_shot, 12, 0xf0},  {quake_step_shot, 13, 0xff},  {quake_step_shot, 14, 0x2a},
+    {quake_step_shot, 104, 0x21}, {quake_step_shot, 108, 0x7b}, {quake_step_shot, 112, 0xd5},
+    {quake_step_shot, 4, 0x52},   {quake_step_shot, 5, 0x20},   {quake_step_shot, 6, 0x24},
+    {quake_step_shot, 8, 0x39},   {quake_step_shot, 9, 0x15},   {quake_step_shot, 10, 0x44},
+    {quake_step_shot, 12, 0x8e},  {quake_step_shot, 13, 0xb5},  {quake_step_shot, 4, 0x0d},
+    {quake_step_shot, 6, 0x0c},   {quake_step_shot, 8, 0x61},   {quake_step_shot, 9, 0x00},
+    {quake_step_shot, 10, 0x47},  {quake_step_shot, 12, 0xf0},  {quake_step_shot, 13, 0xff},
+    {quake_step_shot, 14, 0x2a},  {quake_step_shot, 68, 0x00},  {quake_step_shot, 104, 0x27},
+    {quake_step_shot, 108, 0x81}, {quake_step_shot, 112, 0xdb}, {quake_step_shot, 4, 0x0d},
+    {quake_step_shot, 6, 0x0c},   {quake_step_shot, 8, 0x61},   {quake_step_shot, 9, 0x00},
+    {quake_step_shot, 10, 0x47},  {quake_step_shot, 12, 0xf0},  {quake_step_shot, 13, 0xff},
+    {quake_step_shot, 14, 0x2a},  {quake_step_shot, 68, 0x00},  {quake_step_shot, 104, 0x28},
+    {quake_step_shot, 108, 0x82}, {quake_step_shot, 112, 0xdc}, {quake_step_shot, 4, 0xee},
+    {quake_step_shot, 5, 0x1f},   {quake_step_shot, 6, 0xfe},   {quake_step_shot, 7, 0x7f},
+    {quake_step_shot, 8, 0x64},   {quake_step_shot, 9, 0x15},   {quake_step_shot, 10, 0x01},
+    {quake_step_shot, 11, 0x80},  {quake_step_shot, 12, 0xd5},  {quake_step_shot, 13, 0xb4},
+    {quake_step_shot, 14, 0x00},  {quake_step_shot, 15, 0x80},
+};
+
+enum QuakeStepCalled : uint8_t {
+    quake_step_calls_release,
+    quake_step_calls_begin,
+    quake_step_calls_rings,
+    quake_step_calls_impact,
+    quake_step_calls_start,
+    quake_step_calls_advance
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct QuakeStepCall {
+    QuakeStepCalled called{};
+    uint8_t argument_count{};
+    QuakeStepRef arguments[5]{};
+    QuakeStepRef result{};
+};
+
+inline constexpr QuakeStepCall quake_step_calls[] = {
+    {quake_step_calls_start, 3, {{quake_step_shot, 60}, {-1, 71}, {-1, 0}}, {-1, 0}},
+    {quake_step_calls_start, 3, {{quake_step_shot, 60}, {-1, 71}, {-1, 0}}, {-1, 0}},
+    {quake_step_calls_begin, 2, {{quake_step_behavior, 0}, {quake_step_shot, 0}}, {-1, 0}},
+    {quake_step_calls_start, 3, {{quake_step_shot, 60}, {-1, 71}, {-1, 0}}, {-1, 0}},
+    {quake_step_calls_begin, 2, {{quake_step_behavior, 0}, {quake_step_shot, 0}}, {-1, 0}},
+    {quake_step_calls_advance, 1, {{quake_step_shot, 60}}, {-1, 0}},
+    {quake_step_calls_advance, 1, {{quake_step_shot, 60}}, {-1, 0}},
+    {quake_step_calls_begin, 2, {{quake_step_behavior, 0}, {quake_step_shot, 0}}, {-1, 0}},
+    {quake_step_calls_advance, 1, {{quake_step_shot, 60}}, {-1, 0}},
+    {quake_step_calls_begin, 2, {{quake_step_behavior, 0}, {quake_step_shot, 0}}, {-1, 0}},
+    {quake_step_calls_advance, 1, {{quake_step_shot, 60}}, {-1, 0}},
+    {quake_step_calls_rings, 2, {{quake_step_behavior, 0}, {quake_step_shot, 0}}, {-1, 0}},
+    {quake_step_calls_rings, 2, {{quake_step_behavior, 0}, {quake_step_shot, 0}}, {-1, 0}},
+    {quake_step_calls_impact,
+     5,
+     {{quake_step_shot, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {quake_step_calls_rings, 2, {{quake_step_behavior, 0}, {quake_step_shot, 0}}, {-1, 0}},
+    {quake_step_calls_impact,
+     5,
+     {{quake_step_shot, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {quake_step_calls_release, 1, {{quake_step_shot, 0}}, {-1, 0}},
+};
+// End of reference cases yxntktvtyp.
+
 /// Builds the complete expected record from the bytes that changed.
 template <class Record>
 Record after(Record initial, const auto& row, const auto& changes, int buffer, size_t start = 0) {
@@ -4305,7 +5096,8 @@ enum class Event {
     visit,
     start,
     advance,
-    nimbus
+    nimbus,
+    shake
 };
 
 struct Fixture {
@@ -5111,6 +5903,166 @@ void expect_wave_hit(std::vector<Event>& events, const auto& args) {
     events.push_back(Event::impact);
 }
 
+/// Records the first ring and subsequent advances alongside the shot events.
+RingHooks wave_hooks(Fixture& f) {
+    RingHooks hooks{};
+    hooks.context = &f;
+    hooks.create = [](void*, uint32_t) -> oa_ref32 { return 19; };
+    hooks.emit =
+        [](void* context, oa_ref32 link, int32_t, const map::CellPoint&, int32_t, int32_t) {
+            OA_CHECK(link == 19);
+            Fixture::get(context).events.push_back(Event::launch);
+        };
+    hooks.step = [](void* context, oa_ref32 link) {
+        OA_CHECK(link == 19);
+        Fixture::get(context).events.push_back(Event::reap);
+    };
+    return hooks;
+}
+
+/// Observe the camera request before the impact effects.
+void quake_impacts(Fixture& f) {
+    wave_impacts(f);
+    f.env.effects.shake_visible = [](void* context, const map::CellPoint& point) -> int32_t {
+        const auto& hit = Fixture::get(static_cast<ShotEnv*>(context)->calls.context).shot;
+        OA_CHECK(point.x == hit.live_x && point.y == hit.live_y && point.z == hit.live_z);
+        return 1;
+    };
+    f.env.effects.shake = [](void* context, int32_t, int32_t duration) {
+        auto& fixture = Fixture::get(static_cast<ShotEnv*>(context)->calls.context);
+        fixture.delay = duration;
+        fixture.events.push_back(Event::shake);
+    };
+}
+
+/// Checks the repeated shock independently of the flight and ring lifetime.
+void test_earthquake() {
+    for (const auto& c : quake_pulse_cases) {
+        Fixture f;
+        quake_impacts(f);
+        f.game->sim_tick = c.game_tick;
+        f.weapons[1].shake_duration = c.spell_period;
+        put(f.shot.block_after_tick, PulseTimes{c.shot_first, 0});
+        const auto initial = f.shot;
+        sim_pulse_earthquake(f.shot, f.env);
+        compare(c.name, initial, f.shot);
+        std::vector<Event> events;
+        for (const auto& call : std::span{quake_pulse_calls}.subspan(c.first_call, c.call_count)) {
+            OA_CHECK(call.arguments[0].buffer == quake_pulse_shot);
+            OA_CHECK(f.delay == c.spell_period);
+            events.push_back(Event::shake);
+            expect_wave_hit(events, call.arguments);
+        }
+        OA_CHECK(f.events == events);
+    }
+    for (const auto& c : quake_step_cases) {
+        Fixture f;
+        quake_impacts(f);
+        f.game->sim_tick = c.game_tick;
+        f.owner.flags = c.unit_flags;
+        auto& weapon = f.weapons[1];
+        weapon.velocity_step = c.spell_step;
+        weapon.velocity_divisor = c.spell_divisor;
+        weapon.shake_duration = c.spell_period;
+        auto& s = f.shot;
+        s.live_x = c.shot_x;
+        s.live_y = c.shot_y;
+        s.live_z = c.shot_z;
+        s.pos_a = c.shot_a;
+        s.pos_b = c.shot_b;
+        s.pos_c = c.shot_c;
+        s.step_component_a = c.shot_dx;
+        s.step_y = c.shot_dy;
+        s.step_component_b = c.shot_dz;
+        s.ready_tick = c.shot_ready;
+        s.next_tick = c.shot_end;
+        put(s.block_after_tick, PulseTimes{c.shot_first, c.shot_strike});
+        put(s.weapon_art_state,
+            KingdomsFeatureCursor{static_cast<uint16_t>(c.shot_frame), 0, 0, {}, c.shot_sequence});
+        KingdomsRemoteBehavior remote{};
+        remote.shot_art = c.behavior_art;
+        remote.buildup_time = c.behavior_buildup;
+        remote.decay_time = c.behavior_decay;
+        const auto initial = s;
+        const auto expected = after(s, c, quake_step_changes, quake_step_shot);
+        sim_step_wave(remote, s, f.env, {}, WaveImpact::earthquake);
+        compare(c.name, expected, s);
+        // Replay with the emitter attached to check the order of picture, ring and hit calls.
+        s = initial;
+        s.object_c = 19;
+        f.events.clear();
+        remote.radius_begin = 1;
+        remote.radius_end = 5;
+        sim_step_wave(remote, s, f.env, wave_hooks(f), WaveImpact::earthquake);
+        std::vector<Event> events;
+        for (const auto& call : std::span{quake_step_calls}.subspan(c.first_call, c.call_count)) {
+            const auto& args = call.arguments;
+            switch (call.called) {
+            case quake_step_calls_start:
+                OA_CHECK(
+                    args[0].buffer == quake_step_shot && args[1].offset == f.art &&
+                    args[2].offset == 0
+                );
+                events.push_back(Event::start);
+                break;
+            case quake_step_calls_advance:
+                OA_CHECK(args[0].buffer == quake_step_shot);
+                events.push_back(Event::advance);
+                break;
+            case quake_step_calls_release:
+                events.push_back(Event::release);
+                break;
+            case quake_step_calls_begin:
+                events.push_back(Event::launch);
+                break;
+            case quake_step_calls_rings:
+                events.push_back(Event::reap);
+                break;
+            case quake_step_calls_impact:
+                OA_CHECK(f.delay == c.spell_period);
+                events.push_back(Event::shake);
+                expect_wave_hit(events, args);
+                break;
+            }
+        }
+        OA_CHECK(f.events == events);
+    }
+    for (const auto& c : quake_draw_cases) {
+        Fixture f;
+        f.game->sim_tick = c.game_tick;
+        f.shot.ready_tick = c.shot_ready;
+        f.shot.live_x = c.shot_x;
+        f.shot.live_y = c.shot_y;
+        f.shot.live_z = c.shot_z;
+        put(f.shot.weapon_art_state, KingdomsFeatureCursor{0, 0, 0, {}, c.shot_sequence});
+        KingdomsRemoteBehavior remote{};
+        remote.radius_begin = 1;
+        remote.radius_end = 5;
+        auto hooks = wave_hooks(f);
+        hooks.picture = [](void* context, map::CellPoint point, KingdomsFeatureCursor cursor) {
+            auto& f = Fixture::get(context);
+            f.point = point;
+            f.art = cursor.sequence;
+            f.events.push_back(Event::advance);
+        };
+        hooks.draw = [](void* context, oa_ref32) {
+            Fixture::get(context).events.push_back(Event::draw);
+        };
+        render_draw_wave(remote, f.shot, f.env, hooks);
+        std::vector<Event> events;
+        for (const auto& call : std::span{quake_draw_calls}.subspan(c.first_call, c.call_count)) {
+            if (call.called == quake_draw_calls_draw)
+                events.push_back(Event::draw);
+            if (call.called == quake_draw_calls_sprite) {
+                events.push_back(Event::advance);
+                OA_CHECK(f.art == c.shot_sequence);
+                OA_CHECK(f.point.x == c.shot_x && f.point.y == c.shot_y && f.point.z == c.shot_z);
+            }
+        }
+        OA_CHECK(f.events == events);
+    }
+}
+
 void test_wave() {
     for (const auto& c : wave_pulse_cases) {
         Fixture f;
@@ -5160,18 +6112,7 @@ void test_wave() {
         // With pictures attached, the ring must advance before the impact.
         remote.radius_begin = 1;
         remote.radius_end = 5;
-        RingHooks hooks{};
-        hooks.context = &f;
-        hooks.create = [](void*, uint32_t) -> oa_ref32 { return 19; };
-        hooks.emit =
-            [](void* context, oa_ref32 link, int32_t, const map::CellPoint&, int32_t, int32_t) {
-                OA_CHECK(link == 19);
-                Fixture::get(context).events.push_back(Event::launch);
-            };
-        hooks.step = [](void* context, oa_ref32 link) {
-            OA_CHECK(link == 19);
-            Fixture::get(context).events.push_back(Event::reap);
-        };
+        const auto hooks = wave_hooks(f);
         s.object_c = 19;
         f.events.clear();
         events.clear();
@@ -5221,6 +6162,7 @@ int main() {
 #endif
     test_wave_launch();
     test_wave();
+    test_earthquake();
     test_remote_rings();
     test_attach();
     test_dispatch();

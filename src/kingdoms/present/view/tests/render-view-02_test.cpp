@@ -1270,6 +1270,111 @@ void check_changes(
     OA_CHECK(std::memcmp(&actual, &expected, sizeof(Record)) == 0);
 }
 
+// clang-format off
+// Reference cases, generated: set mqjnzgqjyk, 9 cases. Do not edit by hand.
+enum StartShakeBuffer : int8_t { start_shake_game, start_shake_settings, start_shake_console };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StartShakeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct StartShakeCase {
+    const char* name{};
+    int32_t magnitude{};
+    int32_t duration{};
+    int32_t game_duration{};
+    int32_t game_remaining{};
+    int32_t game_amplitude{};
+    uint8_t game_enabled{};
+    StartShakeRef settings_console{};
+    uint8_t console_off{};
+    StartShakeRef match{};
+    StartShakeRef options{};
+    /// Index into start_shake_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr StartShakeCase start_shake_cases[] = {
+    {"fresh", 3, 30, 49, 7, 31, 0u, {start_shake_console, 0}, 0u, {start_shake_game, 0}, {start_shake_settings, 0}, 0, 4},
+    {"overlap", 5, 30, 31, 7, 4, 1u, {start_shake_console, 0}, 0u, {start_shake_game, 0}, {start_shake_settings, 0}, 4, 3},
+    {"off", 4, 30, 10, 7, 9, 1u, {start_shake_console, 0}, 1u, {start_shake_game, 0}, {start_shake_settings, 0}, 7, 0},
+    {"disabled", 2, 10, 6, 7, 7, 0u, {start_shake_console, 0}, 2u, {start_shake_game, 0}, {start_shake_settings, 0}, 7, 0},
+    {"zero", 4, 0, 13, 7, 0, 0u, {start_shake_console, 0}, 0u, {start_shake_game, 0}, {start_shake_settings, 0}, 7, 3},
+    {"negative", 5, -1, 9, 7, 11, 0u, {start_shake_console, 0}, 0u, {start_shake_game, 0}, {start_shake_settings, 0}, 10, 9},
+    {"one", 2, 1, 19, 7, 11, 0u, {start_shake_console, 0}, 0u, {start_shake_game, 0}, {start_shake_settings, 0}, 19, 4},
+    {"negative mean", -2, -8, 1, 7, 12, 1u, {start_shake_console, 0}, 0u, {start_shake_game, 0}, {start_shake_settings, 0}, 23, 9},
+    {"wrap", 5, 3, 2147483647, 7, 2147483647, 1u, {start_shake_console, 0}, 0u, {start_shake_game, 0}, {start_shake_settings, 0}, 32, 10},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StartShakeChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr StartShakeChange start_shake_changes[] = {
+    {start_shake_game, 85728, 0x1e},
+    {start_shake_game, 85732, 0x1e},
+    {start_shake_game, 85736, 0x03},
+    {start_shake_game, 85754, 0x01},
+    {start_shake_game, 85728, 0x1e},
+    {start_shake_game, 85732, 0x1e},
+    {start_shake_game, 85736, 0x09},
+    {start_shake_game, 85728, 0x00},
+    {start_shake_game, 85732, 0x00},
+    {start_shake_game, 85736, 0x04},
+    {start_shake_game, 85728, 0xff},
+    {start_shake_game, 85729, 0xff},
+    {start_shake_game, 85730, 0xff},
+    {start_shake_game, 85731, 0xff},
+    {start_shake_game, 85732, 0xff},
+    {start_shake_game, 85733, 0xff},
+    {start_shake_game, 85734, 0xff},
+    {start_shake_game, 85735, 0xff},
+    {start_shake_game, 85736, 0x05},
+    {start_shake_game, 85728, 0x01},
+    {start_shake_game, 85732, 0x01},
+    {start_shake_game, 85736, 0x02},
+    {start_shake_game, 85754, 0x01},
+    {start_shake_game, 85728, 0xfd},
+    {start_shake_game, 85729, 0xff},
+    {start_shake_game, 85730, 0xff},
+    {start_shake_game, 85731, 0xff},
+    {start_shake_game, 85732, 0xfd},
+    {start_shake_game, 85733, 0xff},
+    {start_shake_game, 85734, 0xff},
+    {start_shake_game, 85735, 0xff},
+    {start_shake_game, 85736, 0x0a},
+    {start_shake_game, 85728, 0x01},
+    {start_shake_game, 85729, 0x00},
+    {start_shake_game, 85730, 0x00},
+    {start_shake_game, 85731, 0xc0},
+    {start_shake_game, 85732, 0x01},
+    {start_shake_game, 85735, 0xc0},
+    {start_shake_game, 85736, 0x04},
+    {start_shake_game, 85737, 0x00},
+    {start_shake_game, 85738, 0x00},
+    {start_shake_game, 85739, 0x80},
+};
+// End of reference cases mqjnzgqjyk.
+// clang-format on
+
+/// Replay fresh, overlapping and suppressed shakes against the entire camera record.
+void check_start_shake() {
+    for (const auto& sample : start_shake_cases) {
+        KingdomsGame game{};
+        game.shake_duration = sample.game_duration;
+        game.shake_remaining = sample.game_remaining;
+        game.shake_amplitude = sample.game_amplitude;
+        game.shake_enabled = sample.game_enabled;
+        const auto before = game;
+        view::console_blend_saved_point(
+            game, sample.console_off, sample.magnitude, sample.duration
+        );
+        check_changes(game, before, sample, start_shake_changes, start_shake_game);
+    }
+}
+
 /// Fill the neighbours with the same marker as the region being cleared.
 void check_reset() {
     for (const auto& sample : reset_cases) {
@@ -2339,6 +2444,7 @@ int main() {
     };
     OA_CHECK(std::ranges::equal(view::camera_not_implemented(), expected));
     OA_CHECK(OA_KINGDOMS_VIEW_LIMIT == 320);
+    check_start_shake();
     check_point_in_view();
     check_scroll();
     check_reset();

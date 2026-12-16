@@ -2493,6 +2493,8 @@ oa_ref32 animation(Setup& state, const char* file, const char* name) {
 /// Art references are one-based byte positions in the match's picture list.
 void bind_wave_pictures(Setup& state, defs::WeaponAssets& assets) {
     auto& remote = assets.remote;
+    if (!assets.shot_art.empty())
+        remote.shot_art = animation(state, assets.shot_art.c_str(), assets.shot_art.c_str());
     if (remote.radius_begin || assets.radius_art.empty())
         return;
     const auto next = [&] {
@@ -2583,6 +2585,16 @@ struct WaveContext {
             active.software->backend.set_state(ring_state);
             effects::render_draw_sequence_frames(wave.list, wave.store.nodes, camera, device);
             h.release(h.context, holder);
+        };
+        actions.picture = [](void* owner, sim::map::CellPoint point, KingdomsFeatureCursor cursor) {
+            auto& active = static_cast<WaveContext*>(owner)->state;
+            const auto& frame = active.software->frame;
+            present::view::render_blit_keyed_sprite(
+                active.game,
+                {frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom()},
+                {point, {}, cursor},
+                active.world_effects.pictures
+            );
         };
         return actions;
     }
@@ -4903,7 +4915,8 @@ void publish_types(Setup& setup) {
     size_t pictures = 0;
     size_t capacity = 0;
     for (const auto& spell : setup.types.weapons) {
-        if (spell.assets.kind != defs::BehaviorKind::remote_other)
+        if (spell.assets.kind != defs::BehaviorKind::remote_other &&
+            spell.assets.kind != defs::BehaviorKind::earthquake)
             continue;
         const auto& remote = spell.assets.remote;
         pictures += spell.assets.radius_art.size();
@@ -8139,10 +8152,18 @@ void bind_death(Setup& setup) {
                                  const defs::LoadedWeapon& spell,
                                  KingdomsShot& shot,
                                  sim::combat::ShotEnv& shots) {
-        if (spell.assets.kind != defs::BehaviorKind::remote_other || spell.assets.remote.shot_art)
+        const bool quake = spell.assets.kind == defs::BehaviorKind::earthquake;
+        if (!quake && spell.assets.kind != defs::BehaviorKind::remote_other)
             records::not_implemented("remote effect");
         WaveContext wave{match(owner), spell.assets.remote};
-        sim::combat::sim_step_wave(wave.remote, shot, shots, wave.hooks());
+        using sim::combat::WaveImpact;
+        sim::combat::sim_step_wave(
+            wave.remote,
+            shot,
+            shots,
+            wave.hooks(),
+            quake ? WaveImpact::earthquake : WaveImpact::strike
+        );
     };
     setup.shot_hooks.guided = [](void* owner,
                                  const KingdomsGuidedBehavior& guide,
@@ -10275,7 +10296,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         }
         if (kind == fire || kind == bluefire || kind == dieselflame)
             return draw_flame(state, shot);
-        if (kind == remote_other) {
+        if (kind == remote_other || kind == earthquake) {
             WaveContext wave{state, state.types.weapons.at(behavior - 1).assets.remote};
             return sim::combat::render_draw_wave(wave.remote, shot, state.shot_env, wave.hooks());
         }
@@ -10719,6 +10740,15 @@ bool select_types(
     shots.random_state = env.slot_seed;
     shots.damage_scatter = 1;
     shots.damage_scale = &setup.damage_scale;
+    shots.effects.shake_visible = [](void* owner, const sim::map::CellPoint& pos) -> int32_t {
+        return present::view::console_test_point_in_view(impact_match(owner).game, pos);
+    };
+    shots.effects.shake = [](void* owner, int32_t magnitude, int32_t duration) {
+        auto& state = impact_match(owner);
+        present::view::console_blend_saved_point(
+            state.game, state.console_settings.no_shake, magnitude, duration
+        );
+    };
     shots.effects.play_sound =
         [](void* owner, uint16_t index, int32_t channel, const sim::map::CellPoint& pos) {
             play_at(impact_match(owner), index, channel, pos);
@@ -10893,9 +10923,8 @@ bool select_types(
         }
         const sim::combat::LaunchSite site{calls.calls.pieces(owner, unit), calls.scripts, sides};
         switch (kind) {
+        case earthquake:
         case remote_other:
-            if (assets.remote.shot_art)
-                records::not_implemented("moving remote spell");
             bind_wave_pictures(state, assets);
             return sim::combat::sim_launch_remote_shot(
                 shot, unit, site, state.shot_env, state.shot_hooks.flight

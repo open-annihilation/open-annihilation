@@ -75,7 +75,7 @@ int32_t crop(int32_t origin, int32_t cells, int32_t size, int32_t limit) {
     return std::min(std::max(first, 0), last);
 }
 
-/// Halves the wrapped sum of two fixed coordinates toward zero.
+/// Halves the wrapped sum of two signed values toward zero.
 int32_t average(int32_t a, int32_t b) {
     return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b)) / 2;
 }
@@ -98,6 +98,25 @@ Pixel project(CellPoint point, const OrderFrame& frame) {
 }
 
 } // namespace
+
+void console_blend_saved_point(
+    KingdomsGame& game, uint8_t no_shake, int32_t magnitude, int32_t duration
+) noexcept {
+    if (no_shake)
+        return;
+    if (game.shake_enabled) {
+        game.shake_duration = average(game.shake_duration, duration);
+        game.shake_amplitude = static_cast<int32_t>(
+            static_cast<uint32_t>(game.shake_amplitude) + static_cast<uint32_t>(magnitude)
+        );
+    } else {
+        game.shake_amplitude = magnitude;
+        game.shake_duration = duration;
+    }
+    game.shake_remaining = game.shake_duration;
+    if (game.shake_remaining > 0)
+        game.shake_enabled = 1;
+}
 
 bool console_test_point_in_view(const KingdomsGame& game, const CellPoint& point) noexcept {
     const auto right =
