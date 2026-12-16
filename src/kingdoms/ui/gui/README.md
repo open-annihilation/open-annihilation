@@ -304,9 +304,12 @@ begin with one; the desktop is `KingdomsUiBlock`) and holds no pointer to them.
    `ops::desktop_route(&desktop, &message, ToolkitAccess::codes(), access)`. The message is
    `WindowMessage`; an event to a parent is `WindowNotify`. A stage button builds its access
    without `const` and sets `access.activate_order = toolkit_rules::stage_activate_order`
-   before its release.
+   before its release. `Dialog::construct` calls `Window::construct` with the plain window
+   table and desktop records before installing the dialog table. The store supplies allocation
+   and byte lookup, and the owner creates the brush. The window test checks all three state
+   rows and the brush.
    A frame's notify handler takes `ToolkitFrameAccess`. Bodies the access does not serve yet:
-   `window_init`, `window_destroy`, `iwindow_init_fields` and
+   `window_destroy`, `iwindow_init_fields` and
    `iwnd_on_bounds` (the Kingdoms records keep no creation serial, and the frame's button is not
    bound). For `gui_is_hit_or_manager`, pass `toolkit_rules::controls.miss` as the fourth
    argument to `ops::window_default_mouse_move`. This selects `MoveMiss::handle` for a miss

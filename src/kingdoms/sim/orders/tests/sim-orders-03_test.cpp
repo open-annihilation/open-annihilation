@@ -2632,7 +2632,6 @@ struct Answers {
 
 struct World {
     KingdomsGame game{};
-    KingdomsUnit units[unit_count]{};
     KingdomsUnitDef defs[2]{};
     KingdomsPlayer players[2]{};
     KingdomsOrder orders[order_capacity]{};
@@ -2674,6 +2673,9 @@ struct World {
     int row_count = 0;
     int cursor = 0;
     bool bad = false;
+    // The slot pool can start on an odd byte. Exercise the ring and approach
+    // calls with a packed unit immediately after the status byte.
+    KingdomsUnit units[unit_count]{};
     const char* name = "";
     uint8_t pushed[max_pushed]{};
     int push_count = 0;

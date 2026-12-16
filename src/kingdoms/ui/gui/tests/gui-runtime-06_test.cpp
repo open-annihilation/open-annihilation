@@ -3,6 +3,7 @@
 
 // Window construction, pointer events, descendants and per-state images.
 #include "oa/kingdoms/ui/gui.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/test/check.hpp"
 
 #if OA_GUI_TOOLKIT_TESTS
@@ -122,8 +123,8 @@ inline constexpr ImageInfoCall image_info_calls[] = {
 };
 // End of reference cases zxzzspzggm.
 
-// Reference cases, generated: set rwvnztkzjt, 1 case. Do not edit by hand.
-enum DialogBuffer : int8_t { dialog_window };
+// Reference cases, generated: set knjgqysxzm, 1 case. Do not edit by hand.
+enum DialogBuffer : int8_t { dialog_window, dialog_images, dialog_labels, dialog_sounds };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -133,8 +134,8 @@ struct DialogRef {
 };
 
 struct DialogCase {
+    const char* name{};
     DialogRef self{};
-    int32_t window_count{};
     DialogRef result{};
     /// Index into dialog_changes.
     uint32_t first_change{};
@@ -145,7 +146,7 @@ struct DialogCase {
 };
 
 inline constexpr DialogCase dialog_cases[] = {
-    {{dialog_window, 0}, 17, {dialog_window, 0}, 0, 1, 0, 1},
+    {"complete base", {dialog_window, 0}, {dialog_window, 0}, 0, 129, 0, 7},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -156,24 +157,72 @@ struct DialogChange {
 };
 
 inline constexpr DialogChange dialog_changes[] = {
-    {dialog_window, 64, 0x02},
+    {dialog_window, 4, 0x00},   {dialog_window, 5, 0x00},   {dialog_window, 6, 0x00},
+    {dialog_window, 7, 0x00},   {dialog_window, 8, 0x00},   {dialog_window, 9, 0x00},
+    {dialog_window, 10, 0x00},  {dialog_window, 11, 0x00},  {dialog_window, 12, 0x00},
+    {dialog_window, 13, 0x00},  {dialog_window, 14, 0x00},  {dialog_window, 15, 0x00},
+    {dialog_window, 16, 0x00},  {dialog_window, 17, 0x00},  {dialog_window, 18, 0x00},
+    {dialog_window, 19, 0x00},  {dialog_window, 20, 0x00},  {dialog_window, 21, 0x01},
+    {dialog_window, 22, 0x00},  {dialog_window, 23, 0x00},  {dialog_window, 24, 0x11},
+    {dialog_window, 25, 0x00},  {dialog_window, 26, 0x00},  {dialog_window, 27, 0x00},
+    {dialog_window, 28, 0xff},  {dialog_window, 29, 0xff},  {dialog_window, 30, 0xff},
+    {dialog_window, 31, 0xff},  {dialog_window, 32, 0xff},  {dialog_window, 33, 0xff},
+    {dialog_window, 34, 0xff},  {dialog_window, 35, 0xff},  {dialog_window, 36, 0x00},
+    {dialog_window, 37, 0x00},  {dialog_window, 38, 0x00},  {dialog_window, 39, 0x00},
+    {dialog_window, 40, 0x00},  {dialog_window, 41, 0x00},  {dialog_window, 42, 0x00},
+    {dialog_window, 43, 0x00},  {dialog_window, 44, 0x00},  {dialog_window, 48, 0x00},
+    {dialog_window, 49, 0x00},  {dialog_window, 50, 0x00},  {dialog_window, 51, 0x00},
+    {dialog_window, 52, 0x00},  {dialog_window, 53, 0x00},  {dialog_window, 54, 0x00},
+    {dialog_window, 55, 0x00},  {dialog_window, 56, 0x00},  {dialog_window, 57, 0x00},
+    {dialog_window, 58, 0x00},  {dialog_window, 59, 0x00},  {dialog_window, 60, 0x01},
+    {dialog_window, 61, 0x00},  {dialog_window, 62, 0x00},  {dialog_window, 63, 0x00},
+    {dialog_window, 64, 0x02},  {dialog_window, 65, 0x00},  {dialog_window, 66, 0x00},
+    {dialog_window, 67, 0x00},  {dialog_window, 68, 0x00},  {dialog_window, 72, 0x00},
+    {dialog_window, 73, 0x11},  {dialog_window, 74, 0x00},  {dialog_window, 75, 0x38},
+    {dialog_window, 76, 0x08},  {dialog_window, 77, 0x11},  {dialog_window, 78, 0x00},
+    {dialog_window, 79, 0x38},  {dialog_window, 80, 0x08},  {dialog_window, 81, 0x11},
+    {dialog_window, 82, 0x00},  {dialog_window, 83, 0x38},  {dialog_window, 84, 0x00},
+    {dialog_window, 88, 0x00},  {dialog_window, 89, 0x12},  {dialog_window, 90, 0x00},
+    {dialog_window, 91, 0x38},  {dialog_window, 92, 0x08},  {dialog_window, 93, 0x12},
+    {dialog_window, 94, 0x00},  {dialog_window, 95, 0x38},  {dialog_window, 96, 0x08},
+    {dialog_window, 97, 0x12},  {dialog_window, 98, 0x00},  {dialog_window, 99, 0x38},
+    {dialog_window, 100, 0x00}, {dialog_window, 104, 0x00}, {dialog_window, 105, 0x13},
+    {dialog_window, 106, 0x00}, {dialog_window, 107, 0x38}, {dialog_window, 108, 0x08},
+    {dialog_window, 109, 0x13}, {dialog_window, 110, 0x00}, {dialog_window, 111, 0x38},
+    {dialog_window, 112, 0x08}, {dialog_window, 113, 0x13}, {dialog_window, 114, 0x00},
+    {dialog_window, 115, 0x38}, {dialog_window, 116, 0xff}, {dialog_window, 117, 0xff},
+    {dialog_window, 118, 0xff}, {dialog_window, 119, 0xff}, {dialog_window, 120, 0x01},
+    {dialog_images, 0, 0xff},   {dialog_images, 1, 0xff},   {dialog_images, 2, 0xff},
+    {dialog_images, 3, 0xff},   {dialog_images, 4, 0xff},   {dialog_images, 5, 0xff},
+    {dialog_images, 6, 0xff},   {dialog_images, 7, 0xff},   {dialog_labels, 0, 0xff},
+    {dialog_labels, 1, 0xff},   {dialog_labels, 2, 0xff},   {dialog_labels, 3, 0xff},
+    {dialog_labels, 4, 0xff},   {dialog_labels, 5, 0xff},   {dialog_labels, 6, 0xff},
+    {dialog_labels, 7, 0xff},   {dialog_sounds, 0, 0xff},   {dialog_sounds, 1, 0xff},
+    {dialog_sounds, 2, 0xff},   {dialog_sounds, 3, 0xff},   {dialog_sounds, 4, 0xff},
+    {dialog_sounds, 5, 0xff},   {dialog_sounds, 6, 0xff},   {dialog_sounds, 7, 0xff},
 };
 
-enum DialogCalled : uint8_t { dialog_calls_init };
+enum DialogCalled : uint8_t { dialog_calls_allocate, dialog_calls_free, dialog_calls_color };
 
 /// Every call a case made to another routine, in order: which one, its arguments as it
 /// received them (the object first where it has one) and the value it was made to return.
 struct DialogCall {
     DialogCalled called{};
     uint8_t argument_count{};
-    DialogRef arguments[1]{};
+    DialogRef arguments[4]{};
     DialogRef result{};
 };
 
 inline constexpr DialogCall dialog_calls[] = {
-    {dialog_calls_init, 1, {{dialog_window, 0}}, {dialog_window, 0}},
+    {dialog_calls_allocate, 1, {{-1, 8}}, {dialog_images, 0}},
+    {dialog_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {dialog_calls_allocate, 1, {{-1, 8}}, {dialog_labels, 0}},
+    {dialog_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {dialog_calls_allocate, 1, {{-1, 8}}, {dialog_sounds, 0}},
+    {dialog_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {dialog_calls_color, 4, {{-1, 255}, {-1, 255}, {-1, 255}, {-1, 255}}, {-1, 17}},
 };
-// End of reference cases rwvnztkzjt.
+// End of reference cases knjgqysxzm.
 
 // Reference cases, generated: set sjrpwxwrhr, 9 cases. Do not edit by hand.
 enum DescendantBuffer : int8_t {
@@ -636,37 +685,6 @@ void check_image_info() {
     }
 }
 
-void check_dialog() {
-    for (const auto& c : dialog_cases) {
-        // A local table reference stands for the dialog's operations.
-        KingdomsDialog dialog{};
-        dialog.calls = 93;
-        dialog.state_count = c.window_count;
-        const auto expected = changed(dialog, c, dialog_changes, dialog_window);
-
-        struct Base {
-            KingdomsWindow* window{};
-            unsigned calls{};
-        } base{&dialog};
-
-        gui::WindowHooks hooks{&base};
-        hooks.construct_window = [](void* context, KingdomsWindow& window) -> KingdomsWindow& {
-            auto& state = *static_cast<Base*>(context);
-            ++state.calls;
-            OA_CHECK(&window == state.window);
-            window.calls = 0;
-            window.state_count = 2;
-            return window;
-        };
-        auto& result = gui::Dialog::construct(dialog, 93, hooks);
-        const auto& call = dialog_calls[c.first_call];
-        OA_CHECK(base.calls == c.call_count && call.called == dialog_calls_init);
-        OA_CHECK(token(call.arguments[0]) == token(c.self) && token(call.result) == token(c.self));
-        OA_CHECK(token(c.result) == token(c.self) && &result == &dialog);
-        OA_CHECK(std::memcmp(&dialog, &expected, sizeof dialog) == 0);
-    }
-}
-
 void check_descendants() {
     for (const auto& c : descendant_cases) {
         struct Tree {
@@ -719,6 +737,369 @@ struct Calls {
         return call;
     }
 };
+
+// Reference cases, generated: set wkgzkkjtpz, 3 cases. Do not edit by hand.
+enum PlainWindowBuffer : int8_t {
+    plain_window_window,
+    plain_window_images,
+    plain_window_labels,
+    plain_window_sounds
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PlainWindowRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PlainWindowCase {
+    const char* name{};
+    PlainWindowRef self{};
+    PlainWindowRef result{};
+    /// Index into plain_window_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into plain_window_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PlainWindowCase plain_window_cases[] = {
+    {"ordinary brush", {plain_window_window, 0}, {plain_window_window, 0}, 0, 129, 0, 7},
+    {"first brush", {plain_window_window, 0}, {plain_window_window, 0}, 129, 129, 7, 7},
+    {"unavailable brush", {plain_window_window, 0}, {plain_window_window, 0}, 258, 129, 14, 7},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PlainWindowChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PlainWindowChange plain_window_changes[] = {
+    {plain_window_window, 4, 0x00},   {plain_window_window, 5, 0x00},
+    {plain_window_window, 6, 0x00},   {plain_window_window, 7, 0x00},
+    {plain_window_window, 8, 0x00},   {plain_window_window, 9, 0x00},
+    {plain_window_window, 10, 0x00},  {plain_window_window, 11, 0x00},
+    {plain_window_window, 12, 0x00},  {plain_window_window, 13, 0x00},
+    {plain_window_window, 14, 0x00},  {plain_window_window, 15, 0x00},
+    {plain_window_window, 16, 0x00},  {plain_window_window, 17, 0x00},
+    {plain_window_window, 18, 0x00},  {plain_window_window, 19, 0x00},
+    {plain_window_window, 20, 0x00},  {plain_window_window, 21, 0x01},
+    {plain_window_window, 22, 0x00},  {plain_window_window, 23, 0x00},
+    {plain_window_window, 24, 0x11},  {plain_window_window, 25, 0x00},
+    {plain_window_window, 26, 0x00},  {plain_window_window, 27, 0x00},
+    {plain_window_window, 28, 0xff},  {plain_window_window, 29, 0xff},
+    {plain_window_window, 30, 0xff},  {plain_window_window, 31, 0xff},
+    {plain_window_window, 32, 0xff},  {plain_window_window, 33, 0xff},
+    {plain_window_window, 34, 0xff},  {plain_window_window, 35, 0xff},
+    {plain_window_window, 36, 0x00},  {plain_window_window, 37, 0x00},
+    {plain_window_window, 38, 0x00},  {plain_window_window, 39, 0x00},
+    {plain_window_window, 40, 0x00},  {plain_window_window, 41, 0x00},
+    {plain_window_window, 42, 0x00},  {plain_window_window, 43, 0x00},
+    {plain_window_window, 44, 0x00},  {plain_window_window, 48, 0x00},
+    {plain_window_window, 49, 0x00},  {plain_window_window, 50, 0x00},
+    {plain_window_window, 51, 0x00},  {plain_window_window, 52, 0x00},
+    {plain_window_window, 53, 0x00},  {plain_window_window, 54, 0x00},
+    {plain_window_window, 55, 0x00},  {plain_window_window, 56, 0x00},
+    {plain_window_window, 57, 0x00},  {plain_window_window, 58, 0x00},
+    {plain_window_window, 59, 0x00},  {plain_window_window, 60, 0x01},
+    {plain_window_window, 61, 0x00},  {plain_window_window, 62, 0x00},
+    {plain_window_window, 63, 0x00},  {plain_window_window, 64, 0x02},
+    {plain_window_window, 65, 0x00},  {plain_window_window, 66, 0x00},
+    {plain_window_window, 67, 0x00},  {plain_window_window, 68, 0x00},
+    {plain_window_window, 72, 0x00},  {plain_window_window, 73, 0x11},
+    {plain_window_window, 74, 0x00},  {plain_window_window, 75, 0x38},
+    {plain_window_window, 76, 0x08},  {plain_window_window, 77, 0x11},
+    {plain_window_window, 78, 0x00},  {plain_window_window, 79, 0x38},
+    {plain_window_window, 80, 0x08},  {plain_window_window, 81, 0x11},
+    {plain_window_window, 82, 0x00},  {plain_window_window, 83, 0x38},
+    {plain_window_window, 84, 0x00},  {plain_window_window, 88, 0x00},
+    {plain_window_window, 89, 0x12},  {plain_window_window, 90, 0x00},
+    {plain_window_window, 91, 0x38},  {plain_window_window, 92, 0x08},
+    {plain_window_window, 93, 0x12},  {plain_window_window, 94, 0x00},
+    {plain_window_window, 95, 0x38},  {plain_window_window, 96, 0x08},
+    {plain_window_window, 97, 0x12},  {plain_window_window, 98, 0x00},
+    {plain_window_window, 99, 0x38},  {plain_window_window, 100, 0x00},
+    {plain_window_window, 104, 0x00}, {plain_window_window, 105, 0x13},
+    {plain_window_window, 106, 0x00}, {plain_window_window, 107, 0x38},
+    {plain_window_window, 108, 0x08}, {plain_window_window, 109, 0x13},
+    {plain_window_window, 110, 0x00}, {plain_window_window, 111, 0x38},
+    {plain_window_window, 112, 0x08}, {plain_window_window, 113, 0x13},
+    {plain_window_window, 114, 0x00}, {plain_window_window, 115, 0x38},
+    {plain_window_window, 116, 0xff}, {plain_window_window, 117, 0xff},
+    {plain_window_window, 118, 0xff}, {plain_window_window, 119, 0xff},
+    {plain_window_window, 120, 0x01}, {plain_window_images, 0, 0xff},
+    {plain_window_images, 1, 0xff},   {plain_window_images, 2, 0xff},
+    {plain_window_images, 3, 0xff},   {plain_window_images, 4, 0xff},
+    {plain_window_images, 5, 0xff},   {plain_window_images, 6, 0xff},
+    {plain_window_images, 7, 0xff},   {plain_window_labels, 0, 0xff},
+    {plain_window_labels, 1, 0xff},   {plain_window_labels, 2, 0xff},
+    {plain_window_labels, 3, 0xff},   {plain_window_labels, 4, 0xff},
+    {plain_window_labels, 5, 0xff},   {plain_window_labels, 6, 0xff},
+    {plain_window_labels, 7, 0xff},   {plain_window_sounds, 0, 0xff},
+    {plain_window_sounds, 1, 0xff},   {plain_window_sounds, 2, 0xff},
+    {plain_window_sounds, 3, 0xff},   {plain_window_sounds, 4, 0xff},
+    {plain_window_sounds, 5, 0xff},   {plain_window_sounds, 6, 0xff},
+    {plain_window_sounds, 7, 0xff},   {plain_window_window, 4, 0x00},
+    {plain_window_window, 5, 0x00},   {plain_window_window, 6, 0x00},
+    {plain_window_window, 7, 0x00},   {plain_window_window, 8, 0x00},
+    {plain_window_window, 9, 0x00},   {plain_window_window, 10, 0x00},
+    {plain_window_window, 11, 0x00},  {plain_window_window, 12, 0x00},
+    {plain_window_window, 13, 0x00},  {plain_window_window, 14, 0x00},
+    {plain_window_window, 15, 0x00},  {plain_window_window, 16, 0x00},
+    {plain_window_window, 17, 0x00},  {plain_window_window, 18, 0x00},
+    {plain_window_window, 19, 0x00},  {plain_window_window, 20, 0x00},
+    {plain_window_window, 21, 0x01},  {plain_window_window, 22, 0x00},
+    {plain_window_window, 23, 0x00},  {plain_window_window, 24, 0x00},
+    {plain_window_window, 25, 0x00},  {plain_window_window, 26, 0x00},
+    {plain_window_window, 27, 0x00},  {plain_window_window, 28, 0xff},
+    {plain_window_window, 29, 0xff},  {plain_window_window, 30, 0xff},
+    {plain_window_window, 31, 0xff},  {plain_window_window, 32, 0xff},
+    {plain_window_window, 33, 0xff},  {plain_window_window, 34, 0xff},
+    {plain_window_window, 35, 0xff},  {plain_window_window, 36, 0x00},
+    {plain_window_window, 37, 0x00},  {plain_window_window, 38, 0x00},
+    {plain_window_window, 39, 0x00},  {plain_window_window, 40, 0x00},
+    {plain_window_window, 41, 0x00},  {plain_window_window, 42, 0x00},
+    {plain_window_window, 43, 0x00},  {plain_window_window, 44, 0x00},
+    {plain_window_window, 48, 0x00},  {plain_window_window, 49, 0x00},
+    {plain_window_window, 50, 0x00},  {plain_window_window, 51, 0x00},
+    {plain_window_window, 52, 0x00},  {plain_window_window, 53, 0x00},
+    {plain_window_window, 54, 0x00},  {plain_window_window, 55, 0x00},
+    {plain_window_window, 56, 0x00},  {plain_window_window, 57, 0x00},
+    {plain_window_window, 58, 0x00},  {plain_window_window, 59, 0x00},
+    {plain_window_window, 60, 0x01},  {plain_window_window, 61, 0x00},
+    {plain_window_window, 62, 0x00},  {plain_window_window, 63, 0x00},
+    {plain_window_window, 64, 0x02},  {plain_window_window, 65, 0x00},
+    {plain_window_window, 66, 0x00},  {plain_window_window, 67, 0x00},
+    {plain_window_window, 68, 0x00},  {plain_window_window, 72, 0x00},
+    {plain_window_window, 73, 0x11},  {plain_window_window, 74, 0x00},
+    {plain_window_window, 75, 0x38},  {plain_window_window, 76, 0x08},
+    {plain_window_window, 77, 0x11},  {plain_window_window, 78, 0x00},
+    {plain_window_window, 79, 0x38},  {plain_window_window, 80, 0x08},
+    {plain_window_window, 81, 0x11},  {plain_window_window, 82, 0x00},
+    {plain_window_window, 83, 0x38},  {plain_window_window, 84, 0x00},
+    {plain_window_window, 88, 0x00},  {plain_window_window, 89, 0x12},
+    {plain_window_window, 90, 0x00},  {plain_window_window, 91, 0x38},
+    {plain_window_window, 92, 0x08},  {plain_window_window, 93, 0x12},
+    {plain_window_window, 94, 0x00},  {plain_window_window, 95, 0x38},
+    {plain_window_window, 96, 0x08},  {plain_window_window, 97, 0x12},
+    {plain_window_window, 98, 0x00},  {plain_window_window, 99, 0x38},
+    {plain_window_window, 100, 0x00}, {plain_window_window, 104, 0x00},
+    {plain_window_window, 105, 0x13}, {plain_window_window, 106, 0x00},
+    {plain_window_window, 107, 0x38}, {plain_window_window, 108, 0x08},
+    {plain_window_window, 109, 0x13}, {plain_window_window, 110, 0x00},
+    {plain_window_window, 111, 0x38}, {plain_window_window, 112, 0x08},
+    {plain_window_window, 113, 0x13}, {plain_window_window, 114, 0x00},
+    {plain_window_window, 115, 0x38}, {plain_window_window, 116, 0xff},
+    {plain_window_window, 117, 0xff}, {plain_window_window, 118, 0xff},
+    {plain_window_window, 119, 0xff}, {plain_window_window, 120, 0x01},
+    {plain_window_images, 0, 0xff},   {plain_window_images, 1, 0xff},
+    {plain_window_images, 2, 0xff},   {plain_window_images, 3, 0xff},
+    {plain_window_images, 4, 0xff},   {plain_window_images, 5, 0xff},
+    {plain_window_images, 6, 0xff},   {plain_window_images, 7, 0xff},
+    {plain_window_labels, 0, 0xff},   {plain_window_labels, 1, 0xff},
+    {plain_window_labels, 2, 0xff},   {plain_window_labels, 3, 0xff},
+    {plain_window_labels, 4, 0xff},   {plain_window_labels, 5, 0xff},
+    {plain_window_labels, 6, 0xff},   {plain_window_labels, 7, 0xff},
+    {plain_window_sounds, 0, 0xff},   {plain_window_sounds, 1, 0xff},
+    {plain_window_sounds, 2, 0xff},   {plain_window_sounds, 3, 0xff},
+    {plain_window_sounds, 4, 0xff},   {plain_window_sounds, 5, 0xff},
+    {plain_window_sounds, 6, 0xff},   {plain_window_sounds, 7, 0xff},
+    {plain_window_window, 4, 0x00},   {plain_window_window, 5, 0x00},
+    {plain_window_window, 6, 0x00},   {plain_window_window, 7, 0x00},
+    {plain_window_window, 8, 0x00},   {plain_window_window, 9, 0x00},
+    {plain_window_window, 10, 0x00},  {plain_window_window, 11, 0x00},
+    {plain_window_window, 12, 0x00},  {plain_window_window, 13, 0x00},
+    {plain_window_window, 14, 0x00},  {plain_window_window, 15, 0x00},
+    {plain_window_window, 16, 0x00},  {plain_window_window, 17, 0x00},
+    {plain_window_window, 18, 0x00},  {plain_window_window, 19, 0x00},
+    {plain_window_window, 20, 0x00},  {plain_window_window, 21, 0x01},
+    {plain_window_window, 22, 0x00},  {plain_window_window, 23, 0x00},
+    {plain_window_window, 24, 0xff},  {plain_window_window, 25, 0xff},
+    {plain_window_window, 26, 0xff},  {plain_window_window, 27, 0xff},
+    {plain_window_window, 28, 0xff},  {plain_window_window, 29, 0xff},
+    {plain_window_window, 30, 0xff},  {plain_window_window, 31, 0xff},
+    {plain_window_window, 32, 0xff},  {plain_window_window, 33, 0xff},
+    {plain_window_window, 34, 0xff},  {plain_window_window, 35, 0xff},
+    {plain_window_window, 36, 0x00},  {plain_window_window, 37, 0x00},
+    {plain_window_window, 38, 0x00},  {plain_window_window, 39, 0x00},
+    {plain_window_window, 40, 0x00},  {plain_window_window, 41, 0x00},
+    {plain_window_window, 42, 0x00},  {plain_window_window, 43, 0x00},
+    {plain_window_window, 44, 0x00},  {plain_window_window, 48, 0x00},
+    {plain_window_window, 49, 0x00},  {plain_window_window, 50, 0x00},
+    {plain_window_window, 51, 0x00},  {plain_window_window, 52, 0x00},
+    {plain_window_window, 53, 0x00},  {plain_window_window, 54, 0x00},
+    {plain_window_window, 55, 0x00},  {plain_window_window, 56, 0x00},
+    {plain_window_window, 57, 0x00},  {plain_window_window, 58, 0x00},
+    {plain_window_window, 59, 0x00},  {plain_window_window, 60, 0x01},
+    {plain_window_window, 61, 0x00},  {plain_window_window, 62, 0x00},
+    {plain_window_window, 63, 0x00},  {plain_window_window, 64, 0x02},
+    {plain_window_window, 65, 0x00},  {plain_window_window, 66, 0x00},
+    {plain_window_window, 67, 0x00},  {plain_window_window, 68, 0x00},
+    {plain_window_window, 72, 0x00},  {plain_window_window, 73, 0x11},
+    {plain_window_window, 74, 0x00},  {plain_window_window, 75, 0x38},
+    {plain_window_window, 76, 0x08},  {plain_window_window, 77, 0x11},
+    {plain_window_window, 78, 0x00},  {plain_window_window, 79, 0x38},
+    {plain_window_window, 80, 0x08},  {plain_window_window, 81, 0x11},
+    {plain_window_window, 82, 0x00},  {plain_window_window, 83, 0x38},
+    {plain_window_window, 84, 0x00},  {plain_window_window, 88, 0x00},
+    {plain_window_window, 89, 0x12},  {plain_window_window, 90, 0x00},
+    {plain_window_window, 91, 0x38},  {plain_window_window, 92, 0x08},
+    {plain_window_window, 93, 0x12},  {plain_window_window, 94, 0x00},
+    {plain_window_window, 95, 0x38},  {plain_window_window, 96, 0x08},
+    {plain_window_window, 97, 0x12},  {plain_window_window, 98, 0x00},
+    {plain_window_window, 99, 0x38},  {plain_window_window, 100, 0x00},
+    {plain_window_window, 104, 0x00}, {plain_window_window, 105, 0x13},
+    {plain_window_window, 106, 0x00}, {plain_window_window, 107, 0x38},
+    {plain_window_window, 108, 0x08}, {plain_window_window, 109, 0x13},
+    {plain_window_window, 110, 0x00}, {plain_window_window, 111, 0x38},
+    {plain_window_window, 112, 0x08}, {plain_window_window, 113, 0x13},
+    {plain_window_window, 114, 0x00}, {plain_window_window, 115, 0x38},
+    {plain_window_window, 116, 0xff}, {plain_window_window, 117, 0xff},
+    {plain_window_window, 118, 0xff}, {plain_window_window, 119, 0xff},
+    {plain_window_window, 120, 0x01}, {plain_window_images, 0, 0xff},
+    {plain_window_images, 1, 0xff},   {plain_window_images, 2, 0xff},
+    {plain_window_images, 3, 0xff},   {plain_window_images, 4, 0xff},
+    {plain_window_images, 5, 0xff},   {plain_window_images, 6, 0xff},
+    {plain_window_images, 7, 0xff},   {plain_window_labels, 0, 0xff},
+    {plain_window_labels, 1, 0xff},   {plain_window_labels, 2, 0xff},
+    {plain_window_labels, 3, 0xff},   {plain_window_labels, 4, 0xff},
+    {plain_window_labels, 5, 0xff},   {plain_window_labels, 6, 0xff},
+    {plain_window_labels, 7, 0xff},   {plain_window_sounds, 0, 0xff},
+    {plain_window_sounds, 1, 0xff},   {plain_window_sounds, 2, 0xff},
+    {plain_window_sounds, 3, 0xff},   {plain_window_sounds, 4, 0xff},
+    {plain_window_sounds, 5, 0xff},   {plain_window_sounds, 6, 0xff},
+    {plain_window_sounds, 7, 0xff},
+};
+
+enum PlainWindowCalled : uint8_t {
+    plain_window_calls_allocate,
+    plain_window_calls_free,
+    plain_window_calls_color
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PlainWindowCall {
+    PlainWindowCalled called{};
+    uint8_t argument_count{};
+    PlainWindowRef arguments[4]{};
+    PlainWindowRef result{};
+};
+
+inline constexpr PlainWindowCall plain_window_calls[] = {
+    {plain_window_calls_allocate, 1, {{-1, 8}}, {plain_window_images, 0}},
+    {plain_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {plain_window_calls_allocate, 1, {{-1, 8}}, {plain_window_labels, 0}},
+    {plain_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {plain_window_calls_allocate, 1, {{-1, 8}}, {plain_window_sounds, 0}},
+    {plain_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {plain_window_calls_color, 4, {{-1, 255}, {-1, 255}, {-1, 255}, {-1, 255}}, {-1, 17}},
+    {plain_window_calls_allocate, 1, {{-1, 8}}, {plain_window_images, 0}},
+    {plain_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {plain_window_calls_allocate, 1, {{-1, 8}}, {plain_window_labels, 0}},
+    {plain_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {plain_window_calls_allocate, 1, {{-1, 8}}, {plain_window_sounds, 0}},
+    {plain_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {plain_window_calls_color, 4, {{-1, 255}, {-1, 255}, {-1, 255}, {-1, 255}}, {-1, 0}},
+    {plain_window_calls_allocate, 1, {{-1, 8}}, {plain_window_images, 0}},
+    {plain_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {plain_window_calls_allocate, 1, {{-1, 8}}, {plain_window_labels, 0}},
+    {plain_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {plain_window_calls_allocate, 1, {{-1, 8}}, {plain_window_sounds, 0}},
+    {plain_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {plain_window_calls_color, 4, {{-1, 255}, {-1, 255}, {-1, 255}, {-1, 255}}, {-1, 4294967295}},
+};
+
+// End of reference cases wkgzkkjtpz.
+
+/// Checks every state row and the window bytes, including padding left between the rows.
+template <auto first_row, auto allocate, auto free_row, auto color, class Call, size_t N>
+void check_construction(
+    const auto& cases, const auto& changes, const Call (&calls)[N], auto construct
+) {
+    using Rows = std::array<std::array<uint8_t, 12>, 3>;
+
+    struct Storage {
+        Calls<Call> calls;
+        std::array<oa_ref32, 3> blocks{};
+        Rows rows{};
+    };
+
+    for (const auto& c : cases) {
+        KingdomsWindow window;
+        std::memset(&window, 0xa5, sizeof window);
+        constexpr oa_ref32 window_calls = 93;
+        auto expected = window;
+        expected.calls = window_calls;
+        Rows rows{};
+        auto bytes = std::as_writable_bytes(std::span(&expected, 1));
+        for (const auto& edit : std::span(changes).subspan(c.first_change, c.change_count)) {
+            if (edit.buffer == c.self.buffer)
+                bytes[edit.offset] = static_cast<std::byte>(edit.value);
+            else
+                rows.at(static_cast<size_t>(edit.buffer - first_row)).at(edit.offset) = edit.value;
+        }
+        // Issue the same storage references so the entire record can be compared.
+        Storage storage{
+            {std::span(calls).subspan(c.first_call, c.call_count)},
+            {expected.frame_begin, expected.text_begin, expected.sound_begin}
+        };
+        gui::DesktopRecords records{};
+        records.store.context = &storage;
+        records.store.allocate = [](void* context, uint32_t size) {
+            auto& s = *static_cast<Storage*>(context);
+            const auto& allocation = s.calls.take(allocate);
+            OA_CHECK(size == allocation.arguments[0].offset);
+            // All three rows start empty. The store ignores a release of null.
+            const auto& release = s.calls.take(free_row);
+            OA_CHECK(release.arguments[0].buffer == -1 && release.arguments[0].offset == 0);
+            return s.blocks.at(static_cast<size_t>(allocation.result.buffer - first_row));
+        };
+        records.store.bytes = [](void* context, oa_ref32 address) -> uint8_t* {
+            auto& s = *static_cast<Storage*>(context);
+            for (size_t i = 0; i < s.blocks.size(); ++i) {
+                const auto offset = address - s.blocks[i];
+                if (offset < s.rows[i].size())
+                    return s.rows[i].data() + offset;
+            }
+            std::abort();
+        };
+        records.hooks.context = &storage;
+        records.hooks.create_color = [](void* context, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+            const auto& call = static_cast<Storage*>(context)->calls.take(color);
+            OA_CHECK(r == call.arguments[0].offset && g == call.arguments[1].offset);
+            OA_CHECK(b == call.arguments[2].offset && a == call.arguments[3].offset);
+            return static_cast<int32_t>(call.result.offset);
+        };
+        auto& result = construct(window, window_calls, records);
+        OA_CHECK(c.result.buffer == c.self.buffer && c.result.offset == 0);
+        OA_CHECK(&result == &window);
+        OA_CHECK(storage.calls.remaining.empty());
+        OA_CHECK(storage.rows == rows);
+        OA_CHECK(std::memcmp(&window, &expected, sizeof window) == 0);
+    }
+}
+
+void check_windows() {
+    check_construction<
+        plain_window_images,
+        plain_window_calls_allocate,
+        plain_window_calls_free,
+        plain_window_calls_color>(
+        plain_window_cases, plain_window_changes, plain_window_calls, gui::Window::construct
+    );
+    check_construction<dialog_images, dialog_calls_allocate, dialog_calls_free, dialog_calls_color>(
+        dialog_cases,
+        dialog_changes,
+        dialog_calls,
+        [](KingdomsDialog& dialog, oa_ref32 calls, const gui::DesktopRecords& records)
+            -> KingdomsDialog& { return gui::Dialog::construct(dialog, calls, 72, records); }
+    );
+}
 
 void check_motion() {
     for (const auto& c : motion_cases) {
@@ -3010,7 +3391,7 @@ void check_lifetime() {
 
 int main() {
     check_image_info();
-    check_dialog();
+    check_windows();
     check_descendants();
     check_motion();
     check_frames();

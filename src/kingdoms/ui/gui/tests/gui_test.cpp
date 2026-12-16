@@ -5,6 +5,7 @@
 // names the routine. The groups together are the module's whole list.
 
 #include "oa/kingdoms/ui/gui.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 
 #include "oa/test/check.hpp"
 
@@ -250,9 +251,9 @@ int main() {
         std::istringstream input{"1"};
         (void)oa::kingdoms::ui::gui::button_load_from_stream(button, input, {});
     });
-    expect_named_end("Window::construct", [](std::string_view) {
+    expect_named_end("ToolkitStore::allocate", [](std::string_view) {
         oa::kingdoms::KingdomsDialog dialog{};
-        oa::kingdoms::ui::gui::Dialog::construct(dialog, 93, {});
+        oa::kingdoms::ui::gui::Dialog::construct(dialog, 93, 72, {});
     });
     expect_named_end("gui_desktop_width", [](std::string_view) {
         oa::kingdoms::KingdomsDockBar bar{};

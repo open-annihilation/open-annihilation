@@ -617,9 +617,10 @@ int32_t seek_wait(ReclaimEnv& env, KingdomsUnit& unit, KingdomsOrder& order, uin
     }
     if (unit.motion != 0) {
         KingdomsUnit* target = unit_from(env, order.target);
+        const int32_t point[3] = {target->pos_x, target->pos_y, target->pos_z};
         order_attach_ring(
             order,
-            &target->pos_x,
+            point,
             static_cast<uint32_t>(order.extra),
             static_cast<uint32_t>(order.count),
             queue_of(env)

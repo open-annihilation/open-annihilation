@@ -3,6 +3,9 @@
 
 #include "oa/kingdoms/ui/gui.hpp"
 
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+
 namespace oa::kingdoms::ui::gui {
 namespace {
 
@@ -31,9 +34,23 @@ void gui_copy_image_info(
     );
 }
 
-KingdomsDialog&
-Dialog::construct(KingdomsDialog& dialog, oa_ref32 calls, const WindowHooks& hooks) {
-    required(hooks.construct_window, "Window::construct")(hooks.context, dialog);
+KingdomsWindow&
+Window::construct(KingdomsWindow& window, oa_ref32 calls, const DesktopRecords& records) {
+    const CallTable table{calls};
+    toolkit_ops::window_init<toolkit_rules::window_serial>(
+        &window,
+        &table,
+        OA_KINGDOMS_WINDOW_STATES,
+        toolkit_rules::window_initial_state,
+        ToolkitAccess(records.store, records.hooks, records.desktop)
+    );
+    return window;
+}
+
+KingdomsDialog& Dialog::construct(
+    KingdomsDialog& dialog, oa_ref32 calls, oa_ref32 window_calls, const DesktopRecords& records
+) {
+    Window::construct(dialog, window_calls, records);
     dialog.calls = calls;
     return dialog;
 }

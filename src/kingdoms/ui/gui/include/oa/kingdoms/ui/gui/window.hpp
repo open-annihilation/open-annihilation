@@ -37,8 +37,6 @@ OA_ASSERT_OFFSET(WindowMessage, buttons, 16);
 /// Each operation is required on the paths that use it. A missing operation ends the program.
 struct WindowHooks {
     void* context{};
-    /// Initializes the base window in place and returns it. Required for dialogs.
-    KingdomsWindow& (*construct_window)(void*, KingdomsWindow&){};
     /// Reads one child reference from the specified vector slot. Required for nonempty lists.
     oa_ref32 (*child_at)(void*, oa_ref32 slot){};
     /// Resolves a nonzero child reference. Required when descending into a subtree.
@@ -65,16 +63,30 @@ struct WindowHooks {
 
 struct DesktopRecords;
 
+/// Builds the base record of a window or control.
+struct Window {
+    /// Initializes a fresh window with two states and an opaque white brush.
+    ///
+    /// @param[out] window storage for the window
+    /// @param calls reference to the window operations
+    /// @param records state row storage and brush services
+    /// @return the same window
+    static KingdomsWindow&
+    construct(KingdomsWindow& window, oa_ref32 calls, const DesktopRecords& records);
+};
+
 /// Provides dialog operations on a window-sized record.
 struct Dialog {
     /// Initializes a window and then installs the dialog's operations.
     ///
     /// @param[out] dialog storage for the dialog
     /// @param calls reference to the dialog operations
-    /// @param hooks base window initializer
+    /// @param window_calls reference to the base window operations
+    /// @param records state row storage and brush services
     /// @return the same dialog
-    static KingdomsDialog&
-    construct(KingdomsDialog& dialog, oa_ref32 calls, const WindowHooks& hooks);
+    static KingdomsDialog& construct(
+        KingdomsDialog& dialog, oa_ref32 calls, oa_ref32 window_calls, const DesktopRecords& records
+    );
 
     /// Handles a left press, sounding the refusal beep outside the dialog.
     ///

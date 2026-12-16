@@ -217,6 +217,10 @@ inline constexpr int32_t last_typed_key = 0x100;
 /// mxrzxgrkmz.
 inline constexpr int32_t single_edit_last_typed_key = 0xff;
 
+/// A plain window opens in its ordinary state and has no creation sequence.
+inline constexpr int32_t window_initial_state = 1;
+inline constexpr auto window_serial = toolkit_ops::WindowSerial::absent;
+
 /// A slider's range, index, page step, repeat delay, state count and state
 /// when it is built: set yttyvxkyyw.
 inline constexpr int32_t slider_initial_range = 100;
@@ -368,6 +372,36 @@ class ToolkitAccess {
     void set_height(R& self, int32_t value) const noexcept {
         window_of(self).height = value;
     }
+
+    /// Clears the fields of a new window without changing its vector padding.
+    void clear(KingdomsWindow& w) const noexcept {
+        w.left = w.top = w.width = w.height = 0;
+        w.enabled = w.active = w.close = 0;
+        w.name = w.parent = 0;
+        w.children_vector = w.frame_vector = w.text_vector = w.sound_vector = 0;
+        w.children_begin = w.children_end = w.children_cap = 0;
+        w.state_index = w.state_count = 0;
+        w.frame_begin = w.frame_end = w.frame_cap = 0;
+        w.text_begin = w.text_end = w.text_cap = 0;
+        w.sound_begin = w.sound_end = w.sound_cap = 0;
+    }
+
+    /// Installs the window's handler table.
+    void set_ops(KingdomsWindow& w, const CallTable* table) const noexcept {
+        w.calls = table->table;
+    }
+
+    /// Sets whether the window accepts a hit.
+    void set_focusable(KingdomsWindow& w, uint8_t value) const noexcept { w.hittable = value; }
+
+    /// Selects the window's pointer image.
+    void set_cursor_id(KingdomsWindow& w, int32_t value) const noexcept { w.cursor_id = value; }
+
+    /// Installs the window's help text handle.
+    void set_text_handle(KingdomsWindow& w, int32_t value) const noexcept { w.help_text = value; }
+
+    /// Sets whether the window writes its children with its own record.
+    void set_reserved(KingdomsWindow& w, uint8_t value) const noexcept { w.write_children = value; }
 
     /// The record's current state index.
     template <class R>

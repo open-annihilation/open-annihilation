@@ -446,8 +446,11 @@ void window_create(
     window_set_bounds(self, x, y, width, height, parent, visible, access);
 }
 
-/// Zeroes a record and gives it the caller's initial state count, state and white colour.
-template <class Record, class Ops, class Access>
+/// Only records with a creation sequence take a serial from the desktop.
+enum class WindowSerial { assign, absent };
+
+/// Initializes the record with the caller's state count, state and white colour.
+template <WindowSerial serial = WindowSerial::assign, class Record, class Ops, class Access>
 void window_init(
     Record* self, const Ops* ops, int32_t default_count, int32_t normal_state, const Access& access
 ) {
@@ -459,7 +462,8 @@ void window_init(
     access.set_font(*self, access.empty_handle());
     access.set_text_handle(*self, access.empty_handle());
     access.set_reserved(*self, 1);
-    access.set_created(*self, access.next_serial());
+    if constexpr (serial == WindowSerial::assign)
+        access.set_created(*self, access.next_serial());
     window_set_state_count(self, default_count, access);
     window_set_state(self, normal_state, access);
     window_set_color(self, 0xFF, 0xFF, 0xFF, 0xFF, access);
