@@ -17,6 +17,18 @@ Two cases remain pending. The shared stage reserves three bytes for the
 header and refuses payloads above 2797 bytes. The shared decoder rejects
 empty datagrams and bodies too large for its storage.
 
+The join word starts at 17. The send path stages one frame and retains the
+destination after sending. The receive path uses the ten playable seats to
+reclaim slots and the Kingdoms record lengths to split frames. A fresh frame
+spreads records from the previous frame tick. A busy ring brings its records
+due immediately and leaves the new frame for retry.
+
+`kingdoms-netgame-transport-03` checks the join word, sends, seat lookup,
+record sizes, tick spacing, wraparound and queue limits. The shared storage
+has no retained send pool or separate allocation and release of receive
+buffers. Rebinding a slot clears its ring. Delivery of parked frames and
+the connection to the packet pump remain pending.
+
 Each unit has a header, a source and a test.
 
 | Unit | Header | Source |

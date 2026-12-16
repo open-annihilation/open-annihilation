@@ -39,7 +39,7 @@ void print_not_implemented() {
             std::fputc('\n', stdout);
         }
     }
-    OA_CHECK(total == 2);
+    OA_CHECK(total == 11);
 }
 
 #ifndef _WIN32
