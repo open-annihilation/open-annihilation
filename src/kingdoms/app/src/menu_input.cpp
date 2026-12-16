@@ -23,6 +23,7 @@
 
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/ui.hpp"
+#include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/kingdoms/ui/console/commands.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
@@ -249,7 +250,8 @@ struct MenuInput::Records {
     oa_ref32* battle_cursor{};
     oa_ref32 held_cursor{};
     bool choosing_map{};
-    oa_ref32 player_edit{};
+    bool entering_address{};
+    oa_ref32 line_edit{};
     oa_ref32 accept{};
     static constexpr uint32_t player_limit = OA_KINGDOMS_PLAYER_NAME_BYTES - 1;
     bool shift_left{};
@@ -718,8 +720,10 @@ struct MenuInput::Records {
     static uint32_t window_bytes(const formats::gui::Widget& child) {
         if (same_name(child.name.text, "BottomBar"))
             return sizeof(ui::hud::BottomBar);
-        return same_name(child.name.text, "PlayerEditName") ? sizeof(KingdomsSingleEdit)
-                                                            : sizeof(KingdomsWindow);
+        return (same_name(child.name.text, "PlayerEditName") ||
+                same_name(child.name.text, "TCPIPAddress"))
+                   ? sizeof(KingdomsSingleEdit)
+                   : sizeof(KingdomsWindow);
     }
 
     std::vector<oa_ref32> add_children(oa_ref32 parent, const oa::formats::gui::Widget& root) {
@@ -790,7 +794,14 @@ struct MenuInput::Records {
         const oa_ref32 list = allocate(4);
         panel_kind = root.kind;
         choosing_map = !room_map.empty();
-        if (choosing_map) {
+        entering_address = std::ranges::any_of(root.children, [](const auto& child) {
+            return same_name(child.name.text, "TCPIPAddress");
+        });
+        if (entering_address) {
+            using netgame::lobby::AddressDialog;
+            panel = allocate(sizeof(AddressDialog));
+            std::construct_at(reinterpret_cast<AddressDialog*>(at(panel)));
+        } else if (choosing_map) {
             using ui::frontend::profiles::MapChooser;
             panel = allocate(sizeof(MapChooser));
             auto& chooser = *std::construct_at(reinterpret_cast<MapChooser*>(at(panel)));
@@ -838,15 +849,20 @@ struct MenuInput::Records {
         for (size_t index = 0; index < children.size(); ++index) {
             const auto& widget = root.children[index];
             const oa_ref32 window = children[index];
-            if (same_name(widget.name.text, "PlayerEditName")) {
-                player_edit = window;
+            if (same_name(widget.name.text, "PlayerEditName") ||
+                same_name(widget.name.text, "TCPIPAddress")) {
+                line_edit = window;
+                if (entering_address)
+                    record<netgame::lobby::AddressDialog>(panel).edit = window;
+                constexpr uint32_t address_limit = sizeof(netgame::lobby::BattleRoom::address) - 1;
+                const auto limit = entering_address ? address_limit : player_limit;
                 auto& edit = record<KingdomsSingleEdit>(window);
-                edit.text.characters = allocate(player_limit + 1);
-                edit.text.capacity = player_limit;
+                edit.text.characters = allocate(limit + 1);
+                edit.text.capacity = limit;
                 edit.inset = widget.inset;
-                edit.length_limit = player_limit;
+                edit.length_limit = limit;
                 for (const char c : widget.edit_text.text)
-                    edit_name(edit, c);
+                    edit_line(edit, c);
             }
             if (same_name(widget.name.text, "OK"))
                 accept = window;
@@ -888,8 +904,8 @@ struct MenuInput::Records {
         }
     }
 
-    /// Appends to the player name or removes its last character.
-    void edit_name(KingdomsSingleEdit& edit, int32_t key) {
+    /// Appends to the focused edit or removes its last character.
+    void edit_line(KingdomsSingleEdit& edit, int32_t key) {
         auto length = edit.text.length;
         auto* characters = at(edit.text.characters);
         if (key == '\b') {
@@ -905,7 +921,7 @@ struct MenuInput::Records {
         edit.text.length = length;
         edit.text_length = edit.caret = edit.selection_start = edit.selection_end =
             static_cast<int32_t>(length);
-        if (accept)
+        if (accept && !entering_address)
             record<KingdomsWindow>(accept).state_index = length ? 2 : 0;
         changed = true;
     }
@@ -913,12 +929,12 @@ struct MenuInput::Records {
     void bind() {
         hooks.edit_insert_character = [](void* context, oa_ref32 slot, int32_t key) {
             auto& self = *static_cast<Records*>(context);
-            self.edit_name(self.record<KingdomsSingleEdit>(slot), key);
+            self.edit_line(self.record<KingdomsSingleEdit>(slot), key);
         };
         hooks.edit_erase_character = [](void* context, oa_ref32 slot, bool forward) {
             auto& self = *static_cast<Records*>(context);
             if (!forward)
-                self.edit_name(self.record<KingdomsSingleEdit>(slot), '\b');
+                self.edit_line(self.record<KingdomsSingleEdit>(slot), '\b');
         };
         store.context = this;
         store.allocate = [](void* context, uint32_t count) {
@@ -2576,19 +2592,19 @@ bool MenuInput::handle(const MenuEvent& event) {
     message.y = r.pointer_y;
     message.buttons = r.held;
     r.changed = false;
-    if (r.player_edit &&
+    if (r.line_edit &&
         (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)) {
         if (event.key == menu_keys::left_shift)
             r.shift_left = event.kind == MenuEvent::Kind::key;
         if (event.key == menu_keys::right_shift)
             r.shift_right = event.kind == MenuEvent::Kind::key;
     }
-    if (r.player_edit && event.kind == MenuEvent::Kind::key &&
+    if (r.line_edit && event.kind == MenuEvent::Kind::key &&
         (event.key == '\b' || (event.key >= ' ' && event.key < 127))) {
         if ((r.shift_left || r.shift_right) && message.key >= 'a' && message.key <= 'z')
             message.key -= 'a' - 'A';
         (void)gui::gui_dispatch_edit_key(
-            r.record<KingdomsSingleEdit>(r.player_edit), &message, r.desk()
+            r.record<KingdomsSingleEdit>(r.line_edit), &message, r.desk()
         );
         return r.changed;
     }
@@ -2604,11 +2620,31 @@ bool MenuInput::handle(const MenuEvent& event) {
     return r.changed;
 }
 
-std::string MenuInput::player_name() const {
+void MenuInput::exchange_address(KingdomsGame& game, platform::Options& options, bool load) {
     auto& r = *records_;
-    if (!r.player_edit)
+    if (!r.entering_address || !r.line_edit)
+        throw std::runtime_error("The address dialog has no address field.");
+    netgame::lobby::BattleRoomHooks hooks{};
+    hooks.context = &r;
+    hooks.set_edit = [](void* context, KingdomsSingleEdit& edit, const char* value) {
+        auto& owner = *static_cast<Records*>(context);
+        while (edit.text.length)
+            owner.edit_line(edit, '\b');
+        for (; *value; ++value)
+            owner.edit_line(edit, *value);
+    };
+    const auto desktop = r.desk();
+    netgame::lobby::BattleRoom room{game, r.screen_state, r.screen_hooks, desktop, options, hooks};
+    netgame::lobby::net_store_game_address(
+        r.record<netgame::lobby::AddressDialog>(r.panel), load, room
+    );
+}
+
+std::string MenuInput::edit_text() const {
+    auto& r = *records_;
+    if (!r.line_edit)
         return {};
-    const auto& edit = r.record<KingdomsSingleEdit>(r.player_edit);
+    const auto& edit = r.record<KingdomsSingleEdit>(r.line_edit);
     return {reinterpret_cast<const char*>(r.at(edit.text.characters)), edit.text.length};
 }
 

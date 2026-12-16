@@ -63,8 +63,8 @@ class LanRoom {
     ~LanRoom();
 
     /// Sets the socket interface and directed search target before opening a room.
-    /// @param local address of this machine on the selected network
-    /// @param target host address for a guest, unused by a host
+    /// @param local local interface, empty for automatic routing on the guest
+    /// @param target host address, empty for a subnet search, unused by a host
     /// @return false if the socket is open or an address is unavailable
     [[nodiscard]] bool addresses(const std::string& local, const std::string& target);
     /// Refreshes the list of compatible games on the selected network.

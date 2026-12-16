@@ -96,8 +96,15 @@ struct Runtime {
     std::vector<std::pair<uint8_t, std::string>> playable_sides{};
     std::vector<std::string> maps{};
     KingdomsListBox map_list{};
-    /// The host's battle room behind the installed map dialog.
-    std::optional<present::surface::Frame> map_background{};
+    /// The room or game list behind its map or address dialog.
+    std::optional<present::surface::Frame> lan_background{};
+
+    /// Returns whether the host is selecting a map.
+    [[nodiscard]] bool choosing_map() const { return in_room && lan_background.has_value(); }
+
+    /// Returns whether the guest is entering a search address.
+    [[nodiscard]] bool entering_address() const { return !in_room && lan_background.has_value(); }
+
     bool in_multiplayer{};
     bool in_room{};
     std::unique_ptr<LanRoom> lan{};

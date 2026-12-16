@@ -18,6 +18,7 @@
 #include "oa/platform/preferences.hpp"
 #include "input_script.hpp"
 #include "lan.hpp"
+#include "match_state.hpp"
 #include "menu_controls.hpp"
 #include "menu_input.hpp"
 #include "run_frames.hpp"
@@ -199,7 +200,7 @@ bool compose_menu(Runtime& runtime) {
     for (std::size_t index = 0; index < shown.children.size(); ++index)
         shown.children[index].state = runtime.menu->state(index);
     runtime.menu->apply_help(shown, runtime.overlay.help_text(runtime.menu->help_text()));
-    runtime.composed = runtime.map_background ? *runtime.map_background : *runtime.background_frame;
+    runtime.composed = runtime.lan_background ? *runtime.lan_background : *runtime.background_frame;
     if (runtime.story) {
         auto& story = *runtime.story;
         if (story.choosing) {
@@ -213,20 +214,24 @@ bool compose_menu(Runtime& runtime) {
                 return false;
             }
             dim_frame(frame);
-            for (auto& field : shown.children) {
-                if (same_name(field.name.text, "PlayerEditName")) {
-                    field.kind = formats::gui::Kind::static_widget;
-                    field.x += field.inset;
-                    for (auto& line : field.texts)
-                        line.alignment = 1;
-                    caption(field, story.player);
-                }
-            }
         }
         if (!story.notice.empty())
             for (auto& field : shown.children)
                 if (same_name(field.name.text, "HelpText"))
                     caption(field, story.notice);
+    }
+    if (runtime.entering_address() || (runtime.story && runtime.story->choosing)) {
+        for (auto& field : shown.children) {
+            if (!same_name(
+                    field.name.text, runtime.entering_address() ? "TCPIPAddress" : "PlayerEditName"
+                ))
+                continue;
+            field.kind = formats::gui::Kind::static_widget;
+            field.x += field.inset;
+            for (auto& line : field.texts)
+                line.alignment = 1;
+            caption(field, runtime.menu->edit_text());
+        }
     }
     if (runtime.covered_menu) {
         auto problem = draw_panel(*runtime.store, shown, *runtime.composed, runtime.pictures);
@@ -235,11 +240,11 @@ bool compose_menu(Runtime& runtime) {
             return false;
         }
     }
-    const bool choosing_map = runtime.in_setup || runtime.map_background.has_value();
+    const bool choosing_map = runtime.in_setup || runtime.choosing_map();
     if (choosing_map || (runtime.story && runtime.story->choosing)) {
         auto& frame = *runtime.composed;
         const auto& choices = choosing_map ? runtime.map_list : runtime.story->choices;
-        const auto name = runtime.map_background ? "MapName"
+        const auto name = runtime.choosing_map() ? "MapName"
                           : runtime.in_setup     ? "MapNameTemplate"
                                                  : "CampaignName";
         int32_t row = choices.first_visible;
@@ -734,10 +739,10 @@ bool prepare_setup(Runtime& runtime) {
                 control,
                 room ? room->host_info().map_name : runtime.maps.at(runtime.map_list.selection)
             );
-        if ((!room || runtime.map_background) && same_name(control.name.text, "MapList")) {
+        if ((!room || runtime.choosing_map()) && same_name(control.name.text, "MapList")) {
             if (auto error = append_list_rows(
                     control,
-                    runtime.map_background ? "MapName" : "MapNameTemplate",
+                    runtime.choosing_map() ? "MapName" : "MapNameTemplate",
                     runtime.map_list,
                     fields,
                     [&](size_t index) -> const std::string& { return runtime.maps.at(index); }
@@ -813,10 +818,13 @@ bool open_panel(Runtime& runtime, const char* name) {
     }
     runtime.in_setup = same_name(name, kSkirmishScreen);
     const bool choosing_map = same_name(name, "choosemap");
-    if (!choosing_map)
-        runtime.map_background.reset();
-    else if (!runtime.map_background) {
-        runtime.map_background = runtime.composed;
+    const bool address = same_name(name, "entertcpipaddress");
+    if (!choosing_map && !address)
+        runtime.lan_background.reset();
+    const bool opening = !runtime.lan_background && (choosing_map || address);
+    if (opening)
+        runtime.lan_background = runtime.composed;
+    if (opening && choosing_map) {
         const auto current = std::ranges::find_if(runtime.maps, [&](const auto& item) {
             return same_name(item, runtime.lan->host_info().map_name);
         });
@@ -824,10 +832,10 @@ bool open_panel(Runtime& runtime, const char* name) {
             runtime.map_list.selection = static_cast<int32_t>(current - runtime.maps.begin());
     }
     runtime.in_room = choosing_map || same_name(name, "battlemenumulti");
-    runtime.in_multiplayer = runtime.in_room || same_name(name, "selectgame");
+    runtime.in_multiplayer = runtime.in_room || address || same_name(name, "selectgame");
     if ((runtime.in_setup || runtime.in_multiplayer) && !prepare_captions(runtime))
         return false;
-    if (runtime.in_multiplayer && !runtime.in_room && runtime.lan &&
+    if (runtime.in_multiplayer && !runtime.in_room && !address && runtime.lan &&
         runtime.lan->stage() <= LanStage::listed)
         show_listing(runtime);
     if ((runtime.in_setup || runtime.in_room) && !prepare_setup(runtime))
@@ -844,6 +852,11 @@ bool open_panel(Runtime& runtime, const char* name) {
     else
         runtime.menu =
             std::make_unique<MenuInput>(runtime.panel_root, nullptr, runtime.sound.get());
+    if (address) {
+        if (!runtime.lan)
+            runtime.lan = std::make_unique<LanRoom>(false, std::cout);
+        runtime.menu->exchange_address(runtime.lan->state().game, runtime.options, true);
+    }
     if (runtime.in_setup || runtime.in_multiplayer) {
         (void)runtime.menu->handle(
             {MenuEvent::Kind::move,
@@ -851,7 +864,8 @@ bool open_panel(Runtime& runtime, const char* name) {
              runtime.covered_menu->pointer_y()}
         );
         runtime.pending.emplace_back(
-            choosing_map             ? "Multiplayer screen choosemap"
+            address                  ? "Multiplayer screen entertcpipaddress"
+            : choosing_map           ? "Multiplayer screen choosemap"
             : runtime.in_room        ? "Multiplayer screen battlemenumulti"
             : runtime.in_multiplayer ? "Multiplayer screen selectgame"
                                      : "Skirmish setup: " + runtime.seats.player + " against " +
@@ -1045,11 +1059,13 @@ bool connect_room(Runtime& runtime, MenuAction action) {
         (runtime.lan && runtime.lan->stage() >= LanStage::waiting))
         return false;
     const bool hosting = action == MenuAction::host;
-    if (hosting || !runtime.lan) {
+    if (hosting || !runtime.lan || runtime.lan->stage() == LanStage::idle) {
         runtime.lan = std::make_unique<LanRoom>(hosting, std::cout);
         const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
         const auto host = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS");
-        if (!runtime.lan->addresses(bind.value_or("127.0.0.1"), host.value_or("127.0.0.1")))
+        const auto entered = runtime.options.text("GameOptions", "IPAddress");
+        const auto local = bind.value_or(!hosting && entered ? "" : "127.0.0.1");
+        if (!runtime.lan->addresses(local, entered.value_or(host.value_or("127.0.0.1"))))
             return connection_error(runtime, "Could not resolve the local or host address.");
     }
     auto& lan = *runtime.lan;
@@ -1126,7 +1142,7 @@ bool poll_room(Runtime& runtime) {
             return true;
         }
     }
-    if (runtime.map_background || lan.stage() < LanStage::seated ||
+    if (runtime.choosing_map() || lan.stage() < LanStage::seated ||
         (before == lan.stage() && other_side == lan.settings().enemy_side &&
          before_map == lan.host_info().map_name))
         return false;
@@ -1209,7 +1225,7 @@ bool choose_row(
     if (event.kind == MenuEvent::Kind::press) {
         int32_t row = list.first_visible;
         for (const auto& field : runtime.panel_root.children) {
-            if ((runtime.in_setup || runtime.map_background) && event.x >= field.x &&
+            if ((runtime.in_setup || runtime.choosing_map()) && event.x >= field.x &&
                 event.x - field.x < field.width && event.y >= field.y &&
                 event.y - field.y < field.height) {
                 if (same_name(field.name.text, "incbutton"))
@@ -1345,7 +1361,7 @@ bool story_input(Runtime& runtime, const MenuEvent& event) {
         return true;
     }
     if (story.choosing) {
-        story.player = runtime.menu->player_name();
+        story.player = runtime.menu->edit_text();
         auto& list = story.choices;
         if (choose_row(runtime, list, "CampaignName", event))
             return story_panel(runtime, true);
@@ -1452,18 +1468,18 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (runtime.story)
         return story_input(runtime, event);
-    if ((runtime.in_setup || runtime.map_background) && !runtime.overlay.modal() &&
+    if ((runtime.in_setup || runtime.choosing_map()) && !runtime.overlay.modal() &&
         choose_row(
-            runtime, runtime.map_list, runtime.map_background ? "MapName" : "MapNameTemplate", event
+            runtime, runtime.map_list, runtime.choosing_map() ? "MapName" : "MapNameTemplate", event
         ))
-        return open_panel(runtime, runtime.map_background ? "choosemap" : kSkirmishScreen);
+        return open_panel(runtime, runtime.choosing_map() ? "choosemap" : kSkirmishScreen);
     if (key || event.kind == MenuEvent::Kind::key_up) {
         if (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
             event.key == menu_keys::left_ctrl || event.key == menu_keys::right_ctrl)
             return false;
     }
     // Only menu accelerators are restricted. Movies take punctuation too.
-    if ((key || event.kind == MenuEvent::Kind::key_up) &&
+    if ((key || event.kind == MenuEvent::Kind::key_up) && !runtime.entering_address() &&
         !menu_key(static_cast<uint32_t>(event.key)))
         return false;
     const bool pad = event.kind == MenuEvent::Kind::pad;
@@ -1473,8 +1489,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                            (pad && event.key == static_cast<int32_t>(Button::start));
         const bool resume = (key && event.key == menu_keys::escape) ||
                             (pad && event.key == static_cast<int32_t>(Button::b));
-        if (resume && runtime.map_background)
-            return open_panel(runtime, "battlemenumulti");
+        if (resume && runtime.lan_background)
+            return open_panel(runtime, runtime.in_room ? "battlemenumulti" : "selectgame");
         if (runtime.covered_menu && ((!panel && pause) || resume)) {
             close_panel(runtime);
             return true;
@@ -1509,7 +1525,12 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         return story_panel(runtime, true);
     case MenuAction::accept:
-        if (runtime.map_background) {
+        if (runtime.entering_address()) {
+            runtime.menu->exchange_address(runtime.lan->state().game, runtime.options, false);
+            runtime.lan.reset();
+            return connect_room(runtime, MenuAction::refresh);
+        }
+        if (runtime.choosing_map()) {
             if (auto error = runtime.lan->choose_map(runtime.menu->take_choice()); !error.empty())
                 return connection_error(runtime, std::move(error));
             return open_panel(runtime, "battlemenumulti");
@@ -1545,8 +1566,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     case MenuAction::setup:
         return open_panel(runtime, kSkirmishScreen);
     case MenuAction::previous:
-        if (runtime.map_background)
-            return open_panel(runtime, "battlemenumulti");
+        if (runtime.lan_background)
+            return open_panel(runtime, runtime.in_room ? "battlemenumulti" : "selectgame");
         if (runtime.covered_menu) {
             close_panel(runtime);
             return true;
@@ -1621,8 +1642,13 @@ bool receive_input(void* context) {
         if (runtime.cinema.quit)
             return false;
         const auto choice = runtime.menu->take_choice();
-        if (runtime.in_room && same_name(choice, "Map") &&
-            runtime.lan->info(runtime.lan->game().local_seat).host) {
+        if (runtime.in_multiplayer && !runtime.in_room && same_name(choice, "EnterTCPIPAddress") &&
+            (!runtime.lan || runtime.lan->stage() < LanStage::waiting)) {
+            changed = open_panel(runtime, "entertcpipaddress") || changed;
+        } else if (
+            runtime.in_room && same_name(choice, "Map") &&
+            runtime.lan->info(runtime.lan->game().local_seat).host
+        ) {
             changed = open_panel(runtime, "choosemap") || changed;
         } else if (
             runtime.covered_menu && !runtime.story && (choice == "LoadGame" || choice == "SaveGame")

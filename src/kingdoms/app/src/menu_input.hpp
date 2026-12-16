@@ -30,6 +30,10 @@ namespace oa::kingdoms::ui::gui {
 struct WindowMessage;
 }
 
+namespace oa::kingdoms::platform {
+class Options;
+}
+
 namespace oa::kingdoms {
 struct KingdomsGame;
 struct KingdomsWindow;
@@ -357,9 +361,15 @@ class MenuInput {
     /// @return its state index
     [[nodiscard]] int32_t state(std::size_t index) const;
 
-    /// Returns the player name typed into the current dialog.
-    /// @return name from the single-line edit, empty on other screens
-    [[nodiscard]] std::string player_name() const;
+    /// Returns the player name or search address typed into the current dialog.
+    /// @return text from the single-line edit, empty on other screens
+    [[nodiscard]] std::string edit_text() const;
+
+    /// Exchanges the address edit with the current game options.
+    /// @param[in,out] game local network game
+    /// @param[in,out] options settings shared by the connection dialogs
+    /// @param load fill the edit on open or remember its contents on acceptance
+    void exchange_address(KingdomsGame& game, platform::Options& options, bool load);
 
     /// The index of the help line among the root's children, or the count of
     /// children when the menu has none.

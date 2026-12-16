@@ -492,31 +492,31 @@ void player_names_follow_the_edit_control() {
         control(gui::Kind::edit_box, "PlayerEditName", 129, 126, 141, 24, 1, 2, {}, "")
     );
     MenuInput menu(root);
-    OA_CHECK(menu.player_name().empty());
+    OA_CHECK(menu.edit_text().empty());
     OA_CHECK(menu.state(0) == 0);
     (void)menu.handle(key(0x400000e1));
     (void)menu.handle(key('w'));
     (void)menu.handle({MenuEvent::Kind::key_up, 0, 0, 0x400000e1});
     for (char c : std::string_view("alk"))
         (void)menu.handle(key(c));
-    OA_CHECK(menu.player_name() == "Walk");
+    OA_CHECK(menu.edit_text() == "Walk");
     OA_CHECK(menu.state(0) == 2);
     (void)menu.handle(key(13));
     OA_CHECK(menu.take_action() == MenuAction::accept);
     for (int i = 0; i < 4; ++i)
         (void)menu.handle(key(8));
-    OA_CHECK(menu.player_name().empty());
+    OA_CHECK(menu.edit_text().empty());
     OA_CHECK(menu.state(0) == 0);
     root.children.back().edit_text.text = "Walk";
     MenuInput again(root);
-    OA_CHECK(again.player_name() == "Walk");
+    OA_CHECK(again.edit_text() == "Walk");
     (void)again.handle(key(0x400000e5));
     (void)again.handle(key('z'));
-    OA_CHECK(again.player_name() == "WalkZ");
+    OA_CHECK(again.edit_text() == "WalkZ");
     (void)again.handle({MenuEvent::Kind::key_up, 0, 0, 0x400000e5});
     for (char c : std::string_view(" a09"))
         (void)again.handle(key(c));
-    OA_CHECK(again.player_name() == "WalkZ a09");
+    OA_CHECK(again.edit_text() == "WalkZ a09");
 
     // A seat has 32 bytes, including the terminator. Backspace must still work at capacity.
     root.children.back().edit_text.text.clear();
@@ -524,12 +524,12 @@ void player_names_follow_the_edit_control() {
     const std::string name = "abcdefghijklmnopqrstuvwxyz01234";
     for (char c : name)
         (void)full.handle(key(c));
-    OA_CHECK(full.player_name() == name);
+    OA_CHECK(full.edit_text() == name);
     (void)full.handle(key('5'));
-    OA_CHECK(full.player_name() == name);
+    OA_CHECK(full.edit_text() == name);
     (void)full.handle(key(8));
     (void)full.handle(key('6'));
-    OA_CHECK(full.player_name() == "abcdefghijklmnopqrstuvwxyz01236");
+    OA_CHECK(full.edit_text() == "abcdefghijklmnopqrstuvwxyz01236");
 }
 
 void captions_and_keys_are_translated() {

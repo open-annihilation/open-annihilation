@@ -727,10 +727,18 @@ const ui::frontend::messages::ListedGame* LanRoom::selection() const {
 
 bool LanRoom::addresses(const std::string& local, const std::string& target) {
     auto config = room->config;
-    if (room->connected || !sock::resolve_ipv4(local.c_str(), config.bind_ip) ||
-        !config.bind_ip[0] ||
-        (!room->hosting && !sock::resolve_ipv4(target.c_str(), config.enum_target)))
+    if (room->connected)
         return false;
+    if (!room->hosting && local.empty())
+        std::fill_n(config.bind_ip, std::size(config.bind_ip), 0);
+    else if (!sock::resolve_ipv4(local.c_str(), config.bind_ip) || !config.bind_ip[0])
+        return false;
+    if (!room->hosting) {
+        if (target.empty())
+            std::ranges::copy(sock::local_networks_ip, config.enum_target);
+        else if (!sock::resolve_ipv4(target.c_str(), config.enum_target))
+            return false;
+    }
     room->config = config;
     return true;
 }
