@@ -6479,7 +6479,8 @@ void check_grade_cell() {
     for (const GradeCellCase& c : grade_cell_cases) {
         uint32_t noted = 0;
         if (c.grader_noted_unit.buffer == grade_cell_units) {
-            noted = static_cast<uint32_t>(c.grader_noted_unit.offset / 312) + 1u;
+            // The unit pool includes the unused slot zero.
+            noted = static_cast<uint32_t>(c.grader_noted_unit.offset / sizeof(KingdomsUnit));
         }
         const MovementClass grader = make_class(
             c.grader_span_x,

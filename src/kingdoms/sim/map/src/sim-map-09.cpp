@@ -1348,7 +1348,7 @@ int32_t map_grade_cell(
             }
         } else if (other->motion == 0) {
             return remember_grade(window, x, z, 0);
-        } else if (static_cast<uint32_t>(other - world.units) + 1u != grader.noted_unit) {
+        } else if (plot.ground_unit != grader.noted_unit) {
             const uint32_t tick = motion_of(world, other->motion).stamp;
             if (tick < grader.far_tick) {
                 return remember_grade(window, x, z, 0);
