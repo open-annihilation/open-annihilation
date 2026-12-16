@@ -77,8 +77,8 @@ void release(KingdomsShot& shot, ShotEnv& env) {
     require(env.calls.release_shot, "release_shot")(env.calls.context, shot);
 }
 
-/// Applies an area hit without preparing the shot or spawning an explosion.
-void impact(KingdomsShot& shot, ShotEnv& env, map::ImpactScore score) {
+/// Applies an area hit without releasing the shot. Only waves spawn the explosion.
+void impact(KingdomsShot& shot, ShotEnv& env, map::ImpactScore score, bool spawn = false) {
     map::ImpactHooks hooks{env.effects};
     hooks.context = &env;
     hooks.scatter = [](void* context, KingdomsShot& hit, KingdomsUnit& unit, float scale) {
@@ -97,7 +97,7 @@ void impact(KingdomsShot& shot, ShotEnv& env, map::ImpactScore score) {
         nullptr,
         static_cast<int32_t>(env.mission_water),
         0,
-        0,
+        spawn,
         score,
         hooks
     );
@@ -203,16 +203,168 @@ void move(KingdomsShot& shot, const ShotEnv& env) {
     }
 }
 
-/// Reads the firing side's nimbus picture.
-oa_ref32 nimbus(const KingdomsUnit& unit, const LaunchSite& site, const ShotEnv& env) {
+/// Finds the firing side's palette and pictures.
+const LaunchSide&
+launch_side(const KingdomsUnit& unit, const LaunchSite& site, const ShotEnv& env) {
     if (!unit.def || unit.def >= static_cast<uint32_t>(env.definitions.count))
         not_implemented("unit_def");
     const auto side = require(env.definitions.items, "definitions")[unit.def].side;
     if (!side || side > site.sides.size())
         not_implemented("side");
-    return require(site.sides[side - 1].side, "side")->nimbus;
+    return site.sides[side - 1];
 }
+
+/// The first active tick follows the cast and any nimbus animation.
+void summon(
+    KingdomsShot& shot,
+    const KingdomsUnit& unit,
+    const KingdomsWeapon& weapon,
+    const LaunchSite& site,
+    const ShotEnv& env,
+    const FlightHooks& hooks
+) {
+    shot.ready_tick = now(env) + 1;
+    if (weapon.flags & OA_KINGDOMS_WEAPON_NIMBUS) {
+        if (const auto art = require(launch_side(unit, site, env).side, "side")->nimbus) {
+            shot.ready_tick += static_cast<uint32_t>(weapon.nimbus_time);
+            require(hooks.start_nimbus, "start_nimbus")(hooks.context, unit.script_machine, art, 0);
+        }
+    }
+}
+
+/// The radius list is a byte range of art references.
+bool has_ring_art(const KingdomsRemoteBehavior& remote) noexcept {
+    return remote.radius_begin && remote.radius_end - remote.radius_begin >= sizeof(oa_ref32);
+}
+
+/// The radius is half the whole area, rounded down. Convert the duration to signed
+/// 16.16 before dividing in double precision and truncating the result toward zero.
+void emit_ring(
+    const KingdomsRemoteBehavior& remote,
+    const KingdomsShot& shot,
+    const ShotEnv& env,
+    const RingHooks& hooks,
+    oa_ref32 emitter
+) {
+    const double radius = weapon_of(shot, env).area_of_effect / 2;
+    const auto duration =
+        static_cast<int32_t>(static_cast<uint32_t>(remote.ring_duration) << fractional_bits);
+    const double ticks = static_cast<double>(duration) / fixed_unit;
+    const auto speed = ticks == 0.0 ? 0 : math::truncate_low32((radius / ticks) * fixed_unit);
+    require(hooks.emit, "ring burst")(
+        hooks.context,
+        emitter,
+        remote.sprite_count,
+        {shot.pos_a, shot.pos_b, shot.pos_c},
+        remote.ring_duration,
+        speed
+    );
+}
+
 } // namespace
+
+void sim_start_remote_rings(
+    const KingdomsRemoteBehavior& remote,
+    KingdomsShot& shot,
+    const ShotEnv& env,
+    const RingHooks& hooks
+) {
+    if (!has_ring_art(remote))
+        return;
+    auto schedule = read_part<RingSchedule>(shot.block_after_wander_seed);
+    schedule.deadline = now(env) + static_cast<uint32_t>(remote.ring_delay);
+    schedule.remaining = add(remote.ring_count, -1);
+    store_part(shot.block_after_wander_seed, schedule);
+    const auto limit =
+        static_cast<uint32_t>(remote.sprite_count) * static_cast<uint32_t>(remote.ring_count);
+    const auto emitter = require(hooks.create, "ring emitter")(hooks.context, limit);
+    emit_ring(remote, shot, env, hooks, emitter);
+    shot.object_c = emitter;
+}
+
+void sim_step_remote_rings(
+    const KingdomsRemoteBehavior& remote,
+    KingdomsShot& shot,
+    const ShotEnv& env,
+    const RingHooks& hooks
+) {
+    if (!has_ring_art(remote))
+        return;
+    const auto emitter = shot.object_c;
+    auto schedule = read_part<RingSchedule>(shot.block_after_wander_seed);
+    if (now(env) == schedule.deadline && schedule.remaining > 0) {
+        --schedule.remaining;
+        schedule.deadline = now(env) + static_cast<uint32_t>(remote.ring_delay);
+        store_part(shot.block_after_wander_seed, schedule);
+        emit_ring(remote, shot, env, hooks, emitter);
+    }
+    require(hooks.step, "ring step")(hooks.context, emitter);
+}
+
+void render_draw_remote_rings(
+    const KingdomsRemoteBehavior& remote, const KingdomsShot& shot, const RingHooks& hooks
+) {
+    if (has_ring_art(remote))
+        require(hooks.draw, "ring draw")(hooks.context, shot.object_c);
+}
+
+void sim_launch_remote_shot(
+    KingdomsShot& shot,
+    const KingdomsUnit& unit,
+    const LaunchSite& site,
+    const ShotEnv& env,
+    const FlightHooks& hooks
+) {
+    sim_stamp_shot(shot, env);
+    shot.live_x = unit.pos_x;
+    shot.live_y = unit.pos_y;
+    shot.live_z = unit.pos_z;
+    shot.palette = require(launch_side(unit, site, env).palette, "side_palette");
+    summon(shot, unit, weapon_of(shot, env), site, env, hooks);
+}
+
+void sim_pulse_wave(KingdomsShot& shot, ShotEnv& env) {
+    if (read_part<PulseTimes>(shot.block_after_tick).burst_or_strike == now(env))
+        impact(shot, env, nullptr, true);
+}
+
+void sim_step_wave(
+    const KingdomsRemoteBehavior& remote, KingdomsShot& shot, ShotEnv& env, const RingHooks& hooks
+) {
+    const auto tick = now(env);
+    if (tick < shot.ready_tick) {
+        if (!active(unit_from(env.units, shot.owner)))
+            release(shot, env);
+        return;
+    }
+    if (tick == shot.ready_tick) {
+        auto cursor = read_part<KingdomsFeatureCursor>(shot.weapon_art_state);
+        cursor.sequence = 0;
+        store_part(shot.weapon_art_state, cursor);
+        shot.live_x = shot.pos_a;
+        shot.live_y = shot.pos_b;
+        shot.live_z = shot.pos_c;
+        const auto strike = tick + static_cast<uint32_t>(remote.buildup_time);
+        store_part(shot.block_after_tick, PulseTimes{tick, strike});
+        shot.next_tick = strike + static_cast<uint32_t>(remote.decay_time);
+        sim_start_remote_rings(remote, shot, env, hooks);
+        return;
+    }
+    if (tick >= shot.next_tick)
+        return release(shot, env);
+    sim_step_remote_rings(remote, shot, env, hooks);
+    sim_pulse_wave(shot, env);
+}
+
+void render_draw_wave(
+    const KingdomsRemoteBehavior& remote,
+    const KingdomsShot& shot,
+    const ShotEnv& env,
+    const RingHooks& hooks
+) {
+    if (now(env) >= shot.ready_tick)
+        render_draw_remote_rings(remote, shot, hooks);
+}
 
 void sim_attach_hail_emitter(
     const KingdomsHailBehavior& hail,
@@ -345,13 +497,7 @@ void sim_launch_ground_shot(
         map::map_ground_height(*env.game, env.plots, {shot.live_x, shot.live_y, shot.live_z});
     shot.live_y = static_cast<int32_t>(static_cast<uint32_t>(height) << fractional_bits);
     shot.wander_seed = (static_cast<uint32_t>(slot.aim_b) << fractional_bits) | slot.aim_a;
-    shot.ready_tick = now(env) + 1;
-    if (weapon.flags & OA_KINGDOMS_WEAPON_NIMBUS) {
-        if (const auto art = nimbus(unit, site, env)) {
-            shot.ready_tick += static_cast<uint32_t>(weapon.nimbus_time);
-            require(hooks.start_nimbus, "start_nimbus")(hooks.context, unit.script_machine, art, 0);
-        }
-    }
+    summon(shot, unit, weapon, site, env, hooks);
 }
 
 void sim_step_phased_shot(

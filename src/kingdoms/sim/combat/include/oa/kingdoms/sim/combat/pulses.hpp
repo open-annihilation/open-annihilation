@@ -26,6 +26,13 @@ struct WanderPath {
     uint8_t trailing[8]{};
 };
 
+/// Schedule for the impact rings of a remote shot.
+struct RingSchedule {
+    uint8_t preceding[20]{};
+    int32_t remaining{};
+    uint32_t deadline{};
+};
+
 /// Particle ring owned by a hail shot.
 struct HailEmitter {
     oa_ref32 operations{};
@@ -54,6 +61,10 @@ OA_ASSERT_OFFSET(WanderPath, base_x, 8);
 OA_ASSERT_OFFSET(WanderPath, base_y, 12);
 OA_ASSERT_OFFSET(WanderPath, base_z, 16);
 OA_ASSERT_OFFSET(WanderPath, trailing, 20);
+OA_ASSERT_SIZE(RingSchedule, 28);
+OA_ASSERT_OFFSET(RingSchedule, preceding, 0);
+OA_ASSERT_OFFSET(RingSchedule, remaining, 20);
+OA_ASSERT_OFFSET(RingSchedule, deadline, 24);
 OA_ASSERT_SIZE(HailEmitter, 20);
 OA_ASSERT_OFFSET(HailEmitter, operations, 0);
 OA_ASSERT_OFFSET(HailEmitter, list_state, 4);
@@ -102,6 +113,104 @@ struct HailHooks {
     /// Draws each particle in the child list in order. Null ends play.
     void (*draw)(void*, oa_ref32 child){};
 };
+
+/// A remote shot owns one emitter for all of its concentric rings.
+struct RingHooks {
+    /// Match state owning the art list and the particle store.
+    void* context{};
+    /// Claims an empty emitter for at most limit sprites and returns its slot. Null ends play.
+    oa_ref32 (*create)(void*, uint32_t limit){};
+    /// Adds a ring at a 16.16 point. Duration is in ticks and speed in 16.16 per tick.
+    /// The emitter owns the radius art list. Null ends play.
+    void (*emit)(
+        void*,
+        oa_ref32 emitter,
+        int32_t count,
+        const map::CellPoint&,
+        int32_t duration,
+        int32_t speed
+    ){};
+    /// Advances survivors and removes expired particles. Null ends play.
+    void (*step)(void*, oa_ref32 emitter){};
+    /// Selects the ring drawing state and draws the emitter under the display lock. Null ends play.
+    void (*draw)(void*, oa_ref32 emitter){};
+};
+
+/// Emits the first ring and schedules any later rings.
+///
+/// @param remote art range and ring settings
+/// @param[in,out] shot destination, emitter slot and schedule
+/// @param env match clock and weapon area
+/// @param hooks match particle operations
+void sim_start_remote_rings(
+    const KingdomsRemoteBehavior& remote,
+    KingdomsShot& shot,
+    const ShotEnv& env,
+    const RingHooks& hooks
+);
+
+/// Emits a ring only on its scheduled tick, then advances all the particles.
+///
+/// @param remote art range and ring settings
+/// @param[in,out] shot destination, emitter slot and schedule
+/// @param env match clock and weapon area
+/// @param hooks match particle operations
+void sim_step_remote_rings(
+    const KingdomsRemoteBehavior& remote,
+    KingdomsShot& shot,
+    const ShotEnv& env,
+    const RingHooks& hooks
+);
+
+/// Draws a remote shot's particle rings when it has radius art.
+///
+/// @param remote art range of the shot
+/// @param shot emitter slot
+/// @param hooks match particle operations
+void render_draw_remote_rings(
+    const KingdomsRemoteBehavior& remote, const KingdomsShot& shot, const RingHooks& hooks
+);
+
+/// Starts a remote spell at the caster and delays it for the side's nimbus.
+///
+/// @param[out] shot new shot with an assigned weapon
+/// @param unit caster
+/// @param site side palettes and pictures
+/// @param env match clock and definitions
+/// @param hooks starts the caster's nimbus
+void sim_launch_remote_shot(
+    KingdomsShot& shot,
+    const KingdomsUnit& unit,
+    const LaunchSite& site,
+    const ShotEnv& env,
+    const FlightHooks& hooks
+);
+
+/// Applies a wave's area impact only on its strike tick.
+/// @param[in,out] shot active spell
+/// @param[in,out] env match clock and map
+void sim_pulse_wave(KingdomsShot& shot, ShotEnv& env);
+
+/// Places a stationary wave at its target and follows its rings until expiry.
+/// @param remote timings and art for a stationary wave
+/// @param[in,out] shot active spell
+/// @param[in,out] env match clock, caster and map
+/// @param hooks particle operations
+void sim_step_wave(
+    const KingdomsRemoteBehavior& remote, KingdomsShot& shot, ShotEnv& env, const RingHooks& hooks
+);
+
+/// Draws the stationary wave once the caster has finished summoning it.
+/// @param remote ring art
+/// @param shot active spell
+/// @param env match clock
+/// @param hooks particle operations
+void render_draw_wave(
+    const KingdomsRemoteBehavior& remote,
+    const KingdomsShot& shot,
+    const ShotEnv& env,
+    const RingHooks& hooks
+);
 
 /// Map walk and scratch space for one beam.
 struct BeamHooks {

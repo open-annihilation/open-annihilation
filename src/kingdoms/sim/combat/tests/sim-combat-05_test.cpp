@@ -2738,6 +2738,1529 @@ inline constexpr ScoreFreezeCall score_freeze_calls[] = {
 };
 // End of reference cases qjzjnmnggr.
 
+// Reference cases, generated: set rvtwzvvzpm, 10 cases. Do not edit by hand.
+enum StartRingsBuffer : int8_t {
+    start_rings_remote,
+    start_rings_shot,
+    start_rings_art,
+    start_rings_game,
+    start_rings_weapon,
+    start_rings_emitter,
+    start_rings_sentinel
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StartRingsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct StartRingsCase {
+    const char* name{};
+    StartRingsRef arg_remote{};
+    StartRingsRef arg_shot{};
+    StartRingsRef remote_radius_begin{};
+    StartRingsRef remote_radius_end{};
+    int32_t remote_sprites{};
+    int32_t remote_rings{};
+    int32_t remote_duration{};
+    int32_t remote_delay{};
+    StartRingsRef shot_emitter{};
+    StartRingsRef shot_weapon{};
+    int32_t shot_x{};
+    int32_t shot_y{};
+    int32_t shot_z{};
+    int32_t shot_remaining{};
+    uint32_t shot_deadline{};
+    uint32_t game_tick{};
+    uint16_t weapon_area{};
+    StartRingsRef emitter_operations{};
+    StartRingsRef emitter_head{};
+    uint32_t emitter_size{};
+    uint32_t emitter_limit{};
+    StartRingsRef active{};
+    /// Index into start_rings_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into start_rings_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr StartRingsCase start_rings_cases[] = {
+    {"no art",
+     {start_rings_remote, 0},
+     {start_rings_shot, 0},
+     {-1, 0},
+     {-1, 0},
+     8,
+     2,
+     30,
+     9,
+     {-1, 0},
+     {start_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     127u,
+     {-1, 0},
+     {-1, 0},
+     77u,
+     99u,
+     {start_rings_game, 0},
+     0,
+     0,
+     0,
+     0},
+    {"empty list",
+     {start_rings_remote, 0},
+     {start_rings_shot, 0},
+     {start_rings_art, 0},
+     {start_rings_art, 0},
+     8,
+     2,
+     30,
+     9,
+     {-1, 0},
+     {start_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     127u,
+     {-1, 0},
+     {-1, 0},
+     77u,
+     99u,
+     {start_rings_game, 0},
+     0,
+     0,
+     0,
+     0},
+    {"one ring",
+     {start_rings_remote, 0},
+     {start_rings_shot, 0},
+     {start_rings_art, 0},
+     {start_rings_art, 4},
+     8,
+     1,
+     7,
+     9,
+     {-1, 0},
+     {start_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     65u,
+     {-1, 0},
+     {-1, 0},
+     77u,
+     99u,
+     {start_rings_game, 0},
+     0,
+     13,
+     0,
+     3},
+    {"two rings",
+     {start_rings_remote, 0},
+     {start_rings_shot, 0},
+     {start_rings_art, 0},
+     {start_rings_art, 8},
+     14,
+     2,
+     30,
+     9,
+     {-1, 0},
+     {start_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     190u,
+     {-1, 0},
+     {-1, 0},
+     77u,
+     99u,
+     {start_rings_game, 0},
+     13,
+     12,
+     3,
+     3},
+    {"three rings",
+     {start_rings_remote, 0},
+     {start_rings_shot, 0},
+     {start_rings_art, 0},
+     {start_rings_art, 12},
+     12,
+     3,
+     13,
+     17,
+     {-1, 0},
+     {start_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     391u,
+     {-1, 0},
+     {-1, 0},
+     77u,
+     99u,
+     {start_rings_game, 0},
+     25,
+     13,
+     6,
+     3},
+    {"clock wraps",
+     {start_rings_remote, 0},
+     {start_rings_shot, 0},
+     {start_rings_art, 0},
+     {start_rings_art, 8},
+     8,
+     2,
+     1,
+     5,
+     {-1, 0},
+     {start_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     4294967293u,
+     65535u,
+     {-1, 0},
+     {-1, 0},
+     77u,
+     99u,
+     {start_rings_game, 0},
+     38,
+     12,
+     9,
+     3},
+    {"negative duration",
+     {start_rings_remote, 0},
+     {start_rings_shot, 0},
+     {start_rings_art, 0},
+     {start_rings_art, 4},
+     8,
+     1,
+     -3,
+     9,
+     {-1, 0},
+     {start_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     93u,
+     {-1, 0},
+     {-1, 0},
+     77u,
+     99u,
+     {start_rings_game, 0},
+     50,
+     13,
+     12,
+     3},
+    {"zero duration",
+     {start_rings_remote, 0},
+     {start_rings_shot, 0},
+     {start_rings_art, 0},
+     {start_rings_art, 4},
+     8,
+     1,
+     0,
+     9,
+     {-1, 0},
+     {start_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     16u,
+     {-1, 0},
+     {-1, 0},
+     77u,
+     99u,
+     {start_rings_game, 0},
+     63,
+     13,
+     15,
+     3},
+    {"long duration",
+     {start_rings_remote, 0},
+     {start_rings_shot, 0},
+     {start_rings_art, 0},
+     {start_rings_art, 12},
+     8,
+     3,
+     65543,
+     9,
+     {-1, 0},
+     {start_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     257u,
+     {-1, 0},
+     {-1, 0},
+     77u,
+     99u,
+     {start_rings_game, 0},
+     76,
+     13,
+     18,
+     3},
+    {"empty burst",
+     {start_rings_remote, 0},
+     {start_rings_shot, 0},
+     {start_rings_art, 0},
+     {start_rings_art, 4},
+     0,
+     2,
+     30,
+     0,
+     {-1, 0},
+     {start_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     8u,
+     {-1, 0},
+     {-1, 0},
+     77u,
+     99u,
+     {start_rings_game, 0},
+     89,
+     11,
+     21,
+     3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StartRingsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr StartRingsChange start_rings_changes[] = {
+    {start_rings_shot, 177, 0xb4},   {start_rings_shot, 178, 0x01},
+    {start_rings_shot, 179, 0x38},   {start_rings_shot, 208, 0x00},
+    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x18},
+    {start_rings_emitter, 1, 0x38},  {start_rings_emitter, 2, 0x5f},
+    {start_rings_emitter, 9, 0xb5},  {start_rings_emitter, 10, 0x01},
+    {start_rings_emitter, 11, 0x38}, {start_rings_emitter, 12, 0x00},
+    {start_rings_emitter, 16, 0x08}, {start_rings_shot, 177, 0xb4},
+    {start_rings_shot, 178, 0x01},   {start_rings_shot, 179, 0x38},
+    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x18},
+    {start_rings_emitter, 1, 0x38},  {start_rings_emitter, 2, 0x5f},
+    {start_rings_emitter, 9, 0xb5},  {start_rings_emitter, 10, 0x01},
+    {start_rings_emitter, 11, 0x38}, {start_rings_emitter, 12, 0x00},
+    {start_rings_emitter, 16, 0x1c}, {start_rings_shot, 177, 0xb4},
+    {start_rings_shot, 178, 0x01},   {start_rings_shot, 179, 0x38},
+    {start_rings_shot, 208, 0x02},   {start_rings_shot, 212, 0x75},
+    {start_rings_emitter, 0, 0x18},  {start_rings_emitter, 1, 0x38},
+    {start_rings_emitter, 2, 0x5f},  {start_rings_emitter, 9, 0xb5},
+    {start_rings_emitter, 10, 0x01}, {start_rings_emitter, 11, 0x38},
+    {start_rings_emitter, 12, 0x00}, {start_rings_emitter, 16, 0x24},
+    {start_rings_shot, 177, 0xb4},   {start_rings_shot, 178, 0x01},
+    {start_rings_shot, 179, 0x38},   {start_rings_shot, 212, 0x02},
+    {start_rings_emitter, 0, 0x18},  {start_rings_emitter, 1, 0x38},
+    {start_rings_emitter, 2, 0x5f},  {start_rings_emitter, 9, 0xb5},
+    {start_rings_emitter, 10, 0x01}, {start_rings_emitter, 11, 0x38},
+    {start_rings_emitter, 12, 0x00}, {start_rings_emitter, 16, 0x10},
+    {start_rings_shot, 177, 0xb4},   {start_rings_shot, 178, 0x01},
+    {start_rings_shot, 179, 0x38},   {start_rings_shot, 208, 0x00},
+    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x18},
+    {start_rings_emitter, 1, 0x38},  {start_rings_emitter, 2, 0x5f},
+    {start_rings_emitter, 9, 0xb5},  {start_rings_emitter, 10, 0x01},
+    {start_rings_emitter, 11, 0x38}, {start_rings_emitter, 12, 0x00},
+    {start_rings_emitter, 16, 0x08}, {start_rings_shot, 177, 0xb4},
+    {start_rings_shot, 178, 0x01},   {start_rings_shot, 179, 0x38},
+    {start_rings_shot, 208, 0x00},   {start_rings_shot, 212, 0x6d},
+    {start_rings_emitter, 0, 0x18},  {start_rings_emitter, 1, 0x38},
+    {start_rings_emitter, 2, 0x5f},  {start_rings_emitter, 9, 0xb5},
+    {start_rings_emitter, 10, 0x01}, {start_rings_emitter, 11, 0x38},
+    {start_rings_emitter, 12, 0x00}, {start_rings_emitter, 16, 0x08},
+    {start_rings_shot, 177, 0xb4},   {start_rings_shot, 178, 0x01},
+    {start_rings_shot, 179, 0x38},   {start_rings_shot, 208, 0x02},
+    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x18},
+    {start_rings_emitter, 1, 0x38},  {start_rings_emitter, 2, 0x5f},
+    {start_rings_emitter, 9, 0xb5},  {start_rings_emitter, 10, 0x01},
+    {start_rings_emitter, 11, 0x38}, {start_rings_emitter, 12, 0x00},
+    {start_rings_emitter, 16, 0x18}, {start_rings_shot, 177, 0xb4},
+    {start_rings_shot, 178, 0x01},   {start_rings_shot, 179, 0x38},
+    {start_rings_emitter, 0, 0x18},  {start_rings_emitter, 1, 0x38},
+    {start_rings_emitter, 2, 0x5f},  {start_rings_emitter, 9, 0xb5},
+    {start_rings_emitter, 10, 0x01}, {start_rings_emitter, 11, 0x38},
+    {start_rings_emitter, 12, 0x00}, {start_rings_emitter, 16, 0x00},
+};
+
+enum StartRingsCalled : uint8_t {
+    start_rings_calls_claim,
+    start_rings_calls_head,
+    start_rings_calls_emit
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct StartRingsCall {
+    StartRingsCalled called{};
+    uint8_t argument_count{};
+    StartRingsRef arguments[6]{};
+    StartRingsRef result{};
+};
+
+inline constexpr StartRingsCall start_rings_calls[] = {
+    {start_rings_calls_claim, 1, {{-1, 20}}, {start_rings_emitter, 0}},
+    {start_rings_calls_head,
+     3,
+     {{start_rings_emitter, 4}, {-1, 0}, {-1, 0}},
+     {start_rings_sentinel, 0}},
+    {start_rings_calls_emit,
+     6,
+     {{start_rings_emitter, 0},
+      {-1, 8},
+      {start_rings_shot, 40},
+      {-1, 7},
+      {-1, 299593},
+      {start_rings_remote, 24}},
+     {-1, 0}},
+    {start_rings_calls_claim, 1, {{-1, 20}}, {start_rings_emitter, 0}},
+    {start_rings_calls_head,
+     3,
+     {{start_rings_emitter, 4}, {-1, 0}, {-1, 0}},
+     {start_rings_sentinel, 0}},
+    {start_rings_calls_emit,
+     6,
+     {{start_rings_emitter, 0},
+      {-1, 14},
+      {start_rings_shot, 40},
+      {-1, 30},
+      {-1, 207530},
+      {start_rings_remote, 24}},
+     {-1, 0}},
+    {start_rings_calls_claim, 1, {{-1, 20}}, {start_rings_emitter, 0}},
+    {start_rings_calls_head,
+     3,
+     {{start_rings_emitter, 4}, {-1, 0}, {-1, 0}},
+     {start_rings_sentinel, 0}},
+    {start_rings_calls_emit,
+     6,
+     {{start_rings_emitter, 0},
+      {-1, 12},
+      {start_rings_shot, 40},
+      {-1, 13},
+      {-1, 983040},
+      {start_rings_remote, 24}},
+     {-1, 0}},
+    {start_rings_calls_claim, 1, {{-1, 20}}, {start_rings_emitter, 0}},
+    {start_rings_calls_head,
+     3,
+     {{start_rings_emitter, 4}, {-1, 0}, {-1, 0}},
+     {start_rings_sentinel, 0}},
+    {start_rings_calls_emit,
+     6,
+     {{start_rings_emitter, 0},
+      {-1, 8},
+      {start_rings_shot, 40},
+      {-1, 1},
+      {-1, 2147418112},
+      {start_rings_remote, 24}},
+     {-1, 0}},
+    {start_rings_calls_claim, 1, {{-1, 20}}, {start_rings_emitter, 0}},
+    {start_rings_calls_head,
+     3,
+     {{start_rings_emitter, 4}, {-1, 0}, {-1, 0}},
+     {start_rings_sentinel, 0}},
+    {start_rings_calls_emit,
+     6,
+     {{start_rings_emitter, 0},
+      {-1, 8},
+      {start_rings_shot, 40},
+      {-1, 4294967293},
+      {-1, 4293962411},
+      {start_rings_remote, 24}},
+     {-1, 0}},
+    {start_rings_calls_claim, 1, {{-1, 20}}, {start_rings_emitter, 0}},
+    {start_rings_calls_head,
+     3,
+     {{start_rings_emitter, 4}, {-1, 0}, {-1, 0}},
+     {start_rings_sentinel, 0}},
+    {start_rings_calls_emit,
+     6,
+     {{start_rings_emitter, 0},
+      {-1, 8},
+      {start_rings_shot, 40},
+      {-1, 0},
+      {-1, 0},
+      {start_rings_remote, 24}},
+     {-1, 0}},
+    {start_rings_calls_claim, 1, {{-1, 20}}, {start_rings_emitter, 0}},
+    {start_rings_calls_head,
+     3,
+     {{start_rings_emitter, 4}, {-1, 0}, {-1, 0}},
+     {start_rings_sentinel, 0}},
+    {start_rings_calls_emit,
+     6,
+     {{start_rings_emitter, 0},
+      {-1, 8},
+      {start_rings_shot, 40},
+      {-1, 65543},
+      {-1, 1198372},
+      {start_rings_remote, 24}},
+     {-1, 0}},
+    {start_rings_calls_claim, 1, {{-1, 20}}, {start_rings_emitter, 0}},
+    {start_rings_calls_head,
+     3,
+     {{start_rings_emitter, 4}, {-1, 0}, {-1, 0}},
+     {start_rings_sentinel, 0}},
+    {start_rings_calls_emit,
+     6,
+     {{start_rings_emitter, 0},
+      {-1, 0},
+      {start_rings_shot, 40},
+      {-1, 30},
+      {-1, 8738},
+      {start_rings_remote, 24}},
+     {-1, 0}},
+};
+// End of reference cases rvtwzvvzpm.
+
+// Reference cases, generated: set jqmzqwyntk, 9 cases. Do not edit by hand.
+enum StepRingsBuffer : int8_t {
+    step_rings_remote,
+    step_rings_shot,
+    step_rings_art,
+    step_rings_game,
+    step_rings_weapon,
+    step_rings_emitter
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StepRingsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct StepRingsCase {
+    const char* name{};
+    StepRingsRef arg_remote{};
+    StepRingsRef arg_shot{};
+    StepRingsRef remote_radius_begin{};
+    StepRingsRef remote_radius_end{};
+    int32_t remote_sprites{};
+    int32_t remote_rings{};
+    int32_t remote_duration{};
+    int32_t remote_delay{};
+    StepRingsRef shot_emitter{};
+    StepRingsRef shot_weapon{};
+    int32_t shot_x{};
+    int32_t shot_y{};
+    int32_t shot_z{};
+    int32_t shot_remaining{};
+    uint32_t shot_deadline{};
+    uint32_t game_tick{};
+    uint16_t weapon_area{};
+    StepRingsRef active{};
+    /// Index into step_rings_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into step_rings_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr StepRingsCase step_rings_cases[] = {
+    {"no art",
+     {step_rings_remote, 0},
+     {step_rings_shot, 0},
+     {-1, 0},
+     {-1, 0},
+     8,
+     2,
+     30,
+     9,
+     {step_rings_emitter, 0},
+     {step_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     127u,
+     {step_rings_game, 0},
+     0,
+     0,
+     0,
+     0},
+    {"empty list",
+     {step_rings_remote, 0},
+     {step_rings_shot, 0},
+     {step_rings_art, 0},
+     {step_rings_art, 0},
+     8,
+     2,
+     30,
+     9,
+     {step_rings_emitter, 0},
+     {step_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     127u,
+     {step_rings_game, 0},
+     0,
+     0,
+     0,
+     0},
+    {"before",
+     {step_rings_remote, 0},
+     {step_rings_shot, 0},
+     {step_rings_art, 0},
+     {step_rings_art, 4},
+     8,
+     2,
+     30,
+     9,
+     {step_rings_emitter, 0},
+     {step_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     99u,
+     127u,
+     {step_rings_game, 0},
+     0,
+     0,
+     0,
+     1},
+    {"after",
+     {step_rings_remote, 0},
+     {step_rings_shot, 0},
+     {step_rings_art, 0},
+     {step_rings_art, 4},
+     8,
+     2,
+     30,
+     9,
+     {step_rings_emitter, 0},
+     {step_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     101u,
+     127u,
+     {step_rings_game, 0},
+     0,
+     0,
+     1,
+     1},
+    {"spent",
+     {step_rings_remote, 0},
+     {step_rings_shot, 0},
+     {step_rings_art, 0},
+     {step_rings_art, 4},
+     8,
+     2,
+     30,
+     9,
+     {step_rings_emitter, 0},
+     {step_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     0,
+     100u,
+     100u,
+     127u,
+     {step_rings_game, 0},
+     0,
+     0,
+     2,
+     1},
+    {"below zero",
+     {step_rings_remote, 0},
+     {step_rings_shot, 0},
+     {step_rings_art, 0},
+     {step_rings_art, 4},
+     8,
+     2,
+     30,
+     9,
+     {step_rings_emitter, 0},
+     {step_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     -1,
+     100u,
+     100u,
+     127u,
+     {step_rings_game, 0},
+     0,
+     0,
+     3,
+     1},
+    {"last ring",
+     {step_rings_remote, 0},
+     {step_rings_shot, 0},
+     {step_rings_art, 0},
+     {step_rings_art, 4},
+     8,
+     2,
+     7,
+     9,
+     {step_rings_emitter, 0},
+     {step_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     100u,
+     100u,
+     65u,
+     {step_rings_game, 0},
+     0,
+     2,
+     4,
+     2},
+    {"next ring",
+     {step_rings_remote, 0},
+     {step_rings_shot, 0},
+     {step_rings_art, 0},
+     {step_rings_art, 12},
+     9,
+     3,
+     30,
+     17,
+     {step_rings_emitter, 0},
+     {step_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     2,
+     100u,
+     100u,
+     190u,
+     {step_rings_game, 0},
+     2,
+     2,
+     6,
+     2},
+    {"clock wraps",
+     {step_rings_remote, 0},
+     {step_rings_shot, 0},
+     {step_rings_art, 0},
+     {step_rings_art, 8},
+     8,
+     2,
+     1,
+     9,
+     {step_rings_emitter, 0},
+     {step_rings_weapon, 0},
+     -65536,
+     987,
+     354545,
+     1,
+     4294967293u,
+     4294967293u,
+     65535u,
+     {step_rings_game, 0},
+     4,
+     5,
+     8,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StepRingsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr StepRingsChange step_rings_changes[] = {
+    {step_rings_shot, 208, 0x00},
+    {step_rings_shot, 212, 0x6d},
+    {step_rings_shot, 208, 0x01},
+    {step_rings_shot, 212, 0x75},
+    {step_rings_shot, 208, 0x00},
+    {step_rings_shot, 212, 0x06},
+    {step_rings_shot, 213, 0x00},
+    {step_rings_shot, 214, 0x00},
+    {step_rings_shot, 215, 0x00},
+};
+
+enum StepRingsCalled : uint8_t { step_rings_calls_emit, step_rings_calls_step };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct StepRingsCall {
+    StepRingsCalled called{};
+    uint8_t argument_count{};
+    StepRingsRef arguments[6]{};
+    StepRingsRef result{};
+};
+
+inline constexpr StepRingsCall step_rings_calls[] = {
+    {step_rings_calls_step, 1, {{step_rings_emitter, 0}}, {-1, 1}},
+    {step_rings_calls_step, 1, {{step_rings_emitter, 0}}, {-1, 1}},
+    {step_rings_calls_step, 1, {{step_rings_emitter, 0}}, {-1, 1}},
+    {step_rings_calls_step, 1, {{step_rings_emitter, 0}}, {-1, 1}},
+    {step_rings_calls_emit,
+     6,
+     {{step_rings_emitter, 0},
+      {-1, 8},
+      {step_rings_shot, 40},
+      {-1, 7},
+      {-1, 299593},
+      {step_rings_remote, 24}},
+     {-1, 0}},
+    {step_rings_calls_step, 1, {{step_rings_emitter, 0}}, {-1, 1}},
+    {step_rings_calls_emit,
+     6,
+     {{step_rings_emitter, 0},
+      {-1, 9},
+      {step_rings_shot, 40},
+      {-1, 30},
+      {-1, 207530},
+      {step_rings_remote, 24}},
+     {-1, 0}},
+    {step_rings_calls_step, 1, {{step_rings_emitter, 0}}, {-1, 1}},
+    {step_rings_calls_emit,
+     6,
+     {{step_rings_emitter, 0},
+      {-1, 8},
+      {step_rings_shot, 40},
+      {-1, 1},
+      {-1, 2147418112},
+      {step_rings_remote, 24}},
+     {-1, 0}},
+    {step_rings_calls_step, 1, {{step_rings_emitter, 0}}, {-1, 1}},
+};
+// End of reference cases jqmzqwyntk.
+
+// Reference cases, generated: set yjrsrzykzj, 4 cases. Do not edit by hand.
+enum DrawRingsBuffer : int8_t {
+    draw_rings_remote,
+    draw_rings_shot,
+    draw_rings_art,
+    draw_rings_emitter,
+    draw_rings_holder,
+    draw_rings_surface,
+    draw_rings_ops
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DrawRingsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct DrawRingsCase {
+    const char* name{};
+    DrawRingsRef arg_remote{};
+    DrawRingsRef arg_shot{};
+    DrawRingsRef remote_radius_begin{};
+    DrawRingsRef remote_radius_end{};
+    DrawRingsRef shot_emitter{};
+    DrawRingsRef surface_operations{};
+    /// Index into draw_rings_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr DrawRingsCase draw_rings_cases[] = {
+    {"no art",
+     {draw_rings_remote, 0},
+     {draw_rings_shot, 0},
+     {-1, 0},
+     {-1, 0},
+     {draw_rings_emitter, 0},
+     {draw_rings_ops, 0},
+     0,
+     0},
+    {"empty list",
+     {draw_rings_remote, 0},
+     {draw_rings_shot, 0},
+     {draw_rings_art, 0},
+     {draw_rings_art, 0},
+     {draw_rings_emitter, 0},
+     {draw_rings_ops, 0},
+     0,
+     0},
+    {"single art",
+     {draw_rings_remote, 0},
+     {draw_rings_shot, 0},
+     {draw_rings_art, 0},
+     {draw_rings_art, 4},
+     {draw_rings_emitter, 0},
+     {draw_rings_ops, 0},
+     0,
+     6},
+    {"three images",
+     {draw_rings_remote, 0},
+     {draw_rings_shot, 0},
+     {draw_rings_art, 0},
+     {draw_rings_art, 12},
+     {draw_rings_emitter, 0},
+     {draw_rings_ops, 0},
+     6,
+     6},
+};
+
+enum DrawRingsCalled : uint8_t {
+    draw_rings_calls_current,
+    draw_rings_calls_lock,
+    draw_rings_calls_state,
+    draw_rings_calls_draw,
+    draw_rings_calls_unlock
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DrawRingsCall {
+    DrawRingsCalled called{};
+    uint8_t argument_count{};
+    DrawRingsRef arguments[2]{};
+    DrawRingsRef result{};
+};
+
+inline constexpr DrawRingsCall draw_rings_calls[] = {
+    {draw_rings_calls_current, 0, {}, {draw_rings_holder, 0}},
+    {draw_rings_calls_lock, 1, {{draw_rings_holder, 0}}, {draw_rings_surface, 0}},
+    {draw_rings_calls_state, 2, {{draw_rings_surface, 0}, {-1, 5}}, {-1, 0}},
+    {draw_rings_calls_draw, 1, {{draw_rings_emitter, 0}}, {-1, 0}},
+    {draw_rings_calls_current, 0, {}, {draw_rings_holder, 0}},
+    {draw_rings_calls_unlock, 1, {{draw_rings_holder, 0}}, {-1, 0}},
+    {draw_rings_calls_current, 0, {}, {draw_rings_holder, 0}},
+    {draw_rings_calls_lock, 1, {{draw_rings_holder, 0}}, {draw_rings_surface, 0}},
+    {draw_rings_calls_state, 2, {{draw_rings_surface, 0}, {-1, 5}}, {-1, 0}},
+    {draw_rings_calls_draw, 1, {{draw_rings_emitter, 0}}, {-1, 0}},
+    {draw_rings_calls_current, 0, {}, {draw_rings_holder, 0}},
+    {draw_rings_calls_unlock, 1, {{draw_rings_holder, 0}}, {-1, 0}},
+};
+// End of reference cases yjrsrzykzj.
+
+// Reference cases, generated: set nrjygtmpms, 3 cases. Do not edit by hand.
+enum WaveDrawBuffer : int8_t { wave_draw_game, wave_draw_behavior, wave_draw_shot };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WaveDrawRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct WaveDrawCase {
+    const char* name{};
+    WaveDrawRef arg_behavior{};
+    WaveDrawRef arg_shot{};
+    uint32_t game_tick{};
+    uint32_t shot_ready{};
+    WaveDrawRef clock{};
+    /// Index into wave_draw_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr WaveDrawCase wave_draw_cases[] = {
+    {"30", {wave_draw_behavior, 0}, {wave_draw_shot, 0}, 30u, 31u, {wave_draw_game, 0}, 0, 0},
+    {"31", {wave_draw_behavior, 0}, {wave_draw_shot, 0}, 31u, 31u, {wave_draw_game, 0}, 0, 1},
+    {"32", {wave_draw_behavior, 0}, {wave_draw_shot, 0}, 32u, 31u, {wave_draw_game, 0}, 1, 1},
+};
+
+enum WaveDrawCalled : uint8_t { wave_draw_calls_draw };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WaveDrawCall {
+    WaveDrawCalled called{};
+    uint8_t argument_count{};
+    WaveDrawRef arguments[2]{};
+    WaveDrawRef result{};
+};
+
+inline constexpr WaveDrawCall wave_draw_calls[] = {
+    {wave_draw_calls_draw, 2, {{wave_draw_behavior, 0}, {wave_draw_shot, 0}}, {-1, 0}},
+    {wave_draw_calls_draw, 2, {{wave_draw_behavior, 0}, {wave_draw_shot, 0}}, {-1, 0}},
+};
+// End of reference cases nrjygtmpms.
+
+// Reference cases, generated: set jvwzsmxyyk, 4 cases. Do not edit by hand.
+enum WaveLaunchBuffer : int8_t {
+    wave_launch_game,
+    wave_launch_behavior,
+    wave_launch_shot,
+    wave_launch_unit,
+    wave_launch_slot,
+    wave_launch_spell,
+    wave_launch_kind,
+    wave_launch_side,
+    wave_launch_machine
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WaveLaunchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct WaveLaunchCase {
+    const char* name{};
+    WaveLaunchRef arg_behavior{};
+    WaveLaunchRef arg_shot{};
+    WaveLaunchRef arg_unit{};
+    WaveLaunchRef arg_slot{};
+    uint32_t game_tick{};
+    WaveLaunchRef shot_weapon{};
+    int32_t unit_x{};
+    int32_t unit_y{};
+    int32_t unit_z{};
+    WaveLaunchRef unit_definition{};
+    WaveLaunchRef unit_machine{};
+    uint32_t spell_flags{};
+    int32_t spell_delay{};
+    WaveLaunchRef kind_side{};
+    uint32_t side_nimbus{};
+    WaveLaunchRef clock{};
+    /// Index into wave_launch_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into wave_launch_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr WaveLaunchCase wave_launch_cases[] = {
+    {"plain",
+     {wave_launch_behavior, 0},
+     {wave_launch_shot, 0},
+     {wave_launch_unit, 0},
+     {wave_launch_slot, 0},
+     31u,
+     {wave_launch_spell, 0},
+     -423,
+     813,
+     1877,
+     {wave_launch_kind, 0},
+     {wave_launch_machine, 0},
+     0u,
+     4,
+     {wave_launch_side, 0},
+     93u,
+     {wave_launch_game, 0},
+     0,
+     14,
+     0,
+     0},
+    {"no art",
+     {wave_launch_behavior, 0},
+     {wave_launch_shot, 0},
+     {wave_launch_unit, 0},
+     {wave_launch_slot, 0},
+     37u,
+     {wave_launch_spell, 0},
+     -423,
+     813,
+     1877,
+     {wave_launch_kind, 0},
+     {wave_launch_machine, 0},
+     262144u,
+     6,
+     {wave_launch_side, 0},
+     0u,
+     {wave_launch_game, 0},
+     14,
+     14,
+     0,
+     0},
+    {"buildup",
+     {wave_launch_behavior, 0},
+     {wave_launch_shot, 0},
+     {wave_launch_unit, 0},
+     {wave_launch_slot, 0},
+     419u,
+     {wave_launch_spell, 0},
+     -423,
+     813,
+     1877,
+     {wave_launch_kind, 0},
+     {wave_launch_machine, 0},
+     262144u,
+     17,
+     {wave_launch_side, 0},
+     93u,
+     {wave_launch_game, 0},
+     28,
+     16,
+     0,
+     1},
+    {"wrap",
+     {wave_launch_behavior, 0},
+     {wave_launch_shot, 0},
+     {wave_launch_unit, 0},
+     {wave_launch_slot, 0},
+     4294967290u,
+     {wave_launch_spell, 0},
+     -423,
+     813,
+     1877,
+     {wave_launch_kind, 0},
+     {wave_launch_machine, 0},
+     262144u,
+     11,
+     {wave_launch_side, 0},
+     93u,
+     {wave_launch_game, 0},
+     44,
+     17,
+     1,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct WaveLaunchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr WaveLaunchChange wave_launch_changes[] = {
+    {wave_launch_shot, 4, 0x59},   {wave_launch_shot, 5, 0xfe},   {wave_launch_shot, 6, 0xff},
+    {wave_launch_shot, 7, 0xff},   {wave_launch_shot, 8, 0x2d},   {wave_launch_shot, 9, 0x03},
+    {wave_launch_shot, 12, 0x55},  {wave_launch_shot, 13, 0x07},  {wave_launch_shot, 84, 0xa8},
+    {wave_launch_shot, 85, 0xba},  {wave_launch_shot, 86, 0x01},  {wave_launch_shot, 87, 0x38},
+    {wave_launch_shot, 96, 0x20},  {wave_launch_shot, 116, 0x1f}, {wave_launch_shot, 4, 0x59},
+    {wave_launch_shot, 5, 0xfe},   {wave_launch_shot, 6, 0xff},   {wave_launch_shot, 7, 0xff},
+    {wave_launch_shot, 8, 0x2d},   {wave_launch_shot, 9, 0x03},   {wave_launch_shot, 12, 0x55},
+    {wave_launch_shot, 13, 0x07},  {wave_launch_shot, 84, 0xa8},  {wave_launch_shot, 85, 0xba},
+    {wave_launch_shot, 86, 0x01},  {wave_launch_shot, 87, 0x38},  {wave_launch_shot, 96, 0x26},
+    {wave_launch_shot, 116, 0x25}, {wave_launch_shot, 4, 0x59},   {wave_launch_shot, 5, 0xfe},
+    {wave_launch_shot, 6, 0xff},   {wave_launch_shot, 7, 0xff},   {wave_launch_shot, 8, 0x2d},
+    {wave_launch_shot, 9, 0x03},   {wave_launch_shot, 12, 0x55},  {wave_launch_shot, 13, 0x07},
+    {wave_launch_shot, 84, 0xa8},  {wave_launch_shot, 85, 0xba},  {wave_launch_shot, 86, 0x01},
+    {wave_launch_shot, 87, 0x38},  {wave_launch_shot, 96, 0xb5},  {wave_launch_shot, 97, 0x01},
+    {wave_launch_shot, 116, 0xa3}, {wave_launch_shot, 117, 0x01}, {wave_launch_shot, 4, 0x59},
+    {wave_launch_shot, 5, 0xfe},   {wave_launch_shot, 6, 0xff},   {wave_launch_shot, 7, 0xff},
+    {wave_launch_shot, 8, 0x2d},   {wave_launch_shot, 9, 0x03},   {wave_launch_shot, 12, 0x55},
+    {wave_launch_shot, 13, 0x07},  {wave_launch_shot, 84, 0xa8},  {wave_launch_shot, 85, 0xba},
+    {wave_launch_shot, 86, 0x01},  {wave_launch_shot, 87, 0x38},  {wave_launch_shot, 96, 0x06},
+    {wave_launch_shot, 116, 0xfa}, {wave_launch_shot, 117, 0xff}, {wave_launch_shot, 118, 0xff},
+    {wave_launch_shot, 119, 0xff},
+};
+
+enum WaveLaunchCalled : uint8_t { wave_launch_calls_start };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WaveLaunchCall {
+    WaveLaunchCalled called{};
+    uint8_t argument_count{};
+    WaveLaunchRef arguments[3]{};
+    WaveLaunchRef result{};
+};
+
+inline constexpr WaveLaunchCall wave_launch_calls[] = {
+    {wave_launch_calls_start, 3, {{wave_launch_machine, 420}, {-1, 93}, {-1, 0}}, {-1, 0}},
+    {wave_launch_calls_start, 3, {{wave_launch_machine, 420}, {-1, 93}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases jvwzsmxyyk.
+
+// Reference cases, generated: set rqxpvswzrr, 3 cases. Do not edit by hand.
+enum WavePulseBuffer : int8_t { wave_pulse_game, wave_pulse_behavior, wave_pulse_shot };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WavePulseRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct WavePulseCase {
+    const char* name{};
+    WavePulseRef arg_behavior{};
+    WavePulseRef arg_shot{};
+    uint32_t game_tick{};
+    uint32_t shot_strike{};
+    WavePulseRef clock{};
+    /// Index into wave_pulse_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr WavePulseCase wave_pulse_cases[] = {
+    {"44", {wave_pulse_behavior, 0}, {wave_pulse_shot, 0}, 44u, 45u, {wave_pulse_game, 0}, 0, 0},
+    {"45", {wave_pulse_behavior, 0}, {wave_pulse_shot, 0}, 45u, 45u, {wave_pulse_game, 0}, 0, 1},
+    {"46", {wave_pulse_behavior, 0}, {wave_pulse_shot, 0}, 46u, 45u, {wave_pulse_game, 0}, 1, 0},
+};
+
+enum WavePulseCalled : uint8_t { wave_pulse_calls_impact };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WavePulseCall {
+    WavePulseCalled called{};
+    uint8_t argument_count{};
+    WavePulseRef arguments[5]{};
+    WavePulseRef result{};
+};
+
+inline constexpr WavePulseCall wave_pulse_calls[] = {
+    {wave_pulse_calls_impact,
+     5,
+     {{wave_pulse_shot, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+};
+// End of reference cases rqxpvswzrr.
+
+// Reference cases, generated: set qzrmhpvspx, 9 cases. Do not edit by hand.
+enum WaveStepBuffer : int8_t { wave_step_game, wave_step_behavior, wave_step_unit, wave_step_shot };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WaveStepRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct WaveStepCase {
+    const char* name{};
+    WaveStepRef arg_behavior{};
+    WaveStepRef arg_shot{};
+    uint32_t game_tick{};
+    int32_t behavior_buildup{};
+    int32_t behavior_decay{};
+    uint32_t unit_flags{};
+    uint32_t shot_ready{};
+    WaveStepRef shot_owner{};
+    int32_t shot_x{};
+    int32_t shot_y{};
+    int32_t shot_z{};
+    int32_t shot_a{};
+    int32_t shot_b{};
+    int32_t shot_c{};
+    uint32_t shot_sequence{};
+    uint32_t shot_first{};
+    uint32_t shot_strike{};
+    uint32_t shot_end{};
+    WaveStepRef clock{};
+    /// Index into wave_step_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into wave_step_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr WaveStepCase wave_step_cases[] = {
+    {"waiting",
+     {wave_step_behavior, 0},
+     {wave_step_shot, 0},
+     32u,
+     30,
+     27,
+     16777216u,
+     33u,
+     {wave_step_unit, 0},
+     19,
+     -21,
+     35,
+     -524291,
+     445,
+     129,
+     0u,
+     0u,
+     0u,
+     0u,
+     {wave_step_game, 0},
+     0,
+     0,
+     0,
+     0},
+    {"gone",
+     {wave_step_behavior, 0},
+     {wave_step_shot, 0},
+     32u,
+     30,
+     27,
+     0u,
+     33u,
+     {wave_step_unit, 0},
+     19,
+     -21,
+     35,
+     -524291,
+     445,
+     129,
+     0u,
+     0u,
+     0u,
+     0u,
+     {wave_step_game, 0},
+     0,
+     0,
+     0,
+     1},
+    {"disabled",
+     {wave_step_behavior, 0},
+     {wave_step_shot, 0},
+     32u,
+     30,
+     27,
+     16781312u,
+     33u,
+     {wave_step_unit, 0},
+     19,
+     -21,
+     35,
+     -524291,
+     445,
+     129,
+     0u,
+     0u,
+     0u,
+     0u,
+     {wave_step_game, 0},
+     0,
+     0,
+     1,
+     1},
+    {"begin",
+     {wave_step_behavior, 0},
+     {wave_step_shot, 0},
+     33u,
+     30,
+     27,
+     0u,
+     33u,
+     {wave_step_unit, 0},
+     19,
+     -21,
+     35,
+     -524291,
+     445,
+     129,
+     51u,
+     0u,
+     0u,
+     0u,
+     {wave_step_game, 0},
+     0,
+     13,
+     2,
+     1},
+    {"pulse",
+     {wave_step_behavior, 0},
+     {wave_step_shot, 0},
+     63u,
+     30,
+     27,
+     0u,
+     33u,
+     {wave_step_unit, 0},
+     19,
+     -21,
+     35,
+     -524291,
+     445,
+     129,
+     0u,
+     33u,
+     63u,
+     90u,
+     {wave_step_game, 0},
+     13,
+     0,
+     3,
+     2},
+    {"after",
+     {wave_step_behavior, 0},
+     {wave_step_shot, 0},
+     64u,
+     30,
+     27,
+     0u,
+     33u,
+     {wave_step_unit, 0},
+     19,
+     -21,
+     35,
+     -524291,
+     445,
+     129,
+     0u,
+     33u,
+     63u,
+     90u,
+     {wave_step_game, 0},
+     13,
+     0,
+     5,
+     1},
+    {"before end",
+     {wave_step_behavior, 0},
+     {wave_step_shot, 0},
+     89u,
+     30,
+     27,
+     0u,
+     33u,
+     {wave_step_unit, 0},
+     19,
+     -21,
+     35,
+     -524291,
+     445,
+     129,
+     0u,
+     33u,
+     63u,
+     90u,
+     {wave_step_game, 0},
+     13,
+     0,
+     6,
+     1},
+    {"end",
+     {wave_step_behavior, 0},
+     {wave_step_shot, 0},
+     90u,
+     30,
+     27,
+     0u,
+     33u,
+     {wave_step_unit, 0},
+     19,
+     -21,
+     35,
+     -524291,
+     445,
+     129,
+     0u,
+     33u,
+     63u,
+     90u,
+     {wave_step_game, 0},
+     13,
+     0,
+     7,
+     1},
+    {"late",
+     {wave_step_behavior, 0},
+     {wave_step_shot, 0},
+     91u,
+     30,
+     27,
+     0u,
+     33u,
+     {wave_step_unit, 0},
+     19,
+     -21,
+     35,
+     -524291,
+     445,
+     129,
+     0u,
+     33u,
+     63u,
+     90u,
+     {wave_step_game, 0},
+     13,
+     0,
+     8,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct WaveStepChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr WaveStepChange wave_step_changes[] = {
+    {wave_step_shot, 4, 0xfd},
+    {wave_step_shot, 5, 0xff},
+    {wave_step_shot, 6, 0xf7},
+    {wave_step_shot, 7, 0xff},
+    {wave_step_shot, 8, 0xbd},
+    {wave_step_shot, 9, 0x01},
+    {wave_step_shot, 10, 0x00},
+    {wave_step_shot, 11, 0x00},
+    {wave_step_shot, 12, 0x81},
+    {wave_step_shot, 68, 0x00},
+    {wave_step_shot, 104, 0x21},
+    {wave_step_shot, 108, 0x3f},
+    {wave_step_shot, 112, 0x5a},
+};
+
+enum WaveStepCalled : uint8_t {
+    wave_step_calls_release,
+    wave_step_calls_begin,
+    wave_step_calls_rings,
+    wave_step_calls_impact
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WaveStepCall {
+    WaveStepCalled called{};
+    uint8_t argument_count{};
+    WaveStepRef arguments[5]{};
+    WaveStepRef result{};
+};
+
+inline constexpr WaveStepCall wave_step_calls[] = {
+    {wave_step_calls_release, 1, {{wave_step_shot, 0}}, {-1, 0}},
+    {wave_step_calls_release, 1, {{wave_step_shot, 0}}, {-1, 0}},
+    {wave_step_calls_begin, 2, {{wave_step_behavior, 0}, {wave_step_shot, 0}}, {-1, 0}},
+    {wave_step_calls_rings, 2, {{wave_step_behavior, 0}, {wave_step_shot, 0}}, {-1, 0}},
+    {wave_step_calls_impact, 5, {{wave_step_shot, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {wave_step_calls_rings, 2, {{wave_step_behavior, 0}, {wave_step_shot, 0}}, {-1, 0}},
+    {wave_step_calls_rings, 2, {{wave_step_behavior, 0}, {wave_step_shot, 0}}, {-1, 0}},
+    {wave_step_calls_release, 1, {{wave_step_shot, 0}}, {-1, 0}},
+    {wave_step_calls_release, 1, {{wave_step_shot, 0}}, {-1, 0}},
+};
+// End of reference cases qzrmhpvspx.
+
 /// Builds the complete expected record from the bytes that changed.
 template <class Record>
 Record after(Record initial, const auto& row, const auto& changes, int buffer, size_t start = 0) {
@@ -2963,6 +4486,139 @@ struct Fixture {
         return hooks;
     }
 };
+
+/// One match-owned emitter. Keep its slot distinct from the weapon and art references.
+struct RingProbe {
+    static constexpr oa_ref32 slot = 13;
+    std::vector<Event> events{};
+    uint32_t limit{};
+    map::CellPoint point{};
+    int32_t count{};
+    int32_t duration{};
+    int32_t speed{};
+
+    RingHooks hooks() {
+        RingHooks result{};
+        result.context = this;
+        result.create = [](void* context, uint32_t capacity) {
+            auto& probe = *static_cast<RingProbe*>(context);
+            probe.events.push_back(Event::launch);
+            probe.limit = capacity;
+            return slot;
+        };
+        result.emit = [](void* context,
+                         oa_ref32 emitter,
+                         int32_t sprites,
+                         const map::CellPoint& centre,
+                         int32_t life,
+                         int32_t velocity) {
+            auto& probe = *static_cast<RingProbe*>(context);
+            OA_CHECK(emitter == slot);
+            probe.events.push_back(Event::burst);
+            probe.point = centre;
+            probe.count = sprites;
+            probe.duration = life;
+            probe.speed = velocity;
+        };
+        result.step = [](void* context, oa_ref32 emitter) {
+            OA_CHECK(emitter == slot);
+            static_cast<RingProbe*>(context)->events.push_back(Event::reap);
+        };
+        result.draw = [](void* context, oa_ref32 emitter) {
+            OA_CHECK(emitter == slot);
+            static_cast<RingProbe*>(context)->events.push_back(Event::draw);
+        };
+        return result;
+    }
+};
+
+/// Map a case's art range into the match's nonzero byte references.
+KingdomsRemoteBehavior ring_art(const auto& c) {
+    KingdomsRemoteBehavior remote{};
+    if (c.remote_radius_begin.buffer >= 0) {
+        remote.radius_begin = 1 + static_cast<oa_ref32>(c.remote_radius_begin.offset);
+        remote.radius_end = 1 + static_cast<oa_ref32>(c.remote_radius_end.offset);
+    }
+    return remote;
+}
+
+KingdomsRemoteBehavior prepare_ring(Fixture& f, const auto& c) {
+    auto remote = ring_art(c);
+    remote.sprite_count = c.remote_sprites;
+    remote.ring_count = c.remote_rings;
+    remote.ring_duration = c.remote_duration;
+    remote.ring_delay = c.remote_delay;
+    f.game->sim_tick = c.game_tick;
+    f.weapons[1].area_of_effect = c.weapon_area;
+    f.shot.pos_a = c.shot_x;
+    f.shot.pos_b = c.shot_y;
+    f.shot.pos_c = c.shot_z;
+    f.shot.object_c = c.shot_emitter.buffer >= 0 ? RingProbe::slot : 0;
+    put(f.shot.block_after_wander_seed, RingSchedule{{}, c.shot_remaining, c.shot_deadline});
+    return remote;
+}
+
+void check_burst(const RingProbe& probe, const auto& c, const auto& call) {
+    OA_CHECK(probe.point.x == c.shot_x && probe.point.y == c.shot_y && probe.point.z == c.shot_z);
+    OA_CHECK(static_cast<uint32_t>(probe.count) == call.arguments[1].offset);
+    OA_CHECK(static_cast<uint32_t>(probe.duration) == call.arguments[3].offset);
+    OA_CHECK(static_cast<uint32_t>(probe.speed) == call.arguments[4].offset);
+}
+
+void test_remote_rings() {
+    for (const auto& c : start_rings_cases) {
+        Fixture f;
+        RingProbe probe;
+        const auto remote = prepare_ring(f, c);
+        auto expected = after(f.shot, c, start_rings_changes, start_rings_shot);
+        sim_start_remote_rings(remote, f.shot, f.env, probe.hooks());
+        if (c.call_count) {
+            // The match claims the emitter and its list together.
+            HailEmitter emitter{};
+            emitter.count = c.emitter_size;
+            emitter.limit = c.emitter_limit;
+            const auto claimed = after(emitter, c, start_rings_changes, start_rings_emitter);
+            OA_CHECK(expected.object_c != 0 && claimed.head != 0 && claimed.count == 0);
+            OA_CHECK(probe.limit == claimed.limit);
+            expected.object_c = RingProbe::slot;
+            OA_CHECK((probe.events == std::vector{Event::launch, Event::burst}));
+            check_burst(probe, c, start_rings_calls[c.first_call + c.call_count - 1]);
+        } else {
+            OA_CHECK(probe.events.empty());
+        }
+        compare(c.name, expected, f.shot);
+    }
+    for (const auto& c : step_rings_cases) {
+        Fixture f;
+        RingProbe probe;
+        const auto remote = prepare_ring(f, c);
+        const auto expected = after(f.shot, c, step_rings_changes, step_rings_shot);
+        sim_step_remote_rings(remote, f.shot, f.env, probe.hooks());
+        std::vector<Event> order;
+        for (const auto& call : std::span{step_rings_calls}.subspan(c.first_call, c.call_count)) {
+            if (call.called == step_rings_calls_emit) {
+                order.push_back(Event::burst);
+                check_burst(probe, c, call);
+            } else {
+                order.push_back(Event::reap);
+            }
+        }
+        OA_CHECK(probe.events == order);
+        compare(c.name, expected, f.shot);
+    }
+    for (const auto& c : draw_rings_cases) {
+        RingProbe probe;
+        KingdomsShot shot{};
+        shot.object_c = RingProbe::slot;
+        render_draw_remote_rings(ring_art(c), shot, probe.hooks());
+        std::vector<Event> order;
+        for (const auto& call : std::span{draw_rings_calls}.subspan(c.first_call, c.call_count)) {
+            if (call.called == draw_rings_calls_draw)
+                order.push_back(Event::draw);
+        }
+        OA_CHECK(probe.events == order);
+    }
+}
 
 void test_attach() {
     for (const auto& c : attach_cases) {
@@ -3382,12 +5038,190 @@ void test_wander(const auto& cases, const auto& calls, const auto& changes, bool
     }
 }
 
+void test_wave_launch() {
+    for (const auto& c : wave_launch_cases) {
+        Fixture f;
+        f.game->sim_tick = c.game_tick;
+        f.owner.pos_x = c.unit_x;
+        f.owner.pos_y = c.unit_y;
+        f.owner.pos_z = c.unit_z;
+        f.owner.def = 1;
+        f.owner.script_machine = 7;
+        f.defs[1].side = 1;
+        f.weapons[1].flags = c.spell_flags;
+        f.weapons[1].nimbus_time = c.spell_delay;
+        KingdomsSide side{};
+        side.nimbus = c.side_nimbus;
+        LaunchSide sides[] = {{&side, 29}};
+        LaunchSite site{};
+        site.sides = sides;
+        auto expected = after(f.shot, c, wave_launch_changes, wave_launch_shot);
+        // The match uses a palette reference instead of the case's side pointer.
+        OA_CHECK(expected.palette != 0);
+        expected.palette = 29;
+        FlightHooks hooks{};
+        hooks.context = &f;
+        hooks.start_nimbus = [](void* context, oa_ref32 machine, oa_ref32 art, int32_t frame) {
+            auto& f = Fixture::get(context);
+            OA_CHECK(machine == 7);
+            f.events.push_back(Event::nimbus);
+            f.art = art;
+            f.delay = frame;
+        };
+        sim_launch_remote_shot(f.shot, f.owner, site, f.env, hooks);
+        compare(c.name, expected, f.shot);
+        OA_CHECK(f.events.size() == c.call_count);
+        if (c.call_count) {
+            const auto& args = wave_launch_calls[c.first_call].arguments;
+            OA_CHECK(args[0].buffer == wave_launch_machine && args[0].offset == 420);
+            OA_CHECK(f.art == args[1].offset && f.delay == args[2].offset);
+        }
+    }
+}
+
+/// Observe the explosion and damage separately through the actual map resolver.
+void wave_impacts(Fixture& f) {
+    f.weapons[1].explosion_class = 37;
+    f.env.effects.spawn_effect =
+        [](void* context, const map::CellPoint& point, int32_t kind, int32_t) {
+            auto& f = Fixture::get(static_cast<ShotEnv*>(context)->calls.context);
+            OA_CHECK(
+                kind == 37 && point.x == f.shot.live_x && point.y == f.shot.live_y &&
+                point.z == f.shot.live_z
+            );
+            f.events.push_back(Event::burst);
+        };
+    f.env.effects.scatter_wide =
+        [](const map::ImpactHooks& hooks, KingdomsShot& shot, map::ImpactScore score) {
+            auto& f = Fixture::get(static_cast<ShotEnv*>(hooks.context)->calls.context);
+            OA_CHECK(&shot == &f.shot && !score);
+            f.events.push_back(Event::impact);
+        };
+    f.env.calls.release_shot = [](void* context, KingdomsShot& shot) {
+        auto& f = Fixture::get(context);
+        OA_CHECK(&shot == &f.shot);
+        f.events.push_back(Event::release);
+    };
+}
+
+void expect_wave_hit(std::vector<Event>& events, const auto& args) {
+    OA_CHECK(args[1].offset == 0 && args[2].offset == 0 && args[4].offset == 0);
+    if (args[3].offset == 1)
+        events.push_back(Event::burst);
+    events.push_back(Event::impact);
+}
+
+void test_wave() {
+    for (const auto& c : wave_pulse_cases) {
+        Fixture f;
+        wave_impacts(f);
+        f.game->sim_tick = c.game_tick;
+        put(f.shot.block_after_tick, PulseTimes{0, c.shot_strike});
+        const auto initial = f.shot;
+        sim_pulse_wave(f.shot, f.env);
+        compare(c.name, initial, f.shot);
+        std::vector<Event> events;
+        for (const auto& call : std::span{wave_pulse_calls}.subspan(c.first_call, c.call_count)) {
+            OA_CHECK(call.arguments[0].buffer == wave_pulse_shot);
+            expect_wave_hit(events, call.arguments);
+        }
+        OA_CHECK(f.events == events);
+    }
+    for (const auto& c : wave_step_cases) {
+        Fixture f;
+        wave_impacts(f);
+        f.game->sim_tick = c.game_tick;
+        f.owner.flags = c.unit_flags;
+        auto& s = f.shot;
+        s.live_x = c.shot_x;
+        s.live_y = c.shot_y;
+        s.live_z = c.shot_z;
+        s.pos_a = c.shot_a;
+        s.pos_b = c.shot_b;
+        s.pos_c = c.shot_c;
+        s.ready_tick = c.shot_ready;
+        s.next_tick = c.shot_end;
+        put(s.block_after_tick, PulseTimes{c.shot_first, c.shot_strike});
+        put(s.weapon_art_state, KingdomsFeatureCursor{0, 0, 0, {}, c.shot_sequence});
+        KingdomsRemoteBehavior remote{};
+        remote.buildup_time = c.behavior_buildup;
+        remote.decay_time = c.behavior_decay;
+        const auto expected = after(s, c, wave_step_changes, wave_step_shot);
+        sim_step_wave(remote, s, f.env, {});
+        compare(c.name, expected, s);
+        std::vector<Event> events;
+        for (const auto& call : std::span{wave_step_calls}.subspan(c.first_call, c.call_count)) {
+            if (call.called == wave_step_calls_release)
+                events.push_back(Event::release);
+            else if (call.called == wave_step_calls_impact)
+                expect_wave_hit(events, call.arguments);
+        }
+        OA_CHECK(f.events == events);
+        // With pictures attached, the ring must advance before the impact.
+        remote.radius_begin = 1;
+        remote.radius_end = 5;
+        RingHooks hooks{};
+        hooks.context = &f;
+        hooks.create = [](void*, uint32_t) -> oa_ref32 { return 19; };
+        hooks.emit =
+            [](void* context, oa_ref32 link, int32_t, const map::CellPoint&, int32_t, int32_t) {
+                OA_CHECK(link == 19);
+                Fixture::get(context).events.push_back(Event::launch);
+            };
+        hooks.step = [](void* context, oa_ref32 link) {
+            OA_CHECK(link == 19);
+            Fixture::get(context).events.push_back(Event::reap);
+        };
+        s.object_c = 19;
+        f.events.clear();
+        events.clear();
+        sim_step_wave(remote, s, f.env, hooks);
+        for (const auto& call : std::span{wave_step_calls}.subspan(c.first_call, c.call_count)) {
+            switch (call.called) {
+            case wave_step_calls_release:
+                events.push_back(Event::release);
+                break;
+            case wave_step_calls_begin:
+                events.push_back(Event::launch);
+                break;
+            case wave_step_calls_rings:
+                events.push_back(Event::reap);
+                break;
+            case wave_step_calls_impact:
+                expect_wave_hit(events, call.arguments);
+                break;
+            }
+        }
+        OA_CHECK(f.events == events);
+    }
+    for (const auto& c : wave_draw_cases) {
+        Fixture f;
+        RingProbe probe;
+        f.game->sim_tick = c.game_tick;
+        f.shot.ready_tick = c.shot_ready;
+        f.shot.object_c = RingProbe::slot;
+        KingdomsRemoteBehavior remote{};
+        remote.radius_begin = 1;
+        remote.radius_end = 5;
+        render_draw_wave(remote, f.shot, f.env, probe.hooks());
+        OA_CHECK(probe.events.size() == c.call_count);
+        if (c.call_count) {
+            const auto& call = wave_draw_calls[c.first_call];
+            OA_CHECK(call.arguments[1].buffer == wave_draw_shot);
+            OA_CHECK(probe.events == std::vector{Event::draw});
+        }
+    }
+}
+
 } // namespace
 
 int main() {
 #ifndef _WIN32
     test_missing_records();
 #endif
+    test_wave_launch();
+    test_wave();
+    test_remote_rings();
     test_attach();
     test_dispatch();
     test_hail();
