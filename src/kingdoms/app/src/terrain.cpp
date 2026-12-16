@@ -164,10 +164,12 @@ std::string check_terrain(
              second->z >= static_cast<int32_t>(map.height)))
             return "StartPos2 lies outside " + ground + ".";
         // Read the requested viewport before the loading dialog takes the frame.
-        const auto display_width =
-            static_cast<uint32_t>(frame ? frame->width() : columns * tile_pixels);
-        const auto display_height =
-            static_cast<uint32_t>(frame ? frame->height() : rows * tile_pixels);
+        auto display_width = frame ? frame->width() : columns * tile_pixels;
+        auto display_height = frame ? frame->height() : rows * tile_pixels;
+        if (picture && picture->viewport) {
+            display_width = std::min(picture->viewport->first, width * tile_pixels);
+            display_height = std::min(picture->viewport->second, height * tile_pixels);
+        }
         const auto problem = check_match(
             keyboard,
             store,
@@ -177,8 +179,8 @@ std::string check_terrain(
             *loaded.map,
             *start,
             story ? nullptr : &*second,
-            display_width,
-            display_height,
+            static_cast<uint32_t>(display_width),
+            static_cast<uint32_t>(display_height),
             *match_ticks,
             frame.emplace(640, 480),
             snapshot ? &frame : nullptr,

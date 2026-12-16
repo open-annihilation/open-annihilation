@@ -2083,6 +2083,312 @@ void test_append_build() {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set zzsghjgxhj, 11 cases. Do not edit by hand.
+enum BattleAlignmentBuffer : int8_t { battle_alignment_desktop, battle_alignment_bar, battle_alignment_menu };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BattleAlignmentRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BattleAlignmentCase {
+    const char* name{};
+    BattleAlignmentRef owner{};
+    int32_t desktop_left{};
+    int32_t desktop_top{};
+    int32_t desktop_width{};
+    int32_t desktop_height{};
+    int32_t desktop_cell[2]{};
+    int32_t bar_left{};
+    int32_t bar_top{};
+    int32_t bar_width{};
+    int32_t bar_height{};
+    BattleAlignmentRef bar_parent{};
+    int32_t menu_left{};
+    int32_t menu_top{};
+    int32_t menu_width{};
+    int32_t menu_height{};
+    BattleAlignmentRef menu_parent{};
+    uint8_t result{};
+    /// Index into battle_alignment_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into battle_alignment_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr BattleAlignmentCase battle_alignment_cases[] = {
+    {"native", {battle_alignment_desktop, 0}, 0, 0, 640, 480, {64, 48}, 0, 431, 512, 49, {battle_alignment_desktop, 0}, 512, 128, 128, 352, {battle_alignment_desktop, 0}, 0u, 0, 5, 0, 6},
+    {"large", {battle_alignment_desktop, 0}, 0, 0, 1280, 960, {64, 48}, 0, 431, 512, 49, {battle_alignment_desktop, 0}, 512, 128, 128, 352, {battle_alignment_desktop, 0}, 0u, 5, 12, 6, 6},
+    {"wide", {battle_alignment_desktop, 0}, 0, 0, 1366, 768, {64, 48}, 0, 431, 512, 49, {battle_alignment_desktop, 0}, 512, 128, 128, 352, {battle_alignment_desktop, 0}, 0u, 17, 12, 12, 6},
+    {"bottom", {battle_alignment_desktop, 0}, 0, 0, 800, 600, {64, 48}, 0, 431, 512, 49, {battle_alignment_desktop, 0}, 512, 128, 128, 352, {battle_alignment_desktop, 0}, 0u, 29, 8, 18, 6},
+    {"right", {battle_alignment_desktop, 0}, 0, 0, 800, 600, {64, 48}, 0, 431, 512, 49, {battle_alignment_desktop, 0}, 512, 128, 128, 352, {battle_alignment_desktop, 0}, 0u, 37, 8, 24, 6},
+    {"neither", {battle_alignment_desktop, 0}, 0, 0, 800, 600, {64, 48}, 0, 431, 512, 49, {battle_alignment_desktop, 0}, 512, 128, 128, 352, {battle_alignment_desktop, 0}, 0u, 45, 6, 30, 7},
+    {"short", {battle_alignment_desktop, 0}, 0, 0, 400, 249, {64, 48}, 0, 431, 512, 49, {battle_alignment_desktop, 0}, 512, 128, 128, 352, {battle_alignment_desktop, 0}, 0u, 51, 14, 37, 6},
+    {"different", {battle_alignment_desktop, 0}, 0, 0, 852, 591, {64, 48}, 7, 161, 678, 77, {battle_alignment_desktop, 0}, 413, 173, 105, 273, {battle_alignment_desktop, 0}, 0u, 65, 13, 43, 6},
+    {"800 by 600", {battle_alignment_desktop, 0}, 0, 0, 800, 600, {64, 48}, 0, 431, 512, 49, {battle_alignment_desktop, 0}, 512, 128, 128, 352, {battle_alignment_desktop, 0}, 0u, 78, 10, 49, 6},
+    {"1024 by 768", {battle_alignment_desktop, 0}, 0, 0, 1024, 768, {64, 48}, 0, 431, 512, 49, {battle_alignment_desktop, 0}, 512, 128, 128, 352, {battle_alignment_desktop, 0}, 0u, 88, 12, 55, 6},
+    {"1920 by 1080", {battle_alignment_desktop, 0}, 0, 0, 1920, 1080, {64, 48}, 0, 431, 512, 49, {battle_alignment_desktop, 0}, 512, 128, 128, 352, {battle_alignment_desktop, 0}, 0u, 100, 10, 61, 6},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct BattleAlignmentChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr BattleAlignmentChange battle_alignment_changes[] = {
+    {battle_alignment_desktop, 165, 0x08},
+    {battle_alignment_desktop, 169, 0x08},
+    {battle_alignment_desktop, 174, 0x02},
+    {battle_alignment_desktop, 177, 0xaf},
+    {battle_alignment_desktop, 178, 0x01},
+    {battle_alignment_desktop, 165, 0x12},
+    {battle_alignment_desktop, 169, 0x12},
+    {battle_alignment_desktop, 173, 0x80},
+    {battle_alignment_desktop, 174, 0x04},
+    {battle_alignment_desktop, 177, 0x8f},
+    {battle_alignment_desktop, 178, 0x03},
+    {battle_alignment_bar, 8, 0x8f},
+    {battle_alignment_bar, 9, 0x03},
+    {battle_alignment_menu, 4, 0x80},
+    {battle_alignment_menu, 5, 0x04},
+    {battle_alignment_menu, 8, 0x60},
+    {battle_alignment_menu, 9, 0x02},
+    {battle_alignment_desktop, 165, 0x13},
+    {battle_alignment_desktop, 169, 0x0e},
+    {battle_alignment_desktop, 173, 0xd6},
+    {battle_alignment_desktop, 174, 0x04},
+    {battle_alignment_desktop, 177, 0xcf},
+    {battle_alignment_desktop, 178, 0x02},
+    {battle_alignment_bar, 8, 0xcf},
+    {battle_alignment_bar, 9, 0x02},
+    {battle_alignment_menu, 4, 0xd6},
+    {battle_alignment_menu, 5, 0x04},
+    {battle_alignment_menu, 8, 0xa0},
+    {battle_alignment_menu, 9, 0x01},
+    {battle_alignment_desktop, 165, 0x0c},
+    {battle_alignment_desktop, 169, 0x0b},
+    {battle_alignment_desktop, 173, 0x20},
+    {battle_alignment_desktop, 174, 0x03},
+    {battle_alignment_desktop, 177, 0x27},
+    {battle_alignment_desktop, 178, 0x02},
+    {battle_alignment_bar, 8, 0x27},
+    {battle_alignment_bar, 9, 0x02},
+    {battle_alignment_desktop, 165, 0x0a},
+    {battle_alignment_desktop, 169, 0x0c},
+    {battle_alignment_desktop, 173, 0xa0},
+    {battle_alignment_desktop, 174, 0x02},
+    {battle_alignment_desktop, 177, 0x58},
+    {battle_alignment_desktop, 178, 0x02},
+    {battle_alignment_menu, 4, 0xa0},
+    {battle_alignment_menu, 8, 0xf8},
+    {battle_alignment_desktop, 165, 0x0c},
+    {battle_alignment_desktop, 169, 0x0c},
+    {battle_alignment_desktop, 173, 0x20},
+    {battle_alignment_desktop, 174, 0x03},
+    {battle_alignment_desktop, 177, 0x58},
+    {battle_alignment_desktop, 178, 0x02},
+    {battle_alignment_desktop, 165, 0x04},
+    {battle_alignment_desktop, 169, 0x04},
+    {battle_alignment_desktop, 173, 0x10},
+    {battle_alignment_desktop, 174, 0x01},
+    {battle_alignment_desktop, 177, 0xc8},
+    {battle_alignment_bar, 4, 0x90},
+    {battle_alignment_bar, 5, 0xff},
+    {battle_alignment_bar, 6, 0xff},
+    {battle_alignment_bar, 7, 0xff},
+    {battle_alignment_bar, 8, 0xc8},
+    {battle_alignment_bar, 9, 0x00},
+    {battle_alignment_menu, 4, 0x10},
+    {battle_alignment_menu, 5, 0x01},
+    {battle_alignment_menu, 8, 0x00},
+    {battle_alignment_desktop, 165, 0x0b},
+    {battle_alignment_desktop, 169, 0x0a},
+    {battle_alignment_desktop, 173, 0xeb},
+    {battle_alignment_desktop, 174, 0x02},
+    {battle_alignment_desktop, 177, 0x02},
+    {battle_alignment_desktop, 178, 0x02},
+    {battle_alignment_bar, 4, 0x00},
+    {battle_alignment_bar, 8, 0x02},
+    {battle_alignment_bar, 9, 0x02},
+    {battle_alignment_menu, 4, 0xeb},
+    {battle_alignment_menu, 5, 0x02},
+    {battle_alignment_menu, 8, 0x3e},
+    {battle_alignment_menu, 9, 0x01},
+    {battle_alignment_desktop, 165, 0x0a},
+    {battle_alignment_desktop, 169, 0x0b},
+    {battle_alignment_desktop, 173, 0xa0},
+    {battle_alignment_desktop, 174, 0x02},
+    {battle_alignment_desktop, 177, 0x27},
+    {battle_alignment_desktop, 178, 0x02},
+    {battle_alignment_bar, 8, 0x27},
+    {battle_alignment_bar, 9, 0x02},
+    {battle_alignment_menu, 4, 0xa0},
+    {battle_alignment_menu, 8, 0xf8},
+    {battle_alignment_desktop, 165, 0x0e},
+    {battle_alignment_desktop, 169, 0x0e},
+    {battle_alignment_desktop, 173, 0x80},
+    {battle_alignment_desktop, 174, 0x03},
+    {battle_alignment_desktop, 177, 0xcf},
+    {battle_alignment_desktop, 178, 0x02},
+    {battle_alignment_bar, 8, 0xcf},
+    {battle_alignment_bar, 9, 0x02},
+    {battle_alignment_menu, 4, 0x80},
+    {battle_alignment_menu, 5, 0x03},
+    {battle_alignment_menu, 8, 0xa0},
+    {battle_alignment_menu, 9, 0x01},
+    {battle_alignment_desktop, 165, 0x1c},
+    {battle_alignment_desktop, 169, 0x15},
+    {battle_alignment_desktop, 174, 0x07},
+    {battle_alignment_desktop, 177, 0x07},
+    {battle_alignment_desktop, 178, 0x04},
+    {battle_alignment_bar, 8, 0x07},
+    {battle_alignment_bar, 9, 0x04},
+    {battle_alignment_menu, 5, 0x07},
+    {battle_alignment_menu, 8, 0xd8},
+    {battle_alignment_menu, 9, 0x02},
+};
+enum BattleAlignmentCalled : uint8_t { battle_alignment_calls_find, battle_alignment_calls_width, battle_alignment_calls_screen_width, battle_alignment_calls_screen_height };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BattleAlignmentCall {
+    BattleAlignmentCalled called{};
+    uint8_t argument_count{};
+    BattleAlignmentRef arguments[3]{};
+    BattleAlignmentRef result{};
+};
+inline constexpr BattleAlignmentCall battle_alignment_calls[] = {
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_width, 2, {{battle_alignment_bar, 0}, {-1, 512}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_width, 2, {{battle_alignment_bar, 0}, {-1, 512}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_width, 2, {{battle_alignment_bar, 0}, {-1, 512}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_screen_width, 0, {}, {-1, 800}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_screen_height, 0, {}, {-1, 600}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_screen_width, 0, {}, {-1, 800}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_screen_height, 0, {}, {-1, 600}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_width, 2, {{battle_alignment_bar, 0}, {-1, 512}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_width, 2, {{battle_alignment_bar, 0}, {-1, 413}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_width, 2, {{battle_alignment_bar, 0}, {-1, 512}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_width, 2, {{battle_alignment_bar, 0}, {-1, 512}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_width, 2, {{battle_alignment_bar, 0}, {-1, 512}}, {-1, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_menu, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {battle_alignment_bar, 0}},
+    {battle_alignment_calls_find, 3, {{battle_alignment_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases zzsghjgxhj.
+// clang-format on
+
+void test_battle_alignment() {
+    for (const auto& row : battle_alignment_cases) {
+        MenuTree t;
+        auto& root = t.tree[0];
+        auto& bar = t.tree[1];
+        auto& side = t.tree[2];
+        const auto calls =
+            std::span(battle_alignment_calls).subspan(row.first_call, row.call_count);
+        t.names[0] = calls[0].result.buffer == battle_alignment_bar ? "BottomBar" : "";
+        t.names[1] = calls[1].result.buffer == battle_alignment_menu ? "UnitMenu" : "";
+        root.children_end = MenuTree::slots + 2 * sizeof(oa_ref32);
+        bar.children_end = bar.children_begin;
+        bar.parent = side.parent = MenuTree::windows;
+        root.left = row.desktop_left;
+        root.top = row.desktop_top;
+        root.width = row.desktop_width;
+        root.height = row.desktop_height;
+        bar.left = row.bar_left;
+        bar.top = row.bar_top;
+        bar.width = row.bar_width;
+        bar.height = row.bar_height;
+        side.left = row.menu_left;
+        side.top = row.menu_top;
+        side.width = row.menu_width;
+        side.height = row.menu_height;
+        SelectionDesktop desktop{};
+        desktop.panel = root;
+        desktop.menu.width = row.desktop_cell[0];
+        desktop.menu.height = row.desktop_cell[1];
+        const auto before = desktop;
+        auto expected_bar = bar;
+        const auto expected_side = side;
+        unsigned refreshes = 0;
+        for (const auto& call : calls) {
+            if (call.called == battle_alignment_calls_width) {
+                OA_CHECK(call.arguments[0].buffer == battle_alignment_bar);
+                expected_bar.width = static_cast<int32_t>(call.arguments[1].offset);
+                ++refreshes;
+            } else if (call.called == battle_alignment_calls_screen_width) {
+                t.screen_record.leading[2] = static_cast<uint32_t>(call.result.offset);
+            } else if (call.called == battle_alignment_calls_screen_height) {
+                t.screen_record.leading[3] = static_cast<uint32_t>(call.result.offset);
+            }
+        }
+        t.ui.hooks.refresh = [](void* p, oa_ref32 ref) {
+            auto& tree = MenuTree::get(p);
+            OA_CHECK(ref == tree.entries[0]);
+            ++tree.placements;
+        };
+        const auto aligned = ui_hud_align_unit_menu(desktop.menu, root, t.ui, 42);
+        OA_CHECK(static_cast<uint8_t>(aligned) == row.result);
+        OA_CHECK(t.placements == refreshes);
+        desktop.panel = root;
+        compare_record(desktop, before, row, battle_alignment_changes, battle_alignment_desktop);
+        compare_record(bar, expected_bar, row, battle_alignment_changes, battle_alignment_bar);
+        compare_record(side, expected_side, row, battle_alignment_changes, battle_alignment_menu);
+    }
+}
+
 void test_build_buttons() {
     for (const auto& row : place_buttons_cases)
         check_button_layout(
@@ -6293,6 +6599,7 @@ void test_short_unit_pool() {
 
 int main() {
     OA_CHECK(not_implemented_commands().empty());
+    test_battle_alignment();
     test_build_buttons();
     test_append_build();
     test_remove_pair();

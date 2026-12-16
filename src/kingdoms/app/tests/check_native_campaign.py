@@ -132,10 +132,16 @@ def main(command):
           darien + [start, key(13, 40), click(192, 216), click(260, 180), key(27, 41), back],
           "5b92702a280da947a00fcae47ef9a33d5b29e257aa005a59241581f7e4e8c35f",
           "Campaign battle at tick 1, visible units 12.", "OA screen mainmenu1")
-    emen = re.search(r"^LIVE slot (\d+) NPCEMEN ", live, re.MULTILINE)
-    if (not emen or f"Selected slot {emen[1]}\n" not in live or
-            f"MOVE slot {emen[1]} Move_Ground target XYZ 81002496,5242880,179044352" not in live):
-        sys.exit("The live campaign did not select and move Emen")
+    # The starting view touches the south edge. Its origin moves from
+    # (976, 2512) to (784, 2224), keeping the bottom of the map visible.
+    larger = check([*command, "--resolution", "1024x768"], "larger chapter desktop",
+          darien + [start, key(13, 40), click(384, 504), click(452, 468), key(27, 41), back],
+          None, "Play area: 896x720 pixels.", "OA screen mainmenu1")
+    for chapter in (live, larger):
+        emen = re.search(r"^LIVE slot (\d+) NPCEMEN ", chapter, re.MULTILINE)
+        if (not emen or f"Selected slot {emen[1]}\n" not in chapter or
+                f"MOVE slot {emen[1]} Move_Ground target XYZ 81002496,5242880,179044352" not in chapter):
+            sys.exit(f"The live campaign did not select and move Emen\n{chapter}")
     ticks = check([*command, "--match-ticks", "306", "--seed", "7"], "return", darien + [start, key(27, 41), back], "5b92702a280da947a00fcae47ef9a33d5b29e257aa005a59241581f7e4e8c35f", "OA screen mainmenu1",
           "Requested match seed: 7", "Mission started. Live units: 62.", "Ticks run: 306 of 306.")
     checks = re.search(r"Map ticks: 306, trigger hits: (\d+), victory checks: (\d+), defeat checks: (\d+)\.", ticks)

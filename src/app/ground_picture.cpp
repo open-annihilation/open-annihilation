@@ -31,7 +31,7 @@ namespace graphics = oa::ui::engine_settings;
 using graphics::Renderer;
 constexpr uint32_t edge = oa::present::gpu_world::tile_edge;
 constexpr uint32_t channels = 4;
-constexpr uint32_t texture_limit = 2048;
+constexpr uint32_t texture_limit = GroundView::texture_limit;
 
 /// Expand one cached tile into a page or into its part of a larger texture.
 void write_tile(const GroundView& ground, std::size_t index, uint8_t* target, uint32_t pitch) {

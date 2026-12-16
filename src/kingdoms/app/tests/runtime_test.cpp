@@ -1464,10 +1464,27 @@ int main() {
     request.folder = "/no/such/kingdoms";
     request.match_width = 640;
     request.match_height = 480;
-    const int no_match = run_launch(request, out, err);
-    expect_refused(
-        no_match, out, err, "Kingdoms takes --resolution 640x480 for a headless skirmish.", 2
-    );
+    const auto bad_size = [&] {
+        const int result = run_launch(request, out, err);
+        expect_refused(
+            result, out, err, "A skirmish takes --resolution from 640x480 to 2048x2048.", 2
+        );
+    };
+    bad_size();
+    request.headless = true;
+    request.terrain_map = "Abnar's Terrace";
+    request.match_ticks = 1;
+    request.match_width = 639;
+    bad_size();
+    request.match_width = 2049;
+    bad_size();
+    request.match_width = 800;
+    request.match_height = 479;
+    bad_size();
+    request.match_height = 2049;
+    bad_size();
+    request.match_ticks.reset();
+    request.terrain_map.clear();
     request.match_width = request.match_height = 0;
     request.give_orders = true;
     const int no_ticks = run_launch(request, out, err);

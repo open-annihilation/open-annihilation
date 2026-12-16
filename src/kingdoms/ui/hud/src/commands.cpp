@@ -142,6 +142,28 @@ void ui_hud_place_unit_menu(
     ui_hud_open_build_menu(menu, *desktop, ui);
 }
 
+bool ui_hud_align_unit_menu(
+    BuildMenu& menu, KingdomsWindow& desktop, CommandUi& ui, oa_ref32 screen
+) {
+    const gui::DesktopRecords records{ui.store, ui.hooks, screen};
+    auto* bar = find_child(ui, desktop, "BottomBar");
+    auto* side = find_child(ui, desktop, "UnitMenu");
+    if (bar) {
+        gui::gui_clamp_widget_in_parent(records, *bar, 0, desktop.height - bar->height);
+        // The bottom bar takes the side panel's left edge before the panel moves.
+        if (side)
+            gui::toolkit_ops::window_set_width(
+                bar, side->left, gui::ToolkitAccess(ui.store, ui.hooks, screen)
+            );
+    }
+    if (side)
+        gui::gui_clamp_widget_in_parent(
+            records, *side, desktop.width - side->width, desktop.height - side->height
+        );
+    ui_hud_place_unit_menu(menu, &desktop, ui, screen);
+    return false;
+}
+
 void ui_hud_close_build_menu(
     BuildMenu& menu, KingdomsWindow* desktop, CommandUi& ui, const BuildMenuHooks& hooks
 ) {

@@ -346,6 +346,14 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
         runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
         {runtime.screen.width, runtime.screen.height}
     );
+    // A battle uses the shell's viewport. Keep the installed menus at their own size.
+    const auto viewport = runtime.overlay.viewport();
+    const int limit = oa::app::GroundView::texture_limit;
+    const int extent = std::max({limit, viewport.x, viewport.y});
+    runtime.ground.viewport.emplace(
+        std::max(runtime.screen.width, viewport.x * limit / extent),
+        std::max(runtime.screen.height, viewport.y * limit / extent)
+    );
     runtime.overlay.draw(&*runtime.composed, draw_pixel);
     return draw_pointer(runtime);
 }
@@ -1710,9 +1718,11 @@ int started(const Launch& launch) {
     if (launch.match_width || launch.match_height) {
         ui::hud::HudSize size{};
         ui::hud::reset_hud_size(size);
-        if (!launch.match_ticks || launch.match_width != static_cast<int>(size.width) ||
-            launch.match_height != static_cast<int>(size.height)) {
-            write_problem("Kingdoms takes --resolution 640x480 for a headless skirmish.");
+        constexpr int limit = oa::app::GroundView::texture_limit;
+        if (!launch.match_ticks || launch.match_width < static_cast<int>(size.width) ||
+            launch.match_height < static_cast<int>(size.height) || launch.match_width > limit ||
+            launch.match_height > limit) {
+            write_problem("A skirmish takes --resolution from 640x480 to 2048x2048.");
             return 2;
         }
         runtime.frame.emplace(launch.match_width, launch.match_height);
@@ -1774,7 +1784,7 @@ int started(const Launch& launch) {
         const bool setup = runtime.script.sides || runtime.script.random_start_locations;
         if ((!setup || !runtime.script.steps.empty() || !runtime.script.moves.empty()) &&
             (!runtime.frame || launch.snapshot.empty())) {
-            write_problem("Skirmish input needs --resolution 640x480 and --snapshot.");
+            write_problem("Skirmish input needs --resolution and --snapshot.");
             return 2;
         }
         MenuEvent point{};

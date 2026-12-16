@@ -189,6 +189,7 @@ struct MenuInput::Records {
     struct Control {
         oa_ref32 window{};
         Role role{Role::other};
+        formats::gui::Kind kind{};
         HitBox box{};
     };
 
@@ -221,8 +222,11 @@ struct MenuInput::Records {
 
     // --- The store -----------------------------------------------------------
 
+    /// Rounds a record or string to the next word boundary.
+    static uint32_t word_bytes(uint32_t size) { return (size + 3U) & ~3U; }
+
     oa_ref32 allocate(uint32_t size) {
-        const uint32_t rounded = (size + 3U) & ~3U;
+        const uint32_t rounded = word_bytes(size);
         if (used + rounded > bytes.size())
             throw std::runtime_error("The main menu has more controls than its records hold.");
         const oa_ref32 reference = kStoreBase + used;
@@ -610,6 +614,12 @@ struct MenuInput::Records {
         window.help_text = -1;
     }
 
+    /// Returns the storage needed for a control in the menu tree.
+    static uint32_t window_bytes(const formats::gui::Widget& child) {
+        return same_name(child.name.text, "PlayerEditName") ? sizeof(KingdomsSingleEdit)
+                                                            : sizeof(KingdomsWindow);
+    }
+
     std::vector<oa_ref32> add_children(oa_ref32 parent, const oa::formats::gui::Widget& root) {
         auto& window = record<KingdomsWindow>(parent);
         const auto count = static_cast<uint32_t>(root.children.size());
@@ -619,9 +629,7 @@ struct MenuInput::Records {
         window.children_cap = window.children_end;
         std::vector<oa_ref32> result(count);
         for (uint32_t index = 0; index < count; ++index) {
-            const bool edit = same_name(root.children[index].name.text, "PlayerEditName");
-            const oa_ref32 child =
-                allocate(edit ? sizeof(KingdomsSingleEdit) : sizeof(KingdomsWindow));
+            const oa_ref32 child = allocate(window_bytes(root.children[index]));
             write_word(children + index * 4U, child);
             fill_window(record<KingdomsWindow>(child), root.children[index], parent);
             result[index] = child;
@@ -730,6 +738,7 @@ struct MenuInput::Records {
                 accept = window;
             Control made;
             made.window = window;
+            made.kind = widget.kind;
             if (std::any_of(std::begin(kPlainButtons), std::end(kPlainButtons), [&](auto name) {
                     return same_name(widget.name.text, name);
                 }))
@@ -817,6 +826,12 @@ struct MenuInput::Records {
         hooks.context = this;
         hooks.is_class = [](void* context, oa_ref32 id, const char* kind) {
             auto& self = *static_cast<Records*>(context);
+            if (same_name(kind, "Panel")) {
+                if (id == self.panel)
+                    return self.panel_kind == formats::gui::Kind::panel;
+                const auto* child = self.control(id);
+                return child && child->kind == formats::gui::Kind::panel;
+            }
             if (id != self.panel || self.panel_kind != formats::gui::Kind::dialog)
                 return false;
             const auto name = self.name_of(id);
@@ -1008,6 +1023,80 @@ MenuInput::~MenuInput() = default;
 
 gui::DesktopRecords MenuInput::desktop_records() const {
     return records_->desk();
+}
+
+const KingdomsWindow* MenuInput::battle_panel(const char* name, const char* kind) const {
+    auto& r = *records_;
+    if (const auto* window = r.find_window(name, kind))
+        return window;
+    return gui::window_named(r.desk(), r.record<KingdomsWindow>(r.panel), name, kind);
+}
+
+void MenuInput::align_battle(formats::gui::Widget& root) {
+    namespace hud = ui::hud;
+    auto& r = *records_;
+    // Child positions are absolute. Give the toolkit the whole hierarchy so each
+    // child moves within its own parent, including the nested unit cards.
+    const auto attach = [&](auto&& self, oa_ref32 parent, const auto& widget) -> void {
+        if (widget.children.empty())
+            return;
+        auto capacity = r.bytes.size();
+        for (const auto& child : widget.children) {
+            capacity += sizeof(oa_ref32) + Records::word_bytes(Records::window_bytes(child));
+            capacity += Records::word_bytes(static_cast<uint32_t>(child.name.text.size() + 1));
+        }
+        r.bytes.resize(capacity);
+        const auto children = r.add_children(parent, widget);
+        for (size_t i = 0; i < children.size(); ++i)
+            self(self, children[i], widget.children[i]);
+    };
+    for (size_t i = 0; i < root.children.size(); ++i)
+        attach(attach, r.controls.at(i).window, root.children[i]);
+
+    auto& service = r.record<KingdomsUiBlock>(r.desktop);
+    service.leading[gui::toolkit_rules::desktop_width_word] = root.width;
+    service.leading[gui::toolkit_rules::desktop_height_word] = root.height;
+    auto& screen = r.record<hud::SelectionDesktop>(r.panel);
+
+    struct Layout {
+        Records& windows;
+        formats::gui::Widget& root;
+        hud::CommandUi ui{};
+    } layout{r, root};
+
+    auto& ui = layout.ui;
+    ui.store = r.store;
+    ui.hooks.context = &layout;
+    ui.hooks.refresh = [](void* p, oa_ref32 ref) {
+        auto& state = *static_cast<Layout*>(p);
+        const auto& window = state.windows.record<KingdomsWindow>(ref);
+        for (size_t i = 0; i < state.root.children.size(); ++i) {
+            auto& child = state.root.children[i];
+            // Keep the installed cell dimensions for each new builder's grid.
+            if (state.windows.controls.at(i).window == ref &&
+                !same_name(child.name.text, "BuildMenu")) {
+                child.width = window.width;
+                child.height = window.height;
+            }
+        }
+    };
+    hud::BuildMenuHooks grid{};
+    grid.context = &layout;
+    grid.place = [](void* p, hud::BuildMenu& menu, KingdomsWindow& owner) {
+        auto& state = *static_cast<Layout*>(p);
+        hud::ui_hud_align_unit_menu(menu, owner, state.ui, state.windows.desktop);
+    };
+    screen.menu.bottom_up = 1;
+    hud::ui_hud_close_build_menu(screen.menu, &r.record<KingdomsWindow>(r.panel), ui, grid);
+
+    const gui::ToolkitAccess access(r.store, r.hooks, r.desktop);
+    const auto apply = [&](auto&& self, auto& widget, KingdomsWindow& window) -> void {
+        widget.x = window.left;
+        widget.y = window.top;
+        for (size_t i = 0; i < widget.children.size(); ++i)
+            self(self, widget.children[i], *access.child_at(&window, static_cast<int32_t>(i)));
+    };
+    apply(apply, root, r.record<KingdomsWindow>(r.panel));
 }
 
 void MenuInput::center_result(formats::gui::Widget& desktop, const present::surface::Frame& frame) {

@@ -370,10 +370,17 @@ def main(command):
     if ("UnitCommand Attack" not in report or "UnitCommand Move" not in report or
             f"ORDER slot {king[1]} Suppress target XYZ 44040192,4063232,199229440" not in report):
         sys.exit(f"The commander did not receive the attack and move bindings\n{report}")
-    second = re.findall(r"^LIVE slot (\d+) ARAKING ", report, re.MULTILINE)[-1]
-    if (report.count("Place ") != 1 or f"Place ARAAT from slot {second}" not in report or
-            f"ORDER slot {second} MobileBuild target XYZ 33030144,4063232,199753728" not in report):
-        sys.exit(f"The second commander did not receive the tower order\n{report}")
+    # The menus keep their own coordinates. On a taller desktop the tower icon
+    # moves down with the build grid while the king stays centred in the play area.
+    wide = [None, click(121, 298), play, None, click(336, 245), None, None]
+    wide += [click(224, 524), None, click(240, 245), None, escape, click(78, 432)]
+    larger = check([*command, "--resolution", "800x600"], "resized tower order", wide, None,
+                   "Play area: 672x552 pixels.", "OA screen mainmenu1")
+    for battle in (report, larger):
+        builder = re.findall(r"^LIVE slot (\d+) ARAKING ", battle, re.MULTILINE)[-1]
+        if (battle.count("Place ") != 1 or f"Place ARAAT from slot {builder}" not in battle or
+                f"ORDER slot {builder} MobileBuild target XYZ 33030144,4063232,199753728" not in battle):
+            sys.exit(f"The commander did not receive the tower order\n{battle}")
 
     # Cross a frame boundary with the button held. The box starts on empty
     # ground and ends beyond the commander, so neither corner can select him.

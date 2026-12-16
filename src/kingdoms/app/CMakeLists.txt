@@ -520,16 +520,22 @@ if(BUILD_TESTING)
       oa_skirmish_opening(map ${kind})
     endforeach()
     file(WRITE "${oa_setup_path}-ticks.txt" ${oa_setup_report}
-      "No tick trace written.\n"
-      "Ticks run: 0 of 200. No simulation digest.\nPending:"
-      " refresh_ingame_desktop\n"
-      "View: 1280x960 at 0,2560 pixels\nColours: palettes/veruna.pcx\n"
-      "Ground textures only. Battle view not drawn.\n")
+      "Tick 100: state ff2101ca, units 2, players 2, projectiles 0\n"
+      "Tick 200: state 5c4f584d, units 3, players 2, projectiles 0\n"
+      "Model slot 127 at 576,465 layers 556,429..595,484 empty shadow projected\n"
+      "FINAL slot 127 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+      "FINAL slot 244 TARNECRO #59 XYZ 214419089,4063232,39853534 facing 4823 health 16000\n"
+      "FINAL slot 285 TARCASTL #40 XYZ 208666624,4063232,28311552 facing 30766 health 560\n"
+      "Panel BottomBar at 0,911 size 512x49 state 1\n"
+      "Panel UnitMenu at 1152,608 size 128x352 state 0\n"
+      "Battle view: 1280x960 at 16,2544 pixels, visible units: 1.\n"
+      "Not drawn: unit gauges and action text.\n"
+      "Mixed shroud cells: 58.\nTicks run: 200 of 200.\n")
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-ticks ${oa_kingdoms_start_check}
-      --absent "${oa_setup_path}.oat"
-      --status 2 --stdout "${oa_setup_path}-ticks.txt" --home "${oa_setup_path}-ticks-home"
+      --trace "${oa_setup_path}.oat" 952c895854d0888de71a5bf86b17800ccee15fc8738115917900b9eb89bb925d
+      --status 0 --stdout "${oa_setup_path}-ticks.txt" --home "${oa_setup_path}-ticks-home"
       ${oa_kingdoms_window} --picture "${oa_setup_path}.ppm" --size 1280x960
-      --sha256 4ed2730ceda3367ac7e074cd25c2d24dfeae0bf510921d4c3492d10a5c9aad57
+      --sha256 1ebbd18601730c0a0de45af9238c613fefae581ca077a02a3c7350513b214479
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
       --terrain "Abnar's Terrace" --match-ticks 200 --seed 7 --trace-digest "${oa_setup_path}.oat"
       --snapshot "${oa_setup_path}.ppm")

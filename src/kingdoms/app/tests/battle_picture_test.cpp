@@ -386,8 +386,7 @@ int main() {
     }
     OA_CHECK(handlers == 2);
 
-    // Without a resolution the larger map view has no desktop. The loading
-    // dialog must not silently select its own smaller battle layout.
+    // The loading dialog must not select its own smaller battle layout.
     frame.reset();
     completed = false;
     const auto start = app::check_terrain(
@@ -395,9 +394,10 @@ int main() {
     );
     if (!start.empty())
         std::cerr << start << '\n';
-    OA_CHECK(start.empty() && !completed);
-    OA_CHECK(report.find("Pending: refresh_ingame_desktop") != std::string::npos);
-    OA_CHECK(report.find("Ground textures only. Battle view not drawn.") != std::string::npos);
+    OA_CHECK(start.empty() && completed);
+    OA_CHECK(report.find("Panel BottomBar at 0,911 size 512x49 state 1") != std::string::npos);
+    OA_CHECK(report.find("Panel UnitMenu at 1152,608 size 128x352 state 0") != std::string::npos);
+    OA_CHECK(report.find("Battle view: 1280x960 at 16,2544 pixels") != std::string::npos);
     OA_CHECK(frame && frame->width() == 1280 && frame->height() == 960);
     OA_CHECK(report.find("Play area: 1152x912 pixels.") != std::string::npos);
     return oa::test::check_exit_status();

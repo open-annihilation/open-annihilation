@@ -28,6 +28,7 @@
 
 namespace oa::kingdoms {
 struct KingdomsGame;
+struct KingdomsWindow;
 struct KingdomsMatchSettings;
 struct KingdomsPlayer;
 struct KingdomsUnitDef;
@@ -170,6 +171,16 @@ class MenuInput {
     ~MenuInput();
     MenuInput(const MenuInput&) = delete;
     MenuInput& operator=(const MenuInput&) = delete;
+
+    /// Fits the installed battle panels and their controls to the frame.
+    /// @param[in,out] root desktop with the requested dimensions
+    void align_battle(formats::gui::Widget& root);
+
+    /// Finds the installed battle desktop or one of its panels.
+    /// @param name window name
+    /// @param kind toolkit class
+    /// @return window in the layout store, or null when absent
+    const KingdomsWindow* battle_panel(const char* name, const char* kind) const;
 
     /// Centers the installed result window in the play area.
     /// @param[in,out] desktop battle desktop with its result child

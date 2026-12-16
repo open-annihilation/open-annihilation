@@ -52,6 +52,8 @@ struct GroundLayers {
 
 /// A whole-tile crop. The game keeps the tiles and heights alive through the draw.
 struct GroundView {
+    /// Maximum width or height of the terrain page and its output surface in pixels.
+    static constexpr uint32_t texture_limit = 2048;
     /// The game's software drawing state.
     void* context{};
     /// Draw the crop into packed opaque XRGB pixels. Required.

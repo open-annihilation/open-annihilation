@@ -78,6 +78,16 @@ void ui_hud_place_unit_menu(
     BuildMenu& menu, KingdomsWindow* desktop, CommandUi& ui, oa_ref32 screen
 );
 
+/// Docks the panels against the lower corners and refits the build grid.
+/// @param[in,out] menu build cells and their available area
+/// @param[in,out] desktop resized battle screen
+/// @param ui window records and layout notifications
+/// @param screen desktop service for the dimensions of a screen without panels
+/// @return false to continue the desktop refresh
+bool ui_hud_align_unit_menu(
+    BuildMenu& menu, KingdomsWindow& desktop, CommandUi& ui, oa_ref32 screen
+);
+
 /// Services for build buttons. A missing operation ends the program when used.
 struct BuildMenuHooks {
     void* context{};

@@ -630,6 +630,7 @@ struct Setup {
     std::size_t snapshot_tick{};
     bool presenting{};
     std::optional<formats::gui::Widget> panel_root{};
+    std::unique_ptr<MenuInput> panel_layout{};
     static constexpr size_t normal_cursor = 19;
     std::array<oa_ref32, normal_cursor + 2> cursors{};
     oa_ref32 active_cursor{};
@@ -3222,6 +3223,29 @@ ui::hud::Radar& battle_radar(Setup& setup, tick::EffectSlot& blink) {
     return *setup.battle_map;
 }
 
+/// Loads the viewing side's installed panels at startup and when changing seats.
+std::string load_battle_panels(Setup& setup) {
+    const auto& game = setup.game;
+    const auto& viewer = game.players[game.periodic_seat];
+    const auto side = player_info(&setup, viewer.player_info)->side;
+    if (side >= game.side_count)
+        return "Missing battle panel side.";
+    const auto stem = std::string(game.sides[side].nameprefix) + "ingame";
+    formats::gui::Widget root{};
+    if (auto problem = read_panel(setup.artwork, stem.c_str(), root); !problem.empty())
+        return problem;
+    if (!same_name(root.name.text, "InGameDesktop"))
+        return "Could not read the desktop in " + stem + ".";
+    root.width = setup.window_width;
+    root.height = setup.window_height;
+    setup.panel_layout = std::make_unique<MenuInput>(root);
+    setup.panel_layout->align_battle(root);
+    setup.panel_root = std::move(root);
+    setup.build_buttons.reset();
+    setup.build_owner = 0;
+    return {};
+}
+
 /// Move the snapshot camera before the final radar and playfield walks.
 /// A replay can inspect another seat without issuing any orders for it.
 void focus_snapshot(Setup& active) {
@@ -3237,7 +3261,12 @@ void focus_snapshot(Setup& active) {
     ui::console::CommandLine line{};
     const auto command = "View " + std::to_string(unit.seat_byte);
     ui::console::console_tokenize_line(line, command.c_str());
+    const auto previous = active.game.periodic_seat;
     ui::console::console_set_view_seat(active.commands.state, line);
+    if (active.game.periodic_seat != previous) {
+        if (auto problem = load_battle_panels(active); !problem.empty())
+            throw std::runtime_error(problem);
+    }
     if (active.battle_map) {
         auto& blink = active.battle_map->blink;
         blink.mark = 1;
@@ -4022,18 +4051,9 @@ void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
 
 /// The active buttons belong to the selection on the last completed frame.
 std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui::Widget& root) {
-    const auto& game = setup.game;
-    const auto& viewer = game.players[game.periodic_seat];
-    const auto side = player_info(&setup, viewer.player_info)->side;
-    if (side >= game.side_count)
-        return "Missing battle panel side.";
     if (!setup.panel_root) {
-        const auto stem = std::string(game.sides[side].nameprefix) + "ingame";
-        if (auto problem = read_panel(store, stem.c_str(), root); !problem.empty())
+        if (auto problem = load_battle_panels(setup); !problem.empty())
             return problem;
-        if (!same_name(root.name.text, "InGameDesktop"))
-            return "Could not read the desktop in " + stem + ".";
-        setup.panel_root = std::move(root);
     }
     root = *setup.panel_root;
     refresh_battle_controls(setup, root);
@@ -4075,7 +4095,7 @@ std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui:
     return {};
 }
 
-/// Paints the side's panels at their native positions over the last battle frame.
+/// Paints the side's panels and active controls over the last battle frame.
 std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPicture* picture) {
     formats::gui::Widget root{};
     if (auto problem = prepare_battle_panels(setup, store, root); !problem.empty())
@@ -9888,6 +9908,9 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         [](void* context, const KingdomsWeapon& spell, const KingdomsUnit& unit) {
             return sim::combat::mana_per_shot(spell, &unit, display_match(context).walk);
         };
+    battle.panel = [](void* context, const char* name, const char* kind) {
+        return display_match(context).panel_layout->battle_panel(name, kind);
+    };
     battle.ghost = [](void* context) {
         auto& active = display_match(context);
         auto& band = active.selection;
@@ -9985,6 +10008,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             ui::hud::render_set_radar_view_mode(active.game, *active.battle_map, layout);
         }
         active.software->bind_radar(view, *active.battle_map);
+        view.display.filler_texture = active.game.fx_black_texture;
         view.display.message_limit = active.options.max_text_lines;
         view.display.show_all_messages = active.options.chat_level != 0;
         view.display.bars = active.visual.damage_bars != 0;
@@ -10613,7 +10637,7 @@ std::string pending_tick(const Setup& state, tick::ReplayOutput output) {
     if (!hooks.refresh_desktop || !frame.feature || !frame.model || !frame.visible ||
         !state.world_effects.manager || !frame.effects || !state.battle.sight.effects ||
         !frame.input || !frame.key || !frame.ghost || !state.terrain_hooks.shroud_device.draw ||
-        (fillers && !frame.panel))
+        (fillers && (!frame.panel || !state.panel_layout || !state.game.fx_black_texture)))
         result += " refresh_ingame_desktop";
     if (!state.scene.draw)
         result += " ui_hud_draw_overlay_scene";
@@ -11937,6 +11961,8 @@ std::string check_match(
     }
     ui::hud::set_hud_bounds(game, setup->play_area, display_width, display_height);
     const auto& area = setup->play_area;
+    if (area.x2 >= game.map_pixels_x || area.y2 >= game.map_pixels_y)
+        return "The play area is larger than the map. Choose a smaller resolution.";
     if (picture && picture->drag_start) {
         const auto [x, y] = *picture->drag_start;
         if (!picture->pointer || x < area.x1 || x > area.x2 || y < area.y1 || y > area.y2)
@@ -12036,6 +12062,10 @@ std::string check_match(
     // match's random stream even when no picture is being saved.
     const auto output =
         snapshot || story || live ? tick::ReplayOutput::desktop : tick::ReplayOutput::simulation;
+    if (pending.empty() && (output == tick::ReplayOutput::desktop || game.movie_index > 0)) {
+        if (auto problem = load_battle_panels(*setup); !problem.empty())
+            return problem;
+    }
     const auto missing = ticks || snapshot || live ? pending_tick(*setup, output) : std::string{};
     if (snapshot && !ticks && pending.empty() && missing.empty()) {
         focus_snapshot(*setup);

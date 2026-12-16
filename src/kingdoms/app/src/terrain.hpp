@@ -34,6 +34,8 @@ struct MatchMove;
 struct GroundPicture {
     oa::app::GroundPresenter presenter{};
     std::vector<uint32_t> pixels{};
+    /// Battle dimensions chosen by the shell, independent of the menu canvas.
+    std::optional<std::pair<int32_t, int32_t>> viewport{};
     /// Resting pointer on the battle desktop, absent until a move arrives.
     std::optional<std::pair<int32_t, int32_t>> pointer{};
     /// Start of a left drag that is still held at the final pointer position.
