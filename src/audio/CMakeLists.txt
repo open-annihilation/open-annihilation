@@ -135,7 +135,7 @@ if(BUILD_TESTING)
   add_test(NAME game-audio COMMAND oa-game-audio-test)
   oa_add_game_data_test(game-audio-data oa-game-audio-test --data)
 
-  foreach(test_name mixer cd_music speech_queue music_mood wave_chunks music_session)
+  foreach(test_name mixer cd_music speech_queue music_mood wave_chunks)
     string(REPLACE "_" "-" test_id "${test_name}")
     add_executable(oa-audio-${test_id}-test tests/${test_name}_test.cpp)
     target_link_libraries(oa-audio-${test_id}-test PRIVATE oa-audio)
@@ -145,7 +145,10 @@ if(BUILD_TESTING)
   target_link_libraries(oa-audio-wave-chunks-test PRIVATE oa-test-game-data oa-audio-music-decoder
     oa-formats-hpi)
   oa_add_kingdoms_game_data_test(kingdoms-audio-waves-data oa-audio-wave-chunks-test --kingdoms)
-  target_link_libraries(oa-audio-music-session-test PRIVATE oa-platform-shims oa-test-support)
+
+  add_executable(oa-audio-music-session-test tests/music_session_test.cpp)
+  target_link_libraries(oa-audio-music-session-test PRIVATE oa-audio oa-platform-shims oa-test-support)
+  add_test(NAME audio-music-session COMMAND oa-audio-music-session-test)
   # The numbered MP3 files of the game folder OA_MOD_GAME_DIR names, with a
   # mod installed over it; skipped without it.
   add_test(NAME audio-music-session-mod-install COMMAND oa-audio-music-session-test --mod-install)

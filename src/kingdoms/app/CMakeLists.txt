@@ -57,7 +57,9 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-app-match-types-test PRIVATE oa-kingdoms-app
     oa-kingdoms-data-defs-canbuild oa-kingdoms-present-model oa-kingdoms-sim-script
     oa-formats-hpi oa-test-support oa-test-game-data oa-options)
-  oa_add_kingdoms_game_data_test(kingdoms-app-match-types oa-kingdoms-app-match-types-test)
+  add_test(NAME kingdoms-app-match-types-data COMMAND oa-kingdoms-app-match-types-test)
+  oa_kingdoms_game_data_tests(kingdoms-app-match-types-data)
+
   add_executable(oa-kingdoms-app-match-motion-test tests/match_motion_test.cpp)
   target_include_directories(oa-kingdoms-app-match-motion-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-match-motion-test PRIVATE oa-kingdoms-app
