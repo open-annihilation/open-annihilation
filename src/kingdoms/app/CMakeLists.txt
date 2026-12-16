@@ -248,7 +248,7 @@ if(BUILD_TESTING)
       oa-kingdoms-audio-sound oa-kingdoms-audio-music oa-kingdoms-platform oa-platform-preferences
       oa-kingdoms-ui-screens-loadsave
       oa-kingdoms-ui-screens-movies oa-formats-gui oa-app-automation-input oa-ui-key-bindings
-      oa-ui-settings oa-kingdoms-ui-shell oa-platform-shims oa-test-support oa-test-game-data oa-options)
+      oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-platform-shims oa-test-support oa-test-game-data oa-options)
     # Use the game's typefaces for the settings dialog and its slider hit areas.
     oa_copy_text_fonts(oa-kingdoms-app-sound-test "$<TARGET_FILE_DIR:oa-kingdoms-app-sound-test>")
     add_test(NAME kingdoms-app-sound-data COMMAND oa-kingdoms-app-sound-test)

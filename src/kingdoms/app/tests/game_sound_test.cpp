@@ -12,6 +12,7 @@
 #include "oa/test/game_data.hpp"
 #include "oa/test/hand_mixed_output.hpp"
 #include "oa/test/scratch_directory.hpp"
+#include "oa/ui/engine_settings.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -453,15 +454,15 @@ void play(
         check_king(expected);
     };
     move(320, test);
-    if (test.gate_armed == 0) {
-        // Raise effects from zero in the same battle, then repeat the order.
+    if (!test.call_count) {
+        // Raise effects after either kind of silent start, then repeat the order.
         oa::ui::settings::set_switch_hooks({.game_controls = true});
         key(app::menu_keys::f1);
         click(88, 204);
         OA_CHECK(run.overlay.modal());
         click(400, 316);
         click(518, 377);
-        OA_CHECK(!run.overlay.modal() && sound.gate.armed == 56);
+        OA_CHECK(!run.overlay.modal() && sound.gate.armed == 56 && sound.gate.mark);
         oa::ui::settings::set_switch_hooks({});
         key(app::menu_keys::escape);
         OA_CHECK(run.showing_battle);
@@ -718,12 +719,23 @@ void muted_start(const std::filesystem::path& folder, const std::filesystem::pat
     struct Profile {
         settings::GameOptions options;
         settings::GameOptions::Values values;
+        oa::ui::engine_settings::EngineSettings current{};
     } profile{};
+
+    oa::kingdoms::platform::Options disabled;
+    disabled.set_flag("SoundOptions", "SoundMode", false);
+    disabled.set_dword("SoundOptions", "SoundVolume", 17);
+    profile.values = disabled.preference_entries();
+    oa::platform::preferences::save(file, profile.values);
 
     settings::SwitchHooks menu{};
     menu.context = &profile;
+    menu.settings = &profile.current;
     menu.bind_options = [](void* context, settings::GameOptions options) {
-        static_cast<Profile*>(context)->options = options;
+        auto& saved = *static_cast<Profile*>(context);
+        saved.options = options;
+        options.read(saved.values, saved.current);
+        OA_CHECK(saved.current.effects_volume == 0);
     };
     menu.accept_settings =
         [](void* context, const oa::ui::engine_settings::EngineSettings& chosen, bool) {
@@ -761,7 +773,19 @@ void muted_start(const std::filesystem::path& folder, const std::filesystem::pat
     settings::set_switch_hooks({});
     OA_CHECK(result == 0);
     OA_CHECK(!audio::sound_output().started());
-    OA_CHECK(!profile.values.empty());
+    OA_CHECK(profile.values != disabled.preference_entries());
+    if (profile.options.write) {
+        // Changing only music must keep effects disabled and retain their stored level.
+        auto other = disabled.preference_entries();
+        auto music_only = profile.current;
+        music_only.music_enabled = false;
+        profile.options.write(other, music_only);
+        oa::kingdoms::platform::Options saved;
+        saved.restore(other);
+        OA_CHECK(!saved.flag("MusicOptions", "MusicOn", true));
+        OA_CHECK(!saved.flag("SoundOptions", "SoundMode", true));
+        OA_CHECK(saved.clamped_dword("SoundOptions", "SoundVolume", 0, 64, 32) == 17);
+    }
     oa::platform::preferences::save(file, profile.values);
 
     app::Runtime run;
@@ -771,7 +795,9 @@ void muted_start(const std::filesystem::path& folder, const std::filesystem::pat
     run.preferences_file = file;
     auto hooks = run.game_hooks();
     OA_CHECK(hooks.create(&run));
-    OA_CHECK(run.sound && !run.sound->speech && run.sound->gate.armed == 56);
+    OA_CHECK(
+        run.sound && !run.sound->speech && run.sound->gate.mark && run.sound->gate.armed == 56
+    );
     OA_CHECK(run.sound && audio::mixer_music_line_volume(run.sound->mixer) == 14964);
     hooks.shutdown(&run);
 }

@@ -953,7 +953,14 @@ void close_panel(Runtime& runtime) {
 void set_game_options(
     platform::Options& options, const oa::ui::engine_settings::EngineSettings& chosen
 ) {
-    options.set_dword("SoundOptions", "SoundVolume", chosen.effects_volume);
+    // Controls has one effects slider. Leave a disabled profile's stored level alone
+    // until the player raises that slider.
+    const bool enabled = options.flag("SoundOptions", "SoundMode", true);
+    if (enabled || chosen.effects_volume) {
+        options.set_dword("SoundOptions", "SoundVolume", chosen.effects_volume);
+        if (!enabled)
+            options.set_flag("SoundOptions", "SoundMode", true);
+    }
     options.set_dword("MusicOptions", "MusicVolume", chosen.music_volume);
     options.set_flag("MusicOptions", "MusicOn", chosen.music_enabled);
     options.set_flag("SoundOptions", "SpeechFXOn", chosen.unit_speech);
@@ -2118,7 +2125,9 @@ void read_game_options(
 ) {
     platform::Options options;
     options.restore(values);
-    target.effects_volume = options.clamped_dword("SoundOptions", "SoundVolume", 0, 64, 32);
+    target.effects_volume = options.flag("SoundOptions", "SoundMode", true)
+                                ? options.clamped_dword("SoundOptions", "SoundVolume", 0, 64, 32)
+                                : 0;
     target.music_volume = options.clamped_dword("MusicOptions", "MusicVolume", 0, 127, 64);
     target.music_enabled = options.flag("MusicOptions", "MusicOn", true);
     target.unit_speech = options.flag("SoundOptions", "SpeechFXOn", true);
