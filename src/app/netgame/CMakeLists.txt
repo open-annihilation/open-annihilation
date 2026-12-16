@@ -395,6 +395,17 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
     set_tests_properties(native-demo-export PROPERTIES
       TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
       SKIP_RETURN_CODE 77)
+    # A live match's units and events: --match-export changes neither the
+    # match nor its recording, a reader following the file takes whole lines
+    # only, and the playback export of the match's recording holds the same
+    # lines apart from those docs/replays.md lists.
+    add_test(NAME native-match-export COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_match_export.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}")
+    set_tests_properties(native-match-export PROPERTIES
+      TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+      SKIP_RETURN_CODE 77)
     # Builds read without the map: fixture recordings 720 and 884 match
     # --demo-export, including a run whose user folder does not hold the map.
     add_test(NAME native-replay-builds COMMAND ${Python3_EXECUTABLE}
