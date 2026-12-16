@@ -93,6 +93,8 @@ struct Runtime {
     bool dragging{};
     /// Both seats keep their choice until the player leaves setup.
     SkirmishSides seats{};
+    /// The solo setup keeps its rules through map changes and restarts.
+    KingdomsMatchSettings skirmish_rules{};
     std::vector<std::pair<uint8_t, std::string>> playable_sides{};
     std::vector<std::string> maps{};
     KingdomsListBox map_list{};

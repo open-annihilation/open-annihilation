@@ -121,6 +121,7 @@ enum class Role : uint8_t {
     plain_button, ///< Options and Exit
     ready_box,    ///< the guest’s own ready check box
     radio_button, ///< mutually exclusive choices in the unit menu
+    start_rule,   ///< random or fixed starts in solo setup
     group_box,    ///< forwards notifications to the enclosing menu
     movie_button, ///< the four movie buttons
     other,        ///< a static, the help line included
@@ -656,17 +657,21 @@ struct MenuInput::Records {
         const auto codes = gui::window_codes();
         auto& record = this->record<KingdomsWindow>(window);
         const Role kind = role(window);
-        if ((kind == Role::plain_button || kind == Role::radio_button || kind == Role::ready_box) &&
-            (code == codes.mouse_move || code == codes.left_down || code == codes.left_up)) {
+        const bool checkbox = kind == Role::start_rule || kind == Role::ready_box;
+        if ((kind == Role::plain_button || kind == Role::radio_button || checkbox) &&
+            (code == codes.mouse_move || code == codes.left_down || code == codes.left_up ||
+             (kind == Role::start_rule && code == codes.key_down))) {
             const int32_t before = record.state_index;
             bool taken;
-            if (kind == Role::ready_box) {
+            if (checkbox) {
                 const gui::ToolkitAccess access(store, hooks, desktop);
                 constexpr auto rules = gui::toolkit_rules::controls;
                 if (code == codes.mouse_move)
                     taken = gui::toolkit_ops::check_box_mouse_move(&record, message, rules, access);
                 else if (code == codes.left_down)
                     taken = gui::toolkit_ops::check_box_left_down(&record, rules, access);
+                else if (code == codes.key_down)
+                    taken = gui::toolkit_ops::check_box_key_down(&record, message, rules, access);
                 else
                     taken = gui::toolkit_ops::check_box_left_up(&record, message, rules, access);
             } else if (code == codes.mouse_move)
@@ -1048,6 +1053,11 @@ struct MenuInput::Records {
                 );
                 if (chooser.dialog.close && self.action == MenuAction::none)
                     self.action = MenuAction::previous;
+                return;
+            }
+            if (self.role(note->source) == Role::start_rule) {
+                const auto& box = self.record<KingdomsCheckBox>(note->source);
+                self.battle_settings->random_start_locations = gui::gui_is_checked_up(box);
                 return;
             }
             if (!self.battle_game) {
@@ -1619,6 +1629,15 @@ MenuInput::MenuInput(
 }
 
 MenuInput::~MenuInput() = default;
+
+void MenuInput::bind_skirmish(KingdomsMatchSettings& settings) {
+    auto& r = *records_;
+    r.battle_settings = &settings;
+    for (auto& child : r.controls)
+        if (child.kind == formats::gui::Kind::check_box &&
+            same_name(r.name_of(child.window), "StartLocations"))
+            child.role = Role::start_rule;
+}
 
 gui::DesktopRecords MenuInput::desktop_records() const {
     return records_->desk();

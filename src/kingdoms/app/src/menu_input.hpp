@@ -199,6 +199,10 @@ class MenuInput {
     MenuInput(const MenuInput&) = delete;
     MenuInput& operator=(const MenuInput&) = delete;
 
+    /// Enables the solo setup's start location choice.
+    /// @param[in,out] settings rules kept by the room for the life of the menu
+    void bind_skirmish(KingdomsMatchSettings& settings);
+
     /// Fits the installed battle panels and their controls to the frame.
     /// @param[in,out] root desktop with the requested dimensions
     void align_battle(formats::gui::Widget& root);

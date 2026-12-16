@@ -80,7 +80,7 @@ map_preview(const AssetStore& store, const std::string& name, int32_t width, int
 /// @param sound_device session audio, null for silent playback
 /// @param sides requested player and computer names, null for the default seats
 /// @param lan network room supplying its own settings, null for local games
-/// @param random_start_locations marker selection rule for a scripted skirmish
+/// @param random_start_locations marker selection rule for a solo skirmish
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story the selected chapter, empty for a map under maps
 /// @return the reason the view could not be drawn, empty on success

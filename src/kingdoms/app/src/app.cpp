@@ -578,7 +578,7 @@ bool headless_event(
 constexpr const char* kSkirmishMap = "Abnar's Terrace";
 constexpr const char* kSkirmishScreen = "battlemenusingle";
 
-/// The skirmish check boxes show the fixed match rules, read-only.
+/// The check boxes show the current rules for the selected room.
 std::optional<bool> setup_rule(std::string_view name, const KingdomsMatchSettings& rules) {
     if (same_name(name, "LineOfSight"))
         return rules.los_on != 0;
@@ -709,7 +709,7 @@ bool list_maps(Runtime& runtime) {
 /// in panel coordinates, even inside a group or the map list.
 bool prepare_setup(Runtime& runtime) {
     const auto* room = runtime.in_room ? runtime.lan.get() : nullptr;
-    const auto rules = room ? room->settings() : skirmish_settings();
+    const auto rules = room ? room->settings() : runtime.skirmish_rules;
     const auto source = runtime.store->read_if_present("gamedata/sidedata.tdf");
     data::defs_sides::SideTable sides;
     if (!source || source->bytes.size() > UINT32_MAX ||
@@ -873,6 +873,8 @@ bool open_panel(Runtime& runtime, const char* name) {
     else
         runtime.menu =
             std::make_unique<MenuInput>(runtime.panel_root, nullptr, runtime.sound.get());
+    if (runtime.in_setup)
+        runtime.menu->bind_skirmish(runtime.skirmish_rules);
     if (address) {
         if (!runtime.lan)
             runtime.lan = std::make_unique<LanRoom>(false, std::cout);
@@ -1408,7 +1410,8 @@ bool start_skirmish(Runtime& runtime) {
         battle.get(),
         &runtime.seats,
         nullptr,
-        runtime.sound.get()
+        runtime.sound.get(),
+        runtime.skirmish_rules.random_start_locations != 0
     );
     if (!problem.empty()) {
         runtime.pending.push_back(problem);
@@ -1993,7 +1996,9 @@ void write_problem(const std::string& problem) {
 
 } // namespace
 
-Runtime::Runtime() = default;
+Runtime::Runtime() : skirmish_rules(skirmish_settings()) {
+}
+
 Runtime::~Runtime() = default;
 
 oa::app::GameHooks Runtime::game_hooks() {

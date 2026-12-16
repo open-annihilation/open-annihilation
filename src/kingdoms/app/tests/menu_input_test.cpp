@@ -19,10 +19,12 @@
 #include "oa/test/check.hpp"
 
 #include "oa/formats/gui.hpp"
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -419,6 +421,113 @@ void the_screen_receives_the_other_controls() {
     );
 }
 
+// Reference cases, generated: set zysmpnzrkz, 2 cases. Do not edit by hand.
+enum StartRuleBuffer : int8_t {
+    start_rule_controls,
+    start_rule_owner,
+    start_rule_game,
+    start_rule_notice,
+    start_rule_box,
+    start_rule_rules
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StartRuleRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct StartRuleCase {
+    const char* name{};
+    StartRuleRef self{};
+    uint32_t panel{};
+    StartRuleRef notification{};
+    int32_t box_face{};
+    uint8_t rules_random{};
+    StartRuleRef options{};
+    StartRuleRef match{};
+    uint32_t locked{};
+    /// Index into start_rule_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr StartRuleCase start_rule_cases[] = {
+    {"choose fixed",
+     {start_rule_controls, 0},
+     0u,
+     {start_rule_notice, 0},
+     3,
+     1u,
+     {start_rule_owner, 0},
+     {start_rule_game, 0},
+     0u,
+     0,
+     1},
+    {"choose random",
+     {start_rule_controls, 0},
+     0u,
+     {start_rule_notice, 0},
+     4,
+     0u,
+     {start_rule_owner, 0},
+     {start_rule_game, 0},
+     0u,
+     1,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StartRuleChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr StartRuleChange start_rule_changes[] = {
+    {start_rule_rules, 20, 0x00},
+    {start_rule_rules, 20, 0x01},
+};
+// End of reference cases zysmpnzrkz.
+
+void start_locations_change_only_on_release_over_the_box() {
+    using oa::kingdoms::KingdomsMatchSettings;
+    auto root = control(gui::Kind::panel, "BattleMenu", 0, 0, 640, 480, 1, 2, {}, "");
+    root.hittable = 1;
+    root.children.push_back(
+        control(gui::Kind::check_box, "StartLocations", 556, 130, 16, 16, 4, 5, {}, "")
+    );
+    KingdomsMatchSettings rules{};
+    rules.random_start_locations = 1;
+    MenuInput menu(root);
+    menu.bind_skirmish(rules);
+    (void)menu.handle(press(564, 138));
+    OA_CHECK(menu.state(0) == 2);
+    OA_CHECK(rules.random_start_locations == 1);
+    (void)menu.handle(move(500, 138));
+    OA_CHECK(menu.state(0) == 4);
+    (void)menu.handle(release(500, 138));
+    OA_CHECK(rules.random_start_locations == 1);
+
+    for (const auto& choice : start_rule_cases) {
+        OA_CHECK(rules.random_start_locations == choice.rules_random);
+        auto expected = rules;
+        for (uint32_t i = 0; i < choice.change_count; ++i) {
+            const auto& change = start_rule_changes[choice.first_change + i];
+            OA_CHECK(change.buffer == start_rule_rules);
+            OA_CHECK(change.offset == offsetof(KingdomsMatchSettings, random_start_locations));
+            expected.random_start_locations = change.value;
+        }
+        (void)menu.handle(press(564, 138));
+        OA_CHECK(menu.state(0) == (choice.rules_random ? 2 : 1));
+        OA_CHECK(rules.random_start_locations == choice.rules_random);
+        (void)menu.handle(release(564, 138));
+        OA_CHECK(menu.state(0) == choice.box_face);
+        OA_CHECK(std::memcmp(&rules, &expected, sizeof rules) == 0);
+    }
+}
+
 void play_accepts_enter_or_release_over_the_button() {
     auto root = control(gui::Kind::panel, "BattleMenu", 0, 0, 640, 480, 1, 2, {}, "");
     root.hittable = 1;
@@ -777,6 +886,7 @@ int main() {
     resume_returns_from_pause_only_on_release();
     a_button_let_go_off_it_does_nothing();
     the_screen_receives_the_other_controls();
+    start_locations_change_only_on_release_over_the_box();
     play_accepts_enter_or_release_over_the_button();
     escape_clicks_what_the_help_text_names();
     player_names_follow_the_edit_control();

@@ -397,6 +397,14 @@ def main(command):
     """Start twice with the same seed and follow each commander through the menu."""
     play = click(563, 432)
     escape = key(27, 41)
+    # Choose fixed starts, change maps and return, then restore random starts after play.
+    locations = click(564, 138)
+    setup = [None, click(121, 298), locations, click(257, 309), click(257, 287)]
+    starts = check(command, "start locations", setup + [play, None, escape, locations, play, None], None)
+    slots = re.findall(r"^LIVE slot (\d+) (ARAKING|TARNECRO) ", starts, re.MULTILINE)
+    if slots != [("54", "ARAKING"), ("277", "TARNECRO"), ("127", "ARAKING"), ("244", "TARNECRO")]:
+        sys.exit(f"Unexpected fixed and random starts\n{starts}")
+
     steps = [None, click(121, 298), play, None, click(256, 185), None, None, key(97, 4), click(336, 185)]
     steps += [None] * 70 + [key(109, 16), click(320, 185)]
     steps += [None] * 90 + [escape, None, play, None, click(256, 185), None, None]

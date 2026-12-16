@@ -188,7 +188,7 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
 /// @param sound_device session audio, null for silent playback
 /// @param sides requested player and computer names, null for the default seats
 /// @param lan network room supplying its own settings, null for local games
-/// @param random_start_locations marker selection rule for a scripted skirmish
+/// @param random_start_locations marker selection rule for a solo skirmish
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story chapter being loaded, empty for skirmish
 /// @param source mission description including the placement tables
