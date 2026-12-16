@@ -135,7 +135,7 @@ if(BUILD_TESTING)
   add_test(NAME game-audio COMMAND oa-game-audio-test)
   oa_add_game_data_test(game-audio-data oa-game-audio-test --data)
 
-  foreach(test_name mixer cd_music speech_queue music_mood wave_chunks)
+  foreach(test_name cd_music speech_queue music_mood wave_chunks)
     string(REPLACE "_" "-" test_id "${test_name}")
     add_executable(oa-audio-${test_id}-test tests/${test_name}_test.cpp)
     target_link_libraries(oa-audio-${test_id}-test PRIVATE oa-audio)
@@ -145,6 +145,10 @@ if(BUILD_TESTING)
   target_link_libraries(oa-audio-wave-chunks-test PRIVATE oa-test-game-data oa-audio-music-decoder
     oa-formats-hpi)
   oa_add_kingdoms_game_data_test(kingdoms-audio-waves-data oa-audio-wave-chunks-test --kingdoms)
+
+  add_executable(oa-audio-mixer-test tests/mixer_test.cpp)
+  target_link_libraries(oa-audio-mixer-test PRIVATE oa-audio oa-test-support)
+  add_test(NAME audio-mixer COMMAND oa-audio-mixer-test)
 
   add_executable(oa-audio-music-session-test tests/music_session_test.cpp)
   target_link_libraries(oa-audio-music-session-test PRIVATE oa-audio oa-platform-shims oa-test-support)

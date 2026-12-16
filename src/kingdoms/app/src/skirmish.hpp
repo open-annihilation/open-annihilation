@@ -46,6 +46,7 @@ struct GroundPicture;
 
 struct BattleKeyboard;
 class LanRoom;
+class GameSound;
 
 /// Returns the map script's defeat sweep policy for plain and COB maps.
 [[nodiscard]] uint8_t skirmish_map_sweep(const sim::scenario::ActiveMapScript& script) noexcept;
@@ -142,6 +143,7 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
 /// @param seed explicit seed for both generators, including zero
 /// @param give_orders move the mission unit to its objective or the skirmish commander inward
 /// @param trace_digest destination for the tick trace, empty for none
+/// @param sound_device session audio, null for silent playback
 /// @param sides requested player and computer names, null for the default seats
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story chapter being loaded, empty for skirmish
@@ -171,7 +173,8 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
     GroundPicture* picture = nullptr,
     LiveBattle* live = nullptr,
     const SkirmishSides* sides = nullptr,
-    LanRoom* lan = nullptr
+    LanRoom* lan = nullptr,
+    GameSound* sound_device = nullptr
 );
 
 } // namespace oa::kingdoms::app

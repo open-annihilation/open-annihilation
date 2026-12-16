@@ -19,6 +19,7 @@ namespace oa::kingdoms::app {
 /// The window lives longer than its movies. A headless run uses the same
 /// player and canvas, without a device or a real-time wait.
 struct Cinema {
+    class GameSound* sound_device{};
     Window* window{};
     bool muted{};
     oa::audio::OutputStream* music{};

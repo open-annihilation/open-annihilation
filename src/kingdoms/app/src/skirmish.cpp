@@ -3,6 +3,7 @@
 
 // Lifetime and loading of a skirmish or a campaign chapter.
 #include "skirmish.hpp"
+#include "game_sound.hpp"
 
 #include "campaign.hpp"
 #include "input_script.hpp"
@@ -427,13 +428,16 @@ struct Setup {
     MatchTypes active_types{};
     std::vector<KingdomsUnitDef> definitions{};
     data::defs_sounds::SoundClassTable sounds{};
-    oa::audio::Mixer mixer{};
-    audio::sound::SoundGate sound_gate{};
+    std::unique_ptr<GameSound> silent_device{};
+    GameSound* sound_device{};
     audio::sound::SoundHooks alerts{};
     int32_t alarm_deadline{};
     int32_t attack_deadline{};
     audio::sound::PlaybackState playback{};
     audio::sound::PlaybackHooks audio_hooks{};
+    // Impact samples are local to the listener. Map events and order replies share the
+    // existing match stream with their callers, even when muted.
+    uint32_t impact_seed{1};
     std::vector<float> sound_weights{};
     data::defs_effects::AnimationCache animations{};
     data::defs_effects::ExplosionClasses explosions{};
@@ -771,7 +775,6 @@ namespace {
 Setup::Setup(AssetStore& store, MatchState& state)
     : artwork(store), info(state.info), game(state.game), selected(state.selected), env(state.env),
       roster(state.roster), delivery(state.delivery) {
-    oa::audio::mixer_init(mixer);
     end.lists.enabled = 1;
     reset_skirmish_interface(options);
     commands.state.interface_options = &options;
@@ -805,7 +808,13 @@ Setup::~Setup() {
     effects::render_clear_effects_on_leave(world_sprites);
     effects::render_free_explosion_classes(explosions);
     data::defs_sounds::reset(&sounds);
-    oa::audio::mixer_teardown(mixer);
+    if (sound_device && game.sound_count)
+        audio::sound::audio_free_sound_handles(
+            game,
+            {.context = sound_device, .free_sample = [](void* context, oa_ref32 sample) {
+                 oa::audio::mixer_release_sample(static_cast<GameSound*>(context)->mixer, sample);
+             }}
+        );
     data::defs_effects::reset(&spray.flames);
     scenario::sim_close_map_script(script, load.script_hooks);
 }
@@ -2831,7 +2840,7 @@ audio::sound::SoundPlayback match_playback(Setup& active) {
     return {
         active.game,
         active.rules,
-        active.sound_gate,
+        active.sound_device->gate,
         active.playback,
         {active.game.view_columns, active.game.view_rows},
         active.plots,
@@ -2846,11 +2855,10 @@ Setup& impact_match(void* context) {
     return match(static_cast<sim::combat::ShotEnv*>(context)->calls.context);
 }
 
-void play_impact_sound(
-    void* context, uint16_t index, int32_t channel, const sim::map::CellPoint& pos
-) {
-    const auto playback = match_playback(impact_match(context));
-    static_cast<void>(audio::sound::audio_play_positional(
+/// Plays a shot or impact through the periodic seat's visibility and camera.
+int32_t play_at(Setup& active, int32_t index, int32_t channel, const sim::map::CellPoint& pos) {
+    const auto playback = match_playback(active);
+    return audio::sound::audio_play_positional(
         playback.game,
         playback.settings,
         playback.gate,
@@ -2863,7 +2871,7 @@ void play_impact_sound(
         playback.sight,
         playback.los,
         playback.hooks
-    ));
+    );
 }
 
 /// The indexed string belongs to the calling unit's current program.
@@ -2882,37 +2890,77 @@ int32_t play_unit_script_sound(void* owner, uint32_t index, int32_t flags) {
         names[index].c_str(),
         static_cast<uint32_t>(flags),
         state.hot,
-        state.mixer,
+        state.sound_device->mixer,
         {&state, unit_in_sight}
     );
 }
 
-int32_t register_match_sound(void* owner, const char* file) {
-    auto& active = match(owner);
-    return static_cast<int32_t>(data::defs_sounds::register_sound_file(
-        {.game = active.game, .disabled = !active.sound_gate.armed}, file
-    ));
+/// Resolve class choices on demand, including their registry slot when muted.
+data::defs_sounds::MatchSounds match_sounds(Setup& active) {
+    return {
+        .game = active.game,
+        .defer_sounds = true,
+        .disabled = !active.sound_device->gate.armed,
+        .context = active.sound_device,
+        .load = [](void* context, const char* name) {
+            return static_cast<GameSound*>(context)->load(name);
+        }
+    };
 }
 
-/// Plays a map sound through the match gate, retaining its random draw when muted.
-void play_map_sound(void* owner, int32_t category, const char* name, int32_t mode, int32_t volume) {
-    auto& state = match(owner);
-    audio::sound::SoundHooks sound{};
-    sound.context = owner;
-    sound.register_file = [](void* owner, const char* file) {
-        return static_cast<uint32_t>(register_match_sound(owner, file));
-    };
-    sound.world =
-        [](void* context, uint32_t index, int32_t priority, uint8_t repeat, int32_t level) {
-            auto& active = match(context);
-            const auto playback = match_playback(active);
-            return audio::sound::audio_play_world_sound(
-                playback, static_cast<int32_t>(index), priority, repeat, level
-            );
-        };
-    audio::sound::audio_play_weighted_category_sound(
-        state.sounds, category, name, mode, volume, state.runtime_seed, state.sound_weights, sound
+/// Registers a name on first use and returns its match index.
+int32_t register_match_sound(void* owner, const char* file) {
+    return static_cast<int32_t>(
+        data::defs_sounds::register_sound_file(match_sounds(match(owner)), file)
     );
+}
+
+/// Selects from the same class pools for centred cues and impacts on the map.
+void play_category(
+    Setup& state,
+    int32_t category,
+    const char* name,
+    int32_t mode,
+    int32_t volume,
+    const sim::map::CellPoint* position
+) {
+    struct Request {
+        Setup& state;
+        const sim::map::CellPoint* position;
+    } request{state, position};
+
+    audio::sound::SoundHooks sound{};
+    sound.context = &request;
+    sound.register_file = [](void* context, const char* file) {
+        return static_cast<uint32_t>(
+            register_match_sound(&static_cast<Request*>(context)->state, file)
+        );
+    };
+    sound.world = [](
+                      void* context, uint32_t index, int32_t priority, uint8_t repeat, int32_t level
+                  ) {
+        auto& current = *static_cast<Request*>(context);
+        if (current.position)
+            return play_at(current.state, static_cast<int32_t>(index), priority, *current.position);
+        return audio::sound::audio_play_world_sound(
+            match_playback(current.state), static_cast<int32_t>(index), priority, repeat, level
+        );
+    };
+    audio::sound::audio_play_weighted_category_sound(
+        state.sounds,
+        category,
+        name,
+        mode,
+        volume,
+        position ? state.impact_seed : state.runtime_seed,
+        state.sound_weights,
+        sound
+    );
+}
+
+/// Plays a map or order cue at centre pan.
+void play_map_sound(void* owner, int32_t category, const char* name, int32_t mode, int32_t volume) {
+    play_category(match(owner), category, name, mode, volume, nullptr);
 }
 
 /// Damage and regular updates share the same animation pool and match services.
@@ -2963,7 +3011,7 @@ void tick_map_features(void* owner) {
     scan.random_state = &state.runtime_seed;
     scan.context = owner;
     scan.voices = [](void* context, oa_ref32) {
-        return audio::sound::audio_available_voices(match(context).mixer);
+        return audio::sound::audio_available_voices(match(context).sound_device->mixer);
     };
     scan.play = play_map_sound;
     sim::features::net_tick_map_features(update);
@@ -3811,7 +3859,8 @@ void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
         inspected,
         playfield,
         info,
-        {selection, setup.slots, selected, setup.types.weapons, setup.battle.hooks, setup.artwork}
+        {selection, setup.slots, selected, setup.types.weapons, setup.battle.hooks, setup.artwork},
+        setup.sound_device
     );
 }
 
@@ -3845,7 +3894,14 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             const auto& builder = setup.slots.at(builder_slot);
             const auto products = build_menu(&setup, *unit_definition(&setup, builder));
             setup.build_buttons = MenuInput::update_build_menu(
-                root, store, cache, frame, setup.animations, setup.definitions, products
+                root,
+                store,
+                cache,
+                frame,
+                setup.animations,
+                setup.definitions,
+                products,
+                setup.sound_device
             );
         }
     }
@@ -7935,6 +7991,23 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             return;
         }
         publish_types(active);
+        const auto category = [&](const std::string& name) {
+            int32_t index{};
+            audio::sound::audio_store_sound_category(active.sounds, name.c_str(), index);
+            return static_cast<uint32_t>(index);
+        };
+        const auto wave = [&](const std::string& name) -> uint16_t {
+            return name.empty() ? OA_KINGDOMS_SOUND_NONE
+                                : static_cast<uint16_t>(register_match_sound(owner, name.c_str()));
+        };
+        for (size_t i = 0; i < active.types.weapons.size(); ++i) {
+            const auto& assets = active.types.weapons[i].assets;
+            auto& weapon = active.weapons.at(i + 1);
+            weapon.sound_start = wave(assets.sound_start);
+            weapon.sound_water = wave(assets.sound_water);
+            weapon.sound_hit = wave(assets.sound_hit);
+            weapon.sound_hit_class = category(assets.sound_hit_class);
+        }
         // Load unit remains before the replacement walk links their later stages.
         // The same feature may already have been named by the terrain or mission.
         const auto remains = [&](const std::string& name) -> uint16_t {
@@ -7945,6 +8018,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         for (int32_t id = 1; id < active.env.def_count; ++id) {
             auto& def = active.definitions.at(static_cast<size_t>(id));
             const auto& assets = active.types.units.at(static_cast<size_t>(id)).assets;
+            def.sound_class = category(assets.sound_class);
             def.corpse = remains(assets.corpse);
             def.stone = remains(assets.stone);
             def.frozen = remains(assets.frozen);
@@ -8053,12 +8127,18 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         );
     };
     setup.audio_hooks.register_sound = register_match_sound;
+    setup.audio_hooks.play_sample = [](void* owner,
+                                       uint32_t sample,
+                                       int32_t volume,
+                                       int32_t priority,
+                                       int32_t pan,
+                                       uint8_t repeat) {
+        return match(owner).sound_device->play(sample, volume, priority, pan, repeat);
+    };
     services.load_sounds = [](void* owner) {
         auto& active = match(owner);
         data::defs_sounds::load_sound_classes(
-            *active.catalogue.files,
-            active.sounds,
-            {.game = active.game, .disabled = !active.sound_gate.armed}
+            *active.catalogue.files, active.sounds, match_sounds(active)
         );
         int32_t largest = 0;
         for (int32_t i = 0; i < active.sounds.count; ++i) {
@@ -8480,12 +8560,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         );
     };
     script.sound_gap = [](void* owner, const KingdomsGame&) {
-        return audio::sound::audio_available_voices(match(owner).mixer);
+        return audio::sound::audio_available_voices(match(owner).sound_device->mixer);
     };
-    script.play_named_sound =
-        [](void* owner, const char* name, int32_t category, int32_t mode, int32_t volume) {
-            play_map_sound(owner, category, name, mode, volume);
-        };
     script.marker_point =
         [](void* owner, const KingdomsGame&, sim::map::CellPoint& point, int32_t index) {
             return scenario::sim_marker_point(match(owner).markers, point, index);
@@ -8532,6 +8608,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             ));
         };
 
+    script.play_named_sound = named.play_build_sound;
     bind_profile(setup);
     auto& allies = setup.load.allies;
     allies.context = &setup;
@@ -9260,7 +9337,23 @@ bool select_types(
     shots.random_state = env.slot_seed;
     shots.damage_scatter = 1;
     shots.damage_scale = &setup.damage_scale;
-    shots.effects.play_sound = play_impact_sound;
+    shots.effects.play_sound =
+        [](void* owner, uint16_t index, int32_t channel, const sim::map::CellPoint& pos) {
+            play_at(impact_match(owner), index, channel, pos);
+        };
+    shots.effects.play_class = [](void* owner,
+                                  int32_t category,
+                                  const char* body,
+                                  int32_t channel,
+                                  const sim::map::CellPoint& pos) {
+        play_category(
+            impact_match(owner), category, body, channel, audio::sound::volume_in_view, &pos
+        );
+    };
+    setup.shot_hooks.sound =
+        [](void* owner, uint16_t index, int32_t channel, sim::map::CellPoint pos) {
+            play_at(match(owner), index, channel, pos);
+        };
     shots.effects.spawn_effect =
         [](void* context, const sim::map::CellPoint& pos, int32_t kind, int32_t light) {
             auto& world = impact_match(context).world_effects;
@@ -9700,6 +9793,8 @@ std::string ui_start_match_loading(Setup& setup, std::ostream& out) {
     const auto pending = pending_start(setup);
     if (!pending.empty())
         return pending;
+    setup.impact_seed = setup.runtime_seed;
+    setup.sound_device->battle(setup.player);
     constexpr int32_t ready_phase = 2;
     video::video_play_named_movie(game, ready_phase, movies);
     sim::core::session::PhaseHooks phase{};
@@ -10070,7 +10165,7 @@ struct BattleGesture {
             &state.named_build,
             &sound,
             -1,
-            1
+            state.sound_device->speech
         };
         issue.script_id = [](void* owner, uint8_t* id, const char* name) {
             *id = match(owner).labels.find(name);
@@ -10094,7 +10189,9 @@ struct BattleGesture {
         actions.cursor = [](void* context) { return from(context).cursor; };
         actions.toggle = [](void* context, const orders::OrderGesture& mouse) {
             auto& input = from(context);
-            ui::hud::select_hovered_unit(input.desktop, mouse, -1, 1, input.sound);
+            ui::hud::select_hovered_unit(
+                input.desktop, mouse, -1, input.state.sound_device->speech, input.sound
+            );
         };
         actions.reset = [](void* context, KingdomsGame&) {
             ui::hud::reset_order(from(context).desktop);
@@ -10288,10 +10385,7 @@ bool battle_unit_input(BattleGesture& input, MenuInput::UnitInput event) {
         const auto& selected = match(p).panel_selection;
         return selected.count == 1 ? selected.last_slot : 0;
     };
-    hooks.play_named_sound =
-        [](void* p, const char* name, int32_t priority, int32_t flags, int32_t volume) {
-            play_map_sound(p, priority, name, flags, volume);
-        };
+    hooks.play_named_sound = active.named_build.play_build_sound;
     auto command = active.commands.state;
     command.desktop = &input.desktop;
     return active.battle_controls->unit_input(
@@ -10638,7 +10732,8 @@ std::string check_match(
     GroundPicture* picture,
     LiveBattle* live,
     const SkirmishSides* sides,
-    LanRoom* lan
+    LanRoom* lan,
+    GameSound* sound_device
 ) {
     completed = false;
     if (!story && !metadata.has_scenario.empty() && metadata.has_scenario != "0")
@@ -10646,6 +10741,11 @@ std::string check_match(
     auto state = lan ? nullptr : std::make_unique<MatchState>();
     auto setup = std::make_unique<Setup>(store, lan ? lan->state() : *state);
     setup->owned_state = std::move(state);
+    if (!sound_device) {
+        setup->silent_device = std::make_unique<GameSound>();
+        sound_device = setup->silent_device.get();
+    }
+    setup->sound_device = sound_device;
     if (lan) {
         setup->room = lan;
         setup->rules = lan->settings();

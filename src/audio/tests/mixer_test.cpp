@@ -4,6 +4,7 @@
 #include "audio_test_support.hpp"
 #include "oa/audio/mixer.hpp"
 #include "oa/audio/spatial_gain.hpp"
+#include "oa/test/check.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -598,6 +599,37 @@ void wider_copy_table() {
     require(count_duplicates(device.recorder) == 5, "the seventh play makes no copy");
 }
 
+/// A placed sound keeps its own copy until playback ends or its source goes away.
+void panned_voices() {
+    Rig rig;
+    auto& mixer = *rig.mixer;
+    mixer.voice_rules = {8, 0, true};
+    mixer.sink.set_levels = [](void* context, BufferHandle handle, int32_t volume, int32_t pan) {
+        auto& copy = static_cast<audio_test::FakeSink*>(context)->at(handle);
+        copy.volume = volume;
+        return pan == 32;
+    };
+    const auto id = make_sample(rig);
+    const auto other = make_sample(rig);
+    OA_CHECK(mixer_play_voice(mixer, id, 127, nullptr, false, 4, 32));
+    OA_CHECK(mixer_play_voice(mixer, id, 64, nullptr, true, 4, 32));
+    OA_CHECK(mixer_play_voice(mixer, other, 64, nullptr, false, 4, 32));
+    const auto first = mixer.voices[0].buffer;
+    const auto second = mixer.voices[1].buffer;
+    const auto third = mixer.voices[2].buffer;
+    OA_CHECK(rig.sink.at(first).volume == 127 && rig.sink.at(second).volume == 64);
+    rig.sink.at(first).playing = false;
+    rig.sink.at(second).playing = false;
+    mixer_collect_finished(mixer);
+    OA_CHECK(mixer.voice_count == 2 && rig.sink.at(first).released);
+    OA_CHECK(!rig.sink.at(second).released);
+    mixer_release_sample(mixer, id);
+    OA_CHECK(mixer.voice_count == 1 && rig.sink.at(second).released);
+    OA_CHECK(!rig.sink.at(third).released && rig.sink.at(third).playing);
+    mixer_stop_voices(mixer);
+    OA_CHECK(mixer.voice_count == 0 && rig.sink.at(third).released);
+}
+
 void voice_rules() {
     const VoiceRules oldest{1, 4, false};
     const VoiceRules lower{100, 0, true};
@@ -666,5 +698,6 @@ int main() {
     stream();
     volumes();
     voice_rules();
-    return 0;
+    panned_voices();
+    return oa::test::check_exit_status();
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "cinema.hpp"
+#include "game_sound.hpp"
 
 #include "oa/platform/system.hpp"
 
@@ -49,7 +50,8 @@ void Cinema::sound(const formats::bink::Frame& picture) {
     if (!audio_started_) {
         auto& output = oa::audio::sound_output();
         std::string problem;
-        audio_started_ = output.start(problem);
+        // A movie in an active session borrows its output for the video stream.
+        audio_started_ = sound_device ? sound_device->mixer.device_open : output.start(problem);
         if (!audio_started_)
             return;
         const oa::audio::StreamFormat format{
@@ -77,7 +79,8 @@ movies::MovieScreens Cinema::screens(const AssetStore& assets) {
             self.started_ = oa::platform::tick_ms();
         } else if (self.audio_started_) {
             self.stream_.reset();
-            oa::audio::sound_output().stop();
+            if (!self.sound_device)
+                oa::audio::sound_output().stop();
             self.audio_started_ = false;
         }
     };
@@ -129,7 +132,10 @@ movies::MovieScreens Cinema::screens(const AssetStore& assets) {
         }
     };
     h.pause = [](void* p, bool paused) {
-        if (auto* music = static_cast<Cinema*>(p)->music) {
+        auto& cinema = *static_cast<Cinema*>(p);
+        if (cinema.sound_device)
+            cinema.sound_device->pause(paused);
+        if (auto* music = cinema.music) {
             if (paused)
                 music->pause();
             else

@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace oa::audio {
@@ -81,6 +82,8 @@ struct AudioSink {
     int32_t (*wave_out_count)(void* context){};
     bool (*get_wave_out_volume)(void* context, int32_t device, uint32_t* packed){};
     bool (*set_wave_out_volume)(void* context, int32_t device, uint32_t packed){};
+    /// Applies volume and pan on the 0..127 scale. A null entry cannot play panned requests.
+    bool (*set_levels)(void* context, BufferHandle buffer, int32_t volume, int32_t pan){};
 };
 
 enum class CdTrackKind : uint8_t { audio, other, unavailable };
@@ -271,6 +274,8 @@ struct Mixer {
     int32_t voice_count{};
     int32_t voice_serial{};
     Voice voices[voice_slots]{};
+    /// Source sample of each voice's private buffer, or zero for reusable sample buffers.
+    SampleId copy_sources[voice_slots]{};
     PcmFormat primary{};
     SampleId transients[transient_slots]{};
     StreamState stream{};
@@ -360,6 +365,8 @@ void mixer_release_sample(Mixer& mixer, SampleId sample) noexcept;
 /// @param position World position for 3D placement; null for none.
 /// @param repeating True to start a voice that repeats until it is stopped.
 /// @param priority Priority of the request, used when a full table drops sounds.
+/// @param pan If present, both volume and pan are 0..127, with pan 64 at centre,
+///        in place of the decibel volume and 3D position.
 /// @return True when the voice started.
 bool mixer_play_voice(
     Mixer& mixer,
@@ -367,7 +374,8 @@ bool mixer_play_voice(
     int32_t volume,
     const VoicePosition* position,
     bool repeating,
-    int32_t priority
+    int32_t priority,
+    std::optional<int32_t> pan = std::nullopt
 ) noexcept;
 
 /// Plays a sample once on a free voice.
@@ -651,6 +659,7 @@ template <class VoiceRec>
 /// @param volume voice volume in hundredths of a decibel, 0 at full scale
 /// @param sample_of returns the sound, or null when it cannot be played
 /// @param[in,out] device buffer operations named above
+/// @param[out] started receives the occupied slot when supplied
 /// @return true when the voice started
 /// @quirk An empty first copy slot is not filled; the furthest-played copy restarts instead.
 /// @quirk A start whose buffer is playing still succeeds when every voice slot is taken.
@@ -671,7 +680,8 @@ bool start_voice(
     int32_t request_priority,
     int32_t volume,
     SampleOf&& sample_of,
-    Device&& device
+    Device&& device,
+    VoiceRec** started = nullptr
 ) noexcept {
     static_assert(Slots > 0, "a sound keeps its source buffer");
     if (looping) {
@@ -761,6 +771,8 @@ bool start_voice(
     }
     for (std::size_t i = 0; i < voice_capacity; ++i) {
         if (voices[i].*buffer == no_buffer) {
+            if (started)
+                *started = &voices[i];
             voices[i].*buffer = chosen;
             ++voice_serial;
             voices[i].*stamp = voice_serial;

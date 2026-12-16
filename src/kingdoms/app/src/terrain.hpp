@@ -27,6 +27,7 @@ struct LiveBattle;
 struct SkirmishSides;
 struct BattleKeyboard;
 class LanRoom;
+class GameSound;
 struct MatchMove;
 
 /// The selected presenter and its packed display pixels, empty without a presenter.
@@ -65,6 +66,7 @@ struct GroundPicture {
 /// @param seed optional random seed for a match
 /// @param give_orders move the mission unit to its objective or the skirmish commander inward
 /// @param trace_digest destination for a match trace, empty for none
+/// @param sound_device session audio, null for silent playback
 /// @param sides requested player and computer names, null for the default seats
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story the selected chapter, empty for a map under maps
@@ -85,7 +87,8 @@ struct GroundPicture {
     GroundPicture* picture = nullptr,
     LiveBattle* live = nullptr,
     const SkirmishSides* sides = nullptr,
-    LanRoom* lan = nullptr
+    LanRoom* lan = nullptr,
+    GameSound* sound_device = nullptr
 );
 
 } // namespace oa::kingdoms::app

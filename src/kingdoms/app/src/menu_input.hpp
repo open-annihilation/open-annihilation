@@ -70,6 +70,7 @@ struct BattleFrameHooks;
 
 namespace oa::kingdoms::app {
 struct PictureCache;
+class GameSound;
 
 /// The key codes the menu reads.
 namespace menu_keys {
@@ -157,7 +158,12 @@ class MenuInput {
     ///
     /// @param root the screen's first control
     /// @param demo the demo's files for the life of this menu, null for the full game
-    explicit MenuInput(const oa::formats::gui::Widget& root, const oa::AssetStore* demo = nullptr);
+    /// @param sound session mixer, null for control inspection
+    explicit MenuInput(
+        const oa::formats::gui::Widget& root,
+        const oa::AssetStore* demo = nullptr,
+        GameSound* sound = nullptr
+    );
     /// Lets go of the records.
     ~MenuInput();
     MenuInput(const MenuInput&) = delete;
@@ -204,6 +210,7 @@ class MenuInput {
     /// @param playfield whether the pointer is over the battle view
     /// @param info match resource history service
     /// @param orders selected units and their command menu services
+    /// @param playback session device for the command buttons
     static void update_unit_menu(
         std::unique_ptr<MenuInput>& active,
         oa::formats::gui::Widget& root,
@@ -211,7 +218,8 @@ class MenuInput {
         const KingdomsUnit* inspected,
         bool playfield,
         ui::hud::InfoHooks info,
-        const Orders& orders
+        const Orders& orders,
+        GameSound* playback
     );
 
     /// Rebuilds the battle desktop's build menu for a single selected builder.
@@ -222,6 +230,7 @@ class MenuInput {
     /// @param[in,out] animations match archive cache
     /// @param types match definitions
     /// @param products indices in the builder's menu order
+    /// @param playback session device for the builder panel
     /// @return the active desktop holding the buttons, empty for an absent menu
     [[nodiscard]] static std::unique_ptr<MenuInput> update_build_menu(
         formats::gui::Widget& root,
@@ -230,7 +239,8 @@ class MenuInput {
         present::surface::Frame& frame,
         data::defs_effects::AnimationCache& animations,
         std::span<const KingdomsUnitDef> types,
-        std::span<const uint16_t> products
+        std::span<const uint16_t> products,
+        GameSound* playback
     );
 
     /// Gives the desktop owner access to this window store under the interface lock.

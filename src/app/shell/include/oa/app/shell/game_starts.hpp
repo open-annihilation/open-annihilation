@@ -22,6 +22,8 @@ namespace oa::app {
 struct GameStartFacts {
     /// The game folder `--game-dir` named, or empty when it was not given.
     std::filesystem::path folder{};
+    /// Preferences selected for this run, or the player's own file when absent.
+    std::optional<std::filesystem::path> preferences_file{};
     /// Every option and switch the command line gave, in order, without the
     /// values the options took. A start refuses the ones it cannot honour.
     std::span<const std::string> command_words{};

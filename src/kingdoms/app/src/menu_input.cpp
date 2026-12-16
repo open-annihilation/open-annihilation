@@ -6,6 +6,7 @@
 // toolkit. The frontend handles the menu panel's keys.
 
 #include "menu_input.hpp"
+#include "game_sound.hpp"
 
 #include "demo.hpp"
 #include "loading.hpp"
@@ -215,6 +216,7 @@ struct MenuInput::Records {
     std::string help_text{};
     std::string choice{};
     std::vector<std::string> reports{};
+    GameSound* playback{};
     std::vector<std::string> played{};
     bool changed{false};
 
@@ -860,11 +862,16 @@ struct MenuInput::Records {
         hooks.mouse_enter = [](void*, oa_ref32) {};
         hooks.mouse_leave = [](void*, oa_ref32) {};
         hooks.play_sound = [](void* context, int32_t sound) {
-            // No audio device is opened: the sound is noted, not played.
             auto& self = *static_cast<Records*>(context);
             // A negative handle, no sound, is beyond the table too.
-            if (static_cast<std::size_t>(static_cast<uint32_t>(sound)) < self.sound_table.size())
-                self.played.push_back(self.sound_table[static_cast<std::size_t>(sound)]);
+            const auto index = static_cast<std::size_t>(static_cast<uint32_t>(sound));
+            if (index >= self.sound_table.size())
+                return;
+            const auto& name = self.sound_table[index];
+            if (self.playback)
+                self.playback->button(name.c_str());
+            else
+                self.played.push_back(name);
         };
         hooks.key_is_down = [](void*, int32_t) { return false; };
 
@@ -922,9 +929,12 @@ struct MenuInput::Records {
     }
 };
 
-MenuInput::MenuInput(const oa::formats::gui::Widget& root, const oa::AssetStore* demo)
+MenuInput::MenuInput(
+    const oa::formats::gui::Widget& root, const oa::AssetStore* demo, GameSound* sound
+)
     : records_(std::make_unique<Records>()) {
     records_->demo = demo;
+    records_->playback = sound;
     records_->bind();
     records_->build(root);
 }
@@ -957,7 +967,8 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
     present::surface::Frame& frame,
     data::defs_effects::AnimationCache& animations,
     std::span<const KingdomsUnitDef> types,
-    std::span<const uint16_t> products
+    std::span<const uint16_t> products,
+    GameSound* playback
 ) {
     namespace hud = ui::hud;
     namespace widgets = formats::gui;
@@ -966,7 +977,7 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
     });
     if (where == root.children.end() || products.empty())
         return {};
-    auto desktop = std::make_unique<MenuInput>(root);
+    auto desktop = std::make_unique<MenuInput>(root, nullptr, playback);
     auto& records = *desktop->records_;
     const auto index = static_cast<size_t>(where - root.children.begin());
     const auto panel_ref = records.controls.at(index).window;
@@ -1177,8 +1188,9 @@ std::unique_ptr<MenuInput> MenuInput::open_battle_menu(
         KingdomsMatchSettings& settings;
         ui::hud::Desktop& desktop;
         const present::surface::Frame& frame;
+        GameSound* playback;
         std::unique_ptr<MenuInput> result{};
-    } request{root, game, settings, desktop, frame};
+    } request{root, game, settings, desktop, frame, owner.playback};
 
     gui::WidgetHooks widgets{};
     widgets.context = &owner;
@@ -1202,7 +1214,7 @@ std::unique_ptr<MenuInput> MenuInput::open_battle_menu(
         auto& panel = open.root;
         if (!same_name(panel.name.text, "F2Menu"))
             throw std::runtime_error("The battle menu has no F2Menu dialog.");
-        open.result = std::make_unique<MenuInput>(panel);
+        open.result = std::make_unique<MenuInput>(panel, nullptr, open.playback);
         auto& r = *open.result->records_;
         auto& window = r.record<menus::BattleMenu>(r.panel).dialog.help.window;
         r.battle_game = &open.game;
@@ -1605,9 +1617,10 @@ void MenuInput::update_unit_menu(
     const KingdomsUnit* inspected,
     bool playfield,
     ui::hud::InfoHooks info,
-    const Orders& orders
+    const Orders& orders,
+    GameSound* playback
 ) {
-    auto desktop = std::make_unique<MenuInput>(root);
+    auto desktop = std::make_unique<MenuInput>(root, nullptr, playback);
     auto& records = *desktop->records_;
     const auto update = [&](formats::gui::Widget& menu,
                             oa_ref32 ref,

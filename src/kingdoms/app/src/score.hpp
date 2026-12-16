@@ -1,0 +1,56 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#pragma once
+
+#include "oa/kingdoms/audio/music/tracks.hpp"
+
+#include <memory>
+#include <string_view>
+
+namespace oa::kingdoms::app {
+
+/// Keeps the current Kingdoms playlist and its stream on the effects mixer's music line.
+class Score {
+  public:
+
+    /// Binds the installed tracks to the shared music device.
+    /// @param assets game files for the life of the player
+    /// @param[in,out] mixer active mixer, which outlives the player
+    Score(const oa::AssetStore& assets, oa::audio::Mixer& mixer);
+    /// Stops playback and releases the decoder before the mixer closes.
+    ~Score();
+
+    /// Selects the interface definition's music for the menus.
+    void menu();
+
+    /// Changes to the match's shuffled tracks without spending another random draw.
+    /// @param shuffled numbered side tracks or named mission tracks
+    void battle(const audio::music::MusicPlayer& shuffled);
+
+    /// Delivers track completion to the active playlist on the game thread.
+    void update();
+
+    /// Pauses the open track or continues it where it stopped.
+    /// @param paused true while a movie has the soundtrack
+    void pause(bool paused);
+
+    /// Changes the level of the current track and subsequent tracks.
+    /// @param level music volume from 0 to 127
+    void volume(int32_t level);
+
+    /// Enables music or closes the stream.
+    /// @param enabled whether the player wants music
+    void enable(bool enabled);
+
+    /// Returns the selected stream's game path.
+    /// @return an empty view when no stream is open
+    [[nodiscard]] std::string_view track() const noexcept;
+
+  private:
+
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
+} // namespace oa::kingdoms::app

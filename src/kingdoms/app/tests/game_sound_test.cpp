@@ -1,0 +1,525 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "game_sound.hpp"
+#include "runtime.hpp"
+
+#include "oa/audio/sdl_music.hpp"
+#include "oa/audio/sound_output.hpp"
+#include "oa/platform/preferences.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/game_data.hpp"
+#include "oa/test/scratch_directory.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <map>
+#include <thread>
+
+namespace {
+namespace app = oa::kingdoms::app;
+namespace audio = oa::audio;
+using Kind = app::MenuEvent::Kind;
+
+// Reference cases, generated: set pvskmnzjyp, 3 cases. Do not edit by hand.
+enum AcknowledgementBuffer : int8_t {
+    acknowledgement_game,
+    acknowledgement_root,
+    acknowledgement_gate
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct AcknowledgementRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct AcknowledgementCase {
+    int32_t index{};
+    int32_t priority{};
+    uint32_t repeat{};
+    int32_t volume{};
+    uint32_t game_device{};
+    uint32_t game_first{};
+    uint32_t game_sample{};
+    uint32_t game_other{};
+    uint32_t game_last{};
+    AcknowledgementRef root_gate{};
+    AcknowledgementRef root_settings{};
+    int32_t gate_armed{};
+    uint8_t gate_mark{};
+    AcknowledgementRef match{};
+    AcknowledgementRef owner{};
+    uint8_t failed{};
+    int32_t result{};
+    /// Index into acknowledgement_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr AcknowledgementCase acknowledgement_cases[] = {
+    {2,
+     7,
+     0u,
+     127,
+     93u,
+     101u,
+     334u,
+     456u,
+     998u,
+     {acknowledgement_gate, 0},
+     {-1, 0},
+     32,
+     1u,
+     {acknowledgement_game, 0},
+     {acknowledgement_root, 0},
+     0u,
+     1,
+     0,
+     1},
+    {2,
+     7,
+     0u,
+     127,
+     93u,
+     101u,
+     334u,
+     456u,
+     998u,
+     {acknowledgement_gate, 0},
+     {-1, 0},
+     32,
+     0u,
+     {acknowledgement_game, 0},
+     {acknowledgement_root, 0},
+     0u,
+     0,
+     1,
+     0},
+    {2,
+     7,
+     0u,
+     127,
+     93u,
+     101u,
+     334u,
+     456u,
+     998u,
+     {acknowledgement_gate, 0},
+     {-1, 0},
+     0,
+     1u,
+     {acknowledgement_game, 0},
+     {acknowledgement_root, 0},
+     0u,
+     0,
+     1,
+     0},
+};
+
+enum AcknowledgementCalled : uint8_t { acknowledgement_calls_play };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct AcknowledgementCall {
+    AcknowledgementCalled called{};
+    uint8_t argument_count{};
+    AcknowledgementRef arguments[6]{};
+    AcknowledgementRef result{};
+};
+
+inline constexpr AcknowledgementCall acknowledgement_calls[] = {
+    {acknowledgement_calls_play,
+     6,
+     {{-1, 93}, {-1, 334}, {-1, 127}, {-1, 7}, {-1, 64}, {-1, 0}},
+     {-1, 1}},
+};
+// End of reference cases pvskmnzjyp.
+
+// Reference cases, generated: set xkgskrkyyt, 1 case. Do not edit by hand.
+enum GateImpactBuffer : int8_t {
+    gate_impact_point,
+    gate_impact_game,
+    gate_impact_root,
+    gate_impact_settings,
+    gate_impact_gate,
+    gate_impact_grid
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GateImpactRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct GateImpactCase {
+    int32_t index{};
+    int32_t priority{};
+    GateImpactRef place{};
+    int32_t point_x{};
+    int32_t point_y{};
+    int32_t point_z{};
+    uint32_t game_pitch{};
+    uint32_t game_rows{};
+    uint32_t game_sample{};
+    int32_t game_left{};
+    int32_t game_top{};
+    uint32_t game_device{};
+    int32_t game_width{};
+    int32_t game_height{};
+    GateImpactRef game_sight{};
+    GateImpactRef root_settings{};
+    GateImpactRef root_gate{};
+    int32_t gate_armed{};
+    uint8_t gate_mark{};
+    GateImpactRef match{};
+    GateImpactRef owner{};
+    uint8_t failed{};
+    int32_t result{};
+    /// Index into gate_impact_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr GateImpactCase gate_impact_cases[] = {
+    {2,
+     4,
+     {gate_impact_point, 0},
+     147849216,
+     4128768,
+     37748736,
+     192u,
+     192u,
+     85u,
+     192,
+     2408,
+     305419896u,
+     32,
+     27,
+     {gate_impact_grid, 0},
+     {gate_impact_settings, 0},
+     {gate_impact_gate, 0},
+     32,
+     1u,
+     {gate_impact_game, 0},
+     {gate_impact_root, 0},
+     0u,
+     9,
+     0,
+     2},
+};
+
+enum GateImpactCalled : uint8_t { gate_impact_calls_cell, gate_impact_calls_play };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct GateImpactCall {
+    GateImpactCalled called{};
+    uint8_t argument_count{};
+    GateImpactRef arguments[6]{};
+    GateImpactRef result{};
+};
+
+inline constexpr GateImpactCall gate_impact_calls[] = {
+    {gate_impact_calls_cell, 2, {{-1, 141}, {-1, 36}}, {-1, 1}},
+    {gate_impact_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 64}, {-1, 4}, {-1, 127}, {-1, 0}},
+     {-1, 9}},
+};
+// End of reference cases xkgskrkyyt.
+
+/// Observe the actual waves and copies at the mixer boundary on the game thread.
+struct Requests {
+    audio::AudioFiles files{};
+    audio::AudioSink sink{};
+    std::string loading{};
+    std::map<audio::BufferHandle, std::string> paths{};
+
+    struct Request {
+        std::string file;
+        audio::BufferHandle copy{};
+        int32_t level{};
+        int32_t pan{};
+    };
+
+    std::vector<Request> requests{};
+
+    /// Keep the device context and forward every request to the real sink.
+    void listen(audio::Mixer& mixer) {
+        static Requests* active{};
+        active = this;
+        files = mixer.files;
+        sink = mixer.sink;
+        mixer.files.load = [](void* p, const char* file, std::vector<uint8_t>* bytes) {
+            active->loading = file;
+            return active->files.load(p, file, bytes);
+        };
+        mixer.sink.create_buffer =
+            [](void* p, audio::BufferKind kind, audio::PcmFormat format, uint32_t bytes) {
+                const auto buffer = active->sink.create_buffer(p, kind, format, bytes);
+                active->paths[buffer] = active->loading;
+                return buffer;
+            };
+        mixer.sink.duplicate_buffer = [](void* p, audio::BufferHandle source) {
+            const auto copy = active->sink.duplicate_buffer(p, source);
+            active->paths[copy] = active->paths.at(source);
+            return copy;
+        };
+        mixer.sink.set_levels = [](void* p, audio::BufferHandle copy, int32_t level, int32_t pan) {
+            const auto& name = active->paths.at(copy);
+            std::printf("Wave %s level %d pan %d\n", name.c_str(), level, pan);
+            active->requests.push_back({name, copy, level, pan});
+            return active->sink.set_levels(p, copy, level, pan);
+        };
+    }
+
+    /// Require a new start with both the requested levels and the correct occupied voice.
+    void check(
+        const audio::Mixer& mixer,
+        const char* file,
+        int64_t level,
+        int64_t priority,
+        int64_t pan = 64,
+        bool repeat = false
+    ) {
+        bool found = false;
+        for (const auto& request : requests) {
+            if (request.file != file || request.level != level || request.pan != pan)
+                continue;
+            for (const auto& voice : mixer.voices)
+                if (voice.buffer == request.copy && voice.priority == priority &&
+                    (voice.repeating != 0) == repeat)
+                    found = true;
+        }
+        OA_CHECK(found);
+        requests.clear();
+    }
+};
+
+/// Check that the decoder advances.
+void playing(app::GameSound& sound) {
+    auto& music = sound.mixer.music;
+    OA_CHECK(music.context && music.is_playing(music.context));
+    if (!music.context)
+        return;
+    auto* device = static_cast<audio::SdlMusicDevice*>(music.context);
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (audio::sdl_music_device_position(device) <= 0 && std::chrono::steady_clock::now() < end)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    OA_CHECK(audio::sdl_music_device_position(device) > 0);
+}
+
+/// Use the installed menu, Play button and skirmish pointer route.
+void play(
+    const std::filesystem::path& folder,
+    const std::filesystem::path& file,
+    const AcknowledgementCase& test
+) {
+    if (!test.call_count) {
+        oa::kingdoms::platform::Options options;
+        options.set_dword("SoundOptions", "SoundVolume", static_cast<uint32_t>(test.gate_armed));
+        options.set_flag("SoundOptions", "SoundMode", test.gate_mark != 0);
+        options.set_dword("MusicOptions", "MusicVolume", 127);
+        oa::platform::preferences::save(file, options.preference_entries());
+    }
+    Requests heard;
+    app::Runtime run;
+    run.folder = folder;
+    run.headless = true;
+    run.skip_intro = true;
+    run.frame_limit = 100;
+    run.seed = 7;
+    run.preferences_file = file;
+    auto hooks = run.game_hooks();
+    if (!hooks.create(&run) || !run.sound || !run.sound->mixer.device_open) {
+        OA_CHECK(false);
+        return;
+    }
+    auto& sound = *run.sound;
+    auto& mixer = sound.mixer;
+    OA_CHECK(audio::sound_output().driver_name() == "dummy");
+    OA_CHECK(sound.gate.armed == test.gate_armed && sound.gate.mark == test.gate_mark);
+    OA_CHECK(audio::mixer_wave_out_volume(mixer) == (test.gate_armed ? 32768u : 0u));
+    OA_CHECK(audio::mixer_music_line_volume(mixer) == (test.call_count ? 33025u : 65535u));
+    OA_CHECK(sound.track() == "Music\\Track15.WAV");
+    playing(sound);
+    heard.listen(mixer);
+    const auto step = [&] {
+        OA_CHECK(hooks.receive_input(&run));
+        OA_CHECK(hooks.step(&run));
+        hooks.produce_frame(&run);
+    };
+    const auto click = [&](int32_t x, int32_t y) {
+        for (auto kind : {Kind::move, Kind::press, Kind::release})
+            run.cinema.input.push_back({kind, x, y});
+        step();
+    };
+    const auto check_king = [&] {
+        if (!test.call_count) {
+            OA_CHECK(heard.requests.empty());
+            return;
+        }
+        const auto& args = acknowledgement_calls[test.first_call].arguments;
+        heard.check(
+            mixer,
+            "sounds\\TONEARA.WAV",
+            args[2].offset,
+            args[3].offset,
+            args[4].offset,
+            args[5].offset != 0
+        );
+    };
+    step();
+    click(121, 298);
+    if (!test.call_count)
+        OA_CHECK(heard.requests.empty());
+    else
+        heard.check(mixer, "sounds\\skirmish.wav", 85, 4);
+    click(563, 432);
+    step();
+    OA_CHECK(run.showing_battle);
+    const auto track = sound.track();
+    std::printf("Battle track %s\n", std::string(track).c_str());
+    OA_CHECK(
+        track == "Music\\Track1.WAV" || track == "Music\\Track3.WAV" ||
+        track == "Music\\Track4.WAV" || track == "Music\\Track5.WAV"
+    );
+    playing(sound);
+    heard.requests.clear();
+    click(256, 185);
+    check_king();
+    step();
+    run.cinema.input.push_back({Kind::key, 0, 0, 'm'});
+    run.cinema.input.push_back({Kind::key_up, 0, 0, 'm'});
+    step();
+    heard.requests.clear();
+    click(320, 185);
+    check_king();
+    run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::escape});
+    step();
+    OA_CHECK(!run.showing_battle && sound.track() == "Music\\Track15.WAV");
+    if (!test.call_count) {
+        hooks.shutdown(&run);
+        return;
+    }
+    const auto& impact = gate_impact_cases[0];
+    const auto& cell = gate_impact_calls[impact.first_call].arguments;
+    const auto& start = gate_impact_calls[impact.first_call + 1].arguments;
+    const app::MatchMove gate[]{
+        {1, 54, 154, 164},
+        {1280, 54, 154, 135},
+        {1610, 54, 162, 131},
+        {1770, 54, 162, 36},
+        {2810, 54, 151, 36},
+        {2960,
+         54,
+         static_cast<int32_t>(cell[0].offset),
+         static_cast<int32_t>(cell[1].offset),
+         "ARANGATE"}
+    };
+    app::GroundPicture picture{};
+    picture.moves = gate;
+    app::BattleKeyboard keyboard{};
+    std::optional<oa::kingdoms::present::surface::Frame> frame{std::in_place, 640, 480};
+    std::string report;
+    bool completed = false;
+    heard.requests.clear();
+    const auto problem = app::check_terrain(
+        keyboard,
+        *run.store,
+        "Inner Circle",
+        true,
+        4750,
+        frame,
+        report,
+        completed,
+        7,
+        {},
+        nullptr,
+        false,
+        &picture,
+        nullptr,
+        nullptr,
+        nullptr,
+        &sound
+    );
+    if (!problem.empty())
+        std::fprintf(stderr, "%s\n", problem.c_str());
+    OA_CHECK(problem.empty() && completed);
+    // The camera stays at home. The attack on the gate is beyond its right edge.
+    // The alarm belongs to the player, so it remains centred over the battle.
+    const auto requested = [&](const char* file_name, int64_t level, int64_t pan) {
+        return std::ranges::any_of(heard.requests, [&](const auto& request) {
+            return request.file == file_name && request.level == level && request.pan == pan;
+        });
+    };
+    OA_CHECK(requested("sounds\\fireston.WAV", start[2].offset, start[4].offset));
+    OA_CHECK(requested("sounds\\AlarmAra.WAV", 127, 64));
+
+    // Bring the Aramon sea town at (50,111) into sight.
+    const app::MatchMove shore[]{{1, 54, 49, 111}};
+    picture.moves = shore;
+    frame.emplace(800, 600);
+    heard.requests.clear();
+    const auto coast = app::check_terrain(
+        keyboard,
+        *run.store,
+        "Alchemist Glen",
+        false,
+        600,
+        frame,
+        report,
+        completed,
+        7,
+        {},
+        nullptr,
+        false,
+        &picture,
+        nullptr,
+        nullptr,
+        nullptr,
+        &sound
+    );
+    std::printf("Coast %s %s\n", coast.c_str(), report.c_str());
+    OA_CHECK(coast.empty() && completed);
+    OA_CHECK(
+        requested("sounds\\seatown1.WAV", 64, 64) || requested("sounds\\seatown2.WAV", 64, 64)
+    );
+    hooks.shutdown(&run);
+}
+
+/// Load a saved effects level with music and unit speech switched off.
+void levels(const std::filesystem::path& folder, const std::filesystem::path& file) {
+    oa::kingdoms::platform::Options options;
+    options.set_dword("SoundOptions", "SoundVolume", 17);
+    options.set_flag("SoundOptions", "SpeechFXOn", false);
+    options.set_flag("MusicOptions", "MusicOn", false);
+    oa::platform::preferences::save(file, options.preference_entries());
+    app::Runtime run;
+    run.folder = folder;
+    run.headless = true;
+    run.skip_intro = true;
+    run.preferences_file = file;
+    auto hooks = run.game_hooks();
+    OA_CHECK(hooks.create(&run));
+    OA_CHECK(run.sound && run.sound->track().empty());
+    OA_CHECK(run.sound && !run.sound->speech);
+    OA_CHECK(run.sound && audio::mixer_wave_out_volume(run.sound->mixer) == 17408);
+    hooks.shutdown(&run);
+}
+} // namespace
+
+int main() {
+    const auto folder = oa::test::require_kingdoms_game_directory("Kingdoms playback");
+    const auto scratch = oa::test::make_scratch_directory("kingdoms-sound");
+    const auto file = scratch / "preferences.conf";
+    for (const auto& test : acknowledgement_cases)
+        play(folder, file, test);
+    levels(folder, file);
+    std::filesystem::remove_all(scratch);
+    return oa::test::check_exit_status();
+}

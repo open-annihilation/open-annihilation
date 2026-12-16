@@ -102,6 +102,7 @@ template <class Command, class Choose>
     const bool size_match = options.match_ticks && options.window_resolution;
     return chosen->start({
         .folder = options.game_dir,
+        .preferences_file = options.preferences_file,
         .command_words = options.command_words,
         .join_address = options.join_address,
         .headless = options.headless_check,

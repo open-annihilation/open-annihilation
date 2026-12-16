@@ -26,6 +26,8 @@
 
 namespace oa::kingdoms::app {
 
+class GameSound;
+
 struct Runtime {
     /// Starts a session with no book or match selected.
     Runtime();
@@ -33,6 +35,8 @@ struct Runtime {
     ~Runtime();
 
     std::filesystem::path folder{};
+    /// Preferences selected for this run, or the player's own file when absent.
+    std::optional<std::filesystem::path> preferences_file{};
     bool headless{false};
     bool demo{};
     bool skip_intro{};
@@ -60,6 +64,7 @@ struct Runtime {
     std::size_t next_step{0};
 
     std::unique_ptr<oa::AssetStore> store{};
+    std::unique_ptr<GameSound> sound{};
     std::size_t archives_mounted{0};
     oa::kingdoms::ui::shell::OpenedScreen screen{};
     /// The terrain snapshot or the menu with the cursor over it.

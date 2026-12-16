@@ -99,7 +99,8 @@ std::string check_terrain(
     GroundPicture* picture,
     LiveBattle* live,
     const SkirmishSides* sides,
-    LanRoom* lan
+    LanRoom* lan,
+    GameSound* sound_device
 ) {
     match_completed = false;
     const std::string base = "maps/" + name;
@@ -190,7 +191,8 @@ std::string check_terrain(
             picture,
             live,
             sides,
-            lan
+            lan,
+            sound_device
         );
         if (!problem.empty())
             return problem;

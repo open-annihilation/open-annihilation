@@ -25,11 +25,13 @@ namespace oa::kingdoms::app {
 struct Launch {
     /// The installation folder. Empty reads OA_KINGDOMS_GAME_DIR.
     std::filesystem::path folder{};
+    /// Preferences selected for this run, or the player's own file when absent.
+    std::optional<std::filesystem::path> preferences_file{};
     /// True for a run with no window (`--headless-check`).
     bool headless{false};
     /// Suppress the startup logo.
     bool skip_intro{};
-    /// Leave movie sound off.
+    /// Leave effects, music and movie sound off.
     bool mute{};
     /// Where the picture the run ends on is written (`--snapshot`); empty
     /// writes none.

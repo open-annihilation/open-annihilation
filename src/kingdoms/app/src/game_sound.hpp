@@ -1,0 +1,78 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#pragma once
+
+#include "oa/kingdoms/audio/music/tracks.hpp"
+#include "oa/kingdoms/audio/sound.hpp"
+#include "oa/kingdoms/platform/options.hpp"
+
+#include <memory>
+#include <string>
+#include <string_view>
+
+namespace oa::kingdoms::app {
+
+/// One device for all the menus and matches of a session.
+class GameSound {
+  public:
+
+    /// Starts with a closed gate, also used by silent replays.
+    GameSound();
+    /// Releases the streams before the output device.
+    ~GameSound();
+    GameSound(const GameSound&) = delete;
+    GameSound& operator=(const GameSound&) = delete;
+
+    /// Opens the effects and music device once the game files are mounted.
+    /// @param files mounted installation for this session
+    /// @param options saved levels and language
+    void open(const AssetStore& files, const platform::Options& options);
+
+    /// Starts a menu channel, keeping it available across panel changes.
+    /// @param file name from the control's sound row
+    void button(const char* file);
+
+    /// Loads the localised wave for a new match slot.
+    /// @param name bare sound file
+    /// @return mixer sample or zero when unavailable
+    [[nodiscard]] uint32_t load(const char* name);
+
+    /// Plays a channel or match sample with its requested balance and priority.
+    /// @param sample mixer handle
+    /// @param level volume from 0 to 127
+    /// @param priority priority when all voices are busy
+    /// @param pan balance from 0 to 127
+    /// @param repeat nonzero to loop
+    /// @return one when the voice started
+    int32_t play(uint32_t sample, int32_t level, int32_t priority, int32_t pan, uint8_t repeat);
+
+    /// Collects finished copies and delivers music completion on the game thread.
+    void update();
+
+    /// Starts the interface playlist.
+    void menu();
+
+    /// Starts the side or mission playlist.
+    /// @param tracks match's shuffled list
+    void battle(const audio::music::MusicPlayer& tracks);
+
+    /// Gives the soundtrack to a movie or resumes the playlist.
+    /// @param paused true during a movie
+    void pause(bool paused);
+
+    /// Returns the current music file.
+    /// @return empty when there is no active stream
+    [[nodiscard]] std::string_view track() const;
+
+    oa::audio::Mixer mixer{};
+    audio::sound::SoundGate gate{};
+    int32_t speech{1};
+
+  private:
+
+    struct Device;
+    std::unique_ptr<Device> device_;
+};
+
+} // namespace oa::kingdoms::app

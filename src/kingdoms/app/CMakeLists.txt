@@ -14,7 +14,7 @@ else()
   add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
 endif()
-target_sources(oa-kingdoms-app PRIVATE src/lan.cpp src/campaign.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
+target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/lan.cpp src/campaign.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
   src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
@@ -43,7 +43,10 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
   oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility)
 if(OA_BUILD_PLATFORM)
-  target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-render-host oa-ui-engine-settings
+  target_sources(oa-kingdoms-app PRIVATE src/score.cpp)
+  target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
+  target_link_libraries(oa-kingdoms-app PRIVATE oa-audio-sdl oa-kingdoms-data-defs-misc
+    oa-app-shell-render-host oa-ui-engine-settings
     oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
     oa-ui-kit SDL3::SDL3)
 endif()
@@ -212,6 +215,16 @@ if(BUILD_TESTING)
   oa_kingdoms_game_data_tests(kingdoms-app-data)
   set_tests_properties(kingdoms-app-data PROPERTIES TIMEOUT 180)
   if(OA_BUILD_PLATFORM)
+    add_executable(oa-kingdoms-app-sound-test tests/game_sound_test.cpp)
+    target_include_directories(oa-kingdoms-app-sound-test PRIVATE src)
+    target_link_libraries(oa-kingdoms-app-sound-test PRIVATE oa-kingdoms-app oa-audio-sdl ${oa_kingdoms_app_test_pattern}
+      oa-kingdoms-audio-sound oa-kingdoms-audio-music oa-kingdoms-platform oa-platform-preferences
+      oa-kingdoms-ui-screens-movies oa-formats-gui oa-app-automation-input oa-ui-key-bindings
+      oa-ui-settings oa-kingdoms-ui-shell oa-platform-shims oa-test-support oa-test-game-data oa-options)
+    add_test(NAME kingdoms-app-sound-data COMMAND oa-kingdoms-app-sound-test)
+    oa_kingdoms_game_data_tests(kingdoms-app-sound-data)
+    set_property(TEST kingdoms-app-sound-data APPEND PROPERTY ENVIRONMENT
+      "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy")
     target_link_libraries(oa-kingdoms-app-data-test PRIVATE SDL3::SDL3)
     target_compile_definitions(oa-kingdoms-app-data-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
     set_property(TEST kingdoms-app-data APPEND PROPERTY ENVIRONMENT

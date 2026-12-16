@@ -527,8 +527,11 @@ struct MovieAudio final : oa::audio::SoundOutput {
     bool started() const override { return starts > stops && available; }
 
     std::unique_ptr<oa::audio::OutputStream> open_stream(
-        const oa::audio::StreamFormat&, oa::audio::StreamFeed, void*, std::string&
+        const oa::audio::StreamFormat&, oa::audio::StreamFeed feed, void*, std::string&
     ) override {
+        // Effects and music pull from their own feeds. Only movies push decoded packets.
+        if (feed)
+            return std::make_unique<MenuMusic>();
         return std::make_unique<Track>(*this);
     }
 
@@ -602,7 +605,7 @@ void movies_return_to_menu(const std::filesystem::path& folder) {
     launch.folder = folder;
     launch.headless = true;
 #ifdef OA_KINGDOMS_TEST_WINDOW
-    // No window means no device, even when the soundtrack is enabled.
+    // Headless playback on the requested dummy driver still skips movie packets.
     MovieAudio device;
     oa::audio::set_sound_output(&device);
     launch.mute = false;
@@ -629,7 +632,7 @@ void movies_return_to_menu(const std::filesystem::path& folder) {
         "Exit was clicked: the game ends.\n"
     ));
 #ifdef OA_KINGDOMS_TEST_WINDOW
-    OA_CHECK(device.starts == 0);
+    OA_CHECK(device.starts == 1 && device.packets == 0);
     period_clears_movie(folder, scratch);
     // The first Credits picture has sound. Check the mute switch, an
     // unavailable device and then an accepting stream on the dummy window.
@@ -640,13 +643,14 @@ void movies_return_to_menu(const std::filesystem::path& folder) {
     const std::string options[] = {"--skip-intro", "--mute"};
     facts.command_words = options;
     OA_CHECK(oa::kingdoms::app::start_from_command_line(facts) == 0);
-    OA_CHECK(device.starts == 0);
+    OA_CHECK(device.starts == 1 && device.packets == 0);
     facts.command_words = std::span(options).first(1);
     OA_CHECK(oa::kingdoms::app::start_from_command_line(facts) == 0);
-    OA_CHECK(device.starts == 1 && device.packets == 0);
+    OA_CHECK(device.starts == 2 && device.packets == 0);
     device.available = true;
     OA_CHECK(oa::kingdoms::app::start_from_command_line(facts) == 0);
-    OA_CHECK(device.starts == 2 && device.stops == 1);
+    // The session and music both release their output. Credits borrows the session.
+    OA_CHECK(device.starts == 4 && device.stops == 2);
     OA_CHECK(device.resumes == 1 && device.packets == 1);
     oa::audio::set_sound_output(nullptr);
 #endif

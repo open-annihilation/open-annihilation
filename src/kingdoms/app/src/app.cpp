@@ -14,6 +14,8 @@
 
 #include "campaign.hpp"
 #include "cinema.hpp"
+#include "game_sound.hpp"
+#include "oa/platform/preferences.hpp"
 #include "input_script.hpp"
 #include "lan.hpp"
 #include "menu_controls.hpp"
@@ -343,8 +345,9 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
     }
     runtime.controls = std::move(drawn.lines);
     runtime.composed = *runtime.frame;
-    runtime.menu =
-        std::make_unique<MenuInput>(runtime.root, runtime.demo ? runtime.store.get() : nullptr);
+    runtime.menu = std::make_unique<MenuInput>(
+        runtime.root, runtime.demo ? runtime.store.get() : nullptr, runtime.sound.get()
+    );
     runtime.overlay.open_menu(
         runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
         {runtime.screen.width, runtime.screen.height}
@@ -375,6 +378,18 @@ bool create_game(void* context) {
         fail(runtime, "This folder does not hold a Kingdoms installation.");
         return false;
     }
+    runtime.sound = std::make_unique<GameSound>();
+    runtime.cinema.sound_device = runtime.sound.get();
+    if (!runtime.cinema.muted &&
+        (!runtime.headless || oa::platform::environment_value("SDL_AUDIO_DRIVER") == "dummy")) {
+        namespace prefs = oa::platform::preferences;
+        auto file = runtime.preferences_file.value_or(prefs::default_file());
+        if (runtime.demo && !runtime.preferences_file)
+            file = file.parent_path() / game.demo_bundle_id / file.filename();
+        platform::Options options;
+        options.restore(prefs::load(file));
+        runtime.sound->open(*runtime.store, options);
+    }
     if (!runtime.terrain_map.empty()) {
         runtime.problem = check_terrain(
             runtime.keyboard,
@@ -391,10 +406,13 @@ bool create_game(void* context) {
             runtime.give_orders,
             &runtime.ground,
             nullptr,
-            runtime.script.sides ? &*runtime.script.sides : nullptr
+            runtime.script.sides ? &*runtime.script.sides : nullptr,
+            nullptr,
+            runtime.sound.get()
         );
         return runtime.problem.empty();
     }
+    runtime.sound->menu();
     if (!open_main_menu(runtime, runtime.script.earlier_menu))
         return false;
     if (!runtime.headless) {
@@ -725,7 +743,7 @@ bool open_panel(Runtime& runtime, const char* name) {
     if ((runtime.in_setup || runtime.in_room) && !prepare_setup(runtime))
         return false;
     runtime.covered_menu = std::move(runtime.menu);
-    runtime.menu = std::make_unique<MenuInput>(runtime.panel_root);
+    runtime.menu = std::make_unique<MenuInput>(runtime.panel_root, nullptr, runtime.sound.get());
     if (runtime.in_setup || runtime.in_multiplayer) {
         (void)runtime.menu->handle(
             {MenuEvent::Kind::move,
@@ -764,7 +782,8 @@ void close_panel(Runtime& runtime) {
         runtime.in_multiplayer = false;
         runtime.in_room = false;
         runtime.lan.reset();
-        runtime.covered_menu = std::make_unique<MenuInput>(runtime.root);
+        runtime.covered_menu =
+            std::make_unique<MenuInput>(runtime.root, nullptr, runtime.sound.get());
         (void)runtime.covered_menu->handle(
             {MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()}
         );
@@ -910,7 +929,8 @@ bool poll_room(Runtime& runtime) {
             nullptr,
             nullptr,
             nullptr,
-            &lan
+            &lan,
+            runtime.sound.get()
         );
         if (!problem.empty())
             return connection_error(runtime, problem);
@@ -939,7 +959,7 @@ bool story_panel(Runtime& runtime, bool choose) {
     const auto y = runtime.menu->pointer_y();
     if (!runtime.covered_menu)
         runtime.covered_menu = std::move(runtime.menu);
-    runtime.menu = std::make_unique<MenuInput>(panel);
+    runtime.menu = std::make_unique<MenuInput>(panel, nullptr, runtime.sound.get());
     (void)runtime.menu->handle({MenuEvent::Kind::move, x, y});
     runtime.overlay.open_menu(
         choose ? "playerdialogue" : "bod", {runtime.screen.width, runtime.screen.height}
@@ -958,6 +978,7 @@ bool return_from_battle(Runtime& runtime) {
     if (runtime.story && runtime.battle)
         runtime.story->victory = battle_result(*runtime.battle);
     runtime.battle.reset();
+    runtime.sound->menu();
     runtime.ground.pixels.clear();
     if (!runtime.story)
         return true;
@@ -1106,7 +1127,10 @@ bool story_input(Runtime& runtime, const MenuEvent& event) {
             &story,
             runtime.give_orders,
             &runtime.ground,
-            runtime.battle.get()
+            runtime.battle.get(),
+            nullptr,
+            nullptr,
+            runtime.sound.get()
         );
         runtime.showing_battle = error.empty() && runtime.match_completed && runtime.match_ticks &&
                                  !runtime.snapshot.empty();
@@ -1249,7 +1273,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 false,
                 &runtime.ground,
                 battle.get(),
-                &runtime.seats
+                &runtime.seats,
+                nullptr,
+                runtime.sound.get()
             );
             if (!problem.empty()) {
                 runtime.pending.push_back(problem);
@@ -1273,6 +1299,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
 
 bool receive_input(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
+    runtime.sound->update();
     if (runtime.cinema.quit ||
         !another_frame(runtime.frame_limit, runtime.frames_drawn, runtime.window != nullptr))
         return false;
@@ -1591,6 +1618,7 @@ int started(const Launch& launch) {
     runtime.give_orders = launch.give_orders;
     runtime.ground.presenter = launch.ground;
     runtime.folder = launch.folder;
+    runtime.preferences_file = launch.preferences_file;
     runtime.headless = launch.headless;
     runtime.skip_intro = launch.skip_intro;
     runtime.cinema.muted = launch.mute;
@@ -1814,6 +1842,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.headless = facts.headless;
     launch.skip_intro =
         std::ranges::find(facts.command_words, "--skip-intro") != facts.command_words.end();
+    launch.preferences_file = facts.preferences_file;
     launch.mute = std::ranges::find(facts.command_words, "--mute") != facts.command_words.end();
     launch.snapshot = facts.snapshot;
     launch.frame_limit = facts.frame_limit;
