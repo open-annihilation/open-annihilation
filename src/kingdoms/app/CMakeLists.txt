@@ -1106,6 +1106,13 @@ if(BUILD_TESTING)
     oa_kingdoms_terrain_check(abnar "Abnar's Terrace" 288x224 37,190 0,2560 veruna
       "${oa_abnar_digest}")
 
+    function(oa_add_kingdoms_battle_snapshot name)
+      oa_add_kingdoms_native_check(${name} ${ARGN})
+      if(TEST ${name})
+        set_property(TEST ${name} APPEND PROPERTY LABELS kingdoms-battle-snapshots)
+      endif()
+    endfunction()
+
     # Exercise the same frozen desktop and trace through the selected renderer.
     # The ground check supplies the renderer, turn and list of possible backends.
     function(oa_kingdoms_battle_renderer scene pictures triangles map report ticks trace pin)
@@ -1141,7 +1148,7 @@ if(BUILD_TESTING)
         list(APPEND battle_outputs --stdout "${battle}-${index}.txt")
       endforeach()
       # The rotated view checks its desktop and its reset against Software.
-      oa_add_kingdoms_native_check(native-kingdoms-${scene}-${mode} ${oa_kingdoms_start_check}
+      oa_add_kingdoms_battle_snapshot(native-kingdoms-${scene}-${mode} ${oa_kingdoms_start_check}
         --status 0 ${battle_outputs} --home "${battle}-home" ${oa_kingdoms_window}
         --picture "${battle}.ppm" --size 640x480 ${battle_digest} --trace "${battle}.oat" "${trace}"
         -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
@@ -1177,7 +1184,7 @@ if(BUILD_TESTING)
       endforeach()
       set(backends ${ARGN})
       if(NOT turn)
-        oa_add_kingdoms_native_check(native-kingdoms-play-${mode} ${Python3_EXECUTABLE}
+        oa_add_kingdoms_battle_snapshot(native-kingdoms-play-${mode} ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle.py" play ${renderer} ${backends}
           $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
       else()
@@ -1207,7 +1214,7 @@ if(BUILD_TESTING)
       foreach(scene IN ITEMS aramon taros factory factory-late siege duel remains ruins
           lightning victory defeat victory-close defeat-close alkhest
           darien darien-selection darien-shots darien-death darien-wreck)
-        oa_add_kingdoms_native_check(native-kingdoms-${scene}-${mode} ${Python3_EXECUTABLE}
+        oa_add_kingdoms_battle_snapshot(native-kingdoms-${scene}-${mode} ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle.py"
           ${scene} "${oa_setup_path}" ${renderer} ${check} ${backends} --
           $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
