@@ -217,10 +217,21 @@ def skirmish(game):
     def click(x, y):
         return [dict(kind=kind, x=x, y=y) for kind in ("pointer_move", "button_down", "button_up")]
 
+    from battle_steps import check
+
     enter = click(121, 298)
     opponent = click(518, 300)
     previous = click(78, 432)
     cancel = tap("key", "cancel")
+    # The seat controls share a name. Each must change only its own commander.
+    check([game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"],
+          "choose both sides", [enter, click(231, 70), click(231, 93), click(563, 432)],
+          None, "Seat 0 (local, TAR)", "Seat 1 (computer, VER)", "Skirmish battle at tick 1,")
+    # The second row of the full installation is a separate map package.
+    check([game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"],
+          "map package from setup", [enter, click(263, 305), click(563, 432), cancel,
+                                      click(263, 285), click(563, 432)],
+          None, "Terrain: Adamantine Gate, 192x192 cells", "Terrain: Abnar's Terrace, 288x224 cells")
     # Escape leaves a live battle in its setup panel. Return to the menu
     # there and check that network play is still reachable after teardown.
     steps = [opponent, previous, opponent, cancel,

@@ -36,6 +36,7 @@ struct Runtime {
     bool headless{false};
     bool demo{};
     bool skip_intro{};
+    bool intro_played{};
     Cinema cinema{};
     /// The name shown in the window and the start report.
     std::string_view title{oa::platform::kingdoms().name};
@@ -77,6 +78,11 @@ struct Runtime {
     std::unique_ptr<MenuInput> covered_menu{};
     oa::formats::gui::Widget panel_root{};
     bool in_setup{};
+    /// Both seats keep their choice until the player leaves setup.
+    SkirmishSides seats{};
+    std::vector<std::string> playable_sides{};
+    std::vector<std::string> maps{};
+    KingdomsListBox map_list{};
     bool in_multiplayer{};
     bool in_room{};
     std::unique_ptr<LanRoom> lan{};

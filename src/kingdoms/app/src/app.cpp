@@ -205,18 +205,19 @@ bool compose_menu(Runtime& runtime) {
             return false;
         }
     }
-    if (runtime.story && runtime.story->choosing) {
+    if (runtime.in_setup || (runtime.story && runtime.story->choosing)) {
         auto& frame = *runtime.composed;
-        int32_t row = runtime.story->choices.first_visible;
+        const auto& choices = runtime.in_setup ? runtime.map_list : runtime.story->choices;
+        const auto name = runtime.in_setup ? "MapNameTemplate" : "CampaignName";
+        int32_t row = choices.first_visible;
         for (const auto& field : shown.children) {
-            if (!same_name(field.name.text, "CampaignName") ||
-                row++ != runtime.story->choices.selection)
+            if (!same_name(field.name.text, name) || row++ != choices.selection)
                 continue;
-            const auto& list = runtime.story->choices.window;
+            const auto& list = choices.window;
             const int left = std::max(0, int32_t{list.left});
             const int right = std::min(frame.width(), list.left + list.width);
             const int bottom = std::min(frame.height(), field.y + field.height);
-            // Both focus states use the campaign list's gold brush.
+            // Both focus states use the list's gold brush.
             constexpr int red = 190, green = 175, blue = 90, opacity = 100;
             const auto blend = [](int background, int foreground) {
                 constexpr int alpha = opacity >> 3;
@@ -414,7 +415,8 @@ bool create_game(void* context) {
         (void)movies.video_play_bink(ui::screens_movies::logo_movie);
         if (cinema.failure)
             std::rethrow_exception(cinema.failure);
-        if (!cinema.film.empty())
+        runtime.intro_played = !cinema.film.empty();
+        if (runtime.intro_played)
             runtime.pending.push_back(cinema.film + " finished. MainMenu1.gui");
     }
     return true;
@@ -551,7 +553,58 @@ void show_listing(Runtime& runtime) {
         controls.push_back(std::move(label));
 }
 
-/// Selects the setup's read-only fields. The screen gives their positions
+/// List internal map names, including packages whose file name differs from the map.
+/// Leave the packages out of the unit and artwork search.
+bool list_maps(Runtime& runtime) {
+    constexpr std::string_view extension = ".ota";
+    constexpr std::string_view folder = "kmap/";
+    auto& maps = runtime.maps;
+    for (const auto& entry : runtime.store->find("maps\\*.ota")) {
+        const auto& file = entry.name;
+        if (file.size() > extension.size() &&
+            runtime.store
+                    ->provider("maps/" + file.substr(0, file.size() - extension.size()) + ".tnt")
+                    .kind != ProviderKind::none)
+            maps.push_back(file.substr(0, file.size() - extension.size()));
+    }
+    for (const auto& root : runtime.store->loose_roots()) {
+        for (const auto& path : kingdoms_map_packages(root)) {
+            const auto opened = open_hpi_file(path);
+            if (!opened.ok())
+                continue;
+            for (const auto& entry : opened.value->entries()) {
+                const auto& file = entry.path;
+                if (file.size() <= folder.size() + extension.size() ||
+                    !same_archive_file_name(file.substr(0, folder.size()), folder) ||
+                    !same_name(file.substr(file.size() - extension.size()), extension))
+                    continue;
+                const auto name =
+                    file.substr(folder.size(), file.size() - folder.size() - extension.size());
+                if (opened.value->lookup("kmap/" + name + ".tnt"))
+                    maps.push_back(name);
+            }
+        }
+    }
+    std::sort(maps.begin(), maps.end(), [](const auto& a, const auto& b) {
+        return formats::tdf::compare_nocase(a.c_str(), b.c_str()) < 0;
+    });
+    maps.erase(std::unique(maps.begin(), maps.end(), same_name), maps.end());
+    if (maps.empty() || maps.size() > INT32_MAX) {
+        fail(runtime, "Could not list the installed skirmish maps.");
+        return false;
+    }
+    auto& list = runtime.map_list;
+    list.item_count = static_cast<int32_t>(maps.size());
+    const auto start =
+        std::ranges::find_if(maps, [](const auto& name) { return same_name(name, kSkirmishMap); });
+    if (start != maps.end()) {
+        *start = kSkirmishMap;
+        list.selection = static_cast<int32_t>(start - maps.begin());
+    }
+    return true;
+}
+
+/// Fills the two seats and the match rules. The screen gives their positions
 /// in panel coordinates, even inside a group or the map list.
 bool prepare_setup(Runtime& runtime) {
     const auto* room = runtime.in_room ? runtime.lan.get() : nullptr;
@@ -571,20 +624,38 @@ bool prepare_setup(Runtime& runtime) {
         return false;
     }
 
+    if (!room && runtime.maps.empty() && !list_maps(runtime))
+        return false;
+    if (!room && runtime.playable_sides.empty()) {
+        for (int32_t i = 0; i < sides.count; ++i)
+            if (sides.sides[i].commander[0])
+                runtime.playable_sides.emplace_back(sides.sides[i].name);
+        runtime.seats = {sides.sides[rules.side].name, sides.sides[rules.enemy_side].name};
+    }
+
     auto& controls = runtime.panel_root.children;
     std::vector<oa::formats::gui::Widget> fields;
     for (auto& control : controls) {
         if (room && same_name(control.name.text, "MapName"))
             caption(control, room->host_info().map_name);
         if (same_name(control.name.text, "MapDescription"))
-            caption(control, "Fixed seats and settings");
-        if (same_name(control.name.text, "MapList")) {
-            for (auto& entry : control.children)
-                for (auto& label : entry.children)
-                    if (same_name(label.name.text, "MapNameTemplate")) {
-                        caption(label, kSkirmishMap);
-                        fields.push_back(std::move(label));
-                    }
+            caption(
+                control,
+                room ? room->host_info().map_name : runtime.maps.at(runtime.map_list.selection)
+            );
+        if (!room && same_name(control.name.text, "MapList")) {
+            if (auto error = append_list_rows(
+                    control,
+                    "MapNameTemplate",
+                    runtime.map_list,
+                    fields,
+                    [&](size_t index) -> const std::string& { return runtime.maps.at(index); }
+                );
+                !error.empty()) {
+                fail(runtime, std::move(error));
+                return false;
+            }
+            append_list_bar(control, fields, &runtime.map_list);
             continue;
         }
         if (control.kind != oa::formats::gui::Kind::group_box) {
@@ -605,9 +676,17 @@ bool prepare_setup(Runtime& runtime) {
                 caption(
                     child, room ? room->game().players[slot].name : (first ? "Player" : "Computer")
                 );
-            else if (same_name(child.name.text, "PlayerSide") && (first || second))
-                caption(child, sides.sides[first ? rules.side : rules.enemy_side].name);
-            else if (room && same_name(child.name.text, "PlayerReady") && (first || second)) {
+            else if (same_name(child.name.text, "PlayerSide") && (first || second)) {
+                const std::string side =
+                    room ? sides.sides[first ? rules.side : rules.enemy_side].name
+                         : (first ? runtime.seats.player : runtime.seats.computer);
+                caption(child, side);
+                if (child.state >= 0 && static_cast<size_t>(child.state) < child.texts.size()) {
+                    const auto text = child.texts[static_cast<size_t>(child.state)].text;
+                    for (auto& line : child.texts)
+                        line.text = text;
+                }
+            } else if (room && same_name(child.name.text, "PlayerReady") && (first || second)) {
                 namespace face = oa::boneyards::ops::face;
                 constexpr uint8_t ready_flag = 0x20;
                 child.state = (room->info(slot).session_flags & ready_flag) ? face::checked_up
@@ -656,7 +735,8 @@ bool open_panel(Runtime& runtime, const char* name) {
         runtime.pending.emplace_back(
             runtime.in_room          ? "Multiplayer screen battlemenumulti"
             : runtime.in_multiplayer ? "Multiplayer screen selectgame"
-                                     : "Skirmish setup: fixed seats and settings."
+                                     : "Skirmish setup: " + runtime.seats.player + " against " +
+                                           runtime.seats.computer + "."
         );
     }
     runtime.overlay.open_menu(name, {runtime.screen.width, runtime.screen.height});
@@ -678,6 +758,9 @@ void close_panel(Runtime& runtime) {
     if (runtime.in_setup || runtime.in_multiplayer || runtime.story) {
         runtime.story.reset();
         runtime.in_setup = false;
+        runtime.playable_sides.clear();
+        runtime.maps.clear();
+        runtime.map_list = {};
         runtime.in_multiplayer = false;
         runtime.in_room = false;
         runtime.lan.reset();
@@ -889,6 +972,42 @@ bool return_from_battle(Runtime& runtime) {
     return story_panel(runtime, false);
 }
 
+/// Both the campaign book and map list take a row press or an arrow key.
+bool choose_row(
+    const Runtime& runtime, KingdomsListBox& list, std::string_view label, const MenuEvent& event
+) {
+    const bool key = event.kind == MenuEvent::Kind::key;
+    int32_t selected = list.selection;
+    if (key && event.key == menu_keys::down)
+        ++selected;
+    if (key && event.key == menu_keys::up)
+        --selected;
+    if (event.kind == MenuEvent::Kind::press) {
+        int32_t row = list.first_visible;
+        for (const auto& field : runtime.panel_root.children) {
+            if (runtime.in_setup && event.x >= field.x && event.x - field.x < field.width &&
+                event.y >= field.y && event.y - field.y < field.height) {
+                if (same_name(field.name.text, "incbutton"))
+                    --selected;
+                if (same_name(field.name.text, "decbutton"))
+                    ++selected;
+            }
+            if (!same_name(field.name.text, label))
+                continue;
+            if (event.x >= list.window.left && event.x - list.window.left < list.window.width &&
+                event.y >= field.y && event.y - field.y < field.height)
+                selected = row;
+            ++row;
+        }
+    }
+    if (selected >= 0 && selected < list.item_count && selected != list.selection) {
+        list.selection = selected;
+        return true;
+    }
+
+    return false;
+}
+
 /// Routes the story dialog, page arrows and menu keys.
 bool story_input(Runtime& runtime, const MenuEvent& event) {
     auto& story = *runtime.story;
@@ -929,26 +1048,8 @@ bool story_input(Runtime& runtime, const MenuEvent& event) {
     if (story.choosing) {
         story.player = runtime.menu->player_name();
         auto& list = story.choices;
-        int32_t selected = list.selection;
-        if (key && event.key == menu_keys::down)
-            ++selected;
-        if (key && event.key == menu_keys::up)
-            --selected;
-        if (event.kind == MenuEvent::Kind::press) {
-            int32_t row = list.first_visible;
-            for (const auto& field : runtime.panel_root.children) {
-                if (!same_name(field.name.text, "CampaignName"))
-                    continue;
-                if (event.x >= list.window.left && event.x - list.window.left < list.window.width &&
-                    event.y >= field.y && event.y - field.y < field.height)
-                    selected = row;
-                ++row;
-            }
-        }
-        if (selected >= 0 && selected < list.item_count && selected != list.selection) {
-            list.selection = selected;
+        if (choose_row(runtime, list, "CampaignName", event))
             return story_panel(runtime, true);
-        }
         if (action == MenuAction::accept && !story.player.empty()) {
             const auto mark = runtime.progress.find({story.player, story.book().file});
             story.select(mark == runtime.progress.end() ? 1 : mark->second);
@@ -1045,6 +1146,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (runtime.story)
         return story_input(runtime, event);
+    if (runtime.in_setup && choose_row(runtime, runtime.map_list, "MapNameTemplate", event))
+        return open_panel(runtime, kSkirmishScreen);
     if (key || event.kind == MenuEvent::Kind::key_up) {
         if (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
             event.key == menu_keys::left_ctrl || event.key == menu_keys::right_ctrl)
@@ -1098,6 +1201,19 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     case MenuAction::next_page:
     case MenuAction::prior_page:
         break;
+    case MenuAction::player_side:
+    case MenuAction::computer_side:
+        if (runtime.in_setup) {
+            auto& side =
+                action == MenuAction::player_side ? runtime.seats.player : runtime.seats.computer;
+            const auto& names = runtime.playable_sides;
+            auto selected = std::ranges::find(names, side);
+            if (selected != names.end()) {
+                side = ++selected == names.end() ? names.front() : *selected;
+                return open_panel(runtime, kSkirmishScreen);
+            }
+        }
+        break;
     case MenuAction::setup:
         return open_panel(runtime, kSkirmishScreen);
     case MenuAction::previous:
@@ -1121,7 +1237,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             const auto problem = check_terrain(
                 runtime.keyboard,
                 *runtime.store,
-                kSkirmishMap,
+                runtime.maps.at(runtime.map_list.selection),
                 false,
                 0,
                 runtime.frame,
@@ -1132,7 +1248,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 nullptr,
                 false,
                 &runtime.ground,
-                battle.get()
+                battle.get(),
+                &runtime.seats
             );
             if (!problem.empty()) {
                 runtime.pending.push_back(problem);
@@ -1302,7 +1419,8 @@ void write_report(const Runtime& runtime) {
             std::cout << "OA button oa." << button.name << " " << button.label << " "
                       << button.rect.x << "," << button.rect.y << " " << button.rect.width << "x"
                       << button.rect.height << '\n';
-    std::cout << "The intro is not played.\n";
+    if (!runtime.intro_played)
+        std::cout << "The intro is not played.\n";
     if (runtime.demo)
         std::cout << "The demo can load skirmish and campaign data. The full game adds more "
                      "maps, missions, units and multiplayer.\n";

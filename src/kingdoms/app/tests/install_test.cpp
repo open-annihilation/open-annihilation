@@ -622,6 +622,7 @@ void movies_return_to_menu(const std::filesystem::path& folder) {
     const auto status = oa::kingdoms::app::run(launch);
     std::cout.rdbuf(previous);
     OA_CHECK(status == 0);
+    OA_CHECK(output.str().find("The intro is not played.") == std::string::npos);
     OA_CHECK(output.str().ends_with(
         "Movies\\logo.bik finished. MainMenu1.gui\n"
         "Movies\\Credits.bik finished. MainMenu1.gui\n"

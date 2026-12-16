@@ -285,6 +285,64 @@ std::string Campaign::open(const AssetStore& store, std::vector<std::string>& re
     return {};
 }
 
+void append_list_bar(
+    const Widget& control, std::vector<Widget>& scrollbars, const KingdomsListBox* list
+) {
+    for (const auto& bar : control.children) {
+        if (!same_name(bar.name.text, "slider"))
+            continue;
+        const int shift = control.x + control.width - bar.width - bar.x;
+        auto& track = scrollbars.emplace_back(bar);
+        track.x += shift;
+        track.children.clear();
+        track.kind = formats::gui::Kind::static_widget;
+        for (const auto& button : bar.children) {
+            auto& part = scrollbars.emplace_back(button);
+            part.x += shift;
+            part.kind = formats::gui::Kind::static_widget;
+            if (list && same_name(part.name.text, "sbutton")) {
+                const auto begin = bar.y + bar.track_start;
+                const auto range = bar.height - bar.track_start - bar.track_end - part.height;
+                const int32_t last = std::max(1, list->item_count - 1);
+                part.y = begin + static_cast<int32_t>(int64_t{list->selection} * range / last);
+            }
+        }
+    }
+}
+
+std::string append_list_rows(
+    const Widget& control,
+    std::string_view name,
+    KingdomsListBox& list,
+    std::vector<Widget>& rows,
+    const std::function<const std::string&(size_t)>& title
+) {
+    for (const auto& group : control.children)
+        for (const auto& label : group.children) {
+            if (!same_name(label.name.text, name))
+                continue;
+            if (group.height <= 0)
+                return "Invalid list row height.";
+            list.window.left = control.x;
+            list.window.top = control.y;
+            list.window.width = group.width;
+            list.window.height = control.height;
+            const auto capacity = (control.height - 1) / group.height;
+            if (capacity <= 0)
+                return "The list is too small.";
+            list.first_visible = list.selection / capacity * capacity;
+            list.last_visible = std::min(list.first_visible + capacity, int32_t{list.item_count});
+            for (int32_t i = list.first_visible; i < list.last_visible; ++i) {
+                auto& row = rows.emplace_back(label);
+                row.y += (i - list.first_visible) * group.height;
+                for (auto& text : row.texts)
+                    text.alignment = 1;
+                caption(row, title(static_cast<size_t>(i)));
+            }
+        }
+    return {};
+}
+
 std::string Campaign::choose(const AssetStore& store, Widget& panel) {
     choosing = true;
     notice.clear();
@@ -301,47 +359,19 @@ std::string Campaign::choose(const AssetStore& store, Widget& panel) {
         if (same_name(control.name.text, "OK") && player.empty())
             control.state = 0;
         if (control.kind == formats::gui::Kind::list_box) {
-            for (const auto& bar : control.children) {
-                if (!same_name(bar.name.text, "slider"))
-                    continue;
-                const int shift = control.x + control.width - bar.width - bar.x;
-                auto& track = scrollbars.emplace_back(bar);
-                track.x += shift;
-                track.children.clear();
-                track.kind = formats::gui::Kind::static_widget;
-                for (const auto& button : bar.children) {
-                    auto& part = scrollbars.emplace_back(button);
-                    part.x += shift;
-                    part.kind = formats::gui::Kind::static_widget;
-                }
-            }
+            append_list_bar(control, scrollbars, nullptr);
         }
         if (!same_name(control.name.text, "CampaignList"))
             continue;
-        for (const auto& group : control.children)
-            for (const auto& label : group.children) {
-                if (!same_name(label.name.text, "CampaignName"))
-                    continue;
-                if (group.height <= 0)
-                    return "Invalid campaign row height.";
-                choices.window.left = control.x;
-                choices.window.top = control.y;
-                choices.window.width = group.width;
-                choices.window.height = control.height;
-                const auto capacity = (control.height - 1) / group.height;
-                if (capacity <= 0)
-                    return "Campaign list is too small.";
-                choices.first_visible = choices.selection / capacity * capacity;
-                choices.last_visible =
-                    std::min(choices.first_visible + capacity, int32_t{choices.item_count});
-                for (int32_t i = choices.first_visible; i < choices.last_visible; ++i) {
-                    auto& row = rows.emplace_back(label);
-                    row.y += (i - choices.first_visible) * group.height;
-                    for (auto& text : row.texts)
-                        text.alignment = 1;
-                    caption(row, books.at(static_cast<size_t>(i)).title);
-                }
-            }
+        if (auto error = append_list_rows(
+                control,
+                "CampaignName",
+                choices,
+                rows,
+                [&](size_t index) -> const std::string& { return books.at(index).title; }
+            );
+            !error.empty())
+            return error;
     }
     if (books.size() > 1 && rows.empty())
         return "Missing campaign list template.";

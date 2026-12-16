@@ -134,6 +134,8 @@ enum class MenuAction : uint8_t {
     next_page,
     prior_page,
     setup,
+    player_side,
+    computer_side,
     multiplayer,
     host,
     refresh,

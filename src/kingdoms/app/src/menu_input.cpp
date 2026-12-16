@@ -88,6 +88,7 @@ constexpr std::string_view kPlainButtons[] = {
     "Previous",
     "Play",
     "LoadSkirmish",
+    "PlayerSide",
     "MainMenu",
     "HostGame",
     "Join",
@@ -496,6 +497,16 @@ struct MenuInput::Records {
         if (same_name(name, "Cancel") || same_name(name, "Resume") || same_name(name, "Previous") ||
             same_name(name, "MainMenu")) {
             action = MenuAction::previous;
+            return;
+        }
+        if (same_name(name, "PlayerSide")) {
+            // Both seat buttons have the same name. The first belongs to the local player.
+            const auto first = std::ranges::find_if(controls, [&](const Control& child) {
+                return same_name(name_of(child.window), name);
+            });
+            if (first != controls.end())
+                action =
+                    first->window == source ? MenuAction::player_side : MenuAction::computer_side;
             return;
         }
         if (same_name(name, "Play")) {

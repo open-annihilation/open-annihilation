@@ -9,6 +9,7 @@
 #include "oa/kingdoms/sim/scenario/mission_state.hpp"
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -33,6 +34,31 @@ std::string read_panel(const AssetStore& store, const char* name, formats::gui::
 /// @param[in,out] widget control to update
 /// @param text replacement caption
 void caption(formats::gui::Widget& widget, const std::string& text);
+
+/// Places the installed scroll track and its buttons at the right of a list.
+/// @param control list with slider children
+/// @param[out] scrollbars controls to draw on the panel
+/// @param list position to show, or null to keep the saved slider position
+void append_list_bar(
+    const formats::gui::Widget& control,
+    std::vector<formats::gui::Widget>& scrollbars,
+    const KingdomsListBox* list
+);
+
+/// Fills the visible list rows from the screen's installed template.
+/// @param control list with the row template and dimensions
+/// @param name caption control in each row
+/// @param[in,out] list current selection and visible range
+/// @param[out] rows fields to draw in the panel
+/// @param title caption by row number
+/// @return error text when the template cannot fit a row
+std::string append_list_rows(
+    const formats::gui::Widget& control,
+    std::string_view name,
+    KingdomsListBox& list,
+    std::vector<formats::gui::Widget>& rows,
+    const std::function<const std::string&(size_t)>& title
+);
 
 /// Native file storage and text spans over a packed mission. The shared reader
 /// stages its scalar writes here, then copies them to the mission by value.
