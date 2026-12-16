@@ -330,9 +330,17 @@ std::string append_list_rows(
             const auto capacity = (control.height - 1) / group.height;
             if (capacity <= 0)
                 return "The list is too small.";
-            list.first_visible = list.selection / capacity * capacity;
-            list.last_visible = std::min(list.first_visible + capacity, int32_t{list.item_count});
-            for (int32_t i = list.first_visible; i < list.last_visible; ++i) {
+            // Both visible bounds are row indices. Keep the current page while the
+            // selection is on it and fill the final page even after End.
+            const int32_t count = list.item_count;
+            const int32_t selected = list.selection;
+            const auto visible = std::min(capacity, count);
+            if (visible > 0) {
+                const auto first = std::clamp(int32_t{list.first_visible}, 0, count - visible);
+                list.first_visible = std::clamp(first, selected - visible + 1, selected);
+            }
+            list.last_visible = list.first_visible + visible - 1;
+            for (int32_t i = list.first_visible; i <= list.last_visible; ++i) {
                 auto& row = rows.emplace_back(label);
                 row.y += (i - list.first_visible) * group.height;
                 for (auto& text : row.texts)

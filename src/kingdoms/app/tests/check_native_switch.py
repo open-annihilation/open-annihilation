@@ -214,7 +214,7 @@ def play_demo(game, archive):
 
 def saved_settings(game):
     """Accept on one launch, cancel a change on the next and enter battle on a third."""
-    from battle_steps import check, click
+    from battle_steps import check, click, key
 
     command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
     options = click(553, 434)
@@ -223,16 +223,25 @@ def saved_settings(game):
     with tempfile.TemporaryDirectory() as home:
         prefs = Path(home, "preferences.conf")
         prefs.write_text(native_offline.preferences_text() + other + "\n", encoding="utf-8")
+        # Shift+Tab starts at the gear. Space opens it, then focuses a control
+        # without accepting. Page Down reveals the order switch.
+        shift_down, shift_up = key(1073742049, 225)
+        back_tab = [shift_down] + tap("key", "tab") + [shift_up]
+        space = tap("key", "space")
+        page_down = key(1073741902, 78)
+        page_up = key(1073741899, 75)
         check(command, "accept controls and graphics",
-              [options, click(524, 237), graphics, click(355, 202), click(518, 377)],
-              None, "OA screen mainmenu1", preferences_file=prefs)
+              [back_tab, space, space, page_down, click(518, 300), page_up, click(524, 237),
+               graphics, click(355, 202), click(518, 377)],
+              None, "OA screen oa_settings", "OA screen mainmenu1", preferences_file=prefs)
         check(command, "discard different renderer",
               [options, graphics, click(516, 202), tap("key", "cancel")],
               None, "OA screen mainmenu1", preferences_file=prefs)
         check(command, "start with saved renderer", [click(121, 298), click(563, 432)],
               None, "Renderer: hardware-2d (", preferences_file=prefs)
         saved = prefs.read_text(encoding="utf-8").splitlines()
-        for item in (other, '"open-annihilation.kingdoms.settings.keys.show-on-buttons" "1"',
+        for item in (other, r'"InterfaceOptions\\UseLeftClickIface" "0"',
+                     '"open-annihilation.kingdoms.settings.keys.show-on-buttons" "1"',
                      '"open-annihilation.kingdoms.settings.renderer" "hardware-2d"'):
             if item not in saved:
                 sys.exit(f"Missing {item} after restart in {saved}")
@@ -260,10 +269,34 @@ def skirmish(game):
           None, "Terrain: Adamantine Gate, 192x192 cells", "Terrain: Abnar's Terrace, 288x224 cells")
     from battle_steps import darien_steps, key
 
+    # A wheel turn changes the highlighted entry only over its list.
+    down = [dict(kind="wheel", dx=0, dy=-1)]
+    over_map = click(263, 305)[:1] + down
+    outside = click(45, 45)[:1] + down
+    command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
+    check(command, "wheel over maps", [enter, over_map, outside, click(563, 432)],
+          None, "Terrain: Adamantine Gate, 192x192 cells")
+    door, player, ok, start = darien_steps()
+    over_books = click(368, 236)[:1] + down
+    check(command, "wheel over campaigns", [door, player, over_books, ok, start, key(13, 40)],
+          None, "The Iron Plague, chapter 1: Blood and Gold", "Terrain: takx01_dh.ota,")
+    # The fifth row is the last one visible at first. Page Down followed by Up
+    # must reach it even though the sixth row starts the next page.
+    page_down = key(1073741902, 78)
+    page_up = key(1073741899, 75)
+    home = key(1073741898, 74)
+    end = key(1073741901, 77)
+    up = key(1073741906, 82)
+    launch = click(563, 432)
+    check(command, "page through maps", [enter, page_down, up, launch, cancel, end, home, launch],
+          None, "Terrain: alkhest quadrille, 322x328 cells", "Terrain: Abnar's Terrace, 288x224 cells")
+    check(command, "page to last book", [door, player, page_down, ok, start, key(13, 40)],
+          None, "The Iron Plague, chapter 1: Blood and Gold", "Terrain: takx01_dh.ota,")
+    check(command, "page to first book", [door, player, over_books, page_up, ok, start, key(13, 40)],
+          None, "Terrain: takmission01_mt.ota,")
     pause = key(1073741882, 58)
     leave = click(256, 204)
     main_menu = click(256, 200)
-    command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
     check(command, "cancel exit and return to main menu",
           [enter, click(563, 432), pause, leave, click(175, 264), leave, main_menu, opponent],
           None, "F2Menu closed at tick 1.", "OA screen mainmenu1", "OA screen selectgame")

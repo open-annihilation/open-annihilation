@@ -9,6 +9,7 @@
 
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components_more.hpp"
+#include "oa/ui/kit/input.hpp"
 #include "oa/ui/library/screen.hpp"
 
 #include <array>
@@ -53,7 +54,7 @@ enum class Action : uint8_t {
 };
 
 /// A key the screens move with.
-enum class Key : uint8_t { up, down, left, right, tab, enter, escape };
+using Key = kit::Key;
 
 /// A pad button the screens move with.
 enum class PadButton : uint8_t { up, down, left, right, accept, cancel };

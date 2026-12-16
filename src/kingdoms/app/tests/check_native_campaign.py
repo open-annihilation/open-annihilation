@@ -74,6 +74,19 @@ def main(command):
     )
     if len(re.findall(r"^\d+\. .*\(.*\.ota\)$", report, re.MULTILINE)) != 73 or "OA screen bod" in report:
         sys.exit("Incomplete book listing or unexpected acceptance")
+    # The second press on an installed campaign accepts the edited name.
+    def twice(y):
+        move, press, release = click(368, y)
+        return [[move, press, release], [move, dict(press, clicks=2), dict(release, clicks=2)]]
+
+    check(command, "open book by double click", [door, player, *twice(236), start, key(13, 40)],
+          None, "OA screen bod", "The Iron Plague, chapter 1: Blood and Gold",
+          "Terrain: takx01_dh.ota,", "Campaign battle at tick 1,")
+    for reason, steps in (("no player", [door, *twice(236)]),
+                          ("below books", [door, player, *twice(284)])):
+        report = check(command, reason, steps, None, "OA screen playerdialogue")
+        if "OA screen bod" in report:
+            sys.exit("Campaign double click accepted with " + reason)
     # Type "Wxxk", then replace the middle pair and compare with the original chooser.
     shift_down, shift_up = key(1073742049, 225)
     left = key(1073741904, 80)

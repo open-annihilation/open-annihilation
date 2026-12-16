@@ -42,6 +42,8 @@
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/kingdoms/platform/options.hpp"
@@ -558,6 +560,7 @@ bool headless_event(
         made.kind = event.kind == automation::InputKind::button_down ? MenuEvent::Kind::press
                                                                      : MenuEvent::Kind::release;
         made.right = event.button == automation::PointerButton::right;
+        made.double_click = event.clicks == 2;
         return made.right || event.button == automation::PointerButton::left;
     case automation::InputKind::key_down:
     case automation::InputKind::key_up:
@@ -955,7 +958,7 @@ void set_game_options(
 }
 
 /// Gives the overlay first use of its navigation keys, pad buttons and taps.
-bool settings_event(settings::Overlay& overlay, const MenuEvent& event) {
+bool settings_event(settings::Overlay& overlay, const MenuEvent& event, BattleKeyboard& keyboard) {
     using Button = oa::app::automation::PadButton;
     using settings::Key;
     using settings::PadButton;
@@ -993,13 +996,24 @@ bool settings_event(settings::Overlay& overlay, const MenuEvent& event) {
             return overlay.key(Key::up);
         case menu_keys::down:
             return overlay.key(Key::down);
-        case menu_keys::tab:
-            return overlay.key(Key::tab);
+        case menu_keys::tab: {
+            constexpr int32_t shift_key = ui::gui::toolkit_rules::keys().shift;
+            return overlay.key(keyboard.held(shift_key) ? Key::back_tab : Key::tab);
+        }
+        case menu_keys::page_up:
+            return overlay.key(Key::page_up);
+        case menu_keys::page_down:
+            return overlay.key(Key::page_down);
+        case menu_keys::home:
+            return overlay.key(Key::home);
+        case menu_keys::end:
+            return overlay.key(Key::end);
         case menu_keys::escape:
             return overlay.key(Key::escape);
         case menu_keys::enter:
-        case ' ':
             return overlay.key(Key::enter);
+        case ' ':
+            return overlay.key(Key::space);
         default:
             return false;
         }
@@ -1287,16 +1301,69 @@ bool return_from_battle(Runtime& runtime) {
     return story_panel(runtime, false);
 }
 
-/// Both the campaign book and map list take a row press or an arrow key.
+/// The panel rebuilds its visible labels, slider and map preview on a selection notice.
+bool navigate_list(Runtime& runtime, KingdomsListBox& list, const MenuEvent& event) {
+    switch (event.key) {
+    case menu_keys::home:
+    case menu_keys::end:
+        // In the campaign chooser the name field owns both ends of the line.
+        if (runtime.story)
+            return false;
+        break;
+    case menu_keys::up:
+    case menu_keys::down:
+    case menu_keys::page_up:
+    case menu_keys::page_down:
+        break;
+    default:
+        return false;
+    }
+    ui::gui::WindowMessage message{};
+    if (list.item_count < 2 || !chooser_message(event, runtime.dragging, message))
+        return false;
+
+    struct Page {
+        int32_t last_offset;
+        bool changed;
+    } page{list.last_visible - list.first_visible, false};
+
+    ui::gui::ListSelectHooks hooks{};
+    hooks.context = &page;
+    hooks.layout_slider = [](void* context, KingdomsListBox& box) {
+        box.last_visible = box.first_visible + static_cast<Page*>(context)->last_offset;
+    };
+    hooks.notice_selection = [](void* context, KingdomsListBox&) {
+        static_cast<Page*>(context)->changed = true;
+    };
+    hooks.choose = [](void* context, KingdomsListBox& box, int32_t row) {
+        static_cast<Page*>(context)->changed = row != box.selection;
+        box.selection = row;
+    };
+    return ui::gui::list_box_on_key(list, &message, hooks, runtime.menu->desktop_records()) &&
+           page.changed;
+}
+
+/// Moves the selection in the campaign book or map list.
 bool choose_row(
-    const Runtime& runtime, KingdomsListBox& list, std::string_view label, const MenuEvent& event
+    Runtime& runtime,
+    KingdomsListBox& list,
+    std::string_view label,
+    const MenuEvent& event,
+    MenuAction* action = nullptr
 ) {
-    const bool key = event.kind == MenuEvent::Kind::key;
+    if (event.kind == MenuEvent::Kind::key)
+        return navigate_list(runtime, list, event);
     int32_t selected = list.selection;
-    if (key && event.key == menu_keys::down)
-        ++selected;
-    if (key && event.key == menu_keys::up)
-        --selected;
+    if (event.kind == MenuEvent::Kind::wheel) {
+        const auto& area = list.window;
+        if (list.item_count < 2 || event.x < area.left || event.x >= area.left + area.width ||
+            event.y < area.top || event.y >= area.top + area.height)
+            return false;
+        constexpr int32_t rows_per_notch = 1;
+        selected = oa::ui::kit::wheel_offset(
+            runtime.list_wheel, event.notches, rows_per_notch, selected, list.item_count - 1
+        );
+    }
     if (event.kind == MenuEvent::Kind::press) {
         int32_t row = list.first_visible;
         for (const auto& field : runtime.panel_root.children) {
@@ -1311,8 +1378,11 @@ bool choose_row(
             if (!same_name(field.name.text, label))
                 continue;
             if (event.x >= list.window.left && event.x - list.window.left < list.window.width &&
-                event.y >= field.y && event.y - field.y < field.height)
+                event.y >= field.y && event.y - field.y < field.height) {
                 selected = row;
+                if (action && event.double_click)
+                    *action = MenuAction::accept;
+            }
             ++row;
         }
     }
@@ -1469,13 +1539,12 @@ bool story_input(Runtime& runtime, const MenuEvent& event) {
     if (story.choosing) {
         story.player = runtime.menu->edit_text();
         auto& list = story.choices;
-        if (choose_row(runtime, list, "CampaignName", event))
-            return story_panel(runtime, true);
+        const bool selected = choose_row(runtime, list, "CampaignName", event, &action);
         if (action == MenuAction::accept && !story.player.empty()) {
             select_book(runtime);
             return story_panel(runtime, false);
         }
-        return changed;
+        return selected ? story_panel(runtime, true) : changed;
     }
     if (action == MenuAction::choose) {
         story.reading = false;
@@ -1514,7 +1583,7 @@ bool story_input(Runtime& runtime, const MenuEvent& event) {
 
 /// Applies sound and mouse changes once, when the player accepts Settings.
 bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
-    if (!settings_event(runtime.overlay, event))
+    if (!settings_event(runtime.overlay, event, runtime.keyboard))
         return false;
     if (const auto* chosen = runtime.overlay.take_game_settings()) {
         set_game_options(runtime.options, *chosen);
@@ -1527,8 +1596,14 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
 
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
-    if (event.kind == MenuEvent::Kind::wheel)
-        return runtime.overlay.wheel(event.x, event.y, event.notches);
+    if (event.kind == MenuEvent::Kind::wheel) {
+        if (runtime.overlay.modal())
+            return runtime.overlay.wheel(event.x, event.y, event.notches);
+        if (runtime.showing_battle || runtime.chooser)
+            return false;
+    } else if (event.kind == MenuEvent::Kind::press || event.kind == MenuEvent::Kind::key) {
+        runtime.list_wheel = {};
+    }
     if (event.right && !runtime.showing_battle)
         return false;
     const bool key = event.kind == MenuEvent::Kind::key;
@@ -1590,6 +1665,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             runtime, runtime.map_list, runtime.choosing_map() ? "MapName" : "MapNameTemplate", event
         ))
         return open_panel(runtime, runtime.choosing_map() ? "choosemap" : kSkirmishScreen);
+    // A dialog takes its own navigation keys before the menu checks accelerators.
+    if (runtime.overlay.modal() && key)
+        return take_settings_input(runtime, event);
     if (key || event.kind == MenuEvent::Kind::key_up) {
         if (event.key == menu_keys::left_ctrl || event.key == menu_keys::right_ctrl)
             return false;

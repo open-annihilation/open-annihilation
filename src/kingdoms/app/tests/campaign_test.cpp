@@ -594,7 +594,7 @@ void check_missions() {
     OA_CHECK(second && second->book == 1 && second->page == 2);
     OA_CHECK(story.choices.selection == 0 && story.choosing);
     OA_CHECK(story.choices.window.height == 119 && story.choices.item_count == 2);
-    OA_CHECK(story.choices.first_visible == 0 && story.choices.last_visible == 2);
+    OA_CHECK(story.choices.first_visible == 0 && story.choices.last_visible == 1);
     for (int choice : {0, 1}) {
         story.choices.selection = choice;
         story.select();

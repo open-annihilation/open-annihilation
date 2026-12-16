@@ -17,6 +17,7 @@
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/ui/kit/input.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 #include <filesystem>
@@ -98,6 +99,8 @@ struct Runtime {
     std::vector<std::pair<uint8_t, std::string>> playable_sides{};
     std::vector<std::string> maps{};
     KingdomsListBox map_list{};
+    /// The unspent part of a wheel turn over the open map or campaign list.
+    oa::ui::kit::WheelCarry list_wheel{};
     /// The room or game list behind its map or address dialog.
     std::optional<present::surface::Frame> lan_background{};
 

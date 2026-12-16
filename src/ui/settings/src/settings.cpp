@@ -204,17 +204,20 @@ Action press_key(Screen& screen, Key key) {
     switch (key) {
     case Key::up:
     case Key::left:
+    case Key::back_tab:
         return move_focus(screen, -1);
     case Key::down:
     case Key::right:
     case Key::tab:
         return move_focus(screen, 1);
     case Key::enter:
+    case Key::space:
         return activate(screen);
     case Key::escape:
         return Action::cancel;
+    default:
+        return Action::none;
     }
-    return Action::none;
 }
 
 Action press_pad(Screen& screen, PadButton button) {
@@ -433,27 +436,18 @@ bool Overlay::take(const library::ScreenResult& result) {
 
 bool Overlay::key(Key key) {
     if (modal()) {
-        constexpr kit::Key mapped[]{
-            kit::Key::up,
-            kit::Key::down,
-            kit::Key::left,
-            kit::Key::right,
-            kit::Key::tab,
-            kit::Key::enter,
-            kit::Key::escape
-        };
-        const auto pressed = mapped[static_cast<size_t>(key)];
         if (settings_open_)
-            return refresh_settings(settings_->key(pressed));
+            return refresh_settings(settings_->key(key));
         if (question_)
-            return answer(kit::question_key(*question_, pressed));
-        return take(library::library_key(*model_, state_, list_, pressed));
+            return answer(kit::question_key(*question_, key));
+        return take(library::library_key(*model_, state_, list_, key));
     }
     if (screen_.focus < 0) {
         if (screen_.kingdoms_main_menu) {
-            if (key == Key::enter || key == Key::escape)
+            const bool backward = key == Key::left || key == Key::up || key == Key::back_tab;
+            if (!backward && key != Key::right && key != Key::down && key != Key::tab)
                 return false;
-            screen_.focus = key == Key::left || key == Key::up ? screen_.control_count - 1 : 0;
+            screen_.focus = backward ? screen_.control_count - 1 : 0;
             return true;
         }
         if (key != Key::left && key != Key::right)
