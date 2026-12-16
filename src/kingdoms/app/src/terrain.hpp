@@ -52,6 +52,15 @@ struct GroundPicture {
     std::vector<std::pair<std::size_t, MenuEvent>> input{};
 };
 
+/// Reads the installed map's own minimap in its kingdom palette.
+/// @param store mounted game files
+/// @param name mission name without the folder or extension
+/// @param width width of the map control
+/// @param height height of the map control
+/// @return the scaled picture, empty if the map or its picture is unavailable
+[[nodiscard]] std::optional<present::surface::Frame>
+map_preview(const AssetStore& store, const std::string& name, int32_t width, int32_t height);
+
 /// Checks a map and optionally draws the ground around StartPos1, in the
 /// colours of the map's kingdom (`palettes/<kingdom>.pcx`).
 ///

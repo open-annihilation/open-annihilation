@@ -510,6 +510,17 @@ PictureCache::Parts::Parts() {
     host.tables = &tables;
 }
 
+Frame scale_menu_picture(const present::blit::Picture& source, int32_t width, int32_t height) {
+    Frame scaled(width, height);
+    present::blit::Draw draw{};
+    draw.dest_right = width;
+    draw.dest_bottom = height;
+    draw.x_step = static_cast<int32_t>((int64_t(source.width) << 16) / width);
+    draw.y_step = static_cast<int32_t>((int64_t(source.height) << 16) / height);
+    present::blit::scale_picture(scaled, source, draw);
+    return scaled;
+}
+
 std::string draw_jpeg(
     oa::AssetStore& store,
     const std::string& file,
@@ -542,14 +553,9 @@ std::string draw_jpeg(
     if (width > 0 && height > 0 && (width != picture.width() || height != picture.height())) {
         if (width > frame.width() || height > frame.height())
             return "The picture control is larger than the desktop.";
-        Frame scaled(width, height);
-        present::blit::Picture source{picture.width(), picture.height(), picture.pixels()};
-        present::blit::Draw draw{};
-        draw.dest_right = width;
-        draw.dest_bottom = height;
-        draw.x_step = static_cast<int32_t>((int64_t(picture.width()) << 16) / width);
-        draw.y_step = static_cast<int32_t>((int64_t(picture.height()) << 16) / height);
-        present::blit::scale_picture(scaled, source, draw);
+        const auto scaled = scale_menu_picture(
+            {picture.width(), picture.height(), picture.pixels()}, width, height
+        );
         present::output::draw_picture(frame, scaled, x, y);
     } else {
         present::output::draw_picture(frame, picture, x, y);

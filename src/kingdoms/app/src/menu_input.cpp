@@ -98,7 +98,8 @@ constexpr std::string_view kPlainButtons[] = {"Options",        "Exit",       "E
                                               "HostGame",       "Join",       "EnterTCPIPAddress",
                                               "Update",         "OK",         "Cancel",
                                               "ChangeUser",     "NextPage",   "PreviousPage",
-                                              "LoadGame",       "SaveGame",   "Map"};
+                                              "LoadGame",       "SaveGame",   "Map",
+                                              "ViewMap"};
 
 struct MovieBox {
     std::string_view name;
@@ -806,7 +807,8 @@ struct MenuInput::Records {
             panel = allocate(sizeof(MapChooser));
             auto& chooser = *std::construct_at(reinterpret_cast<MapChooser*>(at(panel)));
             chooser.original = text(room_map);
-            chooser.selected = text(selected_map);
+            chooser.view_only = selected_map.empty();
+            chooser.selected = text(chooser.view_only ? room_map : selected_map);
         } else if (same_name(root.name.text, "InGameDesktop")) {
             bytes.resize(bytes.size() + sizeof(ui::hud::SelectionDesktop));
             panel = allocate(sizeof(ui::hud::SelectionDesktop));

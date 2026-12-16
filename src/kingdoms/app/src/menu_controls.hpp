@@ -20,6 +20,10 @@
 #include <string_view>
 #include <vector>
 
+namespace oa::kingdoms::present::blit {
+struct Picture;
+}
+
 namespace oa::kingdoms::ui::text::fonts {
 struct FontHostStore;
 }
@@ -48,6 +52,14 @@ void set_hover_text(oa::formats::gui::Caption& caption, const std::string& text)
 /// @param right the other
 /// @return true when they are the same name
 [[nodiscard]] bool same_name(std::string_view left, std::string_view right) noexcept;
+
+/// Scales an indexed or truecolour picture into the bounds of a menu control.
+/// @param picture source plane and optional palette
+/// @param width target width in pixels
+/// @param height target height in pixels
+/// @return a menu picture at the requested size
+[[nodiscard]] present::surface::Frame
+scale_menu_picture(const present::blit::Picture& picture, int32_t width, int32_t height);
 
 /// Draws a colour JPEG used by a screen layer or a unit portrait.
 /// @param store mounted game files

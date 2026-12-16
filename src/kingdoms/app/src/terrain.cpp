@@ -9,8 +9,11 @@
 #include "skirmish.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/ota.hpp"
+#include "oa/formats/palette_sets.hpp"
 #include "oa/formats/tnt.hpp"
+#include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/present/output.hpp"
+#include "oa/kingdoms/present/palette.hpp"
 #include "oa/kingdoms/present/terrain.hpp"
 #include "oa/kingdoms/present/terrain_cache.hpp"
 
@@ -75,6 +78,55 @@ std::string read_map_package(
     return {};
 }
 
+/// Keeps the selected description and terrain from the same installed map package.
+struct MapFiles {
+    std::string file, ground;
+    std::optional<AssetData> description, terrain;
+    std::string_view map_text;
+    ota::ParseResult parsed;
+    tnt::ParseResult loaded;
+
+    /// Resolves the files once for a menu preview or a match.
+    std::string open(const AssetStore& store, const std::string& name, const Campaign* story) {
+        const std::string base = "maps/" + name;
+        file = story ? story->mission_path : base + ".ota";
+        ground = story ? story->mission.strings[1] : base + ".tnt";
+        description = store.read_if_present(file);
+        if (!description && !story) {
+            const auto packaged = "kmap/" + name;
+            if (auto error = read_map_package(store, packaged, description, terrain);
+                !error.empty())
+                return error;
+            if (description) {
+                file = packaged + ".ota";
+                ground = packaged + ".tnt";
+            }
+        }
+        if (!description)
+            return "Could not find " + file + ".";
+        const auto& bytes = description->bytes;
+        map_text = std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        parsed = ota::parse(map_text);
+        // Both Schema and Network 1 maps name their starts in Map Data.
+        if (!parsed.ok() || !parsed.metadata->kingdoms_map)
+            return (story ? "Expected mission Map Data in " : "Expected a skirmish map in ") +
+                   file + ".";
+        return {};
+    }
+
+    /// Loads terrain only after the mission description has been accepted.
+    std::string read_ground(const AssetStore& store) {
+        if (!terrain)
+            terrain = store.read_if_present(ground);
+        if (!terrain)
+            return "Could not find " + ground + ".";
+        loaded = tnt::parse(terrain->bytes, tnt::Accepted::kingdoms);
+        if (!loaded.ok())
+            return ground + ": " + loaded.error->message;
+        return {};
+    }
+};
+
 /// Centres a view of whole graphic tiles on the tile containing the start cell.
 int32_t origin(int32_t cell, int32_t extent, int32_t view) {
     constexpr int32_t cells_per_tile = tnt::layout::attribute_cells_per_tile_edge;
@@ -82,6 +134,35 @@ int32_t origin(int32_t cell, int32_t extent, int32_t view) {
 }
 
 } // namespace
+
+std::optional<Frame>
+map_preview(const AssetStore& store, const std::string& name, int32_t width, int32_t height) {
+    MapFiles files;
+    if (width <= 0 || height <= 0 || !files.open(store, name, nullptr).empty() ||
+        !files.read_ground(store).empty())
+        return {};
+    const auto& image = files.loaded.map->kingdoms->minimap;
+    if (!image || !image->width || !image->height)
+        return {};
+    const auto palette =
+        store.read_if_present("palettes/" + files.parsed.metadata->kingdom + ".pcx");
+    if (!palette)
+        return {};
+    const auto colours = formats::palette_sets::palette_from_picture(palette->bytes);
+    if (!colours.ok())
+        return {};
+    present::palette::Ramp ramp;
+    present::palette::pack_ramp(*colours.value, ramp);
+    return scale_menu_picture(
+        {static_cast<int32_t>(image->width),
+         static_cast<int32_t>(image->height),
+         nullptr,
+         image->palette_indices.data(),
+         ramp.samples.data()},
+        width,
+        height
+    );
+}
 
 std::string check_terrain(
     BattleKeyboard& keyboard,
@@ -104,29 +185,12 @@ std::string check_terrain(
     std::optional<bool> random_start_locations
 ) {
     match_completed = false;
-    const std::string base = "maps/" + name;
-    std::string file = story ? story->mission_path : base + ".ota";
-    std::string ground = story ? story->mission.strings[1] : base + ".tnt";
-    auto description = store.read_if_present(file);
-    std::optional<AssetData> terrain;
-    if (!description && !story) {
-        const auto packaged = "kmap/" + name;
-        if (auto error = read_map_package(store, packaged, description, terrain); !error.empty())
-            return error;
-        if (description) {
-            file = packaged + ".ota";
-            ground = packaged + ".tnt";
-        }
-    }
-    if (!description)
-        return "Could not find " + file + ".";
-    const auto& bytes = description->bytes;
-    const std::string_view map_text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-    const auto parsed = ota::parse(map_text);
-    // Both Schema and Network 1 maps name their starts in Map Data.
-    if (!parsed.ok() || !parsed.metadata->kingdoms_map)
-        return (story ? "Expected mission Map Data in " : "Expected a skirmish map in ") + file +
-               ".";
+    MapFiles files;
+    if (auto error = files.open(store, name, story); !error.empty())
+        return error;
+    const auto& file = files.file;
+    const auto& ground = files.ground;
+    const auto& parsed = files.parsed;
     const auto& markers = parsed.metadata->kingdoms_map->specials;
     const auto start = std::find_if(markers.begin(), markers.end(), [](const auto& marker) {
         return same_name(marker.special_what, "StartPos1");
@@ -134,13 +198,9 @@ std::string check_terrain(
     if (start == markers.end())
         return "No StartPos1 in " + file + ".";
 
-    if (!terrain)
-        terrain = store.read_if_present(ground);
-    if (!terrain)
-        return "Could not find " + ground + ".";
-    const auto loaded = tnt::parse(terrain->bytes, tnt::Accepted::kingdoms);
-    if (!loaded.ok())
-        return ground + ": " + loaded.error->message;
+    if (auto error = files.read_ground(store); !error.empty())
+        return error;
+    const auto& loaded = files.loaded;
     const auto& map = *loaded.map->kingdoms;
     const auto width = static_cast<int32_t>(loaded.map->tile_width);
     const auto height = static_cast<int32_t>(loaded.map->tile_height);
@@ -174,7 +234,7 @@ std::string check_terrain(
             keyboard,
             store,
             ground,
-            std::move(*terrain),
+            std::move(*files.terrain),
             *parsed.metadata,
             *loaded.map,
             *start,
@@ -189,7 +249,7 @@ std::string check_terrain(
             seed,
             trace_digest,
             story,
-            map_text,
+            files.map_text,
             give_orders,
             picture,
             live,

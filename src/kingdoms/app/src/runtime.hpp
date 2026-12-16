@@ -99,8 +99,14 @@ struct Runtime {
     /// The room or game list behind its map or address dialog.
     std::optional<present::surface::Frame> lan_background{};
 
+    /// The installed map image scaled once when the dialog or selection changes.
+    std::optional<present::surface::Frame> map_picture{};
+    bool viewing_map{};
+
     /// Returns whether the host is selecting a map.
-    [[nodiscard]] bool choosing_map() const { return in_room && lan_background.has_value(); }
+    [[nodiscard]] bool choosing_map() const {
+        return in_room && !viewing_map && lan_background.has_value();
+    }
 
     /// Returns whether the guest is entering a search address.
     [[nodiscard]] bool entering_address() const { return !in_room && lan_background.has_value(); }
