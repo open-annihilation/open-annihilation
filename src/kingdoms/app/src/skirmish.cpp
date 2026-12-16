@@ -11585,20 +11585,25 @@ bool battle_menu_open(const LiveBattle& battle) {
     return battle.state->pause_menu != nullptr;
 }
 
-bool prepare_chapter_resume(LiveBattle& battle, const Campaign& story, const char* path) {
+std::optional<ChapterLocation> prepare_chapter_resume(
+    LiveBattle& battle, const Campaign& story, const AssetStore& store, const char* path
+) {
     auto bank = data::persist::save_open_kingdoms_saved_game(
         path, oa::data::save_bank::stdio_file_source()
     );
     if (!bank || !bank_open_account(bank.get(), "Summary") ||
         bank_get_int(bank.get(), "Gametype", 0) != 1 ||
-        bank_has_field(bank.get(), "BetweenMissions") ||
-        !same_name(bank_get_text(bank.get(), "Campaign", ""), story.mission.campaign_name) ||
-        !same_name(bank_get_text(bank.get(), "Mission", ""), story.mission.mission_name) ||
-        !bank_open_account(bank.get(), "Players") || !bank_open_account(bank.get(), "Units") ||
+        bank_has_field(bank.get(), "BetweenMissions"))
+        return std::nullopt;
+    const auto chapter = story.find_chapter(
+        store, bank_get_text(bank.get(), "Campaign", ""), bank_get_text(bank.get(), "Mission", "")
+    );
+    if (!chapter || !bank_open_account(bank.get(), "Players") ||
+        !bank_open_account(bank.get(), "Units") ||
         bank_get_int(bank.get(), "Number of Units", 0) <= 0)
-        return false;
+        return std::nullopt;
     battle.resume.emplace(std::move(bank));
-    return true;
+    return chapter;
 }
 
 bool save_chapter(LiveBattle& battle, const char* path) {

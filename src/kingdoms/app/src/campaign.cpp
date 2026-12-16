@@ -397,6 +397,23 @@ void Campaign::select(uint32_t page) {
         pages[i].links = {i == cursor.count ? 0 : i + 1, i ? i - 1 : cursor.count};
 }
 
+std::optional<ChapterLocation> Campaign::find_chapter(
+    const AssetStore& store, std::string_view file, std::string_view title
+) const {
+    for (size_t row = 0; row < books.size(); ++row) {
+        const auto& entry = books[row];
+        if (!same_name(file, entry.file))
+            continue;
+        for (int32_t index = 0; index < entry.table.count; ++index) {
+            const auto& chapter = entry.table.missions[index];
+            if (same_name(title, chapter.name) &&
+                store.file_size(std::string("missions/") + chapter.file))
+                return ChapterLocation{static_cast<int32_t>(row), static_cast<uint32_t>(index) + 1};
+        }
+    }
+    return std::nullopt;
+}
+
 std::string Campaign::show(AssetStore& store, PictureCache& cache, Widget& panel) {
     choosing = false;
     reading = false;

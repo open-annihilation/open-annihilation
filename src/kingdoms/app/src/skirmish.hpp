@@ -77,6 +77,7 @@ tick_skirmish_map(const sim::scenario::ActiveMapScript& script, oa::sim::script_
 ) noexcept;
 
 struct Campaign;
+struct ChapterLocation;
 struct LiveBattle;
 struct SkirmishSides;
 struct MenuEvent;
@@ -94,13 +95,15 @@ enum class BattleAction : uint8_t;
 /// @param focused whether the game window has keyboard focus
 void track_menu_pointer(LiveBattle& battle, int32_t x, int32_t y, bool focused);
 
-/// Opens an in-progress save of the selected chapter for the match loader.
+/// Opens an in-progress battle and resolves its chapter before leaving the current game.
 /// @param[in,out] battle new match to receive the saved chapter
-/// @param story selected campaign and mission
+/// @param story installed campaign catalogue
+/// @param store mounted game files
 /// @param path UTF-8 file selected in the saved game chooser
-/// @return true if the chapter matches and the bank is ready
-[[nodiscard]] bool
-prepare_chapter_resume(LiveBattle& battle, const Campaign& story, const char* path);
+/// @return the chapter to play if the bank is ready
+[[nodiscard]] std::optional<ChapterLocation> prepare_chapter_resume(
+    LiveBattle& battle, const Campaign& story, const AssetStore& store, const char* path
+);
 
 /// Writes a paused chapter through the match's current unit, script and radar owners.
 /// @param battle running campaign with its pause menu open

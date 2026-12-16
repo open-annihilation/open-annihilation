@@ -171,19 +171,30 @@ def main(command):
     # Return to the journal, cancel the file list, then load without starting a fresh battle.
     book_load = click(496, 432)
     escape = key(27, 41)
+    east = click(639, 230)[:1]
     reopened = check([*command, "--seed", "7"], "load from the campaign book",
-                     chapter + save + [escape, book_load, escape, book_load, key(13, 40), None],
+                     chapter + save + [escape, book_load, escape, book_load, east, key(13, 40), None, None],
                      None, "Saved chapter to ", "Restored chapter at tick 3.",
-                     "Campaign battle at tick 4,")
+                     "Campaign battle at tick 4,", "Scrolled view to 1008,2512 at tick 5.")
     if reopened.count("OA screen loadgame") != 2 or reopened.count("Campaign battle at tick 1,") != 1:
         sys.exit(f"Expected cancellation to leave the book open and a single fresh start\n{reopened}")
+    # A preview is independent of the mission saved in the file. Switch books before loading.
+    switch_book = [escape, change, click(368, 236), ok, key(1073741903, 79)]
+    resumed = check([*command, "--seed", "7"], "load Darien while browsing Dark Hulls",
+                    chapter + save + switch_book + [book_load, key(13, 40), None, escape],
+                    None, "The Iron Plague, chapter 2: Dark Hulls", "Restored chapter at tick 3.",
+                    "Campaign battle at tick 4,")
+    if "Scrolled view" in resumed:
+        sys.exit("Loading from the middle of the book moved the camera")
+    if "Book of Darien, chapter 1: All Hell Broken Loose" not in resumed.split("Restored chapter")[-1]:
+        sys.exit(f"Leaving the loaded mission did not return to its own page\n{resumed}")
     check([*command, "--seed", "7"], "resume the flying escort in Iron Plague",
           iron + [start, key(13, 40)] + [None] * 12 + save + resume + [None] * 15, None,
           "Mission started. Live units: 22.", "Restored chapter at tick 13.",
           "Campaign battle at tick 14,")
     # Accept Load from the keyboard while the pointer remains on the east edge.
     check([*command, "--seed", "7"], "scroll after loading a chapter",
-          chapter + save + resume[:-1] + [click(639, 230)[:1], key(13, 40), None, None], None,
+          chapter + save + resume[:-1] + [east, key(13, 40), None, None], None,
           "OA screen loadgame", "Restored chapter at tick 3.", "Scrolled view to ")
     # Save owns the clicks, but releasing an arrow or moving to an edge
     # still determines whether the camera pans when play resumes.

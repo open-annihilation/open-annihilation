@@ -584,6 +584,15 @@ void check_missions() {
     story.player = "Walk";
     OA_CHECK(story.choose(store, panel).empty());
     OA_CHECK(story.choices.window.left == 327 && story.choices.window.top == 203);
+    // The bank stores the mission table name. Only the book displays its localized title.
+    const auto& iron = story.books[1];
+    OA_CHECK(iron.titles.at(1) == "Dark Hulls");
+    const auto* saved_name = iron.table.missions[1].name;
+    OA_CHECK(!story.find_chapter(store, "missing.tdf", saved_name));
+    OA_CHECK(!story.find_chapter(store, "book of darien.tdf", saved_name));
+    const auto second = story.find_chapter(store, "THE IRON PLAGUE.TDF", saved_name);
+    OA_CHECK(second && second->book == 1 && second->page == 2);
+    OA_CHECK(story.choices.selection == 0 && story.choosing);
     OA_CHECK(story.choices.window.height == 119 && story.choices.item_count == 2);
     OA_CHECK(story.choices.first_visible == 0 && story.choices.last_visible == 2);
     for (int choice : {0, 1}) {
@@ -599,6 +608,12 @@ void check_missions() {
             const auto& mission = story.mission;
             OA_CHECK(mission.header.kind == 1 && mission.mission_index == i);
             OA_CHECK(story.book().file == mission.campaign_name);
+            const auto location =
+                story.find_chapter(store, mission.campaign_name, mission.mission_name);
+            OA_CHECK(
+                location && location->book == choice &&
+                location->page == static_cast<uint32_t>(i + 1)
+            );
             OA_CHECK(std::string_view(mission.mission_name) == story.chapter().name);
             OA_CHECK(std::string("missions/") + story.chapter().file == story.mission_path);
             OA_CHECK(std::string("camps/") + story.book().file == mission.strings[0]);

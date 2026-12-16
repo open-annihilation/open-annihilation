@@ -84,6 +84,12 @@ struct CampaignFile {
 
 struct MatchMove;
 
+/// Locates a mission in the installed books without changing the visible page.
+struct ChapterLocation {
+    int32_t book{};  ///< row in the campaign list
+    uint32_t page{}; ///< chapter number, starting at one
+};
+
 /// A session's installed books. Chapter previews leave player progress unchanged.
 struct Campaign {
     struct Book {
@@ -133,6 +139,14 @@ struct Campaign {
 
     /// @return whether the displayed chapter can be played
     [[nodiscard]] bool playable() const { return cursor.current <= unlocked; }
+
+    /// Looks up a saved chapter by the file and mission title stored with the battle.
+    /// @param store mounted installation
+    /// @param file saved campaign filename
+    /// @param title saved mission title
+    /// @return book and page when the mission is installed
+    [[nodiscard]] std::optional<ChapterLocation>
+    find_chapter(const AssetStore& store, std::string_view file, std::string_view title) const;
 
     /// Prepares a page for the current chapter.
     /// @param store mounted installation

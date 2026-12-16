@@ -1057,10 +1057,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
             session.mode = SaveMode::campaign;
             session.player = runtime.story->active_player;
             session.chapter = [&runtime](std::string_view book, std::string_view mission) {
-                const auto& story = *runtime.story;
-                return same_name(book, story.mission.campaign_name) &&
-                       same_name(mission, story.mission.mission_name) &&
-                       runtime.store->file_size(story.mission_path) != 0;
+                return runtime.story->find_chapter(*runtime.store, book, mission).has_value();
             };
             if (session.player.empty() || session.player.front() == '.' ||
                 session.player.find_first_of("/\\:") != std::string::npos) {
@@ -1148,11 +1145,15 @@ bool connect_room(Runtime& runtime, MenuAction action) {
     return true;
 }
 
+void take_menu_pointer(Runtime& runtime) {
+    runtime.battle_x = runtime.menu->pointer_x();
+    runtime.battle_y = runtime.menu->pointer_y();
+}
+
 /// Keep the loaded match and its input coordinates until the player leaves the field.
 void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
     runtime.battle = std::move(battle);
-    runtime.battle_x = runtime.menu->pointer_x();
-    runtime.battle_y = runtime.menu->pointer_y();
+    take_menu_pointer(runtime);
     runtime.showing_battle = true;
 }
 
@@ -1315,18 +1316,35 @@ bool choose_row(
     return false;
 }
 
+/// Restores the player's progress for the chosen book independently of the displayed page.
+void select_book(Runtime& runtime) {
+    auto& story = *runtime.story;
+    const auto mark = runtime.progress.find({story.player, story.book().file});
+    story.select(mark == runtime.progress.end() ? 1 : mark->second);
+}
+
 /// Load the selected chapter for Play, Restart or a saved battle.
 bool start_chapter(Runtime& runtime, const char* saved) {
     auto& story = *runtime.story;
     if (!runtime.match_ticks) {
         auto battle = begin_battle(runtime.options, runtime.saves != nullptr);
         if (saved) {
-            if (!prepare_chapter_resume(*battle, story, saved)) {
-                runtime.pending.emplace_back("Choose a saved battle from this chapter.");
+            const auto chapter = prepare_chapter_resume(*battle, story, *runtime.store, saved);
+            if (!chapter) {
+                runtime.pending.emplace_back("Choose a saved battle from an installed campaign.");
                 return true;
             }
             if (runtime.battle)
                 release_battle(runtime);
+            else
+                take_menu_pointer(runtime);
+            if (chapter->book != story.active_book || chapter->page != story.cursor.current) {
+                story.choices.selection = chapter->book;
+                select_book(runtime);
+                story.cursor.current = chapter->page;
+                if (!story_panel(runtime, false))
+                    return false;
+            }
         }
         runtime.battle = std::move(battle);
     }
@@ -1445,8 +1463,7 @@ bool story_input(Runtime& runtime, const MenuEvent& event) {
         if (choose_row(runtime, list, "CampaignName", event))
             return story_panel(runtime, true);
         if (action == MenuAction::accept && !story.player.empty()) {
-            const auto mark = runtime.progress.find({story.player, story.book().file});
-            story.select(mark == runtime.progress.end() ? 1 : mark->second);
+            select_book(runtime);
             return story_panel(runtime, false);
         }
         return changed;
