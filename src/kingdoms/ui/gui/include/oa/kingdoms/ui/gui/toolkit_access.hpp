@@ -13,8 +13,10 @@
 #include "oa/boneyards/controls.hpp"
 #include "oa/boneyards/drawing.hpp"
 #include "oa/boneyards/routing.hpp"
+#include "oa/boneyards/scroll.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 #include "oa/kingdoms/ui/gui.hpp"
+#include "oa/kingdoms/ui/gui/slider_list.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_hooks.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_store.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
@@ -146,6 +148,21 @@ inline constexpr boneyards::ops::ControlRules controls{
     boneyards::ops::ControlSlots::fixed,
     boneyards::ops::MoveMiss::handle,
     boneyards::ops::CheckTracking::transitions_only
+};
+
+/// Lists use the inclusive maximum, leave the page step alone and
+/// apply slider settings again after bringing an earlier row into view.
+inline constexpr toolkit_ops::ScrollRules scroll{
+    toolkit_ops::SliderRange::maximum,
+    toolkit_ops::ListPage::unchanged,
+    false,
+    false,
+    true,
+    controls.buttons,
+    activated_code,
+    2,
+    3,
+    200
 };
 
 /// Draws keep the original caption, pass the full check-box width, and use
@@ -1336,6 +1353,154 @@ class ToolkitAccess {
     }
 
     // --- Sliders and lists ---------------------------------------------------
+
+    /// Range and notification conventions of the scroll controls.
+    static constexpr auto scroll_rules = toolkit_rules::scroll;
+
+    /// The slider whose first member is this window.
+    KingdomsSlider* as_slider(KingdomsWindow* w) const {
+        return reinterpret_cast<KingdomsSlider*>(w);
+    }
+
+    /// The inclusive maximum.
+    int32_t slider_range(const KingdomsSlider* self) const { return self->maximum; }
+
+    /// The pointer message carried by a thumb drag.
+    const WindowMessage* drag_message(const WindowNotify* n) const {
+        return resolve<WindowMessage>(static_cast<oa_ref32>(n->value));
+    }
+
+    /// Asks the track's own pressed handler.
+    bool track_pressed(KingdomsWindow* w) const {
+        return need(hooks_.track_pressed, "track_pressed")(hooks_.context, reference(w));
+    }
+
+    /// The press's horizontal coordinate.
+    int32_t press_x(KingdomsSlider* s) const { return s->track_start; }
+
+    /// The press's vertical coordinate.
+    int32_t press_y(KingdomsSlider* s) const { return s->track_end; }
+
+    /// Records the press in screen coordinates.
+    void set_press(KingdomsSlider* s, int32_t x, int32_t y) const {
+        s->track_start = x;
+        s->track_end = y;
+    }
+
+    /// Pulses since the press.
+    int32_t repeat_count(KingdomsSlider* s) const { return s->repeat_count; }
+
+    /// Pulses to wait before repeating.
+    int32_t repeat_delay(KingdomsSlider* s) const { return s->repeat_delay; }
+
+    /// Stores the repeat counter.
+    void set_repeat_count(KingdomsSlider* s, int32_t count) const { s->repeat_count = count; }
+
+    /// Applies the list range, including the intermediate thumb movement.
+    void set_list_range(KingdomsSlider* s, int32_t maximum) const {
+        SliderListHooks range{};
+        range.context = const_cast<ToolkitAccess*>(this);
+        range.bind_slider_thumb = [](void* context, KingdomsSlider& bar, int32_t index) {
+            toolkit_ops::slider_set_index(&bar, index, *static_cast<const ToolkitAccess*>(context));
+        };
+        gui_set_slider_range(*s, maximum, range);
+    }
+
+    /// Builds the gadget and clears every list field in the supplied storage.
+    void init_list(KingdomsListBox* list, const CallTable* table) const {
+        gadget_create(&list->window);
+        list->item_count = 0;
+        list->first_visible = 0;
+        list->selection = 0;
+        list->last_visible = 0;
+        list->rows_at_bottom = 0;
+        list->hide_selection = 0;
+        list->hide_slider_only = 0;
+        list->window.calls = table->table;
+    }
+
+    /// Restores the list's handler table before releasing its brushes.
+    void prepare_list_release(KingdomsListBox* list) const {
+        list->window.calls =
+            need(hooks_.list_table, "list_table")(hooks_.context, reference(list)).table;
+    }
+
+    /// Releases the gadget in place. The owner keeps the storage.
+    void release_list(KingdomsListBox* list) const {
+        need(hooks_.release_gadget, "release_gadget")(hooks_.context, reference(list));
+    }
+
+    /// Stores the ordinary selection brush.
+    void set_highlight(KingdomsListBox* list, int32_t id) const { list->selected_brush = id; }
+
+    /// Stores the focused selection brush.
+    void set_focused_highlight(KingdomsListBox* list, int32_t id) const { list->row_brush = id; }
+
+    /// The number of rows retained.
+    int32_t list_limit(KingdomsListBox* list) const { return list->item_limit; }
+
+    /// Sets the number of rows retained.
+    void set_list_limit(KingdomsListBox* list, int32_t v) const { list->item_limit = v; }
+
+    /// Stores the number of items.
+    void set_list_count(KingdomsListBox* list, int32_t v) const { list->item_count = v; }
+
+    /// Stores the first visible row.
+    void set_list_top(KingdomsListBox* list, int32_t v) const { list->first_visible = v; }
+
+    /// Stores the last visible row.
+    void set_list_last(KingdomsListBox* list, int32_t v) const { list->last_visible = v; }
+
+    /// Stores the selection.
+    void set_list_selected(KingdomsListBox* list, int32_t v) const { list->selection = v; }
+
+    /// Asks the list's selection handler to choose the row.
+    void list_select(KingdomsListBox* list, int32_t index) const {
+        need(hooks_.list_select, "list_select")(hooks_.context, reference(list), index);
+    }
+
+    /// Bottom alignment leaves the selection available.
+    bool can_select(KingdomsListBox*) const { return true; }
+
+    /// True when rows sit against the bottom edge.
+    bool bottom_align(KingdomsListBox* list) const { return list->rows_at_bottom != 0; }
+
+    /// True when a list that fits hides its slider.
+    bool hide_slider(KingdomsListBox* list) const { return list->hide_slider_only != 0; }
+
+    /// Positions the row and its children.
+    void move_item(KingdomsWindow* row, int32_t x, int32_t y) const {
+        toolkit_ops::window_move_to(row, x, y, toolkit_rules::desktop_margin, *this);
+    }
+
+    /// Appends the row after all the existing children.
+    void attach_item(KingdomsWindow* row, KingdomsWindow* parent, int32_t) const {
+        toolkit_ops::window_set_parent(row, parent, toolkit_rules::append_child, *this);
+    }
+
+    /// Number of windows the desktop vector currently holds space for.
+    int32_t window_capacity(KingdomsUiBlock* desk) const {
+        return entry_count(desk->begin, desk->cap);
+    }
+
+    /// Moves the desktop's references to a block of the requested capacity.
+    void grow_windows(KingdomsUiBlock* desk, int32_t capacity) const {
+        const int32_t count = window_count(desk);
+        const oa_ref32 block = allocate_entries(capacity);
+        for (int32_t i = 0; i < window_count(desk); ++i)
+            write_entry(block, i, read_entry(desk->begin, i));
+        release_block(desk->begin);
+        desk->begin = block;
+        desk->end = entry_position(block, count);
+        desk->cap = entry_position(block, capacity);
+    }
+
+    /// Inserts a window in the desktop's reserved space.
+    void insert_window(KingdomsUiBlock* desk, int32_t position, KingdomsWindow* w) const {
+        const auto slots =
+            insert_entry({desk->begin, desk->end, desk->cap}, position, reference(w));
+        desk->end = slots.end;
+    }
 
     /// Builds the gadget part, stores the call table, and clears the track and
     /// the repeat count as the slider's constructor does. The shared

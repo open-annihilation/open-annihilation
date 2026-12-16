@@ -22,6 +22,7 @@
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "control_cases.hpp"
 #include "draw_cases.hpp"
+#include "scroll_cases.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 
 using namespace oa::boneyards;
@@ -4260,7 +4261,740 @@ void draws() {
 }
 } // namespace draw_replay
 
+namespace scroll_replay {
+namespace gui = oa::kingdoms::ui::gui;
+using namespace scroll_cases;
+using gui::ToolkitAccess;
+using gui::WindowMessage;
+using gui::WindowNotify;
+
+// Every test block has a distinct reference, 256 bytes apart. Keep the
+// reference bytes intact when checking a vector insertion or removal.
+constexpr oa_ref32 block(int index) {
+    return 0x38001000u + static_cast<oa_ref32>(index) * 256u;
+}
+
+template <class Ref>
+oa_ref32 ref(Ref r) {
+    return (r.buffer < 0 ? 0u : block(r.buffer)) + static_cast<oa_ref32>(r.offset);
+}
+
+/// Binds the test's actual records to the store and compares their full
+/// contents with the recorded changes, including bytes that must stay put.
+struct Scene {
+    struct Buffer {
+        uint8_t* data{};
+        size_t bytes{};
+        uint8_t expected[256]{};
+    };
+
+    Buffer buffers[16]{};
+    KingdomsUiBlock desk{};
+    KingdomsWindow owner{};
+    int32_t pressed_calls{};
+    bool pressed{};
+    bool hit{};
+    int32_t hit_calls{};
+    int32_t notices{};
+    int32_t code{};
+    int32_t selections{};
+    int32_t selected{};
+    int32_t sounds[3]{};
+    int32_t played{};
+    int32_t colours{};
+    int32_t releases{};
+    int32_t brushes[2]{};
+    oa_ref32 table{};
+    int32_t built{};
+    bool destroyed{};
+    int32_t removed{};
+    oa_ref32 deleted[4]{};
+    int32_t deletions{};
+    uint32_t allocated{};
+    oa_ref32 released{};
+    char plus[16] = "incbutton";
+    char minus[16] = "decbutton";
+    char grip[16] = "sbutton";
+    char title[16] = "slider\0sbutton";
+
+    template <class T>
+    void bind(int i, T& obj) {
+        static_assert(sizeof(T) <= 256);
+        auto& b = buffers[i];
+        b.data = reinterpret_cast<uint8_t*>(&obj);
+        b.bytes = sizeof(T);
+        std::memcpy(b.expected, b.data, b.bytes);
+    }
+
+    void verify() const {
+        for (const auto& b : buffers)
+            if (b.data)
+                OA_CHECK(std::memcmp(b.data, b.expected, b.bytes) == 0);
+    }
+
+    template <class Case, class Changes>
+    void verify(const Case& c, const Changes& changes) {
+        for (auto change : std::span(changes).subspan(c.first_change, c.change_count)) {
+            auto& b = buffers[change.buffer];
+            OA_CHECK(change.offset < b.bytes);
+            if (change.offset < b.bytes)
+                b.expected[change.offset] = change.value;
+        }
+        verify();
+    }
+
+    gui::ToolkitStore store() {
+        gui::ToolkitStore s{};
+        s.context = this;
+        s.bytes = [](void* p, oa_ref32 id) -> uint8_t* {
+            auto& scene = *static_cast<Scene*>(p);
+            if (id == block(15))
+                return reinterpret_cast<uint8_t*>(&scene.desk);
+            auto i = (id - block(0)) / 256;
+            if (i >= 15 || id % 256 >= scene.buffers[i].bytes)
+                std::abort();
+            return scene.buffers[i].data + id % 256;
+        };
+        s.reference_of = [](void* p, const void* obj) {
+            auto& scene = *static_cast<Scene*>(p);
+            for (int i = 0; i < 15; ++i)
+                if (scene.buffers[i].data == obj)
+                    return block(i);
+            std::abort();
+        };
+        s.name_text = [](void* p, oa_ref32 id) {
+            auto& scene = *static_cast<Scene*>(p);
+            return reinterpret_cast<char*>(scene.store().bytes(p, id));
+        };
+        s.allocate = [](void* p, uint32_t bytes) {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(!scene.allocated);
+            scene.allocated = bytes;
+            return block(list_add_unique_larger);
+        };
+        s.release = [](void* p, oa_ref32 id) {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(!scene.released);
+            scene.released = id;
+        };
+        return s;
+    }
+
+    gui::ToolkitHooks hooks() {
+        gui::ToolkitHooks h{};
+        h.context = this;
+        h.track_pressed = [](void* p, oa_ref32 self) {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(self == block(0));
+            ++scene.pressed_calls;
+            return scene.pressed;
+        };
+        h.contains = [](void* p, oa_ref32 self, int32_t x, int32_t y) {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(self == block(0) && x == -18 && y == 34);
+            ++scene.hit_calls;
+            return scene.hit;
+        };
+        h.notify = [](void* p, oa_ref32 id, const WindowNotify* n) {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(id == scene.store().reference_of(p, &scene.owner));
+            OA_CHECK(n->source == block(0) && n->value == 0);
+            ++scene.notices;
+            scene.code = n->code;
+        };
+        h.play_sound = [](void* p, int32_t id) {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(scene.notices == 0);
+            if (scene.played >= 3)
+                std::abort();
+            scene.sounds[scene.played++] = id;
+        };
+        h.is_class = [](void*, oa_ref32 id, const char* label) {
+            OA_CHECK(std::strcmp(label, "Slider") == 0);
+            return id == block(list_layout_bar);
+        };
+        h.list_select = [](void* p, oa_ref32 self, int32_t index) {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(self == block(0) && scene.notices == 0);
+            ++scene.selections;
+            scene.selected = index;
+        };
+        h.desktop_remove = [](void* p, oa_ref32 id) {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(id == block(list_box_insert_newrow));
+            ++scene.removed;
+        };
+        h.destroy_window = [](void* p, oa_ref32 id) {
+            auto& scene = *static_cast<Scene*>(p);
+            if (scene.deletions >= 4)
+                std::abort();
+            scene.deleted[scene.deletions++] = id;
+            ToolkitAccess a(scene.store(), scene.hooks());
+            auto* list = a.resolve<KingdomsWindow>(block(0));
+            OA_CHECK(a.remove_child(list, a.resolve<KingdomsWindow>(id)));
+        };
+        return h;
+    }
+
+    ToolkitAccess access() { return ToolkitAccess(store(), hooks(), block(15)); }
+};
+
+template <class Cases>
+void classes(const Cases& cases, const char* own) {
+    for (const auto& c : cases)
+        OA_CHECK(ops::is_class_named(ref(c.text) ? c.name : nullptr, own) == (c.result != 0));
+}
+
+template <class Cases, class Changes>
+void enable(const Cases& cases, const Changes& changes, bool on) {
+    for (const auto& c : cases) {
+        Scene s{};
+        KingdomsSlider bar{};
+        KingdomsWindow a{}, b{};
+        bar.window.state_index = c.bar_state;
+        bar.window.state_count = c.bar_states;
+        bar.window.children_begin = ref(c.bar_begin);
+        bar.window.children_end = ref(c.bar_end);
+        a.state_index = c.a_state;
+        a.state_count = c.a_states;
+        b.state_index = c.b_state;
+        b.state_count = c.b_states;
+        oa_ref32 children[] = {
+            ref(c.children_items[0]), ref(c.children_items[1]), ref(c.children_items[2])
+        };
+        s.bind(0, bar);
+        s.bind(1, children);
+        s.bind(2, a);
+        s.bind(3, b);
+        if (on)
+            ops::slider_enable(&bar.window, s.access());
+        else
+            ops::slider_disable(&bar.window, s.access());
+        s.verify(c, changes);
+    }
+}
+
+struct Track : Scene {
+    KingdomsSlider bar{};
+    KingdomsWindow inc{}, dec{}, thumb{};
+    oa_ref32 children[3]{};
+    WindowMessage message{};
+    WindowNotify note{};
+    ops::SliderTrack bounds{};
+
+    template <class Case>
+    explicit Track(const Case& c) {
+        auto& w = bar.window;
+        w.left = c.bar_x;
+        w.top = c.bar_y;
+        w.width = c.bar_width;
+        w.height = c.bar_height;
+        w.children_begin = ref(c.bar_begin);
+        w.children_end = ref(c.bar_end);
+        bar.maximum = c.bar_maximum;
+        bar.value = c.bar_value;
+        bar.step = c.bar_step;
+        bar.track_start = c.bar_press_x;
+        bar.track_end = c.bar_press_y;
+        if constexpr (requires { c.bar_parent; }) {
+            w.parent = ref(c.bar_parent);
+            owner.calls = ref(c.owner_table);
+            bind(slider_set_value_owner, owner);
+        }
+        if constexpr (requires { c.bar_state; }) {
+            w.state_index = c.bar_state;
+            bar.repeat_count = c.bar_repeat;
+            bar.repeat_delay = c.bar_delay;
+        }
+        if constexpr (requires { c.bar_table; }) {
+            w.calls = ref(c.bar_table);
+            w.state_count = c.bar_states;
+        }
+        if constexpr (requires { c.message_x; })
+            message = {0, 0, c.message_x, c.message_y, c.message_buttons};
+        if constexpr (requires { c.note_code; }) {
+            note = {c.note_code, ref(c.note_source), static_cast<int32_t>(ref(c.note_arg))};
+            bind(slider_on_notify_message, message);
+            bind(slider_on_notify_note, note);
+        }
+        for (int i = 0; i < 3; ++i)
+            children[i] = ref(c.children_items[i]);
+        auto button = [](KingdomsWindow& child,
+                         int32_t x,
+                         int32_t y,
+                         int32_t width,
+                         int32_t height,
+                         oa_ref32 label) {
+            child.left = x;
+            child.top = y;
+            child.width = width;
+            child.height = height;
+            child.name = label;
+        };
+        button(inc, c.inc_x, c.inc_y, c.inc_width, c.inc_height, ref(c.inc_label));
+        button(
+            dec,
+            c.decrement_x,
+            c.decrement_y,
+            c.decrement_width,
+            c.decrement_height,
+            ref(c.decrement_label)
+        );
+        button(thumb, c.thumb_x, c.thumb_y, c.thumb_width, c.thumb_height, ref(c.thumb_label));
+        bind(0, bar);
+        bind(1, children);
+        bind(2, inc);
+        bind(3, dec);
+        bind(4, thumb);
+        bind(5, plus);
+        bind(6, minus);
+        bind(7, grip);
+    }
+};
+
+void tracks() {
+    for (const auto& c : slider_range_cases) {
+        KingdomsSlider bar{};
+        bar.maximum = c.bar_maximum;
+        bar.value = c.bar_value;
+        Scene s{};
+        OA_CHECK(ops::slider_range(&bar, s.access()) == c.result);
+    }
+    for (const auto& c : slider_index_cases) {
+        KingdomsSlider bar{};
+        bar.maximum = c.bar_maximum;
+        bar.value = c.bar_value;
+        Scene s{};
+        OA_CHECK(ops::slider_index(&bar, s.access()) == c.result);
+    }
+    enable(slider_enable_cases, slider_enable_changes, true);
+    enable(slider_disable_cases, slider_disable_changes, false);
+    for (const auto& c : slider_track_cases) {
+        Track s(c);
+        s.bind(slider_track_bounds, s.bounds);
+        s.bounds = ops::slider_track(&s.bar.window, s.access());
+        s.verify(c, slider_track_changes);
+    }
+    for (const auto& c : slider_reversed_cases) {
+        Track s(c);
+        OA_CHECK(ops::slider_reversed(&s.bar.window, s.access()) == (c.result != 0));
+        s.verify();
+    }
+    for (const auto& c : slider_position_cases) {
+        Track s(c);
+        OA_CHECK(ops::slider_position(&s.bar, c.index, s.access()) == c.result);
+        s.verify();
+    }
+    {
+        // Check the first thumb move before list layout applies the final index.
+        Track s(slider_set_index_cases[0]);
+        s.access().set_list_range(&s.bar, 11);
+        OA_CHECK(s.bar.maximum == 11 && s.bar.value == 0 && s.thumb.left == 40);
+    }
+    for (const auto& c : slider_set_index_cases) {
+        Track s(c);
+        ops::slider_set_index(&s.bar, c.index, s.access());
+        s.verify(c, slider_set_index_changes);
+        OA_CHECK(s.notices == 0);
+    }
+    for (const auto& c : slider_set_value_cases) {
+        Track s(c);
+        ops::slider_set_value(&s.bar, c.index, s.access());
+        s.verify(c, slider_set_value_changes);
+        OA_CHECK(s.notices == static_cast<int32_t>(c.call_count));
+        if (c.call_count)
+            OA_CHECK(
+                s.code == 1 &&
+                ref(slider_set_value_calls[c.first_call].arguments[0]) == s.bar.window.parent
+            );
+    }
+    for (const auto& c : slider_page_towards_press_cases) {
+        Track s(c);
+        ops::slider_page_towards_press(&s.bar, s.access());
+        s.verify(c, slider_page_towards_press_changes);
+    }
+    for (const auto& c : slider_on_notify_cases) {
+        Track s(c);
+        const WindowNotify* event = ref(c.event) ? &s.note : nullptr;
+        ops::slider_on_notify(&s.bar, event, s.access());
+        s.verify(c, slider_on_notify_changes);
+    }
+}
+
+void presses() {
+    for (const auto& c : slider_left_down_cases) {
+        Track s(c);
+        if (c.call_count)
+            s.pressed = ref(slider_left_down_calls[c.first_call].result) != 0;
+        const WindowMessage* event = ref(c.event) ? &s.message : nullptr;
+        OA_CHECK(ops::slider_left_down(&s.bar, event, s.access()) == (c.result != 0));
+        OA_CHECK(s.pressed_calls == (c.call_count ? 1 : 0));
+        OA_CHECK(s.access().captured() == (c.call_count == 2 ? &s.bar.window : nullptr));
+        s.verify(c, slider_left_down_changes);
+    }
+    for (const auto& c : slider_pulse_cases) {
+        Track s(c);
+        s.pressed = ref(slider_pulse_calls[c.first_call].result) != 0;
+        ops::slider_pulse(&s.bar, s.access());
+        OA_CHECK(s.pressed_calls == static_cast<int32_t>(c.call_count));
+        s.verify(c, slider_pulse_changes);
+    }
+    for (const auto& c : slider_left_up_cases) {
+        Scene s{};
+        KingdomsSlider bar{};
+        bar.window.state_index = c.bar_state;
+        bar.window.state_count = c.bar_states;
+        bar.repeat_count = c.bar_repeat;
+        s.bind(0, bar);
+        s.access().capture(&bar.window);
+        OA_CHECK(ops::slider_left_up(&bar, s.access()) == (c.result != 0));
+        OA_CHECK(s.access().captured() == (c.call_count ? nullptr : &bar.window));
+        s.verify(c, slider_left_up_changes);
+    }
+    for (const auto& c : slider_mouse_move_cases) {
+        Scene s{};
+        KingdomsSlider bar{};
+        bar.window.state_index = c.bar_state;
+        bar.window.state_count = c.bar_states;
+        bar.window.calls = ref(c.bar_table);
+        bar.track_start = c.bar_press_x;
+        bar.track_end = c.bar_press_y;
+        s.bind(0, bar);
+        if (c.call_count && ref(slider_mouse_move_calls[c.first_call].result))
+            s.access().capture(&bar.window);
+        if (c.call_count == 2)
+            s.hit = ref(slider_mouse_move_calls[c.first_call + 1].result) != 0;
+        const WindowMessage message{0, 0, c.message_x, c.message_y, c.message_buttons};
+        OA_CHECK(
+            ops::slider_mouse_move(&bar, ref(c.event) ? &message : nullptr, s.access()) ==
+            (c.result != 0)
+        );
+        OA_CHECK(s.hit_calls == (c.call_count == 2 ? 1 : 0));
+        s.verify(c, slider_mouse_move_changes);
+    }
+    for (const auto& c : scroll_button_left_down_cases) {
+        Scene s{};
+        KingdomsWindow button{};
+        button.state_index = c.button_state;
+        button.state_count = c.button_states;
+        button.parent = ref(c.button_parent);
+        button.sound_begin = ref(c.button_sounds);
+        s.owner.calls = ref(c.owner_table);
+        int32_t handles[] = {c.sounds_id[0], c.sounds_id[1], c.sounds_id[2]};
+        s.bind(0, button);
+        s.bind(1, handles);
+        s.bind(2, s.owner);
+        OA_CHECK(
+            ops::scroll_button_left_down(&button, gui::toolkit_rules::controls, s.access()) ==
+            (c.result != 0)
+        );
+        int played = 0, notices = 0;
+        bool captured = false;
+        for (const auto& call :
+             std::span(scroll_button_left_down_calls).subspan(c.first_call, c.call_count)) {
+            if (call.called == scroll_button_left_down_calls_sound)
+                OA_CHECK(s.sounds[played++] == call.arguments[0].offset);
+            else if (call.called == scroll_button_left_down_calls_capture)
+                captured = true;
+            else
+                ++notices;
+        }
+        OA_CHECK(s.played == played && s.notices == notices && (!notices || s.code == 1));
+        OA_CHECK(s.access().captured() == (captured ? &button : nullptr));
+        s.verify(c, scroll_button_left_down_changes);
+    }
+}
+
+struct Rows : Scene {
+    KingdomsListBox list{};
+    KingdomsSlider bar{};
+    KingdomsWindow first{}, second{}, third{}, newrow{}, thumb{};
+    oa_ref32 part{};
+    oa_ref32 items[5]{};
+
+    template <class Case>
+    explicit Rows(const Case& c) {
+        auto& w = list.window;
+        w.calls = ref(c.list_table);
+        w.left = c.list_x;
+        w.top = c.list_y;
+        w.width = c.list_width;
+        w.height = c.list_height;
+        w.enabled = c.list_visible;
+        w.children_begin = ref(c.list_begin);
+        w.children_end = ref(c.list_end);
+        w.children_cap = ref(c.list_cap);
+        w.parent = ref(c.list_parent);
+        owner.calls = ref(c.owner_table);
+        owner.enabled = 1;
+        list.item_limit = c.list_limit;
+        list.item_count = c.list_count;
+        list.first_visible = c.list_top;
+        list.selection = c.list_selected;
+        list.last_visible = c.list_last;
+        list.rows_at_bottom = c.list_bottom;
+        list.hide_slider_only = c.list_hide;
+        for (int i = 0; i < 5; ++i)
+            items[i] = ref(c.rows_items[i]);
+        bar.window.calls = ref(c.bar_table);
+        bar.window.name = ref(c.bar_label);
+        bar.window.enabled = c.bar_visible;
+        bar.window.state_count = c.bar_states;
+        bar.window.state_index = c.bar_state;
+        bar.maximum = c.bar_maximum;
+        bar.value = c.bar_value;
+        bar.step = c.bar_step;
+        if constexpr (requires { c.parts_child; }) {
+            bar.window.children_begin = ref(c.bar_begin);
+            bar.window.children_end = ref(c.bar_end);
+            bar.window.width = c.bar_width;
+            bar.window.height = c.bar_height;
+            part = ref(c.parts_child);
+            thumb.name = ref(c.thumb_label);
+            thumb.height = c.thumb_height;
+            thumb.state_count = c.thumb_states;
+            thumb.state_index = c.thumb_state;
+            bind(list_layout_parts, part);
+            bind(list_layout_thumb, thumb);
+        }
+        auto row =
+            [](KingdomsWindow& item, auto table, auto parent, int32_t height, uint8_t visible) {
+                item.calls = ref(table);
+                item.parent = ref(parent);
+                item.height = height;
+                item.enabled = visible;
+            };
+        row(first, c.first_table, c.first_parent, c.first_height, c.first_visible);
+        row(second, c.second_table, c.second_parent, c.second_height, c.second_visible);
+        row(third, c.third_table, c.third_parent, c.third_height, c.third_visible);
+        row(newrow, c.newrow_table, c.newrow_parent, c.newrow_height, c.newrow_visible);
+        bind(0, list);
+        bind(1, items);
+        bind(2, bar);
+        bind(3, first);
+        bind(4, second);
+        bind(5, third);
+        bind(6, newrow);
+        bind(7, title);
+        bind(list_layout_owner, owner);
+    }
+
+    template <class Calls>
+    void check_deleted(Calls calls) {
+        OA_CHECK(calls.size() == static_cast<size_t>(deletions * 2));
+        for (int i = 0; i < deletions && static_cast<size_t>(i * 2 + 1) < calls.size(); ++i) {
+            OA_CHECK(ref(calls[i * 2].arguments[0]) == deleted[i]);
+            OA_CHECK(ref(calls[i * 2 + 1].arguments[0]) == deleted[i]);
+            OA_CHECK(calls[i * 2 + 1].arguments[1].offset == 1);
+        }
+    }
+};
+
+void lists() {
+    for (const auto& c : list_layout_cases) {
+        Rows s(c);
+        ops::list_layout(&s.list, s.access());
+        s.verify(c, list_layout_changes);
+    }
+    for (const auto& c : list_box_select_cases) {
+        Rows s(c);
+        ops::list_box_select(&s.list, c.index, s.access());
+        s.verify(c, list_box_select_changes);
+        OA_CHECK(s.notices == static_cast<int32_t>(c.call_count));
+        if (c.call_count)
+            OA_CHECK(
+                s.code == 1 &&
+                ref(list_box_select_calls[c.first_call].arguments[0]) == s.list.window.parent
+            );
+    }
+    for (const auto& c : list_box_item_cases) {
+        Rows s(c);
+        auto a = s.access();
+        OA_CHECK(a.reference(ops::list_box_item(&s.list, c.index, a)) == ref(c.result));
+        s.verify();
+    }
+    for (const auto& c : list_box_remove_cases) {
+        Rows s(c);
+        auto a = s.access();
+        ops::list_box_remove(&s.list, a.resolve<KingdomsWindow>(ref(c.item)), a);
+        s.verify(c, list_box_remove_changes);
+        OA_CHECK(s.deletions == 0);
+    }
+    for (const auto& c : list_box_clear_cases) {
+        Rows s(c);
+        ops::list_box_clear(&s.list, s.access());
+        s.verify(c, list_box_clear_changes);
+        s.check_deleted(std::span(list_box_clear_calls).subspan(c.first_call, c.call_count));
+    }
+    for (const auto& c : list_box_insert_cases) {
+        Rows s(c);
+        auto calls = std::span(list_box_insert_calls).subspan(c.first_call, c.call_count);
+        if (!calls.empty()) {
+            s.desk.leading[2] = static_cast<int32_t>(ref(calls[0].result));
+            s.desk.leading[3] = static_cast<int32_t>(ref(calls[1].result));
+            OA_CHECK(ref(calls[2].arguments[0]) == ref(c.item));
+            calls = calls.subspan(3);
+        }
+        auto a = s.access();
+        ops::list_box_insert(
+            &s.list, a.resolve<KingdomsWindow>(ref(c.item)), gui::toolkit_rules::append_child, a
+        );
+        s.verify(c, list_box_insert_changes);
+        OA_CHECK(s.removed == (c.call_count ? 1 : 0));
+        s.check_deleted(calls);
+    }
+    for (const auto& c : list_on_notify_cases) {
+        Rows s(c);
+        const WindowNotify note{
+            c.note_code, ref(c.note_source), static_cast<int32_t>(ref(c.note_arg))
+        };
+        ops::list_on_notify(&s.list, ref(c.event) ? &note : nullptr, s.access());
+        s.verify(c, list_on_notify_changes);
+        int selected = 0, notices = 0;
+        for (const auto& call :
+             std::span(list_on_notify_calls).subspan(c.first_call, c.call_count)) {
+            if (call.called == list_on_notify_calls_select) {
+                ++selected;
+                OA_CHECK(
+                    s.selected == call.arguments[1].offset && ref(call.arguments[0]) == block(0)
+                );
+            } else {
+                ++notices;
+                OA_CHECK(s.code == 2 && ref(call.arguments[0]) == s.list.window.parent);
+            }
+        }
+        OA_CHECK(s.notices == notices && s.selections == selected);
+    }
+}
+
+/// Supply the recorded table as an opaque handle, just like a brush.
+template <class Case, class Changes>
+oa_ref32 handler_table(const Case& c, const Changes& changes) {
+    oa_ref32 table{};
+    for (auto change : std::span(changes).subspan(c.first_change, c.change_count)) {
+        if (change.offset < sizeof(table))
+            reinterpret_cast<uint8_t*>(&table)[change.offset] = change.value;
+    }
+    return table;
+}
+
+void lifetime() {
+    for (const auto& c : list_box_init_cases) {
+        Scene s{};
+        KingdomsListBox list{};
+        std::memset(
+            reinterpret_cast<uint8_t*>(&list) + sizeof(KingdomsWindow),
+            0x55,
+            sizeof(list) - sizeof(KingdomsWindow)
+        );
+        s.bind(0, list);
+        auto h = s.hooks();
+        h.construct_window = [](void* p, oa_ref32 id) {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(id == ref(list_box_init_calls[0].arguments[0]));
+            ++scene.built;
+        };
+        h.control_table = [](void*, oa_ref32, gui::ControlTable kind) -> gui::CallTable {
+            OA_CHECK(kind == gui::ControlTable::gadget);
+            return {17};
+        };
+        h.create_color = [](void* p, uint8_t r, uint8_t g, uint8_t b, uint8_t a) -> int32_t {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(scene.built == 1);
+            if (scene.colours >= 2)
+                std::abort();
+            if (scene.colours == 0) {
+                ToolkitAccess a(scene.store(), scene.hooks());
+                const auto* row = a.resolve<KingdomsListBox>(block(0));
+                OA_CHECK(row->selected_brush == -1 && row->row_brush == -1);
+            }
+            const auto& call = list_box_init_calls[1 + scene.colours++];
+            OA_CHECK(
+                r == call.arguments[0].offset && g == call.arguments[1].offset &&
+                b == call.arguments[2].offset && a == call.arguments[3].offset
+            );
+            return static_cast<int32_t>(call.result.offset);
+        };
+        ToolkitAccess a(s.store(), h);
+        const gui::CallTable table{handler_table(c, list_box_init_changes)};
+        OA_CHECK(a.reference(ops::list_box_init(&list, &table, a)) == ref(c.result));
+        OA_CHECK(s.built == 1 && s.colours == 2);
+        s.verify(c, list_box_init_changes);
+    }
+    for (const auto& c : list_destroy_cases) {
+        Scene s{};
+        KingdomsListBox list{};
+        list.selected_brush = c.list_brush;
+        list.row_brush = c.list_focus;
+        s.bind(0, list);
+        auto h = s.hooks();
+        s.table = handler_table(c, list_destroy_changes);
+        h.list_table = [](void* p, oa_ref32 id) -> gui::CallTable {
+            OA_CHECK(id == block(0));
+            return {static_cast<Scene*>(p)->table};
+        };
+        h.release_color = [](void* p, int32_t id) {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(!scene.destroyed);
+            if (scene.releases >= 2)
+                std::abort();
+            scene.brushes[scene.releases++] = id;
+        };
+        h.release_gadget = [](void* p, oa_ref32 id) {
+            auto& scene = *static_cast<Scene*>(p);
+            OA_CHECK(id == block(0) && !scene.destroyed);
+            scene.destroyed = true;
+        };
+        ops::list_destroy(&list, ToolkitAccess(s.store(), h));
+        OA_CHECK(s.destroyed && s.releases + 1 == static_cast<int>(c.call_count));
+        for (int i = 0; i < s.releases; ++i)
+            OA_CHECK(s.brushes[i] == list_destroy_calls[c.first_call + i].arguments[0].offset);
+        s.verify(c, list_destroy_changes);
+    }
+}
+
+void desktop() {
+    for (const auto& c : list_add_unique_cases) {
+        Scene s{};
+        KingdomsUiBlock desk{};
+        desk.begin = ref(c.desk_start);
+        desk.end = ref(c.desk_finish);
+        desk.cap = ref(c.desk_capacity);
+        oa_ref32 old[] = {ref(c.old_items[0]), ref(c.old_items[1]), ref(c.old_items[2])},
+                 larger[6]{};
+        KingdomsWindow windows[4]{};
+        s.bind(0, desk);
+        s.bind(1, old);
+        s.bind(2, larger);
+        for (int i = 0; i < 4; ++i)
+            s.bind(3 + i, windows[i]);
+        auto a = s.access();
+        ops::list_add_unique(
+            &desk, a.resolve<KingdomsWindow>(ref(c.item)), gui::toolkit_rules::append_child, a
+        );
+        s.verify(c, list_add_unique_changes);
+        if (c.call_count) {
+            OA_CHECK(s.allocated == ref(list_add_unique_calls[c.first_call].arguments[0]));
+            OA_CHECK(s.released == ref(list_add_unique_calls[c.first_call + 1].arguments[0]));
+        } else
+            OA_CHECK(!s.allocated && !s.released);
+    }
+}
+
+void run() {
+    classes(slider_is_class_cases, "Slider");
+    classes(list_is_class_cases, "ListBox");
+    classes(scroll_button_is_class_cases, "SButton");
+    tracks();
+    presses();
+    lists();
+    lifetime();
+    desktop();
+}
+} // namespace scroll_replay
+
 int main() {
+    scroll_replay::run();
     draw_replay::draws();
     control_replay::controls();
     static_assert(offsetof(KingdomsSlider, maximum) % 4 != 0);

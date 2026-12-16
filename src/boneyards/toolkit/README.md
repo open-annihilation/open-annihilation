@@ -50,6 +50,20 @@ storage for each slot they use. The stage stores the previous state and
 caption through a callback, and radios check the sibling count again after
 each selection notice.
 
+### Lists and sliders
+
+`oa/boneyards/scroll.hpp` shares list construction and teardown, row
+insertion, removal, layout and selection, slider tracks, paging, arrow
+repeat and pointer handling. `ops::list_add_unique` grows the window array
+through the owner and inserts each window at most once.
+
+Pass the record and the owner's access. Its `ScrollRules` give the message
+codes, held buttons, release behaviour and layout rules. A range can be a
+count of rounded positions or an inclusive maximum with fractional steps.
+The toolkit uses a count, clears repeat on release, unlinks a removed row
+and sets the page step from the final layout. A list reserves child zero
+for its slider. A row touching the bottom edge stays hidden.
+
 ### Widget drawing
 
 `oa/boneyards/drawing.hpp` shares the paints for buttons, labels, sliders,
@@ -112,6 +126,11 @@ The same tests exercise every widget draw. The toolkit test checks the
 ordered paints through the actual control tables and a progress bar with
 a different record layout. The packed test checks reference rectangles,
 brushes, strings, child order and all changes to the control.
+
+The scroll tests exercise both record layouts, including reversed tracks,
+drag rounding, repeat timing, row visibility, selection notices and removal.
+The packed cases check changed bytes and calls. A third layout adds a child
+during a state change to check that the walk visits it.
 
 ## Limitations
 

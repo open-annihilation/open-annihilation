@@ -6,41 +6,45 @@
 #include <cstring>
 
 #include "list.hpp"
+#include "oa/boneyards/scroll.hpp"
 
 namespace oa::boneyards {
 
-void list_add_unique(WindowList* list, Window* window) {
-    list_insert_unique(list, window, -1);
-}
+namespace {
+/// Native storage for the desktop and child pointer lists.
+struct WindowListAccess {
+    int32_t window_count(WindowList* list) const { return list->count; }
 
-void list_insert_unique(WindowList* list, Window* window, int32_t position) {
-    if (window == nullptr) {
-        return;
-    }
-    for (int32_t i = 0; i < list->count; ++i) {
-        if (list->items[i] == window) {
-            return;
-        }
-    }
-    if (list->count == list->capacity) {
-        const int32_t capacity = list->capacity < 2 ? list->capacity + 1 : list->capacity * 2;
+    int32_t window_capacity(WindowList* list) const { return list->capacity; }
+
+    Window* window_at(WindowList* list, int32_t i) const { return list->items[i]; }
+
+    void grow_windows(WindowList* list, int32_t capacity) const {
         auto* items = static_cast<Window**>(std::realloc(list->items, sizeof(Window*) * capacity));
-        if (items == nullptr) {
+        if (!items)
             std::abort();
-        }
         list->items = items;
         list->capacity = capacity;
     }
-    if (position < 0 || position > list->count) {
-        position = list->count;
+
+    void insert_window(WindowList* list, int32_t position, Window* window) const {
+        std::memmove(
+            list->items + position + 1,
+            list->items + position,
+            sizeof(Window*) * (list->count - position)
+        );
+        list->items[position] = window;
+        ++list->count;
     }
-    std::memmove(
-        list->items + position + 1,
-        list->items + position,
-        sizeof(Window*) * (list->count - position)
-    );
-    list->items[position] = window;
-    ++list->count;
+};
+} // namespace
+
+void list_add_unique(WindowList* list, Window* window) {
+    list_insert_unique(list, window, list->count);
+}
+
+void list_insert_unique(WindowList* list, Window* window, int32_t position) {
+    ops::list_add_unique(list, window, position, WindowListAccess{});
 }
 
 bool list_remove(WindowList* list, Window* window) {

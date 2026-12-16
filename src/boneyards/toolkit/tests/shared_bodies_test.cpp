@@ -17,6 +17,7 @@
 
 #include "oa/test/check.hpp"
 #include "oa/boneyards/controls.hpp"
+#include "oa/boneyards/scroll.hpp"
 #include "oa/boneyards/toolkit.hpp"
 
 using namespace oa::boneyards;
@@ -383,6 +384,274 @@ void test_scroll_button() {
     check(button->ops->mouse_move(button, &outside), "drag outside");
     check(button->states.current == button_state::unpressed, "a drag outside shows unpressed");
     services_desktop_capture(nullptr);
+    window_destroy(parent);
+}
+
+/// A different stride and field order, including a row added during the walk.
+void test_scroll_shape() {
+    struct Node {
+        int32_t value{};
+        Node* links[3]{};
+        int32_t used{};
+        int32_t states{};
+    };
+
+    struct Access {
+        Node* root{};
+        Node* extra{};
+
+        int32_t child_count(Node* n) const { return n->used; }
+
+        Node* child_at(Node* n, int32_t index) const { return n->links[index]; }
+
+        int32_t state_count(const Node& n) const { return n.states; }
+
+        void set_state(Node& n, int32_t value) const {
+            n.value = value;
+            if (&n == root->links[0] && root->used == 1)
+                root->links[root->used++] = extra;
+        }
+    };
+
+    Node nodes[3]{};
+    for (auto& node : nodes)
+        node.states = 3;
+    nodes[0].links[0] = &nodes[1];
+    nodes[0].used = 1;
+    Access a{nodes, &nodes[2]};
+    ops::slider_enable(nodes, a);
+    OA_CHECK(nodes[0].value == 2 && nodes[1].value == 2 && nodes[2].value == 2);
+    ops::slider_disable(nodes, a);
+    OA_CHECK(nodes[0].value == 0 && nodes[1].value == 0 && nodes[2].value == 0);
+}
+
+void test_scroll_track() {
+    auto* parent = make_probe(0, 0, 150, 120, nullptr);
+    auto* bar = slider_create();
+    auto* w = &bar->base;
+    OA_CHECK(slider_range(bar) == 100 && slider_index(bar) == 50);
+    window_create(w, "slider", 0, 0, 100, 10, parent, true);
+    auto button = [&](const char* name, int32_t x) {
+        auto* child = scroll_button_create();
+        window_create(child, name, x, 0, 10, 10, w, true);
+        return child;
+    };
+    auto* thumb = button("sbutton", 0);
+    auto* dec = button("decbutton", 0);
+    slider_set_range(bar, 1, false);
+    slider_set_range(bar, 11, true);
+    OA_CHECK(slider_index(bar) == 0 && thumb->x == 0);
+    slider_set_index(bar, 11);
+    OA_CHECK(slider_range(bar) == 11 && slider_index(bar) == 10 && thumb->x == 90);
+    auto* inc = button("incbutton", 90);
+    OA_CHECK(w->ops->is_class("Slider") && !w->ops->is_class("slider"));
+    OA_CHECK(thumb->ops->is_class("SButton") && !thumb->ops->is_class("Button"));
+    slider_disable(w);
+    OA_CHECK(
+        w->states.current == 0 && dec->states.current == 0 && inc->states.current == 0 &&
+        thumb->states.current == 0
+    );
+    clear();
+    OA_CHECK(dec->ops->left_down(dec, nullptr));
+    OA_CHECK(count_of(Call::notify) == 0 && count_of(Call::sound_play) == 1);
+    OA_CHECK(!w->ops->left_up(w, nullptr));
+    slider_enable(w);
+    OA_CHECK(
+        w->states.current == 2 && dec->states.current == 2 && inc->states.current == 2 &&
+        thumb->states.current == 2
+    );
+    clear();
+    slider_set_value(bar, 10);
+    OA_CHECK(thumb->x == 80 && count_of(Call::notify) == 1 && first_value(Call::notify) == 1);
+    slider_set_index(bar, -3);
+    OA_CHECK(thumb->x == 10 && slider_index(bar) == 0);
+    slider_set_index(bar, 4);
+    OA_CHECK(thumb->x == 38);
+    bar->repeat_delay = 2;
+    clear();
+    OA_CHECK(inc->ops->left_down(inc, nullptr));
+    OA_CHECK(bar->index == 5 && bar->repeat_count == 1 && services_desktop_captured() == inc);
+    OA_CHECK(inc->ops->left_down(inc, nullptr));
+    OA_CHECK(bar->index == 5 && count_of(Call::sound_play) == 2);
+    inc->ops->pulse(inc);
+    inc->ops->pulse(inc);
+    OA_CHECK(bar->repeat_count == 3 && bar->index == 5);
+    inc->ops->pulse(inc);
+    OA_CHECK(bar->repeat_count == 3 && bar->index == 6);
+    const auto up = message(MessageCode::left_up, 0, 95, 5, 0);
+    OA_CHECK(inc->ops->left_up(inc, &up));
+    OA_CHECK(bar->repeat_count == 0);
+    const Notify decrease{NotifyCode::activated, dec, 0, nullptr};
+    w->ops->on_notify(w, &decrease);
+    OA_CHECK(bar->index == 5 && bar->repeat_count == 1);
+    const auto edge = message(MessageCode::mouse_move, 0, 53, 5, 1);
+    const Notify edge_drag{NotifyCode::dragged, thumb, 0, &edge};
+    w->ops->on_notify(w, &edge_drag);
+    OA_CHECK(bar->index == 6 && thumb->x == 52);
+    const auto move = message(MessageCode::mouse_move, 0, 19, 5, 1);
+    Notify drag{NotifyCode::dragged, thumb, 0, &move};
+    w->ops->on_notify(w, &drag);
+    OA_CHECK(bar->index == 1 && thumb->x == 17);
+    inc->x = 21;
+    clear();
+    w->ops->on_notify(w, &drag);
+    OA_CHECK(bar->index == 1 && count_of(Call::notify) == 0);
+    inc->x = 22;
+    w->ops->on_notify(w, &drag);
+    OA_CHECK(bar->index == 10 && count_of(Call::notify) == 1);
+    inc->x = 0;
+    dec->x = 90;
+    w->ops->on_notify(w, &drag);
+    OA_CHECK(bar->index == 9 && thumb->x == 17);
+    slider_set_range(bar, 1, false);
+    slider_set_index(bar, 0);
+    OA_CHECK(thumb->x == 10);
+    slider_set_range(bar, 2, true);
+    OA_CHECK(slider_index(bar) == 1 && thumb->x == 10);
+    slider_set_index(bar, 0);
+    OA_CHECK(thumb->x == 80);
+    slider_set_range(bar, 11, false);
+    slider_set_index(bar, 7);
+    bar->page_step = 2;
+    const auto down = message(MessageCode::left_down, 0, 80, 5, 1);
+    OA_CHECK(w->ops->left_down(w, &down));
+    OA_CHECK(bar->index == 5 && bar->press_x == 80 && bar->press_y == 5 && bar->repeat_count == 0);
+    OA_CHECK(services_desktop_captured() == w && w->states.current == 1);
+    w->ops->pulse(w);
+    w->ops->pulse(w);
+    w->ops->pulse(w);
+    OA_CHECK(bar->index == 5 && bar->repeat_count == 3);
+    w->ops->pulse(w);
+    OA_CHECK(bar->index == 3 && bar->repeat_count == 3);
+    const auto outside = message(MessageCode::mouse_move, 0, 120, 5, 1);
+    OA_CHECK(w->ops->mouse_move(w, &outside) && w->states.current == 2 && bar->press_x == 80);
+    OA_CHECK(w->ops->mouse_move(w, &move) && w->states.current == 1 && bar->press_x == 19);
+    w->ops->pulse(w);
+    OA_CHECK(bar->index == 5);
+    OA_CHECK(w->ops->left_up(w, &up) && w->states.current == 2 && bar->repeat_count == 0);
+    OA_CHECK(services_desktop_captured() == nullptr);
+    window_destroy(parent);
+}
+
+void test_scroll_rows() {
+    auto* parent = make_probe(0, 0, 200, 100, nullptr);
+    int brushes = 0;
+    const auto saved = g_colors;
+    g_colors.self = &brushes;
+    g_colors.create = [](void* context, uint8_t r, uint8_t g, uint8_t b, uint8_t a) -> Handle {
+        auto& count = *static_cast<int*>(context);
+        ++count;
+        if (count == 1)
+            OA_CHECK(r == 255 && g == 255 && b == 255 && a == 255);
+        else if (count == 2)
+            OA_CHECK(r == 158 && g == 110 && b == 45 && a == 75);
+        else
+            OA_CHECK(r == 111 && g == 0 && b == 206 && a == 100);
+        return 4;
+    };
+    auto* list = list_box_create();
+    g_colors = saved;
+    OA_CHECK(brushes == 3);
+    auto* w = &list->base;
+    window_create(w, "list", 0, 0, 100, 35, parent, true);
+    OA_CHECK(w->ops->is_class("ListBox") && !w->ops->is_class("List"));
+    OA_CHECK(list->capacity == 500 && list->highlight == 4 && list->focused_highlight == 4);
+    list_box_clear(list);
+    OA_CHECK(w->children.count == 0 && list->count == 0 && list->page == 0);
+    auto* bar = slider_create();
+    window_create(&bar->base, "slider", 90, 0, 10, 35, w, true);
+    Window* items[6]{};
+    for (auto& item : items) {
+        item = make_probe(0, 0, 80, 10, nullptr);
+        list_box_add(list, item);
+    }
+    OA_CHECK(list->count == 6 && list->page == 3 && list->last == 2 && bar->page_step == 3);
+    OA_CHECK(bar->range == 4 && bar->index == 3 && bar->base.visible == 1);
+    OA_CHECK(list_box_item(list, -1) == &bar->base && list_box_item(list, 6) == nullptr);
+    OA_CHECK(list_box_item(list, 0) == items[0] && list_box_item(list, -2) == nullptr);
+    clear();
+    list_box_select(list, 4);
+    OA_CHECK(list->selected == 4 && list->top == 2 && list->last == 4 && bar->index == 1);
+    OA_CHECK(items[2]->visible == 1 && items[4]->y == 20 && items[5]->visible == 0);
+    OA_CHECK(count_of(Call::notify) == 1 && first_value(Call::notify) == 1);
+    list_box_select(list, 4);
+    OA_CHECK(count_of(Call::notify) == 1);
+    list->log_mode = 1;
+    list_box_select(list, 1);
+    OA_CHECK(list->selected == 4);
+    const Notify row{NotifyCode::changed, items[3], 0, nullptr};
+    clear();
+    w->ops->on_notify(w, &row);
+    OA_CHECK(list->selected == 4 && count_of(Call::notify) == 1 && first_value(Call::notify) == 2);
+    list->log_mode = 0;
+    clear();
+    w->ops->on_notify(w, &row);
+    OA_CHECK(list->selected == 3 && count_of(Call::notify) == 2 && first_value(Call::notify) == 1);
+    list_box_remove(list, items[1]);
+    OA_CHECK(
+        items[1]->parent == nullptr && list->count == 5 && list->top == 1 && list->selected == 2
+    );
+    list_box_insert(list, items[1], 1);
+    OA_CHECK(list_box_item(list, 0) == items[1] && list_box_item(list, 1) == items[0]);
+    slider_set_value(bar, 0);
+    OA_CHECK(list->top == 3 && list->last == 5 && bar->index == 0);
+    list->bottom_align = 1;
+    slider_set_value(bar, 3);
+    OA_CHECK(list->top == 0 && items[1]->y == 5 && items[2]->y == 25);
+    // The slider's class check can see the page before the empty layout finishes.
+    static ListBox* clearing{};
+    static bool saw_empty{};
+    clearing = list;
+    saw_empty = false;
+    const auto* original = bar->base.ops;
+    WindowOps watch = *original;
+    watch.is_class = [](const char* name) {
+        if (clearing->count == 0) {
+            OA_CHECK(clearing->page == 0);
+            saw_empty = true;
+        }
+        return std::strcmp(name, "Slider") == 0;
+    };
+    bar->base.ops = &watch;
+    list_box_clear(list);
+    bar->base.ops = original;
+    clearing = nullptr;
+    OA_CHECK(saw_empty);
+    OA_CHECK(w->children.count == 1 && list->count == 0 && list->page == 0 && bar->page_step == 0);
+    OA_CHECK(bar->range == 1 && bar->base.states.current == 0);
+    list->capacity = 1;
+    list->keep_slider = 1;
+    list_box_add(list, make_probe(0, 0, 40, 10, nullptr));
+    auto* newest = make_probe(0, 0, 40, 10, nullptr);
+    list_box_add(list, newest);
+    OA_CHECK(list->count == 1 && list_box_item(list, 0) == newest && bar->base.visible == 0);
+    window_destroy(parent);
+}
+
+void test_unique_windows() {
+    Desktop desk{};
+    Window entries[3]{};
+    desktop_add(&desk, nullptr);
+    OA_CHECK(desk.windows.count == 0);
+    desktop_add(&desk, &entries[0]);
+    OA_CHECK(desk.windows.capacity == 1);
+    desktop_add(&desk, &entries[1]);
+    OA_CHECK(desk.windows.capacity == 2);
+    desktop_add(&desk, &entries[1]);
+    OA_CHECK(desk.windows.count == 2 && desk.windows.capacity == 2);
+    desktop_add(&desk, &entries[2]);
+    OA_CHECK(desk.windows.capacity == 4 && desk.windows.items[2] == &entries[2]);
+    desktop_add(&desk, &entries[0]);
+    OA_CHECK(desk.windows.count == 3);
+    for (auto& w : entries)
+        desktop_remove(&desk, &w);
+    desktop_release(&desk);
+
+    auto* parent = make_probe(0, 0, 100, 100, nullptr);
+    auto* first = make_probe(0, 0, 10, 10, parent);
+    auto* front = make_probe(0, 0, 10, 10, nullptr);
+    window_set_parent(front, parent, 0);
+    OA_CHECK(parent->children.items[0] == front && parent->children.items[1] == first);
     window_destroy(parent);
 }
 
@@ -1194,6 +1463,10 @@ int main() {
     test_draw_and_dispatch();
     test_slider_keys();
     test_scroll_button();
+    test_scroll_shape();
+    test_scroll_track();
+    test_scroll_rows();
+    test_unique_windows();
     test_button_activation();
     test_control_labels();
     test_control_faces();

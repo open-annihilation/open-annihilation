@@ -202,6 +202,15 @@ struct ToolkitHooks {
     void (*draw_caret)(void*, int32_t x, int32_t y, int32_t visible, int32_t height){};
     /// Calls the single-line edit's caret handler.
     void (*draw_edit_caret)(void*, oa_ref32 edit){};
+
+    /// Returns the slider's pressed flag. Required on a press or pulse.
+    bool (*track_pressed)(void*, oa_ref32 slider){};
+    /// Selects the visible item by its zero-based index. Required on an item click.
+    void (*list_select)(void*, oa_ref32 list, int32_t index){};
+    /// Returns the list handlers to restore before teardown. Required on destruction.
+    CallTable (*list_table)(void*, oa_ref32 list){};
+    /// Releases the base gadget without freeing it. Required on list destruction.
+    void (*release_gadget)(void*, oa_ref32 list){};
 };
 
 } // namespace oa::kingdoms::ui::gui

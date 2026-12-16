@@ -9,6 +9,7 @@
 #include "draw_access.hpp"
 #include "oa/boneyards/controls.hpp"
 #include "oa/boneyards/routing.hpp"
+#include "oa/boneyards/scroll.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "ops_defaults.hpp"
 
@@ -378,7 +379,7 @@ constexpr WindowOps make_no_focus_button_ops() {
 /// @param name class name to test; may be null
 /// @return true when `name` is "SButton"
 bool scroll_button_is_class(const char* name) {
-    return names_equal(name, class_name::scroll_button);
+    return ops::is_class_named(name, class_name::scroll_button);
 }
 
 /// Repeats the activation on every pulse while the button is held Pressed.
@@ -399,18 +400,7 @@ void scroll_button_pulse(Window* self) {
 /// @param msg pointer message (unused)
 /// @return true (handled)
 bool scroll_button_left_down(Window* self, const Message* /*msg*/) {
-    if (self->states.current == button_state::pressed) {
-        return true;
-    }
-    if (self->states.current == button_state::disabled) {
-        window_play_sound(self, 0);
-        return true;
-    }
-    services_desktop_capture(self);
-    window_set_state(self, button_state::pressed);
-    window_play_sound(self, 1);
-    button_activate(self);
-    return true;
+    return ops::scroll_button_left_down(self, control_rules, ControlAccess{});
 }
 
 /// Releases the pointer capture, reports NotifyCode::scroll_released to the
