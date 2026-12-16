@@ -9380,6 +9380,13 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         );
     };
     setup.session.hooks.context = &setup;
+    setup.session.hooks.chat =
+        [](void* owner, std::string_view text, uint8_t channel, uint16_t flags, uint8_t seat) {
+            char line[OA_KINGDOMS_MESSAGE_TEXT_BYTES];
+            base::text::copy_terminated(line, text);
+            const auto& pieces = match(owner).pieces.hooks;
+            pieces.post_text(pieces.context, line, channel, flags, seat);
+        };
     setup.session.hooks.builder =
         [](void* owner, KingdomsUnit* source, KingdomsUnit& subject, int32_t mode) {
             complete_product(owner, source, &subject, mode);

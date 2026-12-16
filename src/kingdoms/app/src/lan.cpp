@@ -52,7 +52,7 @@ constexpr uint8_t unset_colour = 255;
 constexpr uint8_t colour_request = 0x16, assignment = 0x17, player_setup = 0x1e;
 constexpr uint8_t group_request = 0x1f, group_reply = 0x20;
 constexpr uint8_t ready = 0x20, start_requested = 0x40, entering = 0x80;
-constexpr uint8_t ping = 0x02, speed = 0x18;
+constexpr uint8_t ping = 0x02, chat = 0x05, speed = 0x18;
 constexpr uint8_t seat_status = 0x24;
 constexpr uint8_t owner_state = 0x2c;
 constexpr uint8_t placement = 0x06, hit = 0x08, death = 0x09, projectile = 0x0b;
@@ -486,7 +486,7 @@ struct LanRoom::Room : MatchState {
             return events || (stage == LanStage::loaded && construction && commander_slot);
         } else if (
             type == script_call || type == activity || type == hit || type == death ||
-            type == projectile || type == aim || type == fire
+            type == projectile || type == aim || type == fire || type == chat
         ) {
             return events != nullptr;
         } else if (type == loaded || type == (hosting ? positions_ack : positions)) {
@@ -985,6 +985,11 @@ bool LanRoom::dispatch(
     r.events = &events;
     r.match.scripts = events.scripts;
     r.match.death = events.death;
+    r.match.hooks.chat =
+        [](void* owner, std::string_view text, uint8_t channel, uint16_t flags, uint8_t seat) {
+            const auto& calls = static_cast<Room*>(owner)->events->hooks;
+            calls.chat(calls.context, text, channel, flags, seat);
+        };
     r.match.hooks.hit = [](void* owner, const sim::combat::HitRecord& record) {
         auto& peer = *static_cast<Room*>(owner);
         if (record.target >= peer.env.unit_count) {
