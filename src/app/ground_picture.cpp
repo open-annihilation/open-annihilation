@@ -547,12 +547,20 @@ void present_ground(
     void* context, const GroundView& ground, std::span<uint32_t> pixels, std::ostream& report
 ) {
     const auto& options = *static_cast<const Options*>(context);
-    if (!ground.software || !ground.colour || !ground.width || !ground.height ||
-        ground.width > texture_limit || ground.height > texture_limit || ground.width % edge ||
-        ground.height % edge ||
-        ground.tiles.size() != (ground.width / edge) * (ground.height / edge) ||
+    if (!ground.software || !ground.width || !ground.height || ground.width > texture_limit ||
+        ground.height > texture_limit ||
         (!ground.window && pixels.size() != ground.width * ground.height))
         throw std::runtime_error("Invalid ground view.");
+    if (ground.tiles.empty()) {
+        if (options.renderer != Renderer::hardware_2d || options.check_renderer_ladder ||
+            options.check_live_renderer || ground.window)
+            throw std::runtime_error("Expected a complete desktop texture.");
+    } else if (
+        !ground.colour || ground.width % edge || ground.height % edge ||
+        ground.tiles.size() != (ground.width / edge) * (ground.height / edge)
+    ) {
+        throw std::runtime_error("Invalid ground tiles.");
+    }
     if (const auto* w = ground.window) {
         if (!ground.finish || !w->width || !w->height || w->x >= edge || w->y >= edge ||
             w->width > w->screen_width || w->height > w->screen_height ||
@@ -625,13 +633,16 @@ GroundPresenter ground_presenter(Options& options) {
                word == "--hardware-acceleration" || word == "--no-hardware-acceleration" ||
                word == "--check-renderer-ladder" || word == "--check-live-renderer";
     });
-    // A renderer chosen in Settings can change between matches.
+    // Settings can change the drawing path during a match.
     if (playing && options.terrain_map.empty())
         return {&options, present_ground, false, [](void* context) {
                     const auto mode = static_cast<const Options*>(context)->renderer;
                     if (!mode)
                         return GroundPath::automatic;
-                    return *mode == Renderer::software ? GroundPath::software : GroundPath::layered;
+                    if (*mode == Renderer::software)
+                        return GroundPath::software;
+                    return *mode == Renderer::hardware_2d ? GroundPath::texture
+                                                          : GroundPath::layered;
                 }};
     return {&options, present_ground, options.check_live_renderer};
 }

@@ -125,7 +125,7 @@ struct MatchSoftware {
     /// @param sight true for shroud operations that also shade standing pictures
     void submit(oa_ref32 handle, const present::core::HandlerQuad& quad, bool sight = false);
 
-    /// Presents the frozen world with the screen layer drawn after the viewport reset.
+    /// Presents the complete desktop texture or the frozen world with its screen layer.
     /// @param[out] picture selected renderer and output pixels
     /// @param view active camera, sections and plot grid
     /// @param map loaded map elevations

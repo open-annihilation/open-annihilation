@@ -11716,7 +11716,8 @@ struct LiveBattle {
     std::optional<data::persist::SavedGame> resume{};
     bool external_saves{};
     bool use_left_click{};
-    bool software_selected{}; ///< explicit choice of the game's packed desktop
+    GroundPicture* ground{};    ///< shell choice, including changes accepted during play
+    oa::app::GroundPath path{}; ///< path used for the previous frame
     uint32_t display_frames{};
     std::ostringstream report{};
     formats::tnt::KingdomsMap terrain{};
@@ -12482,6 +12483,12 @@ std::string step_battle(
         state.battle_controls->pulse_cards(
             fixed ? battle.display_frames : display_clock(state), battle_cursor(battle)
         );
+    // Choose before the world walk so capture and presentation use the same settings.
+    const auto path =
+        battle.ground ? battle.ground->presenter.path() : oa::app::GroundPath::automatic;
+    const bool changed = path != battle.path;
+    battle.path = path;
+    state.picture = path == oa::app::GroundPath::layered ? battle.ground : nullptr;
     const bool first = !state.presenting;
     const bool had_arrived = state.arrived.has_value();
     if (first) {
@@ -12519,18 +12526,19 @@ std::string step_battle(
             " battle at tick " + std::to_string(game.sim_tick) + ", visible units " +
             std::to_string(game.hot_index) + "."
         );
-    const bool report_picture = finished || (first && state.picture);
+    auto* output = path == oa::app::GroundPath::texture ? battle.ground : state.picture;
+    const bool report_picture = finished || ((first || changed) && output);
     if (!report_picture && !battle.report.view().empty())
         messages.push_back(battle.report.str());
     if (auto problem = draw_battle_panels(state, store, state.picture); !problem.empty())
         return problem;
-    if (state.picture) {
-        state.software->present(*state.picture, state.battle, battle.terrain, battle.report);
+    if (output) {
+        state.software->present(*output, state.battle, battle.terrain, battle.report);
         // Live snapshots use the final window frame, including its colour expansion.
-        state.picture->pixels.clear();
+        output->pixels.clear();
     }
     frame = state.software->frame;
-    if (battle.software_selected && (first || finished))
+    if (path == oa::app::GroundPath::software && (first || changed || finished))
         messages.emplace_back("Renderer: software (packed desktop)");
     if (report_picture)
         messages.push_back(battle.report.str());
@@ -12716,15 +12724,10 @@ std::string check_match(
     setup->trace_path = trace_digest;
     setup->report = &out;
     setup->snapshot_tick = ticks;
-    if ((snapshot || live) && picture) {
-        const auto path = picture->presenter.path();
-        if (path == oa::app::GroundPath::layered)
-            setup->picture = picture;
-        if (live)
-            live->software_selected = path == oa::app::GroundPath::software;
-    }
-    if (setup->picture) {
-        setup->visual.damage_bars = setup->picture->show_damage;
+    if ((snapshot || live) && picture &&
+        picture->presenter.path() == oa::app::GroundPath::layered) {
+        setup->picture = picture;
+        setup->visual.damage_bars = picture->show_damage;
         if (picture->pointer) {
             setup->pointer_received = true;
             game.mouse_x = picture->pointer->first;
@@ -13078,7 +13081,9 @@ std::string check_match(
     out << '\n';
     if (live && completed && !(story && story->victory)) {
         setup->report = &live->report;
-        if (setup->picture)
+        live->ground = picture;
+        // Only a turned camera reads map elevations. Classic frames use the match tiles.
+        if (picture && picture->presenter.turned)
             live->terrain = map;
         live->state = std::move(setup);
     }

@@ -56,6 +56,20 @@ uint16_t packed(uint32_t colour) {
     );
 }
 
+/// Expand a packed desktop or a completed world pass to the same display colours.
+void expand_frame(const present::surface::Frame& frame, std::span<uint32_t> pixels) {
+    present::output::convert_xrgb(
+        frame,
+        0,
+        0,
+        frame.width(),
+        frame.height(),
+        reinterpret_cast<uint8_t*>(pixels.data()),
+        static_cast<std::size_t>(frame.width()) * sizeof(uint32_t),
+        present::output::display_rgb565
+    );
+}
+
 /// Collect one layer while the match still owns its piece and animation data.
 struct PosedLayer {
     const present::model::ModelMesh& model;
@@ -328,16 +342,7 @@ struct BattlePicture {
             } else
                 draw(target, command);
         }
-        present::output::convert_xrgb(
-            frame,
-            0,
-            0,
-            frame.width(),
-            frame.height(),
-            reinterpret_cast<uint8_t*>(pixels.data()),
-            window.screen_width * sizeof(uint32_t),
-            present::output::display_rgb565
-        );
+        expand_frame(frame, pixels);
         if (layers.standing)
             standing(target, layers);
         // Decoding a label borrows the target, so finish the terrain readback first.
@@ -419,6 +424,22 @@ void MatchSoftware::present(
     const formats::tnt::KingdomsMap& map,
     std::ostream& report
 ) {
+    const auto send = [&](const oa::app::GroundView& ground) {
+        picture.pixels.resize(static_cast<std::size_t>(frame.pixel_count()));
+        picture.presenter.draw(picture.presenter.context, ground, picture.pixels, report);
+        std::transform(picture.pixels.begin(), picture.pixels.end(), frame.pixels(), packed);
+    };
+    if (picture.presenter.path() == oa::app::GroundPath::texture) {
+        oa::app::GroundView desktop{};
+        desktop.width = static_cast<uint32_t>(frame.width());
+        desktop.height = static_cast<uint32_t>(frame.height());
+        desktop.context = &frame;
+        desktop.software = [](void* context, std::span<uint32_t> pixels) {
+            expand_frame(*static_cast<const present::surface::Frame*>(context), pixels);
+        };
+        send(desktop);
+        return;
+    }
     const auto& game = view.game;
     if (!terrain_end || game.view_x < 0 || game.view_y < 0)
         ui::hud::not_implemented("battle camera");
@@ -476,9 +497,7 @@ void MatchSoftware::present(
         return q.sight && q.weighted;
     });
     report << "Mixed shroud cells: " << mixed << ".\n";
-    picture.pixels.resize(overlay.size());
-    picture.presenter.draw(picture.presenter.context, ground, picture.pixels, report);
-    std::transform(picture.pixels.begin(), picture.pixels.end(), frame.pixels(), packed);
+    send(ground);
 }
 
 } // namespace oa::kingdoms::app

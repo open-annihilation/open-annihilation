@@ -50,7 +50,7 @@ struct GroundLayers {
     void (*place)(void*, const GroundMaterial&){};
 };
 
-/// A whole-tile crop. The game keeps the tiles and heights alive through the draw.
+/// A whole-tile crop or a complete desktop. The game owns the samples through the draw.
 struct GroundView {
     /// Maximum width or height of the terrain page and its output surface in pixels.
     static constexpr uint32_t texture_limit = 2048;
@@ -58,9 +58,9 @@ struct GroundView {
     void* context{};
     /// Draw the crop into packed opaque XRGB pixels. Required.
     void (*software)(void*, std::span<uint32_t>){};
-    /// Widen a packed terrain sample to opaque XRGB. Required.
+    /// Widen a packed terrain sample to opaque XRGB. Required with tiles.
     uint32_t (*colour)(uint16_t){};
-    /// Row-major pointers to tightly packed 32 by 32 tiles.
+    /// Row-major pointers to tightly packed 32 by 32 tiles. Empty for a desktop texture.
     std::span<const uint16_t* const> tiles{};
     uint32_t width{};  ///< crop width in pixels
     uint32_t height{}; ///< crop height in pixels
@@ -69,7 +69,7 @@ struct GroundView {
     /// Map elevations, one per 16 by 16 cell.
     std::span<const uint8_t> heights{};
     uint32_t columns{}; ///< cells in a map row
-    /// Null presents the entire tile crop with no desktop.
+    /// Null presents the whole picture without a separate overlay.
     const GroundWindow* window{};
     /// Apply frozen world operations to card readback before the desktop. Null for bare ground.
     /// On a turn, return standing pictures separately for depth testing.
@@ -77,8 +77,9 @@ struct GroundView {
 };
 
 /// Automatic and Software draw straight to the game's packed desktop.
-/// A layered presentation also needs the world commands and a separate overlay.
-enum class GroundPath { automatic, software, layered };
+/// A texture uploads the finished desktop. Only a layered presentation
+/// needs the world commands and a separate overlay.
+enum class GroundPath { automatic, software, texture, layered };
 
 /// A synchronous terrain picture requested by the application.
 struct GroundPresenter {
@@ -87,10 +88,10 @@ struct GroundPresenter {
     /// Draw into packed opaque XRGB and report the path. Null keeps the game's own surface.
     void (*draw)(void*, const GroundView&, std::span<uint32_t>, std::ostream&){};
     bool turned{}; ///< the caller also needs world geometry
-    /// Queries the menu choice when a match starts. Null always uses the supplied draw function.
+    /// Queries the current menu choice. Null always uses the supplied draw function.
     GroundPath (*selected)(void*){};
 
-    /// Selects the drawing path at the start of a match.
+    /// Selects the drawing path before drawing the world.
     /// @return the game's default when the shell supplies no draw function
     [[nodiscard]] GroundPath path() const {
         if (!draw)
