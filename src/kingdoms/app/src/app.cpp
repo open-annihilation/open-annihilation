@@ -542,6 +542,10 @@ bool headless_event(
         made.y = event.y;
     }
     switch (event.kind) {
+    case automation::InputKind::wheel:
+        made.kind = MenuEvent::Kind::wheel;
+        made.notches = static_cast<float>(event.wheel_y);
+        return true;
     case automation::InputKind::pad_down:
         made.kind = MenuEvent::Kind::pad;
         made.key = static_cast<int32_t>(event.pad);
@@ -1479,6 +1483,8 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
 
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
+    if (event.kind == MenuEvent::Kind::wheel)
+        return runtime.overlay.wheel(event.x, event.y, event.notches);
     if (event.right && !runtime.showing_battle)
         return false;
     if (runtime.chooser)
@@ -2101,7 +2107,8 @@ int started(const Launch& launch) {
             for (const auto& event : step.events) {
                 if (step.frame > 1) {
                     if (!headless_event(runtime, event, point) ||
-                        point.kind == MenuEvent::Kind::pad) {
+                        point.kind == MenuEvent::Kind::pad ||
+                        point.kind == MenuEvent::Kind::wheel) {
                         write_problem(
                             "A battle frame takes a mouse or keyboard event in game space."
                         );

@@ -51,8 +51,9 @@ def controls(command):
     # off Left-click orders and accept. Escape resumes the same battle.
     with tempfile.TemporaryDirectory() as folder:
         profile = Path(folder) / "preferences.conf"
-        change = [key(1073741882, 58), click(88, 204), click(554, 195),
-                  click(518, 259), click(518, 377), key(27, 41)]
+        scroll = click(412, 290)[:1] + [dict(kind="wheel", dx=0, dy=-9)]
+        change = [key(1073741882, 58), click(88, 204), scroll,
+                  click(518, 268), click(518, 377), key(27, 41)]
         check_secondary_move("change order button", change, preferences_file=profile)
         check_secondary_move("reload order button", [], preferences_file=profile)
 

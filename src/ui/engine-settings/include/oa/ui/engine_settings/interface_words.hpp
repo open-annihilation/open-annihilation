@@ -15,6 +15,8 @@ namespace oa::ui::engine_settings {
 /// lists together and keeps one of each text.
 inline constexpr std::string_view interface_words[] = {
     ". Choose it again to try again.",
+    "0 to 127.",
+    "0 to 64.",
     "1 change of your own",
     "1 setting changed",
     "2",
@@ -385,6 +387,7 @@ inline constexpr std::string_view interface_words[] = {
     "Large",
     "Larger",
     "Launch files (.oalaunch)",
+    "Left-click orders",
     "Left-handed",
     "Left-handed layout",
     "Let go before the end: nothing happens.",
@@ -512,6 +515,7 @@ inline constexpr std::string_view interface_words[] = {
     "Paused during the game",
     "Performance graph",
     "Placement by Builder",
+    "Play music",
     "Playing",
     "Plays Enhanced Mode, Revision {revision}, in skirmishes, campaigns and the battle rooms you "
     "host. Applies from the next game.",
@@ -621,6 +625,7 @@ inline constexpr std::string_view interface_words[] = {
     "Soft edges where the graphics card draws the battlefield (3D).",
     "Softer aircraft shadows, laid under every unit and tree (3D).",
     "Solid",
+    "Sound effects",
     "Squad Assignment",
     "Standard",
     "Start playing",
@@ -698,6 +703,7 @@ inline constexpr std::string_view interface_words[] = {
     "Trackpads",
     "Try it here",
     "Turn every helper off",
+    "Turn off to give orders with a right-click.",
     "Turning the controller fine-tunes the pointer.",
     "Turns the building being placed.",
     "Two presses this close are a double press, and two clicks a double click.",
@@ -713,6 +719,7 @@ inline constexpr std::string_view interface_words[] = {
     "Unit Voice Fixes",
     "Unit limit",
     "Unit size",
+    "Unit speech",
     "Units",
     "Units and shots move 30 times a second, as the game drew them; fast spins may flicker.",
     "Units are drawn as models at every zoom. Far out on a large map, needs a fast CPU.",

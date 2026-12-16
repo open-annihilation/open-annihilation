@@ -58,6 +58,10 @@ bool SettingsDialog::key(kit::Key key) {
     return finish(engine_settings::dialog_key(dialog_, key));
 }
 
+bool SettingsDialog::wheel(int x, int y, float notches) {
+    return finish(engine_settings::dialog_wheel(dialog_, x - origin_.x, y - origin_.y, notches));
+}
+
 bool SettingsDialog::pointer(library::PointerKind kind, int x, int y) {
     x -= origin_.x;
     y -= origin_.y;

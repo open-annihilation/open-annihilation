@@ -31,6 +31,7 @@ struct MenuEvent {
         key,     ///< a key went down
         key_up,  ///< a key came up
         pad,     ///< a gamepad button went down
+        wheel,   ///< the wheel turned over (x, y)
     };
     Kind kind{};
     int32_t x{}; ///< the pointer's column
@@ -41,6 +42,7 @@ struct MenuEvent {
     bool focused{true};  ///< keyboard focus when the pointer event arrived
     bool right{};        ///< secondary mouse button on a press or release
     bool double_click{}; ///< second click of a double click
+    float notches{};     ///< vertical wheel travel, positive towards the top
 };
 
 } // namespace oa::kingdoms::app

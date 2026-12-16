@@ -242,6 +242,15 @@ namespace {
         made.x = static_cast<int32_t>(event.tfinger.x);
         made.y = static_cast<int32_t>(event.tfinger.y);
         return true;
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (event.wheel.which == SDL_TOUCH_MOUSEID)
+            return false;
+        made.kind = MenuEvent::Kind::wheel;
+        made.x = static_cast<int32_t>(event.wheel.mouse_x);
+        made.y = static_cast<int32_t>(event.wheel.mouse_y);
+        made.notches =
+            event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
+        return true;
     case SDL_EVENT_MOUSE_MOTION:
         if (event.motion.which == SDL_TOUCH_MOUSEID)
             return false;

@@ -49,6 +49,13 @@ class SettingsDialog {
     /// @return true to dismiss Settings
     [[nodiscard]] bool key(kit::Key key);
 
+    /// Scrolls the pane at the pointer.
+    /// @param x pointer column in menu points
+    /// @param y pointer row in menu points
+    /// @param notches wheel travel, positive towards the top
+    /// @return true to dismiss Settings
+    [[nodiscard]] bool wheel(int x, int y, float notches);
+
     /// Routes a mouse or touch event.
     ///
     /// @param kind the pointer action

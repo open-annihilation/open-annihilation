@@ -117,6 +117,22 @@
 	it=*** {units} è diverso sulla macchina di {player} e non si può costruire in questa battaglia.;
 	}
 
+[0 to 127.]
+	{
+	de=0 bis 127.;
+	fr=De 0 à 127.;
+	es=De 0 a 127.;
+	it=Da 0 a 127.;
+	}
+
+[0 to 64.]
+	{
+	de=0 bis 64.;
+	fr=De 0 à 64.;
+	es=De 0 a 64.;
+	it=Da 0 a 64.;
+	}
+
 [1 other unit]
 	{
 	de=1 weitere Einheit;
@@ -557,6 +573,14 @@
 	it=Schieramento;
 	}
 
+[Sound effects]
+	{
+	de=Soundeffekte;
+	fr=Effets sonores;
+	es=Efectos de sonido;
+	it=Effetti sonori;
+	}
+
 [Sound mode]
 	{
 	de=Tonmodus;
@@ -638,6 +662,14 @@
 	}
 
 [Unit sounds]
+	{
+	de=Einheitenstimmen;
+	fr=Voix des unités;
+	es=Voces de las unidades;
+	it=Voci delle unità;
+	}
+
+[Unit speech]
 	{
 	de=Einheitenstimmen;
 	fr=Voix des unités;
@@ -7605,6 +7637,14 @@
 	it=Clic sinistro;
 	}
 
+[Left-click orders]
+	{
+	de=Befehle per Linksklick;
+	fr=Ordres par clic gauche;
+	es=Órdenes con clic izquierdo;
+	it=Ordini con clic sinistro;
+	}
+
 [Left-handed]
 	{
 	de=Linkshändig;
@@ -10179,6 +10219,14 @@
 	fr=Plateforme;
 	es=Plataforma;
 	it=Piattaforma;
+	}
+
+[Play music]
+	{
+	de=Musik abspielen;
+	fr=Lire la musique;
+	es=Reproducir música;
+	it=Riproduci musica;
 	}
 
 [Play or pause]
@@ -13827,6 +13875,14 @@
 	fr=Active-le dans la Bibliothèque.;
 	es=Actívala en la Biblioteca.;
 	it=Attivala nella Biblioteca.;
+	}
+
+[Turn off to give orders with a right-click.]
+	{
+	de=Ausschalten, um Befehle per Rechtsklick zu erteilen.;
+	fr=Désactiver pour donner des ordres par clic droit.;
+	es=Desactiva para dar órdenes con el botón derecho.;
+	it=Disattiva per dare ordini con il tasto destro.;
 	}
 
 [Turn off {name}?]

@@ -2578,6 +2578,7 @@ bool MenuInput::handle(const MenuEvent& event) {
     const auto codes = gui::window_codes();
     WindowMessage message;
     switch (event.kind) {
+    case MenuEvent::Kind::wheel:
     case MenuEvent::Kind::pad:
         return false;
     case MenuEvent::Kind::move:

@@ -497,6 +497,16 @@ bool Overlay::pointer(library::PointerKind kind, int x, int y) {
     );
 }
 
+bool Overlay::wheel(int x, int y, float notches) {
+    if (settings_open_)
+        return refresh_settings(settings_->wheel(x, y, notches));
+    if (!model_ || question_)
+        return false;
+    return take(
+        library::library_wheel(*model_, state_, list_, {x - origin_.x, y - origin_.y}, notches)
+    );
+}
+
 bool Overlay::release(int x, int y) {
     return modal() && pointer(library::PointerKind::up, x, y);
 }

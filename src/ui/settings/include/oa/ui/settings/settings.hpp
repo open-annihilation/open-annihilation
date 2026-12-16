@@ -219,6 +219,13 @@ class Overlay {
     /// Routes a click or a tap, in menu points.
     bool touch(int x, int y);
 
+    /// Scrolls Settings or the Library under the pointer.
+    /// @param x pointer column in menu points
+    /// @param y pointer row in menu points
+    /// @param notches wheel travel, positive towards the top
+    /// @return whether the overlay handled the turn
+    bool wheel(int x, int y, float notches);
+
     /// Releases a pointer over the Library.
     bool release(int x, int y);
 
