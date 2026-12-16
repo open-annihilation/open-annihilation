@@ -69,3 +69,18 @@ The launch owner supplies the program path and profile reader through
 `SettingsHooks`. A missing service stops the game when reached.
 `kingdoms-netgame-lobby-settings` checks path selection, limits, failed
 reads, the live copy and connection changes.
+
+## Host, readiness and departure
+
+`lobby/seats.hpp` and `src/net-lobby-05.cpp` use the session's ten playing
+seats and their setup blocks. Host selection checks status and the host
+byte regardless of occupancy. An empty seat or a missing open flag counts
+only with a remote player present, all live seats ready and a player count
+other than one.
+
+The session handles colour requests and drops players by network id.
+`SeatHooks` supplies the remote count and reporter shutdown. Missing
+services stop the game when reached. With sending disabled, leaving the
+room skips both the drops and reporter shutdown.
+`kingdoms-netgame-lobby-seats` checks the seat limits, flags, colour
+arguments and order of departure calls.
