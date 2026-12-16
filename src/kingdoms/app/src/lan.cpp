@@ -734,10 +734,14 @@ std::string LanRoom::connect() {
     return {};
 }
 
-std::string LanRoom::poll() {
+std::string LanRoom::poll(bool interactive) {
     if (stage() < LanStage::waiting || stage() >= LanStage::starting)
         return {};
-    if (room->expired())
+    const bool awaiting_player = (room->hosting && stage() == LanStage::waiting) ||
+                                 stage() == LanStage::seated || stage() == LanStage::ready;
+    if (interactive && awaiting_player)
+        room->began = sock::host_now_ms(&room->socket);
+    else if (room->expired())
         return "Timed out waiting for the other Kingdoms player.";
     if (!room->advance())
         return "The players could not agree on the Kingdoms battle room.";
@@ -1088,7 +1092,7 @@ std::string exchange_lan_setup(
     while (peer.stage() != LanStage::ready) {
         if (!hosting && peer.stage() == LanStage::seated)
             return peer.ready_guest();
-        if (auto error = peer.poll(); !error.empty())
+        if (auto error = peer.poll(false); !error.empty())
             return error;
     }
     return {};

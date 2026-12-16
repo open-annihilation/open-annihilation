@@ -1049,16 +1049,21 @@ bool io_send_stream(void* context, const Address& to, const uint8_t* bytes, std:
         c = free_connection(h);
         if (c == nullptr || to.port == 0)
             return false;
-        const intptr_t fd = open_socket(SOCK_STREAM);
+        intptr_t fd = open_socket(SOCK_STREAM);
         if (!socket_valid(fd))
             return false;
+        // The peer replies to the stream's source address on our listening port.
+        BindMiss miss{};
+        if (ipv4_value(h->config.bind_ip) && !bind_range(fd, h->config.bind_ip, 0, 0, &miss)) {
+            close_socket(&fd);
+            return false;
+        }
         set_option(fd, IPPROTO_TCP, TCP_NODELAY, 1);
         note_overlay_direct(to.ip);
         const sockaddr_in s = to_sockaddr(to);
         const int r = connect(native(fd), reinterpret_cast<const sockaddr*>(&s), sizeof s);
         if (r != 0 && !would_block()) {
-            intptr_t tmp = fd;
-            close_socket(&tmp);
+            close_socket(&fd);
             return false;
         }
         init_connection(c, fd, to);

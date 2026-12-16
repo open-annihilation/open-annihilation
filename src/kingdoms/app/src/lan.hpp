@@ -72,8 +72,9 @@ class LanRoom {
     /// @return empty on success, otherwise a description of the problem
     [[nodiscard]] std::string connect();
     /// Pumps the network until the next frame or a room transition.
+    /// @param interactive allow players time to join, choose sides and press Play
     /// @return empty while the session remains usable
-    [[nodiscard]] std::string poll();
+    [[nodiscard]] std::string poll(bool interactive);
     /// Publishes a local choice while the player can still change sides.
     /// @param side installed side with a starting commander
     /// @return a message if the change could not be sent

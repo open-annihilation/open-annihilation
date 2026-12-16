@@ -933,7 +933,7 @@ bool poll_room(Runtime& runtime) {
     const bool host = lan.info(lan.game().local_seat).host != 0;
     if (before != LanStage::starting) {
         do {
-            if (auto error = lan.poll(); !error.empty())
+            if (auto error = lan.poll(!runtime.headless); !error.empty())
                 return connection_error(runtime, std::move(error));
         } while (runtime.headless && lan.stage() < LanStage::starting &&
                  !(host && lan.stage() == LanStage::ready) &&
