@@ -33,6 +33,8 @@ struct FeatureDraw {
     /// Optional submission of a standing body with its terrain elevation.
     void (*standing)(void*, const formats::gaf::Frame*, int32_t, int32_t, int32_t){};
     void (*draw)(void*, const formats::gaf::Frame*, int32_t, int32_t, uint8_t, int32_t, uint32_t){};
+    /// Draws a live feature's attached emitter after its picture layers.
+    void (*effect)(void*, oa_ref32){};
 };
 
 /// Projects a feature using its four terrain corners and draws its pictures in depth order.

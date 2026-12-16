@@ -8,6 +8,7 @@
 #include <bit>
 #include <cstring>
 #include <memory>
+#include <type_traits>
 
 namespace {
 using namespace oa::kingdoms;
@@ -1054,19 +1055,221 @@ inline constexpr DrawMapFeatureCall draw_map_feature_calls[] = {
 };
 // End of reference cases nyrkzxznwv.
 
-struct Draws {
+// Reference cases, generated: set pztpyyysrs, 2 cases. Do not edit by hand.
+enum FeatureSmokeBuffer : int8_t {
+    feature_smoke_game,
+    feature_smoke_options,
+    feature_smoke_graphics,
+    feature_smoke_plots,
+    feature_smoke_type,
+    feature_smoke_anim,
+    feature_smoke_device,
+    feature_smoke_table,
+    feature_smoke_emitter,
+    feature_smoke_ops
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FeatureSmokeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct FeatureSmokeCase {
+    const char* name{};
+    FeatureSmokeRef origin{};
+    int32_t x{};
+    int32_t z{};
+    int32_t game_vx{};
+    int32_t game_vy{};
+    FeatureSmokeRef game_types{};
+    uint32_t game_width{};
+    FeatureSmokeRef game_anim{};
+    FeatureSmokeRef options_graphics{};
+    uint8_t graphics_shadows{};
+    uint8_t plots_h0{};
+    uint8_t plots_h1{};
+    uint8_t plots_h2{};
+    uint8_t plots_h3{};
+    uint8_t plots_bits{};
+    int16_t type_width{};
+    int16_t type_depth{};
+    uint32_t type_body{};
+    uint32_t type_shade{};
+    uint32_t type_bits{};
+    uint8_t anim_shadow{};
+    uint32_t anim_front{};
+    uint32_t anim_back{};
+    FeatureSmokeRef anim_effect{};
+    FeatureSmokeRef device_methods{};
+    uint32_t table_state{};
+    FeatureSmokeRef emitter_methods{};
+    uint32_t ops_paint{};
+    FeatureSmokeRef match{};
+    FeatureSmokeRef settings{};
+    /// Index into feature_smoke_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr FeatureSmokeCase feature_smoke_cases[] = {
+    {"living",
+     {feature_smoke_plots, 0},
+     18,
+     23,
+     301,
+     367,
+     {feature_smoke_type, 0},
+     3u,
+     {feature_smoke_anim, 0},
+     {feature_smoke_graphics, 0},
+     1u,
+     0u,
+     3u,
+     45u,
+     113u,
+     8u,
+     2,
+     3,
+     11u,
+     13u,
+     1u,
+     4u,
+     0u,
+     0u,
+     {feature_smoke_emitter, 0},
+     {feature_smoke_table, 0},
+     5220688u,
+     {feature_smoke_ops, 0},
+     4813504u,
+     {feature_smoke_game, 0},
+     {feature_smoke_options, 0},
+     0,
+     14},
+    {"lit",
+     {feature_smoke_plots, 0},
+     18,
+     23,
+     301,
+     367,
+     {feature_smoke_type, 0},
+     3u,
+     {feature_smoke_anim, 0},
+     {feature_smoke_graphics, 0},
+     1u,
+     0u,
+     3u,
+     45u,
+     113u,
+     8u,
+     2,
+     3,
+     11u,
+     13u,
+     15u,
+     4u,
+     9u,
+     17u,
+     {feature_smoke_emitter, 0},
+     {feature_smoke_table, 0},
+     5220688u,
+     {feature_smoke_ops, 0},
+     4813504u,
+     {feature_smoke_game, 0},
+     {feature_smoke_options, 0},
+     14,
+     18},
+};
+
+enum FeatureSmokeCalled : uint8_t {
+    feature_smoke_calls_manager,
+    feature_smoke_calls_acquire,
+    feature_smoke_calls_release,
+    feature_smoke_calls_current,
+    feature_smoke_calls_first,
+    feature_smoke_calls_draw,
+    feature_smoke_calls_state,
+    feature_smoke_calls_effect
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct FeatureSmokeCall {
+    FeatureSmokeCalled called{};
+    uint8_t argument_count{};
+    FeatureSmokeRef arguments[6]{};
+    FeatureSmokeRef result{};
+};
+
+inline constexpr FeatureSmokeCall feature_smoke_calls[] = {
+    {feature_smoke_calls_manager, 0, {}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_acquire, 1, {{feature_smoke_device, 0}}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_current, 1, {{feature_smoke_anim, 16}}, {-1, 101}},
+    {feature_smoke_calls_current, 1, {{feature_smoke_anim, 4}}, {-1, 102}},
+    {feature_smoke_calls_draw,
+     6,
+     {{-1, 101}, {-1, 3}, {-1, 5}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {feature_smoke_calls_draw,
+     6,
+     {{-1, 102}, {-1, 3}, {-1, 5}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {feature_smoke_calls_manager, 0, {}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_acquire, 1, {{feature_smoke_device, 0}}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_state, 2, {{feature_smoke_device, 0}, {-1, 5}}, {-1, 0}},
+    {feature_smoke_calls_effect, 1, {{feature_smoke_emitter, 0}}, {-1, 0}},
+    {feature_smoke_calls_manager, 0, {}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_release, 1, {{feature_smoke_device, 0}}, {-1, 0}},
+    {feature_smoke_calls_manager, 0, {}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_release, 1, {{feature_smoke_device, 0}}, {-1, 0}},
+    {feature_smoke_calls_manager, 0, {}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_acquire, 1, {{feature_smoke_device, 0}}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_current, 1, {{feature_smoke_anim, 16}}, {-1, 101}},
+    {feature_smoke_calls_current, 1, {{feature_smoke_anim, 81}}, {-1, 102}},
+    {feature_smoke_calls_current, 1, {{feature_smoke_anim, 69}}, {-1, 103}},
+    {feature_smoke_calls_current, 1, {{feature_smoke_anim, 4}}, {-1, 104}},
+    {feature_smoke_calls_draw,
+     6,
+     {{-1, 101}, {-1, 3}, {-1, 5}, {-1, 1}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {feature_smoke_calls_draw,
+     6,
+     {{-1, 102}, {-1, 3}, {-1, 5}, {-1, 1}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {feature_smoke_calls_draw,
+     6,
+     {{-1, 104}, {-1, 3}, {-1, 5}, {-1, 1}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {feature_smoke_calls_draw,
+     6,
+     {{-1, 103}, {-1, 3}, {-1, 5}, {-1, 1}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {feature_smoke_calls_manager, 0, {}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_acquire, 1, {{feature_smoke_device, 0}}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_state, 2, {{feature_smoke_device, 0}, {-1, 5}}, {-1, 0}},
+    {feature_smoke_calls_effect, 1, {{feature_smoke_emitter, 0}}, {-1, 0}},
+    {feature_smoke_calls_manager, 0, {}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_release, 1, {{feature_smoke_device, 0}}, {-1, 0}},
+    {feature_smoke_calls_manager, 0, {}, {feature_smoke_device, 0}},
+    {feature_smoke_calls_release, 1, {{feature_smoke_device, 0}}, {-1, 0}},
+};
+// End of reference cases pztpyyysrs.
+
+template <const auto& Calls>
+struct PictureTrace {
     size_t index{};
     const size_t stop{};
     std::array<Frame, 203> frames{};
 
-    const DrawMapFeatureCall& take(DrawMapFeatureCalled which) {
+    const auto& take(uint8_t which) {
         OA_CHECK(index < stop);
-        const auto& call = std::span(draw_map_feature_calls)[index++];
+        const auto& call = std::span(Calls)[index++];
         OA_CHECK(call.called == which);
         return call;
     }
 
-    static Draws& get(void* p) { return *static_cast<Draws*>(p); }
+    static PictureTrace& get(void* p) { return *static_cast<PictureTrace*>(p); }
 };
 
 // Reference cases, generated: set gjjxqqgwnv, 6 cases. Do not edit by hand.
@@ -1709,8 +1912,18 @@ void check(const Case& c) {
         cursor.frame = static_cast<uint16_t>(offset);
         sim::features::set_picture_cursor(live, offset, cursor);
     }
+    using Draws = std::conditional_t<requires {
+        c.anim_effect;
+    }, PictureTrace<feature_smoke_calls>, PictureTrace<draw_map_feature_calls>>;
     Draws trace{c.first_call, c.first_call + c.call_count};
     present::model::FeatureDraw h{&trace, c.graphics_shadows != 0};
+    if constexpr (requires { c.anim_effect; }) {
+        live.effect = static_cast<oa_ref32>(c.anim_effect.buffer);
+        h.effect = [](void* p, oa_ref32 link) {
+            const auto& call = Draws::get(p).take(feature_smoke_calls_effect);
+            OA_CHECK(link == static_cast<oa_ref32>(call.arguments[0].buffer));
+        };
+    }
     h.acquire = [](void* p) -> oa_ref32 {
         auto& log = Draws::get(p);
         log.take(draw_map_feature_calls_manager);
@@ -1761,6 +1974,8 @@ void check(const Case& c) {
 
 int main() {
     for (const auto& c : feature_model_cases)
+        check(c);
+    for (const auto& c : feature_smoke_cases)
         check(c);
     for (const auto& c : draw_map_feature_cases)
         check(c);

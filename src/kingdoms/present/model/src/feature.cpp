@@ -114,8 +114,11 @@ void render_draw_map_feature(
             not_implemented("feature drawing state");
         const auto device = hooks.acquire(ctx);
         hooks.state(ctx, device, 5);
-        if (live->effect)
-            not_implemented("feature attached effect");
+        if (live->effect) {
+            if (!hooks.effect)
+                not_implemented("feature attached effect");
+            hooks.effect(ctx, live->effect);
+        }
         hooks.release(ctx);
     }
     hooks.release(ctx);

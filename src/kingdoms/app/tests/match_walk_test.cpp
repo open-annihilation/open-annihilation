@@ -101,6 +101,66 @@ void check_behavior(const app::MatchWalk& state) {
     weapons.clear();
 }
 
+void check_area_effects(app::MatchWalk& state) {
+    namespace walk = sim::core::walk;
+    auto& env = state.env;
+    auto& game = *env.game;
+    game.unit_grid_x = game.unit_grid_y = 1;
+    sim::map::GridCell cell{};
+    cell.head = 2;
+    std::array<KingdomsUnit, 3> units{};
+    env.units = units.data();
+    env.unit_count = 3;
+    env.map.game = &game;
+    env.map.units = env.units;
+    env.map.units_end = &units.back();
+    env.map.world_grid = &cell;
+    walk::WalkHooks hooks{};
+    state.bind(hooks);
+
+    auto& source = units[1];
+    source.slot_index = 1;
+    source.type_index = 1;
+    source.seat = 1;
+    source.flags = 2;
+    auto& target = units[2];
+    target.slot_index = 2;
+    target.type_index = 2;
+    target.seat = 2;
+    target.flags = 16777216;
+    target.pos_z = 131072;
+    target.armor_work = target.attack_work = 1.0f;
+    game.players[1].index = 1;
+    KingdomsAdjust rule{};
+    rule.adjustment = 4.0f;
+    rule.radius = 2;
+    rule.affects_enemy = 1;
+    walk::AreaQuery query{walk::AreaKind::armor, &source, &rule};
+    const std::array<int32_t, 3> origin{};
+    hooks.visit_area(hooks.context, origin.data(), 131072, &query);
+    OA_CHECK(target.armor_work == 4.0f && target.attack_work == 1.0f);
+    query.kind = walk::AreaKind::attack;
+    hooks.visit_area(hooks.context, origin.data(), 131072, &query);
+    OA_CHECK(target.armor_work == 4.0f && target.attack_work == 4.0f);
+
+    source.type_index = 3;
+    source.flags = 1;
+    source.pos_x = 196608;
+    source.pos_z = -262144;
+    target.type_index = 4;
+    target.pos_z = 0;
+    game.players[0].allied[3] = 1;
+    game.players[1].index = 3;
+    rule.adjustment = 3.5f;
+    rule.edge_effectiveness = 0.25f;
+    rule.radius = 8;
+    rule.affects_enemy = 0;
+    query.kind = walk::AreaKind::joy;
+    query.found = 3;
+    const std::array<int32_t, 3> center{196608, 0, -262144};
+    hooks.visit_area(hooks.context, center.data(), 524288, &query);
+    OA_CHECK(query.found == 4);
+}
 } // namespace
 
 int main() {
@@ -336,5 +396,6 @@ int main() {
     pool.level = 8;
     walk::sim_step_units_and_send_state(game, hooks);
     OA_CHECK(pool.level == 1 && pool.wasted == 7);
+    check_area_effects(state);
     return oa::test::check_exit_status();
 }

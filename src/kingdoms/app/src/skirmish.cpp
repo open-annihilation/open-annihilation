@@ -327,10 +327,11 @@ struct ModelWake {
     }
 };
 
-/// Each model owns a ten-puff ring and one sentinel.
+/// Each smoking model or feature owns a ten-puff ring and one sentinel.
 struct ModelSmoke {
+    static constexpr uint32_t capacity = 10;
     effects::SmokeStorage storage{};
-    std::array<effects::ParticleNode<effects::SmokePuff>, 11> nodes{};
+    std::array<effects::ParticleNode<effects::SmokePuff>, capacity + 1> nodes{};
     effects::MatchEmitters emitters{nullptr, &storage.slot.emitter, {}, {nodes, 0, 1}, {}};
 
     ModelSmoke(oa_ref32 link) {
@@ -671,6 +672,7 @@ struct Setup {
     present::model::ModelScene scene{display};
     KingdomsSide feature_colours{};
     std::array<MatchModel, model_count> models{};
+    std::array<std::optional<ModelSmoke>, OA_KINGDOMS_FEATURE_ANIM_COUNT> feature_smoke{};
 
     struct ScriptSound {
         Setup* match{};
@@ -2131,11 +2133,42 @@ constexpr auto fire_base = 2 * Setup::model_count;
 
 constexpr auto smoke_base = 3 * Setup::model_count;
 
-ModelSmoke& model_smoke(Setup& state, oa_ref32 link) {
+constexpr auto feature_smoke_base = smoke_base + Setup::model_count;
+
+ModelSmoke& attached_smoke(Setup& state, oa_ref32 link) {
+    if (link > feature_smoke_base)
+        return state.feature_smoke.at(link - feature_smoke_base - 1).value();
     auto& smoke = state.models.at(link - smoke_base - 1).smoke;
     if (!smoke || smoke->storage.slot.reference != link)
         records::not_implemented("model smoke");
     return *smoke;
+}
+
+/// Piece effects and burning features draw from the same match particle sequences.
+template <class Point, class Count, class Flag>
+void spawn_attached_smoke(
+    void* owner,
+    oa_ref32 link,
+    Count count,
+    const Point& point,
+    int32_t period,
+    Flag dark,
+    Flag steam
+) {
+    auto& session = match(owner);
+    auto& target = attached_smoke(session, link);
+    effects::render_spawn_smoke(
+        target.storage.slot.emitter,
+        target.emitters.puffs,
+        session.game,
+        effects::ParticleSequences(session.animations),
+        session.runtime_seed,
+        static_cast<uint32_t>(count),
+        {point.x, point.y, point.z},
+        period,
+        dark != 0,
+        steam != 0
+    );
 }
 
 bool advance_smoke(Setup& state, effects::MatchEmitters& emitters) {
@@ -2418,7 +2451,7 @@ void bind_model_effects(Setup& setup) {
         auto& state = *static_cast<MatchWalk*>(context);
         if (link > smoke_base) {
             auto& active = match(state.env.calls.context);
-            (void)advance_smoke(active, model_smoke(active, link).emitters);
+            (void)advance_smoke(active, attached_smoke(active, link).emitters);
             return;
         }
         if (link > fire_base) {
@@ -2642,6 +2675,9 @@ void bind_feature_assets(Setup& setup) {
         return state.scripts.hooks.allocate_object(owner, root, palette);
     };
     hooks.release_model = setup.env.calls.release_script_machine;
+    hooks.release_effect = [](void* owner, oa_ref32 link, int32_t) {
+        match(owner).feature_smoke.at(link - feature_smoke_base - 1).reset();
+    };
     hooks.bind_bounds = [](void* owner, oa_ref32 slot, const sim::features::FeatureBounds& bounds) {
         auto& state = match(owner);
         auto& build = reserve_emitter(state, slot);
@@ -2795,28 +2831,7 @@ void script_effect(void* owner, KingdomsUnit& unit, uint32_t piece, int32_t code
                 records::not_implemented("model smoke storage");
             effects::ParticleSpawnHooks spawn{};
             spawn.context = &active.state;
-            spawn.smoke = [](void* owner,
-                             oa_ref32 link,
-                             uint32_t count,
-                             const KingdomsPoint& at,
-                             int32_t period,
-                             bool dark,
-                             bool steam) {
-                auto& session = match(owner);
-                auto& target = model_smoke(session, link);
-                effects::render_spawn_smoke(
-                    target.storage.slot.emitter,
-                    target.emitters.puffs,
-                    session.game,
-                    effects::ParticleSequences(session.animations),
-                    session.runtime_seed,
-                    count,
-                    {at.x, at.y, at.z},
-                    period,
-                    dark,
-                    steam
-                );
-            };
+            spawn.smoke = spawn_attached_smoke<KingdomsPoint, uint32_t, bool>;
             emit(point, &object, ring->storage, spawn);
         };
     };
@@ -2915,6 +2930,13 @@ int32_t register_match_sound(void* owner, const char* file) {
     );
 }
 
+/// Send a complete packed simulation notice through the match's active delivery mode.
+template <class Record>
+void broadcast_notice(void* owner, uint32_t from, const Record& record) {
+    const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(record)>>(record);
+    records::net_broadcast_record(match(owner).delivery, from, bytes);
+}
+
 /// Selects from the same class pools for centred cues and impacts on the map.
 void play_category(
     Setup& state,
@@ -2982,6 +3004,7 @@ void bind_feature_events(Setup& state) {
     events.sequence = [](void* context, oa_ref32 ref) -> const formats::gaf::Sequence* {
         return match(context).animations.sequence(ref);
     };
+    events.broadcast = broadcast_notice<sim::features::FeatureEvent>;
     state.shot_env.feature_events = &events;
     state.shot_env.effects.scatter_wide = sim::features::net_send_area_tile_damage;
 }
@@ -3004,6 +3027,21 @@ void tick_map_features(void* owner) {
         const auto& walk = match(context).walk;
         walk.step_emitter(walk.context, emitter);
     };
+    update.create_effect = [](void* context, uint32_t capacity) -> oa_ref32 {
+        auto& rings = match(context).feature_smoke;
+        if (capacity != ModelSmoke::capacity)
+            records::not_implemented("feature smoke capacity");
+        const auto slot =
+            std::find_if(rings.begin(), rings.end(), [](const auto& ring) { return !ring; });
+        if (slot == rings.end())
+            records::not_implemented("feature smoke storage");
+        const auto link = static_cast<oa_ref32>(
+            feature_smoke_base + 1 + static_cast<size_t>(slot - rings.begin())
+        );
+        slot->emplace(link);
+        return link;
+    };
+    update.smoke = spawn_attached_smoke<sim::map::CellPoint, int32_t, int32_t>;
     auto& scan = update.scan;
     scan.settings = &state.rules;
     scan.los_bytes = state.los.at(state.game.periodic_seat);
@@ -3459,11 +3497,13 @@ struct MatchPainter : present::model::IndexedLayers {
     }
 
     /// Dispatches an attached smoke, spray or flame emitter.
-    void emitter(oa_ref32 link) const {
+    void emitter(oa_ref32 link) const { draw_attached(active, link); }
+
+    static void draw_attached(Setup& active, oa_ref32 link) {
         if (link <= fire_base)
             records::not_implemented("unit particle emitter draw");
         if (link > smoke_base) {
-            const auto& smoke = model_smoke(active, link);
+            const auto& smoke = attached_smoke(active, link);
             const auto& chain = smoke.storage.slot.emitter;
 
             // The emitter links are one-based slots. The legacy smoke draw normally
@@ -4157,6 +4197,9 @@ void draw_feature(void* context, sim::map::MapPlot& plot, int32_t x, int32_t z) 
         return {feature.unit, feature.definition, match_model(owner, link).state->object};
     };
     draw.submit = [](void* owner, const KingdomsUnit& unit) { display_unit(match(owner), unit); };
+    draw.effect = [](void* owner, oa_ref32 link) {
+        MatchPainter::draw_attached(match(owner), link);
+    };
     draw.acquire = [](void* owner) {
         const auto& h = match(owner).battle.hooks;
         return h.acquire(h.context, h.holder(h.context));
@@ -7227,16 +7270,8 @@ void bind_death(Setup& setup) {
     carry.queue_becarried = [](void* owner, KingdomsUnit& actor) {
         sim::orders::sim_queue_becarried(actor, match(owner).pieces);
     };
-    announcements.calls.send_projectile =
-        [](void* owner, uint32_t from, const sim::combat::ProjectileNotice& record) {
-            const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(record)>>(record);
-            records::net_broadcast_record(match(owner).delivery, from, bytes);
-        };
-    announcements.calls.send_hit =
-        [](void* owner, uint32_t from, const sim::combat::HitRecord& record) {
-            const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(record)>>(record);
-            records::net_broadcast_record(match(owner).delivery, from, bytes);
-        };
+    announcements.calls.send_projectile = broadcast_notice<sim::combat::ProjectileNotice>;
+    announcements.calls.send_hit = broadcast_notice<sim::combat::HitRecord>;
     announcements.calls.apply_hit = [](void* owner, const sim::combat::HitRecord& hit) {
         auto& state = match(owner);
         const auto seat = state.slots.at(hit.target).seat_byte;
@@ -7252,11 +7287,7 @@ void bind_death(Setup& setup) {
         };
         sim::combat::net_handle_weapon_hit(hit_env, hit);
     };
-    announcements.calls.send_death =
-        [](void* owner, uint32_t from, const pool::KillRecord& record) {
-            const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(record)>>(record);
-            records::net_broadcast_record(match(owner).delivery, from, bytes);
-        };
+    announcements.calls.send_death = broadcast_notice<pool::KillRecord>;
     death.credit_seat = [](void* owner, uint32_t id) {
         return records::net_find_player_slot(match(owner).session, id);
     };
