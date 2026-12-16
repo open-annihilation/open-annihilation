@@ -535,7 +535,7 @@ struct ChapterUnits {
             [](void* owner, KingdomsUnit& child, int32_t parent, int32_t piece, int32_t, int32_t) {
                 auto& state = *static_cast<ChapterUnits*>(owner);
                 OA_CHECK(child.slot_index == 1 && parent == 625 && piece == -2);
-                OA_CHECK(state.units[2].flags & 0x01000000u);
+                OA_CHECK((state.units[2].flags & OA_KINGDOMS_UNIT_ALIVE) == 0x01000000u);
                 child.carrier = static_cast<oa_ref32>(parent);
                 ++state.carried;
             };
