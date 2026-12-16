@@ -70,6 +70,12 @@ std::span<const std::string_view> not_implemented_progress_group() noexcept {
     return {};
 }
 
+void progress_set_value(KingdomsProgress& self, int32_t amount) noexcept {
+    if (amount >= 0 && amount <= self.range) {
+        self.value = amount;
+    }
+}
+
 KingdomsProgress& progress_construct(
     KingdomsProgress& self, const ProgressGroupServices& services, const ToolkitHooks& hooks
 ) {

@@ -94,6 +94,12 @@ KingdomsProgress& progress_construct(
     KingdomsProgress& self, const ProgressGroupServices& services, const ToolkitHooks& hooks
 );
 
+/// Changes the amount shown by a bar only within its current range.
+///
+/// @param[in,out] self bar whose range is already set
+/// @param amount requested value, from zero through the upper limit
+void progress_set_value(KingdomsProgress& self, int32_t amount) noexcept;
+
 /// Progress::load_from_stream. Reads the version, the value, the stored block
 /// and the range. A version of 1 or less clears the direction; a higher version
 /// reads a Boolean, keeping the old direction on failure. Then the gadget fields are loaded.

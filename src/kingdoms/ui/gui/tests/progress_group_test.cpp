@@ -3329,6 +3329,74 @@ void check_property_names() {
     }
 }
 
+// Reference cases, generated: set pjghkmywvm, 8 cases. Do not edit by hand.
+enum MaskAmountBuffer : int8_t { mask_amount_widget };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MaskAmountRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct MaskAmountCase {
+    const char* name{};
+    MaskAmountRef self{};
+    int32_t amount{};
+    int32_t widget_prior{};
+    int32_t widget_limit{};
+    /// Index into mask_amount_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr MaskAmountCase mask_amount_cases[] = {
+    {"-1 of 57", {mask_amount_widget, 0}, -1, 12, 57, 0, 0},
+    {"0 of 57", {mask_amount_widget, 0}, 0, 12, 57, 0, 1},
+    {"1 of 57", {mask_amount_widget, 0}, 1, 12, 57, 1, 1},
+    {"41 of 57", {mask_amount_widget, 0}, 41, 12, 57, 2, 1},
+    {"57 of 57", {mask_amount_widget, 0}, 57, 12, 57, 3, 1},
+    {"58 of 57", {mask_amount_widget, 0}, 58, 12, 57, 4, 0},
+    {"0 of 0", {mask_amount_widget, 0}, 0, 12, 0, 4, 1},
+    {"0 of -1", {mask_amount_widget, 0}, 0, 12, -1, 5, 0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MaskAmountChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr MaskAmountChange mask_amount_changes[] = {
+    {mask_amount_widget, 121, 0x00},
+    {mask_amount_widget, 121, 0x01},
+    {mask_amount_widget, 121, 0x29},
+    {mask_amount_widget, 121, 0x39},
+    {mask_amount_widget, 121, 0x00},
+};
+// End of reference cases pjghkmywvm.
+
+void check_progress_value() {
+    for (const auto& item : mask_amount_cases) {
+        KingdomsProgress bar{};
+        bar.range = item.widget_limit;
+        bar.value = item.widget_prior;
+        const auto initial = bar;
+        progress_set_value(bar, item.amount);
+        expect_memory(
+            &bar,
+            &initial,
+            sizeof bar,
+            mask_amount_changes,
+            item.first_change,
+            item.change_count,
+            mask_amount_widget,
+            false
+        );
+    }
+}
+
 void check_progress_construct() {
     for (const ProgressConstructCase& item : progress_construct_cases) {
         KingdomsProgress progress{};
@@ -3906,6 +3974,7 @@ void check_progress_group() {
     check_progress_names();
     check_desktop_extent();
     check_property_names();
+    check_progress_value();
     check_progress_construct();
     check_progress_load();
     check_group_load();

@@ -156,6 +156,10 @@ struct AnimHooks {
     void (*caption)(void*, KingdomsWindow&, const char*, int32_t){};
     /// Inserts a row and updates the item count.
     void (*insert)(void*, KingdomsListBox&, KingdomsWindow&){};
+    /// Sends a sequence completion notice to the label's parent.
+    void (*notify_parent)(void*, KingdomsWindow&, int32_t){};
+    /// Reads a picture's frame delay from the image handler.
+    uint32_t (*frame_delay)(void*, oa_ref32, int32_t){};
     /// Selects a row, clamping to the last item.
     void (*select)(void*, KingdomsListBox&, int32_t){};
 };
@@ -204,6 +208,18 @@ struct AnimStatic {
     /// @param[in,out] store lists to clear
     /// @param hooks window services
     void destroy(AnimStore store, const AnimHooks& hooks);
+
+    /// Advances the timer and changes frames when the current delay expires.
+    ///
+    /// @param[in,out] store sequences and playback flags
+    /// @param hooks parent notifications and locked picture access
+    void pulse(AnimStore store, const AnimHooks& hooks);
+
+    /// Advances one frame, notifying the parent at the end of the sequence.
+    ///
+    /// @param[in,out] store sequences and playback flags
+    /// @param hooks parent notifications and locked picture access
+    void gui_advance_button_notify(AnimStore store, const AnimHooks& hooks);
 
     /// Sets a positive frame interval or reads the current one.
     ///

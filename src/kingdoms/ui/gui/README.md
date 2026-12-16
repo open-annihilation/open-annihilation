@@ -49,6 +49,10 @@ dialog keeps a miss and the last child hit wins. A hidden dialog asks its parent
 for focus forwards. Closing a filled window tests visibility again before updating
 the covering count. `kingdoms-ui-gui` checks the records and call order.
 
+Animated labels advance on their own frame delay. Sequences repeat or hold the last
+picture and notify the parent, which can change the active state before the next delay
+is read. A progress bar keeps its previous value for requests outside its range.
+
 `progress_group.hpp` covers progress bar construction and states, desktop sizing, text streams,
 group box drawing, hit testing, focus and notifications, and desktop window lookup, ordering
 and destruction. The desktop owner releases the window list after the last child is gone.

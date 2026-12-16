@@ -6,6 +6,7 @@
 #include "oa/kingdoms/ui/gui/anim_controls.hpp"
 #include "oa/base/text.hpp"
 #include "oa/boneyards/toolkit.hpp"
+#include "oa/kingdoms/present/core/render_core_19.hpp"
 #include "oa/kingdoms/ui/gui.hpp"
 
 #include <charconv>
@@ -309,6 +310,47 @@ void AnimStatic::set_state_frames(
         }
     }
     store.flags.entries[slot] = flags;
+}
+
+void AnimStatic::pulse(AnimStore store, const AnimHooks& h) {
+    animation.elapsed = static_cast<int32_t>(static_cast<uint32_t>(animation.elapsed) + 1);
+    if (animation.elapsed >= animation.interval) {
+        animation.elapsed = 0;
+        gui_advance_button_notify(store, h);
+    }
+}
+
+void AnimStatic::gui_advance_button_notify(AnimStore store, const AnimHooks& h) {
+    constexpr uint32_t sequence_finished = 0x1000;
+    constexpr int32_t finished_notice = 200;
+    auto& a = animation;
+    auto& w = a.window;
+    const auto state = static_cast<uint32_t>(w.state_index);
+    const auto length = count<int32_t>(store.sequences.entries[state]);
+    const auto next = static_cast<uint32_t>(a.frame) + 1;
+    a.frame = static_cast<int32_t>(next);
+    if (next >= length) {
+        auto& flags = store.flags.entries[state];
+        if (flags & repeat_sequence) {
+            a.frame = 0;
+        } else {
+            flags |= sequence_finished;
+            a.frame = static_cast<int32_t>(length) - 1;
+        }
+        if (w.parent) {
+            need(h.notify_parent, "notify_parent")(h.context, w, finished_notice);
+        }
+    }
+    // The parent can select another sequence while handling the notice.
+    const auto& ui = need(h.acquire, "acquire")(h.context);
+    const auto pictures = store.pictures[static_cast<uint32_t>(w.state_index)].entries;
+    const auto image = pictures[static_cast<uint32_t>(a.frame)];
+    present::core::ImageSlotHooks slots{};
+    slots.context = h.context;
+    slots.read = h.frame_delay;
+    a.interval =
+        static_cast<int32_t>(present::core::render_read_image_slot_field(ui, image, slots));
+    need(h.unlock, "unlock")(h.context);
 }
 
 int32_t AnimStatic::set_interval(int32_t ticks) {

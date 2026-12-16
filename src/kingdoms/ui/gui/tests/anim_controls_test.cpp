@@ -2842,6 +2842,541 @@ AnimHooks window_hooks(Trace& t) {
     return h;
 }
 
+// Reference cases, generated: set rsqhvhwpgk, 8 cases. Do not edit by hand.
+enum LabelTickBuffer : int8_t { label_tick_widget };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LabelTickRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LabelTickCase {
+    const char* name{};
+    LabelTickRef self{};
+    int32_t widget_period{};
+    int32_t widget_elapsed{};
+    /// Index into label_tick_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into label_tick_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr LabelTickCase label_tick_cases[] = {
+    {"0 of 5", {label_tick_widget, 0}, 5, 0, 0, 1, 0, 0},
+    {"3 of 5", {label_tick_widget, 0}, 5, 3, 1, 1, 0, 0},
+    {"4 of 5", {label_tick_widget, 0}, 5, 4, 2, 1, 0, 1},
+    {"8 of 5", {label_tick_widget, 0}, 5, 8, 3, 1, 1, 1},
+    {"0 of 1", {label_tick_widget, 0}, 1, 0, 4, 0, 2, 1},
+    {"0 of 0", {label_tick_widget, 0}, 0, 0, 4, 0, 3, 1},
+    {"1 of -1", {label_tick_widget, 0}, -1, 1, 4, 1, 4, 1},
+    {"2147483647 of 5", {label_tick_widget, 0}, 5, 2147483647, 5, 4, 5, 0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LabelTickChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr LabelTickChange label_tick_changes[] = {
+    {label_tick_widget, 125, 0x01},
+    {label_tick_widget, 125, 0x04},
+    {label_tick_widget, 125, 0x00},
+    {label_tick_widget, 125, 0x00},
+    {label_tick_widget, 125, 0x00},
+    {label_tick_widget, 125, 0x00},
+    {label_tick_widget, 126, 0x00},
+    {label_tick_widget, 127, 0x00},
+    {label_tick_widget, 128, 0x80},
+};
+
+enum LabelTickCalled : uint8_t { label_tick_calls_advance };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LabelTickCall {
+    LabelTickCalled called{};
+    uint8_t argument_count{};
+    LabelTickRef arguments[1]{};
+    LabelTickRef result{};
+};
+
+inline constexpr LabelTickCall label_tick_calls[] = {
+    {label_tick_calls_advance, 1, {{label_tick_widget, 0}}, {-1, 0}},
+    {label_tick_calls_advance, 1, {{label_tick_widget, 0}}, {-1, 0}},
+    {label_tick_calls_advance, 1, {{label_tick_widget, 0}}, {-1, 0}},
+    {label_tick_calls_advance, 1, {{label_tick_widget, 0}}, {-1, 0}},
+    {label_tick_calls_advance, 1, {{label_tick_widget, 0}}, {-1, 0}},
+};
+// End of reference cases rsqhvhwpgk.
+
+// Reference cases, generated: set wxgwywsjhr, 9 cases. Do not edit by hand.
+enum LabelAdvanceBuffer : int8_t {
+    label_advance_widget,
+    label_advance_owner,
+    label_advance_table,
+    label_advance_rows,
+    label_advance_bits,
+    label_advance_frames
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LabelAdvanceRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LabelAdvanceCase {
+    const char* name{};
+    LabelAdvanceRef self{};
+    LabelAdvanceRef widget_parent{};
+    int32_t widget_state{};
+    int32_t widget_period{};
+    int32_t widget_frame{};
+    LabelAdvanceRef widget_lists{};
+    LabelAdvanceRef widget_flags{};
+    LabelAdvanceRef owner_methods{};
+    LabelAdvanceRef table_handler{};
+    LabelAdvanceRef rows_first{};
+    LabelAdvanceRef rows_end{};
+    LabelAdvanceRef rows_other{};
+    LabelAdvanceRef rows_limit{};
+    uint32_t bits_play{};
+    int32_t frames_a{};
+    int32_t frames_b{};
+    int32_t frames_c{};
+    int32_t frames_d{};
+    int32_t frames_e{};
+    int32_t frames_f{};
+    /// Index into label_advance_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into label_advance_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr LabelAdvanceCase label_advance_cases[] = {
+    {"first",
+     {label_advance_widget, 0},
+     {-1, 0},
+     0,
+     5,
+     0,
+     {label_advance_rows, 0},
+     {label_advance_bits, 0},
+     {label_advance_table, 0},
+     {-1, 4198656},
+     {label_advance_frames, 0},
+     {label_advance_frames, 12},
+     {label_advance_frames, 12},
+     {-1, 939529496},
+     0u,
+     -1,
+     38,
+     34,
+     92,
+     21,
+     69,
+     0,
+     2,
+     0,
+     5},
+    {"last",
+     {label_advance_widget, 0},
+     {label_advance_owner, 0},
+     0,
+     5,
+     1,
+     {label_advance_rows, 0},
+     {label_advance_bits, 0},
+     {label_advance_table, 0},
+     {-1, 4198656},
+     {label_advance_frames, 0},
+     {label_advance_frames, 12},
+     {label_advance_frames, 12},
+     {-1, 939529496},
+     1u,
+     -1,
+     38,
+     34,
+     92,
+     21,
+     69,
+     2,
+     2,
+     5,
+     5},
+    {"wrap",
+     {label_advance_widget, 0},
+     {-1, 0},
+     0,
+     5,
+     2,
+     {label_advance_rows, 0},
+     {label_advance_bits, 0},
+     {label_advance_table, 0},
+     {-1, 4198656},
+     {label_advance_frames, 0},
+     {label_advance_frames, 12},
+     {label_advance_frames, 12},
+     {-1, 939529496},
+     1u,
+     -1,
+     38,
+     34,
+     92,
+     21,
+     69,
+     4,
+     2,
+     10,
+     5},
+    {"repeat",
+     {label_advance_widget, 0},
+     {label_advance_owner, 0},
+     0,
+     5,
+     2,
+     {label_advance_rows, 0},
+     {label_advance_bits, 0},
+     {label_advance_table, 0},
+     {-1, 4198656},
+     {label_advance_frames, 0},
+     {label_advance_frames, 12},
+     {label_advance_frames, 12},
+     {-1, 939529496},
+     9u,
+     -1,
+     38,
+     34,
+     92,
+     21,
+     69,
+     6,
+     2,
+     15,
+     6},
+    {"stop",
+     {label_advance_widget, 0},
+     {-1, 0},
+     0,
+     5,
+     2,
+     {label_advance_rows, 0},
+     {label_advance_bits, 0},
+     {label_advance_table, 0},
+     {-1, 4198656},
+     {label_advance_frames, 0},
+     {label_advance_frames, 12},
+     {label_advance_frames, 12},
+     {-1, 939529496},
+     8u,
+     -1,
+     38,
+     34,
+     92,
+     21,
+     69,
+     8,
+     2,
+     21,
+     5},
+    {"notify",
+     {label_advance_widget, 0},
+     {label_advance_owner, 0},
+     0,
+     5,
+     2,
+     {label_advance_rows, 0},
+     {label_advance_bits, 0},
+     {label_advance_table, 0},
+     {-1, 4198656},
+     {label_advance_frames, 0},
+     {label_advance_frames, 12},
+     {label_advance_frames, 12},
+     {-1, 939529496},
+     0u,
+     -1,
+     38,
+     34,
+     92,
+     21,
+     69,
+     10,
+     2,
+     26,
+     6},
+    {"again",
+     {label_advance_widget, 0},
+     {label_advance_owner, 0},
+     0,
+     5,
+     3,
+     {label_advance_rows, 0},
+     {label_advance_bits, 0},
+     {label_advance_table, 0},
+     {-1, 4198656},
+     {label_advance_frames, 0},
+     {label_advance_frames, 12},
+     {label_advance_frames, 12},
+     {-1, 939529496},
+     4096u,
+     -1,
+     38,
+     34,
+     92,
+     21,
+     69,
+     12,
+     2,
+     32,
+     6},
+    {"switch",
+     {label_advance_widget, 0},
+     {label_advance_owner, 0},
+     0,
+     5,
+     2,
+     {label_advance_rows, 0},
+     {label_advance_bits, 0},
+     {label_advance_table, 0},
+     {-1, 4198656},
+     {label_advance_frames, 0},
+     {label_advance_frames, 12},
+     {label_advance_frames, 12},
+     {-1, 939529496},
+     1u,
+     -1,
+     38,
+     34,
+     92,
+     21,
+     69,
+     14,
+     3,
+     38,
+     6},
+    {"missing",
+     {label_advance_widget, 0},
+     {-1, 0},
+     0,
+     5,
+     -1,
+     {label_advance_rows, 0},
+     {label_advance_bits, 0},
+     {label_advance_table, 0},
+     {-1, 4198656},
+     {label_advance_frames, 0},
+     {label_advance_frames, 12},
+     {label_advance_frames, 12},
+     {-1, 939529496},
+     1u,
+     -1,
+     38,
+     34,
+     92,
+     21,
+     69,
+     17,
+     5,
+     44,
+     5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LabelAdvanceChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr LabelAdvanceChange label_advance_changes[] = {
+    {label_advance_widget, 121, 0x0a}, {label_advance_widget, 129, 0x01},
+    {label_advance_widget, 121, 0x0a}, {label_advance_widget, 129, 0x02},
+    {label_advance_widget, 121, 0x0a}, {label_advance_widget, 129, 0x00},
+    {label_advance_widget, 121, 0x0a}, {label_advance_widget, 129, 0x00},
+    {label_advance_widget, 121, 0x0a}, {label_advance_bits, 1, 0x10},
+    {label_advance_widget, 121, 0x0a}, {label_advance_bits, 1, 0x10},
+    {label_advance_widget, 121, 0x0a}, {label_advance_widget, 129, 0x02},
+    {label_advance_widget, 60, 0x01},  {label_advance_widget, 121, 0x0a},
+    {label_advance_widget, 129, 0x00}, {label_advance_widget, 121, 0x0a},
+    {label_advance_widget, 129, 0x00}, {label_advance_widget, 130, 0x00},
+    {label_advance_widget, 131, 0x00}, {label_advance_widget, 132, 0x00},
+};
+
+enum LabelAdvanceCalled : uint8_t {
+    label_advance_calls_notice,
+    label_advance_calls_owner,
+    label_advance_calls_lock,
+    label_advance_calls_delay,
+    label_advance_calls_unlock
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LabelAdvanceCall {
+    LabelAdvanceCalled called{};
+    uint8_t argument_count{};
+    LabelAdvanceRef arguments[2]{};
+    LabelAdvanceRef result{};
+};
+
+inline constexpr LabelAdvanceCall label_advance_calls[] = {
+    {label_advance_calls_owner, 1, {{label_advance_frames, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_lock, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_delay, 2, {{label_advance_owner, 0}, {-1, 38}}, {-1, 10}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_unlock, 1, {{label_advance_owner, 0}}, {-1, 0}},
+    {label_advance_calls_owner, 1, {{label_advance_frames, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_lock, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_delay, 2, {{label_advance_owner, 0}, {-1, 34}}, {-1, 10}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_unlock, 1, {{label_advance_owner, 0}}, {-1, 0}},
+    {label_advance_calls_owner, 1, {{-1, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_lock, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_delay, 2, {{label_advance_owner, 0}, {-1, 4294967295}}, {-1, 10}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_unlock, 1, {{label_advance_owner, 0}}, {-1, 0}},
+    {label_advance_calls_notice, 2, {{label_advance_owner, 0}, {-2, 0}}, {-1, 0}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_lock, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_delay, 2, {{label_advance_owner, 0}, {-1, 4294967295}}, {-1, 10}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_unlock, 1, {{label_advance_owner, 0}}, {-1, 0}},
+    {label_advance_calls_owner, 1, {{-1, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_lock, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_delay, 2, {{label_advance_owner, 0}, {-1, 34}}, {-1, 10}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_unlock, 1, {{label_advance_owner, 0}}, {-1, 0}},
+    {label_advance_calls_notice, 2, {{label_advance_owner, 0}, {-2, 0}}, {-1, 0}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_lock, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_delay, 2, {{label_advance_owner, 0}, {-1, 34}}, {-1, 10}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_unlock, 1, {{label_advance_owner, 0}}, {-1, 0}},
+    {label_advance_calls_notice, 2, {{label_advance_owner, 0}, {-2, 0}}, {-1, 0}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_lock, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_delay, 2, {{label_advance_owner, 0}, {-1, 34}}, {-1, 10}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_unlock, 1, {{label_advance_owner, 0}}, {-1, 0}},
+    {label_advance_calls_notice, 2, {{label_advance_owner, 0}, {-2, 0}}, {-1, 0}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_lock, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_delay, 2, {{label_advance_owner, 0}, {-1, 92}}, {-1, 10}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_unlock, 1, {{label_advance_owner, 0}}, {-1, 0}},
+    {label_advance_calls_owner, 1, {{label_advance_frames, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_lock, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_delay, 2, {{label_advance_owner, 0}, {-1, 4294967295}}, {-1, 10}},
+    {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
+    {label_advance_calls_unlock, 1, {{label_advance_owner, 0}}, {-1, 0}},
+};
+// End of reference cases wxgwywsjhr.
+
+struct LabelClock {
+    KingdomsUi ui{};
+    bool locked{};
+    bool switch_state{};
+    int notifications{};
+    int reads{};
+    int32_t image{};
+    uint32_t delay{};
+
+    AnimHooks hooks() {
+        AnimHooks h{};
+        h.context = this;
+        h.acquire = [](void* p) -> const KingdomsUi& {
+            auto& playback = *static_cast<LabelClock*>(p);
+            OA_CHECK(!playback.locked);
+            playback.locked = true;
+            return playback.ui;
+        };
+        h.unlock = [](void* p) {
+            auto& playback = *static_cast<LabelClock*>(p);
+            OA_CHECK(playback.locked);
+            playback.locked = false;
+        };
+        h.frame_delay = [](void* p, oa_ref32 images, int32_t id) {
+            auto& playback = *static_cast<LabelClock*>(p);
+            OA_CHECK(playback.locked && images == playback.ui.image_handler);
+            ++playback.reads;
+            playback.image = id;
+            return playback.delay;
+        };
+        h.notify_parent = [](void* p, KingdomsWindow& label, int32_t code) {
+            auto& playback = *static_cast<LabelClock*>(p);
+            OA_CHECK(!playback.locked && playback.reads == 0);
+            OA_CHECK(label.parent && code == 200);
+            ++playback.notifications;
+            if (playback.switch_state) {
+                label.state_index = 1;
+            }
+        };
+        return h;
+    }
+};
+
+void check_playback() {
+    std::array<AnimRange, 2> rows{};
+    std::array<uint32_t, 2> flags{};
+    std::array<int32_t, 6> ids{};
+    AnimBuffer<int32_t> pictures[] = {{64, std::span(ids).first(3)}, {76, std::span(ids).last(3)}};
+    for (size_t i = 0; i < rows.size(); ++i) {
+        rows[i].begin = pictures[i].base;
+        rows[i].end = rows[i].begin + 12;
+    }
+    AnimStore store{{8, rows}, {48, flags}, pictures};
+    for (const auto& c : label_tick_cases) {
+        AnimStatic label{};
+        LabelClock playback{};
+        label.animation.interval = c.widget_period;
+        label.animation.elapsed = c.widget_elapsed;
+        const auto expected = edited(label, c, label_tick_changes, label_tick_widget);
+        label.pulse(store, playback.hooks());
+        OA_CHECK(label.animation.elapsed == expected.animation.elapsed);
+        OA_CHECK(static_cast<uint32_t>(playback.reads) == c.call_count);
+        OA_CHECK(!playback.locked);
+    }
+    for (const auto& c : label_advance_cases) {
+        AnimStatic label{};
+        auto& a = label.animation;
+        a.window.state_index = c.widget_state;
+        a.window.parent = c.widget_parent.buffer == label_advance_owner ? 1 : 0;
+        a.interval = c.widget_period;
+        a.frame = c.widget_frame;
+        flags = {c.bits_play, 0};
+        ids = {c.frames_a, c.frames_b, c.frames_c, c.frames_d, c.frames_e, c.frames_f};
+        const auto expected = edited(label, c, label_advance_changes, label_advance_widget);
+        const auto expected_flags = edited(flags, c, label_advance_changes, label_advance_bits);
+        LabelClock playback{};
+        playback.ui.image_handler = 42;
+        playback.switch_state = std::string_view(c.name) == "switch";
+        int notices = 0;
+        int32_t image = 0;
+        for (const auto& call : std::span(label_advance_calls + c.first_call, c.call_count)) {
+            if (call.called == label_advance_calls_notice) {
+                ++notices;
+            } else if (call.called == label_advance_calls_delay) {
+                image = static_cast<int32_t>(call.arguments[1].offset);
+                playback.delay = static_cast<uint32_t>(call.result.offset);
+            }
+        }
+        label.gui_advance_button_notify(store, playback.hooks());
+        OA_CHECK(playback.notifications == notices);
+        OA_CHECK(playback.reads == 1 && playback.image == image && !playback.locked);
+        same(label, expected);
+        same(flags, expected_flags);
+    }
+}
+
 void check_simple() {
     for (const auto& c : interval_cases) {
         AnimStatic label{};
@@ -3472,6 +4007,7 @@ void check_chat() {
 
 void check_anim_controls() {
     OA_CHECK(not_implemented_anim_controls().empty());
+    check_playback();
     check_simple();
     for (const auto& c : button_draw_cases)
         check_draw<AnimButton>(c, button_draw_calls, button_draw_changes);
