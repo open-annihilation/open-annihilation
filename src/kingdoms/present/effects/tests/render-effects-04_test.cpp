@@ -2,78 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // World sprites, explosion and energy lifetimes, order previews and ring drawing.
+#include "effect_releases.hpp"
 #include "oa/kingdoms/present/effects.hpp"
 #include "oa/test/check.hpp"
 #include "oa/ui/range_rings.hpp"
 
 #include <algorithm>
 #include <bit>
-#include <cstdlib>
 #include <cstring>
 #include <new>
 #include <vector>
 
 namespace {
-struct ReleaseTrace {
-    const void* pointers[5]{};
-    uint32_t ids[5]{};
-    uint32_t released[5]{};
-    size_t used{};
-};
-
-ReleaseTrace* releases{};
-
-struct ManagerTrace {
-    const void* expected{};
-    uint32_t releases{};
-    bool matched{};
-};
-
-ManagerTrace* manager_trace{};
-} // namespace
-
-void* operator new(std::size_t bytes) {
-    if (auto* data = std::malloc(bytes ? bytes : 1))
-        return data;
-    throw std::bad_alloc{};
-}
-
-void operator delete(void* data) noexcept {
-    if (manager_trace && data) {
-        ++manager_trace->releases;
-        manager_trace->matched = data == manager_trace->expected;
-    }
-    std::free(data);
-}
-
-void operator delete(void* data, std::size_t) noexcept {
-    ::operator delete(data);
-}
-
-void* operator new[](std::size_t bytes) {
-    if (auto* data = std::malloc(bytes ? bytes : 1))
-        return data;
-    throw std::bad_alloc{};
-}
-
-void operator delete[](void* data) noexcept {
-    if (releases && data) {
-        for (size_t i = 0; i < std::size(releases->pointers); ++i) {
-            if (data == releases->pointers[i]) {
-                releases->released[releases->used++] = releases->ids[i];
-                releases->pointers[i] = nullptr;
-                break;
-            }
-        }
-    }
-    std::free(data);
-}
-
-void operator delete[](void* data, std::size_t) noexcept {
-    ::operator delete[](data);
-}
-
-namespace {
+using namespace effect_releases;
 using namespace oa::kingdoms;
 using namespace oa::kingdoms::present::effects;
 using oa::formats::gaf::Sequence;
@@ -8767,8 +8708,8 @@ struct EffectView {
 
 /// Positions and angles seen by the model draw, in call order.
 struct PreviewSample {
-    int32_t x, y, z;
-    uint16_t bank, heading, pitch;
+    int32_t x{}, y{}, z{};
+    uint16_t bank{}, heading{}, pitch{};
 };
 
 constexpr PreviewSample samples[] = {
@@ -8787,8 +8728,8 @@ constexpr PreviewSample samples[] = {
 struct FlyingModels {
     const Buffers& buffers;
     EffectStorage& storage;
-    size_t next;
-    const size_t end;
+    size_t next{};
+    const size_t end{};
 
     static void paint(void* context, const KingdomsUnit& unit, FlyingBlock& block) {
         auto& self = *static_cast<FlyingModels*>(context);

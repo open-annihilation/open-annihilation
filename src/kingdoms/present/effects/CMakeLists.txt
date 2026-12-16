@@ -42,7 +42,8 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-present-effects-03-test
     PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
   add_test(NAME kingdoms-present-effects-03 COMMAND oa-kingdoms-present-effects-03-test)
-  add_executable(oa-kingdoms-present-effects-04-test tests/render-effects-04_test.cpp)
+  add_executable(oa-kingdoms-present-effects-04-test
+    tests/render-effects-04_test.cpp tests/effect_releases.cpp)
   target_link_libraries(oa-kingdoms-present-effects-04-test
     PRIVATE oa-kingdoms-present-effects oa-ui-range-rings oa-test-support oa-options)
   add_test(NAME kingdoms-present-effects-04 COMMAND oa-kingdoms-present-effects-04-test)
