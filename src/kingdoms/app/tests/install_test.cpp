@@ -358,14 +358,18 @@ inline constexpr StagesCase stages_cases[] = {
 
 /// Exercise an empty dialog and one whose progress bar crosses the left
 /// edge. Only a temporary copy of the layout changes.
-void loading_edges(oa::AssetStore& assets, const std::vector<oa::DiscoveredArchive>& archives) {
+void loading_edges(
+    oa::AssetStore& assets,
+    const std::vector<oa::DiscoveredArchive>& archives,
+    const oa::kingdoms::app::InterfaceLabels& labels
+) {
     const auto scratch = oa::test::make_scratch_directory("kingdoms-load");
     std::filesystem::create_directory(scratch / "guis");
     std::ofstream(scratch / "guis" / "LoadScreen.gui") << " ";
     oa::AssetStore empty(scratch);
     oa::kingdoms::present::surface::Frame target(640, 480);
     try {
-        oa::kingdoms::app::LoadDialog missing(empty, target, "Map", 2);
+        oa::kingdoms::app::LoadDialog missing(empty, labels, target, "Map", 2);
         OA_CHECK(false);
     } catch (const std::runtime_error& problem) {
         OA_CHECK(std::string_view(problem.what()) == "Could not read the loading screen.");
@@ -404,7 +408,7 @@ void loading_edges(oa::AssetStore& assets, const std::vector<oa::DiscoveredArchi
         if (archive.mounted)
             overlay.mount(archive.path);
     auto game = std::make_unique<oa::kingdoms::KingdomsGame>();
-    oa::kingdoms::app::LoadDialog dialog(overlay, target, "Map", 2);
+    oa::kingdoms::app::LoadDialog dialog(overlay, labels, target, "Map", 2);
     dialog.update(*game, {.map = 100, .terrain = 100, .map_data = 100});
     const auto* pixels = target.pixels() + row * target.stride();
     OA_CHECK(pixels[0] == pixels[25] && pixels[1] == pixels[25]);
@@ -417,10 +421,12 @@ void loading_panel(const std::filesystem::path& folder, const std::filesystem::p
     using oa::kingdoms::present::surface::Frame;
     oa::AssetStore assets(folder);
     const auto archives = assets.discover(oa::kingdoms_discovery_plan());
-    loading_edges(assets, archives);
+    oa::kingdoms::app::InterfaceLabels labels{};
+    labels.load(assets, nullptr);
+    loading_edges(assets, archives, labels);
     Frame frame(640, 480);
     auto game = std::make_unique<oa::kingdoms::KingdomsGame>();
-    oa::kingdoms::app::LoadDialog owner(assets, frame, "Abnar's Terrace", 2);
+    oa::kingdoms::app::LoadDialog owner(assets, labels, frame, "Abnar's Terrace", 2);
     OA_CHECK(owner.screen.movie_frames == 234);
     OA_CHECK(owner.screen.movie.locked == 168 && owner.screen.movie.lock_arg == 46);
     Frame first(640, 480);

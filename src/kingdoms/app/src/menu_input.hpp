@@ -79,6 +79,7 @@ struct BattleFrameHooks;
 } // namespace oa::kingdoms::ui::hud
 
 namespace oa::kingdoms::app {
+struct InterfaceLabels;
 struct PictureCache;
 class GameSound;
 
@@ -286,6 +287,7 @@ class MenuInput {
     /// @param[in,out] frame active screen
     /// @param[in,out] animations match archive cache
     /// @param types match definitions
+    /// @param labels match language for the build costs
     /// @param products indices in the builder's menu order
     /// @param playback session device for the builder panel
     /// @return the active desktop holding the buttons, empty for an absent menu
@@ -296,6 +298,7 @@ class MenuInput {
         present::surface::Frame& frame,
         data::defs_effects::AnimationCache& animations,
         std::span<const KingdomsUnitDef> types,
+        const InterfaceLabels& labels,
         std::span<const uint16_t> products,
         GameSound* playback
     );

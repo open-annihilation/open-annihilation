@@ -28,7 +28,8 @@ void fill_progress(
 struct InterfaceLabels : data::languages::TranslationTable {
     /// Reads all installed translations.
     /// @param store mounted game data
-    void load(AssetStore& store);
+    /// @param language saved interface language, null for the default
+    void load(AssetStore& store, const char* language);
 
     /// Releases the loaded words on close or a failed load.
     ~InterfaceLabels() { data::languages::translation_table_free(this); }
@@ -40,12 +41,14 @@ class LoadDialog : public ui::screens_movies::LoadMovie {
 
     /// Opens the installed panel over the application's software frame.
     /// @param store mounted game files
+    /// @param labels installed captions owned by the match
     /// @param target loading picture
     /// @param map_name name of the selected map
     /// @param kind kind of mission being prepared
     /// @param players live seat settings for a multiplayer load, empty for local games
     LoadDialog(
         AssetStore& store,
+        const InterfaceLabels& labels,
         present::surface::Frame& target,
         std::string map_name,
         int32_t kind,
@@ -83,7 +86,7 @@ class LoadDialog : public ui::screens_movies::LoadMovie {
     formats::gui::Widget panel_{};
     std::vector<KingdomsProgress> controls_{};
 
-    InterfaceLabels labels_{};
+    const InterfaceLabels& labels_;
 
     ui::frontend::TextLock text_{};
     ui::frontend::DialogHooks hooks_{};

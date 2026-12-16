@@ -523,6 +523,12 @@ void info_resource_controls(
     const InfoHooks& hooks
 );
 
+/// Resolves the feature when no visible unit covers it.
+/// @param game last terrain pick and feature directory
+/// @param hooks feature access and display preferences
+/// @return the feature to show, or null on open ground or for a hidden detail
+const KingdomsFeature* info_hover_feature(const KingdomsGame& game, const InfoHooks& hooks);
+
 /// Resolves the viewed seat's order target and updates the action caption when present.
 /// @param unit inspected or selected unit, or null for open ground
 /// @param game viewing seat

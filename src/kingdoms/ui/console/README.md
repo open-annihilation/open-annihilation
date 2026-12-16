@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-ui-console`, header `oa/kingdoms/ui/console.hpp`, namespace `oa::kingdoms::ui::console`.
 
-Kingdoms registers 77 status labels in four blocks: 1 ready, 25 ground, 27 air and 24 orders. Those counts are `ready_label_count`, `ground_label_count`, `air_label_count` and `order_label_count` in `console/labels.hpp`. `console_insert_status_labels` appends each block and sorts the live table with the shared label table. Each entry pairs a script kind with its display text key, overlay and options. The name and handler tokens start at one in registration order. A repeated handler keeps its first token. `console_clear_status_labels` drops the live count.
+Kingdoms registers 77 status labels in four blocks: 1 ready, 25 ground, 27 air and 24 orders. Those counts are `ready_label_count`, `ground_label_count`, `air_label_count` and `order_label_count` in `console/labels.hpp`. `console_insert_status_labels` appends each block and sorts the live table with the shared label table. Each entry pairs a script kind with its display text key, overlay and options. The unit card uses the first queued order’s kind to choose the action in the current language. An empty queue uses the ready label. The name and handler tokens start at one in registration order. A repeated handler keeps its first token. `console_clear_status_labels` drops the live count.
 
 `console_construct_dialog` loads the console screen, finds the scrolling edit line and fills both recipient lists from the ten seats. The owner supplies the player setup lookup, the edit length setter and the console method table.
 

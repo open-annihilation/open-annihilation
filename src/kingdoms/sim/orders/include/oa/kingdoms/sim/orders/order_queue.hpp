@@ -463,6 +463,13 @@ struct OrderQueueEnv {
     OrderQueueHooks hooks{};
 };
 
+/// Resolves a unit's order slot in the match queue.
+///
+/// @param env match owning the order slots
+/// @param slot order reference, zero for an empty queue
+/// @return the order or null for an absent or out-of-range slot
+[[nodiscard]] KingdomsOrder* order_from_slot(const OrderQueueEnv& env, uint32_t slot) noexcept;
+
 /// Resolves an order's script through the match's registered labels.
 ///
 /// @param env match owning the order queue

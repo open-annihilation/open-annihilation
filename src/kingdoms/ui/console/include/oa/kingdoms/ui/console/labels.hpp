@@ -4,6 +4,7 @@
 // The status labels for unit orders and the live table.
 #pragma once
 
+#include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include "oa/ui/services/commands.hpp"
@@ -61,6 +62,20 @@ struct StatusTable {
     /// @return the script or null for an invalid index
     [[nodiscard]] const sim::orders::ScriptKind* script_at(uint8_t index) const noexcept;
 };
+
+/// Looks up the action shown on a unit card in the current language.
+///
+/// @param unit inspected unit or null
+/// @param queue match owning the unit's orders
+/// @param table registered status labels in script order
+/// @param language current battle messages
+/// @return the current order's caption, or the ready caption without an order
+[[nodiscard]] const char* text_lookup_indexed_string(
+    const KingdomsUnit* unit,
+    const sim::orders::OrderQueueEnv& queue,
+    const StatusTable& table,
+    const data::languages::TranslationTable& language
+) noexcept;
 
 /// The unnamed ready label, followed by ground, air and common orders.
 extern const std::array<StatusLabel, ready_label_count> ready_labels;

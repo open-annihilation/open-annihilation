@@ -182,7 +182,8 @@ std::string check_terrain(
     const SkirmishSides* sides,
     LanRoom* lan,
     GameSound* sound_device,
-    std::optional<bool> random_start_locations
+    std::optional<bool> random_start_locations,
+    const std::string& language
 ) {
     match_completed = false;
     MapFiles files;
@@ -256,7 +257,8 @@ std::string check_terrain(
             sides,
             lan,
             sound_device,
-            random_start_locations
+            random_start_locations,
+            language
         );
         if (!problem.empty())
             return problem;

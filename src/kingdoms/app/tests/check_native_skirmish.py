@@ -38,6 +38,21 @@ def controls(command):
 
     select_all = [ctrl[0]] + key(97, 4) + [ctrl[1]]
     king = start + [click(256, 185), None, None]
+    french = {r"InterfaceOptions\Language": "french"}
+    # The selected king's action follows the saved language while the move is in progress.
+    check(command, "French move caption", king + [click(320, 185), None, None], None,
+          "MOVE slot 127 Move_Ground target", preferences=french,
+          region=(240, 439, 141, 19, "8cbf5ca03ac25e601a39f55bb9df08dc88723b325b1092d1bfae1fb27b0e525b"))
+
+    # Hovering the standing stones replaces the name, gauges and action without deselecting.
+    stones = king + [click(122, 327)[:1], None]
+    for name, point, digest in (
+        ("Menhirs", (87, 339), "88b28472159548eef058937ecca0560dea80e17894b7101b462c8f2ebe0c75c9"),
+        ("back to the monarch", (300, 185), "aa6b9e4726e49e5f63b54bfa1bf7d007ffeeb306c2ccbcfd1247f705719fcef5"),
+    ):
+        check(command, name, stones + [click(*point)[:1], None, None], None, "Selected slot 127",
+              preferences=french, region=(114, 439, 267, 33, digest))
+
     # The build strip covers part of the map. Follow the help box from the
     # Barracks name and cost to a stance, a spell and back to the mana total.
     # The map alone shows 2069/5000 at this point in the opening refill.
@@ -130,9 +145,20 @@ def controls(command):
     if not selected or f"ORDER slot {selected[1]} Patrol target XYZ 42991616,4063232,199229440" not in report:
         sys.exit(f"The patrol order did not reach the selected unit\n{report}")
 
-    # A press released over a different order must leave the default ground move intact.
     attack = click(543, 201)
     patrol = click(611, 166)
+    # Move off Patrol without pressing. A new help field replaces the previous caption.
+    over_patrol = king + [patrol[:1], None]
+    for name, point, digest in (
+        ("En patrouille", patrol, "08a925ed7f26c5f3378ee9926c62fbb3c9671eeda4baf6018e3dc16afe8ea131"),
+        ("Eclair", click(543, 322), "9e9bbde2df64f4a29b09f048264cedaece73930aca0ff8da59ea54fb80271c70"),
+        ("crystal rates", click(578, 449), "347f10993347387ebd039c4039e16acbb205a7cb41a1f39fc528b7fe67f804b2"),
+        ("button gap", click(593, 165), "bd1fd0f8b3f4bb65895942a8d298a1d2ca55a55e20903b5ec7f42a68f6b2302c"),
+    ):
+        check(command, name, over_patrol + [point[:1], None, None], None, "Selected slot 127",
+              preferences=french, region=(526, 397, 104, 34, digest))
+
+    # A press released over a different order must leave the default ground move intact.
     dragged = king + [attack[:2], None, patrol[::2], click(320, 185)]
     check_arrival(check(command, "cancel command drag", dragged + [None] * 90, None))
     # A press and release on the same button dispatches to the selected unit across frames.
@@ -144,6 +170,14 @@ def controls(command):
 
     pause = key(1073741896, 72)
     menu = key(1073741882, 58)
+    paused = king + [menu, None]
+    check(command, "Reprendre partie", paused + [click(436, 278)[:1], None, None], None,
+          "F2Menu at 13,116 opened at tick 5.", preferences=french,
+          region=(137, 279, 238, 35, "33d787ed6dcdab17e5be288530feea90e43ec965b60f1d3512e3245271e27355"))
+    check(command, "Quitter partie", paused + [click(255, 201), None, click(255, 202)[:1], None, None],
+          None, "Exit menu at 124,126 opened at tick 5.", preferences=french,
+          region=(210, 271, 89, 31, "1ba3d22939009aacfb58e3b2d6510e040dda5f03d4211823f9071fdd2eb16f02"))
+
     # A paused camera resumes at the pointer's current position. Check both
     # directions, including motion handled by Settings while it covers the menu.
     edge = click(639, 230)[:1]
@@ -187,7 +221,19 @@ def controls(command):
 def construction(command):
     """A refused site leaves the tower armed for a second try."""
     steps = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
-    steps += [click(224, 405), click(256, 185), click(160, 185)[:1], click(160, 185)]
+    tower = click(224, 405)
+    preview = steps + [tower[:1], None]
+    language = {r"InterfaceOptions\Language": "french"}
+    check(command, "Tour de guet and cost", preview + [None] * 3, None, "Selected slot 127",
+          preferences=language,
+          region=(526, 397, 104, 34, "b44829f4d0fa672db6969ee8d226925a087295b142da303d82b295d5cc7fe27e"))
+    check(command, "French monarch name", preview + [None] * 3, None, "Selected slot 127",
+          preferences=language,
+          region=(114, 439, 126, 20, "e34829ea3a67889d2449326ac440322fa3f94f460551079bb6b40ec5e948eee1"))
+    check(command, "mana after leaving the build menu", preview + [click(300, 185)[:1], None, None],
+          None, "Selected slot 127", preferences=language,
+          region=(526, 397, 104, 34, "687462f4952db6d3e38d31b0b119eb16edf3a5be3555d03cad9c9b2a354a1446"))
+    steps += [tower, click(256, 185), click(160, 185)[:1], click(160, 185)]
     report = check(command, "place tower", steps + [None] * 100, None, "Building site refused.")
     king = re.search(r"^LIVE slot (\d+) ARAKING ", report, re.MULTILINE)
     if not king or f"Place ARAAT from slot {king[1]}" not in report:
@@ -286,15 +332,15 @@ def attack(flight, command):
 # last tick when a result interrupts a longer request.
 BASE_TRACE = "8bf0a869ca02cc55960774682f156649558bf76525ad2c6ceb1c9ad3e9c4183d"
 FRAMES = {
-    "target-barracks": (900, 54, "adbbe973af5073b79db91d60eb3d01edec770a2f026f3994c6b26850a7599656",
+    "target-barracks": (900, 54, "5478e429ed7b1df1fce5c69e51a89e15b3807b4ac65260fbe2fef3571610d745",
                         "494cc7c851b0d0ef5bc04f5b40b39e43443757792ef71573d94d117f533a2e45"),
-    "target-tower": (900, 54, "aee71dd286fc48446eae074811df03e8fec20a41ea0e2a68a3070c79abfec8d0",
+    "target-tower": (900, 54, "7f62b1b7aea453e6965965dc26e8f98b77e060ee90ad895e4b0147fec399d173",
                      "d73362819d80c25c6d93c8534f7205acf715685171a2b16f15bd62d005284617"),
     "target-cleared": (1800, 54, "71d4e364b5f564e68b06610d835dc0814ef887ea8376a66fe1ac8ffbdeaa8ed4",
                        "19f23581ac684047d1de151fd96f8535c74a11c5c1c54ff51bcbb9b168c75391"),
-    "spells-early": (10, None, "c565ba49b5f903321a911d096baa8f49dd1bdd5b7d529da0990185845718a27a",
+    "spells-early": (10, None, "aac7b86a15f3b29a32ef9f3dd96b87ea7cb4e6b5e97204cd729a2517ccd3894a",
                      "4a2120584e84602001de77eb56f9ca49c2a749305ea456a76e9acdaa0bdcf43b"),
-    "spells-ready": (2400, None, "43e0d2a3e704170118e7ce79a86e6e6802013b5ee1d8c05fa0de45f0fccdc9a4",
+    "spells-ready": (2400, None, "bc0044b111d171e2776c000c0283940f95184354c7427ea5f3fe58734dd28788",
                      "ce034968da0f6025535e47d56a7c60a5242470fe18ee6ebedbdfb8cb1d0e2359"),
     "aramon": (3000, 54, "a50aebfa31dc5880bf4da816830820ef37c7657b43c63b3778c8b0de51040698", BASE_TRACE),
     "taros": (3000, 285, "d0e4d802669fd8e7e24c3616fbfa3e350ab0c7125cad51d5647c9ba4baf4beb7", BASE_TRACE),

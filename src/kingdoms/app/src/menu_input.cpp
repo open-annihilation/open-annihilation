@@ -390,13 +390,23 @@ struct MenuInput::Records {
         return static_cast<int32_t>(index);
     }
 
+    /// Keeps window help handles in the same text store as the unit cards.
     template <class Owner>
-    static void bind_images(gui::ToolkitHooks& hooks) {
+    static void bind_text(gui::ToolkitHooks& hooks) {
         hooks.create_text = [](void* p, const char* caption, int32_t) {
             auto& labels = static_cast<Owner*>(p)->windows.helps;
             labels.emplace_back(caption);
             return static_cast<int32_t>(labels.size() - 1);
         };
+        hooks.release_text = [](void* p, int32_t id) {
+            if (id >= 0)
+                static_cast<Owner*>(p)->windows.helps.at(static_cast<size_t>(id)).clear();
+        };
+    }
+
+    template <class Owner>
+    static void bind_images(gui::ToolkitHooks& hooks) {
+        bind_text<Owner>(hooks);
         hooks.add_image = [](void* p, int32_t image) {
             // A card clears its old portrait by assigning the empty handle.
             if (image == -1)
@@ -756,9 +766,10 @@ struct MenuInput::Records {
         window.children_cap = window.children_end;
         std::vector<oa_ref32> result(count);
         for (uint32_t index = 0; index < count; ++index) {
-            const oa_ref32 child = allocate(window_bytes(root.children[index]));
+            const auto& widget = root.children[index];
+            const oa_ref32 child = allocate(window_bytes(widget));
             write_word(children + index * 4U, child);
-            fill_window(record<KingdomsWindow>(child), root.children[index], parent);
+            fill_window(record<KingdomsWindow>(child), widget, parent);
             result[index] = child;
         }
         return result;
@@ -1230,6 +1241,7 @@ struct MenuInput::Cards {
     Records windows;
     GaugeImages host;
     gui::AnimHooks animation{};
+    Panel unit_info{};
     std::array<Panel, 2> panels{};
     std::array<Gauge, 4> gauges{};
     std::vector<oa_ref32> labels;
@@ -1484,15 +1496,7 @@ struct MenuInput::Cards {
         toolkit.is_class = [](void* p, oa_ref32 ref, const char* type) {
             return self(p).is_class(ref, type);
         };
-        toolkit.create_text = [](void* p, const char* text, int32_t) {
-            auto& strings = self(p).windows.helps;
-            strings.emplace_back(text);
-            return static_cast<int32_t>(strings.size() - 1);
-        };
-        toolkit.release_text = [](void* p, int32_t id) {
-            if (id >= 0)
-                self(p).windows.helps.at(static_cast<size_t>(id)).clear();
-        };
+        Records::bind_text<Cards>(toolkit);
         root_notify = base_notify;
         toolkit.notify = [](void* p, oa_ref32 target, const gui::WindowNotify* notice) {
             auto& deck = self(p);
@@ -1528,9 +1532,12 @@ struct MenuInput::Cards {
                 const auto& group = menu.children[j];
                 if (!same_name(group.name.text, "UnitInfoGroup"))
                     continue;
-                const auto ids = windows.add_children(groups[j], group);
+                unit_info = {groups[j], windows.add_children(groups[j], group)};
+                const auto& ids = unit_info.fields;
                 for (size_t k = 0; k < ids.size(); ++k) {
                     const auto& panel = group.children[k];
+                    if (panel.kind == formats::gui::Kind::static_widget)
+                        source(ids[k], panel);
                     const auto index = same_name(panel.name.text, "UnitInfo1")   ? 0
                                        : same_name(panel.name.text, "UnitInfo2") ? 1
                                                                                  : -1;
@@ -1739,6 +1746,7 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
     present::surface::Frame& frame,
     data::defs_effects::AnimationCache& animations,
     std::span<const KingdomsUnitDef> types,
+    const InterfaceLabels& labels,
     std::span<const uint16_t> products,
     GameSound* playback
 ) {
@@ -1778,7 +1786,7 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
         data::defs_effects::AnimationCache& animations;
         PictureCache& cache;
         present::surface::Frame& target;
-        InterfaceLabels labels{};
+        const InterfaceLabels& labels;
         hud::CommandUi ui{};
         hud::BattleDisplay display{};
 
@@ -1817,9 +1825,8 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
             widget.help.text.text = windows.helps.at(static_cast<size_t>(window.help_text));
             return window;
         }
-    } controls{records, *where, files, animations, cache, frame};
+    } controls{records, *where, files, animations, cache, frame, labels};
 
-    controls.labels.load(files);
     auto& ui = controls.ui;
     ui.store = records.store;
     ui.hooks.context = &controls;
@@ -2110,10 +2117,12 @@ BattleAction MenuInput::battle_menu_input(const MenuEvent& event) {
 
 std::string MenuInput::battle_help(int32_t x, int32_t y) const {
     auto& r = *records_;
-    const auto panel = r.build_panel ? r.build_panel : r.unit_panel;
-    if (!panel)
-        return {};
-    return r.hover_help(gui::window_hit(r.desk(), r.record<KingdomsWindow>(panel), x, y));
+    // The crystal still has help when no unit is selected for orders.
+    const auto windows = r.desk();
+    auto* panel = &r.record<KingdomsWindow>(r.build_panel ? r.build_panel : r.panel);
+    if (!r.build_panel)
+        panel = gui::window_named(windows, *panel, "UnitMenu", nullptr);
+    return panel ? r.hover_help(gui::window_hit(windows, *panel, x, y)) : std::string{};
 }
 
 void MenuInput::build_states(formats::gui::Widget& panel) const {
@@ -2123,8 +2132,6 @@ void MenuInput::build_states(formats::gui::Widget& panel) const {
     int32_t index = 0;
     for (auto& child : panel.children)
         child.state = access.child_at(&parent, index++)->state_index;
-    if (r.battle_game)
-        apply_help(panel, help_text());
 }
 
 bool MenuInput::build_input(const MenuEvent& event, ui::hud::BuildControls& controls) {
@@ -2428,25 +2435,46 @@ void MenuInput::update_unit_menu(
     if (!desktop->cards_)
         desktop->cards_ = std::make_unique<Cards>(orders.files, orders.cache, root);
     auto& cards = *desktop->cards_;
+    const auto* feature =
+        playfield && !game.hover_unit ? ui::hud::info_hover_feature(game, info) : nullptr;
+    if (feature)
+        inspected = nullptr;
+
+    struct Controls {
+        Records& windows;
+        AssetStore& files;
+        const ui::hud::CardHooks& source;
+        oa::formats::gui::Widget& menu;
+        const std::vector<oa_ref32>& children;
+        Cards* gauges;
+
+        oa::formats::gui::Widget& widget(oa_ref32 window) {
+            const auto it = std::find(children.begin(), children.end(), window);
+            return menu.children.at(static_cast<size_t>(it - children.begin()));
+        }
+    };
+
+    const auto set_caption =
+        [](void* context, KingdomsWindow& window, const char* text, int32_t style) {
+            auto& row = *static_cast<Controls*>(context);
+            auto& widget = row.widget(row.windows.reference_of(&window));
+            const auto state = static_cast<size_t>(window.state_index);
+            if (state >= static_cast<size_t>(window.state_count))
+                return;
+            if (widget.texts.size() <= state)
+                widget.texts.resize(state + 1);
+            auto& caption = widget.texts[state];
+            caption.text.text = text ? text : "";
+            caption.text.length = static_cast<int32_t>(caption.text.text.size());
+            caption.alignment = style;
+        };
     const auto update = [&](Records& host_records,
                             formats::gui::Widget& menu,
                             oa_ref32 ref,
                             const std::vector<oa_ref32>& children,
                             bool unit_card,
                             const KingdomsUnit* shown) {
-        struct Controls {
-            Records& windows;
-            AssetStore& files;
-            const ui::hud::CardHooks& source;
-            oa::formats::gui::Widget& menu;
-            const std::vector<oa_ref32>& children;
-            Cards* gauges;
-
-            oa::formats::gui::Widget& widget(oa_ref32 window) {
-                const auto it = std::find(children.begin(), children.end(), window);
-                return menu.children.at(static_cast<size_t>(it - children.begin()));
-            }
-        } controls{
+        Controls controls{
             host_records, orders.files, info.card, menu, children, unit_card ? &cards : nullptr
         };
 
@@ -2463,19 +2491,7 @@ void MenuInput::update_unit_menu(
         Records::bind_images<Controls>(windows.hooks);
         auto card = info.card;
         card.context = &controls;
-        card.caption = [](void* context, KingdomsWindow& window, const char* text, int32_t style) {
-            auto& row = *static_cast<Controls*>(context);
-            auto& widget = row.widget(row.windows.reference_of(&window));
-            const auto state = static_cast<size_t>(window.state_index);
-            if (state >= static_cast<size_t>(window.state_count))
-                return;
-            if (widget.texts.size() <= state)
-                widget.texts.resize(state + 1);
-            auto& caption = widget.texts[state];
-            caption.text.text = text;
-            caption.text.length = static_cast<int32_t>(caption.text.text.size());
-            caption.alignment = style;
-        };
+        card.caption = set_caption;
         if (unit_card) {
             windows.hooks.create_color = [](void* p, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
                 auto& h = static_cast<Controls*>(p)->windows.hooks;
@@ -2522,10 +2538,19 @@ void MenuInput::update_unit_menu(
                 const auto& source = static_cast<Controls*>(owner)->source;
                 return source.level(source.context, unit);
             };
-            ui::hud::BottomBar bar{};
-            ui::hud::ui_hud_fill_selected_unit_card(
-                bar, shown, host_records.record<KingdomsWindow>(ref), card
-            );
+            auto& panel = host_records.record<KingdomsWindow>(ref);
+            if (feature && ref == cards.panels[0].ref) {
+                card.lookup = [](void* owner, const char* key) {
+                    const auto& source = static_cast<Controls*>(owner)->source;
+                    return source.lookup(source.context, key);
+                };
+                ui::hud::ui_hud_fill_unit_bars(
+                    *feature, panel, info.show_names, info.show_details, card
+                );
+            } else {
+                ui::hud::BottomBar bar{};
+                ui::hud::ui_hud_fill_selected_unit_card(bar, shown, panel, card);
+            }
         } else {
             if (!orders.selected.empty()) {
                 host_records.unit_panel = ref;
@@ -2550,11 +2575,9 @@ void MenuInput::update_unit_menu(
             }
             auto resources = info;
             resources.card = card;
+            auto& panel = host_records.record<KingdomsWindow>(ref);
             ui::hud::info_resource_controls(
-                host_records.record<KingdomsWindow>(ref),
-                game.players[game.local_seat],
-                windows,
-                resources
+                panel, game.players[game.local_seat], windows, resources
             );
         }
         const gui::ToolkitAccess access(windows.store, windows.hooks);
@@ -2581,7 +2604,18 @@ void MenuInput::update_unit_menu(
             for (auto& group : menu.children) {
                 if (!same_name(group.name.text, "UnitInfoGroup"))
                     continue;
+                const auto& fields = cards.unit_info.fields;
+                Controls controls{cards.windows, orders.files, info.card, group, fields, &cards};
+                auto status = info;
+                status.card.context = &controls;
+                status.card.caption = set_caption;
+                auto& owner = cards.windows.record<KingdomsWindow>(cards.unit_info.ref);
+                auto* action =
+                    gui::window_named(cards.windows.desk(), owner, "ActionText", "Static");
+                const auto* target = ui::hud::info_order_target(inspected, game, action, status);
                 for (auto& panel : group.children) {
+                    if (same_name(panel.name.text, "ActionTextBack"))
+                        panel.enabled = inspected || target;
                     const bool primary = same_name(panel.name.text, "UnitInfo1");
                     if (!primary && !same_name(panel.name.text, "UnitInfo2"))
                         continue;
@@ -2592,8 +2626,7 @@ void MenuInput::update_unit_menu(
                         card.ref,
                         card.fields,
                         true,
-                        primary ? inspected
-                                : ui::hud::info_order_target(inspected, game, nullptr, info)
+                        primary ? inspected : target
                     );
                 }
             }

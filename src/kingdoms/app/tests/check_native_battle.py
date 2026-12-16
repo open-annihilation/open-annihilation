@@ -184,16 +184,16 @@ def play(renderer, backend, *args):
             f"Renderer: {renderer} ({backend})")
     king = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
     walk = check(command, "walk from Play", king + [click(320, 185)] + [None] * 55,
-                 "36e915d2b2315d117865b80bd7634991a69ee499634ce53bbb5a911d04c24044",
+                 "f5281b04d9a2b9c08dc8af2b2e45c2c6029e38fabda54a0bdafa814d8a46eb61",
                  path, "Selected slot 127", "MOVE slot 127 final XYZ 42521902,4063232,199321319 arrived at tick 42")
     if walk.count("Renderer: ") != 1 or (renderer == "software" and "Mixed shroud cells:" in walk):
         sys.exit(f"Unexpected second presentation during the walk\n{walk}")
     check(command, "pause over selection", king + [key(1073741882, 58), None, None],
-          "c79ee2aadf23872bbc4e7dfda3d4c1868071a679e29255bed9850e0849371f61",
+          "dcfafc6f1b2129cf0e0e72053319b51e58619cf8b201eb8846934e0e73c60843",
           path, "F2Menu at 13,116 opened at tick 5.")
     chapter = darien_steps() + [key(13, 40), click(192, 216), click(260, 180), None, None]
     check(command, "move in Darien", chapter,
-          "61f3f23f13a660eb4c426932003ea233474f77d43798edee0c3420c894c1e77d",
+          "46ccb4999e5585141c10f162825548ee8884b000086edd7821abd5e3796d731f",
           path, "Selected slot 110", "MOVE slot 110 Move_Ground target XYZ 81002496,5242880,179044352")
 
 

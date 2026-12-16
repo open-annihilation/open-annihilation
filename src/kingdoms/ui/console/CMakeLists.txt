@@ -9,7 +9,7 @@ target_link_libraries(oa-kingdoms-ui-console
   PUBLIC oa::kingdoms::core::game oa::kingdoms::core::ui oa::kingdoms::ui::gui
          oa::kingdoms::core::net oa::kingdoms::ui::frontend oa::kingdoms::sim::orders
          oa::ui::services oa::kingdoms::ui::hud oa::kingdoms::audio::sound
-         oa-kingdoms-netgame-records oa-kingdoms-sim-economy
+         oa-kingdoms-netgame-records oa-kingdoms-sim-economy oa::kingdoms::data::languages
   PRIVATE oa-options oa::ui::label_table oa-base-text oa-base-game-math)
 target_compile_features(oa-kingdoms-ui-console PUBLIC cxx_std_20)
 target_sources(oa-kingdoms-ui-console PRIVATE src/message_ring.cpp)

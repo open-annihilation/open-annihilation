@@ -562,7 +562,6 @@ if(BUILD_TESTING)
       "Panel BottomBar at 0,911 size 512x49 state 1\n"
       "Panel UnitMenu at 1152,608 size 128x352 state 0\n"
       "Battle view: 1280x960 at 16,2544 pixels, visible units: 1.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 58.\nTicks run: 200 of 200.\n")
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-ticks ${oa_kingdoms_start_check}
       --trace "${oa_setup_path}.oat" 952c895854d0888de71a5bf86b17800ccee15fc8738115917900b9eb89bb925d
@@ -581,8 +580,7 @@ if(BUILD_TESTING)
     set(oa_panel_positions
       "Panel BottomBar at 0,431 size 512x49 state 1\nPanel UnitMenu at 512,128 size 128x352 state ")
     set(oa_player_view
-      "Battle view: 640x480 at 336,2824 pixels, visible units: 1.\n"
-      "Not drawn: unit gauges and action text.\n")
+      "Battle view: 640x480 at 336,2824 pixels, visible units: 1.\n")
     set(oa_frame_panels "${oa_panel_positions}0\n" ${oa_player_view})
     set(oa_frame_ladder
       "Renderer: software (software)\n"
@@ -664,7 +662,7 @@ if(BUILD_TESTING)
     file(WRITE "${oa_setup_path}-frame-selected.txt" ${oa_frame_setup} ${oa_castle_start}
       "Selected local units: 1.\n" ${oa_player_units} ${oa_selected_panels} ${oa_player_end})
     oa_skirmish_frame_check("Abnar's Terrace" selected 594
-      b2801cfbdef6fa5354f0d57de3c2014902ae0335032de5c0a9ed6766c31f70bb
+      59d0b02ad28cb1c989a211ad4a9ac1792c104e72eacfec4c6d3b66c7961ef807
       ${oa_castle_trace} selected --input-events "${oa_setup_path}-selected.json")
     file(WRITE "${oa_setup_path}-frame-construction.txt" ${oa_frame_setup} ${oa_castle_start}
       "Viewing seat 1, slot 285, build remaining 0.709627.\n"
@@ -676,7 +674,6 @@ if(BUILD_TESTING)
       "Panel BottomBar at 0,431 size 512x49 state 1\n"
       "Panel UnitMenu at 512,128 size 128x352 state 0\n"
       "Battle view: 640x480 at 2928,185 pixels, visible units: 2.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 33.\n"
       ${oa_frame_ladder} "Ticks run: 594 of 594.\n")
     oa_skirmish_frame_check("Abnar's Terrace" construction 594
@@ -687,7 +684,7 @@ if(BUILD_TESTING)
     # Isolate the selection ring and builder panel from health plates.
     file(WRITE "${oa_setup_path}-builder.json" [=[{"select_visible":true,"steps":[]}]=])
     oa_skirmish_frame_check("Abnar's Terrace" builder 594
-      e160ff4eef1f14eee57bc70b375c669b1f1e131e1ee0a5beceac3be6145a339b
+      98eea53dfde16a780ea4d1591cb30944b0835d9ccd78530b3e14eb05d70b43f5
       ${oa_castle_trace} selected --input-events "${oa_setup_path}-builder.json")
     file(WRITE "${oa_setup_path}-health.json" [=[{"view_unit":285,"show_damage":true,"steps":[]}]=])
     oa_skirmish_frame_check("Abnar's Terrace" health 594
@@ -716,7 +713,6 @@ if(BUILD_TESTING)
       "Panel BottomBar at 0,431 size 512x49 state 1\n"
       "Panel UnitMenu at 512,128 size 128x352 state 0\n"
       "Battle view: 640x480 at 2928,185 pixels, visible units: 2.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 38.\n"
       ${oa_frame_ladder} "Ticks run: 1684 of 1684.\n")
     oa_skirmish_frame_check("Abnar's Terrace" complete 1684
@@ -763,7 +759,6 @@ if(BUILD_TESTING)
       "FINAL slot 277 TARNECRO #59 XYZ 191365121,4128768,42078241 facing 16352 health 16000\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 2927,379 pixels, visible units: 3.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 41.\n"
       ${oa_frame_ladder} "Ticks run: 2094 of 2094.\n")
     oa_skirmish_frame_check("Abnar's Terrace" product 2094
@@ -873,7 +868,6 @@ if(BUILD_TESTING)
       "MOVE slot 54 final XYZ 146204885,4128768,39029336 has not reached the goal\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 1974,348 pixels, visible units: 3.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 68.\n"
       ${oa_frame_ladder} "Ticks run: 3105 of 3105.\n")
     oa_skirmish_frame_check("Inner Circle" flight 3105
@@ -891,7 +885,6 @@ if(BUILD_TESTING)
       "MOVE slot 54 final XYZ 146789130,4128768,39019277 has not reached the goal\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 1983,347 pixels, visible units: 3.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 68.\n"
       ${oa_frame_ladder} "Ticks run: 3110 of 3110.\n")
     oa_skirmish_frame_check("Inner Circle" hit 3110
@@ -912,7 +905,6 @@ if(BUILD_TESTING)
       "FINAL slot 277 TARNECRO #59 XYZ 157711356,4128768,36711613 facing 6191 health 16000\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 248,2377 pixels, visible units: 1.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 60.\n"
       ${oa_frame_ladder} "Ticks run: 240 of 240.\n")
     oa_skirmish_frame_check("Inner Circle" wall 240
@@ -941,7 +933,6 @@ if(BUILD_TESTING)
       "FINAL slot 285 TARCASTL #40 XYZ 152043520,4128768,28311552 facing 34901 health 8322\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 248,2377 pixels, visible units: 2.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 60.\n"
       ${oa_frame_ladder} "Ticks run: 900 of 900.\n")
     oa_skirmish_frame_check("Inner Circle" tower 900
@@ -974,7 +965,6 @@ if(BUILD_TESTING)
       "FINAL slot 285 TARCASTL #40 XYZ 152043520,4128768,28311552 facing 34901 health 14466\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 248,2377 pixels, visible units: 1.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 74.\n"
       ${oa_frame_ladder} "Ticks run: 1470 of 1470.\n")
     oa_skirmish_frame_check("Inner Circle" destruct 1470
@@ -1030,7 +1020,6 @@ if(BUILD_TESTING)
       "Model slot 277 at -8,234 layers -35,192..26,260 empty shadow projected\n"
       ${oa_gate_units}
       "Battle view: 640x480 at 2135,328 pixels, visible units: 3.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 32.\n"
       ${oa_frame_ladder} "Ticks run: 4750 of 4750.\n")
     oa_skirmish_frame_check("Inner Circle" fire 4750
@@ -1050,7 +1039,6 @@ if(BUILD_TESTING)
       "Model slot 277 at 127,234 layers 100,192..161,260 empty shadow projected\n"
       ${oa_gate_units}
       "Battle view: 640x480 at 2000,328 pixels, visible units: 4.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 23.\n"
       ${oa_frame_ladder} "Ticks run: 4750 of 4750.\n")
     oa_skirmish_frame_check("Inner Circle" gate 4750
@@ -1086,7 +1074,6 @@ if(BUILD_TESTING)
       "MOVE slot 54 final XYZ 167307556,4128768,37713225 arrived at tick 5210\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 1984,299 pixels, visible units: 2.\n"
-      "Not drawn: unit gauges and action text.\n"
       "Mixed shroud cells: 84.\n"
       ${oa_frame_ladder} "Ticks run: 5300 of 5300.\n")
     oa_skirmish_frame_check("Inner Circle" wreck 5300

@@ -90,6 +90,8 @@ T& must(T* table, const char* name) noexcept {
     return static_cast<uint32_t>(order - env.orders->orders);
 }
 
+} // namespace
+
 [[nodiscard]] KingdomsOrder* order_from_slot(const OrderQueueEnv& env, uint32_t slot) noexcept {
     if (slot == 0 || env.orders == nullptr || env.orders->orders == nullptr ||
         slot >= env.orders->capacity) {
@@ -97,8 +99,6 @@ T& must(T* table, const char* name) noexcept {
     }
     return env.orders->orders + slot;
 }
-
-} // namespace
 
 [[nodiscard]] const ScriptKind& order_script_at(const OrderQueueEnv& env, uint8_t kind) noexcept {
     const ScriptKind* found = need(env.hooks.script_at, "script_at")(env.hooks.context, kind);

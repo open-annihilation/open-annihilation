@@ -4403,6 +4403,16 @@ void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     info.unit = [](void* owner, oa_ref32 link) -> const KingdomsUnit* {
         return match(owner).pieces.hooks.unit_for_ref(owner, link);
     };
+    info.feature = [](void* owner, oa_ref32, uint16_t id) -> const KingdomsFeature* {
+        const auto& features = match(owner).features.definitions;
+        return id < features.size() ? &features[id] : nullptr;
+    };
+    info.action = [](void* owner, const KingdomsUnit& unit) {
+        const auto& state = match(owner);
+        return ui::console::text_lookup_indexed_string(
+            &unit, state.order_queue, state.labels, state.battle_labels
+        );
+    };
     info.target = [](void* owner, const KingdomsUnit& unit) -> const KingdomsUnit* {
         return sim::orders::sim_worker_target(match(owner).order_queue, &unit);
     };
@@ -4481,6 +4491,7 @@ std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui:
                 frame,
                 setup.animations,
                 setup.definitions,
+                setup.battle_labels,
                 products,
                 setup.sound_device
             );
@@ -4493,8 +4504,11 @@ std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui:
     if (setup.pointer_received && !setup.battle_map->expanded) {
         if (setup.build_buttons)
             help = setup.build_buttons->battle_help(game.mouse_x, game.mouse_y);
-        if (help.empty())
-            help = setup.battle_controls->battle_help(game.mouse_x, game.mouse_y);
+        if (help.empty()) {
+            const auto key = setup.battle_controls->battle_help(game.mouse_x, game.mouse_y);
+            if (!key.empty())
+                help = data::languages::translate(&setup.battle_labels, key.c_str());
+        }
     }
     for (auto& panel : root.children) {
         if (same_name(panel.name.text, "UnitMenu")) {
@@ -4557,6 +4571,9 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
                      child.kind == formats::gui::Kind::radio_button) &&
                     (!grouped || same_name(panel.name.text, "UnitMenu") ||
                      same_name(child.name.text, "Static0") ||
+                     (same_name(parent.name.text, "UnitInfoGroup") &&
+                      (same_name(child.name.text, "ActionText") ||
+                       same_name(child.name.text, "ActionTextBack"))) ||
                      ((same_name(parent.name.text, "UnitInfo1") ||
                        same_name(parent.name.text, "UnitInfo2")) &&
                       !same_name(child.name.text, "HealthBar") &&
@@ -4590,6 +4607,9 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         auto& menu = setup.exit_menu ? setup.exit_root : setup.pause_root;
         auto& dialog = setup.exit_menu ? setup.exit_menu : setup.pause_menu;
         dialog->build_states(menu);
+        dialog->apply_help(
+            menu, data::languages::translate(&setup.battle_labels, dialog->help_text().c_str())
+        );
         if (auto problem = draw_panel(store, menu, frame, cache); !problem.empty())
             return problem;
         if (auto drawn = draw_controls(store, menu, frame, cache); !drawn.problem.empty())
@@ -9572,7 +9592,11 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         };
         for (int32_t id = 1; id < active.env.def_count; ++id) {
             auto& def = active.definitions.at(static_cast<size_t>(id));
-            const auto& assets = active.types.units.at(static_cast<size_t>(id)).assets;
+            const auto& type = active.types.units.at(static_cast<size_t>(id));
+            const auto& assets = type.assets;
+            base::text::copy_terminated(
+                def.name, data::languages::translate(&active.battle_labels, type.def.name)
+            );
             def.sound_class = category(assets.sound_class);
             def.corpse = remains(assets.corpse);
             def.stone = remains(assets.stone);
@@ -12531,7 +12555,8 @@ std::string check_match(
     const SkirmishSides* sides,
     LanRoom* lan,
     GameSound* sound_device,
-    std::optional<bool> random_start_locations
+    std::optional<bool> random_start_locations,
+    const std::string& language
 ) {
     completed = false;
     if (!story && !metadata.has_scenario.empty() && metadata.has_scenario != "0")
@@ -12596,8 +12621,14 @@ std::string check_match(
         if (auto error = lan->start_loading(); !error.empty())
             return error;
     }
+    setup->battle_labels.load(store, language.c_str());
     LoadDialog loading(
-        store, loading_frame, metadata.mission_name, setup->selected.header.kind, setup->info
+        store,
+        setup->battle_labels,
+        loading_frame,
+        metadata.mission_name,
+        setup->selected.header.kind,
+        setup->info
     );
     // The map description, ground and map data have already been read.
     constexpr uint8_t complete = 100;
@@ -12671,7 +12702,6 @@ std::string check_match(
     game.colorlogos_pcx = setup->logo_colours.open(store, "colorlogos", 4);
     if (!game.colorlogos_pcx)
         return "Could not load the side logo palette.";
-    setup->battle_labels.load(store);
     bind_start(*setup, map);
     setup->start.seed = seed;
     setup->trace_path = trace_digest;
@@ -13020,9 +13050,7 @@ std::string check_match(
             return problem;
         auto& frame = setup->software->frame;
         out << "Battle view: " << frame.width() << 'x' << frame.height() << " at " << game.view_x
-            << ',' << game.view_y << " pixels, visible units: " << game.hot_index << ".\n"
-            << "Not drawn: ";
-        out << "unit gauges and action text.\n";
+            << ',' << game.view_y << " pixels, visible units: " << game.hot_index << ".\n";
         if (setup->next_layer)
             out << "Linked shot pictures: " << setup->next_layer << ".\n";
         if (setup->picture)

@@ -779,6 +779,24 @@ const KingdomsUnit* info_order_target(
     return target;
 }
 
+const KingdomsFeature* info_hover_feature(const KingdomsGame& game, const InfoHooks& hooks) {
+    constexpr uint16_t no_feature = 0xffff;
+    constexpr uint32_t detailed_feature = 0x200;
+    if (game.hover_feature == no_feature)
+        return nullptr;
+    const auto* feature = hud_call(
+        hooks.feature,
+        "hover feature",
+        hooks.context,
+        oa_ref32(game.feature_defs),
+        uint16_t(game.hover_feature)
+    );
+    const bool details = hooks.show_names && hooks.show_details;
+    if (feature && !details && (feature->flags & detailed_feature))
+        return nullptr;
+    return feature;
+}
+
 void ui_hud_update_unit_info_text(
     BottomBar& bar, const KingdomsGame& game, const InfoHooks& hooks
 ) {
@@ -801,19 +819,8 @@ void ui_hud_update_unit_info_text(
             if (window && gui::toolkit_ops::window_is_named(window, "InGameDesktop", access))
                 unit = hovered;
         }
-        constexpr uint16_t no_feature = 0xffff;
-        constexpr uint32_t detailed_feature = 0x200;
-        if (!unit && game.hover_feature != no_feature) {
-            feature = hud_call(
-                hooks.feature,
-                "hover feature",
-                hooks.context,
-                oa_ref32(game.feature_defs),
-                uint16_t(game.hover_feature)
-            );
-            if ((feature->flags & detailed_feature) && (!hooks.show_details || !hooks.show_names))
-                feature = nullptr;
-        }
+        if (!unit)
+            feature = info_hover_feature(game, hooks);
         if (!unit && !feature) {
             const auto& local = game.players[game.local_seat];
             if (hud_call(hooks.count_selected, "count selected", hooks.context, local) == 1)

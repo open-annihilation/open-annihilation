@@ -47,23 +47,23 @@ void LoadDialog::open(const char* name) {
         bar.window.enabled = child.enabled != 0;
         bar.reverse = child.reverse != 0;
     }
-    labels_.load(store_);
 }
 
-void InterfaceLabels::load(AssetStore& store) {
-    if (!data::languages::load_translation_table(this, store, nullptr))
+void InterfaceLabels::load(AssetStore& store, const char* language) {
+    if (!data::languages::load_translation_table(this, store, language))
         throw std::runtime_error("Could not read the interface language.");
 }
 
 LoadDialog::LoadDialog(
     AssetStore& store,
+    const InterfaceLabels& labels,
     present::surface::Frame& target,
     std::string map_name,
     int32_t kind,
     std::span<const KingdomsPlayerInfo> players
 )
     : LoadMovie{store, target}, store_(store), map_(std::move(map_name)), kind_(kind),
-      players_(players) {
+      players_(players), labels_(labels) {
     auto& h = hooks_;
     h = services();
     h.open_screen = [](void* p, void*, const char* name, int32_t) { dialog(p).open(name); };

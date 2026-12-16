@@ -489,7 +489,8 @@ bool create_game(void* context) {
             runtime.script.sides ? &*runtime.script.sides : nullptr,
             nullptr,
             runtime.sound.get(),
-            runtime.script.random_start_locations
+            runtime.script.random_start_locations,
+            runtime.options.language()
         );
         return runtime.problem.empty();
     }
@@ -1219,7 +1220,9 @@ bool poll_room(Runtime& runtime) {
             battle.get(),
             nullptr,
             &lan,
-            runtime.sound.get()
+            runtime.sound.get(),
+            std::nullopt,
+            runtime.options.language()
         );
         if (!problem.empty())
             return connection_error(runtime, problem);
@@ -1447,7 +1450,9 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         runtime.battle.get(),
         nullptr,
         nullptr,
-        runtime.sound.get()
+        runtime.sound.get(),
+        std::nullopt,
+        runtime.options.language()
     );
     runtime.showing_battle = error.empty() && runtime.match_completed && runtime.match_ticks &&
                              !runtime.snapshot.empty();
@@ -1487,7 +1492,8 @@ bool start_skirmish(Runtime& runtime) {
         &runtime.seats,
         nullptr,
         runtime.sound.get(),
-        runtime.skirmish_rules.random_start_locations != 0
+        runtime.skirmish_rules.random_start_locations != 0,
+        runtime.options.language()
     );
     if (!problem.empty()) {
         runtime.pending.push_back(problem);

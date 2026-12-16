@@ -920,6 +920,195 @@ void check_directives() {
     }
 }
 
+// Reference cases, generated: set vsqxqjzmtw, 8 cases. Do not edit by hand.
+enum ActionTextBuffer : int8_t {
+    action_text_actor,
+    action_text_order,
+    action_text_labels,
+    action_text_words,
+    action_text_table,
+    action_text_entry
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ActionTextRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ActionTextCase {
+    const char* name{};
+    ActionTextRef unit{};
+    ActionTextRef actor_first{};
+    uint8_t order_kind{};
+    ActionTextRef labels_ready{};
+    ActionTextRef labels_start{};
+    ActionTextRef labels_build{};
+    ActionTextRef labels_last{};
+    ActionTextRef table_begin{};
+    ActionTextRef table_end{};
+    ActionTextRef entry_key{};
+    ActionTextRef entry_value{};
+    ActionTextRef rows{};
+    ActionTextRef catalog{};
+    ActionTextRef result{};
+};
+
+inline constexpr ActionTextCase action_text_cases[] = {
+    {"no unit",
+     {-1, 0},
+     {action_text_order, 0},
+     27u,
+     {action_text_words, 0},
+     {action_text_words, 2},
+     {action_text_words, 4},
+     {action_text_words, 6},
+     {action_text_entry, 0},
+     {action_text_entry, 8},
+     {action_text_words, 4},
+     {action_text_words, 8},
+     {action_text_labels, 0},
+     {action_text_table, 0},
+     {action_text_words, 0}},
+    {"no order",
+     {action_text_actor, 0},
+     {-1, 0},
+     27u,
+     {action_text_words, 0},
+     {action_text_words, 2},
+     {action_text_words, 4},
+     {action_text_words, 6},
+     {action_text_entry, 0},
+     {action_text_entry, 8},
+     {action_text_words, 4},
+     {action_text_words, 8},
+     {action_text_labels, 0},
+     {action_text_table, 0},
+     {action_text_words, 0}},
+    {"ready",
+     {action_text_actor, 0},
+     {action_text_order, 0},
+     0u,
+     {action_text_words, 0},
+     {action_text_words, 2},
+     {action_text_words, 4},
+     {action_text_words, 6},
+     {action_text_entry, 0},
+     {action_text_entry, 8},
+     {action_text_words, 4},
+     {action_text_words, 8},
+     {action_text_labels, 0},
+     {action_text_table, 0},
+     {action_text_words, 0}},
+    {"first named",
+     {action_text_actor, 0},
+     {action_text_order, 0},
+     1u,
+     {action_text_words, 0},
+     {action_text_words, 2},
+     {action_text_words, 4},
+     {action_text_words, 6},
+     {action_text_entry, 0},
+     {action_text_entry, 8},
+     {action_text_words, 4},
+     {action_text_words, 8},
+     {action_text_labels, 0},
+     {action_text_table, 0},
+     {action_text_words, 2}},
+    {"translated",
+     {action_text_actor, 0},
+     {action_text_order, 0},
+     27u,
+     {action_text_words, 0},
+     {action_text_words, 2},
+     {action_text_words, 4},
+     {action_text_words, 6},
+     {action_text_entry, 0},
+     {action_text_entry, 8},
+     {action_text_words, 4},
+     {action_text_words, 8},
+     {action_text_labels, 0},
+     {action_text_table, 0},
+     {action_text_words, 8}},
+    {"no catalogue",
+     {action_text_actor, 0},
+     {action_text_order, 0},
+     27u,
+     {action_text_words, 0},
+     {action_text_words, 2},
+     {action_text_words, 4},
+     {action_text_words, 6},
+     {action_text_entry, 0},
+     {action_text_entry, 8},
+     {action_text_words, 4},
+     {action_text_words, 8},
+     {action_text_labels, 0},
+     {-1, 0},
+     {action_text_words, 4}},
+    {"last",
+     {action_text_actor, 0},
+     {action_text_order, 0},
+     76u,
+     {action_text_words, 0},
+     {action_text_words, 2},
+     {action_text_words, 4},
+     {action_text_words, 6},
+     {action_text_entry, 0},
+     {action_text_entry, 8},
+     {action_text_words, 4},
+     {action_text_words, 8},
+     {action_text_labels, 0},
+     {action_text_table, 0},
+     {action_text_words, 6}},
+    {"null key",
+     {action_text_actor, 0},
+     {action_text_order, 0},
+     42u,
+     {action_text_words, 0},
+     {action_text_words, 2},
+     {action_text_words, 4},
+     {action_text_words, 6},
+     {action_text_entry, 0},
+     {action_text_entry, 8},
+     {action_text_words, 4},
+     {action_text_words, 8},
+     {action_text_labels, 0},
+     {action_text_table, 0},
+     {-1, 0}},
+};
+// End of reference cases vsqxqjzmtw.
+
+void check_action_text() {
+    for (const auto& c : action_text_cases) {
+        char words[] = "A\0B\0C\0D\0E";
+        const auto word = [&](ActionTextRef ref) -> char* {
+            return ref.buffer == action_text_words ? words + ref.offset : nullptr;
+        };
+        StatusTable table{};
+        table.count = 77;
+        table.labels[0].status_key = word(c.labels_ready);
+        table.labels[1].status_key = word(c.labels_start);
+        table.labels[27].status_key = word(c.labels_build);
+        table.labels[76].status_key = word(c.labels_last);
+        data::languages::TranslationEntry entry{word(c.entry_key), word(c.entry_value)};
+        data::languages::TranslationTable language{};
+        if (c.catalog.buffer == action_text_table) {
+            language.entries = &entry;
+            language.count = 1;
+        }
+        KingdomsUnit unit{};
+        unit.node_list = c.actor_first.buffer == action_text_order ? 1 : 0;
+        sim::orders::KingdomsOrder slots[2]{};
+        slots[1].kind = c.order_kind;
+        sim::orders::OrderStore store{slots, nullptr, 2};
+        sim::orders::OrderQueueEnv queue{};
+        queue.orders = &store;
+        const auto* actor = c.unit.buffer == action_text_actor ? &unit : nullptr;
+        OA_CHECK(text_lookup_indexed_string(actor, queue, table, language) == word(c.result));
+    }
+}
+
 void check_registered_labels() {
     struct Expected {
         const char* name{};
@@ -1372,6 +1561,7 @@ int main() {
     check_label_order();
     check_directives();
     check_registered_labels();
+    check_action_text();
     check_console();
     check_dialog_starts_without_edit_line();
 #ifndef _WIN32

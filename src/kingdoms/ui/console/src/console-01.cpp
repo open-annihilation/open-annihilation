@@ -446,6 +446,22 @@ const sim::orders::ScriptKind* StatusTable::script_at(uint8_t index) const noexc
     return row ? &row->script : nullptr;
 }
 
+const char* text_lookup_indexed_string(
+    const KingdomsUnit* unit,
+    const sim::orders::OrderQueueEnv& queue,
+    const StatusTable& table,
+    const data::languages::TranslationTable& language
+) noexcept {
+    const auto* order = unit ? sim::orders::order_from_slot(queue, unit->node_list) : nullptr;
+    constexpr uint8_t ready = 0;
+    const auto* row = oa::ui::label_table::labels_entry(
+        table.labels.data(), table.count, order ? order->kind : ready
+    );
+    if (!row)
+        not_implemented("order status label");
+    return data::languages::translate(&language, row->status_key);
+}
+
 void core_register_status_labels(
     StatusTable& table, oa::ui::services::CommandTable& commands, ProfileDirectives handlers
 ) {

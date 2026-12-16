@@ -81,6 +81,7 @@ map_preview(const AssetStore& store, const std::string& name, int32_t width, int
 /// @param sides requested player and computer names, null for the default seats
 /// @param lan network room supplying its own settings, null for local games
 /// @param random_start_locations marker selection rule for a solo skirmish
+/// @param language interface language for loading and battle captions
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story the selected chapter, empty for a map under maps
 /// @return the reason the view could not be drawn, empty on success
@@ -102,7 +103,8 @@ map_preview(const AssetStore& store, const std::string& name, int32_t width, int
     const SkirmishSides* sides = nullptr,
     LanRoom* lan = nullptr,
     GameSound* sound_device = nullptr,
-    std::optional<bool> random_start_locations = std::nullopt
+    std::optional<bool> random_start_locations = std::nullopt,
+    const std::string& language = {}
 );
 
 } // namespace oa::kingdoms::app
