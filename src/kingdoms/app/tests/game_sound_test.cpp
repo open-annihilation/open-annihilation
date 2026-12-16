@@ -358,7 +358,7 @@ void playing(app::GameSound& sound) {
 
 // Gear, Controls, effects, music and unit speech on the installed menu.
 constexpr oa::ui::kit::Point sound_controls[]{
-    {610, 80}, {400, 316}, {554, 198}, {282, 156}, {518, 224}
+    {610, 80}, {400, 316}, {554, 195}, {282, 156}, {518, 224}
 };
 
 /// Use the installed menu, Play button and skirmish pointer route.
@@ -548,7 +548,7 @@ void play(
     step();
     // Adjust sound in the installed menu without reopening the device.
     oa::ui::settings::SwitchHooks profile{};
-    profile.sound_controls = true;
+    profile.game_controls = true;
     oa::ui::settings::set_switch_hooks(profile);
     const auto controls = [&] {
         for (auto point : sound_controls) {
@@ -571,13 +571,13 @@ void play(
     const auto before = position();
     click(518, 377);
     OA_CHECK(!run.overlay.modal() && position() >= before);
-    OA_CHECK(!run.overlay.take_sound_settings());
+    OA_CHECK(!run.overlay.take_game_settings());
     OA_CHECK(sound.gate.armed == 56 && !sound.speech);
     OA_CHECK(audio::mixer_wave_out_volume(mixer) == 57344);
     OA_CHECK(audio::mixer_music_line_volume(mixer) == 29 * 65535 / 127);
     const auto toggle_music = [&] {
         click(610, 80);
-        click(554, 198);
+        click(554, 195);
         click(518, 189);
         click(518, 377);
     };
@@ -694,21 +694,21 @@ void muted_start(const std::filesystem::path& folder, const std::filesystem::pat
     namespace settings = oa::ui::settings;
 
     struct Profile {
-        settings::SoundOptions sound;
-        settings::SoundOptions::Values values;
+        settings::GameOptions options;
+        settings::GameOptions::Values values;
     } profile{};
 
     settings::SwitchHooks menu{};
     menu.context = &profile;
-    menu.bind_sound = [](void* context, settings::SoundOptions sound) {
-        static_cast<Profile*>(context)->sound = sound;
+    menu.bind_options = [](void* context, settings::GameOptions options) {
+        static_cast<Profile*>(context)->options = options;
     };
     menu.accept_settings =
         [](void* context, const oa::ui::engine_settings::EngineSettings& chosen, bool) {
             auto& saved = *static_cast<Profile*>(context);
             OA_CHECK(!audio::sound_output().started());
-            if (saved.sound.write)
-                saved.sound.write(saved.values, chosen);
+            if (saved.options.write)
+                saved.options.write(saved.values, chosen);
         };
 
     app::Launch launch;

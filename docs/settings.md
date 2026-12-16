@@ -127,6 +127,11 @@ Under **Controls**, adjust **Sound effects** and **Music volume** or scroll
 down to switch music and unit speech on or off. These choices use the
 Kingdoms sound and music preferences. Playback depends on the sound service.
 
+Under **Controls**, scroll past **Unit speech** to **Left-click orders**.
+Turn it off to give orders with the right mouse button. Left-click still
+selects a unit. **OK** applies the choice to the current battle and saves
+it for the next one.
+
 Kingdoms keeps these settings separate from Total Annihilation. Some rows
 describe features only available in Total Annihilation. Actions such as
 opening folders and editing key layouts are unavailable here.

@@ -11376,8 +11376,14 @@ int32_t battle_cursor_frame(LiveBattle& battle) {
 
 std::shared_ptr<LiveBattle> begin_battle(const platform::Options& options) {
     auto battle = std::make_shared<LiveBattle>();
-    battle->use_left_click = options.flag("InterfaceOptions", "UseLeftClickIface", true);
+    set_battle_order_button(*battle, options.flag("InterfaceOptions", "UseLeftClickIface", true));
     return battle;
+}
+
+void set_battle_order_button(LiveBattle& battle, bool left) noexcept {
+    battle.use_left_click = left;
+    if (battle.state)
+        battle.state->options.use_left_click = left;
 }
 
 namespace {

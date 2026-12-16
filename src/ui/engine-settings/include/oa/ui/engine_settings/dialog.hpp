@@ -476,6 +476,8 @@ enum class Setting : uint8_t {
     music_volume,   ///< music slider
     music_enabled,  ///< play the score
     unit_speech,    ///< spoken acknowledgements
+    /// Order with the left button instead of the right.
+    left_click_orders,
 };
 
 /// Returns the settings a section shows, top to bottom.
@@ -1266,8 +1268,8 @@ struct PracticePad {
 /// developer between openings; section_hooks is set only by tests and
 /// checks; the other members after them are the dialog's own.
 struct Dialog {
-    /// The game supplies sound options in its profile.
-    bool sound_controls{};
+    /// The game supplies sound and mouse options in its profile.
+    bool game_controls{};
     EngineSettings opened{};   ///< in effect as it opened; Cancel puts them back
     EngineSettings chosen{};   ///< what it shows; in effect as they change
     EngineSettings defaults{}; ///< what Restore defaults sets

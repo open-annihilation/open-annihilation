@@ -253,7 +253,7 @@ RowContext row_context(const Dialog& dialog) noexcept {
         dialog.library_link && dialog.kind == DialogKind::engine,
         dialog.file_type_switches,
         !dialog.played_mod.empty(),
-        dialog.sound_controls
+        dialog.game_controls
     };
 }
 
@@ -745,7 +745,7 @@ Rows place_rows(
     shown.steam_deck_panel_hz = context.steam_deck_panel_hz;
     shown.library_link = context.library_link;
     shown.file_type_switches = context.file_type_switches;
-    shown.sound_controls = context.sound_controls;
+    shown.game_controls = context.game_controls;
     if (context.played_mod)
         shown.played_mod = "mod";
     Rows placed = place_section(shown, page, locks, section, &estimated_width);
@@ -2574,11 +2574,12 @@ std::size_t changed_settings_count(const Dialog& dialog) {
                                      : std::string_view{dialog.played_mod_id}
     );
     count += written.size();
-    if (dialog.sound_controls) {
+    if (dialog.game_controls) {
         count += dialog.chosen.effects_volume != dialog.opened.effects_volume;
         count += dialog.chosen.music_volume != dialog.opened.music_volume;
         count += dialog.chosen.music_enabled != dialog.opened.music_enabled;
         count += dialog.chosen.unit_speech != dialog.opened.unit_speech;
+        count += dialog.chosen.left_click_orders != dialog.opened.left_click_orders;
     }
     if (dialog.chosen.skirmish_players != dialog.opened.skirmish_players)
         ++count;

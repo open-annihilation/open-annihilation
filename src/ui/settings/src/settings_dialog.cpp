@@ -14,7 +14,7 @@ void SettingsDialog::open(
     const SwitchHooks& hooks,
     const engine_settings::GameState& game
 ) {
-    sound_pending_ = false;
+    options_pending_ = false;
     hooks_ = &hooks;
     if (hooks.settings)
         current_ = *hooks.settings;
@@ -30,7 +30,7 @@ void SettingsDialog::open(
         "v" OA_ENGINE_VERSION,
         dialog_.page
     );
-    dialog_.sound_controls = hooks.sound_controls;
+    dialog_.game_controls = hooks.game_controls;
     dialog_.drawn_fonts = &fonts_;
     engine_settings::set_dialog_size_class(dialog_, fonts_.size_class);
 }
@@ -48,7 +48,7 @@ bool SettingsDialog::finish(engine_settings::DialogAction action) {
         if (hooks_->accept_settings)
             hooks_->accept_settings(hooks_->context, dialog_.chosen, dialog_.restored);
         current_ = dialog_.chosen;
-        sound_pending_ = dialog_.sound_controls;
+        options_pending_ = dialog_.game_controls;
         return true;
     }
     return action == engine_settings::DialogAction::cancelled;

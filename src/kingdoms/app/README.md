@@ -119,7 +119,10 @@ Options on the main menu, in skirmish setup and on the F1 battle menu opens
 the same Settings dialog. OK and Cancel return to the battle menu. Solo play
 stays paused there. A multiplayer game continues while Settings is open.
 OK saves Kingdoms choices in the active profile. The next battle uses the
-selected renderer. Some of the shared settings still have no effect in Kingdoms.
+selected renderer. In Controls, scroll past Unit speech and turn off
+Left-click orders to give orders with the right button. The change takes
+effect on OK, even during a battle. The instructions below use the default
+left-click orders. Some shared settings still have no effect in Kingdoms.
 
 Play an Opponent opens the installed `selectgame` connection screen. The player names and map are fixed for the two-player room. Main Menu and Escape return to the menu. The demo keeps its full-game notice.
 

@@ -35,13 +35,26 @@ def controls(command):
     king = start + [click(256, 185), None, None]
     # In the other interface mode, a left click on open ground deselects.
     # Select the king again before giving the move with the secondary button.
-    right_move = king + [click(320, 185), None, click(256, 185), None, secondary(320, 185)]
-    report = check(command, "secondary move", right_move + [None] * 90, None,
-                   preferences={r"InterfaceOptions\UseLeftClickIface": 0})
-    counts = re.findall(r"^Selected local units: (\d+)\.", report, re.MULTILINE)
-    if counts != ["1", "0", "1"] or report.count("Move_Ground target") != 1:
-        sys.exit(f"Unexpected right-click interface orders\n{report}")
-    check_arrival(report)
+    def check_secondary_move(name, before_move, **profile):
+        move = [click(320, 185), None, click(256, 185), None, secondary(320, 185)]
+        report = check(command, name, king + before_move + move + [None] * 90, None, **profile)
+        counts = re.findall(r"^Selected local units: (\d+)\.", report, re.MULTILINE)
+        # Closing the menu reports the current selection again.
+        expected = ["1", "1", "0", "1"] if before_move else ["1", "0", "1"]
+        if counts != expected or report.count("Move_Ground target") != 1:
+            sys.exit(f"Unexpected right-click interface orders in {name}\n{report}")
+        check_arrival(report)
+
+    check_secondary_move("secondary move", [],
+                         preferences={r"InterfaceOptions\UseLeftClickIface": 0})
+    # Open F1 Options with the king selected, scroll down in Controls, turn
+    # off Left-click orders and accept. Escape resumes the same battle.
+    with tempfile.TemporaryDirectory() as folder:
+        profile = Path(folder) / "preferences.conf"
+        change = [key(1073741882, 58), click(88, 204), click(554, 195),
+                  click(518, 259), click(518, 377), key(27, 41)]
+        check_secondary_move("change order button", change, preferences_file=profile)
+        check_secondary_move("reload order button", [], preferences_file=profile)
 
     # Store the king, recall an empty group, then order the restored selection.
     one = key(49, 30)

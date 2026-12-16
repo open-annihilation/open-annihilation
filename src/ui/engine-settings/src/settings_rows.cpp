@@ -46,7 +46,7 @@ using Stepper = kit::Stepper<SettingsModel>;
 using Hint = std::array<std::string_view, 2>;
 
 /// The number of settings: Setting's enumerators.
-constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::unit_speech) + 1;
+constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::left_click_orders) + 1;
 
 // ---------------------------------------------------------------------------
 // The sections' rows.
@@ -77,14 +77,18 @@ constexpr std::array<Setting, 15> kControlsRows{
     Setting::focus_lost,
     Setting::group_keys_centre,
 };
-/// Keep the two key rows first and the remaining camera controls below sound.
-constexpr auto kControlsWithSound = [] {
-    constexpr std::array audio{
-        Setting::effects_volume, Setting::music_volume, Setting::music_enabled, Setting::unit_speech
+/// Keep the two key rows first and the camera controls below the game preferences.
+constexpr auto kControlsWithGameOptions = [] {
+    constexpr std::array extra{
+        Setting::effects_volume,
+        Setting::music_volume,
+        Setting::music_enabled,
+        Setting::unit_speech,
+        Setting::left_click_orders
     };
-    std::array<Setting, kControlsRows.size() + audio.size()> rows{};
+    std::array<Setting, kControlsRows.size() + extra.size()> rows{};
     auto at = std::copy_n(kControlsRows.begin(), 2, rows.begin());
-    at = std::copy(audio.begin(), audio.end(), at);
+    at = std::copy(extra.begin(), extra.end(), at);
     std::copy(kControlsRows.begin() + 2, kControlsRows.end(), at);
     return rows;
 }();
@@ -3626,6 +3630,9 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = engine_switch<&E::music_enabled>("music-enabled", "Play music", {})},
     {.setting = S::unit_speech,
      .spec = engine_switch<&E::unit_speech>("unit-speech", "Unit speech", {})},
+    {.setting = S::left_click_orders,
+     .spec = engine_switch<&E::left_click_orders>(
+         "left-click-orders", "Left-click orders", {"Turn off to give orders with a right-click.", {}})},
 }};
 // clang-format on
 
@@ -3788,6 +3795,7 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "music-volume",
     "music-enabled",
     "unit-speech",
+    "left-click-orders",
 };
 
 /// Tells whether every row stands at its setting's place and is named by
@@ -4070,8 +4078,8 @@ section_settings(Page page, const SectionHooks* section, const RowContext& conte
             return std::span<const Setting>(kSteamInputControllerRows);
         if (page == Page::language && context.library_link)
             return std::span<const Setting>(kLanguageLibraryRows);
-        if (page == Page::controls && context.sound_controls)
-            return std::span<const Setting>(kControlsWithSound);
+        if (page == Page::controls && context.game_controls)
+            return std::span<const Setting>(kControlsWithGameOptions);
         if (page == Page::controls && context.played_mod)
             return std::span<const Setting>(kControlsModRows);
         return page_settings(page);

@@ -89,10 +89,10 @@ void set_switch_hooks(const SwitchHooks& value) noexcept {
     hooks = value;
 }
 
-void bind_sound_options(SoundOptions options) {
-    if (hooks.bind_sound && options.read && options.write) {
-        hooks.bind_sound(hooks.context, options);
-        hooks.sound_controls = true;
+void bind_game_options(GameOptions options) {
+    if (hooks.bind_options && options.read && options.write) {
+        hooks.bind_options(hooks.context, options);
+        hooks.game_controls = true;
     }
 }
 
@@ -305,8 +305,8 @@ std::string Overlay::help_text(const std::string& fallback) const {
     return list_.controls.at(static_cast<size_t>(screen_.focus)).text;
 }
 
-const engine_settings::EngineSettings* Overlay::take_sound_settings() noexcept {
-    return settings_ ? settings_->take_sound_settings() : nullptr;
+const engine_settings::EngineSettings* Overlay::take_game_settings() noexcept {
+    return settings_ ? settings_->take_game_settings() : nullptr;
 }
 
 bool Overlay::refresh_settings(bool close) {

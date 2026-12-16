@@ -919,14 +919,15 @@ void close_panel(Runtime& runtime) {
     );
 }
 
-/// Keep the live session and the saved profile on the same sound choices.
-void set_sound_options(
+/// Keep the live session and the saved profile on the same sound and mouse choices.
+void set_game_options(
     platform::Options& options, const oa::ui::engine_settings::EngineSettings& chosen
 ) {
     options.set_dword("SoundOptions", "SoundVolume", chosen.effects_volume);
     options.set_dword("MusicOptions", "MusicVolume", chosen.music_volume);
     options.set_flag("MusicOptions", "MusicOn", chosen.music_enabled);
     options.set_flag("SoundOptions", "SpeechFXOn", chosen.unit_speech);
+    options.set_flag("InterfaceOptions", "UseLeftClickIface", chosen.left_click_orders);
 }
 
 /// Gives the overlay first use of its navigation keys, pad buttons and taps.
@@ -1407,13 +1408,15 @@ bool story_input(Runtime& runtime, const MenuEvent& event) {
     return changed;
 }
 
-/// Applies sound changes once, when the player accepts Settings.
+/// Applies sound and mouse changes once, when the player accepts Settings.
 bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
     if (!settings_event(runtime.overlay, event))
         return false;
-    if (const auto* chosen = runtime.overlay.take_sound_settings()) {
-        set_sound_options(runtime.options, *chosen);
+    if (const auto* chosen = runtime.overlay.take_game_settings()) {
+        set_game_options(runtime.options, *chosen);
         runtime.sound->apply(runtime.options);
+        if (runtime.battle)
+            set_battle_order_button(*runtime.battle, chosen->left_click_orders);
     }
     return true;
 }
@@ -1891,9 +1894,9 @@ void drive_game(Runtime& runtime) {
         session.drive();
 }
 
-/// Read and write the same option sections that the game uses for playback.
-void read_sound_options(
-    const settings::SoundOptions::Values& values, oa::ui::engine_settings::EngineSettings& target
+/// Use the same profile sections as the mixer and battle controls.
+void read_game_options(
+    const settings::GameOptions::Values& values, oa::ui::engine_settings::EngineSettings& target
 ) {
     platform::Options options;
     options.restore(values);
@@ -1901,19 +1904,20 @@ void read_sound_options(
     target.music_volume = options.clamped_dword("MusicOptions", "MusicVolume", 0, 127, 64);
     target.music_enabled = options.flag("MusicOptions", "MusicOn", true);
     target.unit_speech = options.flag("SoundOptions", "SpeechFXOn", true);
+    target.left_click_orders = options.flag("InterfaceOptions", "UseLeftClickIface", true);
 }
 
-void write_sound_options(
-    settings::SoundOptions::Values& values, const oa::ui::engine_settings::EngineSettings& chosen
+void write_game_options(
+    settings::GameOptions::Values& values, const oa::ui::engine_settings::EngineSettings& chosen
 ) {
     platform::Options options;
     options.restore(values);
-    set_sound_options(options, chosen);
+    set_game_options(options, chosen);
     values = options.preference_entries();
 }
 
 int started(const Launch& launch) {
-    settings::bind_sound_options({read_sound_options, write_sound_options});
+    settings::bind_game_options({read_game_options, write_game_options});
     const bool single_view = launch.headless && launch.frame_limit.value_or(1) == 1;
     if (launch.give_orders && !launch.match_ticks.value_or(0)) {
         write_problem("--give-orders requires a positive --match-ticks count.");

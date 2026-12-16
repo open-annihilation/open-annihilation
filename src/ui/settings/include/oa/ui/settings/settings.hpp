@@ -141,12 +141,12 @@ open_choose_game(bool ta_ready = true, bool kingdoms_ready = true, bool phone = 
 /// @return true when every hit is large enough
 [[nodiscard]] bool targets_fit(const Screen& screen) noexcept;
 
-/// Game-owned sound options stored alongside the engine preferences.
-struct SoundOptions {
+/// Game-owned options stored alongside the engine preferences.
+struct GameOptions {
     using Values = std::map<std::string, std::string>;
     /// Reads levels and flags at startup.
     void (*read)(const Values&, engine_settings::EngineSettings&){};
-    /// Merges the accepted sound values without replacing unrelated settings.
+    /// Merges the accepted values without replacing unrelated settings.
     void (*write)(Values&, const engine_settings::EngineSettings&){};
 };
 
@@ -164,18 +164,18 @@ struct SwitchHooks {
     const engine_settings::EngineSettings* settings{};
     /// Applies accepted changes. Null leaves them local to the dialog.
     void (*accept_settings)(void*, const engine_settings::EngineSettings&, bool restored){};
-    /// Connects the active game's sound preferences to this profile.
-    void (*bind_sound)(void*, SoundOptions){};
-    /// True once the game has supplied its sound options.
-    bool sound_controls{};
+    /// Connects the active game's preferences to this profile.
+    void (*bind_options)(void*, GameOptions){};
+    /// True once the game has supplied its options.
+    bool game_controls{};
 };
 
 /// Binds the current menu to the shell. An empty table detaches it.
 void set_switch_hooks(const SwitchHooks& hooks) noexcept;
 
-/// Supplies the active game's sound options for the current session.
+/// Supplies the active game's options for the current session.
 /// @param options game-specific preference readers and writers
-void bind_sound_options(SoundOptions options);
+void bind_game_options(GameOptions options);
 
 /// The current game's settings and folder availability.
 [[nodiscard]] OpenRequest current_request() noexcept;
@@ -222,9 +222,9 @@ class Overlay {
     /// Releases a pointer over the Library.
     bool release(int x, int y);
 
-    /// Delivers the accepted sound settings once to the game that owns the mixer.
+    /// Delivers the accepted settings once to the active game.
     /// @return the choices until the next edit, or null if there is no change to apply
-    [[nodiscard]] const engine_settings::EngineSettings* take_sound_settings() noexcept;
+    [[nodiscard]] const engine_settings::EngineSettings* take_game_settings() noexcept;
 
     /// Updates installation progress and returns whether the screen changed.
     bool update();

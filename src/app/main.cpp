@@ -1959,11 +1959,11 @@ struct GameLibrary {
     fs::path settings_file{};
     oa::ui::engine_settings::EngineSettings settings{};
     Options* active_options{};
-    oa::ui::settings::SoundOptions sound{};
+    oa::ui::settings::GameOptions game_options{};
 
-    static void bind_sound(void* context, oa::ui::settings::SoundOptions options) {
+    static void bind_options(void* context, oa::ui::settings::GameOptions options) {
         auto& self = *static_cast<GameLibrary*>(context);
-        self.sound = options;
+        self.game_options = options;
         if (!self.settings_file.empty())
             options.read(oa::platform::preferences::load(self.settings_file), self.settings);
     }
@@ -2017,12 +2017,13 @@ struct GameLibrary {
                     all.emplace(
                         std::string(settings_prefix) + name.substr(engine_prefix.size()), value
                     );
-            if (self.sound.write &&
+            if (self.game_options.write &&
                 (restored || chosen.effects_volume != self.settings.effects_volume ||
                  chosen.music_volume != self.settings.music_volume ||
                  chosen.music_enabled != self.settings.music_enabled ||
-                 chosen.unit_speech != self.settings.unit_speech))
-                self.sound.write(all, chosen);
+                 chosen.unit_speech != self.settings.unit_speech ||
+                 chosen.left_click_orders != self.settings.left_click_orders))
+                self.game_options.write(all, chosen);
             prefs::save(self.settings_file, all);
         }
         if (chosen.renderer != self.settings.renderer)
@@ -3527,7 +3528,7 @@ int main(int argc, char** argv) {
             if (kingdoms) {
                 games.open_settings(options, profile);
                 hooks.settings = &games.settings;
-                hooks.bind_sound = GameLibrary::bind_sound;
+                hooks.bind_options = GameLibrary::bind_options;
                 hooks.accept_settings = GameLibrary::accept_settings;
             }
             menus::set_switch_hooks(hooks);
@@ -3614,7 +3615,7 @@ int main(int argc, char** argv) {
                     games.playing = Slot::totala;
                     hooks.request = menu;
                     hooks.settings = nullptr;
-                    hooks.bind_sound = nullptr;
+                    hooks.bind_options = nullptr;
                     hooks.accept_settings = nullptr;
                     menus::set_switch_hooks(hooks);
                 }

@@ -1739,6 +1739,8 @@ struct EngineSettings {
     uint32_t music_volume{64};
     bool music_enabled{true};
     bool unit_speech{true};
+    /// Whether a plain left click gives the selection an order.
+    bool left_click_orders{true};
     /// Whether a window keeps the pointer while a match's battlefield
     /// shows. Full screen holds the pointer either way.
     WindowEdge window_edge{WindowEdge::capture};

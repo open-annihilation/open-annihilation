@@ -110,6 +110,11 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
 /// @return session with the player's command button choice
 [[nodiscard]] std::shared_ptr<LiveBattle> begin_battle(const platform::Options& options = {});
 
+/// Chooses the button for orders without changing the current selection.
+/// @param[in,out] battle match receiving the player's clicks
+/// @param left true for left-click orders and false for right-click orders
+void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
+
 /// Reads an earned result even when the player dismisses its banner early.
 /// @param battle running match
 /// @return victory, defeat or no result while play is still in progress
