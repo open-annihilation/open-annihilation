@@ -6,6 +6,8 @@
 #include "game_sound.hpp"
 
 #include "campaign.hpp"
+#include "campaign_save.hpp"
+#include "oa/kingdoms/ui/hud/radar_preview.hpp"
 #include "input_script.hpp"
 #include "load_clock.hpp"
 #include "loading.hpp"
@@ -750,6 +752,7 @@ struct Setup {
     bool pointer_seen{};
     bool pointer_focused{};
     std::unique_ptr<MenuInput> battle_controls{};
+    bool external_saves{};
     std::unique_ptr<MenuInput> pause_menu{};
     formats::gui::Widget pause_root{};
     std::unique_ptr<MenuInput> exit_menu{};
@@ -8703,6 +8706,12 @@ void bind_player_status(Setup& setup) {
     setup.end_hooks.carrier = [](void* owner, oa_ref32 ref) -> const KingdomsUnit* {
         return match(owner).pieces.hooks.unit_for_ref(owner, ref);
     };
+    setup.end_hooks.save = [](void* owner, oa_ref32 ref, oa::data::save_bank::Bank& bank) {
+        goals::save_victory_condition(objective_at(match(owner), ref), &bank);
+    };
+    setup.end_hooks.load = [](void* owner, oa_ref32 ref, oa::data::save_bank::Bank& bank) {
+        goals::load_victory_condition(objective_at(match(owner), ref), &bank);
+    };
     setup.end_hooks.query = query_objective;
     setup.end_hooks.destroyed = objective_destroyed;
     setup.end_hooks.second = [](void* owner, oa_ref32 ref, const KingdomsUnit& unit) {
@@ -8936,7 +8945,13 @@ void bind_profile(Setup& setup) {
         if (auto problem = read_panel(*active.catalogue.files, screen, root); !problem.empty())
             throw std::runtime_error(problem);
         active.pause_menu = active.battle_controls->open_battle_menu(
-            root, active.game, active.rules, *command.desktop, active.software->frame
+            root,
+            active.game,
+            active.rules,
+            *command.desktop,
+            active.software->frame,
+            active.chapter || active.external_saves,
+            active.external_saves
         );
         if (active.pause_menu) {
             active.pause_menu->update_battle_hold(
@@ -9037,6 +9052,16 @@ void bind_profile(Setup& setup) {
     hooks.apply_limits = [](void* owner, uint32_t seat) {
         auto& state = match(owner);
         downloadable_profile(state, state.picture_storage.at(seat).limit_locked);
+    };
+}
+
+/// The desktop and saved game capture rebuild the same pair of radar layers.
+ui::hud::RadarLayout radar_layout(Setup& active) {
+    return {
+        active.radar_load,
+        [](void* context) { ui::hud::cancel_hud_drag(&match(context).game, 0, {}); },
+        active.sight.arm_object,
+        active.sight.finish_object
     };
 }
 
@@ -10337,16 +10362,9 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             view, active.terrain, active.sections, active.hot, active.play_area
         );
         if (active.software->radar != active.battle_map.get()) {
-            const ui::hud::RadarLayout layout{
-                active.radar_load,
-                [](void* context) {
-                    // The replay desktop has no captured pointer.
-                    ui::hud::cancel_hud_drag(&match(context).game, 0, {});
-                },
-                active.sight.arm_object,
-                active.sight.finish_object
-            };
-            ui::hud::render_set_radar_view_mode(active.game, *active.battle_map, layout);
+            ui::hud::render_set_radar_view_mode(
+                active.game, *active.battle_map, radar_layout(active)
+            );
         }
         active.software->bind_radar(view, *active.battle_map);
         view.display.filler_texture = active.game.fx_black_texture;
@@ -11351,6 +11369,7 @@ static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOu
 /// The match keeps pointers into its own records. Move ownership, never the records.
 /// The report must outlive shutdown, which can also raise mission events.
 struct LiveBattle {
+    bool external_saves{};
     bool use_left_click{};
     uint32_t display_frames{};
     std::ostringstream report{};
@@ -11360,6 +11379,67 @@ struct LiveBattle {
 
 bool battle_menu_open(const LiveBattle& battle) {
     return battle.state->pause_menu != nullptr;
+}
+
+bool save_chapter(LiveBattle& battle, const char* path) {
+    auto& state = *battle.state;
+    if (!state.chapter || !state.pause_menu || state.room || state.game.match_phase != 3)
+        return false;
+    const data::persist::PlayerScoreHooks scores{
+        .context = &state,
+        .info = [](void* owner, oa_ref32 ref) -> KingdomsPlayerInfo& {
+            return *player_info(owner, ref);
+        },
+        .pool = [](void* owner, oa_ref32 ref) -> KingdomsPlayerPool& {
+            return match(owner).pools.at(ref - 1);
+        },
+        .mission_kind = state.hooks.session_kind
+    };
+    std::vector<sim::features::SavedFeatureName> names(state.feature_objects.definitions.size());
+    std::vector<uint8_t> packed(state.feature_objects.plots.size() / 2);
+    const auto grid = std::span(state.sight_words);
+    SessionSave save{
+        .mission = state.selected,
+        .settings = state.rules,
+        .terrain = state.feature_objects,
+        .names = names,
+        .packed_plots = packed,
+        .sight =
+            {state.game.sight_grid, {reinterpret_cast<uint8_t*>(grid.data()), grid.size_bytes()}},
+        .units = state.slots,
+        .unit_hooks = state.saved_units,
+        .scores = scores,
+        .end = state.end,
+        .conditions = state.end_hooks,
+        .script = state.script,
+        .script_hooks = state.load.script_hooks.owner,
+        .radar = state.battle_map,
+        .unit_balance = state.rules.crusades_balance != 0,
+        .context = &state,
+        .text =
+            [](void*, oa_ref32 ref) {
+                if (!ref || ref > std::size(build_labels))
+                    records::not_implemented("saved build label");
+                return build_labels[ref - 1].data();
+            },
+        .capture =
+            [](void* owner, ui::hud::Radar& radar, uint32_t& width, uint32_t& height) {
+                auto& active = match(owner);
+                return ui::hud::render_load_effect_palette(
+                    active.game,
+                    radar,
+                    radar_layout(active),
+                    active.radar_images.setup().display,
+                    active.ground.ramp,
+                    active.effect_colours.ramp,
+                    width,
+                    height
+                );
+            }
+    };
+    return sim_write_scenario_summary(
+        save, path, "No Description", 0, oa::data::save_bank::stdio_file_sink()
+    );
 }
 
 std::string_view battle_cursor(LiveBattle& battle) {
@@ -11374,8 +11454,9 @@ int32_t battle_cursor_frame(LiveBattle& battle) {
     return controls ? controls->cursor_frame(battle_cursor(battle)) : 0;
 }
 
-std::shared_ptr<LiveBattle> begin_battle(const platform::Options& options) {
+std::shared_ptr<LiveBattle> begin_battle(const platform::Options& options, bool external_saves) {
     auto battle = std::make_shared<LiveBattle>();
+    battle->external_saves = external_saves;
     set_battle_order_button(*battle, options.flag("InterfaceOptions", "UseLeftClickIface", true));
     return battle;
 }
@@ -11925,7 +12006,10 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
                           << " opened at tick " << state.game.sim_tick << ".\n";
         } else if (action == BattleAction::cancel) {
             state.exit_menu.reset();
-        } else if (action != BattleAction::none && action != BattleAction::settings) {
+        } else if (
+            action != BattleAction::none && action != BattleAction::settings &&
+            action != BattleAction::save && action != BattleAction::load
+        ) {
             state.exit_menu.reset();
             BattleGesture input(state);
             state.pause_menu->update_battle_hold(
@@ -12115,6 +12199,7 @@ std::string check_match(
     if (!story && !lan && random_start_locations)
         setup->rules.random_start_locations = *random_start_locations;
     if (live) {
+        setup->external_saves = live->external_saves;
         setup->options.use_left_click = live->use_left_click;
         setup->speed = std::bit_cast<sim::core::commands::GameSpeed>(setup->options);
     }

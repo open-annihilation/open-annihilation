@@ -140,6 +140,11 @@ def main(command):
           "Battle view: 640x480 at 976,2512 pixels, visible units: 12.",
           *(f"Renderer ladder: {name}, 0 differing pixels."
             for name in ("software", "hardware-2d", "legacy-3d", "full-3d")))
+    chapter = darien_steps() + [key(13, 40), click(192, 216), click(260, 180)]
+    pause = key(1073741882, 58)
+    check(command, "save a chapter while Emen is moving",
+          chapter + [pause, click(424, 204), key(102, 9), key(13, 40), key(27, 41)],
+          None, "OA screen savegame", "Saved chapter to ", "Walk/f.tak", "F2Menu closed at tick 3.")
     live = check(command, "play and abandon",
           darien + [start, key(13, 40), click(192, 216), click(260, 180), key(27, 41), back],
           "5b92702a280da947a00fcae47ef9a33d5b29e257aa005a59241581f7e4e8c35f",

@@ -87,6 +87,12 @@ enum class BattleAction : uint8_t;
 /// @return true while the menu is open
 [[nodiscard]] bool battle_menu_open(const LiveBattle& battle);
 
+/// Writes a paused chapter through the match's current unit, script and radar owners.
+/// @param battle running campaign with its pause menu open
+/// @param path UTF-8 file selected in the saved game chooser
+/// @return whether the complete bank was written
+[[nodiscard]] bool save_chapter(LiveBattle& battle, const char* path);
+
 /// Gets the active command's pointer artwork.
 /// @param battle live desktop
 /// @return cursor sequence in the match archive
@@ -107,8 +113,10 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
 
 /// Reserves the session that receives the loaded match after Start.
 /// @param options active Kingdoms preferences
+/// @param external_saves the launcher accepts both save and load requests
 /// @return session with the player's command button choice
-[[nodiscard]] std::shared_ptr<LiveBattle> begin_battle(const platform::Options& options = {});
+[[nodiscard]] std::shared_ptr<LiveBattle>
+begin_battle(const platform::Options& options = {}, bool external_saves = false);
 
 /// Chooses the button for orders without changing the current selection.
 /// @param[in,out] battle match receiving the player's clicks

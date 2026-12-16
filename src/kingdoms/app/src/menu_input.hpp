@@ -304,13 +304,17 @@ class MenuInput {
     /// @param[in,out] settings current match rules
     /// @param[in,out] desktop input and display services for the current gesture
     /// @param frame full battle frame
+    /// @param saving the match accepts Save Game
+    /// @param loading the match accepts Load Game
     /// @return the active dialog, or empty if another screen blocks it
     [[nodiscard]] std::unique_ptr<MenuInput> open_battle_menu(
         formats::gui::Widget& root,
         KingdomsGame& game,
         KingdomsMatchSettings& settings,
         ui::hud::Desktop& desktop,
-        const present::surface::Frame& frame
+        const present::surface::Frame& frame,
+        bool saving = false,
+        bool loading = false
     );
 
     /// Suspends the selection display for the open dialog or restores it on close.

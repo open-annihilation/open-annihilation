@@ -192,6 +192,54 @@ void draw_overlay(const settings::Overlay& overlay, Frame& frame) {
     overlay.draw(&frame, draw_pixel);
 }
 
+/// Draw the same dialog over either a battle frame or the pause menu preview.
+bool draw_chooser(Runtime& runtime, Frame& frame) {
+    if (runtime.chooser) {
+        auto panel = runtime.chooser->panel();
+        auto error = draw_panel(*runtime.store, panel, frame, runtime.pictures);
+        if (!error.empty()) {
+            fail(runtime, std::move(error));
+            return false;
+        }
+        auto radar = runtime.chooser->radar();
+        const auto stride = runtime.chooser->radar_width();
+        for (const auto& item : panel.children) {
+            const bool map = item.name.text == "RadarView" && !radar.empty();
+            if (!map && !(item.name.text == "FileName" && item.active))
+                continue;
+            for (int y = 0; y < item.height; ++y) {
+                for (int x = 0; x < item.width; ++x) {
+                    const int px = x + item.x, py = y + item.y;
+                    if (px < 0 || px >= frame.width() || py < 0 || py >= frame.height())
+                        continue;
+                    auto& dest =
+                        frame.pixels()[static_cast<std::ptrdiff_t>(py) * frame.stride() + px];
+                    if (map) {
+                        const auto pitch = static_cast<size_t>(stride);
+                        const auto row = static_cast<size_t>(y) * (radar.size() / pitch) /
+                                         static_cast<size_t>(item.height);
+                        dest = radar
+                            [row * pitch +
+                             static_cast<size_t>(x) * pitch / static_cast<size_t>(item.width)];
+                    } else {
+                        const auto colour = present::palette::pack_opaque(190, 175, 90);
+                        dest = static_cast<uint16_t>(
+                            ((dest >> 1) & 0x3def) + ((colour >> 1) & 0x3def)
+                        );
+                    }
+                }
+            }
+        }
+        auto controls =
+            draw_controls(*runtime.store, panel, frame, runtime.pictures, runtime.version);
+        if (!controls.problem.empty()) {
+            fail(runtime, std::move(controls.problem));
+            return false;
+        }
+    }
+    return true;
+}
+
 /// Draws the menu as it is now into `composed`: the background, then the
 /// controls in the states the pointer left them in, the help line showing
 /// its text.
@@ -284,50 +332,8 @@ bool compose_menu(Runtime& runtime) {
                     *runtime.composed, *runtime.map_picture, field.x, field.y
                 );
     }
-    if (runtime.chooser) {
-        auto panel = runtime.chooser->panel();
-        auto& frame = *runtime.composed;
-        auto error = draw_panel(*runtime.store, panel, frame, runtime.pictures);
-        if (!error.empty()) {
-            fail(runtime, std::move(error));
-            return false;
-        }
-        auto radar = runtime.chooser->radar();
-        const auto stride = runtime.chooser->radar_width();
-        for (const auto& item : panel.children) {
-            const bool map = item.name.text == "RadarView" && !radar.empty();
-            if (!map && !(item.name.text == "FileName" && item.active))
-                continue;
-            for (int y = 0; y < item.height; ++y) {
-                for (int x = 0; x < item.width; ++x) {
-                    const int px = x + item.x, py = y + item.y;
-                    if (px < 0 || px >= frame.width() || py < 0 || py >= frame.height())
-                        continue;
-                    auto& dest =
-                        frame.pixels()[static_cast<std::ptrdiff_t>(py) * frame.stride() + px];
-                    if (map) {
-                        const auto pitch = static_cast<size_t>(stride);
-                        const auto row = static_cast<size_t>(y) * (radar.size() / pitch) /
-                                         static_cast<size_t>(item.height);
-                        dest = radar
-                            [row * pitch +
-                             static_cast<size_t>(x) * pitch / static_cast<size_t>(item.width)];
-                    } else {
-                        const auto colour = present::palette::pack_opaque(190, 175, 90);
-                        dest = static_cast<uint16_t>(
-                            ((dest >> 1) & 0x3def) + ((colour >> 1) & 0x3def)
-                        );
-                    }
-                }
-            }
-        }
-        auto controls =
-            draw_controls(*runtime.store, panel, frame, runtime.pictures, runtime.version);
-        if (!controls.problem.empty()) {
-            fail(runtime, std::move(controls.problem));
-            return false;
-        }
-    }
+    if (!draw_chooser(runtime, *runtime.composed))
+        return false;
     if (runtime.story && runtime.story->reading) {
         auto& frame = *runtime.composed;
         auto& briefing = runtime.story->briefing;
@@ -1001,7 +1007,7 @@ bool settings_event(settings::Overlay& overlay, const MenuEvent& event) {
     return false;
 }
 
-/// The F2 preview has no match to write or resume. Keep that visible on acceptance.
+/// Dismiss the chooser while retaining the underlying battle hold.
 void finish_chooser(Runtime& runtime) {
     const auto action = runtime.chooser->action();
     if (action == Chooser::Action::none)
@@ -1010,7 +1016,7 @@ void finish_chooser(Runtime& runtime) {
         runtime.pending.push_back(runtime.chooser->notice());
     runtime.chooser.reset();
     runtime.dragging = false;
-    if (action == Chooser::Action::corrupt)
+    if (action == Chooser::Action::corrupt && !runtime.battle)
         close_panel(runtime);
 }
 
@@ -1019,8 +1025,13 @@ bool chooser_event(Runtime& runtime, const MenuEvent& event) {
     ui::gui::WindowMessage message{};
     if (!chooser_message(event, runtime.dragging, message))
         return false;
-    if (event.kind == MenuEvent::Kind::move)
-        (void)runtime.menu->handle(event);
+    if (event.kind == MenuEvent::Kind::move) {
+        if (runtime.battle) {
+            runtime.battle_x = event.x;
+            runtime.battle_y = event.y;
+        } else
+            (void)runtime.menu->handle(event);
+    }
     runtime.chooser->input(message);
     finish_chooser(runtime);
     return true;
@@ -1037,7 +1048,31 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                          (runtime.demo ? game.demo_bundle_id : game.id) /
                          oa::platform::application().saves_folder;
         session.mode = runtime.pause_mode;
+        if (runtime.battle) {
+            if (!runtime.story || runtime.in_room || button == "LoadGame") {
+                runtime.pending.emplace_back(
+                    "This battle has no handler for " + std::string(button)
+                );
+                return;
+            }
+            session.mode = SaveMode::campaign;
+            session.player = runtime.story->active_player;
+            if (session.player.empty() || session.player.front() == '.' ||
+                session.player.find_first_of("/\\:") != std::string::npos) {
+                runtime.pending.emplace_back("Invalid saved game profile name.");
+                return;
+            }
+            session.folder /= oa::platform::path_from_utf8(session.player);
+        }
         session.accept = [&runtime](const SaveRequest& request) {
+            if (runtime.battle) {
+                const auto path = oa::platform::path_to_utf8(request.path);
+                if (save_chapter(*runtime.battle, path.c_str()))
+                    runtime.pending.emplace_back("Saved chapter to " + path);
+                else
+                    runtime.pending.emplace_back("Could not save chapter to " + path);
+                return;
+            }
             const char* mode = request.mode == SaveMode::campaign      ? "campaign"
                                : request.mode == SaveMode::multiplayer ? "multiplayer"
                                                                        : "skirmish";
@@ -1131,7 +1166,8 @@ bool poll_room(Runtime& runtime) {
                  !(!host && lan.stage() == LanStage::seated));
     }
     if (lan.stage() == LanStage::starting) {
-        auto battle = runtime.match_ticks ? nullptr : begin_battle(runtime.options);
+        auto battle =
+            runtime.match_ticks ? nullptr : begin_battle(runtime.options, runtime.saves != nullptr);
         runtime.ground.moves = runtime.script.moves;
         std::string report;
         const auto problem = check_terrain(
@@ -1277,7 +1313,7 @@ bool start_chapter(Runtime& runtime) {
     runtime.pending.push_back(story.orders);
     std::string report;
     if (!runtime.match_ticks)
-        runtime.battle = begin_battle(runtime.options);
+        runtime.battle = begin_battle(runtime.options, runtime.saves != nullptr);
     const auto error = check_terrain(
         runtime.keyboard,
         *runtime.store,
@@ -1313,7 +1349,7 @@ bool start_chapter(Runtime& runtime) {
 
 /// Load the chosen map and seats for either Play or Restart.
 bool start_skirmish(Runtime& runtime) {
-    auto battle = begin_battle(runtime.options);
+    auto battle = begin_battle(runtime.options, runtime.saves != nullptr);
     std::string report;
     const auto problem = check_terrain(
         runtime.keyboard,
@@ -1465,6 +1501,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 return !event.right && take_settings_input(runtime, event);
             }
             const auto action = battle_input(*runtime.battle, event, runtime.pending);
+            if (action == BattleAction::save || action == BattleAction::load) {
+                open_chooser(runtime, action == BattleAction::save ? "SaveGame" : "LoadGame");
+                return true;
+            }
             if (action == BattleAction::settings) {
                 const auto mode = runtime.in_room ? SaveMode::multiplayer
                                   : runtime.story ? SaveMode::campaign
@@ -1758,6 +1798,10 @@ bool step_game(void* context) {
     }
     if (problem.empty() && !result && runtime.overlay.modal())
         draw_overlay(runtime.overlay, *runtime.frame);
+    if (problem.empty() && !result && !draw_chooser(runtime, *runtime.frame)) {
+        runtime.failed = true;
+        return false;
+    }
     if (problem.empty() && !result && runtime.window)
         problem = draw_cursor(
             *runtime.store,

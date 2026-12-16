@@ -11,6 +11,8 @@ namespace oa::kingdoms::app {
 enum class BattleAction : uint8_t {
     none,
     resume,
+    save,
+    load,
     settings,
     exit_dialog,
     cancel,
