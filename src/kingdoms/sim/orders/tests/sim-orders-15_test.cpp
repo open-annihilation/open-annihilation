@@ -15153,7 +15153,7 @@ void check_restored_orders() {
             OA_CHECK(owner.kind == saved.goal_tag);
             if (follow) {
                 const auto goal = goals.read<oa::kingdoms::sim::movement::VtolGoal>(node.tail_b);
-                OA_CHECK(goal.unit == 1);
+                OA_CHECK(goal.unit == saved.owner);
                 OA_CHECK(goal.target == saved.target);
                 OA_CHECK(goal.flags == 0x00cd);
                 OA_CHECK(units[2].callback_list == 0x80000001u);

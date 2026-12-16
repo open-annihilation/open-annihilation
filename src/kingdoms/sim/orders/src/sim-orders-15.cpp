@@ -1398,15 +1398,18 @@ struct OrderLoad {
         std::memcpy(bytes, &image, sizeof image);
     }
 
-    bool accept(uint16_t index, const void* actor) const {
-        if (!identified)
-            return false;
+    KingdomsUnit* live_unit(uint16_t index) const {
         const auto& game = *env.game;
         const auto ref = game.unit_array_begin +
                          static_cast<uint32_t>(index) * static_cast<uint32_t>(sizeof(KingdomsUnit));
         auto* owner = index && ref <= game.unit_array_end ? unit_from_token(env, ref) : nullptr;
-        if (owner && !(owner->flags & OA_KINGDOMS_UNIT_ALIVE))
-            owner = nullptr;
+        return owner && (owner->flags & OA_KINGDOMS_UNIT_ALIVE) ? owner : nullptr;
+    }
+
+    bool accept(uint16_t index, const void* actor) const {
+        if (!identified)
+            return false;
+        auto* owner = live_unit(index);
         if (owner != actor)
             return false;
         order.bound = unit_token(env, owner);
@@ -1450,6 +1453,9 @@ struct OrderLoad {
             SavedLinks links{env, token};
             movement::VtolGoal goal{};
             (void)movement::path_load_vtol_goal(goal, section, key, links.hooks);
+            // The bank reader restores the held unit but leaves its saved slot word.
+            // The live navigator follows a packed unit reference, just like the order.
+            goal.unit = unit_token(env, live_unit(static_cast<uint16_t>(goal.unit)));
             goal.owner = {flying_target_kind, order.self};
             std::memcpy(store.slot(token), &goal, sizeof goal);
             break;
