@@ -19,13 +19,8 @@ std::string key(std::string_view text) {
     return result;
 }
 
-struct Lookup {
-    const UnitTable& units;
-    const UnitCategories& table;
-};
-
 uint16_t type_id(void* context, std::string_view text) {
-    const auto& units = static_cast<Lookup*>(context)->units.units;
+    const auto& units = static_cast<CategoryLookup*>(context)->units.units;
     if (units.size() < 2)
         return 0;
     const std::string name(text);
@@ -40,17 +35,25 @@ uint16_t type_id(void* context, std::string_view text) {
 }
 
 const CategoryMask* named_mask(void* context, std::string_view text) {
-    const auto& table = static_cast<Lookup*>(context)->table;
+    const auto& table = static_cast<CategoryLookup*>(context)->table;
     const auto it = table.names.find(key(text));
     return it == table.names.end() ? nullptr : &table.masks[it->second - 1];
 }
 } // namespace
 
+CategoryNames CategoryLookup::names() & {
+    return {this, type_id, named_mask};
+}
+
+bool category_expression(std::string_view text) {
+    return text.find_first_of(" ()-!~&^|") != std::string_view::npos;
+}
+
 oa_ref32 defs_get_category_mask(UnitCategories& table, std::string_view text) {
     auto name = key(text);
     if (const auto it = table.names.find(name); it != table.names.end())
         return it->second;
-    const bool expression = name.find_first_of(" ()-!~&^|") != std::string::npos;
+    const bool expression = category_expression(name);
     auto& index = expression ? table.expressions : table.names;
     const auto [it, inserted] =
         index.try_emplace(std::move(name), static_cast<oa_ref32>(table.masks.size() + 1));
@@ -62,7 +65,7 @@ oa_ref32 defs_get_category_mask(UnitCategories& table, std::string_view text) {
 bool defs_or_name_into_bitset(
     std::span<uint32_t, 16> bits, const char* text, const UnitTable& units, UnitCategories& table
 ) {
-    Lookup lookup{units, table};
+    CategoryLookup lookup{units, table};
     if (const auto id = type_id(&lookup, text)) {
         const auto word = static_cast<std::size_t>(id >> 5);
         if (word >= bits.size())
@@ -89,8 +92,8 @@ void defs_load_category(UnitCategories& table, const LoadedUnit& unit) {
 }
 
 void defs_resolve_category_masks(UnitCategories& table, const UnitTable& units) {
-    Lookup lookup{units, table};
-    const CategoryNames names{&lookup, type_id, named_mask};
+    CategoryLookup lookup{units, table};
+    const auto names = lookup.names();
     for (const auto& [name, text] : table.pending) {
         if (table.names.contains(name))
             continue;

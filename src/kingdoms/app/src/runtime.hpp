@@ -12,6 +12,7 @@
 #include "terrain.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
+#include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/system.hpp"
@@ -61,6 +62,7 @@ struct Runtime {
     /// The steps of the input file, and the next one to give.
     InputScript script{};
     BattleKeyboard keyboard{};
+    platform::Options options{};
     std::size_t next_step{0};
 
     std::unique_ptr<oa::AssetStore> store{};

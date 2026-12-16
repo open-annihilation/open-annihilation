@@ -24,6 +24,19 @@ struct UnitCategories {
     std::vector<std::pair<std::string, std::string>> pending;
 };
 
+/// Active definitions and category names for a match or a deferred expression.
+struct CategoryLookup {
+    const UnitTable& units;
+    const UnitCategories& table;
+
+    /// @return lookups borrowing this object for the duration of a mask evaluation
+    [[nodiscard]] CategoryNames names() &;
+};
+
+/// @param text category name or filter
+/// @return whether the text contains a category expression operator or a space
+[[nodiscard]] bool category_expression(std::string_view text);
+
 /// Finds or allocates a category, deferring expressions until all units are known.
 /// @param[in,out] table storage for the current match
 /// @param text category name or expression

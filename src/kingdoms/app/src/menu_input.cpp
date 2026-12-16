@@ -1334,7 +1334,7 @@ bool MenuInput::build_input(const MenuEvent& event, ui::hud::BuildControls& cont
     auto& desk = controls.display.records;
     desk = r.desk();
     auto* window = gui::desktop_captured(desk);
-    const auto codes = gui::window_codes();
+    const auto codes = gui::toolkit_rules::dispatch_codes();
     if (!window) {
         if (event.kind == MenuEvent::Kind::release)
             return false;
@@ -1356,8 +1356,10 @@ bool MenuInput::build_input(const MenuEvent& event, ui::hud::BuildControls& cont
         return gui::track_button(desk, *window, &message);
     }
     if (event.kind == MenuEvent::Kind::release) {
-        message.code = codes.left_up;
+        message.code = event.right ? codes.right_up : codes.left_up;
         auto& button = r.record<ui::hud::BuildButton>(r.reference_of(window));
+        if (event.right)
+            return ui::hud::ui_hud_build_button_subtract(button, &message, controls);
         return ui::hud::ui_hud_build_button_add(button, &message, controls);
     }
     return true;

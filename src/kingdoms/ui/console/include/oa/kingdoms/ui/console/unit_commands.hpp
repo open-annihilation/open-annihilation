@@ -51,6 +51,46 @@ struct UnitKeys {
 /// @param line parsed unit command
 void console_apply_unit_command(CommandContext& state, const CommandLine& line);
 
+/// Selects local units matching the named type or category.
+/// @param[in,out] state match and current selection
+/// @param line command and filter words
+void console_select_units(CommandContext& state, const CommandLine& line);
+
+/// Adds matching local units to the selection.
+/// @param[in,out] state match and current selection
+/// @param line command and filter words
+void console_select_units_add(CommandContext& state, const CommandLine& line);
+
+/// Selects visible local units, optionally filtered by type or category.
+/// @param[in,out] state match and current selection
+/// @param line command and filter words
+void console_select_units_on_screen(CommandContext& state, const CommandLine& line);
+
+/// Adds visible local units matching the optional filter.
+/// @param[in,out] state match and current selection
+/// @param line command and filter words
+void console_select_units_on_screen_add(CommandContext& state, const CommandLine& line);
+
+/// Extends the selection to every local unit of a selected type.
+/// @param[in,out] state match and current selection
+/// @param line invoking command
+void console_select_all_units_selected_type(CommandContext& state, const CommandLine& line);
+
+/// Extends the selection to visible local units of a selected type.
+/// @param[in,out] state match and current selection
+/// @param line invoking command
+void console_select_units_on_screen_selected_type(CommandContext& state, const CommandLine& line);
+
+/// Clears the message history without changing the selected units.
+/// @param[in,out] state match holding the message ring
+/// @param line invoking command
+void console_clear_chat(CommandContext& state, const CommandLine& line);
+
+/// Shows or hides damage bars on the next frame.
+/// @param[in,out] state active visual settings
+/// @param line invoking command
+void console_toggle_damage_bars(CommandContext& state, const CommandLine& line);
+
 /// Selects every available unit of the local seat.
 /// @param[in,out] state match and current selection
 /// @param line command line, with no arguments required

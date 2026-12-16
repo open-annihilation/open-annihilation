@@ -107,6 +107,58 @@ std::string run_from_environment() {
     return output.str();
 }
 
+/// Sends the installed selection shortcuts before leaving each match.
+void selection_keys(std::ostream& events, bool retry) {
+    bool first = true;
+    const auto key = [&](int code, int scan, bool down) {
+        if (!first)
+            events << ',';
+        first = false;
+        events << R"({"kind":")" << (down ? "key_down" : "key_up") << R"(","scancode":)" << scan
+               << R"(,"keycode":)" << code << '}';
+    };
+    const auto tap = [&](int code, int scan) {
+        key(code, scan, true);
+        key(code, scan, false);
+    };
+    if (retry) {
+        tap('0', 39);
+        return;
+    }
+    const auto control = [&](bool down) { key(0x400000e0, 224, down); };
+    const auto shift = [&](bool down) { key(0x400000e1, 225, down); };
+    const auto alt = [&](bool down) { key(0x400000e6, 230, down); };
+
+    // Store all in squad ten. Adding empty squad one keeps the king, replacing clears him.
+    control(true);
+    tap('a', 4);
+    control(false);
+    alt(true);
+    tap('0', 39);
+    alt(false);
+    control(true);
+    shift(true);
+    tap('1', 30);
+    shift(false);
+    control(false);
+    tap('1', 30);
+    tap('0', 39);
+
+    // No factories yet. Add the monarch, then replace and extend by what is on screen.
+    control(true);
+    tap('f', 9);
+    shift(true);
+    tap('m', 16);
+    shift(false);
+    tap('f', 9);
+    tap('u', 24);
+    tap('f', 9);
+    shift(true);
+    tap('u', 24);
+    shift(false);
+    control(false);
+}
+
 /// Placing without ticking preserves an existing trace and permits another start.
 void check_skirmish_start(
     const std::filesystem::path& installation, const std::filesystem::path& scratch
@@ -163,19 +215,25 @@ void check_skirmish_start(
     );
     oa::kingdoms::app::Launch menu{.folder = installation, .headless = true};
     menu.skip_intro = true;
-    menu.frame_limit = 7;
+    menu.mute = true;
+    menu.frame_limit = 9;
     menu.input_events = scratch / "play.json";
     {
         std::ofstream events(menu.input_events);
         events << R"({"steps":[)";
         // Start, return to setup and start again before leaving the dialog.
-        for (int frame = 2; frame <= 7; ++frame) {
-            const int x = frame == 2 ? 121 : frame == 7 ? 78 : 563;
+        for (int frame = 2; frame <= 9; ++frame) {
+            const int x = frame == 2 ? 121 : frame == 9 ? 78 : 563;
             const int y = frame == 2 ? 298 : 432;
             if (frame != 2)
                 events << ',';
             events << R"({"frame":)" << frame << R"(,"events":[)";
-            if (frame == 4 || frame == 6) {
+            if (frame == 4 || frame == 7) {
+                selection_keys(events, frame == 7);
+                events << "]}";
+                continue;
+            }
+            if (frame == 5 || frame == 8) {
                 events << R"({"kind":"key_down","scancode":41,"keycode":27},)"
                           R"({"kind":"key_up","scancode":41,"keycode":27}]})";
                 continue;
@@ -205,7 +263,7 @@ void check_skirmish_start(
         return;
     const auto retry = report.find(menu_start, first + menu_start.size());
     OA_CHECK(retry != std::string::npos);
-    const auto check_commanders = [](std::string_view log) {
+    const auto check_commanders = [](std::string_view log, bool again) {
         const auto first = log.find("LIVE slot ");
         OA_CHECK(first != std::string_view::npos);
         if (first == std::string_view::npos)
@@ -218,11 +276,29 @@ void check_skirmish_start(
         OA_CHECK(log.find(" TARNECRO #59 XYZ ", second) != std::string_view::npos);
         OA_CHECK(log.find("LIVE slot ", second + 1) == std::string_view::npos);
         OA_CHECK(log.find("Skirmish battle at tick 1,", second) != std::string_view::npos);
+
+        std::istringstream roster{std::string(log.substr(first))};
+        std::string line, slot, selections;
+        roster >> line >> line >> slot;
+        while (std::getline(roster, line))
+            if (line.starts_with("Selected "))
+                selections += line + '\n';
+        const std::string empty = "Selected local units: 0.\n";
+        const std::string king = "Selected local units: 1.\nSelected slot " + slot + "\n";
+        if (again)
+            OA_CHECK(selections == empty);
+        else {
+            const auto squads = king + king + empty + king;
+            const auto filters = empty + king + empty + king + empty + king;
+            if (selections != squads + filters)
+                std::fprintf(stderr, "Unexpected selections:\n%s", selections.c_str());
+            OA_CHECK(selections == squads + filters);
+        }
     };
     if (retry == std::string::npos)
         return;
-    check_commanders(report.substr(first, retry - first));
-    check_commanders(report.substr(retry));
+    check_commanders(report.substr(first, retry - first), false);
+    check_commanders(report.substr(retry), true);
     OA_CHECK(report.find("OA screen mainmenu1", retry) != std::string::npos);
 }
 

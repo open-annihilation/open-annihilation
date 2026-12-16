@@ -7,6 +7,7 @@
 #include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/platform/options.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -97,7 +98,9 @@ struct MenuEvent;
 void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages);
 
 /// Reserves the session that receives the loaded match after Start.
-[[nodiscard]] std::shared_ptr<LiveBattle> begin_battle();
+/// @param options active Kingdoms preferences
+/// @return session with the player's command button choice
+[[nodiscard]] std::shared_ptr<LiveBattle> begin_battle(const platform::Options& options = {});
 
 /// Reads an earned result even when the player dismisses its banner early.
 /// @param battle running match

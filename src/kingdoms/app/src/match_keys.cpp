@@ -25,7 +25,9 @@ constexpr DeviceKey keys[] = {
     {menu_keys::left_ctrl, VirtualKey::control},
     {menu_keys::right_ctrl, VirtualKey::control},
     {menu_keys::left_shift, VirtualKey::shift},
-    {menu_keys::right_shift, VirtualKey::shift}
+    {menu_keys::right_shift, VirtualKey::shift},
+    {menu_keys::left_alt, VirtualKey::alt},
+    {menu_keys::right_alt, VirtualKey::alt}
 };
 } // namespace
 
@@ -68,15 +70,23 @@ void BattleKeyboard::update(int32_t keycode, bool down) noexcept {
             pressed[i] = down;
 }
 
+bool BattleKeyboard::pressed_key(VirtualKey key) const noexcept {
+    for (std::size_t i = 0; i < pressed.size(); ++i)
+        if (keys[i].key == key && pressed[i])
+            return true;
+    return false;
+}
+
+bool BattleKeyboard::alt_down() const noexcept {
+    return pressed_key(VirtualKey::alt);
+}
+
 bool BattleKeyboard::held(int32_t code) {
     return held_key(
         code,
         [](void* context, VirtualKey key) -> uint16_t {
-            const auto& held = static_cast<BattleKeyboard*>(context)->pressed;
-            for (std::size_t i = 0; i < held.size(); ++i)
-                if (keys[i].key == key && held[i])
-                    return input::kAsyncKeyHeld;
-            return 0;
+            const auto& keyboard = *static_cast<BattleKeyboard*>(context);
+            return keyboard.pressed_key(key) ? input::kAsyncKeyHeld : 0;
         },
         this
     );

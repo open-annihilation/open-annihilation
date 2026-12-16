@@ -5,6 +5,7 @@
 #include "oa/kingdoms/ui/hud.hpp"
 
 #include "oa/kingdoms/sim/construction/site_click.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/core/walk.hpp"
 #include "oa/kingdoms/sim/orders/command_dispatch.hpp"
 #include "oa/sim/selection_shared.hpp"
@@ -291,6 +292,25 @@ void mark_visible(Desktop& desktop) {
 int32_t count_selected(const Desktop& desktop) {
     const auto units = local_units(desktop);
     return selection::count_where(units.data(), static_cast<uint32_t>(units.size()), selected);
+}
+
+void ui_hud_file_control_group(
+    Desktop& desktop, int32_t squad, const sim::core::units::UnitCalls& calls
+) {
+    const auto units = local_units(desktop);
+    selection::assign_squad<KingdomsUnit, SelectionAccess>(
+        units.data(),
+        static_cast<uint32_t>(units.size()),
+        squad,
+        selected_bit,
+        [](const KingdomsUnit& unit) {
+            return (unit.flags & (OA_KINGDOMS_UNIT_ALIVE | walk::excluded_mark)) ==
+                   OA_KINGDOMS_UNIT_ALIVE;
+        },
+        [&](KingdomsUnit& unit, int32_t number) {
+            require_hook(calls.assign_squad, "assign_squad")(calls.context, unit, number);
+        }
+    );
 }
 
 bool recall_squad(Desktop& desktop, uint32_t squad, bool additive) {

@@ -380,16 +380,18 @@ bool create_game(void* context) {
     }
     runtime.sound = std::make_unique<GameSound>();
     runtime.cinema.sound_device = runtime.sound.get();
-    if (!runtime.cinema.muted &&
-        (!runtime.headless || oa::platform::environment_value("SDL_AUDIO_DRIVER") == "dummy")) {
+    const bool play_sound =
+        !runtime.cinema.muted &&
+        (!runtime.headless || oa::platform::environment_value("SDL_AUDIO_DRIVER") == "dummy");
+    if (runtime.preferences_file || !runtime.headless || play_sound) {
         namespace prefs = oa::platform::preferences;
         auto file = runtime.preferences_file.value_or(prefs::default_file());
         if (runtime.demo && !runtime.preferences_file)
             file = file.parent_path() / game.demo_bundle_id / file.filename();
-        platform::Options options;
-        options.restore(prefs::load(file));
-        runtime.sound->open(*runtime.store, options);
+        runtime.options.restore(prefs::load(file));
     }
+    if (play_sound)
+        runtime.sound->open(*runtime.store, runtime.options);
     if (!runtime.terrain_map.empty()) {
         runtime.problem = check_terrain(
             runtime.keyboard,
@@ -1112,7 +1114,7 @@ bool story_input(Runtime& runtime, const MenuEvent& event) {
         runtime.pending.push_back(story.orders);
         std::string report;
         if (!runtime.match_ticks)
-            runtime.battle = begin_battle();
+            runtime.battle = begin_battle(runtime.options);
         const auto error = check_terrain(
             runtime.keyboard,
             *runtime.store,
@@ -1256,7 +1258,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return open_panel(runtime, "battlemenumulti");
         }
         if (runtime.in_setup) {
-            auto battle = begin_battle();
+            auto battle = begin_battle(runtime.options);
             std::string report;
             const auto problem = check_terrain(
                 runtime.keyboard,

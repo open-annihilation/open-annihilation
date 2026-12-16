@@ -14,14 +14,16 @@ import tempfile
 from battle_steps import check, click, key
 
 
+def secondary(x, y):
+    """Click with the secondary pointer button."""
+    move, press, release = click(x, y)
+    return [move, dict(press, button="right"), dict(release, button="right")]
+
+
 def controls(command):
     """Scroll from the start, then exercise the live selection and modal controls."""
     start = [None, click(121, 298), click(563, 432), None]
     right = key(1073741903, 79)
-
-    def secondary(x, y):
-        move, press, release = click(x, y)
-        return [move, dict(press, button="right"), dict(release, button="right")]
 
     camera = start + [click(639, 230)[:1], None, click(300, 185)[:1], [right[0]], [right[1]]]
     check(command, "scroll and centre", camera + [secondary(565, 89)], None,
@@ -31,6 +33,43 @@ def controls(command):
     ctrl = key(1073742048, 224)
     select_all = [ctrl[0]] + key(97, 4) + [ctrl[1]]
     king = start + [click(256, 185), None, None]
+    # In the other interface mode, a left click on open ground deselects.
+    # Select the king again before giving the move with the secondary button.
+    right_move = king + [click(320, 185), None, click(256, 185), None, secondary(320, 185)]
+    report = check(command, "secondary move", right_move + [None] * 90, None,
+                   preferences={r"InterfaceOptions\UseLeftClickIface": 0})
+    counts = re.findall(r"^Selected local units: (\d+)\.", report, re.MULTILINE)
+    if counts != ["1", "0", "1"] or report.count("Move_Ground target") != 1:
+        sys.exit(f"Unexpected right-click interface orders\n{report}")
+    check_arrival(report)
+
+    # Store the king, recall an empty group, then order the restored selection.
+    one = key(49, 30)
+    zero = key(48, 39)
+    shift = key(1073742049, 225)
+    alt = key(1073742050, 226)
+    for modifier, digit, empty in ((ctrl, one, zero), (alt, zero, one)):
+        store = [modifier[0]] + digit + [modifier[1]]
+        add = [modifier[0], shift[0]] + digit + [shift[1], modifier[1]]
+        steps = king + [store, empty, digit, empty, add, click(320, 185)] + [None] * 90
+        report = check(command, "store and recall squad", steps, None)
+        counts = re.findall(r"^Selected local units: (\d+)\.", report, re.MULTILINE)
+        if counts != ["1", "0", "1", "0", "1"]:
+            sys.exit(f"Unexpected squad selections {counts}\n{report}")
+        check_arrival(report)
+
+    # No factory is present at the start. Add the monarch, then select the visible roster.
+    factory = [ctrl[0]] + key(102, 9) + [ctrl[1]]
+    monarch = [ctrl[0], shift[0]] + key(109, 16) + [shift[1], ctrl[1]]
+    visible = [ctrl[0]] + key(117, 24) + [ctrl[1]]
+    matching = [ctrl[0]] + key(122, 29) + [ctrl[1]]
+    filtered = king + [factory, monarch, factory, visible, matching, click(320, 185)] + [None] * 90
+    report = check(command, "filter the local roster", filtered, None)
+    counts = re.findall(r"^Selected local units: (\d+)\.", report, re.MULTILINE)
+    if counts != ["1", "0", "1", "0", "1", "1"]:
+        sys.exit(f"Unexpected roster selections {counts}\n{report}")
+    check_arrival(report)
+
     # A minimap order takes effect on the press, before the mouse button comes up.
     report = check(command, "minimap order", king + [click(565, 89)[:2]], None)
     selected = re.search(r"^Selected slot (\d+)", report, re.MULTILINE)
@@ -88,6 +127,71 @@ def construction(command):
                         r"remaining ([0-9.]+) at tick (\d+)", report, re.MULTILINE)
     if not started or started[1] == king[1] or not 0 < float(started[2]) < 1:
         sys.exit(f"No construction progress on the tower at the ordered site\n{report}")
+
+
+def production(command):
+    """Use both sets of portraits, then select and move the unit outside the Barracks."""
+    king = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
+    ctrl = key(1073742048, 224)
+    shift = key(1073742049, 225)
+    one = key(49, 30)
+    store = [ctrl[0]] + one + [ctrl[1]]
+    add = [ctrl[0], shift[0]] + one + [shift[1], ctrl[1]]
+    factories = [ctrl[0]] + key(102, 9) + [ctrl[1]]
+    monarchs = [ctrl[0], shift[0]] + key(109, 16) + [shift[1], ctrl[1]]
+    build = king + [store, click(352, 405), click(144, 185)] + [None] * 2400
+    selected = build + [secondary(260, 205), click(144, 170), None]
+    sword = click(96, 405)
+    remove = secondary(96, 405)
+    # Clear the entire request before the next tick, then train a single unit.
+    train = selected + [sword + remove, None, sword] + [None] * 1100
+    corner, _, release = click(194, 346)
+    march = [click(86, 264)[:2], [corner], [release], None, click(295, 302)] + [None] * 220
+    # Add the stored king to the soldier, replace with factories, add monarchs, recall the king.
+    steps = train + march + [add, factories, monarchs, one]
+    report = check(command, "Barracks and Swordsman", steps, None, snapshot=True)
+    # The menu seeds a fresh match. Follow the actual builder and product slots.
+    monarch = re.search(r"^LIVE slot (\d+) ARAKING ", report, re.MULTILINE)
+    if not monarch or f"Place ARAKEEP from slot {monarch[1]}" not in report:
+        sys.exit(f"The commander did not choose the Barracks\n{report}")
+    site = "31981568,4063232,199229440"
+    if f"ORDER slot {monarch[1]} MobileBuild target XYZ {site}" not in report:
+        sys.exit(f"The Barracks order missed the selected site\n{report}")
+    builder = re.search(rf"^Construction slot (\d+) ARAKEEP XYZ {site} by slot {monarch[1]} "
+                        r"remaining ([0-9.]+) at tick (\d+)", report, re.MULTILINE)
+    if not builder or not 0 < float(builder[2]) < 1:
+        sys.exit(f"The Barracks did not start construction\n{report}")
+    soldier = re.search(rf"^Construction slot (\d+) ARASWORD XYZ \S+ by slot {builder[1]} "
+                        r"remaining ([0-9.]+) at tick (\d+)", report, re.MULTILINE)
+    if not soldier or not 0 < float(soldier[2]) < 1 or int(soldier[3]) <= int(builder[3]):
+        sys.exit(f"The Barracks did not start training the Swordsman\n{report}")
+    # Queue five, subtract three, then drag a fourth subtraction off its portrait.
+    batch = [shift[0]] + sword + [shift[1]]
+    queue = selected + [batch, remove, remove, remove, remove[:2], None, secondary(160, 405)[::2]]
+    report_queue = check(command, "adjust the Barracks queue", queue + [None] * 2400, None)
+    keep = re.search(r"^Construction slot (\d+) ARAKEEP ", report_queue, re.MULTILINE)
+    produced = re.findall(r"^Construction slot (\d+) ARASWORD XYZ \S+ by slot (\d+) ",
+                          report_queue, re.MULTILINE)
+    if (not keep or len(produced) != 2 or len(set(produced)) != 2 or
+            any(factory != keep[1] for _, factory in produced)):
+        sys.exit(f"Expected two Swordsmen from the selected Barracks\n{report_queue}")
+
+    chosen = []
+    for event in report.splitlines():
+        if event.startswith("Selected local units: "):
+            chosen.append(set())
+        elif event.startswith("Selected slot "):
+            chosen[-1].add(event.split()[-1])
+    king_slot, keep_slot, sword_slot = monarch[1], builder[1], soldier[1]
+    if (len({king_slot, keep_slot, sword_slot}) != 3 or
+            chosen != [{king_slot}, set(), {keep_slot}, {sword_slot}, {king_slot, sword_slot},
+                       {keep_slot}, {keep_slot, king_slot}, {king_slot}]):
+        sys.exit(f"Unexpected selections during production {chosen}\n{report}")
+    move = f"MOVE slot {soldier[1]}"
+    arrived = re.search(rf"^{move} final XYZ \S+ arrived at tick (\d+)$", report, re.MULTILINE)
+    if (f"{move} Move_Ground target XYZ 41353216,4063232,206897152" not in report or
+            not arrived or int(arrived[1]) <= int(soldier[3])):
+        sys.exit(f"The trained Swordsman did not reach the destination\n{report}")
 
 
 def attack(flight, command):
@@ -305,6 +409,7 @@ if __name__ == "__main__":
         controls(sys.argv[2:])
     elif sys.argv[1] == "--build":
         construction(sys.argv[2:])
+        production(sys.argv[2:])
     elif sys.argv[1] == "--attack":
         attack(sys.argv[2], sys.argv[3:])
     elif sys.argv[1] in ("--contact", "--hover"):

@@ -90,8 +90,10 @@ inline constexpr int32_t up = 0x40000052;
 /// Left and right modifier keys are released independently.
 inline constexpr int32_t left_ctrl = 0x400000e0;
 inline constexpr int32_t left_shift = 0x400000e1;
+inline constexpr int32_t left_alt = 0x400000e2;
 inline constexpr int32_t right_ctrl = 0x400000e4;
 inline constexpr int32_t right_shift = 0x400000e5;
+inline constexpr int32_t right_alt = 0x400000e6;
 } // namespace menu_keys
 
 /// The menu's key code of a key code as SDL gives it: its character for

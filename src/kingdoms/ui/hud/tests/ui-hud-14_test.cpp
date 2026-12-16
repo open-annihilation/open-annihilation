@@ -4,10 +4,11 @@
 // Radar teardown, drag selection and the local seat's control groups.
 #include "oa/kingdoms/ui/hud/playfield.hpp"
 
+#include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/core/walk.hpp"
 #include "oa/kingdoms/sim/orders/command_dispatch.hpp"
 #include "oa/kingdoms/sim/orders/seat_grids.hpp"
-#include "oa/sim/selection_shared.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
@@ -1064,14 +1065,6 @@ void check_missing_resource(bool missing_hook) {
 }
 #endif
 
-struct GroupAccess {
-    static uint32_t flags(const KingdomsUnit& unit) noexcept { return unit.flags; }
-
-    static int32_t squad(const KingdomsUnit& unit) noexcept {
-        return static_cast<int32_t>(unit.squad_index);
-    }
-};
-
 using Units = std::array<KingdomsUnit, 5>;
 constexpr oa_ref32 pool_base = 4096;
 
@@ -1100,28 +1093,26 @@ void check_groups() {
         units[3].squad_index = static_cast<uint32_t>(c.units_group3);
         units[4].squad_index = static_cast<uint32_t>(c.units_group4);
         const auto before = units;
-        const auto& seat = game.players[game.local_seat];
-        const auto first = (seat.units_begin - pool_base) / sizeof(KingdomsUnit);
-        const auto last = (seat.units_end - pool_base) / sizeof(KingdomsUnit);
-        auto calls = std::span(group_calls).subspan(c.first_call, c.call_count);
-        oa::sim::selection_shared::assign_squad<KingdomsUnit, GroupAccess>(
-            units.data() + first,
-            first > last ? 0u : static_cast<uint32_t>(last - first + 1),
-            c.number,
-            orders::k_order_selected,
-            [](const KingdomsUnit& unit) {
-                return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 &&
-                       (unit.flags & orders::k_order_held) == 0;
-            },
-            [&](KingdomsUnit& unit, int32_t number) {
-                const auto call = take(calls);
-                OA_CHECK(call.called == group_calls_assign && call.argument_count == 2);
-                OA_CHECK(call.arguments[0].buffer == group_units);
-                OA_CHECK(call.arguments[0].offset == (&unit - units.data()) * 312);
-                OA_CHECK(call.arguments[1].buffer == -1 && call.arguments[1].offset == number);
-            }
-        );
-        OA_CHECK(calls.empty());
+        game.unit_array_begin = pool_base;
+        Desktop desktop{game, units};
+
+        struct Assignments {
+            Units& pool;
+            std::span<const GroupCall> calls;
+        } expected{units, std::span(group_calls).subspan(c.first_call, c.call_count)};
+
+        sim::core::units::UnitCalls services{};
+        services.context = &expected;
+        services.assign_squad = [](void* context, KingdomsUnit& unit, int32_t number) {
+            auto& row = *static_cast<Assignments*>(context);
+            const auto call = take(row.calls);
+            OA_CHECK(call.called == group_calls_assign && call.argument_count == 2);
+            OA_CHECK(call.arguments[0].buffer == group_units);
+            OA_CHECK(call.arguments[0].offset == (&unit - row.pool.data()) * 312);
+            OA_CHECK(call.arguments[1].buffer == -1 && call.arguments[1].offset == number);
+        };
+        ui_hud_file_control_group(desktop, c.number, services);
+        OA_CHECK(expected.calls.empty());
         OA_CHECK(std::memcmp(&units, &before, sizeof(units)) == 0);
     }
 }

@@ -52,6 +52,7 @@ struct Run {
     bool asked{};
     bool started{};
     fs::path folder{};
+    std::optional<fs::path> preferences_file{};
     bool headless{};
     std::vector<std::string> words{};
     std::string address{};
@@ -83,6 +84,7 @@ bool choose(const NamedStart& options, const ImportPaths& paths, LocatedInstall&
 int play(const GameStartFacts& facts) {
     run.started = true;
     run.folder = facts.folder;
+    run.preferences_file = facts.preferences_file;
     run.headless = facts.headless;
     run.words.assign(facts.command_words.begin(), facts.command_words.end());
     run.address = facts.join_address;
@@ -127,6 +129,7 @@ void explicit_start(const fs::path& root) {
     options.input_events = "events.json";
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
     OA_CHECK(run.started && !run.asked && !run.headless);
+    OA_CHECK(!run.preferences_file);
     OA_CHECK(run.match_width == 0 && run.match_height == 0);
     OA_CHECK(run.folder == root / "named" && run.words == options.command_words);
     OA_CHECK(run.frames == 6 && run.picture == "menu.ppm" && run.events == "events.json");
@@ -140,6 +143,10 @@ void explicit_start(const fs::path& root) {
     run = {};
     OA_CHECK(start_named_game(join, games, {}, {}, choose) == 17);
     OA_CHECK(run.started && run.headless && run.address == "127.0.0.1");
+    OA_CHECK(!run.preferences_file);
+    join.preferences_file = root / "isolated.conf";
+    OA_CHECK(start_named_game(join, games, {}, {}, choose) == 17);
+    OA_CHECK(run.preferences_file == root / "isolated.conf");
     options.game_dir.clear();
     options.seed = 0;
     options.trace_digest = "castle.oat";
@@ -155,6 +162,7 @@ void explicit_start(const fs::path& root) {
     options.unattended = true;
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
     OA_CHECK(!run.asked && run.folder.empty());
+    OA_CHECK(!run.preferences_file);
 }
 
 /// A chosen desktop folder is saved and rechecked. A local copy takes priority.
@@ -175,6 +183,7 @@ void desktop(const fs::path& root) {
     run.choice = {source, "kingdoms", {}};
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
     OA_CHECK(run.asked && run.paths.game_folder == copy && run.folder == source);
+    OA_CHECK(run.preferences_file == file);
     OA_CHECK(run.paths.data_folder == copy.parent_path());
     const auto saved = prefs::load(file);
     OA_CHECK(saved.at("keep") == "unchanged");

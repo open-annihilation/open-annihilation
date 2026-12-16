@@ -790,6 +790,315 @@ inline constexpr ApplyCommandCall apply_command_calls[] = {
     {apply_command_calls_drop, 1, {{-2, 0}}, {-1, 0}},
 };
 // End of reference cases knqxvprykj.
+// Reference cases, generated: set knwkxkjgmh, 4 cases. Do not edit by hand.
+enum SelectUnitsBuffer : int8_t { select_units_tokens };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SelectUnitsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SelectUnitsCase {
+    const char* name{};
+    SelectUnitsRef line{};
+    int32_t tokens_count{};
+    /// Index into select_units_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SelectUnitsCase select_units_cases[] = {
+    {"0 tokens", {select_units_tokens, 0}, 0, 0, 1},
+    {"1 tokens", {select_units_tokens, 0}, 1, 1, 1},
+    {"2 tokens", {select_units_tokens, 0}, 2, 2, 1},
+    {"3 tokens", {select_units_tokens, 0}, 3, 3, 1},
+};
+enum SelectUnitsCalled : uint8_t { select_units_calls_mask };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SelectUnitsCall {
+    SelectUnitsCalled called{};
+    uint8_t argument_count{};
+    SelectUnitsRef arguments[3]{};
+    SelectUnitsRef result{};
+};
+inline constexpr SelectUnitsCall select_units_calls[] = {
+    {select_units_calls_mask, 3, {{select_units_tokens, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {select_units_calls_mask, 3, {{select_units_tokens, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {select_units_calls_mask, 3, {{select_units_tokens, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {select_units_calls_mask, 3, {{select_units_tokens, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases knwkxkjgmh.
+
+// Reference cases, generated: set wjjxtnkjxt, 4 cases. Do not edit by hand.
+enum SelectUnitsAddBuffer : int8_t { select_units_add_tokens };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SelectUnitsAddRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SelectUnitsAddCase {
+    const char* name{};
+    SelectUnitsAddRef line{};
+    int32_t tokens_count{};
+    /// Index into select_units_add_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SelectUnitsAddCase select_units_add_cases[] = {
+    {"0 tokens", {select_units_add_tokens, 0}, 0, 0, 1},
+    {"1 tokens", {select_units_add_tokens, 0}, 1, 1, 1},
+    {"2 tokens", {select_units_add_tokens, 0}, 2, 2, 1},
+    {"3 tokens", {select_units_add_tokens, 0}, 3, 3, 1},
+};
+enum SelectUnitsAddCalled : uint8_t { select_units_add_calls_mask };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SelectUnitsAddCall {
+    SelectUnitsAddCalled called{};
+    uint8_t argument_count{};
+    SelectUnitsAddRef arguments[3]{};
+    SelectUnitsAddRef result{};
+};
+inline constexpr SelectUnitsAddCall select_units_add_calls[] = {
+    {select_units_add_calls_mask, 3, {{select_units_add_tokens, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {select_units_add_calls_mask, 3, {{select_units_add_tokens, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {select_units_add_calls_mask, 3, {{select_units_add_tokens, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {select_units_add_calls_mask, 3, {{select_units_add_tokens, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases wjjxtnkjxt.
+
+// Reference cases, generated: set qvxwrjnmvx, 4 cases. Do not edit by hand.
+enum SelectUnitsOnScreenBuffer : int8_t { select_units_on_screen_tokens };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SelectUnitsOnScreenRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SelectUnitsOnScreenCase {
+    const char* name{};
+    SelectUnitsOnScreenRef line{};
+    int32_t tokens_count{};
+    /// Index into select_units_on_screen_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SelectUnitsOnScreenCase select_units_on_screen_cases[] = {
+    {"0 tokens", {select_units_on_screen_tokens, 0}, 0, 0, 1},
+    {"1 tokens", {select_units_on_screen_tokens, 0}, 1, 1, 1},
+    {"2 tokens", {select_units_on_screen_tokens, 0}, 2, 2, 1},
+    {"3 tokens", {select_units_on_screen_tokens, 0}, 3, 3, 1},
+};
+enum SelectUnitsOnScreenCalled : uint8_t { select_units_on_screen_calls_mask, select_units_on_screen_calls_visible };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SelectUnitsOnScreenCall {
+    SelectUnitsOnScreenCalled called{};
+    uint8_t argument_count{};
+    SelectUnitsOnScreenRef arguments[3]{};
+    SelectUnitsOnScreenRef result{};
+};
+inline constexpr SelectUnitsOnScreenCall select_units_on_screen_calls[] = {
+    {select_units_on_screen_calls_visible, 1, {{-1, 0}}, {-1, 0}},
+    {select_units_on_screen_calls_visible, 1, {{-1, 0}}, {-1, 0}},
+    {select_units_on_screen_calls_mask, 3, {{select_units_on_screen_tokens, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {select_units_on_screen_calls_mask, 3, {{select_units_on_screen_tokens, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases qvxwrjnmvx.
+
+// Reference cases, generated: set wngtyzqzjw, 4 cases. Do not edit by hand.
+enum SelectUnitsOnScreenAddBuffer : int8_t { select_units_on_screen_add_tokens };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SelectUnitsOnScreenAddRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SelectUnitsOnScreenAddCase {
+    const char* name{};
+    SelectUnitsOnScreenAddRef line{};
+    int32_t tokens_count{};
+    /// Index into select_units_on_screen_add_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SelectUnitsOnScreenAddCase select_units_on_screen_add_cases[] = {
+    {"0 tokens", {select_units_on_screen_add_tokens, 0}, 0, 0, 1},
+    {"1 tokens", {select_units_on_screen_add_tokens, 0}, 1, 1, 1},
+    {"2 tokens", {select_units_on_screen_add_tokens, 0}, 2, 2, 1},
+    {"3 tokens", {select_units_on_screen_add_tokens, 0}, 3, 3, 1},
+};
+enum SelectUnitsOnScreenAddCalled : uint8_t { select_units_on_screen_add_calls_mask, select_units_on_screen_add_calls_visible };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SelectUnitsOnScreenAddCall {
+    SelectUnitsOnScreenAddCalled called{};
+    uint8_t argument_count{};
+    SelectUnitsOnScreenAddRef arguments[3]{};
+    SelectUnitsOnScreenAddRef result{};
+};
+inline constexpr SelectUnitsOnScreenAddCall select_units_on_screen_add_calls[] = {
+    {select_units_on_screen_add_calls_visible, 1, {{-1, 1}}, {-1, 0}},
+    {select_units_on_screen_add_calls_visible, 1, {{-1, 1}}, {-1, 0}},
+    {select_units_on_screen_add_calls_mask, 3, {{select_units_on_screen_add_tokens, 0}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {select_units_on_screen_add_calls_mask, 3, {{select_units_on_screen_add_tokens, 0}, {-1, 1}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases wngtyzqzjw.
+
+// Reference cases, generated: set whwzkvksgg, 2 cases. Do not edit by hand.
+enum AllSelectedTypesBuffer : int8_t { all_selected_types_tokens };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct AllSelectedTypesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct AllSelectedTypesCase {
+    const char* name{};
+    AllSelectedTypesRef line{};
+    int32_t tokens_count{};
+    /// Index into all_selected_types_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr AllSelectedTypesCase all_selected_types_cases[] = {
+    {"0 tokens", {all_selected_types_tokens, 0}, 0, 0, 1},
+    {"2 tokens", {all_selected_types_tokens, 0}, 2, 1, 1},
+};
+enum AllSelectedTypesCalled : uint8_t { all_selected_types_calls_matching };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct AllSelectedTypesCall {
+    AllSelectedTypesCalled called{};
+    uint8_t argument_count{};
+    AllSelectedTypesRef arguments[1]{};
+    AllSelectedTypesRef result{};
+};
+inline constexpr AllSelectedTypesCall all_selected_types_calls[] = {
+    {all_selected_types_calls_matching, 1, {{-1, 0}}, {-1, 0}},
+    {all_selected_types_calls_matching, 1, {{-1, 0}}, {-1, 0}},
+};
+// End of reference cases whwzkvksgg.
+
+// Reference cases, generated: set mqntxztyvk, 2 cases. Do not edit by hand.
+enum VisibleSelectedTypesBuffer : int8_t { visible_selected_types_tokens };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct VisibleSelectedTypesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct VisibleSelectedTypesCase {
+    const char* name{};
+    VisibleSelectedTypesRef line{};
+    int32_t tokens_count{};
+    /// Index into visible_selected_types_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr VisibleSelectedTypesCase visible_selected_types_cases[] = {
+    {"0 tokens", {visible_selected_types_tokens, 0}, 0, 0, 1},
+    {"2 tokens", {visible_selected_types_tokens, 0}, 2, 1, 1},
+};
+enum VisibleSelectedTypesCalled : uint8_t { visible_selected_types_calls_matching };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct VisibleSelectedTypesCall {
+    VisibleSelectedTypesCalled called{};
+    uint8_t argument_count{};
+    VisibleSelectedTypesRef arguments[1]{};
+    VisibleSelectedTypesRef result{};
+};
+inline constexpr VisibleSelectedTypesCall visible_selected_types_calls[] = {
+    {visible_selected_types_calls_matching, 1, {{-1, 1}}, {-1, 0}},
+    {visible_selected_types_calls_matching, 1, {{-1, 1}}, {-1, 0}},
+};
+// End of reference cases mqntxztyvk.
+
+// Reference cases, generated: set xgtnmhykyq, 6 cases. Do not edit by hand.
+enum ClearChatBuffer : int8_t { clear_chat_game, clear_chat_tokens };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ClearChatRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ClearChatCase {
+    ClearChatRef line{};
+    uint16_t game_write{};
+    uint16_t game_read{};
+    int32_t tokens_count{};
+    ClearChatRef world{};
+    /// Index into clear_chat_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr ClearChatCase clear_chat_cases[] = {
+    {{clear_chat_tokens, 0}, 0u, 0u, 0, {clear_chat_game, 0}, 0, 0},
+    {{clear_chat_tokens, 0}, 0u, 29u, 1, {clear_chat_game, 0}, 0, 1},
+    {{clear_chat_tokens, 0}, 29u, 0u, 2, {clear_chat_game, 0}, 1, 1},
+    {{clear_chat_tokens, 0}, 8u, 18u, 0, {clear_chat_game, 0}, 2, 2},
+    {{clear_chat_tokens, 0}, 21u, 21u, 1, {clear_chat_game, 0}, 4, 2},
+    {{clear_chat_tokens, 0}, 65535u, 256u, 2, {clear_chat_game, 0}, 6, 3},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ClearChatChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ClearChatChange clear_chat_changes[] = {
+    {clear_chat_game, 12396, 0x00},
+    {clear_chat_game, 12394, 0x00},
+    {clear_chat_game, 12394, 0x00},
+    {clear_chat_game, 12396, 0x00},
+    {clear_chat_game, 12394, 0x00},
+    {clear_chat_game, 12396, 0x00},
+    {clear_chat_game, 12394, 0x00},
+    {clear_chat_game, 12395, 0x00},
+    {clear_chat_game, 12397, 0x00},
+};
+// End of reference cases xgtnmhykyq.
+
+// Reference cases, generated: set kjmwsjzrzh, 4 cases. Do not edit by hand.
+enum ToggleDamageBarsBuffer : int8_t { toggle_damage_bars_tokens, toggle_damage_bars_root, toggle_damage_bars_view };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ToggleDamageBarsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ToggleDamageBarsCase {
+    ToggleDamageBarsRef line{};
+    int32_t tokens_count{};
+    ToggleDamageBarsRef root_visual{};
+    uint8_t view_bars{};
+    ToggleDamageBarsRef settings{};
+    /// Index into toggle_damage_bars_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr ToggleDamageBarsCase toggle_damage_bars_cases[] = {
+    {{toggle_damage_bars_tokens, 0}, 0, {toggle_damage_bars_view, 0}, 0u, {toggle_damage_bars_root, 0}, 0, 1},
+    {{toggle_damage_bars_tokens, 0}, 1, {toggle_damage_bars_view, 0}, 1u, {toggle_damage_bars_root, 0}, 1, 1},
+    {{toggle_damage_bars_tokens, 0}, 2, {toggle_damage_bars_view, 0}, 2u, {toggle_damage_bars_root, 0}, 2, 1},
+    {{toggle_damage_bars_tokens, 0}, 0, {toggle_damage_bars_view, 0}, 255u, {toggle_damage_bars_root, 0}, 3, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ToggleDamageBarsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ToggleDamageBarsChange toggle_damage_bars_changes[] = {
+    {toggle_damage_bars_view, 13, 0x01},
+    {toggle_damage_bars_view, 13, 0x00},
+    {toggle_damage_bars_view, 13, 0x00},
+    {toggle_damage_bars_view, 13, 0x00},
+};
+// End of reference cases kjmwsjzrzh.
+
 // clang-format on
 
 struct Files {
@@ -1030,6 +1339,153 @@ void compare(const EffectiveCheatsCase& c) {
 
 namespace hud = oa::kingdoms::ui::hud;
 
+/// Follow each recorded dispatch through the mask reader or the visible-unit walk.
+template <class Cases, class Calls, class Kind>
+void check_filters(
+    const Cases& cases, const Calls& calls, Kind mask_call, ui::CommandHandler select
+) {
+    namespace walk = oa::kingdoms::sim::core::walk;
+    for (const auto& c : cases) {
+        auto game = std::make_unique<oa::kingdoms::KingdomsGame>();
+        std::array<oa::kingdoms::KingdomsUnit, 2> pool{};
+        game->unit_array_begin = 1;
+        game->unit_array_end = 313;
+        pool[0].flags = 0x1000010;
+        pool[1].flags = 0x1000020;
+        game->hot_index = 1;
+        const uint16_t visible[]{1};
+        hud::Desktop desktop{*game, pool, visible};
+        walk::WalkHooks hooks{};
+        hooks.context = pool.data();
+        hooks.record_at =
+            [](void* base, walk::RecordKind kind, oa::kingdoms::oa_ref32 ref) -> void* {
+            OA_CHECK(kind == walk::RecordKind::unit_position);
+            OA_CHECK(ref == 1 || ref == 313);
+            return static_cast<oa::kingdoms::KingdomsUnit*>(base) + (ref == 313);
+        };
+        desktop.walk = &hooks;
+        int refreshes = 0;
+        desktop.hooks.context = &refreshes;
+        desktop.hooks.refresh_selection = [](void* context) { ++*static_cast<int*>(context); };
+        ui::CommandLine line{};
+        line.tokens.count = c.tokens_count;
+        ui::CommandContext state{*game};
+        state.desktop = &desktop;
+
+        struct Filter {
+            const void* source{};
+            int count{};
+            int add{};
+            int shown{};
+        } filter;
+
+        auto& h = state.unit_filters;
+        h.context = &filter;
+        h.token_count = [](void* context, const void* source) {
+            static_cast<Filter*>(context)->source = source;
+            return static_cast<const ui::CommandLine*>(source)->tokens.count;
+        };
+        h.token_word = [](void*, const void*, int32_t, const void* fallback) {
+            return static_cast<const char*>(fallback);
+        };
+        h.has_operator = h.is_definition = h.is_category = [](void*, const char*) { return 0; };
+        h.apply_mask = [](void* context, const ui::UnitMask&, int32_t add, int32_t shown) {
+            auto& result = *static_cast<Filter*>(context);
+            ++result.count;
+            result.add = add;
+            result.shown = shown;
+        };
+        select(state, line);
+        OA_CHECK(c.call_count == 1);
+        const auto& call = calls[c.first_call];
+        if (call.called == mask_call) {
+            OA_CHECK(call.argument_count == 3);
+            OA_CHECK(filter.count == 1 && refreshes == 0);
+            OA_CHECK(filter.source == &line && call.arguments[0].buffer == c.line.buffer);
+            OA_CHECK(call.arguments[0].offset == c.line.offset);
+            OA_CHECK(filter.add == call.arguments[1].offset);
+            OA_CHECK(filter.shown == call.arguments[2].offset);
+        } else {
+            OA_CHECK(call.argument_count == 1);
+            OA_CHECK(filter.count == 0 && refreshes == 1);
+            OA_CHECK(((pool[0].flags & 16) != 0) == (call.arguments[0].offset != 0));
+            OA_CHECK((pool[1].flags & 16) != 0);
+        }
+    }
+}
+
+/// The first unit is selected. Only one of the two matching peers is visible.
+template <class Cases, class Calls>
+void check_matching_types(const Cases& cases, const Calls& calls, ui::CommandHandler select) {
+    for (const auto& c : cases) {
+        auto game = std::make_unique<oa::kingdoms::KingdomsGame>();
+        std::array<oa::kingdoms::KingdomsUnit, 4> units{};
+        game->players[0].units_begin = 0;
+        game->players[0].units_end = 3;
+        for (uint16_t i = 0; i < units.size(); ++i) {
+            units[i].flags = 0x1000020;
+            units[i].slot_index = i;
+            units[i].type_index = 511;
+        }
+        units[0].flags |= 16;
+        units[3].type_index = 31;
+        const uint16_t visible[]{1, 3};
+        game->hot_index = 2;
+        hud::Desktop desktop{*game, units, visible};
+        desktop.seat_slots = true;
+        int refreshes = 0;
+        desktop.hooks.context = &refreshes;
+        desktop.hooks.refresh_selection = [](void* context) { ++*static_cast<int*>(context); };
+        ui::CommandContext state{*game};
+        state.desktop = &desktop;
+        ui::CommandLine line{};
+        line.tokens.count = c.tokens_count;
+        select(state, line);
+        OA_CHECK(c.call_count == 1 && refreshes == 1);
+        const auto& call = calls[c.first_call];
+        OA_CHECK(call.argument_count == 1);
+        OA_CHECK((units[0].flags & 16) != 0);
+        OA_CHECK((units[1].flags & 16) != 0);
+        OA_CHECK(((units[2].flags & 16) != 0) == (call.arguments[0].offset == 0));
+        OA_CHECK((units[3].flags & 16) == 0);
+    }
+}
+
+void compare(const ClearChatCase& c) {
+    auto game = std::make_unique<oa::kingdoms::KingdomsGame>();
+    game->ring_write = c.game_write;
+    game->ring_read = c.game_read;
+    auto expected = std::make_unique<oa::kingdoms::KingdomsGame>(*game);
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const auto& change = clear_chat_changes[c.first_change + i];
+        OA_CHECK(change.buffer == clear_chat_game);
+        reinterpret_cast<uint8_t*>(expected.get())[change.offset] = change.value;
+    }
+    ui::CommandContext state{*game};
+    ui::CommandLine line{};
+    line.tokens.count = c.tokens_count;
+    ui::console_clear_chat(state, line);
+    OA_CHECK(std::memcmp(game.get(), expected.get(), sizeof(*game)) == 0);
+}
+
+void compare(const ToggleDamageBarsCase& c) {
+    auto game = std::make_unique<oa::kingdoms::KingdomsGame>();
+    oa::kingdoms::ui::frontend::messages::VisualSettings visual{};
+    visual.damage_bars = c.view_bars;
+    auto expected = visual;
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const auto& change = toggle_damage_bars_changes[c.first_change + i];
+        OA_CHECK(change.buffer == toggle_damage_bars_view);
+        reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+    }
+    ui::CommandContext state{*game};
+    state.visual = &visual;
+    ui::CommandLine line{};
+    line.tokens.count = c.tokens_count;
+    ui::console_toggle_damage_bars(state, line);
+    OA_CHECK(std::memcmp(&visual, &expected, sizeof(visual)) == 0);
+}
+
 void compare(const AllCommandCase& c) {
     auto game = std::make_unique<oa::kingdoms::KingdomsGame>();
     game->local_seat = c.match_seat;
@@ -1239,6 +1695,44 @@ int main(int argc, char** argv) {
         check_registration(store);
         check_other_commands(store);
         check_selection();
+        for (const auto& c : clear_chat_cases)
+            compare(c);
+        for (const auto& c : toggle_damage_bars_cases)
+            compare(c);
+        check_matching_types(
+            all_selected_types_cases,
+            all_selected_types_calls,
+            ui::console_select_all_units_selected_type
+        );
+        check_matching_types(
+            visible_selected_types_cases,
+            visible_selected_types_calls,
+            ui::console_select_units_on_screen_selected_type
+        );
+        check_filters(
+            select_units_cases,
+            select_units_calls,
+            select_units_calls_mask,
+            ui::console_select_units
+        );
+        check_filters(
+            select_units_add_cases,
+            select_units_add_calls,
+            select_units_add_calls_mask,
+            ui::console_select_units_add
+        );
+        check_filters(
+            select_units_on_screen_cases,
+            select_units_on_screen_calls,
+            select_units_on_screen_calls_mask,
+            ui::console_select_units_on_screen
+        );
+        check_filters(
+            select_units_on_screen_add_cases,
+            select_units_on_screen_add_calls,
+            select_units_on_screen_add_calls_mask,
+            ui::console_select_units_on_screen_add
+        );
         for (const auto& c : all_command_cases)
             compare(c);
         for (const auto& c : desktop_summary_cases)

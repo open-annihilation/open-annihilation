@@ -1547,8 +1547,14 @@ void keys() {
             categories.masks.front().fill(1);
             index.emplace(canonical.data() + 4, 1);
         }
-        const auto link =
-            defs_get_category_mask(categories, reinterpret_cast<const char*>(row.text_chars));
+        const auto* text = reinterpret_cast<const char*>(row.text_chars);
+        OA_CHECK(category_expression(text) == delayed);
+        const auto link = defs_get_category_mask(categories, text);
+        UnitTable units;
+        CategoryLookup lookup{units, categories};
+        const auto names = lookup.names();
+        const auto* named = names.category(names.context, text);
+        OA_CHECK(named == (delayed ? nullptr : categories.masks.data()));
         OA_CHECK(categories.masks.size() == 1);
         OA_CHECK(index.contains(canonical.data() + 4));
         OA_CHECK(index.size() == 1 && link == 1);
@@ -1665,6 +1671,9 @@ void profile_masks() {
         } else {
             OA_CHECK(calls.back().called == profile_mask_calls_category);
         }
+        CategoryLookup lookup{units, table};
+        const auto names = lookup.names();
+        OA_CHECK(names.unit(names.context, name) == calls.front().result.offset);
         auto bits = std::to_array(row.mask_bits);
         auto expected = bits;
         auto single = row.single_flag;

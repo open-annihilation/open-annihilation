@@ -135,6 +135,7 @@ struct CommandContext {
     uint8_t developer{};
     uint8_t breaks{};
     char previous[200]{};
+    SelectHooks unit_filters{};         ///< category and type selection for the local seat
     hud::SelectionDesktop* selection{}; ///< summary on the active desktop
     hud::CommandUi* command_ui{};       ///< controls for the unit command menu
 };

@@ -20,6 +20,10 @@
 #include <stdint.h>
 #include <string_view>
 
+namespace oa::kingdoms::sim::core::units {
+struct UnitCalls;
+}
+
 namespace oa::kingdoms::sim::core::walk {
 struct WalkHooks;
 }
@@ -243,6 +247,14 @@ void mark_visible(Desktop& desktop);
 /// @param desktop battle display with the local player and unit pool
 /// @return the number of selected units
 [[nodiscard]] int32_t count_selected(const Desktop& desktop);
+
+/// Replaces the local squad with the current selection.
+/// @param[in,out] desktop local seat and unit pool
+/// @param squad number to assign
+/// @param calls match services that move a unit between squads
+void ui_hud_file_control_group(
+    Desktop& desktop, int32_t squad, const sim::core::units::UnitCalls& calls
+);
 
 /// Selects a squad and refreshes the command display.
 ///

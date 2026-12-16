@@ -32,6 +32,7 @@
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/audio/music/tracks.hpp"
 #include "oa/kingdoms/audio/sound.hpp"
+#include "oa/kingdoms/data/defs_units/categories.hpp"
 #include "oa/kingdoms/data/defs_units/snapshot.hpp"
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
 #include "oa/kingdoms/data/defs_sounds.hpp"
@@ -780,6 +781,7 @@ Setup::Setup(AssetStore& store, MatchState& state)
     end.lists.enabled = 1;
     reset_skirmish_interface(options);
     commands.state.interface_options = &options;
+    commands.state.visual = &visual;
     speed = std::bit_cast<sim::core::commands::GameSpeed>(options);
     video::video_set_time_scale(display, normal_clock_scale, timers, {.seconds = elapsed});
 }
@@ -1656,6 +1658,16 @@ void bind_builder_orders(Setup& setup, sim::orders::BuildSiteHooks& sites) {
     };
 }
 
+/// Human and computer orders mark the same formation slot for the next scan.
+void set_squad_formation(void* owner, KingdomsPlayer* player, int32_t number, int32_t value) {
+    if (!player || !player->squads)
+        return;
+    auto& rows = match(owner).squads.at(player->index);
+    auto copy = std::bit_cast<sim::orders::FormationSlots>(rows);
+    sim::orders::sim_set_slot_watched(player, number, value, copy.data());
+    rows = std::bit_cast<squads::SquadTable>(copy);
+}
+
 oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
     auto& setup = match(context);
     const auto seat = player.index;
@@ -2084,15 +2096,7 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
     sites.order_at = [](void* owner, oa_ref32 ref) -> sim::orders::KingdomsOrder* {
         return match(owner).formations.order(ref);
     };
-    ai.orders.set_slot_changed =
-        [](void* owner, KingdomsPlayer* player, int32_t number, int32_t value) {
-            if (!player || !player->squads)
-                return;
-            auto& rows = match(owner).squads.at(player->index);
-            auto copy = std::bit_cast<sim::orders::FormationSlots>(rows);
-            sim::orders::sim_set_slot_watched(player, number, value, copy.data());
-            rows = std::bit_cast<squads::SquadTable>(copy);
-        };
+    ai.orders.set_slot_changed = set_squad_formation;
     sites.note_empty_slot = [](void* owner, oa_ref32 ref, int32_t number, int32_t value) {
         auto& orders = match(owner).ai_hooks.at(ref - 1).orders;
         const auto& lookup = orders.sites.links;
@@ -7878,11 +7882,117 @@ void bind_player_status(Setup& setup) {
     };
 }
 
-/// Binds the installed computer profile to the same filters, seats and command table as play.
 void battle_unit_command(
     ui::console::CommandContext& command, const ui::console::CommandLine& line
 );
 
+/// Supplies the live command, seat and desktop to the three numbered squad actions.
+template <auto Action>
+void battle_squad_command(
+    ui::console::CommandContext& command, const ui::console::CommandLine& line
+) {
+    namespace knowledge = sim::ai::knowledge;
+    namespace console = ui::console;
+    auto& state = match(command.hooks.context);
+    knowledge::SquadCommandHooks hooks{};
+    hooks.context = &command;
+    hooks.token_int = [](void*, void* text, int32_t index, int32_t fallback) {
+        return console::console_get_token_int(
+            *static_cast<const console::CommandLine*>(text), index, fallback
+        );
+    };
+    hooks.token_text = [](void*, void* text, int32_t index, const char* fallback) {
+        return console::console_get_token(
+            *static_cast<const console::CommandLine*>(text), index, fallback
+        );
+    };
+    hooks.set_formation = [](void* context, KingdomsPlayer& player, int32_t slot, int32_t mode) {
+        auto& active = *static_cast<console::CommandContext*>(context);
+        set_squad_formation(active.hooks.context, &player, slot, mode);
+    };
+    hooks.assign_selection = [](void* context, int32_t slot) {
+        auto& active = *static_cast<console::CommandContext*>(context);
+        ui::hud::ui_hud_file_control_group(
+            *active.desktop, slot, match(active.hooks.context).env.calls
+        );
+    };
+    hooks.recall_squad = [](void* context, int32_t slot, int32_t additive) -> uint8_t {
+        auto& active = *static_cast<console::CommandContext*>(context);
+        return ui::hud::recall_squad(*active.desktop, static_cast<uint32_t>(slot), additive != 0);
+    };
+    hooks.play_named_sound =
+        [](void* context, const char* name, int32_t priority, int32_t repeat, int32_t volume) {
+            auto& active = *static_cast<console::CommandContext*>(context);
+            auto& sounds = match(active.hooks.context).named_build;
+            sounds.play_build_sound(sounds.context, name, priority, repeat, volume);
+        };
+    auto tokens = line;
+    if constexpr (requires { Action(&tokens, state.game, hooks); })
+        Action(&tokens, state.game, hooks);
+    else
+        Action(&tokens, hooks);
+}
+
+/// Binds category filters to the definitions and selection of this match.
+void bind_selection_filters(Setup& setup) {
+    namespace console = ui::console;
+    constexpr size_t select_units = 6, add_units = 7, matching_units = 9, visible_units = 10,
+                     add_visible = 11, matching_visible = 12;
+    auto& handlers = setup.commands.handlers;
+    handlers[select_units] = console::console_select_units;
+    handlers[add_units] = console::console_select_units_add;
+    handlers[visible_units] = console::console_select_units_on_screen;
+    handlers[add_visible] = console::console_select_units_on_screen_add;
+    handlers[matching_units] = console::console_select_all_units_selected_type;
+    handlers[matching_visible] = console::console_select_units_on_screen_selected_type;
+
+    auto& filters = setup.commands.state.unit_filters;
+    filters.context = &setup;
+    filters.token_count = [](void*, const void* source) {
+        return static_cast<const console::CommandLine*>(source)->tokens.count;
+    };
+    filters.token_word = [](void*, const void* source, int32_t index, const void* fallback) {
+        return console::console_get_token(
+            *static_cast<const console::CommandLine*>(source),
+            index,
+            static_cast<const char*>(fallback)
+        );
+    };
+    filters.has_operator = [](void*, const char* text) -> int32_t {
+        return defs::category_expression(text);
+    };
+    filters.is_definition = [](void* owner, const char* text) -> int32_t {
+        auto& active = match(owner);
+        defs::CategoryLookup lookup{active.types, active.active_types.categories};
+        return lookup.names().unit(&lookup, text) != 0;
+    };
+    filters.is_category = [](void* owner, const char* text) -> int32_t {
+        auto& active = match(owner);
+        defs::CategoryLookup lookup{active.types, active.active_types.categories};
+        return lookup.names().category(&lookup, text) != nullptr;
+    };
+    filters.compile_name = [](void* owner, const char* text) {
+        auto& commands = match(owner).commands.state.hooks;
+        console::UnitMask mask{};
+        commands.parse_mask(owner, mask, text);
+        return mask;
+    };
+    filters.compile_expression = [](void* owner, const char* text) {
+        auto& active = match(owner);
+        defs::CategoryLookup lookup{active.types, active.active_types.categories};
+        return std::bit_cast<console::UnitMask>(
+            defs::defs_compile_category_mask(text, lookup.names())
+        );
+    };
+    filters.apply_mask = [](
+                             void* owner, const console::UnitMask& mask, int32_t add, int32_t shown
+                         ) {
+        auto bits = std::bit_cast<ui::hud::SelectionMask>(mask);
+        ui::hud::select_type_mask(*match(owner).commands.state.desktop, bits, add != 0, shown != 0);
+    };
+}
+
+/// Binds the installed computer profile to the same filters, seats and command table as play.
 void bind_profile(Setup& setup) {
     namespace profile = sim::ai::profile;
     namespace console = ui::console;
@@ -7901,7 +8011,16 @@ void bind_profile(Setup& setup) {
     commands.pop_key = [](void* owner) { return std::exchange(match(owner).pending_key, 0); };
     constexpr size_t unit_command = 0, toggle_pause = 1, select_all = 8;
     setup.commands.handlers[unit_command] = battle_unit_command;
-    constexpr size_t f2_menu = 21;
+    namespace knowledge = sim::ai::knowledge;
+    constexpr size_t create_squad = 2, recall_squad = 3, add_squad = 4;
+    setup.commands.handlers[create_squad] =
+        battle_squad_command<knowledge::sim_command_create_squad>;
+    setup.commands.handlers[recall_squad] =
+        battle_squad_command<knowledge::sim_command_select_squad>;
+    setup.commands.handlers[add_squad] = battle_squad_command<knowledge::sim_command_add_squad>;
+    constexpr size_t toggle_damage_bars = 19, f2_menu = 21, clear_chat = 27;
+    setup.commands.handlers[toggle_damage_bars] = console::console_toggle_damage_bars;
+    setup.commands.handlers[clear_chat] = console::console_clear_chat;
     setup.commands.handlers[f2_menu] = [](console::CommandContext& command,
                                           const console::CommandLine&) {
         auto& active = match(command.hooks.context);
@@ -7923,6 +8042,7 @@ void bind_profile(Setup& setup) {
                            << active.game.sim_tick << ".\n";
         }
     };
+    bind_selection_filters(setup);
     setup.commands.handlers[select_all] = console::console_select_all_units;
     setup.commands.handlers[toggle_pause] = [](console::CommandContext& command,
                                                const console::CommandLine&) {
@@ -10228,6 +10348,7 @@ static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOu
 /// The match keeps pointers into its own records. Move ownership, never the records.
 /// The report must outlive shutdown, which can also raise mission events.
 struct LiveBattle {
+    bool use_left_click{};
     uint32_t display_frames{};
     std::ostringstream report{};
     formats::tnt::KingdomsMap terrain{};
@@ -10245,8 +10366,10 @@ std::string_view battle_cursor(LiveBattle& battle) {
                : cursor_sequence;
 }
 
-std::shared_ptr<LiveBattle> begin_battle() {
-    return std::make_shared<LiveBattle>();
+std::shared_ptr<LiveBattle> begin_battle(const platform::Options& options) {
+    auto battle = std::make_shared<LiveBattle>();
+    battle->use_left_click = options.flag("InterfaceOptions", "UseLeftClickIface", true);
+    return battle;
 }
 
 namespace {
@@ -10446,9 +10569,15 @@ struct BattleGesture {
         case click:
             orders::sim_dispatch_order_command(gesture, 0, dispatch);
             break;
-        case stored:
+        case stored: {
+            constexpr uint32_t stored_point_armed = 4;
+            const bool armed =
+                !world.plain_command_byte && (game.command_flags & stored_point_armed);
             orders::sim_issue_stored_order(gesture, 0, dispatch);
+            if (armed)
+                report_orders();
             break;
+        }
         case box:
             orders::sim_issue_or_select(gesture, 0, dispatch);
             break;
@@ -10588,16 +10717,35 @@ static void apply_battle_input(Setup& state, const MenuEvent& event) {
             const int32_t first =
                 control ? (shift ? combined : controlled) : (shift ? shifted : first_function);
             code = first + (code - menu_keys::f1);
+        } else if (code >= '0' && code <= '9') {
+            constexpr int32_t ctrl_digit = 357, ctrl_shift_digit = 367, alt_digit = 377,
+                              alt_shift_digit = 387;
+            if (event.system || state.walk_state.keyboard->alt_down())
+                code = (shift ? alt_shift_digit : alt_digit) + (code - '0');
+            else if (control)
+                code = (shift ? ctrl_shift_digit : ctrl_digit) + (code - '0');
         } else if (code >= 'a' && code <= 'z') {
             const int32_t first =
                 control ? (shift ? first_both : first_control) : (shift ? 'A' : 'a');
             code = first + (code - 'a');
         }
         const auto binding = state.keys.find(code);
-        const bool unit_key =
-            same_name(binding.substr(0, binding.find_first_of(" \t")), "UnitCommand");
+        const auto action = binding.substr(0, binding.find_first_of(" \t"));
+        const bool unit_key = same_name(action, "UnitCommand");
+        const bool filter_key =
+            binding.find(',') == std::string_view::npos &&
+            (same_name(action, "SelectUnits") || same_name(action, "SelectUnitsAdd") ||
+             same_name(action, "SelectUnitsOnScreen") ||
+             same_name(action, "SelectUnitsOnScreenAdd") ||
+             same_name(action, "SelectAllUnitsSelectedType") ||
+             same_name(action, "SelectUnitsOnScreenSelectedType"));
+        const bool squad_key = same_name(action, "CreateSquad") ||
+                               same_name(action, "RetrieveSquad") ||
+                               same_name(action, "RetrieveSquadAdd");
         if ((state.battle_controls && !state.chapter && same_name(binding, "F2Menu")) ||
-            same_name(binding, "TogglePause") || same_name(binding, "SelectAllUnits") ||
+            filter_key || squad_key || same_name(binding, "TogglePause") ||
+            same_name(binding, "SelectAllUnits") || same_name(binding, "ClearChat") ||
+            same_name(binding, "ToggleDamageBars") ||
             (state.panel_root && state.panel_selection.count && unit_key)) {
             BattleGesture input(state);
             state.pending_key = code;
@@ -10661,7 +10809,7 @@ static void apply_battle_input(Setup& state, const MenuEvent& event) {
     }
     state.active_cursor = state.cursors[Setup::normal_cursor];
     if (!(game.command_flags & captured)) {
-        if (!event.right && state.build_buttons && game.order_mode != placement &&
+        if (state.build_buttons && game.order_mode != placement &&
             state.panel_selection.count == 1 &&
             state.panel_selection.last_slot == state.build_owner) {
             ui::hud::BattleDisplay display{};
@@ -10907,6 +11055,10 @@ std::string check_match(
     auto state = lan ? nullptr : std::make_unique<MatchState>();
     auto setup = std::make_unique<Setup>(store, lan ? lan->state() : *state);
     setup->owned_state = std::move(state);
+    if (live) {
+        setup->options.use_left_click = live->use_left_click;
+        setup->speed = std::bit_cast<sim::core::commands::GameSpeed>(setup->options);
+    }
     if (!sound_device) {
         setup->silent_device = std::make_unique<GameSound>();
         sound_device = setup->silent_device.get();

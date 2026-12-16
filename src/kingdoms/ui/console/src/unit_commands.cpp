@@ -6,6 +6,7 @@
 #include "command_lookup.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/kingdoms/ui/console/commands.hpp"
+#include "oa/kingdoms/ui/console/message_ring.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/defs_misc.hpp"
@@ -118,6 +119,47 @@ void console_apply_unit_command(CommandContext& state, const CommandLine& line) 
     // state under a second lock and never reads the summary's labels.
     (void)hud::ui_hud_query_desktop_page(ui, desktop);
     hud::ui_hud_sync_patrol_buttons(state.game, console_get_token(line, 1, ""), ui);
+}
+
+void console_select_units(CommandContext& state, const CommandLine& line) {
+    console_select_unit_mask(&line, 0, 0, "", state.unit_filters);
+}
+
+void console_select_units_add(CommandContext& state, const CommandLine& line) {
+    console_select_unit_mask(&line, 1, 0, "", state.unit_filters);
+}
+
+void console_select_units_on_screen(CommandContext& state, const CommandLine& line) {
+    if (line.tokens.count < 2) {
+        hud::select_visible_units(*command_lookup::need(state.desktop, "battle desktop"), false);
+        return;
+    }
+    console_select_unit_mask(&line, 0, 1, "", state.unit_filters);
+}
+
+void console_select_units_on_screen_add(CommandContext& state, const CommandLine& line) {
+    if (line.tokens.count < 2) {
+        hud::select_visible_units(*command_lookup::need(state.desktop, "battle desktop"), true);
+        return;
+    }
+    console_select_unit_mask(&line, 1, 1, "", state.unit_filters);
+}
+
+void console_select_all_units_selected_type(CommandContext& state, const CommandLine&) {
+    hud::select_matching_types(*command_lookup::need(state.desktop, "battle desktop"), false);
+}
+
+void console_select_units_on_screen_selected_type(CommandContext& state, const CommandLine&) {
+    hud::select_matching_types(*command_lookup::need(state.desktop, "battle desktop"), true);
+}
+
+void console_clear_chat(CommandContext& state, const CommandLine&) {
+    clear_message_ring(state.game);
+}
+
+void console_toggle_damage_bars(CommandContext& state, const CommandLine&) {
+    auto& visual = *command_lookup::need(state.visual, "visual settings");
+    visual.damage_bars = visual.damage_bars == 0;
 }
 
 void console_select_all_units(CommandContext& state, const CommandLine&) {

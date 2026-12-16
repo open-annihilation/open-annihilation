@@ -65,7 +65,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-app-match-motion-test tests/match_motion_test.cpp)
   target_include_directories(oa-kingdoms-app-match-motion-test PRIVATE src)
-  target_link_libraries(oa-kingdoms-app-match-motion-test PRIVATE oa-kingdoms-app
+  target_link_libraries(oa-kingdoms-app-match-motion-test PRIVATE oa-kingdoms-app oa-kingdoms-platform
     oa-formats-ota oa-formats-tnt oa-kingdoms-ui-frontend oa-kingdoms-sim-scenario
     oa-kingdoms-sim-core oa-kingdoms-sim-ai oa-kingdoms-sim-orders oa-test-support oa-options)
   add_test(NAME kingdoms-app-match-motion COMMAND oa-kingdoms-app-match-motion-test)
@@ -208,7 +208,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-app oa-formats-hpi
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   target_include_directories(oa-kingdoms-app-data-test PRIVATE src)
-  target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-ui-screens-movies
+  target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-ui-screens-movies oa-kingdoms-platform
     oa-formats-gui oa-audio-output oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-kingdoms-ui-shell
     oa-platform-shims oa-platform-preferences oa-base-bytes oa-kingdoms-data-languages)
   add_test(NAME kingdoms-app-data COMMAND oa-kingdoms-app-data-test)

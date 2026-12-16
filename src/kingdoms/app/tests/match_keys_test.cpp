@@ -178,6 +178,29 @@ uint16_t read(void* context, oa::ui::key_bindings::VirtualKey key) {
     ++state.calls;
     return state.word;
 }
+
+/// Check that either Alt key can hold a chord across the other key's release.
+void alt_chords() {
+    oa::kingdoms::app::BattleKeyboard keys;
+    constexpr int32_t left_alt = 0x400000e2, right_alt = 0x400000e6;
+    OA_CHECK(!keys.alt_down());
+    keys.update(left_alt, true);
+    OA_CHECK(keys.alt_down());
+    OA_CHECK(!keys.held(408) && !keys.held(409));
+    keys.update(right_alt, true);
+    keys.update(left_alt, false);
+    OA_CHECK(keys.alt_down());
+    keys.update(right_alt, false);
+    OA_CHECK(!keys.alt_down());
+
+    keys.update(0x400000e0, true);
+    keys.update(0x400000e5, true);
+    OA_CHECK(!keys.alt_down());
+    keys.update(right_alt, true);
+    OA_CHECK(keys.alt_down() && keys.held(408) && keys.held(409));
+    keys.update(right_alt, false);
+    OA_CHECK(!keys.alt_down() && keys.held(408) && keys.held(409));
+}
 } // namespace
 
 int main() {
@@ -215,5 +238,6 @@ int main() {
     OA_CHECK(!keys.held(408) && keys.held(409));
     keys.update(0x400000e4, false);
     OA_CHECK(!keys.held(409));
+    alt_chords();
     return oa::test::check_exit_status();
 }
