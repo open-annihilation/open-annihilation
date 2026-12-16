@@ -31,3 +31,9 @@ The path search's records, the grid cell `SearchCell`, the open-list node `Searc
 A unit grid bucket carries both its highest point and the highest point of its
 neighbourhood, followed by the edge flags and unit list. A plain aim reads
 the neighbourhood height. Footprints, grades and aims all use `GridCell`.
+
+The footprint, world rectangle and radius scans share the occupancy grid walk.
+A bucket head and each following grid member use unit slots. A carrier's first
+passenger and each following passenger use byte references relative to the
+match unit array. Each passenger is tested even if its carrier is outside the
+query.

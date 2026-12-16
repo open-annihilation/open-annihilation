@@ -17,9 +17,8 @@ struct WalkHooks;
 
 namespace oa::kingdoms::sim::orders {
 
-/// Operations still supplied by the repair and cursor owners.
-inline constexpr std::array<std::string_view, 2> dispatch_not_implemented = {
-    "sim_apply_scaled_repair",
+/// Operations still supplied by the cursor owner.
+inline constexpr std::array<std::string_view, 1> dispatch_not_implemented = {
     "text_match_resting_cursor",
 };
 
@@ -200,6 +199,20 @@ struct DamageTables {
 /// @return the full damage word on an exact match, otherwise the unsigned default
 [[nodiscard]] uint32_t
 sim_map_lookup_or_word(const KingdomsWeapon& weapon, uint32_t key, const DamageTables& tables);
+
+/// Looks up weapon damage by the target unit's damage category.
+///
+/// @param weapon weapon to query
+/// @param unit target, or null
+/// @param definitions unit definitions indexed by definition reference
+/// @param tables headers and tree nodes
+/// @return zero without a target, otherwise the damage for its category
+[[nodiscard]] uint32_t sim_lookup_unit_damage(
+    const KingdomsWeapon& weapon,
+    const KingdomsUnit* unit,
+    std::span<const KingdomsUnitDef> definitions,
+    const DamageTables& tables
+);
 
 /// Looks up weapon damage by the target's definition reference.
 ///

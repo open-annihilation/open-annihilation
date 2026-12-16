@@ -1331,7 +1331,7 @@ void missing_pool() {
 }
 
 /// A valid team record requires guaranteed delivery.
-void missing_team_guarantee() {
+void missing_guarantee() {
     IncompleteSession f;
     f.game.players[9].occupied = 1;
     f.game.players[9].status = 3;
@@ -1408,7 +1408,7 @@ int main() {
     check_names();
     check_layout();
 #ifndef _WIN32
-    expect_not_implemented("net_send_directed_guaranteed", missing_team_guarantee);
+    expect_not_implemented("net_send_directed_guaranteed", missing_guarantee);
     expect_not_implemented("team sight unit", missing_sight_unit);
     expect_not_implemented("sim_mission_first_dword", missing_chat_service<-1>);
     expect_not_implemented("net_submit_chat_report", missing_chat_service<3>);

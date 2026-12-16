@@ -282,6 +282,228 @@ struct World {
     }
 };
 
+// Reference cases, generated: set shgttmwspn, 8 cases. Do not edit by hand.
+enum UnitChatBuffer : int8_t {
+    unit_chat_unit,
+    unit_chat_game,
+    unit_chat_settings,
+    unit_chat_interface,
+    unit_chat_key,
+    unit_chat_line
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct UnitChatRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct UnitChatCase {
+    const char* name{};
+    UnitChatRef actor{};
+    UnitChatRef label{};
+    uint16_t unit_slot{};
+    uint8_t unit_seat{};
+    uint32_t unit_flags{};
+    uint8_t game_local{};
+    UnitChatRef settings_options{};
+    uint8_t interface_level{};
+    UnitChatRef session{};
+    UnitChatRef preferences{};
+    /// Index into unit_chat_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr UnitChatCase unit_chat_cases[] = {
+    {"local",
+     {unit_chat_unit, 0},
+     {unit_chat_key, 0},
+     181u,
+     1u,
+     16777216u,
+     1u,
+     {unit_chat_interface, 0},
+     1u,
+     {unit_chat_game, 0},
+     {unit_chat_settings, 0},
+     0,
+     2},
+    {"computer",
+     {unit_chat_unit, 0},
+     {unit_chat_key, 0},
+     172u,
+     1u,
+     16777216u,
+     0u,
+     {unit_chat_interface, 0},
+     1u,
+     {unit_chat_game, 0},
+     {unit_chat_settings, 0},
+     2,
+     0},
+    {"off",
+     {unit_chat_unit, 0},
+     {unit_chat_key, 0},
+     5u,
+     0u,
+     16777216u,
+     0u,
+     {unit_chat_interface, 0},
+     0u,
+     {unit_chat_game, 0},
+     {unit_chat_settings, 0},
+     2,
+     0},
+    {"dead",
+     {unit_chat_unit, 0},
+     {unit_chat_key, 0},
+     1u,
+     2u,
+     4278190079u,
+     2u,
+     {unit_chat_interface, 0},
+     1u,
+     {unit_chat_game, 0},
+     {unit_chat_settings, 0},
+     2,
+     0},
+    {"high slot",
+     {unit_chat_unit, 0},
+     {unit_chat_key, 0},
+     65535u,
+     9u,
+     4294967295u,
+     9u,
+     {unit_chat_interface, 0},
+     128u,
+     {unit_chat_game, 0},
+     {unit_chat_settings, 0},
+     2,
+     2},
+    {"zero slot",
+     {unit_chat_unit, 0},
+     {unit_chat_key, 0},
+     0u,
+     0u,
+     16781312u,
+     0u,
+     {unit_chat_interface, 0},
+     2u,
+     {unit_chat_game, 0},
+     {unit_chat_settings, 0},
+     4,
+     2},
+    {"absent",
+     {unit_chat_unit, 0},
+     {-1, 0},
+     32768u,
+     4u,
+     16777216u,
+     4u,
+     {unit_chat_interface, 0},
+     255u,
+     {unit_chat_game, 0},
+     {unit_chat_settings, 0},
+     6,
+     2},
+    {"adjacent flag",
+     {unit_chat_unit, 0},
+     {unit_chat_key, 0},
+     2u,
+     5u,
+     1u,
+     5u,
+     {unit_chat_interface, 0},
+     1u,
+     {unit_chat_game, 0},
+     {unit_chat_settings, 0},
+     8,
+     0},
+};
+
+enum UnitChatCalled : uint8_t { unit_chat_calls_lookup, unit_chat_calls_post };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct UnitChatCall {
+    UnitChatCalled called{};
+    uint8_t argument_count{};
+    UnitChatRef arguments[4]{};
+    UnitChatRef result{};
+};
+
+inline constexpr UnitChatCall unit_chat_calls[] = {
+    {unit_chat_calls_lookup, 1, {{unit_chat_key, 0}}, {unit_chat_line, 0}},
+    {unit_chat_calls_post, 4, {{unit_chat_line, 0}, {-1, 1}, {-1, 939524277}, {-1, 10}}, {-1, 0}},
+    {unit_chat_calls_lookup, 1, {{unit_chat_key, 0}}, {unit_chat_line, 0}},
+    {unit_chat_calls_post, 4, {{unit_chat_line, 0}, {-1, 1}, {-1, 939589631}, {-1, 10}}, {-1, 0}},
+    {unit_chat_calls_lookup, 1, {{unit_chat_key, 0}}, {unit_chat_key, 0}},
+    {unit_chat_calls_post, 4, {{unit_chat_key, 0}, {-1, 1}, {-1, 939524096}, {-1, 10}}, {-1, 0}},
+    {unit_chat_calls_lookup, 1, {{-1, 0}}, {-1, 0}},
+    {unit_chat_calls_post, 4, {{-1, 0}, {-1, 1}, {-1, 939556864}, {-1, 10}}, {-1, 0}},
+};
+// End of reference cases shgttmwspn.
+
+const char* chat_text(UnitChatRef ref) {
+    if (ref.buffer == unit_chat_key)
+        return "UNITCHATTER_CONSTRUCTIONSTOPPED";
+    if (ref.buffer == unit_chat_line)
+        return "Construction stopped";
+    OA_CHECK(ref.buffer == -1 && ref.offset == 0);
+    return nullptr;
+}
+
+void check_unit_chat() {
+    World world;
+    for (const auto& c : unit_chat_cases) {
+        auto& unit = world.unit;
+        unit.slot_index = c.unit_slot;
+        unit.seat_byte = c.unit_seat;
+        unit.flags = c.unit_flags;
+        world.game->local_seat = c.game_local;
+        const auto before = unit;
+
+        struct Calls {
+            uint32_t next;
+            uint32_t end;
+        } calls{c.first_call, c.first_call + c.call_count};
+
+        orders::OrderPieceHooks hooks{};
+        hooks.context = &calls;
+        hooks.lookup_text = [](void* context, const char* key) -> const char* {
+            auto& log = *static_cast<Calls*>(context);
+            OA_CHECK(log.next < log.end);
+            if (log.next >= log.end)
+                return nullptr;
+            const auto& call = unit_chat_calls[log.next++];
+            OA_CHECK(call.called == unit_chat_calls_lookup);
+            OA_CHECK(key == chat_text(call.arguments[0]));
+            return chat_text(call.result);
+        };
+        hooks.post_text =
+            [](void* context, const char* text, uint32_t kind, uint32_t code, uint8_t seat) {
+                auto& log = *static_cast<Calls*>(context);
+                OA_CHECK(log.next < log.end);
+                if (log.next >= log.end)
+                    return;
+                const auto& call = unit_chat_calls[log.next++];
+                OA_CHECK(call.called == unit_chat_calls_post);
+                OA_CHECK(text == chat_text(call.arguments[0]));
+                OA_CHECK(kind == call.arguments[1].offset);
+                OA_CHECK(code == static_cast<uint16_t>(call.arguments[2].offset));
+                OA_CHECK(seat == call.arguments[3].offset);
+            };
+        orders::sim_send_local_unit_chat(
+            *world.game, unit, chat_text(c.label), c.interface_level, hooks
+        );
+        OA_CHECK(calls.next == calls.end);
+        OA_CHECK(std::memcmp(&unit, &before, sizeof unit) == 0);
+        OA_CHECK(world.game->local_seat == c.game_local);
+    }
+}
+
 // Reference cases, generated: set pxsrvsmpqj, 8 cases. Do not edit by hand.
 enum AdjustPieceCountBuffer : int8_t {
     adjust_piece_count_unit,
@@ -3645,6 +3867,7 @@ void check_ends() {
 } // namespace
 
 int main() {
+    check_unit_chat();
     check_layout();
     check_pickup_timer();
     check_scheduler_edges();

@@ -8,16 +8,22 @@
 #include "menu_input.hpp"
 
 #include "demo.hpp"
+#include "loading.hpp"
+#include "oa/kingdoms/data/defs_effects/animations.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/hud/battle_widgets.hpp"
 #include "menu_controls.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 #include "oa/kingdoms/ui/frontend/screens.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
 
 #include <algorithm>
-#include <array>
+#include <filesystem>
 #include <cstring>
 #include <stdexcept>
 #include <utility>
@@ -66,7 +72,19 @@ constexpr std::string_view kHelpControl = "HelpText";
 
 /// The plain buttons of the main menu, skirmish setup and pause menus.
 constexpr std::string_view kPlainButtons[] = {
-    "Options", "Exit", "Resume", "Proceed", "Previous", "Play", "LoadSkirmish"
+    "Options",
+    "Exit",
+    "Resume",
+    "Proceed",
+    "Previous",
+    "Play",
+    "LoadSkirmish",
+    "OK",
+    "Cancel",
+    "ChangeUser",
+    "NextPage",
+    "PreviousPage",
+    "LoadGame"
 };
 
 struct MovieBox {
@@ -94,6 +112,7 @@ enum class Role : uint8_t {
 
 int32_t menu_key(uint32_t keycode) noexcept {
     switch (keycode) {
+    case '\b':
     case menu_keys::left_shift:
     case menu_keys::right_shift:
     case menu_keys::left_ctrl:
@@ -136,11 +155,17 @@ std::string cross_platform_caption(std::string_view caption) {
 }
 
 struct MenuInput::Records {
-    std::array<uint8_t, kStoreBytes> bytes{};
+    std::vector<uint8_t> bytes = std::vector<uint8_t>(kStoreBytes);
     uint32_t used{0};
 
     oa_ref32 desktop{};
     oa_ref32 panel{};
+    oa_ref32 build_panel{};
+    oa_ref32 player_edit{};
+    oa_ref32 accept{};
+    static constexpr uint32_t player_limit = OA_KINGDOMS_PLAYER_NAME_BYTES - 1;
+    bool shift_left{};
+    bool shift_right{};
 
     /// Each child's window, role, hit box and sound and help texts, in the
     /// screen file's order.
@@ -301,7 +326,27 @@ struct MenuInput::Records {
     /// The menu hears a control it holds was activated.
     void clicked(oa_ref32 source) {
         const std::string name = name_of(source);
-        if (same_name(name, "Resume") || same_name(name, "Previous")) {
+        if (!demo && same_name(name, "PlayStory")) {
+            action = MenuAction::story;
+            return;
+        }
+        if (same_name(name, "OK")) {
+            action = MenuAction::accept;
+            return;
+        }
+        if (same_name(name, "ChangeUser")) {
+            action = MenuAction::choose;
+            return;
+        }
+        if (same_name(name, "NextPage")) {
+            action = MenuAction::next_page;
+            return;
+        }
+        if (same_name(name, "PreviousPage")) {
+            action = MenuAction::prior_page;
+            return;
+        }
+        if (same_name(name, "Cancel") || same_name(name, "Resume") || same_name(name, "Previous")) {
             action = MenuAction::previous;
             return;
         }
@@ -392,7 +437,9 @@ struct MenuInput::Records {
         window.children_cap = window.children_end;
         std::vector<oa_ref32> result(count);
         for (uint32_t index = 0; index < count; ++index) {
-            const oa_ref32 child = allocate(sizeof(KingdomsWindow));
+            const bool edit = same_name(root.children[index].name.text, "PlayerEditName");
+            const oa_ref32 child =
+                allocate(edit ? sizeof(KingdomsSingleEdit) : sizeof(KingdomsWindow));
             write_word(children + index * 4U, child);
             fill_window(record<KingdomsWindow>(child), root.children[index], parent);
             result[index] = child;
@@ -434,6 +481,18 @@ struct MenuInput::Records {
         for (size_t index = 0; index < children.size(); ++index) {
             const auto& widget = root.children[index];
             const oa_ref32 window = children[index];
+            if (same_name(widget.name.text, "PlayerEditName")) {
+                player_edit = window;
+                auto& edit = record<KingdomsSingleEdit>(window);
+                edit.text.characters = allocate(player_limit + 1);
+                edit.text.capacity = player_limit;
+                edit.inset = widget.inset;
+                edit.length_limit = player_limit;
+                for (const char c : widget.edit_text.text)
+                    edit_name(edit, c);
+            }
+            if (same_name(widget.name.text, "OK"))
+                accept = window;
             Control made;
             made.window = window;
             if (std::any_of(std::begin(kPlainButtons), std::end(kPlainButtons), [&](auto name) {
@@ -471,7 +530,38 @@ struct MenuInput::Records {
         }
     }
 
+    /// Appends to the player name or removes its last character.
+    void edit_name(KingdomsSingleEdit& edit, int32_t key) {
+        auto length = edit.text.length;
+        auto* characters = at(edit.text.characters);
+        if (key == '\b') {
+            if (!length)
+                return;
+            --length;
+        } else {
+            if (length >= edit.text.capacity)
+                return;
+            characters[length++] = static_cast<uint8_t>(key);
+        }
+        characters[length] = 0;
+        edit.text.length = length;
+        edit.text_length = edit.caret = edit.selection_start = edit.selection_end =
+            static_cast<int32_t>(length);
+        if (accept)
+            record<KingdomsWindow>(accept).state_index = length ? 2 : 0;
+        changed = true;
+    }
+
     void bind() {
+        hooks.edit_insert_character = [](void* context, oa_ref32 slot, int32_t key) {
+            auto& self = *static_cast<Records*>(context);
+            self.edit_name(self.record<KingdomsSingleEdit>(slot), key);
+        };
+        hooks.edit_erase_character = [](void* context, oa_ref32 slot, bool forward) {
+            auto& self = *static_cast<Records*>(context);
+            if (!forward)
+                self.edit_name(self.record<KingdomsSingleEdit>(slot), '\b');
+        };
         store.context = this;
         store.bytes = [](void* context, oa_ref32 reference) -> uint8_t* {
             return static_cast<Records*>(context)->at(reference);
@@ -605,6 +695,281 @@ MenuInput::MenuInput(const oa::formats::gui::Widget& root, const oa::AssetStore*
 
 MenuInput::~MenuInput() = default;
 
+void MenuInput::center_result(formats::gui::Widget& desktop, const present::surface::Frame& frame) {
+    MenuInput menu(desktop);
+    auto& records = *menu.records_;
+    auto& window = records.record<KingdomsWindow>(records.controls.back().window);
+    ui::frontend::profiles::WindowHooks hooks{};
+    hooks.move = [](void*, KingdomsWindow& child, int32_t x, int32_t y) {
+        child.left = x;
+        child.top = y;
+    };
+    ui::frontend::profiles::ui_center_in_play_area(window, {frame.width(), frame.height()}, hooks);
+    auto& result = desktop.children.back();
+    result.x = window.left;
+    result.y = window.top;
+}
+
+std::unique_ptr<MenuInput> MenuInput::update_build_menu(
+    formats::gui::Widget& root,
+    AssetStore& files,
+    PictureCache& cache,
+    present::surface::Frame& frame,
+    data::defs_effects::AnimationCache& animations,
+    std::span<const KingdomsUnitDef> types,
+    std::span<const uint16_t> products
+) {
+    namespace hud = ui::hud;
+    namespace widgets = formats::gui;
+    auto where = std::ranges::find_if(root.children, [](const auto& child) {
+        return same_name(child.name.text, "BuildMenu");
+    });
+    if (where == root.children.end() || products.empty())
+        return {};
+    auto desktop = std::make_unique<MenuInput>(root);
+    auto& records = *desktop->records_;
+    const auto index = static_cast<size_t>(where - root.children.begin());
+    const auto panel_ref = records.controls.at(index).window;
+    records.build_panel = panel_ref;
+    const auto capacity = static_cast<uint32_t>(products.size());
+    // Keep all references stable during the two layout passes and child insertion.
+    records.bytes.resize(
+        records.bytes.size() + capacity * (sizeof(KingdomsUnitDef) + sizeof(hud::BuildButton) +
+                                           sizeof(KingdomsUnitDef::unitname) + 64)
+    );
+    auto& panel = records.record<KingdomsWindow>(panel_ref);
+    auto& screen = records.record<KingdomsWindow>(records.panel);
+    auto& service = records.record<KingdomsUiBlock>(records.desktop);
+    service.leading[gui::toolkit_rules::desktop_width_word] = root.width;
+    service.leading[gui::toolkit_rules::desktop_height_word] = root.height;
+    panel.children_begin = records.allocate(capacity * 4);
+    panel.children_end = panel.children_begin;
+    panel.children_cap = panel.children_begin + capacity * 4;
+    where->children.clear();
+    where->children.reserve(capacity);
+
+    struct Controls {
+        Records& windows;
+        widgets::Widget& panel;
+        AssetStore& files;
+        data::defs_effects::AnimationCache& animations;
+        PictureCache& cache;
+        present::surface::Frame& target;
+        InterfaceLabels labels{};
+        hud::CommandUi ui{};
+        hud::BattleDisplay display{};
+
+        struct Image {
+            widgets::Frame frame{};
+            int32_t references{1};
+        };
+
+        std::vector<Image> images{};
+
+        static Controls& from(void* p) { return *static_cast<Controls*>(p); }
+
+        int32_t open(KingdomsGafFile& file, const char* path) {
+            if (!file.parsed) {
+                const auto stem =
+                    std::filesystem::path(
+                        std::string(path).substr(std::string_view(path).find_last_of("/\\") + 1)
+                    )
+                        .stem()
+                        .string();
+                file.parsed = animations.open_gaf(files, stem.c_str(), 0);
+            }
+            return file.parsed != 0;
+        }
+
+        KingdomsWindow&
+        add(KingdomsWindow& parent, const KingdomsUnitDef& type, int32_t width, int32_t height) {
+            auto& widget = panel.children.emplace_back();
+            widget.kind = widgets::Kind::button;
+            widget.name.text.assign(type.unitname, std::ranges::find(type.unitname, '\0'));
+            widget.width = width;
+            widget.height = height;
+            widget.hittable = true;
+            widget.state_count = 3;
+            const auto slot = windows.allocate(sizeof(hud::BuildButton));
+            auto& button = windows.record<hud::BuildButton>(slot);
+            button.construct(type, display);
+            auto& window = button.window;
+            window.parent = windows.reference_of(&parent);
+            const gui::ToolkitAccess access(ui.store, ui.hooks);
+            access.add_child(&parent, &window);
+            widget.help.text.text = windows.helps.at(static_cast<size_t>(window.help_text));
+            return window;
+        }
+    } controls{records, *where, files, animations, cache, frame};
+
+    controls.labels.load(files);
+    auto& ui = controls.ui;
+    ui.store = records.store;
+    ui.hooks.context = &controls;
+    ui.hooks.refresh = [](void* p, oa_ref32 ref) {
+        auto& state = Controls::from(p);
+        const auto& current = state.windows.record<KingdomsWindow>(ref);
+        state.panel.x = current.left;
+        state.panel.y = current.top;
+        state.panel.width = current.width;
+        state.panel.height = current.height;
+    };
+    ui.hooks.create_text = [](void* p, const char* caption, int32_t) {
+        auto& labels = Controls::from(p).windows.helps;
+        labels.emplace_back(caption);
+        return static_cast<int32_t>(labels.size() - 1);
+    };
+    ui.hooks.add_image = [](void* p, int32_t image) {
+        ++Controls::from(p).images.at(static_cast<size_t>(image)).references;
+    };
+    ui.hooks.release_image = [](void* p, int32_t image) {
+        auto& entry = Controls::from(p).images.at(static_cast<size_t>(image));
+        if (!--entry.references)
+            entry.frame = {};
+    };
+    auto& display = controls.display;
+    display.records = {ui.store, ui.hooks, records.desktop};
+    display.text.context = display.hooks.context = &controls;
+    display.text.construct_button = [](void* p, KingdomsNoFocusButton* button) {
+        auto& state = Controls::from(p);
+        const auto& widget = state.panel.children.back();
+        state.windows.fill_window(*button, widget, 0);
+        const auto bytes = static_cast<uint32_t>(widget.state_count) * 4u;
+        button->frame_begin = state.windows.allocate(bytes);
+        button->frame_cap = button->frame_end = button->frame_begin + bytes;
+        std::memset(state.windows.at(button->frame_begin), 0xff, bytes);
+    };
+    display.hooks.label = [](void* p, const char* key) -> const char* {
+        return data::languages::translate(&Controls::from(p).labels, key);
+    };
+    hud::BuildMenu menu{};
+    hud::BuildMenuHooks grid{};
+    grid.context = &controls;
+    grid.load_gaf = [](void* p, KingdomsGafFile& file, const char* path) -> uint32_t {
+        return static_cast<uint32_t>(Controls::from(p).open(file, path));
+    };
+    grid.place = [](void* p, hud::BuildMenu& layout, KingdomsWindow& owner) {
+        auto& state = Controls::from(p);
+        hud::ui_hud_place_unit_menu(layout, &owner, state.ui, state.windows.desktop);
+    };
+    hud::ui_hud_load_build_buttons(menu, grid);
+    hud::ui_hud_close_build_menu(menu, &screen, ui, grid);
+    hud::BuildButtonHooks buttons{};
+    auto& info = buttons.info;
+    info.context = info.card.context = buttons.cursors.context = &controls;
+    info.card.store = ui.store;
+    info.card.toolkit = ui.hooks;
+    info.desktop = records.desktop;
+    buttons.create = [](void* p,
+                        KingdomsWindow& parent,
+                        const KingdomsUnitDef& type,
+                        int32_t width,
+                        int32_t height) -> KingdomsWindow& {
+        return Controls::from(p).add(parent, type, width, height);
+    };
+    buttons.cursors.load_cursor_pair = [](void* p, const char* file, const char* sequence) {
+        auto& list = Controls::from(p).panel.children;
+        auto& cursor = list.back().cursor;
+        cursor.gaf.text = file;
+        cursor.sequence.text = sequence;
+        auto& state = Controls::from(p);
+        KingdomsGafFile archive{};
+        state.open(archive, file);
+        const auto slot = state.animations.find(archive.parsed, sequence);
+        return slot ? static_cast<int32_t>(slot) : -1;
+    };
+    buttons.font = [](void* p, KingdomsWindow& button, const char* name, uint32_t colour) {
+        auto& state = Controls::from(p);
+        state.panel.children.back().font.name.text = name;
+        gui::DesktopServiceHooks service_hooks{};
+        service_hooks.context = p;
+        service_hooks.load_font = [](void* context, KingdomsFontHandler&, oa_ref32 file, uint32_t) {
+            auto& owner = Controls::from(context);
+            return owner.cache.load_face(
+                owner.files, owner.target, owner.windows.store.name_text(&owner.windows, file)
+            );
+        };
+        gui::gui_set_widget_font(
+            button,
+            state.windows.text(name),
+            colour,
+            state.display.records,
+            &state.cache.font_handler(),
+            service_hooks
+        );
+    };
+    info.card.picture_size = [](void* p, const char* path) -> int32_t {
+        const auto file = Controls::from(p).files.read_if_present(path);
+        return file ? static_cast<int32_t>(file->bytes.size()) : 0;
+    };
+    info.card.load_picture = [](void* p, const char* path, int32_t mode) {
+        auto& images = Controls::from(p).images;
+        auto& frame = images.emplace_back().frame;
+        frame.gaf.text = path;
+        frame.flag = mode;
+        return static_cast<int32_t>(images.size() - 1);
+    };
+    info.load = [](void* p, KingdomsGafFile& file, const char* path) {
+        return Controls::from(p).open(file, path);
+    };
+    info.probe = [](void* p, KingdomsGafFile& file, const char* name) {
+        return Controls::from(p).animations.find(file.parsed, name) != 0;
+    };
+    info.image = [](void* p,
+                    KingdomsWindow&,
+                    const char* file,
+                    const char* sequence,
+                    int32_t frame,
+                    int32_t mode) {
+        auto& widget = Controls::from(p).panel.children.back();
+        widgets::Frame art{};
+        art.gaf.text = file;
+        art.sequence.text = sequence;
+        art.frame = frame;
+        art.flag = mode;
+        widget.frames.assign(static_cast<size_t>(widget.state_count), art);
+    };
+
+    for (const auto id : products) {
+        if (id >= types.size())
+            throw std::runtime_error("Unknown unit in the builder's menu.");
+        const auto ref = records.allocate(sizeof(KingdomsUnitDef));
+        auto& type = records.record<KingdomsUnitDef>(ref);
+        type = types[id];
+        hud::text_load_build_buttons(menu, &screen, &type, buttons);
+    }
+    where->enabled = panel.enabled;
+    const gui::ToolkitAccess access(ui.store, ui.hooks);
+    for (int32_t i = 0; i < menu.count; ++i) {
+        auto& widget = where->children.at(static_cast<size_t>(i));
+        const auto& child = *access.child_at(&panel, i);
+        widget.x = child.left;
+        widget.y = child.top;
+        widget.enabled = child.enabled;
+        widget.state = child.state_index;
+        for (int32_t state = 0; state < child.state_count; ++state) {
+            const auto image = access.image_at(child, state);
+            if (image >= 0)
+                widget.frames.push_back(controls.images.at(static_cast<size_t>(image)).frame);
+        }
+    }
+    return desktop;
+}
+
+std::string MenuInput::choose_build(const MenuEvent& event, std::string& pressed) {
+    auto& records = *records_;
+    auto& panel = records.record<KingdomsWindow>(records.build_panel);
+    auto* child = gui::window_child_at(records.desk(), panel, event.x, event.y);
+    const auto name = panel.enabled && child && child->enabled
+                          ? records.name_of(records.reference_of(child))
+                          : std::string{};
+    if (event.kind == MenuEvent::Kind::press)
+        pressed = name;
+    if (event.kind == MenuEvent::Kind::release && std::exchange(pressed, {}) == name)
+        return name;
+    return {};
+}
+
 void MenuInput::update_unit_menu(
     oa::formats::gui::Widget& root,
     const KingdomsPlayer& player,
@@ -717,6 +1082,22 @@ bool MenuInput::handle(const MenuEvent& event) {
     message.y = r.pointer_y;
     message.buttons = r.held;
     r.changed = false;
+    if (r.player_edit &&
+        (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)) {
+        if (event.key == menu_keys::left_shift)
+            r.shift_left = event.kind == MenuEvent::Kind::key;
+        if (event.key == menu_keys::right_shift)
+            r.shift_right = event.kind == MenuEvent::Kind::key;
+    }
+    if (r.player_edit && event.kind == MenuEvent::Kind::key &&
+        (event.key == '\b' || (event.key >= ' ' && event.key < 127))) {
+        if ((r.shift_left || r.shift_right) && message.key >= 'a' && message.key <= 'z')
+            message.key -= 'a' - 'A';
+        (void)gui::gui_dispatch_edit_key(
+            r.record<KingdomsSingleEdit>(r.player_edit), &message, r.desk()
+        );
+        return r.changed;
+    }
     // Enter can arrive before a first press has given the panel focus.
     if (!gui::route_desktop_message(r.desk(), message) && event.kind == MenuEvent::Kind::key &&
         event.key == menu_keys::enter && !r.enter.empty() && r.action == MenuAction::none)
@@ -727,6 +1108,14 @@ bool MenuInput::handle(const MenuEvent& event) {
         r.changed = true;
     }
     return r.changed;
+}
+
+std::string MenuInput::player_name() const {
+    auto& r = *records_;
+    if (!r.player_edit)
+        return {};
+    const auto& edit = r.record<KingdomsSingleEdit>(r.player_edit);
+    return {reinterpret_cast<const char*>(r.at(edit.text.characters)), edit.text.length};
 }
 
 int32_t MenuInput::state(std::size_t index) const {

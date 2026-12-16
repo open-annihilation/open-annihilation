@@ -166,6 +166,8 @@ struct GroundOrderHooks {
     KingdomsPlayer* (*player_of)(void* context, uint32_t seat){};
     KingdomsUnit* (*unit_at)(void* context, uint32_t ref){};
     KingdomsOrder* (*order_at)(void* context, uint32_t ref){};
+    /// Combat credits use one-based slots even when order targets use addresses.
+    KingdomsUnit* (*credit_at)(void* context, oa_ref32 credit){};
 };
 
 /// What a ground order reads besides the unit and the order.

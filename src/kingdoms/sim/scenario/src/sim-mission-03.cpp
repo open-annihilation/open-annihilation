@@ -8,6 +8,7 @@
 #include "oa/data/mission_bind.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/sim/victory/apply.hpp"
+#include "oa/sim/victory/bind.hpp"
 
 #include <cmath>
 #include <iterator>
@@ -105,15 +106,112 @@ struct Rules {
     }
 };
 
+struct BindingRules {
+    using Condition = victory::Condition;
+    using enum Kind;
+    static constexpr bool victory = true;
+    static constexpr bool defeat = false;
+    static constexpr auto empty_victory = destroy_all_units;
+    static constexpr auto empty_defeat = all_units_killed;
+    static constexpr uint32_t ticks_per_second = 30;
+    static constexpr unsigned position_shift = 20;
+    static constexpr unsigned radius_shift = 20;
+    static constexpr unsigned line_shift = 0;
+    static constexpr int32_t unplaced_height = 0;
+    static constexpr bool letters_only = false;
+    static constexpr bool stop_on_bad_text = false;
+    static constexpr std::size_t name_capacity = sizeof(Condition::type_name);
+};
+
+struct BindingKey {
+    Kind kind{};
+    bool group{};
+    const char* key{};
+};
+
+constexpr BindingKey binding_keys[] = {
+    {Kind::kill_enemy_commander, true, "KillEnemyCommander"},
+    {Kind::destroy_all_units, true, "DestroyAllUnits"},
+    {Kind::kill_all_mobile_units, true, "KillAllMobileUnits"},
+    {Kind::build_unit_type, true, "BuildUnitType"},
+    {Kind::capture_unit_type, true, "CaptureUnitType"},
+    {Kind::kill_all_of_type, true, "KillAllOfType"},
+    {Kind::kill_unit_type, true, "KillUnitType"},
+    {Kind::move_unit_to_radius, true, "MoveUnitToRadius"},
+    {Kind::unit_type_passes_x, true, "UnitTypePassesX"},
+    {Kind::unit_type_passes_z, true, "UnitTypePassesZ"},
+    {Kind::victory_timer, true, "VictoryTimerRunsOut"},
+    {Kind::commander_killed, false, "CommanderKilled"},
+    {Kind::all_units_killed, false, "AllUnitsKilled"},
+    {Kind::all_units_killed_of_type, false, "AllUnitsKilledOfType"},
+    {Kind::unit_type_killed, false, "UnitTypeKilled"},
+    {Kind::death_timer, false, "DeathTimerRunsOut"},
+    {Kind::any_unit_passes_x, false, "AnyUnitPassesX"},
+    {Kind::any_unit_passes_z, false, "AnyUnitPassesZ"}
+};
+
+struct Header {
+    ConditionSource source;
+
+    std::optional<std::string_view> text(const char* key) const {
+        if (const char* value = source.read(source.context, key))
+            return value;
+        return std::nullopt;
+    }
+
+    int32_t integer(const char* key, int32_t fallback) const {
+        const char* value = source.read(source.context, key);
+        return value ? oa::formats::tdf::parse_int(value) : fallback;
+    }
+};
+
 } // namespace
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
-    static constexpr std::string_view pending[] = {"sim_bind_mission_conditions"};
-    return pending;
+    return {};
+}
+
+bool sim_bind_mission_conditions(
+    Controller& controller, const core::units::MissionHeader& mission, ConditionSource source
+) {
+    require(source.read, "mission condition key");
+    Header header{source};
+    return shared::register_conditions<BindingRules>(
+               controller,
+               header,
+               binding_keys,
+               std::size(binding_keys),
+               oa::data::mission_bind::campaign_kind(&mission) != campaign,
+               true,
+               true
+           ) == shared::BindError::none;
+}
+
+uint32_t Condition::result() const noexcept {
+    return static_cast<uint32_t>(satisfied);
+}
+
+void Condition::placed(const KingdomsUnit&) noexcept {
 }
 
 void RadiusVisitor::operator()(const KingdomsUnit& unit) const {
     sim_test_move_unit_settled(condition, unit, hooks);
+}
+
+uint32_t
+sim_test_destroy_all_units(Condition& condition, const KingdomsGame& game, const Hooks& hooks) {
+    struct Counts {
+        uint16_t live_units[2];
+    };
+
+    const Counts view{
+        {game.players[Rules::local_player].unit_limit, game.players[Rules::enemy_player].unit_limit}
+    };
+    return shared::no_enemy_units(condition, view, cue(hooks), Rules::enemy_player);
+}
+
+uint32_t sim_test_mission_timer(const Condition& condition, const KingdomsGame& game) noexcept {
+    return shared::timer_elapsed(condition.deadline, game.sim_tick);
 }
 
 int32_t sim_scan_move_to_radius(Condition& condition, const Hooks& hooks) {

@@ -65,7 +65,8 @@ void sim_spawn_mission_units(
     std::span<orders::MissionPlacement> rows,
     std::span<const char* const> names,
     std::span<KingdomsUnit*> scratch,
-    const map_script::MapScriptHooks& script
+    const map_script::MapScriptHooks& script,
+    std::string_view* missing_service
 ) {
     constexpr uint8_t first_playing = 1;
     constexpr uint8_t last_playing = 3;
@@ -109,6 +110,10 @@ void sim_spawn_mission_units(
         auto* unit = scratch[i];
         if (!initial_mission || !unit)
             continue;
+        if (!script.order_text && missing_service) {
+            *missing_service = "sim_parse_order_text";
+            return;
+        }
         const auto& def = definition(*script.units, *unit);
         std::span<const int16_t> build_ids{};
         if (static_cast<int32_t>(def.build_list_a) > 0) {

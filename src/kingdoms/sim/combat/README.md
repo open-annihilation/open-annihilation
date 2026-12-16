@@ -4,13 +4,23 @@ Target `oa-kingdoms-sim-combat`, header `oa/kingdoms/sim/combat.hpp`, namespace 
 
 For a seat simulated here, the match sends the death before applying it locally. The Killed script may change its percentage, wreck and kind. An unfinished unit leaves no wreck. When MonarchDeath is on, losing a monarch can remove the rest of the seat's units, including units already dying.
 
-A projectile takes a shot slot before spending mana. Its behavior places it and decides whether the other players hear about it. The RockUnit call follows even when the shot stays local. The unit walk and projectiles deduct mana through the same balance check. The match supplies the slot position, target lookup, mana cost, explosion, local hit effects and network calls through `Announcements`. A missing required call ends the program with its name. The pending `weapon_damage` lookup supplies the damage against one unit.
+A projectile takes a shot slot before spending mana. Its behavior places it and decides whether the other players hear about it. The RockUnit call follows even when the shot stays local. The unit walk and projectiles deduct mana through the same balance check. The match supplies the slot position, target lookup, mana cost, explosion, local hit effects and network calls through `Announcements`. A missing required call ends the program with its name. The match binds `weapon_damage` to `orders::sim_lookup_unit_damage` with its definitions and damage tables.
 
 A hit told to the owning seat uses record type `hit_record_type` (8). Kind `hit_healing_kind` (12) restores health. Kind `hit_kept_kind` (13) stays on this machine. Transport already stores the nine-byte length for record type 8.
+
+Orders query the spell in the unit's current slot. An empty slot fails the target check and counts as inside minimum range. Positive damage calls the spell's range check and returns its whole result. The minimum check uses horizontal distance alone. `kingdoms-sim-combat-aim` checks the three slots, both boundaries and the order of these calls.
 
 `kingdoms-sim-combat` checks death, the player sweep, hit records, healing, projectile creation, the unit-table cleanup flag and the pending routine list.
 
 The same library also claims shot slots, fires a weapon, and steps a mind, stone or freeze shot. A spread burst and a smoke puff are handed to the picture calls. `kingdoms-sim-combat-shots` checks those results. Calls this module does not own are named on `CombatCalls`; an unset one ends the program and names the call.
+
+When a shot ends, a camera following it holds at its last position for the
+spell's hold time. The match releases any attached pictures and effects.
+The dead shot stays in the pool until the next compaction.
+
+On removal a unit can cast its normal explosion or its self-destruct spell.
+Both use the unit's position and seat and the area hit path. Neither occupies
+a slot in the projectile pool.
 
 A lightning shot takes the first effect whose name matches exactly. A flame
 shot predicts its destination on the first tick, then emits one particle per
@@ -23,7 +33,10 @@ and unflagged on every tick for the shot to keep turning. The match supplies
 picture and emitter calls through `FlightHooks` and `TrailHooks`.
 
 `flight.hpp` covers the shot walk, melee footprint, ballistic range, aiming,
-and ballistic, falling and timed launches. The shot walk rereads the pool
+and melee, ballistic, falling and timed launches. A melee shot starts at
+the live target, the selected ground point or the caster, in that order.
+It starts the same smoke clock as a shot leaving a weapon piece or
+travelling along the ground. The shot walk rereads the pool
 count after each slot. A timed shot adds the owner's heading on the launch
 tick. Contact stops the shot while its particles finish. The launch site
 lists sides in load order. Each one-based side slot supplies the side and
@@ -63,9 +76,16 @@ reload time follow placement. `kingdoms-sim-combat-slots` checks both calls.
 For each simulation tick, call `sim_step_shot_records` with the match's
 `ShotEnv`, the loaded weapons in definition order and `ShotWalkHooks`.
 The walk steps new rounds in the same tick and compacts once at the end.
-The match supplies pieces, sound, guided and remote updates, effects and
+Guided shots turn toward the target's SweetSpot before the common flight
+step. A shot that turns only partway keeps its speed. One that turns all
+the way uses the full speed of its spell. The model follows the new step.
+The match supplies pieces, sound, remote updates, effects and
 shot release. `kingdoms-sim-combat-shot-walk` checks dispatch, burst timing,
 position, spread, lifetime, call order and changes to the whole pool.
+
+`sim_weapon_accepts_point` asks the equipped spell about a ground destination.
+`sim_aim_ground` stores the two map coordinates only for an active slot.
+A reserved Z word moves up one so it cannot select a unit.
 
 `sim_weapon_point` samples land or water for a ground target. A live target
 uses its SweetSpot piece and motion. `kingdoms-sim-combat-aim` checks the

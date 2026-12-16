@@ -5,6 +5,7 @@
 
 #include "oa/base/game_math.hpp"
 
+#include <array>
 #include <cmath>
 
 namespace oa::kingdoms::sim::combat {
@@ -177,6 +178,13 @@ const KingdomsSide& appearance(
     return side;
 }
 
+/// Sets the live position without changing the original aim point.
+void place_shot(KingdomsShot& shot, map::CellPoint point) {
+    shot.live_x = point.x;
+    shot.live_y = point.y;
+    shot.live_z = point.z;
+}
+
 /// Sets the first smoke tick and queries the firing piece in world space.
 void launch_position(
     KingdomsShot& shot,
@@ -185,13 +193,11 @@ void launch_position(
     const LaunchSite& site,
     const ShotEnv& env
 ) {
-    shot.smoke_due = static_cast<int32_t>(require(env.game, "game")->sim_tick);
+    sim_stamp_shot(shot, env);
     const auto point = script::calls::query_weapon_world(
         unit, site.pieces, slot.flags & slot_mask, -1, site.script_calls
     );
-    shot.live_x = point.x;
-    shot.live_y = point.y;
-    shot.live_z = point.z;
+    place_shot(shot, point);
 }
 
 /// Resolves velocity using the world yaw and returns the horizontal speed.
@@ -234,19 +240,130 @@ void move_shot(KingdomsShot& shot) noexcept {
     );
 }
 
-/// Follows the velocity's slope. The length sums the X and Y squares first.
-int16_t slope(const KingdomsShot& shot) noexcept {
-    const double y = base::geometry::vec3f_normalize({static_cast<float>(shot.step_component_b),
-                                                      static_cast<float>(shot.step_y),
-                                                      static_cast<float>(shot.step_component_a)})
-                         .y;
+using base::geometry::Vec3f;
+
+/// Sums the X and Y squares first, as for the pitch of a ballistic shot.
+double flight_length(Vec3f v) noexcept {
+    return base::geometry::vec3f_length({v.z, v.y, v.x});
+}
+
+/// Keeps the flight length's summation order when normalizing a direction.
+Vec3f flight_direction(Vec3f v) noexcept {
+    const auto normal = base::geometry::vec3f_normalize({v.z, v.y, v.x});
+    return {normal.z, normal.y, normal.x};
+}
+
+/// Returns the product along the step, combining depth and height first.
+double defs_dot_product(Vec3f a, Vec3f b) noexcept {
+    return static_cast<double>(a.z) * b.z + static_cast<double>(a.y) * b.y +
+           static_cast<double>(a.x) * b.x;
+}
+
+/// Scales the normalized rotation axis.
+Vec3f defs_scale_vector(Vec3f v, float scale) noexcept {
+    return {v.x * scale, v.y * scale, v.z * scale};
+}
+
+/// Forms the scalar and axis components of one turn.
+std::array<float, 4> defs_quat_from_axis_angle(Vec3f axis, float turn) noexcept {
+    const auto half = math::sine_cosine(turn * 0.5);
+    const auto vector =
+        defs_scale_vector(flight_direction(axis), static_cast<float>(math::to_double(half.sine)));
+    return {static_cast<float>(math::to_double(half.cosine)), vector.x, vector.y, vector.z};
+}
+
+/// Builds the three rotation axes. The heading products and the common diagonal
+/// term pass through single precision before the other axes use them.
+std::array<Vec3f, 3> defs_matrix_from_quat(std::array<float, 4> rotation) noexcept {
+    const double w = rotation[0], x = rotation[1], y = rotation[2], z = rotation[3];
+    const auto xz = static_cast<float>(x * z);
+    const auto yw = static_cast<float>(y * w);
+    const auto diagonal = static_cast<float>(1 - 2 * (x * x));
+    const double yy = 2 * (y * y);
+    const double zz = 2 * (z * z);
+    return {
+        {{static_cast<float>(1 - yy - zz),
+          static_cast<float>(2 * (x * y - z * w)),
+          static_cast<float>(2 * (xz + y * w))},
+         {static_cast<float>(2 * (x * y + z * w)),
+          static_cast<float>(diagonal - zz),
+          static_cast<float>(2 * (y * z - x * w))},
+         {static_cast<float>(2 * (static_cast<double>(xz) - yw)),
+          static_cast<float>(2 * (y * z + x * w)),
+          static_cast<float>(diagonal - yy)}}
+    };
+}
+
+/// Reads the step as three floating point components.
+Vec3f shot_velocity(const KingdomsShot& shot) noexcept {
+    return {
+        static_cast<float>(shot.step_component_a),
+        static_cast<float>(shot.step_y),
+        static_cast<float>(shot.step_component_b)
+    };
+}
+
+/// Follows the velocity's slope.
+int16_t slope(Vec3f direction) noexcept {
+    const double y = direction.y;
     if (std::isnan(y))
         return 0;
     return static_cast<int16_t>(
         angle_word(math::arctangent(y, math::square_root((1 + y) * (1 - y))))
     );
 }
+
+/// Steers toward a live piece. A partial turn keeps the current speed, while
+/// reaching the target bearing restores the weapon's full speed.
+void steer(KingdomsShot& shot, const ShotEnv& env, const map::CellPoint& point, float limit) {
+    constexpr float pixel = 1.0f / static_cast<float>(fixed_unit);
+    const auto step = defs_scale_vector(shot_velocity(shot), pixel);
+    const Vec3f target{
+        static_cast<float>(difference(point.x, shot.live_x)) * pixel,
+        static_cast<float>(difference(point.y, shot.live_y)) * pixel,
+        static_cast<float>(difference(point.z, shot.live_z)) * pixel
+    };
+    const auto angle = defs_angle_between_vectors(step, target);
+    if (angle == 0)
+        return;
+    if (angle > limit) {
+        const auto axis = base::geometry::vec3f_cross(target, step);
+        const auto basis = defs_matrix_from_quat(defs_quat_from_axis_angle(axis, limit));
+        // Only the first component stays at full precision until conversion.
+        const double x = defs_dot_product(step, {basis[0].x, basis[1].x, basis[2].x});
+        const auto y =
+            static_cast<float>(defs_dot_product(step, {basis[0].y, basis[1].y, basis[2].y}));
+        const auto z =
+            static_cast<float>(defs_dot_product(step, {basis[0].z, basis[1].z, basis[2].z}));
+        shot.step_component_a = math::truncate_low32(x * fixed_unit);
+        shot.step_y = math::truncate_low32(y * fixed_unit);
+        shot.step_component_b = math::truncate_low32(z * fixed_unit);
+        return;
+    }
+    const auto& weapon = weapon_at(env, shot.weapon);
+    const double speed =
+        static_cast<int32_t>(weapon.velocity_step * static_cast<uint32_t>(weapon.velocity_divisor));
+    const auto direction = flight_direction(target);
+    shot.step_component_a = math::truncate_low32(direction.x * speed);
+    shot.step_y = math::truncate_low32(direction.y * speed);
+    shot.step_component_b = math::truncate_low32(direction.z * speed);
+}
 } // namespace
+
+double defs_angle_between_vectors(Vec3f step, Vec3f target) noexcept {
+    const auto speed = static_cast<float>(flight_length(step));
+    const double distance = flight_length(target);
+    if (!speed || !distance)
+        return 0;
+    const auto dot = static_cast<float>(defs_dot_product(step, target));
+    const double ratio = dot / (speed * distance);
+    if (ratio > 1)
+        return 0;
+    const auto cosine = static_cast<float>(ratio);
+    if (cosine < -1)
+        return 0x1.921fb6p+1f;
+    return math::to_double(*math::arccosine(cosine));
+}
 
 void sim_step_idle_shots(ShotEnv& env, const FlightHooks& hooks) {
     auto& pool = *require(env.pool, "shot_pool");
@@ -353,6 +470,23 @@ void sim_store_aim_angles(
     slot.aim_b = math::direction(-(delta.y >> 16), static_cast<int16_t>(length >> 16));
 }
 
+void sim_stamp_shot(KingdomsShot& shot, const ShotEnv& env) {
+    shot.smoke_due = static_cast<int32_t>(require(env.game, "game")->sim_tick);
+}
+
+void sim_launch_melee_shot(
+    KingdomsShot& shot, KingdomsUnit& unit, const KingdomsWeaponSlot& slot, Announcements& env
+) {
+    const auto& shots = *require(env.units.shots, "shots");
+    sim_stamp_shot(shot, shots);
+    map::CellPoint point{};
+    if (const auto* other = sim_weapon_target(shots, unit, slot.flags & slot_mask))
+        point = {other->pos_x, other->pos_y, other->pos_z};
+    else if (!sim_weapon_point(env, unit, point, slot.flags & slot_mask))
+        point = {unit.pos_x, unit.pos_y, unit.pos_z};
+    place_shot(shot, point);
+}
+
 void sim_init_ballistic_velocity(
     KingdomsShot& shot,
     const KingdomsUnit& unit,
@@ -434,7 +568,7 @@ void sim_step_ballistic_shot(
         if (weapon.spin_pitch || weapon.spin_heading || weapon.spin_roll)
             turn(shot, weapon);
         else
-            shot.spray_heading = slope(shot);
+            shot.spray_heading = slope(flight_direction(shot_velocity(shot)));
         const int32_t result = sim_probe_shot_cell(shot, env);
         if (result == off_map) {
             release(env, shot);
@@ -487,4 +621,31 @@ void sim_step_turned_shot(KingdomsShot& shot, ShotEnv& env, const FlightHooks& h
         return;
     release(env, shot);
 }
+
+void sim_step_guided_shot(
+    const KingdomsGuidedBehavior& guide,
+    KingdomsShot& shot,
+    ShotEnv& env,
+    const Announcements& calls,
+    const FlightHooks& hooks
+) {
+    const auto* target = unit_from(env.units, shot.target);
+    if (target && (target->flags & OA_KINGDOMS_UNIT_ALIVE) && !(target->flags & disabled)) {
+        const auto pieces =
+            require(calls.calls.pieces, "target pieces")(calls.calls.context, *target);
+        const auto point = script::calls::sim_query_sweet_spot(*target, pieces, calls.scripts);
+        steer(shot, env, point, guide.guided_turn);
+    }
+    if (shot.model) {
+        const auto direction = flight_direction(shot_velocity(shot));
+        shot.spray_base =
+            std::isnan(direction.x)
+                ? 0
+                : static_cast<int16_t>(angle_word(math::arctangent(direction.x, direction.z)));
+        shot.spray_heading = slope(direction);
+        shot.roll = 0;
+    }
+    sim_step_turned_shot(shot, env, hooks);
+}
+
 } // namespace oa::kingdoms::sim::combat

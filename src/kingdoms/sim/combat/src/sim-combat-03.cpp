@@ -267,4 +267,21 @@ void sim_step_wobble_shot(
     );
 }
 
+void sim_detonate_unit(
+    const KingdomsUnit& unit, const KingdomsUnitDef& definition, int32_t self_destruct, ShotEnv& env
+) {
+    const auto weapon = self_destruct ? definition.self_destruct_as : definition.explode_as;
+    if (!weapon)
+        return;
+    KingdomsShot shot{};
+    shot.weapon = weapon;
+    shot.owner_byte = unit.seat_byte;
+    shot.live_x = unit.pos_x;
+    shot.live_y = unit.pos_y;
+    shot.live_z = unit.pos_z;
+    const map::CellPoint origin{unit.pos_x, unit.pos_y, unit.pos_z};
+    std::memcpy(shot.block_after_live, &origin, sizeof origin);
+    strike(shot, env);
+}
+
 } // namespace oa::kingdoms::sim::combat

@@ -508,10 +508,13 @@ oa_ref32 activity_slot(ActivityRef ref) {
     return static_cast<oa_ref32>(ref.offset / stride + 1);
 }
 
-const ActivityCase* active_case{};
-uint32_t observed{};
+struct ActivityTrace {
+    const ActivityCase* active_case{};
+    uint32_t observed{};
+};
 
-void notified(oa_ref32 object, int32_t code) {
+void notified(void* owner, oa_ref32 object, int32_t code) {
+    auto& [active_case, observed] = *static_cast<ActivityTrace*>(owner);
     OA_CHECK(observed < active_case->call_count);
     if (observed >= active_case->call_count)
         return;
@@ -523,8 +526,7 @@ void notified(oa_ref32 object, int32_t code) {
 
 void check_activity() {
     for (const auto& c : activity_cases) {
-        active_case = &c;
-        observed = 0;
+        ActivityTrace trace{&c};
         KingdomsUnit unit{};
         unit.callback_list = activity_slot(c.unit_head);
         KingdomsOrder nodes[4]{};
@@ -532,8 +534,8 @@ void check_activity() {
         nodes[1].self = activity_slot(c.nodes_first_object);
         nodes[2].link_next = activity_slot(c.nodes_second);
         nodes[3].self = activity_slot(c.nodes_third_object);
-        notify_unit_callbacks(unit, nodes, c.code, notified);
-        OA_CHECK(observed == c.call_count);
+        notify_unit_callbacks(unit, nodes, c.code, &trace, notified);
+        OA_CHECK(trace.observed == c.call_count);
     }
 }
 
@@ -570,6 +572,7 @@ int named{};
 KingdomsUnit actor{};
 
 void issue(
+    void*,
     uint8_t script,
     int32_t mode,
     KingdomsUnit& unit,
@@ -887,9 +890,669 @@ void check_numbers() {
     OA_CHECK(OrderArguments{" 99/"}.name(true) == "99");
 }
 
+// clang-format off
+// Reference cases, generated: set kxvrzvtrzg, 17 cases. Do not edit by hand.
+enum LookupPlacedBuffer : int8_t { lookup_placed_game, lookup_placed_mission, lookup_placed_lookup, lookup_placed_placed, lookup_placed_rows, lookup_placed_label, lookup_placed_units, lookup_placed_text };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LookupPlacedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct LookupPlacedCase {
+    const char* name{};
+    LookupPlacedRef text_arg{};
+    LookupPlacedRef lookup_arg{};
+    LookupPlacedRef after{};
+    uint8_t game_sea{};
+    LookupPlacedRef game_mission{};
+    uint32_t mission_scale{};
+    LookupPlacedRef mission_rows{};
+    uint32_t mission_length{};
+    LookupPlacedRef lookup_units{};
+    LookupPlacedRef placed_refs[3]{};
+    LookupPlacedRef rows_type0{};
+    LookupPlacedRef rows_id0{};
+    LookupPlacedRef rows_type1{};
+    LookupPlacedRef rows_id1{};
+    LookupPlacedRef rows_type2{};
+    LookupPlacedRef rows_id2{};
+    uint8_t label_names[12]{};
+    uint8_t text_word[8]{};
+    LookupPlacedRef match{};
+    LookupPlacedRef result{};
+};
+inline constexpr LookupPlacedCase lookup_placed_cases[] = {
+    {"id", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {-1, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {116u, 73u, 78u, 0u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {lookup_placed_units, 0}},
+    {"type with id", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {-1, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {90u, 73u, 78u, 67u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {lookup_placed_units, 0}},
+    {"next", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {lookup_placed_units, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {90u, 105u, 110u, 99u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {lookup_placed_units, 312}},
+    {"last id", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {lookup_placed_units, 312}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {90u, 105u, 110u, 99u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {lookup_placed_units, 624}},
+    {"end", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {lookup_placed_units, 624}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {90u, 105u, 110u, 99u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {-1, 0}},
+    {"different", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {lookup_placed_units, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {84u, 105u, 110u, 0u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {-1, 0}},
+    {"missing", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {-1, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {73u, 114u, 111u, 110u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {-1, 0}},
+    {"short", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {-1, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {84u, 105u, 110u, 110u, 121u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {-1, 0}},
+    {"type", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {-1, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {102u, 101u, 0u, 0u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {lookup_placed_units, 624}},
+    {"missing slot", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {-1, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{-1, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {90u, 105u, 110u, 99u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {lookup_placed_units, 312}},
+    {"middle gap", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {lookup_placed_units, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {-1, 0}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {90u, 105u, 110u, 99u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {lookup_placed_units, 624}},
+    {"after gap", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {lookup_placed_units, 312}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 3u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {-1, 0}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {90u, 105u, 110u, 99u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {-1, 0}},
+    {"two", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {-1, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 2u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {70u, 101u, 0u, 0u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {-1, 0}},
+    {"zero", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {-1, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 0u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {90u, 105u, 110u, 99u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {-1, 0}},
+    {"zero after", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {lookup_placed_units, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 0u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {90u, 105u, 110u, 99u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {-1, 0}},
+    {"negative", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {-1, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 4294967295u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {90u, 105u, 110u, 99u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {-1, 0}},
+    {"negative after", {lookup_placed_text, 0}, {lookup_placed_lookup, 0}, {lookup_placed_units, 0}, 0u, {lookup_placed_mission, 0}, 1u, {lookup_placed_rows, 0}, 4294967295u, {lookup_placed_placed, 0}, {{lookup_placed_units, 0}, {lookup_placed_units, 312}, {lookup_placed_units, 624}}, {lookup_placed_label, 0}, {lookup_placed_label, 5}, {lookup_placed_label, 0}, {-1, 0}, {lookup_placed_label, 9}, {lookup_placed_label, 0}, {90u, 105u, 110u, 99u, 0u, 84u, 105u, 110u, 0u, 70u, 101u, 0u}, {90u, 105u, 110u, 99u, 0u, 0u, 0u, 0u}, {lookup_placed_game, 0}, {-1, 0}},
+};
+// End of reference cases kxvrzvtrzg.
+// clang-format on
+
+/// Resolve the recorded names through the same reference table as a loaded mission.
+void check_placement_names() {
+    for (const auto& row : lookup_placed_cases) {
+        KingdomsUnit units[3]{};
+        const auto unit = [&](LookupPlacedRef ref) -> KingdomsUnit* {
+            if (ref.buffer == -1)
+                return nullptr;
+            OA_CHECK(ref.buffer == lookup_placed_units);
+            return &units[static_cast<size_t>(ref.offset) / sizeof(KingdomsUnit)];
+        };
+        const char* names[13]{};
+        const auto label = [&](LookupPlacedRef ref) -> oa_ref32 {
+            if (ref.buffer == -1)
+                return 0;
+            OA_CHECK(ref.buffer == lookup_placed_label);
+            const auto index = static_cast<oa_ref32>(ref.offset) + 1;
+            names[index] = reinterpret_cast<const char*>(row.label_names) + ref.offset;
+            return index;
+        };
+        const MissionPlacement schema[] = {
+            {label(row.rows_type0), label(row.rows_id0)},
+            {label(row.rows_type1), label(row.rows_id1)},
+            {label(row.rows_type2), label(row.rows_id2)}
+        };
+        KingdomsUnit* const slots[] = {
+            unit(row.placed_refs[0]), unit(row.placed_refs[1]), unit(row.placed_refs[2])
+        };
+        const PlacedUnits placed{schema, slots, names, std::bit_cast<int32_t>(row.mission_length)};
+        const auto* text = reinterpret_cast<const char*>(row.text_word);
+        OA_CHECK(find_placed_unit(text, placed, unit(row.after)) == unit(row.result));
+    }
+}
+
+namespace lines {
+
+// clang-format off
+// Reference cases, generated: set jpvynzhrkx, 39 cases. Do not edit by hand.
+enum MissionOrdersBuffer : int8_t { mission_orders_game, mission_orders_mission, mission_orders_lookup, mission_orders_placed, mission_orders_rows, mission_orders_label, mission_orders_units, mission_orders_text, mission_orders_unit, mission_orders_builder, mission_orders_scripts, mission_orders_names, mission_orders_ids };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MissionOrdersRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MissionOrdersCase {
+    const char* name{};
+    MissionOrdersRef unit_arg{};
+    MissionOrdersRef text_arg{};
+    MissionOrdersRef lookup_arg{};
+    uint32_t mission_scale{};
+    uint32_t unit_flags{};
+    uint32_t unit_motion{};
+    uint32_t unit_level{};
+    uint32_t builder_traits{};
+    /// Bit pattern.
+    uint32_t builder_cloak{};
+    int16_t ids_items[2]{};
+    MissionOrdersRef match{};
+    MissionOrdersRef first_script{};
+    MissionOrdersRef end_script{};
+    /// Index into mission_orders_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into mission_orders_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr MissionOrdersCase mission_orders_cases[] = {
+    {"  ,,,, ", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 0, 0, 0, 0},
+    {"?", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 0, 0, 0, 0},
+    {"wa Zinc_ignored,wa,Wa missing", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 0, 1, 0, 3},
+    {"WA,,Wa Zinc.", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 1, 1, 3, 2},
+    {"i Zinc,I zInc,i missing", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 2, 0, 5, 2},
+    {"d", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 2, 1, 7, 1},
+    {"S", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 3, 1, 8, 1},
+    {"s,D,wa", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 4, 1, 9, 3},
+    {"bw 4,BW1 7,bw2 8,bw3 -9,bw4 3", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 5, 0, 12, 4},
+    {"bW2,bw,bw ", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 5, 0, 16, 2},
+    {"o 2 2", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 5, 1, 18, 0},
+    {"O 0 0", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 6, 1, 18, 0},
+    {"o 2 -1", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 7, 1, 18, 0},
+    {"o 3 0", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 8, 0, 18, 0},
+    {"o -1 2", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 8, 0, 18, 0},
+    {"o 0 3", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 8, 1, 18, 0},
+    {"o 1 2", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 9, 1, 18, 0},
+    {"o 1", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 10, 1, 18, 0},
+    {"o", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 11, 0, 18, 0},
+    {"c", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 11, 0, 18, 0},
+    {"Sxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,wa", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 11, 1, 18, 2},
+    {"Dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,wa", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 12, 1, 20, 2},
+    {"B Zinc 5", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 13, 1, 22, 3},
+    {"b tree", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 14, 1, 25, 3},
+    {"C", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 16777248u, 1u, 1065353216u, 268435456u, 0xbf800000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 15, 0, 28, 0},
+    {"C", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 16777248u, 1u, 1065353216u, 268435456u, 0x3fa00000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 15, 1, 28, 0},
+    {"C", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 16777248u, 1u, 1065353216u, 268435456u, 0x7fc00000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 16, 0, 28, 0},
+    {"wa", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 16777216u, 1u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 16, 0, 28, 2},
+    {"b Missing 0", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 16777248u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 16, 0, 30, 1},
+    {"O 1", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 4128800u, 1u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 16, 0, 31, 0},
+    {"S", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 16777249u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 16, 1, 31, 1},
+    {"C", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 16777248u, 0u, 1065353216u, 268435456u, 0x3f800000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 17, 1, 32, 0},
+    {"o 0 2", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 18, 1, 32, 0},
+    {"o 2 0", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 19, 1, 32, 0},
+    {"o 1 3", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 20, 1, 32, 0},
+    {"o 2 3", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 20906016u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 21, 1, 32, 0},
+    {"I", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 16777248u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 22, 0, 32, 0},
+    {"G", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 16777248u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 22, 0, 32, 0},
+    {"B", {mission_orders_unit, 0}, {mission_orders_text, 0}, {mission_orders_lookup, 0}, 16u, 16777248u, 0u, 1065353216u, 268435456u, 0x00000000u, {1, 9}, {mission_orders_game, 0}, {mission_orders_scripts, 0}, {mission_orders_scripts, 250}, 22, 0, 32, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MissionOrdersChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr MissionOrdersChange mission_orders_changes[] = {
+    {mission_orders_unit, 304, 0x00},
+    {mission_orders_unit, 304, 0x00},
+    {mission_orders_unit, 304, 0x00},
+    {mission_orders_unit, 304, 0x00},
+    {mission_orders_unit, 304, 0x00},
+    {mission_orders_unit, 306, 0x3a},
+    {mission_orders_unit, 306, 0x30},
+    {mission_orders_unit, 306, 0x29},
+    {mission_orders_unit, 306, 0x00},
+    {mission_orders_unit, 306, 0x39},
+    {mission_orders_unit, 306, 0x18},
+    {mission_orders_unit, 304, 0x00},
+    {mission_orders_unit, 304, 0x00},
+    {mission_orders_unit, 304, 0x00},
+    {mission_orders_unit, 304, 0x00},
+    {mission_orders_unit, 305, 0x02},
+    {mission_orders_unit, 304, 0x01},
+    {mission_orders_unit, 305, 0x02},
+    {mission_orders_unit, 306, 0x38},
+    {mission_orders_unit, 306, 0x32},
+    {mission_orders_unit, 306, 0x18},
+    {mission_orders_unit, 306, 0x29},
+};
+enum MissionOrdersCalled : uint8_t { mission_orders_calls_choice, mission_orders_calls_issue, mission_orders_calls_kind, mission_orders_calls_carry };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct MissionOrdersCall {
+    MissionOrdersCalled called{};
+    uint8_t argument_count{};
+    MissionOrdersRef arguments[11]{};
+    MissionOrdersRef result{};
+};
+inline constexpr MissionOrdersCall mission_orders_calls[] = {
+    {mission_orders_calls_issue, 11, {{mission_orders_placed, 9}, {-1, 1}, {mission_orders_unit, 0}, {mission_orders_units, 624}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-2, 0}, {-1, 1}, {mission_orders_unit, 0}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 20905988}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-2, 0}, {-1, 1}, {mission_orders_unit, 0}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 20905988}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_carry, 5, {{mission_orders_unit, 0}, {mission_orders_units, 624}, {-1, 4294967295}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {mission_orders_calls_carry, 5, {{mission_orders_unit, 0}, {mission_orders_units, 624}, {-1, 4294967295}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{mission_orders_text, 6}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{mission_orders_text, 4}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{mission_orders_text, 4}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{mission_orders_text, 6}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-2, 0}, {-1, 1}, {mission_orders_unit, 0}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 3}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 4}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 3}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 7}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 3}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 8}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 4294967043}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 2}, {-1, 4294967287}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 3}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 3}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{mission_orders_text, 260}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-2, 0}, {-1, 1}, {mission_orders_unit, 0}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-2, 0}, {-1, 1}, {mission_orders_unit, 0}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 20905988}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_kind, 1, {{-2, 0}}, {-1, 9}},
+    {mission_orders_calls_issue, 11, {{-1, 2}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 9}, {-1, 5}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 20905988}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_kind, 1, {{-2, 0}}, {-1, 9}},
+    {mission_orders_calls_issue, 11, {{-1, 2}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 9}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 20905988}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-2, 0}, {-1, 1}, {mission_orders_unit, 0}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{-1, 16777220}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {mission_orders_calls_kind, 1, {{-2, 0}}, {-1, 0}},
+    {mission_orders_calls_issue, 11, {{mission_orders_text, 4}, {-1, 1}, {mission_orders_unit, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases jpvynzhrkx.
+// clang-format on
+
+enum Action { end, issue_script, choose, lookup, link_cargo };
+
+enum Target { none, self, zinc };
+
+struct Event {
+    Action action{};
+    uint8_t code{};
+    const char* name{};
+    Target target{};
+    int32_t value{};
+    int32_t count{};
+    int32_t points_or_mark{};
+    OrderPoint point{};
+    OrderPoint last{};
+};
+
+struct NumericLine {
+    const char* text{};
+    int32_t scale{};
+    uint32_t traits{};
+    int16_t second_id{};
+    uint8_t choice{};
+    uint32_t flags{};
+    uint32_t level{};
+    Event events[7]{};
+};
+
+// Script arguments occupy just one byte. The point rows keep all three coordinates.
+// clang-format off
+constexpr uint8_t mission_script_bytes[] = {9, 9, 4, 9, 4, 6, 4, 4, 6, 9, 3, 3, 3, 3, 3, 3, 4, 9, 9, 4, 2, 4, 2, 4, 9, 4, 4};
+constexpr const char* mission_types[] = {"Zinc", "tree", "Missing"};
+constexpr NumericLine numeric_lines[] = {
+    {"p 156 76, p 165 100 p 175 83,", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {choose, 9},
+        {issue_script, 17, nullptr, none, 0, 0, 1, {163577856, 0, 79691776}},
+        {choose, 9},
+        {issue_script, 17, nullptr, none, 0, 0, 1, {173015040, 0, 104857600}},
+    }},
+    {"w 1800 30, a NPCPEAS, a NPCBEG", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {issue_script, 8, nullptr, none, 54000, 480, 0},
+        {lookup, 9, "NPCPEAS"},
+        {issue_script, 1, nullptr, none, 9, 0, 0},
+        {lookup, 9, "NPCBEG"},
+        {issue_script, 1, nullptr, none, 9, 0, 0},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"wa Zinc, w 0.5 -7", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {issue_script, 9, nullptr, zinc, 0, 0, 0},
+        {issue_script, 8, nullptr, none, 15, -112, 0},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"S, G Zinc", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+        {choose, 7},
+        {issue_script, 17, nullptr, zinc, 0, 0, 0},
+    }},
+    {"m 1.00001 -1.99999, w 10, MA 30.5 45", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {choose, 2},
+        {issue_script, 17, nullptr, none, 0, 0, 1, {1048576, 0, -2097136}},
+        {issue_script, 8, nullptr, none, 300, 0, 0},
+        {choose, 2},
+        {issue_script, 17, nullptr, none, 0, -1, 1, {31981568, 0, 47185920}},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"a 2 3", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {choose, 3},
+        {issue_script, 17, nullptr, none, 0, 0, 1, {2097152, 0, 3145728}},
+    }},
+    {"a Z_.9-C", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {lookup, 9, "Z_.9"},
+        {issue_script, 1, nullptr, none, 9, 0, 0},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"A, a !", 16, 268435456u, 9, 17, 16777248u, 1065353216u, {
+    }},
+    {"m, MA 5, u 2, p 3", 16, 268435456u, 9, 17, 16777248u, 1065353216u, {
+    }},
+    {"m 1 2,P 8 7 2.75,w 1", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {choose, 2},
+        {issue_script, 17, nullptr, none, 0, 0, 1, {1048576, 0, 2097152}},
+        {choose, 9},
+        {issue_script, 17, nullptr, none, 82, 0, 1, {8388608, 0, 7340032}},
+        {issue_script, 8, nullptr, none, 30, 0, 0},
+    }},
+    {"p 2 9 -1.25", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {choose, 9},
+        {issue_script, 17, nullptr, none, -37, 0, 1, {2097152, 0, 9437184}},
+    }},
+    {"U 7.125 -4", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {choose, 5},
+        {issue_script, 17, nullptr, none, 0, 0, 1, {7471104, 0, -4194304}},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"r 5 8", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {choose, 12},
+        {issue_script, 17, nullptr, none, 0, 0, 1, {5242880, 0, 8388608}},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"R -1.5 2 7.5 8", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {choose, 12},
+        {issue_script, 17, nullptr, none, 0, 0, 2, {-1572864, 0, 2097152}, {7864320, 0, 8388608}},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"R 5 6 7", 16, 268435456u, 9, 17, 16777248u, 1065353216u, {
+    }},
+    {"w 1e+, w, w 12.5", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {issue_script, 8, nullptr, none, 30, 0, 0},
+        {issue_script, 8, nullptr, none, 375, 0, 0},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"w -1.25 2147483647", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {issue_script, 8, nullptr, none, -37, -16, 0},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"b Zinc 8 7.5 9", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {lookup, 9, "Zinc"},
+        {issue_script, 5, nullptr, none, 9, 1, 1, {7864320, 0, 9437184}},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"v -3.5", 16, 268435456u, 9, 17, 16777248u, 3227516928u, {
+    }},
+    {"v bad", 16, 268435456u, 9, 17, 16777248u, 1065353216u, {
+    }},
+    {"V -0", 16, 268435456u, 9, 17, 16777248u, 2147483648u, {
+    }},
+    {"v 1e-40", 16, 268435456u, 9, 17, 16777248u, 71362u, {
+    }},
+    {"O 1 1, m 1 3, d, P 42 5", 16, 268435456u, 9, 17, 17104896u, 1065353216u, {
+        {choose, 2},
+        {issue_script, 17, nullptr, none, 0, 0, 1, {1048576, 0, 3145728}},
+        {issue_script, 6, nullptr, none, 1, 0, 0},
+        {choose, 9},
+        {issue_script, 17, nullptr, none, 0, 0, 1, {44040192, 0, 5242880}},
+    }},
+    {"g Zinc, g Missing", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {choose, 7},
+        {issue_script, 17, nullptr, zinc, 0, 0, 0},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"bw1 4, mA 9 10, i Zinc, wa Zinc", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {issue_script, 3, nullptr, none, 0, 4, 0},
+        {choose, 2},
+        {issue_script, 17, nullptr, none, 0, -1, 1, {9437184, 0, 10485760}},
+        {link_cargo, 0, nullptr, zinc, -1, 0, 1},
+        {issue_script, 9, nullptr, zinc, 0, 0, 0},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"A Zinc, A Missing", 16, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {lookup, 0, "Zinc"},
+        {choose, 3},
+        {issue_script, 17, nullptr, zinc, 0, 0, 0},
+        {lookup, 0, "Missing"},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"B Zinc 5 1 2", 16, 2048u, 9, 17, 16777216u, 1065353216u, {
+        {lookup, 9, "Zinc"},
+        {issue_script, 7, nullptr, none, 9, 1, 1, {1048576, 0, 2097152}},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"B Zinc 5 1 2", 16, 268435456u, 3, 17, 16777248u, 1065353216u, {
+        {lookup, 9, "Zinc"},
+    }},
+    {"B Zinc 5 1 2", 16, 268435456u, 9, 17, 16777248u, 1065353216u, {
+        {lookup, 0, "Zinc"},
+    }},
+    {"B Zinc 5 1,B Zinc 4,B Zinc", 16, 268435456u, 9, 17, 16777248u, 1065353216u, {
+    }},
+    {"m 1 2,p 5 6,a 4 4,r 3 2,u 4 5,g Zinc", 16, 268435456u, 9, 0, 16777248u, 1065353216u, {
+        {choose, 2},
+        {choose, 9},
+        {choose, 3},
+        {choose, 12},
+        {choose, 5},
+        {choose, 7},
+    }},
+    {"m 1.00001 1.99999", 3, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {choose, 2},
+        {issue_script, 17, nullptr, none, 0, 0, 1, {196608, 0, 393213}},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+    {"W 2.25 -8", 0, 268435456u, 9, 17, 16777216u, 1065353216u, {
+        {issue_script, 8, nullptr, none, 67, 0, 0},
+        {issue_script, 4, nullptr, none, 0, 0, 0},
+    }},
+};
+// clang-format on
+
+struct Fixture {
+    KingdomsUnit recipient{};
+    KingdomsUnit units[3]{};
+    KingdomsUnitDef definition{};
+    KingdomsPlayer seat{};
+    const Event* next{};
+    uint8_t choice_result{};
+
+    const Event& take(Action action) {
+        OA_CHECK(next->action == action);
+        if (next->action == end)
+            return *next;
+        return *next++;
+    }
+
+    KingdomsUnit* resolve(Target target) {
+        if (target == none)
+            return nullptr;
+        return target == zinc ? &units[2] : &recipient;
+    }
+
+    static uint8_t script_index(void* context, const char* name) {
+        constexpr std::string_view scripts[] = {
+            "",
+            "ATTACKUTYPE",
+            "BUILDINGBUILD",
+            "BUILDWEAPON",
+            "MAKESELECTABLE",
+            "MOBILEBUILD",
+            "SELFDESTRUCTFG",
+            "VTOL_MobileBuild",
+            "WAIT",
+            "WAITFORATTACK"
+        };
+        for (uint8_t i = 1; i < std::size(scripts); ++i)
+            if (scripts[i] == name)
+                return i;
+        auto& fixture = *static_cast<Fixture*>(context);
+        const auto& event = fixture.take(choose);
+        const std::string_view script(name);
+        switch (event.code) {
+        case 2:
+            OA_CHECK(script == "MOVE_GROUND");
+            break;
+        case 3:
+            OA_CHECK(script == "ATTACK_KAMIKAZE");
+            break;
+        case 5:
+            OA_CHECK(script == "GROUND_UNLOAD");
+            break;
+        case 7:
+            OA_CHECK(script == "FOLLOW_GROUND");
+            break;
+        case 9:
+            OA_CHECK(script == "PATROL");
+            break;
+        case 12:
+            OA_CHECK(script == "RECLAIM" || script == "RECLAIMAREA");
+            break;
+        default:
+            OA_CHECK(false);
+            break;
+        }
+        return fixture.choice_result;
+    }
+
+    static void issue_order(
+        void* context,
+        uint8_t script,
+        int32_t mode,
+        KingdomsUnit& unit,
+        KingdomsUnit* target,
+        const OrderPoint* point,
+        int32_t value,
+        int32_t count,
+        int32_t extra,
+        int32_t area,
+        const OrderPoint* first,
+        const OrderPoint* last
+    ) {
+        auto& fixture = *static_cast<Fixture*>(context);
+        const auto& event = fixture.take(issue_script);
+        OA_CHECK(script == event.code && mode == 1 && &unit == &fixture.recipient);
+        OA_CHECK(target == fixture.resolve(event.target));
+        OA_CHECK(value == event.value && count == event.count && extra == 0);
+        OA_CHECK(area == (event.points_or_mark == 2 ? 1 : 0));
+        OA_CHECK((point != nullptr) == (event.points_or_mark == 1));
+        OA_CHECK((first != nullptr) == (event.points_or_mark == 2));
+        OA_CHECK((last != nullptr) == (event.points_or_mark == 2));
+        if (point)
+            OA_CHECK(std::memcmp(point, &event.point, sizeof(OrderPoint)) == 0);
+        if (first)
+            OA_CHECK(std::memcmp(first, &event.point, sizeof(OrderPoint)) == 0);
+        if (last)
+            OA_CHECK(std::memcmp(last, &event.last, sizeof(OrderPoint)) == 0);
+    }
+
+    void run(const char* text, int32_t scale, std::span<const int16_t> ids) {
+        static KingdomsGame game{};
+        OrderChoiceView view{};
+        definition.capability_flags = 0xbe0;
+        definition.build_list_a = 2;
+        seat.units_live = 1;
+        seat.allied[0] = 1;
+        units[2].flags = 0x1000000;
+        OrderChoiceHooks choice{};
+        choice.context = this;
+        choice.script_index = script_index;
+        choice.definition_of = [](void* context, const KingdomsUnit&) -> const KingdomsUnitDef* {
+            return &static_cast<Fixture*>(context)->definition;
+        };
+        choice.seat_of = [](void* context, const KingdomsUnit&) {
+            return &static_cast<Fixture*>(context)->seat;
+        };
+        choice.feature_can_reclaim = [](void*, const oa::kingdoms::sim::map::MapPlot*) -> uint32_t {
+            return 1;
+        };
+        OrderTextHooks hooks{choice, game, view};
+        hooks.issue_order = issue_order;
+        hooks.find_unit_type_id = [](void* context, const char* name) -> uint16_t {
+            const auto& event = static_cast<Fixture*>(context)->take(lookup);
+            OA_CHECK(event.name && std::string_view(name) == event.name);
+            return event.code;
+        };
+        hooks.send_carry_link = [](void* context,
+                                   KingdomsUnit& cargo,
+                                   KingdomsUnit& carrier,
+                                   int32_t piece,
+                                   int32_t extra,
+                                   int32_t mark) {
+            auto& fixture = *static_cast<Fixture*>(context);
+            const auto& event = fixture.take(link_cargo);
+            OA_CHECK(&cargo == &fixture.recipient && &carrier == fixture.resolve(event.target));
+            OA_CHECK(piece == event.value && extra == event.count && mark == event.points_or_mark);
+        };
+        const MissionPlacement rows[] = {{0, 1}, {}, {1}};
+        KingdomsUnit* const slots[] = {nullptr, &units[1], &units[2]};
+        const char* const labels[] = {nullptr, "Zinc"};
+        sim_parse_order_text(
+            hooks, recipient, definition, ids, text, {rows, slots, labels, 3}, scale
+        );
+        OA_CHECK(next->action == end);
+    }
+};
+
+Target target_of(MissionOrdersRef ref) {
+    if (ref.buffer == mission_orders_unit)
+        return self;
+    if (ref.buffer == mission_orders_units) {
+        OA_CHECK(ref.offset == 624);
+        return zinc;
+    }
+    OA_CHECK(ref.buffer == -1 && ref.offset == 0);
+    return none;
+}
+
+void check_lines() {
+    size_t script{}, type{};
+    for (const auto& row : mission_orders_cases) {
+        Fixture fixture{};
+        auto& unit = fixture.recipient;
+        unit.flags = row.unit_flags;
+        unit.motion = row.unit_motion;
+        unit.level_override = std::bit_cast<float>(row.unit_level);
+        fixture.definition.trait_flags = row.builder_traits;
+        fixture.definition.cloak_cost = std::bit_cast<float>(row.builder_cloak);
+        auto expected = unit;
+        auto bytes = std::as_writable_bytes(std::span{&expected, 1});
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& change = mission_orders_changes[row.first_change + i];
+            OA_CHECK(change.buffer == mission_orders_unit);
+            bytes[change.offset] = static_cast<std::byte>(change.value);
+        }
+        Event events[std::size(mission_orders_calls) + 1]{};
+        for (uint32_t i = 0; i < row.call_count; ++i) {
+            const auto& call = mission_orders_calls[row.first_call + i];
+            const auto* args = call.arguments;
+            if (call.called == mission_orders_calls_kind) {
+                events[i] = {
+                    lookup, static_cast<uint8_t>(call.result.offset), mission_types[type++]
+                };
+            } else if (call.called == mission_orders_calls_carry) {
+                OA_CHECK(args[0].buffer == mission_orders_unit);
+                events[i] = {
+                    link_cargo,
+                    0,
+                    nullptr,
+                    target_of(args[1]),
+                    static_cast<int32_t>(args[2].offset),
+                    static_cast<int32_t>(args[3].offset),
+                    static_cast<int32_t>(args[4].offset)
+                };
+            } else {
+                OA_CHECK(call.called == mission_orders_calls_issue);
+                OA_CHECK(args[1].offset == 1 && args[2].buffer == mission_orders_unit);
+                OA_CHECK(!args[4].offset && !args[7].offset && !args[8].offset);
+                OA_CHECK(!args[9].offset && !args[10].offset);
+                events[i] = {
+                    issue_script,
+                    mission_script_bytes[script++],
+                    nullptr,
+                    target_of(args[3]),
+                    static_cast<int32_t>(args[5].offset),
+                    static_cast<int32_t>(args[6].offset)
+                };
+            }
+        }
+        fixture.next = events;
+        fixture.run(row.name, static_cast<int32_t>(row.mission_scale), row.ids_items);
+        OA_CHECK(std::memcmp(&unit, &expected, sizeof(unit)) == 0);
+    }
+    OA_CHECK(script == std::size(mission_script_bytes));
+    OA_CHECK(type == std::size(mission_types));
+    for (const auto& row : numeric_lines) {
+        Fixture fixture{};
+        auto& unit = fixture.recipient;
+        unit.flags = 0x1000020;
+        unit.motion = 1;
+        unit.level_override = 1.0f;
+        fixture.definition.trait_flags = row.traits;
+        fixture.choice_result = row.choice;
+        fixture.next = row.events;
+        auto expected = unit;
+        expected.flags = row.flags;
+        expected.level_override = std::bit_cast<float>(row.level);
+        const int16_t ids[] = {1, row.second_id};
+        fixture.run(row.text, row.scale, ids);
+        OA_CHECK(std::memcmp(&unit, &expected, sizeof(unit)) == 0);
+    }
+}
+
+} // namespace lines
+
 } // namespace
 
 int main() {
+    lines::check_lines();
+    check_placement_names();
     for (const auto name : order_text_not_implemented)
         std::printf("not implemented %.*s\n", static_cast<int>(name.size()), name.data());
     for (const auto& c : count_cargo_cases)
@@ -903,8 +1566,20 @@ int main() {
     check_numbers();
     check_choice();
 #ifndef _WIN32
-    expect_abort("not implemented: find_placed_unit\n", [] {
-        (void)find_placed_unit("Zinc", PlacedUnits{}, nullptr);
+    expect_abort("bad index: mission placements\n", [] {
+        const MissionPlacement rows[1]{};
+        (void)find_placed_unit("Zinc", {rows, {}, {}, 1}, nullptr);
+    });
+    expect_abort("bad index: mission placements\n", [] {
+        KingdomsUnit* slots[1]{};
+        (void)find_placed_unit("Zinc", {{}, slots, {}, 1}, nullptr);
+    });
+    expect_abort("bad index: placement names\n", [] {
+        KingdomsUnit unit{};
+        KingdomsUnit* slots[] = {&unit};
+        const MissionPlacement rows[] = {{1}};
+        const char* const names[] = {nullptr};
+        (void)find_placed_unit("Zinc", {rows, slots, names, 1}, nullptr);
     });
     expect_abort("bad index: carried units\n", [] {
         KingdomsUnit carrier{};
@@ -932,14 +1607,14 @@ int main() {
         KingdomsUnit unit{};
         unit.callback_list = 1;
         KingdomsOrder nodes[1]{};
-        notify_unit_callbacks(unit, nodes, 0, nullptr);
+        notify_unit_callbacks(unit, nodes, 0, nullptr, nullptr);
     });
     expect_abort("missing call: unit callback\n", [] {
         KingdomsUnit unit{};
         unit.callback_list = 1;
         KingdomsOrder nodes[2]{};
         nodes[1].self = 1;
-        notify_unit_callbacks(unit, nodes, 0, nullptr);
+        notify_unit_callbacks(unit, nodes, 0, nullptr, nullptr);
     });
 #endif
     return oa::test::check_exit_status();

@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/sim/scenario/scenario_script.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/sim/script_vm.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
@@ -105,25 +106,86 @@ inline constexpr PlainSweepCase plain_sweep_cases[] = {
 // End of reference cases ygnxgxwxmj.
 // clang-format on
 
-/// The event must leave a plain map alone without accepting any other map kind.
+// clang-format off
+// Reference cases, generated: set vtvkqtrnsy, 2 cases. Do not edit by hand.
+enum MapFrameBuffer : int8_t { map_frame_holder, map_frame_machine };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MapFrameRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MapFrameCase {
+    const char* name{};
+    MapFrameRef self{};
+    uint8_t holder_loaded{};
+    MapFrameRef holder_owner{};
+    /// Index into map_frame_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr MapFrameCase map_frame_cases[] = {
+    {"fresh", {map_frame_holder, 0}, 0u, {map_frame_machine, 0}, 0, 1},
+    {"restored", {map_frame_holder, 0}, 1u, {map_frame_machine, 0}, 1, 1},
+};
+enum MapFrameCalled : uint8_t { map_frame_calls_advance };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct MapFrameCall {
+    MapFrameCalled called{};
+    uint8_t argument_count{};
+    MapFrameRef arguments[2]{};
+    MapFrameRef result{};
+};
+inline constexpr MapFrameCall map_frame_calls[] = {
+    {map_frame_calls_advance, 2, {{map_frame_machine, 0}, {-1, 1}}, {-1, 0}},
+    {map_frame_calls_advance, 2, {{map_frame_machine, 0}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases vtvkqtrnsy.
+// clang-format on
+
+/// Check both frame handlers and the defeat policy they share.
 void check_map_tick() {
     using Kind = sim::scenario::MapScriptKind;
+    namespace vm = oa::sim::script_vm;
     sim::scenario::ActiveMapScript script{};
     for (const auto& row : plain_sweep_cases) {
-        script.kind = Kind::plain;
-        script.holder.loaded = row.holder_ready;
-        OA_CHECK(app::skirmish_map_sweep(script) == row.result);
-        OA_CHECK(script.holder.loaded == row.holder_ready);
+        for (auto kind : {Kind::plain, Kind::cob}) {
+            script.kind = kind;
+            script.holder.loaded = row.holder_ready;
+            OA_CHECK(app::skirmish_map_sweep(script) == row.result);
+            OA_CHECK(script.holder.loaded == row.holder_ready);
+        }
+    }
+    for (const auto& row : map_frame_cases) {
+        script.kind = Kind::cob;
+        script.holder.loaded = row.holder_loaded;
+        constexpr uint32_t code[]{
+            vm::opcode::push_constant, 1000, vm::opcode::sleep, vm::opcode::return_
+        };
+        constexpr uint32_t entries[]{0};
+        vm::Vm machine(vm::Program{code, entries});
+        OA_CHECK(machine.start(0).ok() && machine.tick(0).ok());
+        const auto before = machine.context(0).sleep_remaining;
+        const auto& call = map_frame_calls[row.first_call];
+        OA_CHECK(
+            row.call_count == 1 && call.called == map_frame_calls_advance &&
+            call.argument_count == 2
+        );
+        OA_CHECK(call.arguments[0].buffer == row.holder_owner.buffer);
+        OA_CHECK(app::tick_skirmish_map(script, &machine));
+        OA_CHECK(machine.context(0).sleep_remaining == before - call.arguments[1].offset);
+        OA_CHECK(script.holder.loaded == row.holder_loaded);
     }
     for (const auto& row : plain_map_tick_cases) {
         script.kind = Kind::plain;
         script.holder.loaded = row.holder_ready;
-        OA_CHECK(app::tick_skirmish_map(script));
+        OA_CHECK(app::tick_skirmish_map(script, nullptr));
         OA_CHECK(script.holder.loaded == row.holder_ready);
     }
     for (const auto kind : {Kind::none, Kind::cob, Kind::scenario}) {
         script.kind = kind;
-        OA_CHECK(!app::tick_skirmish_map(script));
+        OA_CHECK(!app::tick_skirmish_map(script, nullptr));
     }
 }
 
@@ -193,7 +255,7 @@ void check_routes() {
     env.defs = types;
     env.def_count = 2;
     env.motion = {motions, ids, 2, 2, paths};
-    std::array<app::MatchFormations::Squads, 2> membership{};
+    std::array<app::MatchFormations::Squads, OA_KINGDOMS_PLAYER_COUNT> membership{};
     sim::orders::KingdomsOrder head[2]{};
     uint8_t used[] = {0, 1};
     sim::orders::OrderStore orders{head, used, 2, 1};

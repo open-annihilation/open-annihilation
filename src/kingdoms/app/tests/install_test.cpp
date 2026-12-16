@@ -78,7 +78,8 @@ constexpr const char* kMenu =
     "pointer, and Exit ends the game. Play the Machine opens skirmish setup. Credits plays over "
     "the menu.\n"
     "The frame is not presented: this run has no window.\n"
-    "No skirmish, campaign, saved game or network game can be started.\n";
+    "Play starts a fixed skirmish. Escape returns to setup. Saved games and network play are "
+    "unavailable.\n";
 
 std::string
 run_installed(const oa::kingdoms::app::Launch& launch, int expected_status, std::string& err) {
@@ -163,17 +164,23 @@ void check_skirmish_start(
     );
     oa::kingdoms::app::Launch menu{.folder = installation, .headless = true};
     menu.skip_intro = true;
-    menu.frame_limit = 5;
+    menu.frame_limit = 7;
     menu.input_events = scratch / "play.json";
     {
         std::ofstream events(menu.input_events);
         events << R"({"steps":[)";
-        for (int frame = 2; frame <= 5; ++frame) {
-            const int x = frame == 2 ? 121 : frame == 5 ? 78 : 563;
+        // Start, return to setup and start again before leaving the dialog.
+        for (int frame = 2; frame <= 7; ++frame) {
+            const int x = frame == 2 ? 121 : frame == 7 ? 78 : 563;
             const int y = frame == 2 ? 298 : 432;
             if (frame != 2)
                 events << ',';
             events << R"({"frame":)" << frame << R"(,"events":[)";
+            if (frame == 4 || frame == 6) {
+                events << R"({"kind":"key_down","scancode":41,"keycode":27},)"
+                          R"({"kind":"key_up","scancode":41,"keycode":27}]})";
+                continue;
+            }
             for (const auto* kind : {"pointer_move", "button_down", "button_up"}) {
                 if (std::string_view(kind) != "pointer_move")
                     events << ',';
@@ -211,6 +218,7 @@ void check_skirmish_start(
         OA_CHECK(log.find(" ARAKING #14 XYZ ", first) < second);
         OA_CHECK(log.find(" TARNECRO #59 XYZ ", second) != std::string_view::npos);
         OA_CHECK(log.find("LIVE slot ", second + 1) == std::string_view::npos);
+        OA_CHECK(log.find("Skirmish battle at tick 1,", second) != std::string_view::npos);
     };
     if (retry == std::string::npos)
         return;

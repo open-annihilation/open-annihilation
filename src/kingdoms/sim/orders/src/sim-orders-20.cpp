@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
+#include <utility>
 
 namespace oa::kingdoms::sim::orders {
 namespace {
@@ -184,7 +185,18 @@ void issue_weapon_order(
     if (!hooks.issue_order)
         missing_call("issue_order");
     hooks.issue_order(
-        script, append_order, unit, nullptr, nullptr, slot, count, 0, 0, nullptr, nullptr
+        hooks.choice.context,
+        script,
+        append_order,
+        unit,
+        nullptr,
+        nullptr,
+        slot,
+        count,
+        0,
+        0,
+        nullptr,
+        nullptr
     );
 }
 
@@ -219,7 +231,8 @@ void notify_unit_callbacks(
     const KingdomsUnit& unit,
     std::span<const KingdomsOrder> orders,
     int32_t code,
-    void (*notify)(oa_ref32, int32_t)
+    void* context,
+    void (*notify)(void*, oa_ref32, int32_t)
 ) noexcept {
     for (oa_ref32 link = unit.callback_list; link != 0; link = orders[link].link_next) {
         if (link >= orders.size())
@@ -229,7 +242,7 @@ void notify_unit_callbacks(
             continue;
         if (notify == nullptr)
             missing_call("unit callback");
-        notify(object, code);
+        notify(context, object, code);
     }
 }
 
@@ -314,20 +327,290 @@ int32_t unfinished_build_target(
     return 1;
 }
 
-KingdomsUnit* find_placed_unit(const char*, const PlacedUnits&, const KingdomsUnit*) noexcept {
-    not_implemented("find_placed_unit");
+KingdomsUnit*
+find_placed_unit(const char* name, const PlacedUnits& placed, const KingdomsUnit* after) noexcept {
+    if (placed.count <= 0)
+        return nullptr;
+    const auto count = static_cast<std::size_t>(placed.count);
+    if (count > placed.rows.size() || count > placed.units.size())
+        bad_index("mission placements");
+    const auto text = [&](oa_ref32 ref) -> const char* {
+        if (!ref)
+            return nullptr;
+        if (ref >= placed.names.size())
+            bad_index("placement names");
+        return placed.names[ref];
+    };
+
+    struct Table {
+        std::span<const MissionPlacement> schema;
+        std::span<KingdomsUnit* const> units;
+        int32_t count;
+    };
+
+    const Table table{placed.rows, placed.units, placed.count};
+    return oa::sim::unit_tests_shared::find_script_unit(
+        table, name, after, [&](const MissionPlacement& row) {
+            return std::pair{text(row.identifier), text(row.unit_name)};
+        }
+    );
 }
 
+namespace {
+
+constexpr uint32_t selectable_bit = 0x20u;
+constexpr uint32_t move_command = 2;
+constexpr uint32_t attack_command = 3;
+constexpr uint32_t unload_command = 5;
+constexpr uint32_t guard_command = 7;
+constexpr uint32_t patrol_command = 9;
+constexpr int32_t attack_move = -1;
+constexpr int32_t mobile_build_count = 1;
+constexpr int32_t no_piece = -1;
+constexpr int32_t mark_carry = 1;
+constexpr int32_t destruct = 1;
+constexpr int32_t reclaim_area = 1;
+constexpr uint32_t move_shift = 16;
+constexpr uint32_t fire_shift = 18;
+constexpr uint32_t standing_mask = OA_KINGDOMS_UNIT_MOVE_ORDER | OA_KINGDOMS_UNIT_FIRE_ORDER;
+
+using oa::sim::unit_tests_shared::DecimalNumbers;
+using oa::sim::unit_tests_shared::ScriptEffect;
+using CommandFields = oa::sim::unit_tests_shared::ArgumentReader<DecimalNumbers>;
+
+/// Applies a standing move and fire pair, or the single fire mode if the pair is invalid.
+void standing_orders(KingdomsUnit& unit, OrderArguments args) noexcept {
+    int32_t move{}, fire{};
+    if (!args.integer(move) || move < 0 || move > standing_mode_two)
+        return;
+    if (!args.integer(fire) || fire < 0 || fire > standing_mode_two) {
+        set_standing_fire_order(&unit, move);
+        return;
+    }
+    unit.flags = (unit.flags & ~standing_mask) | (static_cast<uint32_t>(move) << move_shift) |
+                 (static_cast<uint32_t>(fire) << fire_shift);
+}
+
+} // namespace
+
 void sim_parse_order_text(
-    const OrderTextHooks&,
-    KingdomsUnit&,
-    const KingdomsUnitDef&,
-    std::span<const int16_t>,
-    const char*,
-    const PlacedUnits&,
-    int32_t
+    const OrderTextHooks& hooks,
+    KingdomsUnit& unit,
+    const KingdomsUnitDef& definition,
+    std::span<const int16_t> build_ids,
+    const char* text,
+    const PlacedUnits& placed,
+    int32_t mission_scale
 ) noexcept {
-    not_implemented("sim_parse_order_text");
+    const auto named = [&](const char* name) {
+        if (!hooks.choice.script_index)
+            missing_call("script_index");
+        return hooks.choice.script_index(hooks.choice.context, name);
+    };
+    const auto type_id = [&](const char* name) {
+        if (!hooks.find_unit_type_id)
+            missing_call("find_unit_type_id");
+        return hooks.find_unit_type_id(hooks.choice.context, name);
+    };
+    const auto queue = [&](uint8_t script,
+                           KingdomsUnit* target = nullptr,
+                           const OrderPoint* point = nullptr,
+                           int32_t value = 0,
+                           int32_t count = 0,
+                           const OrderPoint* first = nullptr,
+                           const OrderPoint* last = nullptr) {
+        if (!hooks.issue_order)
+            missing_call("issue_order");
+        hooks.issue_order(
+            hooks.choice.context,
+            script,
+            append_order,
+            unit,
+            target,
+            point,
+            value,
+            count,
+            0,
+            first ? reclaim_area : 0,
+            first,
+            last
+        );
+    };
+    const auto command = [&](KingdomsUnit& actor, char letter, CommandFields fields) {
+        OrderArguments args{fields.at};
+        char name[oa::sim::unit_tests_shared::token_bytes]{};
+        OrderPoint point{};
+        const auto chosen = [&](uint32_t code,
+                                KingdomsUnit* target,
+                                const OrderPoint* where,
+                                int32_t value = 0,
+                                int32_t count = 0) {
+            const uint8_t script = hooks.choose(code, actor, target, where);
+            if (!script)
+                return ScriptEffect::none;
+            queue(script, target, where, value, count);
+            if (code == patrol_command || (code == attack_command && where))
+                return ScriptEffect::explicit_selection;
+            return ScriptEffect::ordered;
+        };
+        switch (letter) {
+        case 'a':
+        case 'A':
+            if (args.point(point, mission_scale))
+                return chosen(attack_command, nullptr, &point);
+            if (fields.name(name).read == 0)
+                break;
+            if (const uint16_t type = type_id(name)) {
+                queue(named("ATTACKUTYPE"), nullptr, nullptr, type);
+                return ScriptEffect::ordered;
+            }
+            if (auto* target = find_placed_unit(name, placed, nullptr))
+                return chosen(attack_command, target, nullptr);
+            break;
+        case 'b':
+        case 'B': {
+            if (*fields.at == 'w' || *fields.at == 'W') {
+                issue_weapon_order(hooks, actor, fields.at - 1);
+                break;
+            }
+            int32_t count = default_build_count;
+            if (fields.name(name).integer(count).read == 0)
+                break;
+            if (!actor.motion) {
+                if (const uint16_t type = type_id(name)) {
+                    queue(named("BUILDINGBUILD"), nullptr, nullptr, type, count);
+                    return ScriptEffect::ordered;
+                }
+                break;
+            }
+            if (fields.stopped || !OrderArguments{fields.at}.point(point, mission_scale))
+                break;
+            const uint16_t type = type_id(name);
+            if (type && build_list_has_type(definition, build_ids, type)) {
+                const bool flies = (definition.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0;
+                queue(
+                    named(flies ? "VTOL_MobileBuild" : "MOBILEBUILD"),
+                    nullptr,
+                    &point,
+                    type,
+                    mobile_build_count
+                );
+                return ScriptEffect::ordered;
+            }
+            break;
+        }
+        case 'c':
+        case 'C':
+            if (definition.cloak_cost > 0.0f)
+                actor.flags |= OA_KINGDOMS_UNIT_CLOAKED;
+            break;
+        case 'd':
+        case 'D':
+            queue(named("SELFDESTRUCTFG"), nullptr, nullptr, destruct);
+            return ScriptEffect::explicit_selection;
+        case 'g':
+        case 'G':
+        case 'i':
+        case 'I': {
+            if (fields.name(name).read == 0)
+                break;
+            auto* target = find_placed_unit(name, placed, nullptr);
+            if (!target)
+                break;
+            if (letter == 'g' || letter == 'G')
+                return chosen(guard_command, target, nullptr);
+            if (!hooks.send_carry_link)
+                missing_call("send_carry_link");
+            hooks.send_carry_link(hooks.choice.context, actor, *target, no_piece, 0, mark_carry);
+            break;
+        }
+        case 'm':
+        case 'M': {
+            const bool attack = *fields.at == 'a' || *fields.at == 'A';
+            if (attack)
+                args.remaining.remove_prefix(1);
+            if (args.point(point, mission_scale))
+                return chosen(move_command, nullptr, &point, 0, attack ? attack_move : 0);
+            break;
+        }
+        case 'o':
+        case 'O':
+            standing_orders(actor, args);
+            break;
+        case 'p':
+        case 'P': {
+            if (!args.point(point, mission_scale))
+                break;
+            int32_t dwell{};
+            (void)args.ticks(dwell);
+            return chosen(patrol_command, nullptr, &point, dwell);
+        }
+        case 'r':
+        case 'R': {
+            if (!args.point(point, mission_scale))
+                break;
+            float x{}, z{};
+            if (!args.number(x))
+                return chosen(reclaim_command, nullptr, &point);
+            if (!args.number(z))
+                break;
+            const OrderPoint last{scale_coord(x, mission_scale), 0, scale_coord(z, mission_scale)};
+            if (const uint8_t script = hooks.choose(reclaim_command, actor, nullptr, nullptr)) {
+                queue(script, nullptr, nullptr, 0, 0, &point, &last);
+                return ScriptEffect::ordered;
+            }
+            break;
+        }
+        case 's':
+        case 'S':
+            queue(named("MAKESELECTABLE"));
+            return ScriptEffect::explicit_selection;
+        case 'u':
+        case 'U':
+            if (args.point(point, mission_scale))
+                return chosen(unload_command, nullptr, &point);
+            break;
+        case 'v':
+        case 'V': {
+            float level{};
+            if (args.number(level))
+                actor.level_override = level;
+            break;
+        }
+        case 'w':
+        case 'W': {
+            if (*fields.at == 'a' || *fields.at == 'A') {
+                ++fields.at;
+                auto* target = fields.name(name, false).read
+                                   ? find_placed_unit(name, placed, nullptr)
+                                   : &actor;
+                if (!target)
+                    break;
+                queue(named("WAITFORATTACK"), target);
+            } else {
+                int32_t duration{}, radius{};
+                if (!args.ticks(duration))
+                    break;
+                (void)args.integer(radius);
+                const uint32_t scaled =
+                    static_cast<uint32_t>(radius) * static_cast<uint32_t>(mission_scale);
+                queue(named("WAIT"), nullptr, nullptr, duration, static_cast<int32_t>(scaled));
+            }
+            return ScriptEffect::ordered;
+        }
+        default:
+            break;
+        }
+        return ScriptEffect::none;
+    };
+    oa::sim::unit_tests_shared::run_unit_script<DecimalNumbers>(
+        unit,
+        text,
+        selectable_bit,
+        oa::sim::unit_tests_shared::LongCommand::skip,
+        command,
+        [&](KingdomsUnit&) { queue(named("MAKESELECTABLE")); }
+    );
 }
 
 int32_t util_count_children(

@@ -47,6 +47,8 @@ MatchSoftware::MatchSoftware(
 }
 
 MatchSoftware::~MatchSoftware() {
+    if (health_texture)
+        backend.release_surface(health_texture);
     for (auto& item : animations) {
         auto& binding = item.second.binding;
         if (binding.owns_texture) {
@@ -54,6 +56,40 @@ MatchSoftware::~MatchSoftware() {
             backend.release_surface(handle);
         }
     }
+}
+
+void MatchSoftware::bind_health(ui::hud::BattleFrameDisplay& target) {
+    if (!health_texture) {
+        constexpr int32_t steps = 30;
+        constexpr int32_t rows = 5;
+        constexpr int32_t columns = steps + 2;
+        constexpr int32_t height = (steps + 1) * rows;
+        int32_t width{}, stride_rows{};
+        const auto draw = drawing();
+        present::core::render_round_surface_extent(draw, columns, height, width, stride_rows);
+        if (width <= 0 || stride_rows <= 0)
+            ui::hud::not_implemented("health plate dimensions");
+        while (width < columns)
+            width *= 2;
+        while (stride_rows < height)
+            stride_rows *= 2;
+        health_scale = static_cast<float>(rows) / static_cast<float>(stride_rows);
+        constexpr uint16_t black = 0x8000;
+        constexpr uint16_t red = 0xfc00, yellow = 0xffe0, green = 0x83e0;
+        health_samples.assign(static_cast<size_t>(width) * stride_rows, black);
+        for (int32_t step = 1; step <= steps; ++step) {
+            const auto ink = step < 10 ? red : step < 20 ? yellow : green;
+            for (int32_t y = 1; y < rows - 1; ++y)
+                std::fill_n(health_samples.data() + (step * rows + y) * width + 1, step, ink);
+        }
+        constexpr int32_t rgb555 = 2;
+        const auto device = acquire();
+        health_texture =
+            draw.bind_surface(this, device, rgb555, width, stride_rows, health_samples, 0);
+        leave();
+    }
+    target.bar_texture = health_texture;
+    target.bar_scale = health_scale;
 }
 
 void MatchSoftware::upload_animation(const formats::gaf::Sequence& sequence, bool argb4444) {
@@ -172,14 +208,17 @@ void MatchSoftware::draw_animation(
     if (indexed)
         record.sample_key = saved_key;
 
-    if (!elevation)
-        return;
+    if (elevation)
+        anchor_picture(start, at.y, *elevation);
+}
+
+void MatchSoftware::anchor_picture(std::size_t start, int32_t foot, int32_t elevation) {
     // Blended layers, including the shadow of a shot, stay on the ground.
     for (auto& command : std::span(world).subspan(start)) {
         if (command.texture && command.keyed && !command.blend) {
             command.upright = true;
-            command.foot = at.y;
-            command.elevation = *elevation;
+            command.foot = foot;
+            command.elevation = elevation;
         }
     }
 }
@@ -279,8 +318,13 @@ present::core::HandlerDrawHooks MatchSoftware::drawing() {
                     oa_ref32 device,
                     int32_t primitive,
                     std::span<const KingdomsDrawVertex> vertices) {
-        display(context, device)
-            .backend.draw_batch(primitive, vertices, static_cast<int32_t>(vertices.size()));
+        auto& active = display(context, device);
+        if (active.recording && !vertices.empty()) {
+            auto& batch = active.world.emplace_back();
+            batch.primitive = primitive;
+            batch.lines.assign(vertices.begin(), vertices.end());
+        } else
+            active.backend.draw_batch(primitive, vertices, static_cast<int32_t>(vertices.size()));
     };
     return draw;
 }
@@ -325,7 +369,11 @@ ui::hud::DragHooks selection_drawing(ui::hud::BattleView& view) {
                     uint32_t kind,
                     std::span<const present::core::HandlerVertex> vertices) {
         const auto& h = static_cast<ui::hud::BattleView*>(context)->hooks;
-        h.lines(h.context, device, static_cast<int32_t>(kind), vertices);
+        // The pointer band belongs to the desktop. The selection rings stay on the ground.
+        display(h.context, device)
+            .backend.draw_batch(
+                static_cast<int32_t>(kind), vertices, static_cast<int32_t>(vertices.size())
+            );
     };
     return draw;
 }
@@ -431,8 +479,12 @@ void MatchSoftware::bind_view(
     h.quad = [](void* context,
                 oa_ref32 device,
                 oa_ref32 texture,
-                std::span<const KingdomsDrawVertex, 4> corners) {
-        draw_quad(display(context, device), texture, corners.data());
+                std::span<const KingdomsDrawVertex, 4> corners,
+                const KingdomsUnit* unit) {
+        auto& active = display(context, device);
+        draw_quad(active, texture, corners.data());
+        if (active.recording && unit)
+            active.world.back().label = KingdomsPoint{unit->pos_x, unit->pos_y, unit->pos_z};
     };
     h.lines = draw.lines;
 

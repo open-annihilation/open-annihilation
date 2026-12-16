@@ -88,6 +88,59 @@ BuildMenu& ui_hud_load_build_buttons(BuildMenu& menu, const BuildMenuHooks& hook
     return menu;
 }
 
+void ui_hud_open_build_menu(BuildMenu& menu, KingdomsWindow& desktop, CommandUi& ui) {
+    auto* build = find_child(ui, desktop, "BuildMenu");
+    if (!build)
+        return;
+    const gui::ToolkitAccess access(ui.store, ui.hooks);
+    menu.count = 0;
+    while (menu.count < access.child_count(build)) {
+        auto& button = *access.child_at(build, menu.count);
+        if (menu.bottom_up) {
+            button.left = (menu.count % menu.columns) * menu.width;
+            button.top = menu.span_y - (menu.count / menu.columns + 1) * menu.height;
+        } else {
+            button.left = (menu.count / menu.rows) * menu.width;
+            button.top = (menu.count % menu.rows) * menu.height;
+        }
+        ++menu.count;
+    }
+    // A full row (or column) leaves room to start the next one.
+    if (menu.bottom_up) {
+        const int32_t columns =
+            menu.count < menu.columns ? menu.count % menu.columns : menu.columns;
+        gui::toolkit_ops::window_set_width(build, columns * menu.width, access);
+        const int32_t height = (menu.count / menu.columns + 1) * menu.height;
+        build->top = menu.span_y - height;
+        gui::toolkit_ops::window_set_height(build, height, access);
+    } else {
+        gui::toolkit_ops::window_set_width(
+            build, (menu.count / menu.rows + 1) * menu.width, access
+        );
+        const int32_t rows = menu.count < menu.rows ? menu.count % menu.rows : menu.rows;
+        gui::toolkit_ops::window_set_height(build, rows * menu.height, access);
+    }
+}
+
+void ui_hud_place_unit_menu(
+    BuildMenu& menu, KingdomsWindow* desktop, CommandUi& ui, oa_ref32 screen
+) {
+    if (!desktop)
+        return;
+    const gui::ToolkitAccess access(ui.store, ui.hooks, screen);
+    const auto* side = find_child(ui, *desktop, "UnitMenu");
+    menu.span_x = side ? side->left : access.desktop_width();
+    menu.columns = menu.span_x / menu.width;
+    if (!menu.columns)
+        menu.columns = 1;
+    const auto* bar = find_child(ui, *desktop, "BottomBar");
+    menu.span_y = bar ? bar->top : access.desktop_height();
+    menu.rows = menu.span_y / menu.height;
+    if (!menu.rows)
+        menu.rows = 1;
+    ui_hud_open_build_menu(menu, *desktop, ui);
+}
+
 void ui_hud_close_build_menu(
     BuildMenu& menu, KingdomsWindow* desktop, CommandUi& ui, const BuildMenuHooks& hooks
 ) {

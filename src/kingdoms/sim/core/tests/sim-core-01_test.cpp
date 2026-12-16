@@ -3417,8 +3417,8 @@ void check_removed_sight() {
         self.env.map.plots = plots;
         self.env.footprint.stamp_class_grids = [](void*, KingdomsUnit&) { add("classes "); };
         // A second unit in the last slot has a pending footprint in this cell.
-        cell.head = 8;
-        auto& other = self.units[7];
+        cell.head = static_cast<uint32_t>(self.env.unit_count - 1);
+        auto& other = self.units[cell.head];
         other.flags = c.other_flags;
         other.footprint_x = c.other_width;
         other.footprint_z = c.other_depth;
@@ -7796,6 +7796,48 @@ void check_recorded_placement() {
     }
 }
 
+// Reference cases, generated: set pxmnnnkpvs, 3 cases. Do not edit by hand.
+enum ColumnBuffer : int8_t { column_point };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ColumnRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ColumnCase {
+    const char* name{};
+    ColumnRef where{};
+    int32_t size{};
+    int32_t time{};
+    int32_t layer{};
+};
+
+inline constexpr ColumnCase column_cases[] = {
+    {"above", {column_point, 0}, 7, 15, 9},
+    {"corpse", {column_point, 0}, 15, 900, 9},
+    {"signed", {column_point, 0}, -1, -2, -3},
+};
+// End of reference cases pxmnnnkpvs.
+
+void check_effect_column() {
+    using oa::kingdoms::sim::map::CellPoint;
+    // Input points from the recorded buffers.
+    constexpr CellPoint points[] = {
+        {-1935006193, 1234030595, 1853872077},
+        {1236315440, 269842682, -1421265670},
+        {1846095465, -1686070940, -2137455484}
+    };
+    size_t index = 0;
+    for (const auto& c : column_cases) {
+        auto point = points[index];
+        units::sim_effect_column(point, c.size, c.time, c.layer);
+        OA_CHECK(std::memcmp(&point, &points[index], sizeof point) == 0);
+        ++index;
+    }
+}
+
 void check_layout() {
     std::printf("message\n");
     OA_CHECK(sizeof(UnitSpawnMessage) == 31);
@@ -7829,6 +7871,7 @@ int main() {
     check_ground_spawn();
     check_recorded_fill();
     check_recorded_placement();
+    check_effect_column();
     check_layout();
     check_ends();
     check_player_walk();

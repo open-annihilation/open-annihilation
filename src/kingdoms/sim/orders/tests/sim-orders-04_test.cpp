@@ -21,13 +21,13 @@
 #endif
 
 using oa::kingdoms::KingdomsGame;
+using oa::kingdoms::sim::movement::Motion;
 using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::KingdomsWeapon;
 using oa::kingdoms::sim::orders::ActivateReadiness;
 using oa::kingdoms::sim::orders::BuilderSquadHooks;
-using oa::kingdoms::sim::orders::MotionView;
 using oa::kingdoms::sim::orders::RepairCollector;
 using oa::kingdoms::sim::orders::RepairTargetList;
 using oa::kingdoms::sim::orders::UnitRange;
@@ -47,7 +47,6 @@ using oa::kingdoms::sim::orders::sim_sum_squad_footprint_span;
 using oa::kingdoms::sim::orders::sim_sum_squad_weapon_field;
 using oa::kingdoms::sim::orders::sim_unit_matches_build_class;
 using oa::kingdoms::sim::orders::sim_walk_builder_orders;
-using oa::kingdoms::sim::orders::unit_credit_state;
 
 namespace orders = oa::kingdoms::sim::orders;
 
@@ -63,7 +62,7 @@ struct World {
     KingdomsWeapon weapon{};
     KingdomsPlayer seat{};
     KingdomsPlayer other_seat{};
-    MotionView motion{};
+    Motion motion{};
     orders::BuildSquadTable table{};
     orders::OrderPiece pieces[8]{};
     uint8_t piece_used[8]{};
@@ -132,7 +131,7 @@ KingdomsPlayer* owner_of(void*, const KingdomsUnit& unit) {
     return &active->seat;
 }
 
-const MotionView* motion_of(void*, const KingdomsUnit&) {
+const Motion* motion_of(void*, const KingdomsUnit&) {
     return &active->motion;
 }
 
@@ -221,7 +220,7 @@ void play_alarm(void*, KingdomsUnit&) {
     active->alarmed = true;
 }
 
-int32_t sound_playing(void*, KingdomsUnit&) {
+int32_t on_screen(void*, KingdomsUnit&) {
     ++active->sound_checks;
     return 0;
 }
@@ -286,6 +285,10 @@ void bind(World& world) {
     world.hooks.unit_array = unit_array;
     world.hooks.seat_units = seat_units;
     world.hooks.unit_worth = unit_worth;
+    world.hooks.weapon_damage = [](void*, const KingdomsWeapon& weapon, const KingdomsUnit&) {
+        OA_CHECK(&weapon == &active->weapon);
+        return active->worth;
+    };
     world.hooks.hud_interest = hud_interest;
     world.hooks.probe_placement = probe_placement;
     world.hooks.phase_mark = phase_mark;
@@ -298,7 +301,7 @@ void bind(World& world) {
     world.hooks.set_target = set_target;
     world.hooks.activity_byte = activity_byte;
     world.hooks.play_alarm = play_alarm;
-    world.hooks.sound_playing = sound_playing;
+    world.hooks.on_screen = on_screen;
     world.hooks.play_unit_sound = play_unit_sound;
 }
 
@@ -2269,8 +2272,9 @@ struct ReactionTrace {
                                                : react_calls_capture;
             return static_cast<uint8_t>(f.call(kind, {{react_behavior, 0}}).offset);
         };
-        h.unit_worth = [](void* p, const KingdomsUnit& u) {
+        h.weapon_damage = [](void* p, const KingdomsWeapon& weapon, const KingdomsUnit& u) {
             auto& f = trace(p);
+            OA_CHECK(&weapon == &f.weapon);
             return static_cast<int32_t>(f.call(react_calls_worth, {f.ref(u)}).offset);
         };
         h.in_range = [](void* p, const KingdomsUnit& a, const KingdomsUnit& b, uint32_t slot) {
@@ -2295,7 +2299,7 @@ struct ReactionTrace {
             auto& f = trace(p);
             f.call(react_calls_set, {f.ref(a), f.ref(b), {-1, slot}});
         };
-        h.sound_playing = [](void* p, KingdomsUnit& u) {
+        h.on_screen = [](void* p, KingdomsUnit& u) {
             auto& f = trace(p);
             return static_cast<int32_t>(f.call(react_calls_playing, {f.ref(u)}).offset);
         };
@@ -2551,7 +2555,7 @@ struct JitterTrace {
     KingdomsUnit pair[2]{};
     KingdomsUnitDef definition{};
     KingdomsWeapon weapon{};
-    orders::MotionView motion{};
+    Motion motion{};
 
     static JitterTrace& trace(void* context) { return *static_cast<JitterTrace*>(context); }
 
@@ -2597,7 +2601,7 @@ struct JitterTrace {
             OA_CHECK(slot == 0);
             return &trace(p).weapon;
         };
-        h.unit_motion = [](void* p, const KingdomsUnit&) -> const orders::MotionView* {
+        h.unit_motion = [](void* p, const KingdomsUnit&) -> const Motion* {
             return &trace(p).motion;
         };
         h.unit_worth = [](void* p, const KingdomsUnit& u) {
@@ -2642,7 +2646,7 @@ void check_jitter_cases() {
         JitterTrace f{c};
         f.definition.capability_flags = 0x80000000u;
         f.weapon.range = 16;
-        f.motion.gate = c.motion_gate;
+        f.motion.movement_class = c.motion_gate;
         for (auto& candidate : f.pair) {
             candidate.flags = c.pair_flags;
             candidate.activity = c.pair_activity;
@@ -3197,7 +3201,7 @@ void check_activate() {
         other.seat_byte = c.units_other_seat;
         other.flags = c.units_flags;
         other.motion = 1;
-        w.motion.yard = c.motion_speed;
+        w.motion.speed = c.motion_speed;
         w.script_id = c.script_kind;
         game->map_tiles_x = 5;
         game->map_tiles_y = 5;
@@ -3246,7 +3250,7 @@ void check_jitter() {
     KingdomsUnit builder = living();
     builder.flags = k_alive | k_armed;
     builder.motion = 1;
-    world.motion.gate = 0;
+    world.motion.movement_class = 0;
     world.weapon.range = 16;
     world.definition.capability_flags = 0x80000000u;
     game->units_per_player = 0x14;
@@ -3304,7 +3308,7 @@ void check_jitter() {
     game->units_per_player = 0x14;
     game->phase_timer.phase_marks = 0;
     world.ranged_index = 0;
-    world.motion.gate = 0;
+    world.motion.movement_class = 0;
     world.interest = 0;
     world.definition.capability_flags = 0x80000000u;
     candidate.flags = k_alive | 0x1u | k_armed;
@@ -3365,7 +3369,7 @@ void check_jitter() {
     OA_CHECK(state == reach_preview);
 
     candidate.pos_x = 0;
-    world.motion.gate = 1;
+    world.motion.movement_class = 1;
     world.weapon.range = 32;
     builder.motion = 1;
     state = 1;
@@ -3736,7 +3740,7 @@ void check_react() {
     world.sounded = false;
     self.credit_seat = 0;
     self.seat_byte = 0;
-    unit_credit_state(self) = 1;
+    self.credit_state = 1;
     game->local_seat = 0;
     sim_react_to_nearby_unit(*game, &other, self, 0, state, world.hooks);
     OA_CHECK(world.sounded);
@@ -3751,7 +3755,7 @@ KingdomsUnit* pick_two(
     KingdomsUnit builder = living();
     builder.flags = k_alive | k_armed;
     builder.motion = 1;
-    world.motion.gate = 0;
+    world.motion.movement_class = 0;
     world.weapon.range = 16;
     game->phase_timer.phase_marks = 0;
     game->players[0].occupied = 1;

@@ -47,9 +47,14 @@ struct BattleFrameHooks {
     void (*pass)(void*, oa_ref32 device, int32_t pass){};
     /// Binds a texture on the device stage. Null is fatal.
     void (*bind)(void*, oa_ref32 device, int32_t stage, oa_ref32 texture){};
-    /// Submits four corners in perimeter order. Null is fatal.
+    /// Submits four corners in perimeter order. The unit anchors a plate on a camera turn.
+    /// A desktop panel has no unit. A null drawing function is fatal.
     void (*quad)(
-        void*, oa_ref32 device, oa_ref32 texture, std::span<const sim::map::TerrainVertex, 4>
+        void*,
+        oa_ref32 device,
+        oa_ref32 texture,
+        std::span<const sim::map::TerrainVertex, 4>,
+        const KingdomsUnit* unit
     ){};
     /// Submits the device's line vertices in pairs. Null is fatal.
     void (*lines)(

@@ -3191,6 +3191,415 @@ void check_claim_and_clear() {
     }
 }
 
+// Reference cases, generated: set rhzykknjgx, 8 cases. Do not edit by hand.
+enum RetireShotBuffer : int8_t {
+    retire_shot_game,
+    retire_shot_shots,
+    retire_shot_spell,
+    retire_shot_objects
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RetireShotRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct RetireShotCase {
+    const char* name{};
+    RetireShotRef subject{};
+    RetireShotRef game_focus{};
+    uint32_t game_x{};
+    int32_t game_y{};
+    uint32_t game_z{};
+    uint16_t game_hold{};
+    RetireShotRef shots_weapon{};
+    int32_t shots_x{};
+    int32_t shots_y{};
+    int32_t shots_z{};
+    RetireShotRef shots_effect{};
+    RetireShotRef shots_a{};
+    RetireShotRef shots_b{};
+    RetireShotRef shots_c{};
+    uint32_t shots_flags{};
+    uint16_t spell_hold{};
+    RetireShotRef match{};
+    /// Index into retire_shot_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into retire_shot_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr RetireShotCase retire_shot_cases[] = {
+    {"followed with all dependencies",
+     {retire_shot_shots, 220},
+     {retire_shot_shots, 220},
+     1234567u,
+     -99988,
+     2276113356u,
+     901u,
+     {retire_shot_spell, 0},
+     -2147483647,
+     12345678,
+     -3,
+     {retire_shot_objects, 16},
+     {retire_shot_objects, 4},
+     {retire_shot_objects, 8},
+     {retire_shot_objects, 12},
+     2864434397u,
+     65535u,
+     {retire_shot_game, 0},
+     0,
+     35,
+     0,
+     5},
+    {"followed with no hold",
+     {retire_shot_shots, 220},
+     {retire_shot_shots, 220},
+     1234567u,
+     -99988,
+     2276113356u,
+     901u,
+     {retire_shot_spell, 0},
+     -2147483647,
+     12345678,
+     -3,
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     {retire_shot_game, 0},
+     35,
+     19,
+     5,
+     0},
+    {"following another shot",
+     {retire_shot_shots, 220},
+     {retire_shot_shots, 0},
+     1234567u,
+     -99988,
+     2276113356u,
+     901u,
+     {retire_shot_spell, 0},
+     -2147483647,
+     12345678,
+     -3,
+     {retire_shot_objects, 16},
+     {retire_shot_objects, 8},
+     {retire_shot_objects, 12},
+     {retire_shot_objects, 4},
+     4294967295u,
+     17u,
+     {retire_shot_game, 0},
+     54,
+     16,
+     5,
+     5},
+    {"no focus, no dependencies",
+     {retire_shot_shots, 220},
+     {-1, 0},
+     1234567u,
+     -99988,
+     2276113356u,
+     901u,
+     {retire_shot_spell, 0},
+     -2147483647,
+     12345678,
+     -3,
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     0u,
+     17u,
+     {retire_shot_game, 0},
+     70,
+     1,
+     10,
+     0},
+    {"first only",
+     {retire_shot_shots, 220},
+     {-1, 0},
+     1234567u,
+     -99988,
+     2276113356u,
+     901u,
+     {retire_shot_spell, 0},
+     -2147483647,
+     12345678,
+     -3,
+     {-1, 0},
+     {retire_shot_objects, 4},
+     {-1, 0},
+     {-1, 0},
+     1u,
+     17u,
+     {retire_shot_game, 0},
+     71,
+     5,
+     10,
+     1},
+    {"second only",
+     {retire_shot_shots, 220},
+     {retire_shot_shots, 0},
+     1234567u,
+     -99988,
+     2276113356u,
+     901u,
+     {retire_shot_spell, 0},
+     -2147483647,
+     12345678,
+     -3,
+     {-1, 0},
+     {-1, 0},
+     {retire_shot_objects, 8},
+     {-1, 0},
+     10u,
+     17u,
+     {retire_shot_game, 0},
+     76,
+     4,
+     11,
+     1},
+    {"third only",
+     {retire_shot_shots, 220},
+     {retire_shot_shots, 220},
+     1234567u,
+     -99988,
+     2276113356u,
+     901u,
+     {retire_shot_spell, 0},
+     -2147483647,
+     12345678,
+     -3,
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {retire_shot_objects, 12},
+     65280u,
+     17u,
+     {retire_shot_game, 0},
+     80,
+     23,
+     12,
+     1},
+    {"effect only",
+     {retire_shot_shots, 220},
+     {retire_shot_shots, 220},
+     1234567u,
+     -99988,
+     2276113356u,
+     901u,
+     {retire_shot_spell, 0},
+     -2147483647,
+     12345678,
+     -3,
+     {retire_shot_objects, 16},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     2u,
+     17u,
+     {retire_shot_game, 0},
+     103,
+     22,
+     13,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RetireShotChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr RetireShotChange retire_shot_changes[] = {
+    {retire_shot_game, 85672, 0x00}, {retire_shot_game, 85673, 0x00},
+    {retire_shot_game, 85674, 0x00}, {retire_shot_game, 85675, 0x00},
+    {retire_shot_game, 85740, 0x01}, {retire_shot_game, 85741, 0x00},
+    {retire_shot_game, 85742, 0x00}, {retire_shot_game, 85743, 0x80},
+    {retire_shot_game, 85744, 0x4e}, {retire_shot_game, 85745, 0x61},
+    {retire_shot_game, 85746, 0xbc}, {retire_shot_game, 85747, 0x00},
+    {retire_shot_game, 85748, 0xfd}, {retire_shot_game, 85749, 0xff},
+    {retire_shot_game, 85750, 0xff}, {retire_shot_game, 85751, 0xff},
+    {retire_shot_game, 85752, 0xff}, {retire_shot_game, 85753, 0xff},
+    {retire_shot_shots, 384, 0x00},  {retire_shot_shots, 385, 0x00},
+    {retire_shot_shots, 386, 0x00},  {retire_shot_shots, 387, 0x00},
+    {retire_shot_shots, 388, 0x00},  {retire_shot_shots, 389, 0x00},
+    {retire_shot_shots, 390, 0x00},  {retire_shot_shots, 391, 0x00},
+    {retire_shot_shots, 392, 0x00},  {retire_shot_shots, 393, 0x00},
+    {retire_shot_shots, 394, 0x00},  {retire_shot_shots, 395, 0x00},
+    {retire_shot_shots, 396, 0x00},  {retire_shot_shots, 397, 0x00},
+    {retire_shot_shots, 398, 0x00},  {retire_shot_shots, 399, 0x00},
+    {retire_shot_shots, 436, 0xdf},  {retire_shot_game, 85672, 0x00},
+    {retire_shot_game, 85673, 0x00}, {retire_shot_game, 85674, 0x00},
+    {retire_shot_game, 85675, 0x00}, {retire_shot_game, 85740, 0x01},
+    {retire_shot_game, 85741, 0x00}, {retire_shot_game, 85742, 0x00},
+    {retire_shot_game, 85743, 0x80}, {retire_shot_game, 85744, 0x4e},
+    {retire_shot_game, 85745, 0x61}, {retire_shot_game, 85746, 0xbc},
+    {retire_shot_game, 85747, 0x00}, {retire_shot_game, 85748, 0xfd},
+    {retire_shot_game, 85749, 0xff}, {retire_shot_game, 85750, 0xff},
+    {retire_shot_game, 85751, 0xff}, {retire_shot_game, 85752, 0x00},
+    {retire_shot_game, 85753, 0x00}, {retire_shot_shots, 436, 0x02},
+    {retire_shot_shots, 384, 0x00},  {retire_shot_shots, 385, 0x00},
+    {retire_shot_shots, 386, 0x00},  {retire_shot_shots, 387, 0x00},
+    {retire_shot_shots, 388, 0x00},  {retire_shot_shots, 389, 0x00},
+    {retire_shot_shots, 390, 0x00},  {retire_shot_shots, 391, 0x00},
+    {retire_shot_shots, 392, 0x00},  {retire_shot_shots, 393, 0x00},
+    {retire_shot_shots, 394, 0x00},  {retire_shot_shots, 395, 0x00},
+    {retire_shot_shots, 396, 0x00},  {retire_shot_shots, 397, 0x00},
+    {retire_shot_shots, 398, 0x00},  {retire_shot_shots, 399, 0x00},
+    {retire_shot_shots, 436, 0x02},  {retire_shot_shots, 388, 0x00},
+    {retire_shot_shots, 389, 0x00},  {retire_shot_shots, 390, 0x00},
+    {retire_shot_shots, 391, 0x00},  {retire_shot_shots, 436, 0x03},
+    {retire_shot_shots, 392, 0x00},  {retire_shot_shots, 393, 0x00},
+    {retire_shot_shots, 394, 0x00},  {retire_shot_shots, 395, 0x00},
+    {retire_shot_game, 85672, 0x00}, {retire_shot_game, 85673, 0x00},
+    {retire_shot_game, 85674, 0x00}, {retire_shot_game, 85675, 0x00},
+    {retire_shot_game, 85740, 0x01}, {retire_shot_game, 85741, 0x00},
+    {retire_shot_game, 85742, 0x00}, {retire_shot_game, 85743, 0x80},
+    {retire_shot_game, 85744, 0x4e}, {retire_shot_game, 85745, 0x61},
+    {retire_shot_game, 85746, 0xbc}, {retire_shot_game, 85747, 0x00},
+    {retire_shot_game, 85748, 0xfd}, {retire_shot_game, 85749, 0xff},
+    {retire_shot_game, 85750, 0xff}, {retire_shot_game, 85751, 0xff},
+    {retire_shot_game, 85752, 0x11}, {retire_shot_game, 85753, 0x00},
+    {retire_shot_shots, 396, 0x00},  {retire_shot_shots, 397, 0x00},
+    {retire_shot_shots, 398, 0x00},  {retire_shot_shots, 399, 0x00},
+    {retire_shot_shots, 436, 0x02},  {retire_shot_game, 85672, 0x00},
+    {retire_shot_game, 85673, 0x00}, {retire_shot_game, 85674, 0x00},
+    {retire_shot_game, 85675, 0x00}, {retire_shot_game, 85740, 0x01},
+    {retire_shot_game, 85741, 0x00}, {retire_shot_game, 85742, 0x00},
+    {retire_shot_game, 85743, 0x80}, {retire_shot_game, 85744, 0x4e},
+    {retire_shot_game, 85745, 0x61}, {retire_shot_game, 85746, 0xbc},
+    {retire_shot_game, 85747, 0x00}, {retire_shot_game, 85748, 0xfd},
+    {retire_shot_game, 85749, 0xff}, {retire_shot_game, 85750, 0xff},
+    {retire_shot_game, 85751, 0xff}, {retire_shot_game, 85752, 0x11},
+    {retire_shot_game, 85753, 0x00}, {retire_shot_shots, 384, 0x00},
+    {retire_shot_shots, 385, 0x00},  {retire_shot_shots, 386, 0x00},
+    {retire_shot_shots, 387, 0x00},
+};
+
+enum RetireShotCalled : uint8_t {
+    retire_shot_calls_attachment,
+    retire_shot_calls_effect,
+    retire_shot_calls_free_effect
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RetireShotCall {
+    RetireShotCalled called{};
+    uint8_t argument_count{};
+    RetireShotRef arguments[2]{};
+    RetireShotRef result{};
+};
+
+inline constexpr RetireShotCall retire_shot_calls[] = {
+    {retire_shot_calls_attachment, 2, {{retire_shot_objects, 4}, {-1, 1}}, {-1, 0}},
+    {retire_shot_calls_effect, 1, {{retire_shot_objects, 16}}, {-1, 0}},
+    {retire_shot_calls_free_effect, 1, {{retire_shot_objects, 16}}, {-1, 0}},
+    {retire_shot_calls_attachment, 2, {{retire_shot_objects, 8}, {-1, 1}}, {-1, 0}},
+    {retire_shot_calls_attachment, 2, {{retire_shot_objects, 12}, {-1, 1}}, {-1, 0}},
+    {retire_shot_calls_attachment, 2, {{retire_shot_objects, 8}, {-1, 1}}, {-1, 0}},
+    {retire_shot_calls_effect, 1, {{retire_shot_objects, 16}}, {-1, 0}},
+    {retire_shot_calls_free_effect, 1, {{retire_shot_objects, 16}}, {-1, 0}},
+    {retire_shot_calls_attachment, 2, {{retire_shot_objects, 12}, {-1, 1}}, {-1, 0}},
+    {retire_shot_calls_attachment, 2, {{retire_shot_objects, 4}, {-1, 1}}, {-1, 0}},
+    {retire_shot_calls_attachment, 2, {{retire_shot_objects, 4}, {-1, 1}}, {-1, 0}},
+    {retire_shot_calls_attachment, 2, {{retire_shot_objects, 8}, {-1, 1}}, {-1, 0}},
+    {retire_shot_calls_attachment, 2, {{retire_shot_objects, 12}, {-1, 1}}, {-1, 0}},
+    {retire_shot_calls_effect, 1, {{retire_shot_objects, 16}}, {-1, 0}},
+    {retire_shot_calls_free_effect, 1, {{retire_shot_objects, 16}}, {-1, 0}},
+};
+// End of reference cases rhzykknjgx.
+
+struct Retirement {
+    uint32_t next{};
+    uint32_t end{};
+
+    void check(RetireShotCalled called, oa_ref32 object, int32_t flag = 0) {
+        OA_CHECK(next < end);
+        if (next >= end)
+            return;
+        const auto& call = retire_shot_calls[next++];
+        OA_CHECK(call.called == called);
+        OA_CHECK(call.arguments[0].buffer == retire_shot_objects);
+        OA_CHECK(call.arguments[0].offset == object);
+        if (called == retire_shot_calls_attachment)
+            OA_CHECK(call.arguments[1].offset == flag);
+    }
+};
+
+void check_retirement(const RetireShotCase& row, bool use_focus_pointer) {
+    World world;
+    bind(world);
+    auto& pool = world.pool;
+    pool.count = 2;
+    auto& game = *world.game;
+    constexpr auto stride = static_cast<uint32_t>(sizeof(pool.shots[0]));
+    game.focus_object = row.game_focus.buffer == retire_shot_shots
+                            ? 1 + static_cast<oa_ref32>(row.game_focus.offset) / stride
+                            : 0;
+    auto* focus = game.focus_object == 0 ? nullptr : &pool.shots[game.focus_object - 1];
+    if (use_focus_pointer)
+        world.env.focus = &focus;
+    game.hold_x = row.game_x;
+    game.hold_y = row.game_y;
+    game.hold_z = row.game_z;
+    game.view_hold = std::bit_cast<int16_t>(row.game_hold);
+    world.weapons[1].hold_time = row.spell_hold;
+    auto& shot = pool.shots[static_cast<uint32_t>(row.subject.offset) / stride];
+    shot.weapon = 1;
+    shot.live_x = row.shots_x;
+    shot.live_y = row.shots_y;
+    shot.live_z = row.shots_z;
+    shot.object_a = static_cast<oa_ref32>(row.shots_a.offset);
+    shot.object_b = static_cast<oa_ref32>(row.shots_b.offset);
+    shot.object_c = static_cast<oa_ref32>(row.shots_c.offset);
+    shot.effect = static_cast<oa_ref32>(row.shots_effect.offset);
+    shot.flags = row.shots_flags;
+
+    auto expected_game = std::make_unique<oa::kingdoms::KingdomsGame>(game);
+    auto expected = pool;
+    for (uint32_t i = 0; i < row.change_count; ++i) {
+        const auto& change = retire_shot_changes[row.first_change + i];
+        if (change.buffer == retire_shot_game)
+            apply_slot_change(*expected_game, change);
+        else {
+            OA_CHECK(change.buffer == retire_shot_shots);
+            apply_slot_change(expected.shots, change);
+        }
+    }
+
+    Retirement trace{row.first_call, row.first_call + row.call_count};
+    auto& calls = world.env.calls;
+    calls.context = &trace;
+    calls.release_attachment = [](void* context, oa_ref32 object, int32_t flag) {
+        static_cast<Retirement*>(context)->check(retire_shot_calls_attachment, object, flag);
+    };
+    calls.destroy_effect = [](void* context, oa_ref32 effect) {
+        auto& record = *static_cast<Retirement*>(context);
+        record.check(retire_shot_calls_effect, effect);
+        record.check(retire_shot_calls_free_effect, effect);
+    };
+
+    oa::kingdoms::sim::combat::render_release_focus_object(shot, world.env);
+    OA_CHECK(trace.next == trace.end);
+    OA_CHECK(pool.count == expected.count);
+    OA_CHECK(std::memcmp(pool.shots, expected.shots, sizeof(pool.shots)) == 0);
+    OA_CHECK(std::memcmp(&game, expected_game.get(), sizeof(game)) == 0);
+    if (use_focus_pointer) {
+        const auto slot = expected_game->focus_object;
+        OA_CHECK(focus == (slot == 0 ? nullptr : &pool.shots[slot - 1]));
+    }
+}
+
 void check_compact() {
     for (const auto& row : close_gaps_cases) {
         World world;
@@ -7870,6 +8279,14 @@ void check_missing_calls() {
     world.env.pool = nullptr;
     expect_abort("shot_pool", [&] { oa::kingdoms::sim::combat::sim_compact_shots(world.env); });
     world.env.pool = &world.pool;
+    expect_abort("release_attachment", [&] {
+        shot.object_a = static_cast<oa_ref32>(retire_shot_cases[0].shots_a.offset);
+        combat::render_release_focus_object(shot, world.env);
+    });
+    expect_abort("render_destroy_effect", [&] {
+        shot.effect = static_cast<oa_ref32>(retire_shot_cases[0].shots_effect.offset);
+        combat::render_release_focus_object(shot, world.env);
+    });
     world.env.calls.run_script = nullptr;
     expect_abort("run_script", [&] {
         oa::kingdoms::sim::combat::sim_init_weapon_slots(world.units[1], world.env);
@@ -7997,33 +8414,133 @@ inline constexpr SpellRangeCase spell_range_cases[] = {
 };
 // End of reference cases yqykkxprrg.
 
-void check_spell_range() {
+// Reference cases, generated: set mtjzjthnxy, 6 cases. Do not edit by hand.
+enum SpellMinimumBuffer : int8_t { spell_minimum_caster, spell_minimum_spells };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SpellMinimumRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SpellMinimumCase {
+    SpellMinimumRef unit{};
+    uint32_t slot{};
+    SpellMinimumRef caster_spell0{};
+    SpellMinimumRef caster_spell1{};
+    SpellMinimumRef caster_spell2{};
+    int32_t spells_range0{};
+    int32_t spells_range1{};
+    int32_t spells_range2{};
+    int32_t result{};
+};
+
+inline constexpr SpellMinimumCase spell_minimum_cases[] = {
+    {{spell_minimum_caster, 0},
+     0u,
+     {spell_minimum_spells, 216},
+     {spell_minimum_spells, 432},
+     {spell_minimum_spells, 0},
+     0,
+     125,
+     -17,
+     125},
+    {{spell_minimum_caster, 0},
+     1u,
+     {spell_minimum_spells, 216},
+     {spell_minimum_spells, 432},
+     {spell_minimum_spells, 0},
+     0,
+     125,
+     -17,
+     -17},
+    {{spell_minimum_caster, 0},
+     2u,
+     {spell_minimum_spells, 216},
+     {spell_minimum_spells, 432},
+     {spell_minimum_spells, 0},
+     0,
+     125,
+     -17,
+     0},
+    {{spell_minimum_caster, 0},
+     256u,
+     {spell_minimum_spells, 432},
+     {spell_minimum_spells, 0},
+     {spell_minimum_spells, 216},
+     0,
+     125,
+     -17,
+     -17},
+    {{spell_minimum_caster, 0},
+     1192961u,
+     {spell_minimum_spells, 432},
+     {spell_minimum_spells, 0},
+     {spell_minimum_spells, 216},
+     0,
+     125,
+     -17,
+     0},
+    {{spell_minimum_caster, 0},
+     4294967042u,
+     {spell_minimum_spells, 432},
+     {spell_minimum_spells, 0},
+     {spell_minimum_spells, 216},
+     0,
+     125,
+     -17,
+     125},
+};
+// End of reference cases mtjzjthnxy.
+
+void check_spell_range(
+    const auto& cases,
+    int8_t buffer,
+    oa::kingdoms::sim::combat::SpellRange bound,
+    int32_t oa::kingdoms::KingdomsWeapon::* field
+) {
     using oa::kingdoms::KingdomsUnit;
     using oa::kingdoms::KingdomsWeapon;
-    for (const auto& c : spell_range_cases) {
+    for (const auto& c : cases) {
         KingdomsWeapon spells[4]{};
-        spells[1].range = c.spells_range0;
-        spells[2].range = c.spells_range1;
-        spells[3].range = c.spells_range2;
+        spells[1].*field = c.spells_range0;
+        spells[2].*field = c.spells_range1;
+        spells[3].*field = c.spells_range2;
         KingdomsUnit caster{};
-        const SpellRangeRef slots[] = {c.caster_spell0, c.caster_spell1, c.caster_spell2};
+        const decltype(c.caster_spell0) slots[] = {
+            c.caster_spell0, c.caster_spell1, c.caster_spell2
+        };
         for (size_t i = 0; i < std::size(slots); ++i) {
-            OA_CHECK(slots[i].buffer == spell_range_spells);
+            OA_CHECK(slots[i].buffer == buffer);
             caster.weapons[i].weapon =
                 1 + static_cast<oa_ref32>(slots[i].offset) / sizeof(KingdomsWeapon);
         }
         const WeaponTable table{spells, 4};
-        OA_CHECK(oa::kingdoms::sim::combat::sim_spell_range(table, caster, c.slot) == c.result);
+        OA_CHECK(
+            oa::kingdoms::sim::combat::sim_spell_range(table, caster, c.slot, bound) == c.result
+        );
     }
 }
 
 } // namespace
 
 int main() {
-    check_spell_range();
+    using oa::kingdoms::sim::combat::SpellRange;
+    using oa::kingdoms::KingdomsWeapon;
+    check_spell_range(
+        spell_range_cases, spell_range_spells, SpellRange::maximum, &KingdomsWeapon::range
+    );
+    check_spell_range(
+        spell_minimum_cases, spell_minimum_spells, SpellRange::minimum, &KingdomsWeapon::min_range
+    );
     check_mark();
     check_range();
     check_claim_and_clear();
+    for (const auto& row : retire_shot_cases) {
+        check_retirement(row, false);
+        check_retirement(row, true);
+    }
     check_compact();
     check_arm_and_labels();
     check_veteran();

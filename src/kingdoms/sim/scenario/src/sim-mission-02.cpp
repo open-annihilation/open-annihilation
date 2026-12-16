@@ -197,6 +197,22 @@ void scatter_start(KingdomsGame& game, uint32_t& minstd_state, CellPoint& point)
     return player.index != OA_KINGDOMS_PLAYER_COUNT;
 }
 
+void refresh_map_sight(
+    KingdomsGame& game, const KingdomsMatchSettings& settings, const MapScriptHooks& hooks
+) {
+    auto& env = *require(hooks.units, "unit environment");
+    KingdomsUnit* last = env.unit_count > 0 ? env.units + (env.unit_count - 1) : nullptr;
+    visibility::refill_sight(
+        game,
+        settings,
+        env.units,
+        last,
+        *require(hooks.sight_buffers, "sight buffers"),
+        *require(env.sight_queue, "sight queue"),
+        *require(env.sight, "sight calls")
+    );
+}
+
 void place_multiplayer(
     KingdomsGame& game,
     KingdomsMatchSettings& settings,
@@ -230,17 +246,7 @@ void place_multiplayer(
     if ((local_info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0) {
         settings.mapping_on = 0;
         settings.los_on = 0;
-        auto& env = *require(hooks.units, "unit environment");
-        KingdomsUnit* last = env.unit_count > 0 ? env.units + (env.unit_count - 1) : nullptr;
-        visibility::refill_sight(
-            game,
-            settings,
-            env.units,
-            last,
-            *require(hooks.sight_buffers, "sight buffers"),
-            *require(env.sight_queue, "sight queue"),
-            *require(env.sight, "sight calls")
-        );
+        refresh_map_sight(game, settings, hooks);
         view_x = half_bits(game.map_x);
         view_y = half_bits(game.map_y);
     } else {
@@ -431,6 +437,10 @@ struct CommandIn {
     KingdomsPlayer* seat = seat_of(in.hooks, *unit);
     if (seat == nullptr || !seat_playing(*seat))
         return 0;
+    if (!in.hooks.order_text && in.hooks.missing_command) {
+        *in.hooks.missing_command = "sim_parse_order_text";
+        return 0;
+    }
     const auto& def = *require(
         require(in.hooks.unit_def, "unit definition")(in.hooks.context, *unit), "unit definition"
     );
@@ -832,6 +842,91 @@ int32_t play_mission_cue(
     }
     require(hooks.play_named_sound, "named sound")(hooks.context, name, bits, 0, cue_volume);
     return 0;
+}
+
+void cob_set_mission_value(
+    KingdomsGame& game,
+    KingdomsMatchSettings& settings,
+    mission_end::EndLists& lists,
+    int32_t selector,
+    int32_t value,
+    const MapScriptHooks& hooks
+) {
+    constexpr uint8_t custom_scoring = 4;
+    switch (selector) {
+    case 2:
+        mission_end::sim_latch_scripted_end(lists, static_cast<uint32_t>(value));
+        break;
+    case 15:
+        settings.mapping_on = value != 0;
+        refresh_map_sight(game, settings, hooks);
+        break;
+    case 16:
+        settings.los_on = value != 0;
+        refresh_map_sight(game, settings, hooks);
+        break;
+    case 40:
+        game.players[0].pos_c = static_cast<uint32_t>(value);
+        game.send_enable |= custom_scoring;
+        break;
+    }
+}
+
+uint32_t cob_get_mission_value(
+    KingdomsGame& game,
+    const KingdomsMatchSettings& settings,
+    std::span<KingdomsUnit> units,
+    int32_t selector,
+    int32_t first,
+    const MapScriptHooks& hooks
+) {
+    constexpr uint32_t ticks_per_second = 30;
+    constexpr uint32_t cell_shift = 20;
+    constexpr uint32_t missing_seat = 10;
+    switch (selector) {
+    case 1:
+        return game.sim_tick / ticks_per_second;
+    case 5:
+        return seat_at(game, first).unit_limit;
+    case 6:
+        return game.alive_count;
+    case 7:
+        return static_cast<uint16_t>(game.units_per_player);
+    case 10:
+    case 11: {
+        CellPoint point{};
+        if (!marker_or_missing(hooks, game, point, first))
+            return 0;
+        return static_cast<uint32_t>(selector == 10 ? point.x : point.z) >> cell_shift;
+    }
+    case 15:
+        return settings.mapping_on;
+    case 16:
+        return settings.los_on;
+    case 20:
+        return static_cast<uint32_t>(game.map_tiles_x);
+    case 21:
+        return static_cast<uint32_t>(game.map_tiles_y);
+    case 30:
+    case 31:
+    case 35:
+    case 36: {
+        const auto* unit = unit_at(units, static_cast<uint16_t>(first));
+        if (!unit || (unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
+            return selector == 31 ? missing_seat : 0;
+        if (selector == 30)
+            return unit->type_index;
+        if (selector == 31)
+            return unit->seat_byte;
+        return static_cast<uint32_t>(unit->cell[selector == 35 ? 0 : 1]);
+    }
+    case 40:
+        return seat_at(game, first).pos_c;
+    case 41:
+        return info_of(hooks, seat_at(game, first)).side;
+    default:
+        return 0;
+    }
 }
 
 uint32_t sim_exec_mission_command(

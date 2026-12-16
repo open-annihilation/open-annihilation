@@ -3549,16 +3549,121 @@ inline constexpr ReleaseHeadingChange release_heading_changes[] = {
 };
 // End of reference cases wszmnygkrj.
 
+// Reference cases, generated: set yvjxhwstgt, 10 cases. Do not edit by hand.
+enum FlyFaceBuffer : int8_t { fly_face_motion, fly_face_nav };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FlyFaceRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct FlyFaceCase {
+    const char* name{};
+    FlyFaceRef self{};
+    uint32_t wanted{};
+    FlyFaceRef motion_path{};
+    int16_t motion_heading{};
+    uint16_t motion_flags{};
+    uint8_t nav_flags{};
+    /// Index into fly_face_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr FlyFaceCase fly_face_cases[] = {
+    {"heading-0", {fly_face_motion, 0}, 0u, {fly_face_nav, 0}, 0, 0u, 0u, 0, 1},
+    {"heading-1", {fly_face_motion, 0}, 5u, {fly_face_nav, 0}, 4, 0u, 1u, 1, 2},
+    {"heading-2", {fly_face_motion, 0}, 1u, {fly_face_nav, 0}, 1, 16u, 0u, 3, 0},
+    {"heading-3", {fly_face_motion, 0}, 2u, {fly_face_nav, 0}, 1, 16u, 2u, 3, 1},
+    {"heading-4", {fly_face_motion, 0}, 32768u, {fly_face_nav, 0}, (-32767 - 1), 65535u, 255u, 4, 0},
+    {"heading-5", {fly_face_motion, 0}, 65535u, {fly_face_nav, 0}, 32767, 65535u, 16u, 4, 1},
+    {"heading-6", {fly_face_motion, 0}, 0u, {fly_face_nav, 0}, -1, 65519u, 64u, 5, 3},
+    {"heading-7", {fly_face_motion, 0}, 65536u, {fly_face_nav, 0}, 0, 16u, 128u, 8, 0},
+    {"heading-8", {fly_face_motion, 0}, 32769u, {fly_face_nav, 0}, 42, 16u, 0u, 8, 2},
+    {"heading-9", {fly_face_motion, 0}, 32767u, {fly_face_nav, 0}, -12, 32768u, 8u, 10, 3},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FlyFaceChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr FlyFaceChange fly_face_changes[] = {
+    {fly_face_motion, 54, 0x10},
+    {fly_face_motion, 52, 0x05},
+    {fly_face_motion, 54, 0x10},
+    {fly_face_motion, 52, 0x02},
+    {fly_face_motion, 53, 0xff},
+    {fly_face_motion, 52, 0x00},
+    {fly_face_motion, 53, 0x00},
+    {fly_face_motion, 54, 0xff},
+    {fly_face_motion, 52, 0x01},
+    {fly_face_motion, 53, 0x80},
+    {fly_face_motion, 52, 0xff},
+    {fly_face_motion, 53, 0x7f},
+    {fly_face_motion, 54, 0x10},
+};
+// End of reference cases yvjxhwstgt.
+
+// Reference cases, generated: set kztwthwptp, 10 cases. Do not edit by hand.
+enum FlyReleaseBuffer : int8_t { fly_release_motion, fly_release_nav };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FlyReleaseRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct FlyReleaseCase {
+    const char* name{};
+    FlyReleaseRef self{};
+    FlyReleaseRef motion_path{};
+    int16_t motion_heading{};
+    uint16_t motion_flags{};
+    uint8_t nav_flags{};
+    /// Index into fly_release_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr FlyReleaseCase fly_release_cases[] = {
+    {"heading-0", {fly_release_motion, 0}, {fly_release_nav, 0}, 0, 0u, 0u, 0, 0},
+    {"heading-1", {fly_release_motion, 0}, {fly_release_nav, 0}, 4, 0u, 1u, 0, 0},
+    {"heading-2", {fly_release_motion, 0}, {fly_release_nav, 0}, 1, 16u, 0u, 0, 1},
+    {"heading-3", {fly_release_motion, 0}, {fly_release_nav, 0}, 1, 16u, 2u, 1, 1},
+    {"heading-4", {fly_release_motion, 0}, {fly_release_nav, 0}, (-32767 - 1), 65535u, 255u, 2, 1},
+    {"heading-5", {fly_release_motion, 0}, {fly_release_nav, 0}, 32767, 65535u, 16u, 3, 1},
+    {"heading-6", {fly_release_motion, 0}, {fly_release_nav, 0}, -1, 65519u, 64u, 4, 0},
+    {"heading-7", {fly_release_motion, 0}, {fly_release_nav, 0}, 0, 16u, 128u, 4, 1},
+    {"heading-8", {fly_release_motion, 0}, {fly_release_nav, 0}, 42, 16u, 0u, 5, 1},
+    {"heading-9", {fly_release_motion, 0}, {fly_release_nav, 0}, -12, 32768u, 8u, 6, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FlyReleaseChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr FlyReleaseChange fly_release_changes[] = {
+    {fly_release_motion, 54, 0x00},
+    {fly_release_motion, 54, 0x00},
+    {fly_release_motion, 54, 0xef},
+    {fly_release_motion, 54, 0xef},
+    {fly_release_motion, 54, 0x00},
+    {fly_release_motion, 54, 0x00},
+};
+// End of reference cases kztwthwptp.
+
 // clang-format on
 
-template <class Row, class Change, class Step>
+template <class Path, class Row, class Change, class Step>
 void check_heading(const Row& row, const Change* changes, int8_t record, Step step) {
     namespace movement = oa::kingdoms::sim::movement;
     movement::Motion motion{};
-    movement::Navigator path{};
+    Path path{};
     motion.rest_heading = row.motion_heading;
     motion.flags = row.motion_flags;
-    path.flags = row.nav_flags;
+    if constexpr (requires { path.flags; })
+        path.flags = row.nav_flags;
+    else
+        path.flag = row.nav_flags;
     auto expected = motion;
     auto route = path;
     for (uint32_t i = 0; i < row.change_count; ++i) {
@@ -3575,20 +3680,25 @@ void check_heading(const Row& row, const Change* changes, int8_t record, Step st
 } // namespace
 
 int main() {
+    namespace movement = oa::kingdoms::sim::movement;
+    const auto face = [](const auto& row) {
+        return [wanted = row.wanted](auto& motion, auto& path) {
+            movement::set_rest_heading(motion, path, static_cast<uint16_t>(wanted));
+        };
+    };
     for (const auto& row : face_heading_cases)
-        check_heading(
-            row, face_heading_changes, face_heading_motion, [&](auto& motion, auto& path) {
-                oa::kingdoms::sim::movement::set_rest_heading(
-                    motion, path, static_cast<uint16_t>(row.wanted)
-                );
-            }
+        check_heading<movement::Navigator>(
+            row, face_heading_changes, face_heading_motion, face(row)
         );
     for (const auto& row : release_heading_cases)
-        check_heading(
-            row,
-            release_heading_changes,
-            release_heading_motion,
-            oa::kingdoms::sim::movement::clear_rest_heading
+        check_heading<movement::Navigator>(
+            row, release_heading_changes, release_heading_motion, movement::clear_rest_heading
+        );
+    for (const auto& row : fly_face_cases)
+        check_heading<movement::LocalFlyer>(row, fly_face_changes, fly_face_motion, face(row));
+    for (const auto& row : fly_release_cases)
+        check_heading<movement::LocalFlyer>(
+            row, fly_release_changes, fly_release_motion, movement::clear_rest_heading
         );
     for (const auto& row : path_query_cases) {
         oa::kingdoms::sim::movement::Navigator nav{};

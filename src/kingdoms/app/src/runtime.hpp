@@ -17,6 +17,7 @@
 #include "oa/ui/settings/settings.hpp"
 
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -25,6 +26,11 @@
 namespace oa::kingdoms::app {
 
 struct Runtime {
+    /// Starts a session with no book or match selected.
+    Runtime();
+    /// Releases a running battle before its assets and display.
+    ~Runtime();
+
     std::filesystem::path folder{};
     bool headless{false};
     bool demo{};
@@ -42,6 +48,9 @@ struct Runtime {
     std::string terrain_report{};
     GroundPicture ground{};
     bool match_completed{};
+    bool showing_battle{};
+    int32_t battle_x{};
+    int32_t battle_y{};
     std::optional<std::size_t> frame_limit{};
     /// The steps of the input file, and the next one to give.
     InputScript script{};
@@ -67,6 +76,11 @@ struct Runtime {
     std::unique_ptr<MenuInput> covered_menu{};
     oa::formats::gui::Widget panel_root{};
     bool in_setup{};
+    std::unique_ptr<Campaign> story{};
+    /// Keep the loaded battle alive across shell frames, including the mission briefing.
+    std::shared_ptr<LiveBattle> battle{};
+    /// Highest playable page per player and installed book for this session.
+    std::map<std::pair<std::string, std::string>, uint32_t> progress{};
     oa::ui::settings::Overlay overlay{};
     /// What clicks did, waiting for standard output.
     std::vector<std::string> pending{};

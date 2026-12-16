@@ -52,6 +52,20 @@ def picture_failures(args):
             failures.append(f"{args.picture} is not a {args.size} picture: {size}")
     elif size is None:
         failures.append(f"{args.picture} is not a binary PPM picture")
+    if args.region:
+        x, y, width, height = map(int, args.region[:4])
+        if not size or x < 0 or y < 0 or width <= 0 or height <= 0 or x + width > size[0] or y + height > size[1]:
+            failures.append(f"region {args.region[:4]} outside picture {size}")
+        else:
+            # The game writes a three-line P6 header. Whitespace can be a colour sample.
+            pixels = data.split(b"\n", 3)[-1]
+            stride = size[0] * 3
+            tile = hashlib.sha256()
+            for row in range(y, y + height):
+                start = row * stride + x * 3
+                tile.update(pixels[start:start + width * 3])
+            if tile.hexdigest() != args.region[4]:
+                failures.append(f"picture region {args.region[:4]} has SHA-256 {tile.hexdigest()}, expected {args.region[4]}")
     digest = hashlib.sha256(data).hexdigest()
     if args.sha256 and digest != args.sha256:
         failures.append(f"{args.picture} has SHA-256 {digest}, not {args.sha256}")
@@ -70,6 +84,8 @@ def main(argv=None):
     parser.add_argument("--set", action="append", default=[], help="NAME=VALUE the game runs with")
     parser.add_argument("--picture", help="a picture the game must write")
     parser.add_argument("--size", help="the picture's WIDTHxHEIGHT")
+    parser.add_argument("--region", nargs=5, metavar=("X", "Y", "WIDTH", "HEIGHT", "SHA256"),
+                        help="check a rectangle of the snapshot in row order")
     parser.add_argument("--sha256", help="the picture's SHA-256, in hexadecimal")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="-- then the game and its arguments")
     args = parser.parse_args(argv)

@@ -22,7 +22,7 @@ void render_draw_map_feature(
     const auto width = static_cast<size_t>(game.map_tiles_x);
     if (game.map_tiles_x <= 0 || cells.size() < width + 2)
         not_implemented("feature corners");
-    if (!hooks.acquire || !hooks.release || !hooks.first || !hooks.current || !hooks.draw)
+    if (!hooks.acquire || !hooks.release)
         not_implemented("feature pictures");
     auto* ctx = hooks.context;
     hooks.acquire(ctx);
@@ -47,8 +47,37 @@ void render_draw_map_feature(
         if (slot >= animations.size())
             not_implemented("feature animation");
         live = &animations[slot];
-        if (!(type.flags & OA_KINGDOMS_FEATURE_PICTURE))
-            not_implemented("feature model submission");
+        if (!(type.flags & OA_KINGDOMS_FEATURE_PICTURE)) {
+            if (!hooks.model || !hooks.submit)
+                not_implemented("feature model submission");
+            auto [unit, definition, object] = hooks.model(ctx, live->model);
+            unit.script_machine = live->model;
+            object.unit = game.feature_unit;
+            object.use_opacity = live->phase;
+            object.silhouette = live->state;
+            object.opacity = live->scale;
+            object.no_shadow = (type.flags & OA_KINGDOMS_FEATURE_NO_SHADOW) != 0;
+            object.is_stone = (type.flags & OA_KINGDOMS_FEATURE_STONE) != 0;
+            object.stone = type.stone;
+            object.is_frozen = (type.flags & OA_KINGDOMS_FEATURE_FROZEN) != 0;
+            object.frozen = type.frozen;
+            definition.trait_flags = (definition.trait_flags & ~OA_KINGDOMS_TRAIT_DIGGER) |
+                                     (live->sink_ticks ? OA_KINGDOMS_TRAIT_DIGGER : 0u);
+            unit.flags =
+                (unit.flags & ~OA_KINGDOMS_UNIT_STRUCTURE) |
+                ((type.flags & OA_KINGDOMS_FEATURE_BUILDING) ? OA_KINGDOMS_UNIT_STRUCTURE : 0u);
+            unit.bank = live->angle_xy;
+            unit.heading = live->angle_xz;
+            unit.pitch = live->angle_yz;
+            unit.pos_x = live->pos_x;
+            unit.pos_y = live->pos_y;
+            unit.pos_z = live->pos_z;
+            hooks.submit(ctx, unit);
+            hooks.release(ctx);
+            return;
+        }
+        if (!hooks.current || !hooks.draw)
+            not_implemented("live feature pictures");
         if (live->state)
             not_implemented("feature death texture");
         if ((live->allow & has_shadow) && hooks.shadows)
@@ -59,6 +88,8 @@ void render_draw_map_feature(
             front = hooks.current(ctx, live->front_flame);
         body = hooks.current(ctx, picture_cursor(*live, offsetof(FeatureAnimation, model)));
     } else {
+        if (!hooks.current || !hooks.first || !hooks.draw)
+            not_implemented("feature pictures");
         const auto lookup = [&](oa_ref32 link, const KingdomsFeatureCursor& cursor) {
             return type.flags & OA_KINGDOMS_FEATURE_ANIMATING ? hooks.current(ctx, cursor)
                                                               : hooks.first(ctx, link);

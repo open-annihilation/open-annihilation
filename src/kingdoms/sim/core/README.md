@@ -2,6 +2,9 @@
 
 Target `oa-kingdoms-sim-core`, header `oa/kingdoms/sim/core.hpp`, namespace `oa::kingdoms::sim::core`.
 
+An effect column requested above the water or at a corpse has no visible
+effect. The call returns immediately and leaves its point untouched.
+
 Battle operations and their tests:
 
 - `units.hpp` and `src/sim-core-01.cpp` visit finished units, fill a slot, attach motion, scale a spread, place a unit, spawn one from a message, and remove one: `walk_finished_units`, `walk_occupied_seats`, `fill_unit_slot`, `attach_unit_motion`, `prepare_placed_unit`, `unscale_spread`, `scale_spread`, `draw_scaled_spread`, `sim_place_unit`, `net_handle_unit_spawn`, and `sim_remove_unit`. `units::not_implemented_routines` is empty. Choosing a free slot multiplies a caller-owned seed by 214013, adds 2531011, and keeps bits 16 through 30.

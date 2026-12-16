@@ -225,6 +225,27 @@ sim::map::WaterDroplet& render_init_effect_node(
     int32_t period
 );
 
+/// The same ring is advanced by the map and submitted to the view.
+using WakeStore = ParticleStore<sim::map::WaterDroplet, sim::map::SprayNode>;
+
+/// Appends a batch of wake pixels up to the emitter's capacity.
+/// @param[in,out] list live wake and its sentinel
+/// @param[in,out] store bounded pixel nodes
+/// @param[in,out] seed random stream used for the three offsets of each pixel
+/// @param count requested number of pixels
+/// @param from origin in 16.16 units
+/// @param to end of the segment in 16.16 units
+/// @param period ticks per fade stage
+void render_spawn_nodes_along_segment(
+    ParticleChain& list,
+    WakeStore& store,
+    uint32_t& seed,
+    uint32_t count,
+    CellPoint from,
+    CellPoint to,
+    int32_t period
+);
+
 /// Draws a visible puff with steam taking priority over either smoke kind.
 ///
 /// @param game view origin and smoke pictures
@@ -314,7 +335,46 @@ void render_drop_oldest_particles(
     uint32_t colour
 );
 
-using ParticleSequences = std::span<const oa::formats::gaf::Sequence>;
+/// One-based sequences in a single archive or across the match cache.
+struct ParticleSequences {
+    std::span<const oa::formats::gaf::Sequence> frames{};
+    data::defs_effects::AnimationCache* cache{};
+
+    ParticleSequences() = default;
+
+    /// Use decoded sequences in slot order.
+    /// @param source contiguous sequence storage
+    template <size_t N>
+    ParticleSequences(const std::array<oa::formats::gaf::Sequence, N>& source) : frames(source) {}
+
+    /// Use the live archive slots without copying their textures.
+    /// @param source match animation cache
+    explicit ParticleSequences(data::defs_effects::AnimationCache& source) : cache(&source) {}
+};
+
+/// Append smoke puffs up to the emitter cap. Each accepted puff draws once.
+/// @param[in,out] emitter live ring
+/// @param[in,out] store nodes and free list
+/// @param game smoke and steam sequence slots
+/// @param sequences parsed sequences in slot order
+/// @param[in,out] seed runtime random stream
+/// @param count requested puffs
+/// @param position world position in 16.16 units
+/// @param period initial frame delay, zero selects eight ticks
+/// @param kind nonzero for dark smoke
+/// @param steam nonzero for steam, overriding the smoke kind
+void render_spawn_smoke(
+    ParticleChain& emitter,
+    ParticleStore<SmokePuff>& store,
+    const KingdomsGame& game,
+    ParticleSequences sequences,
+    uint32_t& seed,
+    uint32_t count,
+    CellPoint position,
+    int32_t period,
+    uint8_t kind,
+    uint8_t steam
+);
 
 /// Ticks a damage flame unless its life expires first.
 ///
@@ -338,7 +398,7 @@ DamageFlame& render_init_spray_particle(
 /// starts a run of one-based sequence references in the shared entry list.
 struct DamageFlamePools {
     KingdomsDamageFlamePool pools[3]{};
-    std::span<const oa_ref32> entries{};
+    std::span<const KingdomsDamageFlame> entries{};
     ParticleSequences sequences{};
 };
 

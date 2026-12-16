@@ -3,6 +3,7 @@
 
 // Battle screen menus, command displays and order dispatch.
 #include "oa/kingdoms/ui/hud/commands.hpp"
+#include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/test/check.hpp"
 #include <algorithm>
 #include <array>
@@ -1395,6 +1396,8 @@ struct MenuTree {
     std::vector<ShortcutCalled> route{};
     std::vector<EmptyBuildCalled> teardown{};
     unsigned placements{};
+    KingdomsUiBlock screen_record{};
+    std::vector<std::pair<int32_t, int32_t>> sizes{};
 
     static MenuTree& get(void* p) { return *static_cast<MenuTree*>(p); }
 
@@ -1403,6 +1406,8 @@ struct MenuTree {
         ui.store.context = this;
         ui.store.bytes = [](void* p, oa_ref32 ref) {
             auto& t = get(p);
+            if (ref == 42)
+                return reinterpret_cast<uint8_t*>(&t.screen_record);
             if (ref == text)
                 return reinterpret_cast<uint8_t*>(t.label);
             if (ref >= frames)
@@ -1485,7 +1490,608 @@ struct MenuTree {
     }
 };
 
+// clang-format off
+// Reference cases, generated: set qnhrnrswtk, 6 cases. Do not edit by hand.
+enum PlaceButtonsBuffer : int8_t { place_buttons_build, place_buttons_tree, place_buttons_slots };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PlaceButtonsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PlaceButtonsCase {
+    const char* name{};
+    PlaceButtonsRef menu{};
+    PlaceButtonsRef parent{};
+    int32_t build_size[7]{};
+    uint8_t build_up{};
+    int32_t tree_left{};
+    int32_t tree_top{};
+    PlaceButtonsRef tree_start{};
+    PlaceButtonsRef tree_stop{};
+    PlaceButtonsRef slots_buttons[5]{};
+    /// Index into place_buttons_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into place_buttons_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr PlaceButtonsCase place_buttons_cases[] = {
+    {"no panel", {place_buttons_build, 0}, {-1, 0}, {64, 48, 7, 3, 2, 196, 97}, 1u, 0, 0, {place_buttons_slots, 0}, {place_buttons_slots, 0}, {{place_buttons_tree, 242}, {place_buttons_tree, 363}, {place_buttons_tree, 484}, {place_buttons_tree, 605}, {place_buttons_tree, 726}}, 0, 0, 0, 0},
+    {"desktop", {place_buttons_build, 0}, {place_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 1u, 0, 0, {place_buttons_slots, 0}, {place_buttons_slots, 0}, {{place_buttons_tree, 242}, {place_buttons_tree, 363}, {place_buttons_tree, 484}, {place_buttons_tree, 605}, {place_buttons_tree, 726}}, 0, 9, 0, 7},
+    {"tiny", {place_buttons_build, 0}, {place_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 1u, 31, 23, {place_buttons_slots, 0}, {place_buttons_slots, 4}, {{place_buttons_tree, 242}, {place_buttons_tree, 363}, {place_buttons_tree, 484}, {place_buttons_tree, 605}, {place_buttons_tree, 726}}, 9, 13, 7, 5},
+    {"usual", {place_buttons_build, 0}, {place_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 1u, 512, 432, {place_buttons_slots, 0}, {place_buttons_slots, 12}, {{place_buttons_tree, 242}, {place_buttons_tree, 363}, {place_buttons_tree, 484}, {place_buttons_tree, 605}, {place_buttons_tree, 726}}, 22, 17, 12, 5},
+    {"vertical", {place_buttons_build, 0}, {place_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 0u, 0, 98, {place_buttons_slots, 0}, {place_buttons_slots, 20}, {{place_buttons_tree, 242}, {place_buttons_tree, 363}, {place_buttons_tree, 484}, {place_buttons_tree, 605}, {place_buttons_tree, 726}}, 39, 10, 17, 6},
+    {"no menu", {place_buttons_build, 0}, {place_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 0u, 512, 0, {place_buttons_slots, 0}, {place_buttons_slots, 0}, {{place_buttons_tree, 242}, {place_buttons_tree, 363}, {place_buttons_tree, 484}, {place_buttons_tree, 605}, {place_buttons_tree, 726}}, 49, 6, 23, 4},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PlaceButtonsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr PlaceButtonsChange place_buttons_changes[] = {
+    {place_buttons_build, 8, 0x00},
+    {place_buttons_build, 12, 0x0a},
+    {place_buttons_build, 16, 0x0a},
+    {place_buttons_build, 20, 0x80},
+    {place_buttons_build, 21, 0x02},
+    {place_buttons_build, 24, 0xe0},
+    {place_buttons_build, 25, 0x01},
+    {place_buttons_tree, 129, 0xb0},
+    {place_buttons_tree, 130, 0x01},
+    {place_buttons_build, 8, 0x01},
+    {place_buttons_build, 12, 0x01},
+    {place_buttons_build, 16, 0x01},
+    {place_buttons_build, 20, 0x1f},
+    {place_buttons_build, 24, 0x17},
+    {place_buttons_tree, 129, 0xb7},
+    {place_buttons_tree, 130, 0xff},
+    {place_buttons_tree, 131, 0xff},
+    {place_buttons_tree, 132, 0xff},
+    {place_buttons_tree, 250, 0xe7},
+    {place_buttons_tree, 251, 0xff},
+    {place_buttons_tree, 252, 0xff},
+    {place_buttons_tree, 253, 0xff},
+    {place_buttons_build, 8, 0x03},
+    {place_buttons_build, 12, 0x08},
+    {place_buttons_build, 16, 0x09},
+    {place_buttons_build, 20, 0x00},
+    {place_buttons_build, 21, 0x02},
+    {place_buttons_build, 24, 0xb0},
+    {place_buttons_build, 25, 0x01},
+    {place_buttons_tree, 129, 0x80},
+    {place_buttons_tree, 130, 0x01},
+    {place_buttons_tree, 250, 0x80},
+    {place_buttons_tree, 251, 0x01},
+    {place_buttons_tree, 367, 0x40},
+    {place_buttons_tree, 371, 0x80},
+    {place_buttons_tree, 372, 0x01},
+    {place_buttons_tree, 488, 0x80},
+    {place_buttons_tree, 492, 0x80},
+    {place_buttons_tree, 493, 0x01},
+    {place_buttons_build, 8, 0x05},
+    {place_buttons_build, 12, 0x0a},
+    {place_buttons_build, 20, 0x80},
+    {place_buttons_build, 21, 0x02},
+    {place_buttons_build, 24, 0x62},
+    {place_buttons_tree, 371, 0x30},
+    {place_buttons_tree, 488, 0x40},
+    {place_buttons_tree, 609, 0x40},
+    {place_buttons_tree, 613, 0x30},
+    {place_buttons_tree, 730, 0x80},
+    {place_buttons_build, 12, 0x08},
+    {place_buttons_build, 16, 0x0a},
+    {place_buttons_build, 20, 0x00},
+    {place_buttons_build, 21, 0x02},
+    {place_buttons_build, 24, 0xe0},
+    {place_buttons_build, 25, 0x01},
+};
+enum PlaceButtonsCalled : uint8_t { place_buttons_calls_find, place_buttons_calls_width, place_buttons_calls_height, place_buttons_calls_screen_x, place_buttons_calls_screen_y };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PlaceButtonsCall {
+    PlaceButtonsCalled called{};
+    uint8_t argument_count{};
+    PlaceButtonsRef arguments[3]{};
+    PlaceButtonsRef result{};
+};
+inline constexpr PlaceButtonsCall place_buttons_calls[] = {
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {place_buttons_calls_screen_x, 0, {}, {-1, 640}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {place_buttons_calls_screen_y, 0, {}, {-1, 480}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {place_buttons_tree, 121}},
+    {place_buttons_calls_width, 2, {{place_buttons_tree, 121}, {-1, 0}}, {-1, 0}},
+    {place_buttons_calls_height, 2, {{place_buttons_tree, 121}, {-1, 48}}, {-1, 0}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {place_buttons_tree, 847}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {place_buttons_tree, 968}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {place_buttons_tree, 121}},
+    {place_buttons_calls_width, 2, {{place_buttons_tree, 121}, {-1, 64}}, {-1, 0}},
+    {place_buttons_calls_height, 2, {{place_buttons_tree, 121}, {-1, 96}}, {-1, 0}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {place_buttons_tree, 847}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {place_buttons_tree, 968}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {place_buttons_tree, 121}},
+    {place_buttons_calls_width, 2, {{place_buttons_tree, 121}, {-1, 192}}, {-1, 0}},
+    {place_buttons_calls_height, 2, {{place_buttons_tree, 121}, {-1, 48}}, {-1, 0}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {place_buttons_calls_screen_x, 0, {}, {-1, 640}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {place_buttons_tree, 968}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {place_buttons_tree, 121}},
+    {place_buttons_calls_width, 2, {{place_buttons_tree, 121}, {-1, 192}}, {-1, 0}},
+    {place_buttons_calls_height, 2, {{place_buttons_tree, 121}, {-1, 96}}, {-1, 0}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {place_buttons_tree, 847}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {place_buttons_calls_screen_y, 0, {}, {-1, 480}},
+    {place_buttons_calls_find, 3, {{place_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases qnhrnrswtk.
+// Reference cases, generated: set qsvgksqjtx, 8 cases. Do not edit by hand.
+enum OpenButtonsBuffer : int8_t { open_buttons_build, open_buttons_tree, open_buttons_slots };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct OpenButtonsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct OpenButtonsCase {
+    const char* name{};
+    OpenButtonsRef menu{};
+    OpenButtonsRef parent{};
+    int32_t build_size[7]{};
+    uint8_t build_up{};
+    int32_t tree_left{};
+    int32_t tree_top{};
+    OpenButtonsRef tree_start{};
+    OpenButtonsRef tree_stop{};
+    OpenButtonsRef slots_buttons[5]{};
+    /// Index into open_buttons_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into open_buttons_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr OpenButtonsCase open_buttons_cases[] = {
+    {"missing", {open_buttons_build, 0}, {open_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 1u, 0, 0, {open_buttons_slots, 0}, {open_buttons_slots, 0}, {{open_buttons_tree, 242}, {open_buttons_tree, 363}, {open_buttons_tree, 484}, {open_buttons_tree, 605}, {open_buttons_tree, 726}}, 0, 0, 0, 1},
+    {"empty", {open_buttons_build, 0}, {open_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 0u, 0, 0, {open_buttons_slots, 0}, {open_buttons_slots, 0}, {{open_buttons_tree, 242}, {open_buttons_tree, 363}, {open_buttons_tree, 484}, {open_buttons_tree, 605}, {open_buttons_tree, 726}}, 0, 1, 1, 3},
+    {"first", {open_buttons_build, 0}, {open_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 1u, 0, 0, {open_buttons_slots, 0}, {open_buttons_slots, 4}, {{open_buttons_tree, 242}, {open_buttons_tree, 363}, {open_buttons_tree, 484}, {open_buttons_tree, 605}, {open_buttons_tree, 726}}, 1, 3, 4, 3},
+    {"full", {open_buttons_build, 0}, {open_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 1u, 0, 0, {open_buttons_slots, 0}, {open_buttons_slots, 12}, {{open_buttons_tree, 242}, {open_buttons_tree, 363}, {open_buttons_tree, 484}, {open_buttons_tree, 605}, {open_buttons_tree, 726}}, 4, 7, 7, 3},
+    {"next", {open_buttons_build, 0}, {open_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 1u, 0, 0, {open_buttons_slots, 0}, {open_buttons_slots, 20}, {{open_buttons_tree, 242}, {open_buttons_tree, 363}, {open_buttons_tree, 484}, {open_buttons_tree, 605}, {open_buttons_tree, 726}}, 11, 10, 10, 3},
+    {"short", {open_buttons_build, 0}, {open_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 0u, 0, 0, {open_buttons_slots, 0}, {open_buttons_slots, 4}, {{open_buttons_tree, 242}, {open_buttons_tree, 363}, {open_buttons_tree, 484}, {open_buttons_tree, 605}, {open_buttons_tree, 726}}, 21, 1, 13, 3},
+    {"column", {open_buttons_build, 0}, {open_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 0u, 0, 0, {open_buttons_slots, 0}, {open_buttons_slots, 8}, {{open_buttons_tree, 242}, {open_buttons_tree, 363}, {open_buttons_tree, 484}, {open_buttons_tree, 605}, {open_buttons_tree, 726}}, 22, 2, 16, 3},
+    {"overflow", {open_buttons_build, 0}, {open_buttons_tree, 0}, {64, 48, 7, 3, 2, 196, 97}, 0u, 0, 0, {open_buttons_slots, 0}, {open_buttons_slots, 20}, {{open_buttons_tree, 242}, {open_buttons_tree, 363}, {open_buttons_tree, 484}, {open_buttons_tree, 605}, {open_buttons_tree, 726}}, 24, 6, 19, 3},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct OpenButtonsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr OpenButtonsChange open_buttons_changes[] = {
+    {open_buttons_build, 8, 0x00},
+    {open_buttons_build, 8, 0x01},
+    {open_buttons_tree, 129, 0x31},
+    {open_buttons_tree, 250, 0x31},
+    {open_buttons_build, 8, 0x03},
+    {open_buttons_tree, 129, 0x01},
+    {open_buttons_tree, 250, 0x31},
+    {open_buttons_tree, 367, 0x40},
+    {open_buttons_tree, 371, 0x31},
+    {open_buttons_tree, 488, 0x80},
+    {open_buttons_tree, 492, 0x31},
+    {open_buttons_build, 8, 0x05},
+    {open_buttons_tree, 129, 0x01},
+    {open_buttons_tree, 250, 0x31},
+    {open_buttons_tree, 367, 0x40},
+    {open_buttons_tree, 371, 0x31},
+    {open_buttons_tree, 488, 0x80},
+    {open_buttons_tree, 492, 0x31},
+    {open_buttons_tree, 613, 0x01},
+    {open_buttons_tree, 730, 0x40},
+    {open_buttons_tree, 734, 0x01},
+    {open_buttons_build, 8, 0x01},
+    {open_buttons_build, 8, 0x02},
+    {open_buttons_tree, 371, 0x30},
+    {open_buttons_build, 8, 0x05},
+    {open_buttons_tree, 371, 0x30},
+    {open_buttons_tree, 488, 0x40},
+    {open_buttons_tree, 609, 0x40},
+    {open_buttons_tree, 613, 0x30},
+    {open_buttons_tree, 730, 0x80},
+};
+enum OpenButtonsCalled : uint8_t { open_buttons_calls_find, open_buttons_calls_width, open_buttons_calls_height, open_buttons_calls_screen_x, open_buttons_calls_screen_y };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct OpenButtonsCall {
+    OpenButtonsCalled called{};
+    uint8_t argument_count{};
+    OpenButtonsRef arguments[3]{};
+    OpenButtonsRef result{};
+};
+inline constexpr OpenButtonsCall open_buttons_calls[] = {
+    {open_buttons_calls_find, 3, {{open_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {open_buttons_calls_find, 3, {{open_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {open_buttons_tree, 121}},
+    {open_buttons_calls_width, 2, {{open_buttons_tree, 121}, {-1, 64}}, {-1, 0}},
+    {open_buttons_calls_height, 2, {{open_buttons_tree, 121}, {-1, 0}}, {-1, 0}},
+    {open_buttons_calls_find, 3, {{open_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {open_buttons_tree, 121}},
+    {open_buttons_calls_width, 2, {{open_buttons_tree, 121}, {-1, 64}}, {-1, 0}},
+    {open_buttons_calls_height, 2, {{open_buttons_tree, 121}, {-1, 48}}, {-1, 0}},
+    {open_buttons_calls_find, 3, {{open_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {open_buttons_tree, 121}},
+    {open_buttons_calls_width, 2, {{open_buttons_tree, 121}, {-1, 192}}, {-1, 0}},
+    {open_buttons_calls_height, 2, {{open_buttons_tree, 121}, {-1, 96}}, {-1, 0}},
+    {open_buttons_calls_find, 3, {{open_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {open_buttons_tree, 121}},
+    {open_buttons_calls_width, 2, {{open_buttons_tree, 121}, {-1, 192}}, {-1, 0}},
+    {open_buttons_calls_height, 2, {{open_buttons_tree, 121}, {-1, 96}}, {-1, 0}},
+    {open_buttons_calls_find, 3, {{open_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {open_buttons_tree, 121}},
+    {open_buttons_calls_width, 2, {{open_buttons_tree, 121}, {-1, 64}}, {-1, 0}},
+    {open_buttons_calls_height, 2, {{open_buttons_tree, 121}, {-1, 48}}, {-1, 0}},
+    {open_buttons_calls_find, 3, {{open_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {open_buttons_tree, 121}},
+    {open_buttons_calls_width, 2, {{open_buttons_tree, 121}, {-1, 128}}, {-1, 0}},
+    {open_buttons_calls_height, 2, {{open_buttons_tree, 121}, {-1, 96}}, {-1, 0}},
+    {open_buttons_calls_find, 3, {{open_buttons_tree, 0}, {-3, 0}, {-1, 0}}, {open_buttons_tree, 121}},
+    {open_buttons_calls_width, 2, {{open_buttons_tree, 121}, {-1, 192}}, {-1, 0}},
+    {open_buttons_calls_height, 2, {{open_buttons_tree, 121}, {-1, 96}}, {-1, 0}},
+};
+// End of reference cases qsvgksqjtx.
+// clang-format on
+
+template <class Case, class Changes, class Calls>
+void check_button_layout(
+    const Case& row, const Changes& changes, const Calls& calls, int build_buffer, int tree_buffer
+) {
+    MenuTree t;
+    constexpr oa_ref32 screen = 42;
+    t.screen_record.leading[2] = 640;
+    t.screen_record.leading[3] = 480;
+    t.ui.hooks.refresh = [](void* p, oa_ref32 ref) {
+        auto& owner = MenuTree::get(p);
+        OA_CHECK(ref == MenuTree::windows + sizeof(KingdomsWindow));
+        const int32_t width = owner.tree[1].width;
+        const int32_t height = owner.tree[1].height;
+        owner.sizes.emplace_back(width, height);
+    };
+    std::memcpy(static_cast<void*>(&t.build), row.build_size, sizeof(row.build_size));
+    t.build.bottom_up = row.build_up;
+    t.names[0] = std::string_view(row.name) == "missing" || std::string_view(row.name) == "no menu"
+                     ? ""
+                     : "BuildMenu";
+    t.names[6] = row.tree_left ? "UnitMenu" : "";
+    t.names[7] = row.tree_top ? "BottomBar" : "";
+    t.tree[7].left = row.tree_left;
+    t.tree[8].top = row.tree_top;
+    t.tree[0].children_end = MenuTree::slots + 12;
+    t.entries[1] = t.entries[6];
+    t.entries[2] = t.entries[7];
+    for (size_t i = 0; i < std::size(row.slots_buttons); ++i)
+        t.entries[3 + i] = MenuTree::windows + static_cast<oa_ref32>(row.slots_buttons[i].offset);
+    t.tree[1].children_begin = MenuTree::slots + 12;
+    t.tree[1].children_end = MenuTree::slots + 12 + static_cast<oa_ref32>(row.tree_stop.offset);
+    auto before = t.build;
+    auto tree = t.tree;
+    if constexpr (std::is_same_v<Case, PlaceButtonsCase>)
+        ui_hud_place_unit_menu(
+            t.build, row.parent.buffer == tree_buffer ? &t.tree[0] : nullptr, t.ui, screen
+        );
+    else
+        ui_hud_open_build_menu(t.build, t.tree[0], t.ui);
+    size_t refreshed = 0;
+    for (const auto& call : std::span(calls).subspan(row.first_call, row.call_count)) {
+        if (call.argument_count != 2)
+            continue;
+        OA_CHECK(call.arguments[0].offset == sizeof(KingdomsWindow));
+        const auto value = static_cast<int32_t>(call.arguments[1].offset);
+        if (refreshed == 0)
+            tree[1].width = value;
+        else
+            tree[1].height = value;
+        OA_CHECK(refreshed < t.sizes.size());
+        if (refreshed < t.sizes.size()) {
+            OA_CHECK(t.sizes[refreshed].first == tree[1].width);
+            OA_CHECK(t.sizes[refreshed].second == tree[1].height);
+        }
+        ++refreshed;
+    }
+    OA_CHECK(t.sizes.size() == refreshed);
+    compare_record(t.build, before, row, changes, build_buffer);
+    compare_record(t.tree, tree, row, changes, tree_buffer);
+}
+
+// clang-format off
+// Reference cases, generated: set qxvxvmwrsz, 7 cases. Do not edit by hand.
+enum AppendBuildBuffer : int8_t { append_build_grid, append_build_desktop, append_build_definition, append_build_panel, append_build_button, append_build_methods };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct AppendBuildRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct AppendBuildCase {
+    const char* name{};
+    AppendBuildRef arg_grid{};
+    AppendBuildRef arg_desktop{};
+    AppendBuildRef arg_definition{};
+    int32_t grid_cell[2]{};
+    AppendBuildRef button_table{};
+    /// Index into append_build_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into append_build_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr AppendBuildCase append_build_cases[] = {
+    {"no desktop", {append_build_grid, 0}, {-1, 0}, {append_build_definition, 0}, {64, 48}, {append_build_methods, 0}, 0, 0, 0, 0},
+    {"no type", {append_build_grid, 0}, {append_build_desktop, 0}, {-1, 0}, {64, 48}, {append_build_methods, 0}, 0, 0, 0, 0},
+    {"missing", {append_build_grid, 0}, {append_build_desktop, 0}, {append_build_definition, 0}, {64, 48}, {append_build_methods, 0}, 0, 0, 0, 1},
+    {"photo", {append_build_grid, 0}, {append_build_desktop, 0}, {append_build_definition, 0}, {64, 48}, {append_build_methods, 0}, 0, 2, 1, 16},
+    {"archive", {append_build_grid, 0}, {append_build_desktop, 0}, {append_build_definition, 0}, {64, 48}, {append_build_methods, 0}, 2, 2, 17, 13},
+    {"default", {append_build_grid, 0}, {append_build_desktop, 0}, {append_build_definition, 0}, {64, 48}, {append_build_methods, 0}, 4, 2, 30, 13},
+    {"absent", {append_build_grid, 0}, {append_build_desktop, 0}, {append_build_definition, 0}, {64, 48}, {append_build_methods, 0}, 6, 2, 43, 12},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct AppendBuildChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr AppendBuildChange append_build_changes[] = {
+    {append_build_panel, 20, 0x01},
+    {append_build_button, 20, 0x01},
+    {append_build_panel, 20, 0x01},
+    {append_build_button, 20, 0x01},
+    {append_build_panel, 20, 0x01},
+    {append_build_button, 20, 0x01},
+    {append_build_panel, 20, 0x01},
+    {append_build_button, 20, 0x01},
+};
+enum AppendBuildCalled : uint8_t { append_build_calls_find, append_build_calls_allocate, append_build_calls_make, append_build_calls_create, append_build_calls_cursor, append_build_calls_font, append_build_calls_format, append_build_calls_size, append_build_calls_picture, append_build_calls_frame, append_build_calls_release, append_build_calls_open, append_build_calls_probe, append_build_calls_art, append_build_calls_layout };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct AppendBuildCall {
+    AppendBuildCalled called{};
+    uint8_t argument_count{};
+    AppendBuildRef arguments[8]{};
+    AppendBuildRef result{};
+};
+inline constexpr AppendBuildCall append_build_calls[] = {
+    {append_build_calls_find, 3, {{append_build_desktop, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {append_build_calls_find, 3, {{append_build_desktop, 0}, {-3, 0}, {-1, 0}}, {append_build_panel, 0}},
+    {append_build_calls_allocate, 1, {{-1, 125}}, {append_build_button, 0}},
+    {append_build_calls_make, 2, {{append_build_button, 0}, {append_build_definition, 0}}, {append_build_button, 0}},
+    {append_build_calls_create, 8, {{append_build_button, 0}, {append_build_definition, 32}, {-1, 0}, {-1, 0}, {-1, 64}, {-1, 48}, {append_build_panel, 0}, {-1, 0}}, {-1, 0}},
+    {append_build_calls_cursor, 3, {{append_build_button, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {append_build_calls_font, 3, {{append_build_button, 0}, {-3, 0}, {-1, 4294967295}}, {-1, 0}},
+    {append_build_calls_format, 3, {{-2, 0}, {-3, 0}, {append_build_definition, 32}}, {-1, 0}},
+    {append_build_calls_size, 1, {{-2, 0}}, {-1, 550}},
+    {append_build_calls_format, 3, {{-2, 0}, {-3, 0}, {append_build_definition, 32}}, {-1, 0}},
+    {append_build_calls_picture, 2, {{-2, 0}, {-1, 18}}, {-1, 17}},
+    {append_build_calls_frame, 3, {{append_build_button, 0}, {-1, 0}, {-1, 17}}, {-1, 0}},
+    {append_build_calls_frame, 3, {{append_build_button, 0}, {-1, 1}, {-1, 17}}, {-1, 0}},
+    {append_build_calls_frame, 3, {{append_build_button, 0}, {-1, 2}, {-1, 17}}, {-1, 0}},
+    {append_build_calls_release, 1, {{-1, 17}}, {-1, 0}},
+    {append_build_calls_layout, 2, {{append_build_grid, 0}, {append_build_desktop, 0}}, {-1, 0}},
+    {append_build_calls_cursor, 3, {{append_build_panel, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {append_build_calls_find, 3, {{append_build_desktop, 0}, {-3, 0}, {-1, 0}}, {append_build_panel, 0}},
+    {append_build_calls_allocate, 1, {{-1, 125}}, {append_build_button, 0}},
+    {append_build_calls_make, 2, {{append_build_button, 0}, {append_build_definition, 0}}, {append_build_button, 0}},
+    {append_build_calls_create, 8, {{append_build_button, 0}, {append_build_definition, 32}, {-1, 0}, {-1, 0}, {-1, 64}, {-1, 48}, {append_build_panel, 0}, {-1, 0}}, {-1, 0}},
+    {append_build_calls_cursor, 3, {{append_build_button, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {append_build_calls_font, 3, {{append_build_button, 0}, {-3, 0}, {-1, 4294967295}}, {-1, 0}},
+    {append_build_calls_format, 3, {{-2, 0}, {-3, 0}, {append_build_definition, 32}}, {-1, 0}},
+    {append_build_calls_size, 1, {{-2, 0}}, {-1, 0}},
+    {append_build_calls_open, 2, {{append_build_grid, 29}, {-3, 0}}, {-1, 1}},
+    {append_build_calls_probe, 2, {{append_build_grid, 29}, {append_build_definition, 32}}, {-1, 1}},
+    {append_build_calls_art, 5, {{append_build_button, 0}, {-3, 0}, {append_build_definition, 32}, {-1, 0}, {-1, 18}}, {-1, 0}},
+    {append_build_calls_layout, 2, {{append_build_grid, 0}, {append_build_desktop, 0}}, {-1, 0}},
+    {append_build_calls_cursor, 3, {{append_build_panel, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {append_build_calls_find, 3, {{append_build_desktop, 0}, {-3, 0}, {-1, 0}}, {append_build_panel, 0}},
+    {append_build_calls_allocate, 1, {{-1, 125}}, {append_build_button, 0}},
+    {append_build_calls_make, 2, {{append_build_button, 0}, {append_build_definition, 0}}, {append_build_button, 0}},
+    {append_build_calls_create, 8, {{append_build_button, 0}, {append_build_definition, 32}, {-1, 0}, {-1, 0}, {-1, 64}, {-1, 48}, {append_build_panel, 0}, {-1, 0}}, {-1, 0}},
+    {append_build_calls_cursor, 3, {{append_build_button, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {append_build_calls_font, 3, {{append_build_button, 0}, {-3, 0}, {-1, 4294967295}}, {-1, 0}},
+    {append_build_calls_format, 3, {{-2, 0}, {-3, 0}, {append_build_definition, 32}}, {-1, 0}},
+    {append_build_calls_size, 1, {{-2, 0}}, {-1, 0}},
+    {append_build_calls_open, 2, {{append_build_grid, 29}, {-3, 0}}, {-1, 1}},
+    {append_build_calls_probe, 2, {{append_build_grid, 29}, {append_build_definition, 32}}, {-1, 0}},
+    {append_build_calls_art, 5, {{append_build_button, 0}, {-3, 0}, {-3, 0}, {-1, 0}, {-1, 18}}, {-1, 0}},
+    {append_build_calls_layout, 2, {{append_build_grid, 0}, {append_build_desktop, 0}}, {-1, 0}},
+    {append_build_calls_cursor, 3, {{append_build_panel, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {append_build_calls_find, 3, {{append_build_desktop, 0}, {-3, 0}, {-1, 0}}, {append_build_panel, 0}},
+    {append_build_calls_allocate, 1, {{-1, 125}}, {append_build_button, 0}},
+    {append_build_calls_make, 2, {{append_build_button, 0}, {append_build_definition, 0}}, {append_build_button, 0}},
+    {append_build_calls_create, 8, {{append_build_button, 0}, {append_build_definition, 32}, {-1, 0}, {-1, 0}, {-1, 64}, {-1, 48}, {append_build_panel, 0}, {-1, 0}}, {-1, 0}},
+    {append_build_calls_cursor, 3, {{append_build_button, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {append_build_calls_font, 3, {{append_build_button, 0}, {-3, 0}, {-1, 4294967295}}, {-1, 0}},
+    {append_build_calls_format, 3, {{-2, 0}, {-3, 0}, {append_build_definition, 32}}, {-1, 0}},
+    {append_build_calls_size, 1, {{-2, 0}}, {-1, 0}},
+    {append_build_calls_open, 2, {{append_build_grid, 29}, {-3, 0}}, {-1, 0}},
+    {append_build_calls_art, 5, {{append_build_button, 0}, {-3, 0}, {-3, 0}, {-1, 0}, {-1, 18}}, {-1, 0}},
+    {append_build_calls_layout, 2, {{append_build_grid, 0}, {append_build_desktop, 0}}, {-1, 0}},
+    {append_build_calls_cursor, 3, {{append_build_panel, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases qxvxvmwrsz.
+// clang-format on
+
+void test_append_build() {
+    struct ButtonCase {
+        MenuTree tree;
+        KingdomsUnitDef type{};
+        std::span<const AppendBuildCall> calls;
+        std::vector<AppendBuildCalled> seen;
+        int refreshes{};
+
+        static ButtonCase& get(void* p) { return *static_cast<ButtonCase*>(p); }
+
+        int32_t reply(AppendBuildCalled kind) {
+            seen.push_back(kind);
+            for (const auto& call : calls)
+                if (call.called == kind)
+                    return static_cast<int32_t>(call.result.offset);
+            OA_CHECK(false);
+            return 0;
+        }
+    };
+
+    for (const auto& row : append_build_cases) {
+        ButtonCase sample{};
+        sample.calls = std::span(append_build_calls).subspan(row.first_call, row.call_count);
+        auto& t = sample.tree;
+        t.names[0] = std::string_view(row.name) == "missing" ? "" : "BuildMenu";
+        t.tree[1].children_end = MenuTree::slots + 4;
+        t.tree[1].cursor_id = 22;
+        t.tree[2].frame_begin = MenuTree::frames;
+        t.build.width = row.grid_cell[0];
+        t.build.height = row.grid_cell[1];
+        t.build.columns = 3;
+        t.build.rows = 2;
+        std::memcpy(sample.type.unitname, "Icon", sizeof "Icon");
+        BuildButtonHooks hooks{};
+        auto& info = hooks.info;
+        auto& card = info.card;
+        info.context = card.context = hooks.cursors.context = &sample;
+        card.store = t.ui.store;
+        card.toolkit = t.ui.hooks;
+        card.toolkit.context = &sample;
+        card.toolkit.refresh = [](void* p, oa_ref32) { ++ButtonCase::get(p).refreshes; };
+        card.toolkit.add_image = [](void* p, int32_t image) {
+            auto& s = ButtonCase::get(p);
+            s.seen.push_back(append_build_calls_frame);
+            s.tree.handles.push_back(image);
+        };
+        card.toolkit.release_image = [](void* p, int32_t image) {
+            auto& s = ButtonCase::get(p);
+            s.seen.push_back(append_build_calls_release);
+            s.tree.handles.push_back(image);
+        };
+        hooks.create = [](void* p,
+                          KingdomsWindow& panel,
+                          const KingdomsUnitDef& type,
+                          int32_t w,
+                          int32_t h) -> KingdomsWindow& {
+            auto& s = ButtonCase::get(p);
+            auto& owner = s.tree;
+            OA_CHECK(&type == &s.type && &panel == &owner.tree[1]);
+            OA_CHECK(w == owner.build.width && h == owner.build.height);
+            s.seen.push_back(append_build_calls_create);
+            panel.children_end += 4;
+            return owner.tree[2];
+        };
+        hooks.cursors.load_cursor_pair =
+            [](void* p, const char* file, const char* name) -> int32_t {
+            OA_CHECK(
+                std::string_view(file) == "cursors.gaf" && std::string_view(name) == "cursornormal"
+            );
+            ButtonCase::get(p).seen.push_back(append_build_calls_cursor);
+            return 9;
+        };
+        hooks.font = [](void* p, KingdomsWindow& button, const char* name, uint32_t colour) {
+            OA_CHECK(button.cursor_id == 9);
+            OA_CHECK(
+                std::string_view(name) == "Times New Roman (100B).gaf" && colour == UINT32_MAX
+            );
+            ButtonCase::get(p).seen.push_back(append_build_calls_font);
+        };
+        card.picture_size = [](void* p, const char* file) {
+            OA_CHECK(std::string_view(file) == "anims\\buildpic\\Icon.jpg");
+            return ButtonCase::get(p).reply(append_build_calls_size);
+        };
+        card.load_picture = [](void* p, const char* file, int32_t mode) {
+            OA_CHECK(std::string_view(file) == "buildpic\\Icon.jpg" && mode == 18);
+            return ButtonCase::get(p).reply(append_build_calls_picture);
+        };
+        info.load = [](void* p, KingdomsGafFile& file, const char* path) {
+            auto& s = ButtonCase::get(p);
+            OA_CHECK(
+                &file == &s.tree.build.art && std::string_view(path) == "anims\\buildbuttons.gaf"
+            );
+            return s.reply(append_build_calls_open);
+        };
+        info.probe = [](void* p, KingdomsGafFile&, const char* name) {
+            OA_CHECK(std::string_view(name) == "Icon");
+            return ButtonCase::get(p).reply(append_build_calls_probe) != 0;
+        };
+        info.image = [](void* p,
+                        KingdomsWindow& button,
+                        const char* file,
+                        const char* name,
+                        int32_t frame,
+                        int32_t mode) {
+            auto& s = ButtonCase::get(p);
+            OA_CHECK(button.enabled && &button == &s.tree.tree[2]);
+            s.seen.push_back(append_build_calls_art);
+            for (const auto& call : s.calls) {
+                if (call.called != append_build_calls_art)
+                    continue;
+                const bool custom = call.arguments[2].buffer == append_build_definition;
+                OA_CHECK(std::string_view(file) == (custom ? "BuildButtons.gaf" : "gui.gaf"));
+                OA_CHECK(std::string_view(name) == (custom ? "Icon" : "DefaultButton"));
+                OA_CHECK(frame == call.arguments[3].offset && mode == call.arguments[4].offset);
+            }
+        };
+        text_load_build_buttons(
+            t.build,
+            row.arg_desktop.buffer == append_build_desktop ? &t.tree[0] : nullptr,
+            row.arg_definition.buffer == append_build_definition ? &sample.type : nullptr,
+            hooks
+        );
+        std::vector<AppendBuildCalled> expected;
+        std::vector<int32_t> images;
+        for (const auto& call : sample.calls) {
+            switch (call.called) {
+            case append_build_calls_find:
+            case append_build_calls_allocate:
+            case append_build_calls_make:
+            case append_build_calls_format:
+                continue;
+            case append_build_calls_layout:
+                OA_CHECK(sample.refreshes == 2 && t.build.count == 1);
+                continue;
+            case append_build_calls_cursor:
+                if (call.arguments[0].buffer == append_build_panel) {
+                    OA_CHECK(t.tree[1].cursor_id == -1);
+                    continue;
+                }
+                break;
+            case append_build_calls_frame:
+                OA_CHECK(
+                    t.pictures.at(static_cast<size_t>(call.arguments[1].offset)) ==
+                    call.arguments[2].offset
+                );
+                images.push_back(static_cast<int32_t>(call.arguments[2].offset));
+                break;
+            case append_build_calls_release:
+                images.push_back(static_cast<int32_t>(call.arguments[0].offset));
+                break;
+            default:
+                break;
+            }
+            expected.push_back(call.called);
+        }
+        OA_CHECK(images == t.handles && sample.seen == expected);
+        if (!row.change_count)
+            OA_CHECK(!t.tree[1].enabled && !t.tree[2].enabled && !sample.refreshes);
+        for (const auto& change :
+             std::span(append_build_changes).subspan(row.first_change, row.change_count)) {
+            const auto& window = t.tree[change.buffer == append_build_panel ? 1 : 2];
+            OA_CHECK(
+                change.offset == offsetof(KingdomsWindow, enabled) && window.enabled == change.value
+            );
+        }
+    }
+}
+
 void test_build_buttons() {
+    for (const auto& row : place_buttons_cases)
+        check_button_layout(
+            row, place_buttons_changes, place_buttons_calls, place_buttons_build, place_buttons_tree
+        );
+    for (const auto& row : open_buttons_cases)
+        check_button_layout(
+            row, open_buttons_changes, open_buttons_calls, open_buttons_build, open_buttons_tree
+        );
     for (const auto& row : button_art_cases) {
         MenuTree t;
         t.build_menu("present");
@@ -5678,6 +6284,7 @@ void test_short_unit_pool() {
 int main() {
     OA_CHECK(not_implemented_commands().empty());
     test_build_buttons();
+    test_append_build();
     test_remove_pair();
     test_command_widgets();
     test_clicks();

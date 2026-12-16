@@ -10,6 +10,12 @@ For the single-archive edition, see [Kingdoms demo](#kingdoms-demo).
 
 The module registers its start with `oa_add_game_start` ([cmake/OaGameStarts.cmake](../../../cmake/OaGameStarts.cmake)), so `open-annihilation --game kingdoms` calls `start_from_command_line`. That start takes only the options `honoured_options` lists: `--game`, `--game-dir`, `--skip-intro`, `--mute`, `--preferences-file`, `--headless-check`, `--frames`, `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`, `--trace-digest`, `--give-orders` and `--resolution`. The first other option the command line gives ends the start before anything is read: standard error names it and the exit status is 2. So does `--frames 0`, and `--snapshot` with a window but without `--frames`. Otherwise the folder and the run's options go to `run`.
 
+**Play the Adventure** opens the player dialog over the campaign book. Enter a name, select a book with the pointer or Up and Down, then choose OK. The full game lists the Book of Darien and offers The Iron Plague when its campaign files are installed. Left and Right turn the pages. Click the chapter picture or press B to read the orders. Escape closes the orders, then leaves the book.
+
+The name lasts for this visit. Browsing later chapters does not unlock them. Play on chapter one takes its map, placements and scenario program through the shared match loader. The report shows the mission description, objectives, map triggers and live units. Darien starts with 61 placements and the script adds Emen. The Iron Plague starts with 22 units. In a headless run with recorded menu input, `--match-ticks` advances the mission from Start. Optional `--seed` and `--trace-digest` use the same clock and trace as skirmish. With `--give-orders`, the first tick runs the opening orders, then the local unit named by a MoveUnitToRadius objective gets a movement order to its centre. The run reports an error if no such order is possible. A run with a tick budget and a snapshot draws the mission through the skirmish desktop and the selected renderer. Escape returns to the book. The final roster and each condition’s query count, satisfaction and celebration flags are reported before the match closes. Live control, results, profile progress and in-mission saves are still pending. Events from releasing units when the run ends do not count as a mission result.
+
+To direct the units yourself during a headless chapter, omit `--give-orders` and put a `moves` array beside `steps` in the input file. For example, `{"tick":30,"slot":5,"x":82,"z":104}` gives local slot 5 a move to cell (82,104) after 30 ticks. Use the slots printed at Start with the same seed. List moves in tick order, up to the input event limit. The last order needs at least one tick left to run. The unit must be alive and selectable when the order is given.
+
 For a ground texture snapshot, run with the installation set in `OA_KINGDOMS_GAME_DIR` or pass `--game-dir`.
 
 ```sh
@@ -29,6 +35,21 @@ A 640×480 match snapshot accepts `--input-events` with pointer moves in game sp
 
 For an observer view, add `"view_unit":235` to the input object alongside `"steps":[]`. The last frame centres on the live slot and uses the owning seat's sight and mapped radar. The local player retains control. A missing or inactive slot fails the capture. On Abnar's Terrace with seed 7 and no orders, the Taros castle is under construction at tick 594 and complete at tick 1684. Its particles use the side's true-colour animation archive.
 
+Set `"show_damage":true` in the input object for the viewer's damage bars. The battle display selects a row of the health texture from each live unit's current and maximum health.
+
+A timed move can name a product to order construction at the cell. For example,
+`{"steps":[],"moves":[{"tick":1,"slot":54,"x":42,"z":190,"build":"ARAWALL"}]}`
+asks the local builder to place a wall. The unit must offer the product in its
+current build menu. Movement and placement still run during the match.
+A timed entry such as `{"tick":1200,"slot":98,"self_destruct":true}` queues the
+self-destruct order on a completed local unit. It takes no coordinates.
+
+To capture the selection rectangle during a drag, send a left `button_down` with coordinates in the playfield, then a `pointer_move` in that frame. The input ends with the button held. The snapshot does not issue a release command. A skirmish can also take the same timed `moves` as a chapter. For example, `{"steps":[],"view_unit":54,"moves":[{"tick":1,"slot":54,"x":195,"z":42}]}` follows the local commander on Abnar's Terrace with seed 7.
+
+The input object `{"steps":[],"select_visible":true,"show_damage":true}` adds the player's visible units to the selection on the last frame. Their rotating rings are drawn behind their bodies in world order. For a single builder, the build panel shows the available units in definition order. Its buttons use the installed portraits and the grid dimensions of the active desktop. This snapshot input does not click the buttons.
+
+Chapter snapshots accept the same observer, damage and selection settings alongside the menu steps. In the first chapter of the Book of Darien with seed 7, set `"view_unit":110` to follow Emen at the requested tick. The chapter still starts through the book.
+
 The last battle frame uses the shared presenter. Add `--check-renderer-ladder` to compare every pixel at the classic camera angle in all four modes. Use `--renderer=hardware-2d`, `--renderer=legacy-3d` or `--renderer=full-3d` to select one instead of the default Software. The world walk records the texture runs, visible picture draws and sight cells once. The two 3D modes draw the camera crop from the match's terrain sections through the card executor. Sight weights blend into the packed colours before the screen layer covers the world. All modes keep the same simulation trace.
 
 Add `--renderer=full-3d --check-live-renderer` or `--renderer=legacy-3d --check-live-renderer` to the tick 100 example for a turned battle. Each check repeats the turn, tests the focus within 0.01 map pixels, keeps the desktop fixed and checks every pixel against Software after reset. The report distinguishes the live device from the CPU depth fallback. A fully shrouded start has no visible ground by which to check a turn.
@@ -43,11 +64,17 @@ The live-unit scan reads the two inclusive seat windows and writes movement tall
 
 The bounded local replay requires an open loading gate, normal speed, a complete unit walk and the match services. Without a snapshot it updates the simulation, radar and playfield list without drawing the desktop. A snapshot or movie recording also requires the desktop services. It locks the display interval to one step, keeps keyboard dispatch quiet and restores the previous lock settings afterward. A pause, a nonlocal session or a stalled frame ends the replay. The core tests exercise this clock path separately. The installed checks cover the opening desktop, a move through arrival and the separate default-size ground preview.
 
-The headless report prints each live unit at placement (`LIVE`) and after the last requested update (`FINAL`). Both rows give the slot, type name and index, raw 16.16 world coordinates in XYZ order, heading and health. The final rows include construction since placement. The installed replay checks cover both 100-tick starts and the first computer build through tick 1700 on Abnar's Terrace with seed 7.
+The headless report prints each live unit at placement (`LIVE`) and after the last requested update (`FINAL`). Both rows give the slot, type name and index, raw 16.16 world coordinates in XYZ order, heading and health. The final rows include construction since placement. On Abnar's Terrace with seed 7, the installed checks cover a 100-tick start with and without a move, the computer's completed castle at tick 1,700 and the two units it has produced by tick 3,000. The separate menu check selects the local king, orders a move, waits for arrival and starts a second match from setup.
 
 The tick observer samples after the clock advances and before each live-unit scan, including multiple iterations in one frame. Its OAT1 stream opens on the first tick. The header retains the initial seed. Each tick has one tick record followed by total, units, projectiles, players and runtime random sections. Every hundred ticks the report prints the combined state fold and live counts. The stream tests cover the byte layout and the observer tests cover the sampling point. A blocked match has no tick records.
 
-While this check loads the map and definitions, `LoadDialog` opens the installed loading screen and updates its captions, main bar and animation. The report names the first and last loading percentages and the final movie picture, counting from one. The check stops before the match starts. It leaves the last loading picture in the frame unless a terrain snapshot was requested.
+The Inner Circle flight and hit checks replay the same six moves with seed 7.
+The last order turns the local monarch away at tick 3050. At 3105 the spell is
+between the monarchs. At 3110 the impact lights the target and its health has
+fallen from 16000 to 15253. Both checks compare the trace, picture, model
+positions and all four renderer outputs.
+
+While this check loads the map and definitions, `LoadDialog` opens the installed loading screen and updates its captions, main bar and animation. The report names the first and last loading percentages and the final movie picture, counting from one. After loading, a zero-tick check reports placement. A positive tick count advances the match. Play in the setup dialog hands the loaded match to the same frame loop as a campaign chapter.
 
 ```sh
 open-annihilation --game kingdoms --skip-intro --mute --headless-check --terrain "Abnar's Terrace" --match-ticks 200
@@ -57,7 +84,7 @@ This check uses the battle room's Aramon player and Taros computer, standard uni
 
 `src/skirmish.cpp` loads sides, movement classes, unit definitions and the map's feature definitions. The simulation core opens the unit pool for all ten seats and the spare slot. The report gives each occupied seat's slot range, marker coordinates in cells and 16.16 world units, commander definition and maximum health. The setup SHA-256 covers the map dimensions, sea level, height and feature grids, key rules, seat and slot assignments and the two commander inputs. It checks for regressions before play. The first list uses the installed directory order. The match then selects the two sides' files and assigns new type numbers. On Abnar's Terrace this leaves 70 types, with ARAKING at 14 and TARNECRO at 59. The directory digest remains a separate check.
 
-The match owns the player data, clock, unit pool, script slots and map cells. The start markers go through the scenario's point lookup. The HUD sets the play area from the menu display or the headless terrain view. An immediate camera move projects the clamped origin onto the same radar that receives sight updates. The ground heights are terrain samples, before any unit has settled. Loading prepares both acknowledgement lists and starts the timed mission load. The display and scripts use 30 ticks per second. The fixed setup uses the default interface options. The message ring reads its delay of 10 from the same record as the game speed. The loader seeds the generators, resets the message ring, opens the map script, loads unit textures and feature files, resets the shoreline lists, creates smoke and splash rings and loads damage flames. It then allocates the seat objects, clears world sprites, loads explosion and sound classes and opens the shot pool. The terrain reader uses the mounted mission path and the map's climate fields. It joins the graphic and attribute grids, binds the kingdom palette and grey table and loads the terrain sections. On Abnar's Terrace the gate opens, the game enters phase three and both commanders are placed. The live scan prints their slots, names, positions including height, facings and health. Missing services are reported with status 2 before the first tick. The headless match check requires a living commander of the selected type in each player’s own slot range, including for a zero tick budget. It only reports success once every requested tick was sampled.
+The match owns the player data, clock, unit pool, script slots and map cells. The start markers go through the scenario's point lookup. The HUD sets the play area from the menu display or the headless terrain view. An immediate camera move projects the clamped origin onto the same radar that receives sight updates. The ground heights are terrain samples, before any unit has settled. Loading prepares both acknowledgement lists and starts the timed mission load. The display and scripts use 30 ticks per second. The fixed setup uses the default interface options. The message ring reads its delay of 10 from the same record as the game speed. The loader seeds the generators, resets the message ring, opens the map script, loads unit textures and feature files, resets the shoreline lists, creates smoke and splash rings and loads damage flames. It then allocates the seat objects, clears world sprites, loads explosion and sound classes and opens the shot pool. The terrain reader uses the mounted mission path and the map's climate fields. It joins the graphic and attribute grids, binds the kingdom palette and grey table and loads the terrain sections. On Abnar's Terrace the gate opens, the game enters phase three and both commanders are placed. The live scan prints their slots, names, positions including height, facings and health. Missing services are reported with status 2 before the first tick. The headless match check requires a living commander of the selected type in each player’s own slot range, including for a zero tick budget. A replay samples the requested ticks or stops at the local victory or defeat. Orders scheduled after the result are left unissued.
 
 `run` drives the shell's `GameSession`. Its create hook mounts the archives, opens the main menu and draws the menu's background: the picture its first control names for the state it opens in, a frame of a sequence in a picture list under `anims/` (`oa-formats-tsf`), whose JPEG layers are decoded (`oa-formats-jpeg`), stored as 16-bit samples as the game stores them (`oa::kingdoms::present::core::store_picture`) and drawn into a frame of the menu's size through the shared drawing code (`draw_picture`). A layer of another kind, or one placed by an anchor, is not drawn and ends the start with its reason. Then the menu's controls are drawn over it, in the file's order (`src/menu_controls.cpp`). A control's picture is the frame its screen file names for the state it opens in: a frame of a sequence of a picture file under `anims/` (`oa-formats-gaf`, Kingdoms' frame formats), in the colours `oa::formats::fnt::picture_palette` finds for that file (its sibling colour map, else a sibling colour file, else `palettes/guipal.pal`), stored as an interface picture (`oa::kingdoms::present::palette::expand_interface`) and copied into the frame without its transparent samples (`oa::present::drawing::copy_surface_keyed`), its origin at the control's corner. A static control then draws its caption for that state in its font under `fonts/` through the [font handler](../ui/text/README.md). The picture cache keeps each font's slot, glyph pictures and kerning table across frames. `gui_draw_wrapped_text` places each line according to its style, wrapping at spaces when requested. The same keyed copy places each glyph's raw origin at the pen. The main menu shows `v4.0BB` on its Version control. PlayStory, PlayPlayer, PlayComputer and Credits are the main menu's movie buttons: they draw nothing at rest. A picture or font that is missing or cannot be read ends the start with its reason. Then, unless the run is headless, it opens the window (`src/window.cpp`): SDL's video, a window that defaults to the menu’s size, and its renderer made by `oa::app::RendererHost::create`, which walks SDL's render drivers as the other game does. While that menu runs, the start activates the Kingdoms extension table ([extension/README.md](extension/README.md)). No extension is registered in this build, so the War Room entry stays closed and the printed report does not name it.
 
@@ -70,7 +97,7 @@ Play closes Kingdoms and starts Total Annihilation in the same process.
 Settings keeps accepted choices only for this run of Kingdoms. They are
 not yet applied to the game or saved.
 
-Play the Machine opens the installed `battlemenusingle` screen. Its fixed match uses Abnar's Terrace with Aramon against Taros. Play places both commanders as for `--match-ticks 0` and reports them. Setup stays open while the live match loop is incomplete. Previous or Cancel returns to the main menu. The map list, seat controls and check boxes are read-only. The headings use the English entries of `translate/gui_text.tdf`.
+Play the Machine opens the installed `battlemenusingle` screen. Its fixed match uses Abnar's Terrace with Aramon against Taros. Play places both commanders and starts the shared battle clock and desktop. The arrow keys pan the view. Click a local unit to select it, then click open ground to issue a move. Escape releases the battle and returns to setup. Previous or Cancel returns to the main menu. The map list, seat controls and check boxes are read-only. The headings use the English entries of `translate/gui_text.tdf`.
 
 Tab, Right and D-pad Right cycle through arrows, books and gear. Left
 reverses the order. Each gold face is 32 points across and accepts a
@@ -123,8 +150,8 @@ opens the Book of Darien in chapter order, including chapters whose map
 header has `ismission=0`. Both read the standard units, sides, movement
 classes, build menus, map descriptions, terrain and computer profiles.
 The available sides have a loaded commander. Only loaded units count in
-mission lists and profile entries. The menu reports what loaded. It cannot
-run a match or advance a chapter yet.
+mission lists and profile entries. The menu reports what loaded. The book does not
+advance a chapter yet.
 
 Options shows the demo language and the number of demo saves. Only the
 demo reads `kingdoms-demo/preferences.conf` under the preferences folder
@@ -154,8 +181,9 @@ feature placement set the phase and speed tables for water.
 
 The picture store, palette and grey table, terrain sections, feature pool
 and definition loading and LOS texture must be supplied by their
-owners. Missing calls stop at first use. This loader is separate from the
-ground preview and is not yet connected to a running match.
+owners. Missing calls stop at first use. The running match uses the loaded
+buckets for unit placement and the height grid for sight. The ground
+preview reads the terrain without starting the simulation.
 
 ### Match radar
 

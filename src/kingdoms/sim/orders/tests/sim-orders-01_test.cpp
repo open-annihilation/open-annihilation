@@ -453,6 +453,7 @@ void bind(World& item) {
     item.env.hooks.unit_definition = unit_definition;
     item.env.hooks.player_of = player_of;
     item.env.hooks.unit_at = unit_at;
+    item.env.hooks.credit_at = unit_at;
     item.env.hooks.order_at = order_at;
 }
 

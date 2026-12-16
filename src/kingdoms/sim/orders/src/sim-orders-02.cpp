@@ -92,6 +92,8 @@ const KingdomsUnitDef* def_of(const ChaseEnv& env, const KingdomsUnit& unit) {
 KingdomsUnit* unit_at(const ChaseEnv& env, uint32_t ref) {
     if (ref == 0)
         return nullptr;
+    if (env.hooks.target_unit)
+        return env.hooks.target_unit(env.hooks.context, ref);
     if (env.units == nullptr || ref > env.unit_count)
         missing("target");
     return &env.units[ref - 1];
@@ -130,11 +132,11 @@ int32_t chosen_slot(ChaseEnv& env, KingdomsUnit& unit, int32_t stored) {
         return stored;
     if ((unit.flags & OA_KINGDOMS_UNIT_WEAPON_SELECT) >= OA_KINGDOMS_UNIT_WEAPON_SELECT)
         return stored;
-    return need(env.hooks.selected_weapon, "selected_weapon")(unit);
+    return need(env.hooks.selected_weapon, "selected_weapon")(env.hooks.context, unit);
 }
 
 uint8_t behavior(ChaseEnv& env, const KingdomsWeapon& weapon, uint32_t method) {
-    return need(env.hooks.behavior_query, "behavior_query")(weapon, method);
+    return need(env.hooks.behavior_query, "behavior_query")(env.hooks.context, weapon, method);
 }
 
 map::CellPoint point_of(const KingdomsUnit& unit) noexcept {
@@ -191,7 +193,7 @@ int32_t give_up_formation(ChaseEnv& env, KingdomsUnit& unit, const KingdomsOrder
             drop = false;
     }
     if (drop)
-        need(env.hooks.leave_squad, "leave_squad")(unit);
+        need(env.hooks.leave_squad, "leave_squad")(env.hooks.context, unit);
     return 8;
 }
 
@@ -199,23 +201,27 @@ int32_t queue_formation(
     ChaseEnv& env, KingdomsUnit& unit, KingdomsOrder& order, int32_t leash, bool counter_from_order
 ) {
     order.marks |= k_formation_mark;
-    KingdomsOrder* block = need(env.hooks.allocate_order, "allocate_order")(order_bytes);
+    KingdomsOrder* block =
+        need(env.hooks.allocate_order, "allocate_order")(env.hooks.context, order_bytes);
     if (block == nullptr)
         missing("formation order");
     FormationDraft draft{};
     uint8_t script = 0;
-    need(env.hooks.script_id_of, "script_id_of")(&script, "Move_Ground_Formation");
+    need(env.hooks.script_id_of, "script_id_of")(
+        env.hooks.context, &script, "Move_Ground_Formation"
+    );
     draft.script = script;
     draft.leash = leash;
     if (counter_from_order && order.extra >= 100)
         draft.counter = order.limit != 0 ? 1 : -1;
-    KingdomsOrder& made = *need(env.hooks.make_order, "make_order")(*block, draft);
+    KingdomsOrder& made =
+        *need(env.hooks.make_order, "make_order")(env.hooks.context, *block, draft);
     if (made.kind != 0) {
-        need(env.hooks.queue_order, "queue_order")(unit, made);
+        need(env.hooks.queue_order, "queue_order")(env.hooks.context, unit, made);
         return 0;
     }
-    need(env.hooks.destroy_order, "destroy_order")(made);
-    need(env.hooks.release_order, "release_order")(block);
+    need(env.hooks.destroy_order, "destroy_order")(env.hooks.context, made);
+    need(env.hooks.release_order, "release_order")(env.hooks.context, block);
     return 7;
 }
 
@@ -239,7 +245,7 @@ void clear_formation_mark(ChaseEnv& env, KingdomsOrder& order, int32_t roll) {
 
 int32_t short_wait(ChaseEnv& env, KingdomsOrder& order) {
     const int32_t ticks = static_cast<int32_t>(draw(env, 6)) + 3;
-    need(env.hooks.sleep_order, "sleep_order")(order, ticks);
+    need(env.hooks.sleep_order, "sleep_order")(env.hooks.context, order, ticks);
     return 2;
 }
 
@@ -294,7 +300,7 @@ void flank(
     map::CellPoint point = point_of(target);
     point.x += sx;
     point.z += cx;
-    need(env.hooks.circle_goal, "circle_goal")(order, point, 0x10);
+    need(env.hooks.circle_goal, "circle_goal")(env.hooks.context, order, point, 0x10);
     order.pieces = 0x700;
 }
 
@@ -308,9 +314,9 @@ int32_t close_range(
     const map::CellPoint aim = aim_of(order);
     if (which == 0) {
         if (minimum == 0)
-            need(env.hooks.circle_goal, "circle_goal")(order, aim, range);
+            need(env.hooks.circle_goal, "circle_goal")(env.hooks.context, order, aim, range);
         else
-            need(env.hooks.ring_goal, "ring_goal")(order, aim, range, minimum);
+            need(env.hooks.ring_goal, "ring_goal")(env.hooks.context, order, aim, range, minimum);
         order.pieces = 0x700;
         return short_wait(env, order);
     }
@@ -339,16 +345,18 @@ int32_t close_range(
         if (distance <= outer && distance >= inner && draw(env, 3) != 0)
             order.extra += 1;
         if (minimum == 0) {
-            need(env.hooks.circle_goal, "circle_goal")(order, aim, outer);
+            need(env.hooks.circle_goal, "circle_goal")(env.hooks.context, order, aim, outer);
             order.pieces = 0x700;
             return short_wait(env, order);
         }
         if (outer - inner >= 0x32) {
-            need(env.hooks.ring_goal, "ring_goal")(order, aim, outer, inner);
+            need(env.hooks.ring_goal, "ring_goal")(env.hooks.context, order, aim, outer, inner);
         } else if (span < 0x4b) {
-            need(env.hooks.ring_goal, "ring_goal")(order, aim, range, minimum);
+            need(env.hooks.ring_goal, "ring_goal")(env.hooks.context, order, aim, range, minimum);
         } else {
-            need(env.hooks.ring_goal, "ring_goal")(order, aim, range - third, minimum);
+            need(env.hooks.ring_goal, "ring_goal")(
+                env.hooks.context, order, aim, range - third, minimum
+            );
         }
         order.pieces = 0x700;
         return short_wait(env, order);
@@ -360,16 +368,18 @@ int32_t close_range(
     if (distance <= outer && distance >= minimum && draw(env, 3) != 0)
         order.extra += 1;
     if (minimum == 0) {
-        need(env.hooks.circle_goal, "circle_goal")(order, aim, outer);
+        need(env.hooks.circle_goal, "circle_goal")(env.hooks.context, order, aim, outer);
         order.pieces = 0x700;
         return short_wait(env, order);
     }
     if (outer - minimum >= 0x32) {
-        need(env.hooks.ring_goal, "ring_goal")(order, aim, outer, minimum);
+        need(env.hooks.ring_goal, "ring_goal")(env.hooks.context, order, aim, outer, minimum);
     } else if (span < 100) {
-        need(env.hooks.ring_goal, "ring_goal")(order, aim, range, minimum);
+        need(env.hooks.ring_goal, "ring_goal")(env.hooks.context, order, aim, range, minimum);
     } else {
-        need(env.hooks.ring_goal, "ring_goal")(order, aim, range - span / 2, minimum);
+        need(env.hooks.ring_goal, "ring_goal")(
+            env.hooks.context, order, aim, range - span / 2, minimum
+        );
     }
     order.pieces = 0x700;
     return short_wait(env, order);
@@ -417,9 +427,9 @@ int32_t follow_held(ChaseEnv& env, KingdomsOrder& order, const map::CellPoint& a
     const uint32_t high = static_cast<uint16_t>(static_cast<uint32_t>(aim.z) >> 20);
     uint32_t cell = low | (high << 16);
     uint32_t footprint = 0x00010001u;
-    need(env.hooks.feature_cell, "feature_cell")(aim, cell, footprint);
+    need(env.hooks.feature_cell, "feature_cell")(env.hooks.context, aim, cell, footprint);
     order.limit = 1;
-    need(env.hooks.rect_goal, "rect_goal")(order, cell, footprint);
+    need(env.hooks.rect_goal, "rect_goal")(env.hooks.context, order, cell, footprint);
     order.pieces = 0x740;
     return 1;
 }
@@ -455,12 +465,12 @@ int32_t chase_far_wait(ChaseEnv& env, KingdomsUnit& unit, KingdomsOrder& order) 
     const int32_t alt = static_cast<int32_t>(draw(env, 6)) + 3;
     if (alt < quarter) {
         const int32_t ticks = static_cast<int32_t>(draw(env, 6)) + 3;
-        need(env.hooks.sleep_order, "sleep_order")(order, ticks);
+        need(env.hooks.sleep_order, "sleep_order")(env.hooks.context, order, ticks);
         return 1;
     }
     const int32_t again = static_cast<int32_t>(draw(env, speed)) + speed;
     const int32_t ticks = ((again + ((again >> 31) & 3)) >> 2) + 1;
-    need(env.hooks.sleep_order, "sleep_order")(order, ticks);
+    need(env.hooks.sleep_order, "sleep_order")(env.hooks.context, order, ticks);
     return 1;
 }
 
@@ -478,8 +488,10 @@ int32_t sim_order_suppress(
             missing("weapon");
         if (behavior(env, *selected, k_behavior_kind) != 0) {
             uint8_t script = 0;
-            need(env.hooks.script_id_of, "script_id_of")(&script, "Attack_Melee");
-            need(env.hooks.apply_script, "apply_script")(order, script);
+            need(env.hooks.script_id_of, "script_id_of")(
+                env.hooks.context, &script, "Attack_Melee"
+            );
+            need(env.hooks.apply_script, "apply_script")(env.hooks.context, order, script);
             return 0;
         }
     }
@@ -505,7 +517,7 @@ int32_t sim_order_suppress(
     }
     if (order.limit != 0 && origin_distance(unit, order) >= order.limit)
         return 5;
-    if (need(env.hooks.damage_accepts, "damage_accepts")(*weapon, *target) == 0)
+    if (need(env.hooks.damage_accepts, "damage_accepts")(env.hooks.context, *weapon, *target) == 0)
         return 5;
     if ((weapon->flags & OA_KINGDOMS_WEAPON_TO_AIR) != 0 &&
         (target->flags & occupy_mask) != k_occupy_air)
@@ -513,7 +525,7 @@ int32_t sim_order_suppress(
     if ((weapon->flags & OA_KINGDOMS_WEAPON_NO_AIR) != 0 &&
         (target->flags & occupy_mask) == k_occupy_air)
         return 5;
-    if (need(env.hooks.within_span, "within_span")(unit, 1, 5) != 0)
+    if (need(env.hooks.within_span, "within_span")(env.hooks.context, unit, 1, 5) != 0)
         return off_span(env, unit, order, 3, -4, true);
     clear_formation_mark(env, order, 0xf);
     if (order.state == 0) {
@@ -523,12 +535,8 @@ int32_t sim_order_suppress(
             order.extra = 100;
         copy_aim(order, unit);
         if (slot == 0) {
-            const bool select_open =
-                (def.trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS) != 0 &&
-                (unit.flags & OA_KINGDOMS_UNIT_WEAPON_SELECT) < OA_KINGDOMS_UNIT_WEAPON_SELECT;
-            if (!select_open)
-                missing("selected_weapon");
-            order.count = need(env.hooks.selected_weapon, "selected_weapon")(unit);
+            order.count =
+                need(env.hooks.selected_weapon, "selected_weapon")(env.hooks.context, unit);
         }
         return 1;
     }
@@ -541,26 +549,35 @@ int32_t sim_order_suppress(
             }
         }
         if ((events & 0xf00000u) == 0) {
-            const int32_t blocked =
-                need(env.hooks.inside_min_range, "inside_min_range")(unit, *target, slot);
+            const int32_t blocked = need(env.hooks.inside_min_range, "inside_min_range")(
+                env.hooks.context, unit, *target, slot
+            );
             const int32_t hit =
-                blocked == 0 ? need(env.hooks.can_hit, "can_hit")(unit, *target, slot) : 0;
+                blocked == 0
+                    ? need(env.hooks.can_hit, "can_hit")(env.hooks.context, unit, *target, slot)
+                    : 0;
             if (blocked == 0 && hit != 0) {
-                need(env.hooks.replace_bound, "replace_bound")(order, 0);
-                KingdomsUnit* aimed = need(env.hooks.weapon_target, "weapon_target")(unit, slot);
+                need(env.hooks.replace_bound, "replace_bound")(env.hooks.context, order, 0);
+                KingdomsUnit* aimed =
+                    need(env.hooks.weapon_target, "weapon_target")(env.hooks.context, unit, slot);
                 if (aimed != target)
-                    need(env.hooks.clear_busy, "clear_busy")(unit, slot);
-                need(env.hooks.assign_target, "assign_target")(unit, *target, slot);
+                    need(env.hooks.clear_busy, "clear_busy")(env.hooks.context, unit, slot);
+                need(env.hooks.assign_target, "assign_target")(
+                    env.hooks.context, unit, *target, slot
+                );
                 order.pieces = 0x1f40068;
                 return short_wait(env, order);
             }
         }
         bump_below_four(env, order, 2);
         if ((events & 0xe00000u) != 0) {
-            const int32_t blocked =
-                need(env.hooks.inside_min_range, "inside_min_range")(unit, *target, slot);
+            const int32_t blocked = need(env.hooks.inside_min_range, "inside_min_range")(
+                env.hooks.context, unit, *target, slot
+            );
             const int32_t hit =
-                blocked == 0 ? need(env.hooks.can_hit, "can_hit")(unit, *target, slot) : 0;
+                blocked == 0
+                    ? need(env.hooks.can_hit, "can_hit")(env.hooks.context, unit, *target, slot)
+                    : 0;
             if (blocked == 0 && hit != 0) {
                 bump_below_four(env, order, 3);
                 bump_below_four(env, order, 3);
@@ -581,7 +598,7 @@ int32_t sim_order_suppress(
         if (order.extra % 100 == 5)
             order.extra -= 1;
         order.state = 1;
-        need(env.hooks.sleep_order, "sleep_order")(order, 1);
+        need(env.hooks.sleep_order, "sleep_order")(env.hooks.context, order, 1);
         return 4;
     }
     if (!aim_covers_cell(order, *target)) {
@@ -589,17 +606,20 @@ int32_t sim_order_suppress(
         if (order.pos_x != unit.pos_x || order.pos_z != unit.pos_z || order.pos_y != unit.pos_y)
             order.marks |= k_aim_dirty;
         copy_aim(order, *target);
-        const int32_t blocked =
-            need(env.hooks.inside_min_range, "inside_min_range")(unit, *target, slot);
+        const int32_t blocked = need(env.hooks.inside_min_range, "inside_min_range")(
+            env.hooks.context, unit, *target, slot
+        );
         const int32_t hit =
-            blocked == 0 ? need(env.hooks.can_hit, "can_hit")(unit, *target, slot) : 0;
+            blocked == 0
+                ? need(env.hooks.can_hit, "can_hit")(env.hooks.context, unit, *target, slot)
+                : 0;
         if (blocked == 0 && hit != 0) {
             const int32_t remainder = order.extra % 100;
             if (draw(env, remainder + 1) == 0) {
                 if (draw(env, 6) == 0)
                     order.extra -= order.extra % 100;
                 order.state = 1;
-                need(env.hooks.sleep_order, "sleep_order")(order, 1);
+                need(env.hooks.sleep_order, "sleep_order")(env.hooks.context, order, 1);
                 return 4;
             }
         }
@@ -607,9 +627,10 @@ int32_t sim_order_suppress(
     if (order.extra >= 100 && (unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) != 0) {
         const int32_t remainder = order.extra % 100;
         if (draw(env, remainder + 1) != 0) {
-            KingdomsUnit* nearby = need(env.hooks.nearby_builder, "nearby_builder")(unit);
+            KingdomsUnit* nearby =
+                need(env.hooks.nearby_builder, "nearby_builder")(env.hooks.context, unit);
             if (nearby != nullptr && nearby != target) {
-                need(env.hooks.rebind, "rebind")(order, nearby);
+                need(env.hooks.rebind, "rebind")(env.hooks.context, order, nearby);
                 order.state = 0;
                 return 4;
             }
@@ -619,8 +640,10 @@ int32_t sim_order_suppress(
         order.pieces = 0x700;
         return short_wait(env, order);
     }
-    const int32_t range = need(env.hooks.weapon_range, "weapon_range")(unit, slot);
-    const int32_t minimum = need(env.hooks.weapon_min_range, "weapon_min_range")(unit, slot);
+    const int32_t range =
+        need(env.hooks.weapon_range, "weapon_range")(env.hooks.context, unit, slot);
+    const int32_t minimum =
+        need(env.hooks.weapon_min_range, "weapon_min_range")(env.hooks.context, unit, slot);
     return close_range(env, unit, order, range, minimum);
 }
 
@@ -633,14 +656,16 @@ int32_t sim_order_attack_chase(
     int32_t slot = order.count;
     if ((def.trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS) != 0 &&
         (unit.flags & OA_KINGDOMS_UNIT_WEAPON_SELECT) < OA_KINGDOMS_UNIT_WEAPON_SELECT) {
-        slot = need(env.hooks.selected_weapon, "selected_weapon")(unit);
+        slot = need(env.hooks.selected_weapon, "selected_weapon")(env.hooks.context, unit);
         const KingdomsWeapon* selected = def_weapon(env, def, slot);
         if (selected == nullptr)
             missing("weapon");
         if (behavior(env, *selected, k_behavior_kind) == 0) {
             uint8_t script = 0;
-            need(env.hooks.script_id_of, "script_id_of")(&script, "Attack_Chase");
-            need(env.hooks.apply_script, "apply_script")(order, script);
+            need(env.hooks.script_id_of, "script_id_of")(
+                env.hooks.context, &script, "Attack_Chase"
+            );
+            need(env.hooks.apply_script, "apply_script")(env.hooks.context, order, script);
             return 0;
         }
     }
@@ -657,21 +682,25 @@ int32_t sim_order_attack_chase(
         return 5;
     if (occupy == k_occupy_air)
         return 5;
-    if (need(env.hooks.damage_accepts, "damage_accepts")(*weapon, *target) == 0)
+    if (need(env.hooks.damage_accepts, "damage_accepts")(env.hooks.context, *weapon, *target) == 0)
         return 5;
-    const int32_t can_reach = need(env.hooks.can_hit, "can_hit")(unit, *target, slot);
-    if (need(env.hooks.within_span, "within_span")(unit, 1, 5) != 0)
+    const int32_t can_reach =
+        need(env.hooks.can_hit, "can_hit")(env.hooks.context, unit, *target, slot);
+    if (need(env.hooks.within_span, "within_span")(env.hooks.context, unit, 1, 5) != 0)
         return off_span(env, unit, order, 2, -4, true);
     clear_formation_mark(env, order, 0x19);
     if (order.state == 0) {
-        need(env.hooks.clear_busy, "clear_busy")(unit, slot);
-        need(env.hooks.assign_target, "assign_target")(unit, *target, slot);
+        need(env.hooks.clear_busy, "clear_busy")(env.hooks.context, unit, slot);
+        need(env.hooks.assign_target, "assign_target")(env.hooks.context, unit, *target, slot);
         if (can_reach != 0) {
-            need(env.hooks.replace_bound, "replace_bound")(order, 0);
+            need(env.hooks.replace_bound, "replace_bound")(env.hooks.context, order, 0);
         } else if (target->motion != 0) {
-            need(env.hooks.circle_goal, "circle_goal")(order, point_of(*target), 0);
+            need(env.hooks.circle_goal, "circle_goal")(
+                env.hooks.context, order, point_of(*target), 0
+            );
         } else {
             need(env.hooks.rect_goal, "rect_goal")(
+                env.hooks.context,
                 order,
                 pack_words(target->cell[0], target->cell[1]),
                 pack_words(target->footprint_x, target->footprint_z)
@@ -682,7 +711,9 @@ int32_t sim_order_attack_chase(
     }
     if (order.state == 1) {
         if (!aim_covers_cell(order, *target)) {
-            need(env.hooks.circle_goal, "circle_goal")(order, point_of(*target), 0);
+            need(env.hooks.circle_goal, "circle_goal")(
+                env.hooks.context, order, point_of(*target), 0
+            );
             copy_aim(order, *target);
             order.marks |= k_aim_dirty;
         }
@@ -699,7 +730,7 @@ int32_t sim_order_attack_chase(
         if (reached > limit) {
             const int32_t ticks =
                 static_cast<int32_t>(draw(env, 5)) + static_cast<int32_t>(draw(env, 5)) + 4;
-            need(env.hooks.sleep_order, "sleep_order")(order, ticks);
+            need(env.hooks.sleep_order, "sleep_order")(env.hooks.context, order, ticks);
             return 1;
         }
         return chase_far_wait(env, unit, order);
@@ -715,7 +746,7 @@ int32_t sim_order_attack_chase(
         bool retarget = (unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) != 0 && draw(env, 2) == 0;
         KingdomsUnit* nearby = nullptr;
         if (retarget) {
-            nearby = need(env.hooks.nearby_builder, "nearby_builder")(unit);
+            nearby = need(env.hooks.nearby_builder, "nearby_builder")(env.hooks.context, unit);
             if (nearby == nullptr || nearby == target)
                 retarget = false;
         }
@@ -725,7 +756,7 @@ int32_t sim_order_attack_chase(
             retarget = false;
         if (retarget) {
             order.marks |= k_aim_dirty;
-            need(env.hooks.rebind, "rebind")(order, nearby);
+            need(env.hooks.rebind, "rebind")(env.hooks.context, order, nearby);
             order.state = 0;
             return 4;
         }
@@ -733,14 +764,14 @@ int32_t sim_order_attack_chase(
         return 4;
     }
     const bool open = target->motion != 0 && unit.motion != 0 &&
-                      need(env.hooks.movement_open, "movement_open")(unit);
+                      need(env.hooks.movement_open, "movement_open")(env.hooks.context, unit);
     if (open) {
         const uint16_t heading = heading_toward(point_of(unit), point_of(*target));
         int32_t diff = static_cast<int32_t>(heading) - static_cast<int32_t>(target->heading);
         if (diff < 0)
             diff = -diff;
         if (static_cast<uint16_t>(diff) < 0x4000) {
-            need(env.hooks.replace_bound, "replace_bound")(order, 0);
+            need(env.hooks.replace_bound, "replace_bound")(env.hooks.context, order, 0);
         } else {
             const uint16_t away = static_cast<uint16_t>(static_cast<int32_t>(heading) + 0x8000);
             const int32_t sx = -oa::base::game_math::sine_scaled(away, 0x40000);
@@ -758,7 +789,7 @@ int32_t sim_order_attack_chase(
             if (plot != nullptr && plot->ground_unit != 0)
                 stood = unit_from_plot(env, plot->ground_unit);
             if (stood == target)
-                need(env.hooks.replace_bound, "replace_bound")(order, 0);
+                need(env.hooks.replace_bound, "replace_bound")(env.hooks.context, order, 0);
         }
     }
     order.state = 1;
@@ -781,14 +812,16 @@ int32_t sim_order_follow_ground(
             missing("weapon");
         melee = behavior(env, *weapon, k_behavior_kind) != 0;
     }
-    if (need(env.hooks.within_span, "within_span")(unit, 1, 4) != 0)
+    if (need(env.hooks.within_span, "within_span")(env.hooks.context, unit, 1, 4) != 0)
         return off_span(env, unit, order, 3, -3, false);
     clear_formation_mark(env, order, 0xf);
     if (order.state == 0) {
         if (can_fly(def))
             return 8;
-        const int32_t minimum = need(env.hooks.weapon_min_range, "weapon_min_range")(unit, slot);
-        const int32_t range = need(env.hooks.weapon_range, "weapon_range")(unit, slot);
+        const int32_t minimum =
+            need(env.hooks.weapon_min_range, "weapon_min_range")(env.hooks.context, unit, slot);
+        const int32_t range =
+            need(env.hooks.weapon_range, "weapon_range")(env.hooks.context, unit, slot);
         order.extra = range - minimum;
         return 1;
     }
@@ -809,13 +842,14 @@ int32_t sim_order_follow_ground(
         if (!melee)
             return 1;
         if ((events & 0x40u) != 0) {
-            need(env.hooks.sleep_order, "sleep_order")(order, 1);
+            need(env.hooks.sleep_order, "sleep_order")(env.hooks.context, order, 1);
             return 0;
         }
         if ((events & 0x100u) == 0)
             return 9;
         map::CellPoint here = aim_of(order);
-        if (need(env.hooks.accepts_point, "accepts_point")(unit, here, slot) != 0)
+        if (need(env.hooks.accepts_point, "accepts_point")(env.hooks.context, unit, here, slot) !=
+            0)
             return 1;
         int32_t steps = 0;
         while (steps < 100) {
@@ -825,15 +859,17 @@ int32_t sim_order_follow_ground(
             steps += 1;
             order.pos_x = here.x;
             order.pos_z = here.z;
-            if (need(env.hooks.accepts_point, "accepts_point")(unit, here, slot) != 0)
+            if (need(env.hooks.accepts_point, "accepts_point")(
+                    env.hooks.context, unit, here, slot
+                ) != 0)
                 return steps < 100 ? 1 : 8;
         }
         return 8;
     }
     if (order.state == 3) {
-        need(env.hooks.clear_busy, "clear_busy")(unit, 3);
+        need(env.hooks.clear_busy, "clear_busy")(env.hooks.context, unit, 3);
         const map::CellPoint aim = aim_of(order);
-        need(env.hooks.aim_ground, "aim_ground")(unit, aim, slot);
+        need(env.hooks.aim_ground, "aim_ground")(env.hooks.context, unit, aim, slot);
         const bool full_select =
             (unit.flags & OA_KINGDOMS_UNIT_WEAPON_SELECT) == OA_KINGDOMS_UNIT_WEAPON_SELECT;
         if ((def.trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS) == 0 || full_select) {
@@ -847,7 +883,7 @@ int32_t sim_order_follow_ground(
                     if (behavior(env, *other_weapon, k_behavior_kind) != 0)
                         continue;
                 }
-                need(env.hooks.aim_ground, "aim_ground")(unit, aim, other);
+                need(env.hooks.aim_ground, "aim_ground")(env.hooks.context, unit, aim, other);
             }
         }
         order.pieces = 0x150040;
@@ -865,30 +901,34 @@ int32_t sim_order_follow_ground(
         if (plot == nullptr || !feature_ready(env, *plot))
             return 5;
         order.state = 3;
-        need(env.hooks.sleep_order, "sleep_order")(order, 1);
+        need(env.hooks.sleep_order, "sleep_order")(env.hooks.context, order, 1);
         return 4;
     }
     if ((events & 0x40u) != 0) {
-        need(env.hooks.sleep_order, "sleep_order")(order, 1);
+        need(env.hooks.sleep_order, "sleep_order")(env.hooks.context, order, 1);
         return 0;
     }
-    need(env.hooks.set_busy, "set_busy")(unit, 3);
+    need(env.hooks.set_busy, "set_busy")(env.hooks.context, unit, 3);
     if (unit.motion == 0)
         return 9;
-    const int32_t range = need(env.hooks.weapon_range, "weapon_range")(unit, slot);
-    const int32_t minimum = need(env.hooks.weapon_min_range, "weapon_min_range")(unit, slot);
+    const int32_t range =
+        need(env.hooks.weapon_range, "weapon_range")(env.hooks.context, unit, slot);
+    const int32_t minimum =
+        need(env.hooks.weapon_min_range, "weapon_min_range")(env.hooks.context, unit, slot);
     const int32_t span = range - minimum;
     const int32_t remainder = span % 3;
     if (order.extra <= remainder)
         return 9;
     const map::CellPoint aim = aim_of(order);
     if (minimum <= 0) {
-        need(env.hooks.circle_goal, "circle_goal")(order, aim, order.extra);
+        need(env.hooks.circle_goal, "circle_goal")(env.hooks.context, order, aim, order.extra);
         order.extra -= static_cast<int32_t>(draw(env, range / 3));
     } else {
         const int32_t sixth = span / 6;
         const int32_t spread = static_cast<int32_t>(draw(env, sixth));
-        need(env.hooks.ring_goal, "ring_goal")(order, aim, order.extra + minimum, spread + minimum);
+        need(env.hooks.ring_goal, "ring_goal")(
+            env.hooks.context, order, aim, order.extra + minimum, spread + minimum
+        );
         order.extra -= span / 3;
     }
     order.pieces = 0x700;

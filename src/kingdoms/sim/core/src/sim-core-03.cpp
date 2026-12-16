@@ -46,7 +46,7 @@ constexpr uint64_t k_lag_unit_bits = 0x3f32d50a012d50a0ull;
 constexpr int32_t k_resend_gap = 60;
 constexpr uint32_t k_download_wait = 0x3e8;
 constexpr uint32_t k_ready_wait = 0x32;
-constexpr int32_t k_session_skirmish = 1;
+constexpr int32_t k_session_campaign = 1;
 constexpr int32_t k_session_seats = 2;
 constexpr int32_t k_session_download = 3;
 constexpr int k_path_bytes = 260;
@@ -631,6 +631,10 @@ void sim_start_match(
     if (start.missing_service && !start.missing_service->empty())
         return;
     refill(game, start);
+    const auto place = [&] {
+        return start.run(hooks.spawn_units, hooks.context, "sim_spawn_mission_units") &&
+               start.run(hooks.camera_start, hooks.context, "render_set_camera_to_start_entry");
+    };
 
     if (game.mission_script != 0) {
         const oa_ref32 current = game.mission_script;
@@ -641,17 +645,14 @@ void sim_start_match(
         if (between == 0) {
             need(hooks.load_campaign, "campaign_load_session_state")(hooks.context, current);
             refresh_classes(start);
-        } else {
-            need(hooks.spawn_units, "sim_spawn_mission_units")(hooks.context);
-            need(hooks.camera_start, "render_set_camera_to_start_entry")(hooks.context);
+        } else if (!place()) {
+            return;
         }
     } else {
         const int32_t alone =
             need(hooks.session_kind, "sim_mission_first_dword")(hooks.context, game.mission);
-        if (alone == k_session_skirmish) {
-            need(hooks.spawn_units, "sim_spawn_mission_units")(hooks.context);
-            need(hooks.camera_start, "render_set_camera_to_start_entry")(hooks.context);
-        }
+        if (alone == k_session_campaign && !place())
+            return;
     }
 
     need(hooks.tick_player_status, "net_tick_player_status")(hooks.context, 1, 0);

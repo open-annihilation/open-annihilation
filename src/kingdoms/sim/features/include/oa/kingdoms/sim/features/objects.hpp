@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/core/battle.hpp"
 #include "oa/kingdoms/sim/features/pool.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
@@ -120,6 +121,24 @@ FeatureAnimation* net_place_map_object(
     const map::CellPoint* point,
     const core::battle::AxisAngles* angles,
     uint8_t metal
+);
+
+/// Places a dead unit's remains on the terrain and sets decay or sinking.
+/// @param[in,out] objects match feature and animation tables
+/// @param unit final cell, position, orientation and seat
+/// @param definition wreck choices and anchor adjustment
+/// @param level first wreck for values below two, then one link per level
+/// @param effect nonzero requests an effect column
+/// @param stone use the stone form in preference to frozen or normal
+/// @param frozen use the frozen form in preference to normal
+void sim_place_unit_remains(
+    FeatureObjects& objects,
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& definition,
+    int32_t level,
+    int32_t effect,
+    uint8_t stone,
+    uint8_t frozen
 );
 
 } // namespace oa::kingdoms::sim::features

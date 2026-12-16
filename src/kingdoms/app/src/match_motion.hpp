@@ -15,7 +15,7 @@ namespace oa::kingdoms::app {
 /// The unit windows, orders and navigators are the live match records.
 struct MatchFormations {
     using Squads = sim::ai::squads::SquadTable;
-    static constexpr std::size_t seats = 2;
+    static constexpr std::size_t seats = OA_KINGDOMS_PLAYER_COUNT;
     sim::core::units::UnitEnv& env;
     std::array<Squads, seats>& membership;
     sim::orders::OrderStore& orders;
@@ -28,7 +28,7 @@ struct MatchFormations {
         return ref && ref < orders.capacity && orders.in_use[ref] ? orders.orders + ref : nullptr;
     }
 
-    /// Updates both seats before the first unit walk of each tick.
+    /// Updates the seat tables before the first unit walk of each tick.
     void scan();
 };
 

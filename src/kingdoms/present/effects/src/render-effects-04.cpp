@@ -381,46 +381,95 @@ void render_draw_effect_list(
 }
 
 namespace {
-template <class Expired>
-void recycle_energy(EnergyEmitter& emitter, EnergyStore& store, Expired expired) {
-    auto& nodes = store.nodes;
-    const auto head = emitter.head;
+/// Both model emitters unlink expired nodes from a circular list.
+template <class Lookup, class Expired>
+void recycle_particles(
+    oa_ref32 head, uint32_t& count, oa_ref32& free_head, Lookup at, Expired expired
+) {
     oa::sim::effect_particles::steps::walk(
-        oa_ref32{nodes.at(head).next},
+        oa_ref32{at(head).next},
         head,
-        [&](oa_ref32 link) { return nodes.at(link).next; },
-        expired,
+        [&](oa_ref32 link) { return at(link).next; },
+        [&](oa_ref32 link) { return expired(at(link).particle); },
         [&](oa_ref32, oa_ref32 link, oa_ref32 next) {
-            auto& node = nodes.at(link);
+            auto& node = at(link);
             const auto previous = node.previous;
-            nodes.at(previous).next = next;
-            nodes.at(next).previous = previous;
-            node.next = store.free_head;
-            store.free_head = link;
-            --emitter.live;
+            at(previous).next = next;
+            at(next).previous = previous;
+            node.next = free_head;
+            free_head = link;
+            --count;
         }
     );
+}
+
+/// Recycle the sentinel last, leaving the emitter detached.
+template <class Lookup>
+bool release_particles(
+    oa_ref32& head, uint32_t& count, oa_ref32& free_head, Lookup at, uint8_t flags
+) {
+    recycle_particles(head, count, free_head, at, [](const auto&) { return true; });
+    at(head).next = free_head;
+    free_head = head;
+    head = 0;
+    count = 0;
+    constexpr uint8_t release_storage = 1;
+    return (flags & release_storage) != 0;
+}
+
+/// Particle slots in a model's fire list are one-based.
+auto damage_nodes(ParticleStore<DamageFlame>& store) {
+    return [&store](oa_ref32 link) -> ParticleNode<DamageFlame>& {
+        if (!link || link > store.nodes.size())
+            not_implemented("damage flame node");
+        return store.nodes[link - 1];
+    };
 }
 } // namespace
 
 bool render_step_build_energy_freelist(EnergyEmitter& emitter, EnergyStore& store) {
-    recycle_energy(emitter, store, [&](oa_ref32 link) {
-        return !render_step_build_energy_frame(store.nodes.at(link).particle, store.pictures);
-    });
+    recycle_particles(
+        emitter.head,
+        emitter.live,
+        store.free_head,
+        [&](oa_ref32 link) -> EnergyNode& { return store.nodes.at(link); },
+        [&](auto& particle) { return !render_step_build_energy_frame(particle, store.pictures); }
+    );
     return emitter.live != 0;
 }
 
 bool render_release_build_energy(
     EnergyEmitter& emitter, EnergyStore& store, uint8_t flags, oa_ref32 base_methods
 ) {
-    recycle_energy(emitter, store, [](oa_ref32) { return true; });
-    store.nodes.at(emitter.head).next = store.free_head;
-    store.free_head = emitter.head;
-    emitter.head = 0;
-    emitter.live = 0;
+    const auto release = release_particles(
+        emitter.head,
+        emitter.live,
+        store.free_head,
+        [&](oa_ref32 link) -> EnergyNode& { return store.nodes.at(link); },
+        flags
+    );
     emitter.methods = base_methods;
-    constexpr uint8_t release_storage = 1;
-    return (flags & release_storage) != 0;
+    return release;
+}
+
+bool render_step_damage_flames(
+    ParticleChain& list, ParticleStore<DamageFlame>& store, ParticleSequences sequences
+) {
+    recycle_particles(
+        list.sentinel, list.count, store.free_head, damage_nodes(store), [&](auto& particle) {
+            return !render_step_particle_transform(particle, sequences);
+        }
+    );
+    return list.count != 0;
+}
+
+bool render_release_damage_flames(
+    ParticleChain& list, ParticleStore<DamageFlame>& store, uint8_t flags, oa_ref32 base_methods
+) {
+    const auto release =
+        release_particles(list.sentinel, list.count, store.free_head, damage_nodes(store), flags);
+    list.calls = base_methods;
+    return release;
 }
 
 namespace {

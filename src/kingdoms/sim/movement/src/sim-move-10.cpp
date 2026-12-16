@@ -334,20 +334,25 @@ void wait_then_arm(
 
 } // namespace
 
-void set_rest_heading(Motion& motion, Navigator& path, uint16_t heading) noexcept {
+void LocalNavigator::heading_changed() const noexcept {
+    if (route_)
+        route_->flags |= path_mark_changed;
+}
+
+void set_rest_heading(Motion& motion, LocalNavigator path, uint16_t heading) noexcept {
     if ((motion.flags & motion_stop_and_face) &&
         static_cast<uint16_t>(motion.rest_heading) == heading)
         return;
     motion.rest_heading = static_cast<int16_t>(heading);
     motion.flags |= motion_stop_and_face;
-    path.flags |= path_mark_changed;
+    path.heading_changed();
 }
 
-void clear_rest_heading(Motion& motion, Navigator& path) noexcept {
+void clear_rest_heading(Motion& motion, LocalNavigator path) noexcept {
     if (!(motion.flags & motion_stop_and_face))
         return;
     motion.flags &= static_cast<uint16_t>(~motion_stop_and_face);
-    path.flags |= path_mark_changed;
+    path.heading_changed();
 }
 
 uint32_t path_has_waypoints(const Navigator& nav) noexcept {

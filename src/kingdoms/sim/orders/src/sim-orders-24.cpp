@@ -30,6 +30,23 @@ constexpr uint32_t help_or_repair = 8;
 
 static_assert(construction_orders_not_implemented.size() == 0);
 
+/// Construction stores the price as a float before capping it. Repair keeps
+/// the unrounded product until the seat's balance is written.
+template <typename Price>
+double
+charge_work(float amount, double change, const KingdomsUnitDef& type, KingdomsPlayerPool& pool) {
+    const auto requested = static_cast<double>(type.build_rate) * type.build_cost * amount;
+    pool.requested = static_cast<float>(pool.requested + requested);
+    Price cost = static_cast<Price>(change * type.build_cost);
+    if (cost > pool.level && cost > 0) {
+        const double ratio = pool.level > 0 ? static_cast<double>(pool.level) / cost : 0;
+        cost = static_cast<Price>(ratio * cost);
+        change *= ratio;
+    }
+    pool.level = static_cast<float>(pool.level - cost);
+    return change;
+}
+
 /// Deduct a tick of work with the order timer wrapping at 32 bits.
 int32_t deduct_work(int32_t left, int32_t right) {
     return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
@@ -929,6 +946,35 @@ void sim_finish_construction(
         need(calls.send_complete, "send build complete")(calls.context, *builder, *target);
 }
 
+int32_t sim_apply_scaled_repair(
+    KingdomsUnit& builder,
+    KingdomsUnit& target,
+    float amount,
+    uint8_t charge,
+    const KingdomsUnitDef& type,
+    KingdomsPlayerPool* pool,
+    const BuildTransitions& transitions
+) {
+    if (static_cast<uint32_t>(static_cast<int32_t>(target.health)) >= type.max_damage)
+        return 0;
+    double work = static_cast<double>(amount) * type.build_rate;
+    if (charge) {
+        auto& seat = *need(pool, "repair mana pool");
+        const double change = static_cast<double>(seat.ratio) * amount * type.build_rate;
+        work = charge_work<double>(amount, change, type, seat);
+    }
+    constexpr int32_t healing = 12;
+    const auto scaled = game_math::truncate_low32(type.max_damage * work * 65536.0);
+    const auto total =
+        static_cast<uint32_t>(scaled) + (static_cast<uint32_t>(target.health_extra) << 8);
+    const auto whole = static_cast<int16_t>(static_cast<uint16_t>(total >> 16));
+    need(transitions.damage, "healing hit")(
+        transitions.context, builder, target, whole, healing, 0
+    );
+    target.health_extra = static_cast<uint8_t>(total >> 8);
+    return 1;
+}
+
 int32_t sim_advance_build_remaining(
     KingdomsUnit& builder,
     KingdomsUnit& target,
@@ -948,22 +994,14 @@ int32_t sim_advance_build_remaining(
     if (!(work > 0))
         return 0;
     double change = work * type.build_rate;
-    float cost = static_cast<float>(change * type.build_cost);
     const auto update_health = [&](double remaining) {
         const auto value = oa::base::game_math::truncate_low32((1.0 - remaining) * type.max_damage);
         target.health = static_cast<int16_t>(static_cast<uint16_t>(value));
         target.flags |= health_changed;
     };
     if (amount > 0) {
-        const auto requested = static_cast<double>(type.build_rate) * type.build_cost * amount;
-        pool.requested = static_cast<float>(pool.requested + requested);
-        if (cost > pool.level && cost > 0) {
-            const double ratio = pool.level > 0 ? static_cast<double>(pool.level) / cost : 0;
-            cost = static_cast<float>(ratio * cost);
-            change *= ratio;
-        }
+        change = charge_work<float>(amount, change, type, pool);
         target.build_remaining = static_cast<float>(target.build_remaining - change);
-        pool.level -= cost;
         if (!(target.build_remaining > 0)) {
             target.build_remaining = 0;
             target.health = static_cast<int16_t>(static_cast<uint16_t>(type.max_damage));
@@ -985,6 +1023,7 @@ int32_t sim_advance_build_remaining(
         return 0;
     }
     update_health(remaining);
+    const auto cost = static_cast<float>(change * type.build_cost);
     pool.level += cost;
     pool.total += cost;
     pool.produced += cost;

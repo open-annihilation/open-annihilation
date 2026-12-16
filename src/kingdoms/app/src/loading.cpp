@@ -47,7 +47,11 @@ void LoadDialog::open(const char* name) {
         bar.window.enabled = child.enabled != 0;
         bar.reverse = child.reverse != 0;
     }
-    if (!data::languages::load_translation_table(&labels_, store_, nullptr))
+    labels_.load(store_);
+}
+
+void InterfaceLabels::load(AssetStore& store) {
+    if (!data::languages::load_translation_table(this, store, nullptr))
         throw std::runtime_error("Could not read the interface language.");
 }
 

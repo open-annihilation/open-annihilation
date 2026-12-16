@@ -2496,13 +2496,9 @@ oa::present::world_renderer::ScreenPoint
 Runtime::live_project_world(float x, float height, float z) const {
     if (!live_renderer_)
         return {};
-    const auto& m = live_renderer_->projection;
-    return {
-        match_layout_.left +
-            static_cast<int32_t>(std::lround(m[0] * x + m[1] * height + m[2] * z + m[3])),
-        match_layout_.top +
-            static_cast<int32_t>(std::lround(m[4] * x + m[5] * height + m[6] * z + m[7]))
-    };
+    const auto [column, row] =
+        renderer_live_camera::screen_point(live_renderer_->projection, x, height, z);
+    return {match_layout_.left + column, match_layout_.top + row};
 }
 
 std::optional<oa::sim::ground_orders::Point> Runtime::live_ground_point(float x, float y) const {

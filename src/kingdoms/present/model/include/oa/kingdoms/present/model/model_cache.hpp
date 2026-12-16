@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/kingdoms/present/model/faces.hpp"
 #include "oa/kingdoms/present/model/pieces.hpp"
 #include "oa/kingdoms/present/model/textures.hpp"
 
@@ -29,6 +30,11 @@ struct LoadedGeometry {
     /// Resolves the tree's nodes, vertex arrays and names for live units.
     /// @return operations borrowing this tree
     [[nodiscard]] PieceHooks pieces() noexcept;
+
+    /// Binds the selection face and its four corners in this tree.
+    /// @param definition live definition holding this model's root and height
+    /// @return operations borrowing the definition and tree
+    [[nodiscard]] ModelPickHooks picker(const KingdomsUnitDef& definition) noexcept;
 
     /// Finds the four corners used to fit a unit to the terrain.
     /// @return root selection vertices in face order, or no value for a model without a face

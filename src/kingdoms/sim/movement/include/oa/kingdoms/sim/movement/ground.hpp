@@ -158,13 +158,14 @@ struct RouteSurvey {
 
 /// Checks the cells ahead and around a moving unit and advances past close
 /// waypoints. Each advance repeats the probes on the shortened route.
+/// A flyer only updates the probe flags and due tick and has no ground route.
 void movement_step_around_cells(
     Motion& motion,
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
     const KingdomsPlayer& seat,
     const KingdomsGame& game,
-    Navigator& path,
+    Navigator* path,
     const RouteSurvey& survey
 );
 

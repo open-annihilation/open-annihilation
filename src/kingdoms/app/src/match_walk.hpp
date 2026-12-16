@@ -43,6 +43,7 @@ struct MatchWalk {
     data::defs_effects::AnimationCache& animations;
     int32_t veteran_limit{sim::health::initial_veteran_limit};
 
+    const sim::scenario::map_script::MapScriptHooks* events{};
     BattleKeyboard* keyboard{};
     sim::combat::Announcements* announcements{};
     sim::movement::FlyerWorld flyers{};
@@ -65,19 +66,33 @@ struct MatchWalk {
     /// @return temporary list until the next named call
     [[nodiscard]] std::span<const char* const> names(const KingdomsUnit& unit);
 
+    /// Resolves an installed behavior shared by the target and range queries.
+    /// @param behavior one-based spell link
+    /// @return the active spell kind
+    [[nodiscard]] data::defs_units::BehaviorKind spell_kind(oa_ref32 behavior) const;
+
     /// Whether a spell uses the extra melee draws when rating nearby units.
     /// @param behavior one-based link to the loaded spell's behavior
     /// @return the behavior's melee flag
     [[nodiscard]] uint8_t melee_spell(oa_ref32 behavior) const;
+
+    /// Applies a repair and charges the builder's seat when requested.
+    /// @param[in,out] source unit doing the work
+    /// @param[in,out] target unit receiving the repair
+    /// @param amount fractional work this tick
+    /// @param charge nonzero for paid work
+    /// @return whether a repair hit was submitted
+    [[nodiscard]] int32_t
+    repair(KingdomsUnit& source, KingdomsUnit& target, float amount, uint8_t charge);
 
     /// Reads experience using this match's limit.
     /// @param unit unit to query
     /// @return the unit's veteran level
     [[nodiscard]] int32_t level(const KingdomsUnit& unit) const;
 
-    /// Forwards placement, removal and live unit visits to the plain map.
+    /// Sends placement and live visits to the current map and checks its triggers.
     /// @param unit unit receiving the event
-    void plain_unit_event(KingdomsUnit& unit) const;
+    void present_unit(KingdomsUnit& unit) const;
 };
 
 } // namespace oa::kingdoms::app

@@ -254,6 +254,10 @@ void ui_hud_build_action(const BuildButton& button, uint8_t add, BuildControls& 
 /// @param[in,out] display screen services and cursor hold
 void ui_hud_close_overlay(BattleBanner& banner, BattleDisplay& display);
 
+/// Installed end panels used by both the streamed and native desktops.
+inline constexpr char victory_file[] = "VictoryText.gui";
+inline constexpr char defeat_file[] = "DefeatText.gui";
+
 /// Shows the victory panel on the active battle desktop.
 /// @param[in,out] display screen services and cursor hold
 void ui_hud_show_victory_text(BattleDisplay& display);

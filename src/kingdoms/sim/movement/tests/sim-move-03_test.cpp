@@ -2555,7 +2555,7 @@ void check_routes() {
             OA_CHECK(static_cast<int32_t>(event.arguments[3].offset) == point.z);
             return static_cast<int32_t>(event.result.offset);
         };
-        movement_step_around_cells(motion, unit, def, seat, game, nav, survey);
+        movement_step_around_cells(motion, unit, def, seat, game, &nav, survey);
         OA_CHECK(calls.next == calls.end);
         OA_CHECK(std::memcmp(&motion, &expected_motion, sizeof motion) == 0);
         OA_CHECK(std::memcmp(&nav, &expected_nav, sizeof nav) == 0);

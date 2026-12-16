@@ -14,7 +14,7 @@ else()
   add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
 endif()
-target_sources(oa-kingdoms-app PRIVATE src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
+target_sources(oa-kingdoms-app PRIVATE src/campaign.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
   src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
@@ -25,8 +25,9 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui oa-kingdoms-ui-gui
   oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
-  oa-kingdoms-platform oa-kingdoms-data-campaign
-  oa-kingdoms-ui-hud oa-kingdoms-data-languages oa-kingdoms-ui-screens-movies oa-audio-output
+  oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
+  oa-kingdoms-data-campaign-runtime oa-data-campaign-file
+  oa-kingdoms-ui-screens-movies oa-audio-output
   oa-kingdoms-data-defs-ai oa-kingdoms-data-defs-canbuild oa-kingdoms-data-defs-movement
   oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache
   oa-formats-palette-sets oa-kingdoms-data-defs-sides
@@ -169,9 +170,17 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-controls-test tests/controls_test.cpp)
   target_include_directories(oa-kingdoms-app-controls-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-controls-test PRIVATE oa-kingdoms-app oa-formats-hpi
-    oa-formats-gui oa-kingdoms-present-surface oa-test-support ${oa_kingdoms_app_test_pattern}
-    oa-options)
+    oa-formats-gui oa-kingdoms-core-ui oa-kingdoms-present-surface oa-test-support
+    ${oa_kingdoms_app_test_pattern} oa-options)
   add_test(NAME kingdoms-app-controls COMMAND oa-kingdoms-app-controls-test)
+
+  add_executable(oa-kingdoms-app-campaign-test tests/campaign_test.cpp)
+  target_include_directories(oa-kingdoms-app-campaign-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-campaign-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-frontend
+    oa-kingdoms-data-campaign oa-data-campaign-file oa-kingdoms-sim-scenario oa-formats-gui oa-formats-hpi oa-kingdoms-present-surface oa-test-support
+    oa-test-game-data oa-options)
+  add_test(NAME kingdoms-app-campaign COMMAND oa-kingdoms-app-campaign-test)
+  oa_add_kingdoms_game_data_test(kingdoms-app-campaign-data oa-kingdoms-app-campaign-test --data)
 
   # The main menu's pointer and keys over its window records: what the
   # pointer hovers, presses and releases, the help line, the movie buttons'
@@ -284,7 +293,7 @@ if(BUILD_TESTING)
       "pointer, and Exit ends the game. Play the Machine opens skirmish setup. "
       "Credits plays over the menu.\n")
     set(oa_kingdoms_last
-      "No skirmish, campaign, saved game or network game can be started.\n")
+      "Play starts a fixed skirmish. Escape returns to setup. Saved games and network play are unavailable.\n")
     file(WRITE "${oa_kingdoms_checks}/main-menu.txt" ${oa_kingdoms_menu}
       "The frame is presented in the window.\n" ${oa_kingdoms_last})
     file(WRITE "${oa_kingdoms_checks}/main-menu-headless.txt" ${oa_kingdoms_menu}
@@ -349,6 +358,13 @@ if(BUILD_TESTING)
       "LIVE slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
       "LIVE slot 277 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000\n"
       "Requested match seed: 7\n")
+    oa_add_kingdoms_native_check(native-kingdoms-campaign ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_campaign.py"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+    if(TEST native-kingdoms-campaign)
+      set_tests_properties(native-kingdoms-campaign PROPERTIES TIMEOUT 180)
+    endif()
+
     set(oa_setup_report ${oa_match_setup} "Play area: 1152x912 pixels.\n" ${oa_match_loading})
     set(oa_setup_path "${oa_kingdoms_checks}/skirmish")
     file(WRITE "${oa_setup_path}.txt" ${oa_setup_report}
@@ -366,8 +382,9 @@ if(BUILD_TESTING)
       "FINAL slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
       "FINAL slot 277 TARNECRO #59 XYZ 218864793,4063232,39949720 facing 16165 health 16000\n"
       "Ticks run: 100 of 100.\n")
-    set(oa_move_start
-      "MOVE slot 54 Move_Ground target XYZ 42991616,4063232,199229440\n"
+    set(oa_move_order
+      "MOVE slot 54 Move_Ground target XYZ 42991616,4063232,199229440\n")
+    set(oa_move_start ${oa_move_order}
       "Tick 100: state 6c5ae174, units 2, players 2, projectiles 0\n")
     set(oa_move_end
       "FINAL slot 54 ARAKING #14 XYZ 42521902,4063232,199321319 facing 51173 health 16000\n"
@@ -378,7 +395,7 @@ if(BUILD_TESTING)
       ${oa_move_end}
       "Ticks run: 100 of 100.\n")
     # Carry the computer's first structure through completion and worker cleanup.
-    file(WRITE "${oa_setup_path}-construction.txt" ${oa_setup_report}
+    set(oa_construction_ticks
       "Tick 100: state ce837d09, units 2, players 2, projectiles 0\n"
       "Tick 200: state 10ddb321, units 3, players 2, projectiles 0\n"
       "Tick 300: state b67f96e2, units 3, players 2, projectiles 0\n"
@@ -395,11 +412,32 @@ if(BUILD_TESTING)
       "Tick 1400: state 510bc871, units 3, players 2, projectiles 0\n"
       "Tick 1500: state 5c8b1421, units 3, players 2, projectiles 0\n"
       "Tick 1600: state f83012dd, units 3, players 2, projectiles 0\n"
-      "Tick 1700: state c5f94ccd, units 3, players 2, projectiles 0\n"
+      "Tick 1700: state c5f94ccd, units 3, players 2, projectiles 0\n")
+    file(WRITE "${oa_setup_path}-construction.txt" ${oa_setup_report} ${oa_construction_ticks}
       "FINAL slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
       "FINAL slot 172 TARCASTL #40 XYZ 208666624,4063232,28311552 facing 35749 health 16558\n"
       "FINAL slot 277 TARNECRO #59 XYZ 214419089,4063232,39853534 facing 4823 health 16000\n"
       "Ticks run: 1700 of 1700.\n")
+    file(WRITE "${oa_setup_path}-production.txt" ${oa_setup_report} ${oa_construction_ticks}
+      "Tick 1800: state caee2c3d, units 4, players 2, projectiles 0\n"
+      "Tick 1900: state 158a74ed, units 4, players 2, projectiles 0\n"
+      "Tick 2000: state 4c36413b, units 4, players 2, projectiles 0\n"
+      "Tick 2100: state 06eb3704, units 4, players 2, projectiles 0\n"
+      "Tick 2200: state 9b509d3b, units 4, players 2, projectiles 0\n"
+      "Tick 2300: state 62abc704, units 4, players 2, projectiles 0\n"
+      "Tick 2400: state 2b94786a, units 5, players 2, projectiles 0\n"
+      "Tick 2500: state e6a84f6b, units 5, players 2, projectiles 0\n"
+      "Tick 2600: state f283c8d7, units 5, players 2, projectiles 0\n"
+      "Tick 2700: state 9b3b81b3, units 5, players 2, projectiles 0\n"
+      "Tick 2800: state bc8c4ee1, units 5, players 2, projectiles 0\n"
+      "Tick 2900: state b930d6fe, units 5, players 2, projectiles 0\n"
+      "Tick 3000: state 9e42ee9b, units 5, players 2, projectiles 0\n"
+      "FINAL slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+      "FINAL slot 167 TARTB #66 XYZ 208652105,4063232,44526228 facing 32864 health 1200\n"
+      "FINAL slot 172 TARCASTL #40 XYZ 208666624,4063232,28311552 facing 35749 health 16558\n"
+      "FINAL slot 181 TARTB #66 XYZ 186122241,4194304,36805943 facing 16356 health 1200\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 190044349,4390912,28290855 facing 54801 health 16000\n"
+      "Ticks run: 3000 of 3000.\n")
     function(oa_skirmish_replay_check mode ticks digest)
       set(path "${oa_setup_path}-${mode}")
       oa_add_kingdoms_native_check(native-kingdoms-skirmish-${mode} ${oa_kingdoms_start_check}
@@ -413,6 +451,11 @@ if(BUILD_TESTING)
     oa_skirmish_replay_check(move 100 ${oa_move_digest} --give-orders)
     oa_skirmish_replay_check(construction 1700
       544814201c492ff102e9963bc99c9043520219fb5a9acb48e4bfa0ca8401fe77)
+    oa_skirmish_replay_check(production 3000
+      87b106718bc26b00a300cf71a4d9cda19ddbe5db1a5e3b4318664b8bba3a5af1)
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-play ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
     file(WRITE "${oa_setup_path}-ticks.txt" ${oa_setup_report}
       "No tick trace written.\n"
       "Ticks run: 0 of 200. No simulation digest.\nPending:"
@@ -432,10 +475,12 @@ if(BUILD_TESTING)
     # Camera turns and ladder readbacks must preserve this same runtime stream.
     set(oa_frame_digest ec16ef906d754e2a83aeadbcaa49be69d9a8bf40bd6a46c9aadbcec1f75c846a)
     set(oa_frame_setup ${oa_match_setup} "Play area: 512x432 pixels.\n" ${oa_match_loading})
-    set(oa_frame_panels
-      "Panel BottomBar at 0,431 size 512x49 state 1\nPanel UnitMenu at 512,128 size 128x352 state 0\n"
+    set(oa_panel_positions
+      "Panel BottomBar at 0,431 size 512x49 state 1\nPanel UnitMenu at 512,128 size 128x352 state ")
+    set(oa_player_view
       "Battle view: 640x480 at 336,2824 pixels, visible units: 1.\n"
       "Not drawn: command buttons, unit cards and messages.\n")
+    set(oa_frame_panels "${oa_panel_positions}0\n" ${oa_player_view})
     set(oa_frame_ladder
       "Renderer: software (software)\n"
       "Renderer ladder: software, 0 differing pixels.\n"
@@ -450,29 +495,43 @@ if(BUILD_TESTING)
       "Model slot 54 at 312,186 layers 289,141..357,208 empty shadow projected\n"
       ${oa_move_end}
       ${oa_frame_panels} "Mixed shroud cells: 65.\n" ${oa_frame_ladder} "Ticks run: 100 of 100.\n")
-    function(oa_skirmish_frame_check name ticks digest trace_digest report)
+    function(oa_skirmish_frame_check map name ticks digest trace_digest report)
       set(path "${oa_setup_path}-frame-${name}")
       set(trace_check)
       set(order)
       if(ticks GREATER 0)
         set(trace_check --trace "${path}.oat" "${trace_digest}")
         set(order --trace-digest "${path}.oat")
+        # Keep the explicit renderer runs on the same inputs and pins as the frozen frame.
+        set(oa_replay_${name} "${map}" ${report} ${ticks} ${trace_digest} ${digest} ${ARGN} PARENT_SCOPE)
       endif()
       oa_add_kingdoms_native_check(native-kingdoms-skirmish-frame-${name} ${oa_kingdoms_start_check}
         --status 0 --stdout "${oa_setup_path}-frame-${report}.txt" --home "${path}-home" ${oa_kingdoms_window}
         --picture "${path}.ppm" --size 640x480 --sha256 ${digest} ${trace_check}
         -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
-        --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks ${ticks} --seed 7
+        --terrain "${map}" --resolution 640x480 --match-ticks ${ticks} --seed 7
         --check-renderer-ladder --snapshot "${path}.ppm" ${order} ${ARGN})
     endfunction()
-    oa_skirmish_frame_check(0 0 e7dc0347f037ed42abdbcf307f17f3a51761598304f7fd854915c0b26b050a7a "" 0)
+    oa_skirmish_frame_check("Abnar's Terrace" 0 0 e7dc0347f037ed42abdbcf307f17f3a51761598304f7fd854915c0b26b050a7a "" 0)
     set(oa_battle_digest 7241ecb70cc8e1154cc60d7be3665c0c4136ee41283258e281887caba70d8236)
-    oa_skirmish_frame_check(100 100 ${oa_battle_digest} ${oa_frame_digest} 100 --give-orders)
+    oa_skirmish_frame_check("Abnar's Terrace" 100 100 ${oa_battle_digest} ${oa_frame_digest} 100 --give-orders)
     file(WRITE "${oa_setup_path}-pointer.json"
       [=[{"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":563,"y":432}]}]}]=])
-    oa_skirmish_frame_check(pointer 100
+    oa_skirmish_frame_check("Abnar's Terrace" pointer 100
       4c6f048cecec96df021d896b555d79e82b35b57bf37b30a99250f8d06c5e22ca
       ${oa_frame_digest} 100 --give-orders --input-events "${oa_setup_path}-pointer.json")
+
+    # The commander is still walking here. It reaches its destination at tick 37.
+    file(WRITE "${oa_setup_path}-frame-walking.txt" ${oa_frame_setup} ${oa_move_order}
+      "Model slot 54 at 286,191 layers 263,146..326,213 empty shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 40801654,4063232,199659038 facing 51167 health 16000\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000\n"
+      "MOVE slot 54 final XYZ 40801654,4063232,199659038 has not reached the goal\n"
+      ${oa_frame_panels} "Mixed shroud cells: 63.\n" ${oa_frame_ladder} "Ticks run: 21 of 21.\n")
+    oa_skirmish_frame_check("Abnar's Terrace" walking 21
+      c66319a6b54f904b0240d82412c3866c40cae57960e8ea1921b9e324f1f724f1
+      c524e108acb982189ba8fa5102967e23f027cb63072131d7254617dfeda3ae79
+      walking --give-orders --input-events "${oa_setup_path}-pointer.json")
 
     # Compare the player's view and the builder's view of the same tick.
     file(WRITE "${oa_setup_path}-castle.json" [=[{"view_unit":235,"steps":[]}]=])
@@ -484,21 +543,26 @@ if(BUILD_TESTING)
       "Tick 300: state bb561be4, units 3, players 2, projectiles 0\n"
       "Tick 400: state dd8a5e74, units 3, players 2, projectiles 0\n"
       "Tick 500: state b476535a, units 3, players 2, projectiles 0\n")
-    file(WRITE "${oa_setup_path}-frame-stationary.txt" ${oa_frame_setup} ${oa_castle_start}
+    set(oa_player_units
       "Model slot 54 at 256,185 layers 236,149..275,204 empty shadow projected\n"
       "FINAL slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
       "FINAL slot 235 TARCASTL #40 XYZ 208666624,4063232,28311552 facing 35749 health 4808\n"
-      "FINAL slot 277 TARNECRO #59 XYZ 214419089,4063232,39853534 facing 4823 health 16000\n"
-      "Panel BottomBar at 0,431 size 512x49 state 1\n"
-      "Panel UnitMenu at 512,128 size 128x352 state 0\n"
-      "Battle view: 640x480 at 336,2824 pixels, visible units: 1.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
-      "Mixed shroud cells: 46.\n"
-      ${oa_frame_ladder} "Ticks run: 594 of 594.\n")
-    oa_skirmish_frame_check(stationary 594
+      "FINAL slot 277 TARNECRO #59 XYZ 214419089,4063232,39853534 facing 4823 health 16000\n")
+    set(oa_player_end "Mixed shroud cells: 46.\n" ${oa_frame_ladder} "Ticks run: 594 of 594.\n")
+    file(WRITE "${oa_setup_path}-frame-stationary.txt" ${oa_frame_setup} ${oa_castle_start}
+      ${oa_player_units} ${oa_frame_panels} ${oa_player_end})
+    oa_skirmish_frame_check("Abnar's Terrace" stationary 594
       92754632b7b33941ed22197b13c4cfd0409870bd8e51768ef639bdd26739df59
       ${oa_castle_trace}
       stationary --input-events "${oa_setup_path}-pointer.json")
+    file(WRITE "${oa_setup_path}-selected.json" [=[{"show_damage":true,"select_visible":true,"steps":[]}]=])
+    set(oa_selected_panels "${oa_panel_positions}1\n"
+      "Build menu: ARAWALL ARANGATE ARALODE ARAAT ARATRANS ARAKEEP ARAGOD\n" ${oa_player_view})
+    file(WRITE "${oa_setup_path}-frame-selected.txt" ${oa_frame_setup} ${oa_castle_start}
+      "Selected local units: 1.\n" ${oa_player_units} ${oa_selected_panels} ${oa_player_end})
+    oa_skirmish_frame_check("Abnar's Terrace" selected 594
+      d0f54a9c467cfb2481f3270f275ca7553a66c961018612d082c35c04c258c7cf
+      ${oa_castle_trace} selected --input-events "${oa_setup_path}-selected.json")
     file(WRITE "${oa_setup_path}-frame-construction.txt" ${oa_frame_setup} ${oa_castle_start}
       "Viewing seat 1, slot 235, build remaining 0.709627.\n"
       "Model slot 235 at 256,216 layers 168,121..349,388 empty shadow projected\n"
@@ -512,11 +576,22 @@ if(BUILD_TESTING)
       "Not drawn: command buttons, unit cards and messages.\n"
       "Mixed shroud cells: 33.\n"
       ${oa_frame_ladder} "Ticks run: 594 of 594.\n")
-    oa_skirmish_frame_check(construction 594
+    oa_skirmish_frame_check("Abnar's Terrace" construction 594
       ${oa_castle_digest}
       ${oa_castle_trace}
       construction --input-events "${oa_setup_path}-castle.json")
-    file(WRITE "${oa_setup_path}-frame-complete.txt" ${oa_frame_setup} ${oa_castle_start}
+
+    # Isolate the selection ring and builder panel from health plates.
+    file(WRITE "${oa_setup_path}-builder.json" [=[{"select_visible":true,"steps":[]}]=])
+    oa_skirmish_frame_check("Abnar's Terrace" builder 594
+      4862dc61b12bafec3f5a7c892fec05f8da99378c17bb75fa9491657aec4d4bf8
+      ${oa_castle_trace} selected --input-events "${oa_setup_path}-builder.json")
+    file(WRITE "${oa_setup_path}-health.json" [=[{"view_unit":235,"show_damage":true,"steps":[]}]=])
+    oa_skirmish_frame_check("Abnar's Terrace" health 594
+      e74e2660ad6ecb59615f3a4db7320e9ed6aaecc653039cdb3630067af56e9566
+      ${oa_castle_trace} construction --input-events "${oa_setup_path}-health.json")
+
+    set(oa_complete_ticks ${oa_castle_start}
       "Tick 600: state 24c25cc2, units 3, players 2, projectiles 0\n"
       "Tick 700: state c411183d, units 3, players 2, projectiles 0\n"
       "Tick 800: state b71f4651, units 3, players 2, projectiles 0\n"
@@ -527,7 +602,8 @@ if(BUILD_TESTING)
       "Tick 1300: state 7749312c, units 3, players 2, projectiles 0\n"
       "Tick 1400: state 5de99088, units 3, players 2, projectiles 0\n"
       "Tick 1500: state e1fde3ec, units 3, players 2, projectiles 0\n"
-      "Tick 1600: state c67241d7, units 3, players 2, projectiles 0\n"
+      "Tick 1600: state c67241d7, units 3, players 2, projectiles 0\n")
+    file(WRITE "${oa_setup_path}-frame-complete.txt" ${oa_frame_setup} ${oa_complete_ticks}
       "Viewing seat 1, slot 235, build remaining 0.\n"
       "Model slot 235 at 256,216 layers 168,121..349,388 empty shadow projected\n"
       "Model slot 277 at 343,392 layers 313,330..372,421 empty shadow projected\n"
@@ -540,10 +616,364 @@ if(BUILD_TESTING)
       "Not drawn: command buttons, unit cards and messages.\n"
       "Mixed shroud cells: 38.\n"
       ${oa_frame_ladder} "Ticks run: 1684 of 1684.\n")
-    oa_skirmish_frame_check(complete 1684
+    oa_skirmish_frame_check("Abnar's Terrace" complete 1684
       85788cfd1ebc628b59304a5e5bc6171f054e22131d8cdfc059ed6a6b78345778
       b22a136414278e28fb21d956de4c1408849dbb2612895f9e1eb9b6cdda973bce
       complete --input-events "${oa_setup_path}-castle.json")
+
+    file(WRITE "${oa_setup_path}-product.json"
+      [=[{"steps":[],"view_unit":166}]=])
+    file(WRITE "${oa_setup_path}-frame-product.txt" ${oa_frame_setup} ${oa_complete_ticks}
+      "Tick 1700: state d93cf5a2, units 3, players 2, projectiles 0\n"
+      "Tick 1800: state f784bd34, units 5, players 2, projectiles 0\n"
+      "Tick 1900: state 864483cc, units 5, players 2, projectiles 0\n"
+      "Tick 2000: state d2694fb8, units 5, players 2, projectiles 0\n"
+      "Factory slot 235 completed slot 166.\n"
+      "Viewing seat 1, slot 166, build remaining 0.\n"
+      "Model slot 235 at 257,22 layers 169,-73..350,130 208,7..304,194 shadow projected\n"
+      "Model slot 166 at 256,216 layers 235,183..276,236 empty shadow animated\n"
+      "Model slot 277 at -7,232 layers -42,193..19,254 empty shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+      "FINAL slot 166 TARTROOP #67 XYZ 208634881,4063232,41091058 facing 32752 health 2611\n"
+      "FINAL slot 235 TARCASTL #40 XYZ 208666624,4063232,28311552 facing 35749 health 16558\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 191365121,4128768,42078241 facing 16352 health 16000\n"
+      "${oa_panel_positions}0\n"
+      "Battle view: 640x480 at 2927,379 pixels, visible units: 3.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 41.\n"
+      ${oa_frame_ladder} "Ticks run: 2094 of 2094.\n")
+    oa_skirmish_frame_check("Abnar's Terrace" product 2094
+      37411c6400a993dbb76600f77aaa01032e248214f5bcfe63b416a11c479d5641
+      f9eb3dd7663ab3fa3d9ea816298a8db032e6737d30b2bf5d1a5c8d7c161d1ecf
+      product --input-events "${oa_setup_path}-product.json")
+
+    file(WRITE "${oa_setup_path}-drag.json"
+      [=[{"steps":[{"frame":1,"events":[{"kind":"button_down","x":202,"y":119,"button":"left"},{"kind":"pointer_move","x":308,"y":236}]}]}]=])
+    oa_skirmish_frame_check("Abnar's Terrace" drag 594
+      46a2b5ceacb39fe107c0e17a9ffd13741e8a27133c794ec03cc2f8a5f24f674c
+      ${oa_castle_trace} stationary --input-events "${oa_setup_path}-drag.json")
+
+    # A turn away from the opposing monarch leaves a clear view of the
+    # projectile before it strikes. Both pictures use the same orders.
+    file(WRITE "${oa_setup_path}-flight.json" [=[
+{"steps": [], "view_unit": 54, "moves": [
+    {"tick": 1, "slot": 54, "x": 154, "z": 164},
+    {"tick": 1280, "slot": 54, "x": 154, "z": 135},
+    {"tick": 1610, "slot": 54, "x": 162, "z": 131},
+    {"tick": 1770, "slot": 54, "x": 162, "z": 36},
+    {"tick": 2810, "slot": 54, "x": 133, "z": 36},
+    {"tick": 3050, "slot": 54, "x": 160, "z": 39}
+]}
+]=])
+    set(oa_circle_start
+      "Total Annihilation: Kingdoms\n"
+      "Archives mounted: 16\n"
+      "Terrain: Inner Circle, 192x192 cells\n"
+      "StartPos1: 28,164 cells\n"
+      "Loading screen: 41% to 75%, movie picture 154 of 234\n"
+      "Skirmish setup: 8 sides, 203 unit types, 39 feature types\n"
+      "Unit pool: 1501 slots, 150 per seat, one spare\n"
+      "Seat 0 (local, ARA), slots 1-150: StartPos1 28,164 cells, raw XZ 29360128,171966464, definition ARAKING #14, max health 16000\n"
+      "Seat 1 (computer, TAR), slots 151-300: StartPos2 159,35 cells, raw XZ 166723584,36700160, definition TARNECRO #125, max health 16000\n"
+      "Setup SHA-256: 3067d01560e7d15115045ac3041dbbc45187b1e64cc7953e8a7ea20f8c44e3eb\n"
+      "Start 1 ground height: 63\n"
+      "Start 2 ground height: 63\n"
+      "Match types: 70, ARAKING #14, TARNECRO #59\n"
+      "Play area: 512x432 pixels.\n"
+      "Loading: Player / TAROS, acknowledgements 1,1, gate 1\n"
+      "Terrain loaded: 99 sections, 36864 plots, 9216 sight words.\n"
+      "Terrain file: maps/Inner Circle.tnt, 9216 graphic cells, zhon palette, 256 grey entries.\n"
+      "Mission load: 100%, 87 texture archives, 412 feature files, 300 smoke slots, 2048 splash slots, damage flames 1/1/1, 31 explosion classes, gate 11.\n"
+      "Match phase: 3\n"
+      "LIVE slot 54 ARAKING #14 XYZ 29360128,4128768,171966464 facing 32768 health 16000\n"
+      "LIVE slot 277 TARNECRO #59 XYZ 166723584,4128768,36700160 facing 32768 health 16000\n"
+      "Requested match seed: 7\n")
+    foreach(outcome IN ITEMS defeat victory)
+      oa_add_kingdoms_native_check(native-kingdoms-skirmish-${outcome} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --${outcome} "${oa_setup_path}-flight.json"
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+    endforeach()
+    set(oa_approach ${oa_circle_start}
+      "Order after tick 1: MOVE slot 54 Move_Ground target XYZ 161480704,4194304,171966464\n"
+      "Tick 100: state 186605d0, units 2, players 2, projectiles 0\n"
+      "Tick 200: state f4fca564, units 2, players 2, projectiles 0\n"
+      "Tick 300: state 790cf31f, units 2, players 2, projectiles 0\n"
+      "Tick 400: state b689468c, units 3, players 2, projectiles 0\n"
+      "Tick 500: state ed7d3e3a, units 3, players 2, projectiles 0\n"
+      "Tick 600: state a3995dd9, units 3, players 2, projectiles 0\n"
+      "Tick 700: state c9138a53, units 3, players 2, projectiles 0\n"
+      "Tick 800: state 98a2f26b, units 3, players 2, projectiles 0\n"
+      "Tick 900: state a50f6916, units 3, players 2, projectiles 0\n"
+      "Tick 1000: state 7efbabb1, units 3, players 2, projectiles 0\n"
+      "Tick 1100: state a339ca7a, units 3, players 2, projectiles 0\n"
+      "Tick 1200: state a1d3bdf3, units 3, players 2, projectiles 0\n"
+      "Order after tick 1280: MOVE slot 54 Move_Ground target XYZ 161480704,4128768,141557760\n"
+      "Tick 1300: state 7340456b, units 3, players 2, projectiles 0\n"
+      "Tick 1400: state 3346c62d, units 3, players 2, projectiles 0\n"
+      "Tick 1500: state 5ef2f994, units 3, players 2, projectiles 0\n"
+      "Tick 1600: state 427f9be3, units 3, players 2, projectiles 0\n"
+      "Order after tick 1610: MOVE slot 54 Move_Ground target XYZ 169869312,4128768,137363456\n"
+      "Tick 1700: state 5d1fd347, units 3, players 2, projectiles 0\n"
+      "Order after tick 1770: MOVE slot 54 Move_Ground target XYZ 169869312,4128768,37748736\n"
+      "Tick 1800: state 5bc4a4af, units 3, players 2, projectiles 0\n"
+      "Tick 1900: state e350d81f, units 3, players 2, projectiles 0\n"
+      "Tick 2000: state 3a2c935a, units 3, players 2, projectiles 0\n"
+      "Tick 2100: state f2284d2d, units 3, players 2, projectiles 0\n"
+      "Tick 2200: state ebbcddc9, units 3, players 2, projectiles 0\n"
+      "Tick 2300: state 95cfb3ab, units 3, players 2, projectiles 0\n"
+      "Tick 2400: state 7eaa738e, units 3, players 2, projectiles 0\n"
+      "Tick 2500: state ef7f070e, units 3, players 2, projectiles 0\n"
+      "Tick 2600: state d4731626, units 3, players 2, projectiles 0\n"
+      "Tick 2700: state 625032c9, units 3, players 2, projectiles 0\n"
+      "Tick 2800: state b0c4b7b7, units 3, players 2, projectiles 0\n")
+    set(oa_flight_start ${oa_approach}
+      "Order after tick 2810: MOVE slot 54 Move_Ground target XYZ 139460608,4128768,37748736\n"
+      "Tick 2900: state 37afc7bf, units 3, players 2, projectiles 0\n"
+      "Tick 3000: state 0f435e4f, units 3, players 2, projectiles 0\n"
+      "Order after tick 3050: MOVE slot 54 Move_Ground target XYZ 167772160,4128768,40894464\n"
+      "Tick 3100: state 9162b3b6, units 3, players 2, projectiles 0\n"
+      "Viewing seat 0, slot 54, build remaining 0.\n")
+    file(WRITE "${oa_setup_path}-frame-flight.txt" ${oa_flight_start}
+      "Model slot 54 at 256,216 layers 227,171..304,236 empty shadow projected\n"
+      "Model slot 166 at 74,213 layers 31,166..116,256 40,100..107,242 shadow projected\n"
+      "Model slot 277 at 145,220 layers 117,165..182,243 empty shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 146204885,4128768,39029336 facing 49459 health 16000\n"
+      "FINAL slot 166 tarlode #54 XYZ 134217728,4128768,38797312 facing 32768 health 5680\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 138936319,4128768,39321599 facing 49543 health 16000\n"
+      "MOVE slot 54 final XYZ 146204885,4128768,39029336 has not reached the goal\n"
+      "${oa_panel_positions}0\n"
+      "Battle view: 640x480 at 1974,348 pixels, visible units: 3.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 68.\n"
+      ${oa_frame_ladder} "Ticks run: 3105 of 3105.\n")
+    oa_skirmish_frame_check("Inner Circle" flight 3105
+      3d66a45888e44386d7633262e98dc8f09f58d4e47964b128cf5e04f044541b6c
+      e2344bc0d103421400f573be553234c54012361ad26c3810a36eda10add09bff
+      flight --input-events "${oa_setup_path}-flight.json")
+
+    file(WRITE "${oa_setup_path}-frame-hit.txt" ${oa_flight_start}
+      "Model slot 54 at 256,217 layers 236,171..294,236 empty shadow projected\n"
+      "Model slot 166 at 65,214 layers 22,167..107,257 31,101..98,243 shadow projected\n"
+      "Model slot 277 at 136,221 layers 111,176..176,244 empty shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 146789130,4128768,39019277 facing 49297 health 15253\n"
+      "FINAL slot 166 tarlode #54 XYZ 134217728,4128768,38797312 facing 32768 health 5680\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 138936319,4128768,39321599 facing 49512 health 16000\n"
+      "MOVE slot 54 final XYZ 146789130,4128768,39019277 has not reached the goal\n"
+      "${oa_panel_positions}0\n"
+      "Battle view: 640x480 at 1983,347 pixels, visible units: 3.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 68.\n"
+      ${oa_frame_ladder} "Ticks run: 3110 of 3110.\n")
+    oa_skirmish_frame_check("Inner Circle" hit 3110
+      3662473c9cc877589aebb9379911d07dc2ff5305c69acc2f982873942daf98b1
+      01487c0268939787d36fc7e10a74b9330d2a46f7f1381c1a8768516bf8bb61fa
+      hit --input-events "${oa_setup_path}-flight.json")
+
+    file(WRITE "${oa_setup_path}-wall.json" [=[{"steps": [], "moves": [{"tick": 1, "x": 34, "z": 164, "slot": 54, "build": "ARAWALL"}], "view_unit": 54}]=])
+    file(WRITE "${oa_setup_path}-frame-wall.txt" ${oa_circle_start}
+      "Order after tick 1: BUILD ARAWALL slot 54 MobileBuild target XYZ 35651584,4128768,171966464\n"
+      "Tick 100: state e4ca8e2b, units 3, players 2, projectiles 0\n"
+      "Tick 200: state 6b192e71, units 4, players 2, projectiles 0\n"
+      "Viewing seat 0, slot 54, build remaining 0.\n"
+      "Feature model 5 at 296,216 layers 277,168..314,234 empty shadow projected\n"
+      "Model slot 54 at 256,217 layers 235,172..299,237 empty shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 33084718,4128768,172058343 facing 49525 health 16000\n"
+      "FINAL slot 237 TARCASTL #40 XYZ 152043520,4128768,28311552 facing 34901 health 1207\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 157711356,4128768,36711613 facing 6191 health 16000\n"
+      "${oa_panel_positions}0\n"
+      "Battle view: 640x480 at 248,2377 pixels, visible units: 1.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 60.\n"
+      ${oa_frame_ladder} "Ticks run: 240 of 240.\n")
+    oa_skirmish_frame_check("Inner Circle" wall 240
+      ff2b9cc5ebf6250e70f777292edaa877c36484745b735d38c22372bb3b45ebbc
+      5a7b360864f67aea8f8690a52feef19ae1f374040622cf98396cf46335b16a32
+      wall --input-events "${oa_setup_path}-wall.json")
+
+    file(WRITE "${oa_setup_path}-tower.json" [=[{"steps": [], "moves": [{"tick": 1, "x": 34, "z": 164, "slot": 54, "build": "ARAAT"}], "view_unit": 54}]=])
+    file(WRITE "${oa_setup_path}-frame-tower.txt" ${oa_circle_start}
+      "Order after tick 1: BUILD ARAAT slot 54 MobileBuild target XYZ 35651584,4128768,171966464\n"
+      "Tick 100: state c94cb5b4, units 3, players 2, projectiles 0\n"
+      "Tick 200: state 720a75cc, units 4, players 2, projectiles 0\n"
+      "Tick 300: state ad104b53, units 4, players 2, projectiles 0\n"
+      "Tick 400: state c7b26a34, units 4, players 2, projectiles 0\n"
+      "Tick 500: state 6788183f, units 4, players 2, projectiles 0\n"
+      "Tick 600: state 2d545015, units 4, players 2, projectiles 0\n"
+      "Tick 700: state fa4b28c8, units 4, players 2, projectiles 0\n"
+      "Tick 800: state 1e97db79, units 4, players 2, projectiles 0\n"
+      "Tick 900: state d8c269e2, units 4, players 2, projectiles 0\n"
+      "Viewing seat 0, slot 54, build remaining 0.\n"
+      "Model slot 54 at 256,217 layers 234,173..277,238 empty shadow projected\n"
+      "Model slot 98 at 304,224 layers 278,155..330,250 empty shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 33084718,4128768,172058343 facing 47702 health 16000\n"
+      "FINAL slot 98 ARAAT #2 XYZ 36175872,4128768,172490752 facing 32768 health 4485\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 157711356,4128768,36711613 facing 6191 health 16000\n"
+      "FINAL slot 285 TARCASTL #40 XYZ 152043520,4128768,28311552 facing 34901 health 8322\n"
+      "${oa_panel_positions}0\n"
+      "Battle view: 640x480 at 248,2377 pixels, visible units: 2.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 60.\n"
+      ${oa_frame_ladder} "Ticks run: 900 of 900.\n")
+    oa_skirmish_frame_check("Inner Circle" tower 900
+      737a7ab89e1ee80ea54b22f59f891c31c78a0e89d9e11a21b92506ac900cc935
+      223eb5d531d5e00566061a7e87dc37e97cd778e8b049657c479e9b7b76d29e52
+      tower --input-events "${oa_setup_path}-tower.json")
+
+    file(WRITE "${oa_setup_path}-destruct.json" [=[{"steps":[],"moves":[{"tick":1,"slot":54,"x":34,"z":164,"build":"ARAAT"},{"tick":1200,"slot":98,"self_destruct":true}],"view_unit":54}]=])
+    file(WRITE "${oa_setup_path}-frame-destruct.txt" ${oa_circle_start}
+      "Order after tick 1: BUILD ARAAT slot 54 MobileBuild target XYZ 35651584,4128768,171966464\n"
+      "Tick 100: state c94cb5b4, units 3, players 2, projectiles 0\n"
+      "Tick 200: state 720a75cc, units 4, players 2, projectiles 0\n"
+      "Tick 300: state ad104b53, units 4, players 2, projectiles 0\n"
+      "Tick 400: state c7b26a34, units 4, players 2, projectiles 0\n"
+      "Tick 500: state 6788183f, units 4, players 2, projectiles 0\n"
+      "Tick 600: state 2d545015, units 4, players 2, projectiles 0\n"
+      "Tick 700: state fa4b28c8, units 4, players 2, projectiles 0\n"
+      "Tick 800: state 1e97db79, units 4, players 2, projectiles 0\n"
+      "Tick 900: state d8c269e2, units 4, players 2, projectiles 0\n"
+      "Tick 1000: state b54e00dd, units 4, players 2, projectiles 0\n"
+      "Tick 1100: state a8ec133f, units 4, players 2, projectiles 0\n"
+      "Tick 1200: state 0ec1792d, units 4, players 2, projectiles 0\n"
+      "Order after tick 1200: SelfDestruct slot 98\n"
+      "Tick 1300: state fdde39bb, units 4, players 2, projectiles 0\n"
+      "Tick 1400: state aaeb7d14, units 3, players 2, projectiles 0\n"
+      "Viewing seat 0, slot 54, build remaining 0.\n"
+      "Model slot 54 at 256,217 layers 234,172..295,238 empty shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 33084718,4128768,172058343 facing 47702 health 16000\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 157711356,4128768,36711613 facing 6191 health 16000\n"
+      "FINAL slot 285 TARCASTL #40 XYZ 152043520,4128768,28311552 facing 34901 health 14466\n"
+      "${oa_panel_positions}0\n"
+      "Battle view: 640x480 at 248,2377 pixels, visible units: 1.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 74.\n"
+      ${oa_frame_ladder} "Ticks run: 1470 of 1470.\n")
+    oa_skirmish_frame_check("Inner Circle" destruct 1470
+      892a60f6ce9522191bc395baf8b65d6085205e7812b1f35aae30467f2327ae2d
+      884f393a218eff71b52ad5b17d3e0695795a7144a53ffc1540a3e8e5ed6cfe88
+      destruct --input-events "${oa_setup_path}-destruct.json")
+
+    # The opposing monarch attacks the gate. In the later view the builder
+    # has withdrawn and the wreck occupies the gate's original site.
+    set(oa_gate_attack ${oa_approach}
+      "Order after tick 2810: MOVE slot 54 Move_Ground target XYZ 158334976,4128768,37748736\n"
+      "Tick 2900: state e599ac11, units 3, players 2, projectiles 0\n"
+      "Order after tick 2960: BUILD ARANGATE slot 54 MobileBuild target XYZ 147849216,4128768,37748736\n"
+      "Tick 3000: state 4aed8269, units 4, players 2, projectiles 0\n"
+      "Tick 3100: state cb757220, units 4, players 2, projectiles 0\n"
+      "Tick 3200: state 02936ea3, units 4, players 2, projectiles 0\n"
+      "Tick 3300: state 364cc9bf, units 4, players 2, projectiles 0\n"
+      "Tick 3400: state dbe6ffbc, units 4, players 2, projectiles 0\n"
+      "Tick 3500: state 58472e5c, units 4, players 2, projectiles 0\n"
+      "Tick 3600: state bc7f89b1, units 4, players 2, projectiles 0\n"
+      "Tick 3700: state dbb7c19a, units 4, players 2, projectiles 0\n"
+      "Tick 3800: state 86611313, units 4, players 2, projectiles 0\n"
+      "Tick 3900: state 83c97366, units 4, players 2, projectiles 0\n"
+      "Tick 4000: state 5ef11330, units 4, players 2, projectiles 0\n"
+      "Tick 4100: state fcf06200, units 4, players 2, projectiles 0\n"
+      "Tick 4200: state be96b8c0, units 4, players 2, projectiles 0\n"
+      "Tick 4300: state d8fd6fab, units 4, players 2, projectiles 0\n"
+      "Tick 4400: state d74210c5, units 4, players 2, projectiles 0\n"
+      "Tick 4500: state 81e828a7, units 4, players 2, projectiles 1\n"
+      "Tick 4600: state 684ab96e, units 4, players 2, projectiles 0\n"
+      "Tick 4700: state 90992dbd, units 4, players 2, projectiles 0\n")
+    file(WRITE "${oa_setup_path}-fire.json" [=[
+{"steps": [], "view_unit": 54, "moves": [
+    {"tick": 1, "slot": 54, "x": 154, "z": 164},
+    {"tick": 1280, "slot": 54, "x": 154, "z": 135},
+    {"tick": 1610, "slot": 54, "x": 162, "z": 131},
+    {"tick": 1770, "slot": 54, "x": 162, "z": 36},
+    {"tick": 2810, "slot": 54, "x": 151, "z": 36},
+    {"tick": 2960, "x": 141, "z": 36, "slot": 54, "build": "ARANGATE"}
+]}
+]=])
+    set(oa_gate_units
+      "FINAL slot 54 ARAKING #14 XYZ 156730257,4128768,37743832 facing 16390 health 16000\n"
+      "FINAL slot 75 ARANGATE #18 XYZ 147849216,4128768,37748736 facing 32768 health 3939\n"
+      "FINAL slot 166 tarlode #54 XYZ 134217728,4128768,38797312 facing 32768 health 5680\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 139432975,4128768,38878191 facing 51160 health 16000\n"
+      "${oa_panel_positions}0\n")
+    set(oa_gate_trace a21de92b0f84c0da2f812ba09579e292d6b27ff7a3ef9a230549be412431d86f)
+    file(WRITE "${oa_setup_path}-frame-fire.txt" ${oa_gate_attack}
+      "Viewing seat 0, slot 54, build remaining 0.\n"
+      "Model slot 54 at 256,216 layers 213,166..275,235 empty shadow projected\n"
+      "Model slot 75 at 121,217 layers 7,138..234,251 -20,116..230,150 shadow projected\n"
+      "Model slot 277 at -8,234 layers -35,192..26,260 empty shadow projected\n"
+      ${oa_gate_units}
+      "Battle view: 640x480 at 2135,328 pixels, visible units: 3.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 32.\n"
+      ${oa_frame_ladder} "Ticks run: 4750 of 4750.\n")
+    oa_skirmish_frame_check("Inner Circle" fire 4750
+      806b0e7eb3cc2d13b7ab3016f2bfb79356229ad58c8842669721c715f089a000
+      ${oa_gate_trace}
+      fire --input-events "${oa_setup_path}-fire.json")
+
+    # Follow the gate as well as its builder. Both towers stay in view on a turn.
+    file(READ "${oa_setup_path}-fire.json" gate_orders)
+    string(JSON gate_orders SET "${gate_orders}" view_unit 75)
+    file(WRITE "${oa_setup_path}-gate.json" "${gate_orders}")
+    file(WRITE "${oa_setup_path}-frame-gate.txt" ${oa_gate_attack}
+      "Viewing seat 0, slot 75, build remaining 0.\n"
+      "Model slot 54 at 391,216 layers 348,166..410,235 empty shadow projected\n"
+      "Model slot 75 at 256,217 layers 142,138..369,251 115,116..365,150 shadow projected\n"
+      "Model slot 166 at 48,233 layers 5,186..90,276 14,120..81,262 shadow projected\n"
+      "Model slot 277 at 127,234 layers 100,192..161,260 empty shadow projected\n"
+      ${oa_gate_units}
+      "Battle view: 640x480 at 2000,328 pixels, visible units: 4.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 23.\n"
+      ${oa_frame_ladder} "Ticks run: 4750 of 4750.\n")
+    oa_skirmish_frame_check("Inner Circle" gate 4750
+      0cea19b1cc863b1b8cbf92f4792001b746fed2043000d95933e0d83a07d107bd
+      ${oa_gate_trace} gate --input-events "${oa_setup_path}-gate.json")
+
+    file(WRITE "${oa_setup_path}-wreck.json" [=[
+{"steps": [], "view_unit": 277, "moves": [
+    {"tick": 1, "slot": 54, "x": 154, "z": 164},
+    {"tick": 1280, "slot": 54, "x": 154, "z": 135},
+    {"tick": 1610, "slot": 54, "x": 162, "z": 131},
+    {"tick": 1770, "slot": 54, "x": 162, "z": 36},
+    {"tick": 2810, "slot": 54, "x": 151, "z": 36},
+    {"tick": 2960, "x": 141, "z": 36, "slot": 54, "build": "ARANGATE"},
+    {"tick": 5100, "slot": 54, "x": 160, "z": 36}
+]}
+]=])
+    file(WRITE "${oa_setup_path}-frame-wreck.txt" ${oa_gate_attack}
+      "Tick 4800: state 2cfe0abf, units 4, players 2, projectiles 0\n"
+      "Tick 4900: state 7dab1f10, units 4, players 2, projectiles 0\n"
+      "Tick 5000: state 20da0750, units 4, players 2, projectiles 0\n"
+      "Tick 5100: state 9de3aacb, units 4, players 2, projectiles 0\n"
+      "Order after tick 5100: MOVE slot 54 Move_Ground target XYZ 167772160,4128768,37748736\n"
+      "Tick 5200: state 427b34d8, units 3, players 2, projectiles 0\n"
+      "Tick 5300: state a2b37a32, units 3, players 2, projectiles 0\n"
+      "Viewing seat 1, slot 277, build remaining 0.\n"
+      "Feature model 5 at 272,246 layers 158,211..385,280 empty shadow projected\n"
+      "Model slot 277 at 256,217 layers 223,181..286,247 empty shadow projected\n"
+      "Model slot 166 at 64,262 layers 21,215..106,305 30,149..97,291 shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 167307556,4128768,37713225 facing 48362 health 16000\n"
+      "FINAL slot 166 tarlode #54 XYZ 134217728,4128768,38797312 facing 32768 health 5680\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 146807053,4128768,35855167 facing 42465 health 16000\n"
+      "MOVE slot 54 final XYZ 167307556,4128768,37713225 arrived at tick 5210\n"
+      "${oa_panel_positions}0\n"
+      "Battle view: 640x480 at 1984,299 pixels, visible units: 2.\n"
+      "Not drawn: command buttons, unit cards and messages.\n"
+      "Mixed shroud cells: 84.\n"
+      ${oa_frame_ladder} "Ticks run: 5300 of 5300.\n")
+    oa_skirmish_frame_check("Inner Circle" wreck 5300
+      aec2298147dda5b3745bc588099b34abf964559b34a692d823ea3add4b6fc983
+      3d938004a0cedab625f0d90ed5c25d346c9ba5a769a3abb641361041e9c0499a
+      wreck --input-events "${oa_setup_path}-wreck.json")
+
+    foreach(scene IN ITEMS aramon taros factory siege duel remains ruins)
+      if(scene MATCHES "^(aramon|taros|factory)$")
+        set(orders "${oa_setup_path}-tower.json")
+      else()
+        set(orders "${oa_setup_path}-gate.json")
+      endif()
+      oa_add_kingdoms_native_check(native-kingdoms-skirmish-frame-${scene} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --frame ${scene} "${orders}"
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+    endforeach()
 
     # One view from the first start marker, in the colours of the map's
     # kingdom. Castle reaches the top edge, Iapur Narrows the left edge of a
@@ -578,7 +1008,7 @@ if(BUILD_TESTING)
 
     # Exercise the same frozen desktop and trace through the selected renderer.
     # The ground check supplies the renderer, turn and list of possible backends.
-    function(oa_kingdoms_battle_renderer scene report ticks trace pin pictures triangles)
+    function(oa_kingdoms_battle_renderer scene pictures triangles map report ticks trace pin)
       set(battle_outputs "")
       set(battle "${oa_setup_path}-${scene}-${mode}")
       file(READ "${oa_setup_path}-frame-${report}.txt" desktop)
@@ -588,6 +1018,20 @@ if(BUILD_TESTING)
       if(turn)
         set(battle_digest "")
         set(objects "Standing pictures: ${pictures}.\nPosed triangles: ${triangles}.\n")
+      endif()
+      # The castle projects one pixel to the left on the turn. The entire
+      # plate must remain level and identical to the classic health texture.
+      if(scene STREQUAL "health")
+        set(plate_x 240)
+        if(turn)
+          set(plate_x 239)
+        endif()
+        list(APPEND battle_digest --region ${plate_x} 224 32 5
+          4ba55205bca2d24bf34ee8441c89dee028f59e8d31bcb0d9589a0ca0e8b0132f)
+      elseif(scene STREQUAL "drag")
+        # Both strokes across the top of the pointer rectangle, including its corners.
+        list(APPEND battle_digest --region 202 119 107 2
+          d5efbdf2a3493fc560eadfee62df465cd483ab8ec8e45cac4739fc85b9aa9268)
       endif()
       foreach(backend IN LISTS backends)
         list(LENGTH battle_outputs index)
@@ -601,7 +1045,7 @@ if(BUILD_TESTING)
         --status 0 ${battle_outputs} --home "${battle}-home" ${oa_kingdoms_window}
         --picture "${battle}.ppm" --size 640x480 ${battle_digest} --trace "${battle}.oat" "${trace}"
         -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
-        --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks ${ticks} --seed 7
+        --terrain "${map}" --resolution 640x480 --match-ticks ${ticks} --seed 7
         ${ARGN} --trace-digest "${battle}.oat" --renderer=${renderer} ${check}
         --snapshot "${battle}.ppm")
     endfunction()
@@ -632,10 +1076,32 @@ if(BUILD_TESTING)
         list(APPEND outputs --stdout "${expected}")
       endforeach()
       set(backends ${ARGN})
-      oa_kingdoms_battle_renderer(battle 100 100 ${oa_frame_digest} ${oa_battle_digest}
-        2 241 --give-orders)
-      oa_kingdoms_battle_renderer(construction construction 594 ${oa_castle_trace} ${oa_castle_digest}
-        44 264 --input-events "${oa_setup_path}-castle.json")
+      oa_kingdoms_battle_renderer(battle 2 241 ${oa_replay_100})
+      oa_kingdoms_battle_renderer(pointer 2 241 ${oa_replay_pointer})
+      oa_kingdoms_battle_renderer(walking 2 241 ${oa_replay_walking})
+      oa_kingdoms_battle_renderer(stationary 2 241 ${oa_replay_stationary})
+      oa_kingdoms_battle_renderer(construction 44 264 ${oa_replay_construction})
+      oa_kingdoms_battle_renderer(complete 70 564 ${oa_replay_complete})
+      oa_kingdoms_battle_renderer(builder 2 241 ${oa_replay_builder})
+      oa_kingdoms_battle_renderer(health 44 264 ${oa_replay_health})
+      oa_kingdoms_battle_renderer(selected 2 241 ${oa_replay_selected})
+      oa_kingdoms_battle_renderer(product 3 210 ${oa_replay_product})
+      oa_kingdoms_battle_renderer(drag 2 241 ${oa_replay_drag})
+      oa_kingdoms_battle_renderer(flight 3 507 ${oa_replay_flight})
+      oa_kingdoms_battle_renderer(hit 4 507 ${oa_replay_hit})
+      oa_kingdoms_battle_renderer(wall 6 321 ${oa_replay_wall})
+      oa_kingdoms_battle_renderer(tower 29 241 ${oa_replay_tower})
+      oa_kingdoms_battle_renderer(destruct 1 241 ${oa_replay_destruct})
+      oa_kingdoms_battle_renderer(fire 0 505 ${oa_replay_fire})
+      oa_kingdoms_battle_renderer(gate 2 797 ${oa_replay_gate})
+      oa_kingdoms_battle_renderer(wreck 2 370 ${oa_replay_wreck})
+      foreach(scene IN ITEMS aramon taros factory-late alkhest
+          darien darien-selection darien-shots darien-death darien-wreck)
+        oa_add_kingdoms_native_check(native-kingdoms-${scene}-${mode} ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle.py"
+          ${scene} "${oa_setup_path}-tower.json" ${renderer} ${check} ${backends} --
+          $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+      endforeach()
       oa_add_kingdoms_native_check(native-kingdoms-renderer-${mode} ${oa_kingdoms_start_check}
         --status 0 ${outputs} --home "${path}-home" ${oa_kingdoms_window}
         --picture "${path}.ppm" --size 1280x960 ${digest}
@@ -763,13 +1229,11 @@ if(BUILD_TESTING)
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"key_down\", "
       "\"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, "
       "\"keycode\": 27}]}")
-    oa_kingdoms_input_check(menu-not-available 6 7b8251cabf6aa63cfefcd5f3e41ade63dc4af5568d122e4586da681d6cc647b1
+    oa_kingdoms_input_check(menu-not-available 6 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
       OUTPUT "Options was clicked, which is not available yet.\n"
-      "PlayStory was clicked, which is not available yet.\n"
       STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"button_down\", \"x\": 553, \"y\": 434}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}, "
-      "{\"frame\": 4, \"events\": [{\"kind\": \"button_down\", \"x\": 320, \"y\": 300}, "
-      "{\"kind\": \"button_up\"}]}")
+      "{\"frame\": 4, \"events\": [{\"kind\": \"pointer_move\", \"x\": 320, \"y\": 300}]}")
     oa_kingdoms_input_check(menu-exit-click 10 absent
       OUTPUT "Exit was clicked: the game ends.\n"
       "The run ended after 2 of 10 frames: no snapshot is written.\n"

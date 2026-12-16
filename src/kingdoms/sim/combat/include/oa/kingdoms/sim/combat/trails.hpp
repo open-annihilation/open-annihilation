@@ -146,4 +146,13 @@ void sim_step_wobble_shot(
     const TrailHooks& hooks
 );
 
+/// Resolves the unit's death explosion without allocating a projectile slot.
+/// @param unit position and owning seat
+/// @param definition explosion spells
+/// @param self_destruct nonzero selects the self-destruct spell
+/// @param[in,out] env map, weapons and area hit services
+void sim_detonate_unit(
+    const KingdomsUnit& unit, const KingdomsUnitDef& definition, int32_t self_destruct, ShotEnv& env
+);
+
 } // namespace oa::kingdoms::sim::combat

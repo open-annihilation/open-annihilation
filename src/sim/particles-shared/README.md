@@ -35,6 +35,9 @@ byte of each step result says whether to keep the particle. A removed node
 joins the free chain at its head. Both overloads use `walk_particles`,
 which saves the successor before unlinking each spent particle.
 
+`start_puff` draws the lifetime from a frame cap, then calls the same
+initializer for both games.
+
 `System<Records>::init_puff(puff, point, period, limit, kind, steam)`
 preserves both flags on a flagged puff. `drift_puff(puff, game, host, rise)`
 moves it with the wind and returns whether it still lives. A flagged puff

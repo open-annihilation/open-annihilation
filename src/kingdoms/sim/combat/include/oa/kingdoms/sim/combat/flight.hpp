@@ -12,6 +12,8 @@
 
 namespace oa::kingdoms::sim::combat {
 
+struct Announcements;
+
 /// Calls supplied by the match for the active shot.
 struct FlightHooks {
     void* context{};
@@ -37,6 +39,14 @@ struct LaunchSite {
     script::calls::ScriptCallHooks script_calls{};
     std::span<const LaunchSide> sides{};
 };
+
+/// Measures a guided shot's turn from its velocity to the target displacement.
+/// @param step velocity in pixels per tick
+/// @param target displacement in pixels
+/// @return radians, or zero for a vector of zero length
+/// @quirk The first length and the dot product round to single precision.
+[[nodiscard]] double
+defs_angle_between_vectors(base::geometry::Vec3f step, base::geometry::Vec3f target) noexcept;
 
 /// Steps shots whose burst counts are zero, rechecking the count after each slot.
 ///
@@ -129,6 +139,23 @@ void sim_store_aim_angles(
     const KingdomsUnit& unit, KingdomsWeaponSlot& slot, const map::CellPoint& delta
 ) noexcept;
 
+/// Sets the first smoke tick at launch.
+///
+/// @param[out] shot shot whose smoke clock starts now
+/// @param env match clock
+void sim_stamp_shot(KingdomsShot& shot, const ShotEnv& env);
+
+/// Starts a melee shot at the live target or the selected ground point.
+///
+/// @param[in,out] shot live position and smoke clock
+/// @param[in,out] unit caster whose stale target may be cleared
+/// @param slot low two flag bits select the caster's spell
+/// @param[in,out] env live targets, map and match clock
+/// @quirk If neither target is available the shot starts at the caster.
+void sim_launch_melee_shot(
+    KingdomsShot& shot, KingdomsUnit& unit, const KingdomsWeaponSlot& slot, Announcements& env
+);
+
 /// Starts a ballistic shot at the weapon piece with its world heading and pitch.
 ///
 /// @param[in,out] shot shot to launch
@@ -195,5 +222,21 @@ void sim_step_ballistic_shot(
 /// @quirk Only the launch tick clears the shot's stopped flag. Later ticks
 /// drain the effect without moving a stopped shot.
 void sim_step_turned_shot(KingdomsShot& shot, ShotEnv& env, const FlightHooks& hooks);
+
+struct Announcements;
+
+/// Turns a guided shot toward the target's SweetSpot, then advances its flight.
+/// @param guide maximum turn per tick in radians
+/// @param[in,out] shot active shot with a 16.16 velocity
+/// @param[in,out] env match, units, weapon definitions and impact services
+/// @param calls target model and script services
+/// @param hooks particle grid update
+void sim_step_guided_shot(
+    const KingdomsGuidedBehavior& guide,
+    KingdomsShot& shot,
+    ShotEnv& env,
+    const Announcements& calls,
+    const FlightHooks& hooks
+);
 
 } // namespace oa::kingdoms::sim::combat

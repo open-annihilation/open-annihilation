@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Run installed Kingdoms menu and battle steps in an isolated offline profile."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+import native_offline
+
+
+def click(x, y):
+    """Move before pressing and releasing at the same point."""
+    return [{"kind": "pointer_move", "x": x, "y": y}, {"kind": "button_down"}, {"kind": "button_up"}]
+
+
+def key(code, scan):
+    """Press and release a keyboard key."""
+    return [{"kind": kind, "keycode": code, "scancode": scan} for kind in ("key_down", "key_up")]
+
+
+# The display expands RGB565 samples with a zero low green bit.
+DARIEN_FRAME = "566cbd1ef8b6d13a7f43eb854146f06dc31b76854c40c1363e3195886e306b9f"
+
+
+def darien_steps():
+    """Choose Walk and start the first chapter of the Book of Darien."""
+    shift_down, shift_up = key(1073742049, 225)
+    player = click(199, 138) + [shift_down] + key(119, 26) + [shift_up]
+    player += key(97, 4) + key(108, 15) + key(107, 14)
+    door = click(320, 300)
+    ok = click(501, 374)
+    start = click(562, 431)
+    return [door, player, ok, start]
+
+
+def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False):
+    """Pin the entire native PPM and verify the matching report from this run."""
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder)
+        picture = home / "frame.ppm"
+        inputs = home / "events.json"
+        events = [{"frame": i, "events": step} for i, step in enumerate(steps, 1) if step]
+        script = {"steps": events}
+        if display:
+            script.update(display)
+        if moves:
+            script["moves"] = [dict(tick=t, slot=slot, x=x, z=z) for t, slot, x, z in moves]
+        inputs.write_text(json.dumps(script), encoding="utf-8")
+        capture = ["--snapshot", picture] if digest is not None or turned or snapshot else []
+        result = subprocess.run(
+            [*command, "--preferences-file", native_offline.ensure(home / "preferences.conf"),
+             "--frames", str(len(steps)), "--input-events", inputs, *capture],
+            env=dict(os.environ, HOME=folder, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
+            capture_output=True, timeout=60, check=False,
+        )
+        report = result.stdout.decode("cp1252", errors="replace")
+        if result.returncode or result.stderr:
+            sys.exit(f"{name} exited {result.returncode}\n{report}\n{result.stderr!r}")
+        for fact in facts:
+            if fact not in report:
+                sys.exit(f"{name} missing {fact!r}\n{report}")
+        if turned:
+            from check_native_start import ppm_size
+
+            if ppm_size(picture.read_bytes()) != (640, 480):
+                sys.exit(f"{name} has the wrong turned picture size")
+        if digest is None:
+            return report
+        actual = hashlib.sha256(picture.read_bytes()).hexdigest()
+        if actual != digest:
+            sys.exit(f"{name} frame {actual} differs from {digest}\n{report}")
+        print(name, actual)
+        return report

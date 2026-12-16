@@ -104,6 +104,12 @@ struct ExplosionClasses {
     std::map<oa_ref32, std::unique_ptr<oa_ref32[]>> sequences{};
 };
 
+/// Finds the first loaded class with the supplied name, ignoring ASCII case.
+/// @param classes match explosion choices
+/// @param name terminated class name from a spell
+/// @return zero-based class index or -1 when absent
+[[nodiscard]] int find_explosion(const ExplosionClasses& classes, const char* name) noexcept;
+
 /// Appends mounted explosion definitions and resolves all their animations.
 /// An unreadable definition is reported and the next file is still loaded.
 ///

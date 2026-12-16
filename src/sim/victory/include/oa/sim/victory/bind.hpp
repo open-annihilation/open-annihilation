@@ -231,10 +231,15 @@ template <typename Condition>
 /// @param kind condition kind
 /// @param text the key's text, or null for a kind that reads an integer
 /// @param number the key's integer, for a timer or a pass line of any unit
+/// @param[in,out] previous optional shared coordinate for a circle and the following lines
 /// @return the condition, or the error in its text
 template <typename Rules>
-[[nodiscard]] Made<typename Rules::Condition>
-make_condition(decltype(Rules::empty_victory) kind, const std::string_view* text, int32_t number) {
+[[nodiscard]] Made<typename Rules::Condition> make_condition(
+    decltype(Rules::empty_victory) kind,
+    const std::string_view* text,
+    int32_t number,
+    std::optional<int32_t>* previous = nullptr
+) {
     using Condition = typename Rules::Condition;
     const std::string_view source = text != nullptr ? *text : std::string_view{};
     if (kind == Rules::build_unit_type || kind == Rules::kill_all_of_type ||
@@ -253,6 +258,8 @@ make_condition(decltype(Rules::empty_victory) kind, const std::string_view* text
         const ParsedText parsed = parse_condition_text(source, 3, Rules::letters_only);
         if (parsed.error != BindError::none)
             return Made<Condition>{std::nullopt, parsed.error};
+        if (previous)
+            *previous = parsed.values[0];
         return made_from(
             move_to_radius_condition<Rules>(
                 parsed.type, parsed.values[0], parsed.values[1], parsed.values[2]
@@ -261,8 +268,14 @@ make_condition(decltype(Rules::empty_victory) kind, const std::string_view* text
     }
     if (kind == Rules::unit_type_passes_x || kind == Rules::unit_type_passes_z) {
         const ParsedText parsed = parse_condition_text(source, 1, Rules::letters_only);
+        if (previous && previous->has_value() &&
+            (parsed.error == BindError::missing_comma ||
+             parsed.error == BindError::missing_integer))
+            return made_from(pass_line_condition<Rules>(kind, parsed.type, **previous));
         if (parsed.error != BindError::none)
             return Made<Condition>{std::nullopt, parsed.error};
+        if (previous)
+            *previous = parsed.values[0];
         return made_from(pass_line_condition<Rules>(kind, parsed.type, parsed.values[0]));
     }
     Condition condition{};
@@ -336,6 +349,7 @@ template <typename Rules, typename Kind>
 /// @param count keys in the table
 /// @param install_empty_victory true to add the victory default when none was read
 /// @param install_empty_defeat true to add the defeat default when none was read
+/// @param reuse_line true when a missing line number retains the previous coordinate
 /// @return none, or the first error that stopped the registration
 template <typename Rules, typename Controller, typename Host, typename Key>
 [[nodiscard]] BindError register_conditions(
@@ -344,8 +358,10 @@ template <typename Rules, typename Controller, typename Host, typename Key>
     const Key* keys,
     std::size_t count,
     bool install_empty_victory,
-    bool install_empty_defeat
+    bool install_empty_defeat,
+    bool reuse_line = false
 ) {
+    std::optional<int32_t> previous;
     controller.registration_complete = false;
     for (std::size_t i = 0; i < count; ++i) {
         const Key& key = keys[i];
@@ -361,7 +377,10 @@ template <typename Rules, typename Controller, typename Host, typename Key>
                     error = BindError::embedded_nul;
                 else
                     error = append_made(
-                        controller, make_condition<Rules>(kind, &view, 0), key.group, Rules::victory
+                        controller,
+                        make_condition<Rules>(kind, &view, 0, reuse_line ? &previous : nullptr),
+                        key.group,
+                        Rules::victory
                     );
             }
         } else if (kind == Rules::victory_timer || kind == Rules::death_timer) {

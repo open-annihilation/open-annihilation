@@ -13,6 +13,115 @@
 
 namespace oa::sim::particles_shared {
 
+/// Offsets the whole part of a coordinate with 16-bit wrap.
+/// @param fixed coordinate
+/// @param units signed whole units
+/// @return the shifted coordinate
+inline int32_t jitter_units(int32_t fixed, int32_t units) noexcept {
+    const auto bits = std::bit_cast<uint32_t>(fixed);
+    const auto high = static_cast<uint16_t>((bits >> 16) + static_cast<uint32_t>(units));
+    return std::bit_cast<int32_t>((static_cast<uint32_t>(high) << 16) | (bits & 0xffffU));
+}
+
+/// Scatters each whole coordinate independently in x, y, z order.
+/// @param origin position in 16.16 units
+/// @param span number of possible offsets
+/// @param draw returns a sample in the half-open interval from zero to span
+/// @return position retaining all three fractions
+template <class Point, class Draw>
+Point jitter_position(Point origin, int32_t span, Draw draw) {
+    origin.x = jitter_units(origin.x, draw(span) - span / 2);
+    origin.y = jitter_units(origin.y, draw(span) - span / 2);
+    origin.z = jitter_units(origin.z, draw(span) - span / 2);
+    return origin;
+}
+
+/// Scales a displacement by a fixed-point reciprocal.
+/// @param[out] delta movement per tick
+/// @param displacement destination minus origin
+/// @param divisor travel time or twice the distance in 16.16 units
+/// @param stationary whether to keep a particle with a zero divisor
+/// @return whether to emit the particle
+template <class Point>
+bool set_segment_delta(
+    Point& delta, Point displacement, int32_t divisor, bool stationary
+) noexcept {
+    if (!divisor) {
+        delta = {};
+        return stationary;
+    }
+    const auto factor = static_cast<int32_t>((int64_t{1} << 32) / divisor);
+    int32_t components[3]{displacement.x, displacement.y, displacement.z};
+    base::game_math::scale_vector_fixed(components, components, factor);
+    delta = {components[0], components[1], components[2]};
+    return true;
+}
+
+/// Aims a wake at half a unit per tick.
+/// @param[out] delta movement per tick
+/// @param displacement destination minus origin in 16.16 units
+/// @param stationary whether to emit when the doubled distance is zero
+/// @return whether to emit the particle
+template <class Point>
+bool wake_velocity(Point& delta, Point displacement, bool stationary) noexcept {
+    const auto length =
+        base::game_math::truncated_length(displacement.x, displacement.y, displacement.z);
+    const auto doubled = static_cast<int32_t>(static_cast<uint32_t>(length) * 2u);
+    return set_segment_delta(delta, displacement, doubled, stationary);
+}
+
+/// Starts a puff at frame zero with the caller's limit and a full initial delay.
+/// @param[out] p puff to initialise
+/// @param position origin in 16.16 world coordinates
+/// @param period initial delay in ticks
+/// @param limit first frame past the animation
+/// @param kind sprite selector for puffs that store flags
+/// @param steam steam selector for puffs that store flags
+/// @return the initialised puff
+template <class Puff, class Point>
+Puff& init_puff(
+    Puff& p, Point position, int32_t period, int32_t limit, uint8_t kind = 0, uint8_t steam = 0
+) noexcept {
+    p.position = position;
+    p.frame = 0;
+    if constexpr (requires { p.countdown; }) {
+        p.kind = kind;
+        p.steam = steam;
+        p.period = period;
+        p.limit = limit;
+        p.countdown = period;
+    } else {
+        p.hold = period;
+        p.remaining = period;
+        if constexpr (requires { p.frame_limit; })
+            p.frame_limit = limit;
+        else
+            p.last_frame = limit;
+    }
+    return p;
+}
+
+/// Choose a puff lifetime and start the animation with a full delay.
+/// @param[out] puff new smoke or steam record
+/// @param position world position
+/// @param period ticks before the first frame change
+/// @param cap number of frames available before the final frame
+/// @param scale one signed scaled random draw
+/// @param kind smoke animation selector
+/// @param steam steam animation selector
+template <class Puff, class Point, class Scale>
+void start_puff(
+    Puff& puff,
+    Point position,
+    int32_t period,
+    int32_t cap,
+    Scale scale,
+    uint8_t kind = 0,
+    uint8_t steam = 0
+) {
+    init_puff(puff, position, period, scale(cap - 2) + 2, kind, steam);
+}
+
 /// Advances and draws the emitter rings of one game. Records supplies the
 /// particle types, class tags, sprite handles and timing and colour rules.
 /// The world owns the storage and sets the eviction and allocation limits.
@@ -93,16 +202,6 @@ struct System {
         return static_cast<int32_t>(static_cast<int64_t>(lcg_rand(host)) * n / lcg_rand_range);
     }
 
-    /// Offsets the whole part of a coordinate with 16-bit wrap.
-    /// @param fixed coordinate
-    /// @param units signed whole units
-    /// @return the shifted coordinate
-    static int32_t jitter_units(int32_t fixed, int32_t units) noexcept {
-        const auto bits = std::bit_cast<uint32_t>(fixed);
-        const auto high = static_cast<uint16_t>((bits >> 16) + static_cast<uint32_t>(units));
-        return std::bit_cast<int32_t>((static_cast<uint32_t>(high) << 16) | (bits & 0xffffU));
-    }
-
     /// Measures a displacement.
     /// @param v displacement
     /// @return the length truncated to whole fixed-point steps
@@ -117,23 +216,6 @@ struct System {
     static int32_t step_count(int32_t length, int32_t step) noexcept {
         const auto quotient = (static_cast<int64_t>(length) << 16) / step;
         return static_cast<int16_t>(static_cast<uint16_t>(static_cast<uint64_t>(quotient) >> 16));
-    }
-
-    /// Scales a 16.16 vector in place by a 16.16 factor.
-    ///
-    /// @param[in,out] v vector to scale
-    /// @param factor 16.16 fixed-point factor
-    static void scale_in_place(FixedVec3& v, int32_t factor) noexcept {
-        int32_t components[3]{v.x, v.y, v.z};
-        base::game_math::scale_vector_fixed(components, components, factor);
-        v = {components[0], components[1], components[2]};
-    }
-
-    /// Finds a fixed-point reciprocal.
-    /// @param divisor nonzero scale, 16.16
-    /// @return the low word of the 16.16 reciprocal
-    static int32_t reciprocal(int32_t divisor) noexcept {
-        return static_cast<int32_t>((int64_t{1} << 32) / divisor);
     }
 
     /// Reads the tick for signed expiry comparisons.
@@ -471,22 +553,6 @@ struct System {
         e.next_spawn = game.tick + 1;
     }
 
-    /// Sets flame or wake movement, including the game's rule for a zero divisor.
-    ///
-    /// @param[out] e emitter to aim
-    /// @param displacement destination minus origin
-    /// @param divisor travel time or twice the distance, in 16.16
-    /// @return false when the game rejects the segment and returns its slot
-    static bool set_segment_delta(Emitter& e, FixedVec3 displacement, int32_t divisor) noexcept {
-        if (divisor == 0) {
-            e.delta = {};
-            return Records::spawn_stationary_on_zero_divisor;
-        }
-        scale_in_place(displacement, reciprocal(divisor));
-        e.delta = displacement;
-        return true;
-    }
-
     /// Starts a flame emitter carrying sprites between two points, and its first sprite.
     ///
     /// @param[in,out] world particle pools
@@ -511,7 +577,9 @@ struct System {
         e.origin = from;
         e.target = to;
         const auto divisor = wrap_mul(travel, fixed_one);
-        if (!set_segment_delta(e, sub(to, from), divisor))
+        if (!set_segment_delta(
+                e.delta, sub(to, from), divisor, Records::spawn_stationary_on_zero_divisor
+            ))
             return false;
         spawn_flame_particle(world, e, game);
         return true;
@@ -569,19 +637,9 @@ struct System {
         p.period = e.interval;
         p.phase = 0;
         p.expire_tick = wrap_add(now(game), wrap_mul(e.interval, Records::wake_lifetime_periods));
-        p.position = e.origin;
-        p.position.x = jitter_units(
-            p.position.x,
-            rand_scaled(host, Records::wake_jitter_span) - Records::wake_jitter_span / 2
-        );
-        p.position.y = jitter_units(
-            p.position.y,
-            rand_scaled(host, Records::wake_jitter_span) - Records::wake_jitter_span / 2
-        );
-        p.position.z = jitter_units(
-            p.position.z,
-            rand_scaled(host, Records::wake_jitter_span) - Records::wake_jitter_span / 2
-        );
+        p.position = jitter_position(e.origin, Records::wake_jitter_span, [&](int32_t span) {
+            return rand_scaled(host, span);
+        });
         p.target = e.target;
         p.delta = e.delta;
         p.sequence = world.fx[static_cast<uint32_t>(Fx::smoke_1)];
@@ -625,11 +683,7 @@ struct System {
         e.interval = period;
         e.origin = from;
         e.target = to;
-        const auto displacement = sub(to, from);
-        const auto doubled = static_cast<int32_t>(
-            static_cast<uint64_t>(static_cast<int64_t>(length_of(displacement)) * 0x20000) >> 16
-        );
-        if (!set_segment_delta(e, displacement, doubled))
+        if (!wake_velocity(e.delta, sub(to, from), Records::spawn_stationary_on_zero_divisor))
             return false;
         e.variant = lit ? 1 : 0;
         spawn_wake_particle(world, e, game, host);
@@ -679,23 +733,7 @@ struct System {
     static Puff& init_puff(
         Puff& p, Point position, int32_t period, int32_t limit, uint8_t kind = 0, uint8_t steam = 0
     ) noexcept {
-        p.position = position;
-        p.frame = 0;
-        if constexpr (requires { p.countdown; }) {
-            p.kind = kind;
-            p.steam = steam;
-            p.period = period;
-            p.limit = limit;
-            p.countdown = period;
-        } else {
-            p.hold = period;
-            p.remaining = period;
-            if constexpr (requires { p.frame_limit; })
-                p.frame_limit = limit;
-            else
-                p.last_frame = limit;
-        }
-        return p;
+        return particles_shared::init_puff(p, position, period, limit, kind, steam);
     }
 
     /// Chooses the frame limit and initial delay of a puff.
@@ -706,7 +744,9 @@ struct System {
     static SmokeParticle make_puff(const Emitter& e, Sequence sequence, const EffectHost& host) {
         SmokeParticle p{};
         p.sequence = sequence;
-        init_puff(p, e.origin, e.hold, rand_scaled(host, e.frame_cap - 2) + 2);
+        start_puff(p, e.origin, e.hold, e.frame_cap, [&](int32_t range) {
+            return rand_scaled(host, range);
+        });
         return p;
     }
 

@@ -4831,10 +4831,8 @@ struct Replay {
         return call;
     }
 
-    /// Resolve the match's feature context.
-    static Replay& from(void* context) {
-        return *static_cast<Replay*>(static_cast<FeatureEvents*>(context)->context);
-    }
+    /// Resolve the match's combat context independently of the feature hooks.
+    static Replay& from(void* context) { return *static_cast<Replay*>(context); }
 
     /// Compare the unit's place in the array, including slot zero.
     template <class Ref>
@@ -4948,7 +4946,8 @@ void run(const Case& c) {
     env.damage_scale = &r.options;
     env.random_state = &r.seed;
     env.damage_scatter = c.enabled;
-    env.calls.context = &events;
+    env.feature_events = &events;
+    env.calls.context = &replay;
     env.calls.weapon_damage = Replay::damage;
     env.calls.submit_hit = Replay::hit;
     map::ImpactHooks hooks{};
@@ -5001,7 +5000,7 @@ void check_limits() {
     env.plots = data->plots;
     FeatureObjects objects{data->game, data->plots, data->definitions, data->animations};
     FeatureEvents events{objects, data->seed, 1};
-    env.calls.context = &events;
+    env.feature_events = &events;
     map::ImpactHooks hooks{};
     hooks.context = &env;
     hooks.scatter_wide = net_send_area_tile_damage;

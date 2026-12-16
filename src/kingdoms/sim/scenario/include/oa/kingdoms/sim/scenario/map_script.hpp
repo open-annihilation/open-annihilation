@@ -20,6 +20,10 @@
 #include <span>
 #include <string_view>
 
+namespace oa::kingdoms::sim::scenario::mission_end {
+struct EndLists;
+}
+
 namespace oa::kingdoms::sim::scenario::map_script {
 
 /// Trigger slots on one map script. A full list refuses another trigger.
@@ -112,6 +116,8 @@ struct MapScriptHooks {
     orders::OrderQueueEnv* queue{};
     /// Order reader and its mission coordinate scale for SetMission.
     const orders::OrderTextHooks* order_text{};
+    /// Optional return channel for the command interpreter to halt a missing service.
+    const char** missing_command{};
     int32_t mission_scale{};
     /// Resolved build lists indexed by unit type.
     std::span<const std::span<const int16_t>> build_lists{};
@@ -435,6 +441,39 @@ void sim_load_map_triggers(MapScript& script, oa::data::save_bank::Bank* account
 /// @return 0
 int32_t play_mission_cue(
     const KingdomsGame& game, const char* name, int32_t kind, const MapScriptHooks& hooks
+);
+
+/// Applies a map script's result, sight setting or custom score.
+/// @param[in,out] game the match and its player scores
+/// @param[in,out] settings current mapping and line of sight
+/// @param[in,out] lists victory and defeat state for this mission
+/// @param selector setting requested by the map
+/// @param value result, switch or score
+/// @param hooks unit pool and sight services
+void cob_set_mission_value(
+    KingdomsGame& game,
+    KingdomsMatchSettings& settings,
+    mission_end::EndLists& lists,
+    int32_t selector,
+    int32_t value,
+    const MapScriptHooks& hooks
+);
+
+/// Reads a map script value from the live match.
+/// @param game match clock, seats and map size
+/// @param settings sight and mapping options
+/// @param units slot zero through the last allowable slot
+/// @param selector value requested by the map
+/// @param first player, marker or unit number
+/// @param hooks marker and player information
+/// @return the requested word or zero, except a missing unit's seat is ten
+[[nodiscard]] uint32_t cob_get_mission_value(
+    KingdomsGame& game,
+    const KingdomsMatchSettings& settings,
+    std::span<KingdomsUnit> units,
+    int32_t selector,
+    int32_t first,
+    const MapScriptHooks& hooks
 );
 
 /// Runs one mission-script command.

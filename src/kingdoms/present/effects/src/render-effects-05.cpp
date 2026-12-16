@@ -6,6 +6,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
+#include "oa/sim/particles_shared.hpp"
 
 #include <algorithm>
 
@@ -59,19 +60,18 @@ uint32_t accepted(const ParticleChain& list, uint32_t count) {
 }
 
 /// Resolves a link in the emitter's bounded store.
-template <class Particle>
-ParticleNode<Particle>& node(ParticleStore<Particle>& store, oa_ref32 slot) {
+template <class Particle, class Node>
+Node& node(ParticleStore<Particle, Node>& store, oa_ref32 slot) {
     if (!slot || slot > store.nodes.size())
         not_implemented("particle list");
     return store.nodes[slot - 1];
 }
 
 /// Splices a new or recycled node before the sentinel.
-template <class Particle>
-void append(ParticleChain& list, ParticleStore<Particle>& store, const Particle& particle) {
+template <class Particle, class Node>
+void append(ParticleChain& list, ParticleStore<Particle, Node>& store, const Particle& particle) {
     const auto sentinel = list.sentinel;
     auto& head = node(store, sentinel);
-    const auto tail = head.previous;
     if (store.used && !store.free_head && !store.refill())
         not_implemented("particle list");
     const auto slot = store.free_head ? store.free_head : sentinel + list.count + 1;
@@ -79,10 +79,17 @@ void append(ParticleChain& list, ParticleStore<Particle>& store, const Particle&
     if (store.free_head)
         store.free_head = item.next;
     item.next = sentinel;
-    item.previous = tail;
-    head.previous = slot;
-    node(store, tail).next = slot;
-    item.particle = particle;
+    if constexpr (requires { item.drop; }) {
+        item.prev = head.prev;
+        head.prev = slot;
+        node(store, item.prev).next = slot;
+        item.drop = particle;
+    } else {
+        item.previous = head.previous;
+        head.previous = slot;
+        node(store, item.previous).next = slot;
+        item.particle = particle;
+    }
     ++list.count;
 }
 
@@ -120,11 +127,23 @@ int32_t scatter(uint32_t& seed, int32_t direction, int32_t scale) {
     return jitter + scaled / direction_divisor;
 }
 
-/// Resolves a one-based damage-flame sequence.
-const oa::formats::gaf::Sequence* picture(ParticleSequences sequences, oa_ref32 slot) {
-    if (!slot || slot > sequences.size())
-        not_implemented("damage flame sequence");
-    return &sequences[slot - 1];
+/// Steam takes precedence over the smoke colour at spawn and draw time.
+oa_ref32 smoke_picture(const KingdomsGame& game, uint8_t kind, uint8_t steam) {
+    return steam ? game.fx_steam : kind ? game.fx_smoke : game.fx_bigsmoke;
+}
+
+/// Resolves a one-based particle sequence.
+const oa::formats::gaf::Sequence*
+picture(ParticleSequences sequences, oa_ref32 slot, const char* name = "damage flame sequence") {
+    if (sequences.cache) {
+        const auto* frame = sequences.cache->sequence(slot);
+        if (!frame)
+            not_implemented(name);
+        return frame;
+    }
+    if (!slot || slot > sequences.frames.size())
+        not_implemented(name);
+    return &sequences.frames[slot - 1];
 }
 
 } // namespace
@@ -199,6 +218,62 @@ sim::map::WaterDroplet& render_init_effect_node(
     return pixel;
 }
 
+void render_spawn_nodes_along_segment(
+    ParticleChain& list,
+    WakeStore& store,
+    uint32_t& seed,
+    uint32_t count,
+    CellPoint from,
+    CellPoint to,
+    int32_t period
+) {
+    constexpr int32_t wake_spread = 7;
+    namespace particles = oa::sim::particles_shared;
+    const auto room = accepted(list, count);
+    if (!room)
+        return;
+    const CellPoint displacement{
+        subtract(to.x, from.x), subtract(to.y, from.y), subtract(to.z, from.z)
+    };
+    CellPoint velocity{};
+    (void)particles::wake_velocity(velocity, displacement, true);
+    for (uint32_t i = 0; i < room; ++i) {
+        const auto position = particles::jitter_position(from, wake_spread, [&](int32_t range) {
+            return choose(seed, range);
+        });
+        sim::map::WaterDroplet pixel{};
+        render_init_effect_node(pixel, position, velocity, 0, period);
+        append(list, store, pixel);
+    }
+}
+
+void render_spawn_smoke(
+    ParticleChain& emitter,
+    ParticleStore<SmokePuff>& store,
+    const KingdomsGame& game,
+    ParticleSequences sequences,
+    uint32_t& seed,
+    uint32_t count,
+    CellPoint position,
+    int32_t period,
+    uint8_t kind,
+    uint8_t steam
+) {
+    count = accepted(emitter, count);
+    if (!count)
+        return;
+    const auto* animation = picture(sequences, smoke_picture(game, kind, steam), "smoke sequence");
+    const auto cap = static_cast<int32_t>(animation->frames.size()) - 1;
+    const auto scale = [&](int32_t range) { return choose(seed, range); };
+    for (uint32_t i = 0; i < count; ++i) {
+        SmokePuff puff{};
+        oa::sim::particles_shared::start_puff(
+            puff, position, period ? period : 8, cap, scale, kind, steam
+        );
+        append(emitter, store, puff);
+    }
+}
+
 void render_draw_smoke_sprite(
     const KingdomsGame& game, Rect32 clip, const SmokePuff& particle, const view::SpriteHooks& hooks
 ) {
@@ -206,9 +281,7 @@ void render_draw_smoke_sprite(
     point.position = particle.position;
     if (!view::render_point_batch_visible(game, clip, point))
         return;
-    const auto sequence = particle.steam  ? game.fx_steam
-                          : particle.kind ? game.fx_smoke
-                                          : game.fx_bigsmoke;
+    const auto sequence = smoke_picture(game, particle.kind, particle.steam);
     const auto& frames = require(hooks.sequence, "sequence")(hooks.context, sequence);
     const auto* frame =
         require(oa::formats::gaf::frame_at(&frames, particle.frame), "particle frame");
@@ -392,7 +465,8 @@ void render_spawn_spray_variants(
     for (auto left = accepted(list, count); left; --left) {
         const auto pool = choices.pools[variant];
         const auto index = choose(seed, pool.count);
-        const auto sequence = choices.entries[pool.entries - 1 + static_cast<uint32_t>(index)];
+        const auto sequence =
+            choices.entries[pool.entries - 1 + static_cast<uint32_t>(index)].sequence;
         DamageFlame particle{};
         render_init_spray_particle(particle, position, sequence, choices.sequences);
         append(list, store, particle);
@@ -400,10 +474,7 @@ void render_spawn_spray_variants(
 }
 
 std::span<const std::string_view> not_implemented_render_effects_05() noexcept {
-    static constexpr std::string_view pending[] = {
-        "render_spawn_nodes_along_segment", "render_spawn_smoke"
-    };
-    return pending;
+    return {};
 }
 
 } // namespace oa::kingdoms::present::effects

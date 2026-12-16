@@ -363,7 +363,27 @@ void check_pass(scheduler::Fault result) {
         invalid_store("invalid order list");
 }
 
+void post_order_text(const OrderPieceHooks& hooks, const char* key, uint16_t code, uint8_t sender) {
+    need(hooks.lookup_text, "lookup_text");
+    const char* text = hooks.lookup_text(hooks.context, key);
+    need(hooks.post_text, "post_text");
+    hooks.post_text(hooks.context, text, k_posted_line_kind, code, sender);
+}
+
 } // namespace
+
+void sim_send_local_unit_chat(
+    const KingdomsGame& game,
+    const KingdomsUnit& unit,
+    const char* key,
+    uint8_t chat_level,
+    const OrderPieceHooks& hooks
+) {
+    constexpr uint8_t system_sender = 10;
+    if (game.local_seat != unit.seat_byte || !chat_level || !(unit.flags & OA_KINGDOMS_UNIT_ALIVE))
+        return;
+    post_order_text(hooks, key, unit.slot_index, system_sender);
+}
 
 uint32_t sim_clear_piece_bit(uint32_t /*ignored*/, KingdomsOrder& piece) noexcept {
     uint32_t marks = piece.marks;
@@ -618,10 +638,7 @@ void sim_order_self_destruct(uint32_t /*ignored*/, SelectedUnits& selected, Orde
         *env.crt_seed,
         *env.issue_hooks
     );
-    need(env.hooks.lookup_text, "lookup_text");
-    const char* text = env.hooks.lookup_text(env.hooks.context, k_self_destruct_engaged);
-    need(env.hooks.post_text, "post_text");
-    env.hooks.post_text(env.hooks.context, text, k_posted_line_kind, 0, game.local_seat);
+    post_order_text(env.hooks, k_self_destruct_engaged, 0, game.local_seat);
 }
 
 } // namespace oa::kingdoms::sim::orders

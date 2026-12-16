@@ -16,9 +16,7 @@
 namespace oa::kingdoms::sim::orders {
 
 /// Routines of this unit that have no body yet.
-inline constexpr std::array<std::string_view, 3> order_text_not_implemented = {
-    "find_placed_unit",
-    "sim_parse_order_text",
+inline constexpr std::array<std::string_view, 1> order_text_not_implemented = {
     "transport_can_load",
 };
 
@@ -78,10 +76,10 @@ struct PlacedUnits {
     int32_t count{};
 };
 
-/// Finds a placed unit by identifier or unit name. Not implemented yet.
+/// Finds a placed unit by identifier or unit name.
 ///
-/// Starts after `after` when given, comparing the first unit before checking
-/// the signed count. Ignores case in ASCII letters and skips empty placements.
+/// Starts after `after` when given. Ignores case in ASCII letters and skips
+/// empty placements. A nonpositive count has no matches.
 ///
 /// @param name required name to find
 /// @param placed the mission's rows and live units
@@ -123,7 +121,8 @@ struct OrderArguments {
     [[nodiscard]] std::string_view name(bool allow_underscore) noexcept;
 };
 
-/// Calls and match data used by a mission order. A missing call is fatal.
+/// Calls and match data used by a mission order. Each call receives
+/// choice.context. A missing call is fatal.
 struct OrderTextHooks {
     const OrderChoiceHooks& choice;
     const KingdomsGame& game;
@@ -133,6 +132,7 @@ struct OrderTextHooks {
     /// The queue receives the script byte, mode, unit and eight order words.
     /// The first word is the unit to guard, attack or watch, or null.
     void (*issue_order)(
+        void* context,
         uint8_t script,
         int32_t mode,
         KingdomsUnit& unit,
@@ -147,10 +147,15 @@ struct OrderTextHooks {
     ){};
 
     /// The definition catalogue answers with the low word, zero for no match.
-    uint16_t (*find_unit_type_id)(const char* name){};
+    uint16_t (*find_unit_type_id)(void* context, const char* name){};
     /// The carry owner links the two units. Kind and extra use their low bytes.
     void (*send_carry_link)(
-        KingdomsUnit& unit, KingdomsUnit& carrier, int32_t kind, int32_t extra, int32_t mark
+        void* context,
+        KingdomsUnit& unit,
+        KingdomsUnit& carrier,
+        int32_t kind,
+        int32_t extra,
+        int32_t mark
     ){};
 
     /// Chooses a script byte. Only reclaim at one point skips the sight test.
@@ -174,7 +179,10 @@ void issue_weapon_order(
     const OrderTextHooks& hooks, KingdomsUnit& unit, std::string_view token
 ) noexcept;
 
-/// Applies a comma-separated mission order line. Not implemented yet.
+/// Applies a comma-separated mission order line. Skips commands longer
+/// than 255 bytes. Orders clear the unit's selectable bit. A patrol,
+/// attack at a point, self-destruct or selection command suppresses the
+/// usual selection order at the end of the line.
 ///
 /// @param hooks match, choice and issue calls
 /// @param unit unit receiving the orders
@@ -229,12 +237,14 @@ struct KingdomsOrder;
 /// @param unit owner of the list
 /// @param orders live order slots containing the embedded callback links
 /// @param code value passed to each object
+/// @param context owner of the linked orders
 /// @param notify activity owner's call on the referenced object, with no result
 void notify_unit_callbacks(
     const KingdomsUnit& unit,
     std::span<const KingdomsOrder> orders,
     int32_t code,
-    void (*notify)(oa_ref32 object, int32_t code)
+    void* context,
+    void (*notify)(void* context, oa_ref32 object, int32_t code)
 ) noexcept;
 
 /// Whether `builder` may repair `target`.

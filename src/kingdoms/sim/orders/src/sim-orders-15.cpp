@@ -1309,7 +1309,7 @@ void sim_clear_unit_callbacks(
             not_implemented("order callback link");
         oa::sim::unit_events::notify_and_unlink(
             *order,
-            &KingdomsOrder::target,
+            [](const KingdomsOrder& current) { return current.target; },
             [&](KingdomsOrder& current) {
                 if (current.self)
                     need(notify, "notify order")(env.hooks.context, current.self, lost_target);

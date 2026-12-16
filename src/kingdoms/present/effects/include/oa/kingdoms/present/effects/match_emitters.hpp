@@ -137,9 +137,9 @@ OA_ASSERT_OFFSET(SplashEmitter, vertex_limit, 32);
 
 /// The match reserves one node per live particle plus the sentinel. Each
 /// new block of slots joins the free chain in descending order.
-template <class Particle>
+template <class Particle, class Node = ParticleNode<Particle>>
 struct ParticleStore {
-    std::span<ParticleNode<Particle>> nodes{};
+    std::span<Node> nodes{};
     oa_ref32 free_head{};
     uint32_t used{};
 
@@ -148,7 +148,7 @@ struct ParticleStore {
     /// @return false if the owner has no space left for particles
     [[nodiscard]] bool refill() noexcept {
         constexpr uint32_t block_bytes = 8192;
-        constexpr uint32_t per_block = block_bytes / sizeof(ParticleNode<Particle>);
+        constexpr uint32_t per_block = block_bytes / sizeof(Node);
         if (used >= nodes.size())
             return false;
         const auto count = std::min<std::size_t>(per_block, nodes.size() - used);

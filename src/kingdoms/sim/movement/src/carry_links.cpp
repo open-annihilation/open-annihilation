@@ -80,12 +80,10 @@ struct Receiver {
     }
 
     uint32_t slot(oa_ref32 ref) const {
-        if (!ref)
-            return 0;
-        const uint32_t delta = ref - game.unit_array_begin;
-        if (ref <= game.unit_array_begin || delta % unit_bytes != 0)
+        const auto index = map::carried_unit_slot(game.unit_array_begin, ref);
+        if (ref && !index)
             fault("carry reference");
-        return delta / unit_bytes;
+        return index;
     }
 
     uint32_t parent(const KingdomsUnit& u) const { return slot(u.carrier); }

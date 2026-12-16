@@ -1621,6 +1621,26 @@ void test_start() {
         active = nullptr;
     }
 }
+
+void test_unbound_orders() {
+    auto match = std::make_unique<Start>();
+    auto& t = *match;
+    t.prepare(2);
+    active = &t;
+    t.take(mission_spawn_calls_reserve);
+    t.hooks.order_text = nullptr;
+    std::string_view stop;
+    sim_spawn_mission_units(
+        t.mission, t.rows, t.names, std::span{t.scratch}.first(2), t.hooks, &stop
+    );
+    OA_CHECK(stop == "sim_parse_order_text");
+    OA_CHECK(std::equal(std::begin(t.scratch), std::end(t.scratch), t.expected));
+    t.take(mission_spawn_calls_orders);
+    t.take(mission_spawn_calls_release);
+    OA_CHECK(t.calls.empty());
+    OA_CHECK(t.seats.empty());
+    active = nullptr;
+}
 #ifndef _WIN32
 std::string_view expected_stop{};
 
@@ -1779,6 +1799,7 @@ int main() {
     test_paths();
     test_conditions();
     test_start();
+    test_unbound_orders();
 #ifndef _WIN32
     test_limits();
 #endif

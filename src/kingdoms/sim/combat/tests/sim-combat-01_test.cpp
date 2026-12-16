@@ -27,18 +27,10 @@
 
 namespace {
 
-constexpr std::string_view k_expected[] = {
-    "weapon_damage",
-};
-
 void check_names() {
     const auto names = oa::kingdoms::sim::combat::not_implemented_routines();
     std::printf("not implemented %zu\n", names.size());
-    OA_CHECK(names.size() == sizeof k_expected / sizeof k_expected[0]);
-    for (std::size_t i = 0; i < names.size() && i < sizeof k_expected / sizeof k_expected[0]; ++i) {
-        std::printf("%.*s\n", static_cast<int>(names[i].size()), names[i].data());
-        OA_CHECK(names[i] == k_expected[i]);
-    }
+    OA_CHECK(names.empty());
 }
 
 void check_hit_values() {
@@ -2480,7 +2472,11 @@ void check_launches() {
 
 #ifndef _WIN32
 void check_missing_inputs() {
-    expect_named_end("weapon_damage", [] { not_implemented("weapon_damage"); });
+    expect_named_end("weapon_damage", [] {
+        Launch l(launch_cases[0]);
+        l.m.unit[1].weapons[0] = l.slot;
+        (void)sim_slot_target_range(l.m.env, l.m.unit[1], l.m.unit[2], 0);
+    });
     expect_named_end("unit definition", [] {
         Match m;
         m.unit[1].flags = 0x01000000;

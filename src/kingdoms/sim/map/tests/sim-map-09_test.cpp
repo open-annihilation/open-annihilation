@@ -7141,11 +7141,490 @@ void on_visit(void* context, KingdomsUnit& unit) {
     seen->slots.push_back(static_cast<uint32_t>(&unit - seen->begin));
 }
 
-uint32_t unit_slot(const VisitUnitsInWorldRectRef& ref) {
-    if (ref.buffer < 0) {
-        return 0;
+// Reference cases, generated: set ptxtzwytzk, 9 cases. Do not edit by hand.
+enum GridWalkBuffer : int8_t {
+    grid_walk_visitor,
+    grid_walk_call_word,
+    grid_walk_units,
+    grid_walk_grid,
+    grid_walk_game
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GridWalkRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct GridWalkCase {
+    const char* name{};
+    uint32_t origin{};
+    uint32_t extent{};
+    GridWalkRef visitor_ref{};
+    GridWalkRef visitor_call_word{};
+    uint32_t call_word_fn{};
+    uint32_t units_u1_cell{};
+    uint32_t units_u1_span{};
+    GridWalkRef units_u1_chain{};
+    GridWalkRef units_u1_next{};
+    uint32_t units_u2_cell{};
+    uint32_t units_u2_span{};
+    GridWalkRef units_u2_chain{};
+    GridWalkRef units_u2_next{};
+    uint32_t units_u3_cell{};
+    uint32_t units_u3_span{};
+    GridWalkRef units_u3_chain{};
+    GridWalkRef units_u3_next{};
+    uint32_t units_u153_cell{};
+    uint32_t units_u153_span{};
+    GridWalkRef units_u153_chain{};
+    GridWalkRef units_u153_next{};
+    GridWalkRef grid_head_0_0{};
+    GridWalkRef grid_head_1_0{};
+    GridWalkRef grid_head_0_1{};
+    GridWalkRef grid_head_1_1{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    GridWalkRef game_units_begin{};
+    GridWalkRef game_units_end{};
+    GridWalkRef game_unit_grid{};
+    int32_t game_unit_grid_x{};
+    int32_t game_unit_grid_y{};
+    GridWalkRef game_ptr{};
+    /// Index into grid_walk_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr GridWalkCase grid_walk_cases[] = {
+    {"carrier two passengers then peer",
+     0u,
+     65544u,
+     {grid_walk_visitor, 0},
+     {grid_walk_call_word, 0},
+     5268908u,
+     2u,
+     65538u,
+     {grid_walk_units, 47736},
+     {grid_walk_units, 624},
+     6u,
+     65538u,
+     {-1, 0},
+     {-1, 0},
+     4u,
+     65539u,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     65541u,
+     {-1, 0},
+     {grid_walk_units, 936},
+     {grid_walk_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {grid_walk_units, 0},
+     {grid_walk_units, 47736},
+     {grid_walk_grid, 0},
+     2,
+     2,
+     {grid_walk_game, 0},
+     0,
+     4},
+    {"only a passenger",
+     0u,
+     65537u,
+     {grid_walk_visitor, 0},
+     {grid_walk_call_word, 0},
+     5268908u,
+     2u,
+     65538u,
+     {grid_walk_units, 47736},
+     {grid_walk_units, 624},
+     6u,
+     65538u,
+     {-1, 0},
+     {-1, 0},
+     4u,
+     65539u,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     65541u,
+     {-1, 0},
+     {grid_walk_units, 936},
+     {grid_walk_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {grid_walk_units, 0},
+     {grid_walk_units, 47736},
+     {grid_walk_grid, 0},
+     2,
+     2,
+     {grid_walk_game, 0},
+     4,
+     1},
+    {"overlap at carrier end",
+     4u,
+     65537u,
+     {grid_walk_visitor, 0},
+     {grid_walk_call_word, 0},
+     5268908u,
+     2u,
+     65538u,
+     {grid_walk_units, 47736},
+     {grid_walk_units, 624},
+     6u,
+     65538u,
+     {-1, 0},
+     {-1, 0},
+     4u,
+     65539u,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     65541u,
+     {-1, 0},
+     {grid_walk_units, 936},
+     {grid_walk_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {grid_walk_units, 0},
+     {grid_walk_units, 47736},
+     {grid_walk_grid, 0},
+     2,
+     2,
+     {grid_walk_game, 0},
+     5,
+     2},
+    {"second passenger and peer",
+     6u,
+     65537u,
+     {grid_walk_visitor, 0},
+     {grid_walk_call_word, 0},
+     5268908u,
+     2u,
+     65538u,
+     {grid_walk_units, 47736},
+     {grid_walk_units, 624},
+     6u,
+     65538u,
+     {-1, 0},
+     {-1, 0},
+     4u,
+     65539u,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     65541u,
+     {-1, 0},
+     {grid_walk_units, 936},
+     {grid_walk_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {grid_walk_units, 0},
+     {grid_walk_units, 47736},
+     {grid_walk_grid, 0},
+     2,
+     2,
+     {grid_walk_game, 0},
+     7,
+     2},
+    {"only peer",
+     7u,
+     65537u,
+     {grid_walk_visitor, 0},
+     {grid_walk_call_word, 0},
+     5268908u,
+     2u,
+     65538u,
+     {grid_walk_units, 47736},
+     {grid_walk_units, 624},
+     6u,
+     65538u,
+     {-1, 0},
+     {-1, 0},
+     4u,
+     65539u,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     65541u,
+     {-1, 0},
+     {grid_walk_units, 936},
+     {grid_walk_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {grid_walk_units, 0},
+     {grid_walk_units, 47736},
+     {grid_walk_grid, 0},
+     2,
+     2,
+     {grid_walk_game, 0},
+     9,
+     1},
+    {"right of peer",
+     8u,
+     65537u,
+     {grid_walk_visitor, 0},
+     {grid_walk_call_word, 0},
+     5268908u,
+     2u,
+     65538u,
+     {grid_walk_units, 47736},
+     {grid_walk_units, 624},
+     6u,
+     65538u,
+     {-1, 0},
+     {-1, 0},
+     4u,
+     65539u,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     65541u,
+     {-1, 0},
+     {grid_walk_units, 936},
+     {grid_walk_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {grid_walk_units, 0},
+     {grid_walk_units, 47736},
+     {grid_walk_grid, 0},
+     2,
+     2,
+     {grid_walk_game, 0},
+     10,
+     0},
+    {"no passengers",
+     0u,
+     65544u,
+     {grid_walk_visitor, 0},
+     {grid_walk_call_word, 0},
+     5268908u,
+     2u,
+     65538u,
+     {-1, 0},
+     {grid_walk_units, 624},
+     6u,
+     65538u,
+     {-1, 0},
+     {-1, 0},
+     4u,
+     65539u,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     65541u,
+     {-1, 0},
+     {grid_walk_units, 936},
+     {grid_walk_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {grid_walk_units, 0},
+     {grid_walk_units, 47736},
+     {grid_walk_grid, 0},
+     2,
+     2,
+     {grid_walk_game, 0},
+     10,
+     2},
+    {"passenger tail",
+     0u,
+     65544u,
+     {grid_walk_visitor, 0},
+     {grid_walk_call_word, 0},
+     5268908u,
+     2u,
+     65538u,
+     {grid_walk_units, 47736},
+     {-1, 0},
+     6u,
+     65538u,
+     {-1, 0},
+     {-1, 0},
+     4u,
+     65539u,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     65541u,
+     {-1, 0},
+     {grid_walk_units, 936},
+     {grid_walk_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {grid_walk_units, 0},
+     {grid_walk_units, 47736},
+     {grid_walk_grid, 0},
+     2,
+     2,
+     {grid_walk_game, 0},
+     12,
+     3},
+    {"empty",
+     0u,
+     65544u,
+     {grid_walk_visitor, 0},
+     {grid_walk_call_word, 0},
+     5268908u,
+     2u,
+     65538u,
+     {grid_walk_units, 47736},
+     {grid_walk_units, 624},
+     6u,
+     65538u,
+     {-1, 0},
+     {-1, 0},
+     4u,
+     65539u,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     65541u,
+     {-1, 0},
+     {grid_walk_units, 936},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {grid_walk_units, 0},
+     {grid_walk_units, 47736},
+     {grid_walk_grid, 0},
+     2,
+     2,
+     {grid_walk_game, 0},
+     15,
+     0},
+};
+
+enum GridWalkCalled : uint8_t { grid_walk_calls_visit };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct GridWalkCall {
+    GridWalkCalled called{};
+    uint8_t argument_count{};
+    GridWalkRef arguments[2]{};
+    GridWalkRef result{};
+};
+
+inline constexpr GridWalkCall grid_walk_calls[] = {
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 312}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 47736}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 936}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 624}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 47736}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 47736}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 936}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 936}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 624}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 624}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 312}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 624}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 312}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 47736}}, {-1, 0}},
+    {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 936}}, {-1, 0}},
+};
+// End of reference cases ptxtzwytzk.
+
+/// In the recordings the unit buffer starts at slot zero. Grid members use
+/// slots and a carrier's list uses byte references, including the next links.
+template <class Ref>
+uint32_t unit_slot(const Ref& ref) {
+    return ref.buffer < 0 ? 0 : static_cast<uint32_t>(ref.offset / sizeof(KingdomsUnit));
+}
+
+template <class Ref>
+uint32_t carried_ref(const KingdomsGame& game, const Ref& ref) {
+    return ref.buffer < 0 ? 0 : game.unit_array_begin + static_cast<uint32_t>(ref.offset);
+}
+
+void check_grid_walk() {
+    auto game = std::make_unique<KingdomsGame>();
+    for (const auto& c : grid_walk_cases) {
+        game->unit_array_begin = 1;
+        game->unit_grid_x = c.game_unit_grid_x;
+        game->unit_grid_y = c.game_unit_grid_y;
+        std::vector<KingdomsUnit> units(unit_slot(c.game_units_end) + 1);
+        const auto load = [&](uint32_t slot,
+                              uint32_t cell,
+                              uint32_t span,
+                              GridWalkRef child,
+                              GridWalkRef next,
+                              bool carried) {
+            auto& unit = units.at(slot);
+            unit.cell[0] = static_cast<int16_t>(cell);
+            unit.cell[1] = static_cast<int16_t>(cell >> 16);
+            unit.footprint_x = static_cast<int16_t>(span);
+            unit.footprint_z = static_cast<int16_t>(span >> 16);
+            unit.chain = carried_ref(*game, child);
+            unit.chain_next = carried ? carried_ref(*game, next) : unit_slot(next);
+        };
+        load(1, c.units_u1_cell, c.units_u1_span, c.units_u1_chain, c.units_u1_next, false);
+        load(2, c.units_u2_cell, c.units_u2_span, c.units_u2_chain, c.units_u2_next, false);
+        load(3, c.units_u3_cell, c.units_u3_span, c.units_u3_chain, c.units_u3_next, true);
+        load(
+            153, c.units_u153_cell, c.units_u153_span, c.units_u153_chain, c.units_u153_next, true
+        );
+        GridCell grid[4]{};
+        grid[0].head = unit_slot(c.grid_head_0_0);
+        grid[1].head = unit_slot(c.grid_head_1_0);
+        grid[2].head = unit_slot(c.grid_head_0_1);
+        grid[3].head = unit_slot(c.grid_head_1_1);
+        MapWorld world{};
+        world.game = game.get();
+        world.units = units.data();
+        world.units_end = &units.back();
+        world.unit_grid = grid;
+        Seen seen{};
+        seen.begin = units.data();
+        map_visit_units_in_rect(c.origin, c.extent, world, on_visit, &seen);
+        OA_CHECK(seen.slots.size() == c.call_count);
+        for (uint32_t i = 0; i < c.call_count && i < seen.slots.size(); ++i) {
+            const auto& call = grid_walk_calls[c.first_call + i];
+            OA_CHECK(call.called == grid_walk_calls_visit && call.argument_count == 2);
+            OA_CHECK(call.arguments[0].buffer == grid_walk_visitor);
+            OA_CHECK(call.arguments[1].buffer == grid_walk_units);
+            OA_CHECK(seen.slots[i] == unit_slot(call.arguments[1]));
+        }
     }
-    return static_cast<uint32_t>(ref.offset / 312);
 }
 
 void check_visit() {
@@ -7158,11 +7637,12 @@ void check_visit() {
         KingdomsUnit units[3]{};
         units[1].pos_x = c.units_u1_x;
         units[1].pos_z = c.units_u1_z;
-        units[1].chain = unit_slot(c.units_u1_chain);
+        game.unit_array_begin = 0x19000;
+        units[1].chain = carried_ref(game, c.units_u1_chain);
         units[1].chain_next = unit_slot(c.units_u1_next);
         units[2].pos_x = c.units_u2_x;
         units[2].pos_z = c.units_u2_z;
-        units[2].chain = unit_slot(c.units_u2_chain);
+        units[2].chain = carried_ref(game, c.units_u2_chain);
         units[2].chain_next = unit_slot(c.units_u2_next);
         GridCell grid[4]{};
         grid[0].head = unit_slot(c.grid_head_0_0);
@@ -8534,12 +9014,12 @@ void check_footprint_visit() {
     buckets.game->unit_grid_x = 4;
     buckets.game->unit_grid_y = 1;
     buckets.grid.resize(4);
-    buckets.units.resize(1);
-    buckets.units[0].slot_index = 7;
-    buckets.units[0].cell[0] = 8;
-    buckets.units[0].cell[1] = 0;
-    buckets.units[0].footprint_x = 1;
-    buckets.units[0].footprint_z = 1;
+    buckets.units.resize(2);
+    buckets.units[1].slot_index = 7;
+    buckets.units[1].cell[0] = 8;
+    buckets.units[1].cell[1] = 0;
+    buckets.units[1].footprint_x = 1;
+    buckets.units[1].footprint_z = 1;
     buckets.grid[2].head = 1;
     buckets.bind();
     map_visit_units_in_rect(0x00000008u, 0x00010001u, buckets.world, remember_unit, &buckets);
@@ -8563,18 +9043,19 @@ void check_footprint_visit() {
     chain.game->unit_grid_x = 4;
     chain.game->unit_grid_y = 1;
     chain.grid.resize(4);
-    chain.units.resize(2);
-    chain.units[0].slot_index = 4;
-    chain.units[0].cell[0] = 0;
-    chain.units[0].cell[1] = 0;
-    chain.units[0].footprint_x = 1;
-    chain.units[0].footprint_z = 1;
-    chain.units[0].chain = 2;
-    chain.units[1].slot_index = 5;
-    chain.units[1].cell[0] = 6;
+    chain.game->unit_array_begin = 1;
+    chain.units.resize(3);
+    chain.units[1].slot_index = 4;
+    chain.units[1].cell[0] = 0;
     chain.units[1].cell[1] = 0;
-    chain.units[1].footprint_x = 2;
+    chain.units[1].footprint_x = 1;
     chain.units[1].footprint_z = 1;
+    chain.units[1].chain = 1 + 2 * sizeof(KingdomsUnit);
+    chain.units[2].slot_index = 5;
+    chain.units[2].cell[0] = 6;
+    chain.units[2].cell[1] = 0;
+    chain.units[2].footprint_x = 2;
+    chain.units[2].footprint_z = 1;
     chain.grid[0].head = 1;
     chain.bind();
     map_visit_units_in_rect(0x00000006u, 0x00010001u, chain.world, remember_unit, &chain);
@@ -8768,6 +9249,7 @@ int main() {
     check_sample();
     check_spray_step();
     check_spray_list();
+    check_grid_walk();
     check_visit();
     check_aim();
     check_passable();

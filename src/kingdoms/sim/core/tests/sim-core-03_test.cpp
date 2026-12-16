@@ -2933,6 +2933,31 @@ void check_start() {
     OA_CHECK(named(world, "render_set_camera_to_start_entry") == 1);
     OA_CHECK(named(world, "net_init_named_seat") == 0);
 
+    // A failed fresh load must stay behind the gate, even with a ready roster.
+    for (const bool camera : {false, true}) {
+        wipe(held, world);
+        clock = open_clock();
+        game.loaded_gate = 0x08;
+        game.mission = 11;
+        world.session = 1;
+        hooks = TickHooks{};
+        args = MatchStartArgs{};
+        bind(hooks, world);
+        bind_start(args, held, world);
+        std::string_view stop;
+        args.missing_service = &stop;
+        if (camera)
+            hooks.camera_start = nullptr;
+        else
+            hooks.spawn_units = nullptr;
+        oa::kingdoms::sim::core::tick::sim_start_match(game, clock, 0, args, hooks);
+        OA_CHECK(stop == (camera ? "render_set_camera_to_start_entry" : "sim_spawn_mission_units"));
+        OA_CHECK(named(world, "sim_spawn_mission_units") == (camera ? 1 : 0));
+        OA_CHECK(named(world, "render_set_camera_to_start_entry") == 0);
+        OA_CHECK(world.status_n == 0);
+        OA_CHECK(game.loaded_gate == 0x08);
+    }
+
     wipe(held, world);
     clock = open_clock();
     game.loaded_gate = 0x08;

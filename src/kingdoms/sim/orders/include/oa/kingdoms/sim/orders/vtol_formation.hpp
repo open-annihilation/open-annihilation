@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 namespace oa::kingdoms::sim::orders {
@@ -193,6 +194,27 @@ struct VtolFormationHooks {
     /// Clears a hold on the unit. The value is zero at the only call.
     void (*clear_hold)(void* context, KingdomsUnit& unit, int32_t value) = nullptr;
 };
+
+/// Turn back from the edge or choose a short move away from tracked units.
+///
+/// @param[in,out] unit flying unit whose heading and tracked slots set the scores
+/// @param[in,out] order stores the chosen goal and move flags
+/// @param game map limits and altitude limit
+/// @param units match slots through the last valid slot, including slot zero
+/// @param[in,out] draw_state match generator state
+/// @param hooks definition, heading and move calls
+/// @return 1 after choosing a move, 5 after turning inward or reaching phase one,
+///         7 for any other phase or a unit that cannot fly
+/// @quirk An inward turn retains the old flags. A scored move replaces them
+///        only after attaching the move.
+int32_t sim_order_vtol_step_out(
+    KingdomsUnit& unit,
+    KingdomsOrder& order,
+    const KingdomsGame& game,
+    std::span<const KingdomsUnit> units,
+    uint32_t& draw_state,
+    const VtolFormationHooks& hooks
+);
 
 /// Repair order for a flying unit.
 ///

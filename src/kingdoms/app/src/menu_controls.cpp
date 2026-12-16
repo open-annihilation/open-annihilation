@@ -9,6 +9,8 @@
 
 #include "oa/formats/fnt.hpp"
 #include "oa/formats/gaf.hpp"
+#include "oa/formats/jpeg.hpp"
+#include "oa/kingdoms/present/core/render_core_19.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
@@ -242,9 +244,25 @@ void draw_picture_frame(
     );
 }
 
+[[nodiscard]] bool jpeg_name(std::string_view name) noexcept {
+    return name.size() >= 4 && same_name(name.substr(name.size() - 4), ".jpg");
+}
+
+/// Finds the sequence named by a control.
+const gaf::Sequence* sequence_of(const PictureFile& picture, const gui::Frame& named) {
+    for (const auto& sequence : picture.archive.sequences)
+        if (same_name(sequence.name, named.sequence.text))
+            return &sequence;
+    return nullptr;
+}
+
 /// Draws the frame a control names with its origin at (x, y).
 bool draw_named(Cache& cache, const gui::Frame& named, int32_t x, int32_t y) {
     const std::string file = std::string(kPictureFolder) + named.gaf.text;
+    if (jpeg_name(file)) {
+        cache.problem = draw_jpeg(*cache.store, file, *cache.frame, x, y);
+        return cache.problem.empty();
+    }
     const PictureFile* picture = picture_file(cache, file);
     if (picture == nullptr)
         return false;
@@ -253,14 +271,8 @@ bool draw_named(Cache& cache, const gui::Frame& named, int32_t x, int32_t y) {
             "The picture " + file + " is named without a sequence, which is not implemented.";
         return false;
     }
-    const auto sequence = std::find_if(
-        picture->archive.sequences.begin(),
-        picture->archive.sequences.end(),
-        [&](const gaf::Sequence& each) { return same_name(each.name, named.sequence.text); }
-    );
-    const gaf::Frame* chosen = sequence == picture->archive.sequences.end()
-                                   ? nullptr
-                                   : gaf::frame_at(&*sequence, named.frame);
+    const auto* sequence = sequence_of(*picture, named);
+    const gaf::Frame* chosen = sequence ? gaf::frame_at(sequence, named.frame) : nullptr;
     if (chosen == nullptr) {
         cache.problem = "The picture " + file + " has no frame " + std::to_string(named.frame) +
                         " of " + named.sequence.text + ".";
@@ -482,10 +494,66 @@ PictureCache::Parts::Parts() {
     host.tables = &tables;
 }
 
+std::string
+draw_jpeg(oa::AssetStore& store, const std::string& file, Frame& frame, int32_t x, int32_t y) {
+    if (!jpeg_name(file)) {
+        return "Only JPEG pictures are drawn, and " + file + " is not one.";
+    }
+    const auto bytes = store.read_if_present(file);
+    if (!bytes) {
+        return "The picture " + file + " is not in this installation.";
+    }
+    const auto decoded = oa::formats::jpeg::decode(bytes->bytes);
+    if (decoded.error != oa::formats::jpeg::Error::none || decoded.picture.color_components != 3) {
+        return "The picture " + file + " could not be read as a colour picture.";
+    }
+    const auto& rgb = decoded.picture;
+    Frame picture(static_cast<int32_t>(rgb.width), static_cast<int32_t>(rgb.height));
+    present::core::store_picture(
+        rgb.pixels.data(),
+        static_cast<int32_t>(rgb.width),
+        static_cast<int32_t>(rgb.height),
+        static_cast<int32_t>(rgb.bytes_per_row),
+        picture
+    );
+    present::output::draw_picture(frame, picture, x, y);
+    return {};
+}
+
 PictureCache::PictureCache() : parts(std::make_unique<Parts>()) {
 }
 
 PictureCache::~PictureCache() = default;
+
+KingdomsFontHandler& PictureCache::font_handler() {
+    return parts->handler;
+}
+
+int32_t PictureCache::load_face(AssetStore& store, Frame& frame, const char* name) {
+    Drawing drawing(store, frame, *parts);
+    const auto slot = font_slot(*parts, name);
+    return parts->problem.empty() ? slot : -1;
+}
+
+std::string PictureCache::draw_label(
+    oa::AssetStore& store,
+    Frame& frame,
+    int32_t x,
+    int32_t y,
+    int32_t slot,
+    const char* text,
+    int32_t limit
+) {
+    Drawing drawing(store, frame, *parts);
+    if (slot == -1) {
+        const auto face = font_slot(*parts, std::string(fonts::default_font_file));
+        if (!parts->problem.empty())
+            return parts->problem;
+        fonts::text_set_active_font(parts->handler, face);
+    }
+    fonts::draw_text(parts->handler, parts->host, x, y, slot, text, limit);
+    return parts->problem;
+}
 
 void set_hover_text(gui::Caption& caption, const std::string& text) {
     constexpr int32_t wrapped = 0x10;
@@ -497,6 +565,15 @@ void set_hover_text(gui::Caption& caption, const std::string& text) {
 DrawnControls draw_controls(oa::AssetStore& store, const gui::Widget& root, Frame& frame) {
     PictureCache cache;
     return draw_controls(store, root, frame, cache);
+}
+
+int32_t picture_count(AssetStore& store, PictureCache& cache, const gui::Frame& named) {
+    auto& parts = *cache.parts;
+    parts.store = &store;
+    const auto* picture = picture_file(parts, std::string(kPictureFolder) + named.gaf.text);
+    parts.store = nullptr;
+    const auto* sequence = picture ? sequence_of(*picture, named) : nullptr;
+    return sequence ? static_cast<int32_t>(sequence->frames.size()) : 0;
 }
 
 std::string

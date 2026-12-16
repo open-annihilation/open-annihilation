@@ -133,6 +133,14 @@ int32_t wrapped_diff(int32_t left, int32_t right) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
 }
 
+/// The unit's live selection can differ from its definition after a switch.
+oa_ref32 equipped_reference(const KingdomsUnit& unit, uint32_t slot) noexcept {
+    const auto index = static_cast<uint8_t>(slot);
+    if (index >= k_slot_count)
+        missing("spell slot");
+    return unit.weapons[index].weapon;
+}
+
 } // namespace
 
 oa_ref32 slot_reference(const KingdomsUnitDef& def, uint32_t index) noexcept {
@@ -142,12 +150,37 @@ oa_ref32 slot_reference(const KingdomsUnitDef& def, uint32_t index) noexcept {
     return refs[index];
 }
 
-int32_t
-sim_spell_range(const WeaponTable& table, const KingdomsUnit& unit, uint32_t slot) noexcept {
-    const auto index = static_cast<uint8_t>(slot);
-    if (index >= k_slot_count)
-        missing("spell slot");
-    return need(weapon_from(table, unit.weapons[index].weapon), "spell range")->range;
+int32_t sim_spell_range(
+    const WeaponTable& table, const KingdomsUnit& unit, uint32_t slot, SpellRange bound
+) noexcept {
+    const auto& spell = *need(weapon_from(table, equipped_reference(unit, slot)), "spell range");
+    return bound == SpellRange::minimum ? spell.min_range : spell.range;
+}
+
+int32_t sim_slot_target_range(
+    const Announcements& env, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t slot
+) {
+    const auto ref = equipped_reference(unit, slot);
+    if (!ref)
+        return 0;
+    const auto& shots = *need(env.units.shots, "shots");
+    const auto& spell = *need(weapon_from(shots.weapons, ref), "slot weapon");
+    const auto& calls = shots.calls;
+    if (need(calls.weapon_damage, "weapon_damage")(calls.context, spell, target) <= 0)
+        return 0;
+    return need(env.calls.unit_range, "unit_range")(
+        env.calls.context, spell.behavior, unit, target, spell
+    );
+}
+
+bool sim_slot_inside_minimum_range(
+    const WeaponTable& table, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t slot
+) noexcept {
+    const auto ref = equipped_reference(unit, slot);
+    if (!ref)
+        return true;
+    const auto& spell = *need(weapon_from(table, ref), "slot weapon");
+    return inside_minimum_range(unit, {target.pos_x, target.pos_y, target.pos_z}, spell);
 }
 
 const KingdomsWeapon* weapon_from(const WeaponTable& table, oa_ref32 ref) noexcept {
@@ -697,6 +730,44 @@ int32_t sim_probe_shot_cell(KingdomsShot& shot, ShotEnv& env) {
     if (env.mission_water != 0)
         return 0;
     return 2;
+}
+
+void render_release_focus_object(KingdomsShot& shot, ShotEnv& env) {
+    auto& game = *need(env.game, "game");
+    const bool followed =
+        env.focus != nullptr
+            ? *env.focus == &shot
+            : game.focus_object != 0 &&
+                  shot_from(*need(env.pool, "shot_pool"), game.focus_object) == &shot;
+    if (followed) {
+        game.hold_x = static_cast<uint32_t>(shot.live_x);
+        game.hold_y = shot.live_y;
+        game.hold_z = static_cast<uint32_t>(shot.live_z);
+        const auto& weapon = *need(weapon_from(env.weapons, shot.weapon), "shot weapon");
+        game.view_hold = static_cast<int16_t>(weapon.hold_time);
+        game.focus_object = 0;
+        if (env.focus != nullptr)
+            *env.focus = nullptr;
+    }
+
+    const auto& calls = env.calls;
+    const auto release = [&calls](oa_ref32 object) {
+        constexpr int32_t delete_flag = 1;
+        if (object != 0)
+            need(calls.release_attachment, "release_attachment")(
+                calls.context, object, delete_flag
+            );
+    };
+    release(shot.object_a);
+    shot.object_a = 0;
+    if (shot.effect != 0)
+        need(calls.destroy_effect, "render_destroy_effect")(calls.context, shot.effect);
+    shot.effect = 0;
+    release(shot.object_b);
+    shot.object_b = 0;
+    release(shot.object_c);
+    shot.object_c = 0;
+    shot.flags |= OA_KINGDOMS_SHOT_DEAD;
 }
 
 void sim_compact_shots(ShotEnv& env) {

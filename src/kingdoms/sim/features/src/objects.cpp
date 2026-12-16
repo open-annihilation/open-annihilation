@@ -5,6 +5,7 @@
 #include "oa/kingdoms/sim/features/objects.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/features.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
@@ -300,6 +301,56 @@ FeatureAnimation* net_place_map_object(
     }
     stamp(objects, tile, definition);
     return placed;
+}
+
+void sim_place_unit_remains(
+    FeatureObjects& objects,
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& definition,
+    int32_t level,
+    int32_t effect,
+    uint8_t stone,
+    uint8_t frozen
+) {
+    uint16_t index = stone ? definition.stone : frozen ? definition.frozen : definition.corpse;
+    while (index < map::feature_index_limit && level > 1) {
+        if (index >= objects.definitions.size())
+            not_implemented("wreck chain definition");
+        index = objects.definitions[index].dead_feature;
+        --level;
+    }
+    if (index >= map::feature_index_limit)
+        return;
+    const int32_t x = unit.cell[0] + definition.corpse_adjust_x;
+    const int32_t z = unit.cell[1] + definition.corpse_adjust_z;
+    const auto* anchor = map::map_plot_cell(objects.game, objects.plots, x, z);
+    if (!anchor)
+        return;
+    if (index >= objects.definitions.size())
+        not_implemented("wreck definition");
+    auto* plot = objects.plots.data() + (anchor - objects.plots.data());
+    const map::CellPoint point{unit.pos_x, unit.pos_y, unit.pos_z};
+    const core::battle::AxisAngles angles{
+        static_cast<int16_t>(unit.bank),
+        static_cast<int16_t>(unit.heading),
+        static_cast<int16_t>(unit.pitch)
+    };
+    const auto height = map::map_ground_height(objects.game, objects.plots, point);
+    auto* placed = net_place_map_object(objects, plot, index, &point, &angles, unit.seat_byte);
+    if (placed) {
+        if (height <= objects.game.sea_level) {
+            if (!(definition.trait_flags & OA_KINGDOMS_TRAIT_FEATURE)) {
+                constexpr int32_t sinking_speed = -11468;
+                placed->velocity_y = sinking_speed;
+                placed->velocity_z = 0;
+            }
+            return;
+        }
+        placed->sink_ticks = 0;
+        placed->decompose_time = objects.definitions[placed->definition].decompose_time;
+    }
+    if (effect)
+        core::units::sim_effect_column(point, 15, 900, 9);
 }
 
 } // namespace oa::kingdoms::sim::features

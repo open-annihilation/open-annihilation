@@ -19,19 +19,30 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace oa::kingdoms {
 struct KingdomsPlayer;
+struct KingdomsUnitDef;
+
+namespace present::surface {
+class Frame;
 }
+
+namespace data::defs_effects {
+class AnimationCache;
+}
+} // namespace oa::kingdoms
 
 namespace oa::kingdoms::ui::hud {
 struct InfoHooks;
-}
+} // namespace oa::kingdoms::ui::hud
 
 namespace oa::kingdoms::app {
+struct PictureCache;
 
 /// One pointer or key event, in the menu's 640x480 coordinates.
 struct MenuEvent {
@@ -107,6 +118,11 @@ struct HitBox {
 /// A screen change requested by a menu control.
 enum class MenuAction : uint8_t {
     none,
+    story,
+    accept,
+    choose,
+    next_page,
+    prior_page,
     setup,
     play,
     previous,
@@ -131,6 +147,12 @@ class MenuInput {
     MenuInput(const MenuInput&) = delete;
     MenuInput& operator=(const MenuInput&) = delete;
 
+    /// Centers the installed result window in the play area.
+    /// @param[in,out] desktop battle desktop with its result child
+    /// @param frame full display including the side and bottom bars
+    static void
+    center_result(oa::formats::gui::Widget& desktop, const present::surface::Frame& frame);
+
     /// Applies the HUD's selection and resource state to the installed unit panel.
     /// @param[in,out] root installed InGameDesktop and panel descriptions
     /// @param player local seat
@@ -143,6 +165,31 @@ class MenuInput {
         bool selected
     );
 
+    /// Rebuilds the battle desktop's build menu for a single selected builder.
+    /// @param[in,out] root installed interface
+    /// @param files mounted game data
+    /// @param[in,out] cache menu font and artwork cache
+    /// @param[in,out] frame active screen
+    /// @param[in,out] animations match archive cache
+    /// @param types match definitions
+    /// @param products indices in the builder's menu order
+    /// @return the desktop retaining the displayed buttons for input, or null if absent
+    static std::unique_ptr<MenuInput> update_build_menu(
+        formats::gui::Widget& root,
+        AssetStore& files,
+        PictureCache& cache,
+        present::surface::Frame& frame,
+        data::defs_effects::AnimationCache& animations,
+        std::span<const KingdomsUnitDef> types,
+        std::span<const uint16_t> products
+    );
+
+    /// Returns the installed unit name when a press and release hit the same build button.
+    /// @param event pointer input on the displayed desktop
+    /// @param[in,out] pressed button that took the press, cleared on release
+    /// @return the chosen product or an empty string
+    std::string choose_build(const MenuEvent& event, std::string& pressed);
+
     /// Routes one event through the desktop.
     ///
     /// @param event the event
@@ -154,6 +201,10 @@ class MenuInput {
     /// @param index the child's index, in the screen file's order
     /// @return its state index
     [[nodiscard]] int32_t state(std::size_t index) const;
+
+    /// Returns the player name typed into the current dialog.
+    /// @return name from the single-line edit, empty on other screens
+    [[nodiscard]] std::string player_name() const;
 
     /// The index of the help line among the root's children, or the count of
     /// children when the menu has none.

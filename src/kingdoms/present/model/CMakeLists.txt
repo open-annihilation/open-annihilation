@@ -15,6 +15,8 @@ add_library(oa-kingdoms-present-model
   include/oa/kingdoms/present/model/overlay.hpp
   include/oa/kingdoms/present/model/indexed_layers.hpp
   src/indexed_layers.cpp
+  include/oa/kingdoms/present/model/shot.hpp
+  src/shot.cpp
   src/mesh.cpp
   src/scene.cpp
   src/feature.cpp
@@ -35,6 +37,11 @@ target_link_libraries(oa-kingdoms-present-model
   PUBLIC oa-kingdoms-core-game oa-formats-gaf oa-formats-hpi oa-kingdoms-media-video)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-present-model-shot-test tests/shot_test.cpp)
+  target_link_libraries(oa-kingdoms-present-model-shot-test
+    PRIVATE oa-kingdoms-present-model oa-test-support oa-options)
+  add_test(NAME kingdoms-present-model-shot COMMAND oa-kingdoms-present-model-shot-test)
+
   add_executable(oa-kingdoms-present-model-feature-test tests/feature_test.cpp)
   target_link_libraries(oa-kingdoms-present-model-feature-test
     PRIVATE oa-kingdoms-present-model oa-test-support oa-options)

@@ -20,6 +20,10 @@
 #include <stdint.h>
 #include <string_view>
 
+namespace oa::kingdoms::sim::core::walk {
+struct WalkHooks;
+}
+
 namespace oa::kingdoms::ui::hud {
 
 /// Names this part of the battle display still has to implement.
@@ -88,6 +92,8 @@ struct Desktop {
     std::span<const KingdomsUnitDef> definitions{};
     DesktopHooks hooks{};
     oa_ref32 order_object{}; ///< model owned by the current order
+    /// Live sessions reuse the unit walk, including its per-match address resolver.
+    const sim::core::walk::WalkHooks* walk{};
 };
 
 /// Drops a selected unit that can no longer participate after its carrier changes.
@@ -283,6 +289,13 @@ void set_hud_bounds(
 /// @return weighted mean rounded down, counting terrain three times and units twice
 [[nodiscard]] int32_t
 hud_load_progress(const KingdomsGame& game, uint8_t textures, const HudLoadStages& stages) noexcept;
+
+/// Advances a press or motion on the playfield after the terrain pick and command handling.
+/// Releases that issue orders are handled separately.
+/// @param[in,out] desktop live command and drag state
+/// @param clock display sample for a new press
+/// @param consumed whether a command took the press
+void update_playfield_drag(Desktop& desktop, uint32_t clock, bool consumed);
 
 /// Tests whether a held click has lasted or travelled far enough to drag.
 ///

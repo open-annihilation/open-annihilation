@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Shot dispatch, footprint edges, aim, launch and flight through contact and expiry.
+#include "oa/base/game_math/extended.hpp"
 #include "oa/kingdoms/sim/combat.hpp"
 #include "oa/test/check.hpp"
 
@@ -6069,6 +6070,298 @@ void check_launch(const Case& row, const Change* changes, const Call* calls, Lau
     }
 }
 
+// clang-format off
+// Reference cases, generated: set jywmvynkgw, 4 cases. Do not edit by hand.
+enum ShotStampBuffer : int8_t { shot_stamp_behavior, shot_stamp_shot, shot_stamp_unit, shot_stamp_slot, shot_stamp_game };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ShotStampRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ShotStampCase {
+    ShotStampRef behavior_ref{};
+    ShotStampRef arg_shot{};
+    ShotStampRef arg_unit{};
+    ShotStampRef arg_slot{};
+    int32_t shot_x{};
+    int32_t shot_y{};
+    int32_t shot_z{};
+    int32_t shot_due{};
+    uint32_t game_tick{};
+    ShotStampRef match{};
+    /// Index into shot_stamp_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr ShotStampCase shot_stamp_cases[] = {
+    {{shot_stamp_behavior, 0}, {shot_stamp_shot, 0}, {shot_stamp_unit, 0}, {shot_stamp_slot, 0}, -7123, 514, -211111, -1234567, 0u, {shot_stamp_game, 0}, 0, 4},
+    {{shot_stamp_behavior, 0}, {shot_stamp_shot, 0}, {shot_stamp_unit, 0}, {shot_stamp_slot, 0}, -7123, 514, -211111, -1234567, 53u, {shot_stamp_game, 0}, 4, 4},
+    {{shot_stamp_behavior, 0}, {shot_stamp_shot, 0}, {shot_stamp_unit, 0}, {shot_stamp_slot, 0}, -7123, 514, -211111, -1234567, 2147483649u, {shot_stamp_game, 0}, 8, 4},
+    {{shot_stamp_behavior, 0}, {shot_stamp_shot, 0}, {shot_stamp_unit, 0}, {shot_stamp_slot, 0}, -7123, 514, -211111, -1234567, 4294967295u, {shot_stamp_game, 0}, 12, 3},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ShotStampChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ShotStampChange shot_stamp_changes[] = {
+    {shot_stamp_shot, 116, 0x00},
+    {shot_stamp_shot, 117, 0x00},
+    {shot_stamp_shot, 118, 0x00},
+    {shot_stamp_shot, 119, 0x00},
+    {shot_stamp_shot, 116, 0x35},
+    {shot_stamp_shot, 117, 0x00},
+    {shot_stamp_shot, 118, 0x00},
+    {shot_stamp_shot, 119, 0x00},
+    {shot_stamp_shot, 116, 0x01},
+    {shot_stamp_shot, 117, 0x00},
+    {shot_stamp_shot, 118, 0x00},
+    {shot_stamp_shot, 119, 0x80},
+    {shot_stamp_shot, 116, 0xff},
+    {shot_stamp_shot, 117, 0xff},
+    {shot_stamp_shot, 118, 0xff},
+};
+// End of reference cases jywmvynkgw.
+
+// Reference cases, generated: set txzppjnrxp, 8 cases. Do not edit by hand.
+enum MeleeLaunchBuffer : int8_t { melee_launch_behavior, melee_launch_shot, melee_launch_unit, melee_launch_slot, melee_launch_game, melee_launch_pool, melee_launch_type, melee_launch_tiles };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MeleeLaunchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MeleeLaunchCase {
+    const char* name{};
+    MeleeLaunchRef behavior_ref{};
+    MeleeLaunchRef arg_shot{};
+    MeleeLaunchRef arg_unit{};
+    MeleeLaunchRef arg_slot{};
+    int32_t shot_x{};
+    int32_t shot_y{};
+    int32_t shot_z{};
+    int32_t shot_due{};
+    MeleeLaunchRef unit_type{};
+    uint32_t unit_flags{};
+    int32_t unit_x{};
+    int32_t unit_y{};
+    int32_t unit_z{};
+    uint32_t unit_first{};
+    uint32_t unit_second{};
+    uint32_t unit_third{};
+    uint16_t slot_flags{};
+    uint32_t game_tick{};
+    MeleeLaunchRef game_first{};
+    MeleeLaunchRef game_last{};
+    uint32_t game_width{};
+    uint32_t game_height{};
+    uint8_t game_sea{};
+    MeleeLaunchRef game_tiles{};
+    uint32_t pool_flags{};
+    int32_t pool_x{};
+    int32_t pool_y{};
+    int32_t pool_z{};
+    uint32_t type_traits{};
+    uint8_t tiles_h0{};
+    uint8_t tiles_h1{};
+    uint8_t tiles_h2{};
+    uint8_t tiles_h3{};
+    MeleeLaunchRef match{};
+    /// Index into melee_launch_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr MeleeLaunchCase melee_launch_cases[] = {
+    {"live", {melee_launch_behavior, 0}, {melee_launch_shot, 0}, {melee_launch_unit, 0}, {melee_launch_slot, 0}, -7123, 514, -211111, -1234567, {melee_launch_type, 0}, 32u, 207776, -51112, 1466664, 2147483649u, 2147483648u, 2147483648u, 43004u, 0u, {melee_launch_pool, 0}, {melee_launch_pool, 312}, 2u, 2u, 22u, {melee_launch_tiles, 0}, 16777216u, -15, 12340, -98944, 65536u, 4u, 80u, 160u, 97u, {melee_launch_game, 0}, 0, 11},
+    {"second", {melee_launch_behavior, 0}, {melee_launch_shot, 0}, {melee_launch_unit, 0}, {melee_launch_slot, 0}, -7123, 514, -211111, -1234567, {melee_launch_type, 0}, 1073741856u, 207776, -51112, 1466664, 2147483648u, 2147483649u, 2147483648u, 43005u, 2147483649u, {melee_launch_pool, 0}, {melee_launch_pool, 312}, 2u, 2u, 0u, {melee_launch_tiles, 0}, 16777216u, -14, 12340, -98944, 65536u, 4u, 80u, 160u, 97u, {melee_launch_game, 0}, 11, 11},
+    {"third", {melee_launch_behavior, 0}, {melee_launch_shot, 0}, {melee_launch_unit, 0}, {melee_launch_slot, 0}, -7123, 514, -211111, -1234567, {melee_launch_type, 0}, 3221225504u, 207776, -51112, 1466664, 2147483648u, 2147483648u, 2147483649u, 43006u, 2u, {melee_launch_pool, 0}, {melee_launch_pool, 312}, 2u, 2u, 0u, {melee_launch_tiles, 0}, 16777216u, -13, 12340, -98944, 65536u, 4u, 80u, 160u, 97u, {melee_launch_game, 0}, 22, 11},
+    {"ground", {melee_launch_behavior, 0}, {melee_launch_shot, 0}, {melee_launch_unit, 0}, {melee_launch_slot, 0}, -7123, 514, -211111, -1234567, {melee_launch_type, 0}, 1073741856u, 207776, -51112, 1466664, 2147483648u, 786439u, 2147483648u, 43005u, 2147483651u, {melee_launch_pool, 0}, {melee_launch_pool, 312}, 2u, 2u, 22u, {melee_launch_tiles, 0}, 16777216u, -12, 12340, -98944, 65536u, 4u, 80u, 160u, 97u, {melee_launch_game, 0}, 33, 15},
+    {"water", {melee_launch_behavior, 0}, {melee_launch_shot, 0}, {melee_launch_unit, 0}, {melee_launch_slot, 0}, -7123, 514, -211111, -1234567, {melee_launch_type, 0}, 2147483680u, 207776, -51112, 1466664, 2147483648u, 2147483648u, 65537u, 43006u, 4u, {melee_launch_pool, 0}, {melee_launch_pool, 312}, 2u, 2u, 240u, {melee_launch_tiles, 0}, 16777216u, -11, 12340, -98944, 65536u, 4u, 80u, 160u, 97u, {melee_launch_game, 0}, 48, 15},
+    {"empty", {melee_launch_behavior, 0}, {melee_launch_shot, 0}, {melee_launch_unit, 0}, {melee_launch_slot, 0}, -7123, 514, -211111, -1234567, {melee_launch_type, 0}, 2147483680u, 207776, -51112, 1466664, 2147483648u, 2147483648u, 2147483648u, 43006u, 2147483653u, {melee_launch_pool, 0}, {melee_launch_pool, 312}, 2u, 2u, 22u, {melee_launch_tiles, 0}, 16777216u, -10, 12340, -98944, 65536u, 4u, 80u, 160u, 97u, {melee_launch_game, 0}, 63, 16},
+    {"unselected", {melee_launch_behavior, 0}, {melee_launch_shot, 0}, {melee_launch_unit, 0}, {melee_launch_slot, 0}, -7123, 514, -211111, -1234567, {melee_launch_type, 0}, 1073741856u, 207776, -51112, 1466664, 2147483649u, 2147483648u, 2147483648u, 43004u, 6u, {melee_launch_pool, 0}, {melee_launch_pool, 312}, 2u, 2u, 22u, {melee_launch_tiles, 0}, 16777216u, -9, 12340, -98944, 65536u, 4u, 80u, 160u, 97u, {melee_launch_game, 0}, 79, 16},
+    {"inactive", {melee_launch_behavior, 0}, {melee_launch_shot, 0}, {melee_launch_unit, 0}, {melee_launch_slot, 0}, -7123, 514, -211111, -1234567, {melee_launch_type, 0}, 2147483680u, 207776, -51112, 1466664, 2147483648u, 786439u, 2147483648u, 43005u, 2147483655u, {melee_launch_pool, 0}, {melee_launch_pool, 312}, 2u, 2u, 22u, {melee_launch_tiles, 0}, 16777216u, -8, 12340, -98944, 65536u, 4u, 80u, 160u, 97u, {melee_launch_game, 0}, 95, 16},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MeleeLaunchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr MeleeLaunchChange melee_launch_changes[] = {
+    {melee_launch_shot, 4, 0xf1},
+    {melee_launch_shot, 5, 0xff},
+    {melee_launch_shot, 8, 0x34},
+    {melee_launch_shot, 9, 0x30},
+    {melee_launch_shot, 12, 0x80},
+    {melee_launch_shot, 13, 0x7d},
+    {melee_launch_shot, 14, 0xfe},
+    {melee_launch_shot, 116, 0x00},
+    {melee_launch_shot, 117, 0x00},
+    {melee_launch_shot, 118, 0x00},
+    {melee_launch_shot, 119, 0x00},
+    {melee_launch_shot, 4, 0xf2},
+    {melee_launch_shot, 5, 0xff},
+    {melee_launch_shot, 8, 0x34},
+    {melee_launch_shot, 9, 0x30},
+    {melee_launch_shot, 12, 0x80},
+    {melee_launch_shot, 13, 0x7d},
+    {melee_launch_shot, 14, 0xfe},
+    {melee_launch_shot, 116, 0x01},
+    {melee_launch_shot, 117, 0x00},
+    {melee_launch_shot, 118, 0x00},
+    {melee_launch_shot, 119, 0x80},
+    {melee_launch_shot, 4, 0xf3},
+    {melee_launch_shot, 5, 0xff},
+    {melee_launch_shot, 8, 0x34},
+    {melee_launch_shot, 9, 0x30},
+    {melee_launch_shot, 12, 0x80},
+    {melee_launch_shot, 13, 0x7d},
+    {melee_launch_shot, 14, 0xfe},
+    {melee_launch_shot, 116, 0x02},
+    {melee_launch_shot, 117, 0x00},
+    {melee_launch_shot, 118, 0x00},
+    {melee_launch_shot, 119, 0x00},
+    {melee_launch_shot, 4, 0x00},
+    {melee_launch_shot, 5, 0x00},
+    {melee_launch_shot, 6, 0x07},
+    {melee_launch_shot, 7, 0x00},
+    {melee_launch_shot, 8, 0x00},
+    {melee_launch_shot, 9, 0x00},
+    {melee_launch_shot, 10, 0x6d},
+    {melee_launch_shot, 12, 0x00},
+    {melee_launch_shot, 13, 0x00},
+    {melee_launch_shot, 14, 0x0c},
+    {melee_launch_shot, 15, 0x00},
+    {melee_launch_shot, 116, 0x03},
+    {melee_launch_shot, 117, 0x00},
+    {melee_launch_shot, 118, 0x00},
+    {melee_launch_shot, 119, 0x80},
+    {melee_launch_shot, 4, 0x00},
+    {melee_launch_shot, 5, 0x00},
+    {melee_launch_shot, 6, 0x01},
+    {melee_launch_shot, 7, 0x00},
+    {melee_launch_shot, 8, 0x00},
+    {melee_launch_shot, 9, 0x00},
+    {melee_launch_shot, 10, 0xf0},
+    {melee_launch_shot, 12, 0x00},
+    {melee_launch_shot, 13, 0x00},
+    {melee_launch_shot, 14, 0x01},
+    {melee_launch_shot, 15, 0x00},
+    {melee_launch_shot, 116, 0x04},
+    {melee_launch_shot, 117, 0x00},
+    {melee_launch_shot, 118, 0x00},
+    {melee_launch_shot, 119, 0x00},
+    {melee_launch_shot, 4, 0xa0},
+    {melee_launch_shot, 5, 0x2b},
+    {melee_launch_shot, 6, 0x03},
+    {melee_launch_shot, 7, 0x00},
+    {melee_launch_shot, 8, 0x58},
+    {melee_launch_shot, 9, 0x38},
+    {melee_launch_shot, 10, 0xff},
+    {melee_launch_shot, 11, 0xff},
+    {melee_launch_shot, 12, 0x28},
+    {melee_launch_shot, 13, 0x61},
+    {melee_launch_shot, 14, 0x16},
+    {melee_launch_shot, 15, 0x00},
+    {melee_launch_shot, 116, 0x05},
+    {melee_launch_shot, 117, 0x00},
+    {melee_launch_shot, 118, 0x00},
+    {melee_launch_shot, 119, 0x80},
+    {melee_launch_shot, 4, 0xa0},
+    {melee_launch_shot, 5, 0x2b},
+    {melee_launch_shot, 6, 0x03},
+    {melee_launch_shot, 7, 0x00},
+    {melee_launch_shot, 8, 0x58},
+    {melee_launch_shot, 9, 0x38},
+    {melee_launch_shot, 10, 0xff},
+    {melee_launch_shot, 11, 0xff},
+    {melee_launch_shot, 12, 0x28},
+    {melee_launch_shot, 13, 0x61},
+    {melee_launch_shot, 14, 0x16},
+    {melee_launch_shot, 15, 0x00},
+    {melee_launch_shot, 116, 0x06},
+    {melee_launch_shot, 117, 0x00},
+    {melee_launch_shot, 118, 0x00},
+    {melee_launch_shot, 119, 0x00},
+    {melee_launch_shot, 4, 0xa0},
+    {melee_launch_shot, 5, 0x2b},
+    {melee_launch_shot, 6, 0x03},
+    {melee_launch_shot, 7, 0x00},
+    {melee_launch_shot, 8, 0x58},
+    {melee_launch_shot, 9, 0x38},
+    {melee_launch_shot, 10, 0xff},
+    {melee_launch_shot, 11, 0xff},
+    {melee_launch_shot, 12, 0x28},
+    {melee_launch_shot, 13, 0x61},
+    {melee_launch_shot, 14, 0x16},
+    {melee_launch_shot, 15, 0x00},
+    {melee_launch_shot, 116, 0x07},
+    {melee_launch_shot, 117, 0x00},
+    {melee_launch_shot, 118, 0x00},
+    {melee_launch_shot, 119, 0x80},
+};
+// End of reference cases txzppjnrxp.
+// clang-format on
+
+void check_launch_clock() {
+    Fixture f;
+    const auto start = [&](const auto& row) {
+        f.game->sim_tick = row.game_tick;
+        f.shot.live_x = row.shot_x;
+        f.shot.live_y = row.shot_y;
+        f.shot.live_z = row.shot_z;
+        f.shot.smoke_due = row.shot_due;
+        return f.shot;
+    };
+    for (const auto& row : shot_stamp_cases) {
+        const auto before = start(row);
+        sim_stamp_shot(f.shot, f.env);
+        check_bytes(before, f.shot, row, shot_stamp_changes, shot_stamp_shot);
+    }
+
+    KingdomsUnit pool[2]{};
+    map::MapPlot plots[4]{};
+    f.env.units = {pool, pool + 1};
+    f.env.plots = plots;
+    sim::core::units::UnitEnv world{};
+    world.shots = &f.env;
+    Announcements match{world};
+    for (const auto& row : melee_launch_cases) {
+        const auto before = start(row);
+        f.game->map_tiles_x = static_cast<int32_t>(row.game_width);
+        f.game->map_tiles_y = static_cast<int32_t>(row.game_height);
+        f.game->sea_level = row.game_sea;
+        plots[0].height = row.tiles_h0;
+        plots[1].height = row.tiles_h1;
+        plots[2].height = row.tiles_h2;
+        plots[3].height = row.tiles_h3;
+        f.definitions[1].trait_flags = row.type_traits;
+        f.unit.flags = row.unit_flags;
+        f.unit.pos_x = row.unit_x;
+        f.unit.pos_y = row.unit_y;
+        f.unit.pos_z = row.unit_z;
+        pool[1].flags = row.pool_flags;
+        pool[1].pos_x = row.pool_x;
+        pool[1].pos_y = row.pool_y;
+        pool[1].pos_z = row.pool_z;
+        const uint32_t picks[] = {row.unit_first, row.unit_second, row.unit_third};
+        for (size_t i = 0; i < std::size(picks); ++i) {
+            const WeaponTarget target{
+                static_cast<int16_t>(picks[i]), static_cast<uint16_t>(picks[i] >> 16)
+            };
+            std::memcpy(f.unit.weapons[i].block_after_weapon, &target, sizeof target);
+        }
+        KingdomsWeaponSlot slot{};
+        slot.flags = row.slot_flags;
+        const auto caster = f.unit;
+        sim_launch_melee_shot(f.shot, f.unit, slot, match);
+        check_bytes(before, f.shot, row, melee_launch_changes, melee_launch_shot);
+        OA_CHECK(std::memcmp(&caster, &f.unit, sizeof caster) == 0);
+    }
+}
+
 void check_launches() {
     for (const auto& row : launch_cases)
         check_launch(
@@ -6556,16 +6849,1379 @@ void check_requirements() {
     check_stop([&] { sim_strike_and_release(f.shot, f.env); });
 }
 #endif
+
+// Reference cases, generated: set mqynrqpqjn, 12 cases. Do not edit by hand.
+enum TurnAngleBuffer : int8_t { turn_angle_step, turn_angle_target };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct TurnAngleRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct TurnAngleCase {
+    const char* name{};
+    TurnAngleRef step_arg{};
+    TurnAngleRef target_arg{};
+    /// Bit pattern.
+    uint32_t step_xyz[3]{};
+    /// Bit pattern.
+    uint32_t target_xyz[3]{};
+    /// The 80-bit result's low 64 bits.
+    uint64_t result_low{};
+    /// Its sign and exponent.
+    uint16_t result_high{};
+};
+
+inline constexpr TurnAngleCase turn_angle_cases[] = {
+    {"no speed",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0x00000000u, 0x00000000u, 0x00000000u},
+     {0x48e1bf80u, 0x48d96f00u, 0x48ccbfa0u},
+     0x0000000000000000ull,
+     0u},
+    {"same point",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0x48e1bf80u, 0x48d96f00u, 0x48ccbfa0u},
+     {0x00000000u, 0x00000000u, 0x00000000u},
+     0x0000000000000000ull,
+     0u},
+    {"both zero",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0x00000000u, 0x00000000u, 0x00000000u},
+     {0x00000000u, 0x00000000u, 0x00000000u},
+     0x0000000000000000ull,
+     0u},
+    {"aligned",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0x3f800000u, 0x00000000u, 0x00000000u},
+     {0x40000000u, 0x00000000u, 0x00000000u},
+     0x0000000000000000ull,
+     0u},
+    {"opposite",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0x3f800000u, 0x00000000u, 0x00000000u},
+     {0xbf800000u, 0x00000000u, 0x00000000u},
+     0xc90fdaa22168c235ull,
+     16384u},
+    {"right angle",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0x3f800000u, 0x00000000u, 0x00000000u},
+     {0x00000000u, 0x3f800000u, 0x00000000u},
+     0xc90fdaa22168c000ull,
+     16383u},
+    {"acute",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0x40a00000u, 0x40000000u, 0x40800000u},
+     {0x3f800000u, 0x40800000u, 0x40400000u},
+     0xc04d8e831fcc1800ull,
+     16382u},
+    {"obtuse",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0x40a00000u, 0x40000000u, 0x40800000u},
+     {0xbf800000u, 0xc0800000u, 0xc0400000u},
+     0x98fc77015975b800ull,
+     16384u},
+    {"positive rounding",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0x48e1bf80u, 0x48d96f00u, 0x48ccbfa0u},
+     {0x48e1c0a0u, 0x48d96b80u, 0x48ccc160u},
+     0x0000000000000000ull,
+     0u},
+    {"negative rounding",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0x48e1bf80u, 0x48d96f00u, 0x48ccbfa0u},
+     {0xc8e1c0a0u, 0xc8d96b80u, 0xc8ccc160u},
+     0xc90fdb0000000000ull,
+     16384u},
+    {"swapped positive",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0x48e1c0a0u, 0x48d96b80u, 0x48ccc160u},
+     {0x48e1bf80u, 0x48d96f00u, 0x48ccbfa0u},
+     0x0000000000000000ull,
+     0u},
+    {"swapped negative",
+     {turn_angle_step, 0},
+     {turn_angle_target, 0},
+     {0xc8e1c0a0u, 0xc8d96b80u, 0xc8ccc160u},
+     {0x48e1bf80u, 0x48d96f00u, 0x48ccbfa0u},
+     0xc90fdb0000000000ull,
+     16384u},
+};
+// End of reference cases mqynrqpqjn.
+
+/// Checks the turn itself, before either a zero turn or a limited one can hide a difference.
+void check_turn_angles() {
+    const auto vector = [](const uint32_t (&words)[3]) {
+        return oa::base::geometry::Vec3f{
+            std::bit_cast<float>(words[0]),
+            std::bit_cast<float>(words[1]),
+            std::bit_cast<float>(words[2])
+        };
+    };
+    for (const auto& row : turn_angle_cases) {
+        const oa::base::game_math::Extended result{
+            row.result_low, (row.result_high & 0x7fff) - 16383, (row.result_high & 0x8000) != 0
+        };
+        const double expected = oa::base::game_math::to_double(result);
+        const double actual =
+            defs_angle_between_vectors(vector(row.step_xyz), vector(row.target_xyz));
+        if (actual != expected)
+            std::fprintf(stderr, "%s: angle %.17g, expected %.17g\n", row.name, actual, expected);
+        OA_CHECK(actual == expected);
+    }
+}
+
+// Reference cases, generated: set mnhsswkrss, 36 cases. Do not edit by hand.
+enum SteeringBuffer : int8_t {
+    steering_guide,
+    steering_shot,
+    steering_weapon,
+    steering_target,
+    steering_owner,
+    steering_game
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SteeringRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SteeringCase {
+    const char* name{};
+    SteeringRef guide_arg{};
+    SteeringRef shot_arg{};
+    /// Bit pattern.
+    uint32_t guide_turn{};
+    SteeringRef shot_weapon{};
+    int32_t shot_position[3]{};
+    int32_t shot_velocity[3]{};
+    int16_t shot_angles[3]{};
+    uint32_t shot_ready{};
+    SteeringRef shot_target{};
+    SteeringRef shot_owner{};
+    uint32_t shot_model{};
+    uint8_t shot_stopped{};
+    uint32_t weapon_step{};
+    int32_t weapon_divisor{};
+    int32_t target_point[3]{};
+    uint32_t target_flags{};
+    uint16_t owner_heading{};
+    uint32_t owner_flags{};
+    uint32_t game_tick{};
+    SteeringRef world{};
+    /// Index into steering_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into steering_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SteeringCase steering_cases[] = {
+    {"without target",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d4ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {65536, 0, 0},
+     {89, -112, 445},
+     55u,
+     {-1, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {0, 0, 65536},
+     0u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     0,
+     5,
+     0,
+     0},
+    {"dead target",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d4ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {65536, 0, 0},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {0, 0, 65536},
+     33554432u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     5,
+     5,
+     0,
+     0},
+    {"disabled target",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d4ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {0, 0, 65536},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {65536, 0, 0},
+     16781312u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     10,
+     5,
+     0,
+     0},
+    {"straight",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d4ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {65536, 0, 0},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {65536, 0, 0},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     15,
+     5,
+     0,
+     1},
+    {"no vector",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d4ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {65536, 0, 0},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {0, 0, 0},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     20,
+     5,
+     1,
+     1},
+    {"stationary",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d4ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {0, 0, 0},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     0u,
+     1u,
+     131072u,
+     3,
+     {65536, 0, 0},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     25,
+     0,
+     2,
+     1},
+    {"quarter left",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d75c28fu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {65536, 0, 0},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {0, 0, 65536},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     25,
+     10,
+     3,
+     1},
+    {"quarter right",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3dcccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {0, 0, 65536},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     0u,
+     1u,
+     131072u,
+     3,
+     {65536, 0, 0},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     35,
+     5,
+     4,
+     1},
+    {"full turn",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x40000000u,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {0, 0, 65536},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {65536, 0, 0},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     40,
+     7,
+     5,
+     1},
+    {"incline",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3cb43958u,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {145814, 145808, 52494},
+     {89, -112, 445},
+     54u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {9584302, 150503, 1365712},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     47,
+     12,
+     6,
+     1},
+    {"downhill",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3f000000u,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {100000, -46543, 54300},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {7112233, -409503, 6118822},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     59,
+     13,
+     7,
+     1},
+    {"wrapped displacement",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x4039999au,
+     {steering_weapon, 0},
+     {2147483320, 186, (-2147483647 - 1)},
+     {-124425, 24564, -339821},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {(-2147483647 - 1), 200, 2147483647},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     72,
+     13,
+     8,
+     1},
+    {"reversed",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3e4ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {65536, 0, 0},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     0u,
+     1u,
+     131072u,
+     3,
+     {-65536, 0, 0},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     85,
+     1,
+     9,
+     1},
+    {"zero turn",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x00000000u,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {65536, 0, 0},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {0, 0, 65536},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     86,
+     5,
+     10,
+     1},
+    {"no target no model",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3e051eb8u,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {0, 0, 65536},
+     {89, -112, 445},
+     55u,
+     {-1, 0},
+     {steering_owner, 0},
+     0u,
+     1u,
+     131072u,
+     3,
+     {65536, 0, 0},
+     0u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     91,
+     0,
+     11,
+     0},
+    {"rounded distance",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3e99999au,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {65536, 65535, 0},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {131071, 131070, 0},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     91,
+     5,
+     11,
+     1},
+    {"vertical",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d4ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {0, 65536, 0},
+     {89, -112, 445},
+     55u,
+     {-1, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {65536, 0, 0},
+     0u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     96,
+     5,
+     12,
+     0},
+    {"reverse vertical",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d4ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {0, -65536, 0},
+     {89, -112, 445},
+     55u,
+     {-1, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {65536, 0, 0},
+     0u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     101,
+     5,
+     12,
+     0},
+    {"wrapped speed",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3fc00000u,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {0, 0, 65536},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     2147516416u,
+     2,
+     {3728094, -740228, 7044227},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     106,
+     14,
+     12,
+     1},
+    {"oblique 0",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3dee4badu,
+     {steering_weapon, 0},
+     {-2795168, -4350947, 1756969},
+     {420035, -909291, 646078},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     0u,
+     1u,
+     77927u,
+     2,
+     {19855785, -33801472, 18651254},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     120,
+     8,
+     13,
+     1},
+    {"oblique 1",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3ffeb852u,
+     {steering_weapon, 0},
+     {12001477, -12388069, 9947647},
+     {247804, -452479, -774205},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     82663u,
+     3,
+     {-15044712, 5279788, -6061544},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     128,
+     16,
+     14,
+     1},
+    {"oblique 2",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d6e4badu,
+     {steering_weapon, 0},
+     {2201353, -712367, -2962030},
+     {-952058, 193782, 295208},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     0u,
+     1u,
+     136137u,
+     1,
+     {-22937555, -40499034, -22813927},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     144,
+     6,
+     15,
+     1},
+    {"oblique 3",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3e9eb852u,
+     {steering_weapon, 0},
+     {9355847, 12615103, -2710320},
+     {684137, -793449, -130862},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     97711u,
+     3,
+     {-47744794, -36664340, 27725121},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     150,
+     14,
+     16,
+     1},
+    {"oblique 4",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3dee4badu,
+     {steering_weapon, 0},
+     {9994377, 2295618, 3347453},
+     {196921, 918670, 53401},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     0u,
+     1u,
+     135863u,
+     1,
+     {-28723905, 35506462, 4545154},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     164,
+     7,
+     17,
+     1},
+    {"oblique 5",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3e9eb852u,
+     {steering_weapon, 0},
+     {-12488802, 2361505, 7667949},
+     {680813, -565206, -181524},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     100040u,
+     1,
+     {-24295505, -31405006, -31926995},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     171,
+     14,
+     18,
+     1},
+    {"oblique 6",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3e9eb852u,
+     {steering_weapon, 0},
+     {11668570, 779441, 575954},
+     {-46845, 899829, 6118},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     0u,
+     1u,
+     88374u,
+     4,
+     {29743148, -33920886, 19816698},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     185,
+     9,
+     19,
+     1},
+    {"oblique 7",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d6e4badu,
+     {steering_weapon, 0},
+     {-15131533, -364388, -3363011},
+     {879621, 136621, 816280},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     99218u,
+     1,
+     {-25371119, -49615220, -17132286},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     194,
+     12,
+     20,
+     1},
+    {"oblique 8",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3ffeb852u,
+     {steering_weapon, 0},
+     {-925735, -2463360, -6164676},
+     {417265, 478976, 368249},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     0u,
+     1u,
+     136390u,
+     2,
+     {-14709097, -32768689, 13836999},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     206,
+     11,
+     21,
+     1},
+    {"oblique 9",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d6e4badu,
+     {steering_weapon, 0},
+     {-8980210, -5555217, 7067668},
+     {-33130, -79952, -368386},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     138572u,
+     4,
+     {-8619070, 40915071, -43916355},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     217,
+     12,
+     22,
+     1},
+    {"oblique 10",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d6e4badu,
+     {steering_weapon, 0},
+     {-10122102, -1344227, 5775336},
+     {-787540, -29080, -860607},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     0u,
+     1u,
+     76018u,
+     1,
+     {12910239, 17886841, 10563231},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     229,
+     9,
+     23,
+     1},
+    {"oblique 11",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3d6e4badu,
+     {steering_weapon, 0},
+     {-9195580, 4815272, -240532},
+     {-821522, -734978, -641096},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     129650u,
+     1,
+     {7728494, -11635125, 12685042},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     238,
+     13,
+     24,
+     1},
+    {"positive rounding",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3e4ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {462332, 445304, 419325},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {462341, 445276, 419339},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     251,
+     5,
+     25,
+     1},
+    {"negative rounding",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3fd9999au,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {462332, 445304, 419325},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {-462341, -445276, -419339},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     256,
+     16,
+     26,
+     1},
+    {"exact turn limit",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x40490fdbu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {462332, 445304, 419325},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {-462341, -445276, -419339},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     272,
+     17,
+     27,
+     1},
+    {"almost aligned",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x3e4ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {462341, 445276, 419339},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {462332, 445304, 419325},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     289,
+     5,
+     28,
+     1},
+    {"almost opposite",
+     {steering_guide, 0},
+     {steering_shot, 0},
+     0x404ccccdu,
+     {steering_weapon, 0},
+     {0, 0, 0},
+     {-462341, -445276, -419339},
+     {89, -112, 445},
+     55u,
+     {steering_target, 0},
+     {steering_owner, 0},
+     1u,
+     1u,
+     131072u,
+     3,
+     {462332, 445304, 419325},
+     16777216u,
+     3124u,
+     16777216u,
+     54u,
+     {steering_game, 0},
+     294,
+     17,
+     29,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SteeringChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SteeringChange steering_changes[] = {
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0x00},  {steering_shot, 55, 0x40},
+    {steering_shot, 56, 0x00}, {steering_shot, 57, 0x00},  {steering_shot, 52, 0x00},
+    {steering_shot, 54, 0x00}, {steering_shot, 55, 0x40},  {steering_shot, 56, 0x00},
+    {steering_shot, 57, 0x00}, {steering_shot, 52, 0x00},  {steering_shot, 54, 0x00},
+    {steering_shot, 55, 0x00}, {steering_shot, 56, 0x00},  {steering_shot, 57, 0x00},
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0x00},  {steering_shot, 55, 0x40},
+    {steering_shot, 56, 0x00}, {steering_shot, 57, 0x00},  {steering_shot, 52, 0x00},
+    {steering_shot, 54, 0x00}, {steering_shot, 55, 0x40},  {steering_shot, 56, 0x00},
+    {steering_shot, 57, 0x00}, {steering_shot, 28, 0x8a},  {steering_shot, 29, 0xff},
+    {steering_shot, 30, 0x00}, {steering_shot, 36, 0x59},  {steering_shot, 37, 0x0f},
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0x8e},  {steering_shot, 55, 0x3d},
+    {steering_shot, 56, 0x00}, {steering_shot, 57, 0x00},  {steering_shot, 28, 0x8e},
+    {steering_shot, 29, 0x19}, {steering_shot, 36, 0xb8},  {steering_shot, 37, 0xfe},
+    {steering_shot, 38, 0x00}, {steering_shot, 30, 0x06},  {steering_shot, 38, 0x00},
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0x00},  {steering_shot, 55, 0x40},
+    {steering_shot, 56, 0x00}, {steering_shot, 57, 0x00},  {steering_shot, 28, 0x89},
+    {steering_shot, 29, 0x46}, {steering_shot, 32, 0xb1},  {steering_shot, 33, 0x2c},
+    {steering_shot, 36, 0x02}, {steering_shot, 37, 0xcc},  {steering_shot, 52, 0x00},
+    {steering_shot, 54, 0x7a}, {steering_shot, 55, 0x3e},  {steering_shot, 56, 0xe6},
+    {steering_shot, 57, 0x1d}, {steering_shot, 151, 0x00}, {steering_shot, 28, 0x47},
+    {steering_shot, 29, 0x8b}, {steering_shot, 30, 0x04},  {steering_shot, 32, 0x06},
+    {steering_shot, 33, 0xbd}, {steering_shot, 36, 0xcb},  {steering_shot, 37, 0xe8},
+    {steering_shot, 38, 0x03}, {steering_shot, 52, 0x00},  {steering_shot, 54, 0x0d},
+    {steering_shot, 55, 0x23}, {steering_shot, 56, 0x3a},  {steering_shot, 57, 0xfe},
+    {steering_shot, 28, 0x98}, {steering_shot, 29, 0xfe},  {steering_shot, 30, 0x05},
+    {steering_shot, 31, 0x00}, {steering_shot, 32, 0x80},  {steering_shot, 33, 0x41},
+    {steering_shot, 36, 0x53}, {steering_shot, 37, 0xfb},  {steering_shot, 38, 0xff},
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0x1f},  {steering_shot, 55, 0x40},
+    {steering_shot, 56, 0xbc}, {steering_shot, 30, 0x00},  {steering_shot, 52, 0x00},
+    {steering_shot, 54, 0x00}, {steering_shot, 55, 0x40},  {steering_shot, 56, 0x00},
+    {steering_shot, 57, 0x00}, {steering_shot, 52, 0x00},  {steering_shot, 54, 0x00},
+    {steering_shot, 55, 0x40}, {steering_shot, 56, 0xff},  {steering_shot, 57, 0x1f},
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0x00},  {steering_shot, 55, 0x00},
+    {steering_shot, 56, 0x00}, {steering_shot, 57, 0x40},  {steering_shot, 52, 0x00},
+    {steering_shot, 54, 0x00}, {steering_shot, 55, 0x00},  {steering_shot, 56, 0x00},
+    {steering_shot, 57, 0xc0}, {steering_shot, 28, 0x3c},  {steering_shot, 29, 0x77},
+    {steering_shot, 32, 0x54}, {steering_shot, 33, 0xe8},  {steering_shot, 34, 0xff},
+    {steering_shot, 35, 0xff}, {steering_shot, 36, 0x4b},  {steering_shot, 37, 0xe1},
+    {steering_shot, 38, 0x00}, {steering_shot, 52, 0x00},  {steering_shot, 54, 0xd5},
+    {steering_shot, 55, 0x13}, {steering_shot, 56, 0x3b},  {steering_shot, 57, 0xfc},
+    {steering_shot, 28, 0x8c}, {steering_shot, 29, 0x3a},  {steering_shot, 30, 0x08},
+    {steering_shot, 32, 0x13}, {steering_shot, 33, 0x62},  {steering_shot, 36, 0xb7},
+    {steering_shot, 37, 0xcf}, {steering_shot, 38, 0x08},  {steering_shot, 28, 0x55},
+    {steering_shot, 29, 0x29}, {steering_shot, 30, 0xfd},  {steering_shot, 31, 0xff},
+    {steering_shot, 32, 0xb1}, {steering_shot, 33, 0xda},  {steering_shot, 34, 0x01},
+    {steering_shot, 35, 0x00}, {steering_shot, 36, 0xdf},  {steering_shot, 37, 0x51},
+    {steering_shot, 38, 0xfe}, {steering_shot, 52, 0x00},  {steering_shot, 54, 0x3a},
+    {steering_shot, 55, 0xaa}, {steering_shot, 56, 0xdd},  {steering_shot, 57, 0x14},
+    {steering_shot, 28, 0x91}, {steering_shot, 29, 0x37},  {steering_shot, 32, 0x5c},
+    {steering_shot, 33, 0x33}, {steering_shot, 36, 0x0d},  {steering_shot, 37, 0x16},
+    {steering_shot, 28, 0x53}, {steering_shot, 29, 0xa2},  {steering_shot, 30, 0x06},
+    {steering_shot, 32, 0xbb}, {steering_shot, 33, 0x51},  {steering_shot, 34, 0xf1},
+    {steering_shot, 36, 0x4f}, {steering_shot, 37, 0xe9},  {steering_shot, 38, 0xff},
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0x8b},  {steering_shot, 55, 0x40},
+    {steering_shot, 56, 0x4c}, {steering_shot, 57, 0xd1},  {steering_shot, 28, 0xc4},
+    {steering_shot, 29, 0x5a}, {steering_shot, 30, 0x01},  {steering_shot, 32, 0xd5},
+    {steering_shot, 33, 0x45}, {steering_shot, 36, 0x6a},  {steering_shot, 37, 0xcd},
+    {steering_shot, 28, 0xd1}, {steering_shot, 29, 0x97},  {steering_shot, 30, 0x07},
+    {steering_shot, 32, 0xd7}, {steering_shot, 33, 0xfc},  {steering_shot, 34, 0xf5},
+    {steering_shot, 36, 0x4b}, {steering_shot, 37, 0x56},  {steering_shot, 38, 0xfa},
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0x1b},  {steering_shot, 55, 0x5a},
+    {steering_shot, 56, 0xdf}, {steering_shot, 57, 0xde},  {steering_shot, 28, 0xc4},
+    {steering_shot, 29, 0x00}, {steering_shot, 30, 0x02},  {steering_shot, 31, 0x00},
+    {steering_shot, 32, 0x92}, {steering_shot, 33, 0x31},  {steering_shot, 36, 0x61},
+    {steering_shot, 37, 0x4f}, {steering_shot, 38, 0x03},  {steering_shot, 28, 0x48},
+    {steering_shot, 29, 0x89}, {steering_shot, 32, 0xd0},  {steering_shot, 33, 0x04},
+    {steering_shot, 34, 0x01}, {steering_shot, 36, 0xea},  {steering_shot, 37, 0x76},
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0xad},  {steering_shot, 55, 0x21},
+    {steering_shot, 56, 0x40}, {steering_shot, 57, 0x02},  {steering_shot, 28, 0x43},
+    {steering_shot, 29, 0x49}, {steering_shot, 30, 0xfc},  {steering_shot, 31, 0xff},
+    {steering_shot, 32, 0x2b}, {steering_shot, 33, 0x75},  {steering_shot, 34, 0xf7},
+    {steering_shot, 35, 0xff}, {steering_shot, 36, 0xdd},  {steering_shot, 37, 0x39},
+    {steering_shot, 38, 0x06}, {steering_shot, 28, 0xab},  {steering_shot, 29, 0x84},
+    {steering_shot, 32, 0xe8}, {steering_shot, 33, 0x1b},  {steering_shot, 34, 0xff},
+    {steering_shot, 36, 0xbd}, {steering_shot, 37, 0x50},  {steering_shot, 52, 0x00},
+    {steering_shot, 54, 0x72}, {steering_shot, 55, 0x83},  {steering_shot, 56, 0xb1},
+    {steering_shot, 57, 0xf9}, {steering_shot, 28, 0xf7},  {steering_shot, 29, 0x70},
+    {steering_shot, 30, 0xf4}, {steering_shot, 32, 0x35},  {steering_shot, 33, 0x64},
+    {steering_shot, 34, 0x00}, {steering_shot, 35, 0x00},  {steering_shot, 36, 0x28},
+    {steering_shot, 37, 0x76}, {steering_shot, 28, 0x7f},  {steering_shot, 29, 0x01},
+    {steering_shot, 30, 0xf4}, {steering_shot, 32, 0x2d},  {steering_shot, 33, 0xe1},
+    {steering_shot, 34, 0xf3}, {steering_shot, 36, 0xaf},  {steering_shot, 37, 0xa0},
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0xfa},  {steering_shot, 55, 0xa4},
+    {steering_shot, 56, 0x9b}, {steering_shot, 57, 0xe4},  {steering_shot, 52, 0x00},
+    {steering_shot, 54, 0xfc}, {steering_shot, 55, 0x21},  {steering_shot, 56, 0x3f},
+    {steering_shot, 57, 0x19}, {steering_shot, 28, 0x24},  {steering_shot, 29, 0x2f},
+    {steering_shot, 30, 0xfb}, {steering_shot, 31, 0xff},  {steering_shot, 32, 0x1b},
+    {steering_shot, 33, 0x7c}, {steering_shot, 34, 0x08},  {steering_shot, 36, 0x06},
+    {steering_shot, 37, 0x8b}, {steering_shot, 38, 0xf9},  {steering_shot, 39, 0xff},
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0x1d},  {steering_shot, 55, 0x9a},
+    {steering_shot, 56, 0x0e}, {steering_shot, 57, 0x21},  {steering_shot, 28, 0xca},
+    {steering_shot, 29, 0x61}, {steering_shot, 30, 0xfc},  {steering_shot, 31, 0xff},
+    {steering_shot, 32, 0xfa}, {steering_shot, 33, 0x83},  {steering_shot, 34, 0xfc},
+    {steering_shot, 35, 0xff}, {steering_shot, 36, 0xef},  {steering_shot, 37, 0xb7},
+    {steering_shot, 38, 0xfc}, {steering_shot, 39, 0xff},  {steering_shot, 52, 0x00},
+    {steering_shot, 54, 0xfd}, {steering_shot, 55, 0xa1},  {steering_shot, 56, 0xc1},
+    {steering_shot, 57, 0xe6}, {steering_shot, 52, 0x00},  {steering_shot, 54, 0xfc},
+    {steering_shot, 55, 0x21}, {steering_shot, 56, 0x3f},  {steering_shot, 57, 0x19},
+    {steering_shot, 28, 0x31}, {steering_shot, 29, 0x9e},  {steering_shot, 30, 0x03},
+    {steering_shot, 31, 0x00}, {steering_shot, 32, 0x14},  {steering_shot, 33, 0x7c},
+    {steering_shot, 34, 0x03}, {steering_shot, 35, 0x00},  {steering_shot, 36, 0x09},
+    {steering_shot, 37, 0x48}, {steering_shot, 38, 0x03},  {steering_shot, 39, 0x00},
+    {steering_shot, 52, 0x00}, {steering_shot, 54, 0xfc},  {steering_shot, 55, 0x21},
+    {steering_shot, 56, 0x3f}, {steering_shot, 57, 0x19},
+};
+
+enum SteeringCalled : uint8_t { steering_calls_sweet };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SteeringCall {
+    SteeringCalled called{};
+    uint8_t argument_count{};
+    SteeringRef arguments[2]{};
+    SteeringRef result{};
+};
+
+inline constexpr SteeringCall steering_calls[] = {
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+    {steering_calls_sweet, 2, {{steering_target, 0}, {-2, 0}}, {-1, 0}},
+};
+// End of reference cases mnhsswkrss.
+
+/// Provides the target's zero-offset SweetSpot and verifies the query sequence.
+struct SteeringModel {
+    const KingdomsUnit& target;
+    script::calls::ScriptPiece piece{};
+    script::calls::PieceModel model{};
+    std::span<const SteeringCall> calls{};
+    unsigned queries{};
+};
+
+void check_steering() {
+    for (const auto& row : steering_cases) {
+        auto game = std::make_unique<KingdomsGame>();
+        game->sim_tick = row.game_tick;
+        KingdomsUnit actors[2]{};
+        auto& target = actors[0];
+        target.pos_x = row.target_point[0];
+        target.pos_y = row.target_point[1];
+        target.pos_z = row.target_point[2];
+        target.flags = row.target_flags;
+        target.script = 17;
+        actors[1].flags = row.owner_flags;
+        actors[1].heading = row.owner_heading;
+        KingdomsWeapon spells[2]{};
+        spells[1].velocity_step = row.weapon_step;
+        spells[1].velocity_divisor = row.weapon_divisor;
+        ShotEnv env{};
+        env.game = game.get();
+        env.units = {actors, actors + 1};
+        env.weapons = {spells, 2};
+        KingdomsGuidedBehavior guide{};
+        guide.guided_turn = std::bit_cast<float>(row.guide_turn);
+        KingdomsShot shot{};
+        shot.weapon = 1;
+        shot.target = row.shot_target.buffer == steering_target ? 1 : 0;
+        shot.owner = 2;
+        shot.model = row.shot_model;
+        shot.live_x = row.shot_position[0];
+        shot.live_y = row.shot_position[1];
+        shot.live_z = row.shot_position[2];
+        shot.step_component_a = row.shot_velocity[0];
+        shot.step_y = row.shot_velocity[1];
+        shot.step_component_b = row.shot_velocity[2];
+        shot.roll = row.shot_angles[0];
+        shot.spray_base = row.shot_angles[1];
+        shot.spray_heading = row.shot_angles[2];
+        shot.ready_tick = row.shot_ready;
+        shot.stopped = row.shot_stopped;
+        auto want = shot;
+        for (const auto& change :
+             std::span(steering_changes).subspan(row.first_change, row.change_count)) {
+            OA_CHECK(change.buffer == steering_shot && change.offset < sizeof(want));
+            if (change.offset < sizeof(want))
+                reinterpret_cast<uint8_t*>(&want)[change.offset] = change.value;
+        }
+        SteeringModel model{target};
+        model.piece.model = 1;
+        model.calls = std::span(steering_calls).subspan(row.first_call, row.call_count);
+        core::units::UnitEnv world{};
+        Announcements calls{world};
+        calls.calls.context = &model;
+        calls.calls.pieces = [](void* ctx, const KingdomsUnit& actor) {
+            auto& live = *static_cast<SteeringModel*>(ctx);
+            OA_CHECK(&live.target == &actor);
+            script::calls::PieceTable table{{&live.piece, 1}, {}};
+            table.links.context = ctx;
+            table.links.model = [](void* owner, oa_ref32 ref) -> const script::calls::PieceModel* {
+                OA_CHECK(ref == 1);
+                return &static_cast<SteeringModel*>(owner)->model;
+            };
+            return table;
+        };
+        calls.scripts.context = &model;
+        calls.scripts.query_script = [](void* ctx,
+                                        oa_ref32 ref,
+                                        const char* name,
+                                        int32_t* piece,
+                                        int32_t* b,
+                                        int32_t* c,
+                                        int32_t* d) -> int32_t {
+            auto& live = *static_cast<SteeringModel*>(ctx);
+            OA_CHECK(ref == 17 && std::strcmp(name, "SweetSpot") == 0);
+            OA_CHECK(piece && *piece == 0 && !b && !c && !d);
+            OA_CHECK(live.queries < live.calls.size());
+            if (live.queries < live.calls.size()) {
+                const auto& call = live.calls[live.queries++];
+                OA_CHECK(call.called == steering_calls_sweet && call.argument_count == 2);
+                OA_CHECK(
+                    call.arguments[0].buffer == steering_target && call.arguments[0].offset == 0
+                );
+                OA_CHECK(call.arguments[1].buffer == -2);
+            }
+            *piece = 0;
+            return 1;
+        };
+        sim_step_guided_shot(guide, shot, env, calls, {});
+        OA_CHECK(model.queries == row.call_count);
+        if (std::memcmp(&shot, &want, sizeof shot) != 0)
+            std::fprintf(
+                stderr,
+                "%s: step %d %d %d, angles %d %d, expected %d %d %d, %d %d\n",
+                row.name,
+                shot.step_component_a,
+                shot.step_y,
+                shot.step_component_b,
+                shot.spray_base,
+                shot.spray_heading,
+                want.step_component_a,
+                want.step_y,
+                want.step_component_b,
+                want.spray_base,
+                want.spray_heading
+            );
+        OA_CHECK(std::memcmp(&shot, &want, sizeof shot) == 0);
+    }
+}
 } // namespace
 
 int main() {
     check_ranges();
     check_aim();
     check_idle();
+    check_launch_clock();
     check_launches();
     check_strikes();
     check_direct();
     check_steps();
+    check_turn_angles();
+    check_steering();
 #ifndef _WIN32
     check_requirements();
 #endif

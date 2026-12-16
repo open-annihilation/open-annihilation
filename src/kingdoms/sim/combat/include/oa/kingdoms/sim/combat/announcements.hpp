@@ -134,6 +134,26 @@ void net_send_weapon_hit(
     uint32_t heading
 );
 
+/// Asks the equipped spell whether the unit may target this world position.
+/// @param env live weapon table and point range dispatch
+/// @param unit caster
+/// @param point destination in 16.16 world units
+/// @param slot only the low byte selects a weapon
+/// @return the full range result, or zero for an empty slot
+[[nodiscard]] int32_t sim_weapon_accepts_point(
+    const Announcements& env, const KingdomsUnit& unit, const map::CellPoint& point, uint32_t slot
+);
+
+/// Sets the active weapon's ground coordinates and clears pending targeting flags.
+/// @param env unit definitions
+/// @param[in,out] unit caster
+/// @param point world position whose whole X and Z are stored
+/// @param slot zero-based weapon index
+/// @quirk The smallest Z coordinate is reserved for a unit target and advances by one.
+void sim_aim_ground(
+    const ShotEnv& env, KingdomsUnit& unit, const map::CellPoint& point, uint32_t slot
+);
+
 /// Resolves the ground or unit point for a spell and leads a moving target.
 /// @param[in,out] env match, terrain, movement and model state
 /// @param[in,out] unit caster, whose stale target is cleared
@@ -170,6 +190,26 @@ void sim_refresh_weapon_aim(
 /// @return true only for a point strictly inside the minimum
 [[nodiscard]] bool inside_minimum_range(
     const KingdomsUnit& unit, const map::CellPoint& point, const KingdomsWeapon& spell
+) noexcept;
+
+/// Checks an equipped spell against a unit, first for damage and then for range.
+/// @param env live slots, damage table and spell behaviors
+/// @param unit casting unit
+/// @param target unit to test
+/// @param slot low byte selects the equipped spell
+/// @return the behavior's full result, or zero for an empty slot or nonpositive damage
+[[nodiscard]] int32_t sim_slot_target_range(
+    const Announcements& env, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t slot
+);
+
+/// Tests an equipped spell's minimum distance against another unit.
+/// @param table live spell definitions
+/// @param unit casting unit
+/// @param target unit to test
+/// @param slot low byte selects the equipped spell
+/// @return true for an empty slot or a target strictly inside the minimum
+[[nodiscard]] bool sim_slot_inside_minimum_range(
+    const WeaponTable& table, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t slot
 ) noexcept;
 
 /// Chooses a unit or ground target, sets the rest heading and starts AimWeapon.

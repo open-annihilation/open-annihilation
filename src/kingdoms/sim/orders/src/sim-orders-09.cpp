@@ -7,6 +7,7 @@
 
 #include "oa/base/game_math.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -197,9 +198,15 @@ heading_between(const WorldPos& from, const WorldPos& to, const VtolFormationHoo
 
 WorldPos stepped(const WorldPos& origin, uint16_t heading, int32_t reach) noexcept {
     return WorldPos{
-        wrap_add(origin.x, -oa::base::game_math::sine_scaled(heading, reach)),
+        static_cast<int32_t>(
+            static_cast<uint32_t>(origin.x) -
+            static_cast<uint32_t>(oa::base::game_math::sine_scaled(heading, reach))
+        ),
         origin.y,
-        wrap_add(origin.z, -oa::base::game_math::cosine_scaled(heading, reach))
+        static_cast<int32_t>(
+            static_cast<uint32_t>(origin.z) -
+            static_cast<uint32_t>(oa::base::game_math::cosine_scaled(heading, reach))
+        )
     };
 }
 
@@ -668,6 +675,60 @@ bool farther_than_unit(const KingdomsOrder& order, const WorldPos& span, const K
 } // namespace
 
 static_assert(vtol_formation_not_implemented.size() == 0);
+
+int32_t sim_order_vtol_step_out(
+    KingdomsUnit& unit,
+    KingdomsOrder& order,
+    const KingdomsGame& game,
+    std::span<const KingdomsUnit> units,
+    uint32_t& draw_state,
+    const VtolFormationHooks& hooks
+) {
+    if (at_altitude_limit(unit, game)) {
+        turn_inside(unit, order, game, hooks);
+        return 5;
+    }
+    if (order.state == 1)
+        return 5;
+    if (order.state != 0 || unit.motion == 0 || !can_fly(unit, hooks))
+        return 7;
+
+    // Score eighth-turns from the current heading. A tracked unit adds
+    // one band of cost to every direction that faces it.
+    std::array<uint32_t, 8> scores{100, 0, 100, 200, 300, 200, 100, 0};
+    for (auto& score : scores)
+        score += draw(draw_state, 80);
+    if (unit.track_count > static_cast<int32_t>(std::size(unit.track_unit)))
+        missing("track entry");
+    for (int32_t i = 0; i < unit.track_count; ++i) {
+        const auto slot = unit.track_unit[i];
+        if (!slot || slot >= units.size() || !(units[slot].flags & OA_KINGDOMS_UNIT_ALIVE))
+            continue;
+        for (std::size_t j = 0; j < scores.size(); ++j) {
+            if (sim_vtol_bearing_ahead(units[slot], unit, static_cast<int32_t>(j)))
+                scores[j] += 100;
+        }
+    }
+    const auto best = std::min_element(scores.begin(), scores.end());
+    const auto direction = static_cast<uint32_t>(best - scores.begin());
+    const auto quarter = static_cast<uint32_t>(order.count / 4);
+    const auto shorter = draw(draw_state, quarter);
+    const auto longer = draw(draw_state, quarter);
+    const auto reach =
+        static_cast<int32_t>((static_cast<uint32_t>(order.count) - shorter + longer) << 16);
+    const auto heading = static_cast<uint16_t>(
+        unit.heading + direction * 0x2000u + draw(draw_state, 0x2000) - 0x1000u
+    );
+    const auto destination = stepped(unit_pos(unit), heading, reach);
+    order.pos_x = destination.x;
+    order.pos_y = destination.y;
+    order.pos_z = destination.z;
+    auto* move = make_move(destination, order, hooks);
+    hold_move(move, static_cast<uint16_t>((draw(draw_state, 5) + 5) * 16), hooks);
+    apply_move(order, move, hooks);
+    order.pieces = move_hold_bits;
+    return 1;
+}
 
 int32_t sim_order_vtol_get_repaired(
     KingdomsUnit& unit,

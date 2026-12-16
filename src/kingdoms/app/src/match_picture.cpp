@@ -142,7 +142,11 @@ struct BattlePicture {
         target.record.key_enabled = command.keyed;
         target.record.index_key = command.index_key;
         target.record.sample_key = command.sample_key;
-        if (command.texture)
+        if (!command.lines.empty())
+            target.backend.draw_batch(
+                command.primitive, command.lines, static_cast<int32_t>(command.lines.size())
+            );
+        else if (command.texture)
             target.backend.blit_sprite(source.texture(command.texture), command.vertices);
         else
             target.backend.fill_span(command.vertices);
@@ -190,7 +194,9 @@ struct BattlePicture {
                 const auto i = y * frame.stride() + x;
                 const bool visible = sight.empty() || (sight[i] & 0x7fff);
                 sprite.pixels.push_back(
-                    visible && samples[i] != key ? present::output::display_rgb565(samples[i]) : 0
+                    visible && (!command.keyed || samples[i] != key)
+                        ? present::output::display_rgb565(samples[i])
+                        : 0
                 );
             }
         return sprite;
@@ -285,6 +291,8 @@ struct BattlePicture {
             std::transform(pixels.begin(), pixels.end(), frame.pixels(), packed);
         const auto posed = layers.standing ? submit_models(*layers.standing) : std::vector<bool>{};
         for (const auto& command : std::span(source.world).subspan(card ? source.terrain_end : 0)) {
+            if (layers.labels && command.label)
+                continue;
             if (layers.standing && (command.upright || posed[command.pose]))
                 continue;
             if (layers.place && command.texture && command.keyed && !command.blend) {
@@ -316,6 +324,19 @@ struct BattlePicture {
         );
         if (layers.standing)
             standing(target, *layers.standing);
+        // Decoding a label borrows the target, so finish the terrain readback first.
+        if (layers.labels) {
+            for (const auto& command : source.world) {
+                if (!command.label)
+                    continue;
+                const auto point = *command.label;
+                auto label = material(target, command, {});
+                if (!label.pixels.empty())
+                    layers.labels->push_back(
+                        {point.x >> 16, point.y >> 16, point.z >> 16, std::move(label)}
+                    );
+            }
+        }
     }
 };
 

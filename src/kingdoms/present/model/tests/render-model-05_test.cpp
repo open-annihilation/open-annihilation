@@ -3,6 +3,7 @@
 
 // Selection height, model caching, quad winding, rotation and fixed-point edges.
 #include "oa/kingdoms/present/model/faces.hpp"
+#include "oa/kingdoms/present/model/model_cache.hpp"
 
 #include "oa/test/check.hpp"
 
@@ -1235,6 +1236,26 @@ void check_pick(const PickCase& sample, std::span<const TurnsCall> turns = {}) {
     OA_CHECK(hit == sample.result);
     OA_CHECK(std::bit_cast<Bytes>(definition) == expected);
     OA_CHECK(state.calls == sample.call_count);
+    // Replay already-loaded cases through a contiguous, relocated model block.
+    if (sample.definition_model) {
+        model::LoadedGeometry tree{};
+        tree.root = root_slot;
+        auto append = [&](const void* data, std::size_t size) {
+            const auto link = tree.root + static_cast<oa_ref32>(tree.bytes.size());
+            const auto* bytes = static_cast<const uint8_t*>(data);
+            tree.bytes.insert(tree.bytes.end(), bytes, bytes + size);
+            return link;
+        };
+        tree.bytes.resize(sizeof state.root);
+        state.faces[0].vertex_indices = append(sample.indices_order, 4 * sizeof(uint16_t));
+        state.faces[1].vertex_indices = append(sample.indices_order + 4, 4 * sizeof(uint16_t));
+        state.root.faces = append(state.faces, sizeof state.faces);
+        state.root.vertices = append(state.vertices, sizeof state.vertices);
+        std::memcpy(tree.bytes.data(), &state.root, sizeof state.root);
+        const auto hooks = tree.picker(definition);
+        OA_CHECK(model::render_pick_model_piece(unit, point, hooks) == sample.result);
+        OA_CHECK(std::bit_cast<Bytes>(definition) == expected);
+    }
     if (!turns.empty()) {
         OA_CHECK(state.visited_x.size() == turns.size());
         for (size_t i = 0; i < std::min(state.visited_x.size(), turns.size()); ++i) {

@@ -407,16 +407,34 @@ void path_poll_path_goal(
     const NavigatorHooks& navigator_hooks
 );
 
-/// Sets a stop heading on a ground path, marking it only on change.
+/// The local navigator that receives a change in the unit's stop heading.
+class LocalNavigator {
+  public:
+
+    /// @param route the ground route to invalidate when facing changes
+    LocalNavigator(Navigator& route) noexcept : route_(&route) {}
+
+    /// Flying navigators have no ground route to refresh.
+    LocalNavigator(LocalFlyer&) noexcept {}
+
+    /// Marks a ground route for the next steering pass.
+    void heading_changed() const noexcept;
+
+  private:
+
+    Navigator* route_{};
+};
+
+/// Sets a stop heading, marking a ground route only on change.
 /// @param[in,out] motion unit movement and facing flags
 /// @param[in,out] path navigator attached to the motion
 /// @param heading desired orientation in one turn
-void set_rest_heading(Motion& motion, Navigator& path, uint16_t heading) noexcept;
+void set_rest_heading(Motion& motion, LocalNavigator path, uint16_t heading) noexcept;
 
-/// Releases a ground path's stop heading without changing its orientation.
+/// Releases the unit's stop heading without changing its orientation.
 /// @param[in,out] motion unit movement and facing flags
 /// @param[in,out] path navigator attached to the motion
-void clear_rest_heading(Motion& motion, Navigator& path) noexcept;
+void clear_rest_heading(Motion& motion, LocalNavigator path) noexcept;
 
 /// Checks the route mark used by the motion and steering passes.
 /// @param nav ground navigator

@@ -11,6 +11,7 @@
 
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/core/ui.h"
 #include "oa/kingdoms/present/surface.hpp"
 
 #include <cstdint>
@@ -44,6 +45,21 @@ void set_hover_text(oa::formats::gui::Caption& caption, const std::string& text)
 /// @return true when they are the same name
 [[nodiscard]] bool same_name(std::string_view left, std::string_view right) noexcept;
 
+/// Draws a colour JPEG used by a screen layer or a unit portrait.
+/// @param store mounted game files
+/// @param file full asset path
+/// @param[in,out] frame destination
+/// @param x first column
+/// @param y first row
+/// @return empty on success or the error
+[[nodiscard]] std::string draw_jpeg(
+    oa::AssetStore& store,
+    const std::string& file,
+    present::surface::Frame& frame,
+    int32_t x,
+    int32_t y
+);
+
 /// The picture file that holds the pointer's cursor.
 inline constexpr std::string_view cursor_file = "cursors.gaf";
 
@@ -59,6 +75,35 @@ struct PictureCache {
     ~PictureCache();
     PictureCache(const PictureCache&) = delete;
     PictureCache& operator=(const PictureCache&) = delete;
+
+    /// @return the handler whose slots the cache owns
+    [[nodiscard]] KingdomsFontHandler& font_handler();
+
+    /// Loads a control font in the same cache as the labels.
+    /// @param store mounted game files
+    /// @param[in,out] frame active screen
+    /// @param name font file from the menu
+    /// @return font slot or -1 if unavailable
+    int32_t load_face(AssetStore& store, present::surface::Frame& frame, const char* name);
+
+    /// Draws a battle label in the default face or an explicit font slot.
+    /// @param store mounted game files
+    /// @param[in,out] frame destination
+    /// @param x horizontal pen position
+    /// @param y vertical pen position
+    /// @param slot font index, or -1 for the active font
+    /// @param text label bytes
+    /// @param limit byte limit
+    /// @return empty on success or a description of the missing font
+    std::string draw_label(
+        oa::AssetStore& store,
+        present::surface::Frame& frame,
+        int32_t x,
+        int32_t y,
+        int32_t slot,
+        const char* text,
+        int32_t limit
+    );
 
     struct Parts;
     std::unique_ptr<Parts> parts;
@@ -115,6 +160,13 @@ struct DrawnControls {
     PictureCache& cache,
     std::string_view version = version_text
 );
+
+/// Counts the installed frames of a picture sequence.
+/// @param store mounted files
+/// @param[in,out] cache pictures kept across screens
+/// @param named picture and sequence to find
+/// @return frame count, zero if absent
+int32_t picture_count(AssetStore& store, PictureCache& cache, const formats::gui::Frame& named);
 
 /// Draws a dialog or main menu's own picture from its picture file.
 ///

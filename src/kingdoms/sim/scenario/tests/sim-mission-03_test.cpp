@@ -5,9 +5,7 @@
 
 #include "oa/kingdoms/sim/scenario.hpp"
 
-#include "oa/data/mission_bind.hpp"
 #include "oa/formats/tdf.hpp"
-#include "oa/sim/victory/bind.hpp"
 #include "oa/test/check.hpp"
 
 #include <bit>
@@ -449,7 +447,7 @@ void check_circle() {
     }
 }
 
-// Reference cases, generated: set pmpxxvrztp, 6 cases. Do not edit by hand.
+// Reference cases, generated: set rqgmzsjnjv, 7 cases. Do not edit by hand.
 enum BindRulesBuffer : int8_t {
     bind_rules_owner,
     bind_rules_document,
@@ -567,6 +565,17 @@ inline constexpr BindRulesCase bind_rules_cases[] = {
      2,
      116,
      20},
+    {"missing X after circle",
+     {bind_rules_owner, 0},
+     {bind_rules_document, 0},
+     0,
+     0,
+     1,
+     {bind_rules_game, 0},
+     82,
+     16,
+     136,
+     21},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -618,6 +627,14 @@ inline constexpr BindRulesChange bind_rules_changes[] = {
     {bind_rules_pass_z, 18, 0x6f},    {bind_rules_pass_z, 19, 0x72},
     {bind_rules_pass_z, 20, 0x64},    {bind_rules_pass_z, 48, 0x23},
     {bind_rules_owner, 64, 0x10},     {bind_rules_owner, 132, 0x10},
+    {bind_rules_owner, 64, 0x02},     {bind_rules_owner, 132, 0x01},
+    {bind_rules_move, 16, 0x53},      {bind_rules_move, 17, 0x63},
+    {bind_rules_move, 18, 0x6f},      {bind_rules_move, 19, 0x75},
+    {bind_rules_move, 20, 0x74},      {bind_rules_move, 50, 0xd0},
+    {bind_rules_move, 58, 0x80},      {bind_rules_move, 59, 0x01},
+    {bind_rules_move, 62, 0x20},      {bind_rules_pass_x, 16, 0x53},
+    {bind_rules_pass_x, 17, 0x68},    {bind_rules_pass_x, 18, 0x69},
+    {bind_rules_pass_x, 19, 0x70},    {bind_rules_pass_x, 48, 0x0d},
 };
 
 enum BindRulesCalled : uint8_t { bind_rules_calls_read, bind_rules_calls_allocate };
@@ -768,53 +785,29 @@ inline constexpr BindRulesCall bind_rules_calls[] = {
     {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
     {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
     {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {bind_rules_values, 224}},
+    {bind_rules_calls_allocate, 1, {{-1, 64}}, {bind_rules_move, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {bind_rules_values, 256}},
+    {bind_rules_calls_allocate, 1, {{-1, 52}}, {bind_rules_pass_x, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_read, 2, {{bind_rules_cursor, 0}, {-3, 0}}, {-1, 0}},
+    {bind_rules_calls_allocate, 1, {{-1, 16}}, {bind_rules_all_down, 0}},
 };
-// End of reference cases pmpxxvrztp.
-
-struct BindingRules {
-    using Condition = v::Condition;
-    using enum v::Kind;
-    static constexpr bool victory = true;
-    static constexpr bool defeat = false;
-    static constexpr auto empty_victory = destroy_all_units;
-    static constexpr auto empty_defeat = all_units_killed;
-    static constexpr uint32_t ticks_per_second = 30;
-    static constexpr unsigned position_shift = 20;
-    static constexpr unsigned radius_shift = 20;
-    static constexpr unsigned line_shift = 0;
-    static constexpr int32_t unplaced_height = 0;
-    static constexpr bool letters_only = false;
-    static constexpr bool stop_on_bad_text = false;
-    static constexpr std::size_t name_capacity = sizeof(Condition::type_name);
-};
-
-struct BindingKey {
-    v::Kind kind{};
-    bool group{};
-    const char* key{};
-    int32_t bytes{};
-};
-
-constexpr BindingKey binding_keys[] = {
-    {v::Kind::kill_enemy_commander, true, "KillEnemyCommander", 12},
-    {v::Kind::destroy_all_units, true, "DestroyAllUnits", 12},
-    {v::Kind::kill_all_mobile_units, true, "KillAllMobileUnits", 17},
-    {v::Kind::build_unit_type, true, "BuildUnitType", 50},
-    {v::Kind::capture_unit_type, true, "CaptureUnitType", 44},
-    {v::Kind::kill_all_of_type, true, "KillAllOfType", 51},
-    {v::Kind::kill_unit_type, true, "KillUnitType", 48},
-    {v::Kind::move_unit_to_radius, true, "MoveUnitToRadius", 64},
-    {v::Kind::unit_type_passes_x, true, "UnitTypePassesX", 52},
-    {v::Kind::unit_type_passes_z, true, "UnitTypePassesZ", 52},
-    {v::Kind::victory_timer, true, "VictoryTimerRunsOut", 16},
-    {v::Kind::commander_killed, false, "CommanderKilled", 12},
-    {v::Kind::all_units_killed, false, "AllUnitsKilled", 16},
-    {v::Kind::all_units_killed_of_type, false, "AllUnitsKilledOfType", 51},
-    {v::Kind::unit_type_killed, false, "UnitTypeKilled", 48},
-    {v::Kind::death_timer, false, "DeathTimerRunsOut", 16},
-    {v::Kind::any_unit_passes_x, false, "AnyUnitPassesX", 20},
-    {v::Kind::any_unit_passes_z, false, "AnyUnitPassesZ", 20}
-};
+// End of reference cases rqgmzsjnjv.
 
 struct BindingHeader {
     const oa::formats::tdf::Block* block{};
@@ -837,18 +830,218 @@ struct BindingHeader {
         calls = calls.subspan(1);
         return value;
     }
-
-    std::optional<std::string_view> text(const char* key) {
-        if (const char* value = read(key))
-            return value;
-        return std::nullopt;
-    }
-
-    int32_t integer(const char* key, int32_t fallback) {
-        const char* value = read(key);
-        return value ? oa::formats::tdf::parse_int(value) : fallback;
-    }
 };
+
+// Reference cases, generated: set prkwrgyqsg, 3 cases. Do not edit by hand.
+enum ConditionResultBuffer : int8_t { condition_result_condition };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ConditionResultRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ConditionResultCase {
+    ConditionResultRef owner{};
+    uint32_t condition_satisfied{};
+    uint32_t result{};
+};
+
+inline constexpr ConditionResultCase condition_result_cases[] = {
+    {{condition_result_condition, 0}, 0u, 0u},
+    {{condition_result_condition, 0}, 1u, 1u},
+    {{condition_result_condition, 0}, 553521u, 553521u},
+};
+// End of reference cases prkwrgyqsg.
+
+// Reference cases, generated: set nmsmrzpgxq, 3 cases. Do not edit by hand.
+enum PlacementEventBuffer : int8_t { placement_event_condition, placement_event_slot };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PlacementEventRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PlacementEventCase {
+    PlacementEventRef owner{};
+    PlacementEventRef unit{};
+    uint32_t condition_satisfied{};
+};
+
+inline constexpr PlacementEventCase placement_event_cases[] = {
+    {{placement_event_condition, 0}, {placement_event_slot, 0}, 0u},
+    {{placement_event_condition, 0}, {placement_event_slot, 0}, 1u},
+    {{placement_event_condition, 0}, {placement_event_slot, 0}, 553521u},
+};
+// End of reference cases nmsmrzpgxq.
+
+// Reference cases, generated: set twmpgjmwzm, 7 cases. Do not edit by hand.
+enum DestroyAllBuffer : int8_t { destroy_all_condition, destroy_all_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DestroyAllRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct DestroyAllCase {
+    DestroyAllRef self{};
+    int32_t condition_satisfied{};
+    int32_t condition_celebrated{};
+    uint16_t game_live{};
+    DestroyAllRef match{};
+    uint32_t result{};
+    /// Index into destroy_all_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into destroy_all_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr DestroyAllCase destroy_all_cases[] = {
+    {{destroy_all_condition, 0}, 0, 0, 0u, {destroy_all_game, 0}, 1u, 0, 1, 0, 1},
+    {{destroy_all_condition, 0}, 1, 0, 1u, {destroy_all_game, 0}, 0u, 1, 0, 1, 0},
+    {{destroy_all_condition, 0}, -1, 0, 65535u, {destroy_all_game, 0}, 0u, 1, 0, 1, 0},
+    {{destroy_all_condition, 0}, 3, 1, 0u, {destroy_all_game, 0}, 1u, 1, 0, 1, 0},
+    {{destroy_all_condition, 0}, -17, 0, 0u, {destroy_all_game, 0}, 1u, 1, 1, 1, 1},
+    {{destroy_all_condition, 0}, 0, -1, 0u, {destroy_all_game, 0}, 1u, 2, 0, 2, 0},
+    {{destroy_all_condition, 0}, 4, 0, 256u, {destroy_all_game, 0}, 0u, 2, 0, 2, 0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct DestroyAllChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr DestroyAllChange destroy_all_changes[] = {
+    {destroy_all_condition, 8, 0x01},
+    {destroy_all_condition, 8, 0x01},
+};
+
+enum DestroyAllCalled : uint8_t { destroy_all_calls_cue };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DestroyAllCall {
+    DestroyAllCalled called{};
+    uint8_t argument_count{};
+    DestroyAllRef arguments[4]{};
+    DestroyAllRef result{};
+};
+
+inline constexpr DestroyAllCall destroy_all_calls[] = {
+    {destroy_all_calls_cue, 4, {{-3, 0}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {destroy_all_calls_cue, 4, {{-3, 0}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+};
+// End of reference cases twmpgjmwzm.
+
+// Reference cases, generated: set hgtwxsgvwv, 10 cases. Do not edit by hand.
+enum CheckDeadlineBuffer : int8_t { check_deadline_condition, check_deadline_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CheckDeadlineRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CheckDeadlineCase {
+    CheckDeadlineRef self{};
+    uint32_t condition_deadline{};
+    uint32_t game_tick{};
+    CheckDeadlineRef match{};
+    uint32_t result{};
+};
+
+inline constexpr CheckDeadlineCase check_deadline_cases[] = {
+    {{check_deadline_condition, 0}, 0u, 0u, {check_deadline_game, 0}, 1u},
+    {{check_deadline_condition, 0}, 1u, 0u, {check_deadline_game, 0}, 0u},
+    {{check_deadline_condition, 0}, 0u, 1u, {check_deadline_game, 0}, 1u},
+    {{check_deadline_condition, 0}, 90u, 89u, {check_deadline_game, 0}, 0u},
+    {{check_deadline_condition, 0}, 90u, 90u, {check_deadline_game, 0}, 1u},
+    {{check_deadline_condition, 0}, 90u, 91u, {check_deadline_game, 0}, 1u},
+    {{check_deadline_condition, 0}, 2147483647u, 2147483648u, {check_deadline_game, 0}, 1u},
+    {{check_deadline_condition, 0}, 2147483648u, 2147483647u, {check_deadline_game, 0}, 0u},
+    {{check_deadline_condition, 0}, 4294967295u, 4294967295u, {check_deadline_game, 0}, 1u},
+    {{check_deadline_condition, 0}, 4294967295u, 0u, {check_deadline_game, 0}, 0u},
+};
+// End of reference cases hgtwxsgvwv.
+
+void check_clock_and_live_count() {
+    KingdomsGame game{};
+    for (const auto& row : check_deadline_cases) {
+        v::Condition condition{};
+        condition.deadline = row.condition_deadline;
+        game.sim_tick = row.game_tick;
+        OA_CHECK(v::sim_test_mission_timer(condition, game) == row.result);
+    }
+    for (const auto& row : destroy_all_cases) {
+        v::Condition condition{};
+        condition.satisfied = row.condition_satisfied;
+        condition.celebrated = row.condition_celebrated;
+        game.players[1].unit_limit = row.game_live;
+
+        struct Played {
+            std::string name;
+            int32_t kind{}, position{}, volume{};
+            uint32_t count{};
+        } seen;
+
+        v::Hooks hooks{};
+        hooks.context = &seen;
+        hooks.play_named_sound =
+            [](void* context, const char* name, int32_t kind, int32_t position, int32_t volume) {
+                auto& played = *static_cast<Played*>(context);
+                played = {name, kind, position, volume, played.count + 1};
+            };
+        OA_CHECK(v::sim_test_destroy_all_units(condition, game, hooks) == row.result);
+        OA_CHECK(condition.satisfied == row.condition_satisfied);
+        OA_CHECK(seen.count == row.call_count);
+        if (row.call_count) {
+            const auto& call = destroy_all_calls[row.first_call];
+            OA_CHECK(call.called == destroy_all_calls_cue && call.argument_count == 4);
+            OA_CHECK(seen.name == "Victory Condition");
+            OA_CHECK(seen.kind == call.arguments[1].offset);
+            OA_CHECK(seen.position == call.arguments[2].offset);
+            OA_CHECK(seen.volume == call.arguments[3].offset);
+        }
+        int32_t celebrated = row.condition_celebrated;
+        if (row.change_count) {
+            const auto& change = destroy_all_changes[row.first_change];
+            OA_CHECK(
+                row.change_count == 1 && change.buffer == destroy_all_condition &&
+                change.offset == offsetof(v::Condition, celebrated)
+            );
+            celebrated = change.value;
+        }
+        OA_CHECK(condition.celebrated == celebrated);
+    }
+}
+
+void check_base_events() {
+    for (const auto& item : condition_result_cases) {
+        v::Condition condition{};
+        condition.satisfied = static_cast<int32_t>(item.condition_satisfied);
+        OA_CHECK(condition.result() == item.result);
+    }
+    for (const auto& item : placement_event_cases) {
+        v::Condition condition{};
+        condition.satisfied = static_cast<int32_t>(item.condition_satisfied);
+        const auto before = condition;
+        KingdomsUnit unit{};
+        const auto unit_before = unit;
+        condition.placed(unit);
+        OA_CHECK(std::memcmp(&before, &condition, sizeof before) == 0);
+        OA_CHECK(std::memcmp(&unit_before, &unit, sizeof unit) == 0);
+    }
+}
 
 void check_binding() {
     constexpr std::string_view fields[] = {
@@ -863,7 +1056,8 @@ void check_binding() {
         "MoveUnitToRadius=Scout_2,5,11,17; VictoryTimerRunsOut=-1;"
         "DeathTimerRunsOut=0; AnyUnitPassesX=-1; AnyUnitPassesZ=-2;",
         "UnitTypePassesX=Ship,35; UnitTypePassesZ=Sword;",
-        "KillEnemyCommander=1; CommanderKilled=1;"
+        "KillEnemyCommander=1; CommanderKilled=1;",
+        "MoveUnitToRadius=Scout,13,24,2; UnitTypePassesX=Ship,;"
     };
     static_assert(std::size(fields) == std::size(bind_rules_cases));
     for (std::size_t i = 0; i < std::size(fields); ++i) {
@@ -878,15 +1072,12 @@ void check_binding() {
         for (int32_t n = 0; n < c.owner_defeats; ++n)
             controller.defeat[static_cast<std::size_t>(n)].kind = v::Kind::commander_killed;
         const ks::core::units::MissionHeader mission{c.mission_kind};
-        const auto result = oa::sim::victory::register_conditions<BindingRules>(
-            controller,
-            host,
-            binding_keys,
-            std::size(binding_keys),
-            oa::data::mission_bind::campaign_kind(&mission) != 1,
-            true
+        const bool bound = v::sim_bind_mission_conditions(
+            controller, mission, {&host, [](void* context, const char* key) {
+                                      return static_cast<BindingHeader*>(context)->read(key);
+                                  }}
         );
-        OA_CHECK(result == oa::sim::victory::BindError::none && controller.registration_complete);
+        OA_CHECK(bound && controller.registration_complete);
         OA_CHECK(host.next == 576);
         auto changes = std::span(bind_rules_changes).subspan(c.first_change, c.change_count);
         // The changed fields have nonzero output bytes in record order.
@@ -912,12 +1103,7 @@ void check_binding() {
             for (char letter : value)
                 byte(buffer, position++, static_cast<uint8_t>(letter));
         };
-        const bool missing_z = std::string_view(c.name) == "missing Z value";
-        // The shared binder skips an incomplete key. The mission retains
-        // the previous line and installs the new name on the other axis.
-        if (missing_z)
-            OA_CHECK(controller.victory_count == 1 && controller.victory[0].line == 35);
-        word(bind_rules_owner, 64, missing_z ? 2 : controller.victory_count);
+        word(bind_rules_owner, 64, controller.victory_count);
         word(bind_rules_owner, 132, controller.defeat_count);
         if (std::string_view(c.name) == "last slots") {
             OA_CHECK(controller.victory.size() == 16);
@@ -929,20 +1115,25 @@ void check_binding() {
             if (call.called != bind_rules_calls_allocate)
                 continue;
             const int id = call.result.buffer;
-            const auto& key = binding_keys[static_cast<std::size_t>(id - bind_rules_commander)];
-            OA_CHECK(call.argument_count == 1 && call.arguments[0].offset == key.bytes);
-            if (missing_z && id == bind_rules_pass_z) {
-                name(id, 16, "Sword");
-                word(id, 48, 35);
-                continue;
-            }
-            if ((key.group && win >= controller.victory.size()) ||
-                (!key.group && loss >= controller.defeat.size())) {
+            constexpr int sizes[] = {
+                12, 12, 17, 50, 44, 51, 48, 64, 52, 52, 16, 12, 16, 51, 48, 16, 20, 20
+            };
+            const auto index = static_cast<std::size_t>(id - bind_rules_commander);
+            OA_CHECK(index < std::size(sizes));
+            if (index >= std::size(sizes))
+                break;
+            OA_CHECK(call.argument_count == 1 && call.arguments[0].offset == sizes[index]);
+            const bool victory = id < bind_rules_commander_down;
+            if ((victory && win >= controller.victory.size()) ||
+                (!victory && loss >= controller.defeat.size())) {
                 OA_CHECK(false);
                 break;
             }
-            const auto& rule = key.group ? controller.victory[win++] : controller.defeat[loss++];
-            OA_CHECK(rule.kind == key.kind && rule.satisfied == 0 && rule.celebrated == 0);
+            const auto& rule = victory ? controller.victory[win++] : controller.defeat[loss++];
+            OA_CHECK(
+                static_cast<std::size_t>(rule.kind) == index && rule.satisfied == 0 &&
+                rule.celebrated == 0
+            );
             const bool direct =
                 id == bind_rules_capture || id == bind_rules_kill || id == bind_rules_counted;
             name(id, direct ? 12 : 16, rule.type_name);
@@ -5792,10 +5983,11 @@ void check_victory_accounts() {
 } // namespace
 
 void check_victory() {
-    const auto pending = v::not_implemented_routines();
-    OA_CHECK(pending.size() == 1 && pending.front() == "sim_bind_mission_conditions");
+    OA_CHECK(v::not_implemented_routines().empty());
     check_circle();
     check_end();
+    check_clock_and_live_count();
+    check_base_events();
     check_binding();
     victory_units::check_victory_units();
     account_tests::check_victory_accounts();

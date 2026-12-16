@@ -10,6 +10,7 @@
 #include "input_events.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,14 +26,32 @@ struct InputStep {
     std::vector<oa::app::automation::InputEvent> events{};
 };
 
+/// A player order issued after a given number of ticks, before the next tick.
+/// The slot belongs to the local player. Coordinates are map cells.
+struct MatchMove {
+    uint32_t tick{};
+    uint32_t slot{};
+    int32_t x{};
+    int32_t z{};
+    /// A product name requests mobile construction at the point instead of a move.
+    std::string build{};
+    bool self_destruct{};
+};
+
 /// The steps of a file, or why it cannot be read.
 struct InputScript {
     /// Which of the two installed main menus opens.
     bool earlier_menu{false};
     /// Unit slot at the centre of a battle snapshot, viewed by its owner.
     std::optional<std::size_t> view_unit{};
+    /// Display the viewer's damage bars on the battlefield.
+    bool show_damage{};
+    /// Add visible local units to the selection before drawing the last frame.
+    bool select_visible{};
     /// The steps, their frames rising.
     std::vector<InputStep> steps{};
+    /// Optional match orders in tick order, independent of menu frame numbers.
+    std::vector<MatchMove> moves{};
     /// Empty when the file was read; otherwise what is wrong with it.
     std::string problem{};
 };

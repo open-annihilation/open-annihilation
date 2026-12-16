@@ -43,6 +43,8 @@ void refresh_selection(Desktop& desktop) {
 } // namespace
 
 int32_t clear_selection(Desktop& desktop) {
+    if (desktop.walk)
+        return sim::core::walk::clear_selected_units(desktop.game, *desktop.walk);
     sim::core::walk::WalkHooks hooks{};
     auto resolve = require_hook(desktop.hooks.record_at, "record_at");
     hooks.context = &resolve;
@@ -351,6 +353,42 @@ int32_t hud_load_progress(
             stages.features + stages.map_data + game.load_percent + stages.map +
             game.start_percent + textures) /
            total_weight;
+}
+
+void update_playfield_drag(Desktop& desktop, uint32_t clock, bool consumed) {
+    constexpr uint32_t left_down = 0x201, right_down = 0x204;
+    constexpr uint32_t left = 1, right = 2, both = left | right;
+    constexpr uint32_t right_drag = 0x10, build_pressed = 0x200;
+    auto& game = desktop.game;
+    const auto buttons = game.mouse_keys & both;
+    if (!(game.command_flags & hud_drag_held)) {
+        if ((game.mouse_msg != left_down && game.mouse_msg != right_down) || buttons == both)
+            return;
+        if (game.mouse_msg == left_down)
+            game.command_flags &= ~build_pressed;
+        if (consumed || !(game.command_flags & selection_available))
+            return;
+        game.command_flags |= hud_drag_held;
+        if (game.mouse_msg == right_down)
+            game.command_flags |= right_drag;
+        else
+            game.command_flags &= ~right_drag;
+        game.click_clock = clock;
+        game.drag_x0 = game.point_x;
+        game.drag_z0 = game.point_z;
+        game.drag_y0 = game.point_y;
+    } else {
+        const auto held = (game.command_flags & right_drag) ? right : left;
+        if (buttons != held) {
+            game.command_flags &= ~hud_drag_held;
+            if (buttons == both)
+                reset_order(desktop);
+            return;
+        }
+    }
+    game.drag_x1 = game.point_x;
+    game.drag_z1 = game.point_z;
+    game.drag_y1 = game.point_y;
 }
 
 bool hud_drag_active(

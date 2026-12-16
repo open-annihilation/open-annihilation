@@ -406,4 +406,13 @@ net_handle_unit_spawn(UnitEnv& env, uint8_t seat, const UnitSpawnMessage& messag
 /// @quirk Credit seat 10 skips the seat tally but still permits credit to a unit.
 void sim_remove_unit(UnitEnv& env, KingdomsUnit& unit);
 
+/// Accepts an effect column without changing the scene.
+/// @param point world location
+/// @param size requested width
+/// @param duration requested lifetime
+/// @param layer requested layer
+void sim_effect_column(
+    const map::CellPoint& point, int32_t size, int32_t duration, int32_t layer
+) noexcept;
+
 } // namespace oa::kingdoms::sim::core::units

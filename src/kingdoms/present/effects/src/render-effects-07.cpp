@@ -6,6 +6,7 @@
 #include "oa/kingdoms/present/effects/render_effects_07.hpp"
 
 #include "oa/base/rand15.hpp"
+#include "oa/sim/particles_shared/emit_sfx.hpp"
 #include "oa/kingdoms/present/effects.hpp"
 
 #include <cstdlib>
@@ -13,7 +14,6 @@
 namespace oa::kingdoms::present::effects {
 namespace {
 
-constexpr std::string_view k_pending[] = {"render_emit_piece_fx"};
 constexpr uint32_t smoke_limit = 10;
 constexpr uint32_t single_particle = 1;
 constexpr int32_t default_hold = 0;
@@ -42,6 +42,15 @@ void start_list(
     list.calls = operations;
 }
 
+/// Attach the list once. Later pieces append to the same model emitter.
+void attach_list(oa_ref32& link, EmitterSlot<ParticleChain>& slot, uint32_t limit) {
+    if (link)
+        return;
+    if (slot.reference)
+        start_list(slot.emitter, slot.sentinel, slot.head, slot.operations, limit);
+    link = slot.reference;
+}
+
 /// Selects the shared smoke or the model's own ten-puff list.
 void emit_puff(
     const KingdomsPoint& point,
@@ -53,12 +62,7 @@ void emit_puff(
 ) {
     oa_ref32 emitter = storage.shared;
     if (owner) {
-        if (!owner->smoke_emitter) {
-            auto& slot = storage.slot;
-            if (slot.reference)
-                start_list(slot.emitter, slot.sentinel, slot.head, slot.operations, smoke_limit);
-            owner->smoke_emitter = slot.reference;
-        }
+        attach_list(owner->smoke_emitter, storage.slot, smoke_limit);
         emitter = owner->smoke_emitter;
     }
     require(hooks.smoke, "render_spawn_smoke")(
@@ -97,7 +101,136 @@ void draw_sprites(
     leave_draw(hooks);
 }
 
+using Coordinates = std::array<int32_t, 3>;
+
+struct PieceEvent {
+    enum class Kind { thrust_flame, wake, white_smoke, black_smoke, sub_bubbles };
+    Kind kind{};
+    uint32_t unit{};
+    uint32_t piece{};
+    uint32_t code{};
+    int32_t flags{};
+    Coordinates first{};
+    Coordinates second{};
+};
+
+struct PieceSource {
+    Coordinates position{};
+};
+
+struct PieceSlot {
+    PieceSource* unit{};
+    uint32_t unit_index{};
+};
+
+KingdomsPoint point(const Coordinates& p) {
+    return {p[0], p[1], p[2]};
+}
+
+Coordinates coordinates(const KingdomsPoint& p) {
+    return {p.x, p.y, p.z};
+}
+
+/// Adapts the live model and its emitters to the shared piece dispatcher.
+struct PieceEffects {
+    const KingdomsGame& game;
+    const KingdomsUnit& actor;
+    KingdomsModelObject& model;
+    uint32_t index{};
+    const PieceEffectHooks& hooks;
+    const KingdomsModelPiece* piece{};
+    const KingdomsPoint* ends{};
+
+    bool visible(const PieceSlot&) const {
+        if (game.periodic_seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
+            not_implemented("piece viewer");
+        return require(hooks.visible, "piece sight")(
+                   hooks.context, game.players[game.periodic_seat], actor
+               ) != 0;
+    }
+
+    void refresh_transform(PieceSlot& slot) {
+        piece = &require(hooks.transform, "piece transform")(hooks.context, actor, index);
+        slot.unit->position = {actor.pos_x, actor.pos_y, actor.pos_z};
+    }
+
+    Coordinates piece_origin(const PieceSlot&, uint32_t) const {
+        return coordinates(piece->centre);
+    }
+
+    Coordinates piece_start(const PieceSlot&, uint32_t) {
+        ends = require(hooks.vertices, "piece vertices")(hooks.context, piece->vertices);
+        if (!ends)
+            not_implemented("piece endpoints");
+        return coordinates(ends[0]);
+    }
+
+    Coordinates piece_end(const PieceSlot&, uint32_t) const { return coordinates(ends[1]); }
+
+    int32_t sea_level_fixed() const { return static_cast<int32_t>(game.sea_level) << 16; }
+
+    void effect(const PieceEvent& event) const {
+        const auto a = point(event.first);
+        const auto b = point(event.second);
+        switch (event.kind) {
+        case PieceEvent::Kind::thrust_flame:
+            require(hooks.flame, "piece flame")(hooks.context, a, b, 1, event.flags, 7);
+            break;
+        case PieceEvent::Kind::wake:
+            require(hooks.wake, "piece wake")(hooks.context, a, b, event.flags, model);
+            break;
+        case PieceEvent::Kind::white_smoke:
+            require(hooks.smoke, "piece smoke")(hooks.context, a, model);
+            break;
+        case PieceEvent::Kind::black_smoke:
+            require(hooks.dark, "piece dark smoke")(hooks.context, a, model);
+            break;
+        case PieceEvent::Kind::sub_bubbles:
+            require(hooks.bubbles, "piece bubbles")(hooks.context, a, b, 8, 7);
+            break;
+        }
+    }
+
+    void other_effect(const PieceSlot&, const PieceEvent& event) const {
+        const auto a = point(event.first);
+        switch (event.code) {
+        case 0x104:
+        case 0x105:
+        case 0x106:
+            require(hooks.damage, "piece damage flame")(
+                hooks.context, a, static_cast<int32_t>(event.code - 0x104u), model
+            );
+            break;
+        case 0x107:
+        case 0x108:
+            require(hooks.picture, "piece picture")(
+                hooks.context, a, event.code == 0x107 ? game.fx_purpledeath_b : game.fx_pillar
+            );
+            break;
+        case 0x109:
+            require(hooks.steam, "piece steam")(hooks.context, a, model);
+            break;
+        default:
+            break;
+        }
+    }
+};
+
 } // namespace
+
+void render_emit_piece_fx(
+    const KingdomsGame& game,
+    const KingdomsUnit& unit,
+    KingdomsModelObject& model,
+    uint32_t piece,
+    int32_t code,
+    const PieceEffectHooks& hooks
+) {
+    PieceSource source{};
+    PieceSlot slot{&source, unit.slot_index};
+    PieceEffects effects{game, unit, model, piece, hooks};
+    oa::sim::particles_shared::emit_sfx<PieceEvent>(effects, effects, slot, piece, code);
+}
 
 void render_make_fx_list(
     const KingdomsPoint& from,
@@ -131,6 +264,20 @@ void render_make_fx_list(
 }
 
 void render_submerged_bubbles(const KingdomsPoint&, const KingdomsPoint&, int32_t, int32_t) {
+}
+
+void render_emit_damage_flame(
+    const KingdomsPoint& point,
+    int32_t variant,
+    KingdomsModelObject& owner,
+    EmitterSlot<ParticleChain>& slot,
+    const ParticleSpawnHooks& hooks
+) {
+    constexpr uint32_t flame_limit = 40;
+    attach_list(owner.damage_flame_emitter, slot, flame_limit);
+    require(hooks.damage, "render_spawn_spray_variants")(
+        hooks.context, owner.damage_flame_emitter, single_particle, point, variant
+    );
 }
 
 void render_construct_particle_emitter(
@@ -318,7 +465,7 @@ void render_subdivide_lightning(
 }
 
 std::span<const std::string_view> not_implemented_render_effects_07() noexcept {
-    return k_pending;
+    return {};
 }
 
 } // namespace oa::kingdoms::present::effects

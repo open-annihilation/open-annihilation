@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
 
 #include "oa/kingdoms/sim/orders/build_sites.hpp"
 #include "oa/kingdoms/sim/orders/ground_orders.hpp"
@@ -68,20 +69,6 @@ OA_ASSERT_OFFSET(RepairCollector, seat, 4);
 OA_ASSERT_OFFSET(RepairCollector, targets, 8);
 OA_ASSERT_OFFSET(RepairCollector, carrier, 0xc);
 
-/// Motion fields through the speed word. A zero movement class skips the probe.
-struct MotionView {
-    oa_ref32 navigator{};
-    oa_ref32 gate{};
-    uint8_t carried[0x18]{};
-    int32_t yard{};
-};
-
-OA_ASSERT_SIZE(MotionView, 0x24);
-OA_ASSERT_OFFSET(MotionView, navigator, 0);
-OA_ASSERT_OFFSET(MotionView, gate, 4);
-OA_ASSERT_OFFSET(MotionView, carried, 8);
-OA_ASSERT_OFFSET(MotionView, yard, 0x20);
-
 #pragma pack(pop)
 
 /// Readiness inputs from two different settings objects.
@@ -130,7 +117,7 @@ struct BuilderSquadHooks {
     KingdomsPlayer* (*unit_owner)(void* context, const KingdomsUnit& unit){};
 
     /// Motion fields. Must be set when the motion reference is nonzero and a field is read.
-    const MotionView* (*unit_motion)(void* context, const KingdomsUnit& unit){};
+    const movement::Motion* (*unit_motion)(void* context, const KingdomsUnit& unit){};
 
     /// The order named by a unit's current node.
     const KingdomsOrder* (*order_at)(void*, oa_ref32){};
@@ -147,7 +134,12 @@ struct BuilderSquadHooks {
     /// untouched. The destination gains the unit and the unit stores its index.
     void (*assign_squad)(void* context, KingdomsUnit& unit, int32_t squad_index){};
 
-    /// Nonzero, and for the search a value above zero, keeps the unit.
+    /// Damage of the chosen spell against the attacker. Zero prevents a counterattack.
+    int32_t (*weapon_damage)(
+        void* context, const KingdomsWeapon& weapon, const KingdomsUnit& unit
+    ){};
+
+    /// A value above zero keeps the unit in the search.
     int32_t (*unit_worth)(void* context, const KingdomsUnit& unit){};
 
     /// Nonzero skips the extra pair of draws. The seat is the builder's seat.
@@ -202,8 +194,8 @@ struct BuilderSquadHooks {
     /// Plays the commander alarm.
     void (*play_alarm)(void* context, KingdomsUnit& unit){};
 
-    /// Nonzero when a unit sound is already playing.
-    int32_t (*sound_playing)(void* context, KingdomsUnit& unit){};
+    /// Nonzero when the unit is in the view's list of visible slots.
+    int32_t (*on_screen)(void* context, KingdomsUnit& unit){};
 
     /// Plays the unit sound.
     void (*play_unit_sound)(void* context, KingdomsUnit& unit){};
@@ -215,7 +207,7 @@ struct BuilderSquadHooks {
 }
 
 /// Byte compared with 7 and with 1. A finished feature stores 9.
-[[nodiscard]] inline uint8_t& unit_credit_state(KingdomsUnit& unit) noexcept {
+[[nodiscard]] inline uint8_t unit_credit_state(const KingdomsUnit& unit) noexcept {
     return unit.credit_state;
 }
 
@@ -265,7 +257,7 @@ void sim_react_to_nearby_unit(
 ///
 /// The scan starts one cell outside the footprint and runs through the footprint size. A
 /// living unit of the same seat, other than this one, with motion, counts as found when its
-/// motion yard is set or a cell of its footprint has the yard mark. Activity bit 0 clear and
+/// speed is nonzero or a cell of its footprint has the yard mark. Activity bit 0 clear and
 /// a find issues Activate. Activity bit 0 set and no find issues Deactivate.
 void sim_activate_around_unit(
     KingdomsGame& game, KingdomsUnit& unit, const BuilderSquadHooks& hooks

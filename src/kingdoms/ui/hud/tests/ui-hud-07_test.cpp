@@ -2530,6 +2530,7 @@ struct Call {
 struct Fixture {
     KingdomsGame game{};
     BattleView view{game};
+    const KingdomsUnit* plate_unit{};
     KingdomsUnit unit{};
     KingdomsUnitDef def{};
     std::array<char, 16> custom{0, 'O', 'a', 'k'};
@@ -2679,12 +2680,16 @@ struct Fixture {
             OA_CHECK(d == 33);
             self(p).take("bind", {device, word(stage), word(texture)});
         };
-        h.quad =
-            [](void* p, oa_ref32 d, oa_ref32 texture, std::span<const TerrainVertex, 4> vertices) {
-                OA_CHECK(d == 33);
-                self(p).take("quad", {device, word(texture), stack});
-                self(p).check_vertices(vertices);
-            };
+        h.quad = [](void* p,
+                    oa_ref32 d,
+                    oa_ref32 texture,
+                    std::span<const TerrainVertex, 4> vertices,
+                    const KingdomsUnit* anchor) {
+            OA_CHECK(d == 33);
+            self(p).take("quad", {device, word(texture), stack});
+            self(p).check_vertices(vertices);
+            self(p).plate_unit = anchor;
+        };
         h.lines = [](void* p, oa_ref32 d, int32_t kind, std::span<const TerrainVertex> vertices) {
             OA_CHECK(d == 33);
             self(p).take("lines", {device, word(kind), stack, word(uint32_t(vertices.size()))});
@@ -3010,6 +3015,7 @@ void test_bars() {
         f.unit.def = 8;
         f.def.max_damage = c.def_maximum;
         ui_hud_draw_selection_plate(f.view, f.unit, c.x, c.y);
+        OA_CHECK(f.plate_unit == (c.unit_health > 0 ? &f.unit : nullptr));
         f.finish();
     }
 }

@@ -64,8 +64,9 @@ struct ValueWorld {
     calls::PieceTable table{};
     std::span<calls::PieceMachine> machines{};
 
-    /// The health service returns the unit's whole veteran level.
-    int32_t (*veteran_level)(const KingdomsUnit&){};
+    void* health_context{};
+    /// Returns the unit's whole veteran level. A missing service ends the query.
+    int32_t (*veteran_level)(void* context, const KingdomsUnit&){};
     /// Piece reads use the calling machine, piece number and axis.
     decltype(&cob_read_static_var) position{cob_read_static_var};
     decltype(&cob_read_script_short) angle{cob_read_script_short};

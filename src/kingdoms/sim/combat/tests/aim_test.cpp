@@ -20,6 +20,225 @@ using namespace oa::kingdoms::sim::combat;
 namespace calls = oa::kingdoms::sim::script::calls;
 
 // clang-format off
+// Reference cases, generated: set rjgsvyjhkj, 8 cases. Do not edit by hand.
+enum GroundRangeBuffer : int8_t { ground_range_actor, ground_range_point, ground_range_weapon, ground_range_behavior, ground_range_table };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GroundRangeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct GroundRangeCase {
+    const char* name{};
+    GroundRangeRef actor_ref{};
+    GroundRangeRef point_ref{};
+    uint32_t slot{};
+    GroundRangeRef actor_weapon0{};
+    GroundRangeRef actor_weapon1{};
+    GroundRangeRef actor_weapon2{};
+    int32_t point_xyz[3]{};
+    GroundRangeRef weapon_behavior{};
+    GroundRangeRef behavior_table{};
+    uint32_t table_check{};
+    int32_t result{};
+    /// Index into ground_range_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr GroundRangeCase ground_range_cases[] = {
+    {"empty", {ground_range_actor, 0}, {ground_range_point, 0}, 0u, {-1, 0}, {ground_range_weapon, 0}, {-1, 0}, {-32768, 761, 65537}, {ground_range_behavior, 0}, {ground_range_table, 0}, 5440768u, 0, 0, 0},
+    {"disabled", {ground_range_actor, 0}, {ground_range_point, 0}, 2u, {ground_range_weapon, 0}, {-1, 0}, {-1, 0}, {-32768, 761, 65537}, {ground_range_behavior, 0}, {ground_range_table, 0}, 5440768u, 0, 0, 0},
+    {"first", {ground_range_actor, 0}, {ground_range_point, 0}, 0u, {ground_range_weapon, 0}, {-1, 0}, {-1, 0}, {-32768, 761, 65537}, {ground_range_behavior, 0}, {ground_range_table, 0}, 5440768u, 7, 0, 1},
+    {"second", {ground_range_actor, 0}, {ground_range_point, 0}, 1u, {-1, 0}, {ground_range_weapon, 0}, {-1, 0}, {-32768, 761, 65537}, {ground_range_behavior, 0}, {ground_range_table, 0}, 5440768u, 0, 1, 1},
+    {"third", {ground_range_actor, 0}, {ground_range_point, 0}, 2u, {-1, 0}, {-1, 0}, {ground_range_weapon, 0}, {-32768, 761, 65537}, {ground_range_behavior, 0}, {ground_range_table, 0}, 5440768u, 305419776, 2, 1},
+    {"signed", {ground_range_actor, 0}, {ground_range_point, 0}, 65281u, {-1, 0}, {ground_range_weapon, 0}, {-1, 0}, {-32768, 761, 65537}, {ground_range_behavior, 0}, {ground_range_table, 0}, 5440768u, -9, 3, 1},
+    {"high bits", {ground_range_actor, 0}, {ground_range_point, 0}, 4294967042u, {-1, 0}, {-1, 0}, {ground_range_weapon, 0}, {-32768, 761, 65537}, {ground_range_behavior, 0}, {ground_range_table, 0}, 5440768u, 2147483647, 4, 1},
+    {"empty high", {ground_range_actor, 0}, {ground_range_point, 0}, 256u, {-1, 0}, {-1, 0}, {ground_range_weapon, 0}, {-32768, 761, 65537}, {ground_range_behavior, 0}, {ground_range_table, 0}, 5440768u, 0, 5, 0},
+};
+enum GroundRangeCalled : uint8_t { ground_range_calls_accepts };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct GroundRangeCall {
+    GroundRangeCalled called{};
+    uint8_t argument_count{};
+    GroundRangeRef arguments[4]{};
+    GroundRangeRef result{};
+};
+inline constexpr GroundRangeCall ground_range_calls[] = {
+    {ground_range_calls_accepts, 4, {{ground_range_behavior, 0}, {ground_range_actor, 0}, {ground_range_point, 0}, {ground_range_weapon, 0}}, {-1, 7}},
+    {ground_range_calls_accepts, 4, {{ground_range_behavior, 0}, {ground_range_actor, 0}, {ground_range_point, 0}, {ground_range_weapon, 0}}, {-1, 0}},
+    {ground_range_calls_accepts, 4, {{ground_range_behavior, 0}, {ground_range_actor, 0}, {ground_range_point, 0}, {ground_range_weapon, 0}}, {-1, 305419776}},
+    {ground_range_calls_accepts, 4, {{ground_range_behavior, 0}, {ground_range_actor, 0}, {ground_range_point, 0}, {ground_range_weapon, 0}}, {-1, 4294967287}},
+    {ground_range_calls_accepts, 4, {{ground_range_behavior, 0}, {ground_range_actor, 0}, {ground_range_point, 0}, {ground_range_weapon, 0}}, {-1, 2147483647}},
+};
+// End of reference cases rjgsvyjhkj.
+
+// Reference cases, generated: set rtypvpymkj, 12 cases. Do not edit by hand.
+enum GroundAimBuffer : int8_t { ground_aim_actor, ground_aim_point, ground_aim_definition };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GroundAimRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct GroundAimCase {
+    const char* name{};
+    GroundAimRef actor_ref{};
+    GroundAimRef point_ref{};
+    uint32_t slot{};
+    GroundAimRef actor_definition{};
+    uint32_t actor_dirty{};
+    uint32_t actor_flags{};
+    uint32_t actor_target0[4]{};
+    uint32_t actor_target1[4]{};
+    uint32_t actor_target2[4]{};
+    int32_t point_xyz[3]{};
+    uint32_t definition_traits{};
+    /// Index into ground_aim_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr GroundAimCase ground_aim_cases[] = {
+    {"first", {ground_aim_actor, 0}, {ground_aim_point, 0}, 0u, {ground_aim_definition, 0}, 4294967295u, 2164260864u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {305463295, -53107, 372479}, 1u, 0, 6},
+    {"second", {ground_aim_actor, 0}, {ground_aim_point, 0}, 1u, {ground_aim_definition, 0}, 4262002687u, 1090519040u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {-1, -53107, -32768}, 65537u, 6, 4},
+    {"third", {ground_aim_actor, 0}, {ground_aim_point, 0}, 2u, {ground_aim_definition, 0}, 32964608u, 2164260864u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {-65537, -53107, 65535}, 65537u, 10, 5},
+    {"all slots", {ground_aim_actor, 0}, {ground_aim_point, 0}, 1u, {ground_aim_definition, 0}, 2863289685u, 3238002688u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {65536, -53107, 0}, 65537u, 15, 3},
+    {"other slot", {ground_aim_actor, 0}, {ground_aim_point, 0}, 1u, {ground_aim_definition, 0}, 4294967295u, 2164260864u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {0, -53107, 0}, 65537u, 18, 0},
+    {"inactive", {ground_aim_actor, 0}, {ground_aim_point, 0}, 0u, {ground_aim_definition, 0}, 32964608u, 1090519040u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {-1, -53107, -1}, 65537u, 18, 0},
+    {"marker", {ground_aim_actor, 0}, {ground_aim_point, 0}, 0u, {ground_aim_definition, 0}, 4294967295u, 16777216u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {(-2147483647 - 1), -53107, (-2147483647 - 1)}, 65537u, 18, 5},
+    {"last marker", {ground_aim_actor, 0}, {ground_aim_point, 0}, 2u, {ground_aim_definition, 0}, 16777216u, 3238002688u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {2147483647, -53107, -2147418113}, 65537u, 23, 4},
+    {"next height", {ground_aim_actor, 0}, {ground_aim_point, 0}, 1u, {ground_aim_definition, 0}, 65536u, 16777216u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {0, -53107, -2147418112}, 1u, 27, 3},
+    {"maximum", {ground_aim_actor, 0}, {ground_aim_point, 0}, 2u, {ground_aim_definition, 0}, 0u, 1090519040u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {2147483647, -53107, 2147483647}, 1u, 30, 4},
+    {"zero", {ground_aim_actor, 0}, {ground_aim_point, 0}, 0u, {ground_aim_definition, 0}, 2289526357u, 16777216u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {0, -53107, 0}, 1u, 34, 3},
+    {"cannot clear unselected", {ground_aim_actor, 0}, {ground_aim_point, 0}, 2u, {ground_aim_definition, 0}, 4294967295u, 16777216u, {2147483652u, 100u, 4026531841u, 327682u}, {2147483653u, 101u, 4026531842u, 327683u}, {2147483654u, 102u, 4026531843u, 327684u}, {3, -53107, (-2147483647 - 1)}, 65537u, 37, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct GroundAimChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr GroundAimChange ground_aim_changes[] = {
+    {ground_aim_actor, 16, 0x34},
+    {ground_aim_actor, 17, 0x12},
+    {ground_aim_actor, 18, 0x05},
+    {ground_aim_actor, 19, 0x00},
+    {ground_aim_actor, 210, 0x08},
+    {ground_aim_actor, 211, 0xfe},
+    {ground_aim_actor, 44, 0xff},
+    {ground_aim_actor, 45, 0xff},
+    {ground_aim_actor, 46, 0xff},
+    {ground_aim_actor, 47, 0xff},
+    {ground_aim_actor, 72, 0xfe},
+    {ground_aim_actor, 73, 0xff},
+    {ground_aim_actor, 75, 0x00},
+    {ground_aim_actor, 210, 0x00},
+    {ground_aim_actor, 211, 0x00},
+    {ground_aim_actor, 44, 0x01},
+    {ground_aim_actor, 47, 0x00},
+    {ground_aim_actor, 210, 0x08},
+    {ground_aim_actor, 16, 0x00},
+    {ground_aim_actor, 17, 0x80},
+    {ground_aim_actor, 18, 0x01},
+    {ground_aim_actor, 210, 0x08},
+    {ground_aim_actor, 211, 0xfe},
+    {ground_aim_actor, 72, 0xff},
+    {ground_aim_actor, 73, 0x7f},
+    {ground_aim_actor, 74, 0x01},
+    {ground_aim_actor, 211, 0x00},
+    {ground_aim_actor, 44, 0x00},
+    {ground_aim_actor, 46, 0x01},
+    {ground_aim_actor, 210, 0x00},
+    {ground_aim_actor, 72, 0xff},
+    {ground_aim_actor, 73, 0x7f},
+    {ground_aim_actor, 74, 0xff},
+    {ground_aim_actor, 75, 0x7f},
+    {ground_aim_actor, 16, 0x00},
+    {ground_aim_actor, 19, 0x00},
+    {ground_aim_actor, 210, 0x00},
+};
+// End of reference cases rtypvpymkj.
+// clang-format on
+
+/// The range dispatch uses the original behavior, caster, point and weapon in that order.
+void check_ground_range() {
+    for (const auto& row : ground_range_cases) {
+        KingdomsUnit caster{};
+        const map::CellPoint point{row.point_xyz[0], row.point_xyz[1], row.point_xyz[2]};
+        KingdomsWeapon weapons[2]{};
+        weapons[1].behavior = 31;
+        const GroundRangeRef slots[] = {row.actor_weapon0, row.actor_weapon1, row.actor_weapon2};
+        for (size_t i = 0; i < std::size(slots); ++i)
+            caster.weapons[i].weapon = slots[i].buffer == ground_range_weapon ? 1 : 0;
+
+        struct Dispatch {
+            const KingdomsUnit& unit;
+            const map::CellPoint& point;
+            const KingdomsWeapon& weapon;
+            std::span<const GroundRangeCall> remaining;
+        } dispatch{
+            caster,
+            point,
+            weapons[1],
+            std::span(ground_range_calls).subspan(row.first_call, row.call_count)
+        };
+
+        ShotEnv shots{};
+        shots.weapons = {weapons, 2};
+        core::units::UnitEnv world{};
+        world.shots = &shots;
+        Announcements env{world};
+        env.calls.context = &dispatch;
+        env.calls.point_range = [](void* owner,
+                                   oa_ref32 behavior,
+                                   const KingdomsUnit& unit,
+                                   const map::CellPoint& target,
+                                   const KingdomsWeapon& spell) -> int32_t {
+            auto& observed = *static_cast<Dispatch*>(owner);
+            OA_CHECK(!observed.remaining.empty());
+            if (observed.remaining.empty())
+                return 0;
+            const auto& call = observed.remaining.front();
+            observed.remaining = observed.remaining.subspan(1);
+            OA_CHECK(call.called == ground_range_calls_accepts && call.argument_count == 4);
+            OA_CHECK(call.arguments[0].buffer == ground_range_behavior && behavior == 31);
+            OA_CHECK(call.arguments[1].buffer == ground_range_actor && &unit == &observed.unit);
+            OA_CHECK(call.arguments[2].buffer == ground_range_point && &target == &observed.point);
+            OA_CHECK(call.arguments[3].buffer == ground_range_weapon && &spell == &observed.weapon);
+            return static_cast<int32_t>(call.result.offset);
+        };
+        OA_CHECK(sim_weapon_accepts_point(env, caster, point, row.slot) == row.result);
+        OA_CHECK(dispatch.remaining.empty());
+    }
+}
+
+/// Compares all three targets and the rest of the packed caster after a ground order.
+void check_ground_aim() {
+    for (const auto& row : ground_aim_cases) {
+        KingdomsUnitDef type{};
+        type.trait_flags = row.definition_traits;
+        ShotEnv env{};
+        env.definitions = {&type, 1};
+        KingdomsUnit caster{};
+        caster.flags = row.actor_flags;
+        caster.dirty_bits = row.actor_dirty;
+        const uint32_t* targets[] = {row.actor_target0, row.actor_target1, row.actor_target2};
+        for (size_t i = 0; i < std::size(targets); ++i)
+            std::memcpy(caster.weapons[i].block_after_weapon, targets[i], sizeof(WeaponTarget));
+        auto expected = caster;
+        for (const auto& change :
+             std::span(ground_aim_changes).subspan(row.first_change, row.change_count)) {
+            OA_CHECK(change.buffer == ground_aim_actor && change.offset < sizeof(expected));
+            if (change.offset < sizeof(expected))
+                reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        const map::CellPoint point{row.point_xyz[0], row.point_xyz[1], row.point_xyz[2]};
+        sim_aim_ground(env, caster, point, row.slot);
+        OA_CHECK(std::memcmp(&caster, &expected, sizeof caster) == 0);
+    }
+}
+
+// clang-format off
 // Reference cases, generated: set tzsgrxjrzy, 22 cases. Do not edit by hand.
 enum SpellPointBuffer : int8_t { spell_point_unit, spell_point_type, spell_point_game, spell_point_pool, spell_point_tiles, spell_point_spell, spell_point_move, spell_point_point };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1555,6 +1774,449 @@ inline constexpr UnitMinCase unit_min_cases[] = {
     {{unit_min_unit, 0}, {unit_min_target, 0}, {unit_min_spell, 0}, 0, 71, 0, (-2147483647 - 1), -500000000, 0, 46340, 1},
 };
 // End of reference cases smxsqrmrvs.
+// Reference cases, generated: set vknxrypspt, 33 cases. Do not edit by hand.
+enum FlyAimBuffer : int8_t { fly_aim_unit, fly_aim_type, fly_aim_game, fly_aim_pool, fly_aim_tiles, fly_aim_spell, fly_aim_move, fly_aim_behavior, fly_aim_methods, fly_aim_motion, fly_aim_answer, fly_aim_nav, fly_aim_table };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FlyAimRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct FlyAimCase {
+    const char* name{};
+    FlyAimRef self{};
+    FlyAimRef actor{};
+    FlyAimRef equipped{};
+    FlyAimRef unit_type{};
+    uint32_t unit_script{};
+    uint32_t unit_flags{};
+    int32_t unit_x{};
+    int32_t unit_y{};
+    int32_t unit_z{};
+    FlyAimRef unit_spell{};
+    uint32_t unit_pick{};
+    FlyAimRef unit_motion{};
+    uint16_t unit_yaw{};
+    uint32_t unit_mana{};
+    uint16_t unit_timer{};
+    uint16_t unit_a{};
+    uint16_t unit_b{};
+    uint16_t unit_state{};
+    int32_t unit_prior{};
+    uint32_t unit_dirty{};
+    uint32_t type_traits{};
+    uint16_t type_turn{};
+    uint32_t type_special{};
+    FlyAimRef game_first{};
+    FlyAimRef game_last{};
+    uint32_t game_width{};
+    uint32_t game_height{};
+    uint8_t game_sea{};
+    FlyAimRef game_tiles{};
+    uint32_t pool_flags{};
+    FlyAimRef pool_motion{};
+    int32_t pool_x{};
+    int32_t pool_y{};
+    int32_t pool_z{};
+    uint8_t tiles_h0{};
+    uint8_t tiles_h1{};
+    uint8_t tiles_h2{};
+    uint8_t tiles_h3{};
+    uint32_t spell_flags{};
+    uint32_t spell_step{};
+    int32_t spell_divisor{};
+    uint32_t spell_price{};
+    uint16_t spell_tolerance{};
+    int32_t spell_minimum{};
+    int32_t move_x{};
+    int32_t move_y{};
+    int32_t move_z{};
+    FlyAimRef behavior_methods{};
+    uint32_t methods_direct{};
+    uint32_t methods_calculate{};
+    uint32_t methods_unit{};
+    uint32_t methods_point{};
+    FlyAimRef motion_path{};
+    int16_t motion_heading{};
+    uint16_t motion_flags{};
+    uint16_t answer_a{};
+    uint16_t answer_b{};
+    FlyAimRef nav_methods{};
+    uint8_t nav_flags{};
+    FlyAimRef match{};
+    int32_t result{};
+    /// Index into fly_aim_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into fly_aim_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr FlyAimCase fly_aim_cases[] = {
+    {"clear", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 0, 12, 0, 7},
+    {"busy", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 40u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 12, 2, 7, 2},
+    {"all retry bits", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 224u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 14, 2, 9, 2},
+    {"waiting on script", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 128u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 16, 2, 11, 2},
+    {"new aim", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 65304u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 65524u, 65266u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 18, 14, 13, 7},
+    {"indirect", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 32, 14, 20, 9},
+    {"no aim", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483648u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 46, 1, 29, 0},
+    {"no motion", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483648u, {-1, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 47, 0, 29, 0},
+    {"not selected", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 2147483680u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 47, 1, 29, 0},
+    {"stale", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 0u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 48, 2, 29, 1},
+    {"not marked", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483648u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 0u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 50, 0, 30, 0},
+    {"unit out of range", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 50, 1, 30, 1},
+    {"unit allowed", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 51, 12, 31, 7},
+    {"ground out of range", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 9u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 63, 1, 38, 1},
+    {"ground allowed", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 9u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 64, 8, 39, 6},
+    {"on land", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 786439u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 72, 9, 45, 6},
+    {"under water", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 65537u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 81, 9, 51, 6},
+    {"on land led", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 786439u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 90, 9, 57, 6},
+    {"no turn", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 0u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 99, 10, 63, 7},
+    {"fixed", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {-1, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 109, 10, 70, 7},
+    {"in flight", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 67584u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 119, 10, 77, 7},
+    {"hover", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 134285312u, 0u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 129, 12, 84, 7},
+    {"other trait", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 134283264u, 0u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 141, 10, 91, 7},
+    {"below minimum", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 0, 0, 0, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 196608, -210, 196608, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 5, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 151, 1, 98, 0},
+    {"at minimum", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 0, 0, 0, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 196608, 20000, 262144, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 5, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 152, 10, 98, 7},
+    {"below ground minimum", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 0, 0, 0, {fly_aim_spell, 0}, 262147u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 6, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 162, 1, 105, 0},
+    {"at ground minimum", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 0, 0, 0, {fly_aim_spell, 0}, 262147u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 5, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 163, 9, 105, 6},
+    {"dirty bit already set", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 1048608u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 99, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 172, 0, 111, 0},
+    {"third slot", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 10u, 97, 21u, 0u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 172, 7, 111, 6},
+    {"second slot", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483649u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 9u, 97, 21u, 0u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {fly_aim_nav, 0}, 938, 16u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 1, 179, 7, 117, 6},
+    {"no heading to clear, no navigator, flags 0", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483648u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {-1, 0}, 938, 0u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 186, 0, 123, 0},
+    {"no heading to clear, no navigator, flags 65519", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483648u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {-1, 0}, 938, 65519u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 186, 0, 123, 0},
+    {"no heading to clear, no navigator, flags 1", {fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {fly_aim_type, 0}, 41u, 32u, 4096, -65535, 83, {fly_aim_spell, 0}, 2147483648u, {fly_aim_motion, 0}, 0u, 1092616192u, 0u, 11u, 17u, 8u, 97, 21u, 65536u, 1u, 16u, {fly_aim_pool, 0}, {fly_aim_pool, 312}, 2u, 2u, 22u, {fly_aim_tiles, 0}, 16777216u, {fly_aim_move, 0}, 5362347, 731, 60872, 4u, 80u, 160u, 97u, 0u, 39017u, 3, 1092616192u, 10u, 0, 123456, -25311, 33, {fly_aim_methods, 0}, 5318160u, 5318176u, 5318192u, 5318208u, {-1, 0}, 938, 1u, 15u, 14u, {fly_aim_table, 0}, 2u, {fly_aim_game, 0}, 0, 186, 0, 123, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FlyAimChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr FlyAimChange fly_aim_changes[] = {
+    {fly_aim_unit, 20, 0xab},
+    {fly_aim_unit, 21, 0xd2},
+    {fly_aim_unit, 22, 0x51},
+    {fly_aim_unit, 24, 0xdb},
+    {fly_aim_unit, 25, 0x02},
+    {fly_aim_unit, 28, 0xc8},
+    {fly_aim_unit, 29, 0xed},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_motion, 52, 0x8a},
+    {fly_aim_motion, 53, 0xbf},
+    {fly_aim_motion, 52, 0x8a},
+    {fly_aim_motion, 53, 0xbf},
+    {fly_aim_motion, 52, 0x8a},
+    {fly_aim_motion, 53, 0xbf},
+    {fly_aim_motion, 52, 0x8a},
+    {fly_aim_motion, 53, 0xbf},
+    {fly_aim_unit, 20, 0xab},
+    {fly_aim_unit, 21, 0xd2},
+    {fly_aim_unit, 22, 0x51},
+    {fly_aim_unit, 24, 0xdb},
+    {fly_aim_unit, 25, 0x02},
+    {fly_aim_unit, 28, 0xc8},
+    {fly_aim_unit, 29, 0xed},
+    {fly_aim_unit, 34, 0xf4},
+    {fly_aim_unit, 35, 0xff},
+    {fly_aim_unit, 36, 0xf2},
+    {fly_aim_unit, 37, 0xfe},
+    {fly_aim_unit, 38, 0xf0},
+    {fly_aim_motion, 52, 0x8a},
+    {fly_aim_motion, 53, 0xbf},
+    {fly_aim_unit, 20, 0xa9},
+    {fly_aim_unit, 21, 0xd1},
+    {fly_aim_unit, 22, 0x96},
+    {fly_aim_unit, 24, 0x94},
+    {fly_aim_unit, 25, 0xdd},
+    {fly_aim_unit, 26, 0xf1},
+    {fly_aim_unit, 27, 0xff},
+    {fly_aim_unit, 28, 0x80},
+    {fly_aim_unit, 29, 0xf2},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_motion, 52, 0xbf},
+    {fly_aim_motion, 53, 0xbf},
+    {fly_aim_motion, 54, 0x00},
+    {fly_aim_motion, 54, 0x00},
+    {fly_aim_unit, 16, 0x00},
+    {fly_aim_motion, 54, 0x00},
+    {fly_aim_unit, 210, 0x10},
+    {fly_aim_unit, 20, 0xab},
+    {fly_aim_unit, 21, 0xd2},
+    {fly_aim_unit, 22, 0x51},
+    {fly_aim_unit, 24, 0xdb},
+    {fly_aim_unit, 25, 0x02},
+    {fly_aim_unit, 28, 0xc8},
+    {fly_aim_unit, 29, 0xed},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_motion, 52, 0x8a},
+    {fly_aim_motion, 53, 0xbf},
+    {fly_aim_unit, 210, 0x10},
+    {fly_aim_unit, 20, 0x00},
+    {fly_aim_unit, 22, 0x09},
+    {fly_aim_unit, 26, 0x2e},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_motion, 52, 0x01},
+    {fly_aim_motion, 53, 0xc0},
+    {fly_aim_unit, 20, 0x00},
+    {fly_aim_unit, 22, 0x07},
+    {fly_aim_unit, 26, 0x6d},
+    {fly_aim_unit, 30, 0x0c},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_motion, 52, 0x5c},
+    {fly_aim_motion, 53, 0x95},
+    {fly_aim_unit, 20, 0x00},
+    {fly_aim_unit, 22, 0x01},
+    {fly_aim_unit, 26, 0x16},
+    {fly_aim_unit, 30, 0x01},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_motion, 52, 0xb6},
+    {fly_aim_motion, 53, 0x9e},
+    {fly_aim_unit, 20, 0x00},
+    {fly_aim_unit, 22, 0x07},
+    {fly_aim_unit, 26, 0x6d},
+    {fly_aim_unit, 30, 0x0c},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_motion, 52, 0x5c},
+    {fly_aim_motion, 53, 0x95},
+    {fly_aim_unit, 20, 0xab},
+    {fly_aim_unit, 21, 0xd2},
+    {fly_aim_unit, 22, 0x51},
+    {fly_aim_unit, 24, 0xdb},
+    {fly_aim_unit, 25, 0x02},
+    {fly_aim_unit, 28, 0xc8},
+    {fly_aim_unit, 29, 0xed},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_unit, 20, 0xab},
+    {fly_aim_unit, 21, 0xd2},
+    {fly_aim_unit, 22, 0x51},
+    {fly_aim_unit, 24, 0xdb},
+    {fly_aim_unit, 25, 0x02},
+    {fly_aim_unit, 28, 0xc8},
+    {fly_aim_unit, 29, 0xed},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_unit, 20, 0xab},
+    {fly_aim_unit, 21, 0xd2},
+    {fly_aim_unit, 22, 0x51},
+    {fly_aim_unit, 24, 0xdb},
+    {fly_aim_unit, 25, 0x02},
+    {fly_aim_unit, 28, 0xc8},
+    {fly_aim_unit, 29, 0xed},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_unit, 20, 0xab},
+    {fly_aim_unit, 21, 0xd2},
+    {fly_aim_unit, 22, 0x51},
+    {fly_aim_unit, 24, 0xdb},
+    {fly_aim_unit, 25, 0x02},
+    {fly_aim_unit, 28, 0xc8},
+    {fly_aim_unit, 29, 0xed},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_motion, 52, 0x8a},
+    {fly_aim_motion, 53, 0xbf},
+    {fly_aim_unit, 20, 0xab},
+    {fly_aim_unit, 21, 0xd2},
+    {fly_aim_unit, 22, 0x51},
+    {fly_aim_unit, 24, 0xdb},
+    {fly_aim_unit, 25, 0x02},
+    {fly_aim_unit, 28, 0xc8},
+    {fly_aim_unit, 29, 0xed},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_unit, 210, 0x10},
+    {fly_aim_unit, 20, 0x00},
+    {fly_aim_unit, 22, 0x03},
+    {fly_aim_unit, 24, 0x20},
+    {fly_aim_unit, 25, 0x4e},
+    {fly_aim_unit, 30, 0x04},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_motion, 52, 0x38},
+    {fly_aim_motion, 53, 0x9a},
+    {fly_aim_unit, 210, 0x10},
+    {fly_aim_unit, 20, 0x00},
+    {fly_aim_unit, 22, 0x03},
+    {fly_aim_unit, 26, 0x32},
+    {fly_aim_unit, 30, 0x04},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe0},
+    {fly_aim_motion, 52, 0x38},
+    {fly_aim_motion, 53, 0x9a},
+    {fly_aim_unit, 20, 0x00},
+    {fly_aim_unit, 26, 0x16},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe2},
+    {fly_aim_motion, 52, 0x2d},
+    {fly_aim_motion, 53, 0x3f},
+    {fly_aim_unit, 20, 0x00},
+    {fly_aim_unit, 26, 0x16},
+    {fly_aim_unit, 34, 0x0f},
+    {fly_aim_unit, 36, 0x0e},
+    {fly_aim_unit, 38, 0xe1},
+    {fly_aim_motion, 52, 0x2d},
+    {fly_aim_motion, 53, 0x3f},
+};
+enum FlyAimCalled : uint8_t { fly_aim_calls_script, fly_aim_calls_sweet, fly_aim_calls_origin, fly_aim_calls_direct, fly_aim_calls_solve, fly_aim_calls_unit_range, fly_aim_calls_ground_range, fly_aim_calls_send };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct FlyAimCall {
+    FlyAimCalled called{};
+    uint8_t argument_count{};
+    FlyAimRef arguments[9]{};
+    FlyAimRef result{};
+};
+inline constexpr FlyAimCall fly_aim_calls[] = {
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 0}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 0}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 65524}, {-1, 65266}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 65524}, {-1, 65266}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 0}},
+    {fly_aim_calls_sweet, 2, {{fly_aim_pool, 312}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 0}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 0}},
+    {fly_aim_calls_sweet, 2, {{fly_aim_pool, 312}, {fly_aim_unit, 20}}, {-1, 0}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 0}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 256}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 0}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_ground_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {-2, 0}, {fly_aim_spell, 0}}, {-1, 0}},
+    {fly_aim_calls_ground_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {-2, 0}, {fly_aim_spell, 0}}, {-1, 256}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 0}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_ground_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {-2, 0}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 0}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_ground_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {-2, 0}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 0}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_ground_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {-2, 0}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 0}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 0}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {-1, 65536}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {-1, 65536}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {-1, 67584}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 0}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {-1, 134283264}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_unit_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_pool, 312}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 0}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_ground_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {-2, 0}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 0}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_ground_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {-2, 0}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 2}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 2}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 2}}, {-1, 0}},
+    {fly_aim_calls_ground_range, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {-2, 0}, {fly_aim_spell, 0}}, {-1, 1}},
+    {fly_aim_calls_origin, 4, {{fly_aim_unit, 0}, {-2, 0}, {fly_aim_table, 1}, {-1, 4294967295}}, {-1, 0}},
+    {fly_aim_calls_direct, 1, {{fly_aim_behavior, 0}}, {-1, 1}},
+    {fly_aim_calls_solve, 4, {{fly_aim_behavior, 0}, {fly_aim_unit, 0}, {fly_aim_unit, 12}, {-2, 0}}, {-1, 0}},
+    {fly_aim_calls_script, 9, {{-1, 41}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 3}, {-1, 15}, {-1, 14}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {fly_aim_calls_send, 4, {{fly_aim_unit, 0}, {-1, 15}, {-1, 14}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases vknxrypspt.
+
 // clang-format on
 
 // World vectors recorded at the behavior call, in case order.
@@ -1788,12 +2450,12 @@ void check_points() {
     }
 }
 
-template <class Call>
+template <class Call, class Path = movement::Navigator>
 struct AimScene : Scene {
     oa::kingdoms::sim::core::walk::WalkHooks walk{};
     std::span<const Call> remaining_calls;
     map::CellPoint delta{}, ground{};
-    movement::Navigator path{};
+    Path path{};
     bool queried_origin{};
 
     uint16_t new_a{}, new_b{};
@@ -1970,9 +2632,15 @@ struct AimScene : Scene {
             motions[1].rest_heading = row.motion_heading;
             motions[1].flags = row.motion_flags;
             motions[1].navigator = row.motion_path.buffer < 0 ? 0 : 1;
-            path.flags = row.nav_flags;
-            if (motions[1].navigator)
-                world.motion.paths = {&path, 1};
+            if constexpr (requires { path.flags; }) {
+                path.flags = row.nav_flags;
+                if (motions[1].navigator)
+                    world.motion.paths = {&path, 1};
+            } else {
+                path.flag = row.nav_flags;
+                if (motions[1].navigator)
+                    world.motion.local_flyers = {&path, 1};
+            }
             env.calls.unit_range = unit_range;
             env.calls.point_range = ground_range;
             env.calls.send_aim = send;
@@ -2017,6 +2685,166 @@ struct AimScene : Scene {
     }
 };
 
+// clang-format off
+// Reference cases, generated: set nwnnkkvsyy, 8 cases. Do not edit by hand.
+enum SlotNearBuffer : int8_t { slot_near_unit, slot_near_target, slot_near_spell };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SlotNearRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SlotNearCase {
+    const char* name{};
+    SlotNearRef actor{};
+    SlotNearRef other{};
+    uint32_t slot{};
+    SlotNearRef unit_first{};
+    SlotNearRef unit_second{};
+    SlotNearRef unit_third{};
+    int32_t unit_x{};
+    int32_t unit_y{};
+    int32_t unit_z{};
+    int32_t target_x{};
+    int32_t target_y{};
+    int32_t target_z{};
+    int32_t spell_minimum{};
+    int32_t result{};
+};
+inline constexpr SlotNearCase slot_near_cases[] = {
+    {"empty", {slot_near_unit, 0}, {slot_near_target, 0}, 2u, {-1, 0}, {-1, 0}, {-1, 0}, 1376256, -715233, -720896, 1703936, 21085000, 0, 0, 1},
+    {"disabled", {slot_near_unit, 0}, {slot_near_target, 0}, 1u, {-1, 0}, {slot_near_spell, 0}, {-1, 0}, 1376256, -715233, -720896, 1376256, 21085000, -720896, 0, 0},
+    {"at limit", {slot_near_unit, 0}, {slot_near_target, 0}, 0u, {slot_near_spell, 0}, {-1, 0}, {-1, 0}, 1376256, -715233, -720896, 1572864, 21085000, -458752, 5, 0},
+    {"inside", {slot_near_unit, 0}, {slot_near_target, 0}, 2u, {-1, 0}, {-1, 0}, {slot_near_spell, 0}, 1376256, -715233, -720896, 1572864, 21085000, -458752, 6, 1},
+    {"outside", {slot_near_unit, 0}, {slot_near_target, 0}, 1u, {-1, 0}, {slot_near_spell, 0}, {-1, 0}, 1376256, -715233, -720896, 1179648, 21085000, -458752, 4, 0},
+    {"high bytes", {slot_near_unit, 0}, {slot_near_target, 0}, 4278255618u, {-1, 0}, {-1, 0}, {slot_near_spell, 0}, 1376256, -715233, -720896, 1376256, 21085000, -458752, 1, 0},
+    {"offset", {slot_near_unit, 0}, {slot_near_target, 0}, 256u, {slot_near_spell, 0}, {-1, 0}, {-1, 0}, 1376256, -715233, -720896, 1245184, 21085000, -983040, 5, 1},
+    {"wrap", {slot_near_unit, 0}, {slot_near_target, 0}, 0u, {slot_near_spell, 0}, {-1, 0}, {-1, 0}, 1376256, -715233, -720896, 1376256, 21085000, -720896, 65536, 0},
+};
+// End of reference cases nwnnkkvsyy.
+
+// Reference cases, generated: set jqrnzwvmyp, 8 cases. Do not edit by hand.
+enum SlotReachBuffer : int8_t { slot_reach_unit, slot_reach_target, slot_reach_spell, slot_reach_behavior, slot_reach_table };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SlotReachRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SlotReachCase {
+    const char* name{};
+    SlotReachRef actor{};
+    SlotReachRef other{};
+    uint32_t slot{};
+    SlotReachRef unit_first{};
+    SlotReachRef unit_second{};
+    SlotReachRef unit_third{};
+    SlotReachRef spell_behavior{};
+    SlotReachRef behavior_methods{};
+    int32_t result{};
+    /// Index into slot_reach_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SlotReachCase slot_reach_cases[] = {
+    {"empty", {slot_reach_unit, 0}, {slot_reach_target, 0}, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {slot_reach_behavior, 0}, {slot_reach_table, 0}, 0, 0, 0},
+    {"immune", {slot_reach_unit, 0}, {slot_reach_target, 0}, 2u, {-1, 0}, {-1, 0}, {slot_reach_spell, 0}, {slot_reach_behavior, 0}, {slot_reach_table, 0}, 0, 0, 1},
+    {"healing", {slot_reach_unit, 0}, {slot_reach_target, 0}, 0u, {slot_reach_spell, 0}, {-1, 0}, {-1, 0}, {slot_reach_behavior, 0}, {slot_reach_table, 0}, 0, 1, 1},
+    {"large negative", {slot_reach_unit, 0}, {slot_reach_target, 0}, 1u, {-1, 0}, {slot_reach_spell, 0}, {-1, 0}, {slot_reach_behavior, 0}, {slot_reach_table, 0}, 0, 2, 1},
+    {"denied", {slot_reach_unit, 0}, {slot_reach_target, 0}, 1u, {-1, 0}, {slot_reach_spell, 0}, {-1, 0}, {slot_reach_behavior, 0}, {slot_reach_table, 0}, 0, 3, 2},
+    {"selected", {slot_reach_unit, 0}, {slot_reach_target, 0}, 0u, {slot_reach_spell, 0}, {-1, 0}, {-1, 0}, {slot_reach_behavior, 0}, {slot_reach_table, 0}, 1, 5, 2},
+    {"high bytes", {slot_reach_unit, 0}, {slot_reach_target, 0}, 4278255618u, {-1, 0}, {-1, 0}, {slot_reach_spell, 0}, {slot_reach_behavior, 0}, {slot_reach_table, 0}, 86784, 7, 2},
+    {"signed result", {slot_reach_unit, 0}, {slot_reach_target, 0}, 65537u, {-1, 0}, {slot_reach_spell, 0}, {-1, 0}, {slot_reach_behavior, 0}, {slot_reach_table, 0}, -247, 9, 2},
+};
+enum SlotReachCalled : uint8_t { slot_reach_calls_damage, slot_reach_calls_range };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SlotReachCall {
+    SlotReachCalled called{};
+    uint8_t argument_count{};
+    SlotReachRef arguments[4]{};
+    SlotReachRef result{};
+};
+inline constexpr SlotReachCall slot_reach_calls[] = {
+    {slot_reach_calls_damage, 2, {{slot_reach_spell, 0}, {slot_reach_target, 0}}, {-1, 0}},
+    {slot_reach_calls_damage, 2, {{slot_reach_spell, 0}, {slot_reach_target, 0}}, {-1, 4294967295}},
+    {slot_reach_calls_damage, 2, {{slot_reach_spell, 0}, {slot_reach_target, 0}}, {-1, 2147483648}},
+    {slot_reach_calls_damage, 2, {{slot_reach_spell, 0}, {slot_reach_target, 0}}, {-1, 42}},
+    {slot_reach_calls_range, 4, {{slot_reach_behavior, 0}, {slot_reach_unit, 0}, {slot_reach_target, 0}, {slot_reach_spell, 0}}, {-1, 0}},
+    {slot_reach_calls_damage, 2, {{slot_reach_spell, 0}, {slot_reach_target, 0}}, {-1, 9}},
+    {slot_reach_calls_range, 4, {{slot_reach_behavior, 0}, {slot_reach_unit, 0}, {slot_reach_target, 0}, {slot_reach_spell, 0}}, {-1, 1}},
+    {slot_reach_calls_damage, 2, {{slot_reach_spell, 0}, {slot_reach_target, 0}}, {-1, 256}},
+    {slot_reach_calls_range, 4, {{slot_reach_behavior, 0}, {slot_reach_unit, 0}, {slot_reach_target, 0}, {slot_reach_spell, 0}}, {-1, 86784}},
+    {slot_reach_calls_damage, 2, {{slot_reach_spell, 0}, {slot_reach_target, 0}}, {-1, 1}},
+    {slot_reach_calls_range, 4, {{slot_reach_behavior, 0}, {slot_reach_unit, 0}, {slot_reach_target, 0}, {slot_reach_spell, 0}}, {-1, 4294967049}},
+};
+// End of reference cases jqrnzwvmyp.
+// clang-format on
+
+template <class Row>
+void equip_slots(Scene& scene, const Row& row) {
+    scene.caster.weapons[0].weapon = row.unit_first.buffer < 0 ? 0 : 1;
+    scene.caster.weapons[1].weapon = row.unit_second.buffer < 0 ? 0 : 1;
+    scene.caster.weapons[2].weapon = row.unit_third.buffer < 0 ? 0 : 1;
+    scene.shots.weapons = {scene.spells, 2};
+    scene.world.shots = &scene.shots;
+}
+
+void check_slot_queries() {
+    for (const auto& row : slot_near_cases) {
+        Scene scene;
+        equip_slots(scene, row);
+        auto& unit = scene.caster;
+        auto& target = scene.pool[1];
+        unit.pos_x = row.unit_x;
+        unit.pos_y = row.unit_y;
+        unit.pos_z = row.unit_z;
+        target.pos_x = row.target_x;
+        target.pos_y = row.target_y;
+        target.pos_z = row.target_z;
+        scene.spells[1].min_range = row.spell_minimum;
+        OA_CHECK(
+            static_cast<int32_t>(
+                sim_slot_inside_minimum_range(scene.shots.weapons, unit, target, row.slot)
+            ) == row.result
+        );
+    }
+
+    for (const auto& row : slot_reach_cases) {
+        using Reach = AimScene<SlotReachCall>;
+        Reach scene;
+        equip_slots(scene, row);
+        scene.remaining_calls = std::span{slot_reach_calls}.subspan(row.first_call, row.call_count);
+        scene.spells[1].behavior = 7;
+        scene.shots.calls.context = &scene;
+        scene.shots.calls.weapon_damage =
+            [](void* data, const KingdomsWeapon& spell, const KingdomsUnit& target) {
+                auto& s = Reach::of(data);
+                const auto call = s.take(slot_reach_calls_damage, 2);
+                OA_CHECK(&spell == &s.spells[1] && call.arguments[0].buffer == slot_reach_spell);
+                OA_CHECK(&target == &s.pool[1] && call.arguments[1].buffer == slot_reach_target);
+                return static_cast<int32_t>(call.result.offset);
+            };
+        scene.env.calls.context = &scene;
+        scene.env.calls.unit_range = [](void* data,
+                                        oa_ref32 behavior,
+                                        const KingdomsUnit& unit,
+                                        const KingdomsUnit& target,
+                                        const KingdomsWeapon& spell) {
+            auto& s = Reach::of(data);
+            const auto call = s.take(slot_reach_calls_range, 4);
+            OA_CHECK(behavior == 7 && call.arguments[0].buffer == slot_reach_behavior);
+            OA_CHECK(&unit == &s.caster && call.arguments[1].buffer == slot_reach_unit);
+            OA_CHECK(&target == &s.pool[1] && call.arguments[2].buffer == slot_reach_target);
+            OA_CHECK(&spell == &s.spells[1] && call.arguments[3].buffer == slot_reach_spell);
+            return static_cast<int32_t>(call.result.offset);
+        };
+        const auto result = sim_slot_target_range(scene.env, scene.caster, scene.pool[1], row.slot);
+        OA_CHECK(result == row.result);
+        OA_CHECK(scene.remaining_calls.empty());
+    }
+}
+
 template <class Row>
 void check_minimum(const Row& row) {
     KingdomsUnit unit{};
@@ -2034,12 +2862,16 @@ void check_aim() {
         check_minimum(row);
     for (const auto& row : unit_min_cases)
         check_minimum(row);
+    static_assert(std::size(fly_aim_cases) == std::size(solve_points));
     static_assert(std::size(begin_aim_cases) == std::size(solve_points));
     static_assert(std::size(begin_aim_cases) == std::size(ground_range_points));
     for (size_t i = 0; i < std::size(begin_aim_cases); ++i) {
         AimScene<BeginAimCall> scene;
         scene.ground = ground_range_points[i];
         scene.check(begin_aim_cases[i], begin_aim_changes, begin_aim_calls, solve_points[i]);
+        AimScene<FlyAimCall, movement::LocalFlyer> flight;
+        flight.ground = ground_range_points[i];
+        flight.check(fly_aim_cases[i], fly_aim_changes, fly_aim_calls, solve_points[i]);
     }
     static_assert(std::size(refresh_aim_cases) == std::size(refresh_deltas));
     static_assert(std::size(spell_ready_cases) == std::size(ready_deltas));
@@ -2055,7 +2887,10 @@ void check_aim() {
 } // namespace
 
 int main() {
+    check_ground_range();
+    check_ground_aim();
     check_points();
+    check_slot_queries();
     check_aim();
     return oa::test::check_exit_status();
 }

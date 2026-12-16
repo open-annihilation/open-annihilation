@@ -257,7 +257,7 @@ bool qualifies_for_all_units_killed(const UnitStatus& unit) {
 
 bool timer_elapsed(const Condition& c, uint32_t tick) {
     // Met iff tick >= deadline, including when the deadline is 0.
-    return tick >= c.deadline;
+    return oa::sim::victory::timer_elapsed(c.deadline, tick);
 }
 
 bool any_unit_passes_x(Condition& c, World& world) {

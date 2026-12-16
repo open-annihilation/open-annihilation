@@ -11,6 +11,16 @@
 
 namespace oa::kingdoms::app {
 
+/// Owns the installed interface translation table for a screen's lifetime.
+struct InterfaceLabels : data::languages::TranslationTable {
+    /// Reads all installed translations.
+    /// @param store mounted game data
+    void load(AssetStore& store);
+
+    /// Releases the loaded words on close or a failed load.
+    ~InterfaceLabels() { data::languages::translation_table_free(this); }
+};
+
 /// Keeps the frontend's controls and decoder alive between loading stages.
 class LoadDialog : public ui::screens_movies::LoadMovie {
   public:
@@ -54,10 +64,7 @@ class LoadDialog : public ui::screens_movies::LoadMovie {
     formats::gui::Widget panel_{};
     std::vector<KingdomsProgress> controls_{};
 
-    struct Labels : data::languages::TranslationTable {
-        /// Releases the loaded wordings on close or on a failed open.
-        ~Labels() { data::languages::translation_table_free(this); }
-    } labels_{};
+    InterfaceLabels labels_{};
 
     ui::frontend::TextLock text_{};
     ui::frontend::DialogHooks hooks_{};

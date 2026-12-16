@@ -4,6 +4,7 @@
 // A single view of a built-in skirmish map's ground textures.
 #include "terrain.hpp"
 
+#include "campaign.hpp"
 #include "menu_controls.hpp"
 #include "skirmish.hpp"
 #include "oa/formats/hpi.hpp"
@@ -64,38 +65,44 @@ std::string check_terrain(
     bool& match_completed,
     std::optional<uint32_t> seed,
     const std::filesystem::path& trace_digest,
+    Campaign* story,
     bool give_orders,
-    GroundPicture* picture
+    GroundPicture* picture,
+    LiveBattle* live
 ) {
     match_completed = false;
     const std::string base = "maps/" + name;
-    const auto description = store.read_if_present(base + ".ota");
+    const std::string file = story ? story->mission_path : base + ".ota";
+    const std::string ground = story ? story->mission.strings[1] : base + ".tnt";
+    const auto description = store.read_if_present(file);
     if (!description)
-        return "Could not find " + base + ".ota.";
+        return "Could not find " + file + ".";
     const auto& bytes = description->bytes;
-    const auto parsed = ota::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    const std::string_view map_text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    const auto parsed = ota::parse(map_text);
     // Both Schema and Network 1 maps name their starts in Map Data.
     if (!parsed.ok() || !parsed.metadata->kingdoms_map)
-        return "Expected a skirmish map in " + base + ".ota.";
+        return (story ? "Expected mission Map Data in " : "Expected a skirmish map in ") + file +
+               ".";
     const auto& markers = parsed.metadata->kingdoms_map->specials;
     const auto start = std::find_if(markers.begin(), markers.end(), [](const auto& marker) {
         return same_name(marker.special_what, "StartPos1");
     });
     if (start == markers.end())
-        return "No StartPos1 in " + base + ".ota.";
+        return "No StartPos1 in " + file + ".";
 
-    const auto terrain = store.read_if_present(base + ".tnt");
+    const auto terrain = store.read_if_present(ground);
     if (!terrain)
-        return "Could not find " + base + ".tnt.";
+        return "Could not find " + ground + ".";
     const auto loaded = tnt::parse(terrain->bytes, tnt::Accepted::kingdoms);
     if (!loaded.ok())
-        return base + ".tnt: " + loaded.error->message;
+        return ground + ": " + loaded.error->message;
     const auto& map = *loaded.map->kingdoms;
     const auto width = static_cast<int32_t>(loaded.map->tile_width);
     const auto height = static_cast<int32_t>(loaded.map->tile_height);
     if (width == 0 || height == 0 || start->x < 0 || start->z < 0 ||
         start->x >= static_cast<int32_t>(map.width) || start->z >= static_cast<int32_t>(map.height))
-        return "StartPos1 lies outside " + base + ".tnt.";
+        return "StartPos1 lies outside " + ground + ".";
 
     std::ostringstream out;
     out << "Terrain: " << name << ", " << map.width << 'x' << map.height << " cells\n"
@@ -106,24 +113,25 @@ std::string check_terrain(
         const auto second = std::find_if(markers.begin(), markers.end(), [](const auto& marker) {
             return same_name(marker.special_what, "StartPos2");
         });
-        if (second == markers.end())
-            return "No StartPos2 in " + base + ".ota.";
-        if (second->x < 0 || second->z < 0 || second->x >= static_cast<int32_t>(map.width) ||
-            second->z >= static_cast<int32_t>(map.height))
-            return "StartPos2 lies outside " + base + ".tnt.";
+        if (!story && second == markers.end())
+            return "No StartPos2 in " + file + ".";
+        if (!story &&
+            (second->x < 0 || second->z < 0 || second->x >= static_cast<int32_t>(map.width) ||
+             second->z >= static_cast<int32_t>(map.height)))
+            return "StartPos2 lies outside " + ground + ".";
         // Read the requested viewport before the loading dialog takes the frame.
         const auto display_width =
             static_cast<uint32_t>(frame ? frame->width() : columns * tile_pixels);
         const auto display_height =
             static_cast<uint32_t>(frame ? frame->height() : rows * tile_pixels);
-        const auto problem = check_skirmish(
+        const auto problem = check_match(
             keyboard,
             store,
-            base + ".tnt",
+            ground,
             *parsed.metadata,
             *loaded.map,
             *start,
-            *second,
+            story ? nullptr : &*second,
             display_width,
             display_height,
             *match_ticks,
@@ -133,8 +141,11 @@ std::string check_terrain(
             match_completed,
             seed,
             trace_digest,
+            story,
+            map_text,
             give_orders,
-            picture
+            picture,
+            live
         );
         if (!problem.empty())
             return problem;
@@ -176,7 +187,7 @@ std::string check_terrain(
         const auto* source = tiles.find(cell);
         // The cache stores opaque samples and zero outside a texture.
         if (!source || source[cache::samples_per_unit - 1] == 0)
-            return "Incomplete terrain tile in " + base + ".tnt.";
+            return "Incomplete terrain tile in " + ground + ".";
         samples.push_back(source);
     }
     auto paint = [&](std::span<uint32_t> pixels) {

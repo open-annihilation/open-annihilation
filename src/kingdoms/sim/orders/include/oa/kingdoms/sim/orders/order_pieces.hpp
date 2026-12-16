@@ -190,12 +190,26 @@ struct OrderPieceHooks {
     /// Text looked up by key. The returned pointer is posted. One argument.
     const char* (*lookup_text)(void* context, const char* key){};
 
-    /// Posts one line. `kind` is the posted-line kind, `zero` is 0, and `seat`
-    /// is the local seat byte.
+    /// Posts a line to the message ring. The low byte of kind selects the
+    /// channel, the low word of code identifies a unit and seat is the sender.
     void (*post_text)(
-        void* context, const char* text, uint32_t kind, uint32_t zero, uint8_t seat
+        void* context, const char* text, uint32_t kind, uint32_t code, uint8_t seat
     ){};
 };
+
+/// Posts a message about a live unit belonging to the local player.
+/// @param game current match and local seat
+/// @param unit unit reporting the event
+/// @param key message label to look up
+/// @param chat_level zero to turn off unit chatter
+/// @param hooks label lookup and message ring
+void sim_send_local_unit_chat(
+    const KingdomsGame& game,
+    const KingdomsUnit& unit,
+    const char* key,
+    uint8_t chat_level,
+    const OrderPieceHooks& hooks
+);
 
 /// Match, piece store, generator state, and calls for one order step.
 ///

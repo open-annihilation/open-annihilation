@@ -127,9 +127,9 @@ struct Area {
         }
         if (!anchor || anchor->feature >= map::feature_index_limit)
             return;
-        if (!env.calls.context)
+        if (!env.feature_events)
             not_implemented("area feature events");
-        auto& events = *static_cast<FeatureEvents*>(env.calls.context);
+        auto& events = *env.feature_events;
         auto& objects = events.objects;
         if (objects.plots.data() != env.plots.data() || objects.plots.size() != env.plots.size())
             not_implemented("area feature map");

@@ -5,6 +5,8 @@
 #include "oa/test/check.hpp"
 
 #include <array>
+#include <bit>
+#include <cstring>
 #include <memory>
 
 namespace {
@@ -1067,7 +1069,528 @@ struct Draws {
     static Draws& get(void* p) { return *static_cast<Draws*>(p); }
 };
 
-void check(const DrawMapFeatureCase& c) {
+// Reference cases, generated: set gjjxqqgwnv, 6 cases. Do not edit by hand.
+enum FeatureModelBuffer : int8_t {
+    feature_model_game,
+    feature_model_options,
+    feature_model_graphics,
+    feature_model_plots,
+    feature_model_type,
+    feature_model_anim,
+    feature_model_device,
+    feature_model_table,
+    feature_model_actor,
+    feature_model_kind,
+    feature_model_mesh
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FeatureModelRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct FeatureModelCase {
+    const char* name{};
+    FeatureModelRef origin{};
+    int32_t x{};
+    int32_t z{};
+    int32_t game_vx{};
+    int32_t game_vy{};
+    FeatureModelRef game_types{};
+    uint32_t game_width{};
+    FeatureModelRef game_anim{};
+    FeatureModelRef game_unit{};
+    FeatureModelRef options_graphics{};
+    uint8_t graphics_shadows{};
+    uint8_t plots_h0{};
+    uint8_t plots_h1{};
+    uint8_t plots_h2{};
+    uint8_t plots_h3{};
+    uint8_t plots_bits{};
+    int16_t type_width{};
+    int16_t type_depth{};
+    uint32_t type_body{};
+    uint32_t type_shade{};
+    uint32_t type_bits{};
+    uint32_t type_rock{};
+    uint32_t type_ice{};
+    uint8_t anim_shadow{};
+    uint32_t anim_front{};
+    uint32_t anim_back{};
+    FeatureModelRef anim_mesh{};
+    int32_t anim_px{};
+    int32_t anim_py{};
+    int32_t anim_pz{};
+    uint16_t anim_rx{};
+    uint16_t anim_ry{};
+    uint16_t anim_rz{};
+    uint8_t anim_mode{};
+    uint8_t anim_blend{};
+    uint32_t anim_scale{};
+    uint32_t anim_sink{};
+    FeatureModelRef device_methods{};
+    uint32_t table_state{};
+    FeatureModelRef actor_kind{};
+    uint32_t actor_flags{};
+    uint32_t kind_traits{};
+    FeatureModelRef match{};
+    FeatureModelRef settings{};
+    /// Index into feature_model_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into feature_model_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr FeatureModelCase feature_model_cases[] = {
+    {"feature0",
+     {feature_model_plots, 0},
+     18,
+     23,
+     301,
+     367,
+     {feature_model_type, 0},
+     3u,
+     {feature_model_anim, 0},
+     {feature_model_actor, 0},
+     {feature_model_graphics, 0},
+     1u,
+     0u,
+     3u,
+     45u,
+     113u,
+     8u,
+     2,
+     3,
+     11u,
+     13u,
+     0u,
+     27u,
+     59u,
+     4u,
+     9u,
+     17u,
+     {feature_model_mesh, 0},
+     12345,
+     0,
+     890123,
+     65432u,
+     897u,
+     42u,
+     0u,
+     0u,
+     1065353216u,
+     0u,
+     {feature_model_table, 0},
+     5220688u,
+     {feature_model_kind, 0},
+     301990660u,
+     1342177328u,
+     {feature_model_game, 0},
+     {feature_model_options, 0},
+     0,
+     22,
+     0,
+     5},
+    {"feature1",
+     {feature_model_plots, 0},
+     18,
+     23,
+     301,
+     367,
+     {feature_model_type, 0},
+     3u,
+     {feature_model_anim, 0},
+     {feature_model_actor, 0},
+     {feature_model_graphics, 0},
+     1u,
+     0u,
+     3u,
+     45u,
+     113u,
+     8u,
+     2,
+     3,
+     11u,
+     13u,
+     8192u,
+     28u,
+     60u,
+     4u,
+     9u,
+     17u,
+     {feature_model_mesh, 0},
+     12346,
+     -67,
+     890123,
+     65432u,
+     897u,
+     43u,
+     1u,
+     0u,
+     1065352960u,
+     1u,
+     {feature_model_table, 0},
+     5220688u,
+     {feature_model_kind, 0},
+     301990660u,
+     1342177328u,
+     {feature_model_game, 0},
+     {feature_model_options, 0},
+     22,
+     28,
+     5,
+     5},
+    {"feature2",
+     {feature_model_plots, 0},
+     18,
+     23,
+     301,
+     367,
+     {feature_model_type, 0},
+     3u,
+     {feature_model_anim, 0},
+     {feature_model_actor, 0},
+     {feature_model_graphics, 0},
+     1u,
+     0u,
+     3u,
+     45u,
+     113u,
+     8u,
+     2,
+     3,
+     11u,
+     13u,
+     16384u,
+     29u,
+     61u,
+     4u,
+     9u,
+     17u,
+     {feature_model_mesh, 0},
+     12347,
+     -134,
+     890123,
+     65432u,
+     897u,
+     44u,
+     0u,
+     1u,
+     1065352704u,
+     0u,
+     {feature_model_table, 0},
+     5220688u,
+     {feature_model_kind, 0},
+     301990660u,
+     1342177328u,
+     {feature_model_game, 0},
+     {feature_model_options, 0},
+     50,
+     27,
+     10,
+     5},
+    {"feature3",
+     {feature_model_plots, 0},
+     18,
+     23,
+     301,
+     367,
+     {feature_model_type, 0},
+     3u,
+     {feature_model_anim, 0},
+     {feature_model_actor, 0},
+     {feature_model_graphics, 0},
+     1u,
+     0u,
+     3u,
+     45u,
+     113u,
+     8u,
+     2,
+     3,
+     11u,
+     13u,
+     32768u,
+     30u,
+     62u,
+     4u,
+     9u,
+     17u,
+     {feature_model_mesh, 0},
+     12348,
+     -201,
+     890123,
+     65432u,
+     897u,
+     45u,
+     1u,
+     1u,
+     1065352448u,
+     1u,
+     {feature_model_table, 0},
+     5220688u,
+     {feature_model_kind, 0},
+     301990660u,
+     1342177328u,
+     {feature_model_game, 0},
+     {feature_model_options, 0},
+     77,
+     29,
+     15,
+     5},
+    {"feature4",
+     {feature_model_plots, 0},
+     18,
+     23,
+     301,
+     367,
+     {feature_model_type, 0},
+     3u,
+     {feature_model_anim, 0},
+     {feature_model_actor, 0},
+     {feature_model_graphics, 0},
+     1u,
+     0u,
+     3u,
+     45u,
+     113u,
+     8u,
+     2,
+     3,
+     11u,
+     13u,
+     262144u,
+     31u,
+     63u,
+     4u,
+     9u,
+     17u,
+     {feature_model_mesh, 0},
+     12349,
+     -268,
+     890123,
+     65432u,
+     897u,
+     46u,
+     0u,
+     2u,
+     1065352192u,
+     0u,
+     {feature_model_table, 0},
+     5220688u,
+     {feature_model_kind, 0},
+     301990660u,
+     1342177328u,
+     {feature_model_game, 0},
+     {feature_model_options, 0},
+     106,
+     29,
+     20,
+     5},
+    {"feature5",
+     {feature_model_plots, 0},
+     18,
+     23,
+     301,
+     367,
+     {feature_model_type, 0},
+     3u,
+     {feature_model_anim, 0},
+     {feature_model_actor, 0},
+     {feature_model_graphics, 0},
+     1u,
+     0u,
+     3u,
+     45u,
+     113u,
+     8u,
+     2,
+     3,
+     11u,
+     13u,
+     319488u,
+     32u,
+     64u,
+     4u,
+     9u,
+     17u,
+     {feature_model_mesh, 0},
+     12350,
+     -335,
+     890123,
+     65432u,
+     897u,
+     47u,
+     1u,
+     2u,
+     1065351936u,
+     1u,
+     {feature_model_table, 0},
+     5220688u,
+     {feature_model_kind, 0},
+     301990660u,
+     1342177328u,
+     {feature_model_game, 0},
+     {feature_model_options, 0},
+     135,
+     30,
+     25,
+     5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FeatureModelChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr FeatureModelChange feature_model_changes[] = {
+    {feature_model_actor, 104, 0x39}, {feature_model_actor, 105, 0x30},
+    {feature_model_actor, 112, 0x0b}, {feature_model_actor, 113, 0x95},
+    {feature_model_actor, 114, 0x0d}, {feature_model_actor, 124, 0x98},
+    {feature_model_actor, 125, 0xff}, {feature_model_actor, 126, 0x81},
+    {feature_model_actor, 127, 0x03}, {feature_model_actor, 128, 0x2a},
+    {feature_model_actor, 193, 0xbd}, {feature_model_actor, 194, 0x01},
+    {feature_model_actor, 195, 0x38}, {feature_model_actor, 307, 0x10},
+    {feature_model_kind, 611, 0x10},  {feature_model_mesh, 13, 0xb8},
+    {feature_model_mesh, 14, 0x01},   {feature_model_mesh, 15, 0x38},
+    {feature_model_mesh, 26, 0x80},   {feature_model_mesh, 27, 0x3f},
+    {feature_model_mesh, 28, 0x1b},   {feature_model_mesh, 32, 0x3b},
+    {feature_model_actor, 104, 0x3a}, {feature_model_actor, 105, 0x30},
+    {feature_model_actor, 108, 0xbd}, {feature_model_actor, 109, 0xff},
+    {feature_model_actor, 110, 0xff}, {feature_model_actor, 111, 0xff},
+    {feature_model_actor, 112, 0x0b}, {feature_model_actor, 113, 0x95},
+    {feature_model_actor, 114, 0x0d}, {feature_model_actor, 124, 0x98},
+    {feature_model_actor, 125, 0xff}, {feature_model_actor, 126, 0x81},
+    {feature_model_actor, 127, 0x03}, {feature_model_actor, 128, 0x2b},
+    {feature_model_actor, 193, 0xbd}, {feature_model_actor, 194, 0x01},
+    {feature_model_actor, 195, 0x38}, {feature_model_actor, 307, 0x10},
+    {feature_model_mesh, 13, 0xb8},   {feature_model_mesh, 14, 0x01},
+    {feature_model_mesh, 15, 0x38},   {feature_model_mesh, 17, 0x01},
+    {feature_model_mesh, 19, 0x01},   {feature_model_mesh, 25, 0xff},
+    {feature_model_mesh, 26, 0x7f},   {feature_model_mesh, 27, 0x3f},
+    {feature_model_mesh, 28, 0x1c},   {feature_model_mesh, 32, 0x3c},
+    {feature_model_actor, 104, 0x3b}, {feature_model_actor, 105, 0x30},
+    {feature_model_actor, 108, 0x7a}, {feature_model_actor, 109, 0xff},
+    {feature_model_actor, 110, 0xff}, {feature_model_actor, 111, 0xff},
+    {feature_model_actor, 112, 0x0b}, {feature_model_actor, 113, 0x95},
+    {feature_model_actor, 114, 0x0d}, {feature_model_actor, 124, 0x98},
+    {feature_model_actor, 125, 0xff}, {feature_model_actor, 126, 0x81},
+    {feature_model_actor, 127, 0x03}, {feature_model_actor, 128, 0x2c},
+    {feature_model_actor, 193, 0xbd}, {feature_model_actor, 194, 0x01},
+    {feature_model_actor, 195, 0x38}, {feature_model_kind, 611, 0x10},
+    {feature_model_mesh, 13, 0xb8},   {feature_model_mesh, 14, 0x01},
+    {feature_model_mesh, 15, 0x38},   {feature_model_mesh, 18, 0x01},
+    {feature_model_mesh, 25, 0xfe},   {feature_model_mesh, 26, 0x7f},
+    {feature_model_mesh, 27, 0x3f},   {feature_model_mesh, 28, 0x1d},
+    {feature_model_mesh, 32, 0x3d},   {feature_model_actor, 104, 0x3c},
+    {feature_model_actor, 105, 0x30}, {feature_model_actor, 108, 0x37},
+    {feature_model_actor, 109, 0xff}, {feature_model_actor, 110, 0xff},
+    {feature_model_actor, 111, 0xff}, {feature_model_actor, 112, 0x0b},
+    {feature_model_actor, 113, 0x95}, {feature_model_actor, 114, 0x0d},
+    {feature_model_actor, 124, 0x98}, {feature_model_actor, 125, 0xff},
+    {feature_model_actor, 126, 0x81}, {feature_model_actor, 127, 0x03},
+    {feature_model_actor, 128, 0x2d}, {feature_model_actor, 193, 0xbd},
+    {feature_model_actor, 194, 0x01}, {feature_model_actor, 195, 0x38},
+    {feature_model_actor, 307, 0x10}, {feature_model_mesh, 13, 0xb8},
+    {feature_model_mesh, 14, 0x01},   {feature_model_mesh, 15, 0x38},
+    {feature_model_mesh, 18, 0x01},   {feature_model_mesh, 19, 0x01},
+    {feature_model_mesh, 20, 0x01},   {feature_model_mesh, 25, 0xfd},
+    {feature_model_mesh, 26, 0x7f},   {feature_model_mesh, 27, 0x3f},
+    {feature_model_mesh, 28, 0x1e},   {feature_model_mesh, 32, 0x3e},
+    {feature_model_actor, 104, 0x3d}, {feature_model_actor, 105, 0x30},
+    {feature_model_actor, 108, 0xf4}, {feature_model_actor, 109, 0xfe},
+    {feature_model_actor, 110, 0xff}, {feature_model_actor, 111, 0xff},
+    {feature_model_actor, 112, 0x0b}, {feature_model_actor, 113, 0x95},
+    {feature_model_actor, 114, 0x0d}, {feature_model_actor, 124, 0x98},
+    {feature_model_actor, 125, 0xff}, {feature_model_actor, 126, 0x81},
+    {feature_model_actor, 127, 0x03}, {feature_model_actor, 128, 0x2e},
+    {feature_model_actor, 193, 0xbd}, {feature_model_actor, 194, 0x01},
+    {feature_model_actor, 195, 0x38}, {feature_model_actor, 307, 0x10},
+    {feature_model_kind, 611, 0x10},  {feature_model_mesh, 13, 0xb8},
+    {feature_model_mesh, 14, 0x01},   {feature_model_mesh, 15, 0x38},
+    {feature_model_mesh, 18, 0x02},   {feature_model_mesh, 22, 0x01},
+    {feature_model_mesh, 25, 0xfc},   {feature_model_mesh, 26, 0x7f},
+    {feature_model_mesh, 27, 0x3f},   {feature_model_mesh, 28, 0x1f},
+    {feature_model_mesh, 32, 0x3f},   {feature_model_actor, 104, 0x3e},
+    {feature_model_actor, 105, 0x30}, {feature_model_actor, 108, 0xb1},
+    {feature_model_actor, 109, 0xfe}, {feature_model_actor, 110, 0xff},
+    {feature_model_actor, 111, 0xff}, {feature_model_actor, 112, 0x0b},
+    {feature_model_actor, 113, 0x95}, {feature_model_actor, 114, 0x0d},
+    {feature_model_actor, 124, 0x98}, {feature_model_actor, 125, 0xff},
+    {feature_model_actor, 126, 0x81}, {feature_model_actor, 127, 0x03},
+    {feature_model_actor, 128, 0x2f}, {feature_model_actor, 193, 0xbd},
+    {feature_model_actor, 194, 0x01}, {feature_model_actor, 195, 0x38},
+    {feature_model_mesh, 13, 0xb8},   {feature_model_mesh, 14, 0x01},
+    {feature_model_mesh, 15, 0x38},   {feature_model_mesh, 17, 0x01},
+    {feature_model_mesh, 18, 0x02},   {feature_model_mesh, 19, 0x01},
+    {feature_model_mesh, 20, 0x01},   {feature_model_mesh, 22, 0x01},
+    {feature_model_mesh, 25, 0xfb},   {feature_model_mesh, 26, 0x7f},
+    {feature_model_mesh, 27, 0x3f},   {feature_model_mesh, 28, 0x20},
+    {feature_model_mesh, 32, 0x40},
+};
+
+enum FeatureModelCalled : uint8_t {
+    feature_model_calls_manager,
+    feature_model_calls_acquire,
+    feature_model_calls_release,
+    feature_model_calls_current,
+    feature_model_calls_first,
+    feature_model_calls_draw,
+    feature_model_calls_state,
+    feature_model_calls_submit
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct FeatureModelCall {
+    FeatureModelCalled called{};
+    uint8_t argument_count{};
+    FeatureModelRef arguments[1]{};
+    FeatureModelRef result{};
+};
+
+inline constexpr FeatureModelCall feature_model_calls[] = {
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_acquire, 1, {{feature_model_device, 0}}, {feature_model_device, 0}},
+    {feature_model_calls_submit, 1, {{feature_model_actor, 0}}, {-1, 0}},
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_release, 1, {{feature_model_device, 0}}, {-1, 0}},
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_acquire, 1, {{feature_model_device, 0}}, {feature_model_device, 0}},
+    {feature_model_calls_submit, 1, {{feature_model_actor, 0}}, {-1, 0}},
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_release, 1, {{feature_model_device, 0}}, {-1, 0}},
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_acquire, 1, {{feature_model_device, 0}}, {feature_model_device, 0}},
+    {feature_model_calls_submit, 1, {{feature_model_actor, 0}}, {-1, 0}},
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_release, 1, {{feature_model_device, 0}}, {-1, 0}},
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_acquire, 1, {{feature_model_device, 0}}, {feature_model_device, 0}},
+    {feature_model_calls_submit, 1, {{feature_model_actor, 0}}, {-1, 0}},
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_release, 1, {{feature_model_device, 0}}, {-1, 0}},
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_acquire, 1, {{feature_model_device, 0}}, {feature_model_device, 0}},
+    {feature_model_calls_submit, 1, {{feature_model_actor, 0}}, {-1, 0}},
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_release, 1, {{feature_model_device, 0}}, {-1, 0}},
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_acquire, 1, {{feature_model_device, 0}}, {feature_model_device, 0}},
+    {feature_model_calls_submit, 1, {{feature_model_actor, 0}}, {-1, 0}},
+    {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
+    {feature_model_calls_release, 1, {{feature_model_device, 0}}, {-1, 0}},
+};
+// End of reference cases gjjxqqgwnv.
+
+template <typename Case>
+void check(const Case& c) {
     auto game = std::make_unique<KingdomsGame>();
     game->view_x = c.game_vx;
     game->view_y = c.game_vy;
@@ -1094,6 +1617,92 @@ void check(const DrawMapFeatureCase& c) {
     live.back_flame.sequence = c.anim_back;
     live.front_flame.frame = offsetof(FeatureAnimation, front_flame);
     live.back_flame.frame = offsetof(FeatureAnimation, back_flame);
+    if constexpr (requires { c.anim_mesh; }) {
+        struct Capture {
+            KingdomsUnit unit{};
+            KingdomsUnitDef def{};
+            KingdomsModelObject object{};
+            size_t call{};
+
+            void take(FeatureModelCalled expected) {
+                OA_CHECK(feature_model_calls[call++].called == expected);
+            }
+        } capture;
+
+        capture.call = c.first_call;
+        capture.unit.flags = c.actor_flags;
+        capture.def.trait_flags = c.kind_traits;
+        type.stone = c.type_rock;
+        type.frozen = c.type_ice;
+        game->feature_unit = static_cast<oa_ref32>(c.game_unit.buffer);
+        live.model = static_cast<oa_ref32>(c.anim_mesh.buffer);
+        live.phase = c.anim_blend;
+        live.state = c.anim_mode;
+        live.scale = std::bit_cast<float>(c.anim_scale);
+        live.sink_ticks = c.anim_sink;
+        live.pos_x = c.anim_px;
+        live.pos_y = c.anim_py;
+        live.pos_z = c.anim_pz;
+        live.angle_xy = static_cast<int16_t>(c.anim_rx);
+        live.angle_xz = static_cast<int16_t>(c.anim_ry);
+        live.angle_yz = static_cast<int16_t>(c.anim_rz);
+        auto expected = capture;
+        for (auto change :
+             std::span(feature_model_changes).subspan(c.first_change, c.change_count)) {
+            auto apply = [&](auto& value) {
+                OA_CHECK(change.offset < sizeof(value));
+                if (change.offset < sizeof(value))
+                    reinterpret_cast<uint8_t*>(&value)[change.offset] = change.value;
+            };
+            switch (change.buffer) {
+            case feature_model_actor:
+                apply(expected.unit);
+                break;
+            case feature_model_kind:
+                apply(expected.def);
+                break;
+            case feature_model_mesh:
+                apply(expected.object);
+                break;
+            default:
+                OA_CHECK(false);
+                break;
+            }
+        }
+        // Compare references by their buffer ordinals rather than their storage addresses.
+        OA_CHECK(expected.unit.script_machine && expected.object.unit);
+        expected.unit.script_machine = live.model;
+        expected.object.unit = game->feature_unit;
+        present::model::FeatureDraw h{&capture, c.graphics_shadows != 0};
+        h.acquire = [](void* p) -> oa_ref32 {
+            auto& log = *static_cast<Capture*>(p);
+            log.take(feature_model_calls_manager);
+            log.take(feature_model_calls_acquire);
+            return feature_model_device;
+        };
+        h.release = [](void* p) {
+            auto& log = *static_cast<Capture*>(p);
+            log.take(feature_model_calls_manager);
+            log.take(feature_model_calls_release);
+        };
+        h.model = [](void* p, oa_ref32 ref) -> present::model::FeatureModel {
+            auto& log = *static_cast<Capture*>(p);
+            OA_CHECK(ref == feature_model_mesh);
+            return {log.unit, log.def, log.object};
+        };
+        h.submit = [](void* p, const KingdomsUnit& u) {
+            auto& log = *static_cast<Capture*>(p);
+            OA_CHECK(&u == &log.unit);
+            OA_CHECK(feature_model_calls[log.call].arguments[0].buffer == feature_model_actor);
+            log.take(feature_model_calls_submit);
+        };
+        present::model::render_draw_map_feature(*game, cells, type, {&live, 1}, c.x, c.z, h);
+        OA_CHECK(capture.call == c.first_call + c.call_count);
+        OA_CHECK(!std::memcmp(&capture.unit, &expected.unit, sizeof(capture.unit)));
+        OA_CHECK(!std::memcmp(&capture.def, &expected.def, sizeof(capture.def)));
+        OA_CHECK(!std::memcmp(&capture.object, &expected.object, sizeof(capture.object)));
+        return;
+    }
     for (const auto offset :
          {offsetof(FeatureAnimation, model), offsetof(FeatureAnimation, pos_z)}) {
         KingdomsFeatureCursor cursor{};
@@ -1151,6 +1760,8 @@ void check(const DrawMapFeatureCase& c) {
 } // namespace
 
 int main() {
+    for (const auto& c : feature_model_cases)
+        check(c);
     for (const auto& c : draw_map_feature_cases)
         check(c);
     return oa::test::check_exit_status();

@@ -54,13 +54,17 @@ The placement target also publishes these headers under
   animation slot, clears a footprint and places the new object. The match
   supplies terrain, definitions, the animation pool, sacred site storage,
   movement cost updates and model and effect services.
+  A dying unit uses its corpse, stone or frozen definition. Later wrecks
+  follow the chain of dead features. The anchor includes the corpse offset
+  while the water test uses the unit position. Land models receive a decay
+  timer. Underwater models sink unless the unit has the feature trait.
 - `events.hpp` handles burning, destruction, reclaim, replacement and damage.
   The match supplies session and seat lookups, message delivery, sequence
   setup and ignition effects. A local feature change uses the six-byte
   match record. A request to the host carries eight bytes.
 - `scatter.hpp` supplies `net_send_area_tile_damage` for
   `map::ImpactHooks::scatter_wide`. Bind the impact context to the match's
-  `combat::ShotEnv` and its calls context to `FeatureEvents` for the same map.
+  `combat::ShotEnv` and its `feature_events` to `FeatureEvents` for the same map.
   The walk visits both occupants before the feature. It uses the supplied
   score function when present and combat's damage calculation otherwise.
 - `scan.hpp` runs the visible features' sound timers. `update.hpp` advances

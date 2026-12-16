@@ -10,6 +10,7 @@
 #include "oa/kingdoms/sim/movement/ground.hpp"
 #include "oa/kingdoms/sim/movement/path_nav.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
+#include "oa/kingdoms/sim/visibility/sight.hpp"
 #include "oa/sim/unit_events.hpp"
 
 #include <algorithm>
@@ -24,7 +25,6 @@ namespace {
 
 namespace events = oa::sim::unit_events;
 
-constexpr std::string_view k_not_implemented[] = {"weapon_damage"};
 constexpr uint8_t local_player = 1;
 constexpr uint8_t local_computer = 2;
 constexpr int32_t player_loss = 10;
@@ -225,7 +225,9 @@ movement::Motion& target_motion(core::units::UnitEnv& world, const KingdomsUnit&
 }
 
 /// Resolves the navigator attached to this movement record.
-movement::Navigator& aim_path(core::units::UnitEnv& world, const movement::Motion& motion) {
+movement::LocalNavigator aim_path(core::units::UnitEnv& world, const movement::Motion& motion) {
+    if (auto* flyer = world.motion.local_flyer(motion.navigator))
+        return *flyer;
     const auto paths = world.motion.paths;
     if (!motion.navigator || motion.navigator > paths.size())
         not_implemented("aim navigator");
@@ -279,6 +281,40 @@ int32_t angle_error(uint16_t current, uint16_t previous) {
 }
 
 } // namespace
+
+int32_t sim_weapon_accepts_point(
+    const Announcements& env, const KingdomsUnit& unit, const map::CellPoint& point, uint32_t slot
+) {
+    const auto index = static_cast<uint8_t>(slot);
+    if (index >= std::size(unit.weapons))
+        not_implemented("weapon slot");
+    const auto& equipped = unit.weapons[index];
+    if (!equipped.weapon)
+        return 0;
+    const auto& spell = weapon(*need(env.units.shots, "shots"), equipped);
+    const auto& calls = env.calls;
+    return need(calls.point_range, "point_range")(
+        calls.context, spell.behavior, unit, point, spell
+    );
+}
+
+void sim_aim_ground(
+    const ShotEnv& env, KingdomsUnit& unit, const map::CellPoint& point, uint32_t slot
+) {
+    constexpr uint32_t retained_dirty_bits = 0xfe08ffffu;
+    if (slot >= std::size(unit.weapons))
+        not_implemented("weapon slot");
+    if (!selected_slot(env, unit, slot))
+        return;
+    auto& equipped = unit.weapons[slot];
+    auto target = read_target(equipped);
+    target.unit_or_x = visibility::world_short(point.x);
+    target.marker_or_z = static_cast<uint16_t>(visibility::world_short(point.z));
+    if (target.marker_or_z == unit_target)
+        ++target.marker_or_z;
+    std::memcpy(equipped.block_after_weapon, &target, sizeof target);
+    unit.dirty_bits &= retained_dirty_bits;
+}
 
 bool sim_weapon_point(
     Announcements& env, KingdomsUnit& unit, map::CellPoint& point, uint32_t slot
@@ -652,7 +688,7 @@ void net_send_projectile(
 }
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
-    return k_not_implemented;
+    return {};
 }
 
 [[noreturn]] void not_implemented(std::string_view name) noexcept {

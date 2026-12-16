@@ -26,14 +26,10 @@ constexpr std::string_view k_expected[] = {
     "sim_lookup_unit_type_name",
     "sim_parse_build_script",
     "sim_lookup_build_script",
-    "find_placed_unit",
-    "sim_parse_order_text",
     "transport_can_load",
-    "sim_apply_scaled_repair",
     "text_match_resting_cursor",
     "sim_find_named_index",
     "sim_named_record_at",
-    "sim_send_local_unit_chat",
 };
 
 void check_names() {

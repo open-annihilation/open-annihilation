@@ -34,9 +34,17 @@ struct GroundMaterial {
     std::vector<GroundVertex> triangles{};
 };
 
+/// Screen-sized art attached to a world point in map pixels. The picture
+/// keeps its classic offset from the point and stays level as the view turns.
+struct GroundLabel {
+    int32_t x{}, elevation{}, z{};
+    GroundMaterial picture{};
+};
+
 /// Ordered, keyed draws on the classic card or a separate list for live depth.
 struct GroundLayers {
     std::vector<GroundMaterial>* standing{};
+    std::vector<GroundLabel>* labels{}; ///< live labels above the depth pass
     void* context{};
     /// Composite one clipped cutout over the current display and finish its writes.
     void (*place)(void*, const GroundMaterial&){};

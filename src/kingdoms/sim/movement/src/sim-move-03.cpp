@@ -543,7 +543,7 @@ void movement_step_around_cells(
     const KingdomsUnitDef& definition,
     const KingdomsPlayer& seat,
     const KingdomsGame& game,
-    Navigator& path,
+    Navigator* path,
     const RouteSurvey& survey
 ) {
     const bool floating = unit.motion && (definition.trait_flags & OA_KINGDOMS_TRAIT_FLOATER) &&
@@ -569,9 +569,9 @@ void movement_step_around_cells(
                 }
             }
         }
-        if (!skip_waypoint(motion, unit, definition, path, floating))
+        if (!skip_waypoint(motion, unit, definition, *require_hook(path, "ground route"), floating))
             return;
-        path_drop_waypoint_prefix(path, 1);
+        path_drop_waypoint_prefix(*path, 1);
     }
 }
 

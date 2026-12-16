@@ -468,6 +468,28 @@ struct InfoHooks {
     int32_t (*scale)(void*){};
 };
 
+/// Services for the new button and its pictures.
+struct BuildButtonHooks {
+    InfoHooks info{};
+    gui::WindowHooks cursors{};
+    /// Constructs a build button with the definition's help and attaches it to its panel.
+    KingdomsWindow& (*create)(void*, KingdomsWindow&, const KingdomsUnitDef&, int32_t, int32_t){};
+    /// Acquires the named button font and colour.
+    void (*font)(void*, KingdomsWindow&, const char*, uint32_t){};
+};
+
+/// Adds a unit to the build menu, choosing its portrait, archive sequence or default artwork.
+/// @param[in,out] menu grid and button archive
+/// @param[in,out] desktop battle screen, or null
+/// @param type definition of the unit to offer, or null
+/// @param hooks desktop, control construction and picture services
+void text_load_build_buttons(
+    BuildMenu& menu,
+    KingdomsWindow* desktop,
+    const KingdomsUnitDef* type,
+    const BuildButtonHooks& hooks
+);
+
 /// Updates the crystal, income and expense controls from the local resource history.
 /// @param[in,out] menu unit panel containing the three controls
 /// @param player local seat

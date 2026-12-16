@@ -3416,6 +3416,7 @@ void check_radius_scan() {
     for (const auto& c : radius_scan_cases) {
         game->unit_grid_x = c.game_columns;
         game->unit_grid_y = c.game_rows;
+        game->unit_array_begin = 1;
         sim::map::GridCell cells[2]{};
         KingdomsUnit pool[4]{};
         const auto slot = [](RadiusScanRef ref) -> oa_ref32 {
@@ -3435,7 +3436,10 @@ void check_radius_scan() {
             auto& unit = pool[n + 1];
             unit.pos_x = x[n];
             unit.pos_z = z[n];
-            unit.chain = slot(children[n]);
+            const auto child = slot(children[n]);
+            unit.chain =
+                child ? game->unit_array_begin + child * static_cast<oa_ref32>(sizeof(KingdomsUnit))
+                      : 0;
             unit.chain_next = slot(next[n]);
         }
         sim::map::MapWorld world{};

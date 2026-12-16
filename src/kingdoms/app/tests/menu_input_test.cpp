@@ -382,7 +382,8 @@ void the_screen_receives_the_other_controls() {
     OA_CHECK(menu.take_choice() == "Options");
     // A movie button acts when pressed inside its hit box, before the release.
     (void)menu.handle(press(320, 300));
-    OA_CHECK(menu.take_choice() == "PlayStory");
+    OA_CHECK(menu.take_action() == MenuAction::story);
+    OA_CHECK(menu.take_action() == MenuAction::none);
     OA_CHECK(!menu.handle(release(320, 300)));
     OA_CHECK(menu.take_choice().empty());
     OA_CHECK(menu.state(play_story) == 4);
@@ -483,6 +484,57 @@ void escape_clicks_what_the_help_text_names() {
     }
 }
 
+/// The name editor keeps the original case when revisiting the chooser.
+void player_names_follow_the_edit_control() {
+    auto root = control(gui::Kind::panel, "PlayerDialogue", 77, 68, 486, 344, 1, 2, {}, "");
+    root.enter_key = "OK";
+    root.children.push_back(
+        control(gui::Kind::button, "OK", 482, 349, 39, 51, 0, 3, {"", "", ""}, "")
+    );
+    root.children.push_back(
+        control(gui::Kind::edit_box, "PlayerEditName", 129, 126, 141, 24, 1, 2, {}, "")
+    );
+    MenuInput menu(root);
+    OA_CHECK(menu.player_name().empty());
+    OA_CHECK(menu.state(0) == 0);
+    (void)menu.handle(key(0x400000e1));
+    (void)menu.handle(key('w'));
+    (void)menu.handle({MenuEvent::Kind::key_up, 0, 0, 0x400000e1});
+    for (char c : std::string_view("alk"))
+        (void)menu.handle(key(c));
+    OA_CHECK(menu.player_name() == "Walk");
+    OA_CHECK(menu.state(0) == 2);
+    (void)menu.handle(key(13));
+    OA_CHECK(menu.take_action() == MenuAction::accept);
+    for (int i = 0; i < 4; ++i)
+        (void)menu.handle(key(8));
+    OA_CHECK(menu.player_name().empty());
+    OA_CHECK(menu.state(0) == 0);
+    root.children.back().edit_text.text = "Walk";
+    MenuInput again(root);
+    OA_CHECK(again.player_name() == "Walk");
+    (void)again.handle(key(0x400000e5));
+    (void)again.handle(key('z'));
+    OA_CHECK(again.player_name() == "WalkZ");
+    (void)again.handle({MenuEvent::Kind::key_up, 0, 0, 0x400000e5});
+    for (char c : std::string_view(" a09"))
+        (void)again.handle(key(c));
+    OA_CHECK(again.player_name() == "WalkZ a09");
+
+    // A seat has 32 bytes, including the terminator. Backspace must still work at capacity.
+    root.children.back().edit_text.text.clear();
+    MenuInput full(root);
+    const std::string name = "abcdefghijklmnopqrstuvwxyz01234";
+    for (char c : name)
+        (void)full.handle(key(c));
+    OA_CHECK(full.player_name() == name);
+    (void)full.handle(key('5'));
+    OA_CHECK(full.player_name() == name);
+    (void)full.handle(key(8));
+    (void)full.handle(key('6'));
+    OA_CHECK(full.player_name() == "abcdefghijklmnopqrstuvwxyz01236");
+}
+
 void captions_and_keys_are_translated() {
     using oa::kingdoms::app::cross_platform_caption;
     using oa::kingdoms::app::menu_key;
@@ -501,6 +553,9 @@ void captions_and_keys_are_translated() {
     OA_CHECK(menu_key(' ') == ' ');
     OA_CHECK(menu_key('A') == 0);
     OA_CHECK(menu_key('{') == 0);
+    OA_CHECK(menu_key(8) == 8);
+    OA_CHECK(menu_key(0x400000e1) == 0x400000e1);
+    OA_CHECK(menu_key(0x400000e5) == 0x400000e5);
     OA_CHECK(menu_key(9) == 9);
     OA_CHECK(menu_key(0x4000003b) == 0x4000003b);
     OA_CHECK(menu_key(0x4000004f) == 0x4000004f);
@@ -538,7 +593,40 @@ void the_input_file_is_read_step_by_step() {
         OA_CHECK(script.steps[1].events[1].kind == automation::InputKind::button_up);
         OA_CHECK(!script.steps[1].events[1].has_point);
     }
+    const auto remove =
+        read_input_script(R"({"steps":[],"moves":[{"tick":50,"slot":8,"self_destruct":true}]})");
+    OA_CHECK(remove.problem.empty() && remove.moves.size() == 1 && remove.moves[0].self_destruct);
+    const auto moves = read_input_script(
+        R"({"steps":[],"moves":[{"tick":1,"slot":5,"x":42,"z":18},{"tick":29,"slot":7,"x":0,"z":4,"build":"ARAWALL"}]})"
+    );
+    OA_CHECK(moves.problem.empty() && moves.moves.size() == 2);
+    if (moves.moves.size() == 2) {
+        OA_CHECK(moves.moves[0].tick == 1 && moves.moves[0].slot == 5);
+        OA_CHECK(moves.moves[0].x == 42 && moves.moves[0].z == 18);
+        OA_CHECK(moves.moves[0].build.empty() && moves.moves[1].build == "ARAWALL");
+        OA_CHECK(moves.moves[1].tick == 29 && moves.moves[1].x == 0);
+    }
+    for (const auto* bad :
+         {R"({})",
+          R"([{"tick":1,"slot":1,"self_destruct":1}])",
+          R"([{"tick":1,"slot":1,"self_destruct":true,"build":"ARAAT"}])",
+          R"([{"tick":1,"slot":1,"x":0,"z":1,"build":""}])",
+          R"([{"tick":1,"slot":1,"x":0,"z":1,"build":12}])",
+          R"([{"tick":1,"slot":0,"x":0,"z":1}])",
+          R"([{"tick":2,"slot":1,"x":2,"z":3},{"tick":1,"slot":1,"x":2,"z":3}])",
+          R"([{"tick":1,"slot":1,"x":-1,"z":3}])",
+          R"([{"tick":1,"slot":1,"x":4}])",
+          R"([{"tick":4294967296,"slot":1,"x":4,"z":3}])"})
+        OA_CHECK(
+            !read_input_script(std::string(R"({"steps":[],"moves":)") + bad + "}").problem.empty()
+        );
     OA_CHECK(read_input_script(R"({"steps": []})").problem.empty());
+    const auto visible = read_input_script(R"({"select_visible":true,"steps":[]})");
+    OA_CHECK(visible.problem.empty() && visible.select_visible);
+    OA_CHECK(!read_input_script(R"({"select_visible":"yes","steps":[]})").problem.empty());
+    const auto bars = read_input_script(R"({"show_damage":true,"steps":[]})");
+    OA_CHECK(bars.problem.empty() && bars.show_damage);
+    OA_CHECK(!read_input_script(R"({"show_damage":1,"steps":[]})").problem.empty());
     const auto camera = read_input_script(R"({"view_unit":235,"steps":[]})");
     OA_CHECK(camera.problem.empty() && camera.view_unit == 235);
     OA_CHECK(!read_input_script(R"({"view_unit":0,"steps":[]})").problem.empty());
@@ -603,6 +691,7 @@ int main() {
     the_screen_receives_the_other_controls();
     play_accepts_enter_or_release_over_the_button();
     escape_clicks_what_the_help_text_names();
+    player_names_follow_the_edit_control();
     captions_and_keys_are_translated();
     the_input_file_is_read_step_by_step();
     return oa::test::check_exit_status();

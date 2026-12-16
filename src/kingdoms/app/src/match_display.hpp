@@ -52,6 +52,14 @@ struct MatchSoftware {
     void* owner{};
     const ui::hud::Radar* radar{};
     ui::hud::HudDrag drag{};
+    /// One five-row health plate for each of the 31 damage steps.
+    std::vector<uint16_t> health_samples{};
+    oa_ref32 health_texture{};
+    float health_scale{};
+
+    /// Binds the match's health plates to the live desktop.
+    /// @param[out] display frame texture and vertical scale
+    void bind_health(ui::hud::BattleFrameDisplay& display);
 
     /// Device state needed by a textured rectangle or an untextured sight cell.
     struct WorldQuad {
@@ -63,7 +71,10 @@ struct MatchSoftware {
         /// Standing bodies keep their projected foot and elevation on camera turns.
         bool sight{}, upright{};
         int32_t foot{}, elevation{};
-        std::size_t pose{}; ///< one-based layer in the current submission
+        int32_t primitive{};
+        std::vector<KingdomsDrawVertex> lines{};
+        std::optional<KingdomsPoint> label{}; ///< unit position in fixed map coordinates
+        std::size_t pose{};                   ///< one-based layer in the current submission
     };
 
     /// Terrain runs precede the sorted world and sight operations. References
@@ -150,6 +161,12 @@ struct MatchSoftware {
     /// @return stable picture record for the scene walk
     const present::core::Picture&
     bind_indexed(const formats::gaf::Frame& cel, const uint16_t* ramp);
+
+    /// Keeps opaque cutouts at the world position of their picture on camera turns.
+    /// @param start first submitted quad
+    /// @param foot projected vertical anchor in playfield pixels
+    /// @param elevation world height in map pixels
+    void anchor_picture(std::size_t start, int32_t foot, int32_t elevation);
 
     /// Draws an uploaded frame at its hotspot.
     /// @param cel selected animation frame

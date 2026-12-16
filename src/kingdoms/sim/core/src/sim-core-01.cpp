@@ -1037,6 +1037,10 @@ void sim_remove_unit(UnitEnv& env, KingdomsUnit& unit) {
         on_count_zero(env, owner);
 }
 
+void sim_effect_column(const map::CellPoint&, int32_t, int32_t, int32_t) noexcept {
+    // The game accepts the column request and returns without changing the world.
+}
+
 } // namespace units
 
 void not_implemented(std::string_view name) noexcept {

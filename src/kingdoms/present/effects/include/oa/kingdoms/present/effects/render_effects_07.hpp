@@ -5,6 +5,8 @@
 #pragma once
 
 #include "oa/kingdoms/core/combat/model.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/present/core/render_core_01.hpp"
 #include "oa/kingdoms/present/core/render_core_05.hpp"
 #include "oa/kingdoms/present/effects/render_effects_06.hpp"
@@ -96,6 +98,42 @@ struct SmokeStorage {
     oa_ref32 shared{};
 };
 
+/// The model's transformer and the destinations of its script effects.
+struct PieceEffectHooks {
+    void* context{};
+    int32_t (*visible)(void*, const KingdomsPlayer&, const KingdomsUnit&){};
+    /// Refreshes the whole model before returning the requested live piece.
+    const KingdomsModelPiece& (*transform)(void*, const KingdomsUnit&, uint32_t){};
+    /// Resolves the first two transformed points of the selected piece.
+    const KingdomsPoint* (*vertices)(void*, oa_ref32){};
+    void (*flame)(void*, const KingdomsPoint&, const KingdomsPoint&, int32_t, int32_t, int32_t){};
+    void (*wake)(
+        void*, const KingdomsPoint&, const KingdomsPoint&, int32_t, KingdomsModelObject&
+    ){};
+    void (*smoke)(void*, const KingdomsPoint&, KingdomsModelObject&){};
+    void (*dark)(void*, const KingdomsPoint&, KingdomsModelObject&){};
+    void (*steam)(void*, const KingdomsPoint&, KingdomsModelObject&){};
+    void (*bubbles)(void*, const KingdomsPoint&, const KingdomsPoint&, int32_t, int32_t){};
+    void (*damage)(void*, const KingdomsPoint&, int32_t, KingdomsModelObject&){};
+    void (*picture)(void*, const KingdomsPoint&, oa_ref32){};
+};
+
+/// Sends a visible script piece's effect to its model emitter or the world.
+/// @param game viewing seat, sea level and picture references
+/// @param unit live owner of the script
+/// @param[in,out] model the unit's current model
+/// @param piece index in script order
+/// @param code effect requested by the script
+/// @param hooks model access and effect submission
+void render_emit_piece_fx(
+    const KingdomsGame& game,
+    const KingdomsUnit& unit,
+    KingdomsModelObject& model,
+    uint32_t piece,
+    int32_t code,
+    const PieceEffectHooks& hooks
+);
+
 /// Particle insertion. A missing operation ends the program on use.
 struct ParticleSpawnHooks {
     void* context{};
@@ -103,7 +141,42 @@ struct ParticleSpawnHooks {
     void (*wake)(void*, oa_ref32, uint32_t, const KingdomsPoint&, const KingdomsPoint&, int32_t){};
     /// Adds puffs to the referenced emitter with hold in ticks and the smoke and steam selectors.
     void (*smoke)(void*, oa_ref32, uint32_t, const KingdomsPoint&, int32_t, bool, bool){};
+    /// Adds damage flames to the model's own list using the selected size.
+    void (*damage)(void*, oa_ref32, uint32_t, const KingdomsPoint&, int32_t){};
 };
+
+/// Attach the model's first damage emitter on demand and request one flame.
+/// @param point world position from the model piece
+/// @param variant small, medium or large
+/// @param[in,out] owner model that retains the emitter
+/// @param[in,out] slot reserved list and head for this model
+/// @param hooks particle insertion service
+void render_emit_damage_flame(
+    const KingdomsPoint& point,
+    int32_t variant,
+    KingdomsModelObject& owner,
+    EmitterSlot<ParticleChain>& slot,
+    const ParticleSpawnHooks& hooks
+);
+
+/// Advance this model's fires and recycle spent particles.
+/// @param[in,out] list attached emitter
+/// @param[in,out] store one-based node storage
+/// @param sequences flame pictures
+/// @return whether any particles remain
+bool render_step_damage_flames(
+    ParticleChain& list, ParticleStore<DamageFlame>& store, ParticleSequences sequences
+);
+
+/// Return the model's flames and their list head to the free list.
+/// @param[in,out] list attached emitter
+/// @param[in,out] store one-based node storage
+/// @param flags bit zero requests storage release
+/// @param base_methods inactive emitter operations
+/// @return whether to release the emitter storage
+bool render_release_damage_flames(
+    ParticleChain& list, ParticleStore<DamageFlame>& store, uint8_t flags, oa_ref32 base_methods
+);
 
 /// Draw lock and device operations. Each missing operation ends the program on use.
 struct ParticleDrawHooks {

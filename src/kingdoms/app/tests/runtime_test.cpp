@@ -351,6 +351,10 @@ std::string three_block_snapshot() {
     return bytes;
 }
 
+constexpr char kPlayHelp[] =
+    "Play starts a fixed skirmish. Escape returns to setup. Saved games and network play are "
+    "unavailable.\n";
+
 std::string picture_report(bool window) {
     return std::string(
                "Total Annihilation: Kingdoms\n"
@@ -390,7 +394,7 @@ std::string picture_report(bool window) {
            ) +
            (window ? "The frame is presented in the window.\n"
                    : "The frame is not presented: this run has no window.\n") +
-           "No skirmish, campaign, saved game or network game can be started.\n";
+           kPlayHelp;
 }
 
 // The menu's picture, named for the state the menu opens in, drawn at the
@@ -1035,10 +1039,7 @@ void the_input_file_drives_the_menu() {
         std::fprintf(stderr, "input %d\n%s%s", status, out.c_str(), err.c_str());
     OA_CHECK(status == 0);
     OA_CHECK(err.empty());
-    OA_CHECK(out.ends_with(
-        "No skirmish, campaign, saved game or network game can be started.\n" +
-        std::string(kClickLines)
-    ));
+    OA_CHECK(out.ends_with(kPlayHelp + std::string(kClickLines)));
 
     // At rest, and with the pointer over Options: the help line draws "OO".
     const std::filesystem::path rest = stand_in.path() / "rest.ppm";
@@ -1085,10 +1086,7 @@ void the_input_file_drives_the_menu() {
         std::fprintf(stderr, "window input %d\n%s%s", windowed, out.c_str(), err.c_str());
     OA_CHECK(windowed == 0);
     OA_CHECK(err.empty());
-    OA_CHECK(out.ends_with(
-        "No skirmish, campaign, saved game or network game can be started.\n" +
-        std::string(kClickLines)
-    ));
+    OA_CHECK(out.ends_with(kPlayHelp + std::string(kClickLines)));
     OA_CHECK(read_all(window_picture) == read_all(clicked));
     // Options let go over it rests again: the picture is the hovered one.
     OA_CHECK(read_all(clicked) == over);

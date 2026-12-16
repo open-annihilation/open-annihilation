@@ -69,14 +69,19 @@ int32_t render_pick_model_piece(
     if (point.y < unit.pos_y)
         return 0;
 
-    auto& loaded = required(hooks.definition, "unit definition")(hooks.context, unit.def);
-    auto& definition = loaded.def;
-    if (point.y > add_fixed(unit.pos_y, definition.extent_or_model))
+    const auto* cached = hooks.cached_definition;
+    auto* loaded =
+        cached ? nullptr : &required(hooks.definition, "unit definition")(hooks.context, unit.def);
+    const auto& active = cached ? *cached : loaded->def;
+    if (point.y > add_fixed(unit.pos_y, active.extent_or_model))
         return 0;
 
-    if (!definition.model) {
+    if (!active.model) {
+        if (!loaded)
+            not_implemented("cached unit model");
+        auto& definition = loaded->def;
         required(hooks.unlock, "unlock unit definitions")(hooks.context);
-        const char* object = loaded.assets.object_name.c_str();
+        const char* object = loaded->assets.object_name.c_str();
         const char* name = definition.object_name && *object ? object : definition.unitname;
         definition.model = required(hooks.open_model, "open model")(hooks.context, name);
         const oa_ref32 root =
@@ -85,7 +90,7 @@ int32_t render_pick_model_piece(
             required(hooks.render_max_piece_extent, "render_max_piece_extent")(hooks.context, root);
     }
 
-    const auto& node = required(hooks.node, "model node")(hooks.context, definition.model);
+    const auto& node = required(hooks.node, "model node")(hooks.context, active.model);
     if (node.selection_face < 0)
         return 0;
 

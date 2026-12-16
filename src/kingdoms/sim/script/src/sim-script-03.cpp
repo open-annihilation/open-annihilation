@@ -92,7 +92,7 @@ int32_t read_extra(
         return required(world->turn, "sim_turn_rate_percent")(motion, *unit, links);
     }
     case 32:
-        return required(world->veteran_level, "veteran_level")(*unit);
+        return required(world->veteran_level, "veteran_level")(world->health_context, *unit);
     case 40:
     case 41:
     case 42:

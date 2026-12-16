@@ -13,7 +13,7 @@ namespace oa::kingdoms::sim::features {
 /// the totals for other seats and its own seat.
 ///
 /// @param hooks Bind this function to scatter_wide. The context is the match's
-///        combat::ShotEnv. For feature hits its calls.context must point to
+///        combat::ShotEnv. For feature hits its feature_events must point to
 ///        FeatureEvents for the same map.
 /// @param[in,out] shot The impacting shot, also passed to the score function.
 /// @param score Optional per-unit scoring function. Null uses combat's normal

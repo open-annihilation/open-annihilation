@@ -16,6 +16,15 @@ struct MatchTypes {
     std::vector<uint16_t> products{};
     data::defs_units::UnitCategories categories{};
     present::model::ObjectPictures pictures{};
+    std::vector<KingdomsDamageHeader> damage_headers{};
+    std::vector<KingdomsDamageNode> damage_nodes{};
+
+    /// Rebuilds the match's one-based spell table with resolved category maps.
+    /// @param spells definitions and their named damage categories
+    /// @param[out] live records used by orders and shots, including empty slot zero
+    void bind_spells(
+        std::span<const data::defs_units::LoadedWeapon> spells, std::vector<KingdomsWeapon>& live
+    );
 
     /// Rebuilds the unit bodies and masks and caches programs in the placement store.
     /// @param[in,out] game match with the selected count and balance

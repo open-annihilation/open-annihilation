@@ -97,7 +97,8 @@ void quad(
     int32_t right,
     int32_t bottom,
     float first,
-    float last
+    float last,
+    const KingdomsUnit* unit = nullptr
 ) {
     const TerrainVertex corners[4] = {
         {float(left), float(top), 0, 1, white, 0, 0, first},
@@ -105,7 +106,7 @@ void quad(
         {float(right), float(bottom), 0, 1, white, 0, 1, last},
         {float(left), float(bottom), 0, 1, white, 0, 0, last},
     };
-    need(h.quad, "draw quad")(h.context, device, texture, std::span{corners});
+    need(h.quad, "draw quad")(h.context, device, texture, std::span{corners}, unit);
 }
 
 /// Chooses a red-to-green ring colour about the rounded-down half-health mark.
@@ -170,7 +171,8 @@ void ui_hud_draw_selection_plate(
             add(x, half_width),
             add(y, below),
             float(row) * scale,
-            float(row + 1) * scale
+            float(row + 1) * scale,
+            &unit
         );
     }
     release(h);

@@ -540,15 +540,33 @@ int find_effect(const EffectTable* table, const char* name) noexcept {
     return -1;
 }
 
+namespace {
+/// The definition reader and the live class list retain names in different stores.
+int explosion_index(int32_t count, const char* name, const auto& name_at) noexcept {
+    if (name)
+        for (int32_t index = 0; index < count; ++index) {
+            const char* stored = name_at(index);
+            if (stored && tdf::compare_nocase(stored, name) == 0)
+                return index;
+        }
+    return OA_KINGDOMS_NO_EXPLOSION;
+}
+} // namespace
+
 int find_explosion(const ExplosionTable* table, const char* name) noexcept {
     if (table == nullptr)
-        return -1;
-    for (int32_t index = 0; index < table->count; ++index) {
-        const char* stored = table->classes[index].name;
-        if (stored != nullptr && name != nullptr && tdf::compare_nocase(stored, name) == 0)
-            return index;
-    }
-    return -1;
+        return OA_KINGDOMS_NO_EXPLOSION;
+    return explosion_index(table->count, name, [table](int32_t i) {
+        return table->classes[i].name;
+    });
+}
+
+int find_explosion(const ExplosionClasses& classes, const char* name) noexcept {
+    return explosion_index(classes.count, name, [&](int32_t i) {
+        const oa_ref32 key = classes.rows[static_cast<std::size_t>(i)].name;
+        const auto it = classes.names.find(key);
+        return it == classes.names.end() ? nullptr : it->second.get();
+    });
 }
 
 } // namespace oa::kingdoms::data::defs_effects

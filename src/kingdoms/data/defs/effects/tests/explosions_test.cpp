@@ -1230,8 +1230,14 @@ void installed() {
         effects::ExplosionClasses classes;
         OA_CHECK(effects::tdf_load_explosions(store, classes, pictures) == 0);
         OA_CHECK(classes.count == 31);
+        OA_CHECK(effects::find_explosion(classes, nullptr) == -1);
+        OA_CHECK(effects::find_explosion(classes, "absent class") == -1);
+        const int strike = effects::find_explosion(classes, "FLAMESTRIKE");
+        OA_CHECK(strike >= 0 && strike == effects::find_explosion(classes, "flamestrike"));
         for (int32_t i = 0; i < classes.count; ++i) {
             const auto row = classes.rows[static_cast<std::size_t>(i)];
+            const oa_ref32 name = row.name;
+            OA_CHECK(effects::find_explosion(classes, classes.names.at(name).get()) == i);
             const oa_ref32 list = row.sequences;
             const auto& links = classes.sequences.at(list);
             for (int32_t j = 0; j < row.child_count; ++j) {

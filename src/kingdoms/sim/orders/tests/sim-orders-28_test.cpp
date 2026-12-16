@@ -305,6 +305,58 @@ inline constexpr LookupCase lookup_cases[] = {
     {"no unit", {lookup_weapon, 0}, {-1, 0}, {lookup_table, 0}, 65531u, {lookup_head, 0}, {lookup_nil, 0}, {-1, 0}, {lookup_root, 0}, {-1, 0}, 0u, 0, {lookup_left, 0}, {-1, 0}, {lookup_right, 0}, 2147483648u, -2, {lookup_nil, 0}, {-1, 0}, {lookup_nil, 0}, 0u, 123456, {lookup_nil, 0}, {-1, 0}, {lookup_nil, 0}, 4294967294u, 0, 99u, 0u},
 };
 // End of reference cases pnkgnsnhhx.
+// Reference cases, generated: set ynvxjkypqz, 8 cases. Do not edit by hand.
+enum CategoryBuffer : int8_t { category_weapon, category_table, category_head, category_root, category_left, category_right, category_nil, category_unit, category_first, category_second };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CategoryRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct CategoryCase {
+    const char* name{};
+    CategoryRef source{};
+    CategoryRef target{};
+    CategoryRef weapon_tree{};
+    uint16_t weapon_fallback{};
+    CategoryRef table_head{};
+    CategoryRef table_nil{};
+    CategoryRef head_left{};
+    CategoryRef head_parent{};
+    CategoryRef head_right{};
+    uint32_t head_key{};
+    int32_t head_amount{};
+    CategoryRef root_left{};
+    CategoryRef root_parent{};
+    CategoryRef root_right{};
+    uint32_t root_key{};
+    int32_t root_amount{};
+    CategoryRef left_left{};
+    CategoryRef left_parent{};
+    CategoryRef left_right{};
+    uint32_t left_key{};
+    int32_t left_amount{};
+    CategoryRef right_left{};
+    CategoryRef right_parent{};
+    CategoryRef right_right{};
+    uint32_t right_key{};
+    int32_t right_amount{};
+    CategoryRef unit_definition{};
+    uint32_t first_category{};
+    uint32_t second_category{};
+    uint32_t result{};
+};
+inline constexpr CategoryCase category_cases[] = {
+    {"root", {category_weapon, 0}, {category_unit, 0}, {category_table, 0}, 65531u, {category_head, 0}, {category_nil, 0}, {-1, 0}, {category_root, 0}, {-1, 0}, 0u, 0, {category_left, 0}, {-1, 0}, {category_right, 0}, 2147483648u, -2, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 0u, 123456, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 4294967294u, 0, {category_first, 0}, 2147483648u, 0u, 4294967294u},
+    {"left", {category_weapon, 0}, {category_unit, 0}, {category_table, 0}, 65531u, {category_head, 0}, {category_nil, 0}, {-1, 0}, {category_root, 0}, {-1, 0}, 0u, 0, {category_left, 0}, {-1, 0}, {category_right, 0}, 2147483648u, -2, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 0u, 123456, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 4294967294u, 0, {category_second, 0}, 2147483648u, 0u, 123456u},
+    {"right", {category_weapon, 0}, {category_unit, 0}, {category_table, 0}, 65531u, {category_head, 0}, {category_nil, 0}, {-1, 0}, {category_root, 0}, {-1, 0}, 0u, 0, {category_left, 0}, {-1, 0}, {category_right, 0}, 2147483648u, -2, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 0u, 123456, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 4294967294u, 0, {category_first, 0}, 4294967294u, 0u, 0u},
+    {"gap", {category_weapon, 0}, {category_unit, 0}, {category_table, 0}, 65531u, {category_head, 0}, {category_nil, 0}, {-1, 0}, {category_root, 0}, {-1, 0}, 0u, 0, {category_left, 0}, {-1, 0}, {category_right, 0}, 2147483648u, -2, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 0u, 123456, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 4294967294u, 0, {category_second, 0}, 2147483648u, 3u, 65531u},
+    {"end", {category_weapon, 0}, {category_unit, 0}, {category_table, 0}, 65531u, {category_head, 0}, {category_nil, 0}, {-1, 0}, {category_root, 0}, {-1, 0}, 0u, 0, {category_left, 0}, {-1, 0}, {category_right, 0}, 2147483648u, -2, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 0u, 123456, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 4294967294u, 0, {category_first, 0}, 4294967295u, 0u, 65531u},
+    {"absent", {category_weapon, 0}, {category_unit, 0}, {-1, 0}, 65531u, {category_head, 0}, {category_nil, 0}, {-1, 0}, {category_root, 0}, {-1, 0}, 0u, 0, {category_left, 0}, {-1, 0}, {category_right, 0}, 2147483648u, -2, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 0u, 123456, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 4294967294u, 0, {category_second, 0}, 2147483648u, 1u, 65531u},
+    {"empty", {category_weapon, 0}, {category_unit, 0}, {category_table, 0}, 65531u, {category_head, 0}, {category_nil, 0}, {-1, 0}, {category_nil, 0}, {-1, 0}, 0u, 0, {category_left, 0}, {-1, 0}, {category_right, 0}, 2147483648u, -2, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 0u, 123456, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 4294967294u, 0, {category_first, 0}, 2u, 0u, 65531u},
+    {"no unit", {category_weapon, 0}, {-1, 0}, {category_table, 0}, 65531u, {category_head, 0}, {category_nil, 0}, {-1, 0}, {category_root, 0}, {-1, 0}, 0u, 0, {category_left, 0}, {-1, 0}, {category_right, 0}, 2147483648u, -2, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 0u, 123456, {category_nil, 0}, {-1, 0}, {category_nil, 0}, 4294967294u, 0, {category_second, 0}, 2147483648u, 99u, 0u},
+};
+// End of reference cases ynvxjkypqz.
 // Reference cases, generated: set yhzqqhkqpz, 6 cases. Do not edit by hand.
 enum LatchBuffer : int8_t { latch_game };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1167,7 +1219,15 @@ void check_damage(const Case& c) {
     nodes[5].left = slot(c.right_left);
     nodes[5].right = slot(c.right_right);
     const DamageTables tables{headers, nodes};
-    if constexpr (requires { c.target; }) {
+    if constexpr (requires { c.unit_definition; }) {
+        KingdomsUnitDef definitions[2]{};
+        definitions[0].damage_category = c.first_category;
+        definitions[1].damage_category = c.second_category;
+        KingdomsUnit unit{};
+        unit.def = c.unit_definition.buffer == category_first ? 0u : 1u;
+        const auto* target = c.target.buffer == category_unit ? &unit : nullptr;
+        OA_CHECK(sim_lookup_unit_damage(weapon, target, definitions, tables) == c.result);
+    } else if constexpr (requires { c.target; }) {
         KingdomsUnit unit{};
         unit.def = c.unit_key;
         OA_CHECK(
@@ -1759,6 +1819,8 @@ int main() {
     for (const auto& c : damage_cases)
         check_damage(c);
     for (const auto& c : lookup_cases)
+        check_damage(c);
+    for (const auto& c : category_cases)
         check_damage(c);
     test_best();
     test_clicks();

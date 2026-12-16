@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/formats/gaf.hpp"
+#include "oa/kingdoms/core/combat/model.h"
 #include "oa/kingdoms/sim/features/pool.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 
@@ -11,10 +12,19 @@
 
 namespace oa::kingdoms::present::model {
 
+/// The map reuses a unit and its definition for each three-dimensional feature.
+struct FeatureModel {
+    KingdomsUnit& unit;
+    KingdomsUnitDef& definition;
+    KingdomsModelObject& object;
+};
+
 /// Scene and frame lookups for the map's depth-ordered picture layers.
 struct FeatureDraw {
     void* context{};
     bool shadows{};
+    FeatureModel (*model)(void*, oa_ref32){};
+    void (*submit)(void*, const KingdomsUnit&){};
     oa_ref32 (*acquire)(void*){};
     void (*release)(void*){};
     void (*state)(void*, oa_ref32, int32_t){};

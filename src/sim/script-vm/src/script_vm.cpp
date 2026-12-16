@@ -903,7 +903,8 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 return fail(ErrorCode::stack_underflow, "unit query lacks stack arguments");
             const auto selector = as_signed(top(argument_count - 1));
             const bool extension =
-                hooks_.get_unit_value != nullptr && selector > common_unit_value_last;
+                hooks_.get_unit_value != nullptr &&
+                (hooks_.query_common_values || selector > common_unit_value_last);
             if (!extension && !host_)
                 return fail(ErrorCode::missing_host, "unit query opcode requires a Host");
             std::array<int32_t, 5> arguments{};
@@ -940,7 +941,8 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             const auto value = as_signed(top());
             const auto selector = as_signed(top(1));
             const bool extension =
-                hooks_.set_unit_value != nullptr && selector > common_unit_value_last;
+                hooks_.set_unit_value != nullptr &&
+                (hooks_.query_common_values || selector > common_unit_value_last);
             if (!extension && !host_)
                 return fail(ErrorCode::missing_host, "SET_VALUE requires a Host");
             context.sp -= 2;
@@ -1054,7 +1056,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             break;
         }
         case opcode::random: {
-            if (!host_)
+            if (!host_ && !hooks_.random_bounded)
                 return fail(ErrorCode::missing_host, "RANDOM requires shared Host RNG state");
             if (!need_stack(2))
                 return fail(ErrorCode::stack_underflow, "RANDOM requires lower and upper bounds");
@@ -1062,8 +1064,9 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             const auto lower = top(1);
             const auto bound = upper - lower + 1U;
             context.sp -= 2;
-            context.slots[static_cast<std::size_t>(++context.sp)] =
-                host_->random_bounded(bound) + lower;
+            const auto draw =
+                host_ ? host_->random_bounded(bound) : hooks_.random_bounded(hooks_.context, bound);
+            context.slots[static_cast<std::size_t>(++context.sp)] = draw + lower;
             ++context.pc;
             break;
         }
@@ -1704,6 +1707,8 @@ std::optional<Error> Vm::execute_binding(std::size_t index, OpcodeEffect effect)
         }
         const auto result =
             hooks_.mission_command(hooks_.context, program_->code[pc + 1], args, argc);
+        if (hooks_.mission_error && *hooks_.mission_error)
+            return fail(ErrorCode::missing_host, *hooks_.mission_error);
         context.sp -= static_cast<int32_t>(argc);
         context.slots[static_cast<std::size_t>(++context.sp)] = as_unsigned(result);
         context.pc += 3;

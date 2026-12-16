@@ -176,6 +176,34 @@ PieceHooks LoadedGeometry::pieces() noexcept {
     return hooks;
 }
 
+ModelPickHooks LoadedGeometry::picker(const KingdomsUnitDef& definition) noexcept {
+    ModelPickHooks hooks{};
+    hooks.cached_definition = &definition;
+    hooks.context = this;
+    hooks.node = pieces().node;
+    hooks.faces = [](void* context, oa_ref32 link) -> const KingdomsModelFace* {
+        auto& tree = *static_cast<LoadedGeometry*>(context);
+        const auto& node = *resolve<KingdomsModelNode>(tree, tree.root);
+        if (node.selection_face < 0 || node.selection_face >= node.face_count)
+            not_implemented("unit selection face");
+        return resolve<KingdomsModelFace>(tree, link, static_cast<uint32_t>(node.face_count));
+    };
+    hooks.index = [](void* context, oa_ref32 link, int32_t corner) {
+        auto& tree = *static_cast<LoadedGeometry*>(context);
+        const auto* indices = resolve<uint8_t>(tree, link, 4 * sizeof(uint16_t));
+        uint16_t index{};
+        std::memcpy(
+            &index, indices + static_cast<std::size_t>(corner) * sizeof(index), sizeof(index)
+        );
+        return index;
+    };
+    hooks.vertex = [](void* context, oa_ref32 link, uint16_t index) -> const KingdomsPoint& {
+        auto& tree = *static_cast<LoadedGeometry*>(context);
+        return resolve<KingdomsPoint>(tree, link, index + 1u)[index];
+    };
+    return hooks;
+}
+
 std::optional<std::array<KingdomsPoint, 4>> LoadedGeometry::selection_corners() {
     const auto& node = *resolve<KingdomsModelNode>(*this, root);
     if (node.selection_face < 0)

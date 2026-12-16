@@ -2928,6 +2928,305 @@ inline constexpr ReleaseSprayCall release_spray_calls[] = {
 };
 // End of reference cases ykstkvsqxm.
 
+// clang-format off
+// Reference cases, generated: set hkyyhgrrvh, 8 cases. Do not edit by hand.
+enum WakeSpawnBuffer : int8_t { wake_spawn_emitter, wake_spawn_nodes, wake_spawn_origin, wake_spawn_stream, wake_spawn_target };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WakeSpawnRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct WakeSpawnCase {
+    const char* name{};
+    WakeSpawnRef emitter_ref{};
+    uint32_t count{};
+    WakeSpawnRef origin_ref{};
+    WakeSpawnRef target_ref{};
+    int32_t period{};
+    uint32_t emitter_base{};
+    uint32_t emitter_live{};
+    uint32_t emitter_cap{};
+    uint32_t nodes_links0[2]{};
+    uint32_t nodes_links1[2]{};
+    uint32_t nodes_links2[2]{};
+    uint32_t nodes_links3[2]{};
+    int32_t origin_point[3]{};
+    uint32_t stream_seed{};
+    int32_t target_point[3]{};
+    WakeSpawnRef free_head{};
+    /// Index into wake_spawn_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into wake_spawn_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr WakeSpawnCase wake_spawn_cases[] = {
+    {"diagonal clamped", {wake_spawn_emitter, 0}, 5u, {wake_spawn_origin, 0}, {wake_spawn_target, 0}, 12, 939528448u, 1u, 3u, {939528508u, 939528508u}, {939528448u, 939528448u}, {939528628u, 0u}, {0u, 0u}, {-2147483640, 74565, 2147483633}, 0u, {-2147287032, -187579, 2147483633}, {wake_spawn_nodes, 120}, 0, 60, 0, 6},
+    {"doubled wraps to zero", {wake_spawn_emitter, 0}, 1u, {wake_spawn_origin, 0}, {wake_spawn_target, 0}, 7, 939528448u, 0u, 2u, {939528448u, 939528448u}, {939528568u, 0u}, {939528628u, 0u}, {0u, 0u}, {-2147483640, 74565, 2147483633}, 1u, {8, 74565, 2147483633}, {wake_spawn_nodes, 60}, 60, 26, 6, 3},
+    {"coincident", {wake_spawn_emitter, 0}, 1u, {wake_spawn_origin, 0}, {wake_spawn_target, 0}, 7, 939528448u, 0u, 2u, {939528448u, 939528448u}, {939528568u, 0u}, {939528628u, 0u}, {0u, 0u}, {-2147483640, 74565, 2147483633}, 4294967295u, {-2147483640, 74565, 2147483633}, {wake_spawn_nodes, 60}, 86, 26, 9, 3},
+    {"short", {wake_spawn_emitter, 0}, 1u, {wake_spawn_origin, 0}, {wake_spawn_target, 0}, 11, 939528448u, 0u, 2u, {939528448u, 939528448u}, {939528568u, 0u}, {939528628u, 0u}, {0u, 0u}, {-2147483640, 74565, 2147483633}, 4277009102u, {-2147483639, 74565, 2147483633}, {wake_spawn_nodes, 60}, 112, 29, 12, 3},
+    {"subunit", {wake_spawn_emitter, 0}, 1u, {wake_spawn_origin, 0}, {wake_spawn_target, 0}, 17, 939528448u, 0u, 3u, {939528448u, 939528448u}, {939528568u, 0u}, {939528628u, 0u}, {0u, 0u}, {-2147483640, 74565, 2147483633}, 123u, {(-2147483647 - 1), 74562, 2147483627}, {wake_spawn_nodes, 60}, 141, 37, 15, 3},
+    {"large", {wake_spawn_emitter, 0}, 1u, {wake_spawn_origin, 0}, {wake_spawn_target, 0}, 9, 939528448u, 0u, 3u, {939528448u, 939528448u}, {939528568u, 0u}, {939528628u, 0u}, {0u, 0u}, {-2147483640, 74565, 2147483633}, 123456u, {2135, 0, 1734}, {wake_spawn_nodes, 60}, 178, 34, 18, 3},
+    {"zero", {wake_spawn_emitter, 0}, 0u, {wake_spawn_origin, 0}, {wake_spawn_target, 0}, 9, 939528448u, 0u, 2u, {939528448u, 939528448u}, {939528568u, 0u}, {939528628u, 0u}, {0u, 0u}, {-2147483640, 74565, 2147483633}, 44u, {-2147483640, 74565, 2147483633}, {wake_spawn_nodes, 60}, 212, 0, 21, 0},
+    {"full", {wake_spawn_emitter, 0}, 9u, {wake_spawn_origin, 0}, {wake_spawn_target, 0}, 8, 939528448u, 2u, 2u, {939528508u, 939528568u}, {939528568u, 939528448u}, {939528448u, 939528508u}, {0u, 0u}, {-2147483640, 74565, 2147483633}, 99u, {-2147483640, 74565, 2147483633}, {wake_spawn_nodes, 180}, 212, 0, 21, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct WakeSpawnChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr WakeSpawnChange wake_spawn_changes[] = {
+    {wake_spawn_emitter, 12, 0x03},
+    {wake_spawn_nodes, 4, 0xb4},
+    {wake_spawn_nodes, 60, 0x78},
+    {wake_spawn_nodes, 124, 0x3c},
+    {wake_spawn_nodes, 125, 0x11},
+    {wake_spawn_nodes, 127, 0x38},
+    {wake_spawn_nodes, 140, 0xde},
+    {wake_spawn_nodes, 141, 0xde},
+    {wake_spawn_nodes, 142, 0x29},
+    {wake_spawn_nodes, 143, 0xff},
+    {wake_spawn_nodes, 144, 0x08},
+    {wake_spawn_nodes, 146, 0xfd},
+    {wake_spawn_nodes, 147, 0x7f},
+    {wake_spawn_nodes, 148, 0x45},
+    {wake_spawn_nodes, 149, 0x23},
+    {wake_spawn_nodes, 150, 0xff},
+    {wake_spawn_nodes, 151, 0xff},
+    {wake_spawn_nodes, 152, 0xf1},
+    {wake_spawn_nodes, 153, 0xff},
+    {wake_spawn_nodes, 155, 0x80},
+    {wake_spawn_nodes, 156, 0xcb},
+    {wake_spawn_nodes, 157, 0x4c},
+    {wake_spawn_nodes, 160, 0x9c},
+    {wake_spawn_nodes, 161, 0x99},
+    {wake_spawn_nodes, 162, 0xff},
+    {wake_spawn_nodes, 163, 0xff},
+    {wake_spawn_nodes, 172, 0x0c},
+    {wake_spawn_nodes, 176, 0x0c},
+    {wake_spawn_nodes, 181, 0x11},
+    {wake_spawn_nodes, 183, 0x38},
+    {wake_spawn_nodes, 184, 0x78},
+    {wake_spawn_nodes, 185, 0x11},
+    {wake_spawn_nodes, 187, 0x38},
+    {wake_spawn_nodes, 200, 0xde},
+    {wake_spawn_nodes, 201, 0xde},
+    {wake_spawn_nodes, 202, 0x29},
+    {wake_spawn_nodes, 203, 0xff},
+    {wake_spawn_nodes, 204, 0x08},
+    {wake_spawn_nodes, 206, 0xfd},
+    {wake_spawn_nodes, 207, 0x7f},
+    {wake_spawn_nodes, 208, 0x45},
+    {wake_spawn_nodes, 209, 0x23},
+    {wake_spawn_nodes, 210, 0xff},
+    {wake_spawn_nodes, 211, 0xff},
+    {wake_spawn_nodes, 212, 0xf1},
+    {wake_spawn_nodes, 213, 0xff},
+    {wake_spawn_nodes, 214, 0xfe},
+    {wake_spawn_nodes, 215, 0x7f},
+    {wake_spawn_nodes, 216, 0xcb},
+    {wake_spawn_nodes, 217, 0x4c},
+    {wake_spawn_nodes, 220, 0x9c},
+    {wake_spawn_nodes, 221, 0x99},
+    {wake_spawn_nodes, 222, 0xff},
+    {wake_spawn_nodes, 223, 0xff},
+    {wake_spawn_nodes, 232, 0x0c},
+    {wake_spawn_nodes, 236, 0x0c},
+    {wake_spawn_stream, 20, 0x5e},
+    {wake_spawn_stream, 21, 0x55},
+    {wake_spawn_stream, 22, 0x15},
+    {wake_spawn_stream, 23, 0x2e},
+    {wake_spawn_emitter, 12, 0x01},
+    {wake_spawn_nodes, 0, 0x3c},
+    {wake_spawn_nodes, 4, 0x3c},
+    {wake_spawn_nodes, 60, 0x00},
+    {wake_spawn_nodes, 65, 0x11},
+    {wake_spawn_nodes, 67, 0x38},
+    {wake_spawn_nodes, 80, 0xde},
+    {wake_spawn_nodes, 81, 0xde},
+    {wake_spawn_nodes, 82, 0x29},
+    {wake_spawn_nodes, 83, 0xff},
+    {wake_spawn_nodes, 84, 0x08},
+    {wake_spawn_nodes, 86, 0xfd},
+    {wake_spawn_nodes, 87, 0x7f},
+    {wake_spawn_nodes, 88, 0x45},
+    {wake_spawn_nodes, 89, 0x23},
+    {wake_spawn_nodes, 90, 0x01},
+    {wake_spawn_nodes, 92, 0xf1},
+    {wake_spawn_nodes, 93, 0xff},
+    {wake_spawn_nodes, 94, 0xfd},
+    {wake_spawn_nodes, 95, 0x7f},
+    {wake_spawn_nodes, 112, 0x07},
+    {wake_spawn_nodes, 116, 0x07},
+    {wake_spawn_stream, 20, 0x3a},
+    {wake_spawn_stream, 21, 0x87},
+    {wake_spawn_stream, 22, 0xbe},
+    {wake_spawn_stream, 23, 0x18},
+    {wake_spawn_emitter, 12, 0x01},
+    {wake_spawn_nodes, 0, 0x3c},
+    {wake_spawn_nodes, 4, 0x3c},
+    {wake_spawn_nodes, 60, 0x00},
+    {wake_spawn_nodes, 65, 0x11},
+    {wake_spawn_nodes, 67, 0x38},
+    {wake_spawn_nodes, 80, 0xde},
+    {wake_spawn_nodes, 81, 0xde},
+    {wake_spawn_nodes, 82, 0x29},
+    {wake_spawn_nodes, 83, 0xff},
+    {wake_spawn_nodes, 84, 0x08},
+    {wake_spawn_nodes, 86, 0xfd},
+    {wake_spawn_nodes, 87, 0x7f},
+    {wake_spawn_nodes, 88, 0x45},
+    {wake_spawn_nodes, 89, 0x23},
+    {wake_spawn_nodes, 90, 0x04},
+    {wake_spawn_nodes, 92, 0xf1},
+    {wake_spawn_nodes, 93, 0xff},
+    {wake_spawn_nodes, 94, 0xfc},
+    {wake_spawn_nodes, 95, 0x7f},
+    {wake_spawn_nodes, 112, 0x07},
+    {wake_spawn_nodes, 116, 0x07},
+    {wake_spawn_stream, 20, 0x70},
+    {wake_spawn_stream, 21, 0x2f},
+    {wake_spawn_stream, 22, 0x2e},
+    {wake_spawn_stream, 23, 0x8d},
+    {wake_spawn_emitter, 12, 0x01},
+    {wake_spawn_nodes, 0, 0x3c},
+    {wake_spawn_nodes, 4, 0x3c},
+    {wake_spawn_nodes, 60, 0x00},
+    {wake_spawn_nodes, 65, 0x11},
+    {wake_spawn_nodes, 67, 0x38},
+    {wake_spawn_nodes, 80, 0xde},
+    {wake_spawn_nodes, 81, 0xde},
+    {wake_spawn_nodes, 82, 0x29},
+    {wake_spawn_nodes, 83, 0xff},
+    {wake_spawn_nodes, 84, 0x08},
+    {wake_spawn_nodes, 86, 0xff},
+    {wake_spawn_nodes, 87, 0x7f},
+    {wake_spawn_nodes, 88, 0x45},
+    {wake_spawn_nodes, 89, 0x23},
+    {wake_spawn_nodes, 90, 0xff},
+    {wake_spawn_nodes, 91, 0xff},
+    {wake_spawn_nodes, 92, 0xf1},
+    {wake_spawn_nodes, 93, 0xff},
+    {wake_spawn_nodes, 95, 0x80},
+    {wake_spawn_nodes, 97, 0x80},
+    {wake_spawn_nodes, 98, 0xff},
+    {wake_spawn_nodes, 99, 0xff},
+    {wake_spawn_nodes, 112, 0x0b},
+    {wake_spawn_nodes, 116, 0x0b},
+    {wake_spawn_stream, 20, 0x9b},
+    {wake_spawn_stream, 21, 0x4f},
+    {wake_spawn_stream, 22, 0xe8},
+    {wake_spawn_stream, 23, 0x4d},
+    {wake_spawn_emitter, 12, 0x01},
+    {wake_spawn_nodes, 0, 0x3c},
+    {wake_spawn_nodes, 4, 0x3c},
+    {wake_spawn_nodes, 60, 0x00},
+    {wake_spawn_nodes, 65, 0x11},
+    {wake_spawn_nodes, 67, 0x38},
+    {wake_spawn_nodes, 80, 0xde},
+    {wake_spawn_nodes, 81, 0xde},
+    {wake_spawn_nodes, 82, 0x29},
+    {wake_spawn_nodes, 83, 0xff},
+    {wake_spawn_nodes, 84, 0x08},
+    {wake_spawn_nodes, 86, 0xfd},
+    {wake_spawn_nodes, 87, 0x7f},
+    {wake_spawn_nodes, 88, 0x45},
+    {wake_spawn_nodes, 89, 0x23},
+    {wake_spawn_nodes, 90, 0x02},
+    {wake_spawn_nodes, 92, 0xf1},
+    {wake_spawn_nodes, 93, 0xff},
+    {wake_spawn_nodes, 95, 0x80},
+    {wake_spawn_nodes, 96, 0x99},
+    {wake_spawn_nodes, 97, 0x99},
+    {wake_spawn_nodes, 98, 0xff},
+    {wake_spawn_nodes, 99, 0xff},
+    {wake_spawn_nodes, 100, 0x99},
+    {wake_spawn_nodes, 101, 0xd9},
+    {wake_spawn_nodes, 102, 0xff},
+    {wake_spawn_nodes, 103, 0xff},
+    {wake_spawn_nodes, 104, 0x33},
+    {wake_spawn_nodes, 105, 0xb3},
+    {wake_spawn_nodes, 106, 0xff},
+    {wake_spawn_nodes, 107, 0xff},
+    {wake_spawn_nodes, 112, 0x11},
+    {wake_spawn_nodes, 116, 0x11},
+    {wake_spawn_stream, 20, 0x5c},
+    {wake_spawn_stream, 21, 0x72},
+    {wake_spawn_stream, 22, 0x23},
+    {wake_spawn_stream, 23, 0x5a},
+    {wake_spawn_emitter, 12, 0x01},
+    {wake_spawn_nodes, 0, 0x3c},
+    {wake_spawn_nodes, 4, 0x3c},
+    {wake_spawn_nodes, 60, 0x00},
+    {wake_spawn_nodes, 65, 0x11},
+    {wake_spawn_nodes, 67, 0x38},
+    {wake_spawn_nodes, 80, 0xde},
+    {wake_spawn_nodes, 81, 0xde},
+    {wake_spawn_nodes, 82, 0x29},
+    {wake_spawn_nodes, 83, 0xff},
+    {wake_spawn_nodes, 84, 0x08},
+    {wake_spawn_nodes, 86, 0xff},
+    {wake_spawn_nodes, 87, 0x7f},
+    {wake_spawn_nodes, 88, 0x45},
+    {wake_spawn_nodes, 89, 0x23},
+    {wake_spawn_nodes, 90, 0x02},
+    {wake_spawn_nodes, 92, 0xf1},
+    {wake_spawn_nodes, 93, 0xff},
+    {wake_spawn_nodes, 94, 0xfe},
+    {wake_spawn_nodes, 95, 0x7f},
+    {wake_spawn_nodes, 98, 0xff},
+    {wake_spawn_nodes, 99, 0xff},
+    {wake_spawn_nodes, 100, 0xfd},
+    {wake_spawn_nodes, 101, 0xff},
+    {wake_spawn_nodes, 102, 0xff},
+    {wake_spawn_nodes, 103, 0xff},
+    {wake_spawn_nodes, 106, 0xff},
+    {wake_spawn_nodes, 107, 0xff},
+    {wake_spawn_nodes, 112, 0x09},
+    {wake_spawn_nodes, 116, 0x09},
+    {wake_spawn_stream, 20, 0x95},
+    {wake_spawn_stream, 21, 0x7e},
+    {wake_spawn_stream, 22, 0xa6},
+    {wake_spawn_stream, 23, 0x27},
+};
+enum WakeSpawnCalled : uint8_t { wake_spawn_calls_stream };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WakeSpawnCall {
+    WakeSpawnCalled called{};
+    uint8_t argument_count{};
+    WakeSpawnRef arguments[1]{};
+    WakeSpawnRef result{};
+};
+inline constexpr WakeSpawnCall wake_spawn_calls[] = {
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+    {wake_spawn_calls_stream, 0, {}, {wake_spawn_stream, 0}},
+};
+// End of reference cases hkyyhgrrvh.
+// clang-format on
+
 /// Applies the recorded byte writes to an initially identical record.
 template <class T>
 void write_byte(T& value, uint32_t offset, uint8_t byte) {
@@ -2946,14 +3245,16 @@ oa_ref32 node_slot(uint32_t base, uint32_t value) {
 }
 
 /// Builds the complete live and free chains, including the sentinel.
-template <class Particle, class Case>
+template <class Particle, class Node = fx::ParticleNode<Particle>, class Case>
 auto initial_nodes(const Case& c) {
-    using Node = fx::ParticleNode<Particle>;
     std::array<Node, 4> nodes{};
     const uint32_t* links[] = {c.nodes_links0, c.nodes_links1, c.nodes_links2, c.nodes_links3};
     for (unsigned i = 0; i < 4; ++i) {
         nodes[i].next = links[i][0];
-        nodes[i].previous = links[i][1];
+        if constexpr (requires { nodes[i].prev; })
+            nodes[i].prev = links[i][1];
+        else
+            nodes[i].previous = links[i][1];
     }
     return nodes;
 }
@@ -2962,22 +3263,30 @@ template <class Nodes>
 void resolve_links(Nodes& nodes, uint32_t base) {
     for (auto& item : nodes) {
         item.next = node_slot<typename Nodes::value_type>(base, item.next);
-        item.previous = node_slot<typename Nodes::value_type>(base, item.previous);
+        if constexpr (requires { item.prev; })
+            item.prev = node_slot<typename Nodes::value_type>(base, item.prev);
+        else
+            item.previous = node_slot<typename Nodes::value_type>(base, item.previous);
     }
 }
 
 /// Checks a whole batch including the surviving old nodes and the next random state.
-template <class Particle, class Case, class Change, class Spawn>
+template <
+    class Particle,
+    class Node = fx::ParticleNode<Particle>,
+    class Case,
+    class Change,
+    class Spawn>
 void check_batch(const Case& c, const Change* changes, Spawn spawn) {
-    auto expected = initial_nodes<Particle>(c);
+    auto expected = initial_nodes<Particle, Node>(c);
     auto nodes = expected;
     resolve_links(nodes, c.emitter_base);
     fx::ParticleChain list{};
     list.cap = c.emitter_cap;
     list.count = c.emitter_live;
-    fx::ParticleStore<Particle> store{nodes};
+    fx::ParticleStore<Particle, Node> store{nodes};
     if (c.free_head.buffer >= 0)
-        store.free_head = node_slot<fx::ParticleNode<Particle>>(
+        store.free_head = node_slot<Node>(
             c.emitter_base, c.emitter_base + static_cast<uint32_t>(c.free_head.offset)
         );
 
@@ -3056,7 +3365,592 @@ void check_spray_batch(const Case& c, const Change* changes, const Call* calls, 
     );
 }
 
+// Reference cases, generated: set wmtwnppnmj, 10 cases. Do not edit by hand.
+enum SmokeSpawnBuffer : int8_t {
+    smoke_spawn_emitter,
+    smoke_spawn_nodes,
+    smoke_spawn_origin,
+    smoke_spawn_stream,
+    smoke_spawn_game,
+    smoke_spawn_frames
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SmokeSpawnRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SmokeSpawnCase {
+    const char* name{};
+    SmokeSpawnRef emitter_ref{};
+    uint32_t count{};
+    SmokeSpawnRef origin_ref{};
+    int32_t period{};
+    uint8_t kind{};
+    uint8_t steam{};
+    uint32_t emitter_base{};
+    uint32_t emitter_live{};
+    uint32_t emitter_cap{};
+    uint32_t nodes_links0[2]{};
+    uint32_t nodes_links1[2]{};
+    uint32_t nodes_links2[2]{};
+    uint32_t nodes_links3[2]{};
+    int32_t origin_point[3]{};
+    uint32_t stream_seed{};
+    SmokeSpawnRef game_large{};
+    SmokeSpawnRef game_normal{};
+    SmokeSpawnRef game_steam{};
+    uint16_t frames_large{};
+    uint16_t frames_normal{};
+    uint16_t frames_steam{};
+    SmokeSpawnRef match{};
+    SmokeSpawnRef free_head{};
+    /// Index into smoke_spawn_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into smoke_spawn_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SmokeSpawnCase smoke_spawn_cases[] = {
+    {"large default",
+     {smoke_spawn_emitter, 0},
+     3u,
+     {smoke_spawn_origin, 0},
+     0,
+     0u,
+     0u,
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528528u, 0u},
+     {939528568u, 0u},
+     {0u, 0u},
+     {-2147483640, 74565, 2147483633},
+     1u,
+     {smoke_spawn_frames, 0},
+     {smoke_spawn_frames, 4},
+     {smoke_spawn_frames, 8},
+     18u,
+     12u,
+     22u,
+     {smoke_spawn_game, 0},
+     {smoke_spawn_nodes, 40},
+     0,
+     53,
+     0,
+     3},
+    {"small clamped",
+     {smoke_spawn_emitter, 0},
+     8u,
+     {smoke_spawn_origin, 0},
+     11,
+     128u,
+     0u,
+     939528448u,
+     1u,
+     3u,
+     {939528488u, 939528488u},
+     {939528448u, 939528448u},
+     {939528568u, 0u},
+     {0u, 0u},
+     {-2147483640, 74565, 2147483633},
+     12345u,
+     {smoke_spawn_frames, 0},
+     {smoke_spawn_frames, 4},
+     {smoke_spawn_frames, 8},
+     18u,
+     12u,
+     22u,
+     {smoke_spawn_game, 0},
+     {smoke_spawn_nodes, 80},
+     53,
+     41,
+     3,
+     2},
+    {"steam overrides smoke",
+     {smoke_spawn_emitter, 0},
+     1u,
+     {smoke_spawn_origin, 0},
+     4,
+     2u,
+     129u,
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528528u, 0u},
+     {939528568u, 0u},
+     {0u, 0u},
+     {-2147483640, 74565, 2147483633},
+     123456789u,
+     {smoke_spawn_frames, 0},
+     {smoke_spawn_frames, 4},
+     {smoke_spawn_frames, 8},
+     18u,
+     12u,
+     22u,
+     {smoke_spawn_game, 0},
+     {smoke_spawn_nodes, 40},
+     94,
+     24,
+     5,
+     1},
+    {"empty sequence",
+     {smoke_spawn_emitter, 0},
+     1u,
+     {smoke_spawn_origin, 0},
+     6,
+     1u,
+     1u,
+     939528448u,
+     0u,
+     2u,
+     {939528448u, 939528448u},
+     {939528528u, 0u},
+     {939528568u, 0u},
+     {0u, 0u},
+     {-2147483640, 74565, 2147483633},
+     333u,
+     {smoke_spawn_frames, 0},
+     {smoke_spawn_frames, 4},
+     {smoke_spawn_frames, 8},
+     18u,
+     12u,
+     0u,
+     {smoke_spawn_game, 0},
+     {smoke_spawn_nodes, 40},
+     118,
+     24,
+     6,
+     1},
+    {"unsigned count",
+     {smoke_spawn_emitter, 0},
+     1u,
+     {smoke_spawn_origin, 0},
+     9,
+     0u,
+     5u,
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528528u, 0u},
+     {939528568u, 0u},
+     {0u, 0u},
+     {-2147483640, 74565, 2147483633},
+     9u,
+     {smoke_spawn_frames, 0},
+     {smoke_spawn_frames, 4},
+     {smoke_spawn_frames, 8},
+     18u,
+     12u,
+     65000u,
+     {smoke_spawn_game, 0},
+     {smoke_spawn_nodes, 40},
+     142,
+     22,
+     7,
+     1},
+    {"full",
+     {smoke_spawn_emitter, 0},
+     3u,
+     {smoke_spawn_origin, 0},
+     0,
+     1u,
+     0u,
+     939528448u,
+     2u,
+     2u,
+     {939528488u, 939528528u},
+     {939528528u, 939528448u},
+     {939528448u, 939528488u},
+     {0u, 0u},
+     {-2147483640, 74565, 2147483633},
+     0u,
+     {smoke_spawn_frames, 0},
+     {smoke_spawn_frames, 4},
+     {smoke_spawn_frames, 8},
+     18u,
+     12u,
+     23u,
+     {smoke_spawn_game, 0},
+     {smoke_spawn_nodes, 120},
+     164,
+     0,
+     8,
+     0},
+    {"zero",
+     {smoke_spawn_emitter, 0},
+     0u,
+     {smoke_spawn_origin, 0},
+     5,
+     1u,
+     1u,
+     939528448u,
+     1u,
+     2u,
+     {939528488u, 939528488u},
+     {939528448u, 939528448u},
+     {939528568u, 0u},
+     {0u, 0u},
+     {-2147483640, 74565, 2147483633},
+     4u,
+     {smoke_spawn_frames, 0},
+     {smoke_spawn_frames, 4},
+     {smoke_spawn_frames, 8},
+     18u,
+     12u,
+     20u,
+     {smoke_spawn_game, 0},
+     {smoke_spawn_nodes, 80},
+     164,
+     0,
+     8,
+     0},
+    {"negative period",
+     {smoke_spawn_emitter, 0},
+     3u,
+     {smoke_spawn_origin, 0},
+     -13,
+     0u,
+     0u,
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528528u, 0u},
+     {939528568u, 0u},
+     {0u, 0u},
+     {-2147483640, 74565, 2147483633},
+     536u,
+     {smoke_spawn_frames, 0},
+     {smoke_spawn_frames, 4},
+     {smoke_spawn_frames, 8},
+     4u,
+     12u,
+     22u,
+     {smoke_spawn_game, 0},
+     {smoke_spawn_nodes, 40},
+     164,
+     71,
+     8,
+     3},
+    {"two frames",
+     {smoke_spawn_emitter, 0},
+     3u,
+     {smoke_spawn_origin, 0},
+     1,
+     0u,
+     0u,
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528528u, 0u},
+     {939528568u, 0u},
+     {0u, 0u},
+     {-2147483640, 74565, 2147483633},
+     48888u,
+     {smoke_spawn_frames, 0},
+     {smoke_spawn_frames, 4},
+     {smoke_spawn_frames, 8},
+     2u,
+     12u,
+     22u,
+     {smoke_spawn_game, 0},
+     {smoke_spawn_nodes, 40},
+     235,
+     53,
+     11,
+     3},
+    {"exact cap",
+     {smoke_spawn_emitter, 0},
+     3u,
+     {smoke_spawn_origin, 0},
+     2147483647,
+     0u,
+     0u,
+     939528448u,
+     0u,
+     3u,
+     {939528448u, 939528448u},
+     {939528528u, 0u},
+     {939528568u, 0u},
+     {0u, 0u},
+     {-2147483640, 74565, 2147483633},
+     4294967294u,
+     {smoke_spawn_frames, 0},
+     {smoke_spawn_frames, 4},
+     {smoke_spawn_frames, 8},
+     33u,
+     12u,
+     22u,
+     {smoke_spawn_game, 0},
+     {smoke_spawn_nodes, 40},
+     288,
+     71,
+     14,
+     3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SmokeSpawnChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SmokeSpawnChange smoke_spawn_changes[] = {
+    {smoke_spawn_emitter, 12, 0x03}, {smoke_spawn_nodes, 0, 0x28},
+    {smoke_spawn_nodes, 4, 0x78},    {smoke_spawn_nodes, 45, 0x11},
+    {smoke_spawn_nodes, 47, 0x38},   {smoke_spawn_nodes, 49, 0x08},
+    {smoke_spawn_nodes, 52, 0x80},   {smoke_spawn_nodes, 53, 0x45},
+    {smoke_spawn_nodes, 54, 0x23},   {smoke_spawn_nodes, 55, 0x01},
+    {smoke_spawn_nodes, 57, 0xf1},   {smoke_spawn_nodes, 58, 0xff},
+    {smoke_spawn_nodes, 59, 0xff},   {smoke_spawn_nodes, 60, 0x7f},
+    {smoke_spawn_nodes, 61, 0x08},   {smoke_spawn_nodes, 65, 0x02},
+    {smoke_spawn_nodes, 69, 0x08},   {smoke_spawn_nodes, 84, 0x28},
+    {smoke_spawn_nodes, 85, 0x11},   {smoke_spawn_nodes, 87, 0x38},
+    {smoke_spawn_nodes, 89, 0x08},   {smoke_spawn_nodes, 92, 0x80},
+    {smoke_spawn_nodes, 93, 0x45},   {smoke_spawn_nodes, 94, 0x23},
+    {smoke_spawn_nodes, 95, 0x01},   {smoke_spawn_nodes, 97, 0xf1},
+    {smoke_spawn_nodes, 98, 0xff},   {smoke_spawn_nodes, 99, 0xff},
+    {smoke_spawn_nodes, 100, 0x7f},  {smoke_spawn_nodes, 101, 0x08},
+    {smoke_spawn_nodes, 105, 0x0a},  {smoke_spawn_nodes, 109, 0x08},
+    {smoke_spawn_nodes, 121, 0x11},  {smoke_spawn_nodes, 123, 0x38},
+    {smoke_spawn_nodes, 124, 0x50},  {smoke_spawn_nodes, 125, 0x11},
+    {smoke_spawn_nodes, 127, 0x38},  {smoke_spawn_nodes, 129, 0x08},
+    {smoke_spawn_nodes, 132, 0x80},  {smoke_spawn_nodes, 133, 0x45},
+    {smoke_spawn_nodes, 134, 0x23},  {smoke_spawn_nodes, 135, 0x01},
+    {smoke_spawn_nodes, 137, 0xf1},  {smoke_spawn_nodes, 138, 0xff},
+    {smoke_spawn_nodes, 139, 0xff},  {smoke_spawn_nodes, 140, 0x7f},
+    {smoke_spawn_nodes, 141, 0x08},  {smoke_spawn_nodes, 145, 0x04},
+    {smoke_spawn_nodes, 149, 0x08},  {smoke_spawn_stream, 20, 0x3a},
+    {smoke_spawn_stream, 21, 0x87},  {smoke_spawn_stream, 22, 0xbe},
+    {smoke_spawn_stream, 23, 0x18},  {smoke_spawn_emitter, 12, 0x03},
+    {smoke_spawn_nodes, 4, 0x78},    {smoke_spawn_nodes, 40, 0x50},
+    {smoke_spawn_nodes, 84, 0x28},   {smoke_spawn_nodes, 85, 0x11},
+    {smoke_spawn_nodes, 87, 0x38},   {smoke_spawn_nodes, 88, 0x80},
+    {smoke_spawn_nodes, 89, 0x08},   {smoke_spawn_nodes, 92, 0x80},
+    {smoke_spawn_nodes, 93, 0x45},   {smoke_spawn_nodes, 94, 0x23},
+    {smoke_spawn_nodes, 95, 0x01},   {smoke_spawn_nodes, 97, 0xf1},
+    {smoke_spawn_nodes, 98, 0xff},   {smoke_spawn_nodes, 99, 0xff},
+    {smoke_spawn_nodes, 100, 0x7f},  {smoke_spawn_nodes, 101, 0x0b},
+    {smoke_spawn_nodes, 105, 0x04},  {smoke_spawn_nodes, 109, 0x0b},
+    {smoke_spawn_nodes, 121, 0x11},  {smoke_spawn_nodes, 123, 0x38},
+    {smoke_spawn_nodes, 124, 0x50},  {smoke_spawn_nodes, 125, 0x11},
+    {smoke_spawn_nodes, 127, 0x38},  {smoke_spawn_nodes, 128, 0x80},
+    {smoke_spawn_nodes, 129, 0x08},  {smoke_spawn_nodes, 132, 0x80},
+    {smoke_spawn_nodes, 133, 0x45},  {smoke_spawn_nodes, 134, 0x23},
+    {smoke_spawn_nodes, 135, 0x01},  {smoke_spawn_nodes, 137, 0xf1},
+    {smoke_spawn_nodes, 138, 0xff},  {smoke_spawn_nodes, 139, 0xff},
+    {smoke_spawn_nodes, 140, 0x7f},  {smoke_spawn_nodes, 141, 0x0b},
+    {smoke_spawn_nodes, 145, 0x07},  {smoke_spawn_nodes, 149, 0x0b},
+    {smoke_spawn_stream, 20, 0x7b},  {smoke_spawn_stream, 21, 0x68},
+    {smoke_spawn_stream, 22, 0xdc},  {smoke_spawn_stream, 23, 0x4a},
+    {smoke_spawn_emitter, 12, 0x01}, {smoke_spawn_nodes, 0, 0x28},
+    {smoke_spawn_nodes, 4, 0x28},    {smoke_spawn_nodes, 40, 0x00},
+    {smoke_spawn_nodes, 45, 0x11},   {smoke_spawn_nodes, 47, 0x38},
+    {smoke_spawn_nodes, 48, 0x02},   {smoke_spawn_nodes, 49, 0x08},
+    {smoke_spawn_nodes, 52, 0x80},   {smoke_spawn_nodes, 53, 0x45},
+    {smoke_spawn_nodes, 54, 0x23},   {smoke_spawn_nodes, 55, 0x01},
+    {smoke_spawn_nodes, 57, 0xf1},   {smoke_spawn_nodes, 58, 0xff},
+    {smoke_spawn_nodes, 59, 0xff},   {smoke_spawn_nodes, 60, 0x7f},
+    {smoke_spawn_nodes, 61, 0x04},   {smoke_spawn_nodes, 65, 0x09},
+    {smoke_spawn_nodes, 69, 0x04},   {smoke_spawn_nodes, 77, 0x81},
+    {smoke_spawn_stream, 20, 0x84},  {smoke_spawn_stream, 21, 0xcb},
+    {smoke_spawn_stream, 22, 0xcb},  {smoke_spawn_stream, 23, 0xb3},
+    {smoke_spawn_emitter, 12, 0x01}, {smoke_spawn_nodes, 0, 0x28},
+    {smoke_spawn_nodes, 4, 0x28},    {smoke_spawn_nodes, 40, 0x00},
+    {smoke_spawn_nodes, 45, 0x11},   {smoke_spawn_nodes, 47, 0x38},
+    {smoke_spawn_nodes, 48, 0x01},   {smoke_spawn_nodes, 49, 0x08},
+    {smoke_spawn_nodes, 52, 0x80},   {smoke_spawn_nodes, 53, 0x45},
+    {smoke_spawn_nodes, 54, 0x23},   {smoke_spawn_nodes, 55, 0x01},
+    {smoke_spawn_nodes, 57, 0xf1},   {smoke_spawn_nodes, 58, 0xff},
+    {smoke_spawn_nodes, 59, 0xff},   {smoke_spawn_nodes, 60, 0x7f},
+    {smoke_spawn_nodes, 61, 0x06},   {smoke_spawn_nodes, 65, 0x02},
+    {smoke_spawn_nodes, 69, 0x06},   {smoke_spawn_nodes, 77, 0x01},
+    {smoke_spawn_stream, 20, 0xdc},  {smoke_spawn_stream, 21, 0x0e},
+    {smoke_spawn_stream, 22, 0x66},  {smoke_spawn_stream, 23, 0x04},
+    {smoke_spawn_emitter, 12, 0x01}, {smoke_spawn_nodes, 0, 0x28},
+    {smoke_spawn_nodes, 4, 0x28},    {smoke_spawn_nodes, 40, 0x00},
+    {smoke_spawn_nodes, 45, 0x11},   {smoke_spawn_nodes, 47, 0x38},
+    {smoke_spawn_nodes, 49, 0x08},   {smoke_spawn_nodes, 52, 0x80},
+    {smoke_spawn_nodes, 53, 0x45},   {smoke_spawn_nodes, 54, 0x23},
+    {smoke_spawn_nodes, 55, 0x01},   {smoke_spawn_nodes, 57, 0xf1},
+    {smoke_spawn_nodes, 58, 0xff},   {smoke_spawn_nodes, 59, 0xff},
+    {smoke_spawn_nodes, 60, 0x7f},   {smoke_spawn_nodes, 61, 0x09},
+    {smoke_spawn_nodes, 65, 0x88},   {smoke_spawn_nodes, 69, 0x09},
+    {smoke_spawn_nodes, 77, 0x05},   {smoke_spawn_stream, 20, 0xa8},
+    {smoke_spawn_stream, 21, 0x02},  {smoke_spawn_stream, 22, 0x44},
+    {smoke_spawn_emitter, 12, 0x03}, {smoke_spawn_nodes, 0, 0x28},
+    {smoke_spawn_nodes, 4, 0x78},    {smoke_spawn_nodes, 45, 0x11},
+    {smoke_spawn_nodes, 47, 0x38},   {smoke_spawn_nodes, 49, 0x08},
+    {smoke_spawn_nodes, 52, 0x80},   {smoke_spawn_nodes, 53, 0x45},
+    {smoke_spawn_nodes, 54, 0x23},   {smoke_spawn_nodes, 55, 0x01},
+    {smoke_spawn_nodes, 57, 0xf1},   {smoke_spawn_nodes, 58, 0xff},
+    {smoke_spawn_nodes, 59, 0xff},   {smoke_spawn_nodes, 60, 0x7f},
+    {smoke_spawn_nodes, 61, 0xf3},   {smoke_spawn_nodes, 62, 0xff},
+    {smoke_spawn_nodes, 63, 0xff},   {smoke_spawn_nodes, 64, 0xff},
+    {smoke_spawn_nodes, 65, 0x02},   {smoke_spawn_nodes, 69, 0xf3},
+    {smoke_spawn_nodes, 70, 0xff},   {smoke_spawn_nodes, 71, 0xff},
+    {smoke_spawn_nodes, 72, 0xff},   {smoke_spawn_nodes, 84, 0x28},
+    {smoke_spawn_nodes, 85, 0x11},   {smoke_spawn_nodes, 87, 0x38},
+    {smoke_spawn_nodes, 89, 0x08},   {smoke_spawn_nodes, 92, 0x80},
+    {smoke_spawn_nodes, 93, 0x45},   {smoke_spawn_nodes, 94, 0x23},
+    {smoke_spawn_nodes, 95, 0x01},   {smoke_spawn_nodes, 97, 0xf1},
+    {smoke_spawn_nodes, 98, 0xff},   {smoke_spawn_nodes, 99, 0xff},
+    {smoke_spawn_nodes, 100, 0x7f},  {smoke_spawn_nodes, 101, 0xf3},
+    {smoke_spawn_nodes, 102, 0xff},  {smoke_spawn_nodes, 103, 0xff},
+    {smoke_spawn_nodes, 104, 0xff},  {smoke_spawn_nodes, 105, 0x02},
+    {smoke_spawn_nodes, 109, 0xf3},  {smoke_spawn_nodes, 110, 0xff},
+    {smoke_spawn_nodes, 111, 0xff},  {smoke_spawn_nodes, 112, 0xff},
+    {smoke_spawn_nodes, 121, 0x11},  {smoke_spawn_nodes, 123, 0x38},
+    {smoke_spawn_nodes, 124, 0x50},  {smoke_spawn_nodes, 125, 0x11},
+    {smoke_spawn_nodes, 127, 0x38},  {smoke_spawn_nodes, 129, 0x08},
+    {smoke_spawn_nodes, 132, 0x80},  {smoke_spawn_nodes, 133, 0x45},
+    {smoke_spawn_nodes, 134, 0x23},  {smoke_spawn_nodes, 135, 0x01},
+    {smoke_spawn_nodes, 137, 0xf1},  {smoke_spawn_nodes, 138, 0xff},
+    {smoke_spawn_nodes, 139, 0xff},  {smoke_spawn_nodes, 140, 0x7f},
+    {smoke_spawn_nodes, 141, 0xf3},  {smoke_spawn_nodes, 142, 0xff},
+    {smoke_spawn_nodes, 143, 0xff},  {smoke_spawn_nodes, 144, 0xff},
+    {smoke_spawn_nodes, 145, 0x02},  {smoke_spawn_nodes, 149, 0xf3},
+    {smoke_spawn_nodes, 150, 0xff},  {smoke_spawn_nodes, 151, 0xff},
+    {smoke_spawn_nodes, 152, 0xff},  {smoke_spawn_stream, 20, 0xcd},
+    {smoke_spawn_stream, 21, 0x42},  {smoke_spawn_stream, 22, 0x12},
+    {smoke_spawn_stream, 23, 0xee},  {smoke_spawn_emitter, 12, 0x03},
+    {smoke_spawn_nodes, 0, 0x28},    {smoke_spawn_nodes, 4, 0x78},
+    {smoke_spawn_nodes, 45, 0x11},   {smoke_spawn_nodes, 47, 0x38},
+    {smoke_spawn_nodes, 49, 0x08},   {smoke_spawn_nodes, 52, 0x80},
+    {smoke_spawn_nodes, 53, 0x45},   {smoke_spawn_nodes, 54, 0x23},
+    {smoke_spawn_nodes, 55, 0x01},   {smoke_spawn_nodes, 57, 0xf1},
+    {smoke_spawn_nodes, 58, 0xff},   {smoke_spawn_nodes, 59, 0xff},
+    {smoke_spawn_nodes, 60, 0x7f},   {smoke_spawn_nodes, 61, 0x01},
+    {smoke_spawn_nodes, 65, 0x02},   {smoke_spawn_nodes, 69, 0x01},
+    {smoke_spawn_nodes, 84, 0x28},   {smoke_spawn_nodes, 85, 0x11},
+    {smoke_spawn_nodes, 87, 0x38},   {smoke_spawn_nodes, 89, 0x08},
+    {smoke_spawn_nodes, 92, 0x80},   {smoke_spawn_nodes, 93, 0x45},
+    {smoke_spawn_nodes, 94, 0x23},   {smoke_spawn_nodes, 95, 0x01},
+    {smoke_spawn_nodes, 97, 0xf1},   {smoke_spawn_nodes, 98, 0xff},
+    {smoke_spawn_nodes, 99, 0xff},   {smoke_spawn_nodes, 100, 0x7f},
+    {smoke_spawn_nodes, 101, 0x01},  {smoke_spawn_nodes, 105, 0x02},
+    {smoke_spawn_nodes, 109, 0x01},  {smoke_spawn_nodes, 121, 0x11},
+    {smoke_spawn_nodes, 123, 0x38},  {smoke_spawn_nodes, 124, 0x50},
+    {smoke_spawn_nodes, 125, 0x11},  {smoke_spawn_nodes, 127, 0x38},
+    {smoke_spawn_nodes, 129, 0x08},  {smoke_spawn_nodes, 132, 0x80},
+    {smoke_spawn_nodes, 133, 0x45},  {smoke_spawn_nodes, 134, 0x23},
+    {smoke_spawn_nodes, 135, 0x01},  {smoke_spawn_nodes, 137, 0xf1},
+    {smoke_spawn_nodes, 138, 0xff},  {smoke_spawn_nodes, 139, 0xff},
+    {smoke_spawn_nodes, 140, 0x7f},  {smoke_spawn_nodes, 141, 0x01},
+    {smoke_spawn_nodes, 145, 0x02},  {smoke_spawn_nodes, 149, 0x01},
+    {smoke_spawn_stream, 20, 0x2d},  {smoke_spawn_stream, 21, 0xd7},
+    {smoke_spawn_stream, 22, 0x74},  {smoke_spawn_stream, 23, 0xfd},
+    {smoke_spawn_emitter, 12, 0x03}, {smoke_spawn_nodes, 0, 0x28},
+    {smoke_spawn_nodes, 4, 0x78},    {smoke_spawn_nodes, 45, 0x11},
+    {smoke_spawn_nodes, 47, 0x38},   {smoke_spawn_nodes, 49, 0x08},
+    {smoke_spawn_nodes, 52, 0x80},   {smoke_spawn_nodes, 53, 0x45},
+    {smoke_spawn_nodes, 54, 0x23},   {smoke_spawn_nodes, 55, 0x01},
+    {smoke_spawn_nodes, 57, 0xf1},   {smoke_spawn_nodes, 58, 0xff},
+    {smoke_spawn_nodes, 59, 0xff},   {smoke_spawn_nodes, 60, 0x7f},
+    {smoke_spawn_nodes, 61, 0xff},   {smoke_spawn_nodes, 62, 0xff},
+    {smoke_spawn_nodes, 63, 0xff},   {smoke_spawn_nodes, 64, 0x7f},
+    {smoke_spawn_nodes, 65, 0x02},   {smoke_spawn_nodes, 69, 0xff},
+    {smoke_spawn_nodes, 70, 0xff},   {smoke_spawn_nodes, 71, 0xff},
+    {smoke_spawn_nodes, 72, 0x7f},   {smoke_spawn_nodes, 84, 0x28},
+    {smoke_spawn_nodes, 85, 0x11},   {smoke_spawn_nodes, 87, 0x38},
+    {smoke_spawn_nodes, 89, 0x08},   {smoke_spawn_nodes, 92, 0x80},
+    {smoke_spawn_nodes, 93, 0x45},   {smoke_spawn_nodes, 94, 0x23},
+    {smoke_spawn_nodes, 95, 0x01},   {smoke_spawn_nodes, 97, 0xf1},
+    {smoke_spawn_nodes, 98, 0xff},   {smoke_spawn_nodes, 99, 0xff},
+    {smoke_spawn_nodes, 100, 0x7f},  {smoke_spawn_nodes, 101, 0xff},
+    {smoke_spawn_nodes, 102, 0xff},  {smoke_spawn_nodes, 103, 0xff},
+    {smoke_spawn_nodes, 104, 0x7f},  {smoke_spawn_nodes, 105, 0x13},
+    {smoke_spawn_nodes, 109, 0xff},  {smoke_spawn_nodes, 110, 0xff},
+    {smoke_spawn_nodes, 111, 0xff},  {smoke_spawn_nodes, 112, 0x7f},
+    {smoke_spawn_nodes, 121, 0x11},  {smoke_spawn_nodes, 123, 0x38},
+    {smoke_spawn_nodes, 124, 0x50},  {smoke_spawn_nodes, 125, 0x11},
+    {smoke_spawn_nodes, 127, 0x38},  {smoke_spawn_nodes, 129, 0x08},
+    {smoke_spawn_nodes, 132, 0x80},  {smoke_spawn_nodes, 133, 0x45},
+    {smoke_spawn_nodes, 134, 0x23},  {smoke_spawn_nodes, 135, 0x01},
+    {smoke_spawn_nodes, 137, 0xf1},  {smoke_spawn_nodes, 138, 0xff},
+    {smoke_spawn_nodes, 139, 0xff},  {smoke_spawn_nodes, 140, 0x7f},
+    {smoke_spawn_nodes, 141, 0xff},  {smoke_spawn_nodes, 142, 0xff},
+    {smoke_spawn_nodes, 143, 0xff},  {smoke_spawn_nodes, 144, 0x7f},
+    {smoke_spawn_nodes, 145, 0x12},  {smoke_spawn_nodes, 149, 0xff},
+    {smoke_spawn_nodes, 150, 0xff},  {smoke_spawn_nodes, 151, 0xff},
+    {smoke_spawn_nodes, 152, 0x7f},  {smoke_spawn_stream, 20, 0x8b},
+    {smoke_spawn_stream, 21, 0x03},  {smoke_spawn_stream, 22, 0x66},
+    {smoke_spawn_stream, 23, 0x47},
+};
+
+enum SmokeSpawnCalled : uint8_t { smoke_spawn_calls_stream };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SmokeSpawnCall {
+    SmokeSpawnCalled called{};
+    uint8_t argument_count{};
+    SmokeSpawnRef arguments[1]{};
+    SmokeSpawnRef result{};
+};
+
+inline constexpr SmokeSpawnCall smoke_spawn_calls[] = {
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+    {smoke_spawn_calls_stream, 0, {}, {smoke_spawn_stream, 0}},
+};
+// End of reference cases wmtwnppnmj.
+
 void check_batches() {
+    for (const auto& c : smoke_spawn_cases) {
+        auto game = std::make_unique<KingdomsGame>();
+        game->fx_bigsmoke = 1;
+        game->fx_smoke = 2;
+        game->fx_steam = 3;
+        std::array<oa::formats::gaf::Sequence, 3> pictures{};
+        pictures[0].frames.resize(c.frames_large);
+        pictures[1].frames.resize(c.frames_normal);
+        pictures[2].frames.resize(c.frames_steam);
+        check_batch<fx::SmokePuff>(
+            c, smoke_spawn_changes, [&](auto& list, auto& store, uint32_t& seed, auto point) {
+                fx::render_spawn_smoke(
+                    list, store, *game, pictures, seed, c.count, point, c.period, c.kind, c.steam
+                );
+                check_stream(c, smoke_spawn_calls, smoke_spawn_stream, seed);
+            }
+        );
+    }
+    for (const auto& c : wake_spawn_cases) {
+        check_batch<map::WaterDroplet, map::SprayNode>(
+            c,
+            wake_spawn_changes,
+            [&](auto& list, auto& store, uint32_t& seed, map::CellPoint point) {
+                fx::render_spawn_nodes_along_segment(
+                    list, store, seed, c.count, point, particle_point(c.target_point), c.period
+                );
+                check_stream(c, wake_spawn_calls, wake_spawn_stream, seed);
+            }
+        );
+    }
     for (const auto& c : splice_cases) {
         check_batch<fx::FlameParticle>(
             c, splice_changes, [&](auto& list, auto& store, uint32_t&, map::CellPoint point) {
@@ -3090,9 +3984,9 @@ void check_batches() {
                     sequences[i].frames.resize(meta[i][0]);
                     sequences[i].frames[0].duration = ticks[i];
                 }
-                oa_ref32 entries[6]{};
+                KingdomsDamageFlame entries[6]{};
                 for (unsigned i = 0; i < 6; ++i)
-                    entries[i] = 1 + (c.pools_tokens[i] - c.pools_tokens[2]) / 48;
+                    entries[i].sequence = 1 + (c.pools_tokens[i] - c.pools_tokens[2]) / 48;
                 fx::DamageFlamePools pools{};
                 pools.entries = entries;
                 pools.sequences = sequences;
@@ -3318,12 +4212,7 @@ void check_missing_storage_and_calls() {
 } // namespace
 
 int main() {
-    const auto pending = fx::not_implemented_render_effects_05();
-    OA_CHECK(pending.size() == 2);
-    if (pending.size() == 2) {
-        OA_CHECK(pending[0] == "render_spawn_nodes_along_segment");
-        OA_CHECK(pending[1] == "render_spawn_smoke");
-    }
+    OA_CHECK(fx::not_implemented_render_effects_05().empty());
     check_particle_records();
     check_draw_and_fall();
     check_batches();

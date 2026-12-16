@@ -19,6 +19,10 @@ namespace oa::kingdoms::sim::core::walk {
 struct WalkHooks;
 }
 
+namespace oa::kingdoms::sim::features {
+struct FeatureEvents;
+}
+
 namespace oa::kingdoms::sim::combat {
 
 /// Units the match is willing to touch. `end` is included.
@@ -142,7 +146,7 @@ using ShotHandler = int32_t (*)(KingdomsShot& shot, KingdomsUnit* unit, float sc
 /// - `run_script`: the script module. Eight arguments, the script reference in hand,
 ///   the name first, then seven integers.
 /// - `after_fire`: `net_send_fire`. The low byte of the second value is the slot.
-/// - `weapon_damage`: combat's pending damage lookup for one unit.
+/// - `weapon_damage`: the match binds `orders::sim_lookup_unit_damage` for one unit.
 ///   The whole 32-bit result is the damage. A missing unit returns 0.
 /// - `submit_hit`: combat's `net_send_weapon_hit` supplies Kingdoms damage kinds to the shared
 ///   hit path. It takes an optional owner, victim, damage, kind and heading.
@@ -213,6 +217,10 @@ struct CombatCalls {
     void (*emit_burst)(void* context, const SpreadBurst& burst) = nullptr;
     void (*take_mind)(void* context, KingdomsUnit& unit, KingdomsPlayer& seat, int32_t zero) =
         nullptr;
+    /// The attachment owner destroys the object and releases its slot when the flag is one.
+    void (*release_attachment)(void* context, oa_ref32 object, int32_t delete_flag) = nullptr;
+    /// The picture owner destroys the effect and returns its slot to the pool.
+    void (*destroy_effect)(void* context, oa_ref32 effect) = nullptr;
 };
 
 /// Surroundings a shot routine reads. Each routine uses the fields its comment names.
@@ -243,6 +251,8 @@ struct ShotEnv {
     /// belong to the match. The feature area walk supplies scatter_wide.
     map::ImpactEffects effects{};
     CombatCalls calls{};
+    /// Area hits use the feature owner's event hooks while combat keeps its own context.
+    features::FeatureEvents* feature_events{};
 };
 
 /// Reads the weapon reference from one of the three definition slots.
@@ -251,13 +261,21 @@ struct ShotEnv {
 /// @return weapon reference or zero for an empty slot
 [[nodiscard]] oa_ref32 slot_reference(const KingdomsUnitDef& def, uint32_t index) noexcept;
 
+/// Bounds of the distance at which an equipped spell can hit.
+enum class SpellRange { maximum, minimum };
+
 /// Reads the range of the spell currently equipped in a live slot.
 /// @param table match weapon definitions
 /// @param unit caster
 /// @param slot low byte selects one of the three equipped spells
+/// @param bound distance limit to read
 /// @return range in map pixels
-[[nodiscard]] int32_t
-sim_spell_range(const WeaponTable& table, const KingdomsUnit& unit, uint32_t slot) noexcept;
+[[nodiscard]] int32_t sim_spell_range(
+    const WeaponTable& table,
+    const KingdomsUnit& unit,
+    uint32_t slot,
+    SpellRange bound = SpellRange::maximum
+) noexcept;
 
 /// Resolves a weapon in the match table.
 ///
@@ -367,6 +385,12 @@ sim_scatter_weapon_damage(KingdomsShot& shot, KingdomsUnit& unit, float scale, S
 ///        `plot_at`, `hits_unit` and `point_inside_unit`
 /// @return 0, 1 or 2
 int32_t sim_probe_shot_cell(KingdomsShot& shot, ShotEnv& env);
+
+/// Retires a shot and leaves a following camera at the last position for the weapon's hold time.
+///
+/// @param shot the shot to mark dead, still in its pool until compaction
+/// @param env the game, camera focus or shot pool, weapon table and owners of any attachments
+void render_release_focus_object(KingdomsShot& shot, ShotEnv& env);
 
 /// Slides dead shots out of the used prefix and repairs links between shots.
 ///

@@ -218,7 +218,7 @@ def skirmish(game):
         return [dict(kind=kind, x=x, y=y) for kind in ("pointer_move", "button_down", "button_up")]
 
     enter = click(121, 298)
-    steps = [enter, click(78, 432), enter, click(563, 432), tap("key", "cancel"), enter]
+    steps = [enter, click(78, 432), enter, click(563, 432), tap("key", "cancel"), tap("key", "cancel"), enter]
     with tempfile.TemporaryDirectory() as home:
         root = Path(home)
         script = root / "battle.json"
@@ -240,6 +240,7 @@ def skirmish(game):
         screens = [line.removeprefix("OA screen ") for line in run.stdout.splitlines()
                    if line.startswith("OA screen ")]
         if (run.returncode or screens != [setup, "mainmenu1", setup, "mainmenu1", setup] or
+                run.stdout.count("Skirmish battle at tick 1, visible units 1.") != 1 or
                 run.stdout.count("Terrain: Abnar's Terrace, 288x224 cells") != 1 or
                 "Seat 0 (local, ARA)" not in run.stdout or "Seat 1 (computer, TAR)" not in run.stdout):
             sys.exit(f"Skirmish setup failed ({run.returncode})\n{run.stdout}{run.stderr}")

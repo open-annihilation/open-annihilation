@@ -3,11 +3,17 @@
 Target `oa-kingdoms-sim-orders`, header `oa/kingdoms/sim/orders.hpp`,
 namespace `oa::kingdoms::sim::orders`.
 
+An opening attack with slot zero asks for the active spell. In automatic
+mode it uses the first equipped spell.
+
 Unit 28 chooses commands for a selection, handles order gestures, rebinds
 callbacks, checks reclaim targets, shares repairs over an area and looks up
 weapon damage by unit definition. Units 22 and 28 use the same seat window
 and drag rectangle. A drag replaces or toggles the selection and updates
-the desktop. Scaled repair and the resting cursor lookup are not implemented.
+the desktop. The resting cursor lookup is still pending.
+Unit 24 applies scaled repair and regeneration through the same hit path.
+The fractional health byte carries between steps. Paid repairs and
+construction share the seat's demand accounting and available mana limit.
 
 `air_goal_at_point` shares the order queue's bounded slots with build, repair and
 feature reclaim. Unit links on flying goals use the same list insertion as orders.
@@ -22,12 +28,16 @@ and cursor checks, visible reclaim points, squad orders and ground tallies.
 pace for stragglers and marks changed paths. The formation span test checks
 the three movement groups, the listed and full rosters and all five limits.
 
+VTOL step-out scores eight headings against live tracked units and takes the
+first lowest score. At the altitude limit it shares the repair order’s turn
+back inside the map.
+
 VTOL unload, evade and seek-attack orders use the order queue. A seek
 collects allied ground units in map order and follows the first one.
 
 The library is the orders a Kingdoms unit is given. Twenty-three units, one
 source each. Units 04 to 08 hold the computer players' squads and build
-planning. Twelve named routines still need bodies. VTOL patrol and air-to-air orders are declared. Air strike and air-to-ground orders have bodies. Reclaim, reclaim inside a rectangle, standby, wander, park, and a ground guard have bodies. The ground-orders unit holds the standing, cloak, park, and ground-move orders. The builder-squad
+planning. Eight named routines still need bodies. VTOL patrol and air-to-air orders are declared. Air strike and air-to-ground orders have bodies. Reclaim, reclaim inside a rectangle, standby, wander, park, and a ground guard have bodies. The ground-orders unit holds the standing, cloak, park, and ground-move orders. The builder-squad
 routines and the VTOL formation orders and the landing orders are declared. Unit 26 queues
 orders and handles self-destruct with the current mouse modifiers. Both lists
 use the shared order scheduler and the match's order slots. The script table's
@@ -43,8 +53,9 @@ Construction waits on the builder script before setting activity.
 BuildingBuild places the product at the queried piece, attaches it during
 construction and repeats finite or continuous runs. It shares the mobile
 builder’s placement, worker rate and StartBuilding announcement.
-Three shared order calls are pending for name lookup, record lookup and
-local unit chatter.
+Unit chatter uses the same message ring as self-destruct. Only live units of
+the local seat post lines when chatter is enabled.
+Two shared order calls are pending for name lookup and record lookup.
 Build, mobile build, feature construction, and repair are declared and implemented.
 Unit 07 holds the strike and VTOL squad ticks, the strike, backup and VTOL
 constructors, both builder-slot searches, the high-slot search, opening squad
@@ -55,9 +66,11 @@ The build list, standing fire order, activity callbacks and unfinished build che
 Unit 20 walks the carrier's child chain to count children or total their
 unsigned sizes. VTOL pickup uses the count, capped at six. Landing and
 pickup send carry changes through movement.
+Mission orders can find a placed unit by identifier or type name, continuing
+after a previous match. Unit 20 uses the shared mission reader to issue
+orders, attach cargo and set standing orders, cloak and level.
 Repair uses the shared damage and water depth rules after checking the unit and its seat.
-Finding a placed unit, reading a whole mission order line and checking
-loading are not implemented yet.
+Checking loading is not implemented yet.
 `not_implemented_routines()` lists them. Calling `not_implemented` prints
 `not implemented:` and the routine name, then ends the program. Builder
 squads and the VTOL formation orders and the landing orders are declared. The order object and its queue have bodies, with order and goal stores that reuse freed slots; reading and writing saved orders is declared and not implemented. VTOL reclaim, mobile build, the piece extent, the footprint probe, and build-by-name have bodies, and that order is a pinned record.
@@ -75,6 +88,6 @@ These are already done elsewhere, so they are not declared here:
 The height a footprint test leaves is what `Match::building_site` returns
 for the other game. Reading that test's result belongs with the map.
 
-`kingdoms-sim-orders` prints the 17 names and checks that calling
+`kingdoms-sim-orders` prints the 13 names and checks that calling
 `not_implemented` ends the program and names the routine. Each unit test
 prints that unit's names.

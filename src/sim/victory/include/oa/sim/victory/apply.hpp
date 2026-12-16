@@ -11,6 +11,14 @@
 
 namespace oa::sim::victory {
 
+/// Tests both victory and defeat timers using the unsigned mission clock.
+/// @param deadline first tick that meets the condition
+/// @param tick current simulation tick
+/// @return true from the deadline onward, including a zero deadline
+[[nodiscard]] constexpr bool timer_elapsed(uint32_t deadline, uint32_t tick) noexcept {
+    return tick >= deadline;
+}
+
 /// One condition kind's savegame account.
 ///
 /// @tparam Condition the condition record

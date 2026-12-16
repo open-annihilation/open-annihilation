@@ -46,10 +46,9 @@
 namespace oa::kingdoms::sim::orders {
 
 /// Orders shared by several handlers that still need a home in this module.
-inline constexpr std::array<std::string_view, 3> unassigned_order_calls{
+inline constexpr std::array<std::string_view, 2> unassigned_order_calls{
     "sim_find_named_index",
     "sim_named_record_at",
-    "sim_send_local_unit_chat",
 };
 
 /// Named routines of this module that have no body yet.
@@ -70,7 +69,7 @@ inline constexpr std::size_t not_implemented_count =
     seat_grids_not_implemented.size() + dispatch_not_implemented.size() +
     unassigned_order_calls.size();
 
-static_assert(not_implemented_count == 12);
+static_assert(not_implemented_count == 8);
 
 /// Names of the routines declared here and not implemented yet, in unit order.
 [[nodiscard]] inline std::span<const std::string_view> not_implemented_routines() noexcept {

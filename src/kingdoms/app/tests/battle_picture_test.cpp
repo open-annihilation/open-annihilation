@@ -74,6 +74,7 @@ int main() {
         completed,
         7,
         {},
+        nullptr,
         true,
         &picture
     );

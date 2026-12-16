@@ -319,7 +319,7 @@ void sim_launch_ground_shot(
     const ShotEnv& env,
     const FlightHooks& hooks
 ) {
-    shot.smoke_due = static_cast<int32_t>(now(env));
+    sim_stamp_shot(shot, env);
     const int32_t dx = (shot.pos_a >> fractional_bits) - (unit.pos_x >> fractional_bits);
     const int32_t dz = (shot.pos_c >> fractional_bits) - (unit.pos_z >> fractional_bits);
     const auto square =

@@ -5,10 +5,13 @@
 
 #include "match_keys.hpp"
 
+#include <sstream>
+
 #include "oa/kingdoms/present/core/render_core_21.hpp"
 #include "oa/kingdoms/sim/combat/announcements.hpp"
 #include "oa/kingdoms/sim/core.hpp"
 #include "oa/kingdoms/sim/economy/pool.hpp"
+#include "oa/kingdoms/sim/orders/construction_orders.hpp"
 #include "oa/kingdoms/sim/orders/issue_orders.hpp"
 #include "oa/kingdoms/sim/script/wind.hpp"
 
@@ -108,23 +111,65 @@ std::span<const char* const> MatchWalk::names(const KingdomsUnit& unit) {
     return sim::script::script_names(scripts.images[image - 1], scripts.names);
 }
 
-uint8_t MatchWalk::melee_spell(oa_ref32 behavior) const {
+data::defs_units::BehaviorKind MatchWalk::spell_kind(oa_ref32 behavior) const {
     if (!behavior || behavior > types.weapons.size())
         not_implemented("spell behavior");
     const auto kind = types.weapons[behavior - 1].assets.kind;
     if (kind == data::defs_units::BehaviorKind::unset)
         not_implemented("unknown spell type");
-    return kind == data::defs_units::BehaviorKind::melee;
+    return kind;
+}
+
+uint8_t MatchWalk::melee_spell(oa_ref32 behavior) const {
+    return spell_kind(behavior) == data::defs_units::BehaviorKind::melee;
+}
+
+int32_t MatchWalk::repair(KingdomsUnit& source, KingdomsUnit& target, float amount, uint8_t paid) {
+    if (!announcements)
+        not_implemented("repair announcements");
+    KingdomsPlayerPool* pool = nullptr;
+
+    if (paid) {
+        auto* seat =
+            static_cast<KingdomsPlayer*>(resolve(this, walk::RecordKind::player, source.seat));
+        if (!seat)
+            not_implemented("repair seat");
+        pool = static_cast<KingdomsPlayerPool*>(
+            resolve(this, walk::RecordKind::pool, seat->float_object)
+        );
+    }
+    sim::orders::BuildTransitions calls{announcements};
+    calls.damage = [](void* owner,
+                      KingdomsUnit& builder,
+                      KingdomsUnit& unit,
+                      int32_t value,
+                      int32_t kind,
+                      int32_t heading) {
+        sim::combat::net_send_weapon_hit(
+            *static_cast<sim::combat::Announcements*>(owner),
+            &builder,
+            unit,
+            value,
+            static_cast<uint32_t>(kind),
+            static_cast<uint32_t>(heading)
+        );
+    };
+    return sim::orders::sim_apply_scaled_repair(
+        source, target, amount, paid, definition_for(*this, target.def), pool, calls
+    );
 }
 
 int32_t MatchWalk::level(const KingdomsUnit& unit) const {
     return sim::health::veteran_level(unit, definition_for(*this, unit.def), veteran_limit);
 }
 
-void MatchWalk::plain_unit_event(KingdomsUnit&) const {
-    // The plain map's three unit methods all return immediately.
-    if (map_script.kind != sim::scenario::MapScriptKind::plain)
+void MatchWalk::present_unit(KingdomsUnit& unit) const {
+    namespace scenario = sim::scenario;
+    if (map_script.kind == scenario::MapScriptKind::plain)
+        return;
+    if (map_script.kind != scenario::MapScriptKind::cob || !events)
         not_implemented("scripted map unit event");
+    scenario::mission_state::sim_forward_unit_created(map_script.holder, unit, *events);
 }
 
 void MatchWalk::bind(walk::WalkHooks& hooks) {
@@ -170,6 +215,13 @@ void MatchWalk::bind(walk::WalkHooks& hooks) {
         );
     };
     if (announcements) {
+        hooks.apply_damage = [](void* context,
+                                KingdomsUnit& target,
+                                KingdomsUnit& source,
+                                float amount,
+                                int32_t charge) {
+            (void)owner(context).repair(source, target, amount, static_cast<uint8_t>(charge));
+        };
         hooks.step_weapons = [](void* context, KingdomsUnit& unit) {
             sim::combat::sim_step_weapon_slots(*owner(context).announcements, unit);
         };
@@ -177,10 +229,24 @@ void MatchWalk::bind(walk::WalkHooks& hooks) {
             sim::combat::net_send_unit_death(*owner(context).announcements, unit, kind);
         };
     }
-    hooks.step_script = [](void*, void* script, int32_t elapsed) {
+    hooks.step_script = [](void* context, void* script, int32_t elapsed) {
         auto& machine = *static_cast<vm::Vm*>(script);
-        if (!machine.tick(static_cast<uint32_t>(elapsed)).ok())
-            not_implemented("unit script tick");
+        const auto step = machine.tick(static_cast<uint32_t>(elapsed));
+        if (step.ok())
+            return;
+        auto& state = owner(context);
+        std::ostringstream message;
+        message << "unit script tick " << state.env.game->sim_tick;
+        for (const auto& slot : state.scripts.slots) {
+            if (slot.owner && &slot.owner->machine == &machine) {
+                message << " in " << slot.title;
+                break;
+            }
+        }
+        const auto& error = *step.error;
+        message << " at word " << error.pc << ", opcode " << std::hex << error.opcode << ": "
+                << error.message;
+        not_implemented(message.str());
     };
     hooks.step_sequence = [](void* context, KingdomsFeatureCursor& cursor) {
         auto* frames = owner(context).animations.sequence(cursor.sequence);
@@ -204,7 +270,7 @@ void MatchWalk::bind(walk::WalkHooks& hooks) {
         }
     };
     hooks.present_unit = [](void* context, KingdomsUnit& unit) {
-        owner(context).plain_unit_event(unit);
+        owner(context).present_unit(unit);
     };
     hooks.step_pool = [](void*, KingdomsPlayerPool& pool) {
         sim::economy::pool::sim_roll_resource_sample(pool);

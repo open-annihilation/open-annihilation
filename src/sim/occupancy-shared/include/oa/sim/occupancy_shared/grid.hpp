@@ -26,7 +26,8 @@ inline bool rectangles_overlap(Cell a, Cell size, Cell b, Cell other) noexcept {
 }
 
 /// Maintains intrusive bucket chains. A link and a plot slot may use different encodings.
-template <class Access>
+/// Carried links use the bucket decoder unless a game supplies a separate one.
+template <class Access, class Carried = Access>
 struct Grid {
     using World = typename Access::World;
     using Unit = typename Access::Unit;
@@ -97,6 +98,36 @@ struct Grid {
         return Error::none;
     }
 
+    /// Visits each parent followed by its carried units, including children of a skipped parent.
+    /// @param bucket head of the spatial list
+    /// @param[in,out] world unit store used by both link decoders
+    /// @param visit tests a member and can stop the walk with an error
+    /// @return the first chain or visit error
+    template <class Visit>
+    static Error visit_bucket(const Bucket& bucket, World& world, Visit visit) {
+        auto link = bucket.head;
+        std::size_t steps = 0;
+        while (link != 0) {
+            auto* parent = Access::linked_unit(world, link);
+            if (!parent || ++steps > world.units.size())
+                return Error::broken_bucket_chain;
+            if (const auto error = visit(*parent); error != Error::none)
+                return error;
+            auto child = Access::child(*parent);
+            std::size_t child_steps = 0;
+            while (child != 0) {
+                auto* attached = Carried::linked_unit(world, child);
+                if (!attached || ++child_steps > world.units.size())
+                    return Error::broken_bucket_chain;
+                if (const auto error = visit(*attached); error != Error::none)
+                    return error;
+                child = Access::next(*attached);
+            }
+            link = Access::next(*parent);
+        }
+        return Error::none;
+    }
+
     /// Visits each overlapping parent and child in bucket order.
     /// @param origin first cell
     /// @param size rectangle extent in cells
@@ -120,30 +151,11 @@ struct Grid {
                 if (static_cast<uint32_t>(bx) >= world.bucket_width ||
                     static_cast<uint32_t>(bz) >= world.bucket_height)
                     continue;
-                auto link = world
-                                .buckets
-                                    [static_cast<std::size_t>(bz) * world.bucket_width +
-                                     static_cast<std::size_t>(bx)]
-                                .head;
-                std::size_t steps = 0;
-                while (link != 0) {
-                    auto* parent = Access::linked_unit(world, link);
-                    if (!parent || ++steps > world.units.size())
-                        return Error::broken_bucket_chain;
-                    if (const auto error = check(*parent); error != Error::none)
-                        return error;
-                    auto child = Access::child(*parent);
-                    std::size_t child_steps = 0;
-                    while (child != 0) {
-                        auto* attached = Access::linked_unit(world, child);
-                        if (!attached || ++child_steps > world.units.size())
-                            return Error::broken_bucket_chain;
-                        if (const auto error = check(*attached); error != Error::none)
-                            return error;
-                        child = Access::next(*attached);
-                    }
-                    link = Access::next(*parent);
-                }
+                const auto& bucket = world.buckets
+                                         [static_cast<std::size_t>(bz) * world.bucket_width +
+                                          static_cast<std::size_t>(bx)];
+                if (const auto error = visit_bucket(bucket, world, check); error != Error::none)
+                    return error;
             }
         return Error::none;
     }

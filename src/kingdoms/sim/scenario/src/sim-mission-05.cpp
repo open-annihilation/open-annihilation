@@ -281,11 +281,6 @@ uint32_t sim_poll_mission_end(EndState& state, const UnitEnv& env, const EndHook
     }
 }
 
-void sim_latch_scripted_end(EndLists& lists, uint32_t win) {
-    lists.scripted = 1;
-    lists.win = win;
-}
-
 void sim_disable_mission_end(EndLists& lists) {
     lists.enabled = 0;
 }

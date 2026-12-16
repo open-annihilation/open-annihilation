@@ -8,12 +8,13 @@
 #include "oa/kingdoms/core/ui.h"
 #include "oa/test/check.hpp"
 
+#include <bit>
 #include <cstdint>
 
 namespace {
 namespace kit = oa::boneyards;
 
-// Reference cases, generated: set vjhjtngymv, 3 cases. Do not edit by hand.
+// Reference cases, generated: set kmyjgkjxnj, 9 cases. Do not edit by hand.
 enum StartingViewBuffer : int8_t {
     starting_view_game,
     starting_view_mission,
@@ -29,8 +30,21 @@ struct StartingViewRef {
 
 struct StartingViewCase {
     const char* name{};
-    int32_t entries_kind{};
-    int32_t entries_index{};
+    int32_t game_width{};
+    int32_t game_height{};
+    int32_t mission_count{};
+    int32_t entries_kind0{};
+    int32_t entries_index0{};
+    int16_t entries_x0{};
+    int16_t entries_y0{};
+    int32_t entries_kind1{};
+    int32_t entries_index1{};
+    int16_t entries_x1{};
+    int16_t entries_y1{};
+    int32_t entries_kind2{};
+    int32_t entries_index2{};
+    int16_t entries_x2{};
+    int16_t entries_y2{};
     StartingViewRef match{};
     /// Index into starting_view_calls.
     uint32_t first_call{};
@@ -38,9 +52,105 @@ struct StartingViewCase {
 };
 
 inline constexpr StartingViewCase starting_view_cases[] = {
-    {"start", 1, 0, {starting_view_game, 0}, 0, 1},
-    {"other kind", 0, 0, {starting_view_game, 0}, 1, 0},
-    {"other index", 1, 1, {starting_view_game, 0}, 1, 0},
+    {"start", 640, 480, 1, 1, 0, 1600, 1200, 0, 0, 0, 0, 0, 0, 0, 0, {starting_view_game, 0}, 0, 1},
+    {"wrong kind", 640, 480, 1, 0, 0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, {starting_view_game, 0}, 1, 0},
+    {"wrong index", 640, 480, 1, 1, 1, 3, 5, 0, 0, 0, 0, 0, 0, 0, 0, {starting_view_game, 0}, 1, 0},
+    {"empty", 640, 480, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {starting_view_game, 0}, 1, 0},
+    {"negative count",
+     640,
+     480,
+     -1,
+     1,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {starting_view_game, 0},
+     1,
+     0},
+    {"second of three",
+     639,
+     477,
+     3,
+     1,
+     2,
+     5,
+     6,
+     1,
+     0,
+     (-32767 - 1),
+     32767,
+     1,
+     0,
+     22,
+     33,
+     {starting_view_game, 0},
+     1,
+     1},
+    {"last",
+     -511,
+     -777,
+     3,
+     7,
+     1,
+     1,
+     1,
+     2,
+     0,
+     2,
+     2,
+     1,
+     0,
+     32767,
+     (-32767 - 1),
+     {starting_view_game, 0},
+     2,
+     1},
+    {"outside count",
+     799,
+     603,
+     2,
+     1,
+     -1,
+     1,
+     1,
+     2,
+     0,
+     2,
+     2,
+     1,
+     0,
+     50,
+     50,
+     {starting_view_game, 0},
+     3,
+     0},
+    {"signed extent",
+     (-2147483647 - 1),
+     2147483647,
+     1,
+     1,
+     0,
+     -1,
+     -2,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {starting_view_game, 0},
+     3,
+     1},
 };
 
 enum StartingViewCalled : uint8_t { starting_view_calls_place };
@@ -55,9 +165,12 @@ struct StartingViewCall {
 };
 
 inline constexpr StartingViewCall starting_view_calls[] = {
-    {starting_view_calls_place, 3, {{-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {starting_view_calls_place, 3, {{-1, 1280}, {-1, 960}, {-1, 0}}, {-1, 0}},
+    {starting_view_calls_place, 3, {{-1, 4294934209}, {-1, 32529}, {-1, 0}}, {-1, 0}},
+    {starting_view_calls_place, 3, {{-1, 33022}, {-1, 4294934916}, {-1, 0}}, {-1, 0}},
+    {starting_view_calls_place, 3, {{-1, 1073741823}, {-1, 3221225471}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases vjhjtngymv.
+// End of reference cases kmyjgkjxnj.
 
 // Reference cases, generated: set zhpmvhknvx, 2 cases. Do not edit by hand.
 enum CursorShowBuffer : int8_t { cursor_show_handler };
@@ -292,14 +405,36 @@ void check_visibility(const auto& cases, const auto& changes, void (*request)())
 int main() {
     namespace view = oa::kingdoms::present::view;
     OA_CHECK(view::start_and_cursor_not_implemented().empty());
+    namespace scenario = oa::kingdoms::sim::scenario;
     for (const auto& sample : starting_view_cases) {
-        const bool selected = sample.entries_kind == view::start_entry_kind &&
-                              sample.entries_index == view::start_entry_index;
-        OA_CHECK(sample.call_count == (selected ? 1u : 0u));
+        oa::kingdoms::KingdomsGame game{};
+        game.map_x = std::bit_cast<float>(sample.game_width);
+        game.map_y = std::bit_cast<float>(sample.game_height);
+        const scenario::ScenarioMarker markers[]{
+            {sample.entries_kind0, sample.entries_index0, sample.entries_x0, sample.entries_y0},
+            {sample.entries_kind1, sample.entries_index1, sample.entries_x1, sample.entries_y1},
+            {sample.entries_kind2, sample.entries_index2, sample.entries_x2, sample.entries_y2}
+        };
+
+        struct Placement {
+            int32_t x{}, y{}, glide{};
+            uint32_t calls{};
+        } seen;
+
+        scenario::map_script::MapScriptHooks hooks{};
+        hooks.context = &seen;
+        hooks.set_view = [](void* context, int32_t x, int32_t y, int32_t glide) {
+            auto& result = *static_cast<Placement*>(context);
+            result = {x, y, glide, result.calls + 1};
+        };
+        view::render_set_camera_to_start_entry(game, markers, sample.mission_count, hooks);
+        OA_CHECK(seen.calls == sample.call_count);
         if (sample.call_count != 0) {
             const auto& call = starting_view_calls[sample.first_call];
             OA_CHECK(call.called == starting_view_calls_place && call.argument_count == 3);
-            OA_CHECK(view::start_view_glide == call.arguments[2].offset);
+            OA_CHECK(static_cast<uint32_t>(seen.x) == call.arguments[0].offset);
+            OA_CHECK(static_cast<uint32_t>(seen.y) == call.arguments[1].offset);
+            OA_CHECK(seen.glide == call.arguments[2].offset);
         }
     }
 

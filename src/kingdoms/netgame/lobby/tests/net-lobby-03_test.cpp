@@ -339,6 +339,235 @@ void check_search() {
     }
 }
 
+// Reference cases, generated: set wnkktmjwyn, 2 cases. Do not edit by hand.
+enum RejectionUpdatesBuffer : int8_t { rejection_updates_game, rejection_updates_setup };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RejectionUpdatesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct RejectionUpdatesCase {
+    const char* name{};
+    uint32_t game_phase{};
+    uint8_t game_local{};
+    uint8_t game_enable{};
+    RejectionUpdatesRef game_info0{};
+    RejectionUpdatesRef game_info1{};
+    RejectionUpdatesRef game_info2{};
+    RejectionUpdatesRef game_info3{};
+    RejectionUpdatesRef game_info4{};
+    RejectionUpdatesRef game_info5{};
+    RejectionUpdatesRef game_info6{};
+    RejectionUpdatesRef game_info7{};
+    RejectionUpdatesRef game_info8{};
+    RejectionUpdatesRef game_info9{};
+    uint32_t game_used0{};
+    uint32_t game_id0{};
+    uint8_t game_status0{};
+    uint32_t game_group0{};
+    uint8_t game_index0{};
+    uint32_t game_used1{};
+    uint32_t game_id1{};
+    uint8_t game_status1{};
+    uint32_t game_group1{};
+    uint8_t game_index1{};
+    uint32_t game_used2{};
+    uint32_t game_id2{};
+    uint8_t game_status2{};
+    uint32_t game_group2{};
+    uint8_t game_index2{};
+    uint32_t game_used9{};
+    uint32_t game_id9{};
+    uint8_t game_status9{};
+    uint32_t game_group9{};
+    uint8_t game_index9{};
+    uint32_t game_used10{};
+    uint32_t game_id10{};
+    uint8_t game_status10{};
+    uint32_t game_group10{};
+    uint8_t game_index10{};
+    uint32_t game_sum0_0{};
+    uint32_t game_sum0_1{};
+    uint32_t game_sum0_9{};
+    uint32_t game_sum1_0{};
+    uint32_t game_sum1_1{};
+    uint32_t game_sum1_9{};
+    uint32_t game_sum2_0{};
+    uint32_t game_sum2_1{};
+    uint32_t game_sum2_9{};
+    uint32_t game_sum9_0{};
+    uint32_t game_sum9_1{};
+    uint32_t game_sum9_9{};
+    uint8_t setup_host0{};
+    uint8_t setup_host1{};
+    uint8_t setup_host2{};
+    uint8_t setup_host9{};
+    uint8_t setup_colour0{};
+    uint8_t setup_colour1{};
+    uint8_t setup_colour9{};
+    uint8_t setup_first{};
+    uint8_t setup_last{};
+    RejectionUpdatesRef match{};
+    /// Index into rejection_updates_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr RejectionUpdatesCase rejection_updates_cases[] = {
+    {"removed_0",
+     0u,
+     0u,
+     1u,
+     {rejection_updates_setup, 0},
+     {rejection_updates_setup, 156},
+     {rejection_updates_setup, 312},
+     {rejection_updates_setup, 468},
+     {rejection_updates_setup, 624},
+     {rejection_updates_setup, 780},
+     {rejection_updates_setup, 936},
+     {rejection_updates_setup, 1092},
+     {rejection_updates_setup, 1248},
+     {rejection_updates_setup, 1404},
+     0u,
+     4294967295u,
+     0u,
+     0u,
+     0u,
+     1u,
+     305419889u,
+     3u,
+     0u,
+     1u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     1u,
+     12345678u,
+     3u,
+     8u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     1u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {rejection_updates_game, 0},
+     0,
+     1},
+    {"removed_9",
+     0u,
+     0u,
+     1u,
+     {rejection_updates_setup, 0},
+     {rejection_updates_setup, 156},
+     {rejection_updates_setup, 312},
+     {rejection_updates_setup, 468},
+     {rejection_updates_setup, 624},
+     {rejection_updates_setup, 780},
+     {rejection_updates_setup, 936},
+     {rejection_updates_setup, 1092},
+     {rejection_updates_setup, 1248},
+     {rejection_updates_setup, 1404},
+     16909060u,
+     2557891634u,
+     3u,
+     2309737967u,
+     0u,
+     1u,
+     305419889u,
+     3u,
+     0u,
+     1u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     4294967295u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     1u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {rejection_updates_game, 0},
+     1,
+     1},
+};
+
+enum RejectionUpdatesCalled : uint8_t { rejection_updates_calls_direct };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RejectionUpdatesCall {
+    RejectionUpdatesCalled called{};
+    uint8_t argument_count{};
+    RejectionUpdatesRef arguments[4]{};
+    RejectionUpdatesRef result{};
+};
+
+inline constexpr RejectionUpdatesCall rejection_updates_calls[] = {
+    {rejection_updates_calls_direct,
+     4,
+     {{-1, 4294967295}, {-1, 305419889}, {-2, 0}, {-1, 10}},
+     {-1, 1}},
+    {rejection_updates_calls_direct,
+     4,
+     {{-1, 4294967295}, {-1, 305419889}, {-2, 0}, {-1, 10}},
+     {-1, 1}},
+};
+// End of reference cases wnkktmjwyn.
+
 struct Room {
     KingdomsGame game{};
     KingdomsNetSession network{};
@@ -350,12 +579,15 @@ struct Room {
     int32_t selected{};
     int32_t initial{};
     uint32_t dropped{};
+    const RejectionUpdatesCase& updates;
     int depth{};
     /// Notifications observed by the dialog, including directed player setup.
     std::vector<SeatCall> calls_seen;
 
     /// Installs the screen lock and the session services the rejection uses.
-    explicit Room(const SeatCase& row) : selected(row.selected), initial(row.selected) {
+    Room(const SeatCase& row, bool grouped)
+        : selected(row.selected), initial(row.selected),
+          updates(rejection_updates_cases[row.selected == 9 ? 1 : 0]) {
         auto& first = game.players[0];
         first.occupied = row.game_first_used;
         first.directplay_id = row.game_first_id;
@@ -370,15 +602,28 @@ struct Room {
         std::memcpy(last.name, row.game_last_name, sizeof row.game_last_name);
         std::memset(info, 0xa5, sizeof info);
 
-        // One local sender leaves exactly one peer after either rejection.
-        game.send_enable = OA_KINGDOMS_SEND_ENABLE;
-        game.local_seat = 1;
-        auto& local = game.players[1];
-        local.occupied = 1;
-        local.status = 1;
-        local.index = 1;
-        local.directplay_id = 305419889;
-        local.group = 1;
+        if (grouped) {
+            // An ungrouped mirrored host makes the setup send observable.
+            game.send_enable = updates.game_enable;
+            auto& host = game.players[1];
+            host.index = updates.game_index1;
+            host.occupied = updates.game_used1;
+            host.status = updates.game_status1;
+            host.directplay_id = updates.game_id1;
+            info[0].host = updates.setup_host0;
+            info[1].host = updates.setup_host1;
+            info[9].host = updates.setup_host9;
+        } else {
+            // One local sender leaves exactly one peer after either rejection.
+            game.send_enable = OA_KINGDOMS_SEND_ENABLE;
+            game.local_seat = 1;
+            auto& local = game.players[1];
+            local.occupied = 1;
+            local.status = 1;
+            local.index = 1;
+            local.directplay_id = 305419889;
+            local.group = 1;
+        }
 
         screen.context = this;
         screen.text_lock = [](void* context) -> oa_ref32 {
@@ -400,6 +645,29 @@ struct Room {
 
         auto& hooks = session.hooks;
         hooks.context = this;
+        if (grouped)
+            hooks.direct = [](void* context,
+                              uint32_t from,
+                              uint32_t to,
+                              std::span<const uint8_t> bytes,
+                              records::Delivery delivery) -> uint32_t {
+                auto& room = *static_cast<Room*>(context);
+                const auto& setup = room.updates;
+                OA_CHECK(room.depth == 1 && room.selected == room.initial);
+                OA_CHECK(room.game.players[0].occupied == setup.game_used0);
+                OA_CHECK(room.game.players[9].occupied == setup.game_used9);
+                OA_CHECK(setup.call_count == 1);
+                const auto& request = rejection_updates_calls[setup.first_call];
+                OA_CHECK(from == request.arguments[0].offset && to == request.arguments[1].offset);
+                OA_CHECK(bytes.size() == static_cast<size_t>(request.arguments[3].offset));
+                OA_CHECK(delivery == records::Delivery::normal);
+                constexpr std::array<uint8_t, 10> message{
+                    0x1f, 0, 0x71, 0x56, 0x34, 0x12, 0xff, 0xff, 0xff, 0xff
+                };
+                OA_CHECK(std::ranges::equal(bytes, message));
+                room.calls_seen.push_back({seat_calls_send_setup});
+                return static_cast<uint32_t>(request.result.offset);
+            };
         hooks.broadcast = [](void* context,
                              uint32_t,
                              std::span<const uint8_t> bytes,
@@ -413,21 +681,24 @@ struct Room {
             room.calls_seen.push_back({seat_calls_reject, 2, {{-1, id}, {-1, bytes[5]}}});
             return 1;
         };
-        hooks.direct = [](void* context,
-                          uint32_t from,
-                          uint32_t to,
-                          std::span<const uint8_t> bytes,
-                          records::Delivery mode) -> uint32_t {
-            auto& room = *static_cast<Room*>(context);
-            OA_CHECK(room.depth == 1 && room.selected == room.initial);
-            OA_CHECK(from == 305419889);
-            OA_CHECK(to == (room.initial == 0 ? 12345678u : 2557891634u));
-            OA_CHECK(mode == records::Delivery::normal);
-            OA_CHECK(bytes.size() == 157 && bytes.front() == 30);
-            OA_CHECK(std::ranges::all_of(bytes.subspan(1), [](uint8_t b) { return b == 0xa5; }));
-            room.calls_seen.push_back({seat_calls_send_setup});
-            return 1;
-        };
+        if (!grouped)
+            hooks.direct = [](void* context,
+                              uint32_t from,
+                              uint32_t to,
+                              std::span<const uint8_t> bytes,
+                              records::Delivery mode) -> uint32_t {
+                auto& room = *static_cast<Room*>(context);
+                OA_CHECK(room.depth == 1 && room.selected == room.initial);
+                OA_CHECK(from == 305419889);
+                OA_CHECK(to == (room.initial == 0 ? 12345678u : 2557891634u));
+                OA_CHECK(mode == records::Delivery::normal);
+                OA_CHECK(bytes.size() == 157 && bytes.front() == 30);
+                OA_CHECK(std::ranges::all_of(bytes.subspan(1), [](uint8_t b) {
+                    return b == 0xa5;
+                }));
+                room.calls_seen.push_back({seat_calls_send_setup});
+                return 1;
+            };
         hooks.drop = [](void* context, uint32_t id) { static_cast<Room*>(context)->dropped = id; };
         hooks.set_status = [](void* context, KingdomsPlayer& player, uint8_t status) {
             auto& room = *static_cast<Room*>(context);
@@ -462,9 +733,9 @@ struct Room {
 };
 
 /// Checks every changed byte and compares the calls in order, including their objects.
-void check_decisions() {
+void check_decisions(bool grouped) {
     for (const auto& row : seat_cases) {
-        Room room(row);
+        Room room(row, grouped);
         auto expected = room.game;
         auto expected_info = std::to_array(room.info);
         for (const auto& change :
@@ -475,7 +746,7 @@ void check_decisions() {
             bytes[change.offset] = std::byte{change.value};
         }
         // The remaining peer remembers the local setup after a confirmed rejection.
-        if (row.answer == 1)
+        if (!grouped && row.answer == 1)
             expected.players[row.selected == 0 ? 9 : 0].setup_checksums[1] = 3838443660u;
         lobby::net_reject_selected_seat(room.session, room.selected, row.answer, room.screen);
         OA_CHECK(room.selected == (row.selected_written ? row.selected_after : row.selected));
@@ -501,6 +772,7 @@ void check_decisions() {
 
 int main() {
     check_search();
-    check_decisions();
+    check_decisions(true);
+    check_decisions(false);
     return oa::test::check_exit_status();
 }

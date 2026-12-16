@@ -3118,6 +3118,200 @@ inline constexpr SelectedSpellCase selected_spell_cases[] = {
 };
 // End of reference cases xzksqtygwk.
 
+// Reference cases, generated: set thvpywzxqm, 6 cases. Do not edit by hand.
+enum DetonateBuffer : int8_t { detonate_actor, detonate_kind };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DetonateRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct DetonateCase {
+    const char* name{};
+    DetonateRef source{};
+    int32_t mode{};
+    DetonateRef actor_definition{};
+    int32_t actor_x{};
+    int32_t actor_y{};
+    int32_t actor_z{};
+    uint8_t actor_seat{};
+    uint32_t kind_normal{};
+    uint32_t kind_other{};
+    /// Index into detonate_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr DetonateCase detonate_cases[] = {
+    {"mode 0",
+     {detonate_actor, 0},
+     0,
+     {detonate_kind, 0},
+     1234567,
+     -23245,
+     1879048176,
+     1u,
+     0u,
+     44u,
+     0,
+     0},
+    {"mode 1",
+     {detonate_actor, 0},
+     1,
+     {detonate_kind, 0},
+     1234568,
+     -23244,
+     1879048175,
+     2u,
+     31u,
+     0u,
+     0,
+     0},
+    {"mode 2",
+     {detonate_actor, 0},
+     0,
+     {detonate_kind, 0},
+     1234569,
+     -23243,
+     1879048174,
+     3u,
+     41u,
+     42u,
+     0,
+     1},
+    {"mode 3",
+     {detonate_actor, 0},
+     1,
+     {detonate_kind, 0},
+     1234570,
+     -23242,
+     1879048173,
+     4u,
+     45u,
+     46u,
+     1,
+     1},
+    {"mode 4",
+     {detonate_actor, 0},
+     256,
+     {detonate_kind, 0},
+     1234571,
+     -23241,
+     1879048172,
+     5u,
+     3u,
+     4u,
+     2,
+     1},
+    {"mode 5",
+     {detonate_actor, 0},
+     -1,
+     {detonate_kind, 0},
+     1234572,
+     -23240,
+     1879048171,
+     6u,
+     7u,
+     8u,
+     3,
+     1},
+};
+
+enum DetonateCalled : uint8_t { detonate_calls_impact };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DetonateCall {
+    DetonateCalled called{};
+    uint8_t argument_count{};
+    DetonateRef arguments[5]{};
+    DetonateRef result{};
+};
+
+inline constexpr DetonateCall detonate_calls[] = {
+    {detonate_calls_impact, 5, {{-2, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {detonate_calls_impact, 5, {{-2, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {detonate_calls_impact, 5, {{-2, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {detonate_calls_impact, 5, {{-2, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases thvpywzxqm.
+
+void check_detonation() {
+    // Fields recorded through the shot pointer at each area hit.
+    struct Expected {
+        uint32_t weapon;
+        int32_t x, y, z;
+        int32_t start_x, start_y, start_z;
+        uint32_t target, owner;
+        uint8_t seat;
+    };
+
+    constexpr Expected impacts[] = {
+        {41, 1234569, -23243, 1879048174, 1234569, -23243, 1879048174, 0, 0, 3},
+        {46, 1234570, -23242, 1879048173, 1234570, -23242, 1879048173, 0, 0, 4},
+        {4, 1234571, -23241, 1879048172, 1234571, -23241, 1879048172, 0, 0, 5},
+        {8, 1234572, -23240, 1879048171, 1234572, -23240, 1879048171, 0, 0, 6}
+    };
+
+    struct Trace {
+        uint32_t sounds{}, effects{}, hits{};
+        KingdomsShot shot{};
+    };
+
+    auto game = std::make_unique<KingdomsGame>();
+    std::array<KingdomsWeapon, 48> weapons{};
+    for (const auto& c : detonate_cases) {
+        KingdomsUnit u{};
+        u.pos_x = c.actor_x;
+        u.pos_y = c.actor_y;
+        u.pos_z = c.actor_z;
+        u.seat_byte = c.actor_seat;
+        KingdomsUnitDef def{};
+        def.explode_as = c.kind_normal;
+        def.self_destruct_as = c.kind_other;
+        Trace seen{};
+        combat::ShotEnv env{};
+        env.game = game.get();
+        env.weapons = {weapons.data(), 48};
+        env.calls.context = &seen;
+        env.effects.play_class =
+            [](void* ctx, int32_t, const char* body, int32_t, const CellPoint&) {
+                OA_CHECK(!body);
+                ++static_cast<Trace*>(static_cast<combat::ShotEnv*>(ctx)->calls.context)->sounds;
+            };
+        env.effects.spawn_effect = [](void* ctx, const CellPoint&, int32_t, int32_t) {
+            ++static_cast<Trace*>(static_cast<combat::ShotEnv*>(ctx)->calls.context)->effects;
+        };
+        env.effects.scatter_wide = [](const sim::map::ImpactHooks& hooks,
+                                      KingdomsShot& shot,
+                                      sim::map::ImpactScore score) {
+            auto& trace =
+                *static_cast<Trace*>(static_cast<combat::ShotEnv*>(hooks.context)->calls.context);
+            OA_CHECK(!score && !shot.hit_unit);
+            trace.shot = shot;
+            ++trace.hits;
+        };
+        combat::sim_detonate_unit(u, def, c.mode, env);
+        OA_CHECK(seen.hits == c.call_count && seen.sounds == c.call_count);
+        OA_CHECK(seen.effects == c.call_count);
+        if (!c.call_count)
+            continue;
+        const auto& call = detonate_calls[c.first_call];
+        OA_CHECK(call.called == detonate_calls_impact && call.argument_count == 5);
+        OA_CHECK(seen.effects == call.arguments[3].offset);
+        const auto& want = impacts[c.first_call];
+        const auto& shot = seen.shot;
+        OA_CHECK(shot.weapon == want.weapon && shot.owner_byte == want.seat);
+        OA_CHECK(shot.live_x == want.x && shot.live_y == want.y && shot.live_z == want.z);
+        OA_CHECK(shot.target == want.target && shot.owner == want.owner);
+        CellPoint start{};
+        std::memcpy(&start, shot.block_after_live, sizeof start);
+        OA_CHECK(start.x == want.start_x && start.y == want.start_y && start.z == want.start_z);
+    }
+}
+
 void check_selected_spell() {
     for (const auto& c : selected_spell_cases) {
         KingdomsUnit unit{};
@@ -3134,6 +3328,7 @@ void check_selected_spell() {
 } // namespace
 
 int main() {
+    check_detonation();
     check_selected_spell();
     check_queries();
     check_flying_pieces();

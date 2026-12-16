@@ -4217,6 +4217,170 @@ inline constexpr LiveTargetCall live_target_calls[] = {
     {live_target_calls_script, 9, {{-1, 412}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
 };
 // End of reference cases hqrngjykvm.
+
+// Reference cases, generated: set thrvhqvskn, 25 cases. Do not edit by hand.
+enum StoreTargetBuffer : int8_t { store_target_unit, store_target_other, store_target_definition };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StoreTargetRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct StoreTargetCase {
+    StoreTargetRef caster{};
+    StoreTargetRef enemy{};
+    uint32_t slot{};
+    StoreTargetRef unit_definition{};
+    uint32_t unit_flags{};
+    uint32_t unit_dirty{};
+    uint32_t unit_target0{};
+    uint32_t unit_target1{};
+    uint32_t unit_target2{};
+    uint16_t other_id{};
+    uint32_t definition_traits{};
+    /// Index into store_target_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr StoreTargetCase store_target_cases[] = {
+    {{store_target_unit, 0}, {store_target_other, 0}, 0u, {store_target_definition, 0}, 1073741823u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 4660u, 4294901759u, 0, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 1u, {store_target_definition, 0}, 1073741823u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 4660u, 4294901759u, 6, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 2u, {store_target_definition, 0}, 1073741823u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 4660u, 4294901759u, 12, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 0u, {store_target_definition, 0}, 2147483647u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 32768u, 4294901759u, 18, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 1u, {store_target_definition, 0}, 2147483647u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 32768u, 4294901759u, 24, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 2u, {store_target_definition, 0}, 2147483647u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 32768u, 4294901759u, 30, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 0u, {store_target_definition, 0}, 3221225471u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 65535u, 4294901759u, 36, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 1u, {store_target_definition, 0}, 3221225471u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 65535u, 4294901759u, 42, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 2u, {store_target_definition, 0}, 3221225471u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 65535u, 4294901759u, 48, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 0u, {store_target_definition, 0}, 4294967295u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 0u, 4294901759u, 54, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 1u, {store_target_definition, 0}, 4294967295u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 0u, 4294901759u, 60, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 2u, {store_target_definition, 0}, 4294967295u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 0u, 4294901759u, 66, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 0u, {store_target_definition, 0}, 1073741823u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 4660u, 4294901761u, 72, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 1u, {store_target_definition, 0}, 1073741823u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 4660u, 4294901761u, 78, 0},
+    {{store_target_unit, 0}, {store_target_other, 0}, 2u, {store_target_definition, 0}, 1073741823u, 4294967295u, 3203347268u, 269488144u, 2244148973u, 4660u, 4294901761u, 78, 0},
+    {{store_target_unit, 0}, {store_target_other, 0}, 0u, {store_target_definition, 0}, 2147483647u, 32964608u, 3203347268u, 269488144u, 2244148973u, 32768u, 4294901761u, 78, 0},
+    {{store_target_unit, 0}, {store_target_other, 0}, 1u, {store_target_definition, 0}, 2147483647u, 32964608u, 3203347268u, 269488144u, 2244148973u, 32768u, 4294901761u, 78, 6},
+    {{store_target_unit, 0}, {store_target_other, 0}, 2u, {store_target_definition, 0}, 2147483647u, 32964608u, 3203347268u, 269488144u, 2244148973u, 32768u, 4294901761u, 84, 0},
+    {{store_target_unit, 0}, {store_target_other, 0}, 0u, {store_target_definition, 0}, 3221225471u, 2863289685u, 3203347268u, 269488144u, 2244148973u, 65535u, 4294901761u, 84, 0},
+    {{store_target_unit, 0}, {store_target_other, 0}, 1u, {store_target_definition, 0}, 3221225471u, 2863289685u, 3203347268u, 269488144u, 2244148973u, 65535u, 4294901761u, 84, 0},
+    {{store_target_unit, 0}, {store_target_other, 0}, 2u, {store_target_definition, 0}, 3221225471u, 2863289685u, 3203347268u, 269488144u, 2244148973u, 65535u, 4294901761u, 84, 5},
+    {{store_target_unit, 0}, {store_target_other, 0}, 0u, {store_target_definition, 0}, 4294967295u, 0u, 3203347268u, 269488144u, 2244148973u, 0u, 4294901761u, 89, 4},
+    {{store_target_unit, 0}, {store_target_other, 0}, 1u, {store_target_definition, 0}, 4294967295u, 0u, 3203347268u, 269488144u, 2244148973u, 0u, 4294901761u, 93, 4},
+    {{store_target_unit, 0}, {store_target_other, 0}, 2u, {store_target_definition, 0}, 4294967295u, 0u, 3203347268u, 269488144u, 2244148973u, 0u, 4294901761u, 97, 4},
+    {{store_target_unit, 0}, {store_target_other, 0}, 1u, {store_target_definition, 0}, 1073741824u, 4294967295u, 2779096485u, 2147484109u, 2779096485u, 461u, 65536u, 101, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StoreTargetChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr StoreTargetChange store_target_changes[] = {
+    {store_target_unit, 16, 0x34},
+    {store_target_unit, 17, 0x12},
+    {store_target_unit, 18, 0x00},
+    {store_target_unit, 19, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 44, 0x34},
+    {store_target_unit, 45, 0x12},
+    {store_target_unit, 46, 0x00},
+    {store_target_unit, 47, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 72, 0x34},
+    {store_target_unit, 73, 0x12},
+    {store_target_unit, 74, 0x00},
+    {store_target_unit, 75, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 16, 0x00},
+    {store_target_unit, 17, 0x80},
+    {store_target_unit, 18, 0x00},
+    {store_target_unit, 19, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 44, 0x00},
+    {store_target_unit, 45, 0x80},
+    {store_target_unit, 46, 0x00},
+    {store_target_unit, 47, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 72, 0x00},
+    {store_target_unit, 73, 0x80},
+    {store_target_unit, 74, 0x00},
+    {store_target_unit, 75, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 16, 0xff},
+    {store_target_unit, 17, 0xff},
+    {store_target_unit, 18, 0x00},
+    {store_target_unit, 19, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 44, 0xff},
+    {store_target_unit, 45, 0xff},
+    {store_target_unit, 46, 0x00},
+    {store_target_unit, 47, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 72, 0xff},
+    {store_target_unit, 73, 0xff},
+    {store_target_unit, 74, 0x00},
+    {store_target_unit, 75, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 16, 0x00},
+    {store_target_unit, 17, 0x00},
+    {store_target_unit, 18, 0x00},
+    {store_target_unit, 19, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 44, 0x00},
+    {store_target_unit, 45, 0x00},
+    {store_target_unit, 46, 0x00},
+    {store_target_unit, 47, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 72, 0x00},
+    {store_target_unit, 73, 0x00},
+    {store_target_unit, 74, 0x00},
+    {store_target_unit, 75, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 16, 0x34},
+    {store_target_unit, 17, 0x12},
+    {store_target_unit, 18, 0x00},
+    {store_target_unit, 19, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+    {store_target_unit, 44, 0x00},
+    {store_target_unit, 45, 0x80},
+    {store_target_unit, 46, 0x00},
+    {store_target_unit, 47, 0x80},
+    {store_target_unit, 210, 0x00},
+    {store_target_unit, 211, 0x00},
+    {store_target_unit, 72, 0xff},
+    {store_target_unit, 73, 0xff},
+    {store_target_unit, 74, 0x00},
+    {store_target_unit, 75, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 16, 0x00},
+    {store_target_unit, 17, 0x00},
+    {store_target_unit, 18, 0x00},
+    {store_target_unit, 19, 0x80},
+    {store_target_unit, 44, 0x00},
+    {store_target_unit, 45, 0x00},
+    {store_target_unit, 46, 0x00},
+    {store_target_unit, 47, 0x80},
+    {store_target_unit, 72, 0x00},
+    {store_target_unit, 73, 0x00},
+    {store_target_unit, 74, 0x00},
+    {store_target_unit, 75, 0x80},
+    {store_target_unit, 210, 0x08},
+    {store_target_unit, 211, 0xfe},
+};
+// End of reference cases thrvhqvskn.
 // clang-format on
 
 template <class Call, auto Notify>
@@ -4251,6 +4415,34 @@ struct TargetNotice {
             OA_CHECK(call.arguments[i + 2].offset == args[i]);
     }
 };
+
+void check_store_target() {
+    for (const auto& row : store_target_cases) {
+        KingdomsUnit unit, other;
+        std::memset(&unit, 0xa5, sizeof unit);
+        std::memset(&other, 0xa5, sizeof other);
+        unit.def = 1;
+        unit.flags = row.unit_flags;
+        unit.dirty_bits = row.unit_dirty;
+        other.slot_index = row.other_id;
+        const uint32_t words[] = {row.unit_target0, row.unit_target1, row.unit_target2};
+        for (size_t i = 0; i < std::size(words); ++i) {
+            auto target = read_target(unit.weapons[i]);
+            target.unit_or_x = static_cast<int16_t>(words[i]);
+            target.marker_or_z = static_cast<uint16_t>(words[i] >> 16);
+            std::memcpy(unit.weapons[i].block_after_weapon, &target, sizeof target);
+        }
+        KingdomsUnitDef definitions[2]{};
+        definitions[1].trait_flags = row.definition_traits;
+        ShotEnv env{};
+        env.definitions = {definitions, 2};
+        const auto before = unit;
+        const auto target_before = other;
+        sim_set_weapon_target(env, unit, other, row.slot);
+        check_bytes(before, unit, row, store_target_changes, store_target_unit);
+        check_bytes(target_before, other, row, store_target_changes, store_target_other);
+    }
+}
 
 void check_clear_target() {
     for (const auto& row : target_clear_cases) {
@@ -4741,6 +4933,10 @@ void check_missing_state() {
         m.nodes[3].kind = 8;
         sim_apply_paralyze(m.queue, unit, 16);
     });
+    check_failure("not implemented: weapon slot\n", [] {
+        KingdomsUnit unit{};
+        sim_set_weapon_target({}, unit, unit, 3);
+    });
     check_failure("not implemented: sim_clear_weapon_target\n", [] {
         KingdomsUnit unit{};
         unit.weapons[1].weapon = 1;
@@ -4755,6 +4951,7 @@ int main() {
 #ifndef _WIN32
     check_missing_state();
 #endif
+    check_store_target();
     check_clear_target();
     check_live_target();
     check_targets();

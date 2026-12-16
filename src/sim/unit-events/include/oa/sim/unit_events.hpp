@@ -236,18 +236,24 @@ void run_killed(int32_t* args, std::size_t count, Query&& query) {
 /// the order where the notify put it.
 ///
 /// @tparam Order the caller's order record
-/// @tparam Word the watched member's type
+/// @tparam Watch a member pointer or an accessor returning a packed field by value
 /// @tparam Notify a callable taking the order
 /// @tparam Unlink a callable taking the order
 /// @param[in,out] order order that was watching the target
-/// @param watched member saved across the notify; the target pointer for a loss
+/// @param watched reads the target saved across the notification
 /// @param notify tells the order the target is gone
 /// @param unlink drops the target when the watched member was not replaced
-template <class Order, class Word, class Notify, class Unlink>
-void notify_and_unlink(Order& order, Word Order::* watched, Notify&& notify, Unlink&& unlink) {
-    const Word saved = order.*watched;
+template <class Order, class Watch, class Notify, class Unlink>
+void notify_and_unlink(Order& order, Watch watched, Notify&& notify, Unlink&& unlink) {
+    const auto read = [&] {
+        if constexpr (requires { order.*watched; })
+            return order.*watched;
+        else
+            return watched(order);
+    };
+    const auto saved = read();
     notify(order);
-    if (order.*watched == saved)
+    if (read() == saved)
         unlink(order);
 }
 

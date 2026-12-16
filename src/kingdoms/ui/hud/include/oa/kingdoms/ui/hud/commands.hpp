@@ -63,6 +63,21 @@ OA_ASSERT_OFFSET(BuildMenu, span_y, 24);
 OA_ASSERT_OFFSET(BuildMenu, bottom_up, 28);
 OA_ASSERT_OFFSET(BuildMenu, art, 29);
 
+/// Positions the desktop's build buttons and resizes their panel.
+/// @param[in,out] menu measured grid and resulting button count
+/// @param[in,out] desktop root of the battle controls
+/// @param ui records and window services
+void ui_hud_open_build_menu(BuildMenu& menu, KingdomsWindow& desktop, CommandUi& ui);
+
+/// Measures the area beside the unit panel and above the bottom bar, then lays out the grid.
+/// @param[in,out] menu cell dimensions and resulting layout
+/// @param[in,out] desktop root of the battle controls, or null
+/// @param ui records and window services
+/// @param screen desktop service supplying the screen dimensions for absent panels
+void ui_hud_place_unit_menu(
+    BuildMenu& menu, KingdomsWindow* desktop, CommandUi& ui, oa_ref32 screen
+);
+
 /// Services for build buttons. A missing operation ends the program when used.
 struct BuildMenuHooks {
     void* context{};

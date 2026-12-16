@@ -72,6 +72,17 @@ using MotionClock = movement::Motion;
 
 #pragma pack(pop)
 
+/// Resolves a carry link relative to the first packed unit in the match.
+/// @param begin reference to slot zero
+/// @param ref reference to the carried unit or its parent
+/// @return slot number, or zero for an empty or misaligned link
+[[nodiscard]] inline uint32_t carried_unit_slot(oa_ref32 begin, oa_ref32 ref) noexcept {
+    constexpr uint32_t stride = sizeof(KingdomsUnit);
+    if (ref <= begin || (ref - begin) % stride != 0)
+        return 0;
+    return (ref - begin) / stride;
+}
+
 /// A run of units in the match's unit array. `end` is the last unit, included.
 /// The run is empty when `end` is before `begin`.
 struct UnitWindow {

@@ -3479,7 +3479,8 @@ struct ExtraRun {
         return active->observe(Kind, {{read_extra_motion, 0}, {read_extra_unit, 0}});
     }
 
-    static int32_t level(const KingdomsUnit& owner) {
+    static int32_t level(void* context, const KingdomsUnit& owner) {
+        OA_CHECK(context == active);
         OA_CHECK(&owner == &active->unit);
         return active->observe(read_extra_calls_level, {{read_extra_unit, 0}});
     }
@@ -3519,6 +3520,7 @@ void check_extra_selectors() {
         const auto before = unit;
         ExtraRun run{row, unit, world, motion};
         ExtraRun::active = &run;
+        world.health_context = &run;
         const auto result =
             values::cob_query_unit_value(world, unit, row.selector, row.first, row.second);
         ExtraRun::active = nullptr;

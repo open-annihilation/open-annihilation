@@ -349,6 +349,18 @@ sim_map_lookup_or_word(const KingdomsWeapon& weapon, uint32_t key, const DamageT
     return static_cast<uint32_t>(found.damage);
 }
 
+uint32_t sim_lookup_unit_damage(
+    const KingdomsWeapon& weapon,
+    const KingdomsUnit* unit,
+    std::span<const KingdomsUnitDef> definitions,
+    const DamageTables& tables
+) {
+    if (unit == nullptr)
+        return 0;
+    const auto& definition = entry(definitions, unit->def, "unit definition");
+    return sim_map_lookup_or_word(weapon, definition.damage_category, tables);
+}
+
 uint32_t sim_lookup_def_word(
     const KingdomsWeapon& weapon, const KingdomsUnit* unit, const DamageTables& tables
 ) {

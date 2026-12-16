@@ -10,7 +10,9 @@ The namespace is `oa::kingdoms::present::view`.
 | `projection.hpp` | `src/render-view-03.cpp` | Particle and sprite positions, picking units and features, tiled screenshots and timers |
 
 The starting view uses the first mission entry of kind 1 and index 0,
-without a glide. The match supplies that entry. `render_set_view_or_target`
+without a glide. Both games search the ordered markers and subtract half
+the visible width and height. No match leaves the view unchanged.
+`render_set_view_or_target`
 uses the shared camera operations in `oa/base/geometry/camera.hpp`.
 An immediate move clamps the origin, updates the radar through
 `ViewRadarHooks`, then copies the resulting position to the target.

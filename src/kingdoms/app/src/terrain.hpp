@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -20,7 +21,10 @@ class AssetStore;
 
 namespace oa::kingdoms::app {
 
+struct Campaign;
+struct LiveBattle;
 struct BattleKeyboard;
+struct MatchMove;
 
 /// The selected presenter and its packed display pixels, empty without a presenter.
 struct GroundPicture {
@@ -28,8 +32,16 @@ struct GroundPicture {
     std::vector<uint32_t> pixels{};
     /// Resting pointer on the battle desktop, absent until a move arrives.
     std::optional<std::pair<int32_t, int32_t>> pointer{};
+    /// Start of a left drag that is still held at the final pointer position.
+    std::optional<std::pair<int32_t, int32_t>> drag_start{};
     /// Follow the specified live unit through the owning seat's sight on the last frame.
     std::optional<std::size_t> view_unit{};
+    /// Display the viewer's damage bars on the battlefield.
+    bool show_damage{};
+    /// Add visible local units to the selection before drawing the last frame.
+    bool select_visible{};
+    /// Local orders for the match being presented, in tick order.
+    std::span<const MatchMove> moves{};
 };
 
 /// Checks a map and optionally draws the ground around StartPos1, in the
@@ -45,8 +57,10 @@ struct GroundPicture {
 /// @param[out] match_completed true only after both commanders and the tick budget were verified
 /// @param[out] picture optional display picture for the requested view
 /// @param seed optional random seed for a match
-/// @param give_orders send the local commander toward the middle of the map
+/// @param give_orders move the mission unit to its objective or the skirmish commander inward
 /// @param trace_digest destination for a match trace, empty for none
+/// @param[out] live owner of the match after setup, absent for bounded replays
+/// @param story the selected chapter, empty for a map under maps
 /// @return the reason the view could not be drawn, empty on success
 [[nodiscard]] std::string check_terrain(
     BattleKeyboard& keyboard,
@@ -59,8 +73,10 @@ struct GroundPicture {
     bool& match_completed,
     std::optional<uint32_t> seed = {},
     const std::filesystem::path& trace_digest = {},
+    Campaign* story = nullptr,
     bool give_orders = false,
-    GroundPicture* picture = nullptr
+    GroundPicture* picture = nullptr,
+    LiveBattle* live = nullptr
 );
 
 } // namespace oa::kingdoms::app

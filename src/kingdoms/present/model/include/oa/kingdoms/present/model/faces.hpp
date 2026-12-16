@@ -42,6 +42,8 @@ void render_sort_piece_faces(
 
 /// Resolves a unit's definition and the validated geometry that it owns.
 struct ModelPickHooks {
+    /// Live unit definitions already have their model and height from placement.
+    const KingdomsUnitDef* cached_definition{};
     void* context{};
     /// Resolves the unit's definition slot, including its owned object name. Null stops play.
     data::defs_units::LoadedUnit& (*definition)(void*, oa_ref32){};

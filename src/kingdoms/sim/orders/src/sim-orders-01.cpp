@@ -1117,7 +1117,10 @@ int32_t sim_order_move_ground_formation_standby(
             require(env.hooks.find_subject, "find_subject")(env.hooks.context, unit);
         KingdomsUnit* candidate = found;
         if (found == nullptr) {
-            candidate = unit_of(env, unit.credit_unit);
+            if (!unit.credit_unit)
+                return hand_off(order);
+            candidate =
+                require(env.hooks.credit_at, "credit_at")(env.hooks.context, unit.credit_unit);
             if (candidate == nullptr || !credit_accepted(env, unit, definition, *candidate))
                 return hand_off(order);
         }

@@ -61,6 +61,12 @@ struct alignas(4) Condition {
     uint32_t deadline{}; ///< ticks
     uint16_t type_index{};
     uint8_t units_counted{}; ///< one as soon as a matching unit is found
+
+    /// The common query returns the entire latch, including its high bits.
+    [[nodiscard]] uint32_t result() const noexcept;
+
+    /// The common placement event leaves both records untouched.
+    void placed(const KingdomsUnit& unit) noexcept;
 };
 
 #pragma pack(pop)
@@ -129,10 +135,41 @@ struct Hooks {
     bool (*campaign_victory)(void* context, Controller& controller){};
 };
 
-/// Names of the pending checks that differ from the shared rules.
+/// Mission header keys are read once in condition order.
+struct ConditionSource {
+    void* context{};
+    const char* (*read)(void*, const char*){};
+};
+
+/// Registers the active rules and adds the defaults for the mission kind.
 ///
-/// @return mission key registration, whose incomplete lines reuse the last value
+/// @param[in,out] controller holds the two condition lists
+/// @param mission selects campaign or ordinary play
+/// @param source supplies key values or null for absent keys
+/// @return true once all the conditions fit in their lists
+[[nodiscard]] bool sim_bind_mission_conditions(
+    Controller& controller, const core::units::MissionHeader& mission, ConditionSource source
+);
+
+/// Names of remaining victory rules without a body.
+///
+/// @return an empty list when all rules are available
 [[nodiscard]] std::span<const std::string_view> not_implemented_routines() noexcept;
+
+/// Checks the second player's live count and celebrates once when it reaches zero.
+/// @param[in,out] condition holds the celebration latch
+/// @param game supplies the live counts
+/// @param hooks supplies the named victory cue
+/// @return one when the second seat has no units, zero otherwise
+[[nodiscard]] uint32_t
+sim_test_destroy_all_units(Condition& condition, const KingdomsGame& game, const Hooks& hooks);
+
+/// Checks the current mission tick against the saved deadline.
+/// @param condition victory or defeat timer
+/// @param game current simulation
+/// @return one at or after the deadline and zero before it
+[[nodiscard]] uint32_t
+sim_test_mission_timer(const Condition& condition, const KingdomsGame& game) noexcept;
 
 /// Visits the marked circle even if the condition was already satisfied.
 ///

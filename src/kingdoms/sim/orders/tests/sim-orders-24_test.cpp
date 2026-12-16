@@ -6975,9 +6975,233 @@ void check_progress() {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set zvqwwjtjkh, 24 cases. Do not edit by hand.
+enum HealBuffer : int8_t { heal_actor, heal_target, heal_definition, heal_player, heal_pool };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct HealRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct HealCase {
+    const char* name{};
+    HealRef source{};
+    HealRef destination{};
+    /// Bit pattern.
+    uint32_t amount{};
+    uint32_t charge{};
+    HealRef actor_seat{};
+    HealRef target_def{};
+    int16_t target_health{};
+    uint8_t target_extra{};
+    uint32_t definition_maximum{};
+    /// Bit pattern.
+    uint32_t definition_cost{};
+    /// Bit pattern.
+    uint32_t definition_rate{};
+    HealRef player_resources{};
+    /// Bit pattern.
+    uint32_t pool_available{};
+    /// Bit pattern.
+    uint32_t pool_scale{};
+    /// Bit pattern.
+    uint32_t pool_requested{};
+    int32_t result{};
+    /// Index into heal_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into heal_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr HealCase heal_cases[] = {
+    {"full", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 1u, {heal_player, 0}, {heal_definition, 0}, 100, 240u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 0, 0, 0, 0, 0},
+    {"above", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 0u, {heal_player, 0}, {heal_definition, 0}, 101, 0u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 0, 0, 0, 0, 0},
+    {"negative", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 1u, {heal_player, 0}, {heal_definition, 0}, -1, 0u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 0, 0, 0, 0, 0},
+    {"zero cap", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 1u, {heal_player, 0}, {heal_definition, 0}, 0, 0u, 0u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 0, 0, 0, 0, 0},
+    {"free", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 0u, {heal_player, 0}, {heal_definition, 0}, 20, 0u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 0, 1, 0, 1},
+    {"free byte", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 256u, {heal_player, 0}, {heal_definition, 0}, 20, 76u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 1, 1, 1, 1},
+    {"free carry", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 0u, {heal_player, 0}, {heal_definition, 0}, 20, 128u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 2, 1, 2, 1},
+    {"free tiny", {heal_actor, 0}, {heal_target, 0}, 0x39800000u, 0u, {heal_player, 0}, {heal_definition, 0}, 20, 255u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 3, 0, 3, 1},
+    {"free negative", {heal_actor, 0}, {heal_target, 0}, 0xbe800000u, 0u, {heal_player, 0}, {heal_definition, 0}, 20, 1u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 3, 1, 4, 1},
+    {"free overflow", {heal_actor, 0}, {heal_target, 0}, 0x40000000u, 0u, {heal_player, 0}, {heal_definition, 0}, 20, 0u, 32768u, 0x42a00000u, 0x3f800000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 4, 0, 5, 1},
+    {"paid", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 1u, {heal_player, 0}, {heal_definition, 0}, 20, 0u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 4, 4, 6, 1},
+    {"paid byte", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 128u, {heal_player, 0}, {heal_definition, 0}, 20, 192u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 8, 4, 7, 1},
+    {"exact", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 1u, {heal_player, 0}, {heal_definition, 0}, 20, 0u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x40a00000u, 0x3f000000u, 0x3fc00000u, 1, 12, 5, 8, 1},
+    {"partial", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 1u, {heal_player, 0}, {heal_definition, 0}, 20, 33u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x40000000u, 0x3f000000u, 0x3fc00000u, 1, 17, 4, 9, 1},
+    {"empty", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 1u, {heal_player, 0}, {heal_definition, 0}, 20, 184u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x00000000u, 0x3f000000u, 0x3fc00000u, 1, 21, 2, 10, 1},
+    {"debt", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 1u, {heal_player, 0}, {heal_definition, 0}, 20, 120u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0xc0800000u, 0x3f000000u, 0x3fc00000u, 1, 23, 2, 11, 1},
+    {"zero cost", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 1u, {heal_player, 0}, {heal_definition, 0}, 20, 255u, 100u, 0x00000000u, 0x3e000000u, {heal_pool, 0}, 0x00000000u, 0x3f000000u, 0x3fc00000u, 1, 25, 1, 12, 1},
+    {"zero scale", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 1u, {heal_player, 0}, {heal_definition, 0}, 20, 22u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x00000000u, 0x3fc00000u, 1, 26, 2, 13, 1},
+    {"zero amount", {heal_actor, 0}, {heal_target, 0}, 0x00000000u, 1u, {heal_player, 0}, {heal_definition, 0}, 20, 27u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 28, 0, 14, 1},
+    {"reverse", {heal_actor, 0}, {heal_target, 0}, 0xbe800000u, 1u, {heal_player, 0}, {heal_definition, 0}, 20, 79u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 28, 4, 15, 1},
+    {"overheal", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 1u, {heal_player, 0}, {heal_definition, 0}, 99, 252u, 100u, 0x42a00000u, 0x3e000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 32, 4, 16, 1},
+    {"signed high", {heal_actor, 0}, {heal_target, 0}, 0x3f800000u, 0u, {heal_player, 0}, {heal_definition, 0}, 20, 0u, 32768u, 0x42a00000u, 0x3f800000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 36, 0, 17, 1},
+    {"fraction", {heal_actor, 0}, {heal_target, 0}, 0x3fa66666u, 1u, {heal_player, 0}, {heal_definition, 0}, 20, 128u, 1157u, 0x443b8000u, 0x3c8ce704u, {heal_pool, 0}, 0x41973333u, 0x3eae147bu, 0x42f60000u, 1, 36, 8, 18, 1},
+    {"cap boundary", {heal_actor, 0}, {heal_target, 0}, 0x37800000u, 0u, {heal_player, 0}, {heal_definition, 0}, 20, 5u, 2147483649u, 0x42a00000u, 0x3f000000u, {heal_pool, 0}, 0x42200000u, 0x3f000000u, 0x3fc00000u, 1, 44, 0, 19, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct HealChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr HealChange heal_changes[] = {
+    {heal_target, 270, 0x80},
+    {heal_target, 270, 0xcc},
+    {heal_target, 270, 0x00},
+    {heal_target, 270, 0xe1},
+    {heal_target, 270, 0x40},
+    {heal_pool, 2, 0x0c},
+    {heal_pool, 18, 0x38},
+    {heal_pool, 19, 0x41},
+    {heal_target, 270, 0x00},
+    {heal_pool, 2, 0x0c},
+    {heal_pool, 18, 0x38},
+    {heal_pool, 19, 0x41},
+    {heal_target, 270, 0x40},
+    {heal_pool, 2, 0x00},
+    {heal_pool, 3, 0x00},
+    {heal_pool, 18, 0x38},
+    {heal_pool, 19, 0x41},
+    {heal_target, 270, 0xa1},
+    {heal_pool, 3, 0x00},
+    {heal_pool, 18, 0x38},
+    {heal_pool, 19, 0x41},
+    {heal_pool, 18, 0x38},
+    {heal_pool, 19, 0x41},
+    {heal_pool, 18, 0x38},
+    {heal_pool, 19, 0x41},
+    {heal_target, 270, 0x3f},
+    {heal_pool, 18, 0x38},
+    {heal_pool, 19, 0x41},
+    {heal_target, 270, 0xbf},
+    {heal_pool, 2, 0x25},
+    {heal_pool, 18, 0x80},
+    {heal_pool, 19, 0xbf},
+    {heal_target, 270, 0x3c},
+    {heal_pool, 2, 0x0c},
+    {heal_pool, 18, 0x38},
+    {heal_pool, 19, 0x41},
+    {heal_target, 270, 0x4b},
+    {heal_pool, 0, 0xd3},
+    {heal_pool, 1, 0x2b},
+    {heal_pool, 2, 0x53},
+    {heal_pool, 16, 0x1f},
+    {heal_pool, 17, 0xc5},
+    {heal_pool, 18, 0x0b},
+    {heal_pool, 19, 0x43},
+};
+enum HealCalled : uint8_t { heal_calls_hit };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct HealCall {
+    HealCalled called{};
+    uint8_t argument_count{};
+    HealRef arguments[5]{};
+    HealRef result{};
+};
+inline constexpr HealCall heal_calls[] = {
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 12}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 12}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 13}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 0}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 4294967292}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 0}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 6}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 7}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 6}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 2}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 0}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 0}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 7}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 0}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 0}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 4294967294}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 7}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 4294934528}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 9}, {-1, 12}, {-1, 0}}, {-1, 0}},
+    {heal_calls_hit, 5, {{heal_actor, 0}, {heal_target, 0}, {-1, 16384}, {-1, 12}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases zvqwwjtjkh.
+// clang-format on
+
+void check_healing() {
+    for (const auto& c : heal_cases) {
+        KingdomsUnit builder{};
+        KingdomsUnit target{};
+        KingdomsUnitDef type{};
+        KingdomsPlayerPool pool{};
+        target.health = c.target_health;
+        target.health_extra = c.target_extra;
+        type.max_damage = c.definition_maximum;
+        type.build_cost = std::bit_cast<float>(c.definition_cost);
+        type.build_rate = std::bit_cast<float>(c.definition_rate);
+        pool.level = std::bit_cast<float>(c.pool_available);
+        pool.ratio = std::bit_cast<float>(c.pool_scale);
+        pool.requested = std::bit_cast<float>(c.pool_requested);
+        const auto original = builder;
+        auto expected = target;
+        auto expected_pool = pool;
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& edit = heal_changes[c.first_change + i];
+            if (edit.buffer == heal_target)
+                reinterpret_cast<uint8_t*>(&expected)[edit.offset] = edit.value;
+            else {
+                OA_CHECK(edit.buffer == heal_pool);
+                reinterpret_cast<uint8_t*>(&expected_pool)[edit.offset] = edit.value;
+            }
+        }
+
+        struct Trace {
+            const HealCase& sample;
+            KingdomsUnit& builder;
+            KingdomsUnit& target;
+            uint32_t calls{};
+        } trace{c, builder, target};
+
+        orders::BuildTransitions hooks{&trace};
+        hooks.damage = [](void* context,
+                          KingdomsUnit& actor,
+                          KingdomsUnit& unit,
+                          int32_t amount,
+                          int32_t kind,
+                          int32_t direction) {
+            auto& event = *static_cast<Trace*>(context);
+            OA_CHECK(event.calls < event.sample.call_count);
+            if (event.calls >= event.sample.call_count)
+                return;
+            const auto& call = heal_calls[event.sample.first_call + event.calls++];
+            OA_CHECK(call.called == heal_calls_hit && call.argument_count == 5);
+            OA_CHECK(&actor == &event.builder && call.arguments[0].buffer == heal_actor);
+            OA_CHECK(&unit == &event.target && call.arguments[1].buffer == heal_target);
+            OA_CHECK(unit.health_extra == event.sample.target_extra);
+            OA_CHECK(static_cast<uint32_t>(amount) == call.arguments[2].offset);
+            OA_CHECK(kind == call.arguments[3].offset && direction == call.arguments[4].offset);
+        };
+        const auto paid = static_cast<uint8_t>(c.charge);
+        const auto result = orders::sim_apply_scaled_repair(
+            builder,
+            target,
+            std::bit_cast<float>(c.amount),
+            paid,
+            type,
+            paid ? &pool : nullptr,
+            hooks
+        );
+        OA_CHECK(result == c.result);
+        OA_CHECK(trace.calls == c.call_count);
+        OA_CHECK(std::memcmp(&builder, &original, sizeof builder) == 0);
+        OA_CHECK(std::memcmp(&target, &expected, sizeof target) == 0);
+        OA_CHECK(std::memcmp(&pool, &expected_pool, sizeof pool) == 0);
+    }
+}
+
 } // namespace
 
 int main() {
+    check_healing();
     check_completion();
     check_progress();
     check_layout();

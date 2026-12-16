@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <memory>
 #include <span>
 #include <type_traits>
 #include <vector>
@@ -2041,6 +2042,432 @@ void check_wakes() {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set mygkrjjvhz, 4 cases. Do not edit by hand.
+enum BurnBuffer : int8_t { burn_pos, burn_model, burn_chain, burn_nodes };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BurnRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BurnCase {
+    const char* name{};
+    BurnRef point{};
+    int32_t variant{};
+    BurnRef owner{};
+    BurnRef model_fire{};
+    BurnRef chain_head{};
+    uint32_t chain_live{};
+    uint32_t chain_cap{};
+    BurnRef nodes_next0{};
+    BurnRef nodes_prev0{};
+    BurnRef nodes_next1{};
+    BurnRef nodes_prev1{};
+    BurnRef nodes_next2{};
+    BurnRef nodes_prev2{};
+    BurnRef nodes_next3{};
+    BurnRef nodes_prev3{};
+    BurnRef free_head{};
+    /// Index into burn_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into burn_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr BurnCase burn_cases[] = {
+    {"small", {burn_pos, 0}, 0, {burn_model, 0}, {-1, 0}, {burn_nodes, 0}, 9u, 16u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {burn_nodes, 72}, {-1, 0}, {burn_nodes, 108}, 0, 12, 0, 2},
+    {"medium", {burn_pos, 0}, 1, {burn_model, 0}, {-1, 0}, {burn_nodes, 0}, 9u, 16u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {burn_nodes, 72}, {-1, 0}, {burn_nodes, 108}, 12, 12, 2, 2},
+    {"large", {burn_pos, 0}, 2, {burn_model, 0}, {-1, 0}, {burn_nodes, 0}, 9u, 16u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {burn_nodes, 72}, {-1, 0}, {burn_nodes, 108}, 24, 12, 4, 2},
+    {"attached", {burn_pos, 0}, 0, {burn_model, 0}, {burn_chain, 0}, {burn_nodes, 0}, 9u, 16u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {burn_nodes, 72}, {-1, 0}, {burn_nodes, 108}, 36, 0, 6, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct BurnChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr BurnChange burn_changes[] = {
+    {burn_model, 389, 0x13},
+    {burn_model, 391, 0x38},
+    {burn_chain, 0, 0x10},
+    {burn_chain, 1, 0x2f},
+    {burn_chain, 2, 0x5f},
+    {burn_chain, 8, 0x6c},
+    {burn_chain, 12, 0x00},
+    {burn_chain, 16, 0x28},
+    {burn_nodes, 108, 0x6c},
+    {burn_nodes, 112, 0x6c},
+    {burn_nodes, 113, 0x14},
+    {burn_nodes, 115, 0x38},
+    {burn_model, 389, 0x13},
+    {burn_model, 391, 0x38},
+    {burn_chain, 0, 0x10},
+    {burn_chain, 1, 0x2f},
+    {burn_chain, 2, 0x5f},
+    {burn_chain, 8, 0x6c},
+    {burn_chain, 12, 0x00},
+    {burn_chain, 16, 0x28},
+    {burn_nodes, 108, 0x6c},
+    {burn_nodes, 112, 0x6c},
+    {burn_nodes, 113, 0x14},
+    {burn_nodes, 115, 0x38},
+    {burn_model, 389, 0x13},
+    {burn_model, 391, 0x38},
+    {burn_chain, 0, 0x10},
+    {burn_chain, 1, 0x2f},
+    {burn_chain, 2, 0x5f},
+    {burn_chain, 8, 0x6c},
+    {burn_chain, 12, 0x00},
+    {burn_chain, 16, 0x28},
+    {burn_nodes, 108, 0x6c},
+    {burn_nodes, 112, 0x6c},
+    {burn_nodes, 113, 0x14},
+    {burn_nodes, 115, 0x38},
+};
+enum BurnCalled : uint8_t { burn_calls_allocate, burn_calls_spawn };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BurnCall {
+    BurnCalled called{};
+    uint8_t argument_count{};
+    BurnRef arguments[4]{};
+    BurnRef result{};
+};
+inline constexpr BurnCall burn_calls[] = {
+    {burn_calls_allocate, 1, {{-1, 20}}, {burn_chain, 0}},
+    {burn_calls_spawn, 4, {{burn_chain, 0}, {-1, 1}, {burn_pos, 0}, {-1, 0}}, {-1, 0}},
+    {burn_calls_allocate, 1, {{-1, 20}}, {burn_chain, 0}},
+    {burn_calls_spawn, 4, {{burn_chain, 0}, {-1, 1}, {burn_pos, 0}, {-1, 1}}, {-1, 0}},
+    {burn_calls_allocate, 1, {{-1, 20}}, {burn_chain, 0}},
+    {burn_calls_spawn, 4, {{burn_chain, 0}, {-1, 1}, {burn_pos, 0}, {-1, 2}}, {-1, 0}},
+    {burn_calls_spawn, 4, {{burn_chain, 0}, {-1, 1}, {burn_pos, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases mygkrjjvhz.
+
+// Reference cases, generated: set jzzkwrpmgk, 5 cases. Do not edit by hand.
+enum QuenchBuffer : int8_t { quench_chain, quench_nodes };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct QuenchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct QuenchCase {
+    const char* name{};
+    QuenchRef self{};
+    int32_t flags{};
+    QuenchRef chain_head{};
+    uint32_t chain_live{};
+    uint32_t chain_cap{};
+    QuenchRef nodes_next0{};
+    QuenchRef nodes_prev0{};
+    QuenchRef nodes_next1{};
+    QuenchRef nodes_prev1{};
+    QuenchRef nodes_next2{};
+    QuenchRef nodes_prev2{};
+    QuenchRef nodes_next3{};
+    QuenchRef nodes_prev3{};
+    QuenchRef free_head{};
+    QuenchRef result{};
+    /// Index into quench_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into quench_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr QuenchCase quench_cases[] = {
+    {"release0", {quench_chain, 0}, 0, {quench_nodes, 0}, 0u, 40u, {quench_nodes, 0}, {quench_nodes, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {quench_nodes, 108}, {quench_chain, 0}, 0, 6, 0, 0},
+    {"release1", {quench_chain, 0}, 1, {quench_nodes, 0}, 1u, 40u, {quench_nodes, 36}, {quench_nodes, 36}, {quench_nodes, 0}, {quench_nodes, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {quench_nodes, 108}, {quench_chain, 0}, 6, 8, 0, 1},
+    {"release2", {quench_chain, 0}, 2, {quench_nodes, 0}, 1u, 40u, {quench_nodes, 36}, {quench_nodes, 36}, {quench_nodes, 0}, {quench_nodes, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {quench_nodes, 108}, {quench_chain, 0}, 14, 8, 1, 0},
+    {"release3", {quench_chain, 0}, 3, {quench_nodes, 0}, 2u, 40u, {quench_nodes, 36}, {quench_nodes, 72}, {quench_nodes, 72}, {quench_nodes, 0}, {quench_nodes, 0}, {quench_nodes, 36}, {-1, 0}, {-1, 0}, {quench_nodes, 108}, {quench_chain, 0}, 22, 11, 1, 1},
+    {"release4", {quench_chain, 0}, 4, {quench_nodes, 0}, 2u, 40u, {quench_nodes, 36}, {quench_nodes, 72}, {quench_nodes, 72}, {quench_nodes, 0}, {quench_nodes, 0}, {quench_nodes, 36}, {-1, 0}, {-1, 0}, {quench_nodes, 108}, {quench_chain, 0}, 33, 11, 2, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct QuenchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr QuenchChange quench_changes[] = {
+    {quench_chain, 0, 0xb8},
+    {quench_chain, 1, 0x03},
+    {quench_chain, 2, 0x5f},
+    {quench_chain, 9, 0x00},
+    {quench_chain, 11, 0x00},
+    {quench_nodes, 0, 0x6c},
+    {quench_chain, 0, 0xb8},
+    {quench_chain, 1, 0x03},
+    {quench_chain, 2, 0x5f},
+    {quench_chain, 9, 0x00},
+    {quench_chain, 11, 0x00},
+    {quench_chain, 12, 0x00},
+    {quench_nodes, 4, 0x00},
+    {quench_nodes, 36, 0x6c},
+    {quench_chain, 0, 0xb8},
+    {quench_chain, 1, 0x03},
+    {quench_chain, 2, 0x5f},
+    {quench_chain, 9, 0x00},
+    {quench_chain, 11, 0x00},
+    {quench_chain, 12, 0x00},
+    {quench_nodes, 4, 0x00},
+    {quench_nodes, 36, 0x6c},
+    {quench_chain, 0, 0xb8},
+    {quench_chain, 1, 0x03},
+    {quench_chain, 2, 0x5f},
+    {quench_chain, 9, 0x00},
+    {quench_chain, 11, 0x00},
+    {quench_chain, 12, 0x00},
+    {quench_nodes, 0, 0x48},
+    {quench_nodes, 4, 0x00},
+    {quench_nodes, 36, 0x6c},
+    {quench_nodes, 72, 0x24},
+    {quench_nodes, 76, 0x00},
+    {quench_chain, 0, 0xb8},
+    {quench_chain, 1, 0x03},
+    {quench_chain, 2, 0x5f},
+    {quench_chain, 9, 0x00},
+    {quench_chain, 11, 0x00},
+    {quench_chain, 12, 0x00},
+    {quench_nodes, 0, 0x48},
+    {quench_nodes, 4, 0x00},
+    {quench_nodes, 36, 0x6c},
+    {quench_nodes, 72, 0x24},
+    {quench_nodes, 76, 0x00},
+};
+enum QuenchCalled : uint8_t { quench_calls_drop };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct QuenchCall {
+    QuenchCalled called{};
+    uint8_t argument_count{};
+    QuenchRef arguments[1]{};
+    QuenchRef result{};
+};
+inline constexpr QuenchCall quench_calls[] = {
+    {quench_calls_drop, 1, {{quench_chain, 0}}, {-1, 0}},
+    {quench_calls_drop, 1, {{quench_chain, 0}}, {-1, 0}},
+};
+// End of reference cases jzzkwrpmgk.
+
+// Reference cases, generated: set vkvsqmpnwk, 7 cases. Do not edit by hand.
+enum ScorchBuffer : int8_t { scorch_chain, scorch_nodes };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ScorchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ScorchCase {
+    const char* name{};
+    ScorchRef self{};
+    ScorchRef chain_head{};
+    uint32_t chain_live{};
+    uint32_t chain_cap{};
+    ScorchRef nodes_next0{};
+    ScorchRef nodes_prev0{};
+    ScorchRef nodes_next1{};
+    ScorchRef nodes_prev1{};
+    ScorchRef nodes_next2{};
+    ScorchRef nodes_prev2{};
+    ScorchRef nodes_next3{};
+    ScorchRef nodes_prev3{};
+    ScorchRef free_head{};
+    uint8_t result{};
+    /// Index into scorch_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into scorch_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ScorchCase scorch_cases[] = {
+    {"advance0", {scorch_chain, 0}, {scorch_nodes, 0}, 0u, 40u, {scorch_nodes, 0}, {scorch_nodes, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {scorch_nodes, 108}, 0u, 0, 0, 0, 0},
+    {"advance1", {scorch_chain, 0}, {scorch_nodes, 0}, 1u, 40u, {scorch_nodes, 36}, {scorch_nodes, 36}, {scorch_nodes, 0}, {scorch_nodes, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {scorch_nodes, 108}, 0u, 0, 4, 0, 1},
+    {"advance2", {scorch_chain, 0}, {scorch_nodes, 0}, 1u, 40u, {scorch_nodes, 36}, {scorch_nodes, 36}, {scorch_nodes, 0}, {scorch_nodes, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {scorch_nodes, 108}, 1u, 4, 0, 1, 1},
+    {"advance3", {scorch_chain, 0}, {scorch_nodes, 0}, 2u, 40u, {scorch_nodes, 36}, {scorch_nodes, 72}, {scorch_nodes, 72}, {scorch_nodes, 0}, {scorch_nodes, 0}, {scorch_nodes, 36}, {-1, 0}, {-1, 0}, {scorch_nodes, 108}, 1u, 4, 4, 2, 2},
+    {"advance4", {scorch_chain, 0}, {scorch_nodes, 0}, 2u, 40u, {scorch_nodes, 36}, {scorch_nodes, 72}, {scorch_nodes, 72}, {scorch_nodes, 0}, {scorch_nodes, 0}, {scorch_nodes, 36}, {-1, 0}, {-1, 0}, {scorch_nodes, 108}, 1u, 8, 4, 4, 2},
+    {"advance5", {scorch_chain, 0}, {scorch_nodes, 0}, 2u, 40u, {scorch_nodes, 36}, {scorch_nodes, 72}, {scorch_nodes, 72}, {scorch_nodes, 0}, {scorch_nodes, 0}, {scorch_nodes, 36}, {-1, 0}, {-1, 0}, {scorch_nodes, 108}, 0u, 12, 6, 6, 2},
+    {"advance6", {scorch_chain, 0}, {scorch_nodes, 0}, 2u, 40u, {scorch_nodes, 36}, {scorch_nodes, 72}, {scorch_nodes, 72}, {scorch_nodes, 0}, {scorch_nodes, 0}, {scorch_nodes, 36}, {-1, 0}, {-1, 0}, {scorch_nodes, 108}, 1u, 18, 0, 8, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ScorchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr ScorchChange scorch_changes[] = {
+    {scorch_chain, 12, 0x00},
+    {scorch_nodes, 0, 0x00},
+    {scorch_nodes, 4, 0x00},
+    {scorch_nodes, 36, 0x6c},
+    {scorch_chain, 12, 0x01},
+    {scorch_nodes, 0, 0x48},
+    {scorch_nodes, 36, 0x6c},
+    {scorch_nodes, 76, 0x00},
+    {scorch_chain, 12, 0x01},
+    {scorch_nodes, 4, 0x24},
+    {scorch_nodes, 36, 0x00},
+    {scorch_nodes, 72, 0x6c},
+    {scorch_chain, 12, 0x00},
+    {scorch_nodes, 0, 0x00},
+    {scorch_nodes, 4, 0x00},
+    {scorch_nodes, 36, 0x6c},
+    {scorch_nodes, 72, 0x24},
+    {scorch_nodes, 76, 0x00},
+};
+enum ScorchCalled : uint8_t { scorch_calls_step };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ScorchCall {
+    ScorchCalled called{};
+    uint8_t argument_count{};
+    ScorchRef arguments[1]{};
+    ScorchRef result{};
+};
+inline constexpr ScorchCall scorch_calls[] = {
+    {scorch_calls_step, 1, {{scorch_nodes, 44}}, {-1, 0}},
+    {scorch_calls_step, 1, {{scorch_nodes, 44}}, {-1, 1}},
+    {scorch_calls_step, 1, {{scorch_nodes, 44}}, {-1, 0}},
+    {scorch_calls_step, 1, {{scorch_nodes, 80}}, {-1, 1}},
+    {scorch_calls_step, 1, {{scorch_nodes, 44}}, {-1, 1}},
+    {scorch_calls_step, 1, {{scorch_nodes, 80}}, {-1, 0}},
+    {scorch_calls_step, 1, {{scorch_nodes, 44}}, {-1, 0}},
+    {scorch_calls_step, 1, {{scorch_nodes, 80}}, {-1, 0}},
+    {scorch_calls_step, 1, {{scorch_nodes, 44}}, {-1, 1}},
+    {scorch_calls_step, 1, {{scorch_nodes, 80}}, {-1, 1}},
+};
+// End of reference cases vkvsqmpnwk.
+
+// clang-format on
+
+/// Compare each link in the recorded address space after the list walk.
+struct Fires {
+    using Node = ParticleNode<DamageFlame>;
+    std::array<Node, 4> nodes{};
+    ParticleChain chain{};
+    ParticleStore<DamageFlame> store{nodes};
+    static constexpr oa_ref32 base = 0x38001100;
+
+    static oa_ref32 address(oa_ref32 link) {
+        return link ? static_cast<oa_ref32>(base + (link - 1) * sizeof(Node)) : 0;
+    }
+
+    template <class Case, class Changes>
+    void run(const Case& c, const Changes& changes) {
+        const auto index = [](auto ref) -> oa_ref32 {
+            return ref.buffer < 0 ? 0 : static_cast<oa_ref32>(1 + ref.offset / sizeof(Node));
+        };
+        store.free_head = index(c.free_head);
+        chain.sentinel = index(c.chain_head);
+        chain.count = c.chain_live;
+        chain.cap = c.chain_cap;
+        const auto refs = std::array{
+            c.nodes_next0,
+            c.nodes_prev0,
+            c.nodes_next1,
+            c.nodes_prev1,
+            c.nodes_next2,
+            c.nodes_prev2,
+            c.nodes_next3,
+            c.nodes_prev3
+        };
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            nodes[i].next = index(refs[2 * i]);
+            nodes[i].previous = index(refs[2 * i + 1]);
+        }
+        const auto recorded = [&] {
+            auto copy = nodes;
+            for (auto& node : copy) {
+                node.next = address(node.next);
+                node.previous = address(node.previous);
+                node.particle = {};
+            }
+            return copy;
+        };
+        auto initial = chain;
+        initial.sentinel = address(chain.sentinel);
+        const auto final_list = after(initial, c, changes, 0);
+        const auto links = after(recorded(), c, changes, 1);
+        if constexpr (std::is_same_v<Case, ScorchCase>) {
+            std::array<oa::formats::gaf::Sequence, 1> sequences{};
+            sequences[0].frames.resize(1);
+            sequences[0].frames[0].duration = 3;
+            for (const auto& call : std::span(scorch_calls).subspan(c.first_call, c.call_count)) {
+                OA_CHECK(call.arguments[0].buffer == scorch_nodes);
+                const auto slot = static_cast<size_t>(call.arguments[0].offset) / sizeof(Node);
+                auto& flame = nodes.at(slot).particle;
+                render_init_spray_particle(flame, {}, 1, sequences);
+                flame.life = call.result.offset ? 2 : 1;
+            }
+            OA_CHECK(render_step_damage_flames(chain, store, sequences) == (c.result != 0));
+            for (const auto& call : std::span(scorch_calls).subspan(c.first_call, c.call_count)) {
+                const auto slot = static_cast<size_t>(call.arguments[0].offset) / sizeof(Node);
+                OA_CHECK(nodes.at(slot).particle.life == call.result.offset);
+            }
+        } else {
+            const bool release = render_release_damage_flames(
+                chain, store, static_cast<uint8_t>(c.flags), final_list.calls
+            );
+            OA_CHECK(release == (c.call_count != 0));
+            if (c.call_count)
+                OA_CHECK(quench_calls[c.first_call].arguments[0].buffer == c.result.buffer);
+            OA_CHECK(store.free_head == index(c.chain_head));
+        }
+        chain.sentinel = address(chain.sentinel);
+        check_record(chain, final_list);
+        check_record(recorded(), links);
+    }
+};
+
+void check_damage_flames() {
+    for (const auto& c : burn_cases) {
+        constexpr oa_ref32 emitter = 0x38001300;
+        constexpr oa_ref32 nodes = 0x38001400;
+        const auto calls = std::span(burn_calls).subspan(c.first_call, c.call_count);
+        const auto& spawn = calls.back();
+        KingdomsModelObject model{};
+        model.damage_flame_emitter = c.model_fire.buffer == burn_chain ? emitter : 0;
+        EmitterSlot<ParticleChain> slot{};
+        slot.reference = emitter;
+        slot.head = nodes + static_cast<uint32_t>(c.free_head.offset);
+        slot.operations = after(ParticleChain{}, burn_cases[0], burn_changes, burn_chain).calls;
+        slot.emitter = {0, 0, nodes, c.chain_live, c.chain_cap};
+        slot.sentinel.next = nodes + static_cast<uint32_t>(c.nodes_next3.offset);
+        const auto owner = after(model, c, burn_changes, burn_model);
+        const auto expected = after(slot.emitter, c, burn_changes, burn_chain);
+        const auto links = after(
+            slot.sentinel, c, burn_changes, burn_nodes, static_cast<size_t>(c.free_head.offset)
+        );
+        if (calls.size() > 1)
+            OA_CHECK(calls.front().arguments[0].offset == sizeof(ParticleChain));
+        KingdomsPoint origin{};
+        Spawn got{};
+        ParticleSpawnHooks hooks{&got};
+        hooks.damage =
+            [](void* p, oa_ref32 ref, uint32_t count, const KingdomsPoint& from, int32_t variant) {
+                auto& result = *static_cast<Spawn*>(p);
+                result = {result.calls + 1, ref, count, &from, nullptr, variant};
+            };
+        render_emit_damage_flame(origin, c.variant, model, slot, hooks);
+        check_record(model, owner);
+        check_record(slot.emitter, expected);
+        check_record(slot.sentinel, links);
+        OA_CHECK(
+            got.calls == 1 && got.emitter == emitter && spawn.arguments[0].buffer == burn_chain
+        );
+        OA_CHECK(got.count == spawn.arguments[1].offset);
+        OA_CHECK(got.start == &origin && spawn.arguments[2].buffer == c.point.buffer);
+        OA_CHECK(got.ticks == spawn.arguments[3].offset);
+    }
+    for (const auto& c : scorch_cases)
+        Fires{}.run(c, scorch_changes);
+    for (const auto& c : quench_cases)
+        Fires{}.run(c, quench_changes);
+}
+
 template <class Cases, class Calls, class Changes, class Emit>
 void check_smoke(const Cases& cases, const Calls& all_calls, const Changes& changes, Emit emit) {
     // All three puff sets use the same five buffers.
@@ -2393,13 +2820,313 @@ void check_steam() {
         check_record(scene.pixels, expected);
     }
 }
+
+// clang-format off
+// Reference cases, generated: set rpgypjnkzv, 22 cases. Do not edit by hand.
+enum PieceFxBuffer : int8_t { piece_fx_script, piece_fx_model, piece_fx_unit, piece_fx_points, piece_fx_game };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PieceFxRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PieceFxCase {
+    const char* name{};
+    PieceFxRef machine{};
+    uint32_t index{};
+    int32_t code{};
+    PieceFxRef script_object{};
+    PieceFxRef model_actor{};
+    int32_t model_origin[3]{};
+    PieceFxRef model_ends{};
+    int32_t unit_position[3]{};
+    int32_t points_positions[6]{};
+    uint8_t game_viewer{};
+    uint32_t game_purple{};
+    uint32_t game_pillar{};
+    uint8_t game_sea{};
+    PieceFxRef world{};
+    /// Index into piece_fx_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr PieceFxCase piece_fx_cases[] = {
+    {"piece0", {piece_fx_script, 0}, 1u, 0, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {-770, -145, 125}, {47, -289, 342, -72, 388, -521}, 0u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 0, 3},
+    {"piece1", {piece_fx_script, 0}, 1u, 1, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {2147483640, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 1u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 3, 3},
+    {"piece2", {piece_fx_script, 0}, 1u, 2, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {-770, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 2u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 6, 3},
+    {"piece3", {piece_fx_script, 0}, 1u, 3, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {2147483640, -145, 125}, {47, -289, 342, -72, 388, -521}, 3u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 9, 3},
+    {"piece4", {piece_fx_script, 0}, 1u, 4, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {-770, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 4u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 12, 3},
+    {"piece5", {piece_fx_script, 0}, 1u, 5, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {2147483640, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 5u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 15, 3},
+    {"piece6", {piece_fx_script, 0}, 1u, 6, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {-770, -145, 125}, {47, -289, 342, -72, 388, -521}, 6u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 18, 2},
+    {"piece7", {piece_fx_script, 0}, 1u, 256, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {2147483640, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 7u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 20, 2},
+    {"piece8", {piece_fx_script, 0}, 1u, 257, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {-770, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 0u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 22, 3},
+    {"piece9", {piece_fx_script, 0}, 1u, 258, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {2147483640, -145, 125}, {47, -289, 342, -72, 388, -521}, 1u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 25, 3},
+    {"piece10", {piece_fx_script, 0}, 1u, 259, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {-770, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 2u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 28, 3},
+    {"piece11", {piece_fx_script, 0}, 1u, 260, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {2147483640, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 3u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 31, 3},
+    {"piece12", {piece_fx_script, 0}, 1u, 261, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {-770, -145, 125}, {47, -289, 342, -72, 388, -521}, 4u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 34, 3},
+    {"piece13", {piece_fx_script, 0}, 1u, 262, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {2147483640, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 5u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 37, 3},
+    {"piece14", {piece_fx_script, 0}, 1u, 263, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {-770, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 6u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 40, 3},
+    {"piece15", {piece_fx_script, 0}, 1u, 264, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {2147483640, -145, 125}, {47, -289, 342, -72, 388, -521}, 7u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 43, 3},
+    {"piece16", {piece_fx_script, 0}, 1u, 265, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {-770, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 0u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 46, 3},
+    {"piece17", {piece_fx_script, 0}, 1u, 266, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {2147483640, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 1u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 49, 2},
+    {"piece18", {piece_fx_script, 0}, 1u, -1, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {-770, -145, 125}, {47, -289, 342, -72, 388, -521}, 2u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 51, 2},
+    {"piece19", {piece_fx_script, 0}, 1u, 0, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {2147483640, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 3u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 53, 1},
+    {"piece20", {piece_fx_script, 0}, 1u, 257, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {-770, -145, -2147483639}, {47, -289, 342, -72, 388, -521}, 4u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 54, 1},
+    {"piece21", {piece_fx_script, 0}, 1u, 263, {piece_fx_model, 0}, {piece_fx_unit, 0}, {21, 32, 43}, {piece_fx_points, 0}, {2147483640, -145, 125}, {47, -289, 342, -72, 388, -521}, 5u, 34567u, 76543u, 218u, {piece_fx_game, 0}, 55, 1},
+};
+enum PieceFxCalled : uint8_t { piece_fx_calls_visible, piece_fx_calls_rotate, piece_fx_calls_flame, piece_fx_calls_wake, piece_fx_calls_smoke, piece_fx_calls_dark, piece_fx_calls_bubbles, piece_fx_calls_damage, piece_fx_calls_picture, piece_fx_calls_steam };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PieceFxCall {
+    PieceFxCalled called{};
+    uint8_t argument_count{};
+    PieceFxRef arguments[5]{};
+    PieceFxRef result{};
+};
+inline constexpr PieceFxCall piece_fx_calls[] = {
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 9220}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_flame, 5, {{-2, 0}, {-2, 0}, {-1, 1}, {-1, 6}, {-1, 7}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 9492}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_flame, 5, {{-2, 0}, {-2, 0}, {-1, 1}, {-1, 7}, {-1, 7}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 9764}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_wake, 4, {{-2, 0}, {-2, 0}, {-1, 16}, {piece_fx_model, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 10036}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_wake, 4, {{-2, 0}, {-2, 0}, {-1, 8}, {piece_fx_model, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 10308}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_wake, 4, {{-2, 0}, {-2, 0}, {-1, 16}, {piece_fx_model, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 10580}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_wake, 4, {{-2, 0}, {-2, 0}, {-1, 8}, {piece_fx_model, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 10852}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 11124}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 9220}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_smoke, 2, {{-2, 0}, {piece_fx_model, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 9492}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_dark, 2, {{-2, 0}, {piece_fx_model, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 9764}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_bubbles, 4, {{-2, 0}, {-2, 0}, {-1, 8}, {-1, 7}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 10036}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_damage, 3, {{-2, 0}, {-1, 0}, {piece_fx_model, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 10308}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_damage, 3, {{-2, 0}, {-1, 1}, {piece_fx_model, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 10580}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_damage, 3, {{-2, 0}, {-1, 2}, {piece_fx_model, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 10852}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_picture, 2, {{-2, 0}, {-1, 34567}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 11124}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_picture, 2, {{-2, 0}, {-1, 76543}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 9220}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_steam, 2, {{-2, 0}, {piece_fx_model, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 9492}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 9764}, {piece_fx_unit, 0}}, {-1, 1}},
+    {piece_fx_calls_rotate, 1, {{piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 10036}, {piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 10308}, {piece_fx_unit, 0}}, {-1, 0}},
+    {piece_fx_calls_visible, 2, {{piece_fx_game, 10580}, {piece_fx_unit, 0}}, {-1, 0}},
+};
+// End of reference cases rpgypjnkzv.
+// clang-format on
+
+// Point arguments in submission order.
+constexpr KingdomsPoint piece_points[] = {
+    {-723, -434, -217},
+    {-842, 243, 646},
+    {-2147483609, -434, 2147483315},
+    {2147483568, 243, -2147483118},
+    {-723, -434, 2147483315},
+    {-842, 243, -2147483118},
+    {-2147483609, -434, -217},
+    {2147483568, 243, 646},
+    {-842, 243, -2147483118},
+    {-723, -434, 2147483315},
+    {2147483568, 243, -2147483118},
+    {-2147483609, -434, 2147483315},
+    {-749, -113, 2147483614},
+    {-2147483635, -113, 82},
+    {-749, -113, 2147483614},
+    {-749, 14286848, 2147483614},
+    {-2147483635, -113, 2147483614},
+    {-749, -113, 82},
+    {-2147483635, -113, 2147483614},
+    {-749, -113, 2147483614},
+    {-2147483635, -113, 82},
+    {-749, -113, 2147483614},
+};
+
+struct PieceTrace {
+    const PieceFxCase& input;
+    const KingdomsGame& game;
+    const KingdomsUnit& unit;
+    KingdomsModelObject& model;
+    KingdomsModelPiece piece{};
+    KingdomsPoint ends[2]{};
+    uint32_t calls{};
+    std::size_t next_point{};
+
+    const PieceFxCall& call(PieceFxCalled kind) {
+        OA_CHECK(calls < input.call_count);
+        const auto& actual =
+            piece_fx_calls[input.first_call + (calls < input.call_count ? calls : 0)];
+        ++calls;
+        OA_CHECK(actual.called == kind);
+        return actual;
+    }
+
+    void check(const KingdomsPoint& point) {
+        OA_CHECK(next_point < std::size(piece_points));
+        if (next_point < std::size(piece_points))
+            OA_CHECK(std::memcmp(&point, &piece_points[next_point], sizeof point) == 0);
+        ++next_point;
+    }
+
+    void puff(PieceFxCalled kind, const KingdomsPoint& point, KingdomsModelObject& owner) {
+        OA_CHECK(call(kind).arguments[1].buffer == piece_fx_model && &owner == &model);
+        check(point);
+    }
+};
+
+PieceTrace& piece_trace(void* context) {
+    return *static_cast<PieceTrace*>(context);
+}
+
+void check_piece_effects() {
+    auto world = std::make_unique<KingdomsGame>();
+    KingdomsUnit unit{};
+    KingdomsModelObject model{};
+    std::size_t cursor = 0;
+    for (const auto& input : piece_fx_cases) {
+        world->periodic_seat = input.game_viewer;
+        world->sea_level = input.game_sea;
+        world->fx_purpledeath_b = input.game_purple;
+        world->fx_pillar = input.game_pillar;
+        unit.pos_x = input.unit_position[0];
+        unit.pos_y = input.unit_position[1];
+        unit.pos_z = input.unit_position[2];
+        PieceTrace trace{input, *world, unit, model};
+        trace.next_point = cursor;
+        std::memcpy(static_cast<void*>(trace.ends), input.points_positions, sizeof trace.ends);
+        PieceEffectHooks hooks{};
+        hooks.context = &trace;
+        hooks.visible = [](void* c, const KingdomsPlayer& seat, const KingdomsUnit& actor) {
+            auto& test = piece_trace(c);
+            const auto& call = test.call(piece_fx_calls_visible);
+            const auto* base = reinterpret_cast<const uint8_t*>(&test.game);
+            OA_CHECK(reinterpret_cast<const uint8_t*>(&seat) == base + call.arguments[0].offset);
+            OA_CHECK(call.arguments[1].buffer == piece_fx_unit && &actor == &test.unit);
+            return static_cast<int32_t>(call.result.offset);
+        };
+        hooks.transform =
+            [](void* c, const KingdomsUnit& actor, uint32_t index) -> const KingdomsModelPiece& {
+            auto& test = piece_trace(c);
+            const auto& call = test.call(piece_fx_calls_rotate);
+            OA_CHECK(call.arguments[0].buffer == piece_fx_unit && &actor == &test.unit);
+            OA_CHECK(test.input.index == index);
+            const auto& origin = test.input.model_origin;
+            test.piece.centre = {origin[0], origin[1], origin[2]};
+            test.piece.vertices = piece_fx_points;
+            return test.piece;
+        };
+        hooks.vertices = [](void* c, oa_ref32 ref) -> const KingdomsPoint* {
+            OA_CHECK(ref == piece_fx_points);
+            return piece_trace(c).ends;
+        };
+        hooks.flame = [](void* c,
+                         const KingdomsPoint& a,
+                         const KingdomsPoint& b,
+                         int32_t count,
+                         int32_t travel,
+                         int32_t layer) {
+            auto& test = piece_trace(c);
+            const auto& call = test.call(piece_fx_calls_flame);
+            test.check(a);
+            test.check(b);
+            OA_CHECK(
+                call.arguments[2].offset == count && call.arguments[3].offset == travel &&
+                call.arguments[4].offset == layer
+            );
+        };
+        hooks.wake = [](void* c,
+                        const KingdomsPoint& a,
+                        const KingdomsPoint& b,
+                        int32_t life,
+                        KingdomsModelObject& owner) {
+            auto& test = piece_trace(c);
+            const auto& call = test.call(piece_fx_calls_wake);
+            test.check(a);
+            test.check(b);
+            OA_CHECK(
+                call.arguments[2].offset == life && call.arguments[3].buffer == piece_fx_model &&
+                &owner == &test.model
+            );
+        };
+        hooks.bubbles = [](void* c,
+                           const KingdomsPoint& a,
+                           const KingdomsPoint& b,
+                           int32_t life,
+                           int32_t layer) {
+            auto& test = piece_trace(c);
+            const auto& call = test.call(piece_fx_calls_bubbles);
+            test.check(a);
+            test.check(b);
+            OA_CHECK(call.arguments[2].offset == life && call.arguments[3].offset == layer);
+        };
+        hooks.smoke = [](void* c, const KingdomsPoint& p, KingdomsModelObject& owner) {
+            piece_trace(c).puff(piece_fx_calls_smoke, p, owner);
+        };
+        hooks.dark = [](void* c, const KingdomsPoint& p, KingdomsModelObject& owner) {
+            piece_trace(c).puff(piece_fx_calls_dark, p, owner);
+        };
+        hooks.steam = [](void* c, const KingdomsPoint& p, KingdomsModelObject& owner) {
+            piece_trace(c).puff(piece_fx_calls_steam, p, owner);
+        };
+        hooks.damage =
+            [](void* c, const KingdomsPoint& p, int32_t kind, KingdomsModelObject& owner) {
+                auto& test = piece_trace(c);
+                const auto& call = test.call(piece_fx_calls_damage);
+                test.check(p);
+                OA_CHECK(
+                    call.arguments[1].offset == kind &&
+                    call.arguments[2].buffer == piece_fx_model && &owner == &test.model
+                );
+            };
+        hooks.picture = [](void* c, const KingdomsPoint& p, oa_ref32 ref) {
+            auto& test = piece_trace(c);
+            const auto& call = test.call(piece_fx_calls_picture);
+            test.check(p);
+            OA_CHECK(call.arguments[1].offset == ref);
+        };
+        render_emit_piece_fx(*world, unit, model, input.index, input.code, hooks);
+        OA_CHECK(trace.calls == input.call_count);
+        cursor = trace.next_point;
+    }
+    OA_CHECK(cursor == std::size(piece_points));
+}
+
 } // namespace
 
 int main() {
-    const auto pending = not_implemented_render_effects_07();
-    OA_CHECK(pending.size() == 1 && pending.front() == "render_emit_piece_fx");
+    OA_CHECK(not_implemented_render_effects_07().empty());
+    check_piece_effects();
     check_lightning();
     check_bubbles();
+    check_damage_flames();
     check_wakes();
     check_smoke(large_cases, large_calls, large_changes, render_construct_particle_emitter);
     check_smoke(dark_cases, dark_calls, dark_changes, render_emit_dark_smoke);

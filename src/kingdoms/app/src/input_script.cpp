@@ -49,6 +49,55 @@ InputScript read_input_script(std::string_view text) {
             return refused("The battle view needs a positive unit slot.");
         script.view_unit = static_cast<std::size_t>(*slot);
     }
+    if (const auto* value = parsed->find("show_damage")) {
+        const auto enabled = value->boolean();
+        if (!enabled)
+            return refused("The damage bar setting needs a boolean.");
+        script.show_damage = *enabled;
+    }
+    if (const auto* value = parsed->find("select_visible")) {
+        const auto enabled = value->boolean();
+        if (!enabled)
+            return refused("The visible selection setting needs a boolean.");
+        script.select_visible = *enabled;
+    }
+    if (const auto* moves = parsed->find("moves")) {
+        if (moves->type() != JsonType::array ||
+            moves->elements().size() > automation::max_input_events)
+            return refused("Expected a list of match moves within the input event limit.");
+        for (const auto& move : moves->elements()) {
+            const auto field = [&](const char* name) {
+                const auto* value = move.type() == JsonType::object ? move.find(name) : nullptr;
+                return value ? value->integer().value_or(-1) : int64_t{-1};
+            };
+            const auto tick = field("tick");
+            const auto slot = field("slot");
+            const auto* destroy =
+                move.type() == JsonType::object ? move.find("self_destruct") : nullptr;
+            if (destroy && (!destroy->boolean().value_or(false) || move.find("build") ||
+                            move.find("x") || move.find("z")))
+                return refused("A self-destruct order takes a tick and a local slot.");
+            const auto x = destroy ? 0 : field("x");
+            const auto z = destroy ? 0 : field("z");
+            if (tick < 0 || tick > UINT32_MAX ||
+                (!script.moves.empty() && tick < script.moves.back().tick) || slot <= 0 ||
+                slot > UINT16_MAX || x < 0 || x > INT32_MAX || z < 0 || z > INT32_MAX)
+                return refused("Match moves need ticks in order, a unit slot and a map cell.");
+            script.moves.push_back(
+                {static_cast<uint32_t>(tick),
+                 static_cast<uint32_t>(slot),
+                 static_cast<int32_t>(x),
+                 static_cast<int32_t>(z)}
+            );
+            script.moves.back().self_destruct = destroy != nullptr;
+            if (const auto* product = move.find("build")) {
+                const auto* name = product->string();
+                if (!name || name->empty() || name->find('\0') != std::string::npos)
+                    return refused("A build order needs a unit name.");
+                script.moves.back().build = *name;
+            }
+        }
+    }
     std::size_t last = 0;
     for (const Json& each : steps->elements()) {
         const Json* frame = each.type() == JsonType::object ? each.find("frame") : nullptr;

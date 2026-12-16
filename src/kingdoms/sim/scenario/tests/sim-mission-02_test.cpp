@@ -1827,6 +1827,8 @@ struct Rig {
     int32_t finish_a = 0;
     int32_t finish_b = 0;
     int refresh_calls = 0;
+    uint8_t expected_mapping{};
+    uint8_t expected_los{};
     int gap_calls = 0;
     int32_t gap = 0;
     int sound_calls = 0;
@@ -2137,7 +2139,9 @@ void refill_sight(
     SightQueue& queue,
     const SightHooks& hooks
 ) {
-    OA_CHECK(&game == active->game && settings.mapping_on == 0 && settings.los_on == 0);
+    OA_CHECK(&game == active->game);
+    OA_CHECK(settings.mapping_on == active->expected_mapping);
+    OA_CHECK(settings.los_on == active->expected_los);
     OA_CHECK(first == active->env.units && last == active->last_sight_unit);
     OA_CHECK(
         &buffers == &active->buffers && &queue == &active->sight_queue && &hooks == &active->sight
@@ -3429,6 +3433,12 @@ void check_kill_and_mission() {
     rig.def.build_list_a = 1;
     OA_CHECK(run_command(rig, map, game, units, "SetMissionXYZ", argc, argv) == 0);
     OA_CHECK(rig.parse_calls == 2);
+    const char* stop{};
+    rig.hooks.order_text = nullptr;
+    rig.hooks.missing_command = &stop;
+    OA_CHECK(run_command(rig, map, game, units, "SetMissionXYZ", argc, argv) == 0);
+    OA_CHECK(stop && std::strcmp(stop, "sim_parse_order_text") == 0);
+    OA_CHECK(rig.parse_calls == 2);
 }
 
 void check_attack_and_values() {
@@ -3780,7 +3790,326 @@ void check_attributes() {
     OA_CHECK(units[1].health == 4);
 }
 
+// clang-format off
+// Reference cases, generated: set pswnqynkzh, 40 cases. Do not edit by hand.
+enum MissionValueBuffer : int8_t { mission_value_game, mission_value_units, mission_value_settings, mission_value_info, mission_value_root, mission_value_mission };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MissionValueRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MissionValueCase {
+    const char* name{};
+    int32_t selector{};
+    uint32_t first{};
+    uint16_t game_limit{};
+    uint32_t game_word{};
+    MissionValueRef game_info{};
+    int16_t game_per_seat{};
+    uint32_t game_alive{};
+    MissionValueRef game_first{};
+    MissionValueRef game_last{};
+    MissionValueRef game_mission{};
+    int32_t game_width{};
+    int32_t game_height{};
+    uint32_t game_tick{};
+    uint16_t units_kind{};
+    int16_t units_x{};
+    int16_t units_z{};
+    uint8_t units_seat{};
+    uint32_t units_flags{};
+    uint8_t settings_los{};
+    uint8_t settings_mapping{};
+    uint8_t info_side{};
+    MissionValueRef root_settings{};
+    MissionValueRef match{};
+    MissionValueRef owner{};
+    uint32_t result{};
+    /// Index into mission_value_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr MissionValueCase mission_value_cases[] = {
+    {"selector_0", 0, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 0, 0},
+    {"selector_1", 1, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 3u, 0, 0},
+    {"selector_5", 5, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 511u, 0, 0},
+    {"selector_6", 6, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 65550u, 0, 0},
+    {"selector_7", 7, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 65529u, 0, 0},
+    {"selector_10", 10, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 4078u, 0, 1},
+    {"selector_11", 11, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 291u, 1, 1},
+    {"selector_15", 15, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 34u, 2, 0},
+    {"selector_16", 16, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 17u, 2, 0},
+    {"selector_20", 20, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 234u, 2, 0},
+    {"selector_21", 21, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 143u, 2, 0},
+    {"selector_30", 30, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 54321u, 2, 0},
+    {"selector_31", 31, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 8u, 2, 0},
+    {"selector_35", 35, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 4294967265u, 2, 0},
+    {"selector_36", 36, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 452u, 2, 0},
+    {"selector_40", 40, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 2953515040u, 2, 0},
+    {"selector_41", 41, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 216u, 2, 0},
+    {"selector_42", 42, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 0},
+    {"selector_-1", -1, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 0},
+    {"null30", 30, 0u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 0},
+    {"past30", 30, 2u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 0},
+    {"high30", 30, 65537u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 54321u, 2, 0},
+    {"dead30", 30, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 4278190079u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 0},
+    {"null31", 31, 0u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 10u, 2, 0},
+    {"past31", 31, 2u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 10u, 2, 0},
+    {"high31", 31, 65537u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 8u, 2, 0},
+    {"dead31", 31, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 4278190079u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 10u, 2, 0},
+    {"null35", 35, 0u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 0},
+    {"past35", 35, 2u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 0},
+    {"high35", 35, 65537u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 4294967265u, 2, 0},
+    {"dead35", 35, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 4278190079u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 0},
+    {"null36", 36, 0u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 0},
+    {"past36", 36, 2u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 0},
+    {"high36", 36, 65537u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 452u, 2, 0},
+    {"dead36", 36, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 4278190079u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 0},
+    {"no_marker10", 10, 7u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 2, 1},
+    {"no_marker11", 11, 7u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 91u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 3, 1},
+    {"tick_29", 1, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 29u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 0u, 4, 0},
+    {"tick_30", 1, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 30u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 1u, 4, 0},
+    {"tick_4294967295", 1, 1u, 511u, 2953515040u, {mission_value_info, 0}, -7, 65550u, {mission_value_units, 0}, {mission_value_units, 312}, {mission_value_mission, 0}, 234, 143, 4294967295u, 54321u, -31, 452, 8u, 17301504u, 17u, 34u, 216u, {mission_value_settings, 0}, {mission_value_game, 0}, {mission_value_root, 0}, 143165576u, 4, 0},
+};
+enum MissionValueCalled : uint8_t { mission_value_calls_marker };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct MissionValueCall {
+    MissionValueCalled called{};
+    uint8_t argument_count{};
+    MissionValueRef arguments[3]{};
+    MissionValueRef result{};
+};
+inline constexpr MissionValueCall mission_value_calls[] = {
+    {mission_value_calls_marker, 3, {{mission_value_mission, 0}, {-2, 0}, {-1, 1}}, {-1, 1}},
+    {mission_value_calls_marker, 3, {{mission_value_mission, 0}, {-2, 0}, {-1, 1}}, {-1, 1}},
+    {mission_value_calls_marker, 3, {{mission_value_mission, 0}, {-2, 0}, {-1, 7}}, {-1, 0}},
+    {mission_value_calls_marker, 3, {{mission_value_mission, 0}, {-2, 0}, {-1, 7}}, {-1, 0}},
+};
+// End of reference cases pswnqynkzh.
+// clang-format on
+
+void check_mission_values() {
+    struct Query {
+        KingdomsPlayerInfo info{};
+        std::span<const MissionValueCall> calls{};
+    };
+
+    for (const auto& c : mission_value_cases) {
+        KingdomsGame game{};
+        KingdomsMatchSettings settings{};
+        KingdomsUnit units[2]{};
+        game.sim_tick = c.game_tick;
+        game.units_per_player = c.game_per_seat;
+        game.alive_count = c.game_alive;
+        game.map_tiles_x = c.game_width;
+        game.map_tiles_y = c.game_height;
+        game.players[1].unit_limit = c.game_limit;
+        game.players[1].pos_c = c.game_word;
+        game.players[1].player_info = 1;
+        settings.los_on = c.settings_los;
+        settings.mapping_on = c.settings_mapping;
+        units[1].type_index = c.units_kind;
+        units[1].seat_byte = c.units_seat;
+        units[1].cell[0] = c.units_x;
+        units[1].cell[1] = c.units_z;
+        units[1].flags = c.units_flags;
+        Query query{};
+        query.info.side = c.info_side;
+        query.calls = std::span{mission_value_calls}.subspan(c.first_call, c.call_count);
+        MapScriptHooks hooks{};
+        hooks.context = &query;
+        hooks.player_info = [](void* context,
+                               const KingdomsPlayer& seat) -> const KingdomsPlayerInfo* {
+            OA_CHECK(seat.player_info == 1);
+            return &static_cast<Query*>(context)->info;
+        };
+        hooks.marker_point =
+            [](void* context, const KingdomsGame&, CellPoint& point, int32_t index) {
+                auto& calls = static_cast<Query*>(context)->calls;
+                OA_CHECK(!calls.empty());
+                if (calls.empty())
+                    std::abort();
+                const auto& call = calls.front();
+                calls = calls.subspan(1);
+                OA_CHECK(call.called == mission_value_calls_marker);
+                OA_CHECK(call.arguments[2].offset == index);
+                point = {static_cast<int32_t>(0xfeed0000u), 0, 0x12340000};
+                return static_cast<int32_t>(call.result.offset);
+            };
+        OA_CHECK(
+            script::cob_get_mission_value(
+                game, settings, units, c.selector, static_cast<int32_t>(c.first), hooks
+            ) == c.result
+        );
+        OA_CHECK(query.calls.empty());
+    }
+}
+
+// clang-format off
+// Reference cases, generated: set qjyxsgpqqr, 12 cases. Do not edit by hand.
+enum MissionSetBuffer : int8_t { mission_set_game, mission_set_settings, mission_set_root, mission_set_lists };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MissionSetRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MissionSetCase {
+    const char* name{};
+    int32_t selector{};
+    int32_t value{};
+    uint32_t game_word{};
+    uint8_t game_send{};
+    MissionSetRef game_end{};
+    uint8_t settings_los{};
+    uint8_t settings_mapping{};
+    MissionSetRef root_settings{};
+    uint32_t lists_enabled{};
+    uint32_t lists_scripted{};
+    uint32_t lists_win{};
+    MissionSetRef match{};
+    MissionSetRef owner{};
+    /// Index into mission_set_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into mission_set_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr MissionSetCase mission_set_cases[] = {
+    {"defeat", 2, 0, 2873302672u, 2u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 0, 8, 0, 0},
+    {"victory", 2, 1, 2873302672u, 2u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 8, 8, 0, 0},
+    {"full", 2, -2147483647, 2873302672u, 0u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 16, 8, 0, 0},
+    {"mapping_off", 15, 0, 2873302672u, 128u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 24, 1, 0, 1},
+    {"mapping_on", 15, -256, 2873302672u, 3u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 25, 1, 1, 1},
+    {"los_off", 16, 0, 2873302672u, 255u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 26, 1, 2, 1},
+    {"los_on", 16, 256, 2873302672u, 253u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 27, 1, 3, 1},
+    {"player", 40, -10000, 2873302672u, 147u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 28, 5, 4, 0},
+    {"player_again", 40, 21234, 2873302672u, 4u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 33, 4, 4, 0},
+    {"time", 1, 99, 2873302672u, 1u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 37, 0, 4, 0},
+    {"unknown", -1, 2, 2873302672u, 2u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 37, 0, 4, 0},
+    {"side", 41, 9999, 2873302672u, 3u, {mission_set_lists, 0}, 17u, 34u, {mission_set_settings, 0}, 127u, 3569595041u, 1432778632u, {mission_set_game, 0}, {mission_set_root, 0}, 37, 0, 4, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MissionSetChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr MissionSetChange mission_set_changes[] = {
+    {mission_set_lists, 140, 0x01},
+    {mission_set_lists, 141, 0x00},
+    {mission_set_lists, 142, 0x00},
+    {mission_set_lists, 143, 0x00},
+    {mission_set_lists, 144, 0x00},
+    {mission_set_lists, 145, 0x00},
+    {mission_set_lists, 146, 0x00},
+    {mission_set_lists, 147, 0x00},
+    {mission_set_lists, 140, 0x01},
+    {mission_set_lists, 141, 0x00},
+    {mission_set_lists, 142, 0x00},
+    {mission_set_lists, 143, 0x00},
+    {mission_set_lists, 144, 0x01},
+    {mission_set_lists, 145, 0x00},
+    {mission_set_lists, 146, 0x00},
+    {mission_set_lists, 147, 0x00},
+    {mission_set_lists, 140, 0x01},
+    {mission_set_lists, 141, 0x00},
+    {mission_set_lists, 142, 0x00},
+    {mission_set_lists, 143, 0x00},
+    {mission_set_lists, 144, 0x01},
+    {mission_set_lists, 145, 0x00},
+    {mission_set_lists, 146, 0x00},
+    {mission_set_lists, 147, 0x80},
+    {mission_set_settings, 22, 0x00},
+    {mission_set_settings, 22, 0x01},
+    {mission_set_settings, 21, 0x00},
+    {mission_set_settings, 21, 0x01},
+    {mission_set_game, 9384, 0xf0},
+    {mission_set_game, 9385, 0xd8},
+    {mission_set_game, 9386, 0xff},
+    {mission_set_game, 9387, 0xff},
+    {mission_set_game, 12400, 0x97},
+    {mission_set_game, 9384, 0xf2},
+    {mission_set_game, 9385, 0x52},
+    {mission_set_game, 9386, 0x00},
+    {mission_set_game, 9387, 0x00},
+};
+enum MissionSetCalled : uint8_t { mission_set_calls_refill };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct MissionSetCall {
+    MissionSetCalled called{};
+    uint8_t argument_count{};
+    MissionSetRef arguments[1]{};
+    MissionSetRef result{};
+};
+inline constexpr MissionSetCall mission_set_calls[] = {
+    {mission_set_calls_refill, 0, {}, {-1, 0}},
+    {mission_set_calls_refill, 0, {}, {-1, 0}},
+    {mission_set_calls_refill, 0, {}, {-1, 0}},
+    {mission_set_calls_refill, 0, {}, {-1, 0}},
+};
+// End of reference cases qjyxsgpqqr.
+// clang-format on
+
+void check_mission_writes() {
+    for (const auto& c : mission_set_cases) {
+        Rig rig;
+        auto& game = fresh(rig);
+        game.players[0].pos_c = c.game_word;
+        game.send_enable = c.game_send;
+        game.mission_end = 1;
+        KingdomsMatchSettings settings{};
+        settings.los_on = c.settings_los;
+        settings.mapping_on = c.settings_mapping;
+        sim::scenario::mission_end::EndLists lists{};
+        lists.enabled = c.lists_enabled;
+        lists.scripted = c.lists_scripted;
+        lists.win = c.lists_win;
+        auto expected_game = game;
+        auto expected_settings = settings;
+        auto expected_lists = lists;
+        for (const auto& change :
+             std::span{mission_set_changes}.subspan(c.first_change, c.change_count)) {
+            std::span<std::byte> bytes;
+            switch (change.buffer) {
+            case mission_set_game:
+                bytes = std::as_writable_bytes(std::span{&expected_game, 1});
+                break;
+            case mission_set_settings:
+                bytes = std::as_writable_bytes(std::span{&expected_settings, 1});
+                break;
+            case mission_set_lists:
+                bytes = std::as_writable_bytes(std::span{&expected_lists, 1});
+                break;
+            default:
+                std::abort();
+            }
+            bytes[change.offset] = std::byte{change.value};
+        }
+
+        rig.expected_los = expected_settings.los_on;
+        rig.expected_mapping = expected_settings.mapping_on;
+        KingdomsUnit units[2]{};
+        rig.env.units = units;
+        rig.env.unit_count = 2;
+        rig.last_sight_unit = &units[1];
+        script::cob_set_mission_value(game, settings, lists, c.selector, c.value, rig.hooks);
+        OA_CHECK(std::memcmp(&game, &expected_game, sizeof game) == 0);
+        OA_CHECK(std::memcmp(&settings, &expected_settings, sizeof settings) == 0);
+        OA_CHECK(std::memcmp(&lists, &expected_lists, sizeof lists) == 0);
+        OA_CHECK(rig.refresh_calls == static_cast<int>(c.call_count));
+        for (const auto& call : std::span{mission_set_calls}.subspan(c.first_call, c.call_count))
+            OA_CHECK(call.called == mission_set_calls_refill && call.argument_count == 0);
+    }
+}
+
 void check_map_script_bodies() {
+    check_mission_writes();
+    check_mission_values();
     OA_CHECK(script::not_implemented_routines().empty());
     check_stored_triggers();
     check_trigger_geometry();

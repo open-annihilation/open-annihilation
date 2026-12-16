@@ -12,12 +12,19 @@
 #include <cstdint>
 #include <filesystem>
 #include <iosfwd>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace oa {
 class AssetStore;
+}
+
+namespace oa::sim::script_vm {
+class Vm;
 }
 
 namespace oa::kingdoms::present::surface {
@@ -38,7 +45,7 @@ struct GroundPicture;
 
 struct BattleKeyboard;
 
-/// Returns the map script's defeat sweep policy for a plain skirmish.
+/// Returns the map script's defeat sweep policy for plain and COB maps.
 [[nodiscard]] uint8_t skirmish_map_sweep(const sim::scenario::ActiveMapScript& script) noexcept;
 
 /// Restores the local interface defaults before snapping the game clock.
@@ -49,10 +56,12 @@ void reset_skirmish_interface(ui::frontend::messages::InterfaceSettings& options
 /// @return the standard two-seat skirmish settings
 [[nodiscard]] const KingdomsMatchSettings& skirmish_settings() noexcept;
 
-/// Dispatches the frame event for the fixed skirmish.
+/// Dispatches the map's frame event. A plain map has no work to do.
 /// @param script the active map script
-/// @return true for the plain map whose frame event leaves the holder unchanged
-[[nodiscard]] bool tick_skirmish_map(const sim::scenario::ActiveMapScript& script) noexcept;
+/// @param machine live script machine for a COB map
+/// @return whether the frame handler completed without a script fault
+[[nodiscard]] bool
+tick_skirmish_map(const sim::scenario::ActiveMapScript& script, oa::sim::script_vm::Vm* machine);
 
 /// Checks the assigned slot window after placement.
 /// @param seat player receiving the start
@@ -63,7 +72,37 @@ void reset_skirmish_interface(ui::frontend::messages::InterfaceSettings& options
     const KingdomsPlayer& seat, std::span<const KingdomsUnit> slots, uint32_t type
 ) noexcept;
 
-/// Checks the two seats, definitions and empty unit pool before match start.
+struct Campaign;
+struct LiveBattle;
+struct MenuEvent;
+
+/// Routes view keys, selection and movement to a running match.
+/// @param[in,out] battle running match
+/// @param event key or pointer input in the battle view
+/// @param[out] messages selection and order reports
+void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages);
+
+/// Reserves the session that receives the loaded match after Start.
+[[nodiscard]] std::shared_ptr<LiveBattle> begin_battle();
+
+/// Runs the live match and draws its next frame.
+/// @param[in,out] battle running match
+/// @param[out] victory local result once the match ends
+/// @param store mounted game files
+/// @param[out] frame shell picture
+/// @param fixed use one simulation tick per frame for recorded input
+/// @param[out] messages events raised during play
+/// @return error text, empty on success
+[[nodiscard]] std::string step_battle(
+    LiveBattle& battle,
+    std::optional<bool>& victory,
+    AssetStore& store,
+    present::surface::Frame& frame,
+    bool fixed,
+    std::vector<std::string>& messages
+);
+
+/// Checks the seats, definitions and empty unit pool before match start.
 ///
 /// @param store the mounted installation
 /// @param keyboard live keys from the window or input script
@@ -71,7 +110,7 @@ void reset_skirmish_interface(ui::frontend::messages::InterfaceSettings& options
 /// @param metadata map description
 /// @param terrain decoded Kingdoms map
 /// @param first local start marker in cells
-/// @param second computer start marker in cells
+/// @param second computer start marker in cells, absent for a campaign
 /// @param display_width width of the battle display in pixels
 /// @param display_height height of the battle display in pixels
 /// @param ticks number of ticks requested after placement
@@ -81,17 +120,20 @@ void reset_skirmish_interface(ui::frontend::messages::InterfaceSettings& options
 /// @param[out] out setup facts, digest and pending calls
 /// @param[out] completed whether both starting units and the entire tick budget were verified
 /// @param seed explicit seed for both generators, including zero
-/// @param give_orders send the local commander toward the middle of the map
+/// @param give_orders move the mission unit to its objective or the skirmish commander inward
 /// @param trace_digest destination for the tick trace, empty for none
+/// @param[out] live owner of the match after setup, absent for bounded replays
+/// @param story chapter being loaded, empty for skirmish
+/// @param source mission description including the placement tables
 /// @return a data error, empty when setup was checked
-[[nodiscard]] std::string check_skirmish(
+[[nodiscard]] std::string check_match(
     BattleKeyboard& keyboard,
     AssetStore& store,
     const std::string& terrain_path,
     const formats::ota::MapMetadata& metadata,
     const formats::tnt::Map& terrain,
     const formats::ota::MapMarker& first,
-    const formats::ota::MapMarker& second,
+    const formats::ota::MapMarker* second,
     uint32_t display_width,
     uint32_t display_height,
     std::size_t ticks,
@@ -101,8 +143,11 @@ void reset_skirmish_interface(ui::frontend::messages::InterfaceSettings& options
     bool& completed,
     std::optional<uint32_t> seed,
     const std::filesystem::path& trace_digest,
+    Campaign* story,
+    std::string_view source,
     bool give_orders = false,
-    GroundPicture* picture = nullptr
+    GroundPicture* picture = nullptr,
+    LiveBattle* live = nullptr
 );
 
 } // namespace oa::kingdoms::app

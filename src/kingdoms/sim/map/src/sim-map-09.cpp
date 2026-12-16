@@ -10,6 +10,7 @@
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/movement/flyers.hpp"
 
+#include "oa/sim/occupancy_shared/grid.hpp"
 #include "oa/sim/occupancy_shared/terrain.hpp"
 
 #include <algorithm>
@@ -35,9 +36,8 @@ constexpr uint32_t shore_step = OA_KINGDOMS_CELL;
 constexpr int32_t aim_height_limit = 0x1ff0000;
 constexpr int32_t sacred_area_seed = 10000;
 constexpr int32_t passable_ring_limit = 0x40;
-constexpr int32_t grid_bucket_shift = 3;
-constexpr int32_t grid_bucket_pad = 1;
-constexpr int32_t world_bucket_shift = 23;
+namespace spatial = oa::sim::occupancy_shared;
+constexpr int32_t world_bucket_shift = spatial::position_shift;
 constexpr int32_t sight_world_shift = 19;
 constexpr int32_t sight_bucket_shift = 5;
 constexpr uint32_t sight_bit_mask = 31;
@@ -113,30 +113,19 @@ constexpr int32_t los_cell_on = 1;
     return *plot;
 }
 
-[[nodiscard]] KingdomsUnit* unit_from_ref(const MapWorld& world, uint32_t ref) noexcept {
-    if (ref == 0 || world.units == nullptr || world.units_end < world.units)
-        return nullptr;
-    const uint32_t slot = ref - 1;
-    const auto last = static_cast<uint32_t>(world.units_end - world.units);
-    if (slot > last)
-        return nullptr;
-    return world.units + slot;
+/// A slot names a record in the inclusive pool. Slot zero is reserved.
+std::span<KingdomsUnit> unit_pool(const MapWorld& world) noexcept {
+    if (!world.units || !world.units_end || world.units_end < world.units)
+        return {};
+    return {world.units, world.units_end + 1};
 }
 
-/// A grid link, a chain link and an aim unit word are the unit's slot. 0 is none.
-[[nodiscard]] KingdomsUnit* unit_from_slot(const MapWorld& world, uint32_t slot) noexcept {
-    if (slot == 0 || world.units == nullptr || world.units_end < world.units) {
-        return nullptr;
-    }
-    const auto last = static_cast<uint32_t>(world.units_end - world.units);
-    if (slot > last) {
-        return nullptr;
-    }
-    return world.units + slot;
+KingdomsUnit* unit_from_slot(std::span<KingdomsUnit> pool, uint32_t slot) noexcept {
+    return slot && slot < pool.size() ? &pool[slot] : nullptr;
 }
 
 [[nodiscard]] KingdomsUnit& unit_required(const MapWorld& world, uint32_t slot, const char* name) {
-    KingdomsUnit* unit = unit_from_slot(world, slot);
+    KingdomsUnit* unit = unit_from_slot(unit_pool(world), slot);
     if (unit == nullptr) {
         missing(name);
     }
@@ -360,100 +349,54 @@ void apply_gate_mark(MapPlot& plot, const KingdomsUnitDef& def, uint8_t yard) {
     return hooks.cell_height(hooks.context, x, z);
 }
 
-[[nodiscard]] KingdomsUnit* link_unit(const MapWorld& world, uint32_t ref) {
-    if (ref == 0)
-        return nullptr;
-    KingdomsUnit* unit = unit_from_ref(world, ref);
-    if (unit == nullptr)
-        missing("unit_grid");
-    return unit;
-}
+/// Heads and next links between grid members are slots. A carrier's chain and
+/// every next link along that chain are references into the packed unit array.
+struct GridAccess {
+    using Unit = KingdomsUnit;
+    using Bucket = GridCell;
+    enum class Error { none, broken_bucket_chain };
 
-void visit_one(
-    const MapWorld&,
-    KingdomsUnit& unit,
-    int32_t origin_x,
-    int32_t origin_z,
-    int32_t far_x,
-    int32_t far_z,
-    bool world_space,
-    int32_t x0,
-    int32_t z0,
-    int32_t x1,
-    int32_t z1,
-    void (*visit)(void*, KingdomsUnit&),
-    void* context
-) {
-    if (world_space) {
-        if (x0 <= unit.pos_x && unit.pos_x <= x1 && z0 <= unit.pos_z && unit.pos_z <= z1)
-            visit(context, unit);
-        return;
-    }
-    const int32_t cell_x = unit.cell[0];
-    const int32_t cell_z = unit.cell[1];
-    if (origin_x < cell_x + unit.footprint_x && cell_x < far_x &&
-        origin_z < cell_z + unit.footprint_z && cell_z < far_z)
-        visit(context, unit);
-}
+    struct World {
+        std::span<KingdomsUnit> units{};
+        const Bucket* buckets{};
+        uint32_t bucket_width{};
+        uint32_t bucket_height{};
+        oa_ref32 begin{};
+    };
 
-void visit_chain(
-    const MapWorld& world,
-    uint32_t head,
-    int32_t origin_x,
-    int32_t origin_z,
-    int32_t far_x,
-    int32_t far_z,
-    bool world_space,
-    int32_t x0,
-    int32_t z0,
-    int32_t x1,
-    int32_t z1,
-    void (*visit)(void*, KingdomsUnit&),
-    void* context
-) {
-    for (uint32_t link = head; link != 0;) {
-        KingdomsUnit* unit = link_unit(world, link);
-        if (unit == nullptr)
-            break;
-        visit_one(
-            world,
-            *unit,
-            origin_x,
-            origin_z,
-            far_x,
-            far_z,
-            world_space,
-            x0,
-            z0,
-            x1,
-            z1,
-            visit,
-            context
-        );
-        for (uint32_t child = unit->chain; child != 0;) {
-            KingdomsUnit* linked = link_unit(world, child);
-            if (linked == nullptr)
-                break;
-            visit_one(
-                world,
-                *linked,
-                origin_x,
-                origin_z,
-                far_x,
-                far_z,
-                world_space,
-                x0,
-                z0,
-                x1,
-                z1,
-                visit,
-                context
-            );
-            child = linked->chain_next;
-        }
-        link = unit->chain_next;
+    static World grid(const MapWorld& map, const GridCell* buckets) {
+        const auto& game = match_of(map);
+        if (!buckets)
+            missing("unit_grid");
+        return {
+            unit_pool(map),
+            buckets,
+            static_cast<uint32_t>(game.unit_grid_x),
+            static_cast<uint32_t>(game.unit_grid_y),
+            game.unit_array_begin
+        };
     }
-}
+
+    static Unit* linked_unit(const World& grid, oa_ref32 slot) {
+        return unit_from_slot(grid.units, slot);
+    }
+
+    static oa_ref32 child(const Unit& unit) { return unit.chain; }
+
+    static oa_ref32 next(const Unit& unit) { return unit.chain_next; }
+
+    static spatial::Cell cell(const Unit& unit) { return {unit.cell[0], unit.cell[1]}; }
+
+    static spatial::Cell size(const Unit& unit) { return {unit.footprint_x, unit.footprint_z}; }
+};
+
+struct CarriedAccess {
+    static KingdomsUnit* linked_unit(const GridAccess::World& grid, oa_ref32 link) {
+        return GridAccess::linked_unit(grid, carried_unit_slot(grid.begin, link));
+    }
+};
+
+using UnitGrid = spatial::Grid<GridAccess, CarriedAccess>;
 
 struct StampVisit {
     const MapWorld* world{};
@@ -463,38 +406,6 @@ struct StampVisit {
 void stamp_visited(void* context, KingdomsUnit& unit) {
     const StampVisit* visit = static_cast<const StampVisit*>(context);
     map_stamp_footprint(unit, *visit->world, *visit->hooks);
-}
-
-[[nodiscard]] KingdomsUnit& linked_unit(const MapWorld& world, uint32_t slot) {
-    KingdomsUnit* unit = unit_from_slot(world, slot);
-    if (unit == nullptr) {
-        missing("unit_grid");
-    }
-    return *unit;
-}
-
-template <class Inside>
-void visit_world_chain(
-    const MapWorld& world,
-    uint32_t head,
-    const Inside& inside,
-    void (*visit)(void*, KingdomsUnit&),
-    void* context
-) {
-    for (uint32_t link = head; link != 0;) {
-        KingdomsUnit& unit = linked_unit(world, link);
-        if (inside(unit)) {
-            visit(context, unit);
-        }
-        for (uint32_t child = unit.chain; child != 0;) {
-            KingdomsUnit& linked = linked_unit(world, child);
-            if (inside(linked)) {
-                visit(context, linked);
-            }
-            child = linked.chain_next;
-        }
-        link = unit.chain_next;
-    }
 }
 
 [[nodiscard]] int32_t remember_grade(CellGradeWindow& window, int32_t x, int32_t z, int32_t grade) {
@@ -759,40 +670,18 @@ void map_visit_units_in_rect(
 ) {
     if (visit == nullptr)
         missing("visit");
-    const KingdomsGame& game = match_of(world);
-    if (world.unit_grid == nullptr)
-        missing("unit_grid");
-    const int32_t origin_x = low_half(packed_origin);
-    const int32_t origin_z = high_half(packed_origin);
-    const int32_t far_x = origin_x + low_half(packed_extent);
-    const int32_t far_z = origin_z + high_half(packed_extent);
-    const int32_t x0 = (origin_x >> grid_bucket_shift) - grid_bucket_pad;
-    const int32_t x1 = (far_x >> grid_bucket_shift) + grid_bucket_pad;
-    const int32_t z0 = (origin_z >> grid_bucket_shift) - grid_bucket_pad;
-    const int32_t z1 = (far_z >> grid_bucket_shift) + grid_bucket_pad;
-    for (int32_t x = x0; x <= x1; ++x) {
-        for (int32_t z = z0; z <= z1; ++z) {
-            if (static_cast<uint32_t>(x) >= static_cast<uint32_t>(game.unit_grid_x) ||
-                static_cast<uint32_t>(z) >= static_cast<uint32_t>(game.unit_grid_y))
-                continue;
-            const std::ptrdiff_t slot = static_cast<std::ptrdiff_t>(game.unit_grid_x) * z + x;
-            visit_chain(
-                world,
-                world.unit_grid[slot].head,
-                origin_x,
-                origin_z,
-                far_x,
-                far_z,
-                false,
-                0,
-                0,
-                0,
-                0,
-                visit,
-                context
-            );
+    auto grid = GridAccess::grid(world, world.unit_grid);
+    const auto error = UnitGrid::visit_overlapping_units(
+        {low_half(packed_origin), high_half(packed_origin)},
+        {low_half(packed_extent), high_half(packed_extent)},
+        grid,
+        [&](KingdomsUnit& unit) {
+            visit(context, unit);
+            return GridAccess::Error::none;
         }
-    }
+    );
+    if (error != GridAccess::Error::none)
+        missing("unit_grid");
 }
 
 namespace {
@@ -811,9 +700,7 @@ void visit_world_buckets(
         missing("visit");
     }
     const KingdomsGame& game = match_of(world);
-    if (world.world_grid == nullptr) {
-        missing("unit_grid");
-    }
+    auto grid = GridAccess::grid(world, world.world_grid);
     const auto clamp = [](int32_t world_pos, int32_t size) {
         const int32_t bucket = world_pos >> world_bucket_shift;
         if (static_cast<uint32_t>(bucket) >= static_cast<uint32_t>(size))
@@ -827,7 +714,14 @@ void visit_world_buckets(
     for (int32_t z = bz0; z <= bz1; ++z) {
         for (int32_t x = bx0; x <= bx1; ++x) {
             const std::ptrdiff_t slot = static_cast<std::ptrdiff_t>(game.unit_grid_x) * z + x;
-            visit_world_chain(world, world.world_grid[slot].head, inside, visit, context);
+            const auto error =
+                UnitGrid::visit_bucket(grid.buckets[slot], grid, [&](KingdomsUnit& unit) {
+                    if (inside(unit))
+                        visit(context, unit);
+                    return GridAccess::Error::none;
+                });
+            if (error != GridAccess::Error::none)
+                missing("unit_grid");
         }
     }
 }

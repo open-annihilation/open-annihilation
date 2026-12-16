@@ -184,7 +184,10 @@ sim_poll_mission_end(EndState& state, const UnitEnv& env, const EndHooks& hooks)
 ///
 /// @param[in,out] lists mission controller
 /// @param win script result, zero for defeat
-void sim_latch_scripted_end(EndLists& lists, uint32_t win);
+inline void sim_latch_scripted_end(EndLists& lists, uint32_t win) {
+    lists.scripted = 1;
+    lists.win = win;
+}
 
 /// Suspends end checks without losing the scripted outcome.
 ///

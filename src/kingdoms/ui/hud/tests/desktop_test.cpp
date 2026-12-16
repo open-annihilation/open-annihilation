@@ -2092,6 +2092,200 @@ void check_view_words(
     OA_CHECK((after == std::bit_cast<std::array<uint32_t, N>>(expected)));
 }
 
+// clang-format off
+// Reference cases, generated: set vthkthtkvg, 10 cases. Do not edit by hand.
+enum FieldDragBuffer : int8_t { field_drag_game, field_drag_panel };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FieldDragRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct FieldDragCase {
+    const char* name{};
+    FieldDragRef game_desktop{};
+    uint32_t game_keys{};
+    uint32_t game_msg{};
+    int32_t game_start[3]{};
+    int32_t game_stop[3]{};
+    int32_t game_point[3]{};
+    uint32_t game_clock{};
+    uint8_t game_mode{};
+    uint32_t game_flags{};
+    FieldDragRef match{};
+    /// Index into field_drag_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into field_drag_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr FieldDragCase field_drag_cases[] = {
+    {"left", {field_drag_panel, 0}, 1u, 513u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 534u, {field_drag_game, 0}, 0, 19, 0, 5},
+    {"right", {field_drag_panel, 0}, 2u, 516u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 518u, {field_drag_game, 0}, 19, 18, 5, 5},
+    {"both", {field_drag_panel, 0}, 3u, 513u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 6u, {field_drag_game, 0}, 37, 0, 10, 3},
+    {"ignored", {field_drag_panel, 0}, 0u, 512u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 6u, {field_drag_game, 0}, 37, 0, 13, 3},
+    {"motion", {field_drag_panel, 0}, 1u, 512u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 14u, {field_drag_game, 0}, 37, 8, 16, 3},
+    {"right motion", {field_drag_panel, 0}, 2u, 512u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 30u, {field_drag_game, 0}, 45, 8, 19, 3},
+    {"lost", {field_drag_panel, 0}, 0u, 512u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 14u, {field_drag_game, 0}, 53, 1, 22, 3},
+    {"lost right", {field_drag_panel, 0}, 1u, 512u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 30u, {field_drag_game, 0}, 54, 1, 25, 3},
+    {"both held", {field_drag_panel, 0}, 3u, 512u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 14u, {field_drag_game, 0}, 55, 1, 28, 4},
+    {"consumed", {field_drag_panel, 0}, 1u, 513u, {42, 65, -7}, {95, 623, 54}, {9830400, 4259840, 20316160}, 90u, 1u, 518u, {field_drag_game, 0}, 56, 1, 32, 4},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FieldDragChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr FieldDragChange field_drag_changes[] = {
+    {field_drag_game, 95740, 0x00},
+    {field_drag_game, 95742, 0x96},
+    {field_drag_game, 95744, 0x00},
+    {field_drag_game, 95746, 0x41},
+    {field_drag_game, 95748, 0x00},
+    {field_drag_game, 95749, 0x00},
+    {field_drag_game, 95750, 0x36},
+    {field_drag_game, 95751, 0x01},
+    {field_drag_game, 95752, 0x00},
+    {field_drag_game, 95754, 0x96},
+    {field_drag_game, 95756, 0x00},
+    {field_drag_game, 95757, 0x00},
+    {field_drag_game, 95758, 0x41},
+    {field_drag_game, 95760, 0x00},
+    {field_drag_game, 95762, 0x36},
+    {field_drag_game, 95763, 0x01},
+    {field_drag_game, 95776, 0x6f},
+    {field_drag_game, 95795, 0x0e},
+    {field_drag_game, 95796, 0x00},
+    {field_drag_game, 95740, 0x00},
+    {field_drag_game, 95742, 0x96},
+    {field_drag_game, 95744, 0x00},
+    {field_drag_game, 95746, 0x41},
+    {field_drag_game, 95748, 0x00},
+    {field_drag_game, 95749, 0x00},
+    {field_drag_game, 95750, 0x36},
+    {field_drag_game, 95751, 0x01},
+    {field_drag_game, 95752, 0x00},
+    {field_drag_game, 95754, 0x96},
+    {field_drag_game, 95756, 0x00},
+    {field_drag_game, 95757, 0x00},
+    {field_drag_game, 95758, 0x41},
+    {field_drag_game, 95760, 0x00},
+    {field_drag_game, 95762, 0x36},
+    {field_drag_game, 95763, 0x01},
+    {field_drag_game, 95776, 0x6f},
+    {field_drag_game, 95795, 0x1e},
+    {field_drag_game, 95752, 0x00},
+    {field_drag_game, 95754, 0x96},
+    {field_drag_game, 95756, 0x00},
+    {field_drag_game, 95757, 0x00},
+    {field_drag_game, 95758, 0x41},
+    {field_drag_game, 95760, 0x00},
+    {field_drag_game, 95762, 0x36},
+    {field_drag_game, 95763, 0x01},
+    {field_drag_game, 95752, 0x00},
+    {field_drag_game, 95754, 0x96},
+    {field_drag_game, 95756, 0x00},
+    {field_drag_game, 95757, 0x00},
+    {field_drag_game, 95758, 0x41},
+    {field_drag_game, 95760, 0x00},
+    {field_drag_game, 95762, 0x36},
+    {field_drag_game, 95763, 0x01},
+    {field_drag_game, 95795, 0x06},
+    {field_drag_game, 95795, 0x16},
+    {field_drag_game, 95795, 0x06},
+    {field_drag_game, 95796, 0x00},
+};
+enum FieldDragCalled : uint8_t { field_drag_calls_refresh, field_drag_calls_pick, field_drag_calls_hover, field_drag_calls_left, field_drag_calls_right, field_drag_calls_clock, field_drag_calls_reset };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct FieldDragCall {
+    FieldDragCalled called{};
+    uint8_t argument_count{};
+    FieldDragRef arguments[1]{};
+    FieldDragRef result{};
+};
+inline constexpr FieldDragCall field_drag_calls[] = {
+    {field_drag_calls_refresh, 1, {{field_drag_panel, 0}}, {-1, 0}},
+    {field_drag_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_left, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_clock, 0, {}, {-1, 111}},
+    {field_drag_calls_refresh, 1, {{field_drag_panel, 0}}, {-1, 0}},
+    {field_drag_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_right, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_clock, 0, {}, {-1, 111}},
+    {field_drag_calls_refresh, 1, {{field_drag_panel, 0}}, {-1, 0}},
+    {field_drag_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_refresh, 1, {{field_drag_panel, 0}}, {-1, 0}},
+    {field_drag_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_refresh, 1, {{field_drag_panel, 0}}, {-1, 0}},
+    {field_drag_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_refresh, 1, {{field_drag_panel, 0}}, {-1, 0}},
+    {field_drag_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_refresh, 1, {{field_drag_panel, 0}}, {-1, 0}},
+    {field_drag_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_refresh, 1, {{field_drag_panel, 0}}, {-1, 0}},
+    {field_drag_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_refresh, 1, {{field_drag_panel, 0}}, {-1, 0}},
+    {field_drag_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_reset, 0, {}, {-1, 0}},
+    {field_drag_calls_refresh, 1, {{field_drag_panel, 0}}, {-1, 0}},
+    {field_drag_calls_pick, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_hover, 1, {{-2, 0}}, {-1, 0}},
+    {field_drag_calls_left, 1, {{-2, 0}}, {-1, 1}},
+};
+// End of reference cases vthkthtkvg.
+// clang-format on
+
+void check_field_drag() {
+    for (const auto& row : field_drag_cases) {
+        auto game = std::make_unique<KingdomsGame>();
+        game->mouse_keys = row.game_keys;
+        game->mouse_msg = row.game_msg;
+        game->drag_x0 = row.game_start[0];
+        game->drag_z0 = row.game_start[1];
+        game->drag_y0 = row.game_start[2];
+        game->drag_x1 = row.game_stop[0];
+        game->drag_z1 = row.game_stop[1];
+        game->drag_y1 = row.game_stop[2];
+        game->point_x = row.game_point[0];
+        game->point_z = row.game_point[1];
+        game->point_y = row.game_point[2];
+        game->click_clock = row.game_clock;
+        game->order_mode = row.game_mode;
+        game->command_flags = row.game_flags;
+        auto expected = std::make_unique<KingdomsGame>(*game);
+        for (const auto& change :
+             std::span(field_drag_changes).subspan(row.first_change, row.change_count)) {
+            OA_CHECK(change.buffer == field_drag_game);
+            std::as_writable_bytes(std::span(expected.get(), 1))[change.offset] =
+                std::byte{change.value};
+        }
+        uint32_t sample = 0;
+        bool consumed = false;
+        for (const auto& call :
+             std::span(field_drag_calls).subspan(row.first_call, row.call_count)) {
+            if (call.called == field_drag_calls_clock)
+                sample = static_cast<uint32_t>(call.result.offset);
+            if (call.called == field_drag_calls_left || call.called == field_drag_calls_right)
+                consumed = call.result.offset != 0;
+        }
+        Desktop desktop{*game};
+        update_playfield_drag(desktop, sample, consumed);
+        OA_CHECK(std::memcmp(game.get(), expected.get(), sizeof(KingdomsGame)) == 0);
+    }
+}
+
 void check_hud_dimensions() {
     for (const auto& item : reset_hud_size_cases) {
         HudSize size{item.size_width, item.size_height};
@@ -2268,6 +2462,7 @@ void check_hud_cursors() {
 
 void check_viewport() {
     check_hud_dimensions();
+    check_field_drag();
     check_hud_drag();
     check_hud_cursors();
 }

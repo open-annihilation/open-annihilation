@@ -388,6 +388,12 @@ struct MachineHooks {
         int32_t fifth
     ) = nullptr;
     void (*set_unit_value)(void* context, int32_t selector, int32_t value) = nullptr;
+    /// Map scripts have their own meanings for the common selectors too.
+    bool query_common_values = false;
+    /// A script without a unit host can draw from its match's random stream.
+    uint32_t (*random_bounded)(void* context, uint32_t bound) = nullptr;
+    /// When a command reports a missing service, stop before consuming its arguments.
+    const char* const* mission_error = nullptr;
 };
 
 /// What a game's script machine does differently from the eight-thread machine.
@@ -396,6 +402,7 @@ struct MachineHooks {
 /// the host, and scales sleep by one second. A unit-value hook is consulted
 /// only for selectors above common_unit_value_last and through
 /// last_unit_value. Above that, a get pushes zero and a set changes nothing.
+/// With query_common_values the hooks also read and write the common range.
 /// With no unit-value hook, every selector still goes to the host.
 struct MachineProfile {
     std::size_t thread_count = context_count;

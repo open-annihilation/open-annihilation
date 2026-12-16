@@ -51,6 +51,7 @@ screen lock and clears the selection on every answer. Confirmation sends the
 rejection, names the seat Empty, clears it and announces the roster change.
 The match supplies the screen and session services. Confirmation sends the
 local player setup to the remaining peers before the roster update.
+An ungrouped host requests the group before sending setup.
 
 `kingdoms-netgame-lobby-selection` checks address limits, the rejection
 message, changes to the match and the order of the notifications.

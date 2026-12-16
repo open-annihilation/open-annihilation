@@ -473,11 +473,11 @@ void ui_hud_close_overlay(BattleBanner& banner, BattleDisplay& display) {
 }
 
 void ui_hud_show_victory_text(BattleDisplay& display) {
-    show_result(display, "VictoryText.gui");
+    show_result(display, victory_file);
 }
 
 void ui_hud_show_defeat_text(BattleDisplay& display) {
-    show_result(display, "DefeatText.gui");
+    show_result(display, defeat_file);
 }
 
 void ui_hud_destroy_desktop(

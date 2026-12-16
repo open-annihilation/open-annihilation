@@ -415,7 +415,76 @@ std::string card_name(const char (&text)[N]) {
     return std::string(text, std::ranges::find(text, '\0'));
 }
 
+/// The card and the build buttons use the same portrait for all their states.
+bool set_unit_portrait(
+    KingdomsWindow& target, const KingdomsUnitDef& type, int32_t states, const CardHooks& hooks
+) {
+    const auto file = "buildpic\\" + card_name(type.unitname) + ".jpg";
+    const auto path = "anims\\" + file;
+    if (hud_call(hooks.picture_size, "picture_size", hooks.context, path.c_str()) <= 0)
+        return false;
+    constexpr int32_t picture_mode = 18;
+    const int32_t image =
+        hud_call(hooks.load_picture, "load_picture", hooks.context, file.c_str(), picture_mode);
+    const gui::ToolkitAccess access(hooks.store, hooks.toolkit);
+    for (int32_t i = 0; i < states; ++i)
+        gui::toolkit_ops::window_set_state_image(&target, i, image, access);
+    access.release_image(image);
+    return true;
+}
+
 } // namespace
+
+void text_load_build_buttons(
+    BuildMenu& menu,
+    KingdomsWindow* desktop,
+    const KingdomsUnitDef* type,
+    const BuildButtonHooks& hooks
+) {
+    if (!desktop || !type)
+        return;
+    const auto& info = hooks.info;
+    const gui::DesktopRecords records{info.card.store, info.card.toolkit, info.desktop};
+    auto* panel = gui::window_named(records, *desktop, "BuildMenu", nullptr);
+    if (!panel)
+        return;
+    auto& button = hud_call(
+        hooks.create,
+        "build button",
+        info.context,
+        *panel,
+        *type,
+        int32_t(menu.width),
+        int32_t(menu.height)
+    );
+    gui::gui_set_widget_cursor(button, "cursors.gaf", "cursornormal", nullptr, hooks.cursors);
+    hud_call(
+        hooks.font, "button font", info.context, button, "Times New Roman (100B).gaf", UINT32_MAX
+    );
+    button.enabled = 1;
+    if (!set_unit_portrait(button, *type, 3, info.card)) {
+        const auto name = card_name(type->unitname);
+        const bool available =
+            hud_call(info.load, "load", info.context, menu.art, "anims\\buildbuttons.gaf") &&
+            hud_call(info.probe, "probe", info.context, menu.art, name.c_str());
+        hud_call(
+            info.image,
+            "image",
+            info.context,
+            button,
+            available ? "BuildButtons.gaf" : "gui.gaf",
+            available ? name.c_str() : "DefaultButton",
+            0,
+            18
+        );
+    }
+    CommandUi ui{};
+    ui.store = info.card.store;
+    ui.hooks = info.card.toolkit;
+    ui_hud_open_build_menu(menu, *desktop, ui);
+    panel->enabled = 1;
+    gui::gui_set_widget_cursor(*panel, nullptr, nullptr, nullptr, hooks.cursors);
+}
 
 void ui_hud_set_weapon_buttons(
     KingdomsWindow& panel,
@@ -547,18 +616,9 @@ void ui_hud_fill_selected_unit_card(
         if (unit && bar.picture_type != unit->type_index) {
             const auto* type =
                 hud_call(hooks.type, "type", hooks.context, uint16_t(unit->type_index));
-            const auto file = "buildpic\\" + card_name(type->unitname) + ".jpg";
-            const auto path = "anims\\" + file;
-            constexpr int32_t empty_image = -1, picture_mode = 18;
+            constexpr int32_t empty_image = -1;
             gui::toolkit_ops::window_set_state_image(picture, 1, empty_image, access);
-            if (hud_call(hooks.picture_size, "picture_size", hooks.context, path.c_str()) > 0) {
-                const int32_t image = hud_call(
-                    hooks.load_picture, "load_picture", hooks.context, file.c_str(), picture_mode
-                );
-                gui::toolkit_ops::window_set_state_image(picture, 0, image, access);
-                gui::toolkit_ops::window_set_state_image(picture, 1, image, access);
-                access.release_image(image);
-            }
+            set_unit_portrait(*picture, *type, 2, hooks);
             bar.picture_type = unit->type_index;
         }
         picture->enabled = unit != nullptr;

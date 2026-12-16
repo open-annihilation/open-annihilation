@@ -51,6 +51,17 @@ struct ShotEnv;
 [[nodiscard]] KingdomsUnit*
 sim_weapon_target(const ShotEnv& env, KingdomsUnit& unit, uint32_t slot);
 
+/// Stores the target's unit index and resets targeting state for an active slot.
+///
+/// @param env unit definitions
+/// @param[in,out] unit caster
+/// @param target unit to follow
+/// @param slot zero-based spell index
+/// @quirk A repeated target still resets the dirty bits.
+void sim_set_weapon_target(
+    const ShotEnv& env, KingdomsUnit& unit, const KingdomsUnit& target, uint32_t slot
+);
+
 /// Clears a weapon's current target and signals TargetCleared for the active slot.
 ///
 /// @param env definitions and the match's named script service

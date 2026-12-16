@@ -44,6 +44,35 @@ void set_view_or_target(
     target(game, column, row);
 }
 
+/// Places the initial camera at the first start marked for player zero.
+/// @param entries mission entries in file order, or null for an empty table
+/// @param count signed entry count
+/// @param width visible width in pixels
+/// @param height visible height in pixels
+/// @param player reads the player index of a start
+/// @param row reads its vertical map coordinate
+/// @param place applies the origin immediately
+template <class Entry, class Player, class Row, class Place>
+void camera_to_start_entry(
+    const Entry* entries,
+    int32_t count,
+    int32_t width,
+    int32_t height,
+    Player player,
+    Row row,
+    Place place
+) {
+    if (!entries)
+        return;
+    for (int32_t i = 0; i < count; ++i) {
+        const auto& entry = entries[i];
+        if (entry.kind == 1 && player(entry) == 0) {
+            place(entry.x - width / 2, row(entry) - height / 2, 0);
+            return;
+        }
+    }
+}
+
 /// Clears the follow timer and both target references.
 /// @param set_focus stores the new timer, unit and object references
 template <class SetFocus>

@@ -32,6 +32,20 @@ struct View {
 /// Larger depth is closer to the viewer.
 using Matrix = std::array<float, 12>;
 
+/// Project a world point to the nearest screen pixel in the live viewport.
+/// @param m camera transform
+/// @param x horizontal map coordinate in pixels
+/// @param height elevation in pixels
+/// @param z vertical map coordinate in pixels
+/// @return screen column and row relative to the viewport
+[[nodiscard]] inline std::array<int32_t, 2>
+screen_point(const Matrix& m, float x, float height, float z) noexcept {
+    return {
+        static_cast<int32_t>(std::lround(m[0] * x + m[1] * height + m[2] * z + m[3])),
+        static_cast<int32_t>(std::lround(m[4] * x + m[5] * height + m[6] * z + m[7]))
+    };
+}
+
 /// Hold constant barycentric coefficients for repeated screen-point queries.
 struct PreparedTriangle {
     double first_x{};

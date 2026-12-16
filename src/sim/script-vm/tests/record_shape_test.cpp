@@ -802,6 +802,50 @@ void unit_value_hook() {
         "a set inside the caller's range did not reach the hook"
     );
 
+    hooks.got.clear();
+    hooks.set.clear();
+    profile.hooks.query_common_values = true;
+    profile.hooks.random_bounded = [](void*, uint32_t bound) {
+        require(bound == 4, "map random bounds");
+        return 2u;
+    };
+    vm::Vm map(
+        owning_program(
+            {vm::opcode::push_constant,
+             20,
+             vm::opcode::get_unit_value,
+             vm::opcode::pop_static,
+             0,
+             vm::opcode::push_constant,
+             1,
+             vm::opcode::push_constant,
+             4,
+             vm::opcode::random,
+             vm::opcode::pop_static,
+             1,
+             vm::opcode::push_constant,
+             2,
+             vm::opcode::push_constant,
+             0,
+             vm::opcode::set_unit_value,
+             vm::opcode::return_},
+            {0},
+            2
+        ),
+        profile
+    );
+    require(map.start(0).ok() && map.tick(0).ok(), "map query required a unit host");
+    require(
+        map.static_value(0) == 9 && hooks.got.size() == 1 && hooks.got[0] == 20,
+        "map query did not reach the map hook"
+    );
+
+    require(map.static_value(1) == 3, "map random did not include the lower bound");
+    require(
+        hooks.set.size() == 1 && hooks.set[0] == std::pair<int32_t, int32_t>{2, 0},
+        "the scripted defeat did not reach the map hook"
+    );
+
     QuietHost plain_host;
     vm::Vm plain(
         owning_program(
@@ -984,6 +1028,8 @@ void bound_word_deepens_the_stack() {
     profile.hooks.context = &hooks;
     profile.hooks.mission_command = mission_command;
     profile.opcodes[0] = {0x10073000U, vm::OpcodeEffect::mission_command};
+    const char* error = nullptr;
+    profile.hooks.mission_error = &error;
     std::vector<uint32_t> code;
     for (int index = 0; index < 40; ++index) {
         code.push_back(0x10073000U);
@@ -998,6 +1044,14 @@ void bound_word_deepens_the_stack() {
     require(machine.start(0).ok() && machine.tick(0).ok(), "the deep bound script faulted");
     require(
         machine.context(0).stack_pointer == 39, "the deep bound script did not push once per call"
+    );
+    error = "map orders";
+    require(machine.start(0).ok(), "new map call failed to start");
+    const auto stopped = machine.tick(0);
+    require(
+        !stopped.ok() && stopped.error->code == vm::ErrorCode::missing_host &&
+            stopped.error->message == error && stopped.error->pc == 0,
+        "missing map command was ignored"
     );
 }
 

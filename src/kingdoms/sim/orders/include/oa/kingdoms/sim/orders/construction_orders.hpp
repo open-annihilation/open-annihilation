@@ -517,6 +517,25 @@ struct BuildTransitions {
     void (*damage)(void*, KingdomsUnit&, KingdomsUnit&, int32_t, int32_t, int32_t){};
 };
 
+/// Carries a fraction of a health point between repair steps.
+/// @param[in,out] builder worker or the regenerating unit itself
+/// @param[in,out] target unit receiving the healing hit
+/// @param amount work before the definition's rate and seat ratio
+/// @param charge nonzero for work charged to the builder's seat
+/// @param type target definition
+/// @param[in,out] pool builder's mana pool, optional for free healing
+/// @param transitions hit delivery before the fraction is written
+/// @return zero at or above maximum health, one after submitting a hit
+[[nodiscard]] int32_t sim_apply_scaled_repair(
+    KingdomsUnit& builder,
+    KingdomsUnit& target,
+    float amount,
+    uint8_t charge,
+    const KingdomsUnitDef& type,
+    KingdomsPlayerPool* pool,
+    const BuildTransitions& transitions
+);
+
 /// Applies the builder's work, including the pool's production ratio and available mana.
 /// @param[in,out] builder worker performing the order
 /// @param[in,out] target object being built or dismantled

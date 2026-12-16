@@ -396,7 +396,7 @@ void issue_named(KingdomsUnit& unit, const char* name, const BuilderSquadHooks& 
     if ((weapon->flags & OA_KINGDOMS_WEAPON_NO_AIR) != 0 && klass == 2) {
         return false;
     }
-    if (need(hooks.unit_worth, "unit_worth")(hooks.context, other) == 0) {
+    if (need(hooks.weapon_damage, "weapon_damage")(hooks.context, *weapon, other) == 0) {
         return false;
     }
     int32_t flag = 0;
@@ -482,7 +482,7 @@ void play_reaction_sound(
         need(hooks.play_alarm, "play_alarm")(hooks.context, self);
         return;
     }
-    if (need(hooks.sound_playing, "sound_playing")(hooks.context, self) == 0) {
+    if (need(hooks.on_screen, "on_screen")(hooks.context, self) == 0) {
         need(hooks.play_unit_sound, "play_unit_sound")(hooks.context, self);
     }
 }
@@ -576,7 +576,7 @@ void place_or_keep(
     if (game.phase_timer.phase_marks != 0) {
         need(hooks.phase_mark, "phase_mark")(hooks.context, game.phase_timer, k_mark_before);
     }
-    const MotionView* motion = need(hooks.unit_motion, "unit_motion")(hooks.context, builder);
+    const movement::Motion* motion = need(hooks.unit_motion, "unit_motion")(hooks.context, builder);
     if (motion == nullptr) {
         not_implemented("unit_motion");
     }
@@ -598,7 +598,7 @@ void place_or_keep(
     const int32_t range_pair = static_cast<int32_t>(static_cast<uint16_t>(range)) |
                                (static_cast<int32_t>(static_cast<uint16_t>(range)) << 16);
     const bool open =
-        motion->gate == 0 ||
+        motion->movement_class == 0 ||
         need(hooks.probe_placement, "probe_placement")(
             hooks.context, packed_cell, packed_foot, target_cell, range_pair, k_issue_one, water
         ) != 0;
@@ -778,12 +778,12 @@ void sim_activate_around_unit(
                     other->seat_byte != unit.seat_byte || other->motion == 0) {
                     continue;
                 }
-                const MotionView* motion =
+                const movement::Motion* motion =
                     need(hooks.unit_motion, "unit_motion")(hooks.context, *other);
                 if (motion == nullptr) {
                     not_implemented("unit_motion");
                 }
-                if (motion->yard != 0 || yard_on_footprint(game, *other, hooks)) {
+                if (motion->speed != 0 || yard_on_footprint(game, *other, hooks)) {
                     found = true;
                     break;
                 }

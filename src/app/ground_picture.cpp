@@ -117,6 +117,11 @@ struct ClassicCard {
     card::Executor executor{};
     std::vector<uint8_t> rgba{};
 
+    explicit ClassicCard(SDL_Renderer* renderer) : device(renderer) {
+        if (!executor.open(device, texture_limit))
+            throw std::runtime_error(executor.error());
+    }
+
     void place(const GroundMaterial& sprite) {
         rgba.resize(static_cast<std::size_t>(sprite.width) * sprite.height * channels);
         write_sprite(sprite, rgba.data(), sprite.width);
@@ -163,7 +168,12 @@ struct Picture {
 };
 
 /// Draw the classic layers or place the desktop over the live readback.
-void compose(Picture& picture, const seam::Scene& scene, bool turned) {
+void compose(
+    Picture& picture,
+    const seam::Scene& scene,
+    bool turned,
+    std::span<const GroundLabel> labels = {}
+) {
     const auto& ground = *static_cast<const GroundView*>(scene.prepared);
     const int width = static_cast<int>(scene.view.width);
     const int height = static_cast<int>(scene.view.height);
@@ -187,6 +197,11 @@ void compose(Picture& picture, const seam::Scene& scene, bool turned) {
         texture.update(reinterpret_cast<const uint8_t*>(source.data()), stride, channels);
         draw_one_to_one(device.get(), texture, nullptr, nullptr, SDL_SCALEMODE_NEAREST);
     };
+    if (!labels.empty()) {
+        ClassicCard card{device.get()};
+        for (const auto& label : labels)
+            card.place(label.picture);
+    }
     if (!turned) {
         if (picture.mode == Renderer::hardware_2d) {
             std::vector<uint32_t> source(picture.pixels.size());
@@ -195,8 +210,6 @@ void compose(Picture& picture, const seam::Scene& scene, bool turned) {
             picture.path = "SDL software texture";
         } else {
             ClassicCard card{device.get()};
-            if (!card.executor.open(card.device, texture_limit))
-                throw std::runtime_error(card.executor.error());
             card_ground(card.executor, ground);
             if (!SDL_FlushRenderer(device.get()))
                 throw_present_error("SDL_FlushRenderer");
@@ -290,7 +303,10 @@ struct Video {
 /// Resolve packed blends and sight on the painted map before lifting the mesh.
 /// Outside the recorded viewport there is no sight information.
 void shade_playfield(
-    const GroundView& ground, std::vector<uint8_t>& atlas, std::vector<GroundMaterial>& cutouts
+    const GroundView& ground,
+    std::vector<uint8_t>& atlas,
+    std::vector<GroundMaterial>& cutouts,
+    std::vector<GroundLabel>& labels
 ) {
     const auto& w = *ground.window;
     const int pitch = static_cast<int>(w.screen_width * channels);
@@ -310,7 +326,7 @@ void shade_playfield(
             pitch
         ))
         throw_present_error("SDL_ConvertPixels");
-    ground.finish(ground.context, pixels, {.standing = &cutouts});
+    ground.finish(ground.context, pixels, {.standing = &cutouts, .labels = &labels});
     std::fill(atlas.begin(), atlas.end(), 0);
     if (!SDL_ConvertPixels(
             width,
@@ -343,8 +359,9 @@ void live(void* context, const seam::Scene& scene) {
     auto atlas = ground_pixels(ground);
     const auto* window = ground.window;
     std::vector<GroundMaterial> cutouts;
+    std::vector<GroundLabel> labels;
     if (window)
-        shade_playfield(ground, atlas, cutouts);
+        shade_playfield(ground, atlas, cutouts, labels);
     renderer_proof_scene::AtlasShelf shelf{ground.width, texture_limit, ground.height};
     std::vector<renderer_proof_scene::AtlasRect> materials;
     for (const auto& sprite : cutouts) {
@@ -452,8 +469,23 @@ void live(void* context, const seam::Scene& scene) {
             static_cast<int>(scene.view.width * channels)
         ))
         throw_present_error("SDL_ConvertPixels");
-    if (window)
-        compose(picture, scene, true);
+    if (window) {
+        // Move the anchor with its unit but retain the label's pixel size and orientation.
+        for (auto& label : labels) {
+            const auto map_x = label.x - static_cast<int32_t>(ground.left);
+            const auto map_z = label.z - static_cast<int32_t>(ground.top);
+            const auto [column, row] = camera::screen_point(
+                matrix,
+                static_cast<float>(map_x),
+                static_cast<float>(label.elevation),
+                static_cast<float>(map_z)
+            );
+            label.picture.left += column - (map_x - static_cast<int32_t>(window->x));
+            label.picture.top +=
+                row - (map_z - (label.elevation >> 1) - static_cast<int32_t>(window->y));
+        }
+        compose(picture, scene, true, labels);
+    }
 }
 #endif
 
@@ -577,7 +609,9 @@ void present_ground(
 } // namespace
 
 GroundPresenter ground_presenter(Options& options) {
-    if (options.terrain_map.empty() || (options.match_ticks && options.snapshot.empty()))
+    const bool chapter = options.match_ticks && !options.input_events.empty();
+    if ((!chapter && options.terrain_map.empty()) ||
+        (options.match_ticks && options.snapshot.empty()))
         return {};
     // The shell has parsed these options and its presenter honours them.
     // Leave every other option for the game to check.

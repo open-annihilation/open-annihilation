@@ -23,6 +23,7 @@
 
 namespace {
 using oa::kingdoms::KingdomsGame;
+using oa::kingdoms::sim::movement::Motion;
 using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
@@ -1007,7 +1008,7 @@ struct Strike {
     KingdomsUnit* neighbor = &units[3];
     KingdomsUnitDef definition{};
     KingdomsWeapon weapon{};
-    MotionView motion{};
+    Motion motion{};
     SeatPicture* pictures[10]{};
     SeatPicture picture{};
     OrderPiece part[4]{};
@@ -1196,7 +1197,7 @@ struct Strike {
         builders.context = this;
         builders.slot_weapon = hooks.slot_weapon;
         builders.unit_definition = hooks.unit_definition;
-        builders.unit_motion = [](void* c, const KingdomsUnit&) -> const MotionView* {
+        builders.unit_motion = [](void* c, const KingdomsUnit&) -> const Motion* {
             return &world(c).motion;
         };
         builders.unit_owner = [](void* c, const KingdomsUnit&) { return &world(c).seat; };
@@ -4588,7 +4589,7 @@ struct WalkFixture {
     bool checked_bad_type{};
     BuilderSquadHooks squads{};
     oa::kingdoms::sim::map::MapPlot plots[1]{};
-    MotionView motion{};
+    Motion motion{};
     OrderQueueEnv queue{};
     uint8_t script_kind{};
 
@@ -4648,7 +4649,7 @@ struct WalkFixture {
             auto& x = get(ctx);
             return UnitRange{x.units, x.units + 2};
         };
-        squads.unit_motion = [](void* ctx, const KingdomsUnit& unit) -> const MotionView* {
+        squads.unit_motion = [](void* ctx, const KingdomsUnit& unit) -> const Motion* {
             auto& x = get(ctx);
             OA_CHECK(&unit == &x.units[2]);
             return &x.motion;
@@ -4749,7 +4750,7 @@ struct WalkFixture {
         game.map_tiles_x = 1;
         game.map_tiles_y = 1;
         plots[0].ground_unit = c.plots_ground;
-        motion.yard = c.motion_yard;
+        motion.speed = c.motion_yard;
         script_kind = c.script_kind;
         units[2].seat_byte = 3;
         units[2].motion = 1;

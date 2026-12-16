@@ -12846,11 +12846,12 @@ void check_order_events() {
     }
 }
 
-void check_departure(const ClearCallbacksCase& row) {
+void check_departure(const ClearCallbacksCase& row, oa_ref32 slot) {
     static KingdomsGame game{};
     game.unit_array_begin = 1;
     KingdomsUnit unit{};
-    orders::KingdomsOrder nodes[3]{};
+    // The target word alternates between aligned and unaligned slots.
+    alignas(uint32_t) orders::KingdomsOrder nodes[3]{};
     uint8_t usage[3]{};
     orders::OrderStore store{nodes, usage, 3};
     orders::OrderQueueEnv queue{};
@@ -12859,9 +12860,9 @@ void check_departure(const ClearCallbacksCase& row) {
     queue.unit_count = 1;
     queue.orders = &store;
     if (row.actor_head.buffer == clear_callbacks_node) {
-        unit.callback_list = 1;
-        nodes[1].target = game.unit_array_begin;
-        nodes[1].self = 1;
+        unit.callback_list = slot;
+        nodes[slot].target = game.unit_array_begin;
+        nodes[slot].self = 1;
     }
     uint32_t notified{};
     queue.hooks.context = &notified;
@@ -12872,7 +12873,7 @@ void check_departure(const ClearCallbacksCase& row) {
     OA_CHECK(notified == row.call_count);
     if (row.call_count)
         OA_CHECK(clear_callbacks_calls[row.first_call].arguments[0].buffer == clear_callbacks_node);
-    OA_CHECK(!unit.callback_list && !nodes[1].target);
+    OA_CHECK(!unit.callback_list && !nodes[slot].target);
     for (uint32_t i = 0; i < row.change_count; ++i) {
         const auto& c = clear_callbacks_changes[row.first_change + i];
         OA_CHECK(c.buffer == clear_callbacks_actor);
@@ -13101,8 +13102,10 @@ int main() {
     check_order_events();
     check_goal_marks();
     check_goal_changes();
-    for (const auto& row : clear_callbacks_cases)
-        check_departure(row);
+    for (const auto& row : clear_callbacks_cases) {
+        check_departure(row, 1);
+        check_departure(row, 2);
+    }
     check_layout();
     check_features();
     check_order_set_kind();

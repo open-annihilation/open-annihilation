@@ -116,6 +116,14 @@ struct MatchStartArgs {
     /// An interactive start can report the first unavailable mission service
     /// and discard this match. Without a destination, a missing call is fatal.
     std::string_view* missing_service{};
+
+    /// Runs a loading operation or reports the first missing service to the caller.
+    /// @param operation service to call
+    /// @param context owner of the service
+    /// @param name name to report when the service is unavailable
+    /// @return true when loading can continue
+    [[nodiscard]] bool
+    run(void (*operation)(void*), void* context, std::string_view name) const noexcept;
 };
 
 /// Records the simulation step passes to the unit routines it calls.

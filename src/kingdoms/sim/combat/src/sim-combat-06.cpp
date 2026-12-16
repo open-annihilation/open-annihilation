@@ -38,6 +38,13 @@ T* need(T* value, const char* name) {
     return value;
 }
 
+/// Replaces both target words while keeping the last resolved world point.
+void write_unit_target(KingdomsWeaponSlot& weapon, WeaponTarget target, uint16_t index) {
+    target.unit_or_x = static_cast<int16_t>(index);
+    target.marker_or_z = unit_target;
+    std::memcpy(weapon.block_after_weapon, &target, sizeof target);
+}
+
 /// Visits the selected slots in order. Clearing a target can change later slots.
 void change_busy(KingdomsUnit& unit, uint8_t slot, bool busy, const TargetHooks& hooks) {
     constexpr auto all = std::size(KingdomsUnit{}.weapons);
@@ -168,16 +175,27 @@ KingdomsUnit* sim_weapon_target(const ShotEnv& env, KingdomsUnit& unit, uint32_t
     return nullptr;
 }
 
+void sim_set_weapon_target(
+    const ShotEnv& env, KingdomsUnit& unit, const KingdomsUnit& target, uint32_t slot
+) {
+    constexpr uint32_t retained_dirty_bits = 0xfe08ffffu;
+    if (slot >= std::size(unit.weapons))
+        not_implemented("weapon slot");
+    if (!selected_slot(env, unit, slot))
+        return;
+    auto& weapon = unit.weapons[slot];
+    write_unit_target(weapon, read_target(weapon), target.slot_index);
+    unit.dirty_bits &= retained_dirty_bits;
+}
+
 void sim_clear_weapon_target(const ShotEnv& env, KingdomsUnit& unit, uint32_t slot) {
     if (slot >= std::size(unit.weapons))
         not_implemented("weapon slot");
     auto& weapon = unit.weapons[slot];
-    auto target = read_target(weapon);
+    const auto target = read_target(weapon);
     if (target.unit_or_x == 0 && target.marker_or_z == unit_target)
         return;
-    target.unit_or_x = 0;
-    target.marker_or_z = unit_target;
-    std::memcpy(weapon.block_after_weapon, &target, sizeof target);
+    write_unit_target(weapon, target, 0);
 
     if (!selected_slot(env, unit, slot))
         return;

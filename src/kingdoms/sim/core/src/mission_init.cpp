@@ -51,6 +51,17 @@ void reserve_points(KingdomsGame& game, const MissionSetup& setup) noexcept {
 
 } // namespace
 
+bool MatchStartArgs::run(
+    void (*operation)(void*), void* context, std::string_view name
+) const noexcept {
+    if (!operation && missing_service) {
+        *missing_service = name;
+        return false;
+    }
+    required(operation, name)(context);
+    return !missing_service || missing_service->empty();
+}
+
 void core_init_mission_state(
     KingdomsGame& game, MatchClock& clock, const MatchStartArgs& start, const TickHooks& hooks
 ) noexcept {
@@ -60,12 +71,7 @@ void core_init_mission_state(
     if (start.missing_service)
         *start.missing_service = {};
     const auto run = [&](void (*operation)(void*), std::string_view name) {
-        if (!operation && start.missing_service) {
-            *start.missing_service = name;
-            return false;
-        }
-        required(operation, name)(context);
-        return !start.missing_service || start.missing_service->empty();
+        return start.run(operation, context, name);
     };
     if (!run(services.clear_messages, "clear_message_ring"))
         return;

@@ -232,17 +232,15 @@ void mouse_look_update(Game& game, const CursorSink& cursor) noexcept {
 }
 
 void camera_to_start_entry(Game& game, const StartEntry* entries, int32_t count) noexcept {
-    if (entries == nullptr)
-        return;
-    for (int32_t index = 0; index < count; ++index) {
-        const auto& entry = entries[index];
-        if (entry.kind == 1 && entry.index == 0) {
-            camera_set_position(
-                game, entry.x - half_view_width(game), entry.y - half_view_height(game), 0
-            );
-            return;
-        }
-    }
+    base::geometry::camera_to_start_entry(
+        entries,
+        count,
+        game.viewport_width,
+        game.viewport_height,
+        [](const StartEntry& entry) { return entry.index; },
+        [](const StartEntry& entry) { return entry.y; },
+        [&](int32_t x, int32_t y, int32_t glide) { camera_set_position(game, x, y, glide); }
+    );
 }
 
 void camera_store_slot(Game& game, int32_t slot) noexcept {

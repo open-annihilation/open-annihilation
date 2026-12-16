@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders/chase_orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/combat/trails.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/test/check.hpp"
 
@@ -170,31 +171,31 @@ void saw(const char* name, int32_t a = 0, int32_t b = 0) {
         active->seen[active->seen_n++] = World::Seen{name, a, b};
 }
 
-void script_id(uint8_t* slot, const char* name) {
+void script_id(void*, uint8_t* slot, const char* name) {
     saw("script_id", 0, 0);
     if (active->script_n < 4)
         active->scripts[active->script_n++] = name;
     *slot = active->script_byte;
 }
 
-void apply_script(KingdomsOrder& order, uint8_t script) {
+void apply_script(void*, KingdomsOrder& order, uint8_t script) {
     active->applied = script;
     active->applied_n += 1;
     order.kind = script;
 }
 
-KingdomsOrder* allocate_order(uint32_t bytes) {
+KingdomsOrder* allocate_order(void*, uint32_t bytes) {
     active->allocated = static_cast<int32_t>(bytes);
     saw("allocate", static_cast<int32_t>(bytes), 0);
     return &active->formation;
 }
 
-void release_order(KingdomsOrder*) {
+void release_order(void*, KingdomsOrder*) {
     active->released += 1;
     saw("release", 0, 0);
 }
 
-KingdomsOrder* make_order(KingdomsOrder& slot, const FormationDraft& draft) {
+KingdomsOrder* make_order(void*, KingdomsOrder& slot, const FormationDraft& draft) {
     active->draft = draft;
     saw("make_order", draft.script, draft.counter);
     slot = {};
@@ -202,53 +203,53 @@ KingdomsOrder* make_order(KingdomsOrder& slot, const FormationDraft& draft) {
     return &slot;
 }
 
-void queue_order(KingdomsUnit&, KingdomsOrder&) {
+void queue_order(void*, KingdomsUnit&, KingdomsOrder&) {
     active->queued += 1;
     saw("queue", 0, 0);
 }
 
-void destroy_order(KingdomsOrder&) {
+void destroy_order(void*, KingdomsOrder&) {
     active->destroyed += 1;
     saw("destroy", 0, 0);
 }
 
-void sleep_order(KingdomsOrder&, int32_t ticks) {
+void sleep_order(void*, KingdomsOrder&, int32_t ticks) {
     active->slept += 1;
     active->sleep_ticks = ticks;
     saw("sleep", ticks, 0);
 }
 
-void replace_bound(KingdomsOrder&, int32_t value) {
+void replace_bound(void*, KingdomsOrder&, int32_t value) {
     active->replaced += 1;
     active->replace_value = value;
     saw("replace", value, 0);
 }
 
-void circle_goal(KingdomsOrder&, const CellPoint& point, int32_t radius) {
+void circle_goal(void*, KingdomsOrder&, const CellPoint& point, int32_t radius) {
     active->circles += 1;
     active->circle_at = point;
     active->circle_radius = radius;
 }
 
-void ring_goal(KingdomsOrder&, const CellPoint& point, int32_t outer, int32_t inner) {
+void ring_goal(void*, KingdomsOrder&, const CellPoint& point, int32_t outer, int32_t inner) {
     active->rings += 1;
     active->ring_at = point;
     active->ring_outer = outer;
     active->ring_inner = inner;
 }
 
-void rect_goal(KingdomsOrder&, uint32_t cell, uint32_t footprint) {
+void rect_goal(void*, KingdomsOrder&, uint32_t cell, uint32_t footprint) {
     active->rects += 1;
     active->rect_cell = cell;
     active->rect_foot = footprint;
 }
 
-uint8_t selected_weapon(KingdomsUnit&) {
+uint8_t selected_weapon(void*, KingdomsUnit&) {
     active->selected_n += 1;
     return active->selected;
 }
 
-uint8_t behavior_query(const KingdomsWeapon&, uint32_t method) {
+uint8_t behavior_query(void*, const KingdomsWeapon&, uint32_t method) {
     saw("behavior", static_cast<int32_t>(method), 0);
     if (active->method_n < 8)
         active->methods[active->method_n++] = method;
@@ -257,13 +258,13 @@ uint8_t behavior_query(const KingdomsWeapon&, uint32_t method) {
     return active->behavior_default;
 }
 
-int32_t damage_accepts(const KingdomsWeapon&, KingdomsUnit&) {
+int32_t damage_accepts(void*, const KingdomsWeapon&, KingdomsUnit&) {
     active->damage_n += 1;
     saw("damage", 0, 0);
     return active->damage_result;
 }
 
-int32_t within_span(KingdomsUnit&, int32_t mode, int32_t limit) {
+int32_t within_span(void*, KingdomsUnit&, int32_t mode, int32_t limit) {
     active->span_n += 1;
     active->span_mode = mode;
     active->span_limit = limit;
@@ -271,74 +272,74 @@ int32_t within_span(KingdomsUnit&, int32_t mode, int32_t limit) {
     return active->span_result;
 }
 
-void leave_squad(KingdomsUnit&) {
+void leave_squad(void*, KingdomsUnit&) {
     active->left += 1;
 }
 
-int32_t weapon_range(KingdomsUnit&, int32_t slot) {
+int32_t weapon_range(void*, KingdomsUnit&, int32_t slot) {
     active->range_n += 1;
     saw("range", slot, 0);
     return active->range;
 }
 
-int32_t weapon_min_range(KingdomsUnit&, int32_t slot) {
+int32_t weapon_min_range(void*, KingdomsUnit&, int32_t slot) {
     saw("minrange", slot, 0);
     return active->minimum;
 }
 
-int32_t can_hit(KingdomsUnit&, KingdomsUnit&, int32_t slot) {
+int32_t can_hit(void*, KingdomsUnit&, KingdomsUnit&, int32_t slot) {
     saw("can_hit", slot, 0);
     return active->hit;
 }
 
-int32_t inside_min_range(KingdomsUnit&, KingdomsUnit&, int32_t) {
+int32_t inside_min_range(void*, KingdomsUnit&, KingdomsUnit&, int32_t) {
     return active->blocked;
 }
 
-int32_t accepts_point(KingdomsUnit&, const CellPoint&, int32_t) {
+int32_t accepts_point(void*, KingdomsUnit&, const CellPoint&, int32_t) {
     const int32_t value =
         active->accepts_i < active->accept_n ? active->accept_seq[active->accepts_i] : 0;
     active->accepts_i += 1;
     return value;
 }
 
-void aim_ground(KingdomsUnit&, const CellPoint&, int32_t slot) {
+void aim_ground(void*, KingdomsUnit&, const CellPoint&, int32_t slot) {
     if (active->aims < 4)
         active->aim_slot[active->aims] = slot;
     active->aims += 1;
 }
 
-void assign_target(KingdomsUnit&, KingdomsUnit&, int32_t slot) {
+void assign_target(void*, KingdomsUnit&, KingdomsUnit&, int32_t slot) {
     active->assigned += 1;
     saw("assign", slot, 0);
 }
 
-KingdomsUnit* weapon_target(KingdomsUnit&, int32_t) {
+KingdomsUnit* weapon_target(void*, KingdomsUnit&, int32_t) {
     return active->aimed;
 }
 
-void set_busy(KingdomsUnit&, int32_t which) {
+void set_busy(void*, KingdomsUnit&, int32_t which) {
     active->busy_n += 1;
     active->busy_which = which;
 }
 
-void clear_busy(KingdomsUnit&, int32_t which) {
+void clear_busy(void*, KingdomsUnit&, int32_t which) {
     active->cleared += 1;
     active->clear_which = which;
     saw("clear_busy", which, 0);
 }
 
-KingdomsUnit* nearby_builder(KingdomsUnit&) {
+KingdomsUnit* nearby_builder(void*, KingdomsUnit&) {
     active->nearby_n += 1;
     return active->nearby;
 }
 
-void rebind(KingdomsOrder&, KingdomsUnit* unit) {
+void rebind(void*, KingdomsOrder&, KingdomsUnit* unit) {
     active->rebound += 1;
     active->rebound_at = unit;
 }
 
-int32_t feature_cell(const CellPoint&, uint32_t& cell, uint32_t& footprint) {
+int32_t feature_cell(void*, const CellPoint&, uint32_t& cell, uint32_t& footprint) {
     if (!active->feature_writes)
         return active->feature_word;
     cell = active->feature_cell;
@@ -346,7 +347,7 @@ int32_t feature_cell(const CellPoint&, uint32_t& cell, uint32_t& footprint) {
     return active->feature_word;
 }
 
-bool movement_open(const KingdomsUnit&) {
+bool movement_open(void*, const KingdomsUnit&) {
     return active->motion_open;
 }
 
@@ -791,6 +792,134 @@ inline constexpr SuppressOrderCall suppress_order_calls[] = {
     {suppress_order_calls_queue, 2, {{suppress_order_unit, 0}, {suppress_order_made, 0}}, {-1, 0}},
 };
 // End of reference cases msxkzzsmsw.
+
+// Reference cases, generated: set xkkzzrwhzp, 4 cases. Do not edit by hand.
+enum OpeningSelectionBuffer : int8_t { opening_selection_unit, opening_selection_target, opening_selection_definition, opening_selection_target_definition, opening_selection_weapon, opening_selection_behavior, opening_selection_methods, opening_selection_motion, opening_selection_target_motion, opening_selection_order, opening_selection_made, opening_selection_game, opening_selection_features };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct OpeningSelectionRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct OpeningSelectionCase {
+    const char* name{};
+    OpeningSelectionRef unit_ref{};
+    OpeningSelectionRef order_ref{};
+    uint32_t events{};
+    OpeningSelectionRef unit_motion{};
+    int32_t unit_pos_x{};
+    int32_t unit_pos_y{};
+    int32_t unit_pos_z{};
+    int16_t unit_cell_x{};
+    int16_t unit_cell_z{};
+    int16_t unit_foot_x{};
+    int16_t unit_foot_z{};
+    OpeningSelectionRef unit_definition{};
+    uint32_t unit_flags{};
+    OpeningSelectionRef unit_spell0{};
+    OpeningSelectionRef unit_spell1{};
+    OpeningSelectionRef unit_spell2{};
+    OpeningSelectionRef target_motion{};
+    int32_t target_pos_x{};
+    int32_t target_pos_y{};
+    int32_t target_pos_z{};
+    int16_t target_cell_x{};
+    int16_t target_cell_z{};
+    int16_t target_foot_x{};
+    int16_t target_foot_z{};
+    OpeningSelectionRef target_definition{};
+    uint32_t target_flags{};
+    OpeningSelectionRef definition_weapon{};
+    uint32_t definition_traits{};
+    uint32_t target_definition_traits{};
+    OpeningSelectionRef weapon_behavior{};
+    uint32_t weapon_flags{};
+    OpeningSelectionRef behavior_methods{};
+    uint8_t order_state{};
+    uint32_t order_pieces{};
+    OpeningSelectionRef order_target{};
+    int32_t order_x{};
+    int32_t order_y{};
+    int32_t order_z{};
+    int32_t order_count{};
+    int32_t order_extra{};
+    int32_t order_limit{};
+    uint32_t order_marks{};
+    uint8_t made_kind{};
+    OpeningSelectionRef game_units_begin{};
+    OpeningSelectionRef game_units_end{};
+    int32_t game_feature_defs{};
+    int32_t game_feature_count{};
+    OpeningSelectionRef game_features{};
+    OpeningSelectionRef game_pointer{};
+    uint32_t random_state{};
+    int32_t result{};
+    bool random_state_written{};
+    uint32_t random_state_after{};
+    /// Index into opening_selection_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into opening_selection_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr OpeningSelectionCase opening_selection_cases[] = {
+    {"first equipped", {opening_selection_unit, 0}, {opening_selection_order, 0}, 0u, {opening_selection_motion, 0}, 65536, 0, 131072, 0, 0, 0, 0, {opening_selection_definition, 0}, 150994945u, {opening_selection_weapon, 0}, {-1, 0}, {-1, 0}, {opening_selection_target_motion, 0}, 0, 0, 0, 0, 0, 0, 0, {opening_selection_target_definition, 0}, 16777217u, {opening_selection_weapon, 0}, 0u, 0u, {opening_selection_behavior, 0}, 0u, {opening_selection_methods, 0}, 0u, 0u, {opening_selection_target, 0}, 0, 0, 0, 0, 0, 0, 0u, 0u, {opening_selection_target, 0}, {-1, 939529016}, 8, 8, {opening_selection_features, 0}, {opening_selection_game, 0}, 1u, 1, false, 0, 0, 2, 0, 5},
+    {"second equipped", {opening_selection_unit, 0}, {opening_selection_order, 0}, 0u, {opening_selection_motion, 0}, 65536, 0, 131072, 0, 0, 0, 0, {opening_selection_definition, 0}, 150994945u, {-1, 0}, {opening_selection_weapon, 0}, {-1, 0}, {opening_selection_target_motion, 0}, 0, 0, 0, 0, 0, 0, 0, {opening_selection_target_definition, 0}, 16777217u, {opening_selection_weapon, 0}, 0u, 0u, {opening_selection_behavior, 0}, 0u, {opening_selection_methods, 0}, 0u, 0u, {opening_selection_target, 0}, 0, 0, 0, 0, 0, 0, 0u, 0u, {opening_selection_target, 0}, {-1, 939529016}, 8, 8, {opening_selection_features, 0}, {opening_selection_game, 0}, 1u, 1, false, 0, 2, 3, 5, 5},
+    {"third equipped", {opening_selection_unit, 0}, {opening_selection_order, 0}, 0u, {opening_selection_motion, 0}, 65536, 0, 131072, 0, 0, 0, 0, {opening_selection_definition, 0}, 150994945u, {-1, 0}, {-1, 0}, {opening_selection_weapon, 0}, {opening_selection_target_motion, 0}, 0, 0, 0, 0, 0, 0, 0, {opening_selection_target_definition, 0}, 16777217u, {opening_selection_weapon, 0}, 0u, 0u, {opening_selection_behavior, 0}, 0u, {opening_selection_methods, 0}, 0u, 0u, {opening_selection_target, 0}, 0, 0, 0, 0, 0, 0, 0u, 0u, {opening_selection_target, 0}, {-1, 939529016}, 8, 8, {opening_selection_features, 0}, {opening_selection_game, 0}, 1u, 1, false, 0, 5, 3, 10, 5},
+    {"automatic selection", {opening_selection_unit, 0}, {opening_selection_order, 0}, 0u, {opening_selection_motion, 0}, 65536, 0, 131072, 0, 0, 0, 0, {opening_selection_definition, 0}, 3372220417u, {-1, 0}, {opening_selection_weapon, 0}, {-1, 0}, {opening_selection_target_motion, 0}, 0, 0, 0, 0, 0, 0, 0, {opening_selection_target_definition, 0}, 16777217u, {opening_selection_weapon, 0}, 65536u, 0u, {opening_selection_behavior, 0}, 0u, {opening_selection_methods, 0}, 0u, 0u, {opening_selection_target, 0}, 0, 0, 0, 0, 0, 0, 0u, 0u, {opening_selection_target, 0}, {-1, 939529016}, 8, 8, {opening_selection_features, 0}, {opening_selection_game, 0}, 1u, 1, false, 0, 8, 3, 15, 5},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct OpeningSelectionChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr OpeningSelectionChange opening_selection_changes[] = {
+    {opening_selection_order, 36, 0x01},
+    {opening_selection_order, 44, 0x02},
+    {opening_selection_order, 36, 0x01},
+    {opening_selection_order, 44, 0x02},
+    {opening_selection_order, 78, 0x01},
+    {opening_selection_order, 36, 0x01},
+    {opening_selection_order, 44, 0x02},
+    {opening_selection_order, 78, 0x02},
+    {opening_selection_order, 36, 0x01},
+    {opening_selection_order, 44, 0x02},
+    {opening_selection_order, 78, 0x01},
+};
+enum OpeningSelectionCalled : uint8_t { opening_selection_calls_beh14, opening_selection_calls_beh1c, opening_selection_calls_beh20, opening_selection_calls_script_id, opening_selection_calls_apply_script, opening_selection_calls_alloc, opening_selection_calls_make_order, opening_selection_calls_queue, opening_selection_calls_destroy, opening_selection_calls_free, opening_selection_calls_sleep, opening_selection_calls_replace_bound, opening_selection_calls_circle, opening_selection_calls_ring, opening_selection_calls_rect, opening_selection_calls_damage, opening_selection_calls_span, opening_selection_calls_leave, opening_selection_calls_weapon_range, opening_selection_calls_minrange, opening_selection_calls_can_hit, opening_selection_calls_inside_min, opening_selection_calls_accepts, opening_selection_calls_aim_ground, opening_selection_calls_assign, opening_selection_calls_weapon_target, opening_selection_calls_set_busy, opening_selection_calls_clear_busy, opening_selection_calls_nearby, opening_selection_calls_rebind, opening_selection_calls_reach, opening_selection_calls_plot_world, opening_selection_calls_plot_cell, opening_selection_calls_feature_cell, opening_selection_calls_random, opening_selection_calls_direction, opening_selection_calls_sin, opening_selection_calls_cos };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct OpeningSelectionCall {
+    OpeningSelectionCalled called{};
+    uint8_t argument_count{};
+    OpeningSelectionRef arguments[3]{};
+    OpeningSelectionRef result{};
+};
+inline constexpr OpeningSelectionCall opening_selection_calls[] = {
+    {opening_selection_calls_beh14, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_beh1c, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_beh20, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_damage, 2, {{opening_selection_weapon, 0}, {opening_selection_target, 0}}, {-1, 1}},
+    {opening_selection_calls_span, 3, {{opening_selection_unit, 0}, {-1, 1}, {-1, 5}}, {-1, 0}},
+    {opening_selection_calls_beh14, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_beh1c, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_beh20, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_damage, 2, {{opening_selection_weapon, 0}, {opening_selection_target, 0}}, {-1, 1}},
+    {opening_selection_calls_span, 3, {{opening_selection_unit, 0}, {-1, 1}, {-1, 5}}, {-1, 0}},
+    {opening_selection_calls_beh14, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_beh1c, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_beh20, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_damage, 2, {{opening_selection_weapon, 0}, {opening_selection_target, 0}}, {-1, 1}},
+    {opening_selection_calls_span, 3, {{opening_selection_unit, 0}, {-1, 1}, {-1, 5}}, {-1, 0}},
+    {opening_selection_calls_beh14, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_beh1c, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_beh20, 1, {{opening_selection_behavior, 0}}, {-1, 0}},
+    {opening_selection_calls_damage, 2, {{opening_selection_weapon, 0}, {opening_selection_target, 0}}, {-1, 1}},
+    {opening_selection_calls_span, 3, {{opening_selection_unit, 0}, {-1, 1}, {-1, 5}}, {-1, 0}},
+};
+// End of reference cases xkkzzrwhzp.
 // clang-format on
 
 template <class Change>
@@ -835,6 +964,71 @@ void expect_record(
 }
 
 void test_program_cases() {
+    for (const auto& row : opening_selection_cases) {
+        prepare();
+        auto& w = world();
+        w.attacker.flags = row.unit_flags;
+        w.attacker.pos_x = row.unit_pos_x;
+        w.attacker.pos_y = row.unit_pos_y;
+        w.attacker.pos_z = row.unit_pos_z;
+        w.attacker.weapons[0].weapon = row.unit_spell0.buffer == opening_selection_weapon;
+        w.attacker.weapons[1].weapon = row.unit_spell1.buffer == opening_selection_weapon;
+        w.attacker.weapons[2].weapon = row.unit_spell2.buffer == opening_selection_weapon;
+        w.defs[1].trait_flags = row.definition_traits;
+        w.pool[1].flags = row.target_flags;
+        w.order.state = row.order_state;
+        w.order.count = row.order_count;
+        w.env.hooks.selected_weapon = [](void*, KingdomsUnit& unit) {
+            ++active->selected_n;
+            return static_cast<uint8_t>(
+                oa::kingdoms::sim::combat::sim_selected_spell(unit, active->defs[unit.def])
+            );
+        };
+        uint8_t before[sizeof(KingdomsOrder)];
+        std::memcpy(before, &w.order, sizeof before);
+        OA_CHECK(suppress_events(row.events) == row.result);
+        OA_CHECK(w.selected_n == 1);
+        expect_record(
+            row.name,
+            &w.order,
+            before,
+            sizeof before,
+            opening_selection_changes,
+            row.first_change,
+            row.change_count,
+            opening_selection_order
+        );
+        OA_CHECK(w.seen_n == static_cast<int>(row.call_count));
+        for (uint32_t i = 0; i < row.call_count; ++i) {
+            const auto& call = opening_selection_calls[row.first_call + i];
+            const auto index = static_cast<int>(i);
+            switch (call.called) {
+            case opening_selection_calls_beh14:
+                expect_seen(index, "behavior", 0x14, 0);
+                break;
+            case opening_selection_calls_beh1c:
+                expect_seen(index, "behavior", 0x1c, 0);
+                break;
+            case opening_selection_calls_beh20:
+                expect_seen(index, "behavior", 0x20, 0);
+                break;
+            case opening_selection_calls_damage:
+                expect_seen(index, "damage", 0, 0);
+                break;
+            case opening_selection_calls_span:
+                expect_seen(
+                    index,
+                    "span",
+                    static_cast<int32_t>(call.arguments[1].offset),
+                    static_cast<int32_t>(call.arguments[2].offset)
+                );
+                break;
+            default:
+                OA_CHECK(false);
+            }
+        }
+    }
+
     const AttackChaseOrderCase& chase_case = attack_chase_order_cases[0];
     int32_t bound = 0;
     uint32_t drawn = 0;
@@ -1806,6 +2000,14 @@ void test_chase_gate_and_formation() {
 
 void test_chase_phases() {
     prepare();
+    // The same target can be addressed by a packed link into a match pool.
+    world().order.target = 1 + sizeof(KingdomsUnit);
+    world().env.hooks.context = &world();
+    world().env.hooks.target_unit = [](void* owner, uint32_t link) {
+        OA_CHECK(owner == &world());
+        OA_CHECK(link == 1 + sizeof(KingdomsUnit));
+        return &static_cast<World*>(owner)->pool[1];
+    };
     world().behavior_default = 1;
     world().hit = 1;
     world().pool[1].pos_x = 4;
