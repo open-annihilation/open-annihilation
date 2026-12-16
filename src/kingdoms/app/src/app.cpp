@@ -872,6 +872,8 @@ bool story_panel(Runtime& runtime, bool choose) {
 /// Resume setup or the chapter book after releasing the match and its picture.
 bool return_from_battle(Runtime& runtime) {
     runtime.showing_battle = false;
+    if (runtime.story && runtime.battle)
+        runtime.story->victory = battle_result(*runtime.battle);
     runtime.battle.reset();
     runtime.ground.pixels.clear();
     if (!runtime.story)
@@ -1427,12 +1429,12 @@ int started(const Launch& launch) {
         write_problem("--give-orders requires a positive --match-ticks count.");
         return 2;
     }
-    if (!launch.match_ticks && (launch.seed || !launch.trace_digest.empty())) {
+    const bool scripted_match =
+        launch.headless && launch.terrain_map.empty() && !launch.input_events.empty();
+    if (!launch.match_ticks && ((launch.seed && !scripted_match) || !launch.trace_digest.empty())) {
         write_problem("--seed and --trace-digest require --match-ticks.");
         return 2;
     }
-    const bool scripted_match =
-        launch.headless && launch.terrain_map.empty() && !launch.input_events.empty();
     if (launch.match_ticks && !scripted_match && (launch.terrain_map.empty() || !single_view)) {
         write_problem(
             "--match-ticks needs --headless-check with either --terrain and one frame "

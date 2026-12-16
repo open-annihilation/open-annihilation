@@ -1264,12 +1264,12 @@ int32_t sim_queue_chosen_order(
         force != 0 ||
         ((unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) == ordered_move_flags && engage == 0);
     if (maneuver_gate && unit.motion != 0) {
-        const int32_t* at = &unit.pos_x;
         const OrderPoint here{unit.pos_x, unit.pos_y, unit.pos_z};
         const uint8_t approach = choose(env, 2, unit, nullptr, &here);
         if (approach == 0) {
             return 0;
         }
+        const int32_t at[3] = {unit.pos_x, unit.pos_y, unit.pos_z};
         const int32_t* maneuver_at = position != nullptr ? position : at;
         KingdomsOrder& first = order_store_take(env);
         order_construct(

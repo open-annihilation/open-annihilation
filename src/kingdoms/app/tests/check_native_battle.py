@@ -120,7 +120,7 @@ def main(scene, setup, renderer, comparison, *args):
                 frame = "0823dee55ce6af599bd4718c095418a83a293447da80510c0558fa1e14637d27"
                 if not turned:
                     region = (0, 0, 512, 432, "534ef181167b805da214a5b2b3ed75f08c94267884c67a09171efd28860a6a2e")
-            trace = "ee02026473d4c3ee7491b16242614cb22310706e8e5d8aeace59a642dac06dd0"
+            trace = "a382674a03fdd50f13e9f3e8008f30465ab3bf805be7d961179bad6325bba18b"
             facts.append("Map ticks: 100, trigger hits: 22, victory checks: 4, defeat checks: 4.")
             view, mixed, standing, triangles = "976,2512 pixels, visible units: 12", 24, 3, 2136
         else:
@@ -131,20 +131,20 @@ def main(scene, setup, renderer, comparison, *args):
             if scene == "darien-shots":
                 ticks = 200
                 frame = "c23e90a7f82a03802a429541c963318308d4e0ddd21d9186c87ee7de21d7c708"
-                trace = "ab59e5de7f4ebcf0030d28b667eb3b1a665df9f3ffbc2e04408a5f4ed00a0acd"
+                trace = "a257077a8d9a21e6e07e7e20bdb0428020714eaffc865d1e6485b3bdf879d0f1"
                 facts += ["Model slot 240 at 294,173", "health 515 seat 1 orders Attack_Melee",
                           "Linked shot pictures: 3."]
                 view, mixed, standing, triangles = "951,2228 pixels, visible units: 5", 42, 8, 398
             elif scene == "darien-death":
                 ticks = 226
                 frame = "92c1e58db606796c5a5a8c0b26031a78328f7a41e3a3306e109b4e3cc3f39484"
-                trace = "59dbc76b48623cc745e5578285d0dda1bb663a99139023b63e6d447310944dbc"
+                trace = "f5750953621ecc6b0e7ac77a7eaf46173a2b984704c38dccb439c03e1034eac3"
                 facts.append("Feature model 63 at 285,220 layers 268,165..319,236")
                 view, mixed, standing, triangles = "957,2186 pixels, visible units: 2", 46, 5, 398
             elif scene == "darien-wreck":
                 ticks = 300
                 frame = "071df7fa7794c008cfb445a67c31a9080cd3d2dded95893940ea6b25c79c37f7"
-                trace = "fec4ffa44e9b38a40f18c1d7ac60c9cca0048d4b13e49ea9c51e5cfb55f9eff5"
+                trace = "efb06587a257fe678093fafb26c0501ad3cd55632d2242be1aa0383ee7ac8c42"
                 facts += ["Tick 300: state 366cc451, units 61, players 3, projectiles 0",
                           "Feature model 63 at 268,338 layers 251,283..302,354 empty shadow none"]
                 view, mixed, standing, triangles = "974,2068 pixels, visible units: 2", 66, 5, 568

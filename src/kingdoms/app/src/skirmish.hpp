@@ -98,6 +98,11 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
 /// Reserves the session that receives the loaded match after Start.
 [[nodiscard]] std::shared_ptr<LiveBattle> begin_battle();
 
+/// Reads an earned result even when the player dismisses its banner early.
+/// @param battle running match
+/// @return victory, defeat or no result while play is still in progress
+[[nodiscard]] std::optional<bool> battle_result(const LiveBattle& battle);
+
 /// Runs the live match and draws its next frame.
 /// @param[in,out] battle running match
 /// @param[out] victory local result once the match ends

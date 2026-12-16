@@ -406,11 +406,12 @@ void issue_named(KingdomsUnit& unit, const char* name, const BuilderSquadHooks& 
             flag = 1;
         }
     }
+    const int32_t position[3] = {self.pos_x, self.pos_y, self.pos_z};
     return sim_queue_chosen_order(
                self,
                other,
                k_issue_zero,
-               &self.pos_x,
+               position,
                k_issue_one,
                flag,
                resolved(hooks.queue, "missing order queue")

@@ -8,6 +8,7 @@
 
 #include "oa/test/check.hpp"
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -107,7 +108,8 @@ struct World {
     std::vector<int32_t> drop_flags;
     std::vector<int32_t> scale_steps;
     std::vector<uint32_t> chosen_zero;
-    std::vector<const int32_t*> chosen_pos;
+    std::vector<std::array<int32_t, 3>> chosen_pos;
+    std::array<int32_t, 3> order_position{};
     std::vector<int32_t> chosen_first;
     std::vector<int32_t> chosen_second;
     std::vector<uint8_t> choose_codes;
@@ -154,6 +156,10 @@ uint8_t named_kind(void*, const char* name) {
 
 void construct_order(void*, KingdomsOrder& order, const OrderSpec& spec) {
     world->spec = spec;
+    if (spec.position) {
+        world->order_position = {spec.position[0], spec.position[1], spec.position[2]};
+        world->spec.position = world->order_position.data();
+    }
     order.kind = world->force_clear ? 0 : spec.kind;
     order.count = spec.count;
     order.extra = spec.extra;
@@ -179,6 +185,7 @@ void queue_order(void*, KingdomsUnit&, KingdomsOrder&) {
 
 void issue_order(void*, const IssuedOrder& call) {
     world->issued.push_back(call);
+    world->issued.back().point = nullptr;
 }
 
 void sleep_order(void*, KingdomsOrder&, int32_t ticks) {
@@ -360,7 +367,7 @@ int32_t queue_chosen(
     int32_t second
 ) {
     world->chosen_zero.push_back(zero);
-    world->chosen_pos.push_back(position);
+    world->chosen_pos.push_back({position[0], position[1], position[2]});
     world->chosen_first.push_back(first);
     world->chosen_second.push_back(second);
     return world->chosen_result;
@@ -2550,12 +2557,16 @@ void check_pins() {
         World item{};
         bind(item);
         KingdomsUnit unit{};
+        unit.pos_x = 123;
+        unit.pos_y = 456;
+        unit.pos_z = -789;
         KingdomsOrder order{};
         KingdomsUnitDef definition{};
         unit.flags = occupy_water;
         definition.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
         OA_CHECK(orders::sim_try_vtol_land_if_can(item.env, unit, definition, order, 0) == 5);
-        OA_CHECK(item.spec.position == &unit.pos_x);
+        OA_CHECK(item.spec.position != nullptr);
+        OA_CHECK((item.order_position == std::array<int32_t, 3>{123, 456, -789}));
     }
     {
         World item{};
@@ -3242,6 +3253,9 @@ void check_pins() {
         World item{};
         bind(item);
         KingdomsUnit unit{};
+        unit.pos_x = 123;
+        unit.pos_y = 456;
+        unit.pos_z = -789;
         KingdomsUnit subject{};
         KingdomsOrder order{};
         KingdomsUnitDef definition{};
@@ -3251,7 +3265,8 @@ void check_pins() {
         item.chosen_result = 1;
         OA_CHECK(orders::sim_order_park(item.env, unit, definition, order, 0) == 3);
         OA_CHECK(item.chosen_zero.size() == 1 && item.chosen_zero[0] == 0);
-        OA_CHECK(item.chosen_pos.size() == 1 && item.chosen_pos[0] == &unit.pos_x);
+        OA_CHECK(item.chosen_pos.size() == 1);
+        OA_CHECK((item.chosen_pos.at(0) == std::array<int32_t, 3>{123, 456, -789}));
         OA_CHECK(item.chosen_first.size() == 1 && item.chosen_first[0] == 1);
         OA_CHECK(item.chosen_second.size() == 1 && item.chosen_second[0] == 1);
     }

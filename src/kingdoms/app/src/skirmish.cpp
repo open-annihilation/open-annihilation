@@ -43,7 +43,6 @@
 #include "oa/kingdoms/present/model/indexed_layers.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/kingdoms/present/core/render_core_21.hpp"
-#include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/kingdoms/present/model/model_cache.hpp"
 #include "oa/sim/sprite_animation.hpp"
 #include "oa/kingdoms/present/model/pieces.hpp"
@@ -3883,7 +3882,7 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         if (auto drawn = draw_controls(store, panel, frame, cache); !drawn.problem.empty())
             return drawn.problem;
     }
-    if (!setup.chapter && game.finish_clock >= 0) {
+    if (game.finish_clock >= 0) {
         const bool cleared = (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0;
         const std::string_view file = cleared ? ui::hud::victory_file : ui::hud::defeat_file;
         const std::string stem(file.substr(0, file.rfind('.')));
@@ -7379,8 +7378,7 @@ uint32_t query_objective(void* owner, oa_ref32 ref) {
 
 /// The result can arrive before the requested picture. Capture that same frame.
 void report_result(Setup& state, const char* result) {
-    if (!state.chapter)
-        state.snapshot_tick = state.sampled;
+    state.snapshot_tick = state.sampled;
     *state.report << result << " at tick " << state.game.sim_tick << ".\n";
 }
 
@@ -8252,11 +8250,18 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             [](void* context) { return display_clock(match(context)); }
         );
     };
-    env.calls.notify_placed = [](void* owner, KingdomsUnit& unit) {
-        match(owner).walk_state.present_unit(unit);
+    env.calls.notify_placed = [](void* owner, KingdomsUnit&) {
+        // Plain and COB maps do nothing at placement. The unit walk sends
+        // UnitCreated after the unit script runs, even for reinforcements
+        // spawned by a map command that is still on the script stack.
+        const auto kind = match(owner).script.kind;
+        if (kind != scenario::MapScriptKind::plain && kind != scenario::MapScriptKind::cob)
+            records::not_implemented("scenario unit placement");
     };
     env.calls.notify_removed = [](void* owner, KingdomsUnit& unit) {
         auto& state = match(owner);
+        if (state.game.hover_unit == unit.slot_index)
+            state.game.hover_unit = 0;
         if (state.script.kind == scenario::MapScriptKind::cob)
             map_script::sim_script_unit_destroyed(
                 state.script.holder, unit, state.load.script_hooks.owner
@@ -10362,9 +10367,15 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
     battle.report.str({});
 }
 
-static void collect_result(std::optional<bool>& victory, const KingdomsGame& game) {
-    if (game.finish_clock >= 0)
-        victory = (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0;
+/// Reads the local result before shutdown can trigger any further unit events.
+static std::optional<bool> match_result(const KingdomsGame& game) {
+    if (game.finish_clock < 0)
+        return std::nullopt;
+    return (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0;
+}
+
+std::optional<bool> battle_result(const LiveBattle& battle) {
+    return match_result(battle.state->game);
 }
 
 /// Live orders and bounded runs report arrival from the same movement goal.
@@ -10390,7 +10401,7 @@ std::string step_battle(
 ) {
     auto& state = *battle.state;
     auto& game = state.game;
-    if (fixed && !state.chapter) {
+    if (fixed) {
         auto& clock = state.status.finish.clock;
         clock.context = &battle;
         clock.seconds = [](void* context) {
@@ -10399,11 +10410,11 @@ std::string step_battle(
         };
         ++battle.display_frames;
     }
-    if (!state.chapter && game.finish_clock >= 0) {
+    if (game.finish_clock >= 0) {
         // Keep presenting the final image while the display clock runs on.
         netgame::match_status::net_check_finish_clock(game, state.status.finish);
         if ((game.link_flags & OA_KINGDOMS_LINK_LOCAL_LOST) != 0)
-            collect_result(victory, game);
+            victory = match_result(game);
         else
             frame = state.software->frame;
         return {};
@@ -10445,8 +10456,6 @@ std::string step_battle(
         report_move(state, movement);
         messages.push_back(movement.str());
     }
-    if (state.chapter)
-        collect_result(victory, game);
     const bool finished = game.finish_clock >= 0;
     if (first || finished)
         messages.push_back(
@@ -10456,13 +10465,11 @@ std::string step_battle(
         );
     if (!finished && !battle.report.view().empty())
         messages.push_back(battle.report.str());
-    if (!victory) {
-        if (auto problem = draw_battle_panels(state, store, state.picture); !problem.empty())
-            return problem;
-        if (state.picture)
-            state.software->present(*state.picture, state.battle, battle.terrain, battle.report);
-        frame = state.software->frame;
-    }
+    if (auto problem = draw_battle_panels(state, store, state.picture); !problem.empty())
+        return problem;
+    if (state.picture)
+        state.software->present(*state.picture, state.battle, battle.terrain, battle.report);
+    frame = state.software->frame;
     if (finished)
         messages.push_back(battle.report.str());
     battle.report.str({});
@@ -10929,7 +10936,7 @@ std::string check_match(
     // Unit removal at shutdown can also notify the mission. Only a result
     // reached during play belongs to the player returning to the book.
     if (story && completed)
-        collect_result(story->victory, game);
+        story->victory = match_result(game);
     if (snapshot && completed && !(story && story->victory)) {
         if (picture && picture->view_unit && !setup->focused)
             return "The requested unit is not live at the snapshot tick.";

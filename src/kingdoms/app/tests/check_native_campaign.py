@@ -12,6 +12,39 @@ import tempfile
 from battle_steps import DARIEN_FRAME, check, click, darien_steps, key
 
 
+def escort_steps():
+    """Select each escort, move north, then take Emen around the town to the well."""
+    def scroll(scan, cells):
+        down, up = key(1073741824 + scan, scan)
+        return [down] * cells + [up]
+
+    # Return to the opening camera after each order so the next unit can
+    # be picked by its model. All eight leave on the same simulation tick.
+    right, down, up = 79, 81, 82
+    orders = []
+    for x, y, to_x, to_y in (
+        (336, 136, 336, 232), (336, 232, 304, 248),
+        (176, 168, 272, 184), (112, 168, 352, 184),
+        (128, 248, 320, 168), (272, 264, 304, 136),
+        (192, 280, 272, 104), (128, 312, 304, 168),
+    ):
+        orders += click(x, y) + scroll(up, 50) + click(to_x, to_y) + scroll(down, 50)
+    steps = darien_steps() + [key(13, 40), orders]
+
+    # The first four frames open the mission. Keep Emen selected as the
+    # camera follows the path east and then north. Use the same four
+    # departure ticks as the bounded orders through the town.
+    for tick, events in (
+        (250, click(192, 216) + scroll(up, 50) + click(320, 104)),
+        (900, scroll(right, 20) + click(352, 136)),
+        (1260, scroll(right, 11) + scroll(up, 10) + click(352, 104)),
+        (1500, scroll(right, 16) + scroll(up, 30) + click(352, 104)),
+    ):
+        steps.extend([None] * (tick + 4 - len(steps)))
+        steps.append(events)
+    return steps
+
+
 def main(command):
     """Use fresh profiles so that no test relies on another's progress."""
     door, player, ok, start = darien_steps()
@@ -144,6 +177,45 @@ def main(command):
             traces.append(trace.read_bytes())
         if not traces[0] or traces[0] != traces[1]:
             sys.exit("Saving a picture changed the unescorted mission trace")
+
+    # Send the same order one tick apart through the desktop. The earlier
+    # move reaches the target. The later one leaves Emen exposed and the
+    # defeat banner must remain visible until the finish clock expires.
+    opening = darien + [start, key(13, 40)]
+    move = [click(192, 216), key(1073741906, 82) * 50, click(320, 104)]
+    early = opening + move
+    check([*command, "--seed", "7"], "unescorted arrival",
+          early + [None] * (1025 - len(early)), None,
+          "Selected slot 110", "MOVE slot 110 Move_Ground target XYZ 84934656,5242880,121634816",
+          "MOVE slot 110 final XYZ 84871201,5242880,122137276 arrived at tick 826")
+    north = opening + [None] + move
+    for frames, visits in ((815, 1), (816, 2)):
+        report = check([*command, "--seed", "7"], f"live defeat frame {frames}",
+                       north + [None] * (frames - len(north)), None,
+                       "Selected slot 110", "MOVE slot 110 Move_Ground target XYZ 84934656,5242880,121634816",
+                       "Campaign battle at tick 720,", 'text "Defeat": its text is drawn.')
+        if (report.count("Book of Darien, chapter 1: All Hell Broken Loose") != visits or
+                re.findall(r"^(Victory|Defeat) at tick (\d+)\.", report, re.MULTILINE) != [("Defeat", "720")]):
+            sys.exit(f"Unexpected result or return time on frame {frames}\n{report}")
+
+    # Let the victory banner expire, then start the newly unlocked chapter.
+    # The second mission has a different set of slots and a different goal.
+    escorted = escort_steps()
+    escorted.extend([None] * (1854 - len(escorted)))
+    escorted += [start, key(13, 40), None, click(336, 296), click(336, 232)]
+    escorted.extend([None] * 100)
+    won = check([*command, "--seed", "7"], "escort and advance", escorted, None,
+                "Selected slot 110", 'text "Victory": its text is drawn.',
+                "Book of Darien, chapter 2: Victims, Not Victors",
+                "Campaign mission: missions/takmission02_mt.ota, 105 unit placements",
+                "MoveUnitToRadius NPCEMEN at 128,34 radius 16",
+                "missions/takmission02_mt.cob, 719 bytes, 3 entries, program bound",
+                "Mission started. Live units: 106.", "LIVE slot 184 NPCEMEN ",
+                "Selected slot 184", "MOVE slot 184 Move_Ground target XYZ 22020096,5242880,173539328")
+    if (re.findall(r"^(Victory|Defeat) at tick (\d+)\.", won, re.MULTILINE) != [("Victory", "1710")] or
+            won.count("Campaign battle at tick 1,") != 2 or
+            not re.search(r"^MOVE slot 184 final XYZ .* arrived at tick 49$", won, re.MULTILINE)):
+        sys.exit(f"Expected a single victory and a live move in the next mission\n{won}")
 
 
 if __name__ == "__main__":

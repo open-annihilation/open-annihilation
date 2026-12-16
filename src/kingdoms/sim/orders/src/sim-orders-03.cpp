@@ -866,8 +866,9 @@ int32_t sim_step_off_formation(
         return 7;
     KingdomsUnit* subject = unit_from(env, order_pick_nearby_builder(unit, queue_of(env)));
     if (subject != nullptr) {
+        const int32_t position[3] = {unit.pos_x, unit.pos_y, unit.pos_z};
         const int32_t reached =
-            sim_queue_chosen_order(unit, *subject, 0, &unit.pos_x, 1, 0, queue_of(env));
+            sim_queue_chosen_order(unit, *subject, 0, position, 1, 0, queue_of(env));
         if (reached != 0)
             return 5;
     }
@@ -1033,13 +1034,14 @@ int32_t sim_order_attack_special(
             shift_low(static_cast<int32_t>(unit.footprint_x), footprint_shift), order.count
         );
         KingdomsUnit* target = unit_from(env, order.target);
-        const int32_t* point = &unit.pos_x;
+        const KingdomsUnit* centre = &unit;
         if (target != nullptr && alive_unit(*target)) {
             const int32_t grown =
                 half_toward_zero(scaled_footprint(definition_of(env, *target), footprint_scale));
             radius = wrapped_add(radius, grown);
-            point = &target->pos_x;
+            centre = target;
         }
+        const int32_t point[3] = {centre->pos_x, centre->pos_y, centre->pos_z};
         order_attach_ring(
             order,
             point,

@@ -90,7 +90,7 @@ struct MatchWalk {
     /// @return the unit's veteran level
     [[nodiscard]] int32_t level(const KingdomsUnit& unit) const;
 
-    /// Sends placement and live visits to the current map and checks its triggers.
+    /// Checks creation and map triggers on each visit after the unit script runs.
     /// @param unit unit receiving the event
     void present_unit(KingdomsUnit& unit) const;
 };

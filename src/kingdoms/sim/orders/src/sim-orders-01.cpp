@@ -562,7 +562,8 @@ int32_t sim_try_vtol_land_if_can(
         return 5;
     OrderSpec spec{};
     spec.kind = named(env, "VTOL_LANDIFCAN");
-    spec.position = &unit.pos_x;
+    const int32_t position[]{unit.pos_x, unit.pos_y, unit.pos_z};
+    spec.position = position;
     KingdomsOrder& made = make_order(env, spec);
     if (made.kind != 0)
         queue_new(env, unit, made);
@@ -875,7 +876,7 @@ int32_t sim_order_paralyze(
          node = order_of(env, node->next)) {
         int32_t remembered = 0;
         uint8_t kind = 0;
-        const int32_t* position = &node->pos_x;
+        const int32_t position[]{node->pos_x, node->pos_y, node->pos_z};
         if (node->kind == move_kind) {
             kind = choose(env, 2, unit, nullptr, position, 0);
             if (node->extra == -1)
@@ -1276,8 +1277,9 @@ int32_t sim_order_park(
     KingdomsUnit* subject =
         require(env.hooks.find_subject, "find_subject")(env.hooks.context, unit);
     if (subject != nullptr) {
+        const int32_t position[]{unit.pos_x, unit.pos_y, unit.pos_z};
         const int32_t queued = require(env.hooks.queue_chosen, "queue_chosen")(
-            env.hooks.context, unit, subject, 0, &unit.pos_x, 1, 1
+            env.hooks.context, unit, subject, 0, position, 1, 1
         );
         if (queued != 0) {
             order.pieces = 0;
@@ -1294,8 +1296,9 @@ int32_t sim_order_park(
     KingdomsPlayer& seat = seat_of(env, unit.seat);
     NearbyUnitList walked = gather(env);
     const int32_t radius = static_cast<int32_t>(definition.sight_distance) << 16;
+    const int32_t position[]{unit.pos_x, unit.pos_y, unit.pos_z};
     require(env.hooks.visit_area, "visit_area")(
-        env.hooks.context, AreaKind::park, seat, unit, radius, &unit.pos_x, walked
+        env.hooks.context, AreaKind::park, seat, unit, radius, position, walked
     );
     if (walked.count <= 0) {
         sleep_park(env, order);
