@@ -355,6 +355,14 @@ void clear_rest_heading(Motion& motion, LocalNavigator path) noexcept {
     path.heading_changed();
 }
 
+Navigator* path_claim_search(Navigator& nav, uint32_t tick) noexcept {
+    constexpr uint32_t search_wait = 15;
+    if (!(nav.flags & path_mark_counted) || tick < nav.stamp + search_wait)
+        return nullptr;
+    nav.stamp = tick;
+    return &nav;
+}
+
 uint32_t path_has_waypoints(const Navigator& nav) noexcept {
     return nav.flags & path_mark_stored;
 }

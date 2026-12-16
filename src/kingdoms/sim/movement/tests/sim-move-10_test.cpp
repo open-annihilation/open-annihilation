@@ -3864,9 +3864,111 @@ void check_remote_segments() {
     }
 }
 
+// Reference cases, generated: set wmhgsvkkzg, 9 cases. Do not edit by hand.
+enum PathClaimSearchBuffer : int8_t { path_claim_search_nav, path_claim_search_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathClaimSearchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathClaimSearchCase {
+    PathClaimSearchRef path{};
+    uint32_t nav_stamp{};
+    uint8_t nav_flags{};
+    uint32_t game_tick{};
+    PathClaimSearchRef game_ptr{};
+    PathClaimSearchRef result{};
+    /// Index into path_claim_search_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr PathClaimSearchCase path_claim_search_cases[] = {
+    {{path_claim_search_nav, 0}, 10u, 0u, 25u, {path_claim_search_game, 0}, {-1, 0}, 0, 0},
+    {{path_claim_search_nav, 0}, 10u, 1u, 25u, {path_claim_search_game, 0}, {-1, 0}, 0, 0},
+    {{path_claim_search_nav, 0}, 10u, 2u, 24u, {path_claim_search_game, 0}, {-1, 0}, 0, 0},
+    {{path_claim_search_nav, 0},
+     10u,
+     2u,
+     25u,
+     {path_claim_search_game, 0},
+     {path_claim_search_nav, 0},
+     0,
+     1},
+    {{path_claim_search_nav, 0},
+     10u,
+     255u,
+     26u,
+     {path_claim_search_game, 0},
+     {path_claim_search_nav, 0},
+     1,
+     1},
+    {{path_claim_search_nav, 0}, 10u, 253u, 26u, {path_claim_search_game, 0}, {-1, 0}, 2, 0},
+    {{path_claim_search_nav, 0}, 4294967288u, 2u, 6u, {path_claim_search_game, 0}, {-1, 0}, 2, 0},
+    {{path_claim_search_nav, 0},
+     4294967288u,
+     2u,
+     7u,
+     {path_claim_search_game, 0},
+     {path_claim_search_nav, 0},
+     2,
+     4},
+    {{path_claim_search_nav, 0},
+     10u,
+     2u,
+     4294967295u,
+     {path_claim_search_game, 0},
+     {path_claim_search_nav, 0},
+     6,
+     4},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathClaimSearchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathClaimSearchChange path_claim_search_changes[] = {
+    {path_claim_search_nav, 272, 0x19},
+    {path_claim_search_nav, 272, 0x1a},
+    {path_claim_search_nav, 272, 0x07},
+    {path_claim_search_nav, 273, 0x00},
+    {path_claim_search_nav, 274, 0x00},
+    {path_claim_search_nav, 275, 0x00},
+    {path_claim_search_nav, 272, 0xff},
+    {path_claim_search_nav, 273, 0xff},
+    {path_claim_search_nav, 274, 0xff},
+    {path_claim_search_nav, 275, 0xff},
+};
+// End of reference cases wmhgsvkkzg.
+
+/// Checks the selected path and the entire navigator after each attempt.
+void check_search_claims() {
+    for (const auto& row : path_claim_search_cases) {
+        Navigator nav{};
+        nav.flags = row.nav_flags;
+        nav.stamp = row.nav_stamp;
+        auto expected = nav;
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& change = path_claim_search_changes[row.first_change + i];
+            OA_CHECK(change.buffer == path_claim_search_nav && change.offset < sizeof expected);
+            reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;
+        }
+        auto* selected = oa::kingdoms::sim::movement::path_claim_search(nav, row.game_tick);
+        OA_CHECK(selected == (row.result.buffer == path_claim_search_nav ? &nav : nullptr));
+        OA_CHECK(std::memcmp(&nav, &expected, sizeof nav) == 0);
+    }
+}
+
 } // namespace
 
 int main() {
+    check_search_claims();
     check_remote_segments();
     namespace movement = oa::kingdoms::sim::movement;
     const auto face = [](const auto& row) {

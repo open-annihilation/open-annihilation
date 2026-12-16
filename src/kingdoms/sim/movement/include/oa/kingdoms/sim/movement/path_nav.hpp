@@ -436,6 +436,12 @@ void set_rest_heading(Motion& motion, LocalNavigator path, uint16_t heading) noe
 /// @param[in,out] path navigator attached to the motion
 void clear_rest_heading(Motion& motion, LocalNavigator path) noexcept;
 
+/// Claims a counted route once its search wait has elapsed.
+/// @param[in,out] nav ground navigator stamped on a successful claim
+/// @param tick current match tick
+/// @return the claimed path, or null while uncounted or waiting
+[[nodiscard]] Navigator* path_claim_search(Navigator& nav, uint32_t tick) noexcept;
+
 /// Checks the route mark used by the motion and steering passes.
 /// @param nav ground navigator
 /// @return one when a stored route is marked, zero otherwise
