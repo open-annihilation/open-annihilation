@@ -3,6 +3,7 @@
 
 // Default services over the installed Boneyards data (--data): fonts, images,
 // text, colours; and the file-name matching, which needs no data.
+#include "oa/boneyards/operations.hpp"
 #include "test_data.hpp"
 
 using namespace oa::boneyards;
@@ -435,6 +436,268 @@ Handle drawn_cursor(Toolkit* tk) {
     return g_fake.drawn;
 }
 
+// Reference cases, generated: set jmgnjhmjzv, 10 cases. Do not edit by hand.
+enum CursorPulseBuffer : int8_t { cursor_pulse_handler, cursor_pulse_images, cursor_pulse_owner };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CursorPulseRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CursorPulseCase {
+    const char* name{};
+    CursorPulseRef self{};
+    int32_t handler_frame{};
+    CursorPulseRef handler_start{};
+    CursorPulseRef handler_end{};
+    CursorPulseRef handler_service{};
+    int32_t handler_shown{};
+    int32_t handler_remaining{};
+    int32_t images_first{};
+    int32_t images_second{};
+    int32_t images_third{};
+    /// Index into cursor_pulse_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into cursor_pulse_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr CursorPulseCase cursor_pulse_cases[] = {
+    {"first",
+     {cursor_pulse_handler, 0},
+     0,
+     {cursor_pulse_images, 0},
+     {cursor_pulse_images, 12},
+     {cursor_pulse_owner, 0},
+     0,
+     0,
+     41,
+     72,
+     93,
+     0,
+     2,
+     0,
+     1},
+    {"last",
+     {cursor_pulse_handler, 0},
+     1,
+     {cursor_pulse_images, 0},
+     {cursor_pulse_images, 12},
+     {cursor_pulse_owner, 0},
+     0,
+     0,
+     41,
+     72,
+     93,
+     2,
+     2,
+     1,
+     1},
+    {"wrap",
+     {cursor_pulse_handler, 0},
+     2,
+     {cursor_pulse_images, 0},
+     {cursor_pulse_images, 12},
+     {cursor_pulse_owner, 0},
+     0,
+     0,
+     41,
+     72,
+     93,
+     4,
+     2,
+     2,
+     1},
+    {"hold",
+     {cursor_pulse_handler, 0},
+     2,
+     {cursor_pulse_images, 0},
+     {cursor_pulse_images, 12},
+     {cursor_pulse_owner, 0},
+     0,
+     1,
+     41,
+     72,
+     93,
+     6,
+     1,
+     3,
+     0},
+    {"delay",
+     {cursor_pulse_handler, 0},
+     1,
+     {cursor_pulse_images, 0},
+     {cursor_pulse_images, 12},
+     {cursor_pulse_owner, 0},
+     0,
+     5,
+     41,
+     72,
+     93,
+     7,
+     1,
+     3,
+     0},
+    {"single",
+     {cursor_pulse_handler, 0},
+     0,
+     {cursor_pulse_images, 0},
+     {cursor_pulse_images, 4},
+     {cursor_pulse_owner, 0},
+     0,
+     0,
+     41,
+     72,
+     93,
+     8,
+     1,
+     3,
+     1},
+    {"empty",
+     {cursor_pulse_handler, 0},
+     0,
+     {cursor_pulse_images, 0},
+     {cursor_pulse_images, 0},
+     {cursor_pulse_owner, 0},
+     0,
+     0,
+     41,
+     72,
+     93,
+     9,
+     0,
+     4,
+     0},
+    {"negative",
+     {cursor_pulse_handler, 0},
+     -1,
+     {cursor_pulse_images, 0},
+     {cursor_pulse_images, 12},
+     {cursor_pulse_owner, 0},
+     0,
+     0,
+     41,
+     72,
+     93,
+     9,
+     0,
+     4,
+     0},
+    {"outside",
+     {cursor_pulse_handler, 0},
+     3,
+     {cursor_pulse_images, 0},
+     {cursor_pulse_images, 12},
+     {cursor_pulse_owner, 0},
+     0,
+     0,
+     41,
+     72,
+     93,
+     9,
+     0,
+     4,
+     0},
+    {"rollover",
+     {cursor_pulse_handler, 0},
+     1,
+     {cursor_pulse_images, 0},
+     {cursor_pulse_images, 12},
+     {cursor_pulse_owner, 0},
+     0,
+     (-2147483647 - 1),
+     41,
+     72,
+     93,
+     9,
+     4,
+     4,
+     0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CursorPulseChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr CursorPulseChange cursor_pulse_changes[] = {
+    {cursor_pulse_handler, 16, 0x01},
+    {cursor_pulse_handler, 1041, 0x07},
+    {cursor_pulse_handler, 16, 0x02},
+    {cursor_pulse_handler, 1041, 0x07},
+    {cursor_pulse_handler, 16, 0x00},
+    {cursor_pulse_handler, 1041, 0x07},
+    {cursor_pulse_handler, 1041, 0x00},
+    {cursor_pulse_handler, 1041, 0x04},
+    {cursor_pulse_handler, 1041, 0x07},
+    {cursor_pulse_handler, 1041, 0xff},
+    {cursor_pulse_handler, 1042, 0xff},
+    {cursor_pulse_handler, 1043, 0xff},
+    {cursor_pulse_handler, 1044, 0x7f},
+};
+
+enum CursorPulseCalled : uint8_t { cursor_pulse_calls_delay };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CursorPulseCall {
+    CursorPulseCalled called{};
+    uint8_t argument_count{};
+    CursorPulseRef arguments[2]{};
+    CursorPulseRef result{};
+};
+
+inline constexpr CursorPulseCall cursor_pulse_calls[] = {
+    {cursor_pulse_calls_delay, 2, {{cursor_pulse_owner, 0}, {-1, 72}}, {-1, 7}},
+    {cursor_pulse_calls_delay, 2, {{cursor_pulse_owner, 0}, {-1, 93}}, {-1, 7}},
+    {cursor_pulse_calls_delay, 2, {{cursor_pulse_owner, 0}, {-1, 41}}, {-1, 7}},
+    {cursor_pulse_calls_delay, 2, {{cursor_pulse_owner, 0}, {-1, 41}}, {-1, 7}},
+};
+// End of reference cases jmgnjhmjzv.
+
+void test_cursor_pulses() {
+    for (const auto& test : cursor_pulse_cases) {
+        int32_t frame = test.handler_frame;
+        int32_t remaining = test.handler_remaining;
+        int32_t expected_frame = frame;
+        int32_t expected_remaining = remaining;
+        constexpr uint32_t frame_word = 16;
+        constexpr uint32_t remaining_word = 1041;
+        for (uint32_t i = 0; i < test.change_count; ++i) {
+            const auto& change = cursor_pulse_changes[test.first_change + i];
+            check(change.buffer == cursor_pulse_handler, test.name);
+            const bool timer = change.offset >= remaining_word;
+            const auto index = change.offset - (timer ? remaining_word : frame_word);
+            int32_t& word = timer ? expected_remaining : expected_frame;
+            check(index < sizeof word, test.name);
+            if (index < sizeof word)
+                reinterpret_cast<uint8_t*>(&word)[index] = change.value;
+        }
+        const int32_t images[]{test.images_first, test.images_second, test.images_third};
+        const auto count =
+            static_cast<int32_t>((test.handler_end.offset - test.handler_start.offset) / 4);
+        uint32_t calls = 0;
+        ops::cursor_step_frame(frame, count, remaining, [&](int32_t next) -> int32_t {
+            check(next >= 0 && next < count && calls < test.call_count, test.name);
+            if (next < 0 || next >= count || calls >= test.call_count)
+                return 0;
+            const auto& call = cursor_pulse_calls[test.first_call + calls++];
+            check(call.called == cursor_pulse_calls_delay && call.argument_count == 2, test.name);
+            check(call.arguments[0].buffer == test.handler_service.buffer, test.name);
+            check(call.arguments[1].offset == images[next], test.name);
+            return static_cast<int32_t>(call.result.offset);
+        });
+        check(calls == test.call_count, test.name);
+        check(frame == expected_frame && remaining == expected_remaining, test.name);
+    }
+}
+
 // The cursor manager the toolkit builds: loading takes one image per frame
 // (key 9) or references a loaded cursor, set_default and set pick the default
 // and shown cursors, a step counts the frame delay down and drawing happens
@@ -504,8 +767,8 @@ void test_cursor(Toolkit* tk) {
 } // namespace
 
 int main(int argc, char** argv) {
-    // Only the name matching is self-contained; --data runs the services
-    // over the BY1117a install's by.ccx.
+    test_cursor_pulses();
+    // With --data the services also run over the BY1117a install.
     if (!oa::test::game_data_requested(argc, argv)) {
         test_name_extension();
         test_sounds_focus_and_caret();

@@ -42,6 +42,29 @@ struct TextHooks;
 /// @param input input sampling and queue operations
 void gui_pump_mouse_messages(KingdomsUi& ui, const DesktopRecords& records, TextHooks& input);
 
+/// The owner advances the active cursor for the current handler once per pulse.
+struct FrameCursor {
+    void* context{};
+    void (*step)(void* context, oa_ref32 cursor_handler){};
+};
+
+/// Runs at most five pulses, visiting all window trees before the cursor on
+/// each pulse. Always removes closed windows, including on a stationary clock.
+/// The owner may dispatch device events separately before this step.
+void gui_pulse_desktop(
+    const KingdomsUi& ui, uint32_t elapsed, const DesktopRecords& records, const FrameCursor& cursor
+);
+
+/// Samples the scaled display clock, then drains input before pulsing the desktop.
+/// Seed ui.closing_object with the initial clock when opening the desktop.
+void gui_pump_frame(
+    KingdomsUi& ui,
+    uint32_t clock,
+    const DesktopRecords& records,
+    TextHooks& input,
+    const FrameCursor& cursor
+);
+
 /// Finding a named window and its press and release calls.
 /// A missing operation ends the program when called.
 struct LeftClickHooks {

@@ -59,6 +59,36 @@ void gui_pump_mouse_messages(KingdomsUi& ui, const DesktopRecords& records, Text
     }
 }
 
+void gui_pulse_desktop(
+    const KingdomsUi& ui, uint32_t elapsed, const DesktopRecords& records, const FrameCursor& cursor
+) {
+    constexpr uint32_t max_pulses = 5;
+    if (elapsed > max_pulses)
+        elapsed = max_pulses;
+    for (uint32_t i = 0; i < elapsed; ++i) {
+        const ToolkitAccess access(records.store, records.hooks, ui.block);
+        auto* desktop = require_call(access.resolve<KingdomsUiBlock>(ui.block), "desktop");
+        ops::desktop_pulse(desktop, access);
+        require_call(cursor.step, "toolkit_step_cursor")(cursor.context, ui.cursor_handler);
+    }
+    const ToolkitAccess access(records.store, records.hooks, ui.block);
+    auto* desktop = require_call(access.resolve<KingdomsUiBlock>(ui.block), "desktop");
+    ops::desktop_destroy_owned(desktop, access);
+}
+
+void gui_pump_frame(
+    KingdomsUi& ui,
+    uint32_t clock,
+    const DesktopRecords& records,
+    TextHooks& input,
+    const FrameCursor& cursor
+) {
+    const uint32_t elapsed = clock - ui.closing_object;
+    ui.closing_object = clock;
+    gui_pump_mouse_messages(ui, records, input);
+    gui_pulse_desktop(ui, elapsed, records, cursor);
+}
+
 void gui_send_left_click(const char* name, const LeftClickHooks& hooks) {
     KingdomsWindow* window =
         require_call(hooks.find_named, "find named window")(hooks.context, name, 0);

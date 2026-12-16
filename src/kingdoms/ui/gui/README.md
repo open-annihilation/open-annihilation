@@ -43,6 +43,10 @@ routines declared in `desktop_routing.hpp` share those definitions. Layouts use 
 screen's record store for names, children and state handles. The unit owner supplies
 the link values used to total a unit's marked amounts.
 
+The desktop processes pending input before pulsing window trees and the cursor
+on the display clock. It catches up by at most five pulses per frame and removes
+closed windows even when the clock stands still.
+
 The dialog routines in `src/dialog.cpp` cycle focus, handle the three pointer buttons,
 close a window, pump messages, send a named left click and hit-test children. A shown
 dialog keeps a miss and the last child hit wins. A hidden dialog asks its parent

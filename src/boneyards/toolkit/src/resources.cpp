@@ -16,6 +16,7 @@
 
 #include "list.hpp"
 #include "oa/boneyards/font_atlases.hpp"
+#include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/boneyards/utf8.hpp"
 #include "oa/formats/gaf.hpp"
@@ -2419,22 +2420,19 @@ void toolkit_set_cursor_images(Toolkit* toolkit, const ImageService* images) {
 
 void toolkit_step_cursor(Toolkit* toolkit) {
     CursorTable& table = toolkit->cursors;
-    const CursorEntry* shown = cursor_table_shown_frame(table);
-    if (shown == nullptr || --table.countdown >= 0) {
+    const int32_t shown = cursor_table_shown(table);
+    if (shown == -1) {
         return;
     }
-    CursorEntry& e = table.entries[shown - table.entries];
-    if (++e.frame >= e.image_count) {
-        e.frame = 0;
-    }
-    const ImageService* images = table.images;
-    if (images == nullptr) {
-        table.countdown = k_cursor_unlinked_delay;
-    } else {
-        table.countdown = images->frame_delay != nullptr
-                              ? images->frame_delay(images->self, e.images[e.frame])
-                              : 0;
-    }
+    CursorEntry& e = table.entries[shown];
+    ops::cursor_step_frame(e.frame, e.image_count, table.countdown, [&](int32_t frame) {
+        const ImageService* images = table.images;
+        if (images == nullptr) {
+            return k_cursor_unlinked_delay;
+        }
+        return images->frame_delay != nullptr ? images->frame_delay(images->self, e.images[frame])
+                                              : 0;
+    });
 }
 
 void toolkit_draw_cursor(Toolkit* toolkit, int32_t x, int32_t y) {

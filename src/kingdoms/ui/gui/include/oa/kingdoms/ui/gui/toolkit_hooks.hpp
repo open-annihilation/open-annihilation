@@ -68,6 +68,8 @@ struct ToolkitHooks {
     void (*mouse_enter)(void* context, oa_ref32 window){};
     /// Tells a window the pointer left it.
     void (*mouse_leave)(void* context, oa_ref32 window){};
+    /// Runs the pulse slot for this window alone.
+    void (*pulse)(void* context, oa_ref32 window){};
     /// Runs a window's pulse slot, then its children's, as the window does.
     void (*pulse_tree)(void* context, oa_ref32 window){};
     /// Runs a window's tick slot.

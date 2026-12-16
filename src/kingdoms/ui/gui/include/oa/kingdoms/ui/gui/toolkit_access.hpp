@@ -1133,6 +1133,12 @@ class ToolkitAccess {
         need(hooks_.mouse_leave, "mouse_leave")(hooks_.context, reference(self));
     }
 
+    /// Pulses one window in the desktop walk.
+    template <class R>
+    void pulse(R* self) const {
+        need(hooks_.pulse, "pulse")(hooks_.context, reference(self));
+    }
+
     /// Pulses the window and its children.
     template <class R>
     void pulse_tree(R* self) const {

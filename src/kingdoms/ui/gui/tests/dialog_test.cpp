@@ -1977,6 +1977,338 @@ void check_pump() {
     }
 }
 
+// Reference cases, generated: set psvwqrntsj, 7 cases. Do not edit by hand.
+enum DesktopClockBuffer : int8_t {
+    desktop_clock_ui,
+    desktop_clock_block,
+    desktop_clock_pointer,
+    desktop_clock_output
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DesktopClockRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct DesktopClockCase {
+    const char* name{};
+    DesktopClockRef self{};
+    DesktopClockRef ui_desktop{};
+    DesktopClockRef ui_cursor{};
+    DesktopClockRef ui_graphics{};
+    uint32_t ui_previous{};
+    /// Index into desktop_clock_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into desktop_clock_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr DesktopClockCase desktop_clock_cases[] = {
+    {"same",
+     {desktop_clock_ui, 0},
+     {desktop_clock_block, 0},
+     {desktop_clock_pointer, 0},
+     {desktop_clock_output, 0},
+     41u,
+     0,
+     0,
+     0,
+     3},
+    {"one",
+     {desktop_clock_ui, 0},
+     {desktop_clock_block, 0},
+     {desktop_clock_pointer, 0},
+     {desktop_clock_output, 0},
+     41u,
+     0,
+     1,
+     3,
+     5},
+    {"four",
+     {desktop_clock_ui, 0},
+     {desktop_clock_block, 0},
+     {desktop_clock_pointer, 0},
+     {desktop_clock_output, 0},
+     41u,
+     1,
+     1,
+     8,
+     11},
+    {"five",
+     {desktop_clock_ui, 0},
+     {desktop_clock_block, 0},
+     {desktop_clock_pointer, 0},
+     {desktop_clock_output, 0},
+     41u,
+     2,
+     1,
+     19,
+     13},
+    {"six",
+     {desktop_clock_ui, 0},
+     {desktop_clock_block, 0},
+     {desktop_clock_pointer, 0},
+     {desktop_clock_output, 0},
+     41u,
+     3,
+     1,
+     32,
+     13},
+    {"backward",
+     {desktop_clock_ui, 0},
+     {desktop_clock_block, 0},
+     {desktop_clock_pointer, 0},
+     {desktop_clock_output, 0},
+     41u,
+     4,
+     1,
+     45,
+     13},
+    {"wrap",
+     {desktop_clock_ui, 0},
+     {desktop_clock_block, 0},
+     {desktop_clock_pointer, 0},
+     {desktop_clock_output, 0},
+     4294967295u,
+     5,
+     4,
+     58,
+     7},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct DesktopClockChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr DesktopClockChange desktop_clock_changes[] = {
+    {desktop_clock_ui, 52, 0x2a},
+    {desktop_clock_ui, 52, 0x2d},
+    {desktop_clock_ui, 52, 0x2e},
+    {desktop_clock_ui, 52, 0x2f},
+    {desktop_clock_ui, 52, 0x28},
+    {desktop_clock_ui, 52, 0x01},
+    {desktop_clock_ui, 53, 0x00},
+    {desktop_clock_ui, 54, 0x00},
+    {desktop_clock_ui, 55, 0x00},
+};
+
+enum DesktopClockCalled : uint8_t {
+    desktop_clock_calls_clock,
+    desktop_clock_calls_messages,
+    desktop_clock_calls_pulse,
+    desktop_clock_calls_cursor,
+    desktop_clock_calls_release
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DesktopClockCall {
+    DesktopClockCalled called{};
+    uint8_t argument_count{};
+    DesktopClockRef arguments[1]{};
+    DesktopClockRef result{};
+};
+
+inline constexpr DesktopClockCall desktop_clock_calls[] = {
+    {desktop_clock_calls_clock, 0, {}, {-1, 41}},
+    {desktop_clock_calls_messages, 1, {{desktop_clock_ui, 0}}, {-1, 0}},
+    {desktop_clock_calls_release, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_clock, 0, {}, {-1, 42}},
+    {desktop_clock_calls_messages, 1, {{desktop_clock_ui, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_release, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_clock, 0, {}, {-1, 45}},
+    {desktop_clock_calls_messages, 1, {{desktop_clock_ui, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_release, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_clock, 0, {}, {-1, 46}},
+    {desktop_clock_calls_messages, 1, {{desktop_clock_ui, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_release, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_clock, 0, {}, {-1, 47}},
+    {desktop_clock_calls_messages, 1, {{desktop_clock_ui, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_release, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_clock, 0, {}, {-1, 40}},
+    {desktop_clock_calls_messages, 1, {{desktop_clock_ui, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_release, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_clock, 0, {}, {-1, 1}},
+    {desktop_clock_calls_messages, 1, {{desktop_clock_ui, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_pulse, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+    {desktop_clock_calls_cursor, 1, {{desktop_clock_pointer, 0}}, {-1, 0}},
+    {desktop_clock_calls_release, 1, {{desktop_clock_block, 0}}, {-1, 0}},
+};
+// End of reference cases psvwqrntsj.
+
+/// A closed child stays in the pulse walk until the desktop releases it.
+struct FrameState {
+    KingdomsUi ui{};
+    KingdomsUiBlock desktop{};
+    KingdomsInputHandler input{};
+    KingdomsWindow panel{};
+    KingdomsWindow child{};
+    oa_ref32 root_entry{20};
+    oa_ref32 child_entry{21};
+    DesktopRecords records{};
+    uint32_t stamp{};
+    uint32_t next{};
+    uint32_t end{};
+    uint32_t visited{};
+
+    void observe(DesktopClockCalled kind, int8_t object) {
+        OA_CHECK(next < end);
+        if (next >= end)
+            return;
+        const auto& call = desktop_clock_calls[next++];
+        OA_CHECK(call.called == kind);
+        OA_CHECK(call.argument_count == 1);
+        OA_CHECK(call.arguments[0].buffer == object);
+        OA_CHECK(call.arguments[0].offset == 0);
+        OA_CHECK(ui.closing_object == stamp);
+    }
+};
+
+void check_desktop_clock() {
+    for (const auto& test : desktop_clock_cases) {
+        FrameState state{};
+        state.next = test.first_call;
+        state.end = test.first_call + test.call_count;
+        const auto& sample = desktop_clock_calls[state.next++];
+        OA_CHECK(sample.called == desktop_clock_calls_clock);
+        OA_CHECK(sample.argument_count == 0);
+        state.stamp = static_cast<uint32_t>(sample.result.offset);
+        auto& ui = state.ui;
+        ui.closing_object = test.ui_previous;
+        ui.block = static_cast<oa_ref32>(test.ui_desktop.buffer);
+        ui.cursor_handler = static_cast<oa_ref32>(test.ui_cursor.buffer);
+        ui.graphics_handler = static_cast<oa_ref32>(test.ui_graphics.buffer);
+        ui.input_handler = 10;
+        KingdomsUi expected = ui;
+        apply_changes(
+            expected, test.first_change, test.change_count, desktop_clock_changes, desktop_clock_ui
+        );
+        state.desktop.begin = 40;
+        state.desktop.end = 44;
+        state.panel.children_begin = 48;
+        state.panel.children_end = 52;
+        state.child.close = 1;
+        auto& records = state.records;
+        records.desktop = ui.block;
+        records.store.context = &state;
+        records.store.bytes = [](void* context, oa_ref32 ref) -> uint8_t* {
+            auto& s = *static_cast<FrameState*>(context);
+            if (ref == s.ui.block)
+                return reinterpret_cast<uint8_t*>(&s.desktop);
+            if (ref == s.ui.input_handler)
+                return reinterpret_cast<uint8_t*>(&s.input);
+            if (ref == 40)
+                return reinterpret_cast<uint8_t*>(&s.root_entry);
+            if (ref == 48)
+                return reinterpret_cast<uint8_t*>(&s.child_entry);
+            if (ref == s.root_entry)
+                return reinterpret_cast<uint8_t*>(&s.panel);
+            OA_CHECK(ref == s.child_entry);
+            return reinterpret_cast<uint8_t*>(&s.child);
+        };
+        records.store.reference_of = [](void* context, const void* ptr) -> oa_ref32 {
+            auto& s = *static_cast<FrameState*>(context);
+            if (ptr == &s.panel)
+                return s.root_entry;
+            OA_CHECK(ptr == &s.child);
+            return s.child_entry;
+        };
+        records.hooks.context = &state;
+        records.hooks.pulse_tree = [](void* context, oa_ref32 window) {
+            auto& s = *static_cast<FrameState*>(context);
+            OA_CHECK(window == s.root_entry);
+            s.observe(desktop_clock_calls_pulse, desktop_clock_block);
+            const ToolkitAccess access(s.records.store, s.records.hooks, s.ui.block);
+            toolkit_ops::window_pulse_tree(&s.panel, access);
+        };
+        records.hooks.pulse = [](void* context, oa_ref32 window) {
+            auto& s = *static_cast<FrameState*>(context);
+            OA_CHECK(window == (s.visited == 0 ? s.root_entry : s.child_entry));
+            ++s.visited;
+        };
+        records.hooks.destroy_window = [](void* context, oa_ref32 window) {
+            auto& s = *static_cast<FrameState*>(context);
+            OA_CHECK(window == s.child_entry);
+            s.observe(desktop_clock_calls_release, desktop_clock_block);
+            const ToolkitAccess access(s.records.store, s.records.hooks, s.ui.block);
+            access.remove_child_at(&s.panel, 0);
+        };
+        TextHooks input{};
+        input.context = &state;
+        input.mouse_sample = [](void* context, PointerSample*) {
+            auto& s = *static_cast<FrameState*>(context);
+            s.observe(desktop_clock_calls_messages, desktop_clock_ui);
+            return 0;
+        };
+        input.pending_key = [](void*) -> uint32_t { return 0; };
+        input.display_sample = [](void*, PointerSample* point) { point->generation = 1; };
+        input.generation = [](void*, const KingdomsInputHandler&) { return 1; };
+        FrameCursor cursor{};
+        cursor.context = &state;
+        cursor.step = [](void* context, oa_ref32 handler) {
+            auto& s = *static_cast<FrameState*>(context);
+            OA_CHECK(handler == desktop_clock_pointer);
+            OA_CHECK(s.visited == 2);
+            s.visited = 0;
+            s.observe(desktop_clock_calls_cursor, desktop_clock_pointer);
+        };
+        gui_pump_frame(ui, state.stamp, records, input, cursor);
+        OA_CHECK(state.next == state.end);
+        OA_CHECK(state.visited == 0);
+        OA_CHECK(state.panel.children_end == state.panel.children_begin);
+        OA_CHECK(std::memcmp(&ui, &expected, sizeof ui) == 0);
+    }
+}
+
 struct ClickState {
     const char* label{};
     KingdomsWindow* found{};
@@ -2423,6 +2755,7 @@ void check_dialog() {
     );
 
     check_pump();
+    check_desktop_clock();
     check_click();
     check_hit();
 #ifndef _WIN32

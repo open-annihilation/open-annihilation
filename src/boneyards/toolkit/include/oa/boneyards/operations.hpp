@@ -854,6 +854,23 @@ void window_play_sound(
     }
 }
 
+/// Advances the shown cursor when its countdown drops below zero.
+/// The frame belongs to the selected sequence. All cursors share one countdown.
+/// The owner provides the delay of the newly selected image.
+template <class Delay>
+void cursor_step_frame(int32_t& frame, int32_t image_count, int32_t& countdown, Delay delay) {
+    if (frame < 0 || frame >= image_count) {
+        return;
+    }
+    countdown = static_cast<int32_t>(static_cast<uint32_t>(countdown) - 1U);
+    if (countdown < 0) {
+        if (++frame >= image_count) {
+            frame = 0;
+        }
+        countdown = delay(frame);
+    }
+}
+
 /// Runs the pulse slot, then each child subtree.
 template <class Record, class Access>
 void window_pulse_tree(Record* self, const Access& access) {
