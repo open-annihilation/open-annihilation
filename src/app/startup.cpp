@@ -1155,6 +1155,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--first-run", &Options::first_run},
     {"--headless-check", &Options::headless_check},
     {"--benchmark-check", &Options::benchmark_check},
+    {"--brain-turn-times", &Options::brain_turn_times},
     {"--mute", &Options::mute},
     {"--check-match-dialogs", &Options::check_match_dialogs},
     {"--check-load-save", &Options::check_load_save},
@@ -1642,6 +1643,30 @@ parse_minimap_movie_count(std::string_view text, std::string_view option, uint32
     return value;
 }
 
+/// One --brain-match-millis N: milliseconds one brain match seat's turn may run.
+///
+/// The number is from 1 through the real time a script phase may already run.
+/// Anything else throws std::runtime_error. Any other seat is not affected.
+///
+/// @param text the option's value
+/// @return the milliseconds
+[[nodiscard]] uint32_t parse_brain_match_millis(std::string_view text) {
+    // The same 10 seconds a script phase may run. runtime_brains.cpp
+    // asserts this against the phase limit.
+    constexpr uint32_t most = 10000;
+    uint32_t value = 0;
+    const char* const first = text.data();
+    const char* const last = text.data() + text.size();
+    const auto parsed =
+        text.empty() ? std::from_chars_result{} : std::from_chars(first, last, value);
+    if (text.empty() || parsed.ec != std::errc{} || parsed.ptr != last || value < 1 || value > most)
+        throw std::runtime_error(
+            "--brain-match-millis takes a number of milliseconds from 1 through " +
+            std::to_string(most)
+        );
+    return value;
+}
+
 /// Reads an option that sets up the match a run plays: its length, the
 /// campaign mission, the armies, the stage, the saved games, the zoom, the
 /// camera and the random seed.
@@ -1728,6 +1753,10 @@ take_match_option(std::string_view argument, ArgumentCursor& cursor, Options& op
         options.brain_map = option_value(cursor);
         return true;
     }
+    if (argument == "--brain-match-millis") {
+        options.brain_match_millis = parse_brain_match_millis(option_value(cursor));
+        return true;
+    }
     if (argument == "--brain-lab") {
         options.brain_lab = option_value(cursor);
         return true;
@@ -1750,6 +1779,10 @@ take_match_option(std::string_view argument, ArgumentCursor& cursor, Options& op
     }
     if (argument == "--brain-record") {
         options.brain_record = option_value(cursor);
+        return true;
+    }
+    if (argument == "--order-log") {
+        options.order_log = option_value(cursor);
         return true;
     }
     if (argument == "--minimap-movie") {
@@ -2358,11 +2391,12 @@ void write_startup_line(std::string_view text) {
                   << extension_text(extension, ExtensionText::usage_runs, "")
                   << "[--save-after TICK] "
                      "[--save-file PATH.sav] [--load PATH.sav] [--give-orders] [--seed N] "
-                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] [--brain-lab "
-                     "SETUP] "
+                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] "
+                     "[--brain-match-millis MS] [--brain-lab SETUP] "
                      "[--brain-shadow BRAIN [--brain-shadow-sections LIST] "
                      "[--brain-shadow-log DIR]] "
-                     "[--brain-trace FILE] [--brain-record FILE] "
+                     "[--brain-trace FILE] [--brain-record FILE] [--brain-turn-times] "
+                     "[--order-log FILE] "
                      "[--minimap-movie FILE.png] [--minimap-track FILE.jsonl] "
                      "[--minimap-movie-speed TIMES] [--minimap-movie-fps N] "
                      "[--minimap-movie-scale N] "
@@ -2590,6 +2624,8 @@ void write_startup_line(std::string_view text) {
             {!result.brain_shadow.empty(), "--brain-shadow"},
             {!result.brain_trace.empty(), "--brain-trace"},
             {!result.brain_record.empty(), "--brain-record"},
+            {result.brain_turn_times, "--brain-turn-times"},
+            {!result.order_log.empty(), "--order-log"},
         };
         for (const auto& [given, name] : refused)
             if (given)
@@ -2679,6 +2715,8 @@ void write_startup_line(std::string_view text) {
         throw std::runtime_error("--brain-levels needs --brain-match");
     if (!result.brain_map.empty() && result.brain_match.empty())
         throw std::runtime_error("--brain-map needs --brain-match");
+    if (result.brain_match_millis && result.brain_match.empty())
+        throw std::runtime_error("--brain-match-millis needs --brain-match");
     if (!result.brain_shadow_sections.empty() && result.brain_shadow.empty())
         throw std::runtime_error("--brain-shadow-sections needs --brain-shadow");
     if (!result.brain_shadow_log.empty() && result.brain_shadow.empty())
@@ -2692,8 +2730,20 @@ void write_startup_line(std::string_view text) {
     if (!result.brain_record.empty()) {
         if (!result.headless_check)
             throw std::runtime_error("--brain-record needs --headless-check");
-        if (!result.match_ticks)
+        // A recording played back ends at its own tick count when no
+        // --match-ticks bounds it.
+        if (!result.match_ticks && net_options().play_demo.empty())
             throw std::runtime_error("--brain-record needs --match-ticks");
+    }
+    if (result.brain_turn_times && result.brain_record.empty())
+        throw std::runtime_error("--brain-turn-times needs --brain-record");
+    if (!result.order_log.empty()) {
+        if (!result.headless_check)
+            throw std::runtime_error("--order-log needs --headless-check");
+        if (!result.match_ticks)
+            throw std::runtime_error("--order-log needs --match-ticks");
+        if (!result.load_file.empty())
+            throw std::runtime_error("--order-log cannot be used with --load");
     }
     if (!result.minimap_movie.empty() && !result.headless_check)
         throw std::runtime_error("--minimap-movie needs --headless-check");

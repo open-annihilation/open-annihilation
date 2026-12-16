@@ -45,6 +45,16 @@ DataVerdict refused_verdict() noexcept {
     return DataVerdict{false, kBoneyardsDataRefusal};
 }
 
+/// A refusal with one of the Boneyards' sentences, in the player's language.
+///
+/// @param english the sentence's English
+/// @return the verdict; its message stays until the next such refusal
+DataVerdict refused_with(const char* english) {
+    static std::string said;
+    said = std::string(oa::data::languages::interface_text(english));
+    return DataVerdict{false, said.c_str()};
+}
+
 /// The profile id the facts name, from the field or from an `id:` line.
 ///
 /// @param facts what is known about the data
@@ -91,7 +101,7 @@ bool foreign_mod(const DataFacts& facts) {
 
 } // namespace
 
-DataVerdict boneyards_data_verdict(const DataFacts& facts) {
+DataVerdict boneyards_data_verdict(const DataFacts& facts, DataUse use) {
     if (!facts.stock_file.empty()) {
         // Kept until the next verdict, which the console reads at once.
         static std::string named;
@@ -113,19 +123,36 @@ DataVerdict boneyards_data_verdict(const DataFacts& facts) {
     }
     if (facts.unreadable)
         return refused_verdict();
-    // A mutator, a profile other than the Boneyards' own, or a mod folder
-    // with no profile is refused even when the simulation hash matches.
-    if (facts.mutator_count > 0 || foreign_mod(facts))
+    // A profile other than the Boneyards' own, a mod folder with no profile,
+    // or a mutator is refused even when the simulation hash matches.
+    if (foreign_mod(facts))
         return refused_verdict();
+    if (facts.mutator_count > 0)
+        return refused_with(kBoneyardsMutatorRefusal);
     // The engine's simulation_hash is the profile in play, with every
     // Developer Mode override that changes the simulation already applied.
     if (!facts.run_sim_hash.empty()) {
         const std::string base_text = profiles::base_game_profile_text();
         const std::optional<oa::base::sha256::Digest> base =
             simulation_hash(base_text, profiles::base_game_id, profiles::ResolveOptions{});
-        if (!base || facts.run_sim_hash != profiles::digest_text(*base))
+        if (!base)
             return refused_verdict();
-        return allowed_verdict();
+        const std::string plain = profiles::digest_text(*base);
+        const std::string& enhanced_off = facts.run_sim_hash_enhanced_off.empty()
+                                              ? facts.run_sim_hash
+                                              : facts.run_sim_hash_enhanced_off;
+        // A Boneyards battle room opens with Enhanced Mode Off, whatever the
+        // menu chose, so a launch plays the rules without it.
+        const std::string& played = use == DataUse::launch ? enhanced_off : facts.run_sim_hash;
+        if (played == plain)
+            return allowed_verdict();
+        // The Boneyards' own profile changed the simulation.
+        if (!named_profile_id(facts).empty())
+            return refused_verdict();
+        // With no mod, what Enhanced Mode leaves changed is Developer Mode's.
+        if (enhanced_off != plain)
+            return refused_with(kBoneyardsDeveloperRefusal);
+        return refused_with(kBoneyardsEnhancedRefusal);
     }
     profiles::ResolveOptions options = facts.options;
     if (!facts.developer_mode)
@@ -166,10 +193,10 @@ void boneyards_set_data_facts_source(DataFactsSource source, void* context) noex
     g_source_context = context;
 }
 
-DataVerdict boneyards_current_data_verdict() {
+DataVerdict boneyards_current_data_verdict(DataUse use) {
     if (g_source == nullptr)
         return allowed_verdict();
-    return boneyards_data_verdict(g_source(g_source_context));
+    return boneyards_data_verdict(g_source(g_source_context), use);
 }
 
 const char* boneyards_data_refusal_message() noexcept {

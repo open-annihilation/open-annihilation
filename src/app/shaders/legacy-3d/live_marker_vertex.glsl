@@ -40,6 +40,9 @@ layout(location = 4) out vec2 out_terrain_fog;
 layout(location = 5) out vec3 out_world;
 layout(location = 6) out vec3 out_modulation;
 layout(location = 7) flat out uint out_model_flags;
+// What stands in the simulation's water takes the water's effects whole
+// (live_scene_vertex.glsl's out_water_art).
+layout(location = 8) out float out_water_art;
 
 void main() {
     out_model_flags = 0u;
@@ -70,6 +73,7 @@ void main() {
     out_terrain = vec3(0.0);
     out_terrain_fog = vec2(1.0, 0.0);
     out_world = in_world;
+    out_water_art = 1.0;
     out_modulation = vec3(
         uintBitsToFloat(frame.words[packet + 13u]),
         uintBitsToFloat(frame.words[packet + 14u]),

@@ -213,11 +213,11 @@ void check_launch_file_left() {
         follow.took && follow.path == "-t60" && context.options.online_module.empty(),
         "a word that begins with a dash is the launch file, not the online module"
     );
-    run({"-c", "taforever.ini"});
-    expect(follow.took && follow.path == "taforever.ini", "a settings file is left");
-    run({"-c", "C:\\Program Files\\TA Forever\\totala.ini"});
+    run({"-c", "launcher.ini"});
+    expect(follow.took && follow.path == "launcher.ini", "a settings file is left");
+    run({"-c", "C:\\Program Files\\Some Launcher\\totala.ini"});
     expect(
-        follow.path == "C:\\Program Files\\TA Forever\\totala.ini",
+        follow.path == "C:\\Program Files\\Some Launcher\\totala.ini",
         "a settings path with spaces is left"
     );
 

@@ -574,12 +574,14 @@ void Match::scan_picture_pass(uint8_t picture, const oa::Player& viewer, bool sc
     // A picture does not expose cloakers: that writes simulation state the
     // viewpoint scan already applies once.
     // Each pass reads that pass's player's sight, as the viewpoint scan's
-    // pass does. A picture of the viewpoint then matches the contact bits.
+    // pass does, except a watched picture player's passes, which all read the
+    // watch (picture_point_seen). A picture of the viewpoint then matches the
+    // contact bits.
     for (uint32_t slot = 1; slot < limit; ++slot) {
         const auto& unit = world.units[slot];
         if ((unit.flags & OA_UNIT_FLAG_LIVE) != 0 && (bits[slot] & detection::picture_radar) == 0 &&
             (unit.state_flags & OA_UNIT_STATE_CLOAKED) == 0 &&
-            point_seen_by(viewer.index, fixed_words(unit.position)))
+            picture_point_seen(picture, viewer.index, fixed_words(unit.position)))
             bits[slot] = static_cast<uint8_t>(bits[slot] | detection::picture_radar);
     }
 }
@@ -606,15 +608,28 @@ void Match::refresh_player_knowledge(uint8_t player) {
     namespace detection = sim::detection;
     auto& world = state();
     const auto& viewer = world.game.players[player];
-    // The knowledge record is built together with the controller.
-    if (!sim::ai::player_has_controller(viewer))
+    // The knowledge record is built together with the controller. A watched
+    // player with no controller (watch_player) files the same sightings into
+    // its watch's own lists, which the simulation never reads; it has no
+    // knowledge record, keeps no target membership and draws nothing.
+    const bool controlled = sim::ai::player_has_controller(viewer);
+    PlayerWatch* const watched = controlled ? nullptr : &watches_.at(player);
+    if (watched != nullptr && !watched->on)
         return;
-    auto& sightings = sightings_.at(player);
+    auto& sightings = watched != nullptr ? watched->sightings : sightings_.at(player);
+    auto& seen_before = watched != nullptr ? watched->seen_before : seen_before_[player];
+    auto& seen_before_room =
+        watched != nullptr ? watched->seen_before_room : seen_before_room_[player];
+    auto& seen_before_count =
+        watched != nullptr ? watched->seen_before_count : seen_before_count_[player];
     const auto tick = world.game.tick;
     if (!detection::sightings_due(sightings, tick))
         return;
-    auto* computers = sim::ai::match_computer_players(*this);
-    auto* knowledge = sim::ai::computer_player_knowledge(computers, player);
+    // A watch's sightings are what its own sight sees.
+    const SightReadings watch_sight =
+        watched != nullptr ? watch_readings(*watched, player) : SightReadings{};
+    auto* computers = controlled ? sim::ai::match_computer_players(*this) : nullptr;
+    auto* knowledge = controlled ? sim::ai::computer_player_knowledge(computers, player) : nullptr;
     sim::ai::KnowledgeTally tally;
     detection::clear_sightings(sightings);
     if (knowledge != nullptr)
@@ -622,14 +637,20 @@ void Match::refresh_player_knowledge(uint8_t player) {
     for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
         const auto& unit = world.units[slot];
         const bool seen = detection::sighting_candidate(world, viewer, unit) &&
-                          unit_visible(player, static_cast<uint16_t>(slot));
+                          (watched != nullptr ? unit_seen(
+                                                    player,
+                                                    static_cast<uint16_t>(slot),
+                                                    &watch_sight,
+                                                    sim::visibility_state::SightReading::simulation
+                                                )
+                                              : unit_visible(player, static_cast<uint16_t>(slot)));
         if (detection::file_sighting(sightings, world, viewer, unit, seen) && knowledge != nullptr)
             sim::ai::computer_knowledge_count(computers, *knowledge, unit, tally);
     }
     if (knowledge != nullptr)
         sim::ai::computer_knowledge_settle(*knowledge, tally);
     sightings.refreshed_tick = tick;
-    if (enhanced_ && enhanced_->target_sighting_membership) {
+    if (controlled && enhanced_ && enhanced_->target_sighting_membership) {
         enhanced_->target_sighting_membership_valid[player] = rebuild_target_sighting_membership(
             {sightings.seen, sightings.seen_count},
             {sightings.radar, sightings.radar_count},
@@ -652,10 +673,10 @@ void Match::refresh_player_knowledge(uint8_t player) {
     if (!event_wanted<&EventHooks::seen_changed>()) {
         // Nothing compares the two lists, so the new one is written over the
         // previous one and the scratch is not needed.
-        make_seen_room(seen_before_[player], seen_before_room_[player], sightings.seen_count, 1);
-        seen_before_count_[player] = fill_seen(seen_before_[player].get());
+        make_seen_room(seen_before, seen_before_room, sightings.seen_count, 1);
+        seen_before_count = fill_seen(seen_before.get());
     } else {
-        const uint32_t before_count = seen_before_count_[player];
+        const uint32_t before_count = seen_before_count;
         make_seen_room(
             seen_work_,
             seen_work_room_,
@@ -671,7 +692,7 @@ void Match::refresh_player_knowledge(uint8_t player) {
         uint32_t lost_count = 0;
         detection::diff_sighted(
             std::span<const detection::SightedUnit>{
-                seen_before_[player].get(), static_cast<std::size_t>(before_count)
+                seen_before.get(), static_cast<std::size_t>(before_count)
             },
             std::span<const detection::SightedUnit>{now_list, static_cast<std::size_t>(now_count)},
             [&](const detection::SightedUnit& entry) {
@@ -695,12 +716,14 @@ void Match::refresh_player_knowledge(uint8_t player) {
                 }
             );
         }
-        make_seen_room(seen_before_[player], seen_before_room_[player], now_count, 1);
-        auto* const stored = seen_before_[player].get();
+        make_seen_room(seen_before, seen_before_room, now_count, 1);
+        auto* const stored = seen_before.get();
         for (uint32_t copied = 0; copied < now_count; ++copied)
             stored[copied] = now_list[copied];
-        seen_before_count_[player] = now_count;
+        seen_before_count = now_count;
     }
+    if (!controlled)
+        return;
     if (random_.bounded(detection::sighting_period) == 0)
         refresh_strategic_state(player);
 }

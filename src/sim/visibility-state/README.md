@@ -15,7 +15,19 @@ routines themselves do not throw.
   stamp routines, standard and altitude branches both.
 - `stamp_unit_sight`, `move_unit_sight` and `clear_unit_sight` build the
   descriptor from the canonical `Unit`, `UnitDef` and `Player` and write the
-  stamp words back.
+  stamp words back. `unit_sight_stamp` builds the descriptor alone, for a
+  caller that keeps its own stamps, as a match's watch of a recorded player
+  does.
+- `point_sight_cell` is the sight cell a point is read in: X over 32, and
+  Z less half the height over 32. The match reads unit and point sight
+  through it.
+- `type_sight_stamp`, `place_sight_stamp` and `visit_covered_cells` answer
+  what a unit of a type would see from a point without stamping it: the
+  descriptor, its placement under a `SightTables` (the masks, altitude
+  tables and rules, without the counts), and every cell the rule covers,
+  as often as a stamp counts it. The counting and mapping stamps walk the
+  same code, so the answer is the stamp's own. A brain reads sight this
+  way.
 - `remember_sight` keeps the viewer's sight of a dead unit's position in the
   remembered-sight table. `expire_remembered_sight` removes coverage and
   closes gaps through [shared sight](../sight/README.md).

@@ -16,6 +16,7 @@
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/netgame/condenser.hpp"
 #include "oa/netgame/match/match_binding.hpp"
+#include "oa/sim/brains/seat.hpp"
 #include "oa/sim/air/driver.hpp"
 #include "oa/sim/air/goal.hpp"
 #include "oa/sim/ground_orders/orders.hpp"
@@ -2105,6 +2106,47 @@ void create_past_the_table_is_counted_apart() {
     CHECK(!KillScene::live(host, slot));
 }
 
+// A unit a delta reveals is noted born complete. A full record is not, even
+// for a commander's first unit. A real create of that first commander is.
+void reveal_flags_decide_the_born_complete_note() {
+    Pair pair;
+    auto& host = *pair.host;
+    auto& world = host.match->state();
+    oa::sim::brains::set_match_game_facts(*host.match, {});
+    world.unit_defs[1].abilities |= OA_UNIT_DEF_ABILITY_COMMANDER;
+    const auto first =
+        static_cast<uint16_t>(oa_unit_slot_from_ref(world.game.players[0].first_unit));
+    for (uint16_t slot = first; slot < first + kUnitsPerPlayer; ++slot)
+        world.units[slot].type_index = 0;
+    const auto create = [&](uint16_t slot, bool from_state, bool full_reveal) {
+        UnitCreatedRecord record{};
+        record.unit_def_index = 1;
+        record.unit_index = slot;
+        record.position[0] = 96 << 16;
+        record.position[2] = 96 << 16;
+        host.binding.net->sim.creating_from_state = from_state;
+        host.binding.net->sim.full_record_reveal = full_reveal;
+        auto sim = match_binding_sim(&host.binding);
+        sim.create_unit(sim.context, &world, 0, record);
+    };
+    create(first, true, false);
+    CHECK(oa::sim::brains::replay_slot_born_complete(*host.match, first));
+    world.units[first].type_index = 0;
+    create(static_cast<uint16_t>(first + 1), false, true);
+    CHECK(
+        !oa::sim::brains::replay_slot_born_complete(*host.match, static_cast<uint16_t>(first + 1))
+    );
+    world.units[static_cast<uint16_t>(first + 1)].type_index = 0;
+    create(static_cast<uint16_t>(first + 2), false, false);
+    CHECK(
+        oa::sim::brains::replay_slot_born_complete(*host.match, static_cast<uint16_t>(first + 2))
+    );
+    create(static_cast<uint16_t>(first + 3), false, false);
+    CHECK(
+        !oa::sim::brains::replay_slot_born_complete(*host.match, static_cast<uint16_t>(first + 3))
+    );
+}
+
 // A machine whose player lacks the host role hands a weapon hit on a feature
 // to the host (0x0f with the weapon id, addressed to the host's id) and
 // leaves the feature as it is; the host applies it, destroys the corpse and
@@ -3272,6 +3314,7 @@ int main() {
     create_into_live_slot_runs_the_kill();
     repeated_create_under_recorder_rules_is_dropped();
     create_past_the_table_is_counted_apart();
+    reveal_flags_decide_the_born_complete_note();
     feature_hits_go_to_the_host();
     reclaims_go_out_from_the_reclaiming_unit_s_owner();
     interceptions_reach_the_shot_s_owner();

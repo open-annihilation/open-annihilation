@@ -17,6 +17,7 @@
 #include "oa/sim/brains/shadow.hpp"
 #include "oa/sim/messages.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -33,6 +34,10 @@
 
 namespace oa::app {
 namespace {
+
+// --brain-match-millis stops at this. It is the phase limit, written as
+// 10000 in the option parser so that library does not include this host.
+static_assert(oa::data::script_host::default_time_limit.count() == 10000);
 
 void report_seat(uint8_t player, std::string_view id, std::string_view reason) {
     std::cerr << "open-annihilation: brains: seat " << static_cast<int>(player) << ": " << id
@@ -257,16 +262,22 @@ void Runtime::seat_chosen_brains() {
             // folder is read now.
             std::shared_ptr<const InstalledBrain> installed = choice->package;
             if (!installed) {
-                std::optional<InstalledBrain> read = read_installed_brain(brains_folder, id, error);
-                if (!read) {
+                // A folder, and Brain Lab's Workbench copy, keep their own
+                // files. An installed id is read, and classic is the game's
+                // own Classic when the installed copy differs.
+                BrainForSeat read = read_brain_for_seat(
+                    brains_folder, id, !choice->folder.empty() || choice->classic_calls, error
+                );
+                if (!read.brain) {
                     refuse(error.empty() ? "the brain could not be read" : error);
                     continue;
                 }
-                installed = std::make_shared<const InstalledBrain>(std::move(*read));
+                log_classic_substitution(player, read.swapped, read.archive_note);
+                installed = std::make_shared<const InstalledBrain>(std::move(*read.brain));
             }
             brain_seat_packages_[player] = installed;
             ResolvedSeat resolved;
-            if (!resolve_seat(*installed, *choice, resolved, error)) {
+            if (!resolve_seat(*installed, *choice, difficulty_names(), resolved, error)) {
                 refuse(error.empty() ? "the brain could not be seated" : error);
                 continue;
             }
@@ -276,6 +287,10 @@ void Runtime::seat_chosen_brains() {
             oa::sim::brains::SeatSpec spec =
                 seat_spec(player, *installed, resolved, files, options, networks);
             spec.classic_calls = choice->classic_calls;
+            // A brain match may give its seats longer than 250 milliseconds.
+            // Every other seat's bank is unchanged.
+            if (choice->turn_millis != 0)
+                spec.bank.call_time_limit = std::chrono::milliseconds(choice->turn_millis);
             prepare_brain_report(
                 player,
                 installed->manifest.name,
@@ -317,7 +332,11 @@ void Runtime::seat_shadow_brains() {
     shadow_report_printed_ = false;
     std::filesystem::path brains_folder = user_folder() / std::string(brains_folder_name);
     std::string id = options_.brain_shadow;
-    if (brain_match_folder(options_.brain_shadow)) {
+    // A folder keeps its own files. An installed id is read the same way a
+    // seat is, so a stale classic plays the Classic that travels with the
+    // game.
+    const bool named_by_folder = brain_match_folder(options_.brain_shadow);
+    if (named_by_folder) {
         const std::filesystem::path folder = oa::platform::path_from_utf8(options_.brain_shadow);
         brains_folder = folder.parent_path();
         const std::string named = oa::platform::path_to_utf8(folder.filename());
@@ -333,16 +352,18 @@ void Runtime::seat_shadow_brains() {
             continue;
         try {
             std::string error;
-            const std::optional<InstalledBrain> installed =
-                read_installed_brain(brains_folder, id, error);
-            if (!installed) {
+            const BrainForSeat read =
+                read_brain_for_seat(brains_folder, id, named_by_folder, error);
+            if (!read.brain) {
                 report_seat(player, id, error.empty() ? "the brain could not be read" : error);
                 continue;
             }
+            log_classic_substitution(player, read.swapped, read.archive_note);
+            const InstalledBrain& installed = *read.brain;
             BrainSeatChoice choice;
-            choice.id = installed->manifest.id;
+            choice.id = installed.manifest.id;
             ResolvedSeat resolved;
-            if (!resolve_seat(*installed, choice, resolved, error)) {
+            if (!resolve_seat(installed, choice, difficulty_names(), resolved, error)) {
                 report_seat(player, id, error.empty() ? "the brain could not be seated" : error);
                 continue;
             }
@@ -350,14 +371,14 @@ void Runtime::seat_shadow_brains() {
             std::vector<oa::sim::brains::OptionValue> options;
             std::vector<oa::sim::brains::NetworkFile> networks;
             oa::sim::brains::SeatSpec spec =
-                seat_spec(player, *installed, resolved, files, options, networks);
+                seat_spec(player, installed, resolved, files, options, networks);
             spec.shadow = true;
             spec.shadow_sections = options_.brain_shadow_sections;
             prepare_brain_report(
                 player,
-                installed->manifest.name,
+                installed.manifest.name,
                 resolved.version,
-                installed->manifest.id,
+                installed.manifest.id,
                 resolved.level
             );
             store_brain_game_facts();

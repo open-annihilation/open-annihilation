@@ -700,23 +700,23 @@ BuildPanelClickResult on_build_panel_click(
     if (name == nullptr)
         return {BuildPanelClick::none, 0};
     const uint16_t type = host.type_for_name != nullptr ? host.type_for_name(host.user, name) : 0;
-    if (std::strstr(name, "PREV") != nullptr) {
+    switch (data::defs::build_page_control(name)) {
+    case data::defs::BuildPageControl::previous:
         state.frame_flags |= kFramePageBack;
         return {BuildPanelClick::page_back, 0};
-    }
-    if (std::strstr(name, "NEXT") != nullptr) {
+    case data::defs::BuildPageControl::next:
         state.frame_flags |= kFramePageForward;
         return {BuildPanelClick::page_forward, 0};
-    }
-    if (std::strstr(name, "ORDERS") != nullptr) {
+    case data::defs::BuildPageControl::orders:
         state.frame_flags |= kFrameBuildMenuOff;
         play_sound(events, "ordersbutton");
         return {BuildPanelClick::orders, 0};
-    }
-    if (std::strstr(name, "BUILD") != nullptr) {
+    case data::defs::BuildPageControl::build:
         state.frame_flags |= kFrameBuildMenuOn;
         play_sound(events, "buildbutton");
         return {BuildPanelClick::build, 0};
+    case data::defs::BuildPageControl::none:
+        break;
     }
     // A building type is placed on the map; with placement-by-builder, every
     // type a mobile builder's panel offers is, and none a factory's is.

@@ -9,6 +9,7 @@
 #include "internal.hpp"
 
 #include "oa/base/sha256.hpp"
+#include "oa/core/feature_def.h"
 #include "oa/core/map_plot.h"
 #include "oa/core/player.h"
 #include "oa/core/unit.h"
@@ -20,10 +21,12 @@
 #include "oa/sim/brains/check.hpp"
 #include "oa/sim/brains/seat.hpp"
 #include "oa/sim/detection.hpp"
+#include "oa/sim/ground_orders/movement_map.hpp"
 #include "oa/sim/visibility_state.hpp"
 
 #include "lua.hpp"
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -1018,6 +1021,217 @@ void test_terrain() {
     expect_int(*sandbox, "b22", 0);
 }
 
+uint64_t spent(host::Sandbox& sandbox, const char* source) {
+    probe(sandbox, source);
+    return sandbox.instructions_used();
+}
+
+void place_feature(Fixture& fixture, int32_t x, int32_t z, uint16_t def, bool vent) {
+    oa::MapPlot* plot = oa::world_plot(&fixture.match->state(), x, z);
+    CHECK(plot != nullptr);
+    plot->feature = def;
+    auto& spatial = fixture.match->spatial();
+    const auto index =
+        static_cast<std::size_t>(z) * spatial.terrain_width + static_cast<std::size_t>(x);
+    CHECK(index < spatial.plots.size());
+    spatial.plots[index].feature_word = def;
+    spatial.plots[index].geo_feature = vent;
+}
+
+void shape_ground(Fixture& fixture) {
+    auto& spatial = fixture.match->spatial();
+    const uint32_t width = spatial.terrain_width;
+    // Inland of the hidden map edge. Slope 15 is slow (above the bad slope of
+    // 10, within the maximum of 20). The wall column is past that maximum.
+    for (uint32_t row = 0; row < 2; ++row) {
+        for (uint32_t column = 0; column < 2; ++column) {
+            auto& plot = spatial.plots[(20u + row) * width + (20u + column)];
+            plot.low_height = 40;
+            plot.high_height = 55;
+        }
+    }
+    for (uint32_t row = 0; row < spatial.terrain_height; ++row) {
+        auto& wall = spatial.plots[row * width + 32];
+        wall.low_height = 40;
+        wall.high_height = 80;
+    }
+    fixture.match->refresh_movement_maps({0, 0}, {map_cells, map_cells});
+}
+
+// The share of plots in one size-8 cell the movement map marks enterable.
+// Slow cells (1) count only when count_slow is set, so the two shares of one
+// cell differ exactly when a slow plot is present.
+int32_t passable_share(
+    const oa::sim::ground_orders::MovementMap& grid, int column, int row, bool count_slow
+) {
+    int enter = 0;
+    int total = 0;
+    constexpr uint32_t span = static_cast<uint32_t>(map_cells) * 16;
+    constexpr uint32_t size = 8;
+    for (int32_t z = 0; z < map_cells; ++z) {
+        for (int32_t x = 0; x < map_cells; ++x) {
+            const uint32_t centre_x = static_cast<uint32_t>(x) * 16u + 8u;
+            const uint32_t centre_z = static_cast<uint32_t>(z) * 16u + 8u;
+            if (centre_x * size / span != static_cast<uint32_t>(column) ||
+                centre_z * size / span != static_cast<uint32_t>(row))
+                continue;
+            ++total;
+            const uint8_t value = grid.cell(static_cast<uint32_t>(x), static_cast<uint32_t>(z));
+            if (value == 3 || (count_slow && value == 1))
+                ++enter;
+        }
+    }
+    if (total == 0)
+        return 0;
+    return static_cast<int32_t>(static_cast<int64_t>(enter) * 65536 / total);
+}
+
+void test_map_layers() {
+    Fixture fixture(0, true, {}, 1);
+    fixture.defs[vehicle].movement_class = "KBOT";
+    fixture.match->state().unit_defs[vehicle].move_class = 1;
+    shape_ground(fixture);
+    const oa::sim::ground_orders::MovementMap* grid = fixture.match->movement_map(1);
+    CHECK(grid != nullptr);
+    CHECK(grid->cell(20, 20) == 1);
+    CHECK(grid->cell(32, 20) == 0);
+    CHECK(grid->cell(40, 40) == 3);
+    const int32_t slow_share = passable_share(*grid, 2, 2, true);
+    const int32_t clear_share = passable_share(*grid, 2, 2, false);
+    const int32_t wall_share = passable_share(*grid, 4, 2, true);
+    const int32_t open_share = passable_share(*grid, 5, 5, true);
+    CHECK(slow_share > clear_share);
+    CHECK(wall_share < open_share);
+    CHECK(open_share == 65536);
+
+    std::array<oa::FeatureDef, 4> defs{};
+    defs[0].metal = 250.0F;
+    defs[0].energy = 80.0F;
+    defs[1].metal = 50.0F;
+    defs[1].energy = 40.0F;
+    defs[2].flags = OA_FEATURE_FLAG_GEOTHERMAL;
+    defs[3].metal = 50.5F;
+    fixture.match->adopt_feature_defs(defs);
+    place_feature(fixture, 8, 8, 0, false);
+    place_feature(fixture, 9, 8, 1, false);
+    place_feature(fixture, 16, 16, 2, true);
+    place_feature(fixture, 17, 16, 2, true);
+    place_feature(fixture, 24, 24, 3, false);
+    set_plot(fixture, 8, 8, 9, 4);
+
+    Packed packed;
+    require_seat(fixture, packed, false, nullptr);
+    host::Sandbox* sandbox = brains::seat_sandbox(*fixture.match, computer);
+    CHECK(sandbox != nullptr);
+    probe(
+        *sandbox,
+        "local g = brain.grid({'metal', 'reclaim_metal', 'reclaim_energy', 'geo',\n"
+        "  'passable:kbot'}, 8)\n"
+        "local function at(layer, row, col)\n"
+        "  return g:get(1 + layer * 64 + row * 8 + col):raw()\n"
+        "end\n"
+        "metal_cell = at(0, 1, 1)\n"
+        "reclaim_m = at(1, 1, 1)\n"
+        "reclaim_e = at(2, 1, 1)\n"
+        "reclaim_frac = at(1, 3, 3)\n"
+        "energy_frac = at(2, 3, 3)\n"
+        "geo_cell = at(3, 2, 2)\n"
+        "geo_empty = at(3, 0, 0)\n"
+        "pass_slow = at(4, 2, 2)\n"
+        "pass_wall = at(4, 2, 4)\n"
+        "pass_open = at(4, 5, 5)\n"
+        "local plain = brain.grid({'passable:KBOT'}, 8)\n"
+        "pass_fold = plain:get(1 + 2 * 8 + 2):raw()\n"
+        "local function refused(body)\n"
+        "  local ok, err = pcall(body)\n"
+        "  if ok then return 'unexpected success' end\n"
+        "  return tostring(err)\n"
+        "end\n"
+        "unknown_class = refused(function() brain.grid({'passable:boat'}) end)\n"
+        "unknown_type = refused(function() brain.grid({'passable:ARMCV'}) end)\n"
+        "unknown_empty = refused(function() brain.grid({'passable:'}) end)\n"
+        "repeated_class = refused(function() brain.grid({'passable:KBOT', 'passable:kbot'}) end)\n"
+        "charge_two = function() brain.grid({'reclaim_metal', 'reclaim_energy'}, 8) end\n"
+        "charge_mix = function()\n"
+        "  brain.grid({'metal', 'reclaim_metal', 'geo', 'passable:KBOT'}, 8)\n"
+        "end\n"
+        "charge_boat = function()\n"
+        "  local ok, err = pcall(function() brain.grid({'passable:boat'}) end)\n"
+        "  kept = ok and 1 or 0\n"
+        "  held_err = err\n"
+        "end\n"
+    );
+    expect_int(*sandbox, "metal_cell", 4 * 65536 / 64);
+    expect_int(*sandbox, "reclaim_m", 300 * 65536 / 100);
+    expect_int(*sandbox, "reclaim_e", 120 * 65536 / 100);
+    expect_int(*sandbox, "reclaim_frac", 50 * 65536 / 100);
+    expect_int(*sandbox, "energy_frac", 0);
+    expect_int(*sandbox, "geo_cell", 2 * 65536);
+    expect_int(*sandbox, "geo_empty", 0);
+    expect_int(*sandbox, "pass_slow", slow_share);
+    expect_int(*sandbox, "pass_wall", wall_share);
+    expect_int(*sandbox, "pass_open", open_share);
+    expect_int(*sandbox, "pass_fold", slow_share);
+    expect_has(*sandbox, "unknown_class", "brain.grid: unknown movement class 'boat'");
+    expect_has(*sandbox, "unknown_type", "brain.grid: unknown movement class 'ARMCV'");
+    expect_has(*sandbox, "unknown_empty", "brain.grid: unknown movement class ''");
+    expect_has(*sandbox, "repeated_class", "brain.grid: layer 'passable:kbot' is repeated");
+
+    constexpr uint64_t plot_charge = (static_cast<uint64_t>(map_cells) * map_cells + 63u) / 64u;
+    constexpr uint64_t feature_charge = 5;
+    const auto cells = [](uint32_t layers) {
+        return (static_cast<uint64_t>(layers) * 8u * 8u + 15u) / 16u;
+    };
+    // Each of these sources is at most 40 bytes, so the host does not charge
+    // the chunk string. A longer source would add that charge to the grid's.
+    CHECK(spent(*sandbox, "brain.grid({'metal'}, 8)\n") == cells(1) + plot_charge);
+    CHECK(spent(*sandbox, "brain.grid({'passable:KBOT'}, 8)\n") == cells(1) + plot_charge);
+    CHECK(spent(*sandbox, "brain.grid({'reclaim_metal'}, 8)\n") == cells(1) + feature_charge);
+    CHECK(spent(*sandbox, "charge_two()\n") == cells(2) + feature_charge);
+    CHECK(spent(*sandbox, "brain.grid({'geo'}, 8)\n") == cells(1) + feature_charge);
+    CHECK(
+        spent(*sandbox, "charge_mix()\n") == cells(4) + plot_charge + feature_charge + plot_charge
+    );
+    // The refusal is raised before the grid's charge. The host still charges
+    // the error text: the raised string and the copy the protected call keeps.
+    // A second call costs the same, so nothing in the charge depends on the map.
+    const uint64_t boat_text = spent(*sandbox, "charge_boat()\n");
+    const std::string held_err = global_text(*sandbox, "held_err");
+    CHECK(held_err.find("brain.grid: unknown movement class 'boat'") != std::string::npos);
+    CHECK(boat_text == 2 * host::units_for_bytes(held_err.size()));
+    CHECK(spent(*sandbox, "charge_boat()\n") == boat_text);
+    expect_int(*sandbox, "kept", 0);
+}
+
+void test_two_classes() {
+    Fixture fixture(0, true, {}, 1, 1, {}, 2, false, 40, 0, 2);
+    fixture.defs[vehicle].movement_class = "KBOT";
+    fixture.defs[missile].movement_class = "TANK";
+    fixture.match->state().unit_defs[vehicle].move_class = 1;
+    fixture.match->state().unit_defs[missile].move_class = 2;
+    shape_ground(fixture);
+    const oa::sim::ground_orders::MovementMap* kbot = fixture.match->movement_map(1);
+    const oa::sim::ground_orders::MovementMap* tank = fixture.match->movement_map(2);
+    CHECK(kbot != nullptr && tank != nullptr);
+    const int32_t kbot_share = passable_share(*kbot, 2, 2, true);
+    const int32_t tank_share = passable_share(*tank, 2, 2, true);
+    CHECK(kbot_share != tank_share);
+    CHECK(kbot_share > tank_share);
+
+    Packed packed;
+    require_seat(fixture, packed, false, nullptr);
+    host::Sandbox* sandbox = brains::seat_sandbox(*fixture.match, computer);
+    CHECK(sandbox != nullptr);
+    probe(
+        *sandbox,
+        "local g = brain.grid({'passable:KBOT', 'passable:TANK'}, 8)\n"
+        "kbot_cell = g:get(1 + 2 * 8 + 2):raw()\n"
+        "tank_cell = g:get(1 + 64 + 2 * 8 + 2):raw()\n"
+    );
+    expect_int(*sandbox, "kbot_cell", kbot_share);
+    expect_int(*sandbox, "tank_cell", tank_share);
+}
+
 void test_check() {
     Packed packed;
     packed.script = "return { fits = function()\n"
@@ -1066,21 +1280,44 @@ void test_check() {
     require_seated(brains::check_brain(spec, facts));
 }
 
+struct Case {
+    const char* name{};
+    void (*run)(){};
+};
+
+constexpr std::array<Case, 11> cases{{
+    {"direct", test_direct},
+    {"refusals", test_refusals},
+    {"lua_networks", test_lua_networks},
+    {"tensors", test_tensors},
+    {"run_errors", test_run_errors},
+    {"charges", test_charges},
+    {"grids", test_grids},
+    {"terrain", test_terrain},
+    {"map_layers", test_map_layers},
+    {"two_classes", test_two_classes},
+    {"check", test_check},
+}};
+
 } // namespace
 
+// Each case's name is printed, and flushed, before the case runs: a case that
+// ends the program without a message, as an abort or a crash does on one
+// platform only, is still named by the last line.
 int main() {
-    try {
-        test_direct();
-        test_refusals();
-        test_lua_networks();
-        test_tensors();
-        test_run_errors();
-        test_charges();
-        test_grids();
-        test_terrain();
-        test_check();
-    } catch (const std::exception& error) {
-        std::fprintf(stderr, "%s\n", error.what());
+    int failed = 0;
+    for (const Case& each : cases) {
+        std::fprintf(stderr, "case %s\n", each.name);
+        std::fflush(stderr);
+        try {
+            each.run();
+        } catch (const std::exception& error) {
+            std::fprintf(stderr, "case %s failed: %s\n", each.name, error.what());
+            ++failed;
+        }
+    }
+    if (failed != 0) {
+        std::fprintf(stderr, "%d case(s) failed\n", failed);
         return 1;
     }
     return 0;

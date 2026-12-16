@@ -25,7 +25,7 @@ Every document in the repository, by what you want to do.
   display and sound; network play; launch; status; recordings and video;
   checks; tools), and every way to start a network game, with examples to
   copy: a `.oalaunch` launch file with `-c` or `--launch`, the option for
-  every launch setting, TA Forever's settings file, a launch piped in on
+  every launch setting, a launcher's settings file, a launch piped in on
   standard input (Linux, macOS with `open -f -a`, Windows), opening a
   launch file from the desktop, 3.1c's switches and the `-c` file,
   `--list-content --json`, and the exit statuses and refusals.
@@ -144,8 +144,8 @@ Every document in the repository, by what you want to do.
 - [multiplayer/application-guid.md](multiplayer/application-guid.md):
   which games a search lists, and a launcher's per-mod GUID.
 - [multiplayer/launch-file.md](multiplayer/launch-file.md): where launch
-  files, Open Annihilation's `.oalaunch` file and TA Forever's, are
-  described: in [Command Line and Game Launching](command-line.md#launch-files).
+  files, Open Annihilation's `.oalaunch` file and a launcher's settings
+  file, are described: in [Command Line and Game Launching](command-line.md#launch-files).
 - [multiplayer/status.md](multiplayer/status.md): what a game reports on
   its standard output for a launcher, with `--status-stdout`,
   `--status-file` and `--quit-after-game`.

@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Map packs installed under Maps: each manifest read once per key, and one
-// map checked against the base game.
+// Map packs installed under Maps: each manifest read once per key, each
+// recorded name matched to an OTA mission name or a file stem, a bracketed
+// name tried once more against stems only, and one map checked against the
+// base game.
 
 #include "map_packs.hpp"
 
@@ -15,6 +17,7 @@
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/formats/ota.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -25,7 +28,9 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <tuple>
 #include <utility>
@@ -38,6 +43,32 @@ namespace pack = oa::data::map_pack;
 namespace fit = oa::data::map_fit;
 
 namespace {
+
+/// Folds A-Z to a-z. Every other byte stays as it is.
+///
+/// @param character the byte
+/// @return the folded byte
+unsigned char ascii_lower(unsigned char character) {
+    if (character >= 'A' && character <= 'Z')
+        return static_cast<unsigned char>(character - 'A' + 'a');
+    return character;
+}
+
+/// Tells whether two names are equal, with A-Z read as a-z.
+///
+/// @param first one name
+/// @param second the other
+/// @return true when every byte matches after folding
+bool same_ascii_case(std::string_view first, std::string_view second) {
+    if (first.size() != second.size())
+        return false;
+    for (std::size_t index = 0; index < first.size(); ++index) {
+        if (ascii_lower(static_cast<unsigned char>(first[index])) !=
+            ascii_lower(static_cast<unsigned char>(second[index])))
+            return false;
+    }
+    return true;
+}
 
 /// Returns a digest as 64 lower-case hex digits.
 ///
@@ -204,6 +235,8 @@ void MapPacks::set_replay_folder(fs::path folder) {
 void MapPacks::refresh() {
     maps_.clear();
     problems_.clear();
+    mission_names_.clear();
+    mission_names_ready_ = false;
     ready_ = true;
     std::vector<std::string> seen;
     // One pack folder. `cache_name` is the Maps folder's name, or a name that
@@ -321,6 +354,196 @@ void MapPacks::refresh() {
     std::sort(maps_.begin(), maps_.end(), [](const PackMap& left, const PackMap& right) {
         return left.name < right.name;
     });
+}
+
+void MapPacks::read_mission_names() const {
+    ensure();
+    if (mission_names_ready_)
+        return;
+    mission_names_.clear();
+    for (const PackMap& map : maps_) {
+        std::string mission;
+        const std::string relative = "maps/" + map.stem + ".ota";
+        std::vector<uint8_t> bytes;
+        if (const auto file = find_entry(map.folder, relative)) {
+            if (read_bytes(*file, bytes)) {
+                const std::string_view text(
+                    reinterpret_cast<const char*>(bytes.data()), bytes.size()
+                );
+                const oa::formats::ota::ParseResult parsed = oa::formats::ota::parse(text);
+                if (parsed.ok())
+                    mission = parsed.metadata->mission_name;
+            }
+        }
+        mission_names_.emplace_back(map.name, std::move(mission));
+    }
+    mission_names_ready_ = true;
+}
+
+namespace {
+
+/// An exact stem or mission name.
+///
+/// The lowest pack id in byte order wins, then the lowest stem. `matched`
+/// counts packs, not maps.
+///
+/// @param recorded the name the recording stores
+/// @param candidates the maps
+/// @return the map; nothing when none matches exactly
+std::optional<RecordedPackMap>
+exact_recorded_map(std::string_view recorded, std::span<const RecordedCandidate> candidates) {
+    std::optional<RecordedPackMap> chosen;
+    std::string chosen_stem;
+    std::vector<std::string> packs_matched;
+    for (const RecordedCandidate& candidate : candidates) {
+        const bool stem_matches = same_ascii_case(candidate.stem, recorded);
+        const bool mission_matches =
+            !candidate.mission.empty() && same_ascii_case(candidate.mission, recorded);
+        if (!stem_matches && !mission_matches)
+            continue;
+        if (std::find(packs_matched.begin(), packs_matched.end(), candidate.pack_id) ==
+            packs_matched.end())
+            packs_matched.push_back(candidate.pack_id);
+        if (!chosen || candidate.pack_id < chosen->pack_id ||
+            (candidate.pack_id == chosen->pack_id && candidate.stem < chosen_stem)) {
+            chosen = RecordedPackMap{candidate.name, candidate.pack_id, 0};
+            chosen_stem = candidate.stem;
+        }
+    }
+    if (chosen)
+        chosen->matched = static_cast<int>(packs_matched.size());
+    return chosen;
+}
+
+} // namespace
+
+std::vector<RecordedCandidate> MapPacks::recorded_candidates() const {
+    read_mission_names();
+    std::vector<RecordedCandidate> candidates;
+    candidates.reserve(maps_.size());
+    for (const PackMap& listed : maps_) {
+        std::string mission;
+        for (const auto& item : mission_names_) {
+            if (item.first == listed.name) {
+                mission = item.second;
+                break;
+            }
+        }
+        candidates.push_back(
+            RecordedCandidate{listed.name, listed.id, listed.stem, std::move(mission)}
+        );
+    }
+    return candidates;
+}
+
+std::optional<RecordedPackMap>
+MapPacks::find_recorded_map(std::string_view recorded, bool game_answered) const {
+    if (recorded.empty() || game_answered)
+        return std::nullopt;
+    return exact_recorded_map(recorded, recorded_candidates());
+}
+
+std::string parentheses_for_brackets(std::string_view recorded) {
+    std::string folded;
+    folded.reserve(recorded.size());
+    for (const unsigned char character : recorded) {
+        if (character == static_cast<unsigned char>('['))
+            folded.push_back('(');
+        else if (character == static_cast<unsigned char>(']'))
+            folded.push_back(')');
+        else
+            folded.push_back(static_cast<char>(character));
+    }
+    return folded;
+}
+
+bool same_recorded_name(std::string_view first, std::string_view second) {
+    return same_ascii_case(first, second);
+}
+
+std::string folded_stem_refusal(std::string_view recorded, std::span<const std::string> names) {
+    std::string text = "demo map '";
+    text.append(recorded);
+    text += "' matches ";
+    for (std::size_t index = 0; index < names.size(); ++index) {
+        if (index > 0)
+            text += (index + 1 == names.size()) ? " and " : ", ";
+        text += "'";
+        text += names[index];
+        text += "'";
+    }
+    return text;
+}
+
+RecordedPackChoice choose_recorded_candidates(
+    std::string_view recorded, std::span<const RecordedCandidate> candidates
+) {
+    RecordedPackChoice choice;
+    if (recorded.empty())
+        return choice;
+    if (std::optional<RecordedPackMap> exact = exact_recorded_map(recorded, candidates)) {
+        choice.map = std::move(*exact);
+        return choice;
+    }
+    if (parentheses_for_brackets(recorded) == recorded)
+        return choice;
+    const std::string folded = parentheses_for_brackets(recorded);
+    std::vector<RecordedCandidate> stems;
+    for (const RecordedCandidate& candidate : candidates) {
+        if (same_ascii_case(candidate.stem, folded))
+            stems.push_back(candidate);
+    }
+    if (stems.empty())
+        return choice;
+    choice.brackets = true;
+    choice.names.reserve(stems.size());
+    for (const RecordedCandidate& found : stems)
+        choice.names.push_back(found.name);
+    std::sort(choice.names.begin(), choice.names.end());
+    if (stems.size() == 1) {
+        choice.map = RecordedPackMap{stems[0].name, stems[0].pack_id, 1};
+    }
+    return choice;
+}
+
+RecordedPlayback resolve_recorded_playback(
+    std::string_view recorded,
+    const RecordedPackChoice& choice,
+    std::span<const std::string> installed_stems
+) {
+    RecordedPlayback playback;
+    if (choice.map && !choice.brackets) {
+        playback.name = choice.map->name;
+        playback.line = "demo map: " + choice.map->pack_id + ", " +
+                        std::to_string(choice.map->matched) + " matched";
+        return playback;
+    }
+    std::vector<std::string> names = choice.names;
+    if (parentheses_for_brackets(recorded) != recorded)
+        names.insert(names.end(), installed_stems.begin(), installed_stems.end());
+    std::sort(names.begin(), names.end());
+    if (names.size() > 1) {
+        playback.refusal = folded_stem_refusal(recorded, names);
+        return playback;
+    }
+    if (choice.map && choice.brackets) {
+        playback.name = choice.map->name;
+        playback.line = "demo map: " + choice.map->pack_id + ", 1 matched, [ ] as ( )";
+        return playback;
+    }
+    if (names.size() == 1) {
+        playback.name = names[0];
+        playback.line = "demo map: " + names[0] + ", 1 matched, [ ] as ( )";
+        return playback;
+    }
+    playback.refusal = "demo map '" + std::string(recorded) + "' is not installed";
+    return playback;
+}
+
+RecordedPackChoice MapPacks::choose_recorded_pack(std::string_view recorded) const {
+    if (recorded.empty())
+        return {};
+    return choose_recorded_candidates(recorded, recorded_candidates());
 }
 
 namespace {

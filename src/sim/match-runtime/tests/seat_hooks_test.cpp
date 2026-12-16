@@ -326,6 +326,60 @@ void playing_hook_skips_the_order_tick() {
     );
 }
 
+struct TurnCall {
+    uint8_t player{};
+    bool after{};
+};
+
+struct TurnLog {
+    std::vector<TurnCall> calls;
+};
+
+void note_turn(void* context, uint8_t player, bool after) {
+    static_cast<TurnLog*>(context)->calls.push_back(TurnCall{player, after});
+}
+
+std::vector<TickNote> record_short(Fixture& fixture, uint32_t ticks) {
+    std::vector<TickNote> notes;
+    notes.reserve(ticks);
+    for (uint32_t tick = 0; tick < ticks; ++tick) {
+        ++fixture.match->state().game.tick;
+        fixture.match->tick();
+        notes.push_back(
+            {fixture.match->random_state(), fixture.units(), fixture.count(computer, collector)}
+        );
+    }
+    return notes;
+}
+
+void turn_watch_brackets_only_the_computer_seat() {
+    constexpr uint32_t ticks = 8;
+    Fixture bare;
+    arm(bare);
+    const std::vector<TickNote> baseline = record_short(bare, ticks);
+
+    Fixture quiet;
+    arm(quiet);
+    quiet.match->seat_turn_watch = {};
+    const std::vector<TickNote> untouched = record_short(quiet, ticks);
+    same_run(baseline, untouched);
+
+    Fixture watched;
+    arm(watched);
+    TurnLog log;
+    watched.match->seat_turn_watch.context = &log;
+    watched.match->seat_turn_watch.bound = note_turn;
+    const std::vector<TickNote> played = record_short(watched, ticks);
+    same_run(baseline, played);
+    CHECK(log.calls.size() == static_cast<size_t>(ticks) * 2);
+    for (uint32_t tick = 0; tick < ticks; ++tick) {
+        CHECK(log.calls[tick * 2].player == computer);
+        CHECK(log.calls[tick * 2].after == false);
+        CHECK(log.calls[tick * 2 + 1].player == computer);
+        CHECK(log.calls[tick * 2 + 1].after == true);
+    }
+}
+
 void local_hooks_are_never_called() {
     Fixture fixture;
     arm(fixture);
@@ -348,6 +402,7 @@ int main() {
     no_hooks_match_an_unchanged_run();
     declining_hook_leaves_the_built_in_player();
     playing_hook_skips_the_order_tick();
+    turn_watch_brackets_only_the_computer_seat();
     local_hooks_are_never_called();
     return 0;
 }

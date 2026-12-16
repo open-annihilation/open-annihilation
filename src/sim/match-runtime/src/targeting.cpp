@@ -10,8 +10,11 @@
 #include "oa/sim/unit_health/paralysis.hpp"
 #include "oa/sim/weapon_execution/retaliation.hpp"
 #include "oa/sim/weapon_execution/weapon_keys.hpp"
+#include <array>
 #include <bit>
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include "oa/sim/ballistics.hpp"
 #include "oa/sim/ground_orders/orders.hpp"
 #include "oa/sim/match_runtime/command.hpp"
@@ -526,6 +529,58 @@ bool Match::weapon_can_reach(uint16_t source, uint16_t target, uint8_t weapon) {
     return host.weapon_can_reach(from, *resolved_target, weapon);
 }
 
+const oa::WeaponDef* Match::type_weapon_record(uint16_t type, uint8_t weapon) const {
+    if (type == 0 || static_cast<std::size_t>(type) >= input_.fields.size() ||
+        static_cast<std::size_t>(weapon) >= sim::combat_state::weapon_slot_count)
+        return nullptr;
+    const auto* definition = input_.fields[type].definition;
+    if (definition == nullptr)
+        return nullptr;
+    const std::array<std::string_view, sim::combat_state::weapon_slot_count> names{
+        definition->weapon1, definition->weapon2, definition->weapon3
+    };
+    if (names[weapon].empty())
+        return nullptr;
+    const auto binding = sim::combat_state::bind_unit_weapons(input_.weapons, names);
+    const auto* bound = binding.weapons.definitions[weapon];
+    if (bound == nullptr)
+        return nullptr;
+    return oa::world_weapon_def(&state(), oa::oa_ref_from_index(bound->registry_index));
+}
+
+bool Match::type_reaches(
+    const oa::UnitDef& def,
+    const oa::WeaponDef& weapon,
+    const std::array<uint32_t, 3>& from,
+    const std::array<uint32_t, 3>& to
+) const {
+    const auto& game = state().game;
+    const auto reach = sim::weapon_execution::reach_parameters(weapon, game.gravity, rules_view());
+    const sim::ballistics::ReachUnitGeometry shooter{
+        from, high_word(static_cast<uint32_t>(def.model_height)), 0U, def.flags
+    };
+    return sim::ballistics::fire_can_reach(reach, shooter, to, game.sea_level);
+}
+
+int32_t Match::type_reach(
+    const oa::UnitDef& def,
+    const oa::WeaponDef& weapon,
+    int32_t from_height,
+    int32_t to_height,
+    uint32_t& tests
+) const {
+    const auto& game = state().game;
+    const auto reach = sim::weapon_execution::reach_parameters(weapon, game.gravity, rules_view());
+    return sim::ballistics::farthest_fire_reach(
+        reach,
+        high_word(static_cast<uint32_t>(def.model_height)),
+        from_height,
+        to_height,
+        game.sea_level,
+        &tests
+    );
+}
+
 bool Match::issue_automatic_attack(
     sim::simulation_state::Unit& source, sim::simulation_state::Unit& target
 ) {
@@ -697,7 +752,7 @@ sim::simulation_state::Order* Match::issue_attack_ground(
         host.resolve_order(sim::combat_state::attack_order_kind, request, nullptr, nullptr);
     if (kind == 0)
         return nullptr;
-    auto& order = issue_order(source_index, kind, queue, 0, &destination, 0, 0);
+    auto& order = issue_order(source_index, kind, queue, 0, &destination, 0, 0, "attack_ground");
     return order_refused(order) ? nullptr : &order;
 }
 

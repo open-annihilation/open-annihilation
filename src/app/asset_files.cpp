@@ -17,11 +17,17 @@ const oa::AssetStore& store(void* context) noexcept {
     return *static_cast<const oa::AssetStore*>(context);
 }
 
+// A missing file is false without an exception: callers probe for files that
+// may be absent, such as a builder's missing build page, and on 32-bit
+// Windows a run's first exception pages in over 4 MB of unwind tables.
 bool read_file(
     void* context, const char* path, uint8_t** data, uint32_t* size, bool* from_archive
 ) {
     try {
-        const auto asset = store(context).read(path);
+        const auto found = store(context).read_if_present(path);
+        if (!found)
+            return false;
+        const auto& asset = *found;
         const std::size_t bytes = std::max<std::size_t>(asset.bytes.size(), 1);
         auto* copy = static_cast<uint8_t*>(std::malloc(bytes));
         if (copy == nullptr)

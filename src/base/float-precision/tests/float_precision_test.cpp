@@ -17,6 +17,7 @@
 #include <cfenv>
 #include <cfloat>
 #include <cstdio>
+#include <initializer_list>
 
 #if defined(__SSE__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 1)
 #define OA_TEST_VECTOR_UNIT 1
@@ -342,6 +343,12 @@ void library_rounding_restored() {
 #if defined(OA_TEST_LIBRARY_ROUNDING)
     const auto saved = fp::save_float_control();
     OA_CHECK(std::fegetround() == FE_TONEAREST);
+    OA_CHECK(std::fesetround(FE_TOWARDZERO) == 0);
+    OA_CHECK(!fp::float_control_matches(saved));
+    fp::restore_float_control(saved);
+    OA_CHECK(fp::float_control_matches(saved));
+    OA_CHECK(std::fegetround() == FE_TONEAREST);
+    OA_CHECK(double_one_and_a_bit() == 1.0);
     for (const int mode : {FE_TOWARDZERO, FE_UPWARD, FE_DOWNWARD}) {
         OA_CHECK(std::fesetround(mode) == 0);
         OA_CHECK(std::fegetround() == mode);

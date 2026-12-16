@@ -368,6 +368,13 @@ void write_resource(
     row->surplus = surplus;
 }
 
+/// Returns the last live settlement or the rates from the recording.
+match_runtime::SettledSpending seat_spending(const Seat& seat) {
+    if (seat.replay_seat)
+        return {seat.replay_economy.energy_spent, seat.replay_economy.metal_spent};
+    return seat.match->settled_spending(seat.player);
+}
+
 /// Writes metal, then energy. Fewer than two slots writes nothing.
 ///
 /// @return how many rows were written
@@ -379,7 +386,7 @@ int32_t fill_game_resources(lua_State* lua, ResourceAmount* out, int32_t capacit
     bool spent_known = false;
     match_runtime::SettledSpending spending{};
     if (seat != nullptr && seat->match != nullptr && seat->player < OA_PLAYER_COUNT) {
-        spending = seat->match->settled_spending(seat->player);
+        spending = seat_spending(*seat);
         spent_known = true;
     }
     write_resource(
@@ -713,7 +720,7 @@ int push_spent(lua_State* lua, bool metal) {
         push_nil(lua);
         return 1;
     }
-    const match_runtime::SettledSpending spending = seat->match->settled_spending(seat->player);
+    const match_runtime::SettledSpending spending = seat_spending(*seat);
     script_host::push_f32(lua, metal ? spending.metal : spending.energy);
     return 1;
 }
@@ -775,6 +782,13 @@ int getter_handed_over(lua_State* lua) {
     charge_one(lua);
     const Seat* seat = seat_of(lua);
     push_bool(lua, seat != nullptr && seat->handed_over);
+    return 1;
+}
+
+int getter_replay(lua_State* lua) {
+    charge_one(lua);
+    const Seat* seat = seat_of(lua);
+    push_bool(lua, seat != nullptr && seat->replay_seat);
     return 1;
 }
 
@@ -1224,7 +1238,8 @@ int method_assign(lua_State* lua) {
         return 0;
     charge_one(lua);
     Seat* seat = seat_of(lua);
-    if (seat == nullptr || !seat_owns(*seat, ref)) {
+    // A replay seat changes no squad.
+    if (seat == nullptr || seat->replay_seat || !seat_owns(*seat, ref)) {
         if (seat != nullptr)
             seat->refused_assignments += 1;
         push_bool(lua, false);
@@ -1442,6 +1457,7 @@ void install_me(lua_State* lua, Seat& seat) {
     add_me_getter(lua, "resources", getter_resources);
     add_me_getter(lua, "tick", getter_tick);
     add_me_getter(lua, "handed_over", getter_handed_over);
+    add_me_getter(lua, "replay", getter_replay);
     add_me_getter(lua, "refused_assignments", getter_refused);
     add_me_getter(lua, "knowledge", getter_knowledge);
     add_me_getter(lua, "builds_held_until", getter_builds_held_until);

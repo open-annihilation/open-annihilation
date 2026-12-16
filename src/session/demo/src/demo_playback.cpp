@@ -4,6 +4,7 @@
 #include "oa/session/demo.hpp"
 
 #include "demo_source.hpp"
+#include "oa/session/demo/enhanced_sector.hpp"
 
 #include "oa/formats/oademo/oademo.hpp"
 #include "oa/netgame/match/launch.hpp"
@@ -105,7 +106,7 @@ bool append_route_batch_records(
 // A recorded packet as the frame the packet layer would have received:
 // sequence dword, then the game records with unit states restored. Reports
 // the last sender tick among its unit states, restored or stored whole, or
-// among its route batch parts (0 when none).
+// among its route batch parts (0 when none). Playback is the only caller.
 bool rebuild_frame(
     const formats::tad::Packet& packet,
     unsigned def_bits,
@@ -242,30 +243,13 @@ std::unordered_set<uint32_t> recorded_unit_table(const DemoPlayback& playback) {
 // Each recorded player's lobby block and net id; the watcher's id sorts
 // after all of them, as free slots' -1 does after the watcher.
 bool bind_recorded_players(DemoPlayback* playback, std::string* error) {
-    std::array<bool, sender_count> seen{};
-    uint32_t highest = 0;
-    for (const auto& player : playback->demo.players) {
-        if (player.number == 0 || seen[player.number])
-            return fail(
-                error,
-                "demo player number " + std::to_string(player.number) +
-                    " cannot address a transport"
-            );
-        seen[player.number] = true;
-        const RecordedPlayer recorded = demo_recorded_player(playback->demo, player);
-        const uint32_t id = recorded.from_status ? recorded.info.player_id : player.number;
-        if (id == 0 || id >= netgame::match::no_player_id - 1)
-            return fail(
-                error, "demo player " + std::to_string(player.number) + " has no usable id"
-            );
-        for (const auto& other : playback->demo.players)
-            if (other.number != player.number && playback->sender_ids[other.number] == id)
-                return fail(error, "demo players share id " + std::to_string(id));
-        playback->sender_ids[player.number] = id;
-        highest = std::max(highest, id);
-        playback->players.push_back(recorded);
-    }
-    playback->watcher_id = highest + 1u;
+    const SenderBinding bound = recorded_sender_ids(playback->demo);
+    if (!bound.refusal.empty())
+        return fail(error, bound.refusal);
+    playback->sender_ids = bound.ids;
+    playback->watcher_id = bound.highest + 1u;
+    for (const auto& player : playback->demo.players)
+        playback->players.push_back(demo_recorded_player(playback->demo, player));
     return true;
 }
 
@@ -405,7 +389,8 @@ void note_full_record(
     if (slot >= session->placed_type.size())
         return;
     ++session->full_records.placements;
-    if (session->placed_type[slot] == unit.type_index) {
+    const uint16_t previous_type = session->placed_type[slot];
+    if (previous_type == unit.type_index) {
         const auto* def = world_unit_def_of(world, &unit);
         const bool flier = def != nullptr && (def->flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
         auto& stats = flier ? session->full_records.air : session->full_records.ground;
@@ -416,10 +401,33 @@ void note_full_record(
         stats.drift_sum += drift;
         stats.drift_max = std::max(stats.drift_max, drift);
     }
+    // The pace check follows one stay. An empty slot sends no full record, and the next unit in
+    // it, even of the same type, is a new stay: the gap while the slot was empty is not a missing
+    // record. A different spawn count is that next unit when the slot was filled again before the
+    // empty place was noticed.
+    if (slot == session->tracked_unit) {
+        uint32_t generation = 0;
+        if (session->match != nullptr)
+            generation =
+                session->match->runtime_state(static_cast<uint16_t>(slot)).instance_generation;
+        uint32_t run = 1;
+        if (!session->tracked.empty()) {
+            const FullRecordSample& earlier = session->tracked.back();
+            const bool same_stay =
+                previous_type == unit.type_index && earlier.generation == generation;
+            run = same_stay ? earlier.run : earlier.run + 1;
+        }
+        session->tracked.push_back(
+            {world->game.tick,
+             sender_tick_of(*world, static_cast<uint32_t>(slot)),
+             before,
+             to,
+             run,
+             generation}
+        );
+    }
     session->placed_type[slot] = unit.type_index;
     session->placed_at[slot] = to;
-    if (slot == session->tracked_unit)
-        session->tracked.push_back({world->game.tick, sender_tick_of(*world, slot), before, to});
 }
 
 // A slot emptied since its last full record starts a new unit.
@@ -504,61 +512,6 @@ void apply_recorded_cameras(DemoSession* session) {
     }
 }
 
-/// The most bytes before a recording's first packet: the header, the sector
-/// count, 256 sectors, ten players and their statuses, and the unit checks,
-/// each a chunk of at most 65,535 bytes.
-constexpr std::size_t most_head_bytes =
-    (2 + formats::tad::limit::sectors + 2 * formats::tad::limit::players + 1) *
-    formats::tad::limit::chunk_bytes;
-
-uint16_t load_u16(const uint8_t* at) noexcept {
-    return static_cast<uint16_t>(at[0] | (at[1] << 8));
-}
-
-/// Finds where a recording's packets start, walking its chunks as a whole
-/// parse reads them: the header, the sector count, the sectors, the players,
-/// their statuses and the unit checks.
-///
-/// @param bytes the recording's first bytes, its part before the packets whole
-/// @return the offset of the first packet's chunk; 0 when the chunks before
-///         it are not whole or do not read, which a parse then says why
-std::size_t packets_start(std::span<const uint8_t> bytes) {
-    namespace layout = formats::tad::layout;
-    std::size_t at = 0;
-    // The length of the whole chunk at a position; 0 when it is not all there.
-    const auto chunk_at = [&bytes](std::size_t position) -> std::size_t {
-        if (bytes.size() - position < layout::chunk_length_bytes)
-            return 0;
-        const std::size_t length = load_u16(bytes.data() + position);
-        if (length < layout::chunk_length_bytes || length > bytes.size() - position)
-            return 0;
-        return length;
-    };
-    const std::size_t header = chunk_at(at);
-    if (header < layout::chunk_length_bytes + layout::header_fixed_bytes)
-        return 0;
-    const std::size_t player_count =
-        bytes[at + layout::chunk_length_bytes + layout::magic_bytes + 2];
-    if (player_count > formats::tad::limit::players)
-        return 0;
-    at += header;
-    const std::size_t counted = chunk_at(at);
-    if (counted != layout::chunk_length_bytes + layout::sector_count_bytes)
-        return 0;
-    const std::size_t sectors = static_cast<std::size_t>(load_u16(bytes.data() + at + 2)) |
-                                (static_cast<std::size_t>(load_u16(bytes.data() + at + 4)) << 16);
-    if (sectors > formats::tad::limit::sectors)
-        return 0;
-    at += counted;
-    for (std::size_t index = 0; index < sectors + player_count * 2 + 1; ++index) {
-        const std::size_t length = chunk_at(at);
-        if (length == 0)
-            return 0;
-        at += length;
-    }
-    return at;
-}
-
 /// What a recorded packet gave when its frame was made.
 enum class Made : uint8_t {
     frame,          ///< a frame
@@ -569,10 +522,7 @@ enum class Made : uint8_t {
 
 /// The record forms a playback's packets are split with.
 formats::tad::RecordForms forms_of(const DemoPlayback& playback) noexcept {
-    return playback.limits &&
-                   playback.limits->weapon_types > formats::tad::recorded_base_weapon_types
-               ? formats::tad::RecordForms::wide
-               : formats::tad::RecordForms::narrow;
+    return forms_for(playback.limits);
 }
 
 /// Makes the frame a recorded packet gives, as the packet layer would have
@@ -598,7 +548,8 @@ Made make_frame(
     DemoFrame& out,
     std::vector<RecordedCamera>* cameras
 ) {
-    // Transport id 0 would make the frame a system message.
+    // Transport id 0 would make the frame a system message. scan_route_batches
+    // drops the same sender before it counts records.
     if (playback.sender_ids[packet.sender] == 0) {
         ++stats.unknown_senders;
         return Made::unknown_sender;
@@ -676,12 +627,14 @@ bool make_next_frame(DemoPlayback* playback, DemoFrame& out) {
         }
         if (ended) {
             // The load counted more: the recording changed under the playback.
-            if (source.next_frame < playback->frame_count)
+            // An uncounted read has no count to fall short of.
+            if (!source.uncounted && source.next_frame < playback->frame_count)
                 source.failure = "the recording ends before its last frame";
             return false;
         }
         if (make_frame(*playback, packet, source.making, counted, frame, out, nullptr) ==
             Made::frame) {
+            source.pending_offset = packet.offset;
             ++source.next_frame;
             return true;
         }
@@ -868,28 +821,9 @@ bool load_source(
     // The part before the packets, read until it is whole: it is never more than most_head_bytes.
     std::vector<uint8_t> first;
     std::size_t packets_at = 0;
-    bool bytes_ended = false;
-    for (std::size_t want = std::size_t{64} << 10; packets_at == 0 && !bytes_ended;
-         want = std::min(want * 2, most_head_bytes)) {
-        const std::size_t have = first.size();
-        first.resize(want);
-        std::size_t filled = have;
-        while (filled < want) {
-            std::size_t got = 0;
-            if (std::string why_not = bytes->read(std::span(first).subspan(filled), got);
-                !why_not.empty())
-                return fail(error, why_not);
-            if (got == 0) {
-                bytes_ended = true;
-                break;
-            }
-            filled += got;
-        }
-        first.resize(filled);
-        packets_at = packets_start(first);
-        if (want == most_head_bytes)
-            break;
-    }
+    if (std::string why_not = read_bytes_before_packets(*bytes, first, packets_at);
+        !why_not.empty())
+        return fail(error, why_not);
     PacketReader reader(std::move(bytes));
     reader.start_with(packets_at, 0, std::span(first).subspan(packets_at));
     const auto refuse_parse = [&](const formats::tad::ParseResult& parsed) {
@@ -944,6 +878,222 @@ bool load_source(
 }
 
 } // namespace
+
+uint16_t load_u16(const uint8_t* at) noexcept {
+    return static_cast<uint16_t>(at[0] | (at[1] << 8));
+}
+
+namespace {
+
+/// The most bytes before a recording's first packet.
+constexpr std::size_t most_head_bytes =
+    (2 + formats::tad::limit::sectors + 2 * formats::tad::limit::players + 1) *
+    formats::tad::limit::chunk_bytes;
+
+/// Finds where a recording's packets start.
+///
+/// Walks the chunks as a whole parse reads them: the header, the sector
+/// count, the sectors, the players, their statuses and the unit checks.
+std::size_t packets_start(std::span<const uint8_t> bytes) {
+    namespace layout = formats::tad::layout;
+    std::size_t at = 0;
+    const auto chunk_at = [&bytes](std::size_t position) -> std::size_t {
+        if (bytes.size() - position < layout::chunk_length_bytes)
+            return 0;
+        const std::size_t length = load_u16(bytes.data() + position);
+        if (length < layout::chunk_length_bytes || length > bytes.size() - position)
+            return 0;
+        return length;
+    };
+    const std::size_t header = chunk_at(at);
+    if (header < layout::chunk_length_bytes + layout::header_fixed_bytes)
+        return 0;
+    const std::size_t player_count =
+        bytes[at + layout::chunk_length_bytes + layout::magic_bytes + 2];
+    if (player_count > formats::tad::limit::players)
+        return 0;
+    at += header;
+    const std::size_t counted = chunk_at(at);
+    if (counted != layout::chunk_length_bytes + layout::sector_count_bytes)
+        return 0;
+    const std::size_t sectors = static_cast<std::size_t>(load_u16(bytes.data() + at + 2)) |
+                                (static_cast<std::size_t>(load_u16(bytes.data() + at + 4)) << 16);
+    if (sectors > formats::tad::limit::sectors)
+        return 0;
+    at += counted;
+    for (std::size_t index = 0; index < sectors + player_count * 2 + 1; ++index) {
+        const std::size_t length = chunk_at(at);
+        if (length == 0)
+            return 0;
+        at += length;
+    }
+    return at;
+}
+
+} // namespace
+
+std::string read_bytes_before_packets(
+    RecordingBytes& bytes, std::vector<uint8_t>& first, std::size_t& packets_at
+) {
+    packets_at = 0;
+    first.clear();
+    bool bytes_ended = false;
+    for (std::size_t want = std::size_t{64} << 10; packets_at == 0 && !bytes_ended;
+         want = std::min(want * 2, most_head_bytes)) {
+        const std::size_t have = first.size();
+        first.resize(want);
+        std::size_t filled = have;
+        while (filled < want) {
+            std::size_t got = 0;
+            if (std::string why_not = bytes.read(std::span(first).subspan(filled), got);
+                !why_not.empty())
+                return why_not;
+            if (got == 0) {
+                bytes_ended = true;
+                break;
+            }
+            filled += got;
+        }
+        first.resize(filled);
+        packets_at = packets_start(first);
+        if (want == most_head_bytes)
+            break;
+    }
+    return {};
+}
+
+SenderBinding recorded_sender_ids(const formats::tad::Demo& demo) {
+    SenderBinding binding;
+    std::array<bool, sender_count> seen{};
+    for (const auto& player : demo.players) {
+        if (player.number == 0 || seen[player.number]) {
+            binding.refusal = "demo player number " + std::to_string(player.number) +
+                              " cannot address a transport";
+            return binding;
+        }
+        seen[player.number] = true;
+        const RecordedPlayer recorded = demo_recorded_player(demo, player);
+        const uint32_t id = recorded.from_status ? recorded.info.player_id : player.number;
+        if (id == 0 || id >= netgame::match::no_player_id - 1) {
+            binding.refusal = "demo player " + std::to_string(player.number) + " has no usable id";
+            return binding;
+        }
+        for (const auto& other : demo.players)
+            if (other.number != player.number && binding.ids[other.number] == id) {
+                binding.refusal = "demo players share id " + std::to_string(id);
+                return binding;
+            }
+        binding.ids[player.number] = id;
+        binding.highest = std::max(binding.highest, id);
+    }
+    return binding;
+}
+
+void receive_recorded_unit_checks(DemoPlayback* playback) {
+    receive_unit_checks(playback);
+}
+
+std::unordered_set<uint32_t> recorded_unit_hashes(const DemoPlayback& playback) {
+    return recorded_unit_table(playback);
+}
+
+UnitTableCheck compare_unit_keys(
+    const std::unordered_set<uint32_t>& recorded,
+    std::span<const uint32_t> local_keys,
+    std::vector<std::size_t>* extra_indices
+) {
+    UnitTableCheck check;
+    check.recorded = static_cast<uint32_t>(recorded.size());
+    std::unordered_set<uint32_t> local(local_keys.begin(), local_keys.end());
+    for (const auto key : recorded)
+        if (local.contains(key))
+            ++check.matched;
+    check.missing = check.recorded - check.matched;
+    for (std::size_t index = 0; index < local_keys.size(); ++index) {
+        if (recorded.contains(local_keys[index]))
+            continue;
+        ++check.extra;
+        if (extra_indices != nullptr)
+            extra_indices->push_back(index);
+    }
+    check.identical =
+        check.missing == 0 && check.extra == 0 && local_keys.size() == recorded.size();
+    return check;
+}
+
+formats::tad::RecordForms
+forms_for(const std::optional<formats::tad::RecordedLimits>& limits) noexcept {
+    return limits && limits->weapon_types > formats::tad::recorded_base_weapon_types
+               ? formats::tad::RecordForms::wide
+               : formats::tad::RecordForms::narrow;
+}
+
+EnhancedSector enhanced_sector(const formats::tad::Demo& demo) {
+    EnhancedSector read;
+    const formats::tad::Sector* sector =
+        formats::tad::find_sector(demo, formats::tad::SectorType::enhanced_mode);
+    if (sector == nullptr)
+        return read;
+    const std::optional<formats::tad::RecordedEnhancedMode> saved =
+        formats::tad::decode_enhanced_mode_sector(*sector);
+    if (!saved) {
+        read.status = EnhancedSectorStatus::unreadable;
+        return read;
+    }
+    if (saved->needed_version != 0) {
+        const uint32_t packed = saved->needed_version;
+        read.version = std::to_string(packed >> 16) + "." + std::to_string((packed >> 8) & 0xffu) +
+                       "." + std::to_string(packed & 0xffu);
+    }
+    const std::optional<data::enhanced_mode::FeatureSet> features =
+        data::enhanced_mode::features_from_sector_bits(saved->feature_bits);
+    if (!features) {
+        read.status = EnhancedSectorStatus::unknown_features;
+        return read;
+    }
+    read.status = EnhancedSectorStatus::read;
+    read.choice.revision = saved->revision;
+    read.choice.features = *features;
+    return read;
+}
+
+RouteBatchScan scan_route_batches(const DemoPlayback& playback) {
+    RouteBatchScan scan;
+    if (playback.source == nullptr)
+        return scan;
+    std::unique_ptr<RecordingBytes> bytes;
+    if (std::string why_not = playback.source->open_bytes(bytes); !why_not.empty()) {
+        scan.failure = std::move(why_not);
+        return scan;
+    }
+    PacketReader reader(std::move(bytes));
+    if (std::string why_not = reader.start_at(playback.source->packets_at, 0); !why_not.empty()) {
+        scan.failure = std::move(why_not);
+        return scan;
+    }
+    PlaybackStats stats;
+    std::vector<uint8_t> frame;
+    const formats::tad::RecordForms forms = forms_for(playback.limits);
+    for (;;) {
+        formats::tad::Packet packet{};
+        bool ended = false;
+        if (std::string why_not = reader.next(packet, ended); !why_not.empty()) {
+            if (reader.stop().fault == PacketFault::cut)
+                break;
+            scan.failure = std::move(why_not);
+            return scan;
+        }
+        if (ended)
+            break;
+        // make_frame drops a sender no player chunk names. Count the same packets.
+        if (playback.sender_ids[packet.sender] == 0)
+            continue;
+        uint32_t last_tick = 0;
+        (void)rebuild_frame(packet, playback.unit_def_bits, forms, &frame, &last_tick, &stats);
+    }
+    scan.records = stats.route_batch_records;
+    return scan;
+}
 
 RecordedPlayer
 demo_recorded_player(const formats::tad::Demo& demo, const formats::tad::Player& player) {
@@ -1034,6 +1184,34 @@ std::vector<DemoFrame> demo_frames(const DemoPlayback& playback) {
     return frames;
 }
 
+std::vector<DemoFrame> demo_frames_through(const DemoPlayback& playback, uint32_t through_tick) {
+    std::vector<DemoFrame> frames;
+    if (playback.source == nullptr)
+        return frames;
+    DemoPlayback reading;
+    reading.sender_ids = playback.sender_ids;
+    reading.unit_def_bits = playback.unit_def_bits;
+    reading.limits = playback.limits;
+    reading.demo.players = playback.demo.players;
+    auto source = std::make_shared<PlaybackSource>();
+    source->origin = playback.source->origin;
+    source->path = playback.source->path;
+    source->packets_at = playback.source->packets_at;
+    source->held = playback.source->held;
+    reading.source = std::move(source);
+    reading.frame_count = playback.frame_count;
+    while (frames.size() < playback.frame_count) {
+        const DemoFrame* frame = pending_frame(&reading);
+        if (frame == nullptr)
+            break;
+        if (frame->due_tick > through_tick)
+            break;
+        frames.push_back(*frame);
+        take_pending_frame(&reading);
+    }
+    return frames;
+}
+
 DemoLimitsVerdict
 demo_limits_verdict(const DemoPlayback& playback, uint32_t weapon_types, uint32_t sides) noexcept {
     if (playback.limits_unreadable)
@@ -1086,24 +1264,23 @@ UnitTableCheck demo_check_unit_table(
     std::span<const uint32_t> local_keys,
     std::vector<std::size_t>* extra_indices
 ) {
-    const auto recorded = recorded_unit_table(playback);
-    UnitTableCheck check;
-    check.recorded = static_cast<uint32_t>(recorded.size());
-    std::unordered_set<uint32_t> local(local_keys.begin(), local_keys.end());
-    for (const auto key : recorded)
-        if (local.contains(key))
-            ++check.matched;
-    check.missing = check.recorded - check.matched;
-    for (std::size_t i = 0; i < local_keys.size(); ++i) {
-        if (recorded.contains(local_keys[i]))
-            continue;
-        ++check.extra;
-        if (extra_indices != nullptr)
-            extra_indices->push_back(i);
-    }
-    check.identical =
-        check.missing == 0 && check.extra == 0 && local_keys.size() == recorded.size();
-    return check;
+    return compare_unit_keys(recorded_unit_table(playback), local_keys, extra_indices);
+}
+
+UnitTableText
+demo_unit_table_text(const UnitTableCheck& check, std::span<const std::string> extra_names) {
+    UnitTableText text;
+    text.line = "demo unit table: " + std::to_string(check.recorded) + " recorded, " +
+                std::to_string(check.matched) + " matched, " + std::to_string(check.missing) +
+                " missing, " + std::to_string(check.extra) + " extra here";
+    for (std::size_t index = 0; index < extra_names.size() && index < unit_table_extra_names;
+         ++index)
+        text.line += (index == 0 ? " (" : ", ") + extra_names[index];
+    if (!extra_names.empty())
+        text.line += extra_names.size() > unit_table_extra_names ? ", ...)" : ")";
+    if (!check.identical)
+        text.refusal = "demo playback needs the recording's unit definitions: " + text.line;
+    return text;
 }
 
 bool demo_watches_without_slot(const DemoPlayback& playback) noexcept {
@@ -1303,14 +1480,12 @@ bool demo_session_begin(
     netgame::match::packet_layer_start(
         session->connection.packets, demo_transport(&session->playback)
     );
-    const bool play_wide =
-        session->playback.limits.has_value() &&
-        session->playback.limits->weapon_types > formats::tad::recorded_base_weapon_types;
-    session->connection.packets->receiver.wide_records = play_wide;
+    session->connection.packets->receiver.wide_records =
+        forms_for(session->playback.limits) == formats::tad::RecordForms::wide;
     // A recording that holds route batch records plays them as the machine
     // that recorded it did; one without them splits as before.
     session->connection.packets->receiver.route_batches =
-        session->playback.stats.route_batch_records != 0;
+        recording_has_route_batches(session->playback.stats.route_batch_records);
     netgame::match::match_binding_init(&session->binding, match, &session->net);
     session->binding.full_record_probe = {session, note_full_record};
     session->full_records = {};
@@ -1440,6 +1615,8 @@ DemoVerdict demo_session_verdict(const DemoSession& session, bool unit_table_dif
     );
     verdict.paced = true;
     for (std::size_t i = 1; i < session.tracked.size(); ++i) {
+        if (session.tracked[i].run != session.tracked[i - 1].run)
+            continue;
         const auto spacing = static_cast<int64_t>(session.tracked[i].sender_tick) -
                              session.tracked[i - 1].sender_tick;
         verdict.paced = verdict.paced && spacing == period;

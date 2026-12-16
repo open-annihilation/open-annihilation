@@ -26,6 +26,7 @@ target_link_libraries(oa-netgame-match-sim-records PUBLIC oa-netgame oa-sim-grou
 add_library(oa-netgame-match-runtime src/match_binding.cpp)
 add_library(oa::netgame::match_runtime ALIAS oa-netgame-match-runtime)
 target_link_libraries(oa-netgame-match-runtime PUBLIC oa-netgame-match oa-sim-match-runtime oa-netgame-match-sim-records oa-netgame-messages)
+target_link_libraries(oa-netgame-match-runtime PRIVATE oa-sim-brains)
 
 if(BUILD_TESTING)
   add_executable(oa-netgame-match-test tests/net_match_test.cpp)
@@ -59,7 +60,7 @@ endif()
 
 if(BUILD_TESTING)
   add_executable(oa-netgame-match-runtime-test tests/net_match_runtime_test.cpp)
-  target_link_libraries(oa-netgame-match-runtime-test PRIVATE oa-netgame-match-runtime oa-sim-world-environment
+  target_link_libraries(oa-netgame-match-runtime-test PRIVATE oa-netgame-match-runtime oa-sim-brains oa-sim-world-environment
     oa-test-match)
   add_test(NAME net-match-runtime COMMAND oa-netgame-match-runtime-test)
   set_tests_properties(net-match-runtime PROPERTIES TIMEOUT 120)

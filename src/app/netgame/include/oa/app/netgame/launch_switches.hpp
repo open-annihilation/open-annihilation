@@ -71,8 +71,8 @@ struct LaunchSwitches {
     // The game's launch block: -c clears it; -n, -n1:<address>, -h and
     // -h<name> write it; a launch file and a launching extension fill it.
     LaunchBlock block{};
-    // "-c FILE" names a launch file, an .oalaunch or TA Forever's INI, told
-    // apart by what it holds; "-c -" reads it from standard input. The file
+    // "-c FILE" names a launch file, an .oalaunch or the INI 3.1c's -c reads,
+    // told apart by what it holds; "-c -" reads it from standard input. The file
     // is read once the other switches are known; the switches after the last
     // "-c" replace its fields. A "-c" with no word after it names no file.
     bool launch_seen = false;

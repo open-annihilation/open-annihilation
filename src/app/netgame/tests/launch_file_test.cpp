@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A launch fills one plan from Open Annihilation's .oalaunch file, from TA
-// Forever's INI, from the options that name each launch setting, or from a
+// A launch fills one plan from Open Annihilation's .oalaunch file, from the INI
+// 3.1c's -c reads, from the options that name each launch setting, or from a
 // launch piped in on standard input. -c and --launch read either file by
 // what it holds, from a path with spaces in it too, an option beside the
 // file replaces its field, and every refusal names the field or the option.
@@ -103,7 +103,7 @@ lockOptions=0
 playerlimit=4
 pfs=0
 session=Example game
-provider=TAForever
+provider=Launcher
 mission=Acid Foursome
 timelimit=0
 registeredonly=0
@@ -351,14 +351,14 @@ joined(const std::vector<const char*>& first, const std::vector<const char*>& se
     return both;
 }
 
-/// TA Forever's file from issue 19, unchanged, fills every field it names,
+/// A launcher's file from issue 19, unchanged, fills every field it names,
 /// reads registeredonly and leaves tournment and tournament unread.
 ///
 /// @param path the example file
 void check_ini(const std::string& path) {
     const auto plan = launch_file::read_launch_file(path);
     const auto& block = plan.block;
-    expect(plan.ini && !plan.connection_named, "TA Forever's file names no connection");
+    expect(plan.ini && !plan.connection_named, "a launcher's file names no connection");
     expect(
         plan.role == launch_file::LaunchRole::host && block.hosting == 1 &&
             block.connection_type == nl::connection_type::tcpip,
@@ -376,7 +376,7 @@ void check_ini(const std::string& path) {
     expect(block.pfs == 0 && block.time_limit == 0, "pfs and timelimit");
     expect(block.tournament == 0, "tournment and tournament are not read");
     expect(same_text(block.session_name, "Example game"), "session");
-    expect(same_text(block.provider_label, "TAForever"), "provider");
+    expect(same_text(block.provider_label, "Launcher"), "provider");
     expect(same_text(block.mission, "Acid Foursome"), "mission");
     expect(plan.game_name == "Example game", "the game's name");
     expect(
@@ -387,14 +387,14 @@ void check_ini(const std::string& path) {
     );
     expect(
         plan.notes.size() == 1 && plan.notes[0].ends_with(
-                                      "taforever.ini: tournment, tournament: not read, as 3.1c "
+                                      "launcher.ini: tournment, tournament: not read, as 3.1c "
                                       "does not read them"
                                   ),
         "the two keys not read are noted once, by their names in the file"
     );
     expect(
-        launch_file::launch_place(plan, "map").ends_with("taforever.ini: mission") &&
-            launch_file::launch_place(plan, "game.name").ends_with("taforever.ini: session"),
+        launch_file::launch_place(plan, "map").ends_with("launcher.ini: mission") &&
+            launch_file::launch_place(plan, "game.name").ends_with("launcher.ini: session"),
         "a refusal of a field the file filled names its key"
     );
     // The table holds the 22 keys 3.1c reads, then the two it never reads;
@@ -654,16 +654,16 @@ void check_ini_reader() {
 /// @param scratch the directory the files are written in
 void check_ini_hosting(const Scratch& scratch) {
     using Kind = mp::DirectGame::Kind;
-    const std::string taforever = scratch.write("G105-taforever.ini", kIni);
+    const std::string launcher_ini = scratch.write("G105-launcher.ini", kIni);
     const auto file = [&scratch](const char* name, std::string_view lines) {
         return scratch.write(name, "[TotalA]\n" + std::string(lines));
     };
-    const auto plain = parse({"-c", taforever.c_str()});
+    const auto plain = parse({"-c", launcher_ini.c_str()});
     expect(
         plain.net.launch_planned && plain.net.direct_game.kind == Kind::host &&
             plain.launch.block.hosting == 1 &&
             plain.launch.block.connection_type == nl::connection_type::tcpip,
-        "TA Forever's file hosts over TCP/IP"
+        "a launcher's file hosts over TCP/IP"
     );
     const auto host = parse(
         {"-c", file("G105-host.ini", "connect=tcpip\ncreator=1\naddress=127.0.0.1\n").c_str()}
@@ -716,24 +716,24 @@ void check_ini_hosting(const Scratch& scratch) {
     );
 
     // -h and -n after -c decide as the file's keys would; before it they are lost.
-    const auto named = parse({"-c", taforever.c_str(), "-hFriday"});
+    const auto named = parse({"-c", launcher_ini.c_str(), "-hFriday"});
     expect(
         named.net.direct_game.kind == Kind::none && named.launch.block.hosting == 1 &&
             same_text(named.launch.block.session_name, "Friday") &&
             named.launch.block.connection_type == 0,
         "-h after -c names the game and the host, and the menus choose the transport"
     );
-    const auto joined = parse({"-c", taforever.c_str(), "-n1:192.0.2.20"});
+    const auto joined = parse({"-c", launcher_ini.c_str(), "-n1:192.0.2.20"});
     expect(
         joined.net.direct_game.kind == Kind::join && joined.net.direct_game.address == "192.0.2.20",
         "-n1:ADDRESS after -c joins the game there"
     );
-    const auto hosted = parse({"-c", taforever.c_str(), "-n1:192.0.2.20", "-hFriday"});
+    const auto hosted = parse({"-c", launcher_ini.c_str(), "-n1:192.0.2.20", "-hFriday"});
     expect(
         hosted.net.direct_game.kind == Kind::host && hosted.net.direct_game.game_name == "Friday",
         "-n1:ADDRESS and -h after -c host"
     );
-    const auto lost = parse({"-n1:192.0.2.20", "-hEarly", "-c", taforever.c_str()});
+    const auto lost = parse({"-n1:192.0.2.20", "-hEarly", "-c", launcher_ini.c_str()});
     const auto& lost_notes = oa::app::start_notes();
     expect(
         lost.net.direct_game.kind == Kind::host &&
@@ -786,12 +786,12 @@ void check_ini_hosting(const Scratch& scratch) {
                 plain.net.launch_replaced.end(),
                 [](const auto& entry) {
                     return entry.first == "map" &&
-                           entry.second.ends_with("G105-taforever.ini: mission");
+                           entry.second.ends_with("G105-launcher.ini: mission");
                 }
             ),
         "a refusal of the INI's map names mission"
     );
-    const auto map_option = parse({"-c", taforever.c_str(), "--map", "Coast To Coast"});
+    const auto map_option = parse({"-c", launcher_ini.c_str(), "--map", "Coast To Coast"});
     expect(
         same_text(map_option.launch.block.mission, "Coast To Coast") &&
             std::any_of(
@@ -807,17 +807,17 @@ void check_ini_hosting(const Scratch& scratch) {
 ///
 /// @param scratch the directory the files are written in
 void check_battle_words(const Scratch& scratch) {
-    const std::string taforever = scratch.write("G105-battle.ini", kIni);
+    const std::string launcher_ini = scratch.write("G105-battle.ini", kIni);
     const auto after =
-        parse({"-c", taforever.c_str(), "-b", "deathmatch", "-bpermlos", "-b", "lock"});
+        parse({"-c", launcher_ini.c_str(), "-b", "deathmatch", "-bpermlos", "-b", "lock"});
     expect(
         after.launch.block.death_option == 3 && after.launch.block.los == 3 &&
             after.launch.block.lock_options == 1,
         "-b after -c replaces the file's options"
     );
-    const auto before = parse({"-b", "deathmatch", "-c", taforever.c_str()});
+    const auto before = parse({"-b", "deathmatch", "-c", launcher_ini.c_str()});
     expect(before.launch.block.death_option == 2, "-b before -c is lost");
-    const auto option = parse({"-c", taforever.c_str(), "-b", "cheating", "--cheats", "off"});
+    const auto option = parse({"-c", launcher_ini.c_str(), "-b", "cheating", "--cheats", "off"});
     expect(option.launch.block.cheats == 1, "--cheats wins over -b cheating");
     const auto host = parse(
         {"--host",
@@ -928,7 +928,7 @@ void check_spaced_paths(const Scratch& scratch) {
         return oa::app::path_to_utf8(file);
     };
     const std::string launch = write("host game.oalaunch", kLaunch);
-    const std::string ini = write("TA Forever.ini", kIni);
+    const std::string ini = write("my launcher.ini", kIni);
     const auto read = [](const std::vector<const char*>& arguments) -> std::optional<Parsed> {
         try {
             return parse(arguments);
@@ -946,7 +946,7 @@ void check_spaced_paths(const Scratch& scratch) {
     const auto read_ini = [&read](const std::vector<const char*>& arguments) {
         const auto taken = read(arguments);
         return taken && taken->net.launch_planned && taken->launch.block.watching == 2 &&
-               same_text(taken->launch.block.provider_label, "TAForever") &&
+               same_text(taken->launch.block.provider_label, "Launcher") &&
                taken->app.launch.language[0] == '\0';
     };
     for (const char* letter : {"-c", "-C", "/c", "/C"}) {
@@ -958,7 +958,7 @@ void check_spaced_paths(const Scratch& scratch) {
         );
         expect(
             read_ini({letter, ini.c_str()}) && read_ini({attached_ini.c_str()}),
-            std::string(letter) + " reads TA Forever's file whose path has a space in it"
+            std::string(letter) + " reads a launcher's file whose path has a space in it"
         );
     }
     const auto with_language = read({"-c", ini.c_str(), "german", "-b", "permlos"});
@@ -1299,7 +1299,7 @@ void check_computer_brains() {
 /// The names and the password a launch takes are as long as the game keeps
 /// them, one limit for each: the file's field and its option refuse one
 /// character more, with or without a launch beside the option, the manual's
-/// table and --help say that limit, and TA Forever's file keeps that many.
+/// table and --help say that limit, and a launcher's file keeps that many.
 void check_name_limits() {
     struct Limited {
         const char* field;
@@ -1648,13 +1648,13 @@ void check_either_file(const Scratch& scratch) {
     const std::string neither = scratch.write("notes.txt", "hello\n");
     expect(
         launch_file::launch_file_kind(kLaunch) == launch_file::LaunchFileKind::open_annihilation &&
-            launch_file::launch_file_kind(kIni) == launch_file::LaunchFileKind::ta_forever &&
+            launch_file::launch_file_kind(kIni) == launch_file::LaunchFileKind::settings_ini &&
             launch_file::launch_file_kind("# a comment\n\noalaunch: 1\n") ==
                 launch_file::LaunchFileKind::open_annihilation &&
             launch_file::launch_file_kind("\xef\xbb\xbfoalaunch: 1\n") ==
                 launch_file::LaunchFileKind::open_annihilation &&
-            launch_file::launch_file_kind("; TA Forever\n[TotalA]\nmetal=1\n") ==
-                launch_file::LaunchFileKind::ta_forever &&
+            launch_file::launch_file_kind("; a launcher\n[TotalA]\nmetal=1\n") ==
+                launch_file::LaunchFileKind::settings_ini &&
             launch_file::launch_file_kind("game:\n  role: host\noalaunch: 1\n") ==
                 launch_file::LaunchFileKind::neither &&
             launch_file::launch_file_kind("hello\n") == launch_file::LaunchFileKind::neither,
@@ -1669,8 +1669,8 @@ void check_either_file(const Scratch& scratch) {
     );
     expect(
         option_ini.net.launch_planned && option_ini.launch.block.watching == 2 &&
-            same_text(option_ini.launch.block.provider_label, "TAForever"),
-        "--launch reads TA Forever's INI, whatever its name"
+            same_text(option_ini.launch.block.provider_label, "Launcher"),
+        "--launch reads a launcher's INI, whatever its name"
     );
     const std::string refused = rejection({"-c", neither.c_str()});
     expect(
@@ -1685,7 +1685,7 @@ void check_either_file(const Scratch& scratch) {
     expect(rejection({"-c"}).empty(), "-c without a file is not refused");
 
     // The options the direct game took before launches keep their place.
-    const std::string ini = scratch.write("taforever.ini", kIni);
+    const std::string ini = scratch.write("launcher.ini", kIni);
     const auto join_first = parse({"--join", "192.0.2.10", "-c", ini.c_str()});
     const auto file_join = parse({"-c", ini.c_str(), "--join", "192.0.2.10"});
     const auto is_join = [](const Parsed& taken) {
@@ -2060,7 +2060,7 @@ void check_mutators() {
 
 int main() {
     const Scratch scratch;
-    check_ini(scratch.write("taforever.ini", kIni));
+    check_ini(scratch.write("launcher.ini", kIni));
     check_ini_keys();
     check_ini_reader();
     check_ini_hosting(scratch);

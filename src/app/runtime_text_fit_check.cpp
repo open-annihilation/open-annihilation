@@ -936,7 +936,7 @@ void Runtime::check_text_fit() {
                     "Imported/anteer.tad", "Anteer Strait", "multiplayer", 5, {"Kestrel", "Halvard"}
                 );
                 imported.replay.file = oa::data::replays::FileKind::tad;
-                imported.replay.recorded_by = "taf-2026.1.18";
+                imported.replay.recorded_by = "rec-2026.1.18";
                 inputs.replays.rows.push_back(std::move(imported));
                 inputs.replays.rows.push_back(
                     made("default/campaign.oademo", "Rougpelt", "campaign", 40, {"Commander"})

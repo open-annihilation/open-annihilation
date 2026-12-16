@@ -291,6 +291,101 @@ void update_area_coverage(SightStamp& stamp, SightContext& context) noexcept;
 /// @quirk Under allied vision, when the owner's own coverage is not kept here, the stamp is mapped for the last ally it was counted for.
 void refresh_area_coverage(SightStamp& stamp, SightContext& context) noexcept;
 
+/// The tables and rules that decide which cells a stamp covers, without the
+/// counts a stamp adds to: what a read of sight that changes nothing needs.
+struct SightTables {
+    int32_t width{}, height{};          ///< the sight grid, in 32-unit cells
+    std::span<const SightMask> masks{}; ///< the standard sight masks, by band
+    /// The altitude heights and los.tdf rays; null when the match has none.
+    const AltitudeSightData* altitude{};
+    /// The terrain_mapping, update_sight_grid and altitude_sight_algorithm rules.
+    uint16_t visibility_flags{};
+    uint8_t minimum_height_cell{}; ///< the sea-level height of a sight cell
+};
+
+/// Returns the sight cell a point is read in, as a unit's or a point's sight is read.
+///
+/// The column is the whole units of X over 32. The row is the whole units
+/// of Z less half the whole units of Y, over 32. Each shift keeps the sign.
+///
+/// @param position signed 16.16 point as bit patterns
+/// @param width sight grid width in cells
+/// @param height sight grid height in cells
+/// @return the column and row, or nothing off the grid
+[[nodiscard]] std::optional<std::array<int32_t, 2>>
+point_sight_cell(const std::array<uint32_t, 3>& position, int32_t width, int32_t height) noexcept;
+
+/// Builds the stamp a unit of a type would carry standing at a point, before
+/// it is placed: the type's sight distance and model height, and Y raised to
+/// one whole unit over the sea-level height. The cell and band are zero.
+///
+/// @param def the unit's type
+/// @param position signed 16.16 point the unit stands at
+/// @param owner the player the stamp counts for
+/// @param minimum_height_cell the sea-level height of a sight cell
+/// @return the stamp
+[[nodiscard]] SightStamp type_sight_stamp(
+    const oa::UnitDef& def,
+    const oa::FixedVec3& position,
+    uint8_t owner,
+    uint8_t minimum_height_cell
+) noexcept;
+
+/// Places a stamp where the line-of-sight rule puts a fresh stamp of its
+/// position, without counting it anywhere.
+///
+/// Under altitude sight the column is X over 32, the altitude Y plus the
+/// model height (0 to 255), and the row Z less half that altitude, over 32;
+/// the band is the altitude, or 0 off the altitude grid. Otherwise the cell
+/// and band are project_sight_cell's.
+///
+/// @param stamp descriptor whose position, sight distance and model height are read
+/// @param tables the masks, altitude tables and rules
+/// @return the stamp with its cell and band set
+[[nodiscard]] SightStamp place_sight_stamp(SightStamp stamp, const SightTables& tables) noexcept;
+
+/// Receives one cell a stamp covers.
+///
+/// @param context the caller's state
+/// @param x cell column
+/// @param z cell row
+using CoveredCellVisit = void (*)(void* context, int32_t x, int32_t z);
+
+/// Visits every cell a placed stamp covers, each as often as the stamp counts
+/// it, in the order the line-of-sight rule walks them.
+///
+/// Under altitude sight that is the stamp's cell, then along each ray of its
+/// band every cell whose high corner clears the steepest low corner seen so
+/// far, and nothing for a stamp off the altitude grid or with no altitude
+/// tables. Otherwise it is each opaque pixel of the stamp's mask band within
+/// the grid. Nothing is counted or mapped.
+///
+/// @param stamp a placed stamp (place_sight_stamp)
+/// @param tables the masks, altitude tables and rules
+/// @param context passed back to `visit`
+/// @param visit called once for each cell visited; null visits nothing
+/// @return how many cells were visited, repeats included
+uint32_t visit_covered_cells(
+    const SightStamp& stamp, const SightTables& tables, void* context, CoveredCellVisit visit
+) noexcept;
+
+/// Builds a unit's sight stamp from its stamp words and position.
+///
+/// The cell and band are the unit's stored ones (Unit.sight_center_x,
+/// sight_center_z and sight_band), the sight distance and model height its
+/// type's, and Y is raised to one whole unit over the sea-level height.
+///
+/// @param unit the unit
+/// @param def the unit's type
+/// @param owner the player the stamp counts for
+/// @param minimum_height_cell the sea-level height of a sight cell
+/// @return the stamp
+[[nodiscard]] SightStamp unit_sight_stamp(
+    const oa::Unit& unit,
+    const oa::UnitDef& def,
+    const oa::Player& owner,
+    uint8_t minimum_height_cell
+) noexcept;
 /// Stamps a unit's sight afresh, as creation and the grid rebuild do.
 ///
 /// @param[in,out] unit unit whose stamp words are rewritten

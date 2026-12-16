@@ -188,6 +188,70 @@ bool reach_keys_match() {
     return ok;
 }
 
+// The farthest reach between two heights is the largest whole distance, up
+// to the range, that fire_can_reach passes: here every distance is tried.
+bool farthest_reach_matches() {
+    using namespace oa::sim::ballistics;
+    constexpr int32_t gravity = default_simulation_gravity;
+    // About 400 world units on level ground at this gravity.
+    constexpr int32_t slow_velocity = 462'365;
+    const WeaponReachParameters weapons[] = {
+        {0, 500, {}},
+        {ballistic_weapon_flag, 1000, {slow_velocity, -0.2F, gravity}},
+        {ballistic_weapon_flag, 300, {slow_velocity, -0.2F, gravity}},
+        {ballistic_weapon_flag, 1000, {slow_velocity, 0.3F, gravity}},
+        {ballistic_weapon_flag, 1000, {slow_velocity, -0.2F, gravity, true}},
+        {ballistic_weapon_flag, 0, {slow_velocity, -0.2F, gravity}},
+    };
+    const std::array<int32_t, 2> heights[] = {
+        {100, 100}, {200, 50}, {50, 200}, {250, 0}, {0, 250}, {5, 100}
+    };
+    constexpr uint8_t sea = 10;
+    constexpr int16_t model_top = 8;
+    // The range, 64 descent steps and a halving of at most a 64th of 32767.
+    constexpr uint32_t most_tests = 1 + 65 + 10;
+    for (const auto& weapon : weapons) {
+        for (const auto& pair : heights) {
+            const ReachUnitGeometry source{
+                {0U, static_cast<uint32_t>(pair[0]) << 16U, 0U}, model_top, 0U, 0U
+            };
+            int32_t expected = -1;
+            for (int32_t d = weapon.range_world_units; d >= 0; --d) {
+                const std::array<uint32_t, 3> point{
+                    static_cast<uint32_t>(d) << 16U, static_cast<uint32_t>(pair[1]) << 16U, 0U
+                };
+                if (fire_can_reach(weapon, source, point, sea)) {
+                    expected = d;
+                    break;
+                }
+            }
+            uint32_t tests = 0;
+            const int32_t found =
+                farthest_fire_reach(weapon, model_top, pair[0], pair[1], sea, &tests);
+            if (found != expected || tests == 0 || tests > most_tests) {
+                std::fprintf(
+                    stderr,
+                    "farthest reach %d, every distance %d, %u tests, from %d to %d\n",
+                    found,
+                    expected,
+                    tests,
+                    pair[0],
+                    pair[1]
+                );
+                return false;
+            }
+        }
+    }
+    // Higher ground reaches farther with a slow shell, and lower ground less.
+    const WeaponReachParameters shell{ballistic_weapon_flag, 1000, {slow_velocity, -0.2F, gravity}};
+    const int32_t level = farthest_fire_reach(shell, model_top, 100, 100, sea, nullptr);
+    const int32_t down = farthest_fire_reach(shell, model_top, 200, 50, sea, nullptr);
+    const int32_t up = farthest_fire_reach(shell, model_top, 50, 200, sea, nullptr);
+    // A firing unit whose model top is under the sea reaches nothing.
+    const int32_t drowned = farthest_fire_reach(shell, model_top, 0, 100, 20, nullptr);
+    return level > 300 && level < 500 && down > level && up < level && drowned == -1;
+}
+
 } // namespace
 
 int main() {
@@ -346,5 +410,7 @@ int main() {
         return 44;
     if (!reach_keys_match())
         return 45;
+    if (!farthest_reach_matches())
+        return 46;
     return 0;
 }

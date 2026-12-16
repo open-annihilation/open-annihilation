@@ -180,7 +180,9 @@ fs::path Runtime::played_mod_folder() const {
 }
 
 bool Runtime::plays_mod() const noexcept {
-    return mod_profile() != nullptr || !options_.layered_mod_folder.empty();
+    // The profile this start was given, not mod_profile(): Enhanced Mode and
+    // Developer Mode lay a profile over a game without a mod, which is no mod.
+    return options_.mod_profile != nullptr || !options_.layered_mod_folder.empty();
 }
 
 ModStartGaps Runtime::mod_start_gaps() {

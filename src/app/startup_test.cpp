@@ -392,6 +392,9 @@ const std::vector<FlagCase>& flag_cases() {
         {"--benchmark-check",
          &Options::benchmark_check,
          {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
+        {"--brain-turn-times",
+         &Options::brain_turn_times,
+         {"--headless-check", "--match-ticks", "60", "--brain-record", "records.txt"}},
         {"--mute", &Options::mute, {}},
         {"--check-match-dialogs", &Options::check_match_dialogs, {}},
         {"--check-load-save", &Options::check_load_save, {}},
@@ -621,8 +624,18 @@ const std::vector<ValueCase>& value_cases() {
         {"--brain-map",
          "Ashap Plateau",
          {"--headless-check", "--match-ticks", "60", "--brain-match", "builtin,builtin"}},
+        {"--brain-match-millis",
+         "10000",
+         {"--headless-check",
+          "--match-ticks",
+          "60",
+          "--brain-match",
+          "builtin,builtin",
+          "--brain-map",
+          "Ashap Plateau"}},
         {"--brain-lab", "lab.yaml", {}},
         {"--brain-record", "records.txt", {"--headless-check", "--match-ticks", "60"}},
+        {"--order-log", "orders.jsonl", {"--headless-check", "--match-ticks", "60"}},
         {"--brain-shadow", "steady-commander", {}},
         {"--brain-shadow-log", "shadow-logs", {"--brain-shadow", "steady-commander"}},
         {"--brain-shadow-sections", "build,attack", {"--brain-shadow", "steady-commander"}},
@@ -1781,7 +1794,7 @@ void switch_words_keep_their_spaces() {
         return static_cast<const cl::SwitchHandler*>(context);
     };
     const std::string spaced_launch = "/Users/me/Launch Files/host.oalaunch";
-    const std::string spaced_settings = "C:\\Program Files\\TA Forever\\totala.ini";
+    const std::string spaced_settings = "C:\\Program Files\\Some Launcher\\totala.ini";
     const auto took = [&](const std::vector<const char*>& arguments, const std::string& file) {
         files.clear();
         try {
@@ -2572,6 +2585,58 @@ int main() {
         rejection({"--brain-levels", "easy,hard"}) == "--brain-levels needs --brain-match",
         "--brain-levels needs --brain-match"
     );
+    const auto timed_match = parse(
+        {"--headless-check",
+         "--match-ticks",
+         "60",
+         "--brain-match",
+         "builtin,builtin",
+         "--brain-map",
+         "Ashap Plateau",
+         "--brain-match-millis",
+         "10000"}
+    );
+    expect(
+        timed_match.brain_match_millis == 10000u && !brain_match.brain_match_millis,
+        "--brain-match-millis stores the brain match seats' turn limit, and is unset without it"
+    );
+    expect(
+        rejection({"--brain-match-millis", "10000"}) ==
+                "--brain-match-millis needs --brain-match" &&
+            rejection(
+                {"--headless-check",
+                 "--match-ticks",
+                 "60",
+                 "--brain-match",
+                 "builtin,builtin",
+                 "--brain-map",
+                 "Ashap Plateau",
+                 "--brain-match-millis",
+                 "0"}
+            ) == "--brain-match-millis takes a number of milliseconds from 1 through 10000" &&
+            rejection(
+                {"--headless-check",
+                 "--match-ticks",
+                 "60",
+                 "--brain-match",
+                 "builtin,builtin",
+                 "--brain-map",
+                 "Ashap Plateau",
+                 "--brain-match-millis",
+                 "10001"}
+            ) == "--brain-match-millis takes a number of milliseconds from 1 through 10000" &&
+            rejection(
+                {"--headless-check",
+                 "--match-ticks",
+                 "60",
+                 "--brain-match",
+                 "builtin,builtin",
+                 "--brain-map",
+                 "Ashap Plateau",
+                 "--brain-match-millis"}
+            ) == "--brain-match-millis requires a value",
+        "--brain-match-millis needs a brain match and a limit from 1 through 10 seconds"
+    );
     expect(parse({"--brain-lab", "lab.yaml"}).brain_lab == "lab.yaml", "--brain-lab in a window");
     expect(
         parse({"--headless-check", "--match-ticks", "60", "--brain-lab", "lab.yaml"}).brain_lab ==
@@ -2678,6 +2743,38 @@ int main() {
         rejection({"--brain-record", ""}) == "--brain-record requires a value",
         "an empty record path is refused"
     );
+    expect(
+        rejection({"--brain-turn-times"}) == "--brain-turn-times needs --brain-record",
+        "--brain-turn-times needs --brain-record"
+    );
+    expect(
+        rejection({"--order-log", "orders.jsonl"}) == "--order-log needs --headless-check",
+        "--order-log needs --headless-check"
+    );
+    expect(
+        rejection({"--headless-check", "--order-log", "orders.jsonl"}) ==
+            "--order-log needs --match-ticks",
+        "--order-log needs --match-ticks"
+    );
+    expect(
+        rejection({"--order-log"}) == "--order-log requires a value", "--order-log requires a value"
+    );
+    expect(
+        rejection({"--order-log", ""}) == "--order-log requires a value",
+        "an empty order log path is refused"
+    );
+    expect(
+        rejection(
+            {"--headless-check",
+             "--match-ticks",
+             "60",
+             "--order-log",
+             "orders.jsonl",
+             "--load",
+             "a.sav"}
+        ) == "--order-log cannot be used with --load",
+        "--order-log and --load"
+    );
     {
         const auto logged = parse(
             {"--headless-check",
@@ -2686,11 +2783,15 @@ int main() {
              "--brain-trace",
              "log.txt",
              "--brain-record",
-             "records.txt"}
+             "records.txt",
+             "--brain-turn-times",
+             "--order-log",
+             "orders.jsonl"}
         );
         expect(
-            logged.brain_trace == "log.txt" && logged.brain_record == "records.txt",
-            "the brain log and the record file are stored"
+            logged.brain_trace == "log.txt" && logged.brain_record == "records.txt" &&
+                logged.brain_turn_times && logged.order_log == "orders.jsonl",
+            "the brain log, the record file and the order log are stored"
         );
     }
     expect(

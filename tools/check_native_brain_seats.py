@@ -13,14 +13,16 @@ Run E remembers tide-keeper, which is not installed.
 
 Every run is a headless skirmish of 60 ticks, with --skip-intro --mute, its
 own preferences file and SkirmishDifficulty 2. Content updates are never, so
-the run does not reach a server. The script exits 77 when no game data is
-installed.
+the run does not reach a server. Run F plants this build's Classic with one
+byte changed in lua/profile.lua and requires that seat still playing. The
+script exits 77 when no game data is installed.
 """
 
 import argparse
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import tempfile
 import native_offline
@@ -37,6 +39,11 @@ PREFERENCES_HEADER = (
 PLAYS = "brains: player 1 plays steady-commander 1.2 at firm"
 RIDGE = "brains: player 1: ridge-raider: Made for ridge; the built-in player plays"
 MISSING = "brains: player 1: tide-keeper: it is not installed; the built-in player plays"
+CLASSIC_TREE = Path(__file__).resolve().parent.parent / "brains" / "classic"
+CLASSIC_SWAP = (
+    "brains: player 1: classic: the installed copy is not this build's Classic; "
+    "the Classic that comes with the game plays this seat"
+)
 
 STEADY_MANIFEST = """oabrain: 1
 id: steady-commander
@@ -127,7 +134,7 @@ def seat_line(brain_id, level):
     return quote_preference("open-annihilation.brains.skirmish") + " " + quote_preference(text)
 
 
-def launch(native, game_dir, work, user, preferences):
+def launch(native, game_dir, work, user, preferences, ticks="60", extra=None):
     """Runs one headless skirmish. Returns the status and the combined log."""
     environment = dict(
         os.environ,
@@ -144,12 +151,14 @@ def launch(native, game_dir, work, user, preferences):
         "--mute",
         "--headless-check",
         "--match-ticks",
-        "60",
+        ticks,
         "--preferences-file",
         str(preferences),
         "--user-folder",
         str(user),
     ]
+    if extra:
+        command.extend(extra)
     result = subprocess.run(
         command,
         cwd=work,
@@ -256,6 +265,33 @@ def main():
         require(status == 0, output, f"run E exited with {status}")
         require(len(lines_with(output, MISSING)) == 1, output, "run E did not say tide-keeper is not installed")
         print(f"brain seats: run E {MISSING}")
+
+        profile = CLASSIC_TREE / "lua" / "profile.lua"
+        require(profile.is_file(), "", f"brains/classic is not at {CLASSIC_TREE}")
+        classic_user = work / "classic-user"
+        shutil.copytree(CLASSIC_TREE, classic_user / "Brains" / "classic")
+        stale_profile = classic_user / "Brains" / "classic" / "lua" / "profile.lua"
+        stale_profile.write_bytes(stale_profile.read_bytes() + b"\n")
+        classic = work / "classic"
+        classic.mkdir()
+        classic_preferences = classic / "preferences.conf"
+        write_preferences(classic_preferences, [seat_line("classic", "hard")])
+        trace = classic / "trace.txt"
+        status, output = launch(
+            native,
+            game_dir,
+            classic,
+            classic_user,
+            classic_preferences,
+            ticks="300",
+            extra=["--brain-trace", str(trace)],
+        )
+        require(status == 0, output, f"run F exited with {status}")
+        require(len(lines_with(output, CLASSIC_SWAP)) == 1, output, "run F did not say the game's Classic plays")
+        require("plays classic " in output, output, "run F did not seat classic")
+        traced = trace.read_text(encoding="utf-8", errors="replace")
+        require("tick 200 seat 1 brain" in traced, output + traced, "run F was not still playing at tick 200")
+        print("brain seats: run F stale classic still playing")
     return 0
 
 

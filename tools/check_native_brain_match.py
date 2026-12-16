@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 import native_offline
@@ -28,6 +29,11 @@ MAP = "Ashap Plateau"
 SEED = "4242"
 TICKS = "1800"
 RUN_TIMEOUT_SECONDS = 300
+CLASSIC_TREE = Path(__file__).resolve().parent.parent / "brains" / "classic"
+STALE_CLASSIC = (
+    "open-annihilation: brains: player 0: classic: the installed copy is not "
+    "this build's Classic; the Classic that comes with the game plays this seat"
+)
 
 HEADING = re.compile(r"^brain match: map Ashap Plateau seed 4242 ticks 1800$")
 STEADY = re.compile(r"^brain match: seat 1 steady-commander 1\.2 level calm side 0$")
@@ -212,7 +218,7 @@ def play(native, game_dir, work, user, name, extra):
     return launch(native, game_dir, work, user, preferences, extra)
 
 
-def match_command(seats, levels=None):
+def match_command(seats, levels=None, ticks=TICKS):
     """The shared headless command, plus an optional level pair."""
     command = [
         "--headless-check",
@@ -223,7 +229,7 @@ def match_command(seats, levels=None):
         "--seed",
         SEED,
         "--match-ticks",
-        TICKS,
+        ticks,
     ]
     if levels is not None:
         command.extend(["--brain-levels", levels])
@@ -372,6 +378,27 @@ def main():
             "the report names the user folder",
         )
 
+        profile = CLASSIC_TREE / "lua" / "profile.lua"
+        require(profile.is_file(), "", f"brains/classic is not at {CLASSIC_TREE}")
+        stale_user = work / "stale-classic-user"
+        shutil.copytree(CLASSIC_TREE, stale_user / "Brains" / "classic")
+        stale_profile = stale_user / "Brains" / "classic" / "lua" / "profile.lua"
+        stale_profile.write_bytes(stale_profile.read_bytes() + b"\n")
+        status, stale_out = play(
+            native,
+            game_dir,
+            work,
+            stale_user,
+            "stale-classic",
+            match_command("classic,builtin", "hard,hard", "300"),
+        )
+        stale_lines = report_lines(stale_out)
+        require(status == 0, stale_out, f"stale classic exited with {status}")
+        stale_seat = totals_of(stale_lines, 1)
+        require(stale_seat is not None, stale_out, "stale classic printed no seat 1 totals")
+        require(stale_seat[1] == "playing", stale_out, f"stale classic status was {stale_seat[1]}")
+        require(STALE_CLASSIC in stale_out, stale_out, "stale classic did not say the game's Classic plays")
+
         def refused(name, extra, phrase):
             status_code, output = play(native, game_dir, work, empty, name, extra)
             require(status_code == 1, output, f"{name} exited with {status_code}")
@@ -417,7 +444,10 @@ def main():
             ["--brain-match", "x,y"],
             "--brain-match needs --headless-check",
         )
-    print("brain match check: two plays agree, levels change the digest, and refusals exit 1")
+    print(
+        "brain match check: two plays agree, levels change the digest, "
+        "a stale classic plays, and refusals exit 1"
+    )
 
 
 if __name__ == "__main__":

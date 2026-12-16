@@ -62,6 +62,27 @@ const oa::formats::fnt::Font& test_font() {
     return font;
 }
 
+// A stand-in for COMIX, the FNT font "Click to continue." is drawn in: every
+// printable byte is a block of kGlyphColor 14 rows high that starts one row
+// above the pen (the row lift in the header's second word), 6 wide but for
+// the 7-wide space, which is never drawn.
+const oa::formats::fnt::Font& continue_font() {
+    static oa::formats::fnt::Font font{};
+    if (font.nominal_height != 0)
+        return font;
+    for (int code = ' '; code <= '~'; ++code) {
+        oa::formats::fnt::Glyph glyph{};
+        glyph.width = code == ' ' ? 7 : 6;
+        glyph.height = 14;
+        glyph.pixels.assign(static_cast<std::size_t>(glyph.width) * glyph.height, kGlyphColor);
+        glyph.coverage.assign(glyph.pixels.size(), 1);
+        font.glyphs[static_cast<std::size_t>(code)] = std::move(glyph);
+    }
+    font.nominal_height = 14;
+    font.word_after_height = 1;
+    return font;
+}
+
 void fade_tests() {
     static oa::Game game{};
     static EndgameFade fade{};
@@ -777,11 +798,12 @@ void overlay_tests() {
     build_score_summary(world, session_of(oa::data::campaign::SessionKind::skirmish));
 
     // The UI colour table as the app builds it: each guipal colour's nearest
-    // entry of the drawing palette. Guipal slots 0, 4, 8, 0x11 and 0x14 are
-    // black, red, dark grey, light grey and grey.
+    // entry of the drawing palette. Guipal slots 0, 4, 8, 0x0f, 0x11 and 0x14
+    // are black, red, dark grey, white, light grey and grey.
     static oa::PaletteBytes gui{};
     set_rgb(gui, 0x04, 170, 0, 0);
     set_rgb(gui, 0x08, 85, 85, 85);
+    set_rgb(gui, 0x0f, 255, 255, 255);
     set_rgb(gui, 0x11, 223, 223, 223);
     set_rgb(gui, 0x14, 183, 183, 183);
     static oa::PaletteBytes palette{};
@@ -791,13 +813,15 @@ void overlay_tests() {
     set_rgb(palette, 2, 91, 91, 91);
     set_rgb(palette, 3, 219, 219, 219);
     set_rgb(palette, 5, 187, 187, 187);
+    set_rgb(palette, 6, 255, 255, 255);
     set_rgb(palette, 9, 40, 200, 40);
     set_rgb(palette, kGlyphColor, 250, 250, 0);
     set_rgb(palette, kLitGlyphColor, 0, 250, 250);
     const oa::PaletteMap table = oa::remap_palette(gui, palette);
     std::copy(table.begin(), table.end(), world.game.ui_colors);
     expect(
-        world.game.ui_colors[4] == 1 && world.game.ui_colors[8] == 2 &&
+        world.game.ui_colors[0] == 0 && world.game.ui_colors[4] == 1 &&
+            world.game.ui_colors[8] == 2 && world.game.ui_colors[0x0f] == 6 &&
             world.game.ui_colors[0x11] == 3 && world.game.ui_colors[0x14] == 5,
         "UI colour table"
     );
@@ -964,6 +988,38 @@ void overlay_tests() {
         rgb_is(pixel(surface, 1, 1), 12, 34, 56) && rgb_is(pixel(surface, 2, 2), 7, 7, 7) &&
             rgb_is(pixel(surface, 0x22c + 3, row_y + 3), 7, 7, 7),
         "glamour picture drawn through the fade palette, without the score rows"
+    );
+
+    // Five seconds after the picture takes input, "Click to continue." is
+    // centred across the screen with its pen row 20 rows above the bottom
+    // edge: the stand-in's glyphs start one row above it, at row 459, and end
+    // at row 472, in UI colour 0x0f, outlined one pixel round in UI colour 0,
+    // both through the fade's current palette. The text is 16 glyphs 6 wide
+    // and two spaces 7 wide, 110 pixels from column 265.
+    view.font = &continue_font();
+    publish_endgame(view);
+    screen.fade.current[0] = 1;
+    screen.fade.current[1] = 2;
+    screen.fade.current[2] = 3;
+    screen.fade.current[6 * 4] = 250;
+    screen.fade.current[6 * 4 + 1] = 240;
+    screen.fade.current[6 * 4 + 2] = 230;
+    world.game.endgame_fade_done = 1;
+    world.game.endgame_next_tick = s.now;
+    s.now += 30 * kContinueDelaySeconds + 1;
+    overlay.tick(&ctx, overlay.state);
+    expect(world.game.endgame_state == OA_ENDGAME_GLAMOUR, "the picture waits for a click");
+    std::fill(surface.rgb.begin(), surface.rgb.end(), uint8_t{7});
+    overlay.draw(&ctx, overlay.state);
+    const uint8_t label_fill[3] = {250, 240, 230};
+    const uint8_t label_outline[3] = {1, 2, 3};
+    expect(
+        box_is(find_color(surface, 0, 240, 639, 479, label_fill), 265, 459, 374, 472),
+        "Click to continue. centred, its glyphs from the pen row less the row lift"
+    );
+    expect(
+        box_is(find_color(surface, 0, 240, 639, 479, label_outline), 264, 458, 375, 473),
+        "Click to continue. outlined one pixel round, above the bottom edge"
     );
     world.game.endgame_state = OA_ENDGAME_PANEL;
 

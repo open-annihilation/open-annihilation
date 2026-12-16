@@ -359,10 +359,18 @@ Mutators button stays locked.
 The set remembered for other battle rooms is not applied. Picks for a
 skirmish and a campaign stay as they are.
 
-A launch on any other mod, or with a mutator on, is refused. The message
-says the Boneyards launches and reports games only on 3.1c, Core Contingency
-and Battle Tactics, then "Switch your mod off to play in the Boneyards."
-The client leaves that battle.
+A launch on any other mod is refused. The message says the Boneyards
+launches and reports games only on 3.1c, Core Contingency and Battle
+Tactics, then "Switch your mod off to play in the Boneyards." A launch with
+a mutator on is refused with a message that says to turn the mutators off,
+and one with a Developer Mode change to the simulation with a message that
+says to turn Developer Mode off in Settings › Developer. The client leaves
+that battle.
+
+A battle room the Boneyards launches opens with Enhanced Mode Off, so the
+launch is judged on the rules without it: the Enhanced Mode the menu chose
+does not refuse it. A game reported while it plays Enhanced Mode outside
+such a launch is refused with a message that says so.
 
 `native-boneyards-mod-entry` plays this offline. It switches made-up mod
 Ridge on, asks, answers **Switch off and enter**, and finds the next run

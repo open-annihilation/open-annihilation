@@ -148,6 +148,36 @@ launch_pitch(const BallisticParameters& parameters, int32_t dx, int32_t dy, int3
     uint8_t sea_level
 ) noexcept;
 
+/// The farthest whole world units farthest_fire_reach tries.
+inline constexpr int32_t farthest_reach_limit = 32767;
+
+/// Tests, for one weapon, how far a firing unit at one height reaches a
+/// point at another, measured along a map axis.
+///
+/// Every test is fire_can_reach from a unit at (0, source_y, 0), with the
+/// given model top, to the point (d, target_y, 0). The weapon's range is
+/// tried first (at most farthest_reach_limit), then distances one
+/// sixty-fourth of it apart, at least one unit, down to 0; from the first
+/// that passes the distance is raised by halving toward the one above it.
+/// The result passes, and the next whole unit fails or is past the range.
+///
+/// @param weapon weapon flags, range, ballistic parameters and data keys
+/// @param model_maximum_y the firing unit's model top in whole world units
+/// @param source_y the firing unit's height in whole world units
+/// @param target_y the point's height in whole world units
+/// @param sea_level sea level in integral world units
+/// @param[out] tests how many fire_can_reach tests ran; may be null
+/// @return the distance in whole world units, or -1 when no distance from 0
+///         to the range passes
+[[nodiscard]] int32_t farthest_fire_reach(
+    const WeaponReachParameters& weapon,
+    int16_t model_maximum_y,
+    int32_t source_y,
+    int32_t target_y,
+    uint8_t sea_level,
+    uint32_t* tests
+) noexcept;
+
 // Turret aim input. The target and aim_from positions become wrapped 16.16
 // deltas before the heading and pitch are computed.
 struct TurretAimGeometry {

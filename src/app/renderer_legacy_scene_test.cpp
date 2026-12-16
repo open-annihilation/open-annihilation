@@ -8,6 +8,7 @@
 #include "bench_timers.hpp"
 #include "renderer_live_camera.hpp"
 #include "renderer_water_surface.hpp"
+#include "water_bank_test_map.hpp"
 #include "renderer_aircraft_shadow.hpp"
 #include "renderer_water_appearance.hpp"
 #include "oa/test/allocation_refusal.hpp"
@@ -2364,6 +2365,126 @@ void sea_bed_follows_swells() {
     OA_CHECK(fixture.scene.vertices.size() == dry.size());
     for (std::size_t i = 0; i < std::min(dry.size(), fixture.scene.vertices.size()); ++i)
         OA_CHECK(fixture.scene.vertices[i].x == dry[i].x);
+}
+
+/// Only the map's water art takes the water's effects on the ground: the
+/// ground of a river's bank painted as rock under the sea takes none of
+/// them, what lies on the bank stays still while what lies on the river's
+/// bed moves, and the coastal waves' foam keeps off the bank and runs along
+/// the painted waterline.
+void water_art_keeps_banks_still() {
+    namespace bank = oa::app::water_bank_test;
+    Fixture fixture;
+    fixture.map = bank::river_map();
+    const auto palette = bank::river_palette();
+    for (std::size_t entry = 0; entry < 256; ++entry)
+        for (std::size_t channel = 0; channel < 3; ++channel)
+            fixture.palette[entry * oa::palette_entry_bytes + channel] =
+                palette[entry * 3 + channel];
+    oa::app::renderer_water::SurfaceCache surface;
+    surface.reset(fixture.map, palette);
+    fixture.inputs.sight.mapping = false;
+    fixture.inputs.sight.line_of_sight = false;
+    fixture.inputs.right = int32_t(bank::cells_across * bank::cell);
+    fixture.inputs.bottom = int32_t(bank::cells_down * bank::cell);
+    fixture.inputs.sea_level = int32_t(bank::sea_level);
+    fixture.inputs.water_surface = &surface;
+    fixture.inputs.water.wind.strength = 1;
+    // The bank a cell in from its edges, the painted waterline's cell, the
+    // river a cell out from its shore, in map pixels across; and the rows
+    // whose water plane lies within the map.
+    const auto on_bank = [](float x) {
+        return x >= float((bank::bank_column + 1) * bank::cell) &&
+               x <= float((bank::shallow_column - 1) * bank::cell - bank::cell / 2);
+    };
+    const auto at_waterline = [](float x) {
+        return x >= float(bank::shallow_column * bank::cell) &&
+               x <= float((bank::shallow_column + 1) * bank::cell);
+    };
+    const auto in_river = [](float x) { return x >= float((bank::deep_column + 1) * bank::cell); };
+    const float last_row = float(bank::cells_down * bank::cell) - bank::sea_level * 0.5F - 16;
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    bool bank_ground = false, river_ground = false;
+    for (std::size_t i = 0; i < fixture.scene.terrain_vertex_count; ++i) {
+        const auto& vertex = fixture.scene.vertices[i];
+        if (vertex.z - vertex.height * 0.5F > last_row)
+            continue;
+        if (on_bank(vertex.x)) {
+            OA_CHECK(vertex.water_art < 0.01F);
+            bank_ground = true;
+        }
+        if (in_river(vertex.x)) {
+            OA_CHECK(vertex.water_art > 0.95F);
+            river_ground = true;
+        }
+    }
+    OA_CHECK(bank_ground && river_ground);
+    // A feature lying on the bank and one lying on the river's bed.
+    oa::formats::gaf::RenderedFrame frame{};
+    frame.width = frame.height = 24;
+    frame.pixels.assign(frame.width * frame.height, ground_index);
+    frame.coverage.assign(frame.width * frame.height, 1);
+    const auto lay = [&](uint32_t column, uint8_t height) {
+        fixture.draws.sprites.push_back({&frame, {4, 4}, false, true, true});
+        const float x = bank::middle(column), z = bank::middle(8) + height * 0.5F;
+        fixture.draws.sprites.back().world_position =
+            oa::FixedVec3{int32_t(x * 65536), int32_t(height) * 65536, int32_t(z * 65536)};
+    };
+    lay(bank::bank_column + 4, bank::bank_height);
+    lay(bank::deep_column + 8, bank::deep_height);
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    const auto still = fixture.scene.vertices;
+    fixture.inputs.water.ripples = 1;
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    OA_CHECK(fixture.scene.vertices.size() == still.size());
+    bool bank_feature = false, bed_feature = false, bed_moved = false;
+    for (std::size_t i = fixture.scene.terrain_vertex_count;
+         i < std::min(still.size(), fixture.scene.vertices.size());
+         ++i) {
+        const auto& before = still[i];
+        const auto& after = fixture.scene.vertices[i];
+        if (before.x < float(bank::shallow_column * bank::cell)) {
+            OA_CHECK(after.x == before.x && after.z == before.z);
+            OA_CHECK(after.water_art < 0.01F);
+            bank_feature = true;
+        } else {
+            OA_CHECK(after.water_art > 0.95F);
+            bed_moved = bed_moved || after.x != before.x || after.z != before.z;
+            bed_feature = true;
+        }
+    }
+    OA_CHECK(bank_feature && bed_feature && bed_moved);
+    fixture.draws.sprites.clear();
+    // The foam: none on the bank, which lies shallower than the foam's
+    // depth; along the painted waterline, its depth counted from there.
+    fixture.inputs.water.ripples = 0;
+    fixture.inputs.water.coastal_waves = 1;
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    bool waterline = false;
+    for (std::size_t i = fixture.scene.terrain_vertex_count; i < fixture.scene.vertices.size();
+         ++i) {
+        const auto& vertex = fixture.scene.vertices[i];
+        if (vertex.terrain_size != -2)
+            continue;
+        if (on_bank(vertex.x))
+            OA_CHECK(vertex.water_art < 0.01F);
+        if (in_river(vertex.x))
+            OA_CHECK(vertex.terrain_x > 16);
+        waterline = waterline || (at_waterline(vertex.x) && vertex.terrain_x > 0 &&
+                                  vertex.terrain_x < 24 && vertex.water_art > 0.3F);
+    }
+    OA_CHECK(waterline);
+    // Without the cache the bank takes the foam as the sea's depth gives it.
+    fixture.inputs.water_surface = nullptr;
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    OA_CHECK(
+        std::any_of(
+            fixture.scene.vertices.begin(), fixture.scene.vertices.end(), [&](const auto& vertex) {
+                return vertex.terrain_size == -2 && on_bank(vertex.x) && vertex.water_art == 1 &&
+                       std::abs(vertex.terrain_x - 15) < tolerance;
+            }
+        )
+    );
 }
 
 /// Repeated frame references share materials only for the current build.
@@ -11291,6 +11412,7 @@ int main() {
     shadow_index_procedural_scene();
     water_surface_bounds();
     sea_bed_follows_swells();
+    water_art_keeps_banks_still();
     water_disturbance_visibility();
     naval_reflection_visibility();
     model_shade_parity();

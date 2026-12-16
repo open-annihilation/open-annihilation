@@ -9,6 +9,7 @@
 
 #include "oa_layer.hpp"
 
+#include "oa/app/brain_seats.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/core/game_state.h"
 #include "oa/data/brain_library/library.hpp"
@@ -69,22 +70,6 @@ brain::Difficulty difficulty_of(uint32_t difficulty) noexcept {
         return brain::Difficulty::easy;
     if (difficulty == static_cast<uint32_t>(OA_DIFFICULTY_HARD))
         return brain::Difficulty::hard;
-    return brain::Difficulty::medium;
-}
-
-/// Maps a manifest difficulty onto the seat record's.
-///
-/// @param difficulty the manifest's difficulty
-/// @return the seat difficulty
-brain::Difficulty library_difficulty(oabrain::Difficulty difficulty) noexcept {
-    switch (difficulty) {
-    case oabrain::Difficulty::easy:
-        return brain::Difficulty::easy;
-    case oabrain::Difficulty::medium:
-        return brain::Difficulty::medium;
-    case oabrain::Difficulty::hard:
-        return brain::Difficulty::hard;
-    }
     return brain::Difficulty::medium;
 }
 
@@ -179,14 +164,20 @@ std::string default_text(const oamut::Option& option) {
 ///
 /// @param manifest the brain
 /// @param wanted the setup's difficulty
+/// @param names the mod's ai.difficulty-names record, by which each level's
+///        difficulty is read
 /// @return the level id; empty when the brain has no level
-std::string level_for(const oabrain::Manifest& manifest, brain::Difficulty wanted) {
+std::string level_for(
+    const oabrain::Manifest& manifest,
+    brain::Difficulty wanted,
+    const oa::data::match_rules::AiDifficultyNames& names
+) {
     if (manifest.levels.empty())
         return {};
     std::vector<brain::Difficulty> levels;
     levels.reserve(manifest.levels.size());
     for (const oabrain::Level& level : manifest.levels)
-        levels.push_back(library_difficulty(level.difficulty));
+        levels.push_back(level_seat_difficulty(level.difficulty, names));
     const std::size_t index = brain::default_level(levels, wanted);
     if (index >= manifest.levels.size())
         return {};
@@ -323,6 +314,7 @@ bool Runtime::check_saved_brains(persist::Bank* bank) {
         return false;
     }
     const brain::Difficulty setup_difficulty = saved_difficulty(bank, preferences_.difficulty);
+    const oa::data::match_rules::AiDifficultyNames names = difficulty_names();
     const brain::Listing& listing = installed_brains();
     std::vector<BrainSeat> play;
     brain::Seats handed;
@@ -341,7 +333,7 @@ bool Runtime::check_saved_brains(persist::Bank* bank) {
         }
         const oabrain::Level* level = oabrain::find_level(installed->manifest, seat.level);
         if (level == nullptr) {
-            const std::string chosen = level_for(installed->manifest, setup_difficulty);
+            const std::string chosen = level_for(installed->manifest, setup_difficulty, names);
             level = oabrain::find_level(installed->manifest, chosen);
         }
         if (level == nullptr)
@@ -353,7 +345,7 @@ bool Runtime::check_saved_brains(persist::Bank* bank) {
         resolved.version = oamut::version_text(installed->manifest.version);
         resolved.package_sha256 = installed->package_sha256;
         resolved.level = level->id;
-        resolved.difficulty = library_difficulty(level->difficulty);
+        resolved.difficulty = level_seat_difficulty(level->difficulty, names);
         for (const auto& named : seat.options) {
             const oamut::Option* option = option_named(installed->manifest, named.first);
             if (option == nullptr)

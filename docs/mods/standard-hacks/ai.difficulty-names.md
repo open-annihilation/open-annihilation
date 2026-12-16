@@ -38,9 +38,10 @@ With the hack on, `names[i]` is the name difficulty `i` carries in every one of 
 - **Menus:** the skirmish setup's difficulty button, the in-game menu, the save and load dialogs and the single-player campaign menu show the name the difficulty carries.
 - **AI plan lines:** a `plan` line of an AI script applies when it names the keyword the game's difficulty carries, or `any`. So with the default swap, lines under `plan hard` apply on difficulty 0. The console's AI plan directive follows the same rule.
 - **AI weight report:** the report labels the difficulty with its upper-case name.
+- **Brain levels:** a brain level's `difficulty` (`easy`, `medium` or `hard`) names the difficulty that carries that name, so a `hard` level plays the difficulty the menus call Hard and earns its income. A setup's difficulty picks a brain's level by the same names. See [3.2 Levels](../../brains/oabrain-standard.md#32-levels).
 - **Campaign schemas:** a campaign mission picks the `Schema N` block whose `Type` is the name the difficulty carries. When no schema has it, the fallback keeps 3.1c's order by number (0 tries 0, 1, 2; 1 tries 1, 0, 2; 2 tries 2, 1, 0), and each number tries the name it carries. Skirmish and multiplayer schemas (`Network 1` to `Network 4`) are not affected.
 
-The difficulty number itself does not change. Everything keyed on the number, such as the income scaling of [ai.income-multipliers](ai.income-multipliers.md) and the difficulty stored in a saved game, stays by number. A game saved under a profile shows the profile's names when it is loaded with the same profile.
+The difficulty number itself does not change. Everything keyed on the number, such as the income scaling of [ai.income-multipliers](ai.income-multipliers.md) and the difficulty stored in a saved game, stays by number. The built-in player's own words (`--brain-levels easy`, a launch's `difficulty`) and a brain's `game.difficulty` and `me.difficulty` name the number by 3.1c's names. A game saved under a profile shows the profile's names when it is loaded with the same profile.
 
 ### Baseline (3.1c)
 
@@ -56,10 +57,11 @@ The machine that hosts a computer player chooses its plan lines by the keyword, 
 
 ### Implementation notes
 
-- The rules record is `AiDifficultyNames` (`rules.ai.difficulty_names.names`) in `src/data/match-rules/include/oa/data/match_rules/records.inc`. `difficulty_name_index` in `src/data/match-rules/include/oa/data/match_rules/difficulty_names.hpp` turns a difficulty number into the position of its name in 3.1c's tables.
+- The rules record is `AiDifficultyNames` (`rules.ai.difficulty_names.names`) in `src/data/match-rules/include/oa/data/match_rules/records.inc`. `difficulty_name_index` in `src/data/match-rules/include/oa/data/match_rules/difficulty_names.hpp` turns a difficulty number into the position of its name in 3.1c's tables, and `difficulty_with_name` turns a name back into the number that carries it.
 - Callers: `apply_script` in `src/sim/ai/src/computer_knowledge.cpp` (plan lines), `src/sim/ai/src/computer_report.cpp` (weight report), `ai_plan` in `src/ui/console/src/commands.cpp`, `src/ui/frontend-state/src/skirmish_ui.cpp`, `src/ui/frontend/ingame_menu.cpp`, `src/ui/frontend/savegame_dialogs.cpp`, `src/ui/campaign/single_player.cpp` and `find_matching_schema` in `src/data/campaign/src/campaign_file.cpp`.
 - The application hands the profile's record to the menus and the campaign through `Runtime::difficulty_names` in `src/app/runtime_skirmish_host.cpp`.
-- Tests: ctest `ai-computer-player` (`test_difficulty_names`), `campaign-file`, `ui-console`, `frontend-skirmish-ui`, `ui-frontend-options` (in-game menu and save dialog cases), `data-mod-profile` and `match-computer-build` (`computer_rules_through_the_match`).
+- A brain level's word becomes its number in `level_difficulty` (`src/app/brain_seats.cpp`), which every seat, setup and battle room reads a level's difficulty through.
+- Tests: ctest `ai-computer-player` (`test_difficulty_names`), `data-match-rules`, `app-brain-seats`, `app-brain-check-data` (a brain level under Ridge's names and income), `campaign-file`, `ui-console`, `frontend-skirmish-ui`, `ui-frontend-options` (in-game menu and save dialog cases), `data-mod-profile` and `match-computer-build` (`computer_rules_through_the_match`).
 
 ## Full configuration schema
 

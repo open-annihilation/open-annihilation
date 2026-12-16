@@ -20,7 +20,9 @@
 #include "oa/data/campaign/campaign_file.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/formats/ota.hpp"
 #include "oa/core/player_setup.h"
+#include "oa/netgame/match/launch.hpp"
 #include "oa/core/unit_def.h"
 #include "oa/core/world.h"
 #include "oa/sim/match_runtime.hpp"
@@ -1273,6 +1275,85 @@ void Runtime::publish_brain_starts(bool fixed_by_setup) {
     );
 }
 
+void Runtime::publish_replay_starts(const std::array<int32_t, OA_PLAYER_COUNT>& dealt) {
+    if (match_ == nullptr || !match_->seat_state() || !selected_map_metadata_)
+        return;
+    const oa::World& world = match_->state();
+    int32_t seated = 0;
+    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player) {
+        const oa::Player& record = world.game.players[player];
+        const oa::PlayerSetupInfo* info = oa::world_player_info(&world, &record);
+        if (record.in_use == 0 || info == nullptr)
+            continue;
+        if ((info->options & OA_SETUP_OPTION_WATCHER) != 0)
+            continue;
+        ++seated;
+    }
+    const oa::formats::ota::Schema* schema =
+        oa::formats::ota::select_multiplayer_schema(*selected_map_metadata_, seated);
+    if (schema == nullptr || schema->start_positions.empty())
+        return;
+    std::vector<oa::data::brain_facts::MapStart> starts;
+    starts.reserve(schema->start_positions.size());
+    for (const oa::formats::ota::StartPosition& position : schema->start_positions) {
+        oa::data::brain_facts::MapStart stored;
+        stored.index = position.index;
+        stored.x = position.x;
+        stored.z = position.z;
+        starts.push_back(stored);
+    }
+    // The host's lobby block says whether the starts were fixed. No host
+    // block, or a block with the bit clear, is random.
+    oa::data::brain_facts::StartRule rule = oa::data::brain_facts::StartRule::random;
+    if (const oa::PlayerSetupInfo* host = oa::netgame::match::launch_host_info(&match_->state())) {
+        if ((host->options & OA_SETUP_OPTION_FIXED_LOCATIONS) != 0)
+            rule = oa::data::brain_facts::StartRule::fixed;
+    }
+    std::array<int16_t, OA_PLAYER_COUNT> indices{};
+    indices.fill(-1);
+    if (rule == oa::data::brain_facts::StartRule::fixed) {
+        for (std::size_t player = 0; player < indices.size(); ++player) {
+            const int32_t index = dealt[player];
+            if (index >= 0 && index <= 32767)
+                indices[player] = static_cast<int16_t>(index);
+        }
+    }
+    oa::sim::brains::publish_replay_start_list(*match_, rule, starts, indices);
+}
+
+int32_t Runtime::replay_schema_start_nearest(int32_t x, int32_t z) const {
+    if (match_ == nullptr || !selected_map_metadata_)
+        return -1;
+    const oa::World& world = match_->state();
+    int32_t seated = 0;
+    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player) {
+        const oa::Player& record = world.game.players[player];
+        const oa::PlayerSetupInfo* info = oa::world_player_info(&world, &record);
+        if (record.in_use == 0 || info == nullptr)
+            continue;
+        if ((info->options & OA_SETUP_OPTION_WATCHER) != 0)
+            continue;
+        ++seated;
+    }
+    const oa::formats::ota::Schema* schema =
+        oa::formats::ota::select_multiplayer_schema(*selected_map_metadata_, seated);
+    if (schema == nullptr || schema->start_positions.empty())
+        return -1;
+    int32_t best_index = -1;
+    uint64_t best_distance = ~uint64_t{0};
+    for (const oa::formats::ota::StartPosition& position : schema->start_positions) {
+        const int64_t dx = static_cast<int64_t>(position.x) - x;
+        const int64_t dz = static_cast<int64_t>(position.z) - z;
+        const uint64_t distance = static_cast<uint64_t>(dx * dx) + static_cast<uint64_t>(dz * dz);
+        if (best_index < 0 || distance < best_distance ||
+            (distance == best_distance && position.index < best_index)) {
+            best_distance = distance;
+            best_index = position.index;
+        }
+    }
+    return best_index;
+}
+
 void Runtime::configure_computer_players() {
     if (!match_)
         return;
@@ -1304,6 +1385,11 @@ void Runtime::configure_computer_players() {
             *match_, profile.text, lists, campaign_mission_
         ))
         throw std::runtime_error("cannot store the computer players' profile and build lists");
+    if (tables.build_menu_runs != nullptr &&
+        !oa::sim::ai::set_match_build_menus(
+            *match_, std::span<const uint16_t>(tables.build_menu_runs, tables.build_menu_run_length)
+        ))
+        throw std::runtime_error("cannot store the players' build menus");
     take_pending_brain_seats();
 }
 

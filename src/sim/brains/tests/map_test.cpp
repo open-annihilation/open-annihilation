@@ -442,6 +442,13 @@ got = {
     class_handle = classes[1].handle,
     class_fx = classes[1].footprint_x,
     class_fz = classes[1].footprint_z,
+    class_slope = classes[1].max_slope,
+    class_water_slope = classes[1].max_water_slope,
+    class_min_depth = classes[1].min_water_depth,
+    class_max_depth = classes[1].max_water_depth,
+    gravity = map.gravity,
+    lava = map.lava,
+    water_damage = map.water_damage,
     pass_open = map:passable("Kbot", 10, 10),
     pass_rough = map:passable(1, 20, 20),
     pass_wall = map:passable("KBOT", 32, 10),
@@ -576,6 +583,13 @@ void read_surface(Fixture& fixture, host::Sandbox& sandbox) {
     expect_int(got, "class_handle", 1);
     expect_int(got, "class_fx", 2);
     expect_int(got, "class_fz", 2);
+    expect_int(got, "class_slope", 20);
+    expect_int(got, "class_water_slope", 255);
+    expect_int(got, "class_min_depth", -100);
+    expect_int(got, "class_max_depth", 10);
+    expect_int(got, "gravity", 0);
+    expect_int(got, "lava", 0);
+    expect_int(got, "water_damage", 0);
     expect_int(got, "pass_open", 3);
     expect_int(got, "pass_rough", 1);
     expect_int(got, "pass_wall", 0);
@@ -1302,6 +1316,71 @@ void route_past_the_allowance(const std::string& script) {
     expect_int(got, "again", 1);
 }
 
+const char* hazard_source = R"(
+local map = game.map
+local classes = map:classes()
+local kbot, tank
+for i = 1, #classes do
+    if classes[i].name == "KBOT" then
+        kbot = classes[i]
+    end
+    if classes[i].name == "TANK" then
+        tank = classes[i]
+    end
+end
+local function text_of(fn)
+    local ok, err = pcall(fn)
+    if ok then
+        return "no error"
+    end
+    return tostring(err)
+end
+got = {
+    gravity = map.gravity,
+    lava = map.lava,
+    water_damage = map.water_damage,
+    kbot = kbot ~= nil,
+    tank = tank ~= nil,
+    kbot_slope = kbot.max_slope,
+    kbot_water_slope = kbot.max_water_slope,
+    kbot_min = kbot.min_water_depth,
+    kbot_max = kbot.max_water_depth,
+    tank_slope = tank.max_slope,
+    tank_water_slope = tank.max_water_slope,
+    tank_min = tank.min_water_depth,
+    tank_max = tank.max_water_depth,
+    err_gravity = text_of(function() map.gravity = 1 end),
+    err_lava = text_of(function() map.lava = 1 end),
+    err_water = text_of(function() map.water_damage = 1 end),
+}
+)";
+
+void read_hazards(const std::string& script) {
+    Fixture fixture(0, true, {}, 1, 1, {}, 3, false, 40, 0, 2, nullptr, 80, 1, 1, 15);
+    fixture.defs[vehicle].movement_class = "KBOT";
+    fixture.defs[missile].movement_class = "TANK";
+    fixture.match->state().unit_defs[vehicle].move_class = 1;
+    fixture.match->state().unit_defs[missile].move_class = 2;
+    host::Sandbox& sandbox = seat_reader(fixture, script, true);
+    const Bag got = probe(sandbox, hazard_source);
+    expect_int(got, "gravity", 80);
+    expect_int(got, "lava", 1);
+    expect_int(got, "water_damage", 15);
+    expect_flag(got, "kbot", true);
+    expect_flag(got, "tank", true);
+    expect_int(got, "kbot_slope", 20);
+    expect_int(got, "kbot_water_slope", 255);
+    expect_int(got, "kbot_min", -100);
+    expect_int(got, "kbot_max", 10);
+    expect_int(got, "tank_slope", 10);
+    expect_int(got, "tank_water_slope", 255);
+    expect_int(got, "tank_min", -100);
+    expect_int(got, "tank_max", 10);
+    expect_text(got, "err_gravity", "map is read-only");
+    expect_text(got, "err_lava", "map is read-only");
+    expect_text(got, "err_water", "map is read-only");
+}
+
 void outside_a_match(const std::string& script) {
     const auto bytes =
         std::span<const uint8_t>{reinterpret_cast<const uint8_t*>(script.data()), script.size()};
@@ -1353,6 +1432,7 @@ int main() {
         seat->full_awareness = true;
         expect_flag(hidden, "hidden_nil", true);
         read_surface(fixture, sandbox);
+        read_hazards(script);
         read_charges(fixture, sandbox);
         open_gap(fixture);
         fixture.match->state().game.tick = 4;

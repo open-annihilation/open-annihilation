@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A launch: Open Annihilation's .oalaunch file, TA Forever's INI, the
+// A launch: Open Annihilation's .oalaunch file, the INI 3.1c's -c reads, the
 // options that name each launch setting, or a launch piped in on standard
 // input. All of them fill one launch plan, and one table names every setting
 // with its field, its option and what it sets, so that the file, the options,
@@ -41,17 +41,17 @@ class LaunchRefusal : public std::runtime_error {
 
 /// The most characters of a player's name: what the multiplayer screens'
 /// name entry takes, what the battle room keeps and what the session sends
-/// the other players. A launch's longer name is refused; TA Forever's file
+/// the other players. A launch's longer name is refused; a launcher's file
 /// keeps the first ones.
 inline constexpr std::size_t kPlayerNameLimit = 16;
 /// The most characters of a game's name: what the multiplayer screens'
 /// entry takes, what the battle room keeps and what the game list shows of
-/// it. A launch's longer name is refused; TA Forever's file keeps the first
+/// it. A launch's longer name is refused; a launcher's file keeps the first
 /// ones.
 inline constexpr std::size_t kGameNameLimit = 16;
 /// The most characters of a game's password: what the multiplayer screens'
 /// entry takes and what the battle room keeps and sends every player. A
-/// launch's longer password is refused; TA Forever's file keeps the first
+/// launch's longer password is refused; a launcher's file keeps the first
 /// ones.
 inline constexpr std::size_t kPasswordLimit = 10;
 
@@ -116,7 +116,7 @@ struct LaunchPlan {
     std::optional<uint16_t> dplay_port{};
     LaunchContentChoice content{};
     LaunchStatusChoice status{};
-    bool ini = false; ///< read from TA Forever's INI
+    bool ini = false; ///< read from the INI 3.1c's -c reads
     /// The INI names connect, creator or address, which then decide the
     /// transport, hosting or joining and the address, as in 3.1c.
     bool connection_named = false;
@@ -194,7 +194,7 @@ struct LaunchField {
 /// @return true when the next argument is its value
 [[nodiscard]] bool launch_option_takes_value(std::string_view option) noexcept;
 
-/// One key of the INI 3.1c's -c reads, which TA Forever writes, and the launch field it fills.
+/// One key of the INI 3.1c's -c reads, which a launcher writes, and the launch field it fills.
 struct LaunchIniKey {
     std::string_view key{};     ///< the key, as 3.1c names it; read in any case
     std::string_view field{};   ///< the launch field it fills; empty when none
@@ -205,7 +205,7 @@ struct LaunchIniKey {
 /// Returns every key of the INI and the launch field each fills.
 ///
 /// The 22 keys 3.1c reads come first, in the order it reads them, then the
-/// two TA Forever writes that 3.1c never reads.
+/// two keys a launcher writes that 3.1c never reads.
 ///
 /// @return the table, in the order the manual lists it
 [[nodiscard]] std::span<const LaunchIniKey> launch_ini_keys() noexcept;
@@ -225,15 +225,15 @@ role_from_record(const oa::ui::frontend_multiplayer::launch::LaunchBlock& block)
 enum class LaunchFileKind : uint8_t {
     neither,           ///< not a launch file
     open_annihilation, ///< begins with an oalaunch: line
-    ta_forever,        ///< has a [totala] section
+    settings_ini,      ///< has a [totala] section
 };
 
 /// Tells which kind of launch file a text is, whatever the file's name.
 ///
 /// A byte order mark is skipped. A text whose first line, after blank lines
 /// and lines that start with #, begins with `oalaunch:` is Open
-/// Annihilation's. Otherwise a text with a `[totala]` section is TA
-/// Forever's.
+/// Annihilation's. Otherwise a text with a `[totala]` section is a settings
+/// INI, the kind 3.1c's -c reads.
 ///
 /// @param text the file's bytes
 /// @return the kind
@@ -246,8 +246,8 @@ enum class LaunchFileKind : uint8_t {
 /// dropped, a text cut to its field, and a number the whole number its value
 /// begins with. A key it does not read is noted, never refused, and no INI
 /// value is refused. An INI that names none of connect, creator and address
-/// hosts over TCP/IP, where 3.1c leaves the choice to its menus, so that TA
-/// Forever's file starts a game. An .oalaunch file is YAML that begins with
+/// hosts over TCP/IP, where 3.1c leaves the choice to its menus, so that a
+/// launcher's file starts a game. An .oalaunch file is YAML that begins with
 /// `oalaunch: 1`, and a value the battle room cannot use throws
 /// LaunchRefusal. The password is not copied into that message.
 ///
@@ -309,7 +309,7 @@ void check_launch_plan(const LaunchPlan& plan);
 ///
 /// @param plan the plan
 /// @param field the dotted field
-/// @return "--map", "launch.oalaunch: map" or "taforever.ini: mission"
+/// @return "--map", "launch.oalaunch: map" or "launcher.ini: mission"
 [[nodiscard]] std::string launch_place(const LaunchPlan& plan, std::string_view field);
 
 /// The text standard input is read from on this system: a file descriptor, or a Windows handle.

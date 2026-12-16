@@ -27,6 +27,19 @@
 #include <exception>
 
 namespace oa::sim::brains {
+
+bool replay_reports_complete(const Seat& seat, const oa::Unit& unit) noexcept {
+    if (!seat.replay_seat || seat.match == nullptr)
+        return false;
+    const float remaining = unit.build_remaining;
+    // Creation stores exactly 1. A full record of no progress does too: its
+    // build byte is 255, and 255 times the wire scale is 1. That record clears
+    // the note, so the seat then reads the remainder the record stored.
+    if (remaining < 1.0F || remaining > 1.0F)
+        return false;
+    return replay_slot_born_complete(*seat.match, unit.id);
+}
+
 namespace {
 
 char seat_token;
@@ -450,7 +463,10 @@ int getter_build_remaining(lua_State* lua) {
         push_nil(lua);
         return 1;
     }
-    script_host::push_f32(lua, unit->build_remaining);
+    const Seat* seat = seat_of(lua);
+    const bool reported = seat != nullptr && replay_reports_complete(*seat, *unit);
+    const float remaining = reported ? 0.0F : unit->build_remaining;
+    script_host::push_f32(lua, remaining);
     return 1;
 }
 
@@ -460,7 +476,9 @@ int getter_finished(lua_State* lua) {
         push_nil(lua);
         return 1;
     }
-    const float remaining = unit->build_remaining;
+    const Seat* seat = seat_of(lua);
+    const bool reported = seat != nullptr && replay_reports_complete(*seat, *unit);
+    const float remaining = reported ? 0.0F : unit->build_remaining;
     push_bool(lua, !(remaining < 0.0F) && !(remaining > 0.0F));
     return 1;
 }

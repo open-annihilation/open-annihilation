@@ -21,6 +21,10 @@ struct Inputs {
     float coast{};
     float shimmer{};
     float reflections{};
+    /// The water's fetch, the foam's colour and where the map's picture
+    /// shows its water art (water_art, shore_depth), which the ripples and
+    /// the foam keep to; null takes all the ground under the sea as water
+    /// art.
     const renderer_water::SurfaceCache* water_surface{};
     /// Water ripples' motion of the water's art this frame (art_motion),
     /// which moves what lies on the sea bed with it; null for none.
@@ -47,8 +51,10 @@ struct Inputs {
 /// fine ripples of renderer_water_surface::art_offset at the water plane
 /// the picture shows there, at the ripples' percent, none at the shore and
 /// on land and all of it in deep water, faded out as the view zooms out
-/// to 0.25. full_terrain draws the terrain's passes again moved by it.
-/// Empty where the ripples are off or nothing would move.
+/// to 0.25. Only the picture's water art moves (Inputs::water_surface's
+/// water_art): a bank painted as rock or sand stays still however deep the
+/// sea lies over it. full_terrain draws the terrain's passes again moved by
+/// it. Empty where the ripples are off or nothing would move.
 full_terrain::ArtMotion
 art_motion(const Inputs& in, double left, double top, double right, double bottom);
 
@@ -64,6 +70,8 @@ bool surface_drawn(const Inputs& in);
 
 /// Append the coast's foam and the shots' rings and splashes, over what
 /// lies on the sea bed and under everything else, before the fog passes.
+/// The foam runs along the picture's painted waterline and lies only on its
+/// water art (Inputs::water_surface's shore_depth and water_art).
 void surface(card::CardFrame& frame, const Inputs& in);
 
 /// Identifies a finished naval model that can use heights for reflections.

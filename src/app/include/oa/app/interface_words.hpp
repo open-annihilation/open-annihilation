@@ -603,6 +603,11 @@ inline constexpr std::string_view interface_words[] = {
     "{file} in {folder} is not Total Annihilation's own. The Boneyards launches and reports games "
     "only on Total Annihilation's own files. Leave the Boneyards and repair it in Settings › Game "
     "Content.",
+    "The Boneyards launches and reports games only without mutators. Turn the mutators off to "
+    "play in the Boneyards.",
+    "Developer Mode changes the game's rules. The Boneyards launches and reports games only on "
+    "3.1c's rules. Turn Developer Mode off in Settings › Developer to play in the Boneyards.",
+    "This game plays Enhanced Mode. The Boneyards reports games only on 3.1c's rules.",
     "Brain Lab",
     "Every seat is a computer player",
     "Seats",

@@ -9,6 +9,7 @@
 #include "engine_settings_state.hpp"
 
 #include "oa/base/sha256.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mod_profile/overrides.hpp"
 #include "oa/data/mod_profile/value.hpp"
@@ -86,6 +87,30 @@ oa::base::sha256::Digest played_sim_hash(const Runtime& runtime) {
 
 std::string simulation_hash(const Runtime& runtime) {
     return profiles::digest_text(played_sim_hash(runtime));
+}
+
+std::string simulation_hash_enhanced_off(const Runtime& runtime) {
+    const auto* played = runtime.mod_profile();
+    const auto* state = runtime.engine_settings_.get();
+    const auto* chosen = runtime.options_.mod_profile.get();
+    // Only the layer over the start's own profile carries a chosen Enhanced
+    // Mode. A mod whose own rules turn it on keeps them.
+    if (played == nullptr || !played->rules.setup.enhanced_mode.enabled || state == nullptr ||
+        !state->layered || !state->profile_source ||
+        (chosen != nullptr && chosen->rules.setup.enhanced_mode.enabled))
+        return profiles::digest_text(profile_sim_hash(runtime));
+    auto options = state->profile_source->options;
+    if (state->current.developer_mode)
+        options.overrides = state->current.hack_overrides;
+    const auto result = oa::data::enhanced_mode::resolve_profile(
+        state->profile_source->text,
+        state->profile_source->name,
+        options,
+        oa::data::enhanced_mode::Choice{}
+    );
+    if (!result.resolution)
+        throw std::runtime_error("the rules without Enhanced Mode do not resolve");
+    return profiles::digest_text(result.resolution->profile.sim_hash);
 }
 
 RunMutators run_mutators(const Runtime& runtime) {
@@ -257,6 +282,34 @@ void Runtime::check_simulation_hash() {
         throw std::runtime_error(
             "turning Developer Mode off did not bring the presence facts back"
         );
+
+    // Enhanced Mode lays its rules over the game's, which makes no mod, and
+    // a battle room that opens Off plays the hash without it.
+    const bool chose_mod = static_cast<bool>(options_.mod_profile);
+    if (plays_mod() != chose_mod || simulation_hash_enhanced_off(*this) != played)
+        throw std::runtime_error("with Enhanced Mode Off the run did not play as it started");
+    auto enhanced = original;
+    enhanced.enhanced_mode = true;
+    apply_engine_settings(enhanced);
+    if (simulation_hash(*this) == played)
+        throw std::runtime_error("Enhanced Mode left the simulation hash unchanged");
+    if (simulation_hash_enhanced_off(*this) != played)
+        throw std::runtime_error(
+            "the hash without Enhanced Mode is not the one the run started with"
+        );
+    if (plays_mod() != chose_mod)
+        throw std::runtime_error(
+            chose_mod ? "Enhanced Mode over a mod stopped playing it"
+                      : "Enhanced Mode over a game without a mod counted as a mod"
+        );
+    enhanced.developer_mode = true;
+    enhanced.hack_overrides = settings.hack_overrides;
+    apply_engine_settings(enhanced);
+    if (simulation_hash_enhanced_off(*this) != changed)
+        throw std::runtime_error("the hash without Enhanced Mode left out Developer Mode's change");
+    apply_engine_settings(original);
+    if (simulation_hash(*this) != played || simulation_hash_enhanced_off(*this) != played)
+        throw std::runtime_error("turning Enhanced Mode off did not bring the hash back");
     if (baseline_hash() != resolve_baseline_hash())
         throw std::runtime_error("the kept baseline hash differs from a fresh resolve");
     std::cout << "presence facts check: passed\n";

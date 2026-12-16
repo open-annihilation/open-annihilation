@@ -28,6 +28,14 @@ target_link_libraries(oa-app-netgame-options PUBLIC oa::app::headers oa-app-netg
   PRIVATE oa-netgame oa-options oa-formats-oamod oa-formats-oamut oa-base-text oa-platform-shims oa-base-threads
   oa-platform-file-types oa-data-content-bundles oa-data-mutators)
 
+# The lines a headless playback writes for a recording's units and events,
+# which their test checks without a running app.
+add_library(oa-app-netgame-demo-export STATIC demo_export.cpp)
+add_library(oa::app::netgame_demo_export ALIAS oa-app-netgame-demo-export)
+target_include_directories(oa-app-netgame-demo-export PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(oa-app-netgame-demo-export PUBLIC oa-core-types oa-netgame oa-formats-oademo
+  PRIVATE oa-base-text)
+
 # The network rules a mod profile gives network play, which their test
 # reads without a running app.
 add_library(oa-app-netgame-wire-rules STATIC wire_rules_binding.cpp)
@@ -112,7 +120,8 @@ if(TARGET oa-game)
       oa-app-netgame-launch-binding oa-ui-frontend-multiplayer oa-netgame-match-runtime oa-session-demo
       oa-netgame-console oa-netgame-messages
     PRIVATE oa::extension-sdk oa-app-view-rules oa-base-text oa-data-languages oa-present
-      oa-data-map-pack oa-platform-shims oa-netgame-sync)
+      oa-data-map-pack oa-app-map-packs oa-platform-shims oa-netgame-sync
+      oa-app-netgame-demo-export)
   # Network play's API for the extensions built on it: an extension library
   # that links it links network play's extension too, so the engine lists
   # that extension after network play's.
@@ -133,6 +142,11 @@ if(BUILD_TESTING)
   target_link_libraries(oa-netgame-options-test PRIVATE oa-app-netgame-options oa-app-game-options oa-netgame oa-options
     oa-test-support)
   add_test(NAME netgame-game-options COMMAND oa-netgame-options-test)
+  # The export's line formats, on a small world and without a running app.
+  add_executable(oa-netgame-demo-export-test tests/demo_export_test.cpp)
+  target_link_libraries(oa-netgame-demo-export-test PRIVATE oa-app-netgame-demo-export
+    oa-session-demo oa-test-support)
+  add_test(NAME netgame-demo-export COMMAND oa-netgame-demo-export-test)
   add_executable(oa-netgame-launch-file-test tests/launch_file_test.cpp)
   target_link_libraries(oa-netgame-launch-file-test PRIVATE oa-app-netgame-options oa-app-game-options
     oa-netgame oa-options)
@@ -364,6 +378,48 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
     set_tests_properties(native-replays-record PROPERTIES
       TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
       SKIP_RETURN_CODE 77)
+    # A recording's units and events: two headless plays write the same file,
+    # and the digest and summary match a play that writes none.
+    # OA_REPLAY_FIXTURES is the recordings folder. Set it with
+    # -DOA_REPLAY_FIXTURES=PATH, or with the environment variable of that
+    # name when the cache value is still empty. When that path is empty and
+    # OA_SUITE is set, the check uses OA_SUITE/fixtures/recordings.
+    set(oa_demo_export_fixtures "${OA_REPLAY_FIXTURES}")
+    if(oa_demo_export_fixtures STREQUAL "" AND NOT "$ENV{OA_SUITE}" STREQUAL "")
+      set(oa_demo_export_fixtures "$ENV{OA_SUITE}/fixtures/recordings")
+    endif()
+    add_test(NAME native-demo-export COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_demo_export.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}"
+      --fixtures "${oa_demo_export_fixtures}")
+    set_tests_properties(native-demo-export PROPERTIES
+      TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+      SKIP_RETURN_CODE 77)
+    # Builds read without the map: fixture recordings 720 and 884 match
+    # --demo-export, including a run whose user folder does not hold the map.
+    add_test(NAME native-replay-builds COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_replay_builds.py"
+      --native $<TARGET_FILE:oa-game> --tool $<TARGET_FILE:oa-tool>
+      --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}"
+      --fixtures "${oa_demo_export_fixtures}")
+    set_tests_properties(native-replay-builds PROPERTIES
+      TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+      SKIP_RETURN_CODE 77)
+    # Show Down played from the game's own files, then again with those two
+    # files left out of the game folder and installed as a map pack under a
+    # different file name. The pack play prints one demo map line and reaches
+    # the same digest and summary.
+    add_test(NAME native-demo-pack-map COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_demo_pack_map.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}"
+      --fixtures "${oa_demo_export_fixtures}"
+      --oa-tool $<TARGET_FILE:oa-tool>)
+    set_tests_properties(native-demo-pack-map PROPERTIES
+      TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+      SKIP_RETURN_CODE 77)
     # A skirmish kept as a replay: two built-in computer players on Ashap
     # Plateau write the same trace with and without --record-game, the
     # replay plays to that tick with the same units, kills and losses, and
@@ -502,7 +558,7 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --added "${PROJECT_SOURCE_DIR}/tests/data/mutators/packages/ridge-add-unit"
       --scratch-root "${oa_netgame_checks}")
     set_tests_properties(native-replay-mutators PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
-    # A launch file, TA Forever's or this game's, opens the battle room on
+    # A launch file, a launcher's or this game's, opens the battle room on
     # the file's map and rules. A file the game cannot use, or a map or mod
     # it names that is not installed, ends before a window with the status
     # stream's exit line, --list-content --json prints the installed content

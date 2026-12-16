@@ -341,10 +341,6 @@ int32_t text_width(const EndgameOverlay& overlay, const char* text) {
                : 0;
 }
 
-int32_t text_height(const EndgameOverlay& overlay) {
-    return overlay.view.font != nullptr ? oa::formats::fnt::line_height(*overlay.view.font) : 0;
-}
-
 // Presses feed the stat-bar screen until its buttons take over; releases are
 // swallowed with them so no button fires early.
 int endgame_event(oa::app::ScreenContext* ctx, void* state) {
@@ -410,14 +406,15 @@ void compose_text_color(
 }
 
 // Outlined text centred across the screen: four one-pixel offsets in the
-// outline colour, then the text.
+// outline colour, then the text. Its pen row is kContinueTextRise rows above
+// the bottom edge, and the font draws its glyphs from that row less its row
+// lift, so that the label sits wholly on the picture.
 void draw_continue_label(
     oa::ui::frontend_renderer::Surface& surface, const EndgameOverlay& overlay, const Game& game
 ) {
     const char* text = overlay.continue_text;
     const int32_t x = (static_cast<int32_t>(surface.width) - text_width(overlay, text)) >> 1;
-    const int32_t y =
-        static_cast<int32_t>(surface.height) - kContinueTextRise + text_height(overlay);
+    const int32_t y = static_cast<int32_t>(surface.height) - kContinueTextRise;
     TextLayer outline{};
     begin_text(outline, surface);
     add_text(outline, overlay, text, x - 1, y);

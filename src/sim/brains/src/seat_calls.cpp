@@ -130,8 +130,10 @@ bool match_site_fogged(
     try {
         match_runtime::BuildSiteOptions options;
         options.facing = static_cast<uint8_t>(facing);
-        // The seat's own explored ground. The build cursor keeps the viewpoint.
+        // The seat's own explored ground and sight, a replay seat's included.
+        // The build cursor keeps the viewpoint and the match's sight.
         options.mapped_player = player;
+        options.seat_view = true;
         return match.building_site(type, cell_x, cell_z, 0, player, options).has_value();
     } catch (const std::exception&) {
         return false;
@@ -218,6 +220,33 @@ bool host_weapon_slot(void* context, uint16_t unit, const oa::FixedVec3* at, uin
     return host->weapon_reaches(host->context, unit, at);
 }
 
+// The seat's own sight (Match::seat_sees_unit, seat_sees_point): the
+// match's for a seat that plays, the watch's for a replay seat.
+bool match_seat_sees_unit(void* context, uint8_t player, uint16_t unit) {
+    if (context == nullptr)
+        return false;
+    try {
+        return static_cast<const Match*>(context)->seat_sees_unit(player, unit);
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+bool match_seat_sees_point(void* context, uint8_t player, const oa::FixedVec3* at) {
+    if (context == nullptr || at == nullptr)
+        return false;
+    try {
+        return static_cast<const Match*>(context)->seat_sees_point(
+            player,
+            {static_cast<uint32_t>(at->x),
+             static_cast<uint32_t>(at->y),
+             static_cast<uint32_t>(at->z)}
+        );
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 void fill_shared(SeatCalls& calls) noexcept {
     calls.unit_squad = unit_squad_of;
     calls.nearest_enemy = nearest_enemy_of;
@@ -278,6 +307,8 @@ SeatCalls seat_calls_for_match(Match& match) {
     calls.weapon_reaches_slot = match_weapon_slot;
     calls.knowledge = match_knowledge;
     calls.builds_held_until = match_builds_held_until;
+    calls.host.unit_visible = match_seat_sees_unit;
+    calls.host.point_visible = match_seat_sees_point;
     return calls;
 }
 

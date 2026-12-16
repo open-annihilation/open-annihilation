@@ -22,7 +22,9 @@ target's `OA_GAME_FILES_DIR` property names it for build commands. The
 out-of-memory report goes to `ErrorLog.txt` beside the application: beside
 the executable, or beside the bundle, never inside it.
 
-Classic travels with those files as `classic.oabrain` in `brains/`. The build
+Classic travels with those files as `classic.oabrain` in `brains/`. A match
+that asks for the installed id `classic`, in a setup or by name, plays that
+package when the installed files are not this build's Classic. The build
 packs `brains/classic` with `oa-tool brain pack` after the game links
 (`cmake/OaBrains.cmake`). A build that runs its own `oa-tool` uses that
 tool. A cross build cannot run the `oa-tool` it compiles: it packs Classic
@@ -4667,7 +4669,10 @@ no brain installed and none chosen, the row is unchanged. The screen is
 front. A recording does not seat a brain. A saved game names each
 computer seat's brain and seats that brain before the first tick. The
 package is read by `oa-app-brain-seats` (`brain_seats.hpp`); the seat
-itself lives in the simulation.
+itself lives in the simulation. A level's `difficulty` is read there by the
+names the mod gives its difficulties (`level_difficulty`), as the menus show
+them, for every seat, setup and battle room: under a mod whose menus call
+difficulty 0 Hard, a `hard` level plays difficulty 0 and earns its income.
 
 A save made while brains play stores a Brains account beside the mutators'
 loadout. The account holds the seats, each brain's version, package, level,
@@ -5532,7 +5537,12 @@ first needed and refreshed after each install. It lists each pack's maps
 from the manifest. A manifest is read once, and again only when the pack's
 key changes. The key is the SHA-256 in the pack's origin record, or the
 SHA-256 of its `oamap.yaml` when it has no record. A terrain's size is the
-size of the map's TNT file. The index does not open a map.
+size of the map's TNT file. The index does not open a map. Demo playback
+looks up a recorded name with `choose_recorded_pack`. That reads each
+listed map's OTA mission name once, keeps the names until the next
+refresh, and never mounts a pack. An exact stem or mission name wins.
+When nothing matches, every `[` is read as `(` and every `]` as `)`,
+against file stems only.
 `use_replay_map_pack` lays one pack kept for a replay over `Maps` while
 that replay plays, with that pack's maps in place of those of the same name.
 
@@ -6496,7 +6506,7 @@ friend `RecorderExtension`.
 `netgame/` is network play's extension, `oa-app-netgame`, which the engine
 always builds and registers. It takes the 3.1c network switches
 `-b -c -e -h -n -p -t -y` and the launch: `-c FILE` or `--launch FILE`
-(an `.oalaunch` file or TA Forever's, told apart by what it holds), a
+(an `.oalaunch` file or a launcher's, told apart by what it holds), a
 launch piped in on standard input, and an option for each launch setting,
 made from one table (`oa/app/netgame/launch_file.hpp`) that also makes
 those options' part of `--help`.
@@ -6569,7 +6579,7 @@ A launch's player and game names keep 16 characters and its password 10,
 the battle room's and the session's own limits (`kPlayerNameLimit`,
 `kGameNameLimit`, `kPasswordLimit` in `launch_file.hpp`, which
 `launch_file.cpp` checks against those fields): a longer one is refused,
-and TA Forever's file keeps the first ones.
+and a launcher's file keeps the first ones.
 A launch file the system opens in the game (`opened_launch.hpp`) is read
 as it arrives and waits for the game to take it. One that arrives before
 the runtime starts is the start's launch, exactly as `-c FILE` makes it:

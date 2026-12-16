@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Open Annihilation's .oalaunch file, TA Forever's INI, the options that name
-// each launch setting and a launch piped in, all as one launch plan.
+// Open Annihilation's .oalaunch file, the INI 3.1c's -c reads, the options that
+// name each launch setting and a launch piped in, all as one launch plan.
 #include "oa/app/netgame/launch_file.hpp"
 
 #include "oa/app/game_directory.hpp"
@@ -1608,7 +1608,7 @@ struct IniRule {
     IniStore store{};
 };
 
-// Every key of the INI 3.1c reads, in its order, and the two TA Forever
+// Every key of the INI 3.1c reads, in its order, and the two keys a launcher
 // writes that it never reads. A key absent from the file reads as its
 // default, as 3.1c reads it. A value is never refused: each row says what an
 // odd one does. The battle room applies the rule keys, from lockOptions on,
@@ -2059,7 +2059,7 @@ LaunchFileKind launch_file_kind(std::string_view text) noexcept {
                 totala = true;
         }
     }
-    return totala ? LaunchFileKind::ta_forever : LaunchFileKind::neither;
+    return totala ? LaunchFileKind::settings_ini : LaunchFileKind::neither;
 }
 
 LaunchPlan read_launch_text(std::string_view source, std::string_view text) {
@@ -2068,14 +2068,14 @@ LaunchPlan read_launch_text(std::string_view source, std::string_view text) {
     case LaunchFileKind::open_annihilation:
         plan = read_yaml(source, without_byte_order_mark(text));
         break;
-    case LaunchFileKind::ta_forever:
+    case LaunchFileKind::settings_ini:
         plan = read_ini(source, without_byte_order_mark(text));
         break;
     case LaunchFileKind::neither:
         refuse(
             source,
             "the file",
-            "is neither a launch file, which begins with oalaunch: 1, nor TA Forever's settings, "
+            "is neither a launch file, which begins with oalaunch: 1, nor a launcher's settings, "
             "which have a [totala] section"
         );
     }

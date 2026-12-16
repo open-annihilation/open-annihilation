@@ -7,8 +7,13 @@
 #include "oa/netgame/match/sim_records.hpp"
 #include "oa/netgame/player_slots.hpp"
 
+#include "oa/core/unit.h"
+#include "oa/core/unit_def.h"
 #include "oa/core/weapon_def.h"
+#include "oa/core/world.h"
 #include "oa/data/enhanced_mode.hpp"
+
+#include "oa/sim/brains/seat.hpp"
 
 #include "oa/sim/air/host.hpp"
 #include "oa/sim/feature_runtime.hpp"
@@ -17,6 +22,7 @@
 #include "oa/sim/unit_health.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <exception>
 #include <iterator>
 
@@ -61,6 +67,30 @@ MovementRecord* movement(void* context, World* world, Unit* unit) {
         m.driver = movement_class_for_def(world->unit_defs[unit->type_index]);
     m.remote_driver = !owned_here(world, *unit);
     return &m;
+}
+
+/// Whether the player already has a unit in its range.
+/// True when the player has a unit in some slot other than `except_slot`.
+///
+/// The unit already sitting in the slot a create is about to replace does not
+/// count. A recording can send that create twice, and the second one would
+/// otherwise look like a later unit.
+bool player_has_other_unit(World* world, uint8_t owner_index, uint16_t except_slot) {
+    if (world == nullptr || owner_index >= OA_PLAYER_COUNT)
+        return false;
+    const Player& owner = world->game.players[owner_index];
+    uint32_t count = 0;
+    const Unit* units = world_player_units(world, &owner, &count);
+    if (units == nullptr)
+        return false;
+    for (uint32_t index = 0; index < count; ++index) {
+        if (units[index].type_index == 0)
+            continue;
+        if (world_unit_slot(world, &units[index]) == except_slot)
+            continue;
+        return true;
+    }
+    return false;
 }
 
 /// Creates the unit a 0x09 record names in its requested slot.
@@ -119,10 +149,43 @@ void create_unit(
         request.facing = b.match->build_facing_of_heading(
             request.type, static_cast<uint16_t>(record.bank_heading >> 16)
         );
-        if (b.match->create(request) != nullptr)
+        // A unit a delta or a route batch reveals arrived complete. A full
+        // record carries its own build byte, so that reveal does not, even
+        // when the unit is a commander. A commander created by a real 0x09
+        // while the player has no other unit does. A later commander-flagged
+        // unit, and every other create, is a nanoframe. The note is only a
+        // replay seat's reading.
+        bool commander = false;
+        if (world->unit_defs != nullptr && request.type < world->unit_def_count) {
+            commander =
+                (world->unit_defs[request.type].abilities & OA_UNIT_DEF_ABILITY_COMMANDER) != 0;
+        }
+        const bool from_state = b.net != nullptr && b.net->sim.creating_from_state;
+        const bool full_reveal = b.net != nullptr && b.net->sim.full_record_reveal;
+        bool arrived_complete = from_state;
+        if (!arrived_complete && !full_reveal && commander &&
+            !player_has_other_unit(world, owner_index, record.unit_index))
+            arrived_complete = true;
+        if (b.match->create(request) != nullptr) {
             ++b.created_remote;
-        else
+            oa::sim::brains::note_replay_birth(*b.match, record.unit_index, arrived_complete);
+            if (commander) {
+                const uint32_t before = oa::sim::brains::replay_start_disagreements(*b.match);
+                oa::sim::brains::note_replay_commander_start(
+                    *b.match, owner_index, record.position[0], record.position[2]
+                );
+                if (oa::sim::brains::replay_start_disagreements(*b.match) != before) {
+                    std::fprintf(
+                        stderr,
+                        "replay starts: player %u stood on a different start; that start is used "
+                        "from now\n",
+                        static_cast<unsigned>(owner_index) + 1u
+                    );
+                }
+            }
+        } else {
             ++(past_table ? b.creates_past_table : b.refused_creates);
+        }
     } catch (const std::exception&) {
         ++(past_table ? b.creates_past_table : b.refused_creates);
     }
@@ -286,8 +349,16 @@ void place_unit(void* context, World* world, Unit* unit, const FixedVec3& to, ui
 /// @param record The record.
 void full_record_read(void* context, World* world, Unit* unit, const FullUnitRecord& record) {
     auto& b = self(context);
-    if (b.net != nullptr && unit != nullptr)
-        net_match_note_full_record(b.net, world_unit_slot(world, unit), record);
+    if (unit == nullptr)
+        return;
+    const auto slot = world_unit_slot(world, unit);
+    if (b.net != nullptr)
+        net_match_note_full_record(b.net, slot, record);
+    // The record's build fraction is stored after this returns. Clearing the
+    // note here means the next turn reads that fraction, including a full
+    // record of no progress, which is exactly 1.
+    if (b.match != nullptr)
+        oa::sim::brains::note_replay_birth(*b.match, static_cast<uint16_t>(slot), false);
 }
 
 /// Tells every recorder that the local player's commander is placed (net_match_warp_done).

@@ -6,7 +6,9 @@
 #include "oa/sim/match_runtime/attack_orders.hpp"
 #include "oa/sim/match_runtime/construction_orders.hpp"
 #include "oa/sim/match_runtime/event_hooks.hpp"
+#include "oa/sim/match_runtime/order_hooks.hpp"
 #include "oa/sim/match_runtime/seat_hooks.hpp"
+#include "oa/sim/match_runtime/seat_turn_watch.hpp"
 #include "oa/sim/match_runtime/fault.hpp"
 #include "oa/sim/match_runtime/match_trace.hpp"
 #include "oa/sim/match_runtime/spawn_bridge.hpp"
@@ -512,6 +514,14 @@ struct BuildSiteOptions {
     /// is what the build cursor asks. A brain passes its own seat, so that
     /// seat judges ground it has explored.
     uint8_t mapped_player{no_site_units_player};
+    /// Judges the site by what a brain seated for the placing player reads
+    /// (Match::seat_explored, Match::seat_sees_point) instead of the match's
+    /// own grids. For a player the match watches (Match::watch_player), as a
+    /// replay seat's is in a playback, that is the player's own explored
+    /// ground and sight, not the whole map the viewer is shown; for any other
+    /// player the two are the same. The brains' site checks set it. The build
+    /// cursor and the simulation leave it false.
+    bool seat_view{};
 };
 
 /// How the local view sees a replay that leaves the viewer no slot of its own
@@ -918,6 +928,10 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///     by kind).
     /// @param parameter_2 The order's second parameter (count or radius by
     ///     kind).
+    /// @param log_name Short name an order log uses, or null to take the name
+    ///     from the mission kind. The log only observes.
+    /// @param from_seat False when the engine gives the order, which is not
+    ///     logged. A seat's order is logged.
     /// @return The new order.
     sim::simulation_state::Order& issue_order(
         uint16_t unit,
@@ -926,7 +940,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         uint16_t target,
         const sim::ground_orders::Point* point,
         int32_t parameter_1,
-        int32_t parameter_2
+        int32_t parameter_2,
+        const char* log_name = nullptr,
+        bool from_seat = true
     );
 
     /// Removes the first order of the unit's primary queue of a kind whose
@@ -959,6 +975,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @param point Signed 16.16 map point, or null for none.
     /// @param parameter_1 The order's first parameter.
     /// @param parameter_2 The order's second parameter.
+    /// @param from_seat False when the engine gives the order, which is not
+    ///     logged. A seat's order is logged.
     void issue_or_cancel_order(
         uint16_t unit,
         uint8_t kind,
@@ -966,7 +984,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         uint16_t target,
         const sim::ground_orders::Point* point,
         int32_t parameter_1,
-        int32_t parameter_2
+        int32_t parameter_2,
+        bool from_seat = true
     );
 
     // An order record, field by field.
@@ -1394,11 +1413,115 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
 
     /// Returns a player's sightings (seen, radar and pad lists).
     ///
+    /// For a watched player with no controller (watch_player) these are the
+    /// watch's own lists, which the simulation never reads.
+    ///
     /// @param player Player index 0..9; another throws.
     /// @return The player's sightings.
-    const sim::detection::Sightings& sightings(uint8_t player) const {
-        return sightings_.at(player);
-    }
+    const sim::detection::Sightings& sightings(uint8_t player) const;
+
+    /// Starts or stops a watch of one player, as a replay brain beside a
+    /// recorded player keeps.
+    ///
+    /// While a player with no controller is watched, its seat hooks' `play`
+    /// runs at its controller point each tick and its return is not read,
+    /// and its knowledge refresh files the same sightings a controller's
+    /// refresh files into lists of the watch's own. The watch also keeps
+    /// the player's sight of its own, under the rules set_watch_rules gave:
+    /// each tick before the turn, every live unit the player sees through
+    /// (its own, and its allies' under allied vision) is stamped, moved or
+    /// taken out with the same stamp routines the match's own sight runs,
+    /// into counts and mapped words only the watch holds. The seat_ reads
+    /// and the player's radar picture read that sight. None of it is saved,
+    /// hashed or shared, nothing in the simulation reads it, and the
+    /// watch's refresh draws nothing from the shared stream. Starting
+    /// allocates the lists and the grids, fills them as the match's own
+    /// start fills its grids under those rules, and stamps the units there
+    /// are; stopping frees them. Rules whose tables the match does not hold
+    /// (altitude sight without its heights) leave the grids as they were
+    /// filled. A player outside 0..9 is noted as a fault and changes
+    /// nothing.
+    ///
+    /// @param player Player index 0..9.
+    /// @param keep True to start the watch, false to stop it.
+    void watch_player(uint8_t player, bool keep);
+
+    /// Sets the visibility rules each watch started afterwards keeps its
+    /// player's sight under: the mapping, line-of-sight and altitude-sight
+    /// bits of Game.visibility_flags. A playback passes the recording's own
+    /// rules, which its viewer's whole-map view has cleared from the game.
+    /// Until this is called a watch takes Game.visibility_flags as they
+    /// stand when it starts.
+    ///
+    /// @param visibility_flags Bits of OA_VISIBILITY_MAPPING,
+    ///     OA_VISIBILITY_LINE_OF_SIGHT and OA_VISIBILITY_ALTITUDE_SIGHT; the
+    ///     others are ignored.
+    void set_watch_rules(uint16_t visibility_flags) noexcept;
+
+    /// Returns the counts of the stamps seeing each sight cell that a brain
+    /// seated for a player reads: a watched player's own (watch_player),
+    /// otherwise player_coverage's.
+    ///
+    /// @param player Player index 0..9.
+    /// @return The counts, one per sight cell.
+    [[nodiscard]] std::span<const uint16_t> seat_coverage(uint8_t player) const;
+
+    /// Returns the mapped words a brain seated for a player reads, one bit
+    /// per player in each sight cell: a watched player's own, otherwise the
+    /// match's (sight().player_bits).
+    ///
+    /// @param player Player index 0..9.
+    /// @return The words, one per sight cell.
+    [[nodiscard]] std::span<const uint16_t> seat_mapped(uint8_t player) const;
+
+    /// Tells whether a brain seated for a player sees a unit: unit_visible
+    /// for a player that is not watched, and the same test on the watch's
+    /// own sight for a watched one.
+    ///
+    /// @param player Player index; one outside the table is noted and sees
+    ///     nothing.
+    /// @param unit Unit slot.
+    /// @return True when seen.
+    [[nodiscard]] bool seat_sees_unit(uint8_t player, uint16_t unit) const;
+
+    /// Tells whether a brain seated for a player sees a point: point_visible
+    /// for a player that is not watched, and the same test on the watch's
+    /// own sight for a watched one. Outside line of sight a watched player
+    /// reads its own mapped bit, as the player viewed does.
+    ///
+    /// @param player Player index 0..9.
+    /// @param position Signed 16.16 point as bit patterns.
+    /// @return True when seen.
+    [[nodiscard]] bool
+    seat_sees_point(uint8_t player, const std::array<uint32_t, 3>& position) const;
+
+    /// Returns what a brain seated for a player reads to find the cells a
+    /// sight stamp would cover, without counting it: the sight grid's size,
+    /// the masks and altitude tables, the sea-level height, and the rules
+    /// the player's sight keeps, a watched player's own (set_watch_rules)
+    /// or otherwise the mapping, line-of-sight and altitude-sight bits of
+    /// Game.visibility_flags. Nothing is changed.
+    ///
+    /// @param player Player index 0..9.
+    /// @return The tables; their altitude is null when the match has none.
+    [[nodiscard]] sim::visibility_state::SightTables seat_sight_tables(uint8_t player) const;
+
+    /// Tells whether a brain seated for a player has explored the terrain
+    /// under a point: player_mapped for a player that is not watched, and
+    /// the player's bit in the watch's own mapped words for a watched one.
+    ///
+    /// @param player Player index 0..9. One outside that has explored
+    ///     nothing.
+    /// @param position Signed 16.16 point as bit patterns; the sight cell is
+    ///     taken as player_mapped takes it.
+    /// @return True when that player's mapped bit is set there.
+    [[nodiscard]] bool seat_explored(uint8_t player, const std::array<uint32_t, 3>& position) const;
+
+    /// Tells whether a player is watched.
+    ///
+    /// @param player Player index 0..9; another is not watched.
+    /// @return True while watch_player keeps a watch of that player.
+    [[nodiscard]] bool player_watched(uint8_t player) const noexcept;
 
     /// Builds an order from its kind's descriptor and puts it at the head of
     /// the unit's primary queue, or of its secondary queue for a descriptor
@@ -1831,8 +1954,10 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @param placing_player Player placing the building, or
     ///     no_placing_player for the simulation's own checks.
     /// @param options The building's facing, whose yard and footprint
-    ///     (width and depth swapped facing east or west) are tested, and the
-    ///     player whose own mobile units do not refuse the site.
+    ///     (width and depth swapped facing east or west) are tested, the
+    ///     player whose own mobile units do not refuse the site, whose
+    ///     explored ground counts, and whether a brain's view of it does
+    ///     (seat_view).
     /// @return The height the building would stand at, or nothing when the
     ///     site is refused.
     std::optional<uint8_t> building_site(
@@ -1976,6 +2101,44 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @return True when in reach; false when either unit has no type or
     ///     owner.
     bool weapon_can_reach(uint16_t source, uint16_t target, uint8_t weapon);
+    /// Returns the weapon record a new unit of a type carries in one of its
+    /// slots: the type's weapon name bound in the match's weapon registry,
+    /// as a spawn binds it, read from the world's weapon table. A name the
+    /// registry does not hold binds record zero, as it does for a unit.
+    ///
+    /// @param type Unit type index.
+    /// @param weapon Weapon slot 0..2.
+    /// @return The record, or null when the type names no weapon in that
+    ///     slot, has no definition, or the type or slot is out of range.
+    [[nodiscard]] const oa::WeaponDef* type_weapon_record(uint16_t type, uint8_t weapon) const;
+    /// Tests the reach of a unit type at a point without placing a unit.
+    ///
+    /// @param def Unit type.
+    /// @param weapon Record from type_weapon_record.
+    /// @param from Unit position in 16.16.
+    /// @param to Target point in 16.16.
+    /// @return Whether the point is in reach under the match rules.
+    [[nodiscard]] bool type_reaches(
+        const oa::UnitDef& def,
+        const oa::WeaponDef& weapon,
+        const std::array<uint32_t, 3>& from,
+        const std::array<uint32_t, 3>& to
+    ) const;
+    /// Finds a unit type's farthest reach between two heights.
+    ///
+    /// @param def Unit type.
+    /// @param weapon Record from type_weapon_record.
+    /// @param from_height Unit height in whole world units.
+    /// @param to_height Target height in whole world units.
+    /// @param[out] tests Number of reach tests to charge to the caller.
+    /// @return The farthest distance in world units, or a negative value if none.
+    [[nodiscard]] int32_t type_reach(
+        const oa::UnitDef& def,
+        const oa::WeaponDef& weapon,
+        int32_t from_height,
+        int32_t to_height,
+        uint32_t& tests
+    ) const;
     /// Returns a unit's own pick for its orders: the implicit slot-0 search,
     /// and only while it fires at will.
     ///
@@ -2184,6 +2347,16 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// Listeners are kept apart (add_event_listener) and are not affected.
     EventHooks event_hooks{};
 
+    /// Read-only notice of each order a seat gives a unit. A null order_given
+    /// reports nothing, and setting the hook changes nothing the match
+    /// computes. The listener must not give orders.
+    OrderHooks order_hooks{};
+
+    /// Called around each computer seat's turn when `bound` is set. A null
+    /// `bound` changes nothing the match computes. The listener must not
+    /// give orders.
+    SeatTurnWatch seat_turn_watch{};
+
     /// Appends a listener, heard after the primary table and after every
     /// listener added before it.
     ///
@@ -2206,6 +2379,40 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     [[nodiscard]] std::size_t event_listener_count() const noexcept;
 
   private:
+
+    /// Fills a notice for an order a seat gave. A missing record fills nothing.
+    ///
+    /// @param order The order.
+    /// @param queued Whether the command was queued (shift held).
+    /// @param known_name Short log name, or null to take it from the kind.
+    /// @param[out] notice The notice, replaced when the order can be described.
+    /// @return False when the match does not own the order.
+    [[nodiscard]] bool fill_issued_order(
+        const sim::simulation_state::Order& order,
+        bool queued,
+        const char* known_name,
+        IssuedOrder& notice
+    ) const noexcept;
+
+    /// Reports an order a seat gave, when order_hooks.order_given is set.
+    ///
+    /// A null hook returns without reading the order. A refused order is not
+    /// reported. The hook is read-only: this call does not change the match,
+    /// and a hook that throws is ignored.
+    ///
+    /// @param order The order just placed on the unit's queue.
+    /// @param queued Whether the command was queued (shift held).
+    /// @param known_name Short log name, or null to take it from the kind.
+    void report_given_order(
+        sim::simulation_state::Order& order, bool queued, const char* known_name
+    ) noexcept;
+
+    /// Reports on or off after a seat flips a unit's activation. The flip
+    /// queues no order. A null hook returns without reading the unit.
+    ///
+    /// @param unit Unit slot.
+    /// @param turned_on True when the flip turned the masked state on.
+    void report_activation(uint16_t unit, bool turned_on) noexcept;
 
     /// One listener and the id it was given. Entries at and after
     /// event_listener_count_ are empty.
@@ -2549,6 +2756,18 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     [[nodiscard]] const sim::world_environment::WindState& environment_wind() const noexcept {
         return environment_wind_;
     }
+
+    /// Returns the map header's Gravity, as the scenario stored it.
+    ///
+    /// Zero means the map set none. Shells then use the engine's usual gravity.
+    ///
+    /// @return the header integer, in the map's own units
+    [[nodiscard]] int32_t scenario_gravity() const noexcept { return scenario_gravity_; }
+
+    /// Returns the map header's lavaworld flag, as the scenario stored it.
+    ///
+    /// @return the header integer, zero when the map is not a lava map
+    [[nodiscard]] int32_t lava_world() const noexcept { return lava_world_; }
 
     /// Returns the spatial state: plots, buckets and unit projections.
     sim::spatial_state::World& spatial() noexcept { return spatial_; }
@@ -3999,7 +4218,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // checks no longer run, so the defeat stands.
     bool local_game_ended_{};
     std::vector<sim::scenario::UnitStatus> outcome_unit_status_{};
-    /// Runs each active slot's controller, knowledge refresh and sight
+    /// Runs each active slot's controller, or its watch when it has no
+    /// controller, knowledge refresh and sight
     /// stamps and, when its 30-tick deadline (Player.next_economy_tick)
     /// comes due, the local slot's outcome checks, the slot's economy and the
     /// viewpoint's contact scan; then the multiplayer game's abandonment test.
@@ -4007,6 +4227,12 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @quirk The deadline advances by the period, not from the current
     ///     tick.
     void update_player_slots();
+    /// Runs a watched player's turn at its controller point: its seat hooks'
+    /// `play`, whose return is not read. A player that is not watched, or
+    /// whose hooks have no `play`, runs nothing.
+    ///
+    /// @param player Player index 0..9.
+    void run_player_watch(uint8_t player);
     /// Runs the local slot's victory and defeat checks when its deadline
     /// comes due, then respawns the commander, makes the player a watcher or
     /// records the outcome as they ask. Nothing runs once end_local_game
@@ -4104,6 +4330,45 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     std::array<bool, OA_PLAYER_COUNT> setup_given_{};
     /// Hands one kept record to that seat's hook, once.
     void hand_kept_setup(uint8_t player);
+
+    // One unit slot's sight stamp as a watch placed it: the stamp cell, band
+    // and sight distance, whether it is in the watch's counts, whether the
+    // unit is the player's own rather than an ally's, and which unit held
+    // the slot.
+    struct WatchStamp {
+        int16_t center_x{};
+        int16_t center_z{};
+        uint8_t band{};
+        int16_t sight_distance{};
+        bool counted{};
+        bool own{};
+        uint32_t generation{};
+    };
+
+    // One player's watch (watch_player): the sightings its knowledge refresh
+    // files, over storage of one entry per unit slot for the seen, radar and
+    // pad lists, and its seen list at the previous refresh; and its sight
+    // under `rules`, the counts of the stamps seeing each sight cell and the
+    // mapped words in a grid that marks no game, with each unit slot's stamp
+    // (`stamp_count` of them). Not saved, hashed or shared, and never read by
+    // the simulation.
+    struct PlayerWatch {
+        bool on{};
+        sim::detection::Sightings sightings{};
+        std::unique_ptr<uint16_t[]> slots{};
+        std::unique_ptr<sim::detection::SightedUnit[]> seen_before{};
+        uint32_t seen_before_count{};
+        uint32_t seen_before_room{};
+        uint16_t rules{};
+        sim::visibility_state::PlayerSightGrid sight{};
+        std::unique_ptr<WatchStamp[]> stamps{};
+        uint32_t stamp_count{};
+    };
+
+    std::array<PlayerWatch, OA_PLAYER_COUNT> watches_{};
+    // The rules a watch started afterwards keeps its sight under
+    // (set_watch_rules); none takes Game.visibility_flags at the start.
+    std::optional<uint16_t> watch_rules_{};
     // What each player's last settlement paid out (settled_spending). Written
     // by update_player_economy and never read by the simulation; not saved,
     // hashed or shared.
@@ -4405,6 +4670,83 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @return True when seen.
     bool
     unit_in_sight(uint8_t player, uint16_t unit, sim::visibility_state::SightReading reading) const;
+
+    /// What a point is tested against: the counts of the stamps seeing each
+    /// sight cell, the mapped words and the player whose bit a point outside
+    /// line of sight reads, and whether the rules keep line of sight.
+    struct SightReadings {
+        std::span<const uint16_t> coverage{};
+        std::span<const uint16_t> mapped{};
+        uint8_t mapped_player{};
+        bool line_of_sight{};
+    };
+
+    /// Tells whether a player sees a unit, as unit_in_sight does, testing
+    /// each corner of the unit against `readings`, or against the match's
+    /// own sight through point_in_sight when `readings` is null.
+    ///
+    /// @param player Player index; one outside the table is noted and sees
+    ///     nothing.
+    /// @param unit Unit slot; a type without bounds is noted and not seen.
+    /// @param readings The sight to test against, or null for the match's.
+    /// @param reading The simulation's reading of the counts or the player's.
+    /// @return True when seen.
+    bool unit_seen(
+        uint8_t player,
+        uint16_t unit,
+        const SightReadings* readings,
+        sim::visibility_state::SightReading reading
+    ) const;
+    /// Tells whether a point is seen under one sight: with line of sight,
+    /// the count of its cell; without, the mapped bit of `mapped_player`.
+    ///
+    /// @param readings The sight.
+    /// @param position Signed 16.16 point as bit patterns.
+    /// @param reading The simulation's reading of the counts or the player's.
+    /// @return True when seen; false past the grid.
+    bool point_in_readings(
+        const SightReadings& readings,
+        const std::array<uint32_t, 3>& position,
+        sim::visibility_state::SightReading reading
+    ) const;
+    /// Returns the watch of a player that has one and no controller.
+    ///
+    /// @param player Player index 0..9.
+    /// @return The watch, or null.
+    [[nodiscard]] const PlayerWatch* active_watch(uint8_t player) const;
+    /// Returns the sight a watch keeps of its player, as SightReadings.
+    ///
+    /// @param followed The watch.
+    /// @param player Its player.
+    /// @return The watch's counts, its mapped words with its player's bit,
+    ///     and its line-of-sight rule.
+    [[nodiscard]] SightReadings
+    watch_readings(const PlayerWatch& followed, uint8_t player) const noexcept;
+    /// Fills a watch's sight grids as the match's start fills its own, under
+    /// the watch's rules, and makes room for one stamp per unit slot.
+    ///
+    /// @param[in,out] followed The watch, its rules already set.
+    /// @param player Its player.
+    void start_watch_sight(PlayerWatch& followed, uint8_t player);
+    /// Stamps, moves and takes out a watched player's sight in the watch's
+    /// own grids, for every unit slot, as the match's own sight does for the
+    /// player's units under the watch's rules.
+    ///
+    /// @param player Player index 0..9; a player with no watch changes
+    ///     nothing.
+    void update_watch_sight(uint8_t player);
+    /// Tells whether a point counts as seen for a picture's line-of-sight
+    /// pass: point_seen_by the pass's player, or for a watched picture player
+    /// its watch's sight in every pass, its allies' included. Under allied
+    /// vision the watch counts the allies' units too.
+    ///
+    /// @param picture The player whose picture is scanned.
+    /// @param viewer The player whose sight the pass reads.
+    /// @param position Signed 16.16 point as bit patterns.
+    /// @return True when seen.
+    bool picture_point_seen(
+        uint8_t picture, uint8_t viewer, const std::array<uint32_t, 3>& position
+    ) const;
     /// Tells whether a player sees a point under a reading of the counts,
     /// for point_visible and point_shown.
     ///

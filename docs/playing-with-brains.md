@@ -23,6 +23,11 @@ removes one you installed. Uninstalling the brain that is your default
 adds "It is your default computer player: new computer seats go back to
 the built-in player."
 
+Classic installed from the Library plays as the Classic that comes with
+the game. When the copy in your Brains folder is not that Classic, the
+game says so and its own Classic plays the seat. The installed copy
+stays where it is.
+
 A `.oabrain` file, from a website or a friend, installs too: double-click
 it, or start the game with `--open` and its path. It waits for the main
 menu and asks "Install the brain {name} {version}?" with **Cancel** and

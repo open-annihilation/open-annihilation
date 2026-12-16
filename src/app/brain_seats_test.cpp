@@ -2,13 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // An installed steady-commander package: which files are kept, which
-// packages are refused, and the seat a choice resolves to.
+// packages are refused, and the seat a choice resolves to, its level read
+// by the mod's difficulty names.
 
 #include "oa/app/brain_seats.hpp"
 
 #include "oa/base/sha256.hpp"
 #include "oa/core/game_state.h"
+#include "oa/data/brain_library/seats.hpp"
+#include "oa/data/match_rules.hpp"
 #include "oa/data/script_host/script_host.hpp"
+#include "oa/formats/oabrain/manifest.hpp"
+#include "oa/formats/zip.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -32,6 +38,26 @@ namespace seats = oa::app;
 namespace brains = oa::sim::brains;
 namespace host = oa::data::script_host;
 namespace sha = oa::base::sha256;
+namespace rules = oa::data::match_rules;
+namespace library = oa::data::brain_library;
+namespace oabrain = oa::formats::oabrain;
+
+/// 3.1c's difficulty names: what every mod that renames nothing plays by.
+constexpr rules::AiDifficultyNames base_names{};
+
+/// The names of a mod that calls difficulty 0 Hard and difficulty 2 Easy.
+///
+/// @return the ai.difficulty-names record Ridge's profile gives
+rules::AiDifficultyNames ridge_names() {
+    rules::AiDifficultyNames names;
+    names.enabled = true;
+    names.names = {
+        rules::AiDifficultyNamesNames::hard,
+        rules::AiDifficultyNamesNames::medium,
+        rules::AiDifficultyNamesNames::easy,
+    };
+    return names;
+}
 
 struct Scratch {
     fs::path path;
@@ -234,7 +260,7 @@ void resolves_the_first_level_and_the_defaults() {
     seats::BrainSeatChoice choice;
     choice.id = "steady-commander";
     seats::ResolvedSeat resolved;
-    OA_CHECK(seats::resolve_seat(*installed, choice, resolved, error));
+    OA_CHECK(seats::resolve_seat(*installed, choice, base_names, resolved, error));
     OA_CHECK(resolved.level == "steady");
     OA_CHECK(resolved.difficulty == OA_DIFFICULTY_EASY);
     OA_CHECK(resolved.version == "1");
@@ -265,7 +291,7 @@ void resolves_the_first_level_and_the_defaults() {
     named.options.push_back({"waves", "4"});
     named.options.push_back({"waves", "6"});
     seats::ResolvedSeat picked;
-    OA_CHECK(seats::resolve_seat(*installed, named, picked, error));
+    OA_CHECK(seats::resolve_seat(*installed, named, base_names, picked, error));
     OA_CHECK(picked.level == "hard");
     OA_CHECK(picked.difficulty == OA_DIFFICULTY_HARD);
     const seats::ResolvedOption* picked_waves = option_named(picked, "waves");
@@ -274,6 +300,63 @@ void resolves_the_first_level_and_the_defaults() {
     OA_CHECK(picked_stance != nullptr && picked_stance->text == "push");
     OA_CHECK(picked.options[0].id == "hold");
     OA_CHECK(picked.options[2].id == "stance");
+}
+
+// A level's word names the difficulty the mod calls by it. Under 3.1c's
+// names hard is difficulty 2; under names that call difficulty 0 Hard, hard
+// is difficulty 0 and easy difficulty 2.
+void reads_a_level_by_the_mods_names() {
+    OA_CHECK(seats::level_difficulty(oabrain::Difficulty::easy, base_names) == OA_DIFFICULTY_EASY);
+    OA_CHECK(
+        seats::level_difficulty(oabrain::Difficulty::medium, base_names) == OA_DIFFICULTY_MEDIUM
+    );
+    OA_CHECK(seats::level_difficulty(oabrain::Difficulty::hard, base_names) == OA_DIFFICULTY_HARD);
+    const rules::AiDifficultyNames ridge = ridge_names();
+    OA_CHECK(seats::level_difficulty(oabrain::Difficulty::hard, ridge) == OA_DIFFICULTY_EASY);
+    OA_CHECK(seats::level_difficulty(oabrain::Difficulty::medium, ridge) == OA_DIFFICULTY_MEDIUM);
+    OA_CHECK(seats::level_difficulty(oabrain::Difficulty::easy, ridge) == OA_DIFFICULTY_HARD);
+    OA_CHECK(
+        seats::level_seat_difficulty(oabrain::Difficulty::hard, base_names) ==
+        library::Difficulty::hard
+    );
+    OA_CHECK(
+        seats::level_seat_difficulty(oabrain::Difficulty::hard, ridge) == library::Difficulty::easy
+    );
+    OA_CHECK(
+        seats::level_seat_difficulty(oabrain::Difficulty::easy, ridge) == library::Difficulty::hard
+    );
+    OA_CHECK(
+        seats::level_seat_difficulty(oabrain::Difficulty::medium, ridge) ==
+        library::Difficulty::medium
+    );
+
+    Scratch scratch;
+    plant(scratch.path / "steady-commander", "steady-commander");
+    std::string error;
+    const auto installed = seats::read_installed_brain(scratch.path, "steady-commander", error);
+    OA_CHECK(installed.has_value());
+    if (!installed)
+        return;
+    seats::BrainSeatChoice choice;
+    choice.id = "steady-commander";
+    choice.level = "hard";
+    seats::ResolvedSeat resolved;
+    OA_CHECK(seats::resolve_seat(*installed, choice, ridge, resolved, error));
+    OA_CHECK(resolved.level == "hard");
+    OA_CHECK(resolved.difficulty == OA_DIFFICULTY_EASY);
+    std::vector<brains::PackageFile> files;
+    std::vector<brains::OptionValue> options;
+    std::vector<brains::NetworkFile> networks;
+    const brains::SeatSpec spec =
+        seats::seat_spec(1, *installed, resolved, files, options, networks);
+    OA_CHECK(spec.level == "hard");
+    OA_CHECK(spec.difficulty == OA_DIFFICULTY_EASY);
+
+    choice.level = "steady";
+    OA_CHECK(seats::resolve_seat(*installed, choice, ridge, resolved, error));
+    OA_CHECK(resolved.difficulty == OA_DIFFICULTY_HARD);
+    OA_CHECK(seats::resolve_seat(*installed, choice, base_names, resolved, error));
+    OA_CHECK(resolved.difficulty == OA_DIFFICULTY_EASY);
 }
 
 void refuses_an_unknown_level_option_or_value() {
@@ -289,18 +372,18 @@ void refuses_an_unknown_level_option_or_value() {
 
     seats::BrainSeatChoice level;
     level.level = "missing";
-    OA_CHECK(!seats::resolve_seat(*installed, level, resolved, error));
+    OA_CHECK(!seats::resolve_seat(*installed, level, base_names, resolved, error));
     OA_CHECK(error == "unknown level missing");
     OA_CHECK(resolved.level == "kept");
 
     seats::BrainSeatChoice option;
     option.options.push_back({"nope", "1"});
-    OA_CHECK(!seats::resolve_seat(*installed, option, resolved, error));
+    OA_CHECK(!seats::resolve_seat(*installed, option, base_names, resolved, error));
     OA_CHECK(error == "unknown option nope");
 
     seats::BrainSeatChoice value;
     value.options.push_back({"hold", "yes"});
-    OA_CHECK(!seats::resolve_seat(*installed, value, resolved, error));
+    OA_CHECK(!seats::resolve_seat(*installed, value, base_names, resolved, error));
     OA_CHECK(error == "hold: yes is not true or false");
 }
 
@@ -316,7 +399,7 @@ void seat_spec_views_match() {
     choice.id = "steady-commander";
     choice.level = "hard";
     seats::ResolvedSeat resolved;
-    OA_CHECK(seats::resolve_seat(*installed, choice, resolved, error));
+    OA_CHECK(seats::resolve_seat(*installed, choice, base_names, resolved, error));
 
     std::vector<brains::PackageFile> files;
     std::vector<brains::OptionValue> options;
@@ -427,9 +510,161 @@ void log_writes_the_header_and_stops_at_one_mebibyte() {
     fs::remove_all(root, ignored);
 }
 
+const std::vector<uint8_t>*
+file_named(const seats::InstalledBrain& installed, std::string_view path) {
+    for (const auto& held : installed.files) {
+        if (held.first == path)
+            return &held.second;
+    }
+    return nullptr;
+}
+
+/// An installed classic whose bytes are not this build's is replaced by the
+/// shipped archive. A folder path, a matching install and a missing archive
+/// are left as they are.
+void shipped_classic_replaces_a_changed_install(const fs::path& classic_dir) {
+    Scratch scratch;
+    const fs::path installed_root = scratch.path / "Brains";
+    fs::create_directories(installed_root);
+    fs::copy(classic_dir, installed_root / "classic", fs::copy_options::recursive);
+    const fs::path profile = installed_root / "classic" / "lua" / "profile.lua";
+    {
+        std::ofstream out(profile, std::ios::binary | std::ios::app);
+        if (!out)
+            throw std::runtime_error("cannot change the installed classic");
+        out << "\n";
+    }
+    std::string error;
+    const std::optional<seats::InstalledBrain> stale =
+        seats::read_installed_brain(installed_root, "classic", error);
+    OA_CHECK(stale.has_value());
+    OA_CHECK(!seats::package_is_classic(*stale));
+    const std::optional<seats::InstalledBrain> real =
+        seats::read_installed_brain(classic_dir.parent_path(), "classic", error);
+    OA_CHECK(real.has_value());
+    OA_CHECK(seats::package_is_classic(*real));
+
+    std::vector<oa::formats::zip::NewEntry> entries;
+    entries.reserve(real->files.size());
+    for (const auto& held : real->files)
+        entries.push_back({held.first, held.second});
+    std::vector<uint8_t> archive;
+    oa::formats::zip::ZipError zip_error;
+    OA_CHECK(oa::formats::zip::write_archive(entries, archive, zip_error));
+    const fs::path archive_path = scratch.path / "classic.oabrain";
+    {
+        std::ofstream out(archive_path, std::ios::binary);
+        if (!out)
+            throw std::runtime_error("cannot write the shipped classic");
+        out.write(
+            reinterpret_cast<const char*>(archive.data()),
+            static_cast<std::streamsize>(archive.size())
+        );
+    }
+
+    const seats::ClassicPackage replaced =
+        seats::classic_package_for_seat(*stale, false, archive_path);
+    OA_CHECK(replaced.swapped);
+    OA_CHECK(replaced.archive_note.empty());
+    OA_CHECK(seats::package_is_classic(replaced.brain));
+    const std::vector<uint8_t>* shipped_profile = file_named(replaced.brain, "lua/profile.lua");
+    const std::vector<uint8_t>* real_profile = file_named(*real, "lua/profile.lua");
+    const std::vector<uint8_t>* stale_profile = file_named(*stale, "lua/profile.lua");
+    OA_CHECK(shipped_profile != nullptr && real_profile != nullptr && stale_profile != nullptr);
+    OA_CHECK(*shipped_profile == *real_profile);
+    OA_CHECK(*shipped_profile != *stale_profile);
+
+    const seats::ClassicPackage folder_seat =
+        seats::classic_package_for_seat(*stale, true, archive_path);
+    OA_CHECK(!folder_seat.swapped);
+    OA_CHECK(folder_seat.archive_note.empty());
+    OA_CHECK(!seats::package_is_classic(folder_seat.brain));
+    const seats::ClassicPackage already =
+        seats::classic_package_for_seat(*real, false, archive_path);
+    OA_CHECK(!already.swapped);
+    OA_CHECK(seats::package_is_classic(already.brain));
+    const fs::path missing_path = scratch.path / "missing.oabrain";
+    const seats::ClassicPackage missing =
+        seats::classic_package_for_seat(*stale, false, missing_path);
+    OA_CHECK(!missing.swapped);
+    OA_CHECK(!seats::package_is_classic(missing.brain));
+    OA_CHECK(
+        missing.archive_note ==
+        oa::platform::path_to_utf8(missing_path) + " is missing; the installed copy plays this seat"
+    );
+
+    const fs::path garbage_path = scratch.path / "garbage.oabrain";
+    write_file(garbage_path, "not a package");
+    const seats::ClassicPackage garbage =
+        seats::classic_package_for_seat(*stale, false, garbage_path);
+    OA_CHECK(!garbage.swapped);
+    OA_CHECK(!seats::package_is_classic(garbage.brain));
+    const std::string garbage_named = oa::platform::path_to_utf8(garbage_path);
+    OA_CHECK(garbage.archive_note.find(garbage_named + " could not be read (") == 0);
+    OA_CHECK(
+        garbage.archive_note.find("); the installed copy plays this seat") != std::string::npos
+    );
+    OA_CHECK(
+        garbage.archive_note.find(
+            oa::formats::zip::zip_status_message(oa::formats::zip::ZipStatus::no_end_record)
+        ) != std::string::npos
+    );
+
+    const fs::path other_path = scratch.path / "other.oabrain";
+    // NewEntry keeps views, so the bytes have to outlive the archive write.
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> other_files = real->files;
+    for (auto& held : other_files) {
+        if (held.first == "lua/profile.lua" && !held.second.empty())
+            held.second[0] = static_cast<uint8_t>(held.second[0] ^ 0x1u);
+    }
+    std::vector<oa::formats::zip::NewEntry> other_entries;
+    other_entries.reserve(other_files.size());
+    for (const auto& held : other_files)
+        other_entries.push_back({held.first, held.second});
+    std::vector<uint8_t> other_archive;
+    OA_CHECK(oa::formats::zip::write_archive(other_entries, other_archive, zip_error));
+    {
+        std::ofstream out(other_path, std::ios::binary);
+        if (!out)
+            throw std::runtime_error("cannot write the other package");
+        out.write(
+            reinterpret_cast<const char*>(other_archive.data()),
+            static_cast<std::streamsize>(other_archive.size())
+        );
+    }
+    const seats::ClassicPackage other = seats::classic_package_for_seat(*stale, false, other_path);
+    OA_CHECK(!other.swapped);
+    OA_CHECK(!seats::package_is_classic(other.brain));
+    OA_CHECK(
+        other.archive_note == oa::platform::path_to_utf8(other_path) +
+                                  " is not this build's Classic; the installed copy plays this seat"
+    );
+
+    std::string seat_error;
+    const seats::BrainForSeat through =
+        seats::read_brain_for_seat(installed_root, "classic", false, seat_error);
+    OA_CHECK(through.brain.has_value());
+    OA_CHECK(seat_error.empty());
+    if (through.swapped) {
+        OA_CHECK(through.archive_note.empty());
+        OA_CHECK(seats::package_is_classic(*through.brain));
+        const std::vector<uint8_t>* played = file_named(*through.brain, "lua/profile.lua");
+        OA_CHECK(played != nullptr && real_profile != nullptr && *played == *real_profile);
+    } else {
+        OA_CHECK(!through.archive_note.empty());
+        OA_CHECK(!seats::package_is_classic(*through.brain));
+    }
+    const seats::BrainForSeat named =
+        seats::read_brain_for_seat(installed_root, "classic", true, seat_error);
+    OA_CHECK(named.brain.has_value());
+    OA_CHECK(!named.swapped);
+    OA_CHECK(named.archive_note.empty());
+    OA_CHECK(!seats::package_is_classic(*named.brain));
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
         reads_every_file_but_the_origin();
         refuses_a_missing_folder();
@@ -439,10 +674,16 @@ int main() {
         refuses_a_file_outside_the_layout();
         refuses_a_folder_over_the_size_guard();
         resolves_the_first_level_and_the_defaults();
+        reads_a_level_by_the_mods_names();
         refuses_an_unknown_level_option_or_value();
         seat_spec_views_match();
         notices_cut_a_reason_on_a_character();
         log_writes_the_header_and_stops_at_one_mebibyte();
+        if (argc < 2) {
+            std::fprintf(stderr, "app-brain-seats: the brains/classic folder is required\n");
+            return 1;
+        }
+        shipped_classic_replaces_a_changed_install(fs::path(argv[1]));
     } catch (const std::exception& ex) {
         std::fprintf(stderr, "app-brain-seats: %s\n", ex.what());
         return 1;

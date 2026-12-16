@@ -507,8 +507,18 @@ Each combat unit that finishes joins the squad. Eight make a squad on
 
 `game` and `me` are the two tables a match gives the script. What each
 field holds is [7. What a brain may know](oabrain-standard.md#7-what-a-brain-may-know).
-`game.build_list` returns the build list of a unit record, a name or an
-index, after the mod and the mutators have changed it. `game.mod` names
+`game.build_menu` returns the players' menu of a unit record, a name or an
+index: the unit types on that type's GUI build pages and on the download
+page that fills a missing page, in page and button order, each type once.
+That is what a human can build from that unit, and it is the list to learn
+from. A captured builder's menu follows the builder's side. The HUD's
+missing page follows the player who is looking. `game.build_list` returns
+the computer-player list of the same type: its SIDEDATA CANBUILD entries,
+repeats kept and cut at the cap, then download entries while the list still
+has room. The built-in computer player builds from that list. Both sequences
+are empty during `start` and fill from the first `onTick`, once the match
+has loaded its unit types. Both are gathered after the mod and the mutators
+have changed the pages and the lists. `game.mod` names
 the mod. The `ai.*` hacks are part of that game data. Read them through
 the fields the standard lists, and link those sections rather than
 copying the tables.
@@ -669,11 +679,16 @@ Steady Commander uses that to keep the nearest enemy.
 
 ## 6. Levels and options
 
-`me.level` is the level id from the manifest. `me.difficulty` is that
-level's `easy`, `medium` or `hard`. The seat uses that value as its
-income rules, the same difficulty the game already uses
-([3.2 Levels](oabrain-standard.md#32-levels)). Steady Commander reads
-`me.difficulty` to decide how many economy buildings to start.
+`me.level` is the level id from the manifest. The level's `easy`,
+`medium` or `hard` names the difficulty the seat plays, and so its income,
+by the names the mod gives its difficulties
+([3.2 Levels](oabrain-standard.md#32-levels)): a `hard` level plays the
+difficulty the mod's menus call Hard. `me.difficulty` names that
+difficulty by 3.1c's names, `easy` 0, `medium` 1 and `hard` 2. In the
+base game and every mod that renames nothing it is the level's own word.
+Under a mod that calls difficulty 0 Hard, a `hard` level reads `easy`.
+Steady Commander reads `me.difficulty` to decide how many economy
+buildings to start.
 
 `me.options` holds the options for this seat. A choice's value is the
 text of the chosen entry, so `me.options.attack` is `"soon"`, `"steady"`
@@ -873,16 +888,16 @@ The Classic match's record is three JSON lines:
 
 ```text
 {"kind":"header","format":1,"map":"Painted Desert","seed":4242,"seats":[{"seat":1,"brain":"steady-commander","version":"1.0","level":"medium"},{"seat":2,"brain":"classic","version":"1.0","level":"medium"}]}
-{"kind":"result","seat":1,"winner":false,"tick":1800,"units":5}
-{"kind":"result","seat":2,"winner":false,"tick":1800,"units":4}
+{"kind":"result","seat":1,"winner":false,"tick":1800,"units":5,"team":5,"outcome":"draw","reason":"time"}
+{"kind":"result","seat":2,"winner":false,"tick":1800,"units":4,"team":5,"outcome":"draw","reason":"time"}
 ```
 
 The built-in match's record is the same shape:
 
 ```text
 {"kind":"header","format":1,"map":"Painted Desert","seed":4242,"seats":[{"seat":1,"brain":"steady-commander","version":"1.0","level":"medium"},{"seat":2,"brain":"builtin","level":"hard"}]}
-{"kind":"result","seat":1,"winner":false,"tick":3000,"units":6}
-{"kind":"result","seat":2,"winner":false,"tick":3000,"units":7}
+{"kind":"result","seat":1,"winner":false,"tick":3000,"units":6,"team":5,"outcome":"draw","reason":"time"}
+{"kind":"result","seat":2,"winner":false,"tick":3000,"units":7,"team":5,"outcome":"draw","reason":"time"}
 ```
 
 Steady Commander never calls `brain.record`, so there is no `sample`

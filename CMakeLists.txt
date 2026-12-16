@@ -486,11 +486,26 @@ target_link_libraries(oa-app-brain-lab PUBLIC oa-app-headers oa-ui-kit
 add_library(oa-app-brain-seats src/app/brain_seats.cpp)
 add_library(oa::app::brain_seats ALIAS oa-app-brain-seats)
 target_link_libraries(oa-app-brain-seats PUBLIC oa-app-headers oa-sim-brains oa-formats-oabrain
-  oa-data-brain-library PRIVATE oa-base-sha256 oa-options)
+  oa-data-brain-library oa-data-match-rules PRIVATE oa-base-sha256 oa-formats-zip
+  oa-platform-shims oa-options)
+# The players' build pages, one reader for the brains' menus and the HUD
+# (build_menu_pages.hpp).
+add_library(oa-app-build-menus src/app/build_menu_pages.cpp)
+add_library(oa::app::build_menus ALIAS oa-app-build-menus)
+target_include_directories(oa-app-build-menus PUBLIC src/app/include)
+target_compile_features(oa-app-build-menus PUBLIC cxx_std_20)
+target_link_libraries(oa-app-build-menus PUBLIC oa-data-defs oa-ui-gui-layout oa-ui-hud)
+if(BUILD_TESTING)
+  add_executable(oa-app-build-menus-test src/app/build_menu_pages_test.cpp)
+  target_link_libraries(oa-app-build-menus-test PRIVATE oa-app-build-menus oa-base-text
+    oa-test-support)
+  add_test(NAME app-build-menus COMMAND oa-app-build-menus-test)
+endif()
 # A check match that seats one brain and does not tick (brain_check.hpp).
 add_library(oa-app-brain-check src/app/brain_check.cpp)
 add_library(oa::app::brain_check ALIAS oa-app-brain-check)
 target_link_libraries(oa-app-brain-check PUBLIC oa-app-headers oa-app-brain-seats
+  oa-app-build-menus
   oa-app-game-directory oa-sim-brains oa-sim-match-runtime oa-sim-ai oa-sim-combat-state
   oa-sim-map-runtime oa-sim-unit-spawn-runtime oa-data-defs oa-data-defs-assets
   oa-data-unit-definitions oa-data-brain-facts oa-formats-hpi oa-formats-oamut oa-formats-tnt
@@ -948,7 +963,7 @@ add_library(oa::app::map_packs ALIAS oa-app-map-packs)
 target_include_directories(oa-app-map-packs PUBLIC src/app)
 target_compile_features(oa-app-map-packs PUBLIC cxx_std_20)
 target_link_libraries(oa-app-map-packs PUBLIC oa-app-game-directory oa-app-package-install
-  oa-data-map-pack oa-data-map-fit oa-formats-hpi oa-app-shell-user-folder oa-base-sha256)
+  oa-data-map-pack oa-data-map-fit oa-formats-hpi oa-formats-ota oa-app-shell-user-folder oa-base-sha256)
 if(BUILD_TESTING)
   add_executable(oa-game-options-test src/app/startup_test.cpp)
   target_link_libraries(oa-game-options-test PRIVATE oa-app-game-options oa-data-enhanced-mode oa-options)
@@ -1066,8 +1081,9 @@ if(BUILD_TESTING)
   # An installed brain's files, the refusals, and the seat a choice resolves to.
   add_executable(oa-app-brain-seats-test src/app/brain_seats_test.cpp)
   target_link_libraries(oa-app-brain-seats-test PRIVATE oa-app-brain-seats oa-test-support
-    oa-base-sha256 oa-options)
-  add_test(NAME app-brain-seats COMMAND oa-app-brain-seats-test)
+    oa-base-sha256 oa-formats-zip oa-options)
+  add_test(NAME app-brain-seats COMMAND oa-app-brain-seats-test
+    "${PROJECT_SOURCE_DIR}/brains/classic")
   set_tests_properties(app-brain-seats PROPERTIES TIMEOUT 60)
   # Two seats, the tick a brain match ends on, and the report's lines.
   add_executable(oa-app-brain-match-test src/app/brain_match_test.cpp)
@@ -1078,11 +1094,19 @@ if(BUILD_TESTING)
   # A Brain Lab setup's seats and file, the setup's window and its map's
   # start positions, the tick its match ends on, the report's lines, a
   # windowed match's streams, its panels' layout and the unit inspector's rows.
-  add_executable(oa-app-brain-lab-test src/app/brain_lab_test.cpp)
-  target_link_libraries(oa-app-brain-lab-test PRIVATE oa-app-brain-lab oa-test-support
-    oa-options)
+  add_executable(oa-app-brain-lab-test src/app/brain_lab_test.cpp
+    src/app/tests/brain_record_result_test.cpp)
+  target_link_libraries(oa-app-brain-lab-test PRIVATE oa-app-brain-lab oa-sim-match-runtime
+    oa-test-support oa-options)
   add_test(NAME app-brain-lab COMMAND oa-app-brain-lab-test)
   set_tests_properties(app-brain-lab PROPERTIES TIMEOUT 30)
+  # A turn's record lines are written after the turn, in the same bytes, and
+  # a turn that would pass 1 GiB ends the file instead of growing without a bound.
+  add_executable(oa-app-brain-record-turn-test src/app/tests/brain_record_turn_test.cpp)
+  target_link_libraries(oa-app-brain-record-turn-test PRIVATE oa-app-headers oa-test-support
+    oa-options)
+  add_test(NAME app-brain-record-turn COMMAND oa-app-brain-record-turn-test)
+  set_tests_properties(app-brain-record-turn PROPERTIES TIMEOUT 30)
 
   # The check match: the game's unit types, the commander at the centre, and
   # what the brain reads. It needs the installed game.
@@ -1694,6 +1718,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-brain-lab
   oa-present-minimap-movie
   oa-app-brain-seats
+  oa-app-build-menus
   oa-app-seat-chat
   oa-ui-key-bindings oa-ui-key-editor oa-ui-photo-panel oa-ui-pad-controls oa-ui-folder-chooser oa-platform-game-installs oa-platform-file-types
   oa-data-content-bundles
@@ -5742,6 +5767,14 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-brain-lab PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # --brain-record names a built-in Brain Lab seat's own level, and
+        # --brain-turn-times adds one turn line per seat per turn without
+        # moving the digest or the rest of the record.
+        add_test(NAME native-brain-turn-times COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_brain_turn_times.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-brain-turn-times PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # A skirmish a Lua brain played, recorded as a .oademo and a .tad, is
         # watched through the Library with that brain the same, changed, gone or
         # still remembered on its seat. A ten-player one is refused, saying why.
@@ -5758,6 +5791,63 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-brain-logs PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # Replay brains watch both players of fixture recording 720 for 3,000
+        # ticks, from a folder and from a .oabrain, and the playback prints
+        # what it prints without them; the record holds both replay seats' grids
+        # and results. Without the recording in OA_REPLAY_FIXTURES it skips.
+        set(oa_replay_brain_playback_recording "")
+        if(IS_ABSOLUTE "${OA_REPLAY_FIXTURES}" AND EXISTS "${oa_photo_replay_fixture}")
+          set(oa_replay_brain_playback_recording --recording "${oa_photo_replay_fixture}")
+        endif()
+        # 14444 and 13986 are fixed-start archive recordings. The check plays
+        # each opening when the file and a mod folder sit beside the fixture.
+        # A mod folder is a directory there that holds oamod.yaml. Without one
+        # the fixed part is left out, and the fixture still runs. 13986's
+        # commanders are not in slot order.
+        set(oa_replay_brain_fixed_args "")
+        set(oa_replay_fixed_mod "")
+        if(IS_ABSOLUTE "${OA_REPLAY_FIXTURES}")
+          file(GLOB oa_replay_fixed_candidates LIST_DIRECTORIES true "${OA_REPLAY_FIXTURES}/*")
+          foreach(oa_replay_fixed_candidate ${oa_replay_fixed_candidates})
+            if(IS_DIRECTORY "${oa_replay_fixed_candidate}" AND
+                EXISTS "${oa_replay_fixed_candidate}/oamod.yaml")
+              set(oa_replay_fixed_mod "${oa_replay_fixed_candidate}")
+              break()
+            endif()
+          endforeach()
+        endif()
+        if(NOT oa_replay_fixed_mod STREQUAL "")
+          foreach(oa_replay_fixed_name 14444.ted 13986.ted)
+            if(EXISTS "${OA_REPLAY_FIXTURES}/${oa_replay_fixed_name}")
+              list(APPEND oa_replay_brain_fixed_args
+                --fixed-recording "${OA_REPLAY_FIXTURES}/${oa_replay_fixed_name}")
+            endif()
+          endforeach()
+          if(oa_replay_brain_fixed_args)
+            list(APPEND oa_replay_brain_fixed_args --fixed-mod-dir "${oa_replay_fixed_mod}")
+          endif()
+          file(GLOB oa_replay_fixed_map_candidates LIST_DIRECTORIES true "${OA_REPLAY_FIXTURES}/*")
+          foreach(oa_replay_fixed_map ${oa_replay_fixed_map_candidates})
+            if(IS_DIRECTORY "${oa_replay_fixed_map}" AND EXISTS "${oa_replay_fixed_map}/oamap.yaml")
+              list(APPEND oa_replay_brain_fixed_args --fixed-maps "${oa_replay_fixed_map}")
+            endif()
+          endforeach()
+        endif()
+        add_test(NAME native-replay-brain-playback COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_replay_brain_playback.py"
+          --native $<TARGET_FILE:oa-game> --oa-tool $<TARGET_FILE:oa-tool>
+          --game-dir "${OA_GAME_DIR}" ${oa_replay_brain_playback_recording}
+          ${oa_replay_brain_fixed_args}
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-replay-brain-playback PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT} SKIP_RETURN_CODE 77)
+        # --order-log of two built-in seats writes the same file twice, with
+        # orders from both seats, and the same digest as a run without it.
+        add_test(NAME native-order-log COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_order_log.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-order-log PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # --minimap-movie and --minimap-track leave a brain match, its replay
         # and a loaded game as they play without them, and the movie shows a
         # commander's walk and its death where the track places them.

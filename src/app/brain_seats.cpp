@@ -9,9 +9,13 @@
 #include "oa/base/sha256.hpp"
 #include "oa/core/game_state.h"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/data/match_rules/difficulty_names.hpp"
 #include "oa/data/script_host/script_host.hpp"
 #include "oa/formats/oamod.hpp"
+#include "oa/formats/zip.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/system.hpp"
+#include "oa/sim/brains/classic.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +25,7 @@
 #include <iostream>
 #include <memory>
 #include <ostream>
+#include <span>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -131,16 +136,20 @@ bool listed_paths(const fs::path& folder, std::vector<std::string>& paths, std::
     return true;
 }
 
-int32_t income_of(oabrain::Difficulty difficulty) {
+/// Returns where a manifest's difficulty word sits in 3.1c's name tables.
+///
+/// @param difficulty the level's difficulty
+/// @return 0 for easy, 1 for medium, 2 for hard
+int32_t name_position(oabrain::Difficulty difficulty) noexcept {
     switch (difficulty) {
     case oabrain::Difficulty::easy:
-        return OA_DIFFICULTY_EASY;
+        return 0;
     case oabrain::Difficulty::medium:
-        return OA_DIFFICULTY_MEDIUM;
+        return 1;
     case oabrain::Difficulty::hard:
-        return OA_DIFFICULTY_HARD;
+        return 2;
     }
-    return OA_DIFFICULTY_MEDIUM;
+    return 1;
 }
 
 oa::sim::brains::OptionKind kind_of(oamut::OptionType type) {
@@ -276,7 +285,149 @@ void apply_default(const oamut::Option& option, ResolvedOption& made) {
     made.text = listed.text;
 }
 
+std::optional<InstalledBrain> read_oabrain_package(const fs::path& path, std::string& error) {
+    std::vector<uint8_t> archive;
+    if (!read_exact(path, archive, error)) {
+        if (error.empty())
+            error = "the package folder could not be read";
+        return std::nullopt;
+    }
+    if (archive.size() > oa::formats::zip::max_archive_bytes) {
+        error = oa::formats::zip::zip_status_message(oa::formats::zip::ZipStatus::too_large);
+        return std::nullopt;
+    }
+    oa::formats::zip::CentralDirectory directory;
+    oa::formats::zip::ZipError zip_error;
+    if (!oa::formats::zip::read_directory(archive, directory, zip_error)) {
+        error = oa::formats::zip::zip_status_message(zip_error.status);
+        return std::nullopt;
+    }
+    InstalledBrain installed;
+    installed.folder = path;
+    installed.files.reserve(directory.entries.size());
+    for (const oa::formats::zip::Entry& entry : directory.entries) {
+        if (entry.directory)
+            continue;
+        std::vector<uint8_t> bytes;
+        if (!oa::formats::zip::read_entry(archive, entry, bytes, zip_error)) {
+            error = oa::formats::zip::zip_status_message(zip_error.status);
+            return std::nullopt;
+        }
+        installed.files.emplace_back(entry.name, std::move(bytes));
+    }
+    const auto manifest_at =
+        std::find_if(installed.files.begin(), installed.files.end(), [](const auto& held) {
+            return held.first == oabrain::manifest_file;
+        });
+    if (manifest_at == installed.files.end()) {
+        error = "oabrain.yaml is missing";
+        return std::nullopt;
+    }
+    std::vector<oabrain::Problem> problems;
+    if (!oabrain::read_manifest(manifest_at->second, installed.manifest, problems)) {
+        error = problems.empty() ? "oabrain.yaml could not be read"
+                                 : oabrain::describe(problems.front());
+        return std::nullopt;
+    }
+    return installed;
+}
+
+/// The path a player sees in an archive sentence. A path that cannot be
+/// named is the words "the shipped classic brain".
+std::string archive_named(const fs::path& path) {
+    std::string named = oa::platform::path_to_utf8(path);
+    if (named.empty())
+        named = "the shipped classic brain";
+    return named;
+}
+
+/// One sentence: the archive is missing, or it could not be read for
+/// `cause`. The installed copy plays the seat.
+std::string archive_unread(const fs::path& path, bool missing, std::string_view cause) {
+    const std::string named = archive_named(path);
+    if (missing)
+        return named + " is missing; the installed copy plays this seat";
+    std::string sentence = named;
+    sentence += " could not be read (";
+    sentence += cause.empty() ? std::string_view("the archive could not be read") : cause;
+    sentence += "); the installed copy plays this seat";
+    return sentence;
+}
+
 } // namespace
+
+bool package_is_classic(const InstalledBrain& installed) {
+    std::vector<oa::sim::brains::PackageFile> files;
+    files.reserve(installed.files.size());
+    for (const auto& held : installed.files)
+        files.push_back({held.first, held.second});
+    return oa::sim::brains::package_is_classic(files);
+}
+
+std::filesystem::path shipped_classic_archive() {
+    const std::string directory = oa::platform::program_directory();
+    if (directory.empty())
+        return {};
+    return oa::platform::path_from_utf8(directory) / "brains" / "classic.oabrain";
+}
+
+ClassicPackage classic_package_for_seat(
+    InstalledBrain installed, bool named_by_folder, const fs::path& shipped_archive
+) {
+    ClassicPackage out;
+    if (named_by_folder || installed.manifest.id != "classic" || package_is_classic(installed)) {
+        out.brain = std::move(installed);
+        return out;
+    }
+    std::error_code present;
+    if (!fs::is_regular_file(shipped_archive, present)) {
+        out.brain = std::move(installed);
+        out.archive_note = archive_unread(shipped_archive, true, {});
+        return out;
+    }
+    std::string error;
+    std::optional<InstalledBrain> shipped = read_oabrain_package(shipped_archive, error);
+    if (!shipped || shipped->manifest.id != "classic" || !package_is_classic(*shipped)) {
+        out.brain = std::move(installed);
+        if (!shipped)
+            out.archive_note = archive_unread(shipped_archive, false, error);
+        else
+            out.archive_note = archive_named(shipped_archive) +
+                               " is not this build's Classic; the installed copy plays this seat";
+        return out;
+    }
+    out.brain = std::move(*shipped);
+    out.swapped = true;
+    return out;
+}
+
+BrainForSeat read_brain_for_seat(
+    const fs::path& brains_folder, std::string_view id, bool named_by_folder, std::string& error
+) {
+    BrainForSeat out;
+    std::optional<InstalledBrain> installed = read_installed_brain(brains_folder, id, error);
+    if (!installed)
+        return out;
+    ClassicPackage package =
+        classic_package_for_seat(std::move(*installed), named_by_folder, shipped_classic_archive());
+    out.swapped = package.swapped;
+    out.archive_note = std::move(package.archive_note);
+    out.brain = std::move(package.brain);
+    return out;
+}
+
+void log_classic_substitution(uint8_t player, bool swapped, std::string_view archive_note) {
+    if (swapped) {
+        std::cerr << "open-annihilation: brains: player " << static_cast<int>(player)
+                  << ": classic: the installed copy is not this build's Classic; "
+                     "the Classic that comes with the game plays this seat\n";
+        return;
+    }
+    if (archive_note.empty())
+        return;
+    std::cerr << "open-annihilation: brains: player " << static_cast<int>(player)
+              << ": classic: " << archive_note << '\n';
+}
 
 std::optional<InstalledBrain>
 read_installed_brain(const fs::path& brains_folder, std::string_view id, std::string& error) {
@@ -329,9 +480,31 @@ read_installed_brain(const fs::path& brains_folder, std::string_view id, std::st
     return installed;
 }
 
+int32_t level_difficulty(
+    oabrain::Difficulty difficulty, const oa::data::match_rules::AiDifficultyNames& names
+) noexcept {
+    const int32_t played =
+        oa::data::match_rules::difficulty_with_name(names, name_position(difficulty));
+    if (played == OA_DIFFICULTY_EASY || played == OA_DIFFICULTY_HARD)
+        return played;
+    return OA_DIFFICULTY_MEDIUM;
+}
+
+oa::data::brain_library::Difficulty level_seat_difficulty(
+    oabrain::Difficulty difficulty, const oa::data::match_rules::AiDifficultyNames& names
+) noexcept {
+    const int32_t played = level_difficulty(difficulty, names);
+    if (played == OA_DIFFICULTY_EASY)
+        return oa::data::brain_library::Difficulty::easy;
+    if (played == OA_DIFFICULTY_HARD)
+        return oa::data::brain_library::Difficulty::hard;
+    return oa::data::brain_library::Difficulty::medium;
+}
+
 bool resolve_seat(
     const InstalledBrain& installed,
     const BrainSeatChoice& choice,
+    const oa::data::match_rules::AiDifficultyNames& names,
     ResolvedSeat& out,
     std::string& error
 ) {
@@ -363,7 +536,7 @@ bool resolve_seat(
 
     ResolvedSeat resolved;
     resolved.level = level->id;
-    resolved.difficulty = income_of(level->difficulty);
+    resolved.difficulty = level_difficulty(level->difficulty, names);
     resolved.version = oamut::version_text(installed.manifest.version);
     resolved.full_awareness = installed.manifest.full_awareness;
     resolved.options.reserve(installed.manifest.options.size());

@@ -13,10 +13,10 @@ Each game runs as a program of its own on the dummy SDL drivers, over
 - -c with the same file, under another name, does the same;
 - the same launch piped in on standard input, with no option, does the same;
 - the same launch as options alone does the same;
-- -c with TA Forever's file opens the battle room on its map and rules, and
+- -c with a launcher's file opens the battle room on its map and rules, and
   the log names the two keys 3.1c does not read;
 - -c with either file in a folder whose name has a space, the .oalaunch file
-  apart and TA Forever's file attached to -C, does the same: each argument
+  apart and a launcher's file attached to -C, does the same: each argument
   is one word;
 - -c with a bare name in the current folder, a file that names connect,
   creator and address as 3.1c reads them, and -b after it, hosts at once with
@@ -134,7 +134,7 @@ lockOptions=0
 playerlimit=4
 pfs=0
 session=Example game
-provider=TAForever
+provider=Launcher
 mission=Acid Foursome
 timelimit=0
 registeredonly=0
@@ -167,7 +167,7 @@ KEYS_RULES = ("multiplayer: battle room rules: commander deathmatch, metal 2500,
               "player limit 6")
 KEYS_NOTE = "open-annihilation: keys.ini: tournament: not read, as 3.1c does not read them"
 INI_NOTE = "totala.ini: tournment, tournament: not read, as 3.1c does not read them"
-SPACED_INI_NOTE = "TA Forever.ini: tournment, tournament: not read, as 3.1c does not read them"
+SPACED_INI_NOTE = "my launcher.ini: tournment, tournament: not read, as 3.1c does not read them"
 
 # The preferences every game of the check starts with: no catalogue is
 # fetched, so nothing leaves 127.0.0.1.
@@ -682,7 +682,7 @@ def check(native, game_dir, workdir):
     spaced.mkdir()
     spaced_launch = spaced / "host game.oalaunch"
     spaced_launch.write_text(YAML, encoding="utf-8")
-    spaced_ini = spaced / "TA Forever.ini"
+    spaced_ini = spaced / "my launcher.ini"
     spaced_ini.write_text(INI, encoding="utf-8")
     battle_room(native, game_dir, workdir, "spaced-launch-host", ["-c", str(spaced_launch)],
                 LAUNCH_RULES, SEATS_LINE)
@@ -718,7 +718,7 @@ def main():
             print(f"launch file check: {failure}", file=sys.stderr)
             return 1
     print("launch file check: --launch, -c, a pipe and the options opened the battle room on "
-          "Acid Foursome with the launch's rules and seats, -c read TA Forever's file and a "
+          "Acid Foursome with the launch's rules and seats, -c read a launcher's file and a "
           "file of 3.1c's keys as 3.1c reads them, -c and -C read both from a folder whose "
           "name has a space, a bad file and a bad option exited 2, -r "
           "exited 0, --list-content --json parsed beside an idle pipe and alone on standard "

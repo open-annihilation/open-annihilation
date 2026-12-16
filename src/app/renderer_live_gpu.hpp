@@ -42,6 +42,13 @@ struct Vertex {
     float terrain_known{1};          ///< terrain visibility in [0,1]
     float terrain_grey{};            ///< blend toward the adjacent grey mip chain in [0,1]
     float red{1}, green{1}, blue{1}; ///< material RGB modulation in [0,1]
+    /// How much the water's effects drawn on the ground (Water ripples'
+    /// motion, Underwater shimmer, Coastal waves' foam) show here, in [0,1]:
+    /// the map picture's water art under a ground vertex
+    /// (renderer_water::SurfaceCache::water_art), so that a bank painted as
+    /// rock or sand below the sea stays as the map paints it; 1 for what
+    /// stands in the simulation's water, such as units.
+    float water_art{1};
 };
 
 using Result = renderer_proof_gpu::Result;

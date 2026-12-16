@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <iomanip>
 #include <ios>
+#include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -182,6 +184,24 @@ struct Standing {
     if (seat.team >= 1 && seat.team <= brain_lab_team_count)
         return uint32_t{1} << seat.team;
     return uint32_t{1} << (brain_lab_team_count + 1 + index);
+}
+
+void append_json_string(std::string& out, std::string_view text) {
+    static constexpr char hex[] = "0123456789abcdef";
+    out.push_back('"');
+    for (unsigned char byte : text) {
+        if (byte == '\\' || byte == '"') {
+            out.push_back('\\');
+            out.push_back(static_cast<char>(byte));
+        } else if (byte < 0x20) {
+            out.append("\\u00");
+            out.push_back(hex[byte >> 4]);
+            out.push_back(hex[byte & 0x0f]);
+        } else {
+            out.push_back(static_cast<char>(byte));
+        }
+    }
+    out.push_back('"');
 }
 
 } // namespace
@@ -486,6 +506,93 @@ std::string_view brain_lab_end_word(BrainLabEnd reason) noexcept {
         break;
     }
     return "time";
+}
+
+std::string_view
+brain_record_outcome(bool winner, uint32_t units, std::string_view reason) noexcept {
+    if (winner)
+        return "won";
+    // Nobody left, or this seat is still in a match that named no winner.
+    if (reason == "draw" || (units > 0 && reason != "last-standing"))
+        return "draw";
+    return "lost";
+}
+
+std::string brain_record_builtin_level(std::string_view level) {
+    if (level.empty())
+        return std::string(brain_lab_builtin_default_level);
+    return std::string(level);
+}
+
+std::string brain_record_turn_line(uint32_t tick, int seat, uint64_t micros, uint64_t charge) {
+    std::string line = "{\"kind\":\"turn\",\"tick\":";
+    line += std::to_string(tick);
+    line += ",\"seat\":";
+    line += std::to_string(seat);
+    line += ",\"micros\":";
+    line += std::to_string(micros);
+    line += ",\"charge\":";
+    line += std::to_string(charge);
+    line += "}\n";
+    return line;
+}
+
+std::string brain_record_result_line(const BrainRecordSeat& seat, uint32_t tick) {
+    std::string line = "{\"kind\":\"result\",\"seat\":";
+    line += std::to_string(seat.seat);
+    line += seat.winner ? ",\"winner\":true" : ",\"winner\":false";
+    line += ",\"tick\":";
+    line += std::to_string(tick);
+    line += ",\"units\":";
+    line += std::to_string(seat.units);
+    line += ",\"team\":";
+    line += std::to_string(seat.team);
+    line += ",\"outcome\":\"";
+    line.append(seat.outcome);
+    line += "\",\"reason\":\"";
+    line.append(seat.reason);
+    line += "\"}\n";
+    return line;
+}
+
+std::string brain_record_replay_result_line(
+    int seat,
+    std::string_view outcome,
+    uint32_t tick,
+    uint32_t units,
+    std::optional<uint32_t> decided,
+    std::optional<uint32_t> removed,
+    std::span<const uint8_t> alliance
+) {
+    std::string line = "{\"kind\":\"result\",\"seat\":";
+    line += std::to_string(seat);
+    line += outcome == "won" ? ",\"winner\":true" : ",\"winner\":false";
+    line += ",\"tick\":";
+    line += std::to_string(tick);
+    line += ",\"units\":";
+    line += std::to_string(units);
+    line += ",\"outcome\":";
+    append_json_string(line, outcome);
+    line += removed ? ",\"reason\":\"removed\"" : ",\"reason\":\"replay\"";
+    if (decided) {
+        line += ",\"decided\":";
+        line += std::to_string(*decided);
+    }
+    if (removed) {
+        line += ",\"removed\":";
+        line += std::to_string(*removed);
+    }
+    if (decided) {
+        line += ",\"alliance\":[";
+        for (std::size_t index = 0; index < alliance.size(); ++index) {
+            if (index != 0)
+                line += ',';
+            line += std::to_string(static_cast<unsigned>(alliance[index]));
+        }
+        line += ']';
+    }
+    line += "}\n";
+    return line;
 }
 
 void write_brain_lab_heading(

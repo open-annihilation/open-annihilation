@@ -465,6 +465,11 @@ struct Options {
     std::string brain_levels;
     // The map the brain match plays (--brain-map).
     std::string brain_map;
+    // --brain-match-millis N: real time one brain match seat's turn may run,
+    // in milliseconds, from 1 through the 10 seconds a script phase may run.
+    // Unset keeps the 250 milliseconds every other seat uses. It needs
+    // --brain-match.
+    std::optional<uint32_t> brain_match_millis;
     // A Brain Lab setup file (--brain-lab): a match where every seat is a
     // computer player. Headless it plays --match-ticks ticks and prints a
     // report; in a window it starts once the main menu shows. Empty means
@@ -483,6 +488,11 @@ struct Options {
     std::string brain_trace;
     // Where training records are written (--brain-record). Empty writes none.
     std::string brain_record;
+    // With --brain-record, write each brain seat's turn time (--brain-turn-times).
+    bool brain_turn_times{false};
+    // Where a headless match writes every order a seat gives (--order-log).
+    // Empty writes none.
+    std::string order_log;
     // Where a headless match's minimap movie is written (--minimap-movie),
     // an animated PNG. Empty writes none.
     std::string minimap_movie;

@@ -197,6 +197,23 @@ int main() {
     // A recording named in Chinese (U+5F55 U+50CF) is read by its UTF-8 name.
     const auto named = parse({"--play-demo", "\xe5\xbd\x95\xe5\x83\x8f.tad"});
     expect(named.net.play_demo.u8string() == u8"\u5f55\u50cf.tad", "--play-demo reads UTF-8");
+    const auto exported = parse({"--play-demo", "game.tad", "--demo-export", "events.jsonl"});
+    expect(
+        exported.net.demo_export == "events.jsonl" && exported.app.headless_check &&
+            exported.app.unattended && exported.app.skip_intro,
+        "--demo-export names the file and runs the playback headless"
+    );
+    expect(
+        parse({"--play-demo", "game.tad"}).net.demo_export.empty() &&
+            !parse({"--play-demo", "game.tad"}).app.headless_check,
+        "--demo-export is off unless asked, and a playback is not headless on its own"
+    );
+    const auto exported_name =
+        parse({"--play-demo", "game.tad", "--demo-export", "\xe5\xbd\x95\xe5\x83\x8f.jsonl"});
+    expect(
+        exported_name.net.demo_export.u8string() == u8"\u5f55\u50cf.jsonl",
+        "--demo-export reads UTF-8"
+    );
     const auto recorded = parse({"--net-record", "\xe5\xbd\x95\xe5\x83\x8f.tad"});
     expect(recorded.net.net_record.u8string() == u8"\u5f55\u50cf.tad", "--net-record reads UTF-8");
     const auto kept = parse({"--record-game", "\xe5\xbd\x95\xe5\x83\x8f.oademo"});
@@ -471,14 +488,69 @@ int main() {
             rejection({"--replay-seek", "40000:10000"}) == "--replay-seek needs --play-demo",
         "a viewing speed and a seek need a recording, and a speed or a seek can be refused"
     );
+    expect(
+        rejection({"--demo-export"}) == "--demo-export requires a value" &&
+            rejection({"--demo-export", ""}) == "--demo-export requires a value" &&
+            rejection({"--demo-export", "events.jsonl"}) == "--demo-export needs --play-demo" &&
+            rejection({
+                "--play-demo",
+                "game.tad",
+                "--demo-export",
+                "events.jsonl",
+                "--replay-keyframe-check",
+                "100",
+            }) == "--demo-export cannot be used with --replay-keyframe-check" &&
+            rejection({
+                "--play-demo",
+                "game.tad",
+                "--demo-export",
+                "events.jsonl",
+                "--replay-seek",
+                "10:20",
+            }) == "--demo-export cannot be used with --replay-seek",
+        "--demo-export needs a file and a recording, and not a seek or a keyframe check"
+    );
+    const auto timed = parse({
+        "--play-demo",
+        "game.tad",
+        "--replay-brain",
+        "toy",
+        "--replay-brain-millis",
+        "10000",
+    });
+    expect(
+        timed.net.replay_brain == "toy" && timed.net.replay_brain_millis == 10000u,
+        "--replay-brain-millis stores the replay seat's turn limit"
+    );
+    expect(
+        rejection({"--replay-brain-millis", "10000"}) ==
+                "--replay-brain-millis needs --replay-brain" &&
+            rejection(
+                {"--play-demo", "game.tad", "--replay-brain", "toy", "--replay-brain-millis", "0"}
+            ) == "--replay-brain-millis takes a number of milliseconds from 1 through 10000" &&
+            rejection({
+                "--play-demo",
+                "game.tad",
+                "--replay-brain",
+                "toy",
+                "--replay-brain-millis",
+                "10001",
+            }) == "--replay-brain-millis takes a number of milliseconds from 1 through 10000" &&
+            rejection(
+                {"--play-demo", "game.tad", "--replay-brain", "toy", "--replay-brain-millis"}
+            ) == "--replay-brain-millis requires a value",
+        "--replay-brain-millis needs a replay brain and a limit from 1 through 10 seconds"
+    );
 
     // Without the extension the demo and loopback flags do not exist.
     for (const char* flag :
          {"--play-demo",
+          "--demo-export",
           "--demo-unit-table",
           "--replay-keyframe-check",
           "--replay-speed",
           "--replay-seek",
+          "--replay-brain-millis",
           "--net-loopback-check",
           "--net-loopback-photo",
           "--net-loopback-watcher",

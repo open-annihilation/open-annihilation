@@ -6,6 +6,8 @@
 #pragma once
 
 #include "oa/data/brain_library/library.hpp"
+#include "oa/data/brain_library/seats.hpp"
+#include "oa/data/match_rules.hpp"
 #include "oa/formats/oabrain/manifest.hpp"
 #include "oa/sim/brains/seat.hpp"
 
@@ -53,6 +55,10 @@ struct BrainSeatChoice {
     /// (oa::sim::brains::SeatSpec::classic_calls). Only Brain Lab sets it,
     /// for its Workbench copy of Classic.
     bool classic_calls{};
+    /// Real time one turn of the seat may run, in milliseconds, from 1
+    /// through 10000. 0 keeps the bank's default, 250 milliseconds. Only a
+    /// headless brain match sets it, from --brain-match-millis.
+    uint32_t turn_millis{};
 };
 
 /// One brain read from disk. `files` holds every package file except the
@@ -65,6 +71,15 @@ struct InstalledBrain {
     /// Package path and bytes, path separators `/`.
     std::vector<std::pair<std::string, std::vector<uint8_t>>> files;
 };
+
+/// Whether `installed`'s files are this build's Classic.
+///
+/// The id, the name and the folder are not consulted. The views of the
+/// stored bytes last only for the call.
+///
+/// @param installed the brain
+/// @return true when the files match this build's Classic
+[[nodiscard]] bool package_is_classic(const InstalledBrain& installed);
 
 /// One option resolved to the value a seat stores.
 struct ResolvedOption {
@@ -94,7 +109,8 @@ struct ResolvedNetwork {
 struct ResolvedSeat {
     /// The level's id.
     std::string level;
-    /// OA_DIFFICULTY_EASY, MEDIUM or HARD.
+    /// OA_DIFFICULTY_EASY, MEDIUM or HARD: the level's difficulty read by the
+    /// mod's names.
     int32_t difficulty{};
     /// The manifest's version, as text. `seat_spec` views this string.
     std::string version;
@@ -105,6 +121,87 @@ struct ResolvedSeat {
     /// The networks, in the manifest's order.
     std::vector<ResolvedNetwork> networks;
 };
+
+/// The `classic.oabrain` that travels beside this program.
+///
+/// Empty when the program's folder cannot be named. On macOS that folder is
+/// the bundle's Resources folder.
+[[nodiscard]] std::filesystem::path shipped_classic_archive();
+
+/// The package a match seats for an installed brain, after the Classic rule.
+struct ClassicPackage {
+    /// The package the seat plays.
+    InstalledBrain brain;
+    /// True when `brain` is the Classic that travels with the game, in
+    /// place of an installed copy whose files differ.
+    bool swapped{};
+    /// Set when the installed id is `classic`, its files differ, and the
+    /// shipped archive could not replace them. `brain` is then that copy.
+    /// One sentence names the archive path and which case it is: missing,
+    /// unreadable with the reader's reason, or not this build's Classic.
+    /// It also says the installed copy plays this seat.
+    std::string archive_note;
+};
+
+/// The package a match seats for an installed brain.
+///
+/// A folder the player named, a brain whose id is not `classic`, and a
+/// Classic whose files already match this build are returned unchanged. An
+/// installed `classic` whose files do not match is replaced by
+/// `shipped_archive` when that archive is this build's Classic. Otherwise
+/// the installed brain is returned and `archive_note` is one sentence
+/// naming the archive path: it is missing, it could not be read (with the
+/// reader's reason), or it is not this build's Classic. The id does not
+/// grant Classic's calls.
+///
+/// @param installed the brain read from the player's folder
+/// @param named_by_folder true when the seat was a folder path
+/// @param shipped_archive the classic.oabrain that travels with the game
+/// @return the package the seat plays, and whether it was substituted
+[[nodiscard]] ClassicPackage classic_package_for_seat(
+    InstalledBrain installed, bool named_by_folder, const std::filesystem::path& shipped_archive
+);
+
+/// An installed brain read for a seat, with the Classic rule applied.
+struct BrainForSeat {
+    /// The package to play. Empty when the folder could not be read;
+    /// `error` on `read_brain_for_seat` then holds the sentence.
+    std::optional<InstalledBrain> brain;
+    /// True when the shipped Classic replaced the installed files.
+    bool swapped{};
+    /// Set when the installed id is `classic`, its files differ, and the
+    /// shipped archive could not replace them.
+    std::string archive_note;
+};
+
+/// Reads `brains_folder / id` and applies `classic_package_for_seat`.
+///
+/// A folder the player named is returned as its own files. The archive is
+/// the one `shipped_classic_archive` names.
+///
+/// @param brains_folder the folder that holds one folder per brain
+/// @param id the brain's id, a single folder name
+/// @param named_by_folder true when the seat was a folder path
+/// @param[out] error a sentence when `brain` is empty
+/// @return the package, or an empty `brain` when the folder cannot be read
+[[nodiscard]] BrainForSeat read_brain_for_seat(
+    const std::filesystem::path& brains_folder,
+    std::string_view id,
+    bool named_by_folder,
+    std::string& error
+);
+
+/// Says, on standard error, that this seat plays the game's own Classic,
+/// or why that archive could not be read.
+///
+/// A seat that was not substituted, and whose archive was not needed,
+/// prints nothing.
+///
+/// @param player the player index, as the seat log numbers it
+/// @param swapped true when the shipped Classic plays
+/// @param archive_note why the archive could not be used; empty when it
+///     was not needed or the swap succeeded
+void log_classic_substitution(uint8_t player, bool swapped, std::string_view archive_note);
 
 /// Reads `brains_folder / id`.
 ///
@@ -121,19 +218,53 @@ struct ResolvedSeat {
     const std::filesystem::path& brains_folder, std::string_view id, std::string& error
 );
 
+/// Returns the difficulty a brain level plays at.
+///
+/// The level's `easy`, `medium` or `hard` is read by the names the mod gives
+/// its difficulties (ai.difficulty-names), as the menus show them: `hard` is
+/// the difficulty the mod calls Hard, and the seat earns the mod's income for
+/// it. Under 3.1c's names easy is OA_DIFFICULTY_EASY, medium
+/// OA_DIFFICULTY_MEDIUM and hard OA_DIFFICULTY_HARD.
+///
+/// @param difficulty the level's difficulty, as its manifest writes it
+/// @param names the mod's ai.difficulty-names record; a default record is
+///        3.1c's names
+/// @return OA_DIFFICULTY_EASY, MEDIUM or HARD
+[[nodiscard]] int32_t level_difficulty(
+    oa::formats::oabrain::Difficulty difficulty,
+    const oa::data::match_rules::AiDifficultyNames& names
+) noexcept;
+
+/// Returns the difficulty a brain level plays at as a seat record holds it:
+/// `level_difficulty` with easy for OA_DIFFICULTY_EASY, medium for
+/// OA_DIFFICULTY_MEDIUM and hard for OA_DIFFICULTY_HARD.
+///
+/// @param difficulty the level's difficulty, as its manifest writes it
+/// @param names the mod's ai.difficulty-names record; a default record is
+///        3.1c's names
+/// @return the seat record's difficulty
+[[nodiscard]] oa::data::brain_library::Difficulty level_seat_difficulty(
+    oa::formats::oabrain::Difficulty difficulty,
+    const oa::data::match_rules::AiDifficultyNames& names
+) noexcept;
+
 /// Applies `choice` to `installed`.
 ///
 /// An unknown level or option, or a value of the wrong type for its
-/// option, is an error naming it.
+/// option, is an error naming it. The level's difficulty is read by the
+/// mod's names (`level_difficulty`).
 ///
 /// @param installed the brain
 /// @param choice the level and the options
+/// @param names the mod's ai.difficulty-names record; a default record is
+///        3.1c's names
 /// @param[out] out the resolved seat; unchanged when this returns false
 /// @param[out] error the sentence, when this returns false
 /// @return true when `out` was written
 [[nodiscard]] bool resolve_seat(
     const InstalledBrain& installed,
     const BrainSeatChoice& choice,
+    const oa::data::match_rules::AiDifficultyNames& names,
     ResolvedSeat& out,
     std::string& error
 );

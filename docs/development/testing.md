@@ -417,7 +417,10 @@ alone: `screens`, `orders`, `outcomes`, `zoom` (the zoom's limits and the
 first view of a match on the game's own screen), `zoom-1366x768`,
 `zoom-1920x1080` and `zoom-2560x1440` (the same on that window) and
 `campaign`. `--check-navigation` without a group runs every group in one
-game. `native-navigation-zoom-effects` runs the zoom group with weapon
+game. The `campaign` group wins its mission: the end screen's glamour
+picture must cover the frame in its own palette and, five seconds on, show
+"Click to continue." in COMIX, centred, its pen row 20 rows above the
+bottom edge, with nothing else changed. `native-navigation-zoom-effects` runs the zoom group with weapon
 lighting, nanolathe lighting, wreck glow and heat distortion at 100%. A
 named preferences file otherwise reads those four effects as 0%, so the
 other navigation checks do not draw them. `native-single-player-offers`
@@ -838,6 +841,12 @@ names, these run the game headless:
 `open-annihilation --play-demo FILE.tad` replays a recorded game through
 the path a watching machine receives a match on; with `--headless-check`
 and `--match-ticks N` it replays without a window.
+`native-demo-pack-map` (`tools/check_native_demo_pack_map.py`) plays the
+Show Down recording once against the game's own map and once with that
+map's two files left out of a scratch copy of the game folder and
+installed as a map pack under another file name. The pack play prints
+`demo map:` and reaches the same digest and summary. The first play
+prints no such line.
 
 ### The automation endpoint
 

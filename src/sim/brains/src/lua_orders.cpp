@@ -154,6 +154,33 @@ bool type_on_build_list(match_runtime::Match& match, uint16_t builder, uint16_t 
     return false;
 }
 
+/// The builder's players' menu, walked the way `game.build_menu` walks it.
+bool type_on_build_menu(match_runtime::Match& match, uint16_t builder, uint16_t want) noexcept {
+    sim::ai::ComputerPlayers* players = sim::ai::match_computer_players(match);
+    if (players == nullptr || players->types == nullptr || players->build_menu_runs == nullptr)
+        return false;
+    if (builder == 0 || builder >= players->type_count || want == 0 || want >= players->type_count)
+        return false;
+    if ((players->types[builder].flags & OA_UNIT_DEF_FLAG_BUILDER) == 0)
+        return false;
+    const uint16_t* run = players->build_menu_runs;
+    const uint16_t* const end = run + players->build_menu_run_length;
+    for (uint32_t type_index = 0; type_index < players->type_count && run < end; ++type_index) {
+        const uint32_t listed = *run++;
+        const auto present = static_cast<uint32_t>(end - run);
+        const uint32_t length = listed < present ? listed : present;
+        if (type_index == builder) {
+            for (uint32_t entry = 0; entry < length; ++entry) {
+                if (run[entry] == want)
+                    return true;
+            }
+            return false;
+        }
+        run += length;
+    }
+    return false;
+}
+
 /// A builder's list on a seat that has no match, walked the way `collect_run_ids` walks it.
 bool type_on_host_list(const Seat& seat, uint16_t slot, uint16_t want) noexcept {
     const oa::World* world = seat.calls.host.world;
@@ -187,10 +214,15 @@ bool type_on_host_list(const Seat& seat, uint16_t slot, uint16_t want) noexcept 
     return false;
 }
 
-/// Gives one order. The first failing check wins: dead, not owned, the turn's
-/// limit, the target, the type, then the match. A match refusal, a null, a
-/// false or an exception is `by_engine`. This does not charge.
+/// Gives one order. A replay seat is refused before any check,
+/// as `replay`. Otherwise the first failing check wins: dead, not owned, the
+/// turn's limit, the target, the type, then the match. A match refusal, a
+/// null, a false or an exception is `by_engine`. This does not charge.
 bool give_order(Seat& seat, const Give& give) {
+    if (seat.replay_seat) {
+        count(seat, &OrderTally::replay);
+        return false;
+    }
     if (refuse_actor(seat, give.actor))
         return false;
     if (give.skip != nullptr && give.skip(seat, give.actor.slot, give.context))
@@ -208,7 +240,8 @@ bool give_order(Seat& seat, const Give& give) {
         if (seat.match != nullptr) {
             const oa::Unit* unit = oa::world_unit_at(&seat.match->state(), give.actor.slot);
             const uint16_t builder = unit != nullptr ? unit->type_index : static_cast<uint16_t>(0);
-            listed = type_on_build_list(*seat.match, builder, give.type);
+            listed = type_on_build_list(*seat.match, builder, give.type) ||
+                     type_on_build_menu(*seat.match, builder, give.type);
         } else {
             listed = type_on_host_list(seat, give.actor.slot, give.type);
         }
@@ -384,7 +417,9 @@ bool engine_attack_point(Seat& seat, uint16_t slot, void* context) {
     if (kind == data::mission_types::unknown_mission)
         return false;
     const sim::ground_orders::Point point = point_from(*at);
-    return !match.order_refused(match.issue_order(slot, kind, false, 0, &point, 0, 0));
+    return !match.order_refused(
+        match.issue_order(slot, kind, false, 0, &point, 0, 0, "attack_ground")
+    );
 }
 
 bool engine_dgun(Seat& seat, uint16_t slot, void* context) {
@@ -988,6 +1023,12 @@ int method_stance(lua_State* state) {
         (seat->match != nullptr ? seat_is_classic(*seat->match, seat->player) : seat->classic);
     if (direct && !privileged)
         return luaL_error(state, "stance: direct writes are for the Classic brain only");
+    // A replay seat writes nothing, Classic's files or not.
+    if (seat->replay_seat) {
+        script_host::charge_work(state, order_charge);
+        count(*seat, &OrderTally::replay);
+        return finish(state, false);
+    }
     if (direct)
         note_classic_call(*seat, ClassicCall::direct_stance);
     script_host::charge_work(state, order_charge);
@@ -1049,7 +1090,7 @@ int method_stance(lua_State* state) {
 }
 
 void push_tally(lua_State* state, const OrderTally& tally) {
-    lua_createtable(state, 0, 7);
+    lua_createtable(state, 0, 8);
     const auto put = [state](const char* key, uint32_t value) {
         lua_pushinteger(state, static_cast<lua_Integer>(value));
         lua_setfield(state, -2, key);
@@ -1061,6 +1102,7 @@ void push_tally(lua_State* state, const OrderTally& tally) {
     put("not_buildable", tally.not_buildable);
     put("over_limit", tally.over_limit);
     put("by_engine", tally.by_engine);
+    put("replay", tally.replay);
 }
 
 int brain_order_counts(lua_State* state) {

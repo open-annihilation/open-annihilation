@@ -135,7 +135,7 @@ void test_told_by_name_or_bytes() {
     OA_CHECK(net::is_launch_file("", kMarkedLaunch));
     OA_CHECK(!net::is_launch_file("txt", "hello\n"));
     OA_CHECK(!net::is_launch_file("yaml", "game:\n  role: host\noalaunch: 1\n"));
-    // TA Forever's INI starts a game only after -c, or named .oalaunch.
+    // A launcher's INI starts a game only after -c, or named .oalaunch.
     OA_CHECK(!net::is_launch_file("ini", kIni));
     OA_CHECK(!net::is_launch_file("oamod", ""));
 }

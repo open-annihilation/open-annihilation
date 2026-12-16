@@ -275,6 +275,28 @@ std::string text_of(host::Sandbox& sandbox, const char* name) {
     return flag.text;
 }
 
+struct Whole {
+    const char* name{};
+    int value{};
+    bool present{};
+};
+
+void read_whole(void* context, lua_State* state) {
+    auto* whole = static_cast<Whole*>(context);
+    lua_getglobal(state, whole->name);
+    whole->present = lua_type(state, -1) == LUA_TNUMBER;
+    whole->value = static_cast<int>(lua_tointeger(state, -1));
+    lua_pop(state, 1);
+}
+
+int whole_of(host::Sandbox& sandbox, const char* name) {
+    Whole whole{name, 0, false};
+    host::ScriptError error;
+    CHECK(sandbox.run_host("read-whole", &whole, read_whole, error));
+    CHECK(whole.present);
+    return whole.value;
+}
+
 void read_integer_field(lua_State* state, const char* key, uint32_t* out) {
     lua_getfield(state, -1, key);
     *out = static_cast<uint32_t>(lua_tointeger(state, -1));
@@ -846,6 +868,51 @@ void refusals_are_counted(const std::string& script) {
     expect_same_queues(*stuck.match, *twin_stuck.match, stuck_cast.frame);
 }
 
+// A type on the players' menu and off the computer-player list is buildable.
+// A type on neither list is not_buildable.
+void players_menu_accepts_what_the_computer_list_omits(const std::string& script) {
+    Fixture fixture(0, true, {}, 1);
+    const Cast cast = populate(fixture);
+    host::Sandbox* sandbox = seat_giver(fixture, script, {});
+    publish_cast(*sandbox, *seat_for(fixture), cast);
+    run_chunk(*sandbox, "menu_missing = game.build_menu(unit.type) == nil\n");
+    CHECK(flag_of(*sandbox, "menu_missing"));
+
+    const uint16_t menus[] = {0, 2, silo, collector, 0, 0, 0, 0};
+    CHECK(sim::ai::set_match_build_menus(*fixture.match, std::span<const uint16_t>(menus, 8)));
+    run_chunk(*sandbox, "gave = unit:build(\"ARMSILO\", {x = 480, z = 480}, 1)\n");
+    CHECK(flag_of(*sandbox, "gave"));
+    CHECK(counts_of(*sandbox, false).not_buildable == 0);
+    run_chunk(*sandbox, "gave = unit:build(\"ARMMAKENUKE\", {x = 640, z = 480}, 1)\n");
+    CHECK(!flag_of(*sandbox, "gave"));
+    CHECK(counts_of(*sandbox, false).not_buildable == 1);
+    run_chunk(*sandbox, "gave = unit:build(\"ARMSOLAR\", {x = 800, z = 480}, 1)\n");
+    CHECK(flag_of(*sandbox, "gave"));
+    CHECK(counts_of(*sandbox, false).not_buildable == 1);
+    run_chunk(
+        *sandbox,
+        "local menu = game.build_menu(unit.type)\n"
+        "menu_n = #menu\n"
+        "menu_a = menu[1]:index()\n"
+        "menu_b = menu[2]:index()\n"
+        "local list = game.build_list(unit.type)\n"
+        "list_n = #list\n"
+        "list_a = list[1]:index()\n"
+        "list_b = list[2]:index()\n"
+        "silo_on_list = false\n"
+        "for slot = 1, #list do\n"
+        "  if list[slot]:index() == menu_a then silo_on_list = true end\n"
+        "end\n"
+    );
+    CHECK(whole_of(*sandbox, "menu_n") == 2);
+    CHECK(whole_of(*sandbox, "menu_a") == silo);
+    CHECK(whole_of(*sandbox, "menu_b") == collector);
+    CHECK(whole_of(*sandbox, "list_n") == 2);
+    CHECK(whole_of(*sandbox, "list_a") == collector);
+    CHECK(whole_of(*sandbox, "list_b") == relay);
+    CHECK(!flag_of(*sandbox, "silo_on_list"));
+}
+
 void the_turn_stops_at_4096(const std::string& script) {
     Fixture fixture(0, true, {}, 1);
     const Cast cast = populate(fixture);
@@ -949,6 +1016,7 @@ int main() {
         on_toggles_only_when_needed(script);
         direct_stance_is_classics_alone(script);
         refusals_are_counted(script);
+        players_menu_accepts_what_the_computer_list_omits(script);
         the_turn_stops_at_4096(script);
         counts_agree_until_the_next_turn(script);
         a_move_runs_on_the_next_sweep(script);

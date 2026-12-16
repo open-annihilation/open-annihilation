@@ -15,6 +15,10 @@ layout(location = 3) in vec3 in_emission;
 layout(location = 4) in vec3 in_terrain;
 layout(location = 5) in vec2 in_terrain_fog;
 layout(location = 6) in vec3 in_modulation;
+// How much of the map picture's water art the vertex shows, from 0 for
+// ground painted under the sea to 1 for water (renderer_live_gpu.hpp's
+// Vertex::water_art).
+layout(location = 7) in float in_water_art;
 
 // The camera's rows and the scene's settings, as renderer_live_gpu.cpp
 // fills them; the fragment stage reads the same block.
@@ -51,6 +55,7 @@ layout(location = 4) out vec2 out_terrain_fog;
 layout(location = 5) out vec3 out_world;
 layout(location = 6) out vec3 out_modulation;
 layout(location = 7) flat out uint out_model_flags;
+layout(location = 8) out float out_water_art;
 
 void main() {
     out_model_flags = 0u;
@@ -58,9 +63,11 @@ void main() {
     vec4 world = vec4(in_world, 1.0);
     // The broad swells move the map's own water art: the ground under the
     // water moves while its texels stay, none at the shore and all of it
-    // from 12 map pixels deep, at the classic view's water plane.
+    // from 12 map pixels deep, at the classic view's water plane. Ground the
+    // picture paints under the sea, such as a river's rock bank, stays.
     const float depth = camera.water_scene.x - in_world.y;
-    if (in_terrain.z > 0.0 && depth > 0.0 && camera.water.x > 0.0 && camera.water_scene.z > 0.0) {
+    if (in_terrain.z > 0.0 && depth > 0.0 && in_water_art > 0.0 && camera.water.x > 0.0 &&
+        camera.water_scene.z > 0.0) {
         const vec2 flow = camera.water_wind.xy;
         const vec2 point = vec2(in_world.x, in_world.z + depth * 0.5);
         vec2 offset = vec2(0.0);
@@ -73,7 +80,7 @@ void main() {
             offset += heading * swell.w * sin(travel * 6.283185307 / swell.y);
         }
         world.xz += offset * camera.water_wind.z * camera.water.x * camera.water_scene.z *
-                    smoothstep(0.0, 12.0, depth);
+                    smoothstep(0.0, 12.0, depth) * in_water_art;
     }
     vec2 pixel = vec2(dot(camera.horizontal, world), dot(camera.vertical, world));
     gl_Position = vec4(
@@ -89,4 +96,5 @@ void main() {
     out_terrain = in_terrain;
     out_terrain_fog = in_terrain_fog;
     out_world = in_world;
+    out_water_art = in_water_art;
 }

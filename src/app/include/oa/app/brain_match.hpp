@@ -65,6 +65,16 @@ enum class BrainMatchEnd {
     time           ///< both still have units and the tick count is spent
 };
 
+/// The report's word for why a brain match ended.
+///
+/// `last_standing` is `last-standing` and `draw` is `draw`. `time` and
+/// `going` are both `time`: a match that is still going is not a reason
+/// the report prints.
+///
+/// @param reason why the match ended
+/// @return the word the report prints
+[[nodiscard]] const char* end_word(BrainMatchEnd reason) noexcept;
+
 /// Decides whether a brain match has ended.
 ///
 /// Units are read first. One seat with units and the other with none: that

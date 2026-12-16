@@ -3,10 +3,13 @@
 
 // game.map: the match map a brain can read, whether two points lie in one
 // movement region, and an estimate of the route between them. The estimate
-// does not change the movement map or any unit.
+// does not change the movement map or any unit. The terrain calls (sight,
+// heights and weapon reach) are in lua_terrain.cpp.
+#include "class_match.hpp"
 #include "internal.hpp"
 #include "reach.hpp"
 #include "route.hpp"
+#include "terrain.hpp"
 
 #include "handles_internal.hpp"
 #include "lua_game.hpp"
@@ -36,7 +39,6 @@ constexpr const char* map_meta = "oa.brain.map";
 constexpr const char* unit_record_meta = "oa.brain.unit_def";
 constexpr const char* unit_names = "oa.brain.unit_names";
 constexpr std::size_t name_room = 128;
-constexpr std::size_t most_classes = 32;
 constexpr uint64_t reach_charge = 16;
 constexpr int64_t component_min = int64_t{-2147483647} - 1;
 constexpr int64_t component_max = 2147483647;
@@ -47,11 +49,6 @@ constexpr lua_Integer whole_max = 32767;
 struct UnitRecord {
     uint8_t kind{};
     uint16_t index{};
-};
-
-struct KnownClass {
-    uint32_t handle{};
-    uint16_t type{};
 };
 
 enum class ClassKind : uint8_t { ground, aircraft };
@@ -84,24 +81,6 @@ bool same_text(const char* text, std::size_t length, const char* literal) noexce
         return false;
     const std::size_t literal_length = std::strlen(literal);
     return length == literal_length && std::memcmp(text, literal, length) == 0;
-}
-
-bool names_equal(
-    const char* left, std::size_t left_length, const char* right, std::size_t right_length
-) noexcept {
-    if (left == nullptr || right == nullptr || left_length != right_length)
-        return false;
-    for (std::size_t i = 0; i < left_length; ++i) {
-        auto a = static_cast<unsigned char>(left[i]);
-        auto b = static_cast<unsigned char>(right[i]);
-        if (a >= 'A' && a <= 'Z')
-            a = static_cast<unsigned char>(a - 'A' + 'a');
-        if (b >= 'A' && b <= 'Z')
-            b = static_cast<unsigned char>(b - 'A' + 'a');
-        if (a != b)
-            return false;
-    }
-    return true;
 }
 
 void copy_text(char* dest, std::size_t room, const char* text, std::size_t length) noexcept {
@@ -179,39 +158,6 @@ void remember_type_name(
         copy_decimal(name, room, static_cast<lua_Integer>(type));
     else
         copy_text(name, room, text, length);
-}
-
-uint32_t
-collect_classes(const match_runtime::Match& match, KnownClass* out, uint32_t room) noexcept {
-    const oa::World& world = match.state();
-    uint32_t count = 0;
-    if (world.unit_defs == nullptr || out == nullptr)
-        return 0;
-    for (uint32_t type = 1; type < world.unit_def_count; ++type) {
-        const uint32_t handle = world.unit_defs[type].move_class;
-        if (handle == 0)
-            continue;
-        bool seen = false;
-        for (uint32_t held = 0; held < count; ++held) {
-            if (out[held].handle == handle)
-                seen = true;
-        }
-        if (seen || count >= room)
-            continue;
-        out[count].handle = handle;
-        out[count].type = static_cast<uint16_t>(type);
-        ++count;
-    }
-    for (uint32_t i = 1; i < count; ++i) {
-        const KnownClass item = out[i];
-        uint32_t slot = i;
-        while (slot > 0 && out[slot - 1].handle > item.handle) {
-            out[slot] = out[slot - 1];
-            --slot;
-        }
-        out[slot] = item;
-    }
-    return count;
 }
 
 bool class_named(
@@ -863,7 +809,7 @@ static int method_classes(lua_State* lua) {
         if (grid == nullptr)
             continue;
         const auto* definition = seat->match->unit_definition(known[i].type);
-        lua_createtable(lua, 0, 4);
+        lua_createtable(lua, 0, 8);
         if (definition == nullptr)
             lua_pushstring(lua, "");
         else
@@ -877,6 +823,19 @@ static int method_classes(lua_State* lua) {
         lua_setfield(lua, -2, "footprint_x");
         lua_pushinteger(lua, static_cast<lua_Integer>(grid->footprint_z()));
         lua_setfield(lua, -2, "footprint_z");
+        const int16_t max_water_depth = definition == nullptr ? 0 : definition->max_water_depth;
+        const int16_t min_water_depth = definition == nullptr ? 0 : definition->min_water_depth;
+        const int slope = definition == nullptr ? 0 : static_cast<int>(definition->max_slope);
+        const int water_slope =
+            definition == nullptr ? 0 : static_cast<int>(definition->max_water_slope);
+        lua_pushinteger(lua, static_cast<lua_Integer>(slope));
+        lua_setfield(lua, -2, "max_slope");
+        lua_pushinteger(lua, static_cast<lua_Integer>(water_slope));
+        lua_setfield(lua, -2, "max_water_slope");
+        lua_pushinteger(lua, static_cast<lua_Integer>(min_water_depth));
+        lua_setfield(lua, -2, "min_water_depth");
+        lua_pushinteger(lua, static_cast<lua_Integer>(max_water_depth));
+        lua_setfield(lua, -2, "max_water_depth");
         lua_rawseti(lua, -2, row);
         ++row;
     }
@@ -963,10 +922,10 @@ static int method_reachable(lua_State* lua) {
         build.tick = seat->match->state().game.tick;
         SightView sight;
         if (!seat->full_awareness) {
-            const auto& grid = seat->match->sight();
+            const auto mapped = seat->match->seat_mapped(seat->player);
             sight.grid = used.grid;
-            sight.bits = grid.player_bits.data();
-            sight.bit_count = grid.player_bits.size();
+            sight.bits = mapped.data();
+            sight.bit_count = mapped.size();
             sight.world_width = seat->match->spatial().terrain_width;
             sight.world_height = seat->match->spatial().terrain_height;
             sight.player = seat->player;
@@ -1142,6 +1101,10 @@ static int map_index(lua_State* lua) {
         lua_pushcfunction(lua, method_route);
         return 1;
     }
+    if (const lua_CFunction terrain = terrain_method(key, length)) {
+        lua_pushcfunction(lua, terrain);
+        return 1;
+    }
     Seat* seat = seat_of(lua);
     if (seat == nullptr) {
         lua_pushnil(lua);
@@ -1156,6 +1119,8 @@ static int map_index(lua_State* lua) {
         lua_pushnil(lua);
         return 1;
     }
+    if (push_terrain_field(lua, *seat, key, length))
+        return 1;
     if (same_text(key, length, "name"))
         return map_name(lua, *seat);
     if (same_text(key, length, "path"))
@@ -1204,6 +1169,30 @@ static int map_index(lua_State* lua) {
         lua_pushinteger(
             lua, static_cast<lua_Integer>(seat->match->environment_wind().maximum_strength)
         );
+        return 1;
+    }
+    if (same_text(key, length, "gravity")) {
+        if (seat->match == nullptr) {
+            lua_pushnil(lua);
+            return 1;
+        }
+        lua_pushinteger(lua, static_cast<lua_Integer>(seat->match->scenario_gravity()));
+        return 1;
+    }
+    if (same_text(key, length, "lava")) {
+        if (seat->match == nullptr) {
+            lua_pushnil(lua);
+            return 1;
+        }
+        lua_pushinteger(lua, static_cast<lua_Integer>(seat->match->lava_world()));
+        return 1;
+    }
+    if (same_text(key, length, "water_damage")) {
+        if (seat->match == nullptr) {
+            lua_pushnil(lua);
+            return 1;
+        }
+        lua_pushinteger(lua, static_cast<lua_Integer>(seat->match->state().environment_damage));
         return 1;
     }
     if (same_text(key, length, "surface_metal")) {

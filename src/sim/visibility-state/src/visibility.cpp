@@ -5,9 +5,13 @@
 #include "oa/sim/sight.hpp"
 #include <bit>
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdlib>
 #include <charconv>
 #include <cstdint>
+#include <optional>
+#include <span>
 
 namespace oa::sim::visibility_state {
 const TerrainCell* TerrainGrid::at(int32_t x, int32_t z) const noexcept {
@@ -208,21 +212,23 @@ int32_t distance_band(int16_t sight_distance, std::size_t mask_count) noexcept {
     return band;
 }
 
-// Visits the grid cell under each opaque mask pixel, clipped to the grid.
+// Visits the grid cell under each opaque mask pixel, clipped to a grid of
+// `grid_width` by `grid_height` cells.
 template <class Visit>
 void visit_standard_stamp(
     int32_t center_x,
     int32_t center_z,
     const SightMask& mask,
-    const PlayerSightGrid& grid,
+    int32_t grid_width,
+    int32_t grid_height,
     Visit visit
 ) noexcept {
     auto end_x = static_cast<int32_t>(mask.width);
-    if (grid.width <= end_x + center_x)
-        end_x = grid.width - center_x;
+    if (grid_width <= end_x + center_x)
+        end_x = grid_width - center_x;
     auto end_z = static_cast<int32_t>(mask.height);
-    if (grid.height <= end_z + center_z)
-        end_z = grid.height - center_z;
+    if (grid_height <= end_z + center_z)
+        end_z = grid_height - center_z;
     const auto begin_x = center_x < 0 ? -center_x : 0;
     const auto begin_z = center_z < 0 ? -center_z : 0;
     for (auto z = begin_z; z < end_z; ++z)
@@ -231,7 +237,7 @@ void visit_standard_stamp(
                     [static_cast<std::size_t>(z) * mask.width + static_cast<std::size_t>(x)] !=
                 mask.transparent)
                 visit(
-                    static_cast<std::size_t>(center_z + z) * static_cast<std::size_t>(grid.width) +
+                    static_cast<std::size_t>(center_z + z) * static_cast<std::size_t>(grid_width) +
                     static_cast<std::size_t>(center_x + x)
                 );
 }
@@ -292,6 +298,63 @@ void visit_altitude_stamp(
     }
 }
 
+// Visits each cell a placed stamp covers under the rules, as often as its
+// count counts it: the altitude rays for a stamp on the altitude grid, or
+// the opaque pixels of its mask band.
+template <class Visit>
+void visit_rule_stamp(
+    const SightStamp& stamp,
+    std::span<const SightMask> masks,
+    const AltitudeSightData* altitude,
+    uint16_t rules,
+    int32_t grid_width,
+    int32_t grid_height,
+    Visit visit
+) noexcept {
+    if ((rules & altitude_sight_algorithm) != 0) {
+        if (altitude != nullptr && inside_altitude_grid(stamp.center_x, stamp.center_z, *altitude))
+            visit_altitude_stamp(stamp, *altitude, grid_width, visit);
+        return;
+    }
+    // A band outside the mask table stamps nothing.
+    if (stamp.band >= masks.size())
+        return;
+    visit_standard_stamp(
+        stamp.center_x, stamp.center_z, masks[stamp.band], grid_width, grid_height, visit
+    );
+}
+
+// Where altitude sight puts a stamp: the cell under its position, raised by
+// half its altitude, and that altitude, Y plus the model height in a byte.
+struct AltitudePlacement {
+    int32_t x{};
+    int32_t z{};
+    int32_t altitude{};
+};
+
+AltitudePlacement altitude_placement(const SightStamp& stamp) noexcept {
+    const auto x = high_word(stamp.position_x) >> sight_cell_shift;
+    const auto altitude =
+        std::clamp(high_word(stamp.position_y) + stamp.model_height, 0, highest_altitude);
+    const auto z = (high_word(stamp.position_z) - (altitude >> 1)) >> sight_cell_shift;
+    return {x, z, altitude};
+}
+
+// The standard stamp's cell and mask band for a descriptor's position.
+SightProjection
+project_with_masks(const SightStamp& stamp, std::span<const SightMask> masks) noexcept {
+    if (masks.empty())
+        return {stamp.center_x, stamp.center_z, stamp.band};
+    const auto band = distance_band(stamp.sight_distance, masks.size());
+    const auto& mask = masks[static_cast<std::size_t>(band)];
+    return {
+        stamp.position_x / sight_cell_fixed - mask.offset_x,
+        stamp.position_z / sight_cell_fixed -
+            high_word(stamp.position_y) / height_per_projected_row - mask.offset_z,
+        band
+    };
+}
+
 // The steps adding and removing a stamp add to each count it covers; the
 // counts wrap, and their low byte wraps as 3.1c's byte count does.
 constexpr uint16_t coverage_added = 1;
@@ -306,16 +369,15 @@ void count_area_coverage(const SightStamp& stamp, SightContext& context, uint16_
     const auto count = [&](std::size_t cell) {
         coverage[cell] = static_cast<uint16_t>(coverage[cell] + step);
     };
-    if ((context.visibility_flags & altitude_sight_algorithm) != 0) {
-        const auto& altitude = *context.altitude;
-        if (inside_altitude_grid(stamp.center_x, stamp.center_z, altitude))
-            visit_altitude_stamp(stamp, altitude, grid.width, count);
-        return;
-    }
-    // A band outside the mask table stamps nothing.
-    if (stamp.band >= context.masks.size())
-        return;
-    visit_standard_stamp(stamp.center_x, stamp.center_z, context.masks[stamp.band], grid, count);
+    visit_rule_stamp(
+        stamp,
+        context.masks,
+        context.altitude,
+        context.visibility_flags,
+        grid.width,
+        grid.height,
+        count
+    );
 }
 
 // Allied vision keeps a player's coverage on this machine only while the
@@ -353,27 +415,41 @@ void adjust_area_coverage(SightStamp& stamp, SightContext& context, uint16_t ste
         count_for(owner);
 }
 
+} // namespace
+
+SightStamp type_sight_stamp(
+    const oa::UnitDef& def,
+    const oa::FixedVec3& position,
+    uint8_t owner,
+    uint8_t minimum_height_cell
+) noexcept {
+    SightStamp stamp{};
+    stamp.owner = owner;
+    stamp.sight_distance = def.sight_distance;
+    stamp.model_height = static_cast<uint8_t>(static_cast<uint32_t>(def.model_height) >> 16U);
+    stamp.position_x = position.x;
+    const oa_fixed height = position.y;
+    stamp.position_y = std::max(height, sight_floor(minimum_height_cell));
+    stamp.position_z = position.z;
+    return stamp;
+}
+
 SightStamp unit_sight_stamp(
     const oa::Unit& unit,
     const oa::UnitDef& def,
     const oa::Player& owner,
     uint8_t minimum_height_cell
 ) noexcept {
-    SightStamp stamp{};
-    stamp.owner = owner.index;
+    SightStamp stamp = type_sight_stamp(def, unit.position, owner.index, minimum_height_cell);
     const uint16_t sight_center_x = unit.sight_center_x;
     const uint16_t sight_center_z = unit.sight_center_z;
     stamp.center_x = std::bit_cast<int16_t>(sight_center_x);
     stamp.center_z = std::bit_cast<int16_t>(sight_center_z);
-    stamp.sight_distance = def.sight_distance;
-    stamp.model_height = static_cast<uint8_t>(static_cast<uint32_t>(def.model_height) >> 16U);
     stamp.band = unit.sight_band;
-    stamp.position_x = unit.position.x;
-    const oa_fixed height = unit.position.y;
-    stamp.position_y = std::max(height, sight_floor(minimum_height_cell));
-    stamp.position_z = unit.position.z;
     return stamp;
 }
+
+namespace {
 
 void store_unit_stamp(oa::Unit& unit, const SightStamp& stamp) noexcept {
     unit.sight_center_x = std::bit_cast<uint16_t>(stamp.center_x);
@@ -428,16 +504,7 @@ const char* sight_context_error(const SightContext& context) noexcept {
 }
 
 SightProjection project_sight_cell(const SightStamp& stamp, const SightContext& context) noexcept {
-    if (context.masks.empty())
-        return {stamp.center_x, stamp.center_z, stamp.band};
-    const auto band = distance_band(stamp.sight_distance, context.masks.size());
-    const auto& mask = context.masks[static_cast<std::size_t>(band)];
-    return {
-        stamp.position_x / sight_cell_fixed - mask.offset_x,
-        stamp.position_z / sight_cell_fixed -
-            high_word(stamp.position_y) / height_per_projected_row - mask.offset_z,
-        band
-    };
+    return project_with_masks(stamp, context.masks);
 }
 
 void add_area_coverage(const SightStamp& stamp, SightContext& context) noexcept {
@@ -471,7 +538,8 @@ void map_area(const SightStamp& stamp, SightContext& context) noexcept {
             stamp.center_x,
             stamp.center_z,
             context.masks[static_cast<std::size_t>(band)],
-            grid,
+            grid.width,
+            grid.height,
             mark
         );
     }
@@ -498,10 +566,10 @@ void share_mapped_cells(PlayerSightGrid& grid, uint8_t from, uint8_t to) noexcep
 void update_area_coverage(SightStamp& stamp, SightContext& context) noexcept {
     const auto rules = context.visibility_flags;
     if ((rules & altitude_sight_algorithm) != 0) {
-        const auto x = high_word(stamp.position_x) >> sight_cell_shift;
-        const auto altitude =
-            std::clamp(high_word(stamp.position_y) + stamp.model_height, 0, highest_altitude);
-        const auto z = (high_word(stamp.position_z) - (altitude >> 1)) >> sight_cell_shift;
+        const auto placed = altitude_placement(stamp);
+        const auto x = placed.x;
+        const auto altitude = placed.altitude;
+        const auto z = placed.z;
         if (stamp.center_x == x && stamp.center_z == z &&
             std::abs(static_cast<int32_t>(stamp.band) - altitude) < altitude_restamp_distance)
             return;
@@ -569,6 +637,60 @@ void clear_unit_sight(
     const oa::Unit& unit, const oa::UnitDef& def, const oa::Player& owner, SightContext& context
 ) noexcept {
     remove_area_coverage(unit_sight_stamp(unit, def, owner, context.minimum_height_cell), context);
+}
+
+std::optional<std::array<int32_t, 2>>
+point_sight_cell(const std::array<uint32_t, 3>& position, int32_t width, int32_t height) noexcept {
+    const auto whole = [](uint32_t word) {
+        return static_cast<int32_t>(std::bit_cast<int16_t>(static_cast<uint16_t>(word >> 16U)));
+    };
+    const auto x = whole(position[0]) >> sight_cell_shift;
+    const auto z = (whole(position[2]) - (whole(position[1]) >> 1)) >> sight_cell_shift;
+    if (static_cast<uint32_t>(x) >= static_cast<uint32_t>(width) ||
+        static_cast<uint32_t>(z) >= static_cast<uint32_t>(height))
+        return std::nullopt;
+    return std::array<int32_t, 2>{x, z};
+}
+
+SightStamp place_sight_stamp(SightStamp stamp, const SightTables& tables) noexcept {
+    if ((tables.visibility_flags & altitude_sight_algorithm) != 0) {
+        const auto placed = altitude_placement(stamp);
+        stamp.center_x = static_cast<int16_t>(placed.x);
+        stamp.center_z = static_cast<int16_t>(placed.z);
+        const bool inside = tables.altitude != nullptr &&
+                            inside_altitude_grid(placed.x, placed.z, *tables.altitude);
+        stamp.band = inside ? static_cast<uint8_t>(placed.altitude) : uint8_t{0};
+        return stamp;
+    }
+    const auto cell = project_with_masks(stamp, tables.masks);
+    stamp.center_x = static_cast<int16_t>(cell.center_x);
+    stamp.center_z = static_cast<int16_t>(cell.center_z);
+    stamp.band = static_cast<uint8_t>(cell.band);
+    return stamp;
+}
+
+uint32_t visit_covered_cells(
+    const SightStamp& stamp, const SightTables& tables, void* context, CoveredCellVisit visit
+) noexcept {
+    uint32_t visited = 0;
+    if (tables.width <= 0 || tables.height <= 0)
+        return visited;
+    const auto width = static_cast<std::size_t>(tables.width);
+    const auto each = [&](std::size_t cell) {
+        ++visited;
+        if (visit != nullptr)
+            visit(context, static_cast<int32_t>(cell % width), static_cast<int32_t>(cell / width));
+    };
+    visit_rule_stamp(
+        stamp,
+        tables.masks,
+        tables.altitude,
+        tables.visibility_flags,
+        tables.width,
+        tables.height,
+        each
+    );
+    return visited;
 }
 
 void remember_sight(
