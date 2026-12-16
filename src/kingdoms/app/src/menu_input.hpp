@@ -26,6 +26,10 @@
 #include <variant>
 #include <vector>
 
+namespace oa::kingdoms::ui::gui {
+struct WindowMessage;
+}
+
 namespace oa::kingdoms {
 struct KingdomsGame;
 struct KingdomsWindow;
@@ -73,6 +77,14 @@ namespace oa::kingdoms::app {
 struct PictureCache;
 class GameSound;
 
+/// Converts menu input to the chooser's desktop coordinates and key codes.
+/// @param event event from the window or input script
+/// @param[in,out] dragging whether the left button is down
+/// @param[out] message desktop event when handled
+/// @return true for pointer events and key presses
+[[nodiscard]] bool
+chooser_message(const MenuEvent& event, bool& dragging, ui::gui::WindowMessage& message);
+
 /// The key codes the menu reads.
 namespace menu_keys {
 /// The Enter key.
@@ -84,6 +96,11 @@ inline constexpr int32_t tab = 9;
 inline constexpr int32_t f1 = 0x4000003a;
 /// The F2 key.
 inline constexpr int32_t f2 = 0x4000003b;
+inline constexpr int32_t del = 0x7f;
+inline constexpr int32_t home = 0x4000004a;
+inline constexpr int32_t page_up = 0x4000004b;
+inline constexpr int32_t end = 0x4000004d;
+inline constexpr int32_t page_down = 0x4000004e;
 inline constexpr int32_t right = 0x4000004f;
 inline constexpr int32_t left = 0x40000050;
 inline constexpr int32_t down = 0x40000051;

@@ -1,0 +1,272 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Check the route from application input to the active profile's save requests.
+#include "oa/kingdoms/app/start.hpp"
+#include "menu_input.hpp"
+#include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/game_data.hpp"
+#include "oa/test/scratch_directory.hpp"
+#include "saved_bank.hpp"
+#ifdef OA_KINGDOMS_TEST_WINDOW
+#include "window.hpp"
+#include <SDL3/SDL.h>
+#endif
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace {
+namespace fs = std::filesystem;
+using namespace oa::kingdoms::app;
+using namespace oa::kingdoms::ui::screens_loadsave;
+using oa::kingdoms::ui::gui::WindowMessage;
+
+void desktop_input() {
+    bool held = false;
+    WindowMessage message{};
+    const auto chooser_key = [&](int32_t key, int32_t expected) {
+        OA_CHECK(chooser_message({MenuEvent::Kind::key, 0, 0, key}, held, message));
+        OA_CHECK(message.code == 6 && message.key == expected);
+        OA_CHECK(!chooser_message({MenuEvent::Kind::key_up, 0, 0, key}, held, message));
+    };
+    const auto check = [&](int32_t key, int32_t expected) {
+        OA_CHECK(menu_key(static_cast<uint32_t>(key)) == key);
+        chooser_key(key, expected);
+    };
+    check(menu_keys::up, 0x194);
+    check(menu_keys::down, 0x196);
+    check(menu_keys::left, 0x193);
+    check(menu_keys::right, 0x195);
+    check(8, 8);
+    check(13, 13);
+    check('f', 'f');
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    chooser_key(SDLK_HOME, 0x18f);
+    chooser_key(SDLK_END, 0x190);
+    chooser_key(SDLK_PAGEUP, 0x191);
+    chooser_key(SDLK_PAGEDOWN, 0x192);
+    chooser_key(SDLK_DELETE, 0x18e);
+    Window window;
+    window.open("Load and save", 640, 480);
+    OA_CHECK(window.pump(0));
+    for (uint8_t clicks = 1; clicks <= 3; ++clicks) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        event.button.button = SDL_BUTTON_LEFT;
+        event.button.clicks = clicks;
+        event.button.x = 161;
+        event.button.y = 141;
+        OA_CHECK(SDL_PushEvent(&event));
+        event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+        OA_CHECK(SDL_PushEvent(&event));
+        std::vector<MenuEvent> events;
+        OA_CHECK(window.pump(0, events));
+        int count = 0;
+        for (auto& input : events) {
+            if (input.kind != MenuEvent::Kind::press && input.kind != MenuEvent::Kind::release)
+                continue;
+            OA_CHECK(input.double_click == (clicks == 2));
+            OA_CHECK(chooser_message(input, held, message));
+            OA_CHECK(message.x == 161 && message.y == 141);
+            if (count++ == 0) {
+                OA_CHECK(message.code == (clicks == 2 ? 0x203 : 0x201));
+                OA_CHECK(held && message.buttons == 1);
+                OA_CHECK(chooser_message({MenuEvent::Kind::move, 165, 142}, held, message));
+                OA_CHECK(
+                    message.code == 0x200 && message.buttons == 1 && message.x == 165 &&
+                    message.y == 142
+                );
+            } else {
+                OA_CHECK(message.code == 0x202 && !held && message.buttons == 0);
+            }
+        }
+        OA_CHECK(count == 2);
+    }
+    window.close();
+#endif
+}
+
+void activation(const fs::path& installed) {
+    oa::AssetStore assets(installed);
+    assets.discover(oa::kingdoms_discovery_plan());
+    const auto bytes = assets.read("guis/f2menuskirmish.gui");
+    const auto doc = oa::formats::gui::parse(
+        {reinterpret_cast<const char*>(bytes.bytes.data()), bytes.bytes.size()}
+    );
+    OA_CHECK(doc.ok());
+    MenuInput menu(doc.value->roots.at(0));
+    for (int x : {358, 442}) {
+        (void)menu.handle({MenuEvent::Kind::move, x, 139});
+        (void)menu.handle({MenuEvent::Kind::press, x, 139});
+        OA_CHECK(menu.take_choice().empty());
+        (void)menu.handle({MenuEvent::Kind::release, x, 139});
+        OA_CHECK(menu.take_choice() == (x == 358 ? "LoadGame" : "SaveGame"));
+        (void)menu.handle({MenuEvent::Kind::move, 0, 0});
+        OA_CHECK(menu.take_choice().empty());
+    }
+}
+
+void requests(const fs::path& installed) {
+    const auto home = oa::test::make_scratch_directory("kingdoms-save-input");
+    std::vector<SaveRequest> received;
+    SaveSession session{
+        home / "SavedGames" / "Marin", SaveMode::skirmish, "Marin", [&](const SaveRequest& r) {
+            received.push_back(r);
+        }
+    };
+    Launch launch;
+    launch.folder = installed;
+    launch.saves = &session;
+    launch.headless = true;
+    launch.skip_intro = true;
+    launch.mute = true;
+    launch.input_events = home / "events.json";
+    launch.snapshot = home / "frame.ppm";
+    launch.frame_limit = 6;
+    std::string output;
+    const auto play = [&](int button, std::string_view keys, bool empty = false) {
+        received.clear();
+        std::ofstream events(launch.input_events);
+        events
+            << R"({"steps":[{"frame":2,"events":[{"kind":"pointer_move","x":121,"y":298},{"kind":"key_down","scancode":59,"keycode":1073741883},{"kind":"key_up","scancode":59,"keycode":1073741883}]},{"frame":3,"events":[{"kind":"pointer_move","x":)"
+            << button
+            << R"(,"y":139},{"kind":"button_down"},{"kind":"button_up"}]},{"frame":4,"events":[)"
+            << keys << "]}]}";
+        events.close();
+        std::ostringstream report;
+        auto* previous = std::cout.rdbuf(report.rdbuf());
+        const int status = run(launch);
+        std::cout.rdbuf(previous);
+        OA_CHECK(status == 0);
+        output = report.str();
+        const auto pause = session.mode == SaveMode::campaign ? "OA screen f2menusingleplayer"
+                                                              : "OA screen f2menuskirmish";
+        OA_CHECK(output.find(pause) != std::string::npos);
+        OA_CHECK(
+            output.find(
+                empty ? "NO_SAVED_GAMES"
+                      : (button == 358 ? "OA screen loadgame" : "OA screen savegame")
+            ) != std::string::npos
+        );
+        if (launch.saves)
+            OA_CHECK(output.find("The preview has no battle") == std::string::npos);
+        std::ifstream picture(launch.snapshot, std::ios::binary);
+        OA_CHECK(picture.good());
+        return std::string(std::istreambuf_iterator<char>(picture), {});
+    };
+    const auto cancel = play(442, R"({"kind":"key_down","scancode":41,"keycode":27})");
+    OA_CHECK(received.empty() && !fs::exists(session.folder));
+    // An empty Load closes on opening and reports the notice over the pause menu.
+    (void)play(
+        358,
+        R"({"kind":"pointer_move","x":442,"y":139},{"kind":"button_down"},{"kind":"button_up"})",
+        true
+    );
+    OA_CHECK(received.empty() && output.find("OA screen savegame") != std::string::npos);
+    OA_CHECK(output.find("OA screen loadgame") == std::string::npos);
+    const auto saved = play(
+        442,
+        R"({"kind":"key_down","scancode":9,"keycode":102},{"kind":"key_down","scancode":40,"keycode":13})"
+    );
+    OA_CHECK(saved == cancel && fs::is_directory(session.folder));
+    OA_CHECK(
+        received.size() == 1 && !received.front().loading &&
+        received.front().mode == session.mode && received.front().path == session.folder / "f.tak"
+    );
+    const auto first = session.folder / "one.tak";
+    const auto second = session.folder / "two.tak";
+    test::write_bank(first, "Aramon", "Terrace", "Abnar's Terrace.ota", 1);
+    test::write_bank(second, "Veruna", "Vale", "Abnar's Terrace.OTA", 7);
+    fs::last_write_time(second, fs::last_write_time(first) - std::chrono::seconds(10));
+    const auto north = play(358, "");
+    OA_CHECK(received.empty());
+    test::write_bank(first, "Aramon", "Terrace", "Abnar's Terrace.ota", 255);
+    const auto south = play(358, "");
+    OA_CHECK(received.empty() && north != south);
+    const auto moved = play(358, R"({"kind":"pointer_move","x":181,"y":139})");
+    OA_CHECK(received.empty() && moved != south);
+    // A secondary click on Delete must leave the selected save alone.
+    (void)play(
+        358,
+        R"({"kind":"pointer_move","x":221,"y":342},{"kind":"button_down","button":"right"},{"kind":"button_up","button":"right"})"
+    );
+    OA_CHECK(received.empty() && fs::exists(first) && fs::exists(second));
+    const auto loaded = play(
+        358,
+        R"({"kind":"key_down","scancode":81,"keycode":1073741905},{"kind":"key_down","scancode":40,"keycode":13})"
+    );
+    OA_CHECK(loaded != south);
+    OA_CHECK(
+        received.size() == 1 && received.front().loading && received.front().path == second &&
+        received.front().max_units == 321 && received.front().mode == SaveMode::skirmish
+    );
+    session.mode = SaveMode::campaign;
+    const auto book = play(358, R"({"kind":"key_down","scancode":40,"keycode":13})");
+    OA_CHECK(
+        received.size() == 1 && received.front().mode == SaveMode::campaign &&
+        received.front().loading && received.front().campaign == "the iron plague.tdf" &&
+        received.front().path == first
+    );
+    OA_CHECK(play(358, R"({"kind":"key_down","scancode":41,"keycode":27})") == book);
+    OA_CHECK(received.empty());
+    // Cancel leaves the pause panel able to open Save. A corrupt exit returns
+    // to the title menu, where the same click must not open a second chooser.
+    (void)play(
+        358,
+        R"({"kind":"key_down","scancode":41,"keycode":27},{"kind":"pointer_move","x":442,"y":139},{"kind":"button_down"},{"kind":"button_up"})"
+    );
+    OA_CHECK(received.empty() && output.find("OA screen savegame") != std::string::npos);
+    session.mode = SaveMode::skirmish;
+    std::ofstream(first, std::ios::trunc) << "damaged";
+    const auto corrupt = play(358, R"({"kind":"key_down","scancode":40,"keycode":13})");
+    OA_CHECK(received.empty() && corrupt != loaded && corrupt != south);
+    (void)play(
+        358,
+        R"({"kind":"key_down","scancode":40,"keycode":13},{"kind":"pointer_move","x":442,"y":139},{"kind":"button_down"},{"kind":"button_up"})"
+    );
+    OA_CHECK(received.empty() && output.find("SAVED_GAME_CURRUPT") != std::string::npos);
+    OA_CHECK(output.find("OA screen savegame") == std::string::npos);
+#ifdef __linux__
+    // The Linux preview resolves its default save directory under HOME.
+    const auto* env = std::getenv("HOME");
+    const std::string previous_home = env ? env : "";
+    if (::setenv("HOME", home.c_str(), 1) == 0) {
+        launch.saves = nullptr;
+        (void)play(
+            442,
+            R"({"kind":"key_down","scancode":9,"keycode":102},{"kind":"key_down","scancode":40,"keycode":13})"
+        );
+        const auto preview =
+            home / "Documents" / "Open Annihilation" / "kingdoms" / "Saves" / "f.tak";
+        OA_CHECK(output.find("OA save skirmish " + preview.string()) != std::string::npos);
+        OA_CHECK(output.find("The preview has no battle") != std::string::npos);
+        OA_CHECK(received.empty() && !fs::exists(preview));
+        if (previous_home.empty())
+            (void)::unsetenv("HOME");
+        else
+            (void)::setenv("HOME", previous_home.c_str(), 1);
+    }
+#endif
+    fs::remove_all(home);
+}
+} // namespace
+
+int main() {
+    desktop_input();
+    const auto installed = oa::test::kingdoms_game_directory();
+    if (!installed.empty()) {
+        activation(installed);
+        requests(installed);
+    } else if (oa::test::kingdoms_game_data_required())
+        (void)oa::test::require_kingdoms_game_directory("the Kingdoms pause menu");
+    return oa::test::check_exit_status();
+}

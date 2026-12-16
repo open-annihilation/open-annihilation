@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The saved-game dialog above the paused menu.
+#pragma once
+
+#include "oa/formats/gui.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/ui/gui/window.hpp"
+
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace oa::kingdoms::ui::screens_loadsave {
+
+/// The mission kinds used by the pause menu and the saved game reader.
+enum class SaveMode { campaign = 1, skirmish = 2, multiplayer = 3 };
+
+/// A validated selection for the match owner. A load can also set a unit limit.
+struct SaveRequest {
+    bool loading{};
+    SaveMode mode{SaveMode::skirmish};
+    std::filesystem::path path{};
+    std::optional<int32_t> max_units{};
+    std::string campaign{};
+};
+
+/// The active player's save directory and the receiver of accepted requests.
+struct SaveSession {
+    std::filesystem::path folder{};
+    SaveMode mode{SaveMode::skirmish};
+    std::string player{};
+    std::function<void(const SaveRequest&)> accept{};
+};
+
+/// One installed dialog. A match owner consumes the requested path on acceptance.
+class Chooser {
+  public:
+
+    /// A save or restore request still needs the match that owns it.
+    enum class Action { none, cancel, save, load, corrupt };
+
+    /// Opens from a LoadGame or SaveGame button.
+    /// @param assets current game's mounted archives
+    /// @param session current profile, mode and match owner
+    /// @param button name of the activated control
+    Chooser(const AssetStore& assets, SaveSession session, std::string_view button);
+
+    /// Releases the panel, file list and any open preview.
+    ~Chooser();
+
+    /// Routes pointer and keyboard messages to the active dialog.
+    /// @param event desktop message in screen coordinates
+    void input(const gui::WindowMessage& event);
+
+    /// Returns the panel with the visible rows and captions for drawing.
+    [[nodiscard]] formats::gui::Widget panel() const;
+
+    /// Returns the action, or none while the dialog is open.
+    [[nodiscard]] Action action() const;
+    /// Returns the current notice, empty without one.
+    [[nodiscard]] const std::string& notice() const;
+    /// Returns the current 16-bit radar preview, empty between missions.
+    [[nodiscard]] std::span<const uint16_t> radar() const;
+    /// Returns the row length in samples for the preview.
+    [[nodiscard]] int32_t radar_width() const;
+
+  private:
+
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
+} // namespace oa::kingdoms::ui::screens_loadsave

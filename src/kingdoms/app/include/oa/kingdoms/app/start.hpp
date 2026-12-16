@@ -19,6 +19,10 @@
 #include <string>
 #include <string_view>
 
+namespace oa::kingdoms::ui::screens_loadsave {
+struct SaveSession;
+}
+
 namespace oa::kingdoms::app {
 
 /// What one start of Kingdoms is asked to do.
@@ -56,6 +60,8 @@ struct Launch {
     /// Requested skirmish display size in pixels, zero for the default view.
     int match_width{};
     int match_height{};
+    /// Active profile and match request receiver, borrowed for run(). Empty for the menu preview.
+    const ui::screens_loadsave::SaveSession* saves{};
 };
 
 /// Starts Kingdoms, reaches the main menu, draws its background picture and

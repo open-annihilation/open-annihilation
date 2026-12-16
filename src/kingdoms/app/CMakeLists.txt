@@ -25,6 +25,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui oa-kingdoms-ui-gui
   oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
+  oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
   oa-app-shell-script-save
@@ -226,6 +227,7 @@ if(BUILD_TESTING)
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   target_include_directories(oa-kingdoms-app-data-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-ui-screens-movies oa-kingdoms-platform
+    oa-kingdoms-ui-screens-loadsave
     oa-formats-gui oa-audio-output oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-kingdoms-ui-shell
     oa-platform-shims oa-platform-preferences oa-base-bytes oa-kingdoms-data-languages)
   add_test(NAME kingdoms-app-data COMMAND oa-kingdoms-app-data-test)
@@ -236,6 +238,7 @@ if(BUILD_TESTING)
     target_include_directories(oa-kingdoms-app-sound-test PRIVATE src)
     target_link_libraries(oa-kingdoms-app-sound-test PRIVATE oa-kingdoms-app oa-audio-sdl ${oa_kingdoms_app_test_pattern}
       oa-kingdoms-audio-sound oa-kingdoms-audio-music oa-kingdoms-platform oa-platform-preferences
+      oa-kingdoms-ui-screens-loadsave
       oa-kingdoms-ui-screens-movies oa-formats-gui oa-app-automation-input oa-ui-key-bindings
       oa-ui-settings oa-kingdoms-ui-shell oa-platform-shims oa-test-support oa-test-game-data oa-options)
     # Use the game's typefaces for the settings dialog and its slider hit areas.
@@ -249,6 +252,21 @@ if(BUILD_TESTING)
     set_property(TEST kingdoms-app-data APPEND PROPERTY ENVIRONMENT
       "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy" "SDL_RENDER_DRIVER=software")
   endif()
+
+  add_executable(oa-kingdoms-app-loadsave-test tests/loadsave_test.cpp)
+  target_include_directories(oa-kingdoms-app-loadsave-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-loadsave-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-ui-screens-loadsave oa-kingdoms-ui-screens-loadsave-test-bank
+    oa-kingdoms-present-surface oa-app-automation-input ${oa_kingdoms_app_test_pattern}
+    oa-test-support oa-test-game-data oa-options)
+  add_test(NAME kingdoms-app-loadsave COMMAND oa-kingdoms-app-loadsave-test)
+  if(OA_BUILD_PLATFORM)
+    target_compile_definitions(oa-kingdoms-app-loadsave-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
+    target_link_libraries(oa-kingdoms-app-loadsave-test PRIVATE SDL3::SDL3)
+    set_tests_properties(kingdoms-app-loadsave PROPERTIES
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+  endif()
+  oa_kingdoms_game_data_tests(kingdoms-app-loadsave)
 
   # Either the installed bundle itself or the unpacked demo distribution.
   set(oa_kingdoms_demo "$ENV{OA_KINGDOMS_DEMO_DIR}")

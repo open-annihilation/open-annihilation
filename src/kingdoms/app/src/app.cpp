@@ -39,6 +39,8 @@
 #include "oa/ui/settings/settings.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
+#include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/kingdoms/platform/options.hpp"
@@ -70,6 +72,10 @@ namespace oa::kingdoms::app {
 
 namespace {
 
+using ui::screens_loadsave::Chooser;
+using ui::screens_loadsave::SaveMode;
+using ui::screens_loadsave::SaveRequest;
+using ui::screens_loadsave::SaveSession;
 namespace settings = oa::ui::settings;
 namespace output = oa::kingdoms::present::output;
 using oa::kingdoms::present::surface::Frame;
@@ -235,6 +241,50 @@ bool compose_menu(Runtime& runtime) {
         fail(runtime, std::move(drawn.problem));
         return false;
     }
+    if (runtime.chooser) {
+        auto panel = runtime.chooser->panel();
+        auto& frame = *runtime.composed;
+        auto error = draw_panel(*runtime.store, panel, frame, runtime.pictures);
+        if (!error.empty()) {
+            fail(runtime, std::move(error));
+            return false;
+        }
+        auto radar = runtime.chooser->radar();
+        const auto stride = runtime.chooser->radar_width();
+        for (const auto& item : panel.children) {
+            const bool map = item.name.text == "RadarView" && !radar.empty();
+            if (!map && !(item.name.text == "FileName" && item.active))
+                continue;
+            for (int y = 0; y < item.height; ++y) {
+                for (int x = 0; x < item.width; ++x) {
+                    const int px = x + item.x, py = y + item.y;
+                    if (px < 0 || px >= frame.width() || py < 0 || py >= frame.height())
+                        continue;
+                    auto& dest =
+                        frame.pixels()[static_cast<std::ptrdiff_t>(py) * frame.stride() + px];
+                    if (map) {
+                        const auto pitch = static_cast<size_t>(stride);
+                        const auto row = static_cast<size_t>(y) * (radar.size() / pitch) /
+                                         static_cast<size_t>(item.height);
+                        dest = radar
+                            [row * pitch +
+                             static_cast<size_t>(x) * pitch / static_cast<size_t>(item.width)];
+                    } else {
+                        const auto colour = present::palette::pack_opaque(190, 175, 90);
+                        dest = static_cast<uint16_t>(
+                            ((dest >> 1) & 0x3def) + ((colour >> 1) & 0x3def)
+                        );
+                    }
+                }
+            }
+        }
+        auto controls =
+            draw_controls(*runtime.store, panel, frame, runtime.pictures, runtime.version);
+        if (!controls.problem.empty()) {
+            fail(runtime, std::move(controls.problem));
+            return false;
+        }
+    }
     if (runtime.story && runtime.story->reading) {
         auto& frame = *runtime.composed;
         auto& briefing = runtime.story->briefing;
@@ -271,7 +321,8 @@ bool compose_menu(Runtime& runtime) {
             }
         runtime.composed = std::move(behind);
     }
-    runtime.overlay.draw(&*runtime.composed, draw_pixel);
+    if (!runtime.chooser)
+        runtime.overlay.draw(&*runtime.composed, draw_pixel);
     return true;
 }
 
@@ -776,9 +827,13 @@ bool open_panel(Runtime& runtime, const char* name) {
 /// The play button under the pointer determines the preview dialog.
 bool open_pause(Runtime& runtime) {
     const auto hover = runtime.menu->hover_name();
-    const char* name = same_name(hover, "PlayComputer") ? "f2menuskirmish"
-                       : same_name(hover, "PlayPlayer") ? "f2menumultiplayer"
-                                                        : "f2menusingleplayer";
+    runtime.pause_mode = runtime.saves                      ? runtime.saves->mode
+                         : same_name(hover, "PlayComputer") ? SaveMode::skirmish
+                         : same_name(hover, "PlayPlayer")   ? SaveMode::multiplayer
+                                                            : SaveMode::campaign;
+    const char* name = runtime.pause_mode == SaveMode::skirmish      ? "f2menuskirmish"
+                       : runtime.pause_mode == SaveMode::multiplayer ? "f2menumultiplayer"
+                                                                     : "f2menusingleplayer";
     return open_panel(runtime, name);
 }
 
@@ -868,6 +923,61 @@ bool settings_event(settings::Overlay& overlay, const MenuEvent& event) {
         }
     }
     return false;
+}
+
+/// The F2 preview has no match to write or resume. Keep that visible on acceptance.
+void finish_chooser(Runtime& runtime) {
+    const auto action = runtime.chooser->action();
+    if (action == Chooser::Action::none)
+        return;
+    if (!runtime.chooser->notice().empty())
+        runtime.pending.push_back(runtime.chooser->notice());
+    runtime.chooser.reset();
+    runtime.dragging = false;
+    if (action == Chooser::Action::corrupt)
+        close_panel(runtime);
+}
+
+/// Keep the paused menu behind the dialog, with the same pointer and no click through.
+bool chooser_event(Runtime& runtime, const MenuEvent& event) {
+    ui::gui::WindowMessage message{};
+    if (!chooser_message(event, runtime.dragging, message))
+        return false;
+    if (event.kind == MenuEvent::Kind::move)
+        (void)runtime.menu->handle(event);
+    runtime.chooser->input(message);
+    finish_chooser(runtime);
+    return true;
+}
+
+/// Opens the selected pause menu action against the active session or its menu preview.
+void open_chooser(Runtime& runtime, std::string_view button) {
+    SaveSession session;
+    if (runtime.saves)
+        session = *runtime.saves;
+    else {
+        const auto& game = oa::platform::kingdoms();
+        session.folder = oa::platform::preferences::default_user_folder() /
+                         (runtime.demo ? game.demo_bundle_id : game.id) /
+                         oa::platform::application().saves_folder;
+        session.mode = runtime.pause_mode;
+        session.accept = [&runtime](const SaveRequest& request) {
+            const char* mode = request.mode == SaveMode::campaign      ? "campaign"
+                               : request.mode == SaveMode::multiplayer ? "multiplayer"
+                                                                       : "skirmish";
+            runtime.pending.emplace_back(
+                std::string(request.loading ? "OA load " : "OA save ") + mode + " " +
+                oa::platform::path_to_utf8(request.path)
+            );
+            runtime.pending.emplace_back("The preview has no battle to save or resume.");
+        };
+    }
+    runtime.chooser = std::make_unique<Chooser>(*runtime.store, std::move(session), button);
+    if (runtime.chooser->action() == Chooser::Action::none)
+        runtime.pending.emplace_back(
+            button == "LoadGame" ? "OA screen loadgame" : "OA screen savegame"
+        );
+    finish_chooser(runtime);
 }
 
 /// Report failed connections in the browser. Automated starts also fail the run.
@@ -1235,6 +1345,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     if (event.right && !runtime.showing_battle)
         return false;
+    if (runtime.chooser)
+        return chooser_event(runtime, event);
     const bool key = event.kind == MenuEvent::Kind::key;
     if (key || event.kind == MenuEvent::Kind::key_up)
         runtime.keyboard.update(event.key, key);
@@ -1427,7 +1539,11 @@ bool receive_input(void* context) {
         if (runtime.cinema.quit)
             return false;
         const auto choice = runtime.menu->take_choice();
-        if (same_name(choice, "Options") && open) {
+        if (runtime.covered_menu && !runtime.story &&
+            (choice == "LoadGame" || choice == "SaveGame")) {
+            open_chooser(runtime, choice);
+            changed = true;
+        } else if (same_name(choice, "Options") && open) {
             changed = runtime.overlay.handle(settings::Action::open_settings) || changed;
         } else if (same_name(choice, "Credits") && open) {
             auto movies = cinema.screens(*runtime.store);
@@ -1715,6 +1831,7 @@ int started(const Launch& launch) {
         }
     }
     Runtime runtime;
+    runtime.saves = launch.saves;
     if (launch.match_width || launch.match_height) {
         ui::hud::HudSize size{};
         ui::hud::reset_hud_size(size);

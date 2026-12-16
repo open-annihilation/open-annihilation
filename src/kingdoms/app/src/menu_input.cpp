@@ -88,7 +88,7 @@ constexpr std::string_view kPlainButtons[] = {
     "Resume",       "Proceed",  "Previous",      "Play",           "LoadSkirmish",
     "PlayerSide",   "MainMenu", "HostGame",      "Join",           "EnterTCPIPAddress",
     "Update",       "OK",       "Cancel",        "ChangeUser",     "NextPage",
-    "PreviousPage", "LoadGame"
+    "PreviousPage", "LoadGame", "SaveGame"
 };
 
 struct MovieBox {
@@ -115,6 +115,68 @@ enum class Role : uint8_t {
 };
 
 } // namespace
+
+bool chooser_message(const MenuEvent& event, bool& dragging, WindowMessage& message) {
+    const auto codes = ui::gui::window_codes();
+    constexpr auto keys = gui::toolkit_rules::keys();
+    message = {};
+    message.x = event.x;
+    message.y = event.y;
+    switch (event.kind) {
+    case MenuEvent::Kind::move:
+        message.code = codes.mouse_move;
+        break;
+    case MenuEvent::Kind::press: {
+        dragging = true;
+        constexpr int32_t left_double = 0x203;
+        message.code = event.double_click ? left_double : codes.left_down;
+        break;
+    }
+    case MenuEvent::Kind::release:
+        dragging = false;
+        message.code = codes.left_up;
+        break;
+    case MenuEvent::Kind::key:
+        message.code = codes.key_down;
+        switch (event.key) {
+        case menu_keys::del:
+            message.key = keys.del;
+            break;
+        case menu_keys::home:
+            message.key = keys.home;
+            break;
+        case menu_keys::end:
+            message.key = keys.end;
+            break;
+        case menu_keys::page_up:
+            message.key = keys.page_up;
+            break;
+        case menu_keys::page_down:
+            message.key = keys.page_down;
+            break;
+        case menu_keys::up:
+            message.key = keys.up;
+            break;
+        case menu_keys::down:
+            message.key = keys.down;
+            break;
+        case menu_keys::left:
+            message.key = keys.left;
+            break;
+        case menu_keys::right:
+            message.key = keys.right;
+            break;
+        default:
+            message.key = event.key;
+            break;
+        }
+        break;
+    default:
+        return false;
+    }
+    message.buttons = static_cast<uint32_t>(dragging);
+    return true;
+}
 
 int32_t menu_key(uint32_t keycode) noexcept {
     switch (keycode) {

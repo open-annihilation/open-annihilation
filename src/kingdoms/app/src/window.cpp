@@ -257,6 +257,7 @@ namespace {
             return false;
         made.kind = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? MenuEvent::Kind::press
                                                               : MenuEvent::Kind::release;
+        made.double_click = event.button.clicks == 2;
         made.x = static_cast<int32_t>(event.button.x);
         made.y = static_cast<int32_t>(event.button.y);
         return true;

@@ -26,9 +26,10 @@ struct MenuEvent {
     int32_t y{}; ///< the pointer's row
     /// A key's SDL code or a gamepad button's SDL number.
     int32_t key{};
-    bool system{};      ///< system key chord during a movie
-    bool focused{true}; ///< keyboard focus when the pointer event arrived
-    bool right{};       ///< secondary mouse button on a press or release
+    bool system{};       ///< system key chord during a movie
+    bool focused{true};  ///< keyboard focus when the pointer event arrived
+    bool right{};        ///< secondary mouse button on a press or release
+    bool double_click{}; ///< second click of a double click
 };
 
 } // namespace oa::kingdoms::app

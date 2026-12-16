@@ -13,6 +13,7 @@
 
 #include "oa/app/shell/game_hooks.hpp"
 #include "oa/kingdoms/platform/options.hpp"
+#include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/system.hpp"
@@ -86,6 +87,10 @@ struct Runtime {
     std::unique_ptr<MenuInput> covered_menu{};
     oa::formats::gui::Widget panel_root{};
     bool in_setup{};
+    std::unique_ptr<ui::screens_loadsave::Chooser> chooser{};
+    const ui::screens_loadsave::SaveSession* saves{};
+    ui::screens_loadsave::SaveMode pause_mode{};
+    bool dragging{};
     /// Both seats keep their choice until the player leaves setup.
     SkirmishSides seats{};
     std::vector<std::pair<uint8_t, std::string>> playable_sides{};
