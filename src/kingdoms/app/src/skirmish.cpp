@@ -5908,6 +5908,21 @@ void emit_build_effect(void* owner, uint32_t machine, int32_t direction, int32_t
     );
 }
 
+sim::movement::UnitLinks flight_links(void* owner, KingdomsUnit& actor) {
+    sim::movement::UnitLinks links{};
+    links.definition = unit_definition(owner, actor);
+    links.seat = unit_owner(owner, actor);
+    links.motion = &match(owner).motions.at(actor.motion - 1);
+    return links;
+}
+
+void flight_altitude(void* owner, sim::orders::OrderTarget& goal, int32_t height) {
+    auto& active = match(owner);
+    sim::orders::air_goal_set_altitude(
+        goal, static_cast<int16_t>(height), active.game, active.plots
+    );
+}
+
 /// Starts flight for both construction orders and navigation orders.
 void begin_order_flight(
     void* owner, KingdomsUnit& actor, sim::orders::KingdomsOrder&, int32_t third, int32_t fourth
@@ -5915,10 +5930,7 @@ void begin_order_flight(
     auto& active = match(owner);
     auto& world = active.walk.world;
     auto& motion = active.motions.at(actor.motion - 1);
-    sim::movement::UnitLinks links{};
-    links.definition = unit_definition(owner, actor);
-    links.seat = unit_owner(owner, actor);
-    links.motion = &motion;
+    const auto links = flight_links(owner, actor);
     sim::movement::sim_begin_flight(
         actor, 0, third, fourth, &motion, active.game, links, world.motion, world.ground
     );
@@ -6664,6 +6676,8 @@ enum class GroundAction {
     paralyze,
     move,
     fly,
+    air_standby,
+    air_land,
     air_formation,
     air_patrol,
     air_strike,
@@ -6685,6 +6699,7 @@ enum class GroundAction {
     park,
     patrol,
     formation,
+    wander,
     standby,
     selectable,
     wait,
@@ -6932,6 +6947,8 @@ int32_t ground_order(
     case GroundAction::air_strike:
     case GroundAction::hover:
     case GroundAction::air_patrol:
+    case GroundAction::air_land:
+    case GroundAction::air_standby:
     case GroundAction::air_formation:
     case GroundAction::fly: {
         namespace movement = sim::movement;
@@ -7161,13 +7178,7 @@ int32_t ground_order(
                 );
             };
             air.move_height = [](void* owner, uint8_t* bytes, int32_t height) {
-                auto& active = match(owner);
-                orders::air_goal_set_altitude(
-                    *reinterpret_cast<orders::OrderTarget*>(bytes),
-                    static_cast<int16_t>(height),
-                    active.game,
-                    active.plots
-                );
+                flight_altitude(owner, *reinterpret_cast<orders::OrderTarget*>(bytes), height);
             };
             if (action == GroundAction::air_strike) {
                 air.motion_of = [](void* owner, const KingdomsUnit& actor) {
@@ -7309,7 +7320,59 @@ int32_t ground_order(
         flight.mark_move_hold = [](void*, orders::OrderTarget& goal, uint16_t radius) {
             orders::air_goal_set_arrival_radius(goal, static_cast<int16_t>(radius));
         };
-        if (action == GroundAction::air_formation) {
+        if (action == GroundAction::air_land) {
+            flight.motion_state = [](void* owner, KingdomsUnit& actor) {
+                const auto links = flight_links(owner, actor);
+                return movement::sim_speed_percent(*links.motion, actor, links);
+            };
+            flight.motion_command = [](void* owner, KingdomsUnit& actor, int32_t mode) {
+                auto& active = match(owner);
+                auto& motion = active.motions.at(actor.motion - 1);
+                movement::sim_set_motion_mode(
+                    motion,
+                    actor,
+                    active.game,
+                    flight_links(owner, actor),
+                    mode,
+                    active.walk.world.motion
+                );
+            };
+            flight.landing_clear =
+                [](void* owner, KingdomsUnit& actor, const orders::WorldPos& pos) {
+                    auto& active = match(owner);
+                    const auto& env = active.env;
+                    movement::MoveMap map{};
+                    map.game = &active.game;
+                    map.plots = active.plots.data();
+                    map.plot_count = static_cast<int32_t>(active.plots.size());
+                    map.features = env.map.features;
+                    map.units = {env.units, env.map.units_end};
+                    map.definitions = env.defs;
+                    map.definition_count = env.def_count;
+                    map.sight = env.sight_words;
+                    map.sight_count = static_cast<int32_t>(active.sight_words.size());
+                    return movement::map_footprint_is_open(actor, pos, map);
+                };
+            flight.terrain_height = [](void* owner, const orders::WorldPos& pos) {
+                const auto& active = match(owner);
+                return sim::map::map_ground_height(active.game, active.plots, pos);
+            };
+            flight.start_script = state.activity.start_script;
+            flight.notify_script = [](void* owner, KingdomsUnit& actor, const char* name) {
+                match(owner).walk.world.ground.post_script_event(owner, &actor, name);
+            };
+            flight.mark_move_height = flight_altitude;
+            flight.report_activity =
+                [](void* owner, KingdomsUnit& actor, int32_t mask, int32_t mode) {
+                    send_order_activity(
+                        owner, actor, static_cast<uint8_t>(mask), static_cast<uint32_t>(mode)
+                    );
+                };
+            return orders::sim_order_vtol_get_repaired(
+                unit, order, flags, state.game, *state.env.draw_state, flight
+            );
+        }
+        if (action == GroundAction::air_formation || action == GroundAction::air_standby) {
             flight.squad_first = flight_slot<orders::sim_slot_occupied>;
             flight.squad_second = flight_slot<orders::sim_air_listed>;
             flight.squad_third = flight_slot<orders::sim_floater_listed>;
@@ -7327,6 +7390,12 @@ int32_t ground_order(
                     actor, other, engage, nullptr, counted, force, match(owner).order_queue
                 );
             };
+            if (action == GroundAction::air_standby) {
+                flight.signal_weapons = flight.clear_weapons;
+                return orders::sim_step_vtol_air_order(
+                    unit, order, flags, state.game, *state.env.draw_state, flight
+                );
+            }
             return orders::sim_order_vtol_standby_and_vtol_move_formation(
                 unit, order, flags, state.game, *state.env.draw_state, flight
             );
@@ -7592,6 +7661,7 @@ int32_t ground_order(
     }
     case GroundAction::follow:
     case GroundAction::park:
+    case GroundAction::wander:
     case GroundAction::standby: {
         orders::ReclaimEnv standby{};
         standby.random_state = env.random_state;
@@ -7606,6 +7676,12 @@ int32_t ground_order(
             sim::movement::clear_rest_heading(motion, active.paths.at(motion.navigator - 1));
         };
         standby.hooks.definition_of = hooks.unit_definition;
+        standby.hooks.prepare_follow = [](void* owner, orders::KingdomsOrder& piece, int32_t goal) {
+            auto& queue = match(owner).order_queue;
+            queue.hooks.replace_goal(owner, piece, static_cast<uint32_t>(goal));
+        };
+        if (action == GroundAction::wander)
+            return orders::sim_order_standby_mine(standby, unit, def, order, flags);
         if (action == GroundAction::follow) {
             standby.weapons = state.weapons.data();
             standby.weapon_count = static_cast<uint32_t>(state.weapons.size());
@@ -7624,11 +7700,6 @@ int32_t ground_order(
                 const auto& choice = match(owner).pieces.choice;
                 return other ? choice.can_help_build(owner, actor, *other) : 0;
             };
-            standby.hooks.prepare_follow =
-                [](void* owner, orders::KingdomsOrder& piece, int32_t goal) {
-                    auto& queue = match(owner).order_queue;
-                    queue.hooks.replace_goal(owner, piece, static_cast<uint32_t>(goal));
-                };
             standby.hooks.category_words = [](void* owner, uint32_t link) -> const uint32_t* {
                 return match(owner).active_types.categories.masks.at(link - 1).data();
             };
@@ -7699,6 +7770,10 @@ int32_t order_handler(
         return ground(GroundAction::hover);
     if (handles("VTOL_Patrol"))
         return ground(GroundAction::air_patrol);
+    if (handles("VTOL_LandIfCan"))
+        return ground(GroundAction::air_land);
+    if (handles("VTOL_Standby"))
+        return ground(GroundAction::air_standby);
     if (handles("VTOL_Move_Formation"))
         return ground(GroundAction::air_formation);
     if (handles("VTOL_Move"))
@@ -7723,6 +7798,8 @@ int32_t order_handler(
         return ground(GroundAction::patrol);
     if (handles("Move_Ground_Formation"))
         return ground(GroundAction::formation);
+    if (handles("Standby_Wander"))
+        return ground(GroundAction::wander);
     if (handles("Standby"))
         return ground(GroundAction::standby);
     if (handles("MakeSelectable"))
