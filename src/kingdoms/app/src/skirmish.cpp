@@ -8931,23 +8931,6 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         active.game.fx_flame = animation(active, "flame", "flame");
         active.game.fx_blue_fire = animation(active, "BlueFire", "BlueFire");
         active.game.fx_diesel_flame = animation(active, "DieselFlame", "DieselFlame");
-        for (auto& spell : active.types.weapons) {
-            auto& assets = spell.assets;
-            if (assets.kind != defs::BehaviorKind::wandering)
-                continue;
-            const auto phase = [&](const std::string& name, uint8_t mode) -> oa_ref32 {
-                if (name.empty())
-                    return 0;
-                const auto art = animation(active, name.c_str(), name.c_str());
-                if (auto* sequence = pictures.sequence(art))
-                    set_feature_mode(sequence->repeat_flags, mode);
-                return art;
-            };
-            auto& path = assets.wandering;
-            path.wander_start_art = phase(assets.wander_start, 0);
-            path.wander_loop_art = phase(assets.wander_loop, 1);
-            path.wander_end_art = phase(assets.wander_end, 0);
-        }
         const auto death = pictures.open_gaf(files, "deathmagic", active.game.fx_pcx);
         active.game.fx_purpledeath = active.game.fx_purpledeath_b =
             pictures.find(death, "purpledeath");
@@ -10399,7 +10382,7 @@ bool select_types(
         const auto kind = state.walk_state.spell_kind(behavior);
         if (kind == melee)
             return sim::combat::sim_launch_melee_shot(shot, unit, slot, state.announcements);
-        const auto& assets = state.types.weapons.at(behavior - 1).assets;
+        auto& assets = state.types.weapons.at(behavior - 1).assets;
         auto& weapon = state.weapons.at(behavior);
         weapon.explosion_class =
             data::defs_effects::find_explosion(state.explosions, assets.explosion_class.c_str());
@@ -10430,10 +10413,23 @@ bool select_types(
         }
         const sim::combat::LaunchSite site{calls.calls.pieces(owner, unit), calls.scripts, sides};
         switch (kind) {
-        case wandering:
+        case wandering: {
+            const auto phase = [&](const std::string& name, uint8_t mode) -> oa_ref32 {
+                if (name.empty())
+                    return 0;
+                const auto art = animation(state, name.c_str(), name.c_str());
+                if (auto* sequence = state.animations.sequence(art))
+                    set_feature_mode(sequence->repeat_flags, mode);
+                return art;
+            };
+            auto& path = assets.wandering;
+            path.wander_start_art = phase(assets.wander_start, 0);
+            path.wander_loop_art = phase(assets.wander_loop, 1);
+            path.wander_end_art = phase(assets.wander_end, 0);
             return sim::combat::sim_launch_ground_shot(
-                assets.wandering, shot, unit, slot, site, state.shot_env, state.shot_hooks.flight
+                path, shot, unit, slot, site, state.shot_env, state.shot_hooks.flight
             );
+        }
         case ballistic:
             return sim::combat::sim_init_ballistic_velocity(shot, unit, slot, site, state.shot_env);
         case dropped:
