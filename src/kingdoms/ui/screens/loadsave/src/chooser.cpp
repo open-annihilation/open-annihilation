@@ -225,6 +225,9 @@ struct Chooser::State {
                 entry += std::strlen(entry) + 1;
             return entry;
         };
+        hooks.valid_name = [](void*, const char* text) -> uint8_t {
+            return ui_accept_filename_chars(text) && !is_campaign_progress_name(text);
+        };
         hooks.save_path =
             [](void*, char (&path)[256], const char* dir, const char* name, const char* ext) {
                 std::snprintf(path, sizeof path, "%s\\%s.%s", dir, name, ext);

@@ -23,6 +23,12 @@ struct FileHooks {
     void (*capitalise)(void*, char* name){};
 };
 
+/// Checks a name without its .tak extension against the campaign progress files.
+///
+/// @param stem proposed or existing saved-game name without the extension
+/// @return true when the name is reserved for chapter progress
+[[nodiscard]] bool is_campaign_progress_name(std::string_view stem);
+
 /// Opens the chooser, or shows the empty-folder notice when loading.
 ///
 /// @param mode one to load, any other value to save

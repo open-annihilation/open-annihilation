@@ -1303,6 +1303,26 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         OA_CHECK(edit.action() == Action::none && edit.notice() == "ENTER_VALID_FILENAME");
         OA_CHECK(label(edit.panel(), "GameName") == "bad?");
         OA_CHECK(label(edit.panel(), "HelpText") == "ENTER_VALID_FILENAME");
+
+        // Progress files never appear in Load Game. Keep the name editable.
+        for (auto stem : {"highwater"sv, "HighWaterEXP"sv, "highwaterexpedition"sv}) {
+            auto reserved = open();
+            for (char c : stem)
+                reserved.input({6, c});
+            reserved.input({6, 13});
+            OA_CHECK(reserved.action() == Action::none && accepted.empty());
+            OA_CHECK(reserved.notice() == "ENTER_VALID_FILENAME");
+            OA_CHECK(label(reserved.panel(), "GameName") == stem);
+            if (stem == "highwater"sv) {
+                for (char c : "fall"sv)
+                    reserved.input({6, c});
+                reserved.input({6, 13});
+                OA_CHECK(reserved.action() == Action::save && reserved.notice().empty());
+                OA_CHECK(
+                    accepted.size() == 1 && accepted.front().path == folder / "highwaterfall.tak"
+                );
+            }
+        }
     }
     fs::remove_all(folder);
     fs::create_directory(folder);

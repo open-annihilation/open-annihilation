@@ -109,6 +109,11 @@ void append_row(
 }
 } // namespace
 
+bool is_campaign_progress_name(std::string_view stem) {
+    constexpr std::string_view expansion = "highwaterexp";
+    return matches(stem, "highwater") || matches(stem.substr(0, expansion.size()), expansion);
+}
+
 SaveLoadGame* save_open_saved_games_list(int32_t mode, Menus& menus, const FileHooks& files) {
     if (mode == load_mode) {
         char folder[name_bytes] = "SavedGames";
@@ -157,13 +162,11 @@ void fill_saved_game_list(
     std::memset(names, 0, bytes);
     auto* next = names;
     const auto entries = need(files.list, "list saved games")(files.context, pattern);
-    constexpr std::string_view expansion = "highwaterexp";
     for (const auto name : entries.first(std::min<size_t>(entries.size(), count))) {
-        if (matches(name, "highwater.tak") || matches(name.substr(0, expansion.size()), expansion))
-            continue;
         if (name.size() < extension.size() || name.size() >= name_bytes ||
             name.find_first_of(forbidden) != std::string_view::npos ||
-            !matches(name.substr(name.size() - extension.size()), extension))
+            !matches(name.substr(name.size() - extension.size()), extension) ||
+            is_campaign_progress_name(name.substr(0, name.size() - extension.size())))
             continue;
         std::memcpy(next, name.data(), name.size());
         need(files.capitalise, "capitalise save name")(files.context, next);
