@@ -44,24 +44,28 @@ open-annihilation --game kingdoms --skip-intro --mute --headless-check --terrain
 
 A 640×480 match snapshot accepts `--input-events` with pointer moves in game space on frame 1. For example, `{"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":563,"y":432}]}]}` leaves the pointer over the resource crystal. Without a move the headless picture has no pointer.
 
-For an observer view, add `"view_unit":235` to the input object alongside `"steps":[]`. The last frame centres on the live slot and uses the owning seat's sight and mapped radar. The local player retains control. A missing or inactive slot fails the capture. On Abnar's Terrace with seed 7 and no orders, the Taros castle is under construction at tick 594 and complete at tick 1684. Its particles use the side's true-colour animation archive.
+For an observer view, add `"view_unit":285` to the input object alongside `"steps":[]`. The last frame centres on the live slot and uses the owning seat's sight and mapped radar. The local player retains control. A missing or inactive slot fails the capture. On Abnar's Terrace with seed 7 and no orders, the Taros castle is under construction at tick 594 and complete at tick 1684. Its particles use the side's true-colour animation archive.
 
 Set `"show_damage":true` in the input object for the viewer's damage bars. The battle display selects a row of the health texture from each live unit's current and maximum health.
 
 A timed move can name a product to order construction at the cell. For example,
-`{"steps":[],"moves":[{"tick":1,"slot":54,"x":42,"z":190,"build":"ARAWALL"}]}`
+`{"steps":[],"moves":[{"tick":1,"slot":127,"x":42,"z":190,"build":"ARAWALL"}]}`
 asks the local builder to place a wall. The unit must offer the product in its
 current build menu. Movement and placement still run during the match.
 For a completed factory, the same order adds one product to its queue.
 The cell must be on the map. The factory chooses the production point.
-A timed entry such as `{"tick":1200,"slot":98,"self_destruct":true}` queues the
+A timed entry such as `{"tick":1200,"slot":52,"self_destruct":true}` queues the
 self-destruct order on a completed local unit. It takes no coordinates.
 
 To choose both seats, pass an input file with `{"steps":[],"sides":{"player":"Veruna","computer":"Zhon"}}` to `--input-events` with `--terrain` and `--match-ticks`. Names match the installed side table without regard to case. Only sides with a commander can play. Creon needs the Iron Plague files. Omit `sides` for Aramon against Taros.
 
-To capture the selection rectangle during a drag, send a left `button_down` with coordinates in the playfield, then a `pointer_move` in that frame. The input ends with the button held. On subsequent frames input runs before the corresponding match tick. A left release completes a selection or gives an order. A skirmish can also take the same timed `moves` as a chapter. For example, `{"steps":[],"view_unit":54,"moves":[{"tick":1,"slot":54,"x":195,"z":42}]}` follows the local commander on Abnar's Terrace with seed 7.
+To capture the selection rectangle during a drag, send a left `button_down` with coordinates in the playfield, then a `pointer_move` in that frame. The input ends with the button held. On subsequent frames input runs before the corresponding match tick. A left release completes a selection or gives an order. A skirmish can also take the same timed `moves` as a chapter. For example, `{"steps":[],"view_unit":127,"moves":[{"tick":1,"slot":127,"x":195,"z":42}]}` follows the local commander on Abnar's Terrace with seed 7.
 
 The input object `{"steps":[],"select_visible":true,"show_damage":true}` adds the player's visible units to the selection on the last frame. Their rotating rings are drawn behind their bodies in world order. For a single builder, the build panel shows the available units in definition order. Its buttons use the installed portraits and the grid dimensions of the active desktop. This snapshot input does not click the buttons.
+
+The application’s `campaign_load_session_state` reads the Summary limit, players, camera, features, plots, sight, units and mission conditions in the same order as the shared match reader. It requires the prepared map and the owners of the live records. The account test observes the call to restore a unit. A live unit resolver, controller state and menu handoff are still needed to resume a game.
+
+The account writer `sim_write_scenario_summary` stores the side as text and the radar as two-byte pixels. In play it includes the map and player accounts, conditions and the active COB controller. Between missions it asks the book to advance before it records the new mission name. The writer needs the match’s image capture, script and order services. Its test opens the packed bank again and checks the accounts.
 
 Chapter snapshots accept the same observer, damage and selection settings alongside the menu steps. In the first chapter of the Book of Darien with seed 7, set `"view_unit":110` to follow Emen at the requested tick. The chapter still starts through the book.
 
@@ -95,7 +99,7 @@ While this check loads the map and definitions, `LoadDialog` opens the installed
 open-annihilation --game kingdoms --skip-intro --mute --headless-check --terrain "Abnar's Terrace" --match-ticks 200
 ```
 
-This check uses the battle room's Aramon player and Taros computer, standard units, 150 slots per seat, line of sight, a hidden map and defeat on monarch death. It turns off random starts to use `StartPos1` then `StartPos2`. Choose a built-in map without a scenario.
+This check uses the battle room's Aramon player and Taros computer, standard units, 150 slots per seat, line of sight, a hidden map and defeat on monarch death. The battle room draws for random starts before assigning unit slots. On Abnar’s Terrace, seed 7 keeps the two markers in order and places the monarchs in slots 127 and 244. Seed 2 swaps the markers. To play with fixed starts, use `{"steps":[],"random_start_locations":false}` with `--input-events`. This also changes which slots a script must target. Choose a built-in map without a scenario.
 
 `src/skirmish.cpp` loads sides, movement classes, unit definitions and the map's feature definitions. The simulation core opens the unit pool for all ten seats and the spare slot. The report gives each occupied seat's slot range, marker coordinates in cells and 16.16 world units, commander definition and maximum health. The setup SHA-256 covers the map dimensions, sea level, height and feature grids, key rules, seat and slot assignments and the two commander inputs. It checks for regressions before play. The first list uses the installed directory order. The match then selects the two sides' files and assigns new type numbers. On Abnar's Terrace this leaves 70 types, with ARAKING at 14 and TARNECRO at 59. The directory digest remains a separate check.
 
@@ -241,4 +245,4 @@ For games started through Play, pass `--renderer=software`, `--renderer=hardware
 
 The installed interface music list starts with the menu. A match supplies its shuffled side or mission list and the menu resumes on return. The shared music device reads the selected loose wave file. Match samples use the mounted archives and the selected language. The shared mixer keeps the interface channels across menus and releases the match samples when the battle closes. Unit replies and alerts play at the centre. The local seat’s sight and camera determine the level and pan for a shot or impact.
 
-The start reads SoundVolume, SoundMode and SpeechFXOn from SoundOptions and MusicVolume and MusicOn from MusicOptions. A muted start keeps the gate closed. For a headless sound check set SDL_AUDIO_DRIVER to dummy. With installed data, kingdoms-app-sound-data follows the menu into a skirmish and observes the wave requests and advancing music on that driver.
+The start reads SoundVolume, SoundMode and SpeechFXOn from SoundOptions and MusicVolume and MusicOn from MusicOptions. Choosing OK in Settings applies effects, music and speech to the active session. Changing levels keeps the current track playing. A muted start keeps the gate closed. For a headless sound check set SDL_AUDIO_DRIVER to dummy. With installed data, kingdoms-app-sound-data follows the menu into a skirmish and observes the wave requests and advancing music on that driver.

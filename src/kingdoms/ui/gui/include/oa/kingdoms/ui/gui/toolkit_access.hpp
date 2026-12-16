@@ -221,6 +221,10 @@ inline constexpr int32_t single_edit_last_typed_key = 0xff;
 inline constexpr int32_t window_initial_state = 1;
 inline constexpr auto window_serial = toolkit_ops::WindowSerial::absent;
 
+/// The caller deletes the window after detaching it from the tree.
+inline constexpr auto window_disposal = toolkit_ops::WindowDisposal::separate;
+inline constexpr int32_t release_window_storage = 1; ///< free the detached child's record
+
 /// A slider's range, index, page step, repeat delay, state count and state
 /// when it is built: set yttyvxkyyw.
 inline constexpr int32_t slider_initial_range = 100;
@@ -397,6 +401,11 @@ class ToolkitAccess {
     /// Selects the window's pointer image.
     void set_cursor_id(KingdomsWindow& w, int32_t value) const noexcept { w.cursor_id = value; }
 
+    /// Returns the window's help text handle.
+    [[nodiscard]] int32_t text_handle(const KingdomsWindow& w) const noexcept {
+        return w.help_text;
+    }
+
     /// Installs the window's help text handle.
     void set_text_handle(KingdomsWindow& w, int32_t value) const noexcept { w.help_text = value; }
 
@@ -508,6 +517,15 @@ class ToolkitAccess {
                    : need(store_.name_text, "ToolkitStore::name_text")(store_.context, stored);
     }
 
+    /// An arena keeps the old bytes when a name is replaced or cleared.
+    template <class R>
+    bool assign_arena_name(R& self, const char* text) const {
+        if (!store_.copy_name)
+            return false;
+        window_of(self).name = text ? store_.copy_name(store_.context, text) : 0;
+        return true;
+    }
+
     /// Stores a name the C library allocated.
     template <class R>
     void set_name(R& self, char* text) const {
@@ -536,6 +554,17 @@ class ToolkitAccess {
     void remove_child_at(R* self, int32_t index) const {
         KingdomsWindow& window = window_of(*self);
         window.children_end = erase_entry(window.children_begin, window.children_end, index);
+    }
+
+    /// Empties the child list before releasing the window's handles.
+    void clear_children(KingdomsWindow* self) const noexcept {
+        self->children_end = self->children_begin;
+    }
+
+    /// Frees the child vector after the state rows.
+    void free_children(KingdomsWindow* self) const {
+        release_block(self->children_begin);
+        self->children_begin = self->children_end = self->children_cap = 0;
     }
 
     /// Removes a child from the record's vector; true when it was there.
@@ -957,6 +986,20 @@ class ToolkitAccess {
     /// Clears the capture.
     void release_capture() const { set_desktop_word(toolkit_rules::desktop_capture_word, 0); }
 
+    /// Returns the window under the pointer, or null with no desktop or hover.
+    [[nodiscard]] KingdomsWindow* hover() const {
+        return resolve<KingdomsWindow>(
+            static_cast<oa_ref32>(desktop_word(toolkit_rules::desktop_hover_word))
+        );
+    }
+
+    /// Changes the window under the pointer without sending pointer messages.
+    void set_hover(KingdomsWindow* window) const {
+        set_desktop_word(
+            toolkit_rules::desktop_hover_word, static_cast<int32_t>(reference(window))
+        );
+    }
+
     /// Moves the keyboard focus through the desktop's focus change.
     template <class R>
     void desktop_focus(R* window) const {
@@ -1100,6 +1143,18 @@ class ToolkitAccess {
     template <class R>
     void tick(R* self) const {
         need(hooks_.tick, "tick")(hooks_.context, reference(self));
+    }
+
+    /// Runs the window's closing handler while its children are still present.
+    void on_destroy(KingdomsWindow* self) const {
+        need(hooks_.on_destroy, "on_destroy")(hooks_.context, reference(self));
+    }
+
+    /// Calls a detached child's delete handler with the storage release flag.
+    void destroy_slot(KingdomsWindow* self) const {
+        need(hooks_.delete_window, "delete_window")(
+            hooks_.context, reference(self), toolkit_rules::release_window_storage
+        );
     }
 
     /// Tears the window down and frees it.

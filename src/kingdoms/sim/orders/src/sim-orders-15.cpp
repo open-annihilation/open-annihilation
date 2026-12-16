@@ -8,6 +8,9 @@
 #include "oa/kingdoms/sim/orders/flying_goal.hpp"
 #include "oa/kingdoms/sim/movement/goals.hpp"
 
+#include "oa/base/bytes.hpp"
+#include "oa/data/save_orders.hpp"
+#include "oa/formats/tdf.hpp"
 #include "oa/sim/unit_events.hpp"
 
 #include <cstddef>
@@ -1103,23 +1106,458 @@ void sim_script_start_building(
     order.marks |= building_started;
 }
 
-void sim_save_unit_type_name(void*, uint16_t, OrderQueueEnv&) noexcept {
-    not_implemented("sim_save_unit_type_name");
+namespace {
+namespace saved = oa::data::save_orders;
+
+constexpr saved::TypeTableLayout build_types{
+    .stride = sizeof(KingdomsUnitDef),
+    .name_at = offsetof(KingdomsUnitDef, unitname),
+    .name_bytes = sizeof(KingdomsUnitDef::unitname),
+    .skip_at = offsetof(KingdomsUnitDef, trait_flags),
+    .skip_bytes = sizeof(KingdomsUnitDef::trait_flags),
+    .skip_mask = OA_KINGDOMS_TRAIT_DOWNLOADABLE,
+    .id_at = offsetof(KingdomsUnitDef, id)
+};
+constexpr saved::OrderKeys order_keys{
+    .name_suffix = "_name",
+    .goal_suffix = "g",
+    .type_key_format = "UTYPENAME%4d",
+    .name_key_bytes = saved::key_buffer_limit,
+    .goal_key_bytes = saved::key_buffer_limit,
+    .blob_bytes = sizeof(SavedOrder),
+    .name_limit = 31
+};
+
+saved::TypeTable type_table(const OrderQueueEnv& env) noexcept {
+    const int32_t count = must(env.game, "match").unit_def_count;
+    if (count <= 0)
+        return {};
+    if (!env.unit_defs)
+        stop("unit definitions");
+    return {reinterpret_cast<const uint8_t*>(env.unit_defs), static_cast<uint32_t>(count)};
+}
+} // namespace
+
+void sim_save_unit_type_name(
+    oa::data::save_bank::Bank& section, uint16_t type_index, const OrderQueueEnv& env
+) noexcept {
+    saved::write_type_name(type_table(env), build_types, order_keys, &section, type_index);
 }
 
-uint32_t sim_lookup_unit_type_name(void*, uint32_t, OrderQueueEnv&) noexcept {
-    not_implemented("sim_lookup_unit_type_name");
+uint16_t sim_lookup_unit_type_name(
+    oa::data::save_bank::Bank& section, uint16_t type_index, const OrderQueueEnv& env
+) noexcept {
+    return saved::resolve_type(
+        type_table(env),
+        build_types,
+        order_keys,
+        &section,
+        type_index,
+        oa::formats::tdf::compare_nocase
+    );
 }
 
-KingdomsOrder&
-sim_parse_build_script(KingdomsOrder&, KingdomsUnit*, void*, const char*, OrderQueueEnv&) noexcept {
-    not_implemented("sim_parse_build_script");
+uint8_t* GoalStore::slot(oa_ref32 token) const noexcept {
+    if (!token || token > slot_count || !bytes || !in_use || !in_use[token - 1])
+        stop("goal token");
+    return bytes + static_cast<std::size_t>(token - 1) * goal_slot_bytes;
+}
+
+namespace {
+
+using oa::data::save_bank::Bank;
+
+constexpr saved::OrderRecordLayout saved_order_layout{
+    sizeof(SavedOrder),
+    offsetof(SavedOrder, unit_slot),
+    offsetof(SavedOrder, kind),
+    offsetof(SavedOrder, goal_code),
+    offsetof(SavedOrder, count)
+};
+constexpr const char* build_names[]{"MobileBuild", "VTOL_MobileBuild", "BuildingBuild"};
+
+struct SavedLinks {
+    OrderQueueEnv& env;
+    oa_ref32 token{};
+    movement::GoalHooks hooks{};
+
+    explicit SavedLinks(OrderQueueEnv& queue, oa_ref32 slot = 0) : env(queue), token(slot) {
+        hooks.context = this;
+        hooks.link_make =
+            [](void* context, movement::AirborneLink* link, KingdomsUnit* unit, uint32_t extra) {
+                auto& active = *static_cast<SavedLinks*>(context);
+                make_unit_link(*link, 0, unit, unit_token(active.env, unit), extra);
+            };
+        hooks.link_unlink = [](void* context, movement::AirborneLink* link) {
+            unlink_callback(static_cast<SavedLinks*>(context)->env, 0, *link);
+        };
+        hooks.link_rebind = [](void* context, movement::AirborneLink* link, KingdomsUnit* target) {
+            auto& active = *static_cast<SavedLinks*>(context);
+            rebind_flying_goal_link(active.env, active.token, *link, target);
+        };
+        hooks.unit_from_word = [](void* context, uint32_t word, void* bank) {
+            auto& bound = static_cast<SavedLinks*>(context)->env.hooks;
+            return need(bound.saved_unit, "saved_unit")(
+                bound.context, word, *static_cast<Bank*>(bank)
+            );
+        };
+    }
+};
+
+struct OrderSave {
+    const KingdomsOrder& order;
+    OrderQueueEnv& env;
+
+    static bool matches(uint16_t, const void* unit, void* context) {
+        const auto& save = *static_cast<OrderSave*>(context);
+        const auto& bound = must(unit_from_token(save.env, save.order.bound), "order bound");
+        return bound.slot_index == static_cast<const KingdomsUnit*>(unit)->slot_index;
+    }
+
+    static void write_goal(
+        const uint8_t*, const uint8_t*, Bank* bank, const char* key, int32_t code, void* context
+    ) {
+        const auto& save = *static_cast<OrderSave*>(context);
+        auto& env = save.env;
+        const auto& store = must(env.goals, "goals");
+        const oa_ref32 token = save.order.tail_b;
+        switch (code) {
+        case 2: {
+            const auto goal = store.read<movement::VtolGoal>(token);
+            SavedLinks links{env};
+            (void)movement::path_save_vtol_goal(
+                goal,
+                unit_from_token(env, goal.unit),
+                unit_from_token(env, goal.target),
+                bank,
+                key,
+                links.hooks
+            );
+            break;
+        }
+        case 3: {
+            PlacementHooks hooks{};
+            hooks.context = &env;
+            hooks.unit = [](void* owner, oa_ref32 ref) -> const KingdomsUnit& {
+                return must(
+                    unit_from_token(*static_cast<OrderQueueEnv*>(owner), ref), "sliding unit"
+                );
+            };
+            (void)seek_goal_write(store.read<SeekGoal>(token), *bank, key, hooks);
+            break;
+        }
+        case 4:
+            (void)movement::path_save_circle_goal(
+                store.read<movement::CircleGoal>(token), bank, key
+            );
+            break;
+        case 5:
+            (void)movement::path_save_ring_goal(store.read<movement::RingGoal>(token), bank, key);
+            break;
+        case 6:
+            (void)movement::path_save_rect_goal(store.read<movement::RectGoal>(token), bank, key);
+            break;
+        default:
+            stop("saved goal");
+        }
+    }
+
+    uint32_t goal_code() const {
+        if (!order.tail_b)
+            return 0;
+        const auto& store = must(env.goals, "goals");
+        switch (store.read<OrderTarget::Owner>(order.tail_b).kind) {
+        case flying_target_kind:
+            return 2;
+        case seek_kind:
+            return 3;
+        case GoalStore::circle:
+            return 4;
+        case GoalStore::ring:
+            return 5;
+        case GoalStore::rectangle:
+            return 6;
+        default:
+            stop("movement goal");
+        }
+    }
+
+    uint16_t live_slot(oa_ref32 token) const {
+        const auto* unit = unit_from_token(env, token);
+        return unit && (unit->flags & OA_KINGDOMS_UNIT_ALIVE) ? unit->slot_index : 0;
+    }
+
+    static void encode(const uint8_t* bytes, uint8_t* blob, void*) {
+        using oa::base::bytes::store_le16;
+        using oa::base::bytes::store_le32;
+        SavedOrder order{};
+        std::memcpy(&order, bytes, sizeof order);
+        store_le16(blob + offsetof(SavedOrder, unit_slot), order.unit_slot);
+        store_le16(blob + offsetof(SavedOrder, target_slot), order.target_slot);
+        store_le32(blob + offsetof(SavedOrder, goal_code), order.goal_code);
+        blob[offsetof(SavedOrder, kind)] = order.kind;
+        blob[offsetof(SavedOrder, state)] = order.state;
+        store_le32(blob + offsetof(SavedOrder, pieces), order.pieces);
+        store_le32(blob + offsetof(SavedOrder, wake_tick), order.wake_tick);
+        store_le32(blob + offsetof(SavedOrder, pos_x), static_cast<uint32_t>(order.pos_x));
+        store_le32(blob + offsetof(SavedOrder, pos_y), static_cast<uint32_t>(order.pos_y));
+        store_le32(blob + offsetof(SavedOrder, pos_z), static_cast<uint32_t>(order.pos_z));
+        store_le32(blob + offsetof(SavedOrder, mark), order.mark);
+        store_le32(blob + offsetof(SavedOrder, carried_pair), order.carried_pair);
+        store_le32(blob + offsetof(SavedOrder, span_a), static_cast<uint32_t>(order.span_a));
+        store_le32(blob + offsetof(SavedOrder, span_b), static_cast<uint32_t>(order.span_b));
+        store_le32(blob + offsetof(SavedOrder, span_c), static_cast<uint32_t>(order.span_c));
+        store_le32(blob + offsetof(SavedOrder, span_d), static_cast<uint32_t>(order.span_d));
+        store_le32(blob + offsetof(SavedOrder, span_e), static_cast<uint32_t>(order.span_e));
+        store_le32(blob + offsetof(SavedOrder, span_f), static_cast<uint32_t>(order.span_f));
+        store_le32(blob + offsetof(SavedOrder, count), static_cast<uint32_t>(order.count));
+        store_le32(blob + offsetof(SavedOrder, extra), static_cast<uint32_t>(order.extra));
+        store_le32(blob + offsetof(SavedOrder, limit), static_cast<uint32_t>(order.limit));
+        store_le32(blob + offsetof(SavedOrder, marks), order.marks);
+        store_le32(blob + offsetof(SavedOrder, tail_a), order.tail_a);
+    }
+};
+
+template <class Transfer>
+saved::SavedOrderCall order_transfer(Transfer& binding) {
+    const auto& env = binding.env;
+    saved::SavedOrderCall call{};
+    call.types = type_table(env);
+    call.type_layout = build_types;
+    call.keys = order_keys;
+    call.record = saved_order_layout;
+    call.hooks.context = &binding;
+    call.hooks.mission_name = [](uint8_t kind, void* context) {
+        auto& hooks = static_cast<Transfer*>(context)->env.hooks;
+        return need(hooks.script_name, "script_name")(hooks.context, kind);
+    };
+    call.hooks.build_names = build_names;
+    call.hooks.build_name_count = std::size(build_names);
+    return call;
+}
+
+struct OrderLoad {
+    KingdomsOrder& order;
+    OrderQueueEnv& env;
+    Bank* section{};
+    uint32_t target_word{};
+    uint8_t identified{};
+
+    KingdomsUnit* resolve(uint32_t word, Bank& bank) const {
+        auto& hooks = env.hooks;
+        return need(hooks.saved_unit, "saved_unit")(hooks.context, word, bank);
+    }
+
+    static uint8_t identify(const char* label, void* context) {
+        auto& load = *static_cast<OrderLoad*>(context);
+        auto& hooks = load.env.hooks;
+        load.identified = need(hooks.kind_for_name, "kind_for_name")(hooks.context, label);
+        return load.identified;
+    }
+
+    static void decode(const uint8_t* blob, uint8_t* bytes, void* context) {
+        using oa::base::bytes::load_le16;
+        using oa::base::bytes::load_le32;
+        SavedOrder image{};
+        image.unit_slot = load_le16(blob + offsetof(SavedOrder, unit_slot));
+        image.target_slot = load_le16(blob + offsetof(SavedOrder, target_slot));
+        image.goal_code = load_le32(blob + offsetof(SavedOrder, goal_code));
+        image.kind = blob[offsetof(SavedOrder, kind)];
+        image.state = blob[offsetof(SavedOrder, state)];
+        image.pieces = load_le32(blob + offsetof(SavedOrder, pieces));
+        image.wake_tick = load_le32(blob + offsetof(SavedOrder, wake_tick));
+        image.pos_x = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, pos_x)));
+        image.pos_y = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, pos_y)));
+        image.pos_z = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, pos_z)));
+        image.mark = load_le32(blob + offsetof(SavedOrder, mark));
+        image.carried_pair = load_le32(blob + offsetof(SavedOrder, carried_pair));
+        image.span_a = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, span_a)));
+        image.span_b = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, span_b)));
+        image.span_c = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, span_c)));
+        image.span_d = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, span_d)));
+        image.span_e = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, span_e)));
+        image.span_f = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, span_f)));
+        image.count = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, count)));
+        image.extra = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, extra)));
+        image.limit = static_cast<int32_t>(load_le32(blob + offsetof(SavedOrder, limit)));
+        image.marks = load_le32(blob + offsetof(SavedOrder, marks));
+        image.tail_a = load_le32(blob + offsetof(SavedOrder, tail_a));
+        static_cast<OrderLoad*>(context)->target_word =
+            load_le32(blob + offsetof(SavedOrder, target_slot));
+        std::memcpy(bytes, &image, sizeof image);
+    }
+
+    bool accept(uint16_t index, const void* actor) const {
+        if (!identified)
+            return false;
+        const auto& game = *env.game;
+        const auto ref = game.unit_array_begin +
+                         static_cast<uint32_t>(index) * static_cast<uint32_t>(sizeof(KingdomsUnit));
+        auto* owner = index && ref <= game.unit_array_end ? unit_from_token(env, ref) : nullptr;
+        if (owner && !(owner->flags & OA_KINGDOMS_UNIT_ALIVE))
+            owner = nullptr;
+        if (owner != actor)
+            return false;
+        order.bound = unit_token(env, owner);
+        link_callback(env, order, resolve(target_word, *section));
+        return !static_cast<uint16_t>(target_word) || order.target;
+    }
+
+    void restore_fields(const SavedOrder& image) const {
+        order.kind = image.kind;
+        order.state = image.state;
+        order.pieces = image.pieces;
+        order.wake_tick = image.wake_tick;
+        order.pos_x = image.pos_x;
+        order.pos_y = image.pos_y;
+        order.pos_z = image.pos_z;
+        order.mark_x = static_cast<int16_t>(image.mark);
+        order.mark_z = static_cast<int16_t>(image.mark >> 16);
+        order.carried_pair = image.carried_pair;
+        order.span_a = image.span_a;
+        order.span_b = image.span_b;
+        order.span_c = image.span_c;
+        order.span_d = image.span_d;
+        order.span_e = image.span_e;
+        order.span_f = image.span_f;
+        order.count = image.count;
+        order.extra = image.extra;
+        order.limit = image.limit;
+        order.marks = image.marks;
+        order.tail_a = image.tail_a;
+    }
+
+    void read_goal(const char* key, int32_t code) {
+        if (code < 2 || code > 6) {
+            order.kind = 0;
+            return;
+        }
+        auto& store = must(env.goals, "goals");
+        const auto token = take_goal<goal_slot_bytes>(&store);
+        switch (code) {
+        case 2: {
+            SavedLinks links{env, token};
+            movement::VtolGoal goal{};
+            (void)movement::path_load_vtol_goal(goal, section, key, links.hooks);
+            goal.owner = {flying_target_kind, order.self};
+            std::memcpy(store.slot(token), &goal, sizeof goal);
+            break;
+        }
+        case 3: {
+            PlacementHooks hooks{};
+            hooks.context = this;
+            hooks.unit_from_word = [](void* context, uint32_t word, Bank& bank) {
+                auto& load = *static_cast<OrderLoad*>(context);
+                return unit_token(load.env, load.resolve(word, bank));
+            };
+            SeekGoal goal{};
+            (void)seek_goal_read(goal, order, *section, key, hooks);
+            std::memcpy(store.slot(token), &goal, sizeof goal);
+            break;
+        }
+        case 4: {
+            movement::CircleGoal goal{};
+            movement::GoalNavigator navigator{};
+            navigator.unit = order.bound;
+            (void)movement::path_load_circle_goal(goal, &navigator, section, key);
+            store.put_fixed(token, GoalStore::circle, order.self, goal);
+            break;
+        }
+        case 5: {
+            movement::RingGoal goal{};
+            movement::GoalNavigator navigator{};
+            navigator.unit = order.bound;
+            (void)movement::path_load_ring_goal(goal, &navigator, section, key);
+            store.put_fixed(token, GoalStore::ring, order.self, goal);
+            break;
+        }
+        case 6: {
+            movement::RectGoal goal{};
+            (void)movement::path_load_rect_goal(goal, section, key);
+            store.put_fixed(token, GoalStore::rectangle, order.self, goal);
+            break;
+        }
+        }
+        order.tail_b = token;
+    }
+};
+
+} // namespace
+
+KingdomsOrder& sim_parse_build_script(
+    KingdomsOrder& order, KingdomsUnit* unit, Bank* section, const char* name, OrderQueueEnv& env
+) noexcept {
+    order = {};
+    order.self = order_slot(env, &order);
+    order.opened_tick = must(env.game, "match").sim_tick;
+    OrderLoad load{order, env, section};
+    auto call = order_transfer(load);
+    call.hooks.compare = oa::formats::tdf::compare_nocase;
+    call.hooks.mission_index = OrderLoad::identify;
+
+    call.hooks.decode = OrderLoad::decode;
+    call.hooks.owner_accepted = [](uint16_t index, const void* actor, void* context) {
+        return static_cast<OrderLoad*>(context)->accept(index, actor);
+    };
+    call.hooks.read_goal =
+        [](uint8_t* bytes, uint8_t*, Bank*, const char* key, int32_t code, void* context) {
+            auto& reader = *static_cast<OrderLoad*>(context);
+            SavedOrder image{};
+            std::memcpy(&image, bytes, sizeof image);
+            reader.restore_fields(image);
+            reader.read_goal(key, code);
+            return reader.order.tail_b != 0;
+        };
+    SavedOrder image{};
+    if (saved::read_order(call, reinterpret_cast<uint8_t*>(&image), nullptr, unit, section, name) &&
+        !image.goal_code)
+        load.restore_fields(image);
+    return order;
 }
 
 int32_t sim_lookup_build_script(
-    KingdomsOrder&, const KingdomsUnit&, void*, const char*, OrderQueueEnv&
+    KingdomsOrder& order,
+    const KingdomsUnit& unit,
+    Bank* section,
+    const char* name,
+    OrderQueueEnv& env
 ) noexcept {
-    not_implemented("sim_lookup_build_script");
+    OrderSave save{order, env};
+    auto call = order_transfer(save);
+    call.hooks.owner_matches = OrderSave::matches;
+
+    call.hooks.encode = OrderSave::encode;
+    call.hooks.write_goal = OrderSave::write_goal;
+
+    const SavedOrder image{
+        .unit_slot = save.live_slot(order.bound),
+        .target_slot = save.live_slot(order.target),
+        .goal_code = save.goal_code(),
+        .kind = order.kind,
+        .state = order.state,
+        .pieces = order.pieces,
+        .wake_tick = order.wake_tick,
+        .pos_x = order.pos_x,
+        .pos_y = order.pos_y,
+        .pos_z = order.pos_z,
+        .mark = static_cast<uint16_t>(order.mark_x) |
+                (static_cast<uint32_t>(static_cast<uint16_t>(order.mark_z)) << 16),
+        .carried_pair = order.carried_pair,
+        .span_a = order.span_a,
+        .span_b = order.span_b,
+        .span_c = order.span_c,
+        .span_d = order.span_d,
+        .span_e = order.span_e,
+        .span_f = order.span_f,
+        .count = order.count,
+        .extra = order.extra,
+        .limit = order.limit,
+        .marks = order.marks,
+        .tail_a = order.tail_a
+    };
+    return saved::write_order(
+        call, reinterpret_cast<const uint8_t*>(&image), nullptr, &unit, section, name
+    );
 }
 
 int32_t sim_issue_pickup(
@@ -1376,4 +1814,4 @@ void sim_clear_unit_callbacks(
 
 } // namespace oa::kingdoms::sim::orders
 
-static_assert(oa::kingdoms::sim::orders::order_queue_not_implemented.size() == 4);
+static_assert(oa::kingdoms::sim::orders::order_queue_not_implemented.empty());

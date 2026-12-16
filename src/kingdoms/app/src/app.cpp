@@ -404,7 +404,8 @@ bool create_game(void* context) {
             nullptr,
             runtime.script.sides ? &*runtime.script.sides : nullptr,
             nullptr,
-            runtime.sound.get()
+            runtime.sound.get(),
+            runtime.script.random_start_locations
         );
         return runtime.problem.empty();
     }
@@ -796,6 +797,16 @@ void close_panel(Runtime& runtime) {
         runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
         {runtime.screen.width, runtime.screen.height}
     );
+}
+
+/// Keep the live session and the saved profile on the same sound choices.
+void set_sound_options(
+    platform::Options& options, const oa::ui::engine_settings::EngineSettings& chosen
+) {
+    options.set_dword("SoundOptions", "SoundVolume", chosen.effects_volume);
+    options.set_dword("MusicOptions", "MusicVolume", chosen.music_volume);
+    options.set_flag("MusicOptions", "MusicOn", chosen.music_enabled);
+    options.set_flag("SoundOptions", "SpeechFXOn", chosen.unit_speech);
 }
 
 /// Gives the overlay first use of its navigation keys, pad buttons and taps.
@@ -1279,8 +1290,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             (!panel || runtime.overlay.modal()) && runtime.overlay.hover(event.x, event.y);
         return runtime.menu->handle(event) || highlight;
     }
-    if ((!panel || runtime.overlay.modal()) && settings_event(runtime.overlay, event))
+    if ((!panel || runtime.overlay.modal()) && settings_event(runtime.overlay, event)) {
+        if (const auto* chosen = runtime.overlay.take_sound_settings()) {
+            set_sound_options(runtime.options, *chosen);
+            runtime.sound->apply(runtime.options);
+        }
         return true;
+    }
     if (runtime.overlay.modal())
         return false;
     const bool changed = runtime.menu->handle(event);
@@ -1655,10 +1671,7 @@ void write_sound_options(
 ) {
     platform::Options options;
     options.restore(values);
-    options.set_dword("SoundOptions", "SoundVolume", chosen.effects_volume);
-    options.set_dword("MusicOptions", "MusicVolume", chosen.music_volume);
-    options.set_flag("MusicOptions", "MusicOn", chosen.music_enabled);
-    options.set_flag("SoundOptions", "SpeechFXOn", chosen.unit_speech);
+    set_sound_options(options, chosen);
     values = options.preference_entries();
 }
 
@@ -1736,8 +1749,9 @@ int started(const Launch& launch) {
             write_problem(runtime.script.problem);
             return 1;
         }
-        if (runtime.script.sides && launch.terrain_map.empty()) {
-            write_problem("Skirmish sides need --terrain and --match-ticks.");
+        if ((runtime.script.sides || runtime.script.random_start_locations) &&
+            launch.terrain_map.empty()) {
+            write_problem("Skirmish settings need --terrain and --match-ticks.");
             return 2;
         }
         if (!runtime.script.moves.empty() &&
@@ -1759,8 +1773,8 @@ int started(const Launch& launch) {
     runtime.ground.select_visible = runtime.script.select_visible;
     if (launch.match_ticks && !scripted_match && !launch.input_events.empty()) {
         runtime.ground.moves = runtime.script.moves;
-        if ((!runtime.script.sides || !runtime.script.steps.empty() ||
-             !runtime.script.moves.empty()) &&
+        const bool setup = runtime.script.sides || runtime.script.random_start_locations;
+        if ((!setup || !runtime.script.steps.empty() || !runtime.script.moves.empty()) &&
             (!runtime.frame || launch.snapshot.empty())) {
             write_problem("Skirmish input needs --resolution 640x480 and --snapshot.");
             return 2;

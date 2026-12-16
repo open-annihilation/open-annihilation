@@ -47,6 +47,25 @@ Window::construct(KingdomsWindow& window, oa_ref32 calls, const DesktopRecords& 
     return window;
 }
 
+void Window::destroy(
+    KingdomsWindow& window,
+    oa_ref32 window_calls,
+    oa_ref32 object_calls,
+    const DesktopRecords& records
+) {
+    window.calls = window_calls;
+    toolkit_ops::window_release<toolkit_rules::window_disposal>(
+        &window, ToolkitAccess(records.store, records.hooks, records.desktop)
+    );
+    window.calls = object_calls;
+}
+
+void util_destroy_node(KingdomsWindow& window, const DesktopRecords& records) {
+    toolkit_ops::window_destroy<toolkit_rules::window_disposal>(
+        &window, ToolkitAccess(records.store, records.hooks, records.desktop)
+    );
+}
+
 KingdomsDialog& Dialog::construct(
     KingdomsDialog& dialog, oa_ref32 calls, oa_ref32 window_calls, const DesktopRecords& records
 ) {

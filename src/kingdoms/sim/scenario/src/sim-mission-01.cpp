@@ -164,8 +164,7 @@ void sim_load_mission_units(
 }
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
-    static constexpr std::string_view pending[] = {"sim_write_scenario_summary"};
-    return pending;
+    return {};
 }
 
 } // namespace oa::kingdoms::sim::scenario::mission_files

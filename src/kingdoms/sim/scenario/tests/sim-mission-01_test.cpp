@@ -1013,10 +1013,7 @@ void check_placements() {
 }
 
 void check_mission_files() {
-    const auto names = not_implemented_routines();
-    OA_CHECK(names.size() == 1);
-    if (!names.empty())
-        OA_CHECK(names.front() == "sim_write_scenario_summary");
+    OA_CHECK(not_implemented_routines().empty());
     check_fields();
     check_titles();
     check_placements();

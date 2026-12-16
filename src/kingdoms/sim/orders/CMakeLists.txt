@@ -47,6 +47,8 @@ target_link_libraries(oa-kingdoms-sim-orders
     oa::kingdoms::sim::features
     oa::kingdoms::sim::movement
   PRIVATE
+    oa::data::save_orders
+    oa::formats::tdf
     oa::base::bytes
     oa::base::game_math
     oa::sim::unit_events
@@ -156,7 +158,7 @@ if(BUILD_TESTING)
     COMMAND oa-kingdoms-sim-orders-14-test)
   add_executable(oa-kingdoms-sim-orders-15-test tests/sim-orders-15_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-15-test
-    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-orders oa::base::bytes oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-order-queue
     COMMAND oa-kingdoms-sim-orders-15-test)
   add_executable(oa-kingdoms-sim-orders-16-test tests/sim-orders-16_test.cpp)

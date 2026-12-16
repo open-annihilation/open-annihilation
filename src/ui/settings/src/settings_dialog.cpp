@@ -11,6 +11,7 @@ namespace oa::ui::settings {
 void SettingsDialog::open(
     kit::Point viewport, oa::platform::text_font::FontStack* fonts, const SwitchHooks& hooks
 ) {
+    sound_pending_ = false;
     hooks_ = &hooks;
     if (hooks.settings)
         current_ = *hooks.settings;
@@ -44,6 +45,7 @@ bool SettingsDialog::finish(engine_settings::DialogAction action) {
         if (hooks_->accept_settings)
             hooks_->accept_settings(hooks_->context, dialog_.chosen, dialog_.restored);
         current_ = dialog_.chosen;
+        sound_pending_ = dialog_.sound_controls;
         return true;
     }
     return action == engine_settings::DialogAction::cancelled;

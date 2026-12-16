@@ -52,6 +52,15 @@ class SettingsDialog {
     /// @return true to dismiss Settings
     [[nodiscard]] bool pointer(library::PointerKind kind, int x, int y);
 
+    /// Consumes a sound choice on OK, leaving cancelled edits alone.
+    /// @return the accepted settings while the dialog owns them, or null
+    [[nodiscard]] const engine_settings::EngineSettings* take_sound_settings() noexcept {
+        if (!sound_pending_)
+            return nullptr;
+        sound_pending_ = false;
+        return &current_;
+    }
+
   private:
 
     /// Keeps the player's choices on OK.
@@ -60,6 +69,7 @@ class SettingsDialog {
     /// @return true on OK and Cancel
     [[nodiscard]] bool finish(engine_settings::DialogAction action);
 
+    bool sound_pending_{};
     const SwitchHooks* hooks_{};
     kit::Point origin_{};
     kit::Fonts fonts_{};

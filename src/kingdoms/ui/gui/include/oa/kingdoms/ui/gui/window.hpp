@@ -73,7 +73,26 @@ struct Window {
     /// @return the same window
     static KingdomsWindow&
     construct(KingdomsWindow& window, oa_ref32 calls, const DesktopRecords& records);
+
+    /// Releases the children, name, handles and storage of a detached window.
+    ///
+    /// @param[in,out] window record retained by the owner
+    /// @param window_calls operations used while releasing the window
+    /// @param object_calls operations left on the empty base object
+    /// @param records desktop and resource stores
+    static void destroy(
+        KingdomsWindow& window,
+        oa_ref32 window_calls,
+        oa_ref32 object_calls,
+        const DesktopRecords& records
+    );
 };
+
+/// Clears desktop holds, closes children and unlinks the window without freeing it.
+///
+/// @param[in,out] window window to detach
+/// @param records desktop, closing and deletion services
+void util_destroy_node(KingdomsWindow& window, const DesktopRecords& records);
 
 /// Provides dialog operations on a window-sized record.
 struct Dialog {

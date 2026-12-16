@@ -116,7 +116,8 @@ struct World {
     std::vector<uint8_t> choose_answers;
     int choose_answer_n = 0;
     OrderSpec spec{};
-    int readies = 1;
+    int load_answer = 1;
+    std::vector<const KingdomsUnit*> load_arguments;
     int chosen_result = 0;
     KingdomsUnit* subject = nullptr;
     const KingdomsUnitDef* other_def = nullptr;
@@ -353,8 +354,10 @@ void refresh_weapon_slots(void*, KingdomsUnit&) {
     world->refreshes += 1;
 }
 
-int32_t ground_ready(void*, KingdomsUnit&) {
-    return world->readies;
+int32_t can_load(void*, const KingdomsUnit& carrier, const KingdomsUnit& passenger) {
+    world->load_arguments.push_back(&carrier);
+    world->load_arguments.push_back(&passenger);
+    return world->load_answer;
 }
 
 int32_t queue_chosen(
@@ -454,7 +457,7 @@ void bind(World& item) {
     item.env.hooks.drop_pieces = drop_pieces;
     item.env.hooks.detach_unit = detach_unit;
     item.env.hooks.refresh_weapon_slots = refresh_weapon_slots;
-    item.env.hooks.ground_ready = ground_ready;
+    item.env.hooks.can_load = can_load;
     item.env.hooks.queue_chosen = queue_chosen;
     item.env.hooks.visit_area = visit_area;
     item.env.hooks.unit_definition = unit_definition;
@@ -1965,6 +1968,62 @@ inline constexpr ParkCase park_cases[] = {
     {"no head word", {park_unit, 0}, {park_order, 0}, 0u, 0u, 7},
 };
 // End of reference cases mvsxvpppsm.
+// Reference cases, generated: set rrryrmwqjv, 2 cases. Do not edit by hand.
+enum PassengerCheckBuffer : int8_t { passenger_check_unit, passenger_check_order, passenger_check_ship };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PassengerCheckRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PassengerCheckCase {
+    const char* name{};
+    PassengerCheckRef unit_ptr{};
+    PassengerCheckRef order_ptr{};
+    uint32_t command{};
+    uint32_t unit_carrier{};
+    PassengerCheckRef order_target{};
+    int32_t ship_pos_x{};
+    int32_t ship_pos_y{};
+    int32_t ship_pos_z{};
+    int32_t result{};
+    /// Index into passenger_check_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into passenger_check_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr PassengerCheckCase passenger_check_cases[] = {
+    {"carrier rejects passenger", {passenger_check_unit, 0}, {passenger_check_order, 0}, 0u, 0u, {passenger_check_ship, 0}, 13631488, 2883584, 85983232, 8, 0, 0, 0, 1},
+    {"carrier accepts passenger but has no pickup order", {passenger_check_unit, 0}, {passenger_check_order, 0}, 0u, 0u, {passenger_check_ship, 0}, 13631488, 2883584, 85983232, 8, 0, 4, 1, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PassengerCheckChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr PassengerCheckChange passenger_check_changes[] = {
+    {passenger_check_order, 36, 0xd0},
+    {passenger_check_order, 40, 0x2c},
+    {passenger_check_order, 44, 0x20},
+    {passenger_check_order, 45, 0x05},
+};
+enum PassengerCheckCalled : uint8_t { passenger_check_calls_can_load };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PassengerCheckCall {
+    PassengerCheckCalled called{};
+    uint8_t argument_count{};
+    PassengerCheckRef arguments[2]{};
+    PassengerCheckRef result{};
+};
+inline constexpr PassengerCheckCall passenger_check_calls[] = {
+    {passenger_check_calls_can_load, 2, {{passenger_check_ship, 0}, {passenger_check_unit, 0}}, {-1, 0}},
+    {passenger_check_calls_can_load, 2, {{passenger_check_ship, 0}, {passenger_check_unit, 0}}, {-1, 1}},
+};
+// End of reference cases rrryrmwqjv.
 // clang-format on
 
 namespace orders = oa::kingdoms::sim::orders;
@@ -2494,6 +2553,48 @@ void check_recorded() {
         );
         expect_unchanged(unit_before, &unit, sizeof unit);
         expect_unchanged(order_before, &order, sizeof order);
+    }
+    for (const auto& recorded : passenger_check_cases) {
+        World item{};
+        bind(item);
+        KingdomsUnit passenger{};
+        KingdomsUnit ship{};
+        KingdomsOrder order{};
+        passenger.carrier = recorded.unit_carrier;
+        ship.pos_x = recorded.ship_pos_x;
+        ship.pos_y = recorded.ship_pos_y;
+        ship.pos_z = recorded.ship_pos_z;
+        item.by_ref[1] = &ship;
+        order.target = 1;
+        const auto& call = passenger_check_calls[recorded.first_call];
+        item.load_answer = static_cast<int32_t>(call.result.offset);
+        const auto before = order;
+        const auto ship_before = ship;
+        const auto passenger_before = passenger;
+        OA_CHECK(
+            orders::sim_order_move_ground(item.env, passenger, order, recorded.command) ==
+            recorded.result
+        );
+        OA_CHECK(call.called == passenger_check_calls_can_load);
+        OA_CHECK(item.load_arguments.size() == recorded.call_count * call.argument_count);
+        for (size_t i = 0; i < item.load_arguments.size() && i < call.argument_count; ++i) {
+            const auto buffer = call.arguments[i].buffer;
+            OA_CHECK(buffer == passenger_check_ship || buffer == passenger_check_unit);
+            OA_CHECK(
+                item.load_arguments[i] == (buffer == passenger_check_ship ? &ship : &passenger)
+            );
+        }
+        expect_unchanged(&ship_before, &ship, sizeof ship);
+        expect_unchanged(&passenger_before, &passenger, sizeof passenger);
+        expect_bytes(
+            &before,
+            &order,
+            sizeof order,
+            passenger_check_order,
+            passenger_check_changes,
+            recorded.first_change,
+            recorded.change_count
+        );
     }
     {
         const ParkCase& recorded = park_cases[0];

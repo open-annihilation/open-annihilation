@@ -13,7 +13,7 @@ add_library(oa-data-persist
 add_library(oa::data::persist ALIAS oa-data-persist)
 target_include_directories(oa-data-persist PUBLIC include)
 target_compile_features(oa-data-persist PUBLIC cxx_std_20)
-target_link_libraries(oa-data-persist PUBLIC oa-core-types oa-sim-world-environment oa-data-save-bank PRIVATE oa-base-text oa-base-bytes oa-options oa-data-defs oa-data-mission-types oa-data-save-orders)
+target_link_libraries(oa-data-persist PUBLIC oa-core-types oa-sim-world-environment oa-data-save-bank PRIVATE oa-data-saves oa-base-text oa-base-bytes oa-options oa-data-defs oa-data-mission-types oa-data-save-orders)
 
 if(BUILD_TESTING)
   add_executable(oa-persist-orders-test tests/orders_test.cpp)

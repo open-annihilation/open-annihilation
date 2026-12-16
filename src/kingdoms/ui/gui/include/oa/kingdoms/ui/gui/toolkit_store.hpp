@@ -29,12 +29,14 @@ struct ToolkitStore {
     oa_ref32 (*allocate)(void* context, uint32_t bytes){};
     /// Frees a block. 0 is ignored.
     void (*release)(void* context, oa_ref32 block){};
-    /// Returns the text of a name; the toolkit frees a name with the C
-    /// library, so a name is text the C library allocated.
+    /// Returns the text of a live name.
     char* (*name_text)(void* context, oa_ref32 name){};
     /// Records a name the C library allocated and returns its reference, 0 for
     /// null. `previous` is the record's old name, already freed: forget it.
     oa_ref32 (*adopt_name)(void* context, char* text, oa_ref32 previous){};
+    /// For an arena, supply this instead of adopt_name. Copies text into the
+    /// arena. Old names live until the arena is discarded.
+    oa_ref32 (*copy_name)(void* context, const char* text){};
 };
 
 } // namespace oa::kingdoms::ui::gui

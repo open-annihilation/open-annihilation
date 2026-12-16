@@ -151,6 +151,8 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
 /// @param trace_digest destination for the tick trace, empty for none
 /// @param sound_device session audio, null for silent playback
 /// @param sides requested player and computer names, null for the default seats
+/// @param lan network room supplying its own settings, null for local games
+/// @param random_start_locations marker selection rule for a scripted skirmish
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story chapter being loaded, empty for skirmish
 /// @param source mission description including the placement tables
@@ -180,7 +182,8 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
     LiveBattle* live = nullptr,
     const SkirmishSides* sides = nullptr,
     LanRoom* lan = nullptr,
-    GameSound* sound_device = nullptr
+    GameSound* sound_device = nullptr,
+    std::optional<bool> random_start_locations = std::nullopt
 );
 
 } // namespace oa::kingdoms::app

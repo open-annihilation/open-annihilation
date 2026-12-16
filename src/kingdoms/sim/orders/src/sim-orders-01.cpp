@@ -1170,9 +1170,9 @@ int32_t sim_order_move_ground(
         return 5;
     if (unit.carrier != 0 || order.target == 0)
         return 8;
-    if (require(env.hooks.ground_ready, "ground_ready")(env.hooks.context, unit) == 0)
-        return 8;
     KingdomsUnit* target = unit_of(env, order.target);
+    if (require(env.hooks.can_load, "can_load")(env.hooks.context, *target, unit) == 0)
+        return 8;
     order.pos_x = target->pos_x;
     order.pos_y = target->pos_y;
     order.pos_z = target->pos_z;

@@ -103,6 +103,18 @@ void GameSound::open(const AssetStore& files, const platform::Options& options) 
         ))
         return;
 
+    device_->score = std::make_unique<Score>(files, mixer);
+    apply(options);
+#else
+    (void)files;
+    (void)options;
+#endif
+}
+
+void GameSound::apply(const platform::Options& options) {
+#ifdef OA_KINGDOMS_AUDIO
+    if (!device_ || !device_->score)
+        return;
     constexpr uint32_t default_effects = 32;
     constexpr uint32_t maximum_effects = 64;
     constexpr unsigned wave_shift = 10;
@@ -116,7 +128,6 @@ void GameSound::open(const AssetStore& files, const platform::Options& options) 
     };
     speech = options.flag("SoundOptions", "SpeechFXOn", true);
     output::mixer_set_wave_out_volume(mixer, static_cast<int32_t>(volume << wave_shift));
-    device_->score = std::make_unique<Score>(files, mixer);
     device_->score->volume(
         static_cast<int32_t>(
             options.clamped_dword("MusicOptions", "MusicVolume", 0, maximum_music, default_music)
@@ -124,7 +135,6 @@ void GameSound::open(const AssetStore& files, const platform::Options& options) 
     );
     device_->score->enable(options.flag("MusicOptions", "MusicOn", true));
 #else
-    (void)files;
     (void)options;
 #endif
 }

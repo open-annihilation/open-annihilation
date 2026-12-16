@@ -15,6 +15,37 @@
 namespace {
 using namespace oa::kingdoms;
 
+void check_empty_pool() {
+    auto game = std::make_unique<KingdomsGame>();
+    game->sim_tick = 1;
+    game->unit_defs = 1;
+    std::array<KingdomsUnit, 127> units{};
+    units.front().seat_byte = 0xff;
+    for (uint16_t i = 1; i < units.size(); ++i) {
+        units[i].slot_index = i;
+        units[i].seat = 1;
+        units[i].squad_index = UINT32_MAX;
+    }
+    sim::combat::ShotPool shots{};
+    // Abnar's Terrace before the first occupied slot, including the spare.
+    auto check_prefix = [&](size_t count, uint32_t expected) {
+        const app::TickSample sample{*game, std::span(units).first(count), {}, shots};
+        std::ostringstream bytes, report;
+        OA_CHECK(app::write_match_tick(sample, 7, true, &bytes, report));
+        const auto data = bytes.str();
+        constexpr size_t unit_fold = 7 * sizeof(uint32_t);
+        OA_CHECK(data.size() == 160);
+        if (data.size() == 160) {
+            const auto* raw = reinterpret_cast<const uint8_t*>(data.data());
+            OA_CHECK(oa::base::bytes::load_le32(raw + unit_fold) == expected);
+        }
+    };
+    check_prefix(1, 0x394aaf62);
+    check_prefix(2, 0x0c8bb1ad);
+    check_prefix(units.size(), 0xfb95c2be);
+    OA_CHECK(units.front().def == 0 && units.back().def == 0);
+}
+
 void check_stream() {
     auto game = std::make_unique<KingdomsGame>();
     game->sim_tick = 100;
@@ -117,6 +148,7 @@ void check_stream() {
 } // namespace
 
 int main() {
+    check_empty_pool();
     check_stream();
     return oa::test::check_exit_status();
 }

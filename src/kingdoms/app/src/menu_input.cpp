@@ -599,7 +599,11 @@ struct MenuInput::Records {
         window.brush_id = -1;
         window.cursor_id = -1;
         window.font_id = -1;
-        window.name = widget.name.text.empty() ? 0 : text(widget.name.text);
+        boneyards::assign_name(
+            window,
+            widget.name.text.empty() ? nullptr : widget.name.text.c_str(),
+            gui::ToolkitAccess(store, hooks)
+        );
         window.parent = parent_window;
         window.state_index = widget.state;
         window.state_count = widget.state_count;
@@ -802,6 +806,9 @@ struct MenuInput::Records {
         };
         store.reference_of = [](void* context, const void* byte) -> oa_ref32 {
             return static_cast<Records*>(context)->reference_of(byte);
+        };
+        store.copy_name = [](void* context, const char* name) {
+            return static_cast<Records*>(context)->text(name);
         };
         store.name_text = [](void* context, oa_ref32 name) -> char* {
             return reinterpret_cast<char*>(static_cast<Records*>(context)->at(name));

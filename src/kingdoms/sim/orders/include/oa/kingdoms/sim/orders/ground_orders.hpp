@@ -140,7 +140,10 @@ struct GroundOrderHooks {
 
     /// Refreshes the unit's weapon slots. The result is not read.
     void (*refresh_weapon_slots)(void* context, KingdomsUnit& unit){};
-    int32_t (*ground_ready)(void* context, KingdomsUnit& unit){};
+    /// Nonzero if the target carrier can load this passenger.
+    int32_t (*can_load)(
+        void* context, const KingdomsUnit& carrier, const KingdomsUnit& passenger
+    ){};
     int32_t (*queue_chosen)(
         void* context,
         KingdomsUnit& unit,

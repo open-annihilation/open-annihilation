@@ -69,7 +69,7 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `button_write_to_stream` | `gsjqnntswq` | 5 | button, stream, source_state | result, calls | 3608 |
 | `gui_desktop_set_capture` | `krnxvrxwsk` | 4 | desktop, target, desk_focus, desk_capture, desk_hover, desk_begin, desk_end, msg_code, msg_x, msg_y | writes | 3246 |
 | `gui_last_child_at_point` | `shmvmvgwhq` | 5 | desktop, x, y, desk_focus, desk_capture, desk_hover, desk_begin, desk_end, window_a_calls, window_b_calls, msg_code, msg_x, msg_y | result, calls | 3215 |
-| `gui_delete_owned_objects` | `srwhnwrmyv` | 12 | desktop, desk_begin, desk_end, slots_word0, slots_word1, slots_word2, slots_word3, window_a_calls, window_b_calls | writes, calls | 3157 |
+| `gui_delete_owned_objects` | `ztvkvjzrzt` | 12 | desktop, desk_begin, desk_end, slots_word0, slots_word1, slots_word2, slots_word3, window_a_calls, window_b_calls | writes, calls | 3166 |
 | `core_dispatch_all_entries` | `xzqgzjsqkn` | 3 | desktop, desk_focus, desk_capture, desk_hover, desk_begin, desk_end, msg_code, msg_x, msg_y | calls | 3227 |
 | `gui_swap_focus_owner` | `msmnjzmstt` | 4 | desktop, target, desk_focus, desk_capture, desk_hover, desk_begin, desk_end, msg_code, msg_x, msg_y | writes, calls | 3236 |
 | `gui_last_window_hit` | `ynmhtzykww` | 11 | desktop, x, y, desk_begin, desk_end, slots_word0, slots_word1, slots_word2, slots_word3, window_a_calls, window_b_calls, methods_destroy_entry | result, calls | 3207 |
@@ -506,6 +506,8 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `clear_flag` | `rsypstxnnr` | 1 | self, ui_handler, draw_flag | writes | 2580 |
 | `close_owned` | `vtjmrzmrtk` | 2 | self, window_begin, window_end, slots_first, child_table, child_close | calls | 2767 |
 | `gui_has_descendant` | `sjrpwxwrhr` | 9 | self, target, window_begin, window_end, branch_begin, branch_end | result | 671 |
+| `util_destroy_node` | `wjnzsysjgn` | 6 | window, parent and child slots, desktop holds | writes, calls | 1404 |
+| `Window::destroy` | `xpjnvhwkpx` | 4 | window, rows, handles, name and children | writes, calls | 1738 |
 | `detach` | `ynvpwwzqgg` | 1 | self, window_table | calls | 2892 |
 | `Dialog::construct` | `rwvnztkzjt` | 1 | self, window_count | result, writes, calls | 640 |
 | `dispatch` | `hpwstmjqsx` | 5 | self, event, window_table, message_code | result, calls | 2832 |

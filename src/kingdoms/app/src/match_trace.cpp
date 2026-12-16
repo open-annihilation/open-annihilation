@@ -30,7 +30,7 @@ uint32_t fold(uint32_t value, const Record& record, size_t size = sizeof(Record)
 
 /// Unit links are already one-based. Keep the seat number on player links
 /// and only presence on references into other stores.
-KingdomsUnit unit_image(KingdomsUnit unit) {
+KingdomsUnit unit_image(KingdomsUnit unit, bool has_definitions) {
     unit.heap_block = unit.heap_block != 0;
     unit.motion = unit.motion != 0;
     for (auto& slot : unit.weapons)
@@ -40,7 +40,8 @@ KingdomsUnit unit_image(KingdomsUnit unit) {
     if (unit.sight.selected_seat)
         unit.sight.selected_seat |= player_tag;
     unit.held_altitude = unit.held_altitude != 0;
-    unit.def = unit.def != 0;
+    // Empty slots hold index zero, the first record in the definition table.
+    unit.def = unit.def != 0 || (unit.type_index == 0 && has_definitions);
     if (unit.seat)
         unit.seat |= player_tag;
     unit.script = unit.script != 0;
@@ -99,7 +100,7 @@ bool write_match_tick(
         return true;
     uint32_t units{}, live{}, players{}, occupied{}, shots{}, flying{};
     for (const auto& unit : sample.units) {
-        units = fold(units, unit_image(unit));
+        units = fold(units, unit_image(unit, sample.game.unit_defs != 0));
         live += unit.type_index != 0;
     }
     for (const auto& seat : sample.game.players) {

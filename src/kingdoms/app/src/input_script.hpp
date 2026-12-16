@@ -50,6 +50,8 @@ struct InputScript {
     bool earlier_menu{false};
     /// Override the two default skirmish seats together.
     std::optional<SkirmishSides> sides{};
+    /// Use the battle room's marker draw unless a script chooses the start rule.
+    std::optional<bool> random_start_locations{};
     /// Unit slot at the centre of a battle snapshot, viewed by its owner.
     std::optional<std::size_t> view_unit{};
     /// Display the viewer's damage bars on the battlefield.

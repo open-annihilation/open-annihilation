@@ -211,6 +211,11 @@ struct ToolkitHooks {
     CallTable (*list_table)(void*, oa_ref32 list){};
     /// Releases the base gadget without freeing it. Required on list destruction.
     void (*release_gadget)(void*, oa_ref32 list){};
+
+    /// Runs the window's closing handler before its children leave. Required on detach.
+    void (*on_destroy)(void* context, oa_ref32 window){};
+    /// Deletes a detached child, freeing its storage when requested. Required for live children.
+    void (*delete_window)(void* context, oa_ref32 window, int32_t release_storage){};
 };
 
 } // namespace oa::kingdoms::ui::gui

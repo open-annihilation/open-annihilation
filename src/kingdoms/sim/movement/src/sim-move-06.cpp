@@ -868,7 +868,17 @@ void path_step_local_vtol(
     if (((flyer.flag >> 1) & 3) != (motion.flags & 3))
         flyer.flag = static_cast<uint8_t>(flyer.flag | 1);
 
-    auto& p = flyer.prefix;
+    path_refresh_vtol(flyer.prefix, game, unit, def, cruise_byte, hooks);
+}
+
+void path_refresh_vtol(
+    FlyerPrefix& p,
+    const KingdomsGame& game,
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    uint8_t cruise_byte,
+    const map::TrackHooks& hooks
+) {
     const oa_ref32 goal = p.goal;
     map::TrackedPoint sample{{p.pos_x, p.pos_y, p.pos_z}, p.next_x, p.next_y, p.next_z, p.heading};
     map::sim_refresh_tracked_point(

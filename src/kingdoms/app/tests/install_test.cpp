@@ -209,10 +209,39 @@ void check_skirmish_start(
             "Mission load: 100%, 87 texture archives, 412 feature files, 300 smoke slots, 2048 "
             "splash slots, damage flames 1/1/1, 31 explosion classes, gate 11.\n"
             "Match phase: 3\n"
-            "LIVE slot 48 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
-            "LIVE slot 291 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000\n"
+            "LIVE slot 141 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+            "LIVE slot 177 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000\n"
         ) != std::string::npos
     );
+    // The two-seat shuffle can also exchange the starts before either slot is drawn.
+    request.seed = 2;
+    const auto swapped = run_installed(request, 0, err);
+    OA_CHECK(err.empty());
+    OA_CHECK(
+        swapped.find(
+            "LIVE slot 84 ARAKING #14 XYZ 225443840,4063232,39845888 facing 32768 health 16000\n"
+            "LIVE slot 176 TARNECRO #59 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+        ) != std::string::npos
+    );
+    // A fixed room skips the draw even without a battle picture.
+    request.seed = 7;
+    request.input_events = scratch / "fixed.json";
+    {
+        std::ofstream events(request.input_events);
+        events << R"({"steps":[],"random_start_locations":false})";
+    }
+    const auto fixed = run_installed(request, 0, err);
+    OA_CHECK(err.empty());
+    OA_CHECK(
+        fixed.find(
+            "LIVE slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
+            "LIVE slot 277 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000\n"
+        ) != std::string::npos
+    );
+    request.terrain_map.clear();
+    run_installed(request, 2, err);
+    OA_CHECK(err == "Skirmish settings need --terrain and --match-ticks.\n");
+
     oa::kingdoms::app::Launch menu{.folder = installation, .headless = true};
     menu.skip_intro = true;
     menu.mute = true;

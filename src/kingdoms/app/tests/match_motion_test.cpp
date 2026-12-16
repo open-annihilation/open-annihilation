@@ -17,6 +17,43 @@ namespace {
 using namespace oa::kingdoms;
 
 // clang-format off
+// Reference cases, generated: set tykqkhqwty, 1 case. Do not edit by hand.
+enum SkirmishDefaultsBuffer : int8_t { skirmish_defaults_rules };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SkirmishDefaultsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SkirmishDefaultsCase {
+    SkirmishDefaultsRef settings{};
+    /// Index into skirmish_defaults_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr SkirmishDefaultsCase skirmish_defaults_cases[] = {
+    {{skirmish_defaults_rules, 0}, 0, 10},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SkirmishDefaultsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SkirmishDefaultsChange skirmish_defaults_changes[] = {
+    {skirmish_defaults_rules, 8, 0x01},
+    {skirmish_defaults_rules, 12, 0xfa},
+    {skirmish_defaults_rules, 16, 0x3c},
+    {skirmish_defaults_rules, 20, 0x01},
+    {skirmish_defaults_rules, 21, 0x01},
+    {skirmish_defaults_rules, 22, 0x01},
+    {skirmish_defaults_rules, 23, 0x01},
+    {skirmish_defaults_rules, 26, 0x01},
+    {skirmish_defaults_rules, 29, 0x01},
+    {skirmish_defaults_rules, 33, 0x96},
+};
+// End of reference cases tykqkhqwty.
+
 // Reference cases, generated: set tjzwkxmqry, 1 case. Do not edit by hand.
 enum InterfaceDefaultsBuffer : int8_t { interface_defaults_settings };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -203,6 +240,22 @@ void check_options() {
         }
         app::reset_skirmish_interface(options);
         OA_CHECK(std::bit_cast<Bytes>(options) == expected);
+    }
+}
+
+/// Check the room rules after applying the favourite limit and disabling map scripts.
+void check_skirmish_settings() {
+    using Bytes = std::array<uint8_t, sizeof(KingdomsMatchSettings)>;
+    for (const auto& row : skirmish_defaults_cases) {
+        Bytes defaults{};
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& change = skirmish_defaults_changes[row.first_change + i];
+            defaults.at(change.offset) = change.value;
+        }
+        auto expected = std::bit_cast<KingdomsMatchSettings>(defaults);
+        expected.unit_modulus = expected.favorite_units;
+        expected.disable_map_script = 1;
+        OA_CHECK(std::bit_cast<Bytes>(app::skirmish_settings()) == std::bit_cast<Bytes>(expected));
     }
 }
 
@@ -443,6 +496,7 @@ void check_squad_routes() {
 int main() {
     check_map_tick();
     check_options();
+    check_skirmish_settings();
     check_start_windows();
     check_routes();
     check_squad_routes();

@@ -19,9 +19,10 @@ cases recorded from the original program. The house overlay asks whether its dia
 the toolkit's shared test, over the records `WidgetDrawHooks::records` resolves.
 
 `desktop_buttons.hpp` handles desktop drawing, focus, capture and hit testing, button
-events and streams, and radio pictures and captions. Window destruction restarts at the
-first slot after each removal. A vacant first slot leaves the pointer height as the deep
-hit until a window wins. The menu uses the desktop routing calls for plain button presses,
+events and streams, and radio pictures and captions. Desktop cleanup detaches each window
+through `util_destroy_node`, runs its delete handler and restarts at the first slot.
+A vacant first slot leaves the pointer height as the deep hit until a window wins.
+The menu uses the desktop routing calls for plain button presses,
 moves and releases. The desktop button unit keeps its pending entries until it binds its slots.
 `kingdoms-ui-gui` checks the call order, record changes and stream errors.
 
@@ -308,8 +309,15 @@ begin with one; the desktop is `KingdomsUiBlock`) and holds no pointer to them.
    table and desktop records before installing the dialog table. The store supplies allocation
    and byte lookup, and the owner creates the brush. The window test checks all three state
    rows and the brush.
+   `util_destroy_node` detaches a window through the shared `window_destroy` walk.
+   Its owner supplies the closing handler, the delete handler for detached children and
+   desktop removal. The caller still owns the detached window and its parent reference.
+   `Window::destroy` releases remaining children, the name, brush, font, per-state handles
+   and help text before dropping the sound, text, image and child vectors. A store
+   supplies `adopt_name` for individually allocated names or `copy_name` for names in an
+   arena. Clearing a menu name drops the reference and leaves the bytes in the arena.
    A frame's notify handler takes `ToolkitFrameAccess`. Bodies the access does not serve yet:
-   `window_destroy`, `iwindow_init_fields` and
+   `iwindow_init_fields` and
    `iwnd_on_bounds` (the Kingdoms records keep no creation serial, and the frame's button is not
    bound). For `gui_is_hit_or_manager`, pass `toolkit_rules::controls.miss` as the fourth
    argument to `ops::window_default_mouse_move`. This selects `MoveMiss::handle` for a miss

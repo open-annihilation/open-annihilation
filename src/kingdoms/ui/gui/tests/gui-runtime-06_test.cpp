@@ -1101,6 +1101,717 @@ void check_windows() {
     );
 }
 
+// Reference cases, generated: set wjnzsysjgn, 6 cases. Do not edit by hand.
+enum UnlinkWindowBuffer : int8_t {
+    unlink_window_window,
+    unlink_window_table,
+    unlink_window_first,
+    unlink_window_last,
+    unlink_window_children,
+    unlink_window_owner,
+    unlink_window_siblings,
+    unlink_window_desk
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct UnlinkWindowRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct UnlinkWindowCase {
+    const char* name{};
+    UnlinkWindowRef self{};
+    UnlinkWindowRef window_ops{};
+    uint8_t window_active{};
+    UnlinkWindowRef window_parent{};
+    UnlinkWindowRef window_kids[3]{};
+    UnlinkWindowRef first_ops{};
+    UnlinkWindowRef first_parent{};
+    UnlinkWindowRef last_ops{};
+    UnlinkWindowRef last_parent{};
+    UnlinkWindowRef children_entries[3]{};
+    UnlinkWindowRef owner_kids[3]{};
+    UnlinkWindowRef siblings_entries[3]{};
+    UnlinkWindowRef desk_holders[3]{};
+    UnlinkWindowRef desktop{};
+    /// Index into unlink_window_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into unlink_window_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr UnlinkWindowCase unlink_window_cases[] = {
+    {"no desktop",
+     {unlink_window_window, 0},
+     {unlink_window_table, 0},
+     0u,
+     {-1, 0},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0},
+     0,
+     0,
+     0,
+     2},
+    {"focused with both pointer holds",
+     {unlink_window_window, 0},
+     {unlink_window_table, 0},
+     1u,
+     {-1, 0},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{unlink_window_window, 0}, {unlink_window_window, 0}, {unlink_window_window, 0}},
+     {unlink_window_desk, 0},
+     0,
+     6,
+     2,
+     3},
+    {"sibling with capture",
+     {unlink_window_window, 0},
+     {unlink_window_table, 0},
+     0u,
+     {unlink_window_owner, 0},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{unlink_window_siblings, 0}, {unlink_window_siblings, 12}, {unlink_window_siblings, 12}},
+     {{-1, 0}, {unlink_window_window, 0}, {unlink_window_last, 0}},
+     {{unlink_window_first, 0}, {unlink_window_window, 0}, {unlink_window_first, 0}},
+     {unlink_window_desk, 0},
+     6,
+     4,
+     5,
+     1},
+    {"hovered with two children",
+     {unlink_window_window, 0},
+     {unlink_window_table, 0},
+     0u,
+     {unlink_window_owner, 0},
+     {{unlink_window_children, 0}, {unlink_window_children, 8}, {unlink_window_children, 12}},
+     {unlink_window_table, 0},
+     {unlink_window_window, 0},
+     {unlink_window_table, 0},
+     {unlink_window_window, 0},
+     {{unlink_window_first, 0}, {unlink_window_last, 0}, {-1, 0}},
+     {{unlink_window_siblings, 0}, {unlink_window_siblings, 12}, {unlink_window_siblings, 12}},
+     {{-1, 0}, {unlink_window_window, 0}, {unlink_window_last, 0}},
+     {{-1, 0}, {-1, 0}, {unlink_window_window, 0}},
+     {unlink_window_desk, 0},
+     10,
+     6,
+     6,
+     5},
+    {"child has the focus",
+     {unlink_window_window, 0},
+     {unlink_window_table, 0},
+     0u,
+     {-1, 0},
+     {{unlink_window_children, 0}, {unlink_window_children, 4}, {unlink_window_children, 12}},
+     {unlink_window_table, 0},
+     {unlink_window_window, 0},
+     {-1, 0},
+     {-1, 0},
+     {{unlink_window_first, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{unlink_window_first, 0}, {unlink_window_first, 0}, {unlink_window_first, 0}},
+     {unlink_window_desk, 0},
+     16,
+     5,
+     11,
+     4},
+    {"active bit alone",
+     {unlink_window_window, 0},
+     {unlink_window_table, 0},
+     2u,
+     {-1, 0},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {unlink_window_desk, 0},
+     21,
+     0,
+     15,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct UnlinkWindowChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr UnlinkWindowChange unlink_window_changes[] = {
+    {unlink_window_desk, 17, 0x00},   {unlink_window_desk, 19, 0x00},
+    {unlink_window_desk, 21, 0x00},   {unlink_window_desk, 23, 0x00},
+    {unlink_window_desk, 25, 0x00},   {unlink_window_desk, 27, 0x00},
+    {unlink_window_owner, 52, 0x08},  {unlink_window_siblings, 5, 0x13},
+    {unlink_window_desk, 21, 0x00},   {unlink_window_desk, 23, 0x00},
+    {unlink_window_window, 52, 0x00}, {unlink_window_children, 1, 0x13},
+    {unlink_window_owner, 52, 0x08},  {unlink_window_siblings, 5, 0x13},
+    {unlink_window_desk, 25, 0x00},   {unlink_window_desk, 27, 0x00},
+    {unlink_window_window, 52, 0x00}, {unlink_window_desk, 21, 0x00},
+    {unlink_window_desk, 23, 0x00},   {unlink_window_desk, 25, 0x00},
+    {unlink_window_desk, 27, 0x00},
+};
+
+enum UnlinkWindowCalled : uint8_t {
+    unlink_window_calls_notify,
+    unlink_window_calls_remove,
+    unlink_window_calls_destroy,
+    unlink_window_calls_lost
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct UnlinkWindowCall {
+    UnlinkWindowCalled called{};
+    uint8_t argument_count{};
+    UnlinkWindowRef arguments[2]{};
+    UnlinkWindowRef result{};
+};
+
+inline constexpr UnlinkWindowCall unlink_window_calls[] = {
+    {unlink_window_calls_notify, 1, {{unlink_window_window, 0}}, {-1, 0}},
+    {unlink_window_calls_remove, 1, {{unlink_window_window, 0}}, {-1, 0}},
+    {unlink_window_calls_lost, 1, {{unlink_window_window, 0}}, {-1, 0}},
+    {unlink_window_calls_notify, 1, {{unlink_window_window, 0}}, {-1, 0}},
+    {unlink_window_calls_remove, 1, {{unlink_window_window, 0}}, {-1, 0}},
+    {unlink_window_calls_notify, 1, {{unlink_window_window, 0}}, {-1, 0}},
+    {unlink_window_calls_notify, 1, {{unlink_window_window, 0}}, {-1, 0}},
+    {unlink_window_calls_notify, 1, {{unlink_window_first, 0}}, {-1, 0}},
+    {unlink_window_calls_destroy, 2, {{unlink_window_first, 0}, {-1, 1}}, {-1, 0}},
+    {unlink_window_calls_notify, 1, {{unlink_window_last, 0}}, {-1, 0}},
+    {unlink_window_calls_destroy, 2, {{unlink_window_last, 0}, {-1, 1}}, {-1, 0}},
+    {unlink_window_calls_notify, 1, {{unlink_window_window, 0}}, {-1, 0}},
+    {unlink_window_calls_notify, 1, {{unlink_window_first, 0}}, {-1, 0}},
+    {unlink_window_calls_destroy, 2, {{unlink_window_first, 0}, {-1, 1}}, {-1, 0}},
+    {unlink_window_calls_remove, 1, {{unlink_window_window, 0}}, {-1, 0}},
+    {unlink_window_calls_notify, 1, {{unlink_window_window, 0}}, {-1, 0}},
+    {unlink_window_calls_remove, 1, {{unlink_window_window, 0}}, {-1, 0}},
+};
+// End of reference cases wjnzsysjgn.
+
+/// Keep the recorded spacing so changes to individual reference bytes can be checked.
+oa_ref32 window_block(int buffer) {
+    return static_cast<oa_ref32>(4096 + buffer * 256);
+}
+
+oa_ref32 window_ref(auto ref) {
+    return ref.buffer < 0 ? static_cast<oa_ref32>(ref.offset)
+                          : window_block(ref.buffer) + static_cast<oa_ref32>(ref.offset);
+}
+
+/// Binds the test's records and arrays to their buffer numbers and checks all their bytes.
+template <class Call>
+struct WindowStorage {
+    Calls<Call> calls;
+    std::array<std::span<uint8_t>, 9> blocks{};
+    std::array<std::vector<uint8_t>, 9> expected{};
+
+    char* title{};
+
+    void bind(size_t buffer, auto& object) {
+        auto* start = reinterpret_cast<uint8_t*>(&object);
+        blocks.at(buffer) = {start, sizeof object};
+        expected.at(buffer).assign(start, start + sizeof object);
+    }
+
+    void check(const auto& c, const auto& changes) {
+        for (const auto& edit : std::span(changes).subspan(c.first_change, c.change_count))
+            expected.at(static_cast<size_t>(edit.buffer)).at(edit.offset) = edit.value;
+        for (size_t i = 0; i < blocks.size(); ++i)
+            if (!blocks[i].empty())
+                OA_CHECK(std::memcmp(blocks[i].data(), expected[i].data(), blocks[i].size()) == 0);
+        OA_CHECK(calls.remaining.empty());
+    }
+
+    const Call& receive(decltype(Call::called) kind, oa_ref32 ref) {
+        const auto& call = calls.take(kind);
+        OA_CHECK(window_ref(call.arguments[0]) == ref);
+        return call;
+    }
+
+    template <auto notify, auto remove, auto destroy>
+    gui::DesktopRecords services() {
+        gui::DesktopRecords records{};
+        records.store.context = this;
+        records.store.bytes = [](void* context, oa_ref32 ref) -> uint8_t* {
+            auto& s = *static_cast<WindowStorage*>(context);
+            for (size_t i = 0; i < s.blocks.size(); ++i) {
+                const auto offset = ref - window_block(static_cast<int>(i));
+                if (offset < s.blocks[i].size())
+                    return s.blocks[i].data() + offset;
+            }
+            std::abort();
+        };
+        records.store.reference_of = [](void* context, const void* record) {
+            auto& s = *static_cast<WindowStorage*>(context);
+            for (size_t i = 0; i < s.blocks.size(); ++i)
+                if (record == s.blocks[i].data())
+                    return window_block(static_cast<int>(i));
+            std::abort();
+        };
+        records.hooks.context = this;
+        records.hooks.on_destroy = [](void* context, oa_ref32 ref) {
+            static_cast<WindowStorage*>(context)->receive(notify, ref);
+        };
+        records.hooks.desktop_remove = [](void* context, oa_ref32 ref) {
+            static_cast<WindowStorage*>(context)->receive(remove, ref);
+        };
+        records.hooks.delete_window = [](void* context, oa_ref32 ref, int32_t flag) {
+            const auto& call = static_cast<WindowStorage*>(context)->receive(destroy, ref);
+            OA_CHECK(flag == call.arguments[1].offset);
+        };
+        return records;
+    }
+};
+
+void set_children(KingdomsWindow& window, const auto& kids) {
+    window.children_begin = window_ref(kids[0]);
+    window.children_end = window_ref(kids[1]);
+    window.children_cap = window_ref(kids[2]);
+}
+
+void check_detach() {
+    for (const auto& c : unlink_window_cases) {
+        KingdomsWindow window{}, first{}, last{}, owner{};
+        KingdomsUiBlock desktop{};
+        window.calls = window_ref(c.window_ops);
+        window.active = c.window_active;
+        window.parent = window_ref(c.window_parent);
+        first.calls = window_ref(c.first_ops);
+        first.parent = window_ref(c.first_parent);
+        last.calls = window_ref(c.last_ops);
+        last.parent = window_ref(c.last_parent);
+        set_children(window, c.window_kids);
+        set_children(owner, c.owner_kids);
+        std::array<oa_ref32, 3> children{}, siblings{};
+        for (size_t i = 0; i < children.size(); ++i) {
+            children[i] = window_ref(c.children_entries[i]);
+            siblings[i] = window_ref(c.siblings_entries[i]);
+            desktop.leading[4 + i] = static_cast<int32_t>(window_ref(c.desk_holders[i]));
+        }
+        WindowStorage<UnlinkWindowCall> storage{
+            {std::span(unlink_window_calls).subspan(c.first_call, c.call_count)}
+        };
+        storage.bind(unlink_window_window, window);
+        storage.bind(unlink_window_first, first);
+        storage.bind(unlink_window_last, last);
+        storage.bind(unlink_window_owner, owner);
+        storage.bind(unlink_window_children, children);
+        storage.bind(unlink_window_siblings, siblings);
+        storage.bind(unlink_window_desk, desktop);
+        auto records = storage.services<
+            unlink_window_calls_notify,
+            unlink_window_calls_remove,
+            unlink_window_calls_destroy>();
+        records.desktop = window_ref(c.desktop);
+        records.hooks.dispatch = [](void* context, oa_ref32 ref, const gui::WindowMessage* msg) {
+            OA_CHECK(msg && msg->code == 5);
+            return static_cast<WindowStorage<UnlinkWindowCall>*>(context)
+                       ->receive(unlink_window_calls_lost, ref)
+                       .result.offset != 0;
+        };
+        gui::util_destroy_node(window, records);
+        storage.check(c, unlink_window_changes);
+    }
+}
+
+// Reference cases, generated: set xpjnvhwkpx, 4 cases. Do not edit by hand.
+enum ReleaseWindowBuffer : int8_t {
+    release_window_window,
+    release_window_images,
+    release_window_labels,
+    release_window_sounds,
+    release_window_children,
+    release_window_first,
+    release_window_last,
+    release_window_table,
+    release_window_title
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReleaseWindowRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ReleaseWindowCase {
+    const char* name{};
+    ReleaseWindowRef self{};
+    int32_t window_color{};
+    int32_t window_font{};
+    int32_t window_help{};
+    ReleaseWindowRef window_name_ref{};
+    ReleaseWindowRef window_kids[3]{};
+    int32_t window_state{};
+    int32_t window_states{};
+    ReleaseWindowRef window_frames[3]{};
+    ReleaseWindowRef window_texts[3]{};
+    ReleaseWindowRef window_audio[3]{};
+    int32_t images_handles[3]{};
+    int32_t labels_handles[3]{};
+    int32_t sounds_handles[3]{};
+    ReleaseWindowRef children_elements[3]{};
+    /// Index into release_window_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into release_window_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ReleaseWindowCase release_window_cases[] = {
+    {"populated",
+     {release_window_window, 0},
+     0,
+     9,
+     18,
+     {release_window_title, 0},
+     {{release_window_children, 0}, {release_window_children, 12}, {release_window_children, 12}},
+     2,
+     3,
+     {{release_window_images, 0}, {release_window_images, 12}, {release_window_images, 12}},
+     {{release_window_labels, 0}, {release_window_labels, 12}, {release_window_labels, 12}},
+     {{release_window_sounds, 0}, {release_window_sounds, 12}, {release_window_sounds, 12}},
+     {41, -1, 0},
+     {-8, 0, 13},
+     {6, 17, -5},
+     {{release_window_first, 0}, {-1, 0}, {release_window_last, 0}},
+     0,
+     70,
+     0,
+     20},
+    {"one active state",
+     {release_window_window, 0},
+     0,
+     -3,
+     18,
+     {-1, 0},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     0,
+     1,
+     {{release_window_images, 0}, {release_window_images, 4}, {release_window_images, 12}},
+     {{release_window_labels, 0}, {release_window_labels, 4}, {release_window_labels, 12}},
+     {{release_window_sounds, 0}, {release_window_sounds, 4}, {release_window_sounds, 12}},
+     {41, -1, 0},
+     {-8, 0, 13},
+     {6, 17, -5},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     70,
+     40,
+     20,
+     8},
+    {"no allocated rows",
+     {release_window_window, 0},
+     -2,
+     -3,
+     -4,
+     {-1, 0},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     0,
+     0,
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     {41, -1, 0},
+     {-8, 0, 13},
+     {6, 17, -5},
+     {{-1, 0}, {-1, 0}, {-1, 0}},
+     110,
+     0,
+     28,
+     4},
+    {"reserved with no states",
+     {release_window_window, 0},
+     -2,
+     9,
+     -4,
+     {release_window_title, 0},
+     {{release_window_children, 0}, {release_window_children, 12}, {release_window_children, 12}},
+     0,
+     0,
+     {{release_window_images, 0}, {release_window_images, 0}, {release_window_images, 12}},
+     {{release_window_labels, 0}, {release_window_labels, 0}, {release_window_labels, 12}},
+     {{release_window_sounds, 0}, {release_window_sounds, 0}, {release_window_sounds, 12}},
+     {41, -1, 0},
+     {-8, 0, 13},
+     {6, 17, -5},
+     {{release_window_first, 0}, {-1, 0}, {release_window_last, 0}},
+     110,
+     35,
+     32,
+     12},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ReleaseWindowChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ReleaseWindowChange release_window_changes[] = {
+    {release_window_window, 24, 0xff},  {release_window_window, 25, 0xff},
+    {release_window_window, 26, 0xff},  {release_window_window, 27, 0xff},
+    {release_window_window, 32, 0xff},  {release_window_window, 33, 0xff},
+    {release_window_window, 34, 0xff},  {release_window_window, 35, 0xff},
+    {release_window_window, 37, 0x00},  {release_window_window, 39, 0x00},
+    {release_window_window, 49, 0x00},  {release_window_window, 51, 0x00},
+    {release_window_window, 52, 0x00},  {release_window_window, 53, 0x00},
+    {release_window_window, 55, 0x00},  {release_window_window, 56, 0x00},
+    {release_window_window, 57, 0x00},  {release_window_window, 59, 0x00},
+    {release_window_window, 73, 0x00},  {release_window_window, 75, 0x00},
+    {release_window_window, 76, 0x00},  {release_window_window, 77, 0x00},
+    {release_window_window, 79, 0x00},  {release_window_window, 80, 0x00},
+    {release_window_window, 81, 0x00},  {release_window_window, 83, 0x00},
+    {release_window_window, 89, 0x00},  {release_window_window, 91, 0x00},
+    {release_window_window, 92, 0x00},  {release_window_window, 93, 0x00},
+    {release_window_window, 95, 0x00},  {release_window_window, 96, 0x00},
+    {release_window_window, 97, 0x00},  {release_window_window, 99, 0x00},
+    {release_window_window, 105, 0x00}, {release_window_window, 107, 0x00},
+    {release_window_window, 108, 0x00}, {release_window_window, 109, 0x00},
+    {release_window_window, 111, 0x00}, {release_window_window, 112, 0x00},
+    {release_window_window, 113, 0x00}, {release_window_window, 115, 0x00},
+    {release_window_window, 116, 0xff}, {release_window_window, 117, 0xff},
+    {release_window_window, 118, 0xff}, {release_window_window, 119, 0xff},
+    {release_window_images, 0, 0xff},   {release_window_images, 1, 0xff},
+    {release_window_images, 2, 0xff},   {release_window_images, 3, 0xff},
+    {release_window_images, 8, 0xff},   {release_window_images, 9, 0xff},
+    {release_window_images, 10, 0xff},  {release_window_images, 11, 0xff},
+    {release_window_labels, 4, 0xff},   {release_window_labels, 5, 0xff},
+    {release_window_labels, 6, 0xff},   {release_window_labels, 7, 0xff},
+    {release_window_labels, 8, 0xff},   {release_window_labels, 9, 0xff},
+    {release_window_labels, 10, 0xff},  {release_window_labels, 11, 0xff},
+    {release_window_sounds, 0, 0xff},   {release_window_sounds, 1, 0xff},
+    {release_window_sounds, 2, 0xff},   {release_window_sounds, 3, 0xff},
+    {release_window_sounds, 4, 0xff},   {release_window_sounds, 5, 0xff},
+    {release_window_sounds, 6, 0xff},   {release_window_sounds, 7, 0xff},
+    {release_window_window, 24, 0xff},  {release_window_window, 25, 0xff},
+    {release_window_window, 26, 0xff},  {release_window_window, 27, 0xff},
+    {release_window_window, 73, 0x00},  {release_window_window, 75, 0x00},
+    {release_window_window, 76, 0x00},  {release_window_window, 77, 0x00},
+    {release_window_window, 79, 0x00},  {release_window_window, 80, 0x00},
+    {release_window_window, 81, 0x00},  {release_window_window, 83, 0x00},
+    {release_window_window, 89, 0x00},  {release_window_window, 91, 0x00},
+    {release_window_window, 92, 0x00},  {release_window_window, 93, 0x00},
+    {release_window_window, 95, 0x00},  {release_window_window, 96, 0x00},
+    {release_window_window, 97, 0x00},  {release_window_window, 99, 0x00},
+    {release_window_window, 105, 0x00}, {release_window_window, 107, 0x00},
+    {release_window_window, 108, 0x00}, {release_window_window, 109, 0x00},
+    {release_window_window, 111, 0x00}, {release_window_window, 112, 0x00},
+    {release_window_window, 113, 0x00}, {release_window_window, 115, 0x00},
+    {release_window_window, 116, 0xff}, {release_window_window, 117, 0xff},
+    {release_window_window, 118, 0xff}, {release_window_window, 119, 0xff},
+    {release_window_images, 0, 0xff},   {release_window_images, 1, 0xff},
+    {release_window_images, 2, 0xff},   {release_window_images, 3, 0xff},
+    {release_window_sounds, 0, 0xff},   {release_window_sounds, 1, 0xff},
+    {release_window_sounds, 2, 0xff},   {release_window_sounds, 3, 0xff},
+    {release_window_window, 32, 0xff},  {release_window_window, 33, 0xff},
+    {release_window_window, 34, 0xff},  {release_window_window, 35, 0xff},
+    {release_window_window, 37, 0x00},  {release_window_window, 39, 0x00},
+    {release_window_window, 49, 0x00},  {release_window_window, 51, 0x00},
+    {release_window_window, 52, 0x00},  {release_window_window, 53, 0x00},
+    {release_window_window, 55, 0x00},  {release_window_window, 56, 0x00},
+    {release_window_window, 57, 0x00},  {release_window_window, 59, 0x00},
+    {release_window_window, 73, 0x00},  {release_window_window, 75, 0x00},
+    {release_window_window, 77, 0x00},  {release_window_window, 79, 0x00},
+    {release_window_window, 80, 0x00},  {release_window_window, 81, 0x00},
+    {release_window_window, 83, 0x00},  {release_window_window, 89, 0x00},
+    {release_window_window, 91, 0x00},  {release_window_window, 93, 0x00},
+    {release_window_window, 95, 0x00},  {release_window_window, 96, 0x00},
+    {release_window_window, 97, 0x00},  {release_window_window, 99, 0x00},
+    {release_window_window, 105, 0x00}, {release_window_window, 107, 0x00},
+    {release_window_window, 109, 0x00}, {release_window_window, 111, 0x00},
+    {release_window_window, 112, 0x00}, {release_window_window, 113, 0x00},
+    {release_window_window, 115, 0x00},
+};
+
+enum ReleaseWindowCalled : uint8_t {
+    release_window_calls_color,
+    release_window_calls_font,
+    release_window_calls_help,
+    release_window_calls_free,
+    release_window_calls_frame,
+    release_window_calls_sound,
+    release_window_calls_free_name,
+    release_window_calls_destroy,
+    release_window_calls_notify,
+    release_window_calls_remove
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ReleaseWindowCall {
+    ReleaseWindowCalled called{};
+    uint8_t argument_count{};
+    ReleaseWindowRef arguments[2]{};
+    ReleaseWindowRef result{};
+};
+
+inline constexpr ReleaseWindowCall release_window_calls[] = {
+    {release_window_calls_notify, 1, {{release_window_first, 0}}, {-1, 0}},
+    {release_window_calls_remove, 1, {{release_window_first, 0}}, {-1, 0}},
+    {release_window_calls_destroy, 2, {{release_window_first, 0}, {-1, 1}}, {-1, 0}},
+    {release_window_calls_notify, 1, {{release_window_last, 0}}, {-1, 0}},
+    {release_window_calls_remove, 1, {{release_window_last, 0}}, {-1, 0}},
+    {release_window_calls_destroy, 2, {{release_window_last, 0}, {-1, 1}}, {-1, 0}},
+    {release_window_calls_free_name, 1, {{release_window_title, 0}}, {-1, 0}},
+    {release_window_calls_color, 1, {{-1, 0}}, {-1, 0}},
+    {release_window_calls_font, 1, {{-1, 9}}, {-1, 0}},
+    {release_window_calls_frame, 1, {{-1, 41}}, {-1, 0}},
+    {release_window_calls_sound, 1, {{-1, 6}}, {-1, 0}},
+    {release_window_calls_help, 1, {{-1, 0}}, {-1, 0}},
+    {release_window_calls_sound, 1, {{-1, 17}}, {-1, 0}},
+    {release_window_calls_frame, 1, {{-1, 0}}, {-1, 0}},
+    {release_window_calls_help, 1, {{-1, 13}}, {-1, 0}},
+    {release_window_calls_help, 1, {{-1, 18}}, {-1, 0}},
+    {release_window_calls_free, 1, {{release_window_sounds, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{release_window_labels, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{release_window_images, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{release_window_children, 0}}, {-1, 0}},
+    {release_window_calls_color, 1, {{-1, 0}}, {-1, 0}},
+    {release_window_calls_frame, 1, {{-1, 41}}, {-1, 0}},
+    {release_window_calls_sound, 1, {{-1, 6}}, {-1, 0}},
+    {release_window_calls_help, 1, {{-1, 18}}, {-1, 0}},
+    {release_window_calls_free, 1, {{release_window_sounds, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{release_window_labels, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{release_window_images, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {release_window_calls_notify, 1, {{release_window_first, 0}}, {-1, 0}},
+    {release_window_calls_remove, 1, {{release_window_first, 0}}, {-1, 0}},
+    {release_window_calls_destroy, 2, {{release_window_first, 0}, {-1, 1}}, {-1, 0}},
+    {release_window_calls_notify, 1, {{release_window_last, 0}}, {-1, 0}},
+    {release_window_calls_remove, 1, {{release_window_last, 0}}, {-1, 0}},
+    {release_window_calls_destroy, 2, {{release_window_last, 0}, {-1, 1}}, {-1, 0}},
+    {release_window_calls_free_name, 1, {{release_window_title, 0}}, {-1, 0}},
+    {release_window_calls_font, 1, {{-1, 9}}, {-1, 0}},
+    {release_window_calls_free, 1, {{release_window_sounds, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{release_window_labels, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{release_window_images, 0}}, {-1, 0}},
+    {release_window_calls_free, 1, {{release_window_children, 0}}, {-1, 0}},
+};
+// End of reference cases xpjnvhwkpx.
+
+template <ReleaseWindowCalled kind>
+void drop_handle(void* context, int32_t handle) {
+    static_cast<WindowStorage<ReleaseWindowCall>*>(context)->receive(
+        kind, static_cast<oa_ref32>(handle)
+    );
+}
+
+void check_release() {
+    using Storage = WindowStorage<ReleaseWindowCall>;
+    for (const auto& c : release_window_cases) {
+        KingdomsWindow window{}, first{}, last{};
+        constexpr oa_ref32 object_calls = 71;
+        constexpr oa_ref32 window_calls = 93;
+        window.calls = object_calls;
+        window.brush_id = c.window_color;
+        window.font_id = c.window_font;
+        window.help_text = c.window_help;
+        window.name = window_ref(c.window_name_ref);
+        window.state_index = c.window_state;
+        window.state_count = c.window_states;
+        set_children(window, c.window_kids);
+        window.frame_begin = window_ref(c.window_frames[0]);
+        window.frame_end = window_ref(c.window_frames[1]);
+        window.frame_cap = window_ref(c.window_frames[2]);
+        window.text_begin = window_ref(c.window_texts[0]);
+        window.text_end = window_ref(c.window_texts[1]);
+        window.text_cap = window_ref(c.window_texts[2]);
+        window.sound_begin = window_ref(c.window_audio[0]);
+        window.sound_end = window_ref(c.window_audio[1]);
+        window.sound_cap = window_ref(c.window_audio[2]);
+        auto images = std::to_array(c.images_handles);
+        auto labels = std::to_array(c.labels_handles);
+        auto sounds = std::to_array(c.sounds_handles);
+        std::array<oa_ref32, 3> children{};
+        for (size_t i = 0; i < children.size(); ++i)
+            children[i] = window_ref(c.children_elements[i]);
+        // The record store receives only non-null block releases.
+        std::vector<ReleaseWindowCall> calls;
+        for (const auto& call :
+             std::span(release_window_calls).subspan(c.first_call, c.call_count)) {
+            if (call.called != release_window_calls_free || window_ref(call.arguments[0]) != 0)
+                calls.push_back(call);
+        }
+        Storage storage{{calls}};
+        storage.bind(release_window_window, window);
+        storage.bind(release_window_first, first);
+        storage.bind(release_window_last, last);
+        storage.bind(release_window_children, children);
+        storage.bind(release_window_images, images);
+        storage.bind(release_window_labels, labels);
+        storage.bind(release_window_sounds, sounds);
+        auto records = storage.services<
+            release_window_calls_notify,
+            release_window_calls_remove,
+            release_window_calls_destroy>();
+        if (window.name)
+            storage.title = static_cast<char*>(std::calloc(4, 1));
+        records.store.name_text = [](void* context, oa_ref32 name) {
+            auto& s = *static_cast<Storage*>(context);
+            const auto& current =
+                *reinterpret_cast<const KingdomsWindow*>(s.blocks[release_window_window].data());
+            OA_CHECK(
+                current.calls == window_calls && current.children_begin == current.children_end
+            );
+            s.receive(release_window_calls_free_name, name);
+            return s.title;
+        };
+        records.store.adopt_name = [](void* context, char* name, oa_ref32 previous) -> oa_ref32 {
+            OA_CHECK(!name && previous == window_block(release_window_title));
+            static_cast<Storage*>(context)->title = nullptr;
+            return 0;
+        };
+        records.store.release = [](void* context, oa_ref32 block) {
+            static_cast<Storage*>(context)->receive(release_window_calls_free, block);
+        };
+        records.hooks.release_color = drop_handle<release_window_calls_color>;
+        records.hooks.release_font = drop_handle<release_window_calls_font>;
+        records.hooks.release_image = drop_handle<release_window_calls_frame>;
+        records.hooks.release_text = drop_handle<release_window_calls_help>;
+        records.hooks.release_sound = drop_handle<release_window_calls_sound>;
+        gui::Window::destroy(window, window_calls, object_calls, records);
+        OA_CHECK(storage.title == nullptr);
+        storage.check(c, release_window_changes);
+    }
+}
+
 void check_motion() {
     for (const auto& c : motion_cases) {
         struct Desktop {
@@ -2603,6 +3314,49 @@ const char* text(auto ref, const uint8_t* bytes) {
     return ref.buffer < 0 ? nullptr : reinterpret_cast<const char*>(bytes);
 }
 
+/// Menu names share the lifetime of their store, including after a rename or close.
+void check_menu_names() {
+    for (const auto& c : rename_cases) {
+        struct Arena {
+            std::array<char, 1 + sizeof(c.copy_text) + sizeof(c.text_text)> bytes{};
+            oa_ref32 next{1};
+        } arena;
+
+        gui::DesktopRecords records{};
+        records.store.context = &arena;
+        records.store.copy_name = [](void* context, const char* value) {
+            auto& storage = *static_cast<Arena*>(context);
+            const auto start = storage.next;
+            const auto length = std::strlen(value) + 1;
+            if (start + length > storage.bytes.size())
+                std::abort();
+            std::memcpy(storage.bytes.data() + start, value, length);
+            storage.next += static_cast<oa_ref32>(length);
+            return start;
+        };
+        records.store.name_text = [](void* context, oa_ref32 slot) {
+            return &static_cast<Arena*>(context)->bytes.at(slot);
+        };
+        const gui::ToolkitAccess access(records.store, records.hooks);
+        KingdomsWindow window{};
+        window.brush_id = window.font_id = window.help_text = -1;
+        const auto* original = reinterpret_cast<const char*>(c.copy_text);
+        kit::ops::window_set_name(&window, original, access);
+        const char* previous = access.name(window);
+        kit::ops::window_set_name(&window, text(c.label, c.text_text), access);
+        const auto expected = changed(std::to_array(c.copy_text), c, rename_changes, rename_copy);
+        const char* current = access.name(window);
+        OA_CHECK(
+            current && std::strcmp(current, reinterpret_cast<const char*>(expected.data())) == 0
+        );
+        OA_CHECK((current != previous) == (c.call_count != 0));
+        const auto before = arena.bytes;
+        gui::Window::destroy(window, 93, 71, records);
+        OA_CHECK(window.name == 0 && before == arena.bytes);
+        OA_CHECK(previous && std::strcmp(previous, original) == 0);
+    }
+}
+
 void check_names() {
     char* stored = nullptr;
     gui::ToolkitStore store{};
@@ -3392,11 +4146,14 @@ void check_lifetime() {
 int main() {
     check_image_info();
     check_windows();
+    check_detach();
+    check_release();
     check_descendants();
     check_motion();
     check_frames();
 #if OA_GUI_TOOLKIT_TESTS
     check_names();
+    check_menu_names();
     check_states();
     check_record_geometry();
     check_geometry();

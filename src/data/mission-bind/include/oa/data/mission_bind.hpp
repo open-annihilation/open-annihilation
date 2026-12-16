@@ -26,6 +26,15 @@ template <typename File>
     return file->kind;
 }
 
+/// Returns the selected campaign name when one is present.
+///
+/// @param file active mission
+/// @return the campaign name, or null for an empty field
+template <typename File>
+[[nodiscard]] const char* campaign_name_if_loaded(const File* file) noexcept {
+    return file->campaign_name[0] != '\0' ? file->campaign_name : nullptr;
+}
+
 /// Returns the mission's name.
 ///
 /// @param file mission record

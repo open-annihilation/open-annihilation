@@ -368,13 +368,15 @@ enum class LayoutStatus : uint8_t {
     const MachineLayout& layout
 ) noexcept;
 
-/// Serializes one payload in the 3.1c save layout.
+/// Serializes one payload in the selected game's save layout.
 ///
 /// The callback word of every context is written as zero.
 ///
 /// @param state state to serialize
+/// @param layout number of threads and positions of piece fields
 /// @return the payload bytes, or no bytes when a vector count exceeds the codec bounds
-[[nodiscard]] std::vector<uint8_t> encode(const State& state);
+[[nodiscard]] std::vector<uint8_t>
+encode(const State& state, const MachineLayout& layout = total_annihilation_layout());
 
 /// Parses one payload.
 ///
@@ -385,12 +387,14 @@ enum class LayoutStatus : uint8_t {
 ///        enclosing unit save state
 /// @param static_count number of statics of the loaded script
 /// @param piece_count number of pieces of the loaded model
+/// @param layout number of threads and positions of piece fields
 /// @return the state, or the reason it was refused
 [[nodiscard]] DecodeResult decode(
     std::span<const uint8_t> bytes,
     uint32_t expected_script_identity_token,
     std::size_t static_count,
-    std::size_t piece_count
+    std::size_t piece_count,
+    const MachineLayout& layout = total_annihilation_layout()
 );
 
 // Execution-state word written by claim_context. script-vm treats it as running;

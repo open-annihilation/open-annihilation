@@ -772,6 +772,322 @@ inline constexpr VtolLandingCall vtol_landing_calls[] = {
 // clang-format on
 
 // clang-format off
+// Reference cases, generated: set mgzsqpmyyx, 31 cases. Do not edit by hand.
+enum GroundPickupBuffer : int8_t { ground_pickup_unit, ground_pickup_order, ground_pickup_cargo, ground_pickup_definition, ground_pickup_cargo_def, ground_pickup_node, ground_pickup_goal, ground_pickup_made, ground_pickup_game, ground_pickup_seat, ground_pickup_candidate, ground_pickup_motion, ground_pickup_list };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GroundPickupRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct GroundPickupCase {
+    const char* name{};
+    GroundPickupRef unit_ref{};
+    GroundPickupRef order_ref{};
+    uint32_t events{};
+    int32_t unit_pos_x{};
+    int32_t unit_pos_y{};
+    int32_t unit_pos_z{};
+    int32_t unit_altitude{};
+    uint16_t unit_heading{};
+    int16_t unit_footprint_x{};
+    uint8_t unit_stage{};
+    GroundPickupRef unit_motion{};
+    uint32_t unit_flags{};
+    GroundPickupRef unit_def_ref{};
+    GroundPickupRef unit_seat_ref{};
+    GroundPickupRef unit_carrier{};
+    GroundPickupRef unit_chain{};
+    uint32_t unit_script{};
+    uint32_t unit_build_remaining{};
+    uint32_t unit_occupy_follow{};
+    uint32_t unit_dirty_bits{};
+    uint16_t unit_slot_index{};
+    GroundPickupRef unit_node_ref{};
+    uint8_t order_kind{};
+    uint8_t order_state{};
+    uint32_t order_pieces{};
+    GroundPickupRef order_target{};
+    int32_t order_pos_x{};
+    int32_t order_pos_y{};
+    int32_t order_pos_z{};
+    int32_t order_count{};
+    int32_t order_extra{};
+    int32_t order_limit{};
+    uint32_t order_marks{};
+    uint32_t order_tail_a{};
+    GroundPickupRef order_bound{};
+    int32_t cargo_pos_x{};
+    int32_t cargo_pos_y{};
+    int32_t cargo_pos_z{};
+    int32_t cargo_altitude{};
+    uint16_t cargo_heading{};
+    int16_t cargo_footprint_x{};
+    uint8_t cargo_stage{};
+    GroundPickupRef cargo_motion{};
+    uint32_t cargo_flags{};
+    GroundPickupRef cargo_def_ref{};
+    GroundPickupRef cargo_seat_ref{};
+    GroundPickupRef cargo_carrier{};
+    GroundPickupRef cargo_chain{};
+    uint32_t cargo_script{};
+    uint32_t cargo_build_remaining{};
+    uint32_t cargo_occupy_follow{};
+    uint32_t cargo_dirty_bits{};
+    uint16_t cargo_slot_index{};
+    GroundPickupRef cargo_node_ref{};
+    int16_t definition_footprint_x{};
+    int16_t definition_footprint_z{};
+    int32_t definition_extent_or_model{};
+    int32_t definition_max_velocity{};
+    int16_t definition_sight_distance{};
+    uint16_t definition_transport_distance{};
+    uint32_t definition_trait_flags{};
+    uint32_t definition_capability_flags{};
+    int16_t cargo_def_footprint_x{};
+    int16_t cargo_def_footprint_z{};
+    int32_t cargo_def_extent_or_model{};
+    int32_t cargo_def_max_velocity{};
+    int16_t cargo_def_sight_distance{};
+    uint16_t cargo_def_transport_distance{};
+    uint32_t cargo_def_trait_flags{};
+    uint32_t cargo_def_capability_flags{};
+    uint8_t node_kind{};
+    GroundPickupRef node_target{};
+    int32_t game_screen_div_x{};
+    int32_t game_screen_div_y{};
+    uint8_t game_sea_level{};
+    int32_t game_altitude_limit{};
+    uint32_t game_sim_tick{};
+    uint32_t game_fx_mindspin{};
+    uint32_t game_fx_transswirl{};
+    uint32_t seat_occupied{};
+    GroundPickupRef seat_units_begin{};
+    GroundPickupRef seat_units_end{};
+    int32_t candidate_pos_x{};
+    int32_t candidate_pos_y{};
+    int32_t candidate_pos_z{};
+    int32_t candidate_altitude{};
+    uint16_t candidate_heading{};
+    int16_t candidate_footprint_x{};
+    uint8_t candidate_stage{};
+    GroundPickupRef candidate_motion{};
+    uint32_t candidate_flags{};
+    GroundPickupRef candidate_def_ref{};
+    GroundPickupRef candidate_seat_ref{};
+    GroundPickupRef candidate_carrier{};
+    GroundPickupRef candidate_chain{};
+    uint32_t candidate_script{};
+    uint32_t candidate_build_remaining{};
+    uint32_t candidate_occupy_follow{};
+    uint32_t candidate_dirty_bits{};
+    uint16_t candidate_slot_index{};
+    GroundPickupRef candidate_node_ref{};
+    int32_t motion_word{};
+    GroundPickupRef list_unit_ptr{};
+    GroundPickupRef game_pointer{};
+    uint32_t random_state{};
+    int32_t result{};
+    bool random_state_written{};
+    uint32_t random_state_after{};
+    /// Index into ground_pickup_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into ground_pickup_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr GroundPickupCase ground_pickup_cases[] = {
+    {"ship no target", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {-1, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 0, 0, 0, 1},
+    {"ship cargo is dead", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 0u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 0, 0, 1, 1},
+    {"ship cargo is withheld", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16781312u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 0, 0, 2, 1},
+    {"ship caller refuses", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 8u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 0, 0, 3, 1},
+    {"ship cargo already aboard", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {ground_pickup_unit, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 5, false, 0, 0, 0, 4, 0},
+    {"ship cargo aboard another", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {ground_pickup_candidate, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 0, 0, 4, 0},
+    {"ship cargo has no node", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 0, 0, 4, 1},
+    {"ship node is another kind", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 9u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 0, 0, 5, 1},
+    {"ship node names another transport", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_candidate, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 0, 0, 6, 1},
+    {"ship cannot carry", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 0, 0, 7, 3},
+    {"ship phase past the last", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 4u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 7, false, 0, 0, 0, 10, 2},
+    {"ship start at distance 0", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 0u, 0u, 1536u, 2, 2, 0, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 0, 0, 12, 2},
+    {"ship start at distance 50", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 50u, 0u, 1536u, 2, 2, 0, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 0, 0, 14, 2},
+    {"ship start at distance 51", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 51u, 0u, 1536u, 2, 2, 0, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 1, false, 0, 0, 2, 16, 2},
+    {"ship start at distance 65535", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 65535u, 0u, 1536u, 2, 2, 0, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 1, false, 0, 2, 2, 18, 2},
+    {"ship phase 1 far, no candidate", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {ground_pickup_seat, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 15794176, 0, 17891328, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 2, false, 0, 4, 3, 20, 8},
+    {"ship phase 1 far, one candidate", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {ground_pickup_seat, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 15794176, 0, 17891328, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_candidate, 0}, {ground_pickup_candidate, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 0, false, 0, 7, 0, 28, 11},
+    {"ship phase 1 far, pickup script missing", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {ground_pickup_seat, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0u, 1u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 15794176, 0, 17891328, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 0u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_candidate, 0}, {ground_pickup_candidate, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 2, false, 0, 7, 3, 39, 13},
+    {"ship approach motion 0 event 0 speed 0", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_pickup_definition, 0}, {ground_pickup_seat, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 17891328, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 10, 0, 52, 2},
+    {"ship approach motion 0 event 0 speed -1", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_pickup_definition, 0}, {ground_pickup_seat, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 17891328, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, -1, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 2, false, 0, 10, 2, 54, 5},
+    {"ship approach motion 1 event 512 speed 0", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 512u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {ground_pickup_seat, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 17891328, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 12, 0, 59, 2},
+    {"ship approach motion 1 event 512 speed 1", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 512u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {ground_pickup_seat, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 17891328, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 2, false, 0, 12, 3, 61, 8},
+    {"ship approach motion 1 event 256 speed 0", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 256u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {ground_pickup_seat, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 17891328, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 2, false, 0, 15, 3, 69, 8},
+    {"ship within reach 63", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 51u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 5, 2, 0, 0u, 0u, {ground_pickup_unit, 0}, 17760256, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 4u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 1, false, 0, 18, 5, 77, 3},
+    {"ship within reach 64", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 51u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 5, 2, 0, 0u, 0u, {ground_pickup_unit, 0}, 17825792, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 4u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 1, false, 0, 23, 5, 80, 3},
+    {"ship moving retry 9", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 9, 3, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 2, false, 0, 28, 4, 83, 2},
+    {"ship moving retry 10", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 10, 3, 0, 0u, 0u, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 8, false, 0, 32, 0, 85, 2},
+    {"ship phase 2 hover finished", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 15, 0, 0u, 0u, {ground_pickup_unit, 0}, 14221312, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 1, false, 0, 32, 0, 87, 2},
+    {"ship phase 2 first hover", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 14221312, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 2, false, 0, 32, 3, 89, 5},
+    {"ship phase 2 later hover", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 14, 0, 0u, 0u, {ground_pickup_unit, 0}, 14221312, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 2, false, 0, 35, 3, 94, 2},
+    {"ship phase 3 links the carry", {ground_pickup_unit, 0}, {ground_pickup_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 3u, 0u, {ground_pickup_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, {ground_pickup_unit, 0}, 14221312, 0, 13631488, 0, 0u, 1, 0u, {ground_pickup_motion, 0}, 16777216u, {ground_pickup_cargo_def, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {ground_pickup_node, 0}, 2, 2, 0, 0, 10, 64u, 0u, 1536u, 2, 2, 1, 0, 10, 32u, 0u, 0u, 1u, {ground_pickup_unit, 0}, 448, 448, 0u, 50, 10u, 3u, 4u, 1u, {ground_pickup_unit, 0}, {ground_pickup_unit, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_pickup_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0, {ground_pickup_candidate, 0}, {ground_pickup_game, 0}, 1u, 5, false, 0, 38, 0, 96, 3},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct GroundPickupChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr GroundPickupChange ground_pickup_changes[] = {
+    {ground_pickup_order, 6, 0x01},
+    {ground_pickup_order, 10, 0x0b},
+    {ground_pickup_order, 6, 0x01},
+    {ground_pickup_order, 10, 0x0b},
+    {ground_pickup_order, 6, 0x09},
+    {ground_pickup_order, 7, 0x07},
+    {ground_pickup_order, 10, 0x19},
+    {ground_pickup_order, 6, 0x09},
+    {ground_pickup_order, 7, 0x07},
+    {ground_pickup_order, 10, 0x19},
+    {ground_pickup_order, 6, 0x09},
+    {ground_pickup_order, 10, 0x19},
+    {ground_pickup_order, 6, 0x09},
+    {ground_pickup_order, 7, 0x07},
+    {ground_pickup_order, 10, 0x19},
+    {ground_pickup_order, 6, 0x09},
+    {ground_pickup_order, 7, 0x07},
+    {ground_pickup_order, 10, 0x19},
+    {ground_pickup_order, 6, 0x01},
+    {ground_pickup_order, 10, 0x0b},
+    {ground_pickup_order, 78, 0x00},
+    {ground_pickup_order, 82, 0x00},
+    {ground_pickup_cargo, 208, 0x84},
+    {ground_pickup_order, 6, 0x01},
+    {ground_pickup_order, 10, 0x0b},
+    {ground_pickup_order, 78, 0x00},
+    {ground_pickup_order, 82, 0x00},
+    {ground_pickup_cargo, 208, 0x84},
+    {ground_pickup_order, 6, 0x01},
+    {ground_pickup_order, 10, 0x10},
+    {ground_pickup_order, 78, 0x0a},
+    {ground_pickup_order, 82, 0x00},
+    {ground_pickup_order, 6, 0x01},
+    {ground_pickup_order, 10, 0x0b},
+    {ground_pickup_order, 82, 0x01},
+    {ground_pickup_order, 6, 0x01},
+    {ground_pickup_order, 10, 0x0b},
+    {ground_pickup_order, 82, 0x0f},
+};
+enum GroundPickupCalled : uint8_t { ground_pickup_calls_heading, ground_pickup_calls_alloc, ground_pickup_calls_goal_at_point, ground_pickup_calls_goal_seek, ground_pickup_calls_set_arrival, ground_pickup_calls_replace_goal, ground_pickup_calls_script, ground_pickup_calls_construct, ground_pickup_calls_queue, ground_pickup_calls_destroy, ground_pickup_calls_free, ground_pickup_calls_chat, ground_pickup_calls_can_carry, ground_pickup_calls_begin_flight, ground_pickup_calls_cob, ground_pickup_calls_effect, ground_pickup_calls_carry_link, ground_pickup_calls_vec_prepare, ground_pickup_calls_vec_bind, ground_pickup_calls_vec_push, ground_pickup_calls_circle };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct GroundPickupCall {
+    GroundPickupCalled called{};
+    uint8_t argument_count{};
+    GroundPickupRef arguments[13]{};
+    GroundPickupRef result{};
+};
+inline constexpr GroundPickupCall ground_pickup_calls[] = {
+    {ground_pickup_calls_chat, 2, {{ground_pickup_unit, 0}, {-3, 0}}, {-1, 0}},
+    {ground_pickup_calls_chat, 2, {{ground_pickup_unit, 0}, {-3, 0}}, {-1, 0}},
+    {ground_pickup_calls_chat, 2, {{ground_pickup_unit, 0}, {-3, 0}}, {-1, 0}},
+    {ground_pickup_calls_chat, 2, {{ground_pickup_unit, 0}, {-3, 0}}, {-1, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 0}},
+    {ground_pickup_calls_chat, 2, {{ground_pickup_unit, 0}, {-3, 0}}, {-1, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_vec_prepare, 3, {{-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_vec_bind, 3, {{-2, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_alloc, 1, {{-1, 20}}, {ground_pickup_goal, 0}},
+    {ground_pickup_calls_circle, 5, {{ground_pickup_goal, 0}, {ground_pickup_order, 0}, {-1, 15794176}, {-1, 17891328}, {-1, 48}}, {ground_pickup_goal, 0}},
+    {ground_pickup_calls_replace_goal, 2, {{ground_pickup_order, 0}, {ground_pickup_goal, 0}}, {-1, 0}},
+    {ground_pickup_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_vec_prepare, 3, {{-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_vec_bind, 3, {{-2, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_candidate, 0}}, {-1, 1}},
+    {ground_pickup_calls_vec_push, 4, {{-2, 0}, {-1, 0}, {-1, 1}, {-2, 0}}, {-1, 0}},
+    {ground_pickup_calls_alloc, 1, {{-1, 114}}, {ground_pickup_made, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141520}},
+    {ground_pickup_calls_construct, 13, {{ground_pickup_made, 0}, {-2, 0}, {ground_pickup_candidate, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {ground_pickup_made, 0}},
+    {ground_pickup_calls_queue, 2, {{ground_pickup_unit, 0}, {ground_pickup_made, 0}}, {-1, 0}},
+    {ground_pickup_calls_free, 1, {{ground_pickup_list, 0}}, {-1, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_vec_prepare, 3, {{-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_vec_bind, 3, {{-2, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_candidate, 0}}, {-1, 1}},
+    {ground_pickup_calls_vec_push, 4, {{-2, 0}, {-1, 0}, {-1, 1}, {-2, 0}}, {-1, 0}},
+    {ground_pickup_calls_alloc, 1, {{-1, 114}}, {ground_pickup_made, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141520}},
+    {ground_pickup_calls_construct, 13, {{ground_pickup_made, 0}, {-2, 0}, {ground_pickup_candidate, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {ground_pickup_made, 0}},
+    {ground_pickup_calls_alloc, 1, {{-1, 20}}, {ground_pickup_goal, 0}},
+    {ground_pickup_calls_circle, 5, {{ground_pickup_goal, 0}, {ground_pickup_order, 0}, {-1, 15794176}, {-1, 17891328}, {-1, 48}}, {ground_pickup_goal, 0}},
+    {ground_pickup_calls_replace_goal, 2, {{ground_pickup_order, 0}, {ground_pickup_goal, 0}}, {-1, 0}},
+    {ground_pickup_calls_free, 1, {{ground_pickup_list, 0}}, {-1, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_vec_prepare, 3, {{-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_vec_bind, 3, {{-2, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_vec_prepare, 3, {{-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_vec_bind, 3, {{-2, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_alloc, 1, {{-1, 20}}, {ground_pickup_goal, 0}},
+    {ground_pickup_calls_circle, 5, {{ground_pickup_goal, 0}, {ground_pickup_order, 0}, {-1, 17891328}, {-1, 13631488}, {-1, 48}}, {ground_pickup_goal, 0}},
+    {ground_pickup_calls_replace_goal, 2, {{ground_pickup_order, 0}, {ground_pickup_goal, 0}}, {-1, 0}},
+    {ground_pickup_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_vec_prepare, 3, {{-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_vec_bind, 3, {{-2, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_alloc, 1, {{-1, 20}}, {ground_pickup_goal, 0}},
+    {ground_pickup_calls_circle, 5, {{ground_pickup_goal, 0}, {ground_pickup_order, 0}, {-1, 17891328}, {-1, 13631488}, {-1, 48}}, {ground_pickup_goal, 0}},
+    {ground_pickup_calls_replace_goal, 2, {{ground_pickup_order, 0}, {ground_pickup_goal, 0}}, {-1, 0}},
+    {ground_pickup_calls_free, 1, {{-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_replace_goal, 2, {{ground_pickup_order, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_replace_goal, 2, {{ground_pickup_order, 0}, {-1, 0}}, {-1, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_cob, 3, {{-3, 0}, {-1, 4}, {ground_pickup_cargo, 104}}, {-1, 0}},
+    {ground_pickup_calls_effect, 2, {{ground_pickup_cargo, 104}, {-1, 3}}, {-1, 0}},
+    {ground_pickup_calls_effect, 2, {{ground_pickup_unit, 104}, {-1, 4}}, {-1, 0}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141620}},
+    {ground_pickup_calls_can_carry, 2, {{ground_pickup_unit, 0}, {ground_pickup_cargo, 0}}, {-1, 1}},
+    {ground_pickup_calls_carry_link, 5, {{ground_pickup_cargo, 0}, {ground_pickup_unit, 0}, {-1, 4294967295}, {-1, 0}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases mgzsqpmyyx.
+
 // Reference cases, generated: set xpqgrxkhnh, 31 cases. Do not edit by hand.
 enum VtolPickupBuffer : int8_t { vtol_pickup_unit, vtol_pickup_order, vtol_pickup_definition, vtol_pickup_cargo, vtol_pickup_child, vtol_pickup_child_def, vtol_pickup_goal, vtol_pickup_made, vtol_pickup_game, vtol_pickup_motion };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1068,6 +1384,258 @@ inline constexpr VtolPickupCall vtol_pickup_calls[] = {
     {vtol_pickup_calls_issue, 11, {{-1, 3}, {-1, 1}, {vtol_pickup_cargo, 0}, {-1, 0}, {-1, 0}, {-1, 208}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
 };
 // End of reference cases xpqgrxkhnh.
+
+// Reference cases, generated: set hsppzhvvzm, 24 cases. Do not edit by hand.
+enum GroundDropBuffer : int8_t { ground_drop_unit, ground_drop_order, ground_drop_definition, ground_drop_cargo, ground_drop_child, ground_drop_child_def, ground_drop_goal, ground_drop_made, ground_drop_game, ground_drop_motion };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GroundDropRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct GroundDropCase {
+    const char* name{};
+    GroundDropRef unit_ref{};
+    GroundDropRef order_ref{};
+    uint32_t events{};
+    int32_t unit_pos_x{};
+    int32_t unit_pos_y{};
+    int32_t unit_pos_z{};
+    int32_t unit_altitude{};
+    uint16_t unit_heading{};
+    int16_t unit_footprint_x{};
+    uint8_t unit_stage{};
+    GroundDropRef unit_motion{};
+    uint32_t unit_flags{};
+    GroundDropRef unit_def_ref{};
+    GroundDropRef unit_seat_ref{};
+    GroundDropRef unit_carrier{};
+    GroundDropRef unit_chain{};
+    uint32_t unit_script{};
+    uint32_t unit_build_remaining{};
+    uint32_t unit_occupy_follow{};
+    uint32_t unit_dirty_bits{};
+    uint16_t unit_slot_index{};
+    GroundDropRef unit_node_ref{};
+    uint8_t order_kind{};
+    uint8_t order_state{};
+    uint32_t order_pieces{};
+    GroundDropRef order_target{};
+    int32_t order_pos_x{};
+    int32_t order_pos_y{};
+    int32_t order_pos_z{};
+    int32_t order_count{};
+    int32_t order_extra{};
+    int32_t order_limit{};
+    uint32_t order_marks{};
+    uint32_t order_tail_a{};
+    int16_t definition_footprint_x{};
+    int16_t definition_footprint_z{};
+    int32_t definition_extent_or_model{};
+    int32_t definition_max_velocity{};
+    int16_t definition_sight_distance{};
+    uint16_t definition_transport_distance{};
+    uint32_t definition_trait_flags{};
+    uint32_t definition_capability_flags{};
+    int32_t cargo_pos_x{};
+    int32_t cargo_pos_y{};
+    int32_t cargo_pos_z{};
+    int32_t cargo_altitude{};
+    uint16_t cargo_heading{};
+    int16_t cargo_footprint_x{};
+    uint8_t cargo_stage{};
+    GroundDropRef cargo_motion{};
+    uint32_t cargo_flags{};
+    GroundDropRef cargo_def_ref{};
+    GroundDropRef cargo_seat_ref{};
+    GroundDropRef cargo_carrier{};
+    GroundDropRef cargo_chain{};
+    uint32_t cargo_script{};
+    uint32_t cargo_build_remaining{};
+    uint32_t cargo_occupy_follow{};
+    uint32_t cargo_dirty_bits{};
+    uint16_t cargo_slot_index{};
+    GroundDropRef cargo_node_ref{};
+    int32_t child_pos_x{};
+    int32_t child_pos_y{};
+    int32_t child_pos_z{};
+    int32_t child_altitude{};
+    uint16_t child_heading{};
+    int16_t child_footprint_x{};
+    uint8_t child_stage{};
+    GroundDropRef child_motion{};
+    uint32_t child_flags{};
+    GroundDropRef child_def_ref{};
+    GroundDropRef child_seat_ref{};
+    GroundDropRef child_carrier{};
+    GroundDropRef child_chain{};
+    uint32_t child_script{};
+    uint32_t child_build_remaining{};
+    uint32_t child_occupy_follow{};
+    uint32_t child_dirty_bits{};
+    uint16_t child_slot_index{};
+    GroundDropRef child_node_ref{};
+    GroundDropRef child_next0{};
+    GroundDropRef child_owner1{};
+    GroundDropRef child_next1{};
+    GroundDropRef child_owner2{};
+    GroundDropRef child_next2{};
+    GroundDropRef child_owner3{};
+    GroundDropRef child_next3{};
+    GroundDropRef child_owner4{};
+    GroundDropRef child_next4{};
+    GroundDropRef child_owner5{};
+    GroundDropRef child_next5{};
+    GroundDropRef child_owner6{};
+    int16_t child_def_footprint_x{};
+    int16_t child_def_footprint_z{};
+    int32_t child_def_extent_or_model{};
+    int32_t child_def_max_velocity{};
+    int16_t child_def_sight_distance{};
+    uint16_t child_def_transport_distance{};
+    uint32_t child_def_trait_flags{};
+    uint32_t child_def_capability_flags{};
+    int32_t game_screen_div_x{};
+    int32_t game_screen_div_y{};
+    uint8_t game_sea_level{};
+    int32_t game_altitude_limit{};
+    uint32_t game_sim_tick{};
+    uint32_t game_fx_mindspin{};
+    uint32_t game_fx_transswirl{};
+    int32_t motion_word{};
+    GroundDropRef game_pointer{};
+    uint32_t random_state{};
+    int32_t result{};
+    bool random_state_written{};
+    uint32_t random_state_after{};
+    /// Index into ground_drop_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into ground_drop_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr GroundDropCase ground_drop_cases[] = {
+    {"ground cannot transport", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {-1, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 7, false, 0, 0, 0, 0, 0},
+    {"ground phase past the last", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 5u, 0u, {-1, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 7, false, 0, 0, 0, 0, 0},
+    {"ground phase 0 reset counters", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 0u, 0u, {-1, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 1, false, 0, 0, 0, 0, 0},
+    {"ground phase 1 chain is not alive", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {-1, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 5, false, 0, 0, 0, 0, 1},
+    {"ground phase 1 cargo is dead", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 0, false, 0, 0, 2, 1, 1},
+    {"ground phase 1 cargo is withheld", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16781312u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 0, false, 0, 2, 2, 2, 1},
+    {"ground phase 1 far", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_drop_cargo, 0}, 15794176, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 4u, 8, false, 0, 4, 0, 3, 1},
+    {"ground phase 1 closes", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 51u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 1u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 1, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 1, false, 0, 4, 3, 4, 1},
+    {"ground phase 2 no target", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {-1, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 0, false, 0, 7, 2, 5, 0},
+    {"ground phase 2 cargo is dead", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 0, false, 0, 9, 2, 5, 0},
+    {"ground phase 2 wrong carrier", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 0, false, 0, 11, 2, 5, 0},
+    {"ground phase 2 hover spent", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 15, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {ground_drop_unit, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 4, false, 0, 13, 1, 5, 1},
+    {"ground phase 2 first hover", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {ground_drop_unit, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 2, false, 0, 14, 3, 6, 4},
+    {"ground phase 2 later hover", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 2, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {ground_drop_unit, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 2, false, 0, 17, 3, 10, 1},
+    {"ground phase 2 second cells", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {ground_drop_unit, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 1, false, 0, 20, 2, 11, 2},
+    {"ground phase 2 blocked", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 2u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {ground_drop_unit, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 8, false, 0, 22, 0, 13, 3},
+    {"ground phase 3 approaches spent", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 3u, 0u, {-1, 0}, 13631488, 0, 13631488, 6, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 9, false, 0, 22, 0, 16, 0},
+    {"ground phase 3 waits", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 3u, 0u, {-1, 0}, 13631488, 0, 13631488, 2, 4, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 4, false, 0, 22, 4, 16, 0},
+    {"ground phase 4 flag 0x21", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777249u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 4u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 0, true, 282475249u, 26, 2, 16, 4},
+    {"ground phase 4 flag 0x20", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777248u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 4u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 0, true, 282475249u, 28, 2, 20, 4},
+    {"ground phase 4 not ready", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 4u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 0, true, 282475249u, 30, 2, 24, 4},
+    {"ground phase 4 still carried", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777249u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_cargo, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 4u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {ground_drop_unit, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 0u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 7, false, 0, 32, 0, 28, 2},
+    {"ground phase 4 six children", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777249u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_child, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 4u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_child_def, 0}, {-1, 0}, {ground_drop_unit, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {ground_drop_child, 312}, {ground_drop_unit, 0}, {ground_drop_child, 624}, {ground_drop_unit, 0}, {ground_drop_child, 936}, {ground_drop_unit, 0}, {ground_drop_child, 1248}, {ground_drop_unit, 0}, {ground_drop_child, 1560}, {ground_drop_unit, 0}, {-1, 0}, {-1, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 0, true, 282475249u, 32, 2, 30, 4},
+    {"ground phase 4 seven children", {ground_drop_unit, 0}, {ground_drop_order, 0}, 0u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777249u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {ground_drop_child, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 1u, 4u, 0u, {ground_drop_cargo, 0}, 13631488, 0, 13631488, 0, 0, 0, 0u, 0u, 2, 2, 0, 0, 10, 32u, 0u, 1536u, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_definition, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 13631488, 0, 13631488, 0, 0u, 1, 0u, {-1, 0}, 16777216u, {ground_drop_child_def, 0}, {-1, 0}, {ground_drop_unit, 0}, {-1, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, {ground_drop_child, 312}, {ground_drop_unit, 0}, {ground_drop_child, 624}, {ground_drop_unit, 0}, {ground_drop_child, 936}, {ground_drop_unit, 0}, {ground_drop_child, 1248}, {ground_drop_unit, 0}, {ground_drop_child, 1560}, {ground_drop_unit, 0}, {ground_drop_child, 1872}, {ground_drop_unit, 0}, 3, 4, 0, 0, 10, 32u, 0u, 0u, 448, 448, 0u, 50, 10u, 3u, 4u, 0, {ground_drop_game, 0}, 1u, 0, true, 282475249u, 34, 2, 34, 4},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct GroundDropChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr GroundDropChange ground_drop_changes[] = {
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 78, 0x02},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 5, 0x04},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 82, 0x01},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 82, 0x03},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 5, 0x01},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x14},
+    {ground_drop_order, 82, 0x00},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+    {ground_drop_order, 6, 0x01},
+    {ground_drop_order, 10, 0x0b},
+};
+enum GroundDropCalled : uint8_t { ground_drop_calls_heading, ground_drop_calls_alloc, ground_drop_calls_goal_at_point, ground_drop_calls_set_arrival, ground_drop_calls_replace_goal, ground_drop_calls_script, ground_drop_calls_construct, ground_drop_calls_queue, ground_drop_calls_destroy, ground_drop_calls_free, ground_drop_calls_rebind, ground_drop_calls_cells, ground_drop_calls_cob, ground_drop_calls_effect, ground_drop_calls_chat, ground_drop_calls_send_position, ground_drop_calls_carry_link, ground_drop_calls_begin_flight, ground_drop_calls_issue };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct GroundDropCall {
+    GroundDropCalled called{};
+    uint8_t argument_count{};
+    GroundDropRef arguments[11]{};
+    GroundDropRef result{};
+};
+inline constexpr GroundDropCall ground_drop_calls[] = {
+    {ground_drop_calls_rebind, 2, {{ground_drop_order, 18}, {ground_drop_cargo, 0}}, {-1, 0}},
+    {ground_drop_calls_rebind, 2, {{ground_drop_order, 18}, {ground_drop_cargo, 0}}, {-1, 0}},
+    {ground_drop_calls_rebind, 2, {{ground_drop_order, 18}, {ground_drop_cargo, 0}}, {-1, 0}},
+    {ground_drop_calls_rebind, 2, {{ground_drop_order, 18}, {ground_drop_cargo, 0}}, {-1, 0}},
+    {ground_drop_calls_rebind, 2, {{ground_drop_order, 18}, {ground_drop_cargo, 0}}, {-1, 0}},
+    {ground_drop_calls_cells, 5, {{ground_drop_definition, 0}, {-1, 1}, {-1, 851981}, {-1, 1}, {-1, 0}}, {-1, 1}},
+    {ground_drop_calls_cells, 5, {{ground_drop_definition, 0}, {-1, 1}, {-1, 851981}, {-1, 1}, {-1, 0}}, {-1, 1}},
+    {ground_drop_calls_cob, 3, {{-3, 0}, {-1, 4}, {ground_drop_order, 34}}, {-1, 0}},
+    {ground_drop_calls_effect, 2, {{ground_drop_order, 34}, {-1, 3}}, {-1, 0}},
+    {ground_drop_calls_effect, 2, {{ground_drop_unit, 104}, {-1, 4}}, {-1, 0}},
+    {ground_drop_calls_cells, 5, {{ground_drop_definition, 0}, {-1, 1}, {-1, 851981}, {-1, 1}, {-1, 0}}, {-1, 1}},
+    {ground_drop_calls_cells, 5, {{ground_drop_definition, 0}, {-1, 1}, {-1, 851981}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {ground_drop_calls_cells, 5, {{ground_drop_definition, 0}, {-1, 1}, {-1, 851981}, {-1, 1}, {-1, 1}}, {-1, 1}},
+    {ground_drop_calls_cells, 5, {{ground_drop_definition, 0}, {-1, 1}, {-1, 851981}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {ground_drop_calls_cells, 5, {{ground_drop_definition, 0}, {-1, 1}, {-1, 851981}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {ground_drop_calls_chat, 2, {{ground_drop_unit, 0}, {-3, 0}}, {-1, 0}},
+    {ground_drop_calls_send_position, 4, {{ground_drop_cargo, 0}, {-1, 13631488}, {-1, 0}, {-1, 13631488}}, {-1, 0}},
+    {ground_drop_calls_carry_link, 5, {{ground_drop_cargo, 0}, {-1, 0}, {-1, 4294967295}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {ground_drop_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141544}},
+    {ground_drop_calls_issue, 11, {{-1, 3}, {-1, 1}, {ground_drop_cargo, 0}, {-1, 0}, {-1, 0}, {-1, 48}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_drop_calls_send_position, 4, {{ground_drop_cargo, 0}, {-1, 13631488}, {-1, 0}, {-1, 13631488}}, {-1, 0}},
+    {ground_drop_calls_carry_link, 5, {{ground_drop_cargo, 0}, {-1, 0}, {-1, 4294967295}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {ground_drop_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141544}},
+    {ground_drop_calls_issue, 11, {{-1, 3}, {-1, 1}, {ground_drop_cargo, 0}, {-1, 0}, {-1, 0}, {-1, 48}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_drop_calls_send_position, 4, {{ground_drop_cargo, 0}, {-1, 13631488}, {-1, 0}, {-1, 13631488}}, {-1, 0}},
+    {ground_drop_calls_carry_link, 5, {{ground_drop_cargo, 0}, {-1, 0}, {-1, 4294967295}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {ground_drop_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141544}},
+    {ground_drop_calls_issue, 11, {{-1, 3}, {-1, 1}, {ground_drop_cargo, 0}, {-1, 0}, {-1, 0}, {-1, 48}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_drop_calls_send_position, 4, {{ground_drop_cargo, 0}, {-1, 13631488}, {-1, 0}, {-1, 13631488}}, {-1, 0}},
+    {ground_drop_calls_carry_link, 5, {{ground_drop_cargo, 0}, {-1, 0}, {-1, 4294967295}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {ground_drop_calls_send_position, 4, {{ground_drop_cargo, 0}, {-1, 13631488}, {-1, 0}, {-1, 13631488}}, {-1, 0}},
+    {ground_drop_calls_carry_link, 5, {{ground_drop_cargo, 0}, {-1, 0}, {-1, 4294967295}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {ground_drop_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141544}},
+    {ground_drop_calls_issue, 11, {{-1, 3}, {-1, 1}, {ground_drop_cargo, 0}, {-1, 0}, {-1, 0}, {-1, 288}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {ground_drop_calls_send_position, 4, {{ground_drop_cargo, 0}, {-1, 13631488}, {-1, 0}, {-1, 13631488}}, {-1, 0}},
+    {ground_drop_calls_carry_link, 5, {{ground_drop_cargo, 0}, {-1, 0}, {-1, 4294967295}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {ground_drop_calls_script, 2, {{-2, 0}, {-3, 0}}, {-1, 3141544}},
+    {ground_drop_calls_issue, 11, {{-1, 3}, {-1, 1}, {ground_drop_cargo, 0}, {-1, 0}, {-1, 0}, {-1, 288}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases hsppzhvvzm.
+
 // clang-format on
 
 // clang-format off
@@ -2211,11 +2779,23 @@ void window_of(int begin_buffer, int end_buffer) {
         g->player.units_end = 0;
         return;
     }
-    g->player.units_begin = buffer_token(begin_buffer);
-    g->player.units_end = buffer_token(end_buffer);
+    const auto endpoint = [](int buffer) {
+        const auto token = buffer_token(buffer);
+        if (!g->hooks.seat_units)
+            return token;
+        const auto* unit = unit_from(token);
+        if (!unit) {
+            fail("missing seat unit");
+            return uint32_t{};
+        }
+        return static_cast<uint32_t>(unit - g->units);
+    };
+    g->player.units_begin = endpoint(begin_buffer);
+    g->player.units_end = endpoint(end_buffer);
 }
 
-void place_landing(const VtolLandingCase& c) {
+template <typename Case>
+void place_landing(const Case& c) {
     KingdomsUnit& unit = g->units[0];
     unit.pos_x = c.unit_pos_x;
     unit.pos_y = c.unit_pos_y;
@@ -2328,7 +2908,8 @@ void place_landing(const VtolLandingCase& c) {
     g->random_state = c.random_state;
 }
 
-void place_pickup(const VtolPickupCase& c) {
+template <typename Case>
+void place_pickup(const Case& c) {
     KingdomsUnit& unit = g->units[0];
     unit.pos_x = c.unit_pos_x;
     unit.pos_y = c.unit_pos_y;
@@ -2417,10 +2998,10 @@ void place_pickup(const VtolPickupCase& c) {
     child.seat = 1;
     child.carrier = buffer_token(c.child_carrier.buffer);
     child.chain = buffer_token(c.child_chain.buffer);
-    const VtolPickupRef siblings[] = {
+    const decltype(c.child_next0) siblings[] = {
         c.child_next0, c.child_next1, c.child_next2, c.child_next3, c.child_next4, c.child_next5
     };
-    const VtolPickupRef carriers[] = {
+    const decltype(c.child_owner1) carriers[] = {
         c.child_owner1,
         c.child_owner2,
         c.child_owner3,
@@ -2533,7 +3114,7 @@ void check_made_orders() {
         if (row.routine == g->id.alloc) {
             if (row.argument[0].offset == 0x72)
                 ++takes;
-            else if (row.argument[0].offset == 54)
+            else if (row.argument[0].offset == 54 || row.argument[0].offset == 20)
                 ++goals;
             else
                 fail("an allocation of another size");
@@ -2751,12 +3332,61 @@ struct LandingEntry {
     }
 };
 
+uint32_t
+make_circle(void*, uint32_t storage, KingdomsOrder& order, int32_t x, int32_t z, uint32_t radius) {
+    const Row* row = take(ground_pickup_calls_circle);
+    if (row != nullptr) {
+        check_argument(*row, 0, val_of(g->goal_bytes + (storage - 1) * orders::goal_slot_bytes));
+        check_argument(*row, 1, val_of(&order));
+        check_argument(*row, 2, number(x));
+        check_argument(*row, 3, number(z));
+        check_argument(*row, 4, number(radius));
+    }
+    return storage;
+}
+
+struct SurfacePickupEntry {
+    void place(const GroundPickupCase& c) const {
+        place_landing(c);
+        g->orders[slot_order].bound = buffer_token(c.order_bound.buffer);
+        g->env.hooks.make_circle = make_circle;
+    }
+
+    int32_t call(const GroundPickupCase& c) const {
+        return orders::sim_order_vtol_landing(
+            g->units[0],
+            g->orders[slot_order],
+            c.events,
+            g->random_state,
+            g->env,
+            g->hooks,
+            orders::DropApproach::surface
+        );
+    }
+};
+
 struct PickupEntry {
     void place(const VtolPickupCase& c) const { place_pickup(c); }
 
     int32_t call(const VtolPickupCase& c) const {
         return orders::sim_order_vtol_pickup(
             g->units[0], g->orders[slot_order], c.events, g->random_state, g->env, g->hooks
+        );
+    }
+};
+
+struct SurfaceDropEntry {
+    void place(const GroundDropCase& c) const { place_pickup(c); }
+
+    int32_t call(const GroundDropCase& c) const {
+        return orders::sim_order_vtol_pickup(
+            g->units[0],
+            g->orders[slot_order],
+            c.events,
+            g->random_state,
+            g->env,
+            g->hooks,
+            orders::DropApproach::surface
         );
     }
 };
@@ -3275,15 +3905,38 @@ int main() {
         FollowEntry{}
     );
     bind_landing();
-    run_block(
-        vtol_landing_cases,
-        sizeof vtol_landing_cases / sizeof vtol_landing_cases[0],
-        vtol_landing_changes,
-        vtol_landing_calls,
-        landing_points,
-        landing_point_count,
-        LandingEntry{}
-    );
+    // The live match stores inclusive slot numbers. The same calls and changes
+    // must occur with those endpoints as with a pair of unit references.
+    const auto check_landing = [] {
+        run_block(
+            vtol_landing_cases,
+            sizeof vtol_landing_cases / sizeof vtol_landing_cases[0],
+            vtol_landing_changes,
+            vtol_landing_calls,
+            landing_points,
+            landing_point_count,
+            LandingEntry{}
+        );
+        run_block(
+            ground_pickup_cases,
+            sizeof ground_pickup_cases / sizeof ground_pickup_cases[0],
+            ground_pickup_changes,
+            ground_pickup_calls,
+            nullptr,
+            0,
+            SurfacePickupEntry{}
+        );
+    };
+    check_landing();
+    world.hooks.seat_units = [](void*, const KingdomsPlayer& player) {
+        if (player.units_begin > player.units_end || player.units_end >= unit_slots) {
+            fail("invalid seat slots");
+            return map::UnitWindow{};
+        }
+        return map::UnitWindow{g->units + player.units_begin, g->units + player.units_end};
+    };
+    check_landing();
+    world.hooks.seat_units = nullptr;
     bind_pickup();
     run_block(
         vtol_pickup_cases,
@@ -3293,6 +3946,15 @@ int main() {
         pickup_points,
         pickup_point_count,
         PickupEntry{}
+    );
+    run_block(
+        ground_drop_cases,
+        sizeof ground_drop_cases / sizeof ground_drop_cases[0],
+        ground_drop_changes,
+        ground_drop_calls,
+        nullptr,
+        0,
+        SurfaceDropEntry{}
     );
     run_pad(pad_points, pad_point_count);
     orbit_twenty();

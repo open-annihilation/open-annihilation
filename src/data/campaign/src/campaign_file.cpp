@@ -452,7 +452,7 @@ bool campaign_load_file(CampaignFile* file, const CampaignEnv* env, const char* 
 }
 
 const char* campaign_name_if_loaded(const CampaignFile* file) noexcept {
-    return file->campaign_name[0] != '\0' ? file->campaign_name : nullptr;
+    return oa::data::mission_bind::campaign_name_if_loaded(file);
 }
 
 const char* campaign_path(const CampaignFile* file, CampaignPath path) noexcept {

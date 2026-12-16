@@ -317,8 +317,8 @@ LayoutStatus decode_layout(
     return LayoutStatus::ok;
 }
 
-std::vector<uint8_t> encode(const State& state) {
-    const auto size = encoded_size(state.statics.size(), state.pieces.size());
+std::vector<uint8_t> encode(const State& state, const MachineLayout& layout) {
+    const auto size = encoded_size(state.statics.size(), state.pieces.size(), layout);
     if (!size.has_value())
         return {};
 
@@ -330,7 +330,7 @@ std::vector<uint8_t> encode(const State& state) {
         state.active_context_count,
         state.statics,
         state.pieces,
-        total_annihilation_layout()
+        layout
     );
     if (status != LayoutStatus::ok)
         return {};
@@ -341,9 +341,10 @@ DecodeResult decode(
     std::span<const uint8_t> bytes,
     uint32_t expected_script_identity_token,
     std::size_t static_count,
-    std::size_t piece_count
+    std::size_t piece_count,
+    const MachineLayout& layout
 ) {
-    const auto size = encoded_size(static_count, piece_count);
+    const auto size = encoded_size(static_count, piece_count, layout);
     if (!size.has_value()) {
         if (static_count > max_static_count || piece_count > max_piece_count) {
             return failure(
@@ -363,6 +364,7 @@ DecodeResult decode(
     }
 
     State state;
+    state.contexts.resize(layout.thread_count);
     state.statics.resize(static_count);
     state.pieces.resize(piece_count);
     uint32_t identity = 0;
@@ -374,7 +376,7 @@ DecodeResult decode(
         state.active_context_count,
         state.statics,
         state.pieces,
-        total_annihilation_layout()
+        layout
     );
     if (status == LayoutStatus::identity_mismatch) {
         return failure(

@@ -48,51 +48,61 @@ OA_ASSERT_SIZE(AirPatrolGoal, 0x36);
 /// bits. `goal_at_point` and `goal_at_target` return the goal they built,
 /// which may differ from the slot they were given.
 struct AirPatrolHooks {
+    void* context{};
     /// Whole register. The low byte is the weapon slot.
-    uint32_t (*selected_weapon)(KingdomsUnit& unit) = nullptr;
+    uint32_t (*selected_weapon)(void* context, KingdomsUnit& unit) = nullptr;
     /// Definition weapon at `slot`. Slots 0, 1 and 2 are the three weapons.
-    const KingdomsWeapon* (*definition_weapon)(const KingdomsUnitDef& def, uint8_t slot) = nullptr;
+    const KingdomsWeapon* (*definition_weapon)(
+        void* context, const KingdomsUnitDef& def, int32_t slot
+    ) = nullptr;
     /// Weapon carried in the unit's slot. The low byte of the selection is `slot`.
-    const KingdomsWeapon* (*carried_weapon)(const KingdomsUnit& unit, uint8_t slot) = nullptr;
+    const KingdomsWeapon* (*carried_weapon)(void* context, const KingdomsUnit& unit, int32_t slot) =
+        nullptr;
     /// Sets the order aside for `delay` ticks: sets bit 0 of its pieces word and
     /// stores the match's tick plus `delay` as its wake tick.
-    void (*sleep_order)(KingdomsOrder& order, int32_t delay) = nullptr;
+    void (*sleep_order)(void* context, KingdomsOrder& order, int32_t delay) = nullptr;
     /// Nonzero when `unit` is outside the span. `mode` is 1 and `span` is 5
     /// at every call made here.
-    int32_t (*within_span)(KingdomsUnit& unit, int32_t mode, int32_t span) = nullptr;
+    int32_t (*within_span)(void* context, KingdomsUnit& unit, int32_t mode, int32_t span) = nullptr;
     /// Rewrites the squad the unit is holding. The result is ignored.
-    void (*rewrite_squad)(KingdomsUnit& unit) = nullptr;
+    void (*rewrite_squad)(void* context, KingdomsUnit& unit) = nullptr;
     /// Starts flight. The last two numbers are 0 at every call made here.
-    void (*begin_flight)(KingdomsUnit& unit, KingdomsOrder& order, int32_t third, int32_t fourth) =
-        nullptr;
+    void (*begin_flight)(
+        void* context, KingdomsUnit& unit, KingdomsOrder& order, int32_t third, int32_t fourth
+    ) = nullptr;
     /// Marks weapon `which` busy. `which` is 3 at every call made here.
-    void (*set_weapon_busy)(KingdomsUnit& unit, int32_t which) = nullptr;
+    void (*set_weapon_busy)(void* context, KingdomsUnit& unit, uint32_t which) = nullptr;
     /// Clears the busy mark. `which` is the whole selection register.
-    void (*clear_weapon_busy)(KingdomsUnit& unit, uint32_t which) = nullptr;
+    void (*clear_weapon_busy)(void* context, KingdomsUnit& unit, uint32_t which) = nullptr;
     /// Clears the weapon's target. `slot` is the low byte of the selection.
-    void (*clear_weapon_target)(KingdomsUnit& unit, uint8_t slot) = nullptr;
+    void (*clear_weapon_target)(void* context, KingdomsUnit& unit, uint8_t slot) = nullptr;
     /// Aims the weapon at a unit. `slot` is the low byte of the selection.
-    void (*aim_unit)(KingdomsUnit& unit, KingdomsUnit& target, uint8_t slot) = nullptr;
+    void (*aim_unit)(void* context, KingdomsUnit& unit, KingdomsUnit* target, uint32_t slot) =
+        nullptr;
     /// Aims the weapon at a point. `slot` is the low byte of the selection.
-    void (*aim_point)(KingdomsUnit& unit, const map::CellPoint& point, uint8_t slot) = nullptr;
+    void (*aim_point)(
+        void* context, KingdomsUnit& unit, const map::CellPoint& point, uint32_t slot
+    ) = nullptr;
     /// Heading from `from` to `to`. The whole register is returned.
-    uint32_t (*heading_between)(const map::CellPoint& from, const map::CellPoint& to) = nullptr;
+    uint32_t (*heading_between)(
+        void* context, const map::CellPoint& from, const map::CellPoint& to
+    ) = nullptr;
     /// Builds a goal at `point` and returns it. Null ends the program.
     AirPatrolGoal* (*goal_at_point)(
-        AirPatrolGoal& goal, KingdomsOrder& order, const map::CellPoint& point
+        void* context, AirPatrolGoal& goal, KingdomsOrder& order, const map::CellPoint& point
     ) = nullptr;
     /// Builds a goal on `target` and returns it. Null ends the program.
     AirPatrolGoal* (*goal_at_target)(
-        AirPatrolGoal& goal, KingdomsOrder& order, KingdomsUnit& target
+        void* context, AirPatrolGoal& goal, KingdomsOrder& order, KingdomsUnit& target
     ) = nullptr;
     /// Holds the goal for `hold` ticks.
-    void (*hold_goal)(AirPatrolGoal& goal, int32_t hold) = nullptr;
+    void (*hold_goal)(void* context, AirPatrolGoal& goal, int32_t hold) = nullptr;
     /// Attaches `goal` to `order`.
-    void (*replace_bound)(KingdomsOrder& order, AirPatrolGoal& goal) = nullptr;
+    void (*replace_bound)(void* context, KingdomsOrder& order, AirPatrolGoal* goal) = nullptr;
     /// Signed pace word of the unit's motion. The motion slot is nonzero.
-    int16_t (*motion_pace)(const KingdomsUnit& unit) = nullptr;
+    int16_t (*motion_pace)(void* context, const KingdomsUnit& unit) = nullptr;
     /// Altitude the unit is holding, compared with the match limit.
-    int32_t (*held_altitude)(const KingdomsUnit& unit) = nullptr;
+    int32_t (*held_altitude)(void* context, const KingdomsUnit& unit) = nullptr;
 };
 
 /// Patrol order for an armed flying unit.

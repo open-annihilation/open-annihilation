@@ -104,6 +104,9 @@ struct LandingHooks {
         void* sink_context
     ) = nullptr;
 
+    /// Inclusive seat window when the match uses slot numbers. Null uses unit references.
+    map::UnitWindow (*seat_units)(void* context, const KingdomsPlayer& seat){};
+
     /// Nonzero when `transport` can carry `cargo`. The transport is the receiver.
     int32_t (*can_carry)(void* context, KingdomsUnit& transport, KingdomsUnit& cargo) = nullptr;
 
@@ -148,9 +151,7 @@ struct LandingHooks {
     movement::CarryLinks carry{};
     decltype(&movement::net_send_carry_link) send_carry_link{movement::net_send_carry_link};
 
-    /// The motion word at byte 0x20 of the motion record. Read whenever the
-    /// motion reference is used, including when that reference is zero.
-    /// The motion record does not name this word yet.
+    /// Current signed speed of the passenger's motion.
     int32_t (*motion_word)(void* context, uint32_t motion_ref) = nullptr;
 
     /// Writes four pad pieces through the four pointers. Each is -1 when that
@@ -208,11 +209,14 @@ int32_t sim_order_vtol_follow(
     const LandingHooks& hooks
 ) noexcept;
 
+/// How a carrier approaches a passenger or a drop point.
+enum class DropApproach { flight, surface };
+
 /// Landing order that brings a target onto this transport.
 ///
-/// A missing, dead, or withheld target, caller bit 8, or a target at or under
-/// the sea, returns 8 after the transport-failed chatter. An altitude at the
-/// match limit returns 2. A target already on this transport returns 5. A
+/// A missing, dead, or withheld target or caller bit 8 returns 8 after the
+/// transport-failed chatter. Aircraft also refuse submerged targets and
+/// turn back at the altitude limit. A target already aboard returns 5. A
 /// target on some other unit returns 8 with no chatter.
 ///
 /// The target's node must name Move_Seek_Pickup and this transport, and the
@@ -223,6 +227,8 @@ int32_t sim_order_vtol_follow(
 /// or 8. Phase 3 links the carry and returns 5. Any other phase returns 7.
 ///
 /// @param events bit 8 refuses the landing before the phase runs
+/// @param approach surface carriers need a distance above 50 to start and
+///        wait up to ten times for the passenger to stop moving
 /// @return order result: 0, 1, 2, 5, 7 or 8
 /// @quirk A stage above 127 is negative and is not the high stage.
 /// @quirk The range test adds the high halves of the two squared horizontal
@@ -233,7 +239,8 @@ int32_t sim_order_vtol_landing(
     uint32_t events,
     uint32_t& random_state,
     OrderQueueEnv& env,
-    const LandingHooks& hooks
+    const LandingHooks& hooks,
+    DropApproach approach = DropApproach::flight
 ) noexcept;
 
 /// Pickup order that sets a carried unit down.
@@ -248,7 +255,8 @@ int32_t sim_order_vtol_landing(
 /// the unit and returns 0, or 7 when the unit is still carried. Any other
 /// phase returns 7.
 ///
-/// @param events accepted and ignored
+/// @param events a failed surface approach prevents retrying the same destination
+/// @param approach surface carriers use a circle goal and can unload while stationary
 /// @return order result: 0, 1, 2, 4, 5, 7, 8 or 9
 /// @quirk A stage above 127 is negative and is not the high stage.
 /// @quirk A build fraction that is not a number compares equal to zero.
@@ -260,7 +268,8 @@ int32_t sim_order_vtol_pickup(
     uint32_t events,
     uint32_t& random_state,
     OrderQueueEnv& env,
-    const LandingHooks& hooks
+    const LandingHooks& hooks,
+    DropApproach approach = DropApproach::flight
 ) noexcept;
 
 /// First free landing-pad piece on `unit`.

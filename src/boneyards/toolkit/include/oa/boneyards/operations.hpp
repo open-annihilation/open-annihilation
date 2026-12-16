@@ -469,23 +469,35 @@ void window_init(
     window_set_color(self, 0xFF, 0xFF, 0xFF, 0xFF, access);
 }
 
-/// Drops focus, capture and hover, destroys children, then the record's own slot.
-template <class Record, class Access>
+/// A separate delete leaves the parent reference in place until the caller frees the record.
+enum class WindowDisposal { combined, separate };
+
+/// Unlinks the window and, for combined disposal, calls its delete handler.
+template <WindowDisposal disposal = WindowDisposal::combined, class Record, class Access>
 void window_destroy(Record* self, const Access& access);
 
 /// Frees a record's children, name and resources. The record itself stays allocated.
-template <class Record, class Access>
+template <WindowDisposal disposal = WindowDisposal::combined, class Record, class Access>
 void window_release(Record* self, const Access& access) {
-    while (access.child_count(self) > 0) {
-        Record* child = access.child_at(self, 0);
-        if (child == nullptr) {
-            access.remove_child_at(self, 0);
-            continue;
+    if constexpr (disposal == WindowDisposal::separate) {
+        for (int32_t i = 0; i < access.child_count(self); ++i) {
+            if (Record* child = access.child_at(self, i)) {
+                window_destroy<disposal>(child, access);
+                access.destroy_slot(child);
+            }
         }
-        window_destroy(child, access);
+        access.clear_children(self);
+    } else {
+        while (access.child_count(self) > 0) {
+            Record* child = access.child_at(self, 0);
+            if (child == nullptr) {
+                access.remove_child_at(self, 0);
+                continue;
+            }
+            window_destroy(child, access);
+        }
     }
-    std::free(access.name(*self));
-    access.set_name(*self, nullptr);
+    assign_name(*self, nullptr, access);
     if (access.color(*self) >= 0) {
         access.release_color(access.color(*self));
         access.set_color(*self, access.empty_handle());
@@ -499,15 +511,22 @@ void window_release(Record* self, const Access& access) {
         access.release_text(access.text_handle(*self));
         access.set_text_handle(*self, access.empty_handle());
     }
-    access.free_images(*self);
-    access.free_texts(*self);
-    access.free_sounds(*self);
-    access.clear_states(*self);
+    if constexpr (disposal == WindowDisposal::separate) {
+        // The state and count stay in the record when its rows are released.
+        access.resize_sounds(*self, access.state_count(*self), 0);
+        access.resize_texts(*self, access.state_count(*self), 0);
+        access.resize_images(*self, access.state_count(*self), 0);
+    } else {
+        access.free_images(*self);
+        access.free_texts(*self);
+        access.free_sounds(*self);
+        access.clear_states(*self);
+    }
     access.free_children(self);
 }
 
-/// Drops focus, capture and hover, destroys children, then the record's own slot.
-template <class Record, class Access>
+/// Drops focus, capture and hover, destroys children and unlinks the window.
+template <WindowDisposal disposal, class Record, class Access>
 void window_destroy(Record* self, const Access& access) {
     if (self == nullptr) {
         return;
@@ -528,15 +547,19 @@ void window_destroy(Record* self, const Access& access) {
             access.remove_child_at(self, 0);
             continue;
         }
-        window_destroy(child, access);
+        window_destroy<disposal>(child, access);
+        if constexpr (disposal == WindowDisposal::separate)
+            access.destroy_slot(child);
     }
     if (access.parent(self) != nullptr) {
         access.remove_child(access.parent(self), self);
-        access.set_parent(*self, static_cast<Record*>(nullptr));
+        if constexpr (disposal == WindowDisposal::combined)
+            access.set_parent(*self, static_cast<Record*>(nullptr));
     } else {
         access.desktop_remove(self);
     }
-    access.destroy_slot(self);
+    if constexpr (disposal == WindowDisposal::combined)
+        access.destroy_slot(self);
 }
 
 /// Depth-first search for a child with this name and, when set, this class.

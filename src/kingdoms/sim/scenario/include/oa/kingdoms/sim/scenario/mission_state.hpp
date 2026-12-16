@@ -20,7 +20,7 @@
 
 namespace oa::kingdoms::sim::scenario::mission_state {
 
-/// Lists the session operations waiting for a common save reader.
+/// Lists missing match operations. Session restoration belongs to the application.
 ///
 /// @return the names of operations without a body
 [[nodiscard]] std::span<const std::string_view> not_implemented_routines() noexcept;

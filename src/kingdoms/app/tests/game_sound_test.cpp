@@ -9,6 +9,7 @@
 #include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
+#include "oa/test/hand_mixed_output.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
@@ -232,6 +233,46 @@ inline constexpr GateImpactCall gate_impact_calls[] = {
 };
 // End of reference cases xkgskrkyyt.
 
+// Reference cases, generated: set zymnpgkwsh, 1 case. Do not edit by hand.
+enum ChapterCueBuffer : int8_t { chapter_cue_sound, chapter_cue_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ChapterCueRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ChapterCueCase {
+    ChapterCueRef sound_ref{};
+    uint32_t kind{};
+    ChapterCueRef match{};
+    int32_t result{};
+    /// Index into chapter_cue_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ChapterCueCase chapter_cue_cases[] = {
+    {{chapter_cue_sound, 0}, 4u, {chapter_cue_game, 0}, 0, 0, 1},
+};
+
+enum ChapterCueCalled : uint8_t { chapter_cue_calls_play };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ChapterCueCall {
+    ChapterCueCalled called{};
+    uint8_t argument_count{};
+    ChapterCueRef arguments[4]{};
+    ChapterCueRef result{};
+};
+
+inline constexpr ChapterCueCall chapter_cue_calls[] = {
+    {chapter_cue_calls_play, 4, {{chapter_cue_sound, 0}, {-1, 4}, {-1, 0}, {-1, 127}}, {-1, 0}},
+};
+// End of reference cases zymnpgkwsh.
+
 /// Observe the actual waves and copies at the mixer boundary on the game thread.
 struct Requests {
     audio::AudioFiles files{};
@@ -409,6 +450,7 @@ void play(
     const auto& impact = gate_impact_cases[0];
     const auto& cell = gate_impact_calls[impact.first_call].arguments;
     const auto& start = gate_impact_calls[impact.first_call + 1].arguments;
+    // Both sound routes use fixed starts so the king receives the orders for slot 54.
     const app::MatchMove gate[]{
         {1, 54, 154, 164},
         {1280, 54, 154, 135},
@@ -445,7 +487,8 @@ void play(
         nullptr,
         nullptr,
         nullptr,
-        &sound
+        &sound,
+        false
     );
     if (!problem.empty())
         std::fprintf(stderr, "%s\n", problem.c_str());
@@ -459,6 +502,8 @@ void play(
     };
     OA_CHECK(requested("sounds\\fireston.WAV", start[2].offset, start[4].offset));
     OA_CHECK(requested("sounds\\AlarmAra.WAV", 127, 64));
+    // The Taros monarch's three attacks all call for this swing.
+    OA_CHECK(requested("sounds\\SWOOSH4.WAV", 64, 127));
 
     // Bring the Aramon sea town at (50,111) into sight.
     const app::MatchMove shore[]{{1, 54, 49, 111}};
@@ -482,13 +527,159 @@ void play(
         nullptr,
         nullptr,
         nullptr,
-        &sound
+        &sound,
+        false
     );
     std::printf("Coast %s %s\n", coast.c_str(), report.c_str());
     OA_CHECK(coast.empty() && completed);
     OA_CHECK(
         requested("sounds\\seatown1.WAV", 64, 64) || requested("sounds\\seatown2.WAV", 64, 64)
     );
+
+    // Return to the main menu. Splendorous Wings opens with a mission sound.
+    run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::escape});
+    step();
+    // Adjust sound in the installed menu without reopening the device.
+    oa::ui::settings::SwitchHooks profile{};
+    profile.sound_controls = true;
+    oa::ui::settings::set_switch_hooks(profile);
+    const auto controls = [&] {
+        click(610, 80);
+        OA_CHECK(run.overlay.modal());
+        click(400, 316);
+        click(554, 198);
+        click(282, 156);
+        click(518, 224);
+    };
+    controls();
+    click(454, 377);
+    OA_CHECK(!run.overlay.modal());
+    OA_CHECK(sound.gate.armed == 32 && sound.speech);
+    OA_CHECK(audio::mixer_wave_out_volume(mixer) == 32768);
+    OA_CHECK(audio::mixer_music_line_volume(mixer) == 33025);
+    controls();
+    const auto position = [&] {
+        auto* device = static_cast<audio::SdlMusicDevice*>(mixer.music.context);
+        return device ? audio::sdl_music_device_position(device) : 0;
+    };
+    playing(sound);
+    const auto before = position();
+    click(518, 377);
+    OA_CHECK(!run.overlay.modal() && position() >= before);
+    OA_CHECK(sound.gate.armed == 56 && !sound.speech);
+    OA_CHECK(audio::mixer_wave_out_volume(mixer) == 57344);
+    OA_CHECK(audio::mixer_music_line_volume(mixer) == 29 * 65535 / 127);
+    const auto toggle_music = [&] {
+        click(610, 80);
+        click(554, 198);
+        click(518, 189);
+        click(518, 377);
+    };
+    toggle_music();
+    OA_CHECK(sound.track().empty());
+    toggle_music();
+    playing(sound);
+    oa::ui::settings::set_switch_hooks({});
+
+    run.progress[{"a", "book of darien.tdf"}] = 39;
+    click(320, 300);
+    click(199, 138);
+    run.cinema.input.push_back({Kind::key, 0, 0, 'a'});
+    run.cinema.input.push_back({Kind::key_up, 0, 0, 'a'});
+    click(501, 374);
+    heard.requests.clear();
+    click(562, 431);
+    OA_CHECK(run.battle && run.match_completed);
+    run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::enter});
+    step();
+    OA_CHECK(run.showing_battle);
+    const auto& cue = chapter_cue_cases[0];
+    const auto& call = chapter_cue_calls[cue.first_call];
+    heard.check(
+        mixer,
+        "sounds\\Monsara1.WAV",
+        call.arguments[3].offset,
+        call.arguments[1].offset,
+        64,
+        call.arguments[2].offset != 0
+    );
+    hooks.shutdown(&run);
+}
+
+/// Mix the installed impact during a music pause and play a whole battle track.
+void soundtrack(
+    const std::filesystem::path& folder,
+    const std::filesystem::path& file,
+    oa::test::HandMixedOutput& output
+) {
+    app::Runtime run;
+    run.folder = folder;
+    run.headless = true;
+    run.skip_intro = true;
+    run.preferences_file = file;
+    auto hooks = run.game_hooks();
+    if (!hooks.create(&run) || !run.sound) {
+        OA_CHECK(false);
+        return;
+    }
+    auto& sound = *run.sound;
+    sound.pause(true);
+    const auto& impact = gate_impact_cases[0];
+    const auto& args = gate_impact_calls[impact.first_call + 1].arguments;
+    const auto sample = sound.load("fireston");
+    OA_CHECK(sample != 0);
+    OA_CHECK(sound.play(
+        sample,
+        static_cast<int32_t>(args[2].offset),
+        static_cast<int32_t>(args[3].offset),
+        static_cast<int32_t>(args[4].offset),
+        static_cast<uint8_t>(args[5].offset)
+    ));
+    const auto effect = output.mix(audio::mixer_output_rate);
+    bool left = false;
+    bool right = false;
+    for (size_t i = 0; i < effect.size(); i += 2) {
+        left |= effect[i] != 0;
+        right |= effect[i + 1] != 0;
+    }
+    OA_CHECK(!left && right);
+    audio::mixer_release_sample(sound.mixer, sample);
+    (void)output.mix(audio::mixer_release_frames);
+    const auto silent = [](const auto& samples) {
+        return std::ranges::all_of(samples, [](int16_t value) { return value == 0; });
+    };
+    OA_CHECK(silent(output.mix(4096)));
+    sound.pause(false);
+    const auto until = [&](auto done) {
+        const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        do {
+            const auto block = output.mix(4096);
+            sound.update();
+            if (done(block))
+                return true;
+            std::this_thread::yield();
+        } while (std::chrono::steady_clock::now() < limit);
+        return false;
+    };
+    OA_CHECK(until([&](const auto& block) { return !silent(block); }));
+    OA_CHECK(sound.track() == "Music\\Track15.WAV");
+
+    oa::kingdoms::audio::music::MusicPlayer playlist{};
+    playlist.count = 2;
+    playlist.numbered = 1;
+    playlist.numbers[0] = 1;
+    playlist.numbers[1] = 3;
+    sound.battle(playlist);
+    const std::string first(sound.track());
+    const std::string next =
+        first == "Music\\Track1.WAV" ? "Music\\Track3.WAV" : "Music\\Track1.WAV";
+    OA_CHECK(first == "Music\\Track1.WAV" || first == "Music\\Track3.WAV");
+    OA_CHECK(until([&](const auto&) { return sound.track() != first; }));
+    std::printf("Playlist %s to %s\n", first.c_str(), std::string(sound.track()).c_str());
+    OA_CHECK(sound.track() == next);
+    OA_CHECK(audio::mixer_music_line_volume(sound.mixer) == 33025);
+    OA_CHECK(audio::mixer_wave_out_volume(sound.mixer) == 32768);
+    OA_CHECK(until([&](const auto& block) { return !silent(block); }));
     hooks.shutdown(&run);
 }
 
@@ -517,6 +708,11 @@ int main() {
     const auto folder = oa::test::require_kingdoms_game_directory("Kingdoms playback");
     const auto scratch = oa::test::make_scratch_directory("kingdoms-sound");
     const auto file = scratch / "preferences.conf";
+    oa::test::HandMixedOutput output;
+    audio::set_sound_output(&output);
+    soundtrack(folder, file, output);
+    OA_CHECK(output.mixer.stream_count() == 0);
+    audio::set_sound_output(nullptr);
     for (const auto& test : acknowledgement_cases)
         play(folder, file, test);
     levels(folder, file);

@@ -4,6 +4,7 @@
 #include "oa/data/persist/save_sections.hpp"
 
 #include "bank_util.hpp"
+#include "oa/data/saves/session.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -206,95 +207,105 @@ bool save_write_game(
     int32_t game_id,
     const FileSink* files
 ) {
-    Bank bank;
-    bank_init(&bank);
-    if (!bank_reset(&bank))
-        return false;
-    const Game* game = (&save->world->game);
-    const bool in_match = game->mode == game_mode_in_match;
-    void* context = summary->context;
-    char key[256];
+    struct Sections {
+        SaveContext* save;
+        const SummaryHooks* summary;
+        const Game& game;
+        void* context;
 
-    bank_open_account(&bank, save_key::summary);
-    std::snprintf(
-        key,
-        sizeof(key),
-        "BUILD DATE: %s",
-        summary->build_date != nullptr ? summary->build_date : ""
-    );
-    bank_set_int(&bank, key, 0);
-    std::snprintf(
-        key,
-        sizeof(key),
-        "BUILD TIME: %s",
-        summary->build_time != nullptr ? summary->build_time : ""
-    );
-    bank_set_int(&bank, key, 0);
-    bank_set_int(&bank, save_key::max_units, game->max_units_setting);
-    bank_set_text(&bank, save_key::campaign, summary->campaign_name(context));
-    if (!in_match)
-        summary->advance_next_mission(context);
-    bank_set_text(&bank, save_key::mission, summary->mission_name(context));
-    bank_set_text(&bank, save_key::map, summary->mission_name(context));
-    bank_set_int(&bank, save_key::difficulty, game->difficulty);
+        bool in_match() const { return game.mode == game_mode_in_match; }
 
-    const SaveHooks* hooks = save->hooks;
-    const Player& local = game->players[game->local_player_index % OA_PLAYER_COUNT];
-    const auto* info = static_cast<const PlayerSetupInfo*>(
-        hooks->resolve(hooks->context, SaveRef::player_info, local.info)
-    );
-    bank_set_int(&bank, save_key::side, info != nullptr ? info->side : 0);
-    bank_set_int(&bank, save_key::players, game->player_count);
-    const int32_t game_type = summary->game_type(context);
-    bank_set_int(&bank, save_key::game_type, game_type);
-    char thumbs[sizeof(game->mission_results) + 1] = {};
-    std::memcpy(thumbs, game->mission_results, sizeof(game->mission_results));
-    bank_set_text(&bank, save_key::thumbs, thumbs);
-    if (summary->game_type(context) == game_type_skirmish) {
-        const auto* rules = static_cast<const uint8_t*>(
-            hooks->resolve(hooks->context, SaveRef::mission_rules, game->skirmish_info)
-        );
-        if (rules != nullptr) {
+        const char* build_date() const { return summary->build_date; }
+
+        const char* build_time() const { return summary->build_time; }
+
+        int32_t unit_limit() const { return game.max_units_setting; }
+
+        const char* campaign_name() const { return summary->campaign_name(context); }
+
+        void advance() { summary->advance_next_mission(context); }
+
+        const char* mission_name() const { return summary->mission_name(context); }
+
+        int32_t player_count() const { return game.player_count; }
+
+        int32_t game_type() const { return summary->game_type(context); }
+
+        int32_t tick() const { return static_cast<int32_t>(game.tick); }
+
+        void side(Bank& bank) {
+            bank_set_int(&bank, save_key::difficulty, game.difficulty);
+            const SaveHooks* hooks = save->hooks;
+            const Player& local = game.players[game.local_player_index % OA_PLAYER_COUNT];
+            const auto* info = static_cast<const PlayerSetupInfo*>(
+                hooks->resolve(hooks->context, SaveRef::player_info, local.info)
+            );
+            bank_set_int(&bank, save_key::side, info != nullptr ? info->side : 0);
+        }
+
+        void rules(Bank& bank) {
+            char thumbs[sizeof(game.mission_results) + 1] = {};
+            std::memcpy(thumbs, game.mission_results, sizeof(game.mission_results));
+            bank_set_text(&bank, save_key::thumbs, thumbs);
+            if (game_type() != game_type_skirmish)
+                return;
+            const SaveHooks* hooks = save->hooks;
+            const auto* values = static_cast<const uint8_t*>(
+                hooks->resolve(hooks->context, SaveRef::mission_rules, game.skirmish_info)
+            );
+            if (!values)
+                return;
             const auto rule = [&](std::size_t offset) {
-                return static_cast<int32_t>(detail::load_le32(rules + offset));
+                return static_cast<int32_t>(detail::load_le32(values + offset));
             };
-            bank_set_int(&bank, save_key::commander_death, rule(skirmish_rules::commander_death));
-            bank_set_int(&bank, save_key::location, rule(skirmish_rules::location));
-            bank_set_int(&bank, save_key::mapping, rule(skirmish_rules::mapping));
-            bank_set_int(&bank, save_key::line_of_sight, rule(skirmish_rules::line_of_sight));
+            saves::write_skirmish_rules(
+                bank,
+                rule(skirmish_rules::commander_death),
+                rule(skirmish_rules::location),
+                rule(skirmish_rules::mapping),
+                rule(skirmish_rules::line_of_sight)
+            );
             bank_set_int(
                 &bank, save_key::line_of_sight_type, rule(skirmish_rules::line_of_sight_type)
             );
         }
-    }
-    if (!in_match) {
-        bank_set_int(&bank, save_key::between_missions, 1);
-        summary->bind_mission_info(context);
-    }
-    if (description != nullptr)
-        bank_set_text(&bank, save_key::description, description);
-    bank_set_int(&bank, save_key::game_id, game_id);
-    bank_set_int(&bank, save_key::game_time, static_cast<int32_t>(game->tick));
-    if (in_match) {
-        bank_open_blob_name(&bank, save_key::radar_image);
-        const ImageRows* radar = summary->radar_image(context);
-        if (radar != nullptr)
-            save_write_image_rows(radar, &bank);
-        save_write_camera(save, &bank);
-        summary->write_stats_panel(context, &bank);
-        save_write_units(save, &bank);
-        save_write_terrain_mapping(save, &bank);
-        save_write_features(save, &bank);
-        save_write_player_features(save, &bank);
-        save_write_metal_plotmap(save, &bank);
-        save_write_meteor(save->meteor, &bank);
-        summary->save_conditions(context, &bank);
-    }
-    if (summary->save_profile != nullptr)
-        summary->save_profile(context, &bank);
-    const bool written = bank_write_file(&bank, path, savegame_description, true, false, files);
-    bank_destroy(&bank);
-    return written;
+
+        void between_missions(Bank&) { summary->bind_mission_info(context); }
+
+        void radar(Bank& bank) {
+            if (const auto* image = summary->radar_image(context))
+                save_write_image_rows(image, &bank);
+        }
+
+        void camera(Bank& bank) { save_write_camera(save, &bank); }
+
+        void players(Bank& bank) { summary->write_stats_panel(context, &bank); }
+
+        void units(Bank& bank) { save_write_units(save, &bank); }
+
+        void mapping(Bank& bank) { save_write_terrain_mapping(save, &bank); }
+
+        void features(Bank& bank) {
+            save_write_features(save, &bank);
+            save_write_player_features(save, &bank);
+        }
+
+        void plots(Bank& bank) { save_write_metal_plotmap(save, &bank); }
+
+        void conditions(Bank& bank) {
+            save_write_meteor(save->meteor, &bank);
+            summary->save_conditions(context, &bank);
+        }
+
+        void finish(Bank& bank) {
+            if (summary->save_profile)
+                summary->save_profile(context, &bank);
+        }
+    } sections{save, summary, save->world->game, summary->context};
+
+    return saves::write_session(
+        sections, path, description, game_id, files, savegame_description, totala_bank_layout()
+    );
 }
 
 bool save_command_line_game(

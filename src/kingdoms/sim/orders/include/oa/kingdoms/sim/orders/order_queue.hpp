@@ -10,11 +10,17 @@
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/features/pool.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/flying_goal.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string_view>
+
+namespace oa::data::save_bank {
+struct Bank;
+}
 
 namespace oa::kingdoms::sim::orders {
 
@@ -27,14 +33,8 @@ struct SeatPicture;
 struct NearbyUnitList;
 struct NearbyHooks;
 
-/// Named routines of this unit with no body yet. The four read and write
-/// orders in a saved game; the saved-order code both games share will do it.
-inline constexpr std::array<std::string_view, 4> order_queue_not_implemented = {
-    "sim_save_unit_type_name",
-    "sim_lookup_unit_type_name",
-    "sim_parse_build_script",
-    "sim_lookup_build_script",
-};
+/// Saved order routines with no body yet.
+inline constexpr std::array<std::string_view, 0> order_queue_not_implemented{};
 
 /// Bytes in one order.
 inline constexpr uint32_t order_bytes = 0x72;
@@ -207,6 +207,41 @@ struct OrderStore {
 /// for each slot of the order store. A store with no free slot ends the
 /// program and names the list "goal".
 struct GoalStore {
+    /// Fixed goal tags in the live navigation store.
+    static constexpr oa_ref32 rectangle = 4;
+    static constexpr oa_ref32 circle = 5;
+    static constexpr oa_ref32 ring = 6;
+
+    /// Resolves a one-based goal token. An unoccupied slot ends the match.
+    /// @param token active goal in this store
+    /// @return start of the goal's packed storage
+    [[nodiscard]] uint8_t* slot(oa_ref32 token) const noexcept;
+
+    /// Stores a circle, ring or rectangle with its owning order.
+    /// @param token allocated slot
+    /// @param kind live goal tag
+    /// @param order owning order slot
+    /// @param goal navigation data
+    template <class Goal>
+    void put_fixed(oa_ref32 token, oa_ref32 kind, oa_ref32 order, Goal& goal) const noexcept {
+        const map::FlyingGoal::Owner link{kind, order};
+        static_assert(sizeof link == sizeof goal.carried);
+        static_assert(sizeof goal <= goal_slot_bytes);
+        std::memcpy(goal.carried, &link, sizeof link);
+        std::memcpy(slot(token), &goal, sizeof goal);
+    }
+
+    /// Reads a packed goal or its owner by value.
+    /// @param token active goal in this store
+    /// @return a copy of the requested record
+    template <class Goal>
+    [[nodiscard]] Goal read(oa_ref32 token) const noexcept {
+        static_assert(sizeof(Goal) <= goal_slot_bytes);
+        Goal goal{};
+        std::memcpy(&goal, slot(token), sizeof goal);
+        return goal;
+    }
+
     uint8_t* bytes{};
     /// Nonzero for a slot that holds a goal; `slot_count` bytes.
     uint8_t* in_use{};
@@ -230,6 +265,13 @@ struct OrderQueueHooks {
     /// Kind byte to its script record. The program passes the address of the
     /// kind byte and returns the record. A null record ends the program.
     const ScriptKind* (*script_at)(void* context, uint8_t kind){};
+
+    /// Resolves the complete stored word, including the upper half after the unit slot.
+    /// Returns the live unit or null. A zero slot also goes through this lookup.
+    KingdomsUnit* (*saved_unit)(void* context, uint32_t word, oa::data::save_bank::Bank& saved){};
+
+    /// Returns the registered name for a script index when transferring an order.
+    const char* (*script_name)(void* context, uint8_t kind){};
 
     /// Script name to a kind byte. The program writes that byte through an out
     /// pointer and returns the pointer; 0 is a miss. This returns the byte.
@@ -784,41 +826,28 @@ void sim_script_start_building(
     KingdomsUnit& unit, KingdomsOrder& order, uint16_t word, OrderQueueEnv& env
 ) noexcept;
 
-/// Saves a unit type under the key UTYPENAME and a four-wide index.
+/// Saves a build type's unit name once, for a nonzero index in the table.
 ///
-/// Not implemented: the saved-order code both games share will give it a body.
-/// Calling it ends the program naming it.
-///
-/// When the key is absent, the index is nonzero, and the index is below the
-/// definition count, the text is stored at that definition's unit name.
-///
-/// @param section save section
-/// @param type_index type index; the low 16 bits select the definition
-/// @param env save calls and the definition table
-void sim_save_unit_type_name(void* section, uint16_t type_index, OrderQueueEnv& env) noexcept;
+/// @param[in,out] section open saved-game account
+/// @param type_index index in the match's definition table
+/// @param env definition table and match
+void sim_save_unit_type_name(
+    oa::data::save_bank::Bank& section, uint16_t type_index, const OrderQueueEnv& env
+) noexcept;
 
-/// Resolves a saved unit type.
+/// Resolves a build type by saved name, or by position if the key is missing.
 ///
-/// Not implemented: the saved-order code both games share will give it a body.
-/// Calling it ends the program naming it.
-///
-/// When the UTYPENAME key exists, the saved text is resolved and that result
-/// is returned whole. Otherwise the definitions are scanned from index 1.
-/// A definition whose low trait byte has bit 0x80 is skipped. The return is
-/// one less than the index of the match, where the match is the `type_index`th
-/// definition that was not skipped, counting from 0. A count below 2 returns 0.
-/// A miss returns 0. The original miss clears only the low half of the register.
-///
-/// @param section save section
-/// @param type_index ordinal among definitions that are not marked 0x80
-/// @param env save calls and the definition table
-/// @return the resolved index, or 0
-uint32_t sim_lookup_unit_type_name(void* section, uint32_t type_index, OrderQueueEnv& env) noexcept;
+/// @param[in,out] section open saved-game account
+/// @param type_index saved definition number
+/// @param env definition table and match
+/// @return definition id for a name match, or zero on a miss
+/// @quirk Numbering skips downloadable definitions but a numbered match returns
+///        its table index minus one, including the skipped entries.
+[[nodiscard]] uint16_t sim_lookup_unit_type_name(
+    oa::data::save_bank::Bank& section, uint16_t type_index, const OrderQueueEnv& env
+) noexcept;
 
 /// Fills `order` from a saved build script and returns it.
-///
-/// Not implemented: the saved-order code both games share will give it a body.
-/// Calling it ends the program naming it.
 ///
 /// A null section, a null name, a name longer than 31 bytes, a short read, a
 /// missing name key, a kind of 0, or a saved unit that is not `unit` returns
@@ -837,13 +866,14 @@ uint32_t sim_lookup_unit_type_name(void* section, uint32_t type_index, OrderQueu
 /// @quirk The goal key is the name plus one letter g. A 31-byte name needs 33
 ///        bytes and the original buffer holds 32. This writes into 33 bytes.
 KingdomsOrder& sim_parse_build_script(
-    KingdomsOrder& order, KingdomsUnit* unit, void* section, const char* name, OrderQueueEnv& env
+    KingdomsOrder& order,
+    KingdomsUnit* unit,
+    oa::data::save_bank::Bank* section,
+    const char* name,
+    OrderQueueEnv& env
 ) noexcept;
 
 /// Writes `order` into the save under `name`.
-///
-/// Not implemented: the saved-order code both games share will give it a body.
-/// Calling it ends the program naming it.
 ///
 /// Returns 0 when the bound unit's slot differs from `unit`'s slot, or the
 /// section or the name is null, or the name is longer than 31 bytes. Returns 1
@@ -852,14 +882,14 @@ KingdomsOrder& sim_parse_build_script(
 ///
 /// @param order order to write; a missing bound unit ends the program
 /// @param unit unit whose slot must match the bound unit
-/// @param section save section
+/// @param[in,out] section open saved-game bank
 /// @param name script name
 /// @param env save calls
 /// @return 1 when the save was written, otherwise 0
 int32_t sim_lookup_build_script(
     KingdomsOrder& order,
     const KingdomsUnit& unit,
-    void* section,
+    oa::data::save_bank::Bank* section,
     const char* name,
     OrderQueueEnv& env
 ) noexcept;

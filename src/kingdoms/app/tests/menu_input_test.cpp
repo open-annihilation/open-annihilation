@@ -633,6 +633,12 @@ void the_input_file_is_read_step_by_step() {
         OA_CHECK(
             !read_input_script(std::string(R"({"steps":[],"sides":)") + bad + "}").problem.empty()
         );
+    OA_CHECK(!read_input_script(R"({"steps":[]})").random_start_locations);
+    const auto fixed = read_input_script(R"({"steps":[],"random_start_locations":false})");
+    OA_CHECK(fixed.problem.empty() && fixed.random_start_locations == false);
+    const auto shuffled = read_input_script(R"({"steps":[],"random_start_locations":true})");
+    OA_CHECK(shuffled.problem.empty() && shuffled.random_start_locations == true);
+    OA_CHECK(!read_input_script(R"({"steps":[],"random_start_locations":0})").problem.empty());
     const auto visible = read_input_script(R"({"select_visible":true,"steps":[]})");
     OA_CHECK(visible.problem.empty() && visible.select_visible);
     OA_CHECK(!read_input_script(R"({"select_visible":"yes","steps":[]})").problem.empty());

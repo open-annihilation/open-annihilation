@@ -2380,8 +2380,6 @@ int main() {
 #ifndef _WIN32
     check_bad_storage();
 #endif
-    const auto pending = not_implemented_routines();
-    OA_CHECK(pending.size() == 1);
-    OA_CHECK(pending.front() == "campaign_load_session_state");
+    OA_CHECK(not_implemented_routines().empty());
     return oa::test::check_exit_status();
 }

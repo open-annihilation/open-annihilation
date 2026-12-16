@@ -68,6 +68,8 @@ struct GroundPicture {
 /// @param trace_digest destination for a match trace, empty for none
 /// @param sound_device session audio, null for silent playback
 /// @param sides requested player and computer names, null for the default seats
+/// @param lan network room supplying its own settings, null for local games
+/// @param random_start_locations marker selection rule for a scripted skirmish
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story the selected chapter, empty for a map under maps
 /// @return the reason the view could not be drawn, empty on success
@@ -88,7 +90,8 @@ struct GroundPicture {
     LiveBattle* live = nullptr,
     const SkirmishSides* sides = nullptr,
     LanRoom* lan = nullptr,
-    GameSound* sound_device = nullptr
+    GameSound* sound_device = nullptr,
+    std::optional<bool> random_start_locations = std::nullopt
 );
 
 } // namespace oa::kingdoms::app

@@ -51,8 +51,7 @@ KingdomsPlayerInfo& info(const MatchHooks& hooks, const KingdomsPlayer& player) 
 } // namespace
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
-    static constexpr std::string_view pending[] = {"campaign_load_session_state"};
-    return pending;
+    return {};
 }
 
 void sim_command_kill_side(

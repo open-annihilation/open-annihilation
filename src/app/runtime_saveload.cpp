@@ -32,6 +32,8 @@
 #include "oa/data/persist/save_enhanced_mode.hpp"
 #include "oa/data/persist/save_profile.hpp"
 #include "oa/data/persist/save_sections.hpp"
+#include "oa/app/shell/script_save.hpp"
+#include "oa/data/saves/session.hpp"
 #include "oa/sim/feature_runtime.hpp"
 #include "oa/sim/script_state.hpp"
 #include "oa/sim/session.hpp"
@@ -608,7 +610,7 @@ struct Runtime::SaveLoadState {
     static uint16_t run_unit_limit(Runtime& runtime);
     static std::optional<uint16_t> buildable_unit_limit(Runtime& runtime, int32_t limit);
     static std::optional<uint16_t> saved_unit_limit(Runtime& runtime, persist::Bank* bank);
-    static void adopt_saved_unit_limit(Runtime& runtime, oa::World& world, persist::Bank* bank);
+    static void adopt_saved_unit_limit(Runtime& runtime, oa::World& world, int32_t saved);
 };
 
 void Runtime::destroy_saveload_state(SaveLoadState* state) noexcept {
@@ -859,24 +861,20 @@ Runtime::SaveLoadState::saved_unit_limit(Runtime& runtime, persist::Bank* bank) 
     return buildable_unit_limit(runtime, persist::bank_get_int(bank, save_key::max_units, 0));
 }
 
-/// Reads a save's Summary "maxunits" into the match's unit-limit setting and the
-/// run-wide one; a save without the field leaves both alone.
+/// Applies a save's Summary "maxunits" to this match and the run-wide setting.
 ///
 /// The match keeps playing at the limit its world was built at. The match's
-/// setting takes the value as given, for the next save to write; the run-wide
+/// setting takes the value as given, for the next save to write. The run-wide
 /// setting takes it only when a unit pool can be built for it.
 ///
 /// @param runtime the runtime whose frontend Game block holds the run-wide setting
 /// @param[in,out] world the loaded match, whose Game.max_units_setting receives the value
-/// @param[in,out] bank the save, with its Summary account open
+/// @param saved the limit read from the Summary account
 /// @quirk The loaded game's limit becomes the run-wide setting, so the next new
 ///        skirmish of the run plays at it. The preferences file is not written.
 void Runtime::SaveLoadState::adopt_saved_unit_limit(
-    Runtime& runtime, oa::World& world, persist::Bank* bank
+    Runtime& runtime, oa::World& world, int32_t saved
 ) {
-    if (!persist::bank_has_field(bank, save_key::max_units))
-        return;
-    const int32_t saved = persist::bank_get_int(bank, save_key::max_units, 0);
     world.game.max_units_setting = static_cast<uint16_t>(saved);
     if (const std::optional<uint16_t> limit = buildable_unit_limit(runtime, saved))
         runtime.frontend_game().max_units_setting = *limit;
@@ -938,22 +936,13 @@ persist::SaveHooks Runtime::SaveLoadState::make_hooks(Bindings* bindings) {
         auto* instance = b->runtime->match_->instance(unit->id);
         if (instance == nullptr || instance->script() == nullptr)
             return;
-        const auto exported = instance->script()->vm().export_state(
-            oa::formats::cob::script_identity(instance->script()->program())
-        );
-        std::vector<uint8_t> bytes;
-        try {
-            if (exported.ok())
-                bytes = oa::sim::script_state::encode(*exported.state);
-        } catch (const std::exception&) {
-            bytes.clear();
-        }
-        if (bytes.empty()) {
+        if (!oa::app::shell::write_script_state(
+                *bank,
+                instance->script()->vm(),
+                instance->script()->program(),
+                oa::sim::script_state::total_annihilation_layout()
+            ))
             ++b->state->save_failures;
-            return;
-        }
-        persist::bank_blob_seek(bank, 0);
-        persist::bank_blob_write(bank, bytes.data(), static_cast<uint32_t>(bytes.size()));
     };
     hooks.visit_orders = [](void* context,
                             const oa::Unit* unit,
@@ -1309,25 +1298,13 @@ oa::Unit* Runtime::restore_saved_unit(uint16_t id, persist::Bank* bank) {
         if (auto* instance = match_->instance(id);
             instance != nullptr && instance->script() != nullptr) {
             std::snprintf(blob, sizeof blob, save_key::script_format, static_cast<int>(index));
-            bool imported = false;
-            if (persist::bank_open_blob_name(bank, blob)) {
-                std::vector<uint8_t> bytes(static_cast<std::size_t>(persist::bank_blob_size(bank)));
-                persist::bank_blob_seek(bank, 0);
-                const auto& header = instance->script()->program().header;
-                if (persist::bank_blob_read(
-                        bank, bytes.data(), static_cast<uint32_t>(bytes.size())
-                    ) == bytes.size()) {
-                    const auto decoded = oa::sim::script_state::decode(
-                        bytes,
-                        oa::formats::cob::script_identity(instance->script()->program()),
-                        header.static_variable_count,
-                        header.piece_count
-                    );
-                    imported = decoded.ok() &&
-                               !instance->script()->vm().import_state(*decoded.state).has_value();
-                }
-            }
-            if (!imported)
+            if (!persist::bank_open_blob_name(bank, blob) ||
+                !oa::app::shell::read_script_state(
+                    *bank,
+                    instance->script()->vm(),
+                    instance->script()->program(),
+                    oa::sim::script_state::total_annihilation_layout()
+                ))
                 ++state.restore_failures;
         }
         const auto* load_profile = next_match_profile();
@@ -1448,26 +1425,56 @@ bool Runtime::restore_saved_session(persist::Bank* bank) {
     const persist::SaveHooks hooks = SaveLoadState::make_hooks(&bindings);
     persist::SaveContext save =
         SaveLoadState::match_context(world, state, state.mapping.data(), hooks);
-    persist::bank_open_account(bank, save_key::summary);
-    SaveLoadState::adopt_saved_unit_limit(*this, world, bank);
-    const bool players = hud::load_players_section(world, *bank);
-    persist::save_read_camera(&save, bank);
-    persist::save_read_features(&save, bank);
-    persist::save_read_metal_plotmap(&save, bank);
-    persist::save_read_player_features(&save, bank);
-    persist::save_read_terrain_mapping(&save, bank);
-    // Each unit's record is found once, rather than by a walk over the
-    // records for every unit the restore creates.
-    state.unit_records.resize(match_->world().slots.size());
-    persist::save_find_unit_records(bank, state.unit_records);
-    // The load's start: the players are restored, so every occupied seat's
-    // build grids take their draws before the first restored unit's.
-    oa::sim::ai::prepare_match_computer_players(*match_);
-    persist::save_read_units(&save, bank);
-    state.unit_records.clear();
-    persist::save_read_meteor(&state.meteor, bank);
-    if (!sim::scenario::load_conditions(match_->scenario_controller(), bank, scenario_map_kind()))
-        throw std::runtime_error("the campaign map's victory conditions cannot be restored");
+
+    struct Sections {
+        Runtime& runtime;
+        SaveLoadState& state;
+        oa::World& world;
+        persist::SaveContext& save;
+        bool players_loaded{};
+
+        void unit_limit(int32_t saved) {
+            SaveLoadState::adopt_saved_unit_limit(runtime, world, saved);
+        }
+
+        void players(persist::Bank& source) {
+            players_loaded = hud::load_players_section(world, source);
+        }
+
+        void camera(persist::Bank& source) { persist::save_read_camera(&save, &source); }
+
+        void features(persist::Bank& source) { persist::save_read_features(&save, &source); }
+
+        void plots(persist::Bank& source) {
+            persist::save_read_metal_plotmap(&save, &source);
+            persist::save_read_player_features(&save, &source);
+        }
+
+        void mapping(persist::Bank& source) { persist::save_read_terrain_mapping(&save, &source); }
+
+        void units(persist::Bank& source) {
+            // Index each record once. Occupied seats need their build grid
+            // draws after player restore and before the first unit's draws.
+            auto& match = *runtime.match_;
+            state.unit_records.resize(match.world().slots.size());
+            persist::save_find_unit_records(&source, state.unit_records);
+            oa::sim::ai::prepare_match_computer_players(match);
+            persist::save_read_units(&save, &source);
+            state.unit_records.clear();
+        }
+
+        void conditions(persist::Bank& source) {
+            persist::save_read_meteor(&state.meteor, &source);
+            if (!sim::scenario::load_conditions(
+                    runtime.match_->scenario_controller(), &source, runtime.scenario_map_kind()
+                ))
+                throw std::runtime_error(
+                    "the campaign map's victory conditions cannot be restored"
+                );
+        }
+    } sections{*this, state, world, save};
+
+    oa::data::saves::restore_session(*bank, sections);
     restore_saved_rule_state(bank);
     match_->selection().frame_flags |= hud::kFrameRedrawBuildMenu;
     SaveLoadState::apply_plots(*this, state);
@@ -1476,7 +1483,7 @@ bool Runtime::restore_saved_session(persist::Bank* bank) {
         skirmish_settings_.slots[i].side = world.player_info[i].side;
         skirmish_settings_.slots[i].color = world.player_info[i].color;
     }
-    return players;
+    return sections.players_loaded;
 }
 
 void Runtime::save_mod_profile(persist::Bank* bank) const {

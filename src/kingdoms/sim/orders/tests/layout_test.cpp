@@ -22,10 +22,6 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
-    "sim_save_unit_type_name",
-    "sim_lookup_unit_type_name",
-    "sim_parse_build_script",
-    "sim_lookup_build_script",
     "text_match_resting_cursor",
     "sim_find_named_index",
     "sim_named_record_at",

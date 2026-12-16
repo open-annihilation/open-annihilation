@@ -68,8 +68,9 @@ marks a one-based goal slot on that list. Activity skips links without an
 object. Losing the target detaches them too, leaving the goal alive until its
 owner releases it.
 Unit 20 walks the carrier's child chain to count children or total their
-unsigned sizes. VTOL pickup uses the count, capped at six. Landing and
-pickup send carry changes through movement.
+unsigned sizes. VTOL pickup uses the count, capped at six. Ships and aircraft
+share boarding and unloading. A ship approaches within a circle and waits
+for the passenger to stop. Both send carry changes through movement.
 Mission orders can find a placed unit by identifier or type name, continuing
 after a previous match. Unit 20 uses the shared mission reader to issue
 orders, attach cargo and set standing orders, cloak and level.
@@ -77,7 +78,7 @@ Repair uses the shared damage and water depth rules after checking the unit and 
 Checking loading is not implemented yet.
 `not_implemented_routines()` lists them. Calling `not_implemented` prints
 `not implemented:` and the routine name, then ends the program. Builder
-squads and the VTOL formation orders and the landing orders are declared. The order object and its queue have bodies, with order and goal stores that reuse freed slots; reading and writing saved orders is declared and not implemented. VTOL reclaim, mobile build, the piece extent, the footprint probe, and build-by-name have bodies, and that order is a pinned record.
+squads and the VTOL formation orders and the landing orders are declared. The order object and its queue have bodies, with order and goal stores that reuse freed slots; the shared saved-order codec records build types by unit name and resolves older numbered types, skipping downloadable definitions. The writer stores the 82-byte order, its script name and any movement goal. The reader recovers orders by script name, resolves their targets and restores flying, sliding and fixed goals. VTOL reclaim, mobile build, the piece extent, the footprint probe, and build-by-name have bodies, and that order is a pinned record.
 
 These are already done elsewhere, so they are not declared here:
 

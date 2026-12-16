@@ -7,7 +7,7 @@ add_library(oa-data-saves src/content_record.cpp)
 add_library(oa::data::saves ALIAS oa-data-saves)
 target_include_directories(oa-data-saves PUBLIC include)
 target_compile_features(oa-data-saves PUBLIC cxx_std_20)
-target_link_libraries(oa-data-saves PUBLIC oa-data-content-bundles)
+target_link_libraries(oa-data-saves PUBLIC oa-data-content-bundles oa-data-save-bank)
 
 if(BUILD_TESTING)
   add_executable(oa-data-saves-test tests/content_record_test.cpp)

@@ -17,8 +17,10 @@
 #include "oa/audio/spatial_gain.hpp"
 #include "oa/audio/wave_chunks.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 #include "oa/test/game_data.hpp"
+#include "oa/test/hand_mixed_output.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <SDL3/SDL.h>
@@ -35,6 +37,7 @@
 
 using oa::audio::game_audio::SdlWavPlayer;
 using audio_test::require;
+using oa::test::HandMixedOutput;
 
 namespace {
 
@@ -69,39 +72,6 @@ void write_slow(
             reinterpret_cast<const char*>(riff.data()), static_cast<std::streamsize>(riff.size())
         );
 }
-
-// A sound output whose mixer the test runs by hand.
-class HandMixedOutput final : public oa::audio::SoundOutput {
-  public:
-
-    bool start(std::string&) override { return true; }
-
-    void stop() override {}
-
-    bool started() const override { return true; }
-
-    std::unique_ptr<oa::audio::OutputStream> open_stream(
-        const oa::audio::StreamFormat& format,
-        oa::audio::StreamFeed feed,
-        void* context,
-        std::string& error
-    ) override {
-        return mixer.open_stream(format, feed, context, error);
-    }
-
-    std::string driver_name() const override { return "by hand"; }
-
-    std::string last_error() const override { return ""; }
-
-    // Mixes the next frames.
-    std::vector<int16_t> mix(uint32_t frames) {
-        std::vector<int16_t> out(static_cast<std::size_t>(frames) * 2);
-        mixer.mix(out.data(), frames);
-        return out;
-    }
-
-    oa::audio::SoftwareMixer mixer{oa::audio::MixerLock{}};
-};
 
 // A stream that holds sound until its owner has asked a given number of
 // times: one that plays out while the player is busy with a start.
@@ -525,7 +495,7 @@ int main(int argc, char** argv) {
     if (oa::test::game_data_requested(argc, argv)) {
         installed_sounds_decode(oa::test::require_game_assets("the installed sounds' decoding"));
         SDL_Quit();
-        return 0;
+        return oa::test::check_exit_status();
     }
     const auto root = oa::test::make_scratch_directory("oa-sdl-player-test");
     std::filesystem::create_directories(root / "sounds");
@@ -673,5 +643,5 @@ int main(int argc, char** argv) {
     cache_keeps_held_sound(root);
     std::filesystem::remove_all(root);
     SDL_Quit();
-    return 0;
+    return oa::test::check_exit_status();
 }

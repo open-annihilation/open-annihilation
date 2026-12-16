@@ -50,6 +50,11 @@ constexpr int32_t div3_magic = static_cast<int32_t>(0x55555556);
 constexpr int pad_slots = 4;
 constexpr int32_t child_cap = 6;
 constexpr int32_t approach_limit = 4;
+constexpr int32_t surface_retry_limit = 10;
+constexpr uint16_t surface_min_distance = 51;
+constexpr int32_t boarding_gap = 16;
+constexpr uint32_t surface_wait = 15;
+constexpr uint32_t approach_failed = 0x200;
 constexpr int32_t hover_limit = 0x0f;
 constexpr int32_t pickup_limit = 6;
 constexpr int phase_landing_last = 3;
@@ -650,8 +655,10 @@ int32_t sim_order_vtol_landing(
     uint32_t events,
     uint32_t& random_state,
     OrderQueueEnv& env,
-    const LandingHooks& hooks
+    const LandingHooks& hooks,
+    DropApproach approach
 ) noexcept {
+    const bool flying = approach == DropApproach::flight;
     const auto refuse = [&]() -> int32_t {
         need(hooks.send_chat, "send_chat")(hooks.context, unit, "UNITCHATTER_TRANSPORTFAILED");
         return 8;
@@ -662,13 +669,15 @@ int32_t sim_order_vtol_landing(
     if (!alive_unit(cargo) || withheld_unit(cargo) || (events & caller_abort) != 0)
         return refuse();
     const KingdomsGame& game = game_of(env);
-    const int32_t sea = static_cast<int32_t>(static_cast<uint32_t>(game.sea_level) << 16);
-    const int32_t height = wrap_add(definition_of(cargo, env).extent_or_model, cargo.pos_y);
-    if (height <= sea)
-        return refuse();
-    const int32_t pulled = pull_inside(unit, order, random_state, env, hooks);
-    if (pulled != 0)
-        return pulled;
+    if (flying) {
+        const int32_t sea = static_cast<int32_t>(static_cast<uint32_t>(game.sea_level) << 16);
+        const int32_t height = wrap_add(definition_of(cargo, env).extent_or_model, cargo.pos_y);
+        if (height <= sea)
+            return refuse();
+        const int32_t pulled = pull_inside(unit, order, random_state, env, hooks);
+        if (pulled != 0)
+            return pulled;
+    }
     const uint32_t self = token_of(unit, env);
     if (cargo.carrier == self)
         return 5;
@@ -689,6 +698,12 @@ int32_t sim_order_vtol_landing(
     if (order.state > phase_landing_last)
         return 7;
     if (order.state == 0) {
+        if (!flying) {
+            if (definition_of(unit, env).transport_distance < surface_min_distance)
+                return 8;
+            sleep_order(order, 1, env);
+            return 1;
+        }
         if (unit.motion == 0)
             return 7;
         const KingdomsUnitDef& def = definition_of(unit, env);
@@ -701,7 +716,7 @@ int32_t sim_order_vtol_landing(
         return 1;
     }
     if (order.state == 1) {
-        if (unit.stage >= stage_step) {
+        if (flying && unit.stage >= stage_step) {
             if (!queue_step_out(unit, order, random_state, env))
                 return 8;
             return 2;
@@ -711,16 +726,20 @@ int32_t sim_order_vtol_landing(
             difference(unit.pos_x, cargo.pos_x), difference(unit.pos_z, cargo.pos_z)
         );
         if (apart > transport_square(def.transport_distance)) {
-            // One seat's units are a window of the unit pool. Unit 08 states that pool.
-            // The window is empty when the end token is below the begin token.
+            if (!flying && ((events & approach_failed) != 0 || unit.motion == 0) &&
+                need(hooks.motion_word, "motion_word")(hooks.context, cargo.motion) == 0)
+                return 8;
+            // The seat owns a window of slots. Passenger links are packed unit addresses.
             uint32_t candidates[k_nearby_unit_limit]{};
             int count = 0;
             KingdomsPlayer& seat = player_of(unit.seat, env);
             if (seat.units_begin <= seat.units_end) {
-                map::UnitWindow window{
-                    unit_from_token(env, seat.units_begin),
-                    unit_from_token(env, seat.units_end),
-                };
+                map::UnitWindow window = hooks.seat_units
+                                             ? hooks.seat_units(hooks.context, seat)
+                                             : map::UnitWindow{
+                                                   unit_from_token(env, seat.units_begin),
+                                                   unit_from_token(env, seat.units_end),
+                                               };
                 if (window.begin == nullptr || window.end == nullptr)
                     not_implemented("unit");
                 for (KingdomsUnit* cursor = window.begin;;) {
@@ -748,7 +767,8 @@ int32_t sim_order_vtol_landing(
                     KingdomsPlayer& now = player_of(unit.seat, env);
                     if (now.units_begin > now.units_end)
                         break;
-                    window.end = unit_from_token(env, now.units_end);
+                    window.end = hooks.seat_units ? hooks.seat_units(hooks.context, now).end
+                                                  : unit_from_token(env, now.units_end);
                     if (window.end == nullptr || cursor >= window.end)
                         break;
                     ++cursor;
@@ -761,7 +781,7 @@ int32_t sim_order_vtol_landing(
                 // The program takes the order, then asks for the script. A rejected
                 // pickup stays live: the slot is kept and the queue is not asked.
                 KingdomsOrder& piece = take_order(env);
-                const uint8_t pickup = kind_of("VTOL_PICKUP", env);
+                const uint8_t pickup = kind_of(flying ? "VTOL_PICKUP" : "GROUND_PICKUP", env);
                 order_construct(piece, pickup, &chosen, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, 0, env);
                 if (piece.kind != 0) {
                     order_queue_at_head(unit, &piece, env);
@@ -769,6 +789,17 @@ int32_t sim_order_vtol_landing(
                 }
             }
             order.pieces = seek_mark;
+            if (!flying) {
+                if (unit.motion != 0) {
+                    const int32_t point[] = {cargo.pos_x, cargo.pos_y, cargo.pos_z};
+                    const int32_t radius =
+                        static_cast<int32_t>(def.transport_distance) - boarding_gap;
+                    order_attach_circle(order, point, static_cast<uint32_t>(radius), env);
+                    order.pieces |= hold_bits;
+                }
+                sleep_order(order, surface_wait, env);
+                return 2;
+            }
             const auto token = take_flying_goal(env.goals).token;
             need(hooks.goal_seek, "goal_seek")(
                 hooks.context, flying_goal(env, token), order, order.target
@@ -781,16 +812,21 @@ int32_t sim_order_vtol_landing(
             return 2;
         }
         cargo.dirty_bits |= load_bit;
-        const map::CellPoint point = offset_point(unit, close_magnitude(def.transport_distance));
-        const uint32_t token = point_goal(order, point, env, hooks);
-        attach_goal(order, token, arrival_close, env, hooks);
+        if (flying) {
+            const map::CellPoint point =
+                offset_point(unit, close_magnitude(def.transport_distance));
+            const uint32_t token = point_goal(order, point, env, hooks);
+            attach_goal(order, token, arrival_close, env, hooks);
+        } else {
+            need(env.hooks.replace_goal, "replace_goal")(env.hooks.context, order, 0);
+        }
         sleep_order(order, 1, env);
         order.count = 0;
         order.extra = 0;
         return 1;
     }
     if (order.state == 2) {
-        if (order.count >= approach_limit)
+        if (order.count >= (flying ? approach_limit : surface_retry_limit))
             return 8;
         const int32_t word = need(hooks.motion_word, "motion_word")(hooks.context, cargo.motion);
         if (word > 0) {
@@ -825,32 +861,35 @@ int32_t sim_order_vtol_pickup(
     uint32_t events,
     uint32_t& random_state,
     OrderQueueEnv& env,
-    const LandingHooks& hooks
+    const LandingHooks& hooks,
+    DropApproach approach
 ) noexcept {
-    (void)events;
-    const int32_t pulled = pull_inside(unit, order, random_state, env, hooks);
-    if (pulled != 0)
-        return pulled;
+    const bool flying = approach == DropApproach::flight;
+    if (flying) {
+        const int32_t pulled = pull_inside(unit, order, random_state, env, hooks);
+        if (pulled != 0)
+            return pulled;
+    }
     const KingdomsUnitDef& def = definition_of(unit, env);
     if ((def.capability_flags & OA_KINGDOMS_CAP_CAN_TRANSPORT) == 0)
         return 7;
-    if (unit.chain == 0)
+    if (flying && unit.chain == 0)
         return 5;
     if (order.state > phase_pickup_last)
         return 7;
     if (order.state == 0) {
-        if (unit.motion == 0)
-            return 7;
-        if ((def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) == 0)
+        if (flying && (unit.motion == 0 || (def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) == 0))
             return 7;
         order.count = 0;
         order.extra = 0;
+        if (!flying)
+            return 1;
         need(hooks.begin_flight, "begin_flight")(hooks.context, unit, order, 0, 0);
         sleep_order(order, 1, env);
         return 1;
     }
     if (order.state == 1) {
-        if (unit.stage >= stage_step) {
+        if (flying && unit.stage >= stage_step) {
             if (!queue_step_out(unit, order, random_state, env))
                 return 8;
             return 2;
@@ -867,17 +906,29 @@ int32_t sim_order_vtol_pickup(
         const int32_t apart =
             high_horizontal(difference(unit.pos_x, goal.x), difference(unit.pos_z, goal.z));
         if (apart > transport_square(def.transport_distance)) {
-            const uint32_t token = point_goal(order, goal, env, hooks);
             const int32_t radius = static_cast<int32_t>(def.transport_distance) - seek_gap;
+            if (!flying) {
+                if ((events & approach_failed) || !unit.motion)
+                    return 8;
+                order.pieces = hold_bits;
+                const int32_t point[] = {goal.x, goal.y, goal.z};
+                order_attach_circle(order, point, static_cast<uint32_t>(radius), env);
+                sleep_order(order, surface_wait, env);
+                return 2;
+            }
+            const uint32_t token = point_goal(order, goal, env, hooks);
             attach_goal(order, token, radius, env, hooks);
             order.pieces = hold_bits;
             sleep_order(order, static_cast<uint32_t>(draw(random_state, 6) + 6), env);
             return 2;
         }
-        const map::CellPoint point = offset_point(unit, close_magnitude(def.transport_distance));
-        const uint32_t token = point_goal(order, point, env, hooks);
-        attach_goal(order, token, arrival_close, env, hooks);
-        order.count += 1;
+        if (flying) {
+            const map::CellPoint point =
+                offset_point(unit, close_magnitude(def.transport_distance));
+            const uint32_t token = point_goal(order, point, env, hooks);
+            attach_goal(order, token, arrival_close, env, hooks);
+        }
+        order.count = wrap_add(order.count, 1);
         sleep_order(order, 1, env);
         return 1;
     }

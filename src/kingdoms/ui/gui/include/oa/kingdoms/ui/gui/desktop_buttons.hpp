@@ -39,11 +39,8 @@ void core_dispatch_all_entries(KingdomsUiBlock& desktop, const ToolkitAccess& ac
 /// Detaches and destroys each window, starting afresh after each destruction.
 ///
 /// @param[in,out] desktop the desktop whose list the windows leave
-/// @param access the owner's records
-/// @param hooks window teardown and destruction
-void gui_delete_owned_objects(
-    KingdomsUiBlock& desktop, const ToolkitAccess& access, const DesktopButtonHooks& hooks
-);
+/// @param records desktop routing, closing and deletion services
+void gui_delete_owned_objects(KingdomsUiBlock& desktop, const DesktopRecords& records);
 
 /// Finds the last deep hit in desktop order.
 ///

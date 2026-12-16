@@ -41,7 +41,7 @@ def circle_frame(scene, setup, facts):
             facts += ["Model slot 54 at 256,217", "Model slot 277 at 55,237"]
             return (3047, 3047, dict(moves=orders, view_unit=54),
                     "fae33712681b96f6b10e2ee1a425bb4e15390f2cfab93495ce4b97599e9a6e2a",
-                    "7a047a6075f8215bfefa8d579a590a531d569daf5dbb2a43f4a2c9e574038431")
+                    "e638a77132164249ef5a7888db95e9ef22f4509ae9aa8e6dafa0f9897101fd34")
         outcome = "Victory" if won else "Defeat"
         ticks, _, frame, trace = FRAMES[outcome]
         facts += [f"{outcome} at tick {ticks}.", f'text "{outcome}": its text is drawn.']
@@ -61,16 +61,16 @@ def circle_frame(scene, setup, facts):
         frame = "9afe7d7a2e35850e6f66ac09692ba16fce12689c516400918c3029243381751b"
     display.update(view_unit=slot)
     if base:
-        facts += ["Tick 3000: state be9bf537, units 7, players 2, projectiles 0",
+        facts += ["Tick 3000: state e5cd9d58, units 7, players 2, projectiles 0",
                   "FINAL slot 98 ARAAT #2", "FINAL slot 285 TARCASTL #40"]
         facts.append("Model slot 98 at 304,224" if slot == 54 else "Model slot 285 at 256,217")
         if ticks == 6000:
-            facts += ["Tick 6000: state 77e70095, units 9, players 2, projectiles 0",
+            facts += ["Tick 6000: state 60098515, units 9, players 2, projectiles 0",
                       "FINAL slot 179 TARSHIP #64"]
         elif scene == "taros":
             facts += ["Model slot 225 at 255,344", "FINAL slot 225 TARBLACK #37"]
     elif scene == "siege":
-        facts += ["Tick 4500: state 81e828a7, units 4, players 2, projectiles 1", "Model slot 75 at 256,217"]
+        facts += ["Tick 4500: state f3f34dcc, units 4, players 2, projectiles 1", "Model slot 75 at 256,217"]
     else:
         facts.append("Feature model 5 at 365,232")
     return ticks, ticks, display, frame, trace
@@ -91,6 +91,7 @@ def main(scene, setup, renderer, comparison, *args):
         steps = [None]
         command += ["--terrain", "Inner Circle", "--resolution", "640x480"]
         ticks, requested, display, frame, trace = circle_frame(scene, setup, facts)
+        display["random_start_locations"] = False
         x, y, count, mixed, standing, triangles = CIRCLE[scene]
         view = f"{x},{y} pixels, visible units: {count}"
         if scene.startswith(("victory", "defeat")):
@@ -105,7 +106,7 @@ def main(scene, setup, renderer, comparison, *args):
         steps = [None]
         command += ["--terrain", "Alkhest Quadrille", "--resolution", "640x480", "--give-orders"]
         frame = "8430663283133e4999b439ee3529fa42ec79b9ae54b2025e55f9facb42ae73be"
-        trace = "ecd3ed40e95803ceb33f58395b39f0f68540f31aa79cf37f0798fb59bb1bf7c8"
+        trace = "d36838f12ed753ddb4884350bc18054483ab86cfaca3164ff6307197b90de515"
         facts += ["Terrain: Alkhest Quadrille, 322x328 cells", "arrived at tick 31"]
         view, mixed, standing, triangles = "528,664 pixels, visible units: 1", 58, 3, 241
     else:
@@ -120,32 +121,32 @@ def main(scene, setup, renderer, comparison, *args):
                 frame = "0823dee55ce6af599bd4718c095418a83a293447da80510c0558fa1e14637d27"
                 if not turned:
                     region = (0, 0, 512, 432, "534ef181167b805da214a5b2b3ed75f08c94267884c67a09171efd28860a6a2e")
-            trace = "a382674a03fdd50f13e9f3e8008f30465ab3bf805be7d961179bad6325bba18b"
+            trace = "dc6df425b2d1e69c919e1b30a80535a8715bd6511f341164a34a48ee90776b85"
             facts.append("Map ticks: 100, trigger hits: 22, victory checks: 4, defeat checks: 4.")
             view, mixed, standing, triangles = "976,2512 pixels, visible units: 12", 24, 3, 2136
         else:
             moves = [(1, 110, 81, 116)]
             display = dict(view_unit=110)
             facts += ["Viewing seat 0, slot 110, build remaining 0.", "Model slot 110 at 256,216",
-                      "Tick 200: state 44e2e095, units 62, players 3, projectiles 4"]
+                      "Tick 200: state 65286fe2, units 62, players 3, projectiles 4"]
             if scene == "darien-shots":
                 ticks = 200
                 frame = "c23e90a7f82a03802a429541c963318308d4e0ddd21d9186c87ee7de21d7c708"
-                trace = "a257077a8d9a21e6e07e7e20bdb0428020714eaffc865d1e6485b3bdf879d0f1"
+                trace = "24c38fcfaf66b18963977bcb54d91c44c745f99fb041f9550ff5af1e38420536"
                 facts += ["Model slot 240 at 294,173", "health 515 seat 1 orders Attack_Melee",
                           "Linked shot pictures: 3."]
                 view, mixed, standing, triangles = "951,2228 pixels, visible units: 5", 42, 8, 398
             elif scene == "darien-death":
                 ticks = 226
                 frame = "92c1e58db606796c5a5a8c0b26031a78328f7a41e3a3306e109b4e3cc3f39484"
-                trace = "f5750953621ecc6b0e7ac77a7eaf46173a2b984704c38dccb439c03e1034eac3"
+                trace = "93ef7834c56aee95da5b679518c533cd3294c8ce86aa64428d84225b3f727086"
                 facts.append("Feature model 63 at 285,220 layers 268,165..319,236")
                 view, mixed, standing, triangles = "957,2186 pixels, visible units: 2", 46, 5, 398
             elif scene == "darien-wreck":
                 ticks = 300
                 frame = "071df7fa7794c008cfb445a67c31a9080cd3d2dded95893940ea6b25c79c37f7"
-                trace = "efb06587a257fe678093fafb26c0501ad3cd55632d2242be1aa0383ee7ac8c42"
-                facts += ["Tick 300: state 366cc451, units 61, players 3, projectiles 0",
+                trace = "1947c95b85a5096e4a7159658e5a48e047fcab80810d7fdd880663bedd3e01cd"
+                facts += ["Tick 300: state a13a2de6, units 61, players 3, projectiles 0",
                           "Feature model 63 at 268,338 layers 251,283..302,354 empty shadow none"]
                 view, mixed, standing, triangles = "974,2068 pixels, visible units: 2", 66, 5, 568
             else:
@@ -181,8 +182,8 @@ def play(renderer, backend, *args):
     path = f"Renderer: {renderer} ({backend})"
     king = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
     check(command, "walk from Play", king + [click(320, 185)] + [None] * 55,
-          "8eb4b9e8c2cc6f61d8b50df02e4c1bd5408d1c34d3ad5f328a0829ba21139ca4",
-          path, "Selected slot 54", "MOVE slot 54 final XYZ 42521902,4063232,199321319 arrived at tick 42")
+          "ee6fa6c6ce393d5478c575c2ecb6a08b5216cf3af2b5d6834368b8634e737fd0",
+          path, "Selected slot 127", "MOVE slot 127 final XYZ 42521902,4063232,199321319 arrived at tick 42")
     check(command, "pause over selection", king + [key(1073741882, 58), None, None],
           "eef2c51e47f46080c30445b0b4ce78a95c835f4aa5b7727ce5eaebdd3b910992",
           path, "F2Menu at 13,116 opened at tick 5.")

@@ -222,6 +222,10 @@ class Overlay {
     /// Releases a pointer over the Library.
     bool release(int x, int y);
 
+    /// Delivers the accepted sound settings once to the game that owns the mixer.
+    /// @return the choices until the next edit, or null if there is no change to apply
+    [[nodiscard]] const engine_settings::EngineSettings* take_sound_settings() noexcept;
+
     /// Updates installation progress and returns whether the screen changed.
     bool update();
 

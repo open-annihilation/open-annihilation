@@ -305,6 +305,10 @@ std::string Overlay::help_text(const std::string& fallback) const {
     return list_.controls.at(static_cast<size_t>(screen_.focus)).text;
 }
 
+const engine_settings::EngineSettings* Overlay::take_sound_settings() noexcept {
+    return settings_ ? settings_->take_sound_settings() : nullptr;
+}
+
 bool Overlay::refresh_settings(bool close) {
     if (close)
         show_menu();

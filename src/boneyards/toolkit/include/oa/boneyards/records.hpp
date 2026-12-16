@@ -405,9 +405,30 @@ void store_state_index(Record& self, int32_t state, const Access& access) noexce
     }
 }
 
+/// Assigns or clears a name. Arena strings have the lifetime of the store.
+template <class Record, class Access>
+void assign_name(Record& self, const char* text, const Access& access) {
+    if constexpr (requires { access.assign_arena_name(self, text); }) {
+        if (access.assign_arena_name(self, text))
+            return;
+    }
+    char* old = access.name(self);
+    if (!old && !text)
+        return;
+    std::free(old);
+    char* copy = nullptr;
+    if (text) {
+        const std::size_t length = std::strlen(text) + 1;
+        copy = static_cast<char*>(std::malloc(length));
+        if (copy)
+            std::memcpy(copy, text, length);
+    }
+    access.set_name(self, copy);
+}
+
 /// Replaces a name with a copy of the text.
 ///
-/// A null text leaves the current name. The previous name is freed first.
+/// A null text leaves the current name. Individually owned names are freed first.
 /// The caller stores the new pointer, including a null when the copy fails.
 ///
 /// @param[in,out] self record to rename
@@ -415,16 +436,8 @@ void store_state_index(Record& self, int32_t state, const Access& access) noexce
 /// @param access `name(self)` and `set_name(self, pointer)`
 template <class Record, class Access>
 void replace_name(Record& self, const char* text, const Access& access) noexcept {
-    if (text == nullptr) {
-        return;
-    }
-    std::free(access.name(self));
-    const std::size_t length = std::strlen(text) + 1;
-    char* copy = static_cast<char*>(std::malloc(length));
-    if (copy != nullptr) {
-        std::memcpy(copy, text, length);
-    }
-    access.set_name(self, copy);
+    if (text != nullptr)
+        assign_name(self, text, access);
 }
 
 /// True when the point lies in the rectangle, including the far edges.

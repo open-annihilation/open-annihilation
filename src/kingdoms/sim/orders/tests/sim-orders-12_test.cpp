@@ -1254,7 +1254,7 @@ void check_point(const Row& row, int index, const CellPoint& point) {
 
 // ---- the calls the routines make to units not declared yet ------------------------------------
 
-uint32_t selected_weapon(KingdomsUnit& unit) {
+uint32_t selected_weapon(void*, KingdomsUnit& unit) {
     const Row* row = take(c_selected);
     if (row == nullptr)
         return 0;
@@ -1262,22 +1262,22 @@ uint32_t selected_weapon(KingdomsUnit& unit) {
     return static_cast<uint32_t>(row->result.offset);
 }
 
-const KingdomsWeapon* definition_weapon(const KingdomsUnitDef&, uint8_t) {
+const KingdomsWeapon* definition_weapon(void*, const KingdomsUnitDef&, int32_t) {
     return &g->weapon;
 }
 
-const KingdomsWeapon* carried_weapon(const KingdomsUnit&, uint8_t) {
+const KingdomsWeapon* carried_weapon(void*, const KingdomsUnit&, int32_t) {
     return &g->weapon;
 }
 
 /// What the order piece's sleep does to an order: sets bit 0 of the pieces word and stores the tick
 /// plus the delay as the wake tick.
-void sleep_order(KingdomsOrder& order, int32_t delay) {
+void sleep_order(void*, KingdomsOrder& order, int32_t delay) {
     order.pieces |= 1u;
     order.wake_tick = g->game.sim_tick + static_cast<uint32_t>(delay);
 }
 
-int32_t within_span(KingdomsUnit& unit, int32_t mode, int32_t span) {
+int32_t within_span(void*, KingdomsUnit& unit, int32_t mode, int32_t span) {
     const Row* row = take(c_span);
     if (row == nullptr)
         return 0;
@@ -1287,13 +1287,13 @@ int32_t within_span(KingdomsUnit& unit, int32_t mode, int32_t span) {
     return static_cast<int32_t>(row->result.offset);
 }
 
-void rewrite_squad(KingdomsUnit& unit) {
+void rewrite_squad(void*, KingdomsUnit& unit) {
     const Row* row = take(c_rewrite);
     if (row != nullptr)
         check_argument(*row, 0, val_of(&unit));
 }
 
-void begin_flight(KingdomsUnit& unit, KingdomsOrder& order, int32_t third, int32_t fourth) {
+void begin_flight(void*, KingdomsUnit& unit, KingdomsOrder& order, int32_t third, int32_t fourth) {
     const Row* row = take(c_begin_flight);
     if (row == nullptr)
         return;
@@ -1303,7 +1303,7 @@ void begin_flight(KingdomsUnit& unit, KingdomsOrder& order, int32_t third, int32
     check_argument(*row, 3, number(fourth));
 }
 
-void set_weapon_busy(KingdomsUnit& unit, int32_t which) {
+void set_weapon_busy(void*, KingdomsUnit& unit, uint32_t which) {
     const Row* row = take(c_busy);
     if (row == nullptr)
         return;
@@ -1311,7 +1311,7 @@ void set_weapon_busy(KingdomsUnit& unit, int32_t which) {
     check_argument(*row, 1, number(which));
 }
 
-void clear_weapon_busy(KingdomsUnit& unit, uint32_t which) {
+void clear_weapon_busy(void*, KingdomsUnit& unit, uint32_t which) {
     const Row* row = take(c_clear_busy);
     if (row == nullptr)
         return;
@@ -1319,7 +1319,7 @@ void clear_weapon_busy(KingdomsUnit& unit, uint32_t which) {
     check_argument(*row, 1, number(which));
 }
 
-void clear_weapon_target(KingdomsUnit& unit, uint8_t slot) {
+void clear_weapon_target(void*, KingdomsUnit& unit, uint8_t slot) {
     const Row* row = take(c_clear_target);
     if (row == nullptr)
         return;
@@ -1327,16 +1327,16 @@ void clear_weapon_target(KingdomsUnit& unit, uint8_t slot) {
     check_argument(*row, 1, number(slot));
 }
 
-void aim_unit(KingdomsUnit& unit, KingdomsUnit& target, uint8_t slot) {
+void aim_unit(void*, KingdomsUnit& unit, KingdomsUnit* target, uint32_t slot) {
     const Row* row = take(c_aim_unit);
     if (row == nullptr)
         return;
     check_argument(*row, 0, val_of(&unit));
-    check_argument(*row, 1, val_of(&target));
+    check_argument(*row, 1, val_of(target));
     check_argument(*row, 2, number(slot));
 }
 
-void aim_point(KingdomsUnit& unit, const CellPoint& point, uint8_t slot) {
+void aim_point(void*, KingdomsUnit& unit, const CellPoint& point, uint32_t slot) {
     const Row* row = take(c_aim_point);
     if (row == nullptr)
         return;
@@ -1345,7 +1345,7 @@ void aim_point(KingdomsUnit& unit, const CellPoint& point, uint8_t slot) {
     check_argument(*row, 2, number(slot));
 }
 
-uint32_t heading_between(const CellPoint& from, const CellPoint& to) {
+uint32_t heading_between(void*, const CellPoint& from, const CellPoint& to) {
     const Row* row = take(c_heading);
     if (row == nullptr)
         return 0;
@@ -1355,7 +1355,7 @@ uint32_t heading_between(const CellPoint& from, const CellPoint& to) {
 }
 
 orders::AirPatrolGoal*
-goal_at_point(orders::AirPatrolGoal& slot, KingdomsOrder& order, const CellPoint& point) {
+goal_at_point(void*, orders::AirPatrolGoal& slot, KingdomsOrder& order, const CellPoint& point) {
     const Row* row = take(c_goal_point);
     if (row == nullptr)
         return &g->dummy_goal;
@@ -1366,7 +1366,7 @@ goal_at_point(orders::AirPatrolGoal& slot, KingdomsOrder& order, const CellPoint
 }
 
 orders::AirPatrolGoal*
-goal_at_target(orders::AirPatrolGoal& slot, KingdomsOrder& order, KingdomsUnit& target) {
+goal_at_target(void*, orders::AirPatrolGoal& slot, KingdomsOrder& order, KingdomsUnit& target) {
     const Row* row = take(c_goal_target);
     if (row == nullptr)
         return &g->dummy_goal;
@@ -1376,7 +1376,7 @@ goal_at_target(orders::AirPatrolGoal& slot, KingdomsOrder& order, KingdomsUnit& 
     return &g->dummy_goal;
 }
 
-void hold_goal(orders::AirPatrolGoal& goal, int32_t hold) {
+void hold_goal(void*, orders::AirPatrolGoal& goal, int32_t hold) {
     const Row* row = take(c_hold);
     if (row == nullptr)
         return;
@@ -1384,19 +1384,19 @@ void hold_goal(orders::AirPatrolGoal& goal, int32_t hold) {
     check_argument(*row, 1, number(hold));
 }
 
-void replace_bound(KingdomsOrder& order, orders::AirPatrolGoal& goal) {
+void replace_bound(void*, KingdomsOrder& order, orders::AirPatrolGoal* goal) {
     const Row* row = take(c_replace);
     if (row == nullptr)
         return;
     check_argument(*row, 0, val_of(&order));
-    check_argument(*row, 1, val_of(&goal));
+    check_argument(*row, 1, val_of(goal));
 }
 
-int16_t motion_pace(const KingdomsUnit&) {
+int16_t motion_pace(void*, const KingdomsUnit&) {
     return g->pace;
 }
 
-int32_t held_altitude(const KingdomsUnit&) {
+int32_t held_altitude(void*, const KingdomsUnit&) {
     return g->held;
 }
 
@@ -1736,7 +1736,7 @@ void run_block(
 
 // ---- what the recorded cases cannot show: the program reads a field twice, and ends -------------------------------------------------
 
-uint32_t quiet_selected(KingdomsUnit&) {
+uint32_t quiet_selected(void*, KingdomsUnit&) {
     return 0x105;
 }
 
@@ -1744,25 +1744,26 @@ uint8_t quiet_kind(void*, const char*) {
     return 7;
 }
 
-int32_t quiet_outside(KingdomsUnit&, int32_t, int32_t) {
+int32_t quiet_outside(void*, KingdomsUnit&, int32_t, int32_t) {
     return 1;
 }
 
-void quiet_busy(KingdomsUnit&, int32_t) {
+void quiet_busy(void*, KingdomsUnit&, uint32_t) {
 }
 
-void quiet_clear_busy(KingdomsUnit&, uint32_t) {
+void quiet_clear_busy(void*, KingdomsUnit&, uint32_t) {
 }
 
-int32_t quiet_span(KingdomsUnit&, int32_t, int32_t) {
+int32_t quiet_span(void*, KingdomsUnit&, int32_t, int32_t) {
     return 0;
 }
 
-uint32_t quiet_heading(const CellPoint&, const CellPoint&) {
+uint32_t quiet_heading(void*, const CellPoint&, const CellPoint&) {
     return 0;
 }
 
-orders::AirPatrolGoal* quiet_goal(orders::AirPatrolGoal& slot, KingdomsOrder&, const CellPoint&) {
+orders::AirPatrolGoal*
+quiet_goal(void*, orders::AirPatrolGoal& slot, KingdomsOrder&, const CellPoint&) {
     return &slot;
 }
 
@@ -1778,8 +1779,8 @@ void quiet_world() {
     g->hooks.heading_between = quiet_heading;
     g->hooks.goal_at_point = quiet_goal;
     g->env.hooks.kind_for_name = quiet_kind;
-    g->hooks.hold_goal = [](orders::AirPatrolGoal&, int32_t) {};
-    g->hooks.replace_bound = [](KingdomsOrder&, orders::AirPatrolGoal&) {};
+    g->hooks.hold_goal = [](void*, orders::AirPatrolGoal&, int32_t) {};
+    g->hooks.replace_bound = [](void*, KingdomsOrder&, orders::AirPatrolGoal*) {};
     KingdomsUnit& unit = g->units[0];
     unit.flags = OA_KINGDOMS_UNIT_ARMED | OA_KINGDOMS_UNIT_ALIVE | OA_KINGDOMS_UNIT_FIRE_ORDER;
     unit.motion = 0x77;
@@ -1793,7 +1794,7 @@ void quiet_world() {
 int held_calls = 0;
 
 /// The altitude the unit holds, as the unit answers the first time it is asked and not the second.
-int32_t held_altitude_changing(const KingdomsUnit&) {
+int32_t held_altitude_changing(void*, const KingdomsUnit&) {
     return held_calls++ == 0 ? g->game.altitude_limit : g->game.altitude_limit + 1;
 }
 

@@ -517,6 +517,22 @@ void path_set_local_vtol_goal(
 /// @return 1 for a stored goal, 0 otherwise
 [[nodiscard]] uint32_t path_flyer_has_goal(const FlyerPrefix& prefix) noexcept;
 
+/// Updates the pose shared by the local and remote flying navigators.
+/// @param[in,out] p navigator holding the tracked goal and the previous pose
+/// @param game match supplying sea level
+/// @param unit unit being steered
+/// @param def flight characteristics of the unit
+/// @param cruise_byte terrain height used for relative cruise
+/// @param hooks operations on the current goal
+void path_refresh_vtol(
+    FlyerPrefix& p,
+    const KingdomsGame& game,
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    uint8_t cruise_byte,
+    const map::TrackHooks& hooks
+);
+
 /// Marks a change of flight mode and samples the current goal.
 /// @param[in,out] flyer local navigator and its last sampled point
 /// @param motion steering state of the flying unit

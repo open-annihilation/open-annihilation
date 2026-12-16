@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <iostream>
 #include <optional>
+#include <sstream>
 #include <string_view>
 
 namespace {
@@ -155,15 +156,15 @@ void inspect_effects(
         OA_CHECK(labels.empty());
         return;
     }
-    // The ship casts a shot across the shore. Its half-blended shadow at
+    // A shot crosses the shore toward the ship. Its half-blended shadow at
     // ground height must stay in the terrain page, below both flight layers.
     if constexpr (scene == Encounter::shore) {
-        check_colours(pixels, "3601ea5d3b70318acda7bad7e75bf20be23bdda1c85ff9742bf4c3690e9c93d5");
-        check_colours(page, "64dcec91b5a9a7c20976a1d706b321f7f381ed3615622b0fc9d7905674ea1490");
+        check_colours(pixels, "6372fa0846f1d81565dea7991ce0dcbc9229099a2e2fb7bb0a03311303a86ceb");
+        check_colours(page, "70efb0598ad5d4eeb8d0129883e0c6489e5c9f9c6fe564cd7d890be6c21729c9");
         OA_CHECK(labels.size() == 2);
         if (labels.size() == 2) {
-            OA_CHECK(labels[0].x == 1751 && labels[0].elevation == 73 && labels[0].z == 3599);
-            OA_CHECK(labels[1].x == 1763 && labels[1].elevation == 78 && labels[1].z == 3471);
+            OA_CHECK(labels[0].x == 1749 && labels[0].elevation == 82 && labels[0].z == 3528);
+            OA_CHECK(labels[1].x == 1763 && labels[1].elevation == 78 && labels[1].z == 3470);
         }
         return;
     }
@@ -263,6 +264,7 @@ int main() {
     OA_CHECK(report.find("Mixed shroud cells: 58.") != std::string::npos);
     OA_CHECK(frame && frame->width() == 640 && frame->height() == 480);
 
+    // The gate encounter uses fixed starts. The naval battle uses the room default.
     const app::MatchMove gate[]{
         {1, 54, 154, 164},
         {1280, 54, 154, 135},
@@ -272,7 +274,7 @@ int main() {
         {2960, 54, 141, 36, "ARANGATE"}
     };
     const app::MatchMove shore[]{
-        {1, 54, 108, 169, "VERASY"}, {2040, 2, 115, 185, "VERMAN"}, {3900, 137, 111, 215}
+        {1, 127, 108, 169, "VERASY"}, {2040, 49, 115, 185, "VERMAN"}, {3900, 48, 111, 215}
     };
     const app::SkirmishSides sides{"Veruna", "Taros"};
     const auto replay = [&](size_t tick, auto draw, std::optional<size_t> navy = {}) {
@@ -298,7 +300,10 @@ int main() {
             false,
             &picture,
             nullptr,
-            navy ? &sides : nullptr
+            navy ? &sides : nullptr,
+            nullptr,
+            nullptr,
+            navy ? std::nullopt : std::optional{false}
         );
         if (!failure.empty())
             std::cerr << failure << '\n';
@@ -308,18 +313,35 @@ int main() {
     replay(4500, inspect_effects<Encounter::flight>);
     replay(4750, inspect_effects<Encounter::fire>);
     // Only the camera following the product announces its completion.
-    replay(4220, inspect_effects<Encounter::shore>, 137);
-    OA_CHECK(report.find("Factory slot 2 completed slot 137.\n") != std::string::npos);
-    OA_CHECK(report.find("Model slot 137 at 256,217 ") != std::string::npos);
-    replay(4220, inspect_effects<Encounter::yard>, 2);
+    replay(4210, inspect_effects<Encounter::shore>, 48);
+    OA_CHECK(report.find("Factory slot 49 completed slot 48.\n") != std::string::npos);
+    OA_CHECK(report.find("Model slot 48 at 256,216 ") != std::string::npos);
+    replay(4210, inspect_effects<Encounter::yard>, 49);
     OA_CHECK(report.find("Factory slot ") == std::string::npos);
-    OA_CHECK(report.find("Model slot 2 at 256,217 ") != std::string::npos);
-    OA_CHECK(report.find("FINAL slot 137 VERMAN ") != std::string::npos);
+    OA_CHECK(report.find("Model slot 49 at 256,217 ") != std::string::npos);
+    OA_CHECK(report.find("FINAL slot 48 VERMAN ") != std::string::npos);
 
-    // The computer also completes factory orders with no camera attached.
+    // Follow the fixed-start factory orders without a camera attached.
     completed = false;
     const auto unattended = app::check_terrain(
-        keyboard, store, "Inner Circle", false, 6000, frame, report, completed, 7
+        keyboard,
+        store,
+        "Inner Circle",
+        false,
+        6000,
+        frame,
+        report,
+        completed,
+        7,
+        {},
+        nullptr,
+        false,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        false
     );
     if (!unattended.empty())
         std::cerr << unattended << '\n';
@@ -327,6 +349,42 @@ int main() {
     OA_CHECK(report.find("FINAL slot 203 TARTROOP ") != std::string::npos);
     OA_CHECK(report.find("FINAL slot 217 TARTROOP ") != std::string::npos);
     OA_CHECK(report.find("Factory slot ") == std::string::npos);
+
+    // With fixed starts on the riverbed the flying monarch helps build the first Handler.
+    // Both Handlers should reach full health without orders from the human.
+    const app::SkirmishSides riverbed{"Aramon", "Zhon"};
+    completed = false;
+    const auto assistance = app::check_terrain(
+        keyboard,
+        store,
+        "The Old Riverbed",
+        false,
+        8500,
+        frame,
+        report,
+        completed,
+        19,
+        {},
+        nullptr,
+        false,
+        nullptr,
+        nullptr,
+        &riverbed,
+        nullptr,
+        nullptr,
+        false
+    );
+    if (!assistance.empty())
+        std::cerr << assistance << '\n';
+    OA_CHECK(assistance.empty() && completed);
+    std::istringstream riverbed_report(report);
+    int handlers = 0;
+    for (std::string line; std::getline(riverbed_report, line);) {
+        if (line.starts_with("FINAL slot ") && line.find(" ZONHAND ") != std::string::npos &&
+            line.ends_with(" health 1401"))
+            ++handlers;
+    }
+    OA_CHECK(handlers == 2);
 
     // Without a resolution the larger map view has no desktop. The loading
     // dialog must not silently select its own smaller battle layout.

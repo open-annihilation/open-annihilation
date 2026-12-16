@@ -227,9 +227,9 @@ bool target_kept(const KingdomsUnit& target) noexcept {
 const KingdomsWeapon& definition_slot(
     KingdomsUnit& unit, const KingdomsUnitDef& definition, const AirPatrolHooks& hooks
 ) {
-    const uint32_t selected = need(hooks.selected_weapon, "selected_weapon")(unit);
+    const uint32_t selected = need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit);
     const KingdomsWeapon* weapon = need(hooks.definition_weapon, "definition_weapon")(
-        definition, static_cast<uint8_t>(selected)
+        hooks.context, definition, static_cast<uint8_t>(selected)
     );
     if (weapon == nullptr)
         not_implemented("definition_weapon");
@@ -241,9 +241,10 @@ bool dropped_bit(const KingdomsWeapon& weapon) noexcept {
 }
 
 int32_t carried_range(KingdomsUnit& unit, const AirPatrolHooks& hooks) {
-    const uint32_t selected = need(hooks.selected_weapon, "selected_weapon")(unit);
-    const KingdomsWeapon* weapon =
-        need(hooks.carried_weapon, "carried_weapon")(unit, static_cast<uint8_t>(selected));
+    const uint32_t selected = need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit);
+    const KingdomsWeapon* weapon = need(hooks.carried_weapon, "carried_weapon")(
+        hooks.context, unit, static_cast<uint8_t>(selected)
+    );
     if (weapon == nullptr)
         not_implemented("carried_weapon");
     return weapon->range;
@@ -355,7 +356,7 @@ int32_t outside_span(
 ) {
     if ((order.marks & span_hold) != 0 && game_math::random_bounded(random_state, span_draw) == 0) {
         if (!squad_skips_rewrite(order.next, env))
-            need(hooks.rewrite_squad, "rewrite_squad")(unit);
+            need(hooks.rewrite_squad, "rewrite_squad")(hooks.context, unit);
         return order_failed;
     }
     order.marks |= span_hold;
@@ -417,7 +418,7 @@ int32_t step_out(
     order_queue_at_head(unit, &made, env);
     order.pieces = 0;
     order.state = static_cast<uint8_t>(order_continues);
-    need(hooks.sleep_order, "sleep_order")(order, sleep_one);
+    need(hooks.sleep_order, "sleep_order")(hooks.context, order, sleep_one);
     return order_stepped;
 }
 
@@ -437,7 +438,8 @@ AirPatrolGoal& goal_from_point(
     OrderQueueEnv& env, KingdomsOrder& order, const CellPoint& point, const AirPatrolHooks& hooks
 ) {
     AirPatrolGoal& slot = take_goal(env);
-    AirPatrolGoal* made = need(hooks.goal_at_point, "goal_at_point")(slot, order, point);
+    AirPatrolGoal* made =
+        need(hooks.goal_at_point, "goal_at_point")(hooks.context, slot, order, point);
     if (made == nullptr)
         not_implemented("move target");
     return *made;
@@ -447,7 +449,8 @@ AirPatrolGoal& goal_from_target(
     OrderQueueEnv& env, KingdomsOrder& order, KingdomsUnit& target, const AirPatrolHooks& hooks
 ) {
     AirPatrolGoal& slot = take_goal(env);
-    AirPatrolGoal* made = need(hooks.goal_at_target, "goal_at_target")(slot, order, target);
+    AirPatrolGoal* made =
+        need(hooks.goal_at_target, "goal_at_target")(hooks.context, slot, order, target);
     if (made == nullptr)
         not_implemented("move target");
     return *made;
@@ -456,8 +459,8 @@ AirPatrolGoal& goal_from_target(
 void hold_and_replace(
     KingdomsOrder& order, AirPatrolGoal& goal, int32_t hold, const AirPatrolHooks& hooks
 ) {
-    need(hooks.hold_goal, "hold_goal")(goal, hold);
-    need(hooks.replace_bound, "replace_bound")(order, goal);
+    need(hooks.hold_goal, "hold_goal")(hooks.context, goal, hold);
+    need(hooks.replace_bound, "replace_bound")(hooks.context, order, &goal);
 }
 
 int32_t cruise_hold(
@@ -468,7 +471,7 @@ int32_t cruise_hold(
 ) {
     if (unit.motion == 0)
         not_implemented("motion_pace");
-    const int16_t pace = need(hooks.motion_pace, "motion_pace")(unit);
+    const int16_t pace = need(hooks.motion_pace, "motion_pace")(hooks.context, unit);
     const uint32_t run_plus_one = static_cast<uint32_t>(definition.attack_run_length) + 1u;
     const int32_t doubled = static_cast<int32_t>(definition.cruise_alt) * 2;
     const Extended numer = game_math::to_extended(doubled);
@@ -498,7 +501,7 @@ int32_t begin_flight_step(
         return order_cannot;
     if ((definition.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) == 0)
         return order_cannot;
-    need(hooks.begin_flight, "begin_flight")(unit, order, 0, 0);
+    need(hooks.begin_flight, "begin_flight")(hooks.context, unit, order, 0, 0);
     return order_continues;
 }
 
@@ -517,9 +520,10 @@ int32_t patrol_switch(
     case 0:
         return begin_flight_step(unit, definition, order, hooks);
     case 1: {
-        need(hooks.set_weapon_busy, "set_weapon_busy")(unit, busy_which);
-        const uint32_t selected = need(hooks.selected_weapon, "selected_weapon")(unit);
-        need(hooks.clear_weapon_busy, "clear_weapon_busy")(unit, selected);
+        need(hooks.set_weapon_busy, "set_weapon_busy")(hooks.context, unit, busy_which);
+        const uint32_t selected =
+            need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit);
+        need(hooks.clear_weapon_busy, "clear_weapon_busy")(hooks.context, unit, selected);
         const int32_t dx = static_cast<int32_t>(
             static_cast<uint32_t>(order.pos_x) - static_cast<uint32_t>(unit.pos_x)
         );
@@ -530,7 +534,7 @@ int32_t patrol_switch(
             return order_continues;
         const CellPoint from = unit_point(unit);
         const uint32_t heading =
-            need(hooks.heading_between, "heading_between")(from, order_point(order));
+            need(hooks.heading_between, "heading_between")(hooks.context, from, order_point(order));
         const CellPoint goal = shifted(from, heading, approach_reach);
         AirPatrolGoal& built = goal_from_point(env, order, goal, hooks);
         hold_and_replace(order, built, arrive_close, hooks);
@@ -547,7 +551,7 @@ int32_t patrol_switch(
         const int32_t half = planar_length(dx, dz) / 2;
         const CellPoint from = unit_point(unit);
         const uint32_t heading =
-            need(hooks.heading_between, "heading_between")(from, order_point(order));
+            need(hooks.heading_between, "heading_between")(hooks.context, from, order_point(order));
         const uint32_t draw = game_math::random_bounded(random_state, weave_draw);
         const uint32_t turned = heading + draw - weave_bias;
         const CellPoint goal = shifted(from, turned, half);
@@ -570,19 +574,22 @@ int32_t patrol_switch(
                                    ? goal_from_point(env, order, order_point(order), hooks)
                                    : goal_from_target(env, order, *aimed, hooks);
         hold_and_replace(order, built, hold, hooks);
-        need(hooks.sleep_order, "sleep_order")(order, sleep_one);
+        need(hooks.sleep_order, "sleep_order")(hooks.context, order, sleep_one);
         order.pieces |= pieces_weave;
         return order_waiting;
     }
     case 5: {
-        const uint32_t selected = need(hooks.selected_weapon, "selected_weapon")(unit);
-        need(hooks.clear_weapon_busy, "clear_weapon_busy")(unit, selected);
-        const uint8_t slot =
-            static_cast<uint8_t>(need(hooks.selected_weapon, "selected_weapon")(unit));
+        const uint32_t selected =
+            need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit);
+        need(hooks.clear_weapon_busy, "clear_weapon_busy")(hooks.context, unit, selected);
+        const uint8_t slot = static_cast<uint8_t>(
+            need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit)
+        );
         const CellPoint to = order_point(order);
-        need(hooks.aim_point, "aim_point")(unit, to, slot);
+        need(hooks.aim_point, "aim_point")(hooks.context, unit, to, slot);
         const CellPoint from = unit_point(unit);
-        const uint32_t heading = need(hooks.heading_between, "heading_between")(from, to);
+        const uint32_t heading =
+            need(hooks.heading_between, "heading_between")(hooks.context, from, to);
         const uint32_t magnitude = (static_cast<uint32_t>(definition.attack_run_length) + run_pad)
                                    << static_cast<unsigned>(run_shift);
         const CellPoint goal = shifted(from, heading, static_cast<int32_t>(magnitude));
@@ -592,9 +599,10 @@ int32_t patrol_switch(
         return order_continues;
     }
     case 6: {
-        const uint8_t slot =
-            static_cast<uint8_t>(need(hooks.selected_weapon, "selected_weapon")(unit));
-        need(hooks.clear_weapon_target, "clear_weapon_target")(unit, slot);
+        const uint8_t slot = static_cast<uint8_t>(
+            need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit)
+        );
+        need(hooks.clear_weapon_target, "clear_weapon_target")(hooks.context, unit, slot);
         const CellPoint from = unit_point(unit);
         const CellPoint goal = shifted(from, unit.heading, retreat_reach);
         AirPatrolGoal& built = goal_from_point(env, order, goal, hooks);
@@ -628,14 +636,14 @@ std::optional<int32_t> common_steps(
         return seek_at(unit, nullptr, home, env);
     }
     if ((events & event_sleep) != 0) {
-        need(hooks.sleep_order, "sleep_order")(order, sleep_one);
+        need(hooks.sleep_order, "sleep_order")(hooks.context, order, sleep_one);
         return order_restarted;
     }
     if (target != nullptr)
         copy_target_position(order, *target);
     if (order.limit != 0 && leash_length(unit, order) >= order.limit)
         return order_finished;
-    if (need(hooks.within_span, "within_span")(unit, span_mode, span_limit) != 0)
+    if (need(hooks.within_span, "within_span")(hooks.context, unit, span_mode, span_limit) != 0)
         return outside_span(unit, order, random_state, env, hooks);
     if ((order.marks & span_hold) != 0 && game_math::random_bounded(random_state, hold_draw) == 0)
         order.marks &= ~span_hold;
@@ -660,21 +668,24 @@ int32_t air_switch(
     case 0:
         return begin_flight_step(unit, definition, order, hooks);
     case 1:
-        need(hooks.set_weapon_busy, "set_weapon_busy")(unit, busy_which);
+        need(hooks.set_weapon_busy, "set_weapon_busy")(hooks.context, unit, busy_which);
         return order_continues;
     case 2: {
-        const uint32_t selected = need(hooks.selected_weapon, "selected_weapon")(unit);
-        need(hooks.clear_weapon_busy, "clear_weapon_busy")(unit, selected);
+        const uint32_t selected =
+            need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit);
+        need(hooks.clear_weapon_busy, "clear_weapon_busy")(hooks.context, unit, selected);
         KingdomsUnit* aimed = resolve_unit(order.target, env);
         if (aimed != nullptr) {
-            const uint8_t slot =
-                static_cast<uint8_t>(need(hooks.selected_weapon, "selected_weapon")(unit));
-            need(hooks.aim_unit, "aim_unit")(unit, *aimed, slot);
+            const uint8_t slot = static_cast<uint8_t>(
+                need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit)
+            );
+            need(hooks.aim_unit, "aim_unit")(hooks.context, unit, aimed, slot);
             return order_continues;
         }
-        const uint8_t slot =
-            static_cast<uint8_t>(need(hooks.selected_weapon, "selected_weapon")(unit));
-        need(hooks.aim_point, "aim_point")(unit, order_point(order), slot);
+        const uint8_t slot = static_cast<uint8_t>(
+            need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit)
+        );
+        need(hooks.aim_point, "aim_point")(hooks.context, unit, order_point(order), slot);
         return order_continues;
     }
     case 3: {
@@ -684,14 +695,14 @@ int32_t air_switch(
             hold = static_cast<int32_t>(static_cast<uint32_t>(definition.attack_run_length) >> 1);
         hold_and_replace(order, built, hold, hooks);
         order.pieces = pieces_engage;
-        need(hooks.sleep_order, "sleep_order")(order, sleep_long);
+        need(hooks.sleep_order, "sleep_order")(hooks.context, order, sleep_long);
         return order_continues;
     }
     case 4: {
         if ((events & event_high) != 0)
             return order_continues;
         if (unit.stage < altitude_stage) {
-            need(hooks.sleep_order, "sleep_order")(order, sleep_one);
+            need(hooks.sleep_order, "sleep_order")(hooks.context, order, sleep_one);
             order.state = static_cast<uint8_t>(wait_state);
             return order_stepped;
         }
@@ -723,7 +734,7 @@ int32_t air_switch(
             static_cast<uint32_t>(range / 2) << static_cast<unsigned>(run_shift)
         );
         if (planar_length(dx, dz) > limit) {
-            need(hooks.sleep_order, "sleep_order")(order, sleep_long);
+            need(hooks.sleep_order, "sleep_order")(hooks.context, order, sleep_long);
             return order_waiting;
         }
         order.count = 1;
@@ -754,7 +765,7 @@ int32_t air_switch(
         return order_continues;
     }
     case 7: {
-        const int32_t held = need(hooks.held_altitude, "held_altitude")(unit);
+        const int32_t held = need(hooks.held_altitude, "held_altitude")(hooks.context, unit);
         if (held != game.altitude_limit) {
             order.count = 1;
             order.state = static_cast<uint8_t>(order_waiting);
@@ -765,19 +776,20 @@ int32_t air_switch(
             order.state = static_cast<uint8_t>(order_waiting);
             return order_waiting;
         }
-        const int32_t again = need(hooks.held_altitude, "held_altitude")(unit);
+        const int32_t again = need(hooks.held_altitude, "held_altitude")(hooks.context, unit);
         if (again != game.altitude_limit)
             return order_waiting;
         const CellPoint from = unit_point(unit);
         CellPoint clamped = from;
         clamped.x = clamp_axis(clamped.x, game.screen_div_x);
         clamped.z = clamp_axis(clamped.z, game.screen_div_y);
-        const uint32_t heading = need(hooks.heading_between, "heading_between")(from, clamped);
+        const uint32_t heading =
+            need(hooks.heading_between, "heading_between")(hooks.context, from, clamped);
         const CellPoint goal = shifted(from, heading, air_reach);
         AirPatrolGoal& built = goal_from_point(env, order, goal, hooks);
-        need(hooks.hold_goal, "hold_goal")(built, arrive_short);
+        need(hooks.hold_goal, "hold_goal")(hooks.context, built, arrive_short);
         order.pieces |= pieces_turn;
-        need(hooks.replace_bound, "replace_bound")(order, built);
+        need(hooks.replace_bound, "replace_bound")(hooks.context, order, &built);
         return order_waiting;
     }
     default:

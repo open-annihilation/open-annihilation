@@ -315,7 +315,7 @@ uint32_t bank_blob_write(Bank* bank, const void* data, uint32_t bytes) {
     return bytes;
 }
 
-void save_write_image_rows(const ImageRows* image, Bank* bank) {
+void save_write_image_rows(const ImageRows* image, Bank* bank, uint32_t pixel_bytes) {
     bank_blob_seek(bank, 0);
     uint8_t header[8];
     detail::store_le32(header, image->width);
@@ -325,7 +325,7 @@ void save_write_image_rows(const ImageRows* image, Bank* bank) {
         bank_blob_write(
             bank,
             image->pixels + static_cast<std::ptrdiff_t>(static_cast<int32_t>(image->stride)) * row,
-            image->width
+            image->width * pixel_bytes
         );
 }
 

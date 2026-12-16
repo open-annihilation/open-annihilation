@@ -29,6 +29,10 @@ class GameSound {
     /// @param options saved levels and language
     void open(const AssetStore& files, const platform::Options& options);
 
+    /// Applies the accepted sound settings to the current device and playlist.
+    /// @param options the session's sound and music choices
+    void apply(const platform::Options& options);
+
     /// Starts a menu channel, keeping it available across panel changes.
     /// @param file name from the control's sound row
     void button(const char* file);

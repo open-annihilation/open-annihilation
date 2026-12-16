@@ -5,6 +5,7 @@
 #include "oa/kingdoms/ui/gui/desktop_buttons.hpp"
 
 #include "oa/boneyards/toolkit.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 
 #include <istream>
@@ -17,7 +18,6 @@ namespace ops = boneyards::ops;
 namespace state = boneyards::button_state;
 
 constexpr const char* state_names[] = {"Disabled", "Pressed", "Unpressed"};
-constexpr int32_t release_storage = 1;
 constexpr int32_t radio_picture_kind = 0x12;
 constexpr int32_t button_version = 1;
 
@@ -36,9 +36,8 @@ void core_dispatch_all_entries(KingdomsUiBlock& desktop, const ToolkitAccess& ac
     ops::desktop_draw(&desktop, ToolkitAccess::codes(), access);
 }
 
-void gui_delete_owned_objects(
-    KingdomsUiBlock& desktop, const ToolkitAccess& access, const DesktopButtonHooks& hooks
-) {
+void gui_delete_owned_objects(KingdomsUiBlock& desktop, const DesktopRecords& records) {
+    const ToolkitAccess access(records.store, records.hooks, records.desktop);
     for (;;) {
         const int32_t count = access.window_count(&desktop);
         KingdomsWindow* window = nullptr;
@@ -51,10 +50,8 @@ void gui_delete_owned_objects(
         if (!window) {
             return;
         }
-        require_call(hooks.detach_window, "detach window")(hooks.context, *window);
-        require_call(hooks.destroy_window, "destroy window")(
-            hooks.context, *window, release_storage
-        );
+        util_destroy_node(*window, records);
+        access.destroy_slot(window);
     }
 }
 

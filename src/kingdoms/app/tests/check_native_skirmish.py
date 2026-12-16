@@ -206,39 +206,39 @@ def attack(flight, command):
           "ORDER slot 54 Attack_Chase target XYZ 138936320,4128768,38666240 target slot 277",
           "FINAL slot 54 ARAKING #14 XYZ 146204885,4128768,39029336 ",
           "FINAL slot 277 TARNECRO #59 XYZ 138936319,4128768,39321599 ",
-          display={"steps": steps, "moves": moves}, snapshot=True)
+          display={"steps": steps, "moves": moves, "random_start_locations": False}, snapshot=True)
 
 
 # Full PPM and OAT1 hashes for the same seed and move queue, including the
 # last tick when a result interrupts a longer request.
-BASE_TRACE = "4179e5e7f92b12182dca8c0de3d0ac311356b9254036a6052258f6b5dabf894f"
+BASE_TRACE = "8bf0a869ca02cc55960774682f156649558bf76525ad2c6ceb1c9ad3e9c4183d"
 FRAMES = {
     "target-barracks": (900, 54, "38bd8bf1603b2e1325504e044d161dd8cef33f8569d9f77429425e142979670d",
-                        "a95fe7726fdacaa7456345515528ab0fff674eec3990c13f016c6aa4f120b0ee"),
+                        "494cc7c851b0d0ef5bc04f5b40b39e43443757792ef71573d94d117f533a2e45"),
     "target-tower": (900, 54, "509411875a700d7b9f79ee58b5e9cefa54ae31276db55ae0c99aaf7307c25eaf",
-                     "223eb5d531d5e00566061a7e87dc37e97cd778e8b049657c479e9b7b76d29e52"),
+                     "d73362819d80c25c6d93c8534f7205acf715685171a2b16f15bd62d005284617"),
     "target-cleared": (1800, 54, "71d4e364b5f564e68b06610d835dc0814ef887ea8376a66fe1ac8ffbdeaa8ed4",
-                       "f51369b314ec97e97ed27fcb305b0ef53a7549e4cb2e3846bf3b319d06d5ed3f"),
-    "spells-early": (10, None, "b3b4e1e30fd76c3d27657b28e15a806e974c9135660f0fd2832731f68a8aa564",
-                     "3e7ea526f3e4c5212fc261461db887240f368474763722a0c959c21e9c58a633"),
-    "spells-ready": (2400, None, "2f06e892c27c0ee02fa4c730f488cd8d3e8899f6dfb0d28c4b4d53f4f43c44f4",
-                     "1bdc91ed0ac027949c93eebda0f0fc2b98b3fda256d662b2b6928d769a529d3e"),
+                       "19f23581ac684047d1de151fd96f8535c74a11c5c1c54ff51bcbb9b168c75391"),
+    "spells-early": (10, None, "5a7db193af39484ef39c92d43497a6cff4f750b7678f3103c7a27e7b2293bf2d",
+                     "4a2120584e84602001de77eb56f9ca49c2a749305ea456a76e9acdaa0bdcf43b"),
+    "spells-ready": (2400, None, "e9fb2f84b0e3c322d030799ad46af8b4bfa1ff86b0fe715251eb7cd4bca86f07",
+                     "ce034968da0f6025535e47d56a7c60a5242470fe18ee6ebedbdfb8cb1d0e2359"),
     "aramon": (3000, 54, "a50aebfa31dc5880bf4da816830820ef37c7657b43c63b3778c8b0de51040698", BASE_TRACE),
     "taros": (3000, 285, "d0e4d802669fd8e7e24c3616fbfa3e350ab0c7125cad51d5647c9ba4baf4beb7", BASE_TRACE),
     "factory": (6000, 54, "4fa266c1fad85600cba8dc7c460fc4ab99c15b9b74f46f5640edf39875e9e3d9",
-                "cbc908a2ecd8f4debbb4c3d83715493f717444dd8b038508e409ec0ea0c86cf8"),
+                "6409dcc99e29755fd252020500d389404aa0d918e8c86c0c2c40dba59e01969b"),
     "siege": (4500, 75, "054aa9006a494c16cc784cecc0737db32cb80b51b206f2cad962a27f0e11cb2c",
-              "f8dd611ac19ac218bd6c9eaee6126fb0b6d6fb39f80a89cbf346d85a9dc2e477"),
+              "71b8053b08c4fdd51abec8e84cf6f693474ffea9d6c894204e798dc33ca72ddb"),
     "duel": (5292, 277, "4b414eacb20428eb4685add28efa0abe1c19ec2648c28e0989ea68e0633bcb0d",
-             "fb0539ec7086f94403f2d8cbb957a21845c64d008c8b69e5c9517d019a5df705"),
+             "a78067156583c2a0d11d0fc2c271f96e6577c760a582476416f0dcb281d77d6e"),
     "remains": (5300, 277, "f4d66eb49b44eada0e0e8d6bb705d81412731e107ddd5f43b19bef4c94140c96",
-                "27bef014b3c042ce000d23470a2e69e8f2c9b4d5902f243e9e91c11e8c9ab581"),
+                "1914b748cff84809d863e54d1234fa1965ab1801187deed3a7c4572f794e6980"),
     "ruins": (6000, 277, "fa453e52f0af43010c3b8b14b42a5c05071413e3360afec9367083a5e0230042",
-              "bd5ebd0be01768b11610c724f6d82cebb0f97e32db6c502c3c6bbf84d8e4525b"),
+              "581570ab32ee7ad349fdb616823aada32dbc192dda5a13a18310ecdfbe6e162d"),
     "Victory": (4530, None, "2788566e5d430117c684b6a537b5e3e101b9f356dc3581fd4ff5faeb2404dc4e",
-                "d22a28509b58b1ff85118c7c3e93d190712a1fc8997c15bb875c70905e0173e1"),
+                "b5d19f0096a6163ab86517c85eb5705fc0c7aca435a240a2af2f9b0a011e9e9b"),
     "Defeat": (4980, None, "717d1af93fc285c0d779a902e80c6b6b2c672612f993af035ebf1f09447bd49d",
-               "8700d3f6a0697a1f652f8bc06ce5147b4fdb17adb85759420d2d41fc3fea7f53"),
+               "3b95adb0203b8f58bad85eaa4da32f159f0d11d61c11a28f914232e527d044ec"),
 }
 
 
@@ -247,7 +247,8 @@ def frame(command, name, moves, *facts, terrain="Inner Circle", **options):
     ticks, focus, picture, digest = FRAMES[name]
     display = dict(options)
     if moves:
-        display["moves"] = moves
+        # These routes and cameras use the fixed-start Inner Circle battle.
+        display.update(moves=moves, random_start_locations=False)
     requested = 6000 if name in ("Victory", "Defeat") else ticks
     if focus is not None:
         display["view_unit"] = focus
@@ -335,7 +336,8 @@ def contact(command, hover):
     orders.extend(dict(tick=t, slot=54, x=col, z=row) for t, col, row in route)
     report = check([*command, "--terrain", "Inner Circle", "--seed", "7", "--match-ticks", str(ticks),
                     "--resolution", "640x480"], "hover" if hover else "stationary attack", [None], None,
-                   "Order after tick 1: BUILD ARAAT", *facts, display={"moves": orders}, snapshot=True)
+                   "Order after tick 1: BUILD ARAAT", *facts,
+                   display={"moves": orders, "random_start_locations": False}, snapshot=True)
     if hover:
         if "FINAL slot 54 " in report:
             sys.exit(f"The defeated commander survived the hover route\n{report}")
@@ -348,7 +350,7 @@ def contact(command, hover):
 
 
 def main(command):
-    """The menu seeds each match independently, so follow its actual slot."""
+    """Start twice with the same seed and follow each commander through the menu."""
     play = click(563, 432)
     escape = key(27, 41)
     steps = [None, click(121, 298), play, None, click(256, 185), None, None, key(97, 4), click(336, 185)]

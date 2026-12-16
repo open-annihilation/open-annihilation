@@ -60,7 +60,7 @@ struct ByteImage {
     uint32_t capacity{};
 };
 
-// Image rows: width/height header then `height` rows of `width` bytes.
+// Image rows: width/height header then `height` rows of `width` pixels.
 struct ImageRows {
     uint32_t width{};
     uint32_t height{};
@@ -69,11 +69,12 @@ struct ImageRows {
 };
 
 /// Writes an image into the open blob from its start: width and height as
-/// 32-bit words, then `height` rows of `width` bytes.
+/// 32-bit words, then `height` rows of `width` pixels.
 ///
 /// @param image image with a readable row at every step from pixels
 /// @param[in,out] bank bank with an open account and blob
-void save_write_image_rows(const ImageRows* image, Bank* bank);
+/// @param pixel_bytes bytes per pixel in each row, independent of row padding
+void save_write_image_rows(const ImageRows* image, Bank* bank, uint32_t pixel_bytes = 1);
 
 /// Frees a byte buffer and empties it.
 ///

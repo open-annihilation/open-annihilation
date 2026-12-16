@@ -138,6 +138,14 @@ target_include_directories(oa-app-shell-frame PUBLIC include)
 target_compile_features(oa-app-shell-frame PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-frame PUBLIC oa-base-game-loop PRIVATE oa-options)
 
+# The match connects the open saved-game bank to live script machines.
+add_library(oa-app-shell-script-save src/script_save.cpp)
+add_library(oa::app::shell_script_save ALIAS oa-app-shell-script-save)
+target_include_directories(oa-app-shell-script-save PUBLIC include)
+target_compile_features(oa-app-shell-script-save PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-script-save PRIVATE oa-data-save-bank oa-sim-script-vm
+  oa-formats-cob oa-options)
+
 # One game in the process: the hooks a game fills, the session that starts
 # it, drives its frames and shuts it down, and the table of the games the
 # build can start (src/app/games writes the table).

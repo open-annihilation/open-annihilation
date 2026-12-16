@@ -3,6 +3,7 @@
 
 // Desktop routing and teardown, button events, state rows and stream boundaries.
 #include "oa/kingdoms/ui/gui/desktop_buttons.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/test/check.hpp"
 
@@ -857,7 +858,7 @@ inline constexpr ChildAtCall child_at_calls[] = {
 };
 
 // End of reference cases shmvmvgwhq.
-// Reference cases, generated: set srwhnwrmyv, 12 cases. Do not edit by hand.
+// Reference cases, generated: set ztvkvjzrzt, 12 cases. Do not edit by hand.
 enum DeleteOwnedObjectsBuffer : int8_t {
     delete_owned_objects_desk,
     delete_owned_objects_slots,
@@ -991,7 +992,7 @@ inline constexpr DeleteOwnedObjectsCase delete_owned_objects_cases[] = {
      0,
      2,
      0,
-     2},
+     3},
     {"window after an empty slot",
      {delete_owned_objects_desk, 0},
      {delete_owned_objects_slots, 0},
@@ -1004,8 +1005,8 @@ inline constexpr DeleteOwnedObjectsCase delete_owned_objects_cases[] = {
      {-1, 0},
      2,
      2,
-     2,
-     2},
+     3,
+     3},
     {"restart sees a cleared end",
      {delete_owned_objects_desk, 0},
      {delete_owned_objects_slots, 0},
@@ -1018,8 +1019,8 @@ inline constexpr DeleteOwnedObjectsCase delete_owned_objects_cases[] = {
      {delete_owned_objects_methods, 0},
      4,
      1,
-     4,
-     2},
+     6,
+     3},
     {"short tail",
      {delete_owned_objects_desk, 0},
      {delete_owned_objects_slots, 0},
@@ -1032,8 +1033,8 @@ inline constexpr DeleteOwnedObjectsCase delete_owned_objects_cases[] = {
      {delete_owned_objects_methods, 0},
      5,
      1,
-     6,
-     2},
+     9,
+     3},
     {"lost list",
      {delete_owned_objects_desk, 0},
      {delete_owned_objects_slots, 0},
@@ -1046,8 +1047,8 @@ inline constexpr DeleteOwnedObjectsCase delete_owned_objects_cases[] = {
      {delete_owned_objects_methods, 0},
      6,
      2,
-     8,
-     2},
+     12,
+     3},
     {"next window replaces first",
      {delete_owned_objects_desk, 0},
      {delete_owned_objects_slots, 0},
@@ -1060,8 +1061,8 @@ inline constexpr DeleteOwnedObjectsCase delete_owned_objects_cases[] = {
      {delete_owned_objects_other_methods, 0},
      8,
      2,
-     10,
-     4},
+     15,
+     6},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -1085,7 +1086,8 @@ inline constexpr DeleteOwnedObjectsChange delete_owned_objects_changes[] = {
 };
 
 enum DeleteOwnedObjectsCalled : uint8_t {
-    delete_owned_objects_calls_detach,
+    delete_owned_objects_calls_closing,
+    delete_owned_objects_calls_remove,
     delete_owned_objects_calls_destroy,
     delete_owned_objects_calls_destroy_other
 };
@@ -1100,26 +1102,33 @@ struct DeleteOwnedObjectsCall {
 };
 
 inline constexpr DeleteOwnedObjectsCall delete_owned_objects_calls[] = {
-    {delete_owned_objects_calls_detach, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_closing, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_remove, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
     {delete_owned_objects_calls_destroy, 2, {{delete_owned_objects_window_a, 0}, {-1, 1}}, {-1, 0}},
-    {delete_owned_objects_calls_detach, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_closing, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_remove, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
     {delete_owned_objects_calls_destroy, 2, {{delete_owned_objects_window_a, 0}, {-1, 1}}, {-1, 0}},
-    {delete_owned_objects_calls_detach, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_closing, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_remove, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
     {delete_owned_objects_calls_destroy, 2, {{delete_owned_objects_window_a, 0}, {-1, 1}}, {-1, 0}},
-    {delete_owned_objects_calls_detach, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_closing, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_remove, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
     {delete_owned_objects_calls_destroy, 2, {{delete_owned_objects_window_a, 0}, {-1, 1}}, {-1, 0}},
-    {delete_owned_objects_calls_detach, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_closing, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_remove, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
     {delete_owned_objects_calls_destroy, 2, {{delete_owned_objects_window_a, 0}, {-1, 1}}, {-1, 0}},
-    {delete_owned_objects_calls_detach, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_closing, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_remove, 1, {{delete_owned_objects_window_a, 0}}, {-1, 0}},
     {delete_owned_objects_calls_destroy, 2, {{delete_owned_objects_window_a, 0}, {-1, 1}}, {-1, 0}},
-    {delete_owned_objects_calls_detach, 1, {{delete_owned_objects_window_b, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_closing, 1, {{delete_owned_objects_window_b, 0}}, {-1, 0}},
+    {delete_owned_objects_calls_remove, 1, {{delete_owned_objects_window_b, 0}}, {-1, 0}},
     {delete_owned_objects_calls_destroy_other,
      2,
      {{delete_owned_objects_window_b, 0}, {-1, 1}},
      {-1, 0}},
 };
 
-// End of reference cases srwhnwrmyv.
+// End of reference cases ztvkvjzrzt.
 // Reference cases, generated: set xzqgzjsqkn, 3 cases. Do not edit by hand.
 enum DrawAllBuffer : int8_t {
     draw_all_desk,
@@ -3165,24 +3174,26 @@ void check_delete() {
             std::string_view name;
         } state{run, c.name};
 
-        DesktopButtonHooks hooks{};
+        auto& hooks = run.hooks;
         hooks.context = &state;
-        hooks.detach_window = [](void* ctx, KingdomsWindow& w) {
+        hooks.on_destroy = [](void* ctx, oa_ref32 id) {
+            static_cast<Teardown*>(ctx)->run.take(delete_owned_objects_calls_closing, {id});
+        };
+        hooks.desktop_remove = [](void* ctx, oa_ref32 id) {
             auto& [s, name] = *static_cast<Teardown*>(ctx);
-            const auto id = ToolkitAccess(s.store, s.hooks).reference(&w);
-            s.take(delete_owned_objects_calls_detach, {id});
+            s.take(delete_owned_objects_calls_remove, {id});
             if (name == "one window" || name == "window after an empty slot") {
                 std::replace(s.slots.begin(), s.slots.end(), id, oa_ref32{});
             } else if (name == "restart sees a cleared end") {
                 s.desk.end = s.desk.begin;
             }
         };
-        hooks.destroy_window = [](void* ctx, KingdomsWindow& w, int32_t flag) {
+        hooks.delete_window = [](void* ctx, oa_ref32 id, int32_t flag) {
             auto& [s, name] = *static_cast<Teardown*>(ctx);
-            const auto id = ToolkitAccess(s.store, s.hooks).reference(&w);
+            const bool first = id == buffer_start(delete_owned_objects_window_a);
             s.take(
-                &w == &s.a ? delete_owned_objects_calls_destroy
-                           : delete_owned_objects_calls_destroy_other,
+                first ? delete_owned_objects_calls_destroy
+                      : delete_owned_objects_calls_destroy_other,
                 {id, static_cast<uint32_t>(flag)}
             );
             if (name == "short tail") {
@@ -3190,12 +3201,10 @@ void check_delete() {
             } else if (name == "lost list") {
                 s.desk.begin = 0;
             } else if (name == "next window replaces first") {
-                s.slots[0] = &w == &s.a ? buffer_start(delete_owned_objects_window_b) : 0;
+                s.slots[0] = first ? buffer_start(delete_owned_objects_window_b) : 0;
             }
         };
-        gui_delete_owned_objects(
-            run.desk, ToolkitAccess(run.store, run.hooks, value(c.desktop)), hooks
-        );
+        gui_delete_owned_objects(run.desk, {run.store, hooks, value(c.desktop)});
         OA_CHECK(run.next == run.end);
         changed(c, delete_owned_objects_changes, delete_owned_objects_desk, before, run.desk);
         changed(c, delete_owned_objects_changes, delete_owned_objects_slots, slots, run.slots);

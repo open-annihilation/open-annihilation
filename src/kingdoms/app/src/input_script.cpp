@@ -51,6 +51,11 @@ InputScript read_input_script(std::string_view text) {
             return refused("Skirmish sides need player and computer names.");
         script.sides = SkirmishSides{*player->string(), *computer->string()};
     }
+    if (const auto* value = parsed->find("random_start_locations")) {
+        script.random_start_locations = value->boolean();
+        if (!script.random_start_locations)
+            return refused("The start location setting needs a boolean.");
+    }
     if (const auto* value = parsed->find("view_unit")) {
         const auto slot = value->integer();
         if (!slot || *slot <= 0 || *slot > UINT16_MAX)
