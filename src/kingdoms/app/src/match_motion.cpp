@@ -14,6 +14,18 @@ MatchFormations& match_rows(void* context) {
 }
 } // namespace
 
+sim::movement::Navigator* MatchFormations::waypoint(oa_ref32 ref) const {
+    auto& store = env.motion;
+    if (ref && ref <= store.paths.size())
+        return &store.paths[ref - 1];
+    // Remote ground paths and both flyer pools have no waypoint marks.
+    const auto last = store.paths.size() + store.remote_paths.size() + store.local_flyers.size() +
+                      store.remote_flyers.size();
+    if (!ref || ref > last)
+        sim::orders::not_implemented("formation navigator");
+    return nullptr;
+}
+
 void MatchFormations::scan() {
     // The same packed rows have different names in the two interfaces.
     // Preserve cross-seat changes until both walks have finished.
@@ -51,15 +63,7 @@ void MatchFormations::scan() {
                                                                    : nullptr;
     };
     hooks.navigator = [](void* context, oa_ref32 ref) -> sim::movement::Navigator* {
-        auto& store = match_rows(context).env.motion;
-        if (ref && ref <= store.paths.size())
-            return &store.paths[ref - 1];
-        // Remote ground paths and both flyer pools have no waypoint marks.
-        const auto last = store.paths.size() + store.remote_paths.size() +
-                          store.local_flyers.size() + store.remote_flyers.size();
-        if (!ref || ref > last)
-            sim::orders::not_implemented("formation navigator");
-        return nullptr;
+        return match_rows(context).waypoint(ref);
     };
     sim::orders::sim_scan_live_units(*env.game, hooks);
     for (std::size_t i = 0; i < seats; ++i)

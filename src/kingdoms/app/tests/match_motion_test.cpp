@@ -470,6 +470,7 @@ void check_squad_routes() {
         };
         auto expected = bytes(table);
         auto waypoint = bytes(paths);
+        sim::movement::Navigator* marked = nullptr;
         const auto ground = bytes(remote);
         const auto local = bytes(local_air);
         const auto peer = bytes(remote_air);
@@ -479,10 +480,12 @@ void check_squad_routes() {
                 expected.at(change.offset) = change.value;
             else {
                 OA_CHECK(change.buffer == squad_route_paths);
+                marked = &paths[0];
                 waypoint.at(change.offset) = change.value;
             }
         }
         app::MatchFormations formations{env, membership, orders};
+        OA_CHECK(formations.waypoint(motions[0].navigator) == marked);
         formations.scan();
         OA_CHECK(bytes(table) == expected);
         OA_CHECK(bytes(paths) == waypoint);

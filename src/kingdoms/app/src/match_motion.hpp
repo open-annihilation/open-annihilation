@@ -28,6 +28,11 @@ struct MatchFormations {
         return ref && ref < orders.capacity && orders.in_use[ref] ? orders.orders + ref : nullptr;
     }
 
+    /// Resolves local waypoint storage for formation scans and ground searches.
+    /// @param ref one-based navigator reference
+    /// @return null for remote paths and flyers
+    [[nodiscard]] sim::movement::Navigator* waypoint(oa_ref32 ref) const;
+
     /// Updates the seat tables before the first unit walk of each tick.
     void scan();
 };
