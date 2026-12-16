@@ -295,6 +295,12 @@ if(BUILD_TESTING)
   # fails. A match without a map is refused with status 2 before anything
   # is read and writes no trace.
   find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    oa_add_kingdoms_game_data_test(kingdoms-app-campaign-crossing-data
+      ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_campaign_crossing.py"
+      $<TARGET_FILE:oa-kingdoms-app-data-test>)
+    set_tests_properties(kingdoms-app-campaign-crossing-data PROPERTIES TIMEOUT 180)
+  endif()
   if(TARGET oa-game AND Python3_Interpreter_FOUND)
     set(oa_kingdoms_checks "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
     if(EXISTS "${oa_kingdoms_demo}/demo.hpi")
