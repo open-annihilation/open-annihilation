@@ -6,6 +6,7 @@
 
 #include "oa/audio/sdl_music.hpp"
 #include "oa/audio/sound_output.hpp"
+#include "oa/kingdoms/app/start.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 #include <map>
 #include <thread>
 
@@ -354,6 +356,11 @@ void playing(app::GameSound& sound) {
     OA_CHECK(audio::sdl_music_device_position(device) > 0);
 }
 
+// Gear, Controls, effects, music and unit speech on the installed menu.
+constexpr oa::ui::kit::Point sound_controls[]{
+    {610, 80}, {400, 316}, {554, 198}, {282, 156}, {518, 224}
+};
+
 /// Use the installed menu, Play button and skirmish pointer route.
 void play(
     const std::filesystem::path& folder,
@@ -544,12 +551,10 @@ void play(
     profile.sound_controls = true;
     oa::ui::settings::set_switch_hooks(profile);
     const auto controls = [&] {
-        click(610, 80);
-        OA_CHECK(run.overlay.modal());
-        click(400, 316);
-        click(554, 198);
-        click(282, 156);
-        click(518, 224);
+        for (auto point : sound_controls) {
+            click(point.x, point.y);
+            OA_CHECK(run.overlay.modal());
+        }
     };
     controls();
     click(454, 377);
@@ -566,6 +571,7 @@ void play(
     const auto before = position();
     click(518, 377);
     OA_CHECK(!run.overlay.modal() && position() >= before);
+    OA_CHECK(!run.overlay.take_sound_settings());
     OA_CHECK(sound.gate.armed == 56 && !sound.speech);
     OA_CHECK(audio::mixer_wave_out_volume(mixer) == 57344);
     OA_CHECK(audio::mixer_music_line_volume(mixer) == 29 * 65535 / 127);
@@ -683,6 +689,71 @@ void soundtrack(
     hooks.shutdown(&run);
 }
 
+/// A muted launch can still save choices for the next start with sound.
+void muted_start(const std::filesystem::path& folder, const std::filesystem::path& file) {
+    namespace settings = oa::ui::settings;
+
+    struct Profile {
+        settings::SoundOptions sound;
+        settings::SoundOptions::Values values;
+    } profile{};
+
+    settings::SwitchHooks menu{};
+    menu.context = &profile;
+    menu.bind_sound = [](void* context, settings::SoundOptions sound) {
+        static_cast<Profile*>(context)->sound = sound;
+    };
+    menu.accept_settings =
+        [](void* context, const oa::ui::engine_settings::EngineSettings& chosen, bool) {
+            auto& saved = *static_cast<Profile*>(context);
+            OA_CHECK(!audio::sound_output().started());
+            if (saved.sound.write)
+                saved.sound.write(saved.values, chosen);
+        };
+
+    app::Launch launch;
+    launch.folder = folder;
+    launch.preferences_file = file;
+    launch.headless = true;
+    launch.skip_intro = true;
+    launch.mute = true;
+    launch.input_events = file.parent_path() / "sound.json";
+    {
+        std::ofstream events(launch.input_events);
+        events << R"({"steps":[)";
+        unsigned frame = 1;
+        const auto click = [&](int x, int y) {
+            if (frame > 1)
+                events << ',';
+            events << R"({"frame":)" << ++frame << R"(,"events":[{"kind":"pointer_move","x":)" << x
+                   << R"(,"y":)" << y << R"(},{"kind":"button_down"},{"kind":"button_up"}]})";
+        };
+        for (auto point : sound_controls)
+            click(point.x, point.y);
+        click(518, 377);
+        events << "]}";
+        launch.frame_limit = frame + 1;
+    }
+    settings::set_switch_hooks(menu);
+    const int result = app::run(launch);
+    settings::set_switch_hooks({});
+    OA_CHECK(result == 0);
+    OA_CHECK(!audio::sound_output().started());
+    OA_CHECK(!profile.values.empty());
+    oa::platform::preferences::save(file, profile.values);
+
+    app::Runtime run;
+    run.folder = folder;
+    run.headless = true;
+    run.skip_intro = true;
+    run.preferences_file = file;
+    auto hooks = run.game_hooks();
+    OA_CHECK(hooks.create(&run));
+    OA_CHECK(run.sound && !run.sound->speech && run.sound->gate.armed == 56);
+    OA_CHECK(run.sound && audio::mixer_music_line_volume(run.sound->mixer) == 14964);
+    hooks.shutdown(&run);
+}
+
 /// Load a saved effects level with music and unit speech switched off.
 void levels(const std::filesystem::path& folder, const std::filesystem::path& file) {
     oa::kingdoms::platform::Options options;
@@ -716,6 +787,7 @@ int main() {
     for (const auto& test : acknowledgement_cases)
         play(folder, file, test);
     levels(folder, file);
+    muted_start(folder, scratch / "muted.conf");
     std::filesystem::remove_all(scratch);
     return oa::test::check_exit_status();
 }
