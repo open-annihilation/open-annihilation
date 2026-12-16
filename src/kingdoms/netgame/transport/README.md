@@ -13,6 +13,11 @@ loss. The packet pump reads direct traffic through the session. For framed
 traffic the caller supplies the record receiver, which counts its own datagrams.
 The owner reserves packet storage and the pump grows the capacity within it.
 
+The condenser starts each LZ77 stream with a fresh 4096-byte window.
+`kingdoms-netgame-transport-05` checks the shared SQSH codec's match choices,
+flag groups, trailing byte and window wrap. The decoder also accepts an
+initial dictionary. The encoder only supports a fresh window.
+
 Two cases remain pending. The shared stage reserves three bytes for the
 header and refuses payloads above 2797 bytes. The shared decoder rejects
 empty datagrams and bodies too large for its storage.
