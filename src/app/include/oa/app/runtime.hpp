@@ -732,32 +732,6 @@ class Runtime final : public menu::Host,
         const ShellExtension& shell = {}
     );
 
-    /// Runs the application: the headless check or run the options ask for, or the application
-    /// loop.
-    ///
-    /// The extension's run phases come first. A headless check runs the
-    /// navigation check, a save/load, campaign or match run, or writes the
-    /// snapshot, and returns. Otherwise SDL starts and a check, the benchmark or
-    /// the application instance's loop runs. A showcase plays in place of the
-    /// loop, and a video capture makes its video once either ends. The loop:
-    /// while active it runs an idle tick
-    /// whenever no event is pending and sweeps finished sound streams once more
-    /// than 99 ms passed; while inactive outside a live multiplayer game it parks
-    /// the music and only waits for events. The start-up half (command line,
-    /// display, archives, sound and session) is main() and the constructor.
-    ///
-    /// Start-up differs from 3.1c's in three ways: several copies of the game
-    /// may run at once, the translate.tdf language table is read for the
-    /// language the command line names (English without one, as no Language
-    /// setting is kept), and no AudioCD or multiplayer settings are written.
-    ///
-    /// The application loop is driven through the shell's game hooks.
-    ///
-    /// @return the exit status: 0, the campaign run's result, the one an
-    ///     extension run phase set, or, after the application loop, the one
-    ///     ScreenServices::quit asked for
-    int run();
-
     /// The shell hooks the runtime was built with, for a second runtime that
     /// must run the same ones (the loopback check's joining machine).
     ///
@@ -766,17 +740,17 @@ class Runtime final : public menu::Host,
 
     /// Enters a console line through the chat line's own input path: Enter, the line, Enter.
     ///
+    /// Public so network checks can type into both the host and its loopback peer.
     /// Throws std::runtime_error when Enter does not open or submit the line.
     ///
     /// @param text line to type
     void enter_console_check_line(const char* text);
 
     /// Writes the minimap movie (--minimap-movie) and the end of its track
-    /// (--minimap-track) once run() has returned, taking a last frame of the
-    /// match when it is still up, and prints the movie's line. main() calls
-    /// this after run() returns.
+    /// (--minimap-track) after the run, taking a last frame of the
+    /// match when it is still up, and prints the movie's line.
     ///
-    /// @param status the status run() returned
+    /// @param status the status of the run
     /// @return `status`; 1 in place of 0 when a movie or a track was asked
     ///     for and no match was played, or the movie could not be written
     [[nodiscard]] int finish_minimap_movie(int status);
@@ -802,7 +776,7 @@ class Runtime final : public menu::Host,
     /// Tells whether a verified package is waiting to be installed.
     ///
     /// A soft restart and a run that ended in failure do not ask. main()
-    /// calls this after run() returns.
+    /// calls this during shutdown.
     ///
     /// @return true when the next normal exit should start the helper
     [[nodiscard]] bool hand_off_requested() const;
@@ -817,7 +791,7 @@ class Runtime final : public menu::Host,
 
     /// Tells whether ROLL BACK asked to put the kept version back.
     ///
-    /// main() calls this after run() returns, as it does for a ready package.
+    /// main() calls this during shutdown, as it does for a ready package.
     ///
     /// @return true when the next normal exit should start the helper
     [[nodiscard]] bool roll_back_requested() const noexcept { return roll_back_requested_; }
@@ -1345,7 +1319,7 @@ class Runtime final : public menu::Host,
 
     /// Hands the runtime a video capture started before it, so that the capture's sound
     /// device opened first. The capture takes every frame the runtime presents from then on,
-    /// and run() makes its video once the loop or the showcase ends.
+    /// and the runtime makes its video once the loop or the showcase ends.
     ///
     /// @param capture the capture; null for none
     void take_video_capture(std::unique_ptr<VideoCapture> capture);
@@ -1806,11 +1780,6 @@ class Runtime final : public menu::Host,
     /// @return the run's status, or no status when the loop is to run
     [[nodiscard]] std::optional<int> begin_run();
 
-    /// Runs the application loop through the shell's game hooks.
-    ///
-    /// @return the status the loop left
-    [[nodiscard]] int drive_on_shell();
-
     /// Finishes a run the application loop has ended.
     ///
     /// The inactive-loop check, the video capture, the extension's shutdown, the
@@ -1853,11 +1822,14 @@ class Runtime final : public menu::Host,
     /// The same work idle_tick does before it draws. False when the frame asked to
     /// end the run before it is drawn; the frame's output still follows.
     ///
+    /// @param[out] profiled whether this frame opened a profile window when drawn
     /// @return true when the frame is to be drawn
-    [[nodiscard]] bool simulate_frame();
+    [[nodiscard]] bool simulate_frame(bool& profiled);
 
     /// Draws the frame simulate_frame prepared, and what follows the drawing.
-    void present_simulated_frame();
+    ///
+    /// @param profiled whether this frame opened a profile window
+    void present_simulated_frame(bool profiled);
 
     /// Sweeps finished sound streams, speaks and publishes the screen reader.
     void finish_frame_output();
@@ -1868,7 +1840,6 @@ class Runtime final : public menu::Host,
         std::size_t frames{}; ///< frames the loop has produced
         bool waited{};        ///< this frame only waited for an event
         bool present{};       ///< this frame has a picture to draw
-        int status{};         ///< the status the run left
         bool restart_match{}; ///< step a headless match instead of the menu loop
         bool profiled{};      ///< the profile window opened before this frame's pump
     };
@@ -5900,7 +5871,7 @@ class Runtime final : public menu::Host,
     // A package asked to end the run (ScreenServices::quit), with this reason
     // (empty for none); finish_quit_request ends it.
     bool quit_requested_{};
-    /// ROLL BACK was confirmed. main() starts the helper after run() returns.
+    /// ROLL BACK was confirmed. main() starts the helper during shutdown.
     bool roll_back_requested_{};
     std::string quit_reason_{};
 
@@ -24820,7 +24791,7 @@ class Runtime final : public menu::Host,
     // SWITCH on the settings' Switch Mod question ended the run, for main()
     // to start afresh with the mod it stored (soft_restart_requested).
     bool soft_restart_requested_ = false;
-    // The status run() returns after the application loop (ScreenServices::quit).
+    // The exit status after the application loop (ScreenServices::quit).
     int exit_status_{};
     bool application_active_ = true;
 

@@ -5,7 +5,6 @@
 #include "oa/app/runtime.hpp"
 #include "bench.hpp"
 #include "oa_layer.hpp"
-#include "photo_clipboard.hpp"
 #include "photo_state.hpp"
 #include "oa/app/netgame/launch_file.hpp"
 #include "renderer_effect_events.hpp"
@@ -20,7 +19,6 @@
 #include "match_clock.hpp"
 #include "oa/sim/scenario/outcome.hpp"
 #include "oa/app/shell/graphics_report.hpp"
-#include "oa/app/shell/game_hooks.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
 #include "oa/base/float_precision.hpp"
@@ -599,45 +597,6 @@ void Runtime::run_progress(std::string_view line, const std::function<void(LongW
         [this](oa::ui::paint::Canvas& canvas) { fill_progress_behind(canvas, &surface_); },
         job
     );
-}
-
-int Runtime::run() {
-    // Deletes the crash record when this call returns with no exception in
-    // flight. A fatal error that unwinds through run() leaves the file, so
-    // the next start can ask. This is not Runtime's destructor, which must
-    // not delete the file: a destructor would run on that unwind too.
-    struct MutatorSentinelOnReturn {
-        Runtime& runtime;
-        int depth = std::uncaught_exceptions();
-
-        ~MutatorSentinelOnReturn() {
-            if (std::uncaught_exceptions() == depth)
-                runtime.clear_mutator_sentinel();
-        }
-    };
-
-    [[maybe_unused]] MutatorSentinelOnReturn mutator_sentinel_on_return{*this};
-
-    // A photo promised to the clipboard is read once before this returns.
-    // Video is still up here; it quits after the runtime is gone. On a Mac
-    // that read is what keeps the photo after the game quits.
-    struct PhotoClipboardOnReturn {
-        ~PhotoClipboardOnReturn() { keep_offered_photo_after_quit(); }
-    };
-
-    [[maybe_unused]] PhotoClipboardOnReturn photo_clipboard_on_return;
-
-    // Destroyed before the sentinels above: the watch comes down, then the
-    // offered photo is kept, then the crash record is deleted.
-    struct LifecycleWatchGuard {
-        Runtime* runtime{};
-
-        ~LifecycleWatchGuard() { runtime->remove_lifecycle_watch(); }
-    } lifecycle_watch_guard{this};
-
-    if (const std::optional<int> ended = begin_run())
-        return *ended;
-    return drive_on_shell();
 }
 
 std::optional<int> Runtime::begin_run() {
@@ -1444,7 +1403,7 @@ bool Runtime::shell_step() {
     // quit still returns true, so that frame is produced.
     if (frame_drive_.waited)
         return true;
-    frame_drive_.present = simulate_frame();
+    frame_drive_.present = simulate_frame(frame_drive_.profiled);
     return true;
 }
 
@@ -1457,7 +1416,7 @@ void Runtime::shell_produce() {
     if (frame_drive_.waited)
         return;
     if (frame_drive_.present)
-        present_simulated_frame();
+        present_simulated_frame(frame_drive_.profiled);
     finish_frame_output();
     ++frame_drive_.frames;
     pace_next_frame(frame_drive_.running);
@@ -1466,7 +1425,6 @@ void Runtime::shell_produce() {
 int Runtime::end_run() {
     if (frame_drive_.restart_match) {
         flush_preferences();
-        frame_drive_.status = 0;
         return 0;
     }
     if constexpr (self_checks_built)
@@ -1479,28 +1437,7 @@ int Runtime::end_run() {
     call_hook_or_raise<&ShellExtension::shutdown>(shell_, shell_session(*this));
     flush_preferences();
     release_pointer(sdl_.window);
-    frame_drive_.status = exit_status_;
     return exit_status_;
-}
-
-int Runtime::drive_on_shell() {
-    GameHooks hooks;
-    hooks.context = this;
-    hooks.create = [](void*) { return true; };
-    hooks.receive_input = [](void* context) {
-        return static_cast<Runtime*>(context)->shell_receive();
-    };
-    hooks.step = [](void* context) { return static_cast<Runtime*>(context)->shell_step(); };
-    hooks.produce_frame = [](void* context) { static_cast<Runtime*>(context)->shell_produce(); };
-    hooks.shutdown = [](void* context) {
-        // The run's status is read by the caller of the session; the hook has nowhere to return it.
-        static_cast<void>(static_cast<Runtime*>(context)->end_run());
-    };
-    GameSession session;
-    if (!session.start(hooks))
-        return 1;
-    session.drive();
-    return frame_drive_.status;
 }
 
 bool Runtime::service_headless_replay_viewer() {
@@ -1540,8 +1477,7 @@ void Runtime::take_video_capture(std::unique_ptr<VideoCapture> capture) {
 
 void Runtime::run_frame(bool& running) {
     begin_frame_input(running);
-    if (simulate_frame())
-        present_simulated_frame();
+    idle_tick();
     finish_frame_output();
 }
 
@@ -1805,11 +1741,12 @@ bool Runtime::take_keys_overlay_action() {
 }
 
 void Runtime::idle_tick() {
-    if (simulate_frame())
-        present_simulated_frame();
+    bool profiled = false;
+    if (simulate_frame(profiled))
+        present_simulated_frame(profiled);
 }
 
-bool Runtime::simulate_frame() {
+bool Runtime::simulate_frame(bool& profiled) {
     // A program driving the run reads extension_clock, which advances one
     // fixed step a frame. The count is this frame, before the frame hooks,
     // so it matches the frame the endpoint answers with.
@@ -1835,14 +1772,14 @@ bool Runtime::simulate_frame() {
     end_command_on_shift_release();
     // Each game frame opens a profile window, and the pump, the
     // ticks and the drawing are charged as they end.
-    frame_drive_.profiled = screen_ == Screen::match && match_;
-    if (frame_drive_.profiled)
+    profiled = screen_ == Screen::match && match_;
+    if (profiled)
         begin_profile_window();
     call_hook_or_raise<&ShellExtension::frame>(shell_, shell_session(*this), FrameStage::pump);
     if constexpr (self_checks_built)
         if (options_.check_running_while_inactive)
             note_inactive_loop_frame();
-    if (frame_drive_.profiled)
+    if (profiled)
         mark_profile(OA_PROFILE_SYNC);
     call_hook_or_raise<&ShellExtension::frame>(
         shell_, shell_session(*this), FrameStage::after_pump
@@ -1910,11 +1847,11 @@ bool Runtime::simulate_frame() {
     return true;
 }
 
-void Runtime::present_simulated_frame() {
+void Runtime::present_simulated_frame(bool profiled) {
     render();
     presentation_alpha_ = 1.0F;
     capture_film_frame();
-    if (frame_drive_.profiled && match_)
+    if (profiled && match_)
         mark_profile(OA_PROFILE_RENDER_STATIC);
     // The extensions see the frame as it was shown, outside the frame
     // profile's drawing bucket.

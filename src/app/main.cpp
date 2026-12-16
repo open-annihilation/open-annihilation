@@ -78,8 +78,6 @@
 #include "oa/platform/screen_reader.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/ui/engine_settings.hpp"
-#include "oa/ui/frontend_renderer/game_text.hpp"
-#include "oa/ui/gadget_render.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <atomic>
@@ -2557,7 +2555,36 @@ int run_once(
     ModSwitchSample switch_sample{
         &switch_memory, display.window, display.renderer_host.renderer(), restarts, check_mod_switch
     };
-    PlayedRuntime played = play_runtime(
+    const auto finish = [&](Runtime& runtime, int status) {
+        if (!runtime.soft_restart_requested()) {
+            if (status == 0 && runtime.hand_off_requested())
+                runtime.hand_off_update();
+            else if (status == 0 && runtime.roll_back_requested())
+                runtime.hand_off_roll_back();
+            const int reported =
+                runtime.report_update_handoff() && runtime.report_roll_back_handoff() ? status : 1;
+            if (checked_options)
+                return game_files_status(*checked_options, reported);
+            return check_mod_switch && reported == 0 ? switch_memory.verdict() : reported;
+        }
+        // The next runtime takes over the window as Alt+Enter left it, and the
+        // renderer without this runtime's textures; this runtime and its
+        // archives go before the next are made.
+        display.full_screen = runtime.full_screen_switch();
+        carried.library = runtime.library_return();
+        carried.line = runtime.restart_line();
+        // The switch's dialog shows at once, and stays while the game reloads.
+        if (!carried.line.empty() && window_shown)
+            show_work_frame(
+                display.window,
+                display.renderer_host.renderer(),
+                &display.renderer_host,
+                oa::data::languages::interface_text("Open Annihilation"),
+                carried.line
+            );
+        return kSoftRestartStatus;
+    };
+    return play_runtime(
         std::move(options),
         assets,
         extension,
@@ -2570,49 +2597,9 @@ int run_once(
         !kTouchFirst,
         sample_mod_switch,
         &switch_sample,
-        shell
+        shell,
+        finish
     );
-    const auto runtime = std::move(played.runtime);
-
-    // Destroyed before the runtime, so a remember after it writes the file itself.
-    struct DetachWindowPlace {
-        ~DetachWindowPlace() { detach_window_place_values(); }
-    } detach_window_place;
-
-    const int status = runtime->finish_minimap_movie(played.status);
-    if (!runtime->soft_restart_requested()) {
-        if (status == 0 && runtime->hand_off_requested())
-            runtime->hand_off_update();
-        else if (status == 0 && runtime->roll_back_requested())
-            runtime->hand_off_roll_back();
-        const int reported =
-            runtime->report_update_handoff() && runtime->report_roll_back_handoff() ? status : 1;
-        if (checked_options)
-            return game_files_status(*checked_options, reported);
-        return check_mod_switch && reported == 0 ? switch_memory.verdict() : reported;
-    }
-    // The next runtime takes over the window as Alt+Enter left it, and the
-    // renderer without this runtime's textures; this runtime and its
-    // archives go before the next are made.
-    display.full_screen = runtime->full_screen_switch();
-    carried.library = runtime->library_return();
-    carried.line = runtime->restart_line();
-    // The switch's dialog shows at once, and stays while the game reloads.
-    if (!carried.line.empty() && window_shown)
-        show_work_frame(
-            display.window,
-            display.renderer_host.renderer(),
-            &display.renderer_host,
-            oa::data::languages::interface_text("Open Annihilation"),
-            carried.line
-        );
-    runtime->release_renderer_textures();
-    // The characters each game font draws are kept by the address of its
-    // glyphs, and this runtime's fonts go with it: the next mod's fonts may
-    // be loaded at the same addresses.
-    oa::ui::frontend_renderer::forget_gui_font_characters();
-    oa::ui::gadget_render::forget_font_characters();
-    return kSoftRestartStatus;
 }
 
 // Sends the game's standard output and standard error to a log in `folder`.

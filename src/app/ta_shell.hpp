@@ -7,17 +7,12 @@
 
 #include "oa/app/runtime.hpp"
 
+#include <functional>
 #include <memory>
 
 namespace oa::app {
 
 class ExtensionList;
-
-/// A runtime the shell started, and the status its run returned.
-struct PlayedRuntime {
-    std::unique_ptr<Runtime> runtime; ///< the runtime; null when the start was refused
-    int status = 1;                   ///< the status the run returned
-};
 
 /// Starts one runtime, runs it through the shell's game hooks and shuts it
 /// down before returning.
@@ -43,9 +38,10 @@ struct PlayedRuntime {
 /// @param attach_window points the remembered window place at this runtime
 /// @param after_create called once the runtime is ready and before the run
 /// @param after_context passed to `after_create`
-/// @param shell the shell hooks (ExtensionList::shell); omitted, no shell hook runs
-/// @return the runtime and the status its run returned
-[[nodiscard]] PlayedRuntime play_runtime(
+/// @param shell the shell hooks (ExtensionList::shell)
+/// @param finish reads the final state and returns the exit status before shutdown destroys it
+/// @return the status from `finish`
+[[nodiscard]] int play_runtime(
     Options options,
     oa::AssetStore& assets,
     const Extension& extension,
@@ -58,7 +54,8 @@ struct PlayedRuntime {
     bool attach_window,
     void (*after_create)(void* context),
     void* after_context,
-    const ShellExtension& shell = {}
+    const ShellExtension& shell,
+    const std::function<int(Runtime&, int)>& finish
 );
 
 /// Starts a headless skirmish, shuts it down and starts it again, and checks

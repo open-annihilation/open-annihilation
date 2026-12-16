@@ -167,7 +167,10 @@ void Runtime::check_away_pause() {
         const uint32_t before = match_timing_.tick;
         for (uint32_t elapsed = 0; elapsed < ms; elapsed += kFrameMs) {
             frame_run_clock_ns_ = *frame_run_clock_ns_ + kFrameMs * kNsPerMs;
+            // The shell has no profile window during this check. A match
+            // frame opens its own and must leave the shell's flag alone.
             idle_tick();
+            played_require(!frame_drive_.profiled, "a match frame changed the shell profile");
             played_require(!exit_requested_, "a frame ended the run");
         }
         return match_timing_.tick - before;

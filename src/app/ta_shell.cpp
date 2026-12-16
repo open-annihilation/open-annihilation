@@ -31,6 +31,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -101,6 +102,38 @@ constexpr int kChildTimeoutSeconds = 600;
 /// How often a fresh process is polled, in milliseconds.
 constexpr Uint32 kChildPollMs = 50;
 
+/// Owns the runtime until shutdown, including a start that throws.
+struct ActiveRuntime {
+    std::unique_ptr<Runtime> runtime;
+    bool armed = false;
+    int depth = std::uncaught_exceptions();
+
+    ActiveRuntime() = default;
+    ActiveRuntime(ActiveRuntime&&) = default;
+
+    /// Stops the watch before keeping the photo. A fatal unwind leaves the crash record.
+    void finish_run() {
+        ShellGameAccess::remove_watch(*runtime);
+        keep_offered_photo_after_quit();
+        if (std::uncaught_exceptions() == depth)
+            ShellGameAccess::clear_mutator(*runtime);
+        armed = false;
+    }
+
+    ~ActiveRuntime() {
+        if (!runtime)
+            return;
+        if (armed)
+            finish_run();
+        detach_window_place_values();
+        runtime->release_renderer_textures();
+        // Font caches key characters by glyph address. Another game's fonts
+        // may reuse those addresses as soon as this runtime goes away.
+        oa::ui::frontend_renderer::forget_gui_font_characters();
+        oa::ui::gadget_render::forget_font_characters();
+    }
+};
+
 /// One launch: the runtime, and the sentinels that cover its run.
 struct Launch {
     Options options;
@@ -117,23 +150,12 @@ struct Launch {
     void (*after_create)(void*) = nullptr;
     void* after_context = nullptr;
 
-    std::unique_ptr<Runtime> runtime;
-    Runtime* object = nullptr;
+    const std::function<int(Runtime&, int)>& finish;
+    ActiveRuntime active;
     int status = 1;
     bool skip_end = false;
-    bool armed = false;
-    int depth = std::uncaught_exceptions();
 
-    ~Launch() {
-        if (object == nullptr)
-            return;
-        ShellGameAccess::remove_watch(*object);
-        if (!armed)
-            return;
-        keep_offered_photo_after_quit();
-        if (std::uncaught_exceptions() == depth)
-            ShellGameAccess::clear_mutator(*object);
-    }
+    explicit Launch(const std::function<int(Runtime&, int)>& on_finish) : finish(on_finish) {}
 };
 
 /// Creates the runtime and prepares its run. A status from preparation ends
@@ -145,7 +167,7 @@ bool create_runtime(void* context) {
     auto* launch = static_cast<Launch*>(context);
     const ShellExtension no_shell{};
     const ShellExtension& shell = launch->shell != nullptr ? *launch->shell : no_shell;
-    launch->runtime = std::make_unique<Runtime>(
+    launch->active.runtime = std::make_unique<Runtime>(
         std::move(launch->options),
         *launch->assets,
         *launch->extension,
@@ -154,19 +176,18 @@ bool create_runtime(void* context) {
         launch->renderer_host,
         shell
     );
-    launch->object = launch->runtime.get();
     if (launch->attach_window)
-        launch->object->attach_window_place();
-    launch->object->take_video_capture(std::move(launch->capture));
+        launch->active.runtime->attach_window_place();
+    launch->active.runtime->take_video_capture(std::move(launch->capture));
     if (launch->full_screen != nullptr)
-        launch->object->take_full_screen_switch(*launch->full_screen);
-    launch->object->take_library_return(std::move(launch->library));
+        launch->active.runtime->take_full_screen_switch(*launch->full_screen);
+    launch->active.runtime->take_library_return(std::move(launch->library));
     if (launch->after_create != nullptr)
         launch->after_create(launch->after_context);
     // Armed here, not at construction: a throw while the runtime is taking
-    // the capture leaves the crash record, as a throw before run() did.
-    launch->armed = true;
-    if (const std::optional<int> ended = ShellGameAccess::begin_run(*launch->object)) {
+    // the capture leaves the crash record, just as a failed start does.
+    launch->active.armed = true;
+    if (const std::optional<int> ended = ShellGameAccess::begin_run(*launch->active.runtime)) {
         launch->status = *ended;
         launch->skip_end = true;
     }
@@ -176,33 +197,37 @@ bool create_runtime(void* context) {
 /// Takes one frame's input, or ends a run that finished during preparation.
 bool receive_frame(void* context) {
     auto* launch = static_cast<Launch*>(context);
-    if (launch->skip_end || launch->object == nullptr)
+    if (launch->skip_end || launch->active.runtime == nullptr)
         return false;
-    return ShellGameAccess::receive(*launch->object);
+    return ShellGameAccess::receive(*launch->active.runtime);
 }
 
 /// Steps one frame.
 bool step_frame(void* context) {
     auto* launch = static_cast<Launch*>(context);
-    if (launch->object == nullptr)
+    if (launch->active.runtime == nullptr)
         return false;
-    return ShellGameAccess::step(*launch->object);
+    return ShellGameAccess::step(*launch->active.runtime);
 }
 
 /// Produces one frame.
 void produce_frame(void* context) {
     auto* launch = static_cast<Launch*>(context);
-    if (launch->object != nullptr)
-        ShellGameAccess::produce(*launch->object);
+    if (launch->active.runtime != nullptr)
+        ShellGameAccess::produce(*launch->active.runtime);
 }
 
-/// Finishes a run the loop ended. A run that finished during preparation
-/// has already done its own finish.
+/// Keeps ownership inside the hook even if finishing the run throws.
 void shutdown_runtime(void* context) {
-    auto* launch = static_cast<Launch*>(context);
-    if (launch->skip_end || launch->object == nullptr)
-        return;
-    launch->status = ShellGameAccess::end_run(*launch->object);
+    auto& launch = *static_cast<Launch*>(context);
+    ActiveRuntime active = std::move(launch.active);
+    if (!launch.skip_end)
+        launch.status = ShellGameAccess::end_run(*active.runtime);
+    active.finish_run();
+    if (std::uncaught_exceptions() == active.depth) {
+        const int status = active.runtime->finish_minimap_movie(launch.status);
+        launch.status = launch.finish(*active.runtime, status);
+    }
 }
 
 /// Returns this process's id.
@@ -389,8 +414,8 @@ PlayedMatch play_match(
     // Every match in this comparison uses the restart path. Only the shell
     // needs to know whether the two matches have a different game between them.
     options.check_game_restart = true;
-    std::srand(1);
-    PlayedRuntime played = play_runtime(
+    PlayedMatch played_match;
+    played_match.status = play_runtime(
         std::move(options),
         assets,
         extension,
@@ -403,19 +428,13 @@ PlayedMatch play_match(
         attach_window,
         nullptr,
         nullptr,
-        shell
+        shell,
+        [&](Runtime& runtime, int status) {
+            played_match.digest = ShellGameAccess::digest(runtime, ticks);
+            played_match.tick = ShellGameAccess::tick(runtime);
+            return status;
+        }
     );
-    if (played.runtime == nullptr)
-        throw std::runtime_error("the game did not start");
-    PlayedMatch played_match;
-    played_match.digest = ShellGameAccess::digest(*played.runtime, ticks);
-    played_match.tick = ShellGameAccess::tick(*played.runtime);
-    played_match.status = played.runtime->finish_minimap_movie(played.status);
-    detach_window_place_values();
-    played.runtime->release_renderer_textures();
-    oa::ui::frontend_renderer::forget_gui_font_characters();
-    oa::ui::gadget_render::forget_font_characters();
-    played.runtime.reset();
     if (played_match.status != 0)
         throw std::runtime_error(
             "the restarted game returned " + std::to_string(played_match.status)
@@ -549,7 +568,7 @@ void visit_kingdoms(const SwitchAudit& audit, ExtensionList& extensions) {
 
 } // namespace
 
-PlayedRuntime play_runtime(
+int play_runtime(
     Options options,
     oa::AssetStore& assets,
     const Extension& extension,
@@ -562,9 +581,10 @@ PlayedRuntime play_runtime(
     bool attach_window,
     void (*after_create)(void* context),
     void* after_context,
-    const ShellExtension& shell
+    const ShellExtension& shell,
+    const std::function<int(Runtime&, int)>& finish
 ) {
-    Launch launch;
+    Launch launch(finish);
     launch.options = std::move(options);
     launch.assets = &assets;
     launch.extension = &extension;
@@ -592,10 +612,7 @@ PlayedRuntime play_runtime(
         throw std::runtime_error("the game refused to start");
     session.drive();
 
-    PlayedRuntime played;
-    played.status = launch.status;
-    played.runtime = std::move(launch.runtime);
-    return played;
+    return launch.status;
 }
 
 int run_game_restart_check(
