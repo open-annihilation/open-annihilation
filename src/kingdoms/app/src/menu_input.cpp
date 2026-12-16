@@ -119,6 +119,7 @@ constexpr MovieBox kMovieBoxes[] = {
 enum class Role : uint8_t {
     panel,        ///< the menu's own panel
     plain_button, ///< Options and Exit
+    ready_box,    ///< the guest’s own ready check box
     radio_button, ///< mutually exclusive choices in the unit menu
     group_box,    ///< forwards notifications to the enclosing menu
     movie_button, ///< the four movie buttons
@@ -613,6 +614,10 @@ struct MenuInput::Records {
                     first->window == source ? MenuAction::player_side : MenuAction::computer_side;
             return;
         }
+        if (same_name(name, "PlayerReady")) {
+            action = MenuAction::toggle_ready;
+            return;
+        }
         if (same_name(name, "Play")) {
             action = MenuAction::play;
             return;
@@ -656,11 +661,20 @@ struct MenuInput::Records {
         const auto codes = gui::window_codes();
         auto& record = this->record<KingdomsWindow>(window);
         const Role kind = role(window);
-        if ((kind == Role::plain_button || kind == Role::radio_button) &&
+        if ((kind == Role::plain_button || kind == Role::radio_button || kind == Role::ready_box) &&
             (code == codes.mouse_move || code == codes.left_down || code == codes.left_up)) {
             const int32_t before = record.state_index;
             bool taken;
-            if (code == codes.mouse_move)
+            if (kind == Role::ready_box) {
+                const gui::ToolkitAccess access(store, hooks, desktop);
+                constexpr auto rules = gui::toolkit_rules::controls;
+                if (code == codes.mouse_move)
+                    taken = gui::toolkit_ops::check_box_mouse_move(&record, message, rules, access);
+                else if (code == codes.left_down)
+                    taken = gui::toolkit_ops::check_box_left_down(&record, rules, access);
+                else
+                    taken = gui::toolkit_ops::check_box_left_up(&record, message, rules, access);
+            } else if (code == codes.mouse_move)
                 taken = gui::track_button(desk(), record, message);
             else if (code == codes.left_down)
                 taken = gui::press_button(desk(), record);
@@ -720,6 +734,8 @@ struct MenuInput::Records {
 
     /// Returns the storage needed for a control in the menu tree.
     static uint32_t window_bytes(const formats::gui::Widget& child) {
+        if (child.kind == formats::gui::Kind::check_box)
+            return sizeof(KingdomsCheckBox);
         if (same_name(child.name.text, "BottomBar"))
             return sizeof(ui::hud::BottomBar);
         return (same_name(child.name.text, "PlayerEditName") ||
@@ -880,6 +896,8 @@ struct MenuInput::Records {
                     return same_name(widget.name.text, name);
                 }))
                 made.role = Role::plain_button;
+            else if (widget.hittable && same_name(widget.name.text, "PlayerReady"))
+                made.role = Role::ready_box;
             else if (movie_hit_box(widget.name.text, made.box))
                 made.role = Role::movie_button;
             if (same_name(widget.name.text, kHelpControl))

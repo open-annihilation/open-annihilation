@@ -165,6 +165,7 @@ enum class MenuAction : uint8_t {
     host,
     refresh,
     join,
+    toggle_ready,
     play,
     previous,
 };

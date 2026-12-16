@@ -813,6 +813,7 @@ bool prepare_setup(Runtime& runtime) {
                 }
             } else if (room && same_name(child.name.text, "PlayerReady") && (first || second)) {
                 namespace face = oa::boneyards::ops::face;
+                child.hittable = first && !room->info(slot).host;
                 constexpr uint8_t ready_flag = 0x20;
                 child.state = (room->info(slot).session_flags & ready_flag) ? face::checked_up
                                                                             : face::unchecked_up;
@@ -1670,16 +1671,17 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         break;
     case MenuAction::play:
+        if (runtime.in_setup)
+            return start_skirmish(runtime);
         if (runtime.in_room && runtime.lan->start_host())
             return true;
+        [[fallthrough]];
+    case MenuAction::toggle_ready:
         if (runtime.in_room && !runtime.lan->info(runtime.lan->game().local_seat).host &&
-            runtime.lan->stage() == LanStage::seated) {
-            if (auto error = runtime.lan->ready_guest(); !error.empty())
+            (runtime.lan->stage() == LanStage::seated || action == MenuAction::toggle_ready)) {
+            if (auto error = runtime.lan->toggle_guest_ready(); !error.empty())
                 return connection_error(runtime, std::move(error));
             return open_panel(runtime, "battlemenumulti");
-        }
-        if (runtime.in_setup) {
-            return start_skirmish(runtime);
         }
         break;
     case MenuAction::none:

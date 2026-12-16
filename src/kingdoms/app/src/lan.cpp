@@ -666,6 +666,8 @@ struct LanRoom::Room : MatchState {
                 began = sock::host_now_ms(&socket);
             }
         }
+        if (hosting && stage == LanStage::ready && !(info[guest_seat].session_flags & ready))
+            stage = LanStage::seated;
         if (stage == LanStage::seated && hosting) {
             if (!flush())
                 return false;
@@ -808,12 +810,16 @@ std::string LanRoom::choose_side(uint8_t side) {
     return {};
 }
 
-std::string LanRoom::ready_guest() {
-    if (room->hosting || stage() != LanStage::seated)
-        return "Only the seated guest can ready.";
-    room->info[room->guest_seat].session_flags |= ready;
+std::string LanRoom::toggle_guest_ready() {
+    if (room->hosting || (stage() != LanStage::seated && stage() != LanStage::ready))
+        return "Only the seated guest can change readiness.";
+    room->info[room->guest_seat].session_flags ^= ready;
     records::net_send_player_setup(room->match);
-    if (!room->flush() || !room->confirm())
+    if (!room->flush())
+        return "Could not send the guest's settings.";
+    if (stage() == LanStage::ready)
+        room->stage = LanStage::seated;
+    else if (!room->confirm())
         return "Could not confirm the guest's settings.";
     return {};
 }
@@ -1158,7 +1164,7 @@ std::string exchange_lan_setup(
         return error;
     while (peer.stage() != LanStage::ready) {
         if (!hosting && peer.stage() == LanStage::seated)
-            return peer.ready_guest();
+            return peer.toggle_guest_ready();
         if (auto error = peer.poll(false); !error.empty())
             return error;
     }

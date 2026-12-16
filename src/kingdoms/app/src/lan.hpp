@@ -86,9 +86,9 @@ class LanRoom {
     /// @param side installed side with a starting commander
     /// @return a message if the change could not be sent
     [[nodiscard]] std::string choose_side(uint8_t side);
-    /// Sends the guest's ready flag after receiving the complete roster.
-    /// @return empty on success or the reason the guest cannot ready
-    [[nodiscard]] std::string ready_guest();
+    /// Changes the guest's ready mark and publishes it to the host.
+    /// @return empty on success or the reason the change failed
+    [[nodiscard]] std::string toggle_guest_ready();
     /// Requests a start once the guest has confirmed both seats.
     [[nodiscard]] bool start_host();
     /// @return the shared mission, player records and delivery services
