@@ -316,6 +316,18 @@ int main() {
     OA_CHECK(report.find("Model slot 2 at 256,217 ") != std::string::npos);
     OA_CHECK(report.find("FINAL slot 137 VERMAN ") != std::string::npos);
 
+    // The computer also completes factory orders with no camera attached.
+    completed = false;
+    const auto unattended = app::check_terrain(
+        keyboard, store, "Inner Circle", false, 6000, frame, report, completed, 7
+    );
+    if (!unattended.empty())
+        std::cerr << unattended << '\n';
+    OA_CHECK(unattended.empty() && completed);
+    OA_CHECK(report.find("FINAL slot 203 TARTROOP ") != std::string::npos);
+    OA_CHECK(report.find("FINAL slot 217 TARTROOP ") != std::string::npos);
+    OA_CHECK(report.find("Factory slot ") == std::string::npos);
+
     // Without a resolution the larger map view has no desktop. The loading
     // dialog must not silently select its own smaller battle layout.
     frame.reset();
