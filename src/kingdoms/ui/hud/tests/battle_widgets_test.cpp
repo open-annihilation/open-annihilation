@@ -5,6 +5,7 @@
 #include "oa/kingdoms/ui/hud/battle_widgets.hpp"
 
 #include "oa/kingdoms/present/core/picture_records.hpp"
+#include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>
@@ -27,6 +28,433 @@ using namespace oa::kingdoms::ui::hud;
 namespace orders = sim::orders;
 namespace bank = oa::data::save_bank;
 namespace profiles = frontend::profiles;
+
+// Reference cases, generated: set rjgqzqqjxr, 16 cases. Do not edit by hand.
+enum BuildQuantityBuffer : int8_t {
+    build_quantity_button,
+    build_quantity_product,
+    build_quantity_game,
+    build_quantity_units,
+    build_quantity_order
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BuildQuantityRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct BuildQuantityCase {
+    const char* name{};
+    BuildQuantityRef self{};
+    uint8_t button_enabled{};
+    BuildQuantityRef button_definition{};
+    uint16_t product_id{};
+    BuildQuantityRef game_begin{};
+    BuildQuantityRef game_end{};
+    uint32_t units_motion{};
+    uint32_t units_flags{};
+    BuildQuantityRef units_head{};
+    uint32_t order_kind{};
+    uint32_t order_marks{};
+    int32_t order_amount{};
+    BuildQuantityRef world{};
+    uint32_t selected{};
+    uint16_t slot{};
+    bool selected_written{};
+    uint32_t selected_after{};
+    bool slot_written{};
+    uint16_t slot_after{};
+    /// Index into build_quantity_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr BuildQuantityCase build_quantity_cases[] = {
+    {"three",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     3,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     0,
+     1},
+    {"last decimal",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     9999999,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     1,
+     1},
+    {"first repeating",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     10000000,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     2,
+     1},
+    {"mobile",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     1u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     3,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     3,
+     1},
+    {"mobile repeating",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     1u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     10000001,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     4,
+     1},
+    {"empty",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     0,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     5,
+     1},
+    {"disabled",
+     {build_quantity_button, 0},
+     0u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     3,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     6,
+     0},
+    {"deselected",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     3,
+     {build_quantity_game, 0},
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     6,
+     1},
+    {"group",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     3,
+     {build_quantity_game, 0},
+     2u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     7,
+     1},
+    {"no slot",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     3,
+     {build_quantity_game, 0},
+     1u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     8,
+     1},
+    {"past end",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 311},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     3,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     9,
+     1},
+    {"dead",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     0u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     3,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     10,
+     1},
+    {"missing product",
+     {build_quantity_button, 0},
+     1u,
+     {-1, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     3,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     11,
+     1},
+    {"other type",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     20u,
+     256u,
+     3,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     12,
+     1},
+    {"unmarked",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     0u,
+     3,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     13,
+     1},
+    {"signed",
+     {build_quantity_button, 0},
+     1u,
+     {build_quantity_product, 0},
+     19u,
+     {build_quantity_units, 0},
+     {build_quantity_units, 312},
+     0u,
+     16777216u,
+     {build_quantity_order, 0},
+     19u,
+     256u,
+     -1,
+     {build_quantity_game, 0},
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     14,
+     1},
+};
+
+enum BuildQuantityCalled : uint8_t { build_quantity_calls_caption };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BuildQuantityCall {
+    BuildQuantityCalled called{};
+    uint8_t argument_count{};
+    BuildQuantityRef arguments[3]{};
+    BuildQuantityRef result{};
+};
+
+inline constexpr BuildQuantityCall build_quantity_calls[] = {
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {build_quantity_calls_caption, 3, {{build_quantity_button, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases rjgqzqqjxr.
 
 // Reference cases, generated: set qxsvvptjyp, 32 cases. Do not edit by hand.
 enum ActionBuffer : int8_t { action_button, action_label, action_game, action_units, action_defs };
@@ -3326,6 +3754,7 @@ struct Screen {
     uint32_t requested{};
     int depth{};
     int image{};
+    int32_t caption_style{};
     const ButtonCase* option{};
     std::vector<char> caption;
     std::string path;
@@ -3390,8 +3819,9 @@ struct Screen {
         };
         h.construct_window = [](void* p, oa_ref32) { get(p).events.push_back("window"); };
         h.desktop_remove = [](void* p, oa_ref32) { get(p).events.push_back("attach"); };
-        h.create_text = [](void* p, const char* text, int32_t) {
+        h.create_text = [](void* p, const char* text, int32_t style) {
             auto& q = get(p);
+            q.caption_style = style;
             q.events.push_back("caption");
             q.caption.assign(text, text + std::strlen(text) + 1);
             return 90;
@@ -3472,6 +3902,77 @@ struct Screen {
         };
     }
 };
+
+void check_quantities() {
+    // The caption argument is a temporary string. Each entry is its text at the call.
+    constexpr std::string_view labels[] = {
+        "+3", "+9999999", "+++", "", "+++", "", "", "", "", "", "", "", "", "", "", "+-1"
+    };
+    static_assert(std::size(labels) == std::size(build_quantity_cases));
+    for (size_t i = 0; i < std::size(build_quantity_cases); ++i) {
+        const auto& c = build_quantity_cases[i];
+        Screen q;
+        KingdomsGame game{};
+        std::array<KingdomsUnit, 2> units{};
+        Desktop desktop{game, units};
+        game.unit_array_begin = 1000 + static_cast<uint32_t>(c.game_begin.offset);
+        game.unit_array_end = 1000 + static_cast<uint32_t>(c.game_end.offset);
+        units[1].motion = c.units_motion;
+        units[1].flags = c.units_flags;
+        units[1].node_list = c.units_head.buffer == build_quantity_order ? 1 : 0;
+        orders::KingdomsOrder order{};
+        order.marks = c.order_marks;
+        order.count = static_cast<int32_t>(c.order_kind);
+        order.extra = c.order_amount;
+        gui::UnitLinkReader links{};
+        links.context = &order;
+        links.read = [](void* p, oa_ref32 ref, uint32_t& marks, uint32_t& id, int32_t& amount) {
+            OA_CHECK(ref == 1);
+            const auto& piece = *static_cast<const orders::KingdomsOrder*>(p);
+            marks = piece.marks;
+            id = static_cast<uint32_t>(piece.count);
+            amount = piece.extra;
+            return piece.next;
+        };
+        BuildButton button{};
+        KingdomsUnitDef def{};
+        def.id = c.product_id;
+        q.bind(2000, def);
+        button.definition = c.button_definition.buffer == build_quantity_product ? 2000 : 0;
+        button.window.enabled = c.button_enabled;
+        std::array<int32_t, 3> faces{-1, 71, 72};
+        q.bind(3000, faces);
+        button.window.text_begin = 3000;
+        button.window.text_end = button.window.text_cap = 3012;
+        button.window.state_count = 3;
+        auto& hooks = q.display.records.hooks;
+        hooks.release_text = [](void* p, int32_t id) { Screen::get(p).freed.push_back(id); };
+        const HudSelection selection{c.selected, c.slot};
+        button.update_quantity(selection, desktop, links, q.display.records);
+        OA_CHECK(selection.count == c.selected && selection.last_slot == c.slot);
+        if (!c.call_count) {
+            OA_CHECK(q.freed.empty() && q.caption.empty());
+            OA_CHECK(faces[1] == 71 && faces[2] == 72);
+            continue;
+        }
+        OA_CHECK(c.call_count == 1);
+        const auto& call = build_quantity_calls[c.first_call];
+        OA_CHECK(call.called == build_quantity_calls_caption && call.argument_count == 3);
+        OA_CHECK(call.arguments[0].buffer == c.self.buffer);
+        OA_CHECK((q.freed == std::vector<uint32_t>{72, 71}));
+        OA_CHECK(faces[0] == -1);
+        if (call.arguments[1].buffer == -1) {
+            OA_CHECK(q.caption.empty() && faces[1] == -1 && faces[2] == -1);
+        } else {
+            OA_CHECK(q.caption_style == call.arguments[2].offset);
+            OA_CHECK(faces[1] == 90 && faces[2] == 90);
+            OA_CHECK(
+                q.caption.size() == labels[i].size() + 1 &&
+                std::memcmp(q.caption.data(), labels[i].data(), q.caption.size()) == 0
+            );
+        }
+    }
+}
 
 void check_button() {
     constexpr std::string_view captions[] = {
@@ -4438,6 +4939,7 @@ int main() {
     check_shades();
     check_hover();
     check_button();
+    check_quantities();
     check_action();
     check_presses();
     check_radar_lifetime();

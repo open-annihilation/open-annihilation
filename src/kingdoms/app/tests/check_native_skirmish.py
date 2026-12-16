@@ -287,7 +287,13 @@ def production(command):
     # Queue five, subtract three, then drag a fourth subtraction off its portrait.
     batch = [shift[0]] + sword + [shift[1]]
     queue = selected + [batch, remove, remove, remove, remove[:2], None, secondary(160, 405)[::2]]
-    report_queue = check(command, "adjust the Barracks queue", queue + [None] * 2400, None)
+    # The Swordsman face should now match two ordinary clicks. Once both
+    # leave the Barracks the portrait must match its empty state again.
+    two = "3888eddffecd76ffe9009f459497434d682f47bddb50e559f793b40e71081731"
+    empty = "0c99b0f7f10288e0039ca4dd95e2f8fc309055031ad78e814360c13ba4ddd6b6"
+    check(command, "two Swordsmen queued", queue + [None], None, region=(64, 384, 64, 48, two))
+    report_queue = check(command, "adjust the Barracks queue", queue + [None] * 2400, None,
+                         region=(64, 384, 64, 48, empty))
     keep = re.search(r"^Construction slot (\d+) ARAKEEP ", report_queue, re.MULTILINE)
     produced = re.findall(r"^Construction slot (\d+) ARASWORD XYZ \S+ by slot (\d+) ",
                           report_queue, re.MULTILINE)

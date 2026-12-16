@@ -67,7 +67,8 @@ struct CommandLine;
 
 namespace oa::kingdoms::ui::gui {
 struct DesktopRecords;
-}
+struct UnitLinkReader;
+} // namespace oa::kingdoms::ui::gui
 
 namespace oa::kingdoms::ui::hud {
 struct Desktop;
@@ -351,6 +352,23 @@ class MenuInput {
     /// @param event pointer or key event
     /// @return the action to take after releasing pointer capture
     BattleAction battle_menu_input(const MenuEvent& event);
+
+    /// Paints the builder's portraits and their current queue labels.
+    /// @param store mounted files
+    /// @param[in,out] cache pictures and fonts used by the panel
+    /// @param[in,out] frame destination frame
+    /// @param selection active local selection
+    /// @param desktop match and local unit array
+    /// @param links live order reader
+    /// @return empty on success or the drawing error
+    [[nodiscard]] std::string draw_build_menu(
+        AssetStore& store,
+        PictureCache& cache,
+        present::surface::Frame& frame,
+        const ui::hud::HudSelection& selection,
+        const ui::hud::Desktop& desktop,
+        const ui::gui::UnitLinkReader& links
+    );
 
     /// Sends a pointer event to the selected builder's buttons.
     /// @param event pointer in desktop coordinates

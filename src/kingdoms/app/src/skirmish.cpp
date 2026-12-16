@@ -4537,9 +4537,24 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
     for (auto& panel : root.children) {
         if (same_name(panel.name.text, "BuildMenu")) {
             if (setup.build_buttons && panel.enabled && !panel.children.empty()) {
-                auto drawn = draw_controls(store, panel, frame, cache);
-                if (!drawn.problem.empty())
-                    return drawn.problem;
+                ui::hud::Desktop desktop{setup.game, setup.slots};
+                ui::gui::UnitLinkReader links{};
+                links.context = &setup;
+                links.read =
+                    [](void* owner, oa_ref32 ref, uint32_t& marks, uint32_t& id, int32_t& amount) {
+                        const auto* order = match(owner).formations.order(ref);
+                        if (!order)
+                            records::not_implemented("missing builder order");
+                        marks = order->marks;
+                        id = static_cast<uint32_t>(order->count);
+                        amount = order->extra;
+                        return order->next;
+                    };
+                auto problem = setup.build_buttons->draw_build_menu(
+                    store, cache, frame, setup.panel_selection, desktop, links
+                );
+                if (!problem.empty())
+                    return problem;
                 *setup.report << "Build menu:";
                 for (const auto& button : panel.children)
                     *setup.report << ' ' << button.name.text;

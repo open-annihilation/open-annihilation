@@ -679,6 +679,24 @@ std::string PictureCache::draw_label(
     return parts->problem;
 }
 
+std::string PictureCache::draw_caption(
+    oa::AssetStore& store,
+    Frame& frame,
+    int32_t slot,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    const char* text
+) {
+    Drawing drawing(store, frame, *parts);
+    constexpr int32_t centred = 0;
+    fonts::gui_draw_wrapped_text(
+        parts->handler, parts->host, x, y, width, height, text, centred, slot
+    );
+    return parts->problem;
+}
+
 void set_hover_text(gui::Caption& caption, const std::string& text) {
     constexpr int32_t wrapped = 0x10;
     caption.alignment = wrapped;

@@ -130,6 +130,27 @@ struct PictureCache {
         int32_t limit
     );
 
+    /// Draws a centred caption in the control's font.
+    /// @param store mounted files
+    /// @param[in,out] frame target frame
+    /// @param slot font selected by the control
+    /// @param x left edge in pixels
+    /// @param y top edge in pixels
+    /// @param width control width in pixels
+    /// @param height control height in pixels
+    /// @param text caption on the current face
+    /// @return empty on success or the drawing error
+    [[nodiscard]] std::string draw_caption(
+        oa::AssetStore& store,
+        present::surface::Frame& frame,
+        int32_t slot,
+        int32_t x,
+        int32_t y,
+        int32_t width,
+        int32_t height,
+        const char* text
+    );
+
     struct Parts;
     std::unique_ptr<Parts> parts;
 };

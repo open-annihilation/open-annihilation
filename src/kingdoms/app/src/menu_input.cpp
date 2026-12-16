@@ -1876,6 +1876,10 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
         const auto& widget = state.panel.children.back();
         state.windows.fill_window(*button, widget, 0);
         state.windows.allocate_frames(*button);
+        const auto bytes = static_cast<uint32_t>(button->state_count) * uint32_t(sizeof(int32_t));
+        button->text_begin = state.windows.allocate(bytes);
+        button->text_end = button->text_cap = button->text_begin + bytes;
+        std::memset(state.windows.at(button->text_begin), 0xff, bytes);
     };
     display.hooks.label = [](void* p, const char* key) -> const char* {
         return data::languages::translate(&Controls::from(p).labels, key);
@@ -1944,18 +1948,20 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
         return Controls::from(p).animations.find(file.parsed, name) != 0;
     };
     info.image = [](void* p,
-                    KingdomsWindow&,
+                    KingdomsWindow& window,
                     const char* file,
                     const char* sequence,
                     int32_t frame,
                     int32_t mode) {
-        auto& widget = Controls::from(p).panel.children.back();
-        widgets::Frame art{};
-        art.gaf.text = file;
+        auto& state = Controls::from(p);
+        const auto handle = state.windows.image(file, mode);
+        auto& art = state.windows.images.at(static_cast<size_t>(handle)).frame;
         art.sequence.text = sequence;
         art.frame = frame;
-        art.flag = mode;
-        widget.frames.assign(static_cast<size_t>(widget.state_count), art);
+        const gui::ToolkitAccess access(state.ui.store, state.ui.hooks);
+        for (int32_t i = 0; i < window.state_count; ++i)
+            gui::toolkit_ops::window_set_state_image(&window, i, handle, access);
+        access.release_image(handle);
     };
 
     for (const auto id : products) {
@@ -1975,7 +1981,6 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
         widget.y = child.top;
         widget.enabled = child.enabled;
         widget.state = child.state_index;
-        records.apply_images(widget, child, access);
     }
     return desktop;
 }
@@ -2161,6 +2166,68 @@ void MenuInput::build_states(formats::gui::Widget& panel) const {
     int32_t index = 0;
     for (auto& child : panel.children)
         child.state = access.child_at(&parent, index++)->state_index;
+}
+
+std::string MenuInput::draw_build_menu(
+    AssetStore& store,
+    PictureCache& cache,
+    present::surface::Frame& frame,
+    const ui::hud::HudSelection& selection,
+    const ui::hud::Desktop& desktop,
+    const gui::UnitLinkReader& links
+) {
+    auto& r = *records_;
+
+    struct Paint {
+        Records& windows;
+        AssetStore& files;
+        PictureCache& cache;
+        present::surface::Frame& frame;
+        std::string problem{};
+    } paint{r, store, cache, frame};
+
+    gui::ToolkitHooks hooks{};
+    hooks.context = &paint;
+    // The grid stays open while orders change. Reuse released face labels.
+    hooks.create_text = [](void* p, const char* text, int32_t) {
+        auto& labels = static_cast<Paint*>(p)->windows.helps;
+        const auto empty = std::ranges::find_if(labels, [](const auto& s) { return s.empty(); });
+        const auto index = static_cast<int32_t>(empty - labels.begin());
+        if (empty == labels.end())
+            labels.emplace_back(text);
+        else
+            *empty = text;
+        return index;
+    };
+    hooks.release_text = [](void* p, int32_t id) {
+        static_cast<Paint*>(p)->windows.helps.at(static_cast<size_t>(id)).clear();
+    };
+    hooks.draw_image = [](void* p, int32_t x, int32_t y, int32_t w, int32_t h, int32_t id) {
+        auto& target = *static_cast<Paint*>(p);
+        const auto& image = target.windows.images.at(static_cast<size_t>(id)).frame;
+        target.problem = draw_picture(target.files, target.cache, image, target.frame, x, y, w, h);
+    };
+    hooks.draw_label =
+        [](void* p, int32_t font, int32_t x, int32_t y, int32_t w, int32_t h, int32_t id) {
+            auto& target = *static_cast<Paint*>(p);
+            const auto& text = target.windows.helps.at(static_cast<size_t>(id));
+            if (target.problem.empty())
+                target.problem = target.cache.draw_caption(
+                    target.files, target.frame, font, x, y, w, h, text.c_str()
+                );
+        };
+    const gui::DesktopRecords records{r.store, hooks, r.desktop};
+    const gui::ToolkitAccess access(r.store, hooks, r.desktop);
+    auto& panel = r.record<KingdomsWindow>(r.build_panel);
+    for (int32_t i = 0; i < access.child_count(&panel); ++i) {
+        const auto ref = r.reference_of(access.child_at(&panel, i));
+        auto& button = r.record<ui::hud::BuildButton>(ref);
+        button.update_quantity(selection, desktop, links, records);
+        (void)gui::toolkit_ops::button_draw(&button.window, access);
+        if (!paint.problem.empty())
+            return paint.problem;
+    }
+    return {};
 }
 
 bool MenuInput::build_input(const MenuEvent& event, ui::hud::BuildControls& controls) {

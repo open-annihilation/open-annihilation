@@ -8,6 +8,7 @@
 #include "oa/kingdoms/sim/orders/vtol_build.hpp"
 #include "oa/kingdoms/ui/gui/room_lists.hpp"
 #include "oa/kingdoms/ui/gui/text_handler.hpp"
+#include "oa/kingdoms/ui/gui/window_record.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/kingdoms/ui/hud/footprints.hpp"
 #include "oa/kingdoms/ui/ingame_menus/menu_actions.hpp"
@@ -24,6 +25,7 @@ namespace oa::kingdoms::ui::hud {
 struct BattleHooks;
 struct BuildControls;
 struct BattleDisplay;
+struct HudSelection;
 
 #pragma pack(push, 1)
 
@@ -37,6 +39,18 @@ struct BuildButton {
     /// @param[in,out] display widget services
     /// @return this button
     BuildButton& construct(const KingdomsUnitDef& unit, BattleDisplay& display);
+
+    /// Shows the selected builder's queued amount on both button faces.
+    /// @param selection local selection
+    /// @param desktop match and unit pool
+    /// @param links reads orders from the match
+    /// @param records button and text storage
+    void update_quantity(
+        const HudSelection& selection,
+        const Desktop& desktop,
+        const gui::UnitLinkReader& links,
+        const gui::DesktopRecords& records
+    );
 
     /// Tests a class name with case significant.
     /// @param name class name or null

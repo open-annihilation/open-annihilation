@@ -11,6 +11,7 @@
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/gui/window_record.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
+#include "oa/kingdoms/ui/hud/unit_card.hpp"
 
 #include <algorithm>
 #include <array>
@@ -142,6 +143,14 @@ class ScreenLock {
     ~ScreenLock() { need(hooks_.release, "release interface")(hooks_.context); }
 };
 
+/// Checks the selected slot against both the match interval and the live pool.
+bool live_builder(const Desktop& desktop, uint16_t slot) {
+    const auto& game = desktop.game;
+    const uint32_t ref = game.unit_array_begin + uint32_t(slot) * uint32_t(sizeof(KingdomsUnit));
+    return slot && ref && ref >= game.unit_array_begin && ref <= game.unit_array_end &&
+           slot < desktop.units.size() && (desktop.units[slot].flags & OA_KINGDOMS_UNIT_ALIVE);
+}
+
 /// Releases a captured button before testing its state and the release point.
 bool finish_button(
     BuildButton& button, const gui::WindowMessage* message, BuildControls& controls, uint8_t add
@@ -252,6 +261,28 @@ BuildButton& BuildButton::construct(const KingdomsUnitDef& unit, BattleDisplay& 
     return *this;
 }
 
+void BuildButton::update_quantity(
+    const HudSelection& selection,
+    const Desktop& desktop,
+    const gui::UnitLinkReader& links,
+    const gui::DesktopRecords& records
+) {
+    const gui::ToolkitAccess a(records.store, records.hooks, records.desktop);
+    if (!ops::window_is_shown(&window, a))
+        return;
+    std::string label;
+    if (selection.count == 1 && live_builder(desktop, selection.last_slot) && definition) {
+        const auto& builder = desktop.units[selection.last_slot];
+        const auto id = a.resolve<KingdomsUnitDef>(definition)->id;
+        const auto amount = gui::gui_sum_flagged_links(builder, links, id);
+        if (amount >= sim::orders::k_amount_cap)
+            label = "+++";
+        else if (amount && !builder.motion)
+            label = "+" + std::to_string(amount);
+    }
+    a.button_set_caption(&window, label.empty() ? nullptr : label.c_str(), 0);
+}
+
 bool BuildButton::class_name_is(const char* name) noexcept {
     return name && ops::names_equal("BuildButton", name);
 }
@@ -288,14 +319,10 @@ void ui_hud_build_action(const BuildButton& button, uint8_t add, BuildControls& 
     const auto& orders = controls.orders;
     const uint16_t id = need(orders.type_id, "type_id")(orders.context, a.name(button.window));
     const auto slot = need(h.selected, "selected")(h.context);
-    if (!slot)
-        return;
-    const uint32_t ref = game.unit_array_begin + uint32_t(slot) * uint32_t(sizeof(KingdomsUnit));
-    if (!ref || ref < game.unit_array_begin || ref > game.unit_array_end ||
-        slot >= desktop.units.size())
+    if (!live_builder(desktop, slot))
         return;
     auto& unit = desktop.units[slot];
-    if (!(unit.flags & OA_KINGDOMS_UNIT_ALIVE) || !(unit.flags & selected_unit))
+    if (!(unit.flags & selected_unit))
         return;
     if (id && id >= desktop.definitions.size())
         not_implemented("build definition");

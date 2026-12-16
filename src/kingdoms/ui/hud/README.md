@@ -83,6 +83,8 @@ labels can round to even, displaying 0.2 and 1.2 K/s.
 The battle widgets handle build orders, mission and saved radar previews, world lines,
 shading, hover names and end-of-match text. `BuildControls` uses the desktop's
 unit pool and placement model, the drag latch and the match's order store.
+A factory portrait shows the sum of its queued orders for that unit type.
+A repeating order shows `+++`. Mobile builders hide ordinary counts.
 The screen owner supplies `BattleDisplay`, including the widget store, cursor services,
 the cached radar renderer, mission pictures and window teardown. A missing operation stops
 the program when needed. `kingdoms-ui-hud-battle-widgets` checks the controls,
