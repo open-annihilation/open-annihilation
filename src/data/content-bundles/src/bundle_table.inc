@@ -205,7 +205,7 @@ constexpr ContentFile k_files_music[]{
     ContentFile{"music/17.mp3", k_src_music_17_mp3, 3112356, k_dig_music_17_mp3},
 };
 
-constexpr ContentFile k_files_cavedog_units[]{
+constexpr ContentFile k_files_developer_units[]{
     ContentFile{"afark.ufo", k_src_AFark_ufo, 29354, k_dig_AFark_ufo},
     ContentFile{"aflea.ufo", k_src_AFlea_ufo, 27388, k_dig_AFlea_ufo},
     ContentFile{"ascarab.ufo", k_src_AScarab_ufo, 33520, k_dig_AScarab_ufo},
@@ -214,7 +214,7 @@ constexpr ContentFile k_files_cavedog_units[]{
     ContentFile{"corplas.ufo", k_src_corplas_ufo, 33758, k_dig_corplas_ufo},
 };
 
-constexpr ContentFile k_files_cavedog_tilesets[]{
+constexpr ContentFile k_files_developer_tilesets[]{
     ContentFile{"worlds.hpi", k_src_worlds_hpi, 79967143, k_dig_worlds_hpi},
 };
 
@@ -673,9 +673,9 @@ constexpr std::string_view k_needs_core_contingency[]{"campaign"};
 constexpr std::string_view k_extends_battle_tactics[]{"totala"};
 constexpr std::string_view k_needs_battle_tactics[]{"campaign"};
 constexpr std::string_view k_extends_music[]{"totala"};
-constexpr std::string_view k_extends_cavedog_units[]{"totala"};
-constexpr std::string_view k_needs_cavedog_units[]{"core-contingency"};
-constexpr std::string_view k_extends_cavedog_tilesets[]{"totala"};
+constexpr std::string_view k_extends_developer_units[]{"totala"};
+constexpr std::string_view k_needs_developer_units[]{"core-contingency"};
+constexpr std::string_view k_extends_developer_tilesets[]{"totala"};
 constexpr std::string_view k_extends_boneyards[]{"totala"};
 constexpr std::string_view k_extends_iron_plague[]{oa::platform::kingdoms().id};
 
@@ -687,8 +687,8 @@ constexpr Bundle k_bundles[]{
     Bundle{"core-contingency", "Core Contingency", Kind::expansion, k_extends_core_contingency, k_needs_core_contingency, k_files_core_contingency},
     Bundle{"battle-tactics", "Battle Tactics", Kind::expansion, k_extends_battle_tactics, k_needs_battle_tactics, k_files_battle_tactics},
     Bundle{"music", "Music", Kind::expansion, k_extends_music, {}, k_files_music},
-    Bundle{"cavedog-units", "Cavedog units", Kind::expansion, k_extends_cavedog_units, k_needs_cavedog_units, k_files_cavedog_units},
-    Bundle{"cavedog-tilesets", "Cavedog tilesets", Kind::expansion, k_extends_cavedog_tilesets, {}, k_files_cavedog_tilesets},
+    Bundle{oa::formats::content_needs::developer_units_id, "Units from the developer", Kind::expansion, k_extends_developer_units, k_needs_developer_units, k_files_developer_units},
+    Bundle{oa::formats::content_needs::developer_tilesets_id, "Tilesets from the developer", Kind::expansion, k_extends_developer_tilesets, {}, k_files_developer_tilesets},
     Bundle{"boneyards", "The Boneyards", Kind::expansion, k_extends_boneyards, {}, k_files_boneyards},
     Bundle{oa::platform::kingdoms().id, oa::platform::kingdoms().name, Kind::base_game, {}, {},
            k_files_kingdoms},

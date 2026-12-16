@@ -1914,8 +1914,8 @@ void instruction_budget_stops_infinite_loop() {
     );
 }
 
-// A chain of comparisons whose partial results all wait on the stack (the
-// Cavedog compiler's "a || b || c" leaves every term in place and ORs them
+// A chain of comparisons whose partial results all wait on the stack (a
+// script that evaluates "a || b || c" leaves every term in place and ORs them
 // at the end; Devolution's beacon keeps 78) runs past the record's 32 slots:
 // the VM sizes every context's stack for its program's deepest script. The
 // saved state keeps the first 32 slots of a context, and a context's stack

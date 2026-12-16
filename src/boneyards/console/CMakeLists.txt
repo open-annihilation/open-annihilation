@@ -50,6 +50,17 @@ endif()
 
 if(BUILD_TESTING)
   file(GLOB oa_boneyards_console_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*_test.cpp")
+  # Register the banner check by name so a focused build can select it.
+  list(REMOVE_ITEM oa_boneyards_console_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/ad_banner_test.cpp")
+  add_executable(oa-boneyards-console-ad-banner tests/ad_banner_test.cpp)
+  target_link_libraries(oa-boneyards-console-ad-banner PRIVATE
+    oa-boneyards-console oa-boneyards-html oa-boneyards-tests-installs oa-base-rand15 oa-base-text
+    oa-options ZLIB::ZLIB oa-formats-png oa-formats-hpi oa-test-support)
+  target_include_directories(oa-boneyards-console-ad-banner PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  add_test(NAME boneyards-console-ad-banner COMMAND oa-boneyards-console-ad-banner)
+  set_tests_properties(boneyards-console-ad-banner PROPERTIES TIMEOUT 120)
+  oa_boneyards_install_tests(boneyards-console-ad-banner)
+
   foreach(test_source IN LISTS oa_boneyards_console_tests)
     get_filename_component(test_name "${test_source}" NAME_WE)
     string(REGEX REPLACE "_test$" "" test_id "${test_name}")
@@ -60,7 +71,7 @@ if(BUILD_TESTING)
       oa-options ZLIB::ZLIB)
     # The QuickPlay, Locator, registration and side prompt checks write their
     # faces as pictures with --frames DIR.
-    if(test_id STREQUAL "ad-banner" OR test_id STREQUAL "quickplay" OR test_id STREQUAL "locator" OR
+    if(test_id STREQUAL "quickplay" OR test_id STREQUAL "locator" OR
        test_id STREQUAL "registration" OR test_id STREQUAL "registration-form" OR
        test_id STREQUAL "side-prompt")
       target_link_libraries(oa-boneyards-console-${test_id} PRIVATE oa-formats-png)

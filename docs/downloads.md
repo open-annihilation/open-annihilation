@@ -275,7 +275,7 @@ waiting, running or paused, and during a game.
 The package's line in the Library says why, naming the reason once, and
 **Retry** tries again ([the download queue](library.md#the-download-queue)). A
 package the installer refuses says the installer's own reason, such as "The
-folder cavedog-evad-river-delta does not hold this map pack. It is left as
+folder ridge-evad-river-delta does not hold this map pack. It is left as
 it is."
 
 A replay that needs a mod, a map pack, a mutator or an expansion fetches

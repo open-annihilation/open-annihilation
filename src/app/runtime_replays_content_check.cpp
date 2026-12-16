@@ -78,6 +78,7 @@
 // nothing.
 
 #include "library_host.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "map_packs.hpp"
 #include "oa_layer.hpp"
 #include "oa_layer_check.hpp"
@@ -134,6 +135,8 @@
 namespace oa::app {
 
 namespace {
+
+using oa::formats::content_needs::developer_tilesets_id;
 
 namespace fs = std::filesystem;
 namespace library = oa::ui::library;
@@ -1061,7 +1064,7 @@ void Runtime::check_replays_content() {
 
         if (phase.empty()) {
             std::string chosen;
-            for (const char* id : {"music", "cavedog-tilesets"}) {
+            for (const char* id : {"music", developer_tilesets_id}) {
                 if (lists_id(kept_content_bundles(), id)) {
                     chosen = id;
                     break;

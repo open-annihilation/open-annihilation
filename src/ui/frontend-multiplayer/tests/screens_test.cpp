@@ -1798,7 +1798,6 @@ struct PackProbe {
 /// Writes the pack map's files into a folder the test mounts.
 bool write_pack_folder(const std::filesystem::path& folder) {
     std::error_code error;
-    std::filesystem::remove_all(folder, error);
     if (!std::filesystem::create_directories(folder / "maps", error))
         return false;
     const char* ota = "[GlobalHeader]\n"
@@ -1859,7 +1858,7 @@ const std::string& map_row_key(const mp::Control& list, std::size_t row) {
 /// The words a map list shows, and choosing a row by those words or by its name.
 void check_map_list_words() {
     const mp::MapListFact rows[] = {
-        {"comet@sample-comet", "Comet Catcher", {}, "Cavedog: Comet Catcher", true},
+        {"comet@sample-comet", "Comet Catcher", {}, "Maps from the developer", true},
         {"Comet Catcher", {}, {}, {}, false},
         {"ponds@sample-ponds", "A Plethora of Ponds", {}, "Sample Ponds", true},
         {"ashes@archipelago", {}, "Isle of Ashes", "Archipelago Pack", true},
@@ -1878,7 +1877,7 @@ void check_map_list_words() {
     expect(texts.size() == keys.size(), "every row has words");
     if (texts.size() != keys.size())
         return;
-    expect(texts[0] == "Comet Catcher (Cavedog: Comet Catcher)", "a shared title names the pack");
+    expect(texts[0] == "Comet Catcher (Maps from the developer)", "a shared title names the pack");
     expect(texts[1] == "Comet Catcher", "a base map keeps its file name");
     expect(texts[2] == "A Plethora of Ponds", "a pack map shows its index title");
     expect(texts[3] == "Isle of Ashes", "a pack map with no index name shows the map file's title");
@@ -1909,7 +1908,7 @@ void check_map_list_words() {
         catalogue.add(
             "[needs {name}]\n{\nde=braucht {name};\n}\n"
             "[for {name}]\n{\nde=für {name};\n}\n"
-            "[Cavedog units]\n{\nde=Cavedog-Einheiten;\n}\n"
+            "[Units from the developer]\n{\nde=Einheiten des Entwicklers;\n}\n"
         ),
         "the catalogue reads"
     );
@@ -1919,7 +1918,7 @@ void check_map_list_words() {
         return;
     oa::data::languages::set_interface_language(&catalogue, *german);
     const mp::MapListFact greyed[] = {
-        {"moon@sample", "Moon Pond", {}, "Moon Pack", true, "needs Cavedog units"},
+        {"moon@sample", "Moon Pond", {}, "Moon Pack", true, "needs Units from the developer"},
         {"ridge@sample", "Ridge Pond", {}, "Ridge Pack", true, "for ridge"},
     };
     const std::vector<std::string> german_texts = mp::map_list_texts(greyed);
@@ -1928,7 +1927,7 @@ void check_map_list_words() {
     if (german_texts.size() != 2)
         return;
     expect(
-        german_texts[0] == "Moon Pond  braucht Cavedog-Einheiten",
+        german_texts[0] == "Moon Pond  braucht Einheiten des Entwicklers",
         ("an expansion's name is translated: " + german_texts[0]).c_str()
     );
     expect(
@@ -2148,7 +2147,7 @@ void check_pack_map_titles(Driver& d) {
                     "16x16",
                     8,
                     "Comet Catcher",
-                    "Cavedog: Comet Catcher"
+                    "Maps from the developer"
                 };
                 return true;
             }
@@ -2209,7 +2208,7 @@ void check_pack_map_titles(Driver& d) {
         "A Plethora of Ponds",
         "Coast To Coast",
         "Comet Catcher",
-        "Comet Catcher (Cavedog: Comet Catcher)",
+        "Comet Catcher (Maps from the developer)",
     };
     const std::vector<std::string> shown(names->items.begin(), names->items.end());
     const std::vector<std::string> keys(names->item_keys.begin(), names->item_keys.end());
@@ -2386,7 +2385,7 @@ void check_pack_map_page(Driver& d) {
 /// The battle room lists an installed pack map, mounts it, refuses one, and a
 /// joiner without it sees the name the host sent.
 void check_pack_maps(Driver& d) {
-    const auto folder = std::filesystem::temp_directory_path() / "oa-p13-isle-of-ashes@archipelago";
+    const auto folder = oa::test::make_scratch_directory("oa-p13-isle-of-ashes@archipelago");
 
     struct Guard {
         std::filesystem::path folder;

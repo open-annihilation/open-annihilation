@@ -10,6 +10,7 @@
 // with the sample numbers, the status lines, the bylines, the playing note,
 // the queue lines and every text.
 #include "oa/data/languages.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/mod_profile/registry.hpp"
 #include "oa/data/mutators/verdicts.hpp"
@@ -36,6 +37,9 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
+using oa::formats::content_needs::developer_tilesets_id;
 
 namespace lib = oa::ui::library;
 namespace languages = oa::data::languages;
@@ -1577,6 +1581,10 @@ void test_status_lines_and_bylines() {
     lib::Listing named = listing(core, Kind::mod, "named", "Named");
     named.author = "Fixture Author";
     inputs.listings.push_back(named);
+    // A listing without a registry does not give a local entry a byline.
+    lib::Entry local;
+    local.listing = &named;
+    OA_CHECK_TEXT(lib::byline(local), "");
     lib::Listing unnamed = listing(core, Kind::mod, "unnamed", "Unnamed");
     unnamed.author.clear();
     unnamed.publisher.clear();
@@ -2407,9 +2415,9 @@ void test_added_package_count() {
     listed.playing_mod = lib::PlayingMod{"Basalt", "2.1", std::nullopt};
     // Bundles copied from an installation are the player's game, not added
     // packages; an expansion a registry delivered is.
-    listed.content.copied = {"totala", "totala-demo", "cavedog-units", "campaign"};
+    listed.content.copied = {"totala", "totala-demo", developer_units_id, "campaign"};
     OA_CHECK(lib::added_package_count(listed) == 4);
-    listed.content.downloaded = {"cavedog-units"};
+    listed.content.downloaded = {developer_units_id};
     OA_CHECK(lib::added_package_count(listed) == 5);
     listed.installed.push_back(
         installed(core, Kind::mutator, "counted-mutator", "Counted Mutator")
@@ -2675,10 +2683,10 @@ void test_expansion_pills() {
     OA_CHECK(!holds_id(library.content.expansions, "campaign"));
     OA_CHECK(!holds_id(library.content.expansions, "core-contingency"));
 
-    inputs.content.copied = {"campaign", "cavedog-units"};
+    inputs.content.copied = {"campaign", developer_units_id};
     inputs.content.enabled = {};
     lib::refresh(library, inputs);
-    const lib::ContentPress refused = lib::press_expansion(library, "cavedog-units");
+    const lib::ContentPress refused = lib::press_expansion(library, developer_units_id);
     OA_CHECK(refused.kind == lib::ContentPressKind::none);
     OA_CHECK(!library.content.edited);
 
@@ -2768,10 +2776,10 @@ std::string_view ukrainian_bundles(void*, std::string_view english) {
         return "Кампанія";
     if (english == "Music")
         return "Музика";
-    if (english == "Cavedog units")
-        return "Підрозділи Cavedog";
-    if (english == "Cavedog tilesets")
-        return "Набори тайлів Cavedog";
+    if (english == "Units from the developer")
+        return "Підрозділи від розробника";
+    if (english == "Tilesets from the developer")
+        return "Набори тайлів від розробника";
     return english;
 }
 
@@ -2780,8 +2788,10 @@ std::string_view ukrainian_bundles(void*, std::string_view english) {
 void test_expansion_names_translated() {
     lib::Inputs inputs;
     inputs.content.base_id = "totala";
-    inputs.content.copied = {"totala", "campaign", "music", "cavedog-units", "cavedog-tilesets"};
-    inputs.content.enabled = {"campaign", "music", "cavedog-tilesets"};
+    inputs.content.copied = {
+        "totala", "campaign", "music", developer_units_id, developer_tilesets_id
+    };
+    inputs.content.enabled = {"campaign", "music", developer_tilesets_id};
     lib::Library library;
     library.text.shown = ukrainian_bundles;
     lib::refresh(library, inputs);
@@ -2789,14 +2799,14 @@ void test_expansion_names_translated() {
     const lib::ActiveContent face = lib::active_content(library);
     const lib::ExpansionPill* campaign = pill_of(face, "campaign");
     const lib::ExpansionPill* music = pill_of(face, "music");
-    const lib::ExpansionPill* units = pill_of(face, "cavedog-units");
-    const lib::ExpansionPill* tilesets = pill_of(face, "cavedog-tilesets");
+    const lib::ExpansionPill* units = pill_of(face, developer_units_id);
+    const lib::ExpansionPill* tilesets = pill_of(face, developer_tilesets_id);
     OA_CHECK(campaign != nullptr && campaign->text == "Кампанія");
     OA_CHECK(music != nullptr && music->text == "Музика");
-    OA_CHECK(units != nullptr && units->text == "Підрозділи Cavedog");
-    OA_CHECK(tilesets != nullptr && tilesets->text == "Набори тайлів Cavedog");
+    OA_CHECK(units != nullptr && units->text == "Підрозділи від розробника");
+    OA_CHECK(tilesets != nullptr && tilesets->text == "Набори тайлів від розробника");
     for (const lib::ExpansionPill& pill : face.pills)
-        OA_CHECK(pill.text.find("Cavedog units") == std::string::npos);
+        OA_CHECK(pill.text.find("Units from the developer") == std::string::npos);
 
     // The hint after a press names the expansion in the language.
     OA_CHECK(lib::press_expansion(library, "campaign").kind == lib::ContentPressKind::redraw);
@@ -2812,7 +2822,7 @@ void test_expansion_names_translated() {
         saw_retail = true;
         OA_CHECK(
             row.expansions ==
-            std::vector<std::string>({"Кампанія", "Музика", "Набори тайлів Cavedog"})
+            std::vector<std::string>({"Кампанія", "Музика", "Набори тайлів від розробника"})
         );
     }
     OA_CHECK(saw_retail);
@@ -2855,14 +2865,14 @@ void test_expansion_download() {
     inputs.registries = {built_in, added};
 
     lib::DownloadableExpansion units;
-    units.id = "cavedog-units";
+    units.id = developer_units_id;
     units.registry = std::string(core);
-    units.name = "Cavedog units";
+    units.name = "Units from the developer";
     units.extends = {"totala"};
     lib::DownloadableExpansion from_added = units;
     from_added.registry = std::string(example);
     lib::DownloadableExpansion nowhere;
-    nowhere.id = "cavedog-units";
+    nowhere.id = developer_units_id;
     nowhere.registry = std::string(core);
     nowhere.extends = {};
     inputs.downloadable_expansions = {nowhere, from_added, units};
@@ -2870,10 +2880,10 @@ void test_expansion_download() {
     lib::Library library;
     lib::refresh(library, inputs);
     const lib::ActiveContent offered = lib::active_content(library);
-    const lib::ExpansionPill* units_pill = pill_of(offered, "cavedog-units");
+    const lib::ExpansionPill* units_pill = pill_of(offered, developer_units_id);
     const lib::ExpansionPill* tactics = pill_of(offered, "battle-tactics");
     OA_CHECK(units_pill != nullptr && units_pill->face == lib::ExpansionFace::off);
-    OA_CHECK(units_pill != nullptr && units_pill->text == "Cavedog units");
+    OA_CHECK(units_pill != nullptr && units_pill->text == "Units from the developer");
     OA_CHECK(units_pill != nullptr && units_pill->arrow == lib::ExpansionArrow::get);
     OA_CHECK(units_pill != nullptr && units_pill->arrow_enabled);
     OA_CHECK(units_pill != nullptr && units_pill->download_registry == core);
@@ -2885,58 +2895,60 @@ void test_expansion_download() {
     OA_CHECK(add.kind == lib::ContentPressKind::add);
     OA_CHECK(!holds_id(library.content.expansions, "battle-tactics"));
 
-    const lib::ContentPress got = lib::press_expansion(library, "cavedog-units");
+    const lib::ContentPress got = lib::press_expansion(library, developer_units_id);
     OA_CHECK(got.kind == lib::ContentPressKind::download);
-    OA_CHECK(got.expansion == "cavedog-units");
+    OA_CHECK(got.expansion == developer_units_id);
     OA_CHECK(got.registry == core);
-    OA_CHECK(holds_id(library.content.downloads, "cavedog-units"));
+    OA_CHECK(holds_id(library.content.downloads, developer_units_id));
     OA_CHECK(!library.content.edited);
     OA_CHECK(!library.content.applied);
-    OA_CHECK(!holds_id(library.content.expansions, "cavedog-units"));
+    OA_CHECK(!holds_id(library.content.expansions, developer_units_id));
 
     lib::Inputs queued_inputs = library.inputs;
-    lib::QueueItem downloading = queued(core, "cavedog-units", "Cavedog units", Phase::downloading);
+    lib::QueueItem downloading =
+        queued(core, developer_units_id, "Old catalogue label", Phase::downloading);
     downloading.expansion = true;
     downloading.done_bytes = 19083674;
     downloading.total_bytes = 64 * mib;
     queued_inputs.queue.push_back(downloading);
     lib::refresh(library, queued_inputs);
-    OA_CHECK(holds_id(library.content.downloads, "cavedog-units"));
+    OA_CHECK(holds_id(library.content.downloads, developer_units_id));
     const lib::ActiveContent busy_face = lib::active_content(library);
-    const lib::ExpansionPill* busy = pill_of(busy_face, "cavedog-units");
+    const lib::ExpansionPill* busy = pill_of(busy_face, developer_units_id);
     OA_CHECK(busy != nullptr && busy->arrow == lib::ExpansionArrow::cancel && busy->arrow_enabled);
     OA_CHECK(lib::active_content(library).hint.find("Downloading") != std::string::npos);
     OA_CHECK(lib::queue_lines(library).first.find("Downloading") != std::string::npos);
-    OA_CHECK(lib::queue_lines(library).first.find("Cavedog units") != std::string::npos);
+    OA_CHECK(lib::queue_lines(library).first.find("Units from the developer") != std::string::npos);
 
-    const lib::ContentPress stopped = lib::press_expansion(library, "cavedog-units");
+    const lib::ContentPress stopped = lib::press_expansion(library, developer_units_id);
     OA_CHECK(stopped.kind == lib::ContentPressKind::cancel_download);
     OA_CHECK(stopped.registry == core);
-    OA_CHECK(!holds_id(library.content.downloads, "cavedog-units"));
+    OA_CHECK(!holds_id(library.content.downloads, developer_units_id));
 
     lib::Inputs failed_inputs = library.inputs;
     failed_inputs.queue.clear();
-    lib::QueueItem failed = queued(core, "cavedog-units", "Cavedog units", Phase::failed);
+    lib::QueueItem failed =
+        queued(core, developer_units_id, "Units from the developer", Phase::failed);
     failed.expansion = true;
     failed.retryable = true;
     failed.problem = "The server could not be reached";
     failed_inputs.queue.push_back(failed);
     lib::refresh(library, failed_inputs);
     const lib::ActiveContent again_face = lib::active_content(library);
-    const lib::ExpansionPill* again = pill_of(again_face, "cavedog-units");
+    const lib::ExpansionPill* again = pill_of(again_face, developer_units_id);
     OA_CHECK(again != nullptr && again->arrow == lib::ExpansionArrow::retry);
-    const lib::ContentPress retried = lib::press_expansion(library, "cavedog-units");
+    const lib::ContentPress retried = lib::press_expansion(library, developer_units_id);
     OA_CHECK(retried.kind == lib::ContentPressKind::retry_download);
-    OA_CHECK(holds_id(library.content.downloads, "cavedog-units"));
+    OA_CHECK(holds_id(library.content.downloads, developer_units_id));
 
     lib::Inputs stuck_inputs = library.inputs;
     stuck_inputs.queue[0].retryable = false;
     lib::refresh(library, stuck_inputs);
     const lib::ActiveContent stuck_face = lib::active_content(library);
-    const lib::ExpansionPill* stuck = pill_of(stuck_face, "cavedog-units");
+    const lib::ExpansionPill* stuck = pill_of(stuck_face, developer_units_id);
     OA_CHECK(stuck != nullptr && !stuck->arrow);
     OA_CHECK(lib::active_content(library).hint == "The server could not be reached");
-    OA_CHECK(lib::press_expansion(library, "cavedog-units").kind == lib::ContentPressKind::none);
+    OA_CHECK(lib::press_expansion(library, developer_units_id).kind == lib::ContentPressKind::none);
 
     lib::Inputs during = library.inputs;
     during.queue[0].phase = Phase::downloading;
@@ -2944,7 +2956,7 @@ void test_expansion_download() {
     during.in_match = true;
     lib::refresh(library, during);
     OA_CHECK(
-        lib::press_expansion(library, "cavedog-units").kind ==
+        lib::press_expansion(library, developer_units_id).kind ==
         lib::ContentPressKind::cancel_download
     );
     library.content.downloads.clear();
@@ -2952,7 +2964,7 @@ void test_expansion_download() {
     during.content.locked = true;
     during.queue.clear();
     lib::refresh(library, during);
-    OA_CHECK(lib::press_expansion(library, "cavedog-units").kind == lib::ContentPressKind::none);
+    OA_CHECK(lib::press_expansion(library, developer_units_id).kind == lib::ContentPressKind::none);
 
     lib::Inputs quiet = library.inputs;
     quiet.content.locked = false;
@@ -2962,10 +2974,10 @@ void test_expansion_download() {
     library.content.downloads.clear();
     lib::refresh(library, quiet);
     const lib::ActiveContent off_face = lib::active_content(library);
-    const lib::ExpansionPill* off = pill_of(off_face, "cavedog-units");
+    const lib::ExpansionPill* off = pill_of(off_face, developer_units_id);
     OA_CHECK(off != nullptr && off->arrow == lib::ExpansionArrow::get && !off->arrow_enabled);
     OA_CHECK(lib::active_content(library).hint.find("Downloads from") != std::string::npos);
-    OA_CHECK(lib::press_expansion(library, "cavedog-units").kind == lib::ContentPressKind::none);
+    OA_CHECK(lib::press_expansion(library, developer_units_id).kind == lib::ContentPressKind::none);
 
     // The copy arrived without the expansions it needs. The pill stays off.
     lib::Inputs short_copy = library.inputs;
@@ -2974,29 +2986,29 @@ void test_expansion_download() {
     short_copy.queue.clear();
     lib::refresh(library, short_copy);
     OA_CHECK(
-        lib::press_expansion(library, "cavedog-units").kind == lib::ContentPressKind::download
+        lib::press_expansion(library, developer_units_id).kind == lib::ContentPressKind::download
     );
-    short_copy.content.copied = {"cavedog-units"};
+    short_copy.content.copied = {developer_units_id};
     lib::refresh(library, short_copy);
     OA_CHECK(!library.content.edited);
-    OA_CHECK(!holds_id(library.content.downloads, "cavedog-units"));
-    OA_CHECK(!holds_id(library.content.expansions, "cavedog-units"));
+    OA_CHECK(!holds_id(library.content.downloads, developer_units_id));
+    OA_CHECK(!holds_id(library.content.expansions, developer_units_id));
     const lib::ActiveContent unmet_face = lib::active_content(library);
-    const lib::ExpansionPill* unmet = pill_of(unmet_face, "cavedog-units");
+    const lib::ExpansionPill* unmet = pill_of(unmet_face, developer_units_id);
     OA_CHECK(unmet != nullptr && unmet->face == lib::ExpansionFace::off && !unmet->arrow);
 
     lib::Library arriving;
     lib::Inputs copied = inputs;
     lib::refresh(arriving, copied);
     OA_CHECK(
-        lib::press_expansion(arriving, "cavedog-units").kind == lib::ContentPressKind::download
+        lib::press_expansion(arriving, developer_units_id).kind == lib::ContentPressKind::download
     );
-    copied.content.copied = {"campaign", "core-contingency", "cavedog-units"};
+    copied.content.copied = {"campaign", "core-contingency", developer_units_id};
     lib::refresh(arriving, copied);
     const lib::ActiveContent on_face = lib::active_content(arriving);
-    const lib::ExpansionPill* on = pill_of(on_face, "cavedog-units");
+    const lib::ExpansionPill* on = pill_of(on_face, developer_units_id);
     OA_CHECK(on != nullptr && on->face == lib::ExpansionFace::on && !on->arrow);
-    OA_CHECK(holds_id(arriving.content.expansions, "cavedog-units"));
+    OA_CHECK(holds_id(arriving.content.expansions, developer_units_id));
     OA_CHECK(holds_id(arriving.content.expansions, "campaign"));
     OA_CHECK(holds_id(arriving.content.expansions, "core-contingency"));
     OA_CHECK(arriving.content.edited);
@@ -3005,22 +3017,49 @@ void test_expansion_download() {
         lib::active_content(arriving).hint.find("turns on when the Library closes") !=
         std::string::npos
     );
-    OA_CHECK(!holds_id(arriving.content.downloads, "cavedog-units"));
+    OA_CHECK(!holds_id(arriving.content.downloads, developer_units_id));
 
     // A queue item for the expansion is not a mod row, even when a mod shares its key.
     lib::Inputs collided = copied;
     collided.content.copied.clear();
     collided.content.enabled.clear();
-    lib::Listing same_key = listing(core, Kind::mod, "cavedog-units", "Not the expansion");
+    lib::Listing same_key = listing(core, Kind::mod, developer_units_id, "Not the expansion");
     collided.listings.push_back(same_key);
-    lib::QueueItem row = queued(core, "cavedog-units", "Cavedog units", Phase::downloading);
+    lib::QueueItem row =
+        queued(core, developer_units_id, "Units from the developer", Phase::downloading);
     row.expansion = true;
     collided.queue = {row};
     lib::Library rows;
     lib::refresh(rows, std::move(collided));
-    const lib::Entry* entry = at(rows, core, Kind::mod, "cavedog-units");
+    const lib::Entry* entry = at(rows, core, Kind::mod, developer_units_id);
     OA_CHECK(entry != nullptr && entry->queued == nullptr);
-    OA_CHECK(lib::queue_lines(rows).first.find("Cavedog units") != std::string::npos);
+    OA_CHECK(lib::queue_lines(rows).first.find("Units from the developer") != std::string::npos);
+}
+
+/// Only the two renamed expansions take a new queue label. Other downloads
+/// keep the catalogue name, even a mod sharing an expansion's key.
+void test_expansion_queue_names() {
+    lib::Inputs inputs;
+    inputs.queue = {
+        queued(core, developer_tilesets_id, "Old tilesets", Phase::downloading),
+        queued(core, developer_units_id, "Old units", Phase::downloading),
+        queued(core, "campaign", "Campaign download", Phase::downloading),
+        queued(core, developer_units_id, "A separate mod", Phase::downloading),
+    };
+    inputs.queue[0].expansion = true;
+    inputs.queue[1].expansion = true;
+    inputs.queue[2].expansion = true;
+    lib::Library library;
+    library.text.shown = ukrainian_bundles;
+    lib::refresh(library, std::move(inputs));
+    const auto& queue = library.inputs.queue;
+    OA_CHECK(queue.size() == 4);
+    if (queue.size() == 4) {
+        OA_CHECK_TEXT(queue[0].name, "Набори тайлів від розробника");
+        OA_CHECK_TEXT(queue[1].name, "Підрозділи від розробника");
+        OA_CHECK_TEXT(queue[2].name, "Campaign download");
+        OA_CHECK_TEXT(queue[3].name, "A separate mod");
+    }
 }
 
 /// The base game chooser marks a game and keeps the choice on the draft.
@@ -6996,6 +7035,7 @@ int main() {
     test_base_game();
     test_expansion_pills();
     test_expansion_download();
+    test_expansion_queue_names();
     test_expansion_names_translated();
     test_base_chooser();
     test_base_chooser_through_refresh();

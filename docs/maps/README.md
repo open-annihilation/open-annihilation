@@ -87,7 +87,7 @@ is Total Annihilation. A Total Annihilation pack with a map that clashes
 with them is refused ([whether a map fits](#whether-a-map-fits)), and so is one with
 a map that places a feature none of them defines, naming it:
 **MAP PACK NOT INSTALLED** names the file and why. Core Contingency's
-water metal (`ArchiAquaOre1` to `ArchiAquaOre3`), which Cavedog's Starfish
+water metal (`ArchiAquaOre1` to `ArchiAquaOre3`), which Starfish
 Isle, Tropical Paradise and Long Lakes place, is defined in Core
 Contingency's own archive, so those packs install while Core Contingency
 is on. A pack is refused too
@@ -116,7 +116,7 @@ a saved game; the pack refuses a map whose name would not.
 The map browser, the skirmish map list and the battle room's map list show
 a map's own title, "Isle of Ashes". When that title would read the same as
 another row, the pack map's row adds its pack's name in brackets, "Comet
-Catcher (Cavedog: Comet Catcher)". Choosing the map, the battle room's
+Catcher (Maps from the developer)". Choosing the map, the battle room's
 name sent to other players, a saved game and GET MAP use its name,
 `isle_of_ashes@archipelago`. A 3.1c player's battle room receives that
 name too. The game's own maps stay listed by their file names.
@@ -149,7 +149,7 @@ another map, when the match ends, and on the main menu.
 
 Some mods ship their own OTA for a map the game does not include, without
 the map's terrain: Total Mayhem carries its settings, such as the computer
-player's profile, for Cavedog's downloadable maps. Played over the game
+player's profile, for the developer's downloadable maps. Played over the game
 alone, such an OTA has nothing to play on, so the lists leave it out, as
 they leave out any map whose terrain no file holds. The log names those
 maps once each time the lists are built:

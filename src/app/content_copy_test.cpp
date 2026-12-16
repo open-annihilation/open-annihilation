@@ -9,6 +9,7 @@
 // or of an expansion the source holds, at another size stops the copy
 // before anything is copied.
 #include "oa/app/content_copy.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/platform/file_clone.hpp"
 #include "oa/platform/files.hpp"
@@ -31,6 +32,9 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
+using oa::formats::content_needs::developer_tilesets_id;
 namespace fs = std::filesystem;
 
 struct SourceStamp {
@@ -1275,8 +1279,8 @@ void test_published_installer_listing() {
              "core-contingency",
              "battle-tactics",
              "music",
-             "cavedog-units",
-             "cavedog-tilesets",
+             developer_units_id,
+             developer_tilesets_id,
              "boneyards"},
             {"TADemo.hpi"},
         },
@@ -1288,7 +1292,7 @@ void test_published_installer_listing() {
              "core-contingency",
              "battle-tactics",
              "music",
-             "cavedog-tilesets",
+             developer_tilesets_id,
              "boneyards"},
             {"TADemo.hpi",
              "music/0.mp3",
@@ -1308,7 +1312,7 @@ void test_published_installer_listing() {
              "core-contingency",
              "battle-tactics",
              "music",
-             "cavedog-tilesets",
+             developer_tilesets_id,
              "boneyards"},
             {"TADemo.hpi",
              "afark.ufo",

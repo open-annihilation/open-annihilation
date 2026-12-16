@@ -177,7 +177,7 @@ void check_recognition() {
     const chooser::SourceAccount expansion =
         chooser::describe_source("tiles", 0, true, tiles, demo_installer_bytes);
     OA_CHECK(expansion.recognised && !expansion.choosable);
-    OA_CHECK(expansion.what == "Cavedog tilesets");
+    OA_CHECK(expansion.what == "Tilesets from the developer");
 
     const chooser::SourceAccount empty =
         chooser::describe_source("Downloads", 0, true, {}, demo_installer_bytes);
@@ -960,7 +960,7 @@ void check_order_and_filter() {
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--write-digests") {
         std::fputs(digest_lines().c_str(), stdout);
-        return 0;
+        return oa::test::check_exit_status();
     }
     check_digests(argc == 2 ? argv[1] : nullptr);
     check_recognition();

@@ -15,6 +15,7 @@
 // bundle hashes.
 
 #include "oa/app/content_copy.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/audio/music_disc.hpp"
@@ -46,12 +47,16 @@
 
 namespace {
 
+using oa::formats::content_needs::developer_units_id;
+using oa::formats::content_needs::developer_tilesets_id;
+
 namespace fs = std::filesystem;
 using namespace oa::app;
 namespace bundles = oa::data::content_bundles;
 
-constexpr std::string_view kEveryExpansion = "totala:campaign,core-contingency,battle-tactics,"
-                                             "music,cavedog-units,cavedog-tilesets,boneyards";
+const std::string kEveryExpansion =
+    std::string("totala:campaign,core-contingency,battle-tactics,music,") + developer_units_id +
+    "," + developer_tilesets_id + ",boneyards";
 
 /// Compares two strings without regard to ASCII case.
 ///
@@ -288,7 +293,10 @@ void check_composed_mount(const fs::path& scratch) {
     OA_CHECK(!hpis.empty() && hpis.back() == "worlds.hpi");
 
     const std::optional<GameDirectory> without_tactics = mount_of(
-        user, "totala:campaign,core-contingency,music,cavedog-units,cavedog-tilesets", values
+        user,
+        std::string("totala:campaign,core-contingency,music,") + developer_units_id + "," +
+            developer_tilesets_id,
+        values
     );
     OA_CHECK(without_tactics.has_value());
     if (without_tactics) {

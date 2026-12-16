@@ -69,12 +69,13 @@ None. The table is fixed for the process. Pointers from `find_bundle`,
 ## Invariants
 
 - The ids are `totala`, `totala-demo`, `campaign`, `core-contingency`,
-  `battle-tactics`, `music`, `cavedog-units`, `cavedog-tilesets`,
+  `battle-tactics`, `music`, the developer's unit and tileset ids,
   `boneyards`, `kingdoms`, `iron-plague` and `kingdoms-demo`.
+  `oa-tool expansions` lists the expansion ids in table order.
 - Campaign, music, the tilesets and `boneyards` extend `totala` and need no
-  expansion. Core Contingency and Battle Tactics need the campaign. Cavedog
-  units need Core Contingency. The Iron Plague extends `kingdoms` and needs
-  no other expansion. Nothing extends `totala-demo` or `kingdoms-demo`.
+  expansion. Core Contingency and Battle Tactics need the campaign. The
+  developer's units need Core Contingency. The Iron Plague extends
+  `kingdoms` and needs no other expansion. Nothing extends `totala-demo` or `kingdoms-demo`.
 - A file's copy name, or a source name, plus its size, belongs to one file.
 - Results that list bundles follow the table's order.
 - The installer archive `totala3.hpi` and the sample `Example.ufo` are not

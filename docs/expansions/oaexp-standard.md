@@ -69,6 +69,10 @@ string: an unquoted `1` is refused, so write `"1"`.
 `author` may hold `name` and `email`. `packaging` may hold `revision`,
 `date` and `packager`. Any other key under either of them is refused.
 
+For **Units from the developer** and **Tilesets from the developer**, the
+installer also accepts the earlier English name of the same expansion.
+The id stays the same. Use the current name in a new package.
+
 ## 4. The files
 
 The other files are the expansion's files. Each copy name, size and
@@ -130,13 +134,13 @@ manifest requires the English name; the catalogue entry does not.
 
 ```yaml
 oaexp: 1
-id: cavedog-units
-name: Cavedog units
+id: core-contingency
+name: Core Contingency
 version: "1"
 extends:
   - totala
 needs:
-  - core-contingency
+  - campaign
 author:
   name: Ridge
   email: ridge@example.com
@@ -147,7 +151,7 @@ packaging:
 ```
 
 The archive also holds each file the built-in table names for
-`cavedog-units`, each at that file's size and SHA-256. A catalogue entry
+`core-contingency`, each at that file's size and SHA-256. A catalogue entry
 for the same package names `kind`, `id`, `version`, `file`, `sha256`,
 `size` and `extends`, and the file's last segment is the digest plus
 `.oaexp`.

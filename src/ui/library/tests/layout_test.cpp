@@ -23,6 +23,7 @@
 // The synthetic font's glyph for byte b is 2 + b % 4 columns by 8 rows.
 
 #include "oa/formats/fnt.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/test/check.hpp"
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/kit/components.hpp"
@@ -56,6 +57,8 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
 
 namespace kit = oa::ui::kit;
 namespace lib = oa::ui::library;
@@ -3608,8 +3611,8 @@ int32_t package_row_height(kit::SizeClass size_class) {
     return metrics.row_height;
 }
 
-/// A built-in Open Annihilation package shows the OA mark, and a Cavedog one
-/// the bone. The same authors from an added registry, or sideloaded, show
+/// Built-in packages show the OA mark for Open Annihilation and a bone
+/// for the developer. The same authors from an added registry, or sideloaded, show
 /// none. A named author that is not a maker does not fall through. A listing
 /// that names no author shows no mark, whatever its publisher says. The
 /// fixture's language pack names its author. A built-in registry's card
@@ -3619,8 +3622,12 @@ void maker_marks_follow_the_registry() {
     OA_CHECK(lib::package_maker(" OpenAnnihilation ") == lib::PackageMaker::open_annihilation);
     OA_CHECK(lib::package_maker("oPeN aNnIhIlAtIoN") == lib::PackageMaker::open_annihilation);
     OA_CHECK(lib::package_maker("\tOA team") == lib::PackageMaker::open_annihilation);
-    OA_CHECK(lib::package_maker("Cavedog Entertainment") == lib::PackageMaker::cavedog);
-    OA_CHECK(lib::package_maker("  cavedog entertainment") == lib::PackageMaker::cavedog);
+    OA_CHECK(lib::package_maker("the developer") == lib::PackageMaker::developer);
+    OA_CHECK(lib::package_maker(" The Developer ") == lib::PackageMaker::developer);
+    // Existing manifests must keep their mark and use the current byline.
+    constexpr std::string_view previous_author = "  Cavedog Entertainment";
+    OA_CHECK(lib::package_maker(previous_author) == lib::PackageMaker::developer);
+    OA_CHECK(lib::author_byline(previous_author, {}) == "by the developer");
     OA_CHECK(lib::package_maker("Open  Annihilation") == lib::PackageMaker::none);
     OA_CHECK(lib::package_maker("the Ridge team") == lib::PackageMaker::none);
 
@@ -3629,7 +3636,7 @@ void maker_marks_follow_the_registry() {
         if (listing.registry == fixture::core && listing.key == "ridge")
             listing.author = " openannihilation ";
         else if (listing.registry == fixture::core && listing.key == "bastion")
-            listing.author = "Cavedog Entertainment";
+            listing.author = previous_author;
         else if (listing.registry == fixture::core && listing.key == "ironclad") {
             listing.publisher = "Open Annihilation";
             listing.author = "Another studio";
@@ -3660,7 +3667,7 @@ void maker_marks_follow_the_registry() {
     loose.kind = lib::Kind::mod;
     loose.key = "loose-bone";
     loose.name = "Loose Bone";
-    loose.author = "Cavedog Entertainment";
+    loose.author = "the developer";
     loose.folder = "loose-bone";
     loose.version = "1.0";
     inputs.installed.push_back(std::move(loose));
@@ -3709,7 +3716,7 @@ void maker_marks_follow_the_registry() {
         shown(lib::Tab::mods, "bastion"),
         "library.row.fixture-core.bastion",
         kit::MakerMark::bone,
-        "Bastion · Cavedog Entertainment"
+        "Bastion · the developer"
     );
     expect_mark(
         shown(lib::Tab::mods, "frontier"),
@@ -3760,7 +3767,7 @@ void maker_marks_follow_the_registry() {
         if (registry.id == fixture::core)
             registry.author = "Open Annihilation";
         else if (registry.id == fixture::added)
-            registry.author = "Cavedog Entertainment";
+            registry.author = "the developer";
     }
     lib::set_tab(library, lib::Tab::registries);
     lib::set_query(library, "");
@@ -4578,10 +4585,11 @@ void active_maps_fill_scroll_and_filter() {
 void expansion_download_arrow_sits_inside_the_pill() {
     const kit::Frame regular = fixture::frames()[1].frame;
     lib::Inputs inputs = fixture::fixture_inputs();
+    const std::string units_control = std::string("library.active.expansion.") + developer_units_id;
     lib::DownloadableExpansion units;
-    units.id = "cavedog-units";
+    units.id = developer_units_id;
     units.registry = std::string(fixture::core);
-    units.name = "Cavedog units";
+    units.name = "Units from the developer";
     units.extends = {"totala"};
     inputs.downloadable_expansions.push_back(std::move(units));
     lib::Library library;
@@ -4593,9 +4601,8 @@ void expansion_download_arrow_sits_inside_the_pill() {
     OA_EXPECT_NONE(order_problems(list), "expansion arrow");
     OA_EXPECT_NONE(name_problems(list), "expansion arrow");
     OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), "expansion arrow");
-    const kit::Control* pill = fixture::named(list, "library.active.expansion.cavedog-units");
-    const kit::Control* separate =
-        fixture::named(list, "library.active.expansion.cavedog-units.get");
+    const kit::Control* pill = fixture::named(list, units_control);
+    const kit::Control* separate = fixture::named(list, units_control + ".get");
     const kit::Control* add = fixture::named(list, "library.active.expansion.campaign");
     OA_CHECK(pill != nullptr && separate == nullptr && add != nullptr);
     OA_CHECK(pill != nullptr && pill->text.find("Add from") == std::string::npos);
@@ -4614,10 +4621,9 @@ void expansion_download_arrow_sits_inside_the_pill() {
         OA_CHECK(look != nullptr && look->icon == kit::StateIcon::download_arrow);
         OA_CHECK(pill_item->rect.x == pill->rect.x && pill_item->rect.width == pill->rect.width);
     }
-    const lib::ScreenResult result =
-        click(library, state, list, "library.active.expansion.cavedog-units");
+    const lib::ScreenResult result = click(library, state, list, units_control);
     OA_CHECK(result.action == lib::Action::get);
-    OA_CHECK(result.expansion == "cavedog-units");
+    OA_CHECK(result.expansion == developer_units_id);
     OA_CHECK(result.registry == fixture::core);
     OA_CHECK(result.entry.key.empty());
     OA_CHECK(library.content.downloads.size() == 1);
@@ -6939,7 +6945,7 @@ lib::Library with_many_maps() {
     lib::Inputs inputs = fixture::fixture_inputs();
     constexpr std::array<std::string_view, 12> kinds{
         "sea-start",
-        "cavedog",
+        "developer",
         "official",
         "islands",
         "rivers",

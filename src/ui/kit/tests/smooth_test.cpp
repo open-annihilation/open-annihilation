@@ -515,8 +515,8 @@ void the_maker_starts_after_the_drawn_name_at_one_and_a_half() {
     };
     Smooth spaced(700, 90, kOneAndAHalf, modern.get());
     Smooth plain(700, 90, kOneAndAHalf, modern.get());
-    draw(spaced, "  Lake  ", "by Cavedog Entertainment");
-    draw(plain, "Lake", "by Cavedog Entertainment");
+    draw(spaced, "  Lake  ", "by the developer");
+    draw(plain, "Lake", "by the developer");
     OA_CHECK(spaced.pixels.width == plain.pixels.width);
     OA_CHECK(spaced.pixels.height == plain.pixels.height);
     bool matches = true;
@@ -528,7 +528,7 @@ void the_maker_starts_after_the_drawn_name_at_one_and_a_half() {
 
     Smooth named(700, 90, kOneAndAHalf, modern.get());
     Smooth bare(700, 90, kOneAndAHalf, modern.get());
-    draw(named, "Lake", "by Cavedog Entertainment");
+    draw(named, "Lake", "by the developer");
     draw(bare, "Lake", "");
     int leftmost = named.pixels.width;
     for (int y = 0; y < named.pixels.height; ++y)

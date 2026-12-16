@@ -3,6 +3,7 @@
 
 #include "oa/data/content_bundles/expansion_package.hpp"
 
+#include "oa/formats/content_needs.hpp"
 #include "oa/formats/oamod.hpp"
 
 #include <span>
@@ -17,6 +18,19 @@ namespace oamod = oa::formats::oamod;
 using oamod::KeyKind;
 using oamod::Node;
 using oamod::NodeKind;
+
+/// Accepts the earlier English names only on their own packages for compatibility
+/// with existing oaexp.yaml manifests.
+///
+/// @param bundle the expansion named by the manifest id
+/// @param name the name in the manifest
+/// @return whether the name belongs to this expansion
+bool matches_name(const Bundle& bundle, std::string_view name) {
+    return name == bundle.english_name ||
+           (bundle.id == formats::content_needs::developer_units_id && name == "Cavedog units") ||
+           (bundle.id == formats::content_needs::developer_tilesets_id &&
+            name == "Cavedog tilesets");
+}
 
 /// The manifest's format.
 constexpr int64_t format_version = 1;
@@ -266,7 +280,7 @@ bool read_expansion_manifest(
     }
     const Node* name_node = oamod::find_entry(root, "name");
     if (name_node == nullptr || name_node->kind != NodeKind::string ||
-        name_node->text != bundle->english_name || !sized(name_node->text, 1, most_short)) {
+        !matches_name(*bundle, name_node->text) || !sized(name_node->text, 1, most_short)) {
         set_error(error, "name is not the expansion's name");
         return false;
     }
@@ -336,7 +350,7 @@ bool read_expansion_manifest(
         read.packaging.packager = packager->text;
     }
     read.id = bundle->id;
-    read.name = name_node->text;
+    read.name = bundle->english_name;
     read.version = version_node->text;
     read.bundle = bundle;
     manifest = std::move(read);

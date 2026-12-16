@@ -496,8 +496,8 @@ download. The file is read with the other catalogue files, before any
 pack, by the same catalogue a pack's `interface.tdf` is added to. A later
 file replaces a text. The four languages address the player informally
 (German du, French tu, Spanish tú, Italian tu), as games in those
-languages usually do. The names Open Annihilation, OA, Core Prime, Total
-Annihilation and Cavedog Entertainment are left as written. A native
+languages usually do. The names Open Annihilation, OA, Core Prime and Total
+Annihilation are left as written. A native
 speaker should still review each language.
 
 The Simplified Chinese pack's `interface.tdf` translates them for

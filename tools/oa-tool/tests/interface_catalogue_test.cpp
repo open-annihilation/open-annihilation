@@ -229,11 +229,7 @@ void shipped_catalogue_covers_every_word(const std::filesystem::path& catalogue_
                     );
             }
             for (const std::string_view name :
-                 {"Open Annihilation",
-                  "Core Prime",
-                  "Total Annihilation",
-                  "Cavedog Entertainment",
-                  "Steam Input"}) {
+                 {"Open Annihilation", "Core Prime", "Total Annihilation", "Steam Input"}) {
                 if (count_of(translated, name) < count_of(word, name))
                     show(
                         std::string(language->tag) + " translates " + std::string(name) + " in " +

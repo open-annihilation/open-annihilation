@@ -168,8 +168,8 @@ void keeps_a_word_in_one_face() {
     // the hyphen in a word and the Latin words and digits beside it with it.
     OA_CHECK(run_lines(present::split_text("будь-якого", gui)) == Lines({"modern:будь-якого"}));
     OA_CHECK(
-        run_lines(present::split_text("Набори тайлів Cavedog (16)", gui)) ==
-        Lines({"modern:Набори тайлів Cavedog (16)"})
+        run_lines(present::split_text("Набори тайлів Ridge (16)", gui)) ==
+        Lines({"modern:Набори тайлів Ridge (16)"})
     );
     OA_CHECK(run_lines(present::split_text("Mapa1 \u0103", gui)) == Lines({"modern:Mapa1 \u0103"}));
     // English, and the letters the font has, keep the game font.

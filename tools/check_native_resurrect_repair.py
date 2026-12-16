@@ -17,7 +17,7 @@ reach. Every raised unit must come back to full health, and every kbot must
 end its repair.
 
 --mod-dir plays a mod's folder; the stage names only Total Annihilation's
-own types and wrecks. Game data without the Necro, a unit Cavedog gave out
+own types and wrecks. Game data without the Necro, a unit the developer offered
 for download, skips the check.
 """
 import argparse

@@ -92,7 +92,7 @@ struct Registry {
     /// The keys its signatures are checked against, in the descriptor's order.
     std::vector<SigningKey> keys{};
     /// The descriptor's author. A built-in registry shows a maker's mark
-    /// when this is Open Annihilation or Cavedog Entertainment.
+    /// when this is Open Annihilation or the developer.
     std::string author{};
     /// The registry's icon, when the app has it. The lettermark shows while
     /// this is empty. A display list's picture points into these pixels,
@@ -1238,14 +1238,14 @@ struct Entry {
 enum class PackageMaker : uint8_t {
     none,              ///< no mark
     open_annihilation, ///< the OA badge
-    cavedog,           ///< the bone
+    developer,         ///< the bone
 };
 
 /// Matches an author name to a maker.
 ///
 /// ASCII case is ignored, and space or tab at either end is ignored. Open
 /// Annihilation is "OpenAnnihilation", "Open Annihilation" or "OA team".
-/// The bone is "Cavedog Entertainment". Any other name matches none. The
+/// The bone marks the game developer. Any other name matches none. The
 /// publisher is not a name this matches unless it is passed as the author.
 ///
 /// @param author the author, as a manifest or a descriptor writes it
@@ -2542,6 +2542,13 @@ struct Fact {
 /// @param entry one of its entries
 /// @return the line
 [[nodiscard]] std::string status_line(const Library& library, const Entry& entry);
+
+/// Formats an author's credit in the language shown.
+///
+/// @param author the author from a listing or installed manifest
+/// @param text how texts are looked up
+/// @return the byline, empty when the author is empty
+[[nodiscard]] std::string author_byline(std::string_view author, const TextHooks& text);
 
 /// Names who made an entry's package: "by" its author, else its publisher.
 ///

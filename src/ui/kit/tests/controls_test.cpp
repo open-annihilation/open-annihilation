@@ -541,7 +541,7 @@ void a_trimmed_name_keeps_a_gap_before_the_maker() {
         look.badge_text = "AL";
         look.badge_colour = kit::colour::lock;
         look.title = std::move(title);
-        look.by = "by Cavedog Entertainment";
+        look.by = "by the developer";
         renderer::Surface surface = black(360, 80);
         kit::Canvas canvas = canvas_on(surface);
         kit::draw_list_row(canvas, rect, look);

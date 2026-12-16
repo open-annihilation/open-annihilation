@@ -13,6 +13,7 @@
 // widths the cutting tests read are sums of those columns.
 
 #include "oa/data/languages.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/netgame/presence.hpp"
@@ -42,6 +43,9 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
+using oa::formats::content_needs::developer_tilesets_id;
 
 namespace mp = oa::ui::frontend_multiplayer;
 namespace ng = oa::netgame;
@@ -302,14 +306,19 @@ void the_card_names_the_content() {
     const int32_t kirby = room.seat(kGuestId, "Kirby", true);
     auto host = bundled_record(
         hash,
-        {"campaign", "core-contingency", "battle-tactics", "cavedog-units", "cavedog-tilesets"}
+        {"campaign",
+         "core-contingency",
+         "battle-tactics",
+         developer_units_id,
+         developer_tilesets_id}
     );
     host.engine = ng::PresenceEngine{"0.8.0", "macOS", "arm64"};
     room.own(encoded(host));
     room.receive(
         kGuestId,
         encoded(bundled_record(
-            hash, {"campaign", "core-contingency", "cavedog-units", "cavedog-tilesets", "music"}
+            hash,
+            {"campaign", "core-contingency", developer_units_id, developer_tilesets_id, "music"}
         ))
     );
     const auto card = mp::presence_card(*room.lobby, kirby, {});
@@ -318,7 +327,10 @@ void the_card_names_the_content() {
         return;
     OA_CHECK(line_is(*card, 2, "Base game", "Total Annihilation 3.1c"));
     OA_CHECK(line_is(
-        *card, 3, "Expansions", "Campaign, Core Contingency, Cavedog units, Cavedog tilesets"
+        *card,
+        3,
+        "Expansions",
+        "Campaign, Core Contingency, Units from the developer, Tilesets from the developer"
     ));
     OA_CHECK(line_is(*card, 4, "Mod", "No Mod"));
     OA_CHECK(line_is(*card, 5, "Language", "English"));
@@ -343,7 +355,8 @@ void the_card_names_the_content() {
             *own,
             3,
             "Expansions",
-            "Campaign, Core Contingency, Battle Tactics, Cavedog units, Cavedog tilesets"
+            "Campaign, Core Contingency, Battle Tactics, Units from the developer, Tilesets from "
+            "the developer"
         ));
         OA_CHECK(own->lines.size() == 7);
     }
@@ -963,11 +976,13 @@ void the_open_tip_lists_its_lines() {
     Room room(true, "Steve");
     const int32_t kirby = room.seat(kGuestId, "Kirby", true);
     const auto hash = filled_hash(0x44);
-    auto host =
-        bundled_record(hash, {"campaign", "core-contingency", "battle-tactics", "cavedog-units"});
+    auto host = bundled_record(
+        hash, {"campaign", "core-contingency", "battle-tactics", developer_units_id}
+    );
     room.own(encoded(host));
     room.receive(
-        kGuestId, encoded(bundled_record(hash, {"campaign", "core-contingency", "cavedog-units"}))
+        kGuestId,
+        encoded(bundled_record(hash, {"campaign", "core-contingency", developer_units_id}))
     );
     const auto card = mp::presence_card(*room.lobby, kirby, {});
     OA_CHECK(card.has_value());
@@ -1101,14 +1116,19 @@ void the_mutator_rows() {
     const int32_t kirby = room.seat(kGuestId, "Kirby", true);
     auto host_record_bytes = bundled_record(
         hash,
-        {"campaign", "core-contingency", "battle-tactics", "cavedog-units", "cavedog-tilesets"}
+        {"campaign",
+         "core-contingency",
+         "battle-tactics",
+         developer_units_id,
+         developer_tilesets_id}
     );
     host_record_bytes.engine = ng::PresenceEngine{"0.8.0", "macOS", "arm64"};
     room.own(encoded(host_record_bytes));
     room.receive(
         kGuestId,
         encoded(bundled_record(
-            hash, {"campaign", "core-contingency", "cavedog-units", "cavedog-tilesets", "music"}
+            hash,
+            {"campaign", "core-contingency", developer_units_id, developer_tilesets_id, "music"}
         ))
     );
     const std::vector<mp::CardMutator> one{{"Ridge", mp::CardMutatorHave::missing}};

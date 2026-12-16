@@ -57,7 +57,8 @@ struct ExpansionManifest {
 /// Reads oaexp.yaml.
 ///
 /// `oaexp` is 1. `id` is a built-in expansion. `name` is that expansion's
-/// English name. `extends` and `needs` are the table's lists, in order.
+/// English name. Earlier names are read as the current name.
+/// `extends` and `needs` are the table's lists, in order.
 /// `author.name` is required. `packaging.revision` is required; `date` and
 /// `packager` are optional. A key this reader does not know is refused.
 /// The files are not checked here.

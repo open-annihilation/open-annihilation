@@ -497,7 +497,7 @@ void test_content_fit(const fs::path& game_dir, const std::string& gaf) {
         oa::app::check_content_fit(with_expansion, folder, west, "ridge-pack", totala_games());
     OA_CHECK(!missing.fits() && undefined(missing, "zz nowhere ore"));
 
-    // Core Contingency's water metal, which three of Cavedog's maps place,
+    // Core Contingency's water metal, which three of the developer's maps place,
     // from the game's own archives laid out as the player's copies are:
     // the base game's in one folder and the expansion's in another.
     const fs::path base = scratch.path() / "Games" / "totala";

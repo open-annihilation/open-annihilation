@@ -43,7 +43,7 @@ licences are listed in [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
 
 ## Thanks
 
-- **Cavedog Entertainment** and everyone who made Total Annihilation (1997)
+- The developer, the publisher and everyone who made Total Annihilation (1997)
   and Total Annihilation: Kingdoms (1999).
 - The Total Annihilation and TA: Kingdoms communities, which have kept the
   games alive for more than 25 years.

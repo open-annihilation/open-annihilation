@@ -31,6 +31,7 @@
 // what they did before.
 
 #include "engine_settings_menu_host.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "engine_settings_state.hpp"
 #include "input.hpp"
 #include "library_host.hpp"
@@ -84,6 +85,8 @@
 namespace oa::app {
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
 
 namespace settings = oa::ui::engine_settings;
 namespace kit = oa::ui::kit;
@@ -1339,10 +1342,12 @@ void Runtime::check_library() {
         // The copy turns the pill on. Closing must not mount that choice:
         // the check has not installed the expansion's files.
         if (width == kCanvasWidth) {
+            const std::string units_control =
+                std::string("oa.library.active.expansion.") + developer_units_id;
             library::DownloadableExpansion units;
-            units.id = "cavedog-units";
+            units.id = developer_units_id;
             units.registry = std::string(kBuiltIn);
-            units.name = "Cavedog units";
+            units.name = "Units from the developer";
             units.extends = {"totala"};
             fixture.inputs.downloadable_expansions.push_back(std::move(units));
             ++fixture.generation;
@@ -1350,20 +1355,19 @@ void Runtime::check_library() {
             require(running, "a frame ended the run");
             // The page was paged down to the maps; the expansions can lie
             // above the view by now, so it pages back up to them.
-            for (int step = 0; step < 8 && !(named("oa.library.active.expansion.cavedog-units") &&
+            for (int step = 0; step < 8 && !(named(units_control) &&
                                              named("oa.library.active.expansion.battle-tactics"));
                  ++step) {
                 tap(SDLK_PAGEUP);
                 run_frame(running);
                 require(running, "a frame ended the run");
             }
-            const std::optional<AutomationControl> offered =
-                named("oa.library.active.expansion.cavedog-units");
+            const std::optional<AutomationControl> offered = named(units_control);
             const std::optional<AutomationControl> tactics =
                 named("oa.library.active.expansion.battle-tactics");
             require(
-                offered.has_value() && offered->text == "Cavedog units" && offered->enabled &&
-                    !named("oa.library.active.expansion.cavedog-units.get").has_value(),
+                offered.has_value() && offered->text == "Units from the developer" &&
+                    offered->enabled && !named(units_control + ".get").has_value(),
                 "the offered expansion's chip is not the download press" + on
             );
             require(
@@ -1371,11 +1375,11 @@ void Runtime::check_library() {
                 "an expansion no registry offers does not read Add from" + on
             );
             const std::size_t asked = fixture.enqueued.size();
-            click_named("oa.library.active.expansion.cavedog-units");
+            click_named(units_control);
             require(
                 fixture.enqueued.size() == asked + 1 &&
                     fixture.enqueued.back().registry == kBuiltIn &&
-                    fixture.enqueued.back().key == "cavedog-units" &&
+                    fixture.enqueued.back().key == developer_units_id &&
                     fixture.enqueued.back().reason == content::DownloadReason::install &&
                     !soft_restart_requested(),
                 "the expansion's download arrow did not ask the feed to install it" + on
@@ -1384,8 +1388,8 @@ void Runtime::check_library() {
             fetching.registry = std::string(kBuiltIn);
             fetching.kind = library::Kind::mod;
             fetching.expansion = true;
-            fetching.key = "cavedog-units";
-            fetching.name = "Cavedog units";
+            fetching.key = developer_units_id;
+            fetching.name = "Units from the developer";
             fetching.phase = library::QueueItem::Phase::downloading;
             fetching.done_bytes = 1024;
             fetching.total_bytes = 4096;
@@ -1393,22 +1397,22 @@ void Runtime::check_library() {
             ++fixture.generation;
             run_frame(running);
             require(running, "a frame ended the run");
-            const std::optional<AutomationControl> cancel =
-                named("oa.library.active.expansion.cavedog-units");
+            const std::optional<AutomationControl> cancel = named(units_control);
             const std::optional<AutomationControl> queue = named("oa.library.queue");
             require(
                 cancel.has_value() && cancel->enabled &&
                     library::active_content(host.model).hint.find("Downloading") !=
                         std::string::npos &&
-                    queue.has_value() && queue->text.find("Cavedog units") != std::string::npos,
+                    queue.has_value() &&
+                    queue->text.find("Units from the developer") != std::string::npos,
                 "the expansion's download does not show its progress" + on
             );
             const std::size_t cancelled = fixture.cancelled.size();
-            click_named("oa.library.active.expansion.cavedog-units");
+            click_named(units_control);
             require(
                 fixture.cancelled.size() == cancelled + 1 &&
                     fixture.cancelled.back().registry == kBuiltIn &&
-                    fixture.cancelled.back().key == "cavedog-units",
+                    fixture.cancelled.back().key == developer_units_id,
                 "CANCEL on the expansion's arrow did not reach the feed" + on
             );
             std::vector<library::QueueItem>& queued_items = fixture.inputs.queue;
@@ -1417,7 +1421,7 @@ void Runtime::check_library() {
                     queued_items.begin(),
                     queued_items.end(),
                     [](const library::QueueItem& queued_item) {
-                        return queued_item.expansion && queued_item.key == "cavedog-units";
+                        return queued_item.expansion && queued_item.key == developer_units_id;
                     }
                 ),
                 queued_items.end()
@@ -1426,25 +1430,23 @@ void Runtime::check_library() {
             run_frame(running);
             require(running, "a frame ended the run");
             require(
-                named("oa.library.active.expansion.cavedog-units").has_value() &&
-                    !named("oa.library.active.expansion.cavedog-units.cancel").has_value(),
+                named(units_control).has_value() && !named(units_control + ".cancel").has_value(),
                 "cancelling the expansion's download did not bring the chip back" + on
             );
-            click_named("oa.library.active.expansion.cavedog-units");
+            click_named(units_control);
             library::QueueItem installed;
             installed.registry = std::string(kBuiltIn);
             installed.kind = library::Kind::mod;
             installed.expansion = true;
-            installed.key = "cavedog-units";
-            installed.name = "Cavedog units";
+            installed.key = developer_units_id;
+            installed.name = "Units from the developer";
             installed.phase = library::QueueItem::Phase::installed;
             fixture.inputs.queue.push_back(std::move(installed));
-            fixture.inputs.content.copied = {"campaign", "core-contingency", "cavedog-units"};
+            fixture.inputs.content.copied = {"campaign", "core-contingency", developer_units_id};
             ++fixture.generation;
             run_frame(running);
             require(running, "a frame ended the run");
-            const std::optional<AutomationControl> pill =
-                named("oa.library.active.expansion.cavedog-units");
+            const std::optional<AutomationControl> pill = named(units_control);
             require(
                 pill.has_value() && pill->checked &&
                     pill->text.find("Add from") == std::string::npos && host.model.content.edited &&

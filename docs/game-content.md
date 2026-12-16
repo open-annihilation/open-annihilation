@@ -36,7 +36,9 @@ is hidden. The demo keeps New Campaign.
 
 ## Expansions
 
-Each expansion has an id a mod can name.
+Each expansion has an id a mod can name. Run `oa-tool expansions` to list
+the ids and file counts. The developer's two downloads keep their original
+ids ending in `-units` and `-tilesets` so existing mods still work.
 
 **Campaign** (`campaign`) needs 3.1c. It holds the Arm and Core campaigns
 and their mission maps in `totala4.hpi`, and the two campaign endings in
@@ -62,25 +64,25 @@ is left out and is not reported as a damaged file. The Music pill then
 reads how many tracks that source held, such as "17 of 18 tracks". A
 track that is there and does not match is still reported.
 
-**Cavedog units** (`cavedog-units`) needs Core Contingency. It holds six
+The **Units from the developer** expansion needs Core Contingency. It holds six
 unit files, copied as `afark.ufo`, `aflea.ufo`, `ascarab.ufo`,
 `cormabm.ufo`, `cornecro.ufo` and `corplas.ufo`: FARK, Flea, Scarab,
 Hedgehog, Necro and Immolator. An install may spell those names with
 capitals; the copy uses the names here.
 
-**Cavedog tilesets** (`cavedog-tilesets`) needs only 3.1c. It holds
+The **Tilesets from the developer** expansion needs only 3.1c. It holds
 `worlds.hpi`, the terrain sections a map is built from. It is copied when
 the install has it.
 
 Turning an expansion on also turns on everything it needs. When 3.1c is
 already the base game, turning the campaign on also turns on Core
 Contingency and Battle Tactics, which were waiting only on the campaign.
-The Cavedog units stay off until Core Contingency is on. Music and the
+The developer's units stay off until Core Contingency is on. Music and the
 tilesets stay as they were: each was waiting on 3.1c, not on the campaign.
 
 Turning an expansion off also turns off every expansion that needs it.
 Turning the campaign off turns off Core Contingency, Battle Tactics and
-the Cavedog units. Music and the tilesets stay on, and so does any other
+the developer's units. Music and the tilesets stay on, and so does any other
 expansion that needs only 3.1c. Choosing the demo, or otherwise leaving
 3.1c, turns off every expansion of 3.1c. One further expansion extends
 3.1c and needs nothing else. The Library offers it with the others. Its
@@ -177,7 +179,7 @@ bundle with no file in the installer is left out.
 ## For a mod author
 
 A mod names the id of each base game it runs on and each expansion it
-needs, from the ids on this page. A mod that needs Core
+needs. Run `oa-tool expansions` for the expansion ids. A mod that needs Core
 Contingency names `totala` and `core-contingency`: the campaign comes with
 Core Contingency, so the mod does not name the campaign as well unless it
 uses the campaign's own files. The same ids are what a map pack names when

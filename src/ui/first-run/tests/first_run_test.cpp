@@ -1574,8 +1574,8 @@ Session seven_bundle_copy(int32_t copying) {
         "Core Contingency",
         "Battle Tactics",
         "Music",
-        "Cavedog units",
-        "Cavedog tilesets",
+        "Units from the developer",
+        "Tilesets from the developer",
     };
     for (int32_t index = 0; index < 7; ++index) {
         oa::ui::first_run::CopyBundle row;
@@ -1623,19 +1623,19 @@ void check_copy_list_scrolls() {
         frame.area.height - kit::compact_metrics.edge - kit::compact_metrics.footer_height
     );
     for (const kit::Item& item : scene.list.items) {
-        if (item.role == kit::Role::text && item.text == "Cavedog tilesets")
+        if (item.role == kit::Role::text && item.text == "Tilesets from the developer")
             OA_CHECK(oa::ui::kit::wholly_in(item.clip, first.view));
     }
     const kit::Item* started = text_item(scene, "Total Annihilation 3.1c");
     OA_CHECK(started != nullptr && shows_whole(*started));
-    const kit::Item* last = text_item(scene, "Cavedog tilesets");
+    const kit::Item* last = text_item(scene, "Tilesets from the developer");
     OA_CHECK(last != nullptr && !shows_whole(*last));
 
     // It follows the bundle being copied.
     session = seven_bundle_copy(5);
     scene = first_run::lay_out(session, frame, nullptr);
     OA_CHECK(scene.list_scroll.offset > 0);
-    const kit::Item* units = text_item(scene, "Cavedog units");
+    const kit::Item* units = text_item(scene, "Units from the developer");
     OA_CHECK(units != nullptr && shows_whole(*units));
     const kit::Item* file = text_item(scene, "totala2.hpi");
     OA_CHECK(file != nullptr && shows_whole(*file));
@@ -1703,7 +1703,7 @@ void check_copy_list_scrolls() {
     first_run::reset_copy_continue(session);
     OA_CHECK(!session.copy_list.held && session.copy_list.offset == 0);
     scene = first_run::lay_out(session, frame, nullptr);
-    const kit::Item* tilesets = text_item(scene, "Cavedog tilesets");
+    const kit::Item* tilesets = text_item(scene, "Tilesets from the developer");
     OA_CHECK(tilesets != nullptr && shows_whole(*tilesets));
 
     // After the check the list shows the first bundle that differs.

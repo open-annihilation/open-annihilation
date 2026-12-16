@@ -920,7 +920,7 @@ std::string expansion_entry(std::string_view id, bool with_version, std::string_
     const std::string hash = hex_of(std::string("expansion/") + std::string(id));
     std::string json = "{\"kind\":\"expansion\",\"id\":\"";
     json += id;
-    json += "\",\"name\":\"Cavedog units\"";
+    json += "\",\"name\":\"Core Contingency\"";
     if (with_version)
         json += ",\"version\":\"1\"";
     json += ",\"release\":1,\"size\":4,\"sha256\":\"";
@@ -937,7 +937,8 @@ std::string expansion_entry(std::string_view id, bool with_version, std::string_
 }
 
 void test_expansion() {
-    const std::string accepted = expansion_entry("cavedog-units", true, "\"extends\":[\"totala\"]");
+    const std::string accepted =
+        expansion_entry("core-contingency", true, "\"extends\":[\"totala\"]");
     const auto out = read_ok(catalogue_of(accepted));
     OA_CHECK(out.packages.size() == 1);
     OA_CHECK(out.problems.empty());
@@ -946,7 +947,7 @@ void test_expansion() {
         OA_CHECK(package.kind == catalogue::Kind::expansion);
         OA_CHECK(std::string(catalogue::kind_name(package.kind)) == "expansion");
         OA_CHECK(std::string(catalogue::package_extension(package.kind)) == "oaexp");
-        OA_CHECK(package.id == "cavedog-units");
+        OA_CHECK(package.id == "core-contingency");
         OA_CHECK(package.version == "1");
         OA_CHECK(package.extends == std::vector<std::string>{"totala"});
         OA_CHECK(
@@ -963,16 +964,19 @@ void test_expansion() {
         OA_CHECK(lobby_out.packages[0].id == "boneyards");
         OA_CHECK(lobby_out.packages[0].extends == std::vector<std::string>{"totala"});
     }
-    skips_one(expansion_entry("cavedog-units", true, "\"extends\":[\"totala-demo\"]"), "extends");
+    skips_one(
+        expansion_entry("core-contingency", true, "\"extends\":[\"totala-demo\"]"), "extends"
+    );
     skips_one(expansion_entry("ridge", true, "\"extends\":[\"totala\"]"), "not an expansion");
-    std::string wrong_suffix = expansion_entry("cavedog-units", true, "\"extends\":[\"totala\"]");
+    std::string wrong_suffix =
+        expansion_entry("core-contingency", true, "\"extends\":[\"totala\"]");
     const auto suffix = wrong_suffix.rfind(".oaexp");
     OA_CHECK(suffix != std::string::npos);
     if (suffix != std::string::npos)
         wrong_suffix.replace(suffix, 6, ".expansion");
     skips_one(wrong_suffix, "file not named");
-    skips_one(expansion_entry("cavedog-units", false, "\"extends\":[\"totala\"]"), "version");
-    skips_one(expansion_entry("cavedog-units", true, {}), "extends");
+    skips_one(expansion_entry("core-contingency", false, "\"extends\":[\"totala\"]"), "version");
+    skips_one(expansion_entry("core-contingency", true, {}), "extends");
 }
 
 /// One mutator entry. `version_member` is a JSON member such as `"version":"1"`, or empty to omit it.

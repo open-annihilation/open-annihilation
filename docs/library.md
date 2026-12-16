@@ -216,7 +216,7 @@ under them, so the maps pane keeps a row.
   them, "EXPANSIONS · 5 OF 7 ON". The expansion `boneyards` ("The Boneyards")
   extends Total Annihilation 3.1c and needs nothing else. It holds `by.ccx`
   and the game-data files of the install's `Boneyards/` folder, and the
-  Library offers and installs it as it does the Cavedog units. An install
+  Library offers and installs it as it does the developer's units. An install
   that already holds those files, including the known `by.ccx`, counts as
   having it. Enter Boneyards on the main menu, the B key and starting
   with -y ask before they open it. When a newer Open Annihilation is
@@ -729,11 +729,12 @@ they are `oa.library.row.<registry>.<key>.get` and `.update`
 Under that icon, the same size and centred on it, a package from a
 built-in registry may show who made it. Open Annihilation's own packages
 show a small copy of the app icon, the plates alone, filtered down from
-a copy kept for that size. Cavedog's show a bone, off-white with a dark
-outline, drawn as a shape. The name is the catalogue's `author`, or, when that listing
+a copy kept for that size. The developer's packages show an off-white bone
+with a dark outline. The name is the catalogue's `author`, or, when that listing
 names none, the installed manifest's `author.name`: "OpenAnnihilation",
-"Open Annihilation" or "OA team" for the badge, and "Cavedog
-Entertainment" for the bone, ignoring case and space at either end.
+"Open Annihilation" or "OA team" for the badge, and "the developer"
+for the bone. The Library also recognises the developer's name in older
+packages. It ignores case and space at either end.
 The publisher is not read. A package that names no author shows no
 mark, and another maker's package listed on Core Prime shows no mark.
 A package you added yourself, or one from a registry you added, shows
@@ -741,7 +742,7 @@ no mark whatever its author says: an author name is free text. A row
 with no state icon still puts the mark in that column. The rows do not
 grow to make room; at every size class the mark fits under the icon.
 When a mark shows, the row's read text gains " · Open Annihilation" or
-" · Cavedog Entertainment". Its automation name does not change.
+" · the developer". Its automation name does not change.
 
 ![Languages: the languages built into the game lead the list, each marked Built in, then the packs. Polski is the language in use. Portugues (Brasil), author OA team, is installed from the built-in registry, with the OA badge under its check.](images/library/library-languages-compact.png)
 
@@ -1406,7 +1407,7 @@ Each card shows:
   - Official Open Annihilation Packages") and its short name when it does
   not;
 - a key icon, whole, in the title band at the card's right. A built-in
-  registry whose author is Open Annihilation or Cavedog Entertainment
+  registry whose author is Open Annihilation or the developer
   shows that maker's mark directly under the key, the same size, inside
   the band. A registry you added shows no mark. Resting on the key,
   or moving the keys or the pad onto it, shows a card headed **Signing key**,

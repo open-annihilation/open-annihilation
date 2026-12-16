@@ -7,6 +7,7 @@
 // compared with the package a catalogue offers.
 
 #include "oa/data/content_bundles/record.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -19,6 +20,8 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
 
 using oa::data::content_bundles::Bundle;
 using oa::data::content_bundles::check_installed_package;
@@ -420,7 +423,7 @@ void test_package() {
     stopped.files.pop_back();
     OA_CHECK(check_installed_package(bundle, stopped, package_digest) == PackageCheck::missing);
     ContentRecord other_bundle = read;
-    other_bundle.bundle_id = "cavedog-units";
+    other_bundle.bundle_id = developer_units_id;
     OA_CHECK(
         check_installed_package(bundle, other_bundle, package_digest) == PackageCheck::missing
     );

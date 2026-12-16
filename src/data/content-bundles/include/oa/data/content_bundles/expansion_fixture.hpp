@@ -1,19 +1,20 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A test expansion. Its id, English name, extends and needs are Cavedog
-// units, so one manifest is valid against the built-in table. Its only file
-// is four bytes the built-in table does not know. The game installs with the
-// built-in table and refuses this package. Tests pass test_bundle() to the
+// A test expansion. Its manifest matches the built-in entry for the
+// developer's units. Its only file holds four bytes the table does not
+// recognise. The game refuses this package. Tests pass test_bundle() to the
 // functions that take a table. folder_bundle() is the same expansion shaped
 // as one with an archive beside a folder of files.
 #pragma once
 
 #include "oa/base/sha256.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/data/content_bundles.hpp"
 
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace oa::test::expansion_fixture {
@@ -21,28 +22,30 @@ namespace oa::test::expansion_fixture {
 /// The manifest a test package carries. `version` and `date` are quoted.
 ///
 /// @return the YAML text
-inline std::string_view manifest_text() noexcept {
-    return "oaexp: 1\n"
-           "id: cavedog-units\n"
-           "name: Cavedog units\n"
-           "version: \"1\"\n"
-           "extends:\n"
-           "  - totala\n"
-           "needs:\n"
-           "  - core-contingency\n"
-           "author:\n"
-           "  name: Cavedog\n"
-           "  email: ridge@example.com\n"
-           "packaging:\n"
-           "  revision: 1\n"
-           "  date: \"2026-10-13\"\n"
-           "  packager: Core Prime\n";
+inline std::string_view manifest_text() {
+    static const std::string text = std::string("oaexp: 1\nid: ") +
+                                    oa::formats::content_needs::developer_units_id +
+                                    "\n"
+                                    "name: Units from the developer\n"
+                                    "version: \"1\"\n"
+                                    "extends:\n"
+                                    "  - totala\n"
+                                    "needs:\n"
+                                    "  - core-contingency\n"
+                                    "author:\n"
+                                    "  name: the developer\n"
+                                    "  email: ridge@example.com\n"
+                                    "packaging:\n"
+                                    "  revision: 1\n"
+                                    "  date: \"2026-10-13\"\n"
+                                    "  packager: Core Prime\n";
+    return text;
 }
 
 /// The manifest as bytes.
 ///
 /// @return the YAML bytes; they live as long as the program
-inline std::span<const uint8_t> manifest_bytes() noexcept {
+inline std::span<const uint8_t> manifest_bytes() {
     const std::string_view text = manifest_text();
     return std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size());
 }
@@ -62,8 +65,8 @@ inline const oa::data::content_bundles::Bundle& test_bundle() {
     using oa::data::content_bundles::Bundle;
     using oa::data::content_bundles::ContentFile;
     using oa::data::content_bundles::Kind;
-    static constexpr std::string_view id = "cavedog-units";
-    static constexpr std::string_view english = "Cavedog units";
+    static constexpr std::string_view id = oa::formats::content_needs::developer_units_id;
+    static constexpr std::string_view english = "Units from the developer";
     static constexpr std::string_view extends_items[] = {"totala"};
     static constexpr std::string_view needs_items[] = {"core-contingency"};
     static constexpr std::string_view copy_name = "unit.fbi";
@@ -104,8 +107,8 @@ inline const oa::data::content_bundles::Bundle& folder_bundle() {
     using oa::data::content_bundles::Bundle;
     using oa::data::content_bundles::ContentFile;
     using oa::data::content_bundles::Kind;
-    static constexpr std::string_view id = "cavedog-units";
-    static constexpr std::string_view english = "Cavedog units";
+    static constexpr std::string_view id = oa::formats::content_needs::developer_units_id;
+    static constexpr std::string_view english = "Units from the developer";
     static constexpr std::string_view extends_items[] = {"totala"};
     static constexpr std::string_view needs_items[] = {"core-contingency"};
     static constexpr std::string_view unit_sources[] = {"unit.fbi"};

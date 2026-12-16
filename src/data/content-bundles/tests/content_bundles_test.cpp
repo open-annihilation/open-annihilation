@@ -6,6 +6,7 @@
 // archive's size and hash are the ones demo_1997 already checks.
 
 #include "oa/app/demo_installer.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
@@ -26,6 +27,9 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
+using oa::formats::content_needs::developer_tilesets_id;
 
 using oa::data::content_bundles::Bundle;
 using oa::data::content_bundles::ContentFile;
@@ -74,15 +78,15 @@ void test_find_bundle() {
     OA_CHECK(table[0].files.size() == 6);
     const Bundle* totala = find_bundle("totala");
     OA_CHECK(totala == &table[0]);
-    const Bundle* units = find_bundle("cavedog-units");
+    const Bundle* units = find_bundle(developer_units_id);
     OA_CHECK(units != nullptr && units->kind == Kind::expansion);
-    OA_CHECK(units->english_name == "Cavedog units");
+    OA_CHECK(units->english_name == "Units from the developer");
     OA_CHECK(units->files.size() == 6);
     OA_CHECK(find_bundle("campaign")->files.size() == 3);
     OA_CHECK(find_bundle("core-contingency")->files.size() == 3);
     OA_CHECK(find_bundle("battle-tactics")->files.size() == 10);
     OA_CHECK(find_bundle("music")->files.size() == 18);
-    OA_CHECK(find_bundle("cavedog-tilesets")->files.size() == 1);
+    OA_CHECK(find_bundle(developer_tilesets_id)->files.size() == 1);
     const Bundle* lobby = find_bundle("boneyards");
     OA_CHECK(lobby != nullptr && lobby->kind == Kind::expansion);
     OA_CHECK(lobby->english_name == "The Boneyards");
@@ -114,15 +118,15 @@ void test_find_bundle() {
 }
 
 void test_closures() {
-    const std::string_view units_id[]{"cavedog-units"};
+    const std::string_view units_id[]{developer_units_id};
     const auto units_need = requirement_closure(units_id);
-    OA_CHECK(same_ids(units_need, {"totala", "campaign", "core-contingency", "cavedog-units"}));
+    OA_CHECK(same_ids(units_need, {"totala", "campaign", "core-contingency", developer_units_id}));
 
     const std::string_view campaign_id[]{"campaign"};
     const auto campaign_off = removal_closure(campaign_id);
-    OA_CHECK(
-        same_ids(campaign_off, {"campaign", "core-contingency", "battle-tactics", "cavedog-units"})
-    );
+    OA_CHECK(same_ids(
+        campaign_off, {"campaign", "core-contingency", "battle-tactics", developer_units_id}
+    ));
 
     const std::string_view totala_id[]{"totala"};
     const auto totala_off = removal_closure(totala_id);
@@ -133,8 +137,8 @@ void test_closures() {
          "core-contingency",
          "battle-tactics",
          "music",
-         "cavedog-units",
-         "cavedog-tilesets",
+         developer_units_id,
+         developer_tilesets_id,
          "boneyards"}
     ));
 
@@ -142,10 +146,10 @@ void test_closures() {
     OA_CHECK(same_ids(requirement_closure(demo_id), {"totala-demo"}));
     OA_CHECK(same_ids(removal_closure(demo_id), {"totala-demo"}));
 
-    const std::string_view both[]{"music", "cavedog-units"};
+    const std::string_view both[]{"music", developer_units_id};
     const auto both_need = requirement_closure(both);
     OA_CHECK(
-        same_ids(both_need, {"totala", "campaign", "core-contingency", "music", "cavedog-units"})
+        same_ids(both_need, {"totala", "campaign", "core-contingency", "music", developer_units_id})
     );
 
     const std::string_view plague_id[]{"iron-plague"};
@@ -180,19 +184,19 @@ void test_turning_on_and_off() {
         "core-contingency",
         "battle-tactics",
         "music",
-        "cavedog-units",
-        "cavedog-tilesets",
+        developer_units_id,
+        developer_tilesets_id,
         "ridge"
     };
     const auto campaign_gone = after_turning_off(all, "campaign");
-    OA_CHECK(same_ids(campaign_gone, {"totala", "music", "cavedog-tilesets"}));
+    OA_CHECK(same_ids(campaign_gone, {"totala", "music", developer_tilesets_id}));
 
     const auto unchanged = after_turning_off(base_on, "campaign");
     OA_CHECK(same_ids(unchanged, {"totala"}));
     OA_CHECK(same_ids(after_turning_on(base_on, "ridge"), {"totala"}));
 
-    const auto units_on = after_turning_on({}, "cavedog-units");
-    OA_CHECK(same_ids(units_on, {"totala", "campaign", "core-contingency", "cavedog-units"}));
+    const auto units_on = after_turning_on({}, developer_units_id);
+    OA_CHECK(same_ids(units_on, {"totala", "campaign", "core-contingency", developer_units_id}));
 }
 
 void test_match_and_hash() {

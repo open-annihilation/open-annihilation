@@ -472,6 +472,8 @@ inline constexpr std::string_view status_verifying = "Verifying";
 inline constexpr std::string_view status_checking = "Checking";
 inline constexpr std::string_view status_installing = "Installing";
 inline constexpr std::string_view status_failed = "Failed";
+inline constexpr std::string_view developer = "the developer";
+inline constexpr std::string_view developer_byline = "by the developer";
 inline constexpr std::string_view byline = "by {author}";
 
 // The note on updating while a mod is played.

@@ -3165,22 +3165,6 @@
 	it=Recupero… {percent} %;
 	}
 
-[Cavedog tilesets]
-	{
-	de=Cavedog-Tilesets;
-	fr=Tilesets Cavedog;
-	es=Tilesets de Cavedog;
-	it=Tileset Cavedog;
-	}
-
-[Cavedog units]
-	{
-	de=Cavedog-Einheiten;
-	fr=Unités Cavedog;
-	es=Unidades de Cavedog;
-	it=Unità Cavedog;
-	}
-
 [Cells a metal extractor snaps to metal.]
 	{
 	de=Zellen, an denen ein Metallextraktor auf Metall einrastet.;
@@ -13693,6 +13677,14 @@
 	it=Questo {device} ha esaurito lo spazio;
 	}
 
+[Tilesets from the developer]
+	{
+	de=Geländesets des Entwicklers;
+	fr=Jeux de tuiles du développeur;
+	es=Conjuntos de terreno del desarrollador;
+	it=Set di terreno dello sviluppatore;
+	}
+
 [Timed Shell Detonation]
 	{
 	de=Zeitgesteuerte Granatenzündung;
@@ -14227,6 +14219,14 @@
 	fr=Unités que chaque joueur peut avoir. S'applique dès la prochaine partie.;
 	es=Unidades que puede tener cada jugador. Se aplica desde la próxima partida.;
 	it=Unità che ogni giocatore può avere. Si applica dalla prossima partita.;
+	}
+
+[Units from the developer]
+	{
+	de=Einheiten des Entwicklers;
+	fr=Unités du développeur;
+	es=Unidades del desarrollador;
+	it=Unità dello sviluppatore;
 	}
 
 [Units, shots and spinning parts move smoothly between the game's ticks.]
@@ -15581,6 +15581,14 @@
 	it=integrato;
 	}
 
+[by the developer]
+	{
+	de=vom Entwickler;
+	fr=par le développeur;
+	es=por el desarrollador;
+	it=dallo sviluppatore;
+	}
+
 [by {author}]
 	{
 	de=von {author};
@@ -16443,6 +16451,14 @@
 	fr=le nuage;
 	es=la nube;
 	it=cloud;
+	}
+
+[the developer]
+	{
+	de=der Entwickler;
+	fr=le développeur;
+	es=el desarrollador;
+	it=lo sviluppatore;
 	}
 
 [the download could not be started]

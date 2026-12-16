@@ -1025,7 +1025,7 @@ runtime goes).
   removes only an own folder USE made, and loads the layout again. EDIT
   KEYS… opens the key editor.
 - **The check.** `native-library` (`--check-library`,
-  `runtime_library_check.cpp`) gives the Library a feed of made-up
+  `runtime_library_test.cpp`) gives the Library a feed of made-up
   packages and no network, with its data and the player's folder in the
   build tree, at 640x480 and 1920x1080: the button's count of the fixture's
   two mods and one map pack (`oa.button` "Library · 3 packages"), and of

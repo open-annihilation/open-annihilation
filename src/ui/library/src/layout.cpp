@@ -1008,7 +1008,7 @@ std::optional<kit::MakerMark> shown_maker(PackageMaker maker) noexcept {
     switch (maker) {
     case PackageMaker::open_annihilation:
         return kit::MakerMark::open_annihilation;
-    case PackageMaker::cavedog:
+    case PackageMaker::developer:
         return kit::MakerMark::bone;
     case PackageMaker::none:
         return std::nullopt;
@@ -1019,13 +1019,14 @@ std::optional<kit::MakerMark> shown_maker(PackageMaker maker) noexcept {
 /// Returns a row's read text: its name, and the maker when a mark shows.
 ///
 /// @param name the package's name
+/// @param text how texts are looked up
 /// @param maker the maker the row shows; none adds nothing
 /// @return the text
-std::string maker_reading(std::string name, PackageMaker maker) {
+std::string maker_reading(std::string name, const TextHooks& text, PackageMaker maker) {
     if (maker == PackageMaker::open_annihilation)
         name += " · Open Annihilation";
-    else if (maker == PackageMaker::cavedog)
-        name += " · Cavedog Entertainment";
+    else if (maker == PackageMaker::developer)
+        name += " · " + std::string(shown(text, words::developer));
     return name;
 }
 
@@ -1546,7 +1547,7 @@ kit::ListRowLook row_look(
     // what it does and who made it from its manifest, as Compact's line does.
     if (entry.id.kind == Kind::key_layout && look.by.empty() && entry.installed != nullptr &&
         !entry.installed->author.empty() && !is_built_in_layout(entry.id))
-        look.by = filled(library.text, words::byline, {{"author", entry.installed->author}});
+        look.by = author_byline(entry.installed->author, library.text);
     if (named)
         look.lines.push_back(lines.row);
     else if (entry.listing != nullptr && !entry.listing->summary.empty())
@@ -3298,7 +3299,7 @@ void add_list(Building& building, const kit::Rect& pane, RowForm form) {
         row.clip = view;
         row.group = controls::list_group;
         row.focusable = false;
-        row.text = maker_reading(std::string(entry_name(entry)), entry_maker(entry));
+        row.text = maker_reading(std::string(entry_name(entry)), library.text, entry_maker(entry));
     }
     if (limit > 0) {
         kit::ScrollArea scroll;

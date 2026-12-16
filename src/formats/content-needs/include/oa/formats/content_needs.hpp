@@ -19,6 +19,11 @@
 
 namespace oa::formats::content_needs {
 
+/// Keep these ids byte for byte for compatibility with .oa-content records,
+/// package manifests, mod profiles and the expansion lists sent to other players.
+inline constexpr char developer_units_id[] = "cavedog-units";
+inline constexpr char developer_tilesets_id[] = "cavedog-tilesets";
+
 /// One built-in base game or expansion, as this reader knows it.
 ///
 /// The English name and which games an expansion extends are the content

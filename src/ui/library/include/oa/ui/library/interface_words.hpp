@@ -245,6 +245,8 @@ inline constexpr std::string_view interface_words[] = {
     words::engine_below,
     words::engine_below_short,
     words::registry_key_built_in,
+    words::developer,
+    words::developer_byline,
     words::byline,
     words::rules_changes_short,
     words::phase_checking,

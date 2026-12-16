@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The expansion manifest and the file match. The fixture's identity is
-// Cavedog units, so the manifest reads against the built-in table. Its
+// The expansion manifest and the file match. The fixture holds the
+// units from the developer, so the manifest reads against the built-in table. Its
 // bytes match only the test table. A stray file, a missing file, a wrong
 // size, a wrong digest, a repeated name and an unsafe name are each refused.
 
 #include "oa/data/content_bundles/expansion_fixture.hpp"
+#include "oa/formats/content_needs.hpp"
 
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles.hpp"
@@ -20,6 +21,8 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
 
 namespace bundles = oa::data::content_bundles;
 namespace fixture = oa::test::expansion_fixture;
@@ -46,27 +49,27 @@ void test_manifest() {
     std::string error = "set";
     OA_CHECK(bundles::read_expansion_manifest(fixture::manifest_bytes(), manifest, &error));
     OA_CHECK(error == "set");
-    OA_CHECK(manifest.id == "cavedog-units");
-    OA_CHECK(manifest.name == "Cavedog units");
+    OA_CHECK(manifest.id == developer_units_id);
+    OA_CHECK(manifest.name == "Units from the developer");
     OA_CHECK(manifest.version == "1");
     OA_CHECK(manifest.extends.size() == 1 && manifest.extends[0] == "totala");
     OA_CHECK(manifest.needs.size() == 1 && manifest.needs[0] == "core-contingency");
-    OA_CHECK(manifest.author.name == "Cavedog");
+    OA_CHECK(manifest.author.name == "the developer");
     OA_CHECK(manifest.author.email == "ridge@example.com");
     OA_CHECK(manifest.packaging.revision == 1);
     OA_CHECK(manifest.packaging.date == "2026-10-13");
     OA_CHECK(manifest.packaging.packager == "Core Prime");
-    OA_CHECK(manifest.bundle != nullptr && manifest.bundle->id == "cavedog-units");
+    OA_CHECK(manifest.bundle != nullptr && manifest.bundle->id == developer_units_id);
     OA_CHECK(bundles::expansion_identity_matches(manifest, fixture::test_bundle()));
     const bundles::Bundle* music = bundles::find_bundle("music");
     OA_CHECK(music != nullptr);
     OA_CHECK(!bundles::expansion_identity_matches(manifest, *music));
 
     std::string ridge(fixture::manifest_text());
-    const auto id_at = ridge.find("id: cavedog-units");
+    const auto id_at = ridge.find(developer_units_id);
     OA_CHECK(id_at != std::string::npos);
     if (id_at != std::string::npos)
-        ridge.replace(id_at, std::string("id: cavedog-units").size(), "id: ridge");
+        ridge.replace(id_at, std::string_view(developer_units_id).size(), "ridge");
     error = "set";
     bundles::ExpansionManifest refused;
     refused.id = "kept";
@@ -88,6 +91,35 @@ void test_manifest() {
     error = "set";
     OA_CHECK(!bundles::read_expansion_manifest(bytes_of(extra), refused, &error));
     OA_CHECK(error.find("key") != std::string::npos);
+}
+
+/// Checks the exact names in older packages, including a name paired with the wrong id.
+void test_previous_names() {
+    using oa::formats::content_needs::developer_tilesets_id;
+    constexpr char previous_units[] = "Cavedog units";
+    constexpr char previous_tilesets[] = "Cavedog tilesets";
+    const auto read = [](std::string id,
+                         std::string name,
+                         std::string needs,
+                         bundles::ExpansionManifest& manifest) {
+        const std::string text = "oaexp: 1\nid: " + id + "\nname: " + name +
+                                 "\nversion: \"1\"\nextends:\n  - totala\nneeds: " + needs +
+                                 "\nauthor:\n  name: Ridge\npackaging:\n  revision: 1\n";
+        return bundles::read_expansion_manifest(bytes_of(text), manifest, nullptr);
+    };
+    bundles::ExpansionManifest manifest;
+    OA_CHECK(read(developer_units_id, previous_units, "\n  - core-contingency", manifest));
+    OA_CHECK(manifest.name == "Units from the developer");
+    OA_CHECK(bundles::expansion_identity_matches(manifest, fixture::test_bundle()));
+    OA_CHECK(read(developer_tilesets_id, previous_tilesets, "[]", manifest));
+    OA_CHECK(manifest.name == "Tilesets from the developer");
+    OA_CHECK(
+        manifest.bundle != nullptr &&
+        bundles::expansion_identity_matches(manifest, *manifest.bundle)
+    );
+    OA_CHECK(!read(developer_tilesets_id, previous_units, "[]", manifest));
+    OA_CHECK(!read(developer_units_id, previous_tilesets, "\n  - core-contingency", manifest));
+    OA_CHECK(!read("music", previous_tilesets, "[]", manifest));
 }
 
 void test_match() {
@@ -128,7 +160,7 @@ void test_match() {
     OA_CHECK(unsafe.fault == ExpansionFault::unsafe);
     OA_CHECK(unsafe.name == "..");
 
-    const bundles::Bundle* real = bundles::find_bundle("cavedog-units");
+    const bundles::Bundle* real = bundles::find_bundle(developer_units_id);
     OA_CHECK(real != nullptr);
     if (real != nullptr) {
         const auto unknown = bundles::match_expansion_files(*real, std::span(&good, 1));
@@ -141,6 +173,7 @@ void test_match() {
 
 int main() {
     test_manifest();
+    test_previous_names();
     test_match();
     return oa::test::check_exit_status();
 }

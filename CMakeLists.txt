@@ -1653,7 +1653,7 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_mod_warning_check.cpp src/app/runtime_mod_install_check.cpp
   src/app/runtime_language_install_check.cpp src/app/runtime_challenge_check.cpp
   src/app/runtime_registries_check.cpp
-  src/app/runtime_library_check.cpp src/app/runtime_library_actions_check.cpp
+  src/app/runtime_library_test.cpp src/app/runtime_library_actions_check.cpp
   src/app/runtime_library_map_preview_check.cpp
   src/app/runtime_library_content_check.cpp
   src/app/runtime_library_replays_check.cpp

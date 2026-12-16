@@ -6,6 +6,7 @@
 // failures, the option parser and a group that the tool does not ship.
 
 #include "arguments.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "command.hpp"
 
 #include "oa/formats/hpi.hpp"
@@ -23,6 +24,8 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
 
 struct Scratch {
     std::filesystem::path path;
@@ -345,7 +348,7 @@ void test_help() {
     OA_CHECK(expansions.status == oa::tool::exit_done);
     OA_CHECK(expansions.err.empty());
     OA_CHECK(contains(expansions.out, "boneyards\t110\n"));
-    OA_CHECK(contains(expansions.out, "cavedog-units\t6\n"));
+    OA_CHECK(contains(expansions.out, std::string(developer_units_id) + "\t6\n"));
     const auto expansions_extra = run({"expansions", "ridge"});
     OA_CHECK(expansions_extra.status == oa::tool::exit_usage);
     OA_CHECK(contains(expansions_extra.err, "run 'oa-tool help expansions'\n"));

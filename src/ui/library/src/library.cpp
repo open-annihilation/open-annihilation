@@ -11,6 +11,7 @@
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/mod_profile/registry.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/formats/oabrain/manifest.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/ui/kit/tag_icon.hpp"
@@ -1571,8 +1572,10 @@ PackageMaker package_maker(std::string_view author) noexcept {
     if (author_is(author, "openannihilation") || author_is(author, "open annihilation") ||
         author_is(author, "oa team"))
         return PackageMaker::open_annihilation;
-    if (author_is(author, "cavedog entertainment"))
-        return PackageMaker::cavedog;
+    // Keep the previous author spelling for compatibility with installed
+    // manifests and registry descriptors that still name the developer.
+    if (author_is(author, words::developer) || author_is(author, "cavedog entertainment"))
+        return PackageMaker::developer;
     return PackageMaker::none;
 }
 
@@ -1583,6 +1586,12 @@ PackageMaker entry_maker(const Entry& entry) noexcept {
 }
 
 void refresh(Library& library, Inputs inputs) {
+    // An older catalogue may still offer these expansions under their previous names.
+    for (QueueItem& item : inputs.queue) {
+        if (item.expansion && (item.key == formats::content_needs::developer_units_id ||
+                               item.key == formats::content_needs::developer_tilesets_id))
+            item.name = expansion_name(library.text, item.key);
+    }
     library.inputs = std::move(inputs);
     library.entries.clear();
     const Inputs& in = library.inputs;
@@ -1939,9 +1948,7 @@ ActiveSetup active_setup(const Library& library) {
         setup.mod_release =
             release_text(playing->installed->version, playing->installed->revision, text);
         setup.mod_badge = badge_of(*playing);
-        const std::string author = author_of(*playing);
-        if (!author.empty())
-            setup.mod_author = filled(text, words::byline, {{"author", author}});
+        setup.mod_author = author_byline(author_of(*playing), text);
         setup.mod_state = std::string(shown(text, words::status_playing));
     } else if (!unloaded && inputs.playing_mod) {
         setup.mod_name = inputs.playing_mod->name;
@@ -2357,11 +2364,9 @@ std::vector<Fact> facts(const Library& library, const Entry& entry) {
         if (!release.empty())
             list.push_back(fact_of(shown(text, words::fact_latest), release, release, Mark::none));
     }
-    std::string author;
-    if (listing != nullptr)
-        author = listing->author.empty() ? listing->publisher : listing->author;
-    if (author.empty() && installed != nullptr)
-        author = installed->author;
+    std::string author = author_of(entry);
+    if (package_maker(author) == PackageMaker::developer)
+        author = shown(text, words::developer);
     if (!author.empty())
         list.push_back(fact_of(shown(text, words::fact_author), author, author, Mark::none));
 
@@ -2658,14 +2663,20 @@ std::string status_line(const Library& library, const Entry& entry) {
     return {};
 }
 
+std::string author_byline(std::string_view author, const TextHooks& text) {
+    if (author.empty())
+        return {};
+    if (package_maker(author) == PackageMaker::developer)
+        return std::string(shown(text, words::developer_byline));
+    return filled(text, words::byline, {{"author", author}});
+}
+
 std::string byline(const Entry& entry, const TextHooks& text) {
     if (entry.listing == nullptr || entry.id.registry.empty())
         return {};
-    const std::string& author =
-        entry.listing->author.empty() ? entry.listing->publisher : entry.listing->author;
-    if (author.empty())
-        return {};
-    return filled(text, words::byline, {{"author", author}});
+    return author_byline(
+        entry.listing->author.empty() ? entry.listing->publisher : entry.listing->author, text
+    );
 }
 
 std::string playing_note(const Library& library, const Entry& entry) {

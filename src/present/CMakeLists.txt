@@ -24,6 +24,13 @@ if(BUILD_TESTING)
   target_link_libraries(oa-present-surface-c-test PRIVATE oa-present oa-options)
   add_test(NAME present-surface-c COMMAND oa-present-surface-c-test)
   file(GLOB oa_present_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*_test.cpp")
+  # Register the mixed-script text check by name so a focused build can select it.
+  list(REMOVE_ITEM oa_present_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/game_text_test.cpp")
+  add_executable(oa-present-game-text-test tests/game_text_test.cpp)
+  target_link_libraries(oa-present-game-text-test PRIVATE oa-present oa-options oa-test-support)
+  add_test(NAME present-game-text COMMAND oa-present-game-text-test)
+  set_tests_properties(present-game-text PROPERTIES TIMEOUT 120)
+
   foreach(test_source IN LISTS oa_present_tests)
     # tests/<case>_test.cpp builds oa-present-<case>-test, run as
     # present-<case>.
@@ -36,7 +43,6 @@ if(BUILD_TESTING)
     set_tests_properties(present-${test_case} PROPERTIES TIMEOUT 120)
   endforeach()
   target_link_libraries(oa-present-gaf-sprites-test PRIVATE oa-formats-gaf)
-  target_link_libraries(oa-present-game-text-test PRIVATE oa-test-support)
   target_link_libraries(oa-present-font-raster-test PRIVATE oa-test-support)
   target_link_libraries(oa-present-typed-text-test PRIVATE oa-test-support)
   target_link_libraries(oa-present-picture-captions-test PRIVATE oa-test-support)

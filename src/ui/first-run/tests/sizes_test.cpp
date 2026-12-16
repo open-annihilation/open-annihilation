@@ -305,8 +305,8 @@ first_run::Session crowded_game_session() {
         "Core Contingency",
         "Battle Tactics",
         "Music",
-        "Cavedog units",
-        "Cavedog tilesets",
+        "Units from the developer",
+        "Tilesets from the developer",
     };
     for (const auto& place : places) {
         first_run::GameSource source = fuller;
@@ -346,8 +346,8 @@ first_run::Session full_copy_session(CopyStage stage) {
         "Core Contingency",
         "Battle Tactics",
         "Music",
-        "Cavedog units",
-        "Cavedog tilesets",
+        "Units from the developer",
+        "Tilesets from the developer",
     };
     const int32_t copying = stage == CopyStage::started ? 0 : 5;
     for (int32_t index = 0; index < 7; ++index) {

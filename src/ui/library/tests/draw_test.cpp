@@ -39,6 +39,7 @@
 //   oa-ui-library-draw-test --data [--frames DIR]
 
 #include "oa/formats/png.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/test/check.hpp"
@@ -70,6 +71,9 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
+using oa::formats::content_needs::developer_tilesets_id;
 
 namespace kit = oa::ui::kit;
 namespace lib = oa::ui::library;
@@ -686,22 +690,22 @@ void dress_active_choice(lib::Library& library) {
         "core-contingency",
         "battle-tactics",
         "music",
-        "cavedog-units",
-        "cavedog-tilesets",
+        developer_units_id,
+        developer_tilesets_id,
     };
     library.inputs.content.enabled = {
         "campaign",
         "core-contingency",
         "battle-tactics",
         "music",
-        "cavedog-units",
-        "cavedog-tilesets",
+        developer_units_id,
+        developer_tilesets_id,
     };
     library.inputs.base_game_badge = lib::bundled_game_icon();
     lib::refresh(library, std::move(library.inputs));
     library.content.base_game = "totala";
     library.content.expansions = {
-        "campaign", "core-contingency", "music", "cavedog-units", "cavedog-tilesets"
+        "campaign", "core-contingency", "music", developer_units_id, developer_tilesets_id
     };
     library.content.last_id = "battle-tactics";
     library.content.last_on = false;
@@ -722,11 +726,11 @@ void dress_command_line_mod(lib::Library& library) {
         "core-contingency",
         "battle-tactics",
         "music",
-        "cavedog-units",
-        "cavedog-tilesets",
+        developer_units_id,
+        developer_tilesets_id,
     };
     library.inputs.content.enabled = {
-        "campaign", "core-contingency", "music", "cavedog-units", "cavedog-tilesets"
+        "campaign", "core-contingency", "music", developer_units_id, developer_tilesets_id
     };
     library.inputs.content.mod_required = {"campaign"};
     library.inputs.base_game_badge = lib::bundled_game_icon();

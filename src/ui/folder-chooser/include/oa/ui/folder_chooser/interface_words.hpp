@@ -25,8 +25,6 @@ inline constexpr std::string_view interface_words[] = {
     "Bottles",
     "Campaign",
     "Cancel",
-    "Cavedog tilesets",
-    "Cavedog units",
     "Choose a folder or an installer",
     "Confirm your email address first: check your inbox for the Core Prime email.",
     "Core Contingency",
@@ -83,12 +81,14 @@ inline constexpr std::string_view interface_words[] = {
     "The Boneyards plays Total Annihilation without mods. "
     "Switch {mod} off and enter the Boneyards?",
     "The installer of the Total Annihilation demo (1997).",
+    "Tilesets from the developer",
     "Total Annihilation",
     "Total Annihilation demo",
     "Total Annihilation demo (1997)",
     "Total Annihilation: Commander Pack. Recognised by its size. The game is read out of it; "
     "nothing is installed.",
     "Turn on",
+    "Units from the developer",
     "Up",
     "Use the system picker…",
     "Use this folder",
