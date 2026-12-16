@@ -114,6 +114,18 @@ def controls(command):
     report = check(command, "menu interrupts patrol press", interrupted + [None] * 90, None,
                    "F2Menu closed at tick")
     check_arrival(report)
+    # A release inside a dialog belongs to that dialog. The first order after
+    # Resume must work even when it uses the opposite mouse button.
+    cancel = key(27, 41)
+    for layout, press, order in (
+        (1, secondary(565, 89), click(320, 185)),
+        (0, click(320, 185), secondary(320, 185)),
+    ):
+        steps = king + [press[:2], menu, press[2:], cancel, order]
+        report = check(command, f"release during pause, layout {layout}", steps + [None] * 90,
+                       None, "F2Menu closed at tick",
+                       preferences={r"InterfaceOptions\UseLeftClickIface": layout})
+        check_arrival(report)
     steps = start + [select_all, None, click(224, 405), secondary(160, 185), click(320, 185)]
     steps += [pause, menu] + [None] * 10 + [click(436, 278)] + [None] * 10 + [pause]
     report = check(command, "menu while paused", steps + [None] * 90 + [secondary(180, 190)],

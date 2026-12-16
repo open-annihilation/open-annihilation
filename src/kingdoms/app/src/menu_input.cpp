@@ -65,8 +65,9 @@ constexpr uint32_t kStoreBytes = 8192;
 /// from there, so 0 is never a record.
 constexpr oa_ref32 kStoreBase = 0x1000;
 
-/// The bit a pointer message carries while the left button is held.
+/// Pointer buttons held during a gesture.
 constexpr uint32_t kLeftHeld = 0x1;
+constexpr uint32_t kRightHeld = 0x2;
 
 /// Plain buttons have fixed slots for disabled, press and activation sounds.
 constexpr uint32_t kPlainSoundSlots = 3;
@@ -2010,6 +2011,8 @@ void MenuInput::update_battle_hold(
         dialog.held = 0;
     } else {
         gui::desktop_capture(controls.desk(), nullptr);
+        // The dialog receives the release of a press that began on the battlefield.
+        desktop.game.mouse_keys &= ~(kLeftHeld | kRightHeld);
         dialog.held = r.allocate(sizeof(hud::BattleHold));
         auto& hold = *std::construct_at(reinterpret_cast<hud::BattleHold*>(r.at(dialog.held)));
         hud::ui_hud_query_desktop_panel(ui, active, hold, 1, 0, 1, 1, hooks);
