@@ -14,11 +14,37 @@
 #include <string>
 #include <vector>
 #include "oa/boneyards/drawing.hpp"
+#include "oa/boneyards/edits.hpp"
 
 #include "oa/test/check.hpp"
 #include "oa/boneyards/controls.hpp"
 #include "oa/boneyards/scroll.hpp"
 #include "oa/boneyards/toolkit.hpp"
+
+#ifdef OA_CHECK_EDIT_STORAGE
+namespace {
+void* edit_storage[4]{};
+int state_row_resizes{};
+} // namespace
+
+extern "C" void* __real_realloc(void* data, std::size_t bytes);
+
+extern "C" void* __wrap_realloc(void* data, std::size_t bytes) {
+    if (data && bytes == 2 * sizeof(oa::boneyards::Handle))
+        ++state_row_resizes;
+    return __real_realloc(data, bytes);
+}
+
+extern "C" void __real_free(void* data);
+
+extern "C" void __wrap_free(void* data) {
+    for (auto& block : edit_storage) {
+        if (block == data)
+            block = nullptr;
+    }
+    __real_free(data);
+}
+#endif
 
 using namespace oa::boneyards;
 
@@ -671,6 +697,225 @@ void test_button_activation() {
     window_destroy(parent);
 }
 
+/// Checks the native colours and the order in which the control releases them.
+void test_entry(Services s) {
+    struct Palette {
+        std::vector<uint32_t> made{};
+        std::vector<Handle> dropped{};
+    } palette;
+
+    ColorService colors = g_colors;
+    colors.self = &palette;
+    colors.create = [](void* p, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+        auto& list = static_cast<Palette*>(p)->made;
+        list.push_back((uint32_t(r) << 24) | (uint32_t(g) << 16) | (uint32_t(b) << 8) | a);
+        return static_cast<Handle>(list.size());
+    };
+    colors.release = [](void* p, Handle handle) {
+        static_cast<Palette*>(p)->dropped.push_back(handle);
+    };
+    auto* saved = s.colors;
+    s.colors = &colors;
+    services_install(s);
+#ifdef OA_CHECK_EDIT_STORAGE
+    state_row_resizes = 0;
+#endif
+    auto* e = single_edit_create();
+#ifdef OA_CHECK_EDIT_STORAGE
+    // The edit resizes the existing image, text and sound rows of its base.
+    OA_CHECK(state_row_resizes == 3);
+#endif
+    OA_CHECK(e->base.states.count == 2 && e->base.states.current == 1);
+    OA_CHECK(e->blink_period == 16 && e->blink == 1 && e->caret_visible == 1);
+    OA_CHECK(e->caret_height == -1 && e->selection_height == -1 && e->padding == 6);
+    OA_CHECK(e->text && !*e->text && !e->caret && !e->length);
+    OA_CHECK(e->base.color == 2 && e->selection_color == 3 && e->caret_color == 4);
+    OA_CHECK(
+        (palette.made == std::vector<uint32_t>{0xffffffff, 0xffffffff, 0x0000ffff, 0xffffffff})
+    );
+    single_edit_set_selection_color(e, 1, 2, 3, 4);
+    single_edit_set_caret_color(e, 5, 6, 7, 8);
+    OA_CHECK(
+        palette.made.size() == 6 && palette.made[4] == 0x01020304 && palette.made[5] == 0x05060708
+    );
+    OA_CHECK(e->selection_color == 5 && e->caret_color == 6);
+
+    e->base.width = 500;
+    single_edit_set_text(e, "a\xc3\xa9  cd e");
+    single_edit_move_word_left(e, true);
+    OA_CHECK(e->caret == 7 && e->selection_start == 7 && e->selection_end == 8);
+    single_edit_move_word_left(e, false);
+    OA_CHECK(e->caret == 4 && e->selection_start == 0 && e->selection_end == 0);
+    single_edit_move_word_left(e, false);
+    OA_CHECK(e->caret == 3);
+    single_edit_move_home(e, true);
+    OA_CHECK(e->caret == 0 && e->selection_start == 0 && e->selection_end == 3);
+    single_edit_move_right(e, true);
+    OA_CHECK(e->caret == 1 && e->selection_start == 1 && e->selection_end == 3);
+    single_edit_move_end(e, true);
+    OA_CHECK(e->caret == 8 && e->selection_start == 3 && e->selection_end == 8);
+    single_edit_move_left(e, true);
+    OA_CHECK(e->caret == 7 && e->selection_start == 3 && e->selection_end == 7);
+    single_edit_move_home(e, false);
+    single_edit_move_word_right(e, true);
+    OA_CHECK(e->caret == 4 && e->selection_start == 0 && e->selection_end == 4);
+    single_edit_select(e, 10, -2);
+    OA_CHECK(e->selection_start == 0 && e->selection_end == 8);
+    single_edit_select(e, 1, 4);
+    single_edit_erase_selection(e);
+    OA_CHECK(e->length == 5 && e->caret == 1 && std::strcmp(e->text, "acd e") == 0);
+    OA_CHECK(!e->selection_start && !e->selection_end);
+    single_edit_select(e, 1, 3);
+    single_edit_set_text(e, "reset");
+    OA_CHECK(!e->selection_start && !e->selection_end);
+    window_set_state_count(&e->base, 3);
+    OA_CHECK(!e->base.ops->state_name(&e->base, 2));
+    OA_CHECK(e->base.ops->state_index(&e->base, "other") == -1);
+    single_edit_set_composition(e, "!");
+    OA_CHECK(std::strcmp(single_edit_shown(e), "reset!") == 0);
+#ifdef OA_CHECK_EDIT_STORAGE
+    edit_storage[0] = e->text;
+    edit_storage[1] = e->composition;
+    edit_storage[2] = e->shown;
+    edit_storage[3] = e;
+#endif
+    window_destroy(&e->base);
+#ifdef OA_CHECK_EDIT_STORAGE
+    for (auto* block : edit_storage)
+        OA_CHECK(block == nullptr);
+#endif
+    OA_CHECK((palette.dropped == std::vector<Handle>{1, 3, 4, 5, 6, 2}));
+    s.colors = saved;
+    services_install(s);
+}
+
+/// Checks character and byte limits separately with a four-byte character.
+void test_box_changes() {
+    auto* box = edit_box_create();
+    box->base.width = 200;
+    const auto measure = g_texts.measure_string;
+    g_texts.measure_string = [](void*, Handle, int32_t* w, int32_t* h, const char* text) {
+        OA_CHECK(*w == 0 && *h == 0 && std::strcmp(text, "I") == 0);
+        *w = 100;
+        *h = 10;
+    };
+    box->base.ops->on_bounds(&box->base);
+    OA_CHECK(box->caret_height == 12);
+    g_texts.measure_string = nullptr;
+    box->base.ops->on_bounds(&box->base);
+    OA_CHECK(box->caret_height == 2);
+    g_texts.measure_string = measure;
+    edit_box_insert_text(box, "a\xc3\xa9z");
+    box->caret = 1;
+    edit_box_insert(box, 'Q');
+    OA_CHECK(box->length == 4 && box->caret == 2 && std::strcmp(box->text, "aQ\xc3\xa9z") == 0);
+    edit_box_delete(box, true);
+    OA_CHECK(box->length == 3 && box->caret == 2 && std::strcmp(box->text, "aQz") == 0);
+    edit_box_delete(box, false);
+    OA_CHECK(box->length == 2 && box->caret == 1 && std::strcmp(box->text, "az") == 0);
+    box->base.width = 109;
+    clear();
+    edit_box_insert(box, 'x');
+    OA_CHECK(count_of(Call::sound_beep) == 1 && box->length == 2);
+    box->base.width = 110;
+    edit_box_insert(box, 'x');
+    OA_CHECK(box->length == 3 && std::strcmp(box->text, "axz") == 0);
+    box->base.width = 100;
+    box->mask = '*';
+    const auto previous = g_texts.measure_string;
+    g_texts.measure_string = [](void*, Handle, int32_t* w, int32_t* h, const char* value) {
+        OA_CHECK(std::strcmp(value, "****") == 0);
+        *w = 100;
+        *h = 10;
+    };
+    edit_box_insert(box, 'y');
+    g_texts.measure_string = previous;
+    OA_CHECK(box->length == 4 && std::strcmp(box->text, "axyz") == 0);
+    box->mask = 0;
+    box->base.width = 200;
+    box->base.ops->set_caption(&box->base, "", 0);
+    clear();
+    for (int i = 0; i < 128; ++i)
+        edit_box_insert(box, 0x1f642);
+    OA_CHECK(box->caret == 128 && box->length == 128 && std::strlen(box->text) == 512);
+    OA_CHECK(count_of(Call::sound_beep) == 0);
+    edit_box_insert(box, 'a');
+    OA_CHECK(count_of(Call::sound_beep) == 1 && box->length == 128);
+    edit_box_delete(box, false);
+    OA_CHECK(box->length == 127 && box->caret == 127 && std::strlen(box->text) == 508);
+
+    // The last character fills the mask, with a byte left for its terminator.
+    const auto context = g_texts.self;
+    bool measured = false;
+    g_texts.self = &measured;
+    box->mask = '*';
+    g_texts.measure_string = [](void* p, Handle, int32_t* w, int32_t* h, const char* value) {
+        *static_cast<bool*>(p) = true;
+        OA_CHECK(std::string(128, '*') == value);
+        *w = 128;
+        *h = 10;
+    };
+    edit_box_insert(box, 0x1f642);
+    g_texts.measure_string = previous;
+    g_texts.self = context;
+    OA_CHECK(measured);
+    OA_CHECK(box->length == 128 && box->caret == 128 && std::strlen(box->text) == 512);
+    box->mask = 0;
+
+    // The character limit also applies when most of the byte buffer is free.
+    const std::string ascii(128, 'a');
+    box->base.ops->set_caption(&box->base, ascii.c_str(), 0);
+    clear();
+    edit_box_insert(box, 'x');
+    OA_CHECK(count_of(Call::sound_beep) == 1 && box->length == 128 && box->caret == 128);
+    OA_CHECK(ascii == box->text);
+    window_destroy(&box->base);
+}
+
+/// Exercises cursor movement on two adjacent records with a different stride and field order.
+void test_edit_shape() {
+    struct Line {
+        int32_t selection_end{};
+        char text[32]{};
+        int32_t caret{};
+        int32_t selection_start{};
+        int32_t scrolls{};
+    } lines[2]{};
+
+    struct Fields {
+        int32_t text_length(Line* line) const {
+            return static_cast<int32_t>(std::strlen(line->text));
+        }
+
+        int32_t char_at(Line* line, int32_t index) const {
+            OA_CHECK(index >= 0 && index < text_length(line));
+            return line->text[index];
+        }
+
+        void adjust_view(Line* line) const { ++line->scrolls; }
+    } fields;
+
+    auto* line = &lines[1];
+    std::strcpy(line->text, "ab  cd e");
+    ops::single_edit_move_word_right(line, true, fields);
+    OA_CHECK(
+        line->caret == 4 && line->selection_start == 0 && line->selection_end == 4 &&
+        line->scrolls == 4
+    );
+    ops::single_edit_move_word_left(line, true, fields);
+    OA_CHECK(line->caret == 3 && line->selection_end == 3 && line->scrolls == 5);
+    ops::single_edit_move_end(line, false, fields);
+    OA_CHECK(line->caret == 8 && line->selection_end == 0);
+    ops::single_edit_move_home(line, true, fields);
+    OA_CHECK(line->caret == 0 && line->selection_end == 8 && line->scrolls == 7);
+    std::strcpy(line->text, "ab  ");
+    ops::single_edit_move_word_right(line, false, fields);
+    OA_CHECK(line->caret == 4 && line->scrolls == 11);
+    std::strcpy(line->text, "ab  cd e");
+    ops::single_edit_select(line, 6, 2, fields);
+    OA_CHECK(line->selection_start == 2 && line->selection_end == 6 && lines[0].scrolls == 0);
+}
+
 // A typed character is stored as UTF-8; Home at the start beeps.
 void test_edit_box() {
     EditBox* box = edit_box_create();
@@ -767,6 +1012,8 @@ void test_control_labels() {
         OA_CHECK(w->ops->state_index(w, *(names.end() - 1)) == -1 && !w->ops->state_name(w, n - 1));
         window_destroy(w);
     };
+    labels(&single_edit_create()->base, "SingleEdit", {"Disabled", "Enabled"});
+    labels(&edit_box_create()->base, "EditBox", {"Disabled", "Enabled"});
     labels(button_create(), "Button", {"Disabled", "Pressed", "Unpressed"});
     labels(radio_button_create(), "RadioButton", {"Disabled", "Pressed", "Unpressed"});
     labels(
@@ -1472,6 +1719,9 @@ int main() {
     test_control_faces();
     test_radio_walk();
     test_control_shape();
+    test_entry(s);
+    test_box_changes();
+    test_edit_shape();
     test_edit_box();
     test_frame_drag();
     test_focus();

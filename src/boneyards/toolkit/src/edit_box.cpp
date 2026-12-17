@@ -4,11 +4,14 @@
 // EditBox: one-line text entry limited to the box width, with an optional
 // password mask. A mask is drawn in place of every character; the text kept
 // is what was typed. Text is kept as typed, one character at a time.
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 
 #include "draw_access.hpp"
+#include "oa/boneyards/edits.hpp"
+#include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/boneyards/utf8.hpp"
@@ -19,7 +22,6 @@ namespace {
 
 constexpr int32_t k_edit_box_capacity = 0x80; // characters, excluding the terminator
 constexpr int32_t k_edit_box_bytes = k_edit_box_capacity * 4 + 1;
-constexpr int32_t k_caret_extra_height = 2;
 const char* const k_edit_state_names[] = {"Disabled", "Enabled"};
 
 EditBox* as_edit(Window* w) {
@@ -37,12 +39,14 @@ int32_t usable_width(const EditBox* box) {
     return box->base.width + box->padding * -2;
 }
 
-// Writes `count` copies of `ch` into `buffer`, which holds `count` + 1 bytes.
-void fill_repeated(char* buffer, char ch, int32_t count) {
-    if (count > 0) {
-        std::memset(buffer, static_cast<unsigned char>(ch), static_cast<size_t>(count));
-    }
-    buffer[count > 0 ? count : 0] = '\0';
+/// Measures one mask byte per character, leaving space for the terminator.
+int32_t masked_width(const EditBox* box, int32_t characters) {
+    char shown[k_edit_box_capacity + 1];
+    constexpr int32_t limit = static_cast<int32_t>(sizeof shown) - 1;
+    const auto count = std::clamp<int32_t>(characters, 0, limit);
+    std::memset(shown, static_cast<unsigned char>(box->mask), static_cast<size_t>(count));
+    shown[count] = '\0';
+    return text_width(box->base.font, shown);
 }
 
 int32_t composition_count(const EditBox* box) {
@@ -56,10 +60,7 @@ int32_t shown_width(const EditBox* box) {
     if (box->mask == '\0') {
         return text_width(box->base.font, box->text);
     }
-    char shown[k_edit_box_capacity + 1];
-    const int32_t count = box->length > k_edit_box_capacity ? k_edit_box_capacity : box->length;
-    fill_repeated(shown, box->mask, count);
-    return text_width(box->base.font, shown);
+    return masked_width(box, box->length);
 }
 
 // A navigation or modifier key shares its numeric range with characters, so
@@ -75,69 +76,74 @@ bool composing(const EditBox* box) {
     return box->composition != nullptr && box->composition[0] != '\0';
 }
 
-// Inserts the bytes of one character. Beeps and inserts nothing when the
-// character does not fit.
-bool insert_bytes(EditBox* box, const char* bytes, int32_t count) {
-    if (count <= 0) {
-        return false;
+/// A toolkit box stores whole UTF-8 characters and measures its mask when set.
+struct BoxAccess {
+    static constexpr auto measure_order = ops::MeasureOrder::after_limit;
+    static constexpr auto character_limit = k_edit_box_capacity;
+    static constexpr auto storage_bytes = k_edit_box_bytes;
+
+    int32_t text_length(EditBox* box) const { return box->length; }
+
+    int32_t caret(EditBox* box) const { return box->caret; }
+
+    void set_text_length(EditBox* box, int32_t length) const { box->length = length; }
+
+    void set_caret(EditBox* box, int32_t at) const { box->caret = at; }
+
+    void set_caret_height(EditBox* box, int32_t height) const { box->caret_height = height; }
+
+    void beep() const { sound_beep(); }
+
+    int32_t usable_width(EditBox* box) const { return boneyards::usable_width(box); }
+
+    int32_t byte_length(EditBox* box) const { return static_cast<int32_t>(std::strlen(box->text)); }
+
+    int32_t byte_offset(EditBox* box, int32_t index) const {
+        return utf8::offset(box->text, index);
     }
-    if (box->length >= k_edit_box_capacity) {
-        sound_beep();
-        return false;
+
+    int32_t character_bytes(EditBox* box, int32_t byte) const {
+        return utf8::read(box->text + byte).bytes;
     }
-    const int32_t at = utf8::offset(box->text, box->caret);
-    const auto existing = static_cast<int32_t>(std::strlen(box->text));
-    if (existing + count >= k_edit_box_bytes) {
-        sound_beep();
-        return false;
+
+    char* writable_text(EditBox* box, int32_t) const { return box->text; }
+
+    int32_t encode(int32_t ch, char* bytes) const {
+        return utf8::encode(static_cast<char32_t>(ch), bytes);
     }
-    int32_t width = 0;
-    if (box->mask == '\0') {
-        int32_t added = 0;
-        if (count == 1) {
-            added = text_char_width(box->base.font, static_cast<unsigned char>(bytes[0]));
-        } else {
-            char added_text[5];
-            std::memcpy(added_text, bytes, static_cast<std::size_t>(count));
-            added_text[count] = '\0';
-            added = text_width(box->base.font, added_text);
+
+    int32_t text_height(EditBox* box, const char* text) const {
+        int32_t width = 0;
+        int32_t height = 0;
+        text_measure_string(box->base.font, text, &width, &height);
+        return height;
+    }
+
+    int32_t insert_width(EditBox* box, int32_t ch, const char* bytes, int32_t count) const {
+        if (box->mask != '\0') {
+            return masked_width(box, box->length + 1);
         }
-        width = text_width(box->base.font, box->text) + added;
-    } else {
-        char shown[k_edit_box_capacity + 1];
-        const int32_t masks = box->length + 1;
-        fill_repeated(shown, box->mask, masks > k_edit_box_capacity ? k_edit_box_capacity : masks);
-        width = text_width(box->base.font, shown);
+        const int32_t added =
+            count == 1 ? text_char_width(box->base.font, ch) : text_width(box->base.font, bytes);
+        return static_cast<int32_t>(
+            static_cast<uint32_t>(text_width(box->base.font, box->text)) +
+            static_cast<uint32_t>(added)
+        );
     }
-    if (usable_width(box) < width) {
-        sound_beep();
-        return false;
-    }
-    std::memmove(
-        box->text + at + count, box->text + at, static_cast<std::size_t>(existing - at) + 1
-    );
-    std::memcpy(box->text + at, bytes, static_cast<std::size_t>(count));
-    ++box->caret;
-    ++box->length;
-    return true;
-}
+};
 
 /// Sets the caret height to the height of "I" in the box's font plus 2
 /// pixels (the on_bounds slot).
 ///
 /// @param[in,out] self edit box (an EditBox record) that was placed
 void edit_box_on_bounds(Window* self) {
-    int32_t width = 0;
-    int32_t height = 0;
-    text_measure_string(self->font, "I", &width, &height);
-    as_edit(self)->caret_height = height + k_caret_extra_height;
+    ops::edit_box_on_bounds(as_edit(self), BoxAccess{});
 }
 
 // The access methods share these names with the helpers above. A pointer keeps
 // the call on the helper rather than the method.
 const auto call_usable_width = &usable_width;
 const auto call_shown_width = &shown_width;
-const auto call_insert_bytes = &insert_bytes;
 const auto call_composing = &composing;
 
 /// Field and service calls for the edit box caption and key handlers.
@@ -178,9 +184,7 @@ struct EditAccess {
     bool character_taken(int32_t key) const { return utf8::taken(static_cast<char32_t>(key)); }
 
     void insert_key(Window* self, int32_t key) const {
-        char encoded[4];
-        const int32_t count = utf8::encode(static_cast<char32_t>(key), encoded);
-        call_insert_bytes(as_edit(self), encoded, count);
+        ops::edit_box_insert(as_edit(self), key, BoxAccess{});
     }
 
     void beep() const { sound_beep(); }
@@ -235,7 +239,7 @@ const char* edit_state_name(Window* self, int32_t state) {
 }
 
 bool edit_box_is_class(const char* name) {
-    return names_equal(name, class_name::edit_box);
+    return ops::is_class_named(name, class_name::edit_box);
 }
 
 int32_t edit_box_type_code() {
@@ -372,31 +376,11 @@ void edit_box_insert(EditBox* box, int32_t ch) {
         sound_beep();
         return;
     }
-    char encoded[4];
-    const int32_t count = utf8::encode(static_cast<char32_t>(ch), encoded);
-    insert_bytes(box, encoded, count);
+    ops::edit_box_insert(box, ch, BoxAccess{});
 }
 
 void edit_box_delete(EditBox* box, bool forward) {
-    const bool possible = forward ? box->caret < box->length : box->caret != 0;
-    if (!possible) {
-        sound_beep();
-        return;
-    }
-    const int32_t at = forward ? box->caret : box->caret - 1;
-    const int32_t byte = utf8::offset(box->text, at);
-    const int32_t count = utf8::read(box->text + byte).bytes;
-    if (count <= 0) {
-        sound_beep();
-        return;
-    }
-    std::memmove(
-        box->text + byte, box->text + byte + count, std::strlen(box->text + byte + count) + 1
-    );
-    if (!forward) {
-        box->caret = at;
-    }
-    --box->length;
+    ops::edit_box_delete(box, forward, BoxAccess{});
 }
 
 void edit_box_set_composition(EditBox* box, const char* text) {
@@ -450,7 +434,7 @@ void edit_box_insert_text(EditBox* box, const char* text) {
             continue;
         }
         kept = true;
-        if (!insert_bytes(box, text + byte - unit.bytes, unit.bytes)) {
+        if (!ops::edit_box_insert(box, static_cast<int32_t>(unit.code), BoxAccess{})) {
             break;
         }
         inserted = true;

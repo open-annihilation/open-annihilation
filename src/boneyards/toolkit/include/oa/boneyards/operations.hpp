@@ -1120,7 +1120,9 @@ void clear_edit_selection(Edit* edit) {
 /// @param erase removes one character at the caret when asked to delete forward
 template <class Edit, class Erase>
 void gui_erase_edit_span(Edit* edit, Erase erase) {
-    int32_t count = edit->selection_end - edit->selection_start;
+    int32_t count = static_cast<int32_t>(
+        static_cast<uint32_t>(edit->selection_end) - static_cast<uint32_t>(edit->selection_start)
+    );
     edit->caret = edit->selection_start;
     for (; count > 0; --count) {
         erase(edit, true);
@@ -1141,18 +1143,19 @@ template <class Edit>
         }
         return false;
     }
+    const auto previous = static_cast<int32_t>(static_cast<uint32_t>(caret) - 1u);
     if (!extend) {
         clear_edit_selection(edit);
-        edit->caret = caret - 1;
+        edit->caret = previous;
     } else if (edit->selection_start != edit->selection_end && edit->selection_start < caret) {
-        edit->caret = caret - 1;
-        edit->selection_end = caret - 1;
+        edit->caret = previous;
+        edit->selection_end = previous;
     } else {
         if (edit->selection_start == edit->selection_end) {
             edit->selection_end = caret;
         }
-        edit->caret = caret - 1;
-        edit->selection_start = caret - 1;
+        edit->caret = previous;
+        edit->selection_start = previous;
     }
     return true;
 }

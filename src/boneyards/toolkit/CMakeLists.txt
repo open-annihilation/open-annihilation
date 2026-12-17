@@ -58,6 +58,12 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-shared-bodies-test tests/shared_bodies_test.cpp)
   target_link_libraries(oa-boneyards-shared-bodies-test PRIVATE oa-boneyards-toolkit oa-formats-hpi
     oa-boneyards-tests-installs oa-boneyards-toolkit-fixtures oa-options oa-test-support)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Observe state row resizing and release of the edit and its strings.
+    target_link_options(oa-boneyards-shared-bodies-test PRIVATE
+      "LINKER:--wrap=realloc" "LINKER:--wrap=free")
+    target_compile_definitions(oa-boneyards-shared-bodies-test PRIVATE OA_CHECK_EDIT_STORAGE)
+  endif()
   add_test(NAME boneyards-shared-bodies COMMAND oa-boneyards-shared-bodies-test)
   set_tests_properties(boneyards-shared-bodies PROPERTIES TIMEOUT 120)
   add_executable(oa-boneyards-records-shape-test tests/records_shape_test.cpp)

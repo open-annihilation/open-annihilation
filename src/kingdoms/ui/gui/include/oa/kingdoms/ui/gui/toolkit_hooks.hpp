@@ -39,8 +39,8 @@ struct CallTable {
     oa_ref32 table{};
 };
 
-/// The handler table a standard control installs after building its base.
-enum class ControlTable { gadget, label, button, radio, check_box };
+/// The handler table a control installs as each layer is built or released.
+enum class ControlTable { gadget, label, button, radio, check_box, single_edit, window, object };
 
 /// The routines the shared bodies ask the Kingdoms caller for. Each takes the
 /// windows as references. An unset hook ends the program and names it.
@@ -140,6 +140,8 @@ struct ToolkitHooks {
 
     // A single-line edit's own routines.
 
+    /// Keeps the new caret inside the visible span of a scrolling edit.
+    void (*edit_adjust_view)(void* context, oa_ref32 edit){};
     /// Erases the selected characters.
     void (*edit_erase_selection)(void* context, oa_ref32 edit){};
     /// Inserts a typed key at the caret.
@@ -163,6 +165,10 @@ struct ToolkitHooks {
 
     // An edit box's own routines.
 
+    /// Returns the width of the full key code before the box stores its byte.
+    int32_t (*box_key_width)(void* context, int32_t font, int32_t key){};
+    /// Measures the height in pixels of the given string in the box's font.
+    int32_t (*box_text_height)(void* context, int32_t font, const char* text){};
     /// Inserts a typed key into an edit box at its caret.
     void (*box_insert_key)(void* context, oa_ref32 box, int32_t key){};
     /// Deletes the character after the caret (forward) or before it.

@@ -42,8 +42,6 @@ constexpr int32_t k_code_cancel = 2;
 constexpr int32_t k_code_yes = 4;
 constexpr int32_t k_code_no = 8;
 constexpr int32_t k_seek_frame = 1;
-constexpr uint8_t k_share_free = 0;
-constexpr uint8_t k_share_alone = 255;
 
 const char* const k_names[k_state_names] = {
     "Disabled",
@@ -212,22 +210,17 @@ void cursor_from(KingdomsWindow* self, const char* group, const char* name, Widg
     });
 }
 
-/// Drops one share and clears the string while preserving its leading bytes.
-void release_counted(WidgetHooks& hooks, KingdomsStringObject& block) {
-    if (block.characters != 0) {
-        char* chars = required(hooks.text_chars, "text")(hooks.context, block.characters);
-        const auto share = static_cast<uint8_t>(chars[-1]);
-        if (share == k_share_free || share == k_share_alone) {
-            required(hooks.release_memory, "release memory")(
-                hooks.context, uintptr_t(block.characters - 1u)
-            );
-        } else {
-            chars[-1] = static_cast<uint8_t>(share - 1u);
+/// Resolves a panel string through the owner's character service.
+void release_panel_string(WidgetHooks& hooks, KingdomsStringObject& block) {
+    release_counted(
+        block,
+        [&](oa_ref32 allocation) {
+            return required(hooks.text_chars, "text")(hooks.context, allocation + 1u) - 1;
+        },
+        [&](oa_ref32 allocation) {
+            required(hooks.release_memory, "release memory")(hooks.context, allocation);
         }
-    }
-    block.characters = 0;
-    block.length = 0;
-    block.capacity = 0;
+    );
 }
 
 /// Resolves the parent, or returns null at the root.
@@ -348,8 +341,8 @@ void message_box_on_notify(
 }
 
 PanelText* panel_release_text(PanelText& self, uint32_t flag, WidgetHooks& hooks) noexcept {
-    release_counted(hooks, self.upper);
-    release_counted(hooks, self.lower);
+    release_panel_string(hooks, self.upper);
+    release_panel_string(hooks, self.lower);
     required(hooks.finish_panel, "finish panel")(hooks.context, self.window);
     if ((flag & 1u) != 0) {
         const int32_t address =

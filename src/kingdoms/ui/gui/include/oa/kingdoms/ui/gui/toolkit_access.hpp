@@ -12,10 +12,12 @@
 
 #include "oa/boneyards/controls.hpp"
 #include "oa/boneyards/drawing.hpp"
+#include "oa/boneyards/edits.hpp"
 #include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/scroll.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 #include "oa/kingdoms/ui/gui.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/slider_list.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_hooks.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_store.hpp"
@@ -196,6 +198,12 @@ inline constexpr boneyards::ops::TextKeyRules single_edit_key_rules{
 /// A state no single-line edit is in: the edit has no disabled test.
 inline constexpr int32_t single_edit_no_disabled_state = -1;
 
+/// Prefix of a string whose characters can no longer be shared.
+inline constexpr uint8_t private_string = 255;
+
+/// A counted string keeps room for a terminator in groups of 32 bytes.
+inline constexpr uint32_t string_capacity_mask = 31;
+
 /// Bytes an edit box's text buffer holds, the terminating byte included.
 inline constexpr int32_t edit_box_text_bytes = OA_KINGDOMS_EDIT_TEXT_BYTES;
 
@@ -256,6 +264,28 @@ inline constexpr int32_t desktop_capture_word = 5; ///< see desktop_x_word
 inline constexpr int32_t desktop_hover_word = 6;   ///< see desktop_x_word
 
 } // namespace toolkit_rules
+
+/// Drops one share of a string and preserves its leading bytes.
+/// @param[in,out] block string to clear
+/// @param prefix resolves the share byte at the start of an allocation
+/// @param release frees the allocation when the last user lets go
+template <class Prefix, class Release>
+void release_counted(KingdomsStringObject& block, Prefix prefix, Release release) {
+    constexpr uint8_t unique = 0;
+    if (block.characters != 0) {
+        const oa_ref32 allocation = block.characters - 1u;
+        auto* count = prefix(allocation);
+        const auto share = static_cast<uint8_t>(*count);
+        if (share == unique || share == toolkit_rules::private_string) {
+            release(allocation);
+        } else {
+            *count = static_cast<uint8_t>(share - 1u);
+        }
+    }
+    block.characters = 0;
+    block.length = 0;
+    block.capacity = 0;
+}
 
 /// The access the shared bodies in `oa::boneyards::ops` take, over the core's
 /// Kingdoms records.
@@ -1356,10 +1386,15 @@ class ToolkitAccess {
 
   private:
 
-    /// Asks the owner for the handlers of the derived class.
+    /// Looks up the owner's handlers for one layer of a control.
+    [[nodiscard]] oa_ref32 control_table(KingdomsWindow* w, ControlTable kind) const {
+        return need(hooks_.control_table, "control_table")(hooks_.context, reference(w), kind)
+            .table;
+    }
+
+    /// Installs the handlers for one layer of the control.
     void install_control(KingdomsWindow* w, ControlTable kind) const {
-        w->calls =
-            need(hooks_.control_table, "control_table")(hooks_.context, reference(w), kind).table;
+        w->calls = control_table(w, kind);
     }
 
     /// Push buttons and radio buttons start on the same face.
@@ -1665,6 +1700,120 @@ class ToolkitAccess {
 
     // --- The single-line edit -------------------------------------------------
 
+    /// Installs the edit's handlers for construction or teardown.
+    void install_edit(KingdomsSingleEdit* edit) const {
+        install_control(&edit->window, ControlTable::single_edit);
+    }
+
+    /// Builds the gadget and starts an empty byte string with the owner's mark.
+    void init_edit(KingdomsSingleEdit* edit, int32_t padding, int32_t period) const {
+        gadget_create(&edit->window);
+        constexpr int mark_shift = 24;
+        edit->text.lead = static_cast<uint8_t>(reference(edit) >> mark_shift);
+        edit->text.characters = 0;
+        edit->text.length = 0;
+        edit->text.capacity = 0;
+        edit->text_length = 0;
+        edit->text_size = -1;
+        edit->repeat_counter = 0;
+        edit->inset = padding;
+        edit->length_limit = 0;
+        edit->repeat_period = period;
+        edit->repeat_gated = 1;
+        edit->repeat_on = 1;
+        edit->notifies_typing = 0;
+        edit->scrolls = 0;
+        edit->visible_start = 0;
+        edit->visible_end = 0;
+        install_edit(edit);
+    }
+
+    /// Sets up the state rows before selecting the initial face.
+    void edit_states(KingdomsSingleEdit* edit, int32_t count, int32_t state) const {
+        toolkit_ops::window_set_state_count(&edit->window, count, *this);
+        toolkit_ops::window_set_state(&edit->window, state, *this);
+    }
+
+    /// The window that owns the edit's background brush.
+    [[nodiscard]] KingdomsWindow* as_window(KingdomsSingleEdit* edit) const noexcept {
+        return &edit->window;
+    }
+
+    /// Drops the edit's share of its text before releasing the window.
+    void release_edit_text(KingdomsSingleEdit* edit) const {
+        release_counted(
+            edit->text,
+            [this](oa_ref32 block) { return resolve<uint8_t>(block); },
+            [this](oa_ref32 block) { release_block(block); }
+        );
+    }
+
+    /// Releases the gadget in place, leaving the record to its owner.
+    void release_edit_base(KingdomsSingleEdit* edit) const {
+        auto* window = &edit->window;
+        install_control(window, ControlTable::gadget);
+        const auto window_calls = control_table(window, ControlTable::window);
+        const auto object_calls = control_table(window, ControlTable::object);
+        Window::destroy(*window, window_calls, object_calls, {store_, hooks_, desktop_});
+    }
+
+    /// The length used for cursor movement.
+    int32_t text_length(KingdomsSingleEdit* edit) const { return edit->text_length; }
+
+    /// Word movement takes private access even when looking up the terminator.
+    int32_t char_at(KingdomsSingleEdit* edit, int32_t at) const {
+        auto& text = edit->text;
+        if (!text.characters || static_cast<uint32_t>(at) > text.length) {
+            return 0;
+        }
+        auto* prefix = resolve<uint8_t>(text.characters - 1u);
+        if (*prefix != 0 && *prefix != toolkit_rules::private_string) {
+            const uint32_t length = text.length;
+            if (!length) {
+                release_edit_text(edit);
+                return 0;
+            }
+            constexpr uint32_t overhead = 2; // Share byte and terminator.
+            const uint32_t capacity = length | toolkit_rules::string_capacity_mask;
+            if (capacity > INT32_MAX - overhead) {
+                not_implemented("single edit text length");
+            }
+            const auto block = need(store_.allocate, "ToolkitStore::allocate")(
+                store_.context, capacity + overhead
+            );
+            if (!block) {
+                not_implemented("single edit text storage");
+            }
+            prefix = resolve<uint8_t>(block);
+            std::memcpy(prefix + 1, resolve<uint8_t>(text.characters), length);
+            prefix[length + 1] = 0;
+            release_edit_text(edit);
+            text.characters = block + 1u;
+            text.length = length;
+            text.capacity = capacity;
+        }
+        *prefix = toolkit_rules::private_string;
+        return prefix[at + 1u];
+    }
+
+    /// Adjusts the span only on scrolling edits.
+    void adjust_view(KingdomsSingleEdit* edit) const {
+        if (edit->scrolls) {
+            need(hooks_.edit_adjust_view, "edit_adjust_view")(hooks_.context, reference(edit));
+        }
+    }
+
+    /// The caret brush.
+    int32_t caret_color(KingdomsSingleEdit* edit) const { return edit->colour; }
+
+    /// Stores a new caret brush.
+    void set_caret_color(KingdomsSingleEdit* edit, int32_t color) const { edit->colour = color; }
+
+    /// Stores a new highlight brush.
+    void set_selection_color(KingdomsSingleEdit* edit, int32_t color) const {
+        edit->colour_tail = color;
+    }
+
     /// The single edit holds no composition; its rules never ask.
     [[nodiscard]] bool is_composing(KingdomsSingleEdit*) const noexcept { return false; }
 
@@ -1740,6 +1889,61 @@ class ToolkitAccess {
 
     // --- The edit box ----------------------------------------------------------
 
+    /// Even a full box asks for both widths before sounding the bell.
+    static constexpr auto measure_order = toolkit_ops::MeasureOrder::before_limit;
+    static constexpr int32_t character_limit = toolkit_rules::edit_box_text_bytes;
+    static constexpr int32_t storage_bytes = character_limit + 1;
+
+    /// Stores one byte even when the key is outside the typing range.
+    int32_t encode(int32_t key, char* bytes) const {
+        bytes[0] = static_cast<char>(key);
+        return 1;
+    }
+
+    /// The stored count includes any embedded zero bytes.
+    int32_t byte_length(KingdomsEditBox* box) const { return box->limit_index; }
+
+    /// Each character occupies one byte.
+    int32_t character_bytes(KingdomsEditBox*, int32_t) const { return 1; }
+
+    /// Character positions are byte positions.
+    int32_t byte_offset(KingdomsEditBox*, int32_t index) const { return index; }
+
+    /// Makes room for the terminator when typing fills the last byte of the initial block.
+    char* writable_text(KingdomsEditBox* box, int32_t bytes) const {
+        if (bytes == character_limit) {
+            const auto grown =
+                need(store_.allocate, "ToolkitStore::allocate")(store_.context, storage_bytes);
+            if (!grown) {
+                not_implemented("edit box text storage");
+            }
+            std::memcpy(resolve<char>(grown), box_text(box), character_limit);
+            release_block(box->text);
+            box->text = grown;
+        }
+        return box_text(box);
+    }
+
+    /// Measures the text before asking for the key width.
+    int32_t insert_width(KingdomsEditBox* box, int32_t key, const char*, int32_t) const {
+        const auto width = static_cast<uint32_t>(shown_width(box));
+        const int32_t added =
+            need(hooks_.box_key_width, "box_key_width")(hooks_.context, box->window.font_id, key);
+        return static_cast<int32_t>(width + static_cast<uint32_t>(added));
+    }
+
+    /// Measures a sample in the current font.
+    int32_t text_height(KingdomsEditBox* box, const char* text) const {
+        return need(hooks_.box_text_height, "box_text_height")(
+            hooks_.context, box->window.font_id, text
+        );
+    }
+
+    /// Stores the measured caret height.
+    void set_caret_height(KingdomsEditBox* box, int32_t height) const {
+        box->pixel_measure = height;
+    }
+
     /// An edit box holds no composition.
     [[nodiscard]] bool is_composing(KingdomsEditBox*) const noexcept { return false; }
 
@@ -1788,7 +1992,9 @@ class ToolkitAccess {
 
     /// The box's width less its inset on both sides.
     [[nodiscard]] int32_t usable_width(KingdomsEditBox* self) const noexcept {
-        return self->window.width - 2 * self->inset;
+        return static_cast<int32_t>(
+            static_cast<uint32_t>(self->window.width) - 2u * static_cast<uint32_t>(self->inset)
+        );
     }
 
     /// The width of the box's text in its font.

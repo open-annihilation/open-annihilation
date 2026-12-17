@@ -16,12 +16,19 @@
 #include <span>
 #include <type_traits>
 
+#ifndef _WIN32
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 #include "oa/test/check.hpp"
 #include "oa/boneyards/controls.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "control_cases.hpp"
 #include "draw_cases.hpp"
+#include "edit_cases.hpp"
 #include "scroll_cases.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 
@@ -3214,6 +3221,10 @@ void names() {
                 ) == c.result
             );
     };
+    match(edit_cases::single_class_cases, "SingleEdit");
+    match(edit_cases::box_class_cases, "EditBox");
+    const char* edit[] = {"Disabled", "Enabled"};
+    labels(edit_cases::edit_index_cases, edit_cases::edit_name_cases, edit);
     match(button_is_class_cases, "Button");
     match(gadget_is_class_cases, "Gadget");
     match(check_box_is_class_cases, "CheckBox");
@@ -3331,6 +3342,10 @@ struct ControlOwner {
                 return {14};
             case gui::ControlTable::check_box:
                 return {15};
+            case gui::ControlTable::single_edit:
+            case gui::ControlTable::window:
+            case gui::ControlTable::object:
+                std::abort();
             }
             std::abort();
         };
@@ -4261,6 +4276,590 @@ void draws() {
 }
 } // namespace draw_replay
 
+namespace edit_replay {
+namespace gui = oa::kingdoms::ui::gui;
+using namespace edit_cases;
+using control_replay::change_byte;
+
+/// Applies all recorded writes to a copy of the input record.
+template <class Record, class Case, class Changes>
+Record expected_record(Record before, const Case& c, const Changes& changes) {
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const auto& change = changes[c.first_change + i];
+        if (change.buffer == c.self.buffer) {
+            change_byte(before, change);
+        }
+    }
+    return before;
+}
+
+/// Owns an edit, a string, and three two-state rows. The mark travels in the high byte.
+struct Owner {
+    static constexpr oa_ref32 widget = (56u << 24) + 1;
+    static constexpr oa_ref32 text = 100;
+    static constexpr oa_ref32 larger = 300;
+    static constexpr oa_ref32 rows = 500;
+    static constexpr oa_ref32 word = 700;
+    uint8_t counted[7]{};
+    oa_ref32 object_table{};
+    KingdomsSingleEdit edit{};
+    KingdomsSingleEdit before_selection{};
+    KingdomsEditBox box{};
+    uint8_t original[129]{};
+    uint8_t grown[129]{};
+    int32_t handles[6]{};
+    int32_t allocations{};
+    uint32_t allocation_size{};
+    int32_t reads{};
+    int32_t widths{};
+    int32_t keys{};
+    int32_t beeps{};
+    int32_t steps{};
+    int32_t erased{};
+    int32_t key{};
+    int32_t width{};
+    int32_t height{};
+    int32_t built{};
+    int32_t installed{};
+    int32_t released{};
+    int32_t brushes[3]{};
+    int32_t colors{};
+    uint8_t rgba[3][4]{};
+    oa_ref32 freed{};
+
+    static Owner& owner(void* p) { return *static_cast<Owner*>(p); }
+
+    gui::ToolkitStore store() {
+        gui::ToolkitStore s{};
+        s.context = this;
+        s.reference_of = [](void* p, const void* record) {
+            OA_CHECK(record == &owner(p).edit);
+            return widget;
+        };
+        s.bytes = [](void* p, oa_ref32 ref) -> uint8_t* {
+            auto& o = owner(p);
+            if (ref >= word && ref - word < sizeof o.counted) {
+                OA_CHECK(o.edit.window.calls == 12 && o.released == 2 && !o.freed);
+                return o.counted + (ref - word);
+            }
+            if (ref >= text && ref - text < sizeof o.original) {
+                ++o.reads;
+                return o.original + (ref - text);
+            }
+            if (ref >= larger && ref - larger < sizeof o.grown)
+                return o.grown + (ref - larger);
+            if (ref >= rows && ref - rows < sizeof o.handles)
+                return reinterpret_cast<uint8_t*>(o.handles) + (ref - rows);
+            std::abort();
+        };
+        s.allocate = [](void* p, uint32_t size) -> oa_ref32 {
+            auto& o = owner(p);
+            if (o.edit.text.characters) {
+                OA_CHECK(!o.steps && !o.allocations && size <= sizeof o.grown);
+                ++o.allocations;
+                o.allocation_size = size;
+                return larger;
+            }
+            if (size == 129) {
+                OA_CHECK(o.keys == 1 && o.allocations++ == 0);
+                return larger;
+            }
+            OA_CHECK(size == 8 && o.allocations < 3 && o.edit.window.calls == 12);
+            return rows + static_cast<uint32_t>(o.allocations++) * 8;
+        };
+        s.release = [](void* p, oa_ref32 ref) {
+            auto& o = owner(p);
+            OA_CHECK(ref && !o.freed);
+            if (o.installed)
+                OA_CHECK(o.released == 2 && o.edit.window.calls == 12);
+            else
+                OA_CHECK(ref == text);
+            o.freed = ref;
+        };
+        return s;
+    }
+
+    gui::ToolkitHooks hooks() {
+        gui::ToolkitHooks h{};
+        h.context = this;
+        h.edit_adjust_view = [](void* p, oa_ref32 ref) {
+            OA_CHECK(ref == widget);
+            auto& o = owner(p);
+            if (o.allocations)
+                OA_CHECK(o.edit.text.characters == larger + 1 && o.grown[0] == 255);
+            ++o.steps;
+        };
+        h.edit_erase_character = [](void* p, oa_ref32 ref, bool forward) {
+            auto& o = owner(p);
+            OA_CHECK(ref == widget && forward && o.edit.caret == o.edit.selection_start);
+            ++o.erased;
+        };
+        h.text_width = [](void* p, int32_t font, const char* value) {
+            auto& o = owner(p);
+            OA_CHECK(
+                font == o.box.window.font_id && value == reinterpret_cast<char*>(o.original) &&
+                !o.keys && !o.beeps
+            );
+            ++o.widths;
+            return o.width;
+        };
+        h.box_key_width = [](void* p, int32_t font, int32_t code) {
+            auto& o = owner(p);
+            OA_CHECK(font == o.box.window.font_id && o.widths == 1 && !o.beeps);
+            ++o.keys;
+            o.key = code;
+            return 12;
+        };
+        h.box_text_height = [](void* p, int32_t font, const char* value) {
+            auto& o = owner(p);
+            OA_CHECK(font == o.box.window.font_id && std::strcmp(value, "I") == 0);
+            ++o.widths;
+            return o.height;
+        };
+        h.beep = [](void* p) { ++owner(p).beeps; };
+        h.construct_window = [](void* p, oa_ref32 ref) {
+            OA_CHECK(ref == widget);
+            ++owner(p).built;
+        };
+        h.control_table = [](void* p, oa_ref32 ref, gui::ControlTable kind) -> gui::CallTable {
+            auto& o = owner(p);
+            OA_CHECK(ref == widget);
+            if (kind == gui::ControlTable::gadget) {
+                if (!o.built) {
+                    OA_CHECK(o.edit.window.calls == 12 && o.released == 2);
+                    OA_CHECK(
+                        !o.edit.text.characters && !o.edit.text.length && !o.edit.text.capacity
+                    );
+                }
+                return {11};
+            }
+            if (kind == gui::ControlTable::window || kind == gui::ControlTable::object) {
+                OA_CHECK(o.edit.window.calls == 11);
+                return {kind == gui::ControlTable::window ? 13u : o.object_table};
+            }
+            OA_CHECK(kind == gui::ControlTable::single_edit);
+            if (o.built)
+                OA_CHECK(o.edit.window.calls == 11);
+            ++o.installed;
+            return {12};
+        };
+        h.release_color = [](void* p, int32_t brush) {
+            auto& o = owner(p);
+            OA_CHECK(!o.colors);
+            if (o.installed)
+                OA_CHECK(o.edit.window.calls == (o.released == 2 ? 13u : 12u));
+            if (o.released < 2)
+                OA_CHECK(!o.freed);
+            if (o.released >= 3)
+                std::abort();
+            o.brushes[o.released++] = brush;
+        };
+        h.create_color = [](void* p, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+            auto& o = owner(p);
+            if (o.colors >= 3)
+                std::abort();
+            if (o.built)
+                OA_CHECK(o.edit.window.state_index == 1 && o.allocations == 3);
+            if (o.built && o.colors == 1)
+                o.before_selection = o.edit;
+            const uint8_t channels[] = {r, g, b, a};
+            std::memcpy(o.rgba[o.colors++], channels, sizeof channels);
+            return o.built ? 40 + o.colors : 1234;
+        };
+        return h;
+    }
+};
+
+/// Sets the cursor and selection before a movement or erase.
+template <class Case>
+void cursor_input(KingdomsSingleEdit& e, const Case& c) {
+    e.text_length = c.widget_length;
+    e.selection_start = c.widget_first;
+    e.selection_end = c.widget_last;
+    e.caret = c.widget_caret;
+    e.scrolls = c.widget_scroll;
+}
+
+/// Checks the complete cursor record and every scroll or erase request.
+template <class Cases, class Changes, class Action>
+void cursors(const Cases& cases, const Changes& changes, Action action) {
+    for (const auto& c : cases) {
+        Owner o{};
+        auto& e = o.edit;
+        cursor_input(e, c);
+        const gui::ToolkitAccess access(o.store(), o.hooks());
+        const auto expected = expected_record(e, c, changes);
+        action(&e, c, access);
+        OA_CHECK(std::memcmp(&e, &expected, sizeof e) == 0);
+        if constexpr (requires { c.extend; }) {
+            OA_CHECK(o.steps == static_cast<int32_t>(c.call_count) && !o.erased);
+        } else if constexpr (requires { c.call_count; }) {
+            OA_CHECK(o.erased == static_cast<int32_t>(c.call_count) && !o.steps);
+            for (uint32_t i = 0; i < c.call_count; ++i) {
+                const auto& call = erase_span_calls[c.first_call + i];
+                OA_CHECK(
+                    call.arguments[0].buffer == c.self.buffer && call.arguments[1].offset == 1
+                );
+            }
+        } else {
+            OA_CHECK(!o.steps && !o.erased);
+        }
+    }
+}
+
+/// Checks both string blocks and any allocation before the first scroll.
+template <bool Left, class Cases, class Changes, class Calls, class Kind>
+void words(
+    const Cases& cases, const Changes& changes, const Calls& calls, Kind allocate, Kind adjust
+) {
+    for (const auto& c : cases) {
+        Owner o{};
+        auto& e = o.edit;
+        cursor_input(e, c);
+        e.text.lead = c.widget_lead;
+        if (c.widget_data.buffer >= 0)
+            e.text.characters = Owner::text + static_cast<oa_ref32>(c.widget_data.offset);
+        e.text.length = c.widget_used;
+        e.text.capacity = c.widget_capacity;
+        o.original[0] = c.word_share;
+        const char* value = c.widget_used == 1 ? " " : "ab  cd eab  cd eab  cd eab  cd e";
+        std::memcpy(o.original + 1, value, c.widget_used);
+        std::memset(o.grown, 0x77, sizeof o.grown);
+
+        Owner expected = o;
+        expected.edit = expected_record(e, c, changes);
+        int fresh = -1;
+        for (uint32_t i = 0; i < c.call_count; ++i) {
+            const auto& call = calls[c.first_call + i];
+            OA_CHECK(call.argument_count == 1);
+            if (call.called == allocate) {
+                OA_CHECK(i == 0 && call.result.offset == 0 && call.arguments[0].buffer == -1);
+                fresh = call.result.buffer;
+                ++expected.allocations;
+                expected.allocation_size = static_cast<uint32_t>(call.arguments[0].offset);
+            } else {
+                OA_CHECK(
+                    call.called == adjust && call.arguments[0].buffer == c.self.buffer &&
+                    call.arguments[0].offset == c.self.offset
+                );
+                ++expected.steps;
+            }
+        }
+        // Translate a changed pointer to the owner's reference into the returned block.
+        OA_CHECK((expected.edit.text.characters != e.text.characters) == (fresh >= 0));
+        if (fresh >= 0)
+            expected.edit.text.characters = Owner::larger + 1;
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = changes[c.first_change + i];
+            if (change.buffer == fresh)
+                change_byte(expected.grown, change);
+            else if (change.buffer == c.widget_data.buffer)
+                change_byte(expected.original, change);
+            else
+                OA_CHECK(change.buffer == c.self.buffer);
+        }
+
+        const gui::ToolkitAccess access(o.store(), o.hooks());
+        if constexpr (Left)
+            ops::single_edit_move_word_left(&e, c.extend != 0, access);
+        else
+            ops::single_edit_move_word_right(&e, c.extend != 0, access);
+        OA_CHECK(
+            o.allocations == expected.allocations && o.allocation_size == expected.allocation_size
+        );
+        OA_CHECK(o.steps == expected.steps && !o.erased && !o.freed);
+        OA_CHECK(std::memcmp(o.original, expected.original, sizeof o.original) == 0);
+        OA_CHECK(std::memcmp(o.grown, expected.grown, sizeof o.grown) == 0);
+        OA_CHECK(std::memcmp(&e, &expected.edit, sizeof e) == 0);
+        if (c.widget_caret == (Left ? 0 : c.widget_length))
+            OA_CHECK(!o.reads);
+    }
+}
+
+template <class Call>
+void channels(const uint8_t* rgba, const Call& call) {
+    OA_CHECK(call.argument_count == 4);
+    for (int i = 0; i < 4; ++i)
+        OA_CHECK(rgba[i] == call.arguments[i].offset);
+}
+
+/// Checks replacement of live, zero and absent handles.
+template <class Cases, class Changes, class Calls, class Action>
+void brushes(const Cases& cases, const Changes& changes, const Calls& calls, Action action) {
+    for (const auto& c : cases) {
+        Owner o{};
+        o.edit.colour = c.widget_caret_color;
+        o.edit.colour_tail = c.widget_selection_color;
+        const auto expected = expected_record(o.edit, c, changes);
+        action(&o.edit, c, gui::ToolkitAccess(o.store(), o.hooks()));
+        OA_CHECK(std::memcmp(&o.edit, &expected, sizeof expected) == 0);
+        OA_CHECK(o.colors == 1 && o.released + 1 == static_cast<int32_t>(c.call_count));
+        if (c.call_count == 2)
+            OA_CHECK(o.brushes[0] == calls[c.first_call].arguments[0].offset);
+        channels(o.rgba[0], calls[c.first_call + c.call_count - 1]);
+    }
+}
+
+/// The real state setters expand the two calls into the window's three rows.
+template <bool Initial, class Cases, class Changes, class Calls>
+void construction(const Cases& cases, const Changes& changes, const Calls& recorded) {
+    for (const auto& c : cases) {
+        Owner o{};
+        auto& e = o.edit;
+        std::memset(&e, 0xa5, sizeof e);
+        e.window = {};
+        e.window.brush_id = c.widget_brush;
+        auto expected = expected_record(e, c, changes);
+        const auto* calls = recorded + c.first_call;
+        auto& w = expected.window;
+        OA_CHECK(w.calls != 0);
+        w.calls = 12;
+        w.state_count = static_cast<int32_t>(calls[1].arguments[1].offset);
+        w.state_index = static_cast<int32_t>(calls[2].arguments[1].offset);
+        w.frame_begin = Owner::rows;
+        w.frame_end = w.frame_cap = w.frame_begin + 8;
+        w.text_begin = w.frame_end;
+        w.text_end = w.text_cap = w.text_begin + 8;
+        w.sound_begin = w.text_end;
+        w.sound_end = w.sound_cap = w.sound_begin + 8;
+        auto* result = ops::single_edit_create(&e, gui::ToolkitAccess(o.store(), o.hooks()));
+        OA_CHECK(result == &e && c.result.buffer == c.self.buffer);
+        OA_CHECK(o.built == 1 && o.installed == 1 && o.allocations == 3);
+        OA_CHECK(!o.released && o.colors == 3 && c.call_count == 6);
+        channels(o.rgba[0], calls[3]);
+        if constexpr (Initial) {
+            // The two setters have not replaced the handles yet.
+            for (int i = 1; i < 3; ++i) {
+                const auto& call = calls[i + 3];
+                OA_CHECK(call.argument_count == 5 && call.arguments[0].buffer == c.self.buffer);
+                for (int j = 0; j < 4; ++j)
+                    OA_CHECK(o.rgba[i][j] == call.arguments[j + 1].offset);
+            }
+            OA_CHECK(std::memcmp(&o.before_selection, &expected, sizeof e) == 0);
+        } else {
+            channels(o.rgba[1], calls[4]);
+            channels(o.rgba[2], calls[5]);
+            OA_CHECK(std::memcmp(&e, &expected, sizeof e) == 0);
+        }
+        for (auto handle : o.handles)
+            OA_CHECK(handle == -1);
+    }
+}
+
+void lifetime() {
+    construction<true>(edit_initial_cases, edit_initial_changes, edit_initial_calls);
+    construction<false>(edit_create_cases, edit_create_changes, edit_create_calls);
+    for (const auto& c : edit_destroy_cases) {
+        Owner o{};
+        auto& e = o.edit;
+        e.window.brush_id = c.widget_brush;
+        e.window.font_id = c.widget_font;
+        e.window.help_text = c.widget_help;
+        e.colour = c.widget_caret_color;
+        e.colour_tail = c.widget_selection_color;
+        e.text.lead = c.widget_lead;
+        if (c.widget_data.buffer == edit_destroy_word)
+            e.text.characters = Owner::word + static_cast<oa_ref32>(c.widget_data.offset);
+        e.text.length = c.widget_used;
+        e.text.capacity = c.widget_capacity;
+        o.counted[0] = c.word_share;
+        std::memcpy(o.counted + 1, "abc", 4);
+        const auto expected = expected_record(e, c, edit_destroy_changes);
+        o.object_table = expected.window.calls;
+        OA_CHECK(o.object_table != 0);
+        uint8_t word[7];
+        std::memcpy(word, o.counted, sizeof word);
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = edit_destroy_changes[c.first_change + i];
+            if (change.buffer == edit_destroy_word)
+                change_byte(word, change);
+        }
+
+        ops::single_edit_destroy(&e, gui::ToolkitAccess(o.store(), o.hooks()));
+        OA_CHECK(std::memcmp(&e, &expected, sizeof e) == 0);
+        OA_CHECK(
+            e.text.lead == c.widget_lead && !e.text.characters && !e.text.length && !e.text.capacity
+        );
+        OA_CHECK(e.window.calls == o.object_table && e.window.brush_id == -1);
+        OA_CHECK(std::memcmp(o.counted, word, sizeof word) == 0);
+        OA_CHECK(o.installed == 1 && o.released == 3);
+        oa_ref32 freed = 0;
+        int brushes = 0;
+        for (uint32_t i = 0; i < c.call_count; ++i) {
+            const auto& call = edit_destroy_calls[c.first_call + i];
+            const auto arg = call.arguments[0];
+            if (call.called == edit_destroy_calls_release) {
+                OA_CHECK(brushes < 3 && static_cast<uint32_t>(o.brushes[brushes]) == arg.offset);
+                ++brushes;
+            } else if (arg.buffer == edit_destroy_word) {
+                OA_CHECK(brushes == 2);
+                freed = Owner::word + static_cast<oa_ref32>(arg.offset);
+            } else {
+                OA_CHECK(arg.buffer == -1 && arg.offset == 0);
+            }
+        }
+        OA_CHECK(o.released == brushes && o.freed == freed);
+    }
+}
+
+/// Checks every byte of the text, including the terminator and untouched tail.
+template <class Cases, class Changes>
+void boxes(const Cases& cases, const Changes& changes) {
+    for (const auto& c : cases) {
+        Owner o{};
+        auto& box = o.box;
+        box.window.width = c.widget_width;
+        box.window.font_id = c.widget_font;
+        box.text = Owner::text;
+        box.limit_index = c.widget_length;
+        box.moving_index = c.widget_caret;
+        box.inset = c.widget_inset;
+        std::memset(o.original, 0xaa, sizeof o.original);
+        for (int32_t i = 0; i < c.widget_length; ++i) {
+            o.original[i] = i < 4 ? static_cast<uint8_t>("a\xc3\xa9z"[i]) : 'w';
+        }
+        o.original[c.widget_length] = 0;
+        if (c.widget_length == 4)
+            o.original[5] = 'X';
+        auto expected = expected_record(box, c, changes);
+        uint8_t text[129];
+        std::memcpy(text, o.original, sizeof text);
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = changes[c.first_change + i];
+            if (change.buffer == c.widget_data.buffer)
+                change_byte(text, change);
+        }
+        const gui::ToolkitAccess access(o.store(), o.hooks());
+        if constexpr (requires { c.key; }) {
+            o.width = c.key == 91 ? INT32_MAX : 42;
+            const bool inserted = ops::edit_box_insert(&box, c.key, access);
+            OA_CHECK(inserted == (c.change_count != 0));
+            const auto* calls = box_insert_calls + c.first_call;
+            OA_CHECK(o.widths == 1 && o.keys == 1 && o.key == calls[1].arguments[1].offset);
+            OA_CHECK(
+                calls[0].arguments[0].offset == box.window.font_id &&
+                calls[1].arguments[0].offset == box.window.font_id
+            );
+            OA_CHECK(o.beeps + 2 == static_cast<int32_t>(c.call_count));
+            if (inserted && expected.limit_index == 128) {
+                expected.text = Owner::larger;
+                OA_CHECK(o.freed && o.allocations == 1);
+            } else
+                OA_CHECK(!o.freed && !o.allocations);
+        } else {
+            ops::edit_box_delete(&box, c.forward != 0, access);
+            OA_CHECK(o.beeps == static_cast<int32_t>(c.call_count) && !o.keys && !o.widths);
+        }
+        OA_CHECK(std::memcmp(&box, &expected, sizeof box) == 0);
+        OA_CHECK(std::memcmp(o.freed ? o.grown : o.original, text, sizeof text) == 0);
+    }
+}
+
+/// The store must provide a larger block before the final byte can be typed.
+void full_store() {
+#ifndef _WIN32
+    std::fflush(nullptr);
+    const pid_t child = fork();
+    if (child == 0) {
+        Owner o{};
+        auto store = o.store();
+        store.allocate = [](void*, uint32_t) -> oa_ref32 { return 0; };
+        o.box.text = Owner::text;
+        o.box.window.width = 62;
+        o.box.limit_index = o.box.moving_index = 127;
+        std::memset(o.original, 'w', 127);
+        ops::edit_box_insert(&o.box, 'B', gui::ToolkitAccess(store, o.hooks()));
+        _exit(0);
+    }
+    OA_CHECK(child > 0);
+    if (child > 0) {
+        int status{};
+        OA_CHECK(waitpid(child, &status, 0) == child);
+        OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+    }
+#endif
+}
+
+void edits() {
+    full_store();
+    for (const auto& c : box_bounds_cases) {
+        Owner o{};
+        o.box.window.font_id = c.widget_font;
+        o.height = c.widget_font == 11 ? INT32_MAX : 13;
+        auto expected = expected_record(o.box, c, box_bounds_changes);
+        ops::edit_box_on_bounds(&o.box, gui::ToolkitAccess(o.store(), o.hooks()));
+        OA_CHECK(o.widths == static_cast<int32_t>(c.call_count));
+        OA_CHECK(o.box.window.font_id == box_bounds_calls[c.first_call].arguments[0].offset);
+        OA_CHECK(std::memcmp(&o.box, &expected, sizeof expected) == 0);
+    }
+    lifetime();
+    boxes(box_insert_cases, box_insert_changes);
+    boxes(box_delete_cases, box_delete_changes);
+    cursors(select_span_cases, select_span_changes, [](auto* e, const auto& c, const auto& a) {
+        ops::single_edit_select(e, c.start, c.finish, a);
+    });
+    cursors(erase_span_cases, erase_span_changes, [](auto* e, const auto&, const auto& a) {
+        ops::single_edit_erase_selection(e, a);
+    });
+    cursors(move_left_cases, move_left_changes, [](auto* e, const auto& c, const auto& a) {
+        ops::single_edit_move_left(e, c.extend != 0, a);
+    });
+    cursors(move_right_cases, move_right_changes, [](auto* e, const auto& c, const auto& a) {
+        ops::single_edit_move_right(e, c.extend != 0, a);
+    });
+    cursors(move_home_cases, move_home_changes, [](auto* e, const auto& c, const auto& a) {
+        ops::single_edit_move_home(e, c.extend != 0, a);
+    });
+    cursors(move_end_cases, move_end_changes, [](auto* e, const auto& c, const auto& a) {
+        ops::single_edit_move_end(e, c.extend != 0, a);
+    });
+    words<true>(
+        word_left_cases,
+        word_left_changes,
+        word_left_calls,
+        word_left_calls_alloc,
+        word_left_calls_adjust
+    );
+    words<true>(
+        word_left_long_cases,
+        word_left_long_changes,
+        word_left_long_calls,
+        word_left_long_calls_alloc,
+        word_left_long_calls_adjust
+    );
+    words<false>(
+        word_right_cases,
+        word_right_changes,
+        word_right_calls,
+        word_right_calls_alloc,
+        word_right_calls_adjust
+    );
+    words<false>(
+        word_right_long_cases,
+        word_right_long_changes,
+        word_right_long_calls,
+        word_right_long_calls_alloc,
+        word_right_long_calls_adjust
+    );
+    brushes(
+        selection_color_cases,
+        selection_color_changes,
+        selection_color_calls,
+        [](auto* e, const auto& c, const auto& a) {
+            ops::single_edit_set_selection_color(e, c.red, c.green, c.blue, c.alpha, a);
+        }
+    );
+    brushes(
+        caret_color_cases,
+        caret_color_changes,
+        caret_color_calls,
+        [](auto* e, const auto& c, const auto& a) {
+            ops::single_edit_set_caret_color(e, c.red, c.green, c.blue, c.alpha, a);
+        }
+    );
+}
+} // namespace edit_replay
+
 namespace scroll_replay {
 namespace gui = oa::kingdoms::ui::gui;
 using namespace scroll_cases;
@@ -4994,6 +5593,7 @@ void run() {
 } // namespace scroll_replay
 
 int main() {
+    edit_replay::edits();
     scroll_replay::run();
     draw_replay::draws();
     control_replay::controls();

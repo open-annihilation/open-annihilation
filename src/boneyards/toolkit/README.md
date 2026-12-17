@@ -50,6 +50,24 @@ storage for each slot they use. The stage stores the previous state and
 caption through a callback, and radios check the sibling count again after
 each selection notice.
 
+### Edit controls
+
+`oa/boneyards/edits.hpp` shares single-line construction, teardown, colours,
+selection, caret and word movement, plus edit-box insertion, deletion and
+caret height. The caller owns the records and supplies the character lookup,
+text storage, scrolling and font measurements. Word Left crosses at most one
+space before the word. Word Right crosses all spaces after it.
+
+The toolkit counts UTF-8 characters and measures the password mask when set.
+A byte-based box can measure the existing string and the full key before
+testing capacity (`MeasureOrder::before_limit`). Its character count includes
+embedded zeroes. Storage must leave room for the terminating byte even at
+the character limit.
+
+`boneyards-kingdoms-records` compares the packed edits and their service
+calls with the cases in `edit_cases.hpp`. `boneyards-shared-bodies` checks
+the native handlers, UTF-8 boundaries and a third cursor layout.
+
 ### Lists and sliders
 
 `oa/boneyards/scroll.hpp` shares list construction and teardown, row
