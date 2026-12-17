@@ -153,6 +153,23 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app-battle-picture-data COMMAND oa-kingdoms-app-battle-picture-test)
   oa_kingdoms_game_data_tests(kingdoms-app-battle-picture-data)
 
+  add_executable(oa-kingdoms-app-resume-match-test tests/resume_match_test.cpp)
+  target_include_directories(oa-kingdoms-app-resume-match-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-ui-frontend oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign
+    oa-kingdoms-ui-screens-loadsave oa-kingdoms-ui-screens-multiplayer
+    oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-ingame-menus
+    oa-kingdoms-ui-screens-dialogs oa-kingdoms-ui-screens-movies oa-kingdoms-ui-shell
+    oa-kingdoms-data-campaign oa-data-campaign-file oa-kingdoms-sim-scenario
+    oa-kingdoms-sim-ai oa-kingdoms-sim-map oa-kingdoms-data-persist oa-data-save-bank
+    oa-formats-gui oa-formats-hpi oa-formats-ota oa-formats-tnt oa-audio-output
+    oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-platform-display-modes
+    oa-platform-shims oa-platform-preferences oa-kingdoms-present-surface oa-base-bytes
+    oa-test-support oa-test-game-data oa-options)
+  add_test(NAME kingdoms-app-resume-match-data COMMAND oa-kingdoms-app-resume-match-test)
+  oa_kingdoms_game_data_tests(kingdoms-app-resume-match-data)
+  set_tests_properties(kingdoms-app-resume-match-data PROPERTIES TIMEOUT 900)
+
   add_executable(oa-kingdoms-app-match-shroud-test tests/match_shroud_test.cpp)
   target_include_directories(oa-kingdoms-app-match-shroud-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-match-shroud-test PRIVATE oa-kingdoms-app
@@ -185,6 +202,7 @@ if(BUILD_TESTING)
   set(oa_kingdoms_app_test_pattern)
   if(OA_BUILD_PLATFORM)
     set(oa_kingdoms_app_test_pattern oa-app-shell-render-host oa-app-render-pattern)
+    target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE ${oa_kingdoms_app_test_pattern})
   endif()
   add_executable(oa-kingdoms-app-test tests/runtime_test.cpp)
   target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi oa-test-support oa-ui-settings

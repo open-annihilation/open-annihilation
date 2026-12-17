@@ -1693,6 +1693,8 @@ bool chooser_event(Runtime& runtime, const MenuEvent& event) {
 }
 
 bool start_chapter(Runtime& runtime, const char* saved = nullptr);
+bool resume_skirmish(Runtime& runtime, const char* path);
+bool return_from_battle(Runtime& runtime);
 
 /// Opens the saved games for the book, a paused battle or the menu preview.
 void open_chooser(Runtime& runtime, std::string_view button) {
@@ -1706,13 +1708,11 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                          (runtime.demo ? game.demo_bundle_id : game.id) /
                          oa::platform::application().saves_folder;
         session.mode = runtime.pause_mode;
-        if (runtime.battle || runtime.story) {
-            if (!runtime.story || runtime.in_room) {
-                runtime.pending.emplace_back(
-                    "This battle has no handler for " + std::string(button)
-                );
-                return;
-            }
+        if (runtime.in_room) {
+            runtime.pending.emplace_back("This battle has no handler for " + std::string(button));
+            return;
+        }
+        if (runtime.story) {
             session.mode = SaveMode::campaign;
             session.player = runtime.story->journal.player();
             session.chapter = [&runtime](std::string_view book, std::string_view mission) {
@@ -1724,10 +1724,16 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                 return;
             }
             session.folder /= oa::platform::path_from_utf8(session.player);
+        } else if (runtime.battle) {
+            session.mode = SaveMode::skirmish;
         }
         session.accept = [&runtime](const SaveRequest& request) {
+            const auto path = oa::platform::path_to_utf8(request.path);
+            if (request.loading && !resume_file_readable(path.c_str())) {
+                runtime.pending.emplace_back("SAVED_GAME_CURRUPT");
+                return;
+            }
             if (runtime.story) {
-                const auto path = oa::platform::path_to_utf8(request.path);
                 if (request.loading) {
                     (void)start_chapter(runtime, path.c_str());
                     return;
@@ -1738,13 +1744,24 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                     runtime.pending.emplace_back("Could not save chapter to " + path);
                 return;
             }
+            if (!request.loading && runtime.battle) {
+                if (save_match(*runtime.battle, path.c_str()))
+                    runtime.pending.emplace_back("Saved battle to " + path);
+                else
+                    runtime.pending.emplace_back("Could not save battle to " + path);
+                return;
+            }
+            if (request.loading) {
+                if (runtime.showing_battle && !return_from_battle(runtime))
+                    return;
+                if (!resume_skirmish(runtime, path.c_str()))
+                    runtime.pending.emplace_back("Choose a saved skirmish.");
+                return;
+            }
             const char* mode = request.mode == SaveMode::campaign      ? "campaign"
                                : request.mode == SaveMode::multiplayer ? "multiplayer"
                                                                        : "skirmish";
-            runtime.pending.emplace_back(
-                std::string(request.loading ? "OA load " : "OA save ") + mode + " " +
-                oa::platform::path_to_utf8(request.path)
-            );
+            runtime.pending.emplace_back(std::string("OA save ") + mode + " " + path);
             runtime.pending.emplace_back("The preview has no battle to save or resume.");
         };
     }
@@ -2106,6 +2123,55 @@ bool choose_row(
     return false;
 }
 
+std::string map_stem(std::string_view path) {
+    const auto slash = path.find_last_of("/\\");
+    auto name = slash == std::string_view::npos ? path : path.substr(slash + 1);
+    if (name.size() > 4) {
+        const auto ext = name.substr(name.size() - 4);
+        if (ext == ".tnt" || ext == ".TNT" || ext == ".ota" || ext == ".OTA")
+            name.remove_suffix(4);
+    }
+    return std::string(name);
+}
+
+/// Load a skirmish bank and leave the match ready at its saved tick.
+bool resume_skirmish(Runtime& runtime, const char* path) {
+    auto battle = begin_battle(runtime.options, runtime.saves != nullptr);
+    const auto ground = prepare_skirmish_resume(*battle, path);
+    if (!ground)
+        return false;
+    std::string report;
+    const auto problem = check_terrain(
+        runtime.keyboard,
+        *runtime.store,
+        map_stem(*ground),
+        false,
+        runtime.match_ticks.value_or(0),
+        runtime.frame,
+        report,
+        runtime.match_completed,
+        runtime.seed,
+        runtime.trace_digest,
+        nullptr,
+        false,
+        &runtime.ground,
+        battle.get(),
+        &runtime.seats,
+        nullptr,
+        runtime.sound.get(),
+        &runtime.skirmish_rules,
+        runtime.options.language()
+    );
+    if (!problem.empty()) {
+        runtime.pending.push_back(problem);
+        return true;
+    }
+    runtime.pending.push_back(std::move(report));
+    if (runtime.match_completed)
+        enter_battle(runtime, std::move(battle));
+    return true;
+}
+
 /// Load the chosen map and seats for either Play or Restart.
 bool start_skirmish(Runtime& runtime) {
     auto battle = begin_battle(runtime.options, runtime.saves != nullptr);
@@ -2115,12 +2181,12 @@ bool start_skirmish(Runtime& runtime) {
         *runtime.store,
         runtime.maps.at(runtime.map_list.selection),
         false,
-        0,
+        runtime.match_ticks.value_or(0),
         runtime.frame,
         report,
         runtime.match_completed,
         runtime.seed,
-        {},
+        runtime.trace_digest,
         nullptr,
         false,
         &runtime.ground,

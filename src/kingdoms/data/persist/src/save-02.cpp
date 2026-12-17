@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -526,6 +527,296 @@ void save_write_units(
         sb::bank_set_int(&bank, "Number of Units", count);
         sb::bank_set_int(&bank, "Version", saved_unit_version);
     }
+}
+
+namespace {
+
+int32_t signed_word(uint32_t value) {
+    return std::bit_cast<int32_t>(value);
+}
+
+uint32_t unsigned_word(int32_t value) {
+    return std::bit_cast<uint32_t>(value);
+}
+
+/// Keeps the links a fresh placement allocated. Every other word comes from
+/// the saved unit so the next tick sees the same scalars.
+void overlay_unit(KingdomsUnit& live, const KingdomsUnit& image) {
+    KingdomsUnit links{};
+    std::memcpy(&links, &live, sizeof links);
+    std::memcpy(&live, &image, sizeof live);
+    live.heap_block = links.heap_block;
+    live.motion = links.motion;
+    live.node_list = links.node_list;
+    live.flagged_node_list = links.flagged_node_list;
+    live.script = links.script;
+    live.script_machine = links.script_machine;
+    live.callback_list = links.callback_list;
+    for (size_t slot = 0; slot < std::size(live.weapons); ++slot)
+        live.weapons[slot].weapon = links.weapons[slot].weapon;
+}
+
+/// Seat tables are allocated again for the new match. Their presence is what
+/// a later tick walks; the saved scalars replace the rest of the record.
+void overlay_player(KingdomsPlayer& live, const KingdomsPlayer& image) {
+    KingdomsPlayer links{};
+    std::memcpy(&links, &live, sizeof links);
+    std::memcpy(&live, &image, sizeof live);
+    live.player_info = links.player_info;
+    live.squad_group = links.squad_group;
+    live.squads = links.squads;
+    live.los_bytes = links.los_bytes;
+}
+
+bool same_account(const char* left, const char* right) {
+    if (left == nullptr || right == nullptr)
+        return false;
+    while (*left != 0 && *right != 0) {
+        unsigned char a = static_cast<unsigned char>(*left++);
+        unsigned char b = static_cast<unsigned char>(*right++);
+        if (a >= 'A' && a <= 'Z')
+            a = static_cast<unsigned char>(a - 'A' + 'a');
+        if (b >= 'A' && b <= 'Z')
+            b = static_cast<unsigned char>(b - 'A' + 'a');
+        if (a != b)
+            return false;
+    }
+    return *left == *right;
+}
+
+bool resume_account_present(const sb::Bank& bank) {
+    const auto* table = bank.accounts;
+    if (table == nullptr)
+        return false;
+    for (int32_t i = 0; i < table->count; ++i) {
+        if (same_account(table->items[i].name, "Resume"))
+            return true;
+    }
+    return false;
+}
+
+constexpr int32_t resume_account_version = 1;
+
+bool blob_size_is(sb::Bank& bank, const char* name, int32_t expect) {
+    if (!sb::bank_open_blob_name(&bank, name))
+        return expect == 0;
+    return sb::bank_blob_size(&bank) == expect;
+}
+
+} // namespace
+
+bool resume_layout_matches(sb::Bank& bank) {
+    if (!resume_account_present(bank))
+        return true;
+    if (!sb::bank_open_account(&bank, "Resume"))
+        return false;
+    const auto version = sb::bank_get_int(&bank, "Version", -1);
+    const auto player_bytes = sb::bank_get_int(&bank, "PlayerBytes", -1);
+    const auto pool_bytes = sb::bank_get_int(&bank, "PoolBytes", -1);
+    const auto shot_bytes = sb::bank_get_int(&bank, "ShotBytes", -1);
+    const auto unit_bytes = sb::bank_get_int(&bank, "UnitBytes", -1);
+    if (version != resume_account_version ||
+        player_bytes != static_cast<int32_t>(sizeof(KingdomsPlayer)) ||
+        pool_bytes != static_cast<int32_t>(sizeof(KingdomsPlayerPool)) ||
+        shot_bytes != static_cast<int32_t>(sizeof(KingdomsShot)) ||
+        unit_bytes != static_cast<int32_t>(sizeof(KingdomsUnit)))
+        return false;
+
+    const auto players =
+        static_cast<int32_t>(sizeof(KingdomsPlayer) * OA_KINGDOMS_PLAYER_RECORD_COUNT);
+    const auto pools = static_cast<int32_t>(sizeof(KingdomsPlayerPool) * OA_KINGDOMS_PLAYER_COUNT);
+    if (!blob_size_is(bank, "Players", players) || !blob_size_is(bank, "Pools", pools))
+        return false;
+
+    const auto stored = sb::bank_get_int(&bank, "ShotCount", -1);
+    if (stored < 0)
+        return false;
+    const auto shot_span =
+        static_cast<int64_t>(stored) * static_cast<int64_t>(sizeof(KingdomsShot));
+    if (shot_span > INT32_MAX || !blob_size_is(bank, "Shots", static_cast<int32_t>(shot_span)))
+        return false;
+
+    if (!sb::bank_open_blob_name(&bank, "Units"))
+        return false;
+    const auto unit_blob = sb::bank_blob_size(&bank);
+    if (unit_blob < static_cast<int32_t>(sizeof(uint32_t)))
+        return false;
+    sb::bank_blob_seek(&bank, 0);
+    uint32_t alive = 0;
+    if (sb::bank_blob_read(&bank, &alive, sizeof alive) != sizeof alive)
+        return false;
+    constexpr uint32_t unit_cap = 100000;
+    const auto each = sizeof(uint32_t) + sizeof(KingdomsUnit);
+    const auto expect = sizeof(uint32_t) + static_cast<uint64_t>(alive) * each;
+    return alive <= unit_cap && expect == static_cast<uint64_t>(unit_blob);
+}
+
+void save_write_resume_state(
+    sb::Bank& bank,
+    const KingdomsGame& game,
+    uint32_t generator,
+    uint32_t runtime_seed,
+    uint32_t impact_seed,
+    std::span<const KingdomsUnit> units,
+    std::span<const KingdomsPlayerPool> pools,
+    std::span<const KingdomsShot> shots
+) {
+    sb::bank_open_account(&bank, "Resume");
+    sb::bank_set_int(&bank, "Version", resume_account_version);
+    sb::bank_set_int(&bank, "PlayerBytes", static_cast<int32_t>(sizeof(KingdomsPlayer)));
+    sb::bank_set_int(&bank, "PoolBytes", static_cast<int32_t>(sizeof(KingdomsPlayerPool)));
+    sb::bank_set_int(&bank, "ShotBytes", static_cast<int32_t>(sizeof(KingdomsShot)));
+    sb::bank_set_int(&bank, "UnitBytes", static_cast<int32_t>(sizeof(KingdomsUnit)));
+    sb::bank_set_int(&bank, "Generator", signed_word(generator));
+    sb::bank_set_int(&bank, "RuntimeSeed", signed_word(runtime_seed));
+    sb::bank_set_int(&bank, "ImpactSeed", signed_word(impact_seed));
+    sb::bank_set_int(&bank, "WindNext", signed_word(game.wind_next));
+    sb::bank_set_int(&bank, "WindX", game.wind_x);
+    sb::bank_set_int(&bank, "WindY", game.wind_y);
+    sb::bank_set_int(&bank, "WindSpeed", game.wind_speed);
+    sb::bank_set_int(&bank, "WindDir", game.wind_dir);
+    sb::bank_set_int(&bank, "WindChanged", game.wind_changed);
+    sb::bank_set_int(&bank, "ShotCount", static_cast<int32_t>(shots.size()));
+
+    sb::bank_open_blob_name(&bank, "Players");
+    sb::bank_blob_seek(&bank, 0);
+    sb::bank_blob_write(&bank, game.players, sizeof game.players);
+    sb::bank_open_blob_name(&bank, "Pools");
+    sb::bank_blob_seek(&bank, 0);
+    if (!pools.empty())
+        sb::bank_blob_write(&bank, pools.data(), static_cast<uint32_t>(pools.size_bytes()));
+    sb::bank_open_blob_name(&bank, "Shots");
+    sb::bank_blob_seek(&bank, 0);
+    if (!shots.empty())
+        sb::bank_blob_write(&bank, shots.data(), static_cast<uint32_t>(shots.size_bytes()));
+
+    uint32_t alive = 0;
+    for (const auto& unit : units)
+        alive += (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0;
+    sb::bank_open_blob_name(&bank, "Units");
+    sb::bank_blob_seek(&bank, 0);
+    sb::bank_blob_write(&bank, &alive, sizeof alive);
+    for (uint32_t slot = 0; slot < units.size(); ++slot) {
+        if ((units[slot].flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
+            continue;
+        sb::bank_blob_write(&bank, &slot, sizeof slot);
+        sb::bank_blob_write(&bank, &units[slot], sizeof(KingdomsUnit));
+    }
+}
+
+bool save_read_resume_state(
+    sb::Bank& bank,
+    KingdomsGame& game,
+    uint32_t& generator,
+    uint32_t& runtime_seed,
+    uint32_t& impact_seed,
+    std::span<KingdomsUnit> units,
+    std::span<KingdomsPlayerPool> pools,
+    std::span<KingdomsShot> shots,
+    int32_t& shot_count,
+    bool* refused
+) {
+    if (!resume_layout_matches(bank)) {
+        if (refused != nullptr)
+            *refused = true;
+        return false;
+    }
+    if (!sb::bank_open_account(&bank, "Resume"))
+        return false;
+
+    const auto next_generator =
+        unsigned_word(sb::bank_get_int(&bank, "Generator", signed_word(generator)));
+    const auto next_runtime =
+        unsigned_word(sb::bank_get_int(&bank, "RuntimeSeed", signed_word(runtime_seed)));
+    const auto next_impact =
+        unsigned_word(sb::bank_get_int(&bank, "ImpactSeed", signed_word(impact_seed)));
+    const auto wind_next =
+        unsigned_word(sb::bank_get_int(&bank, "WindNext", signed_word(game.wind_next)));
+    const auto wind_x = sb::bank_get_int(&bank, "WindX", game.wind_x);
+    const auto wind_y = sb::bank_get_int(&bank, "WindY", game.wind_y);
+    const auto wind_speed = sb::bank_get_int(&bank, "WindSpeed", game.wind_speed);
+    const auto wind_dir = static_cast<int16_t>(sb::bank_get_int(&bank, "WindDir", game.wind_dir));
+    const auto wind_changed =
+        static_cast<uint16_t>(sb::bank_get_int(&bank, "WindChanged", game.wind_changed));
+
+    KingdomsPlayer players[OA_KINGDOMS_PLAYER_RECORD_COUNT]{};
+    sb::bank_open_blob_name(&bank, "Players");
+    sb::bank_blob_seek(&bank, 0);
+    if (sb::bank_blob_read(&bank, players, sizeof players) != sizeof players) {
+        if (refused != nullptr)
+            *refused = true;
+        return false;
+    }
+
+    const auto refuse = [&] {
+        if (refused != nullptr)
+            *refused = true;
+        return false;
+    };
+    if (pools.size() != OA_KINGDOMS_PLAYER_COUNT)
+        return refuse();
+    KingdomsPlayerPool pool_image[OA_KINGDOMS_PLAYER_COUNT]{};
+    sb::bank_open_blob_name(&bank, "Pools");
+    sb::bank_blob_seek(&bank, 0);
+    if (sb::bank_blob_read(&bank, pool_image, sizeof pool_image) != sizeof pool_image)
+        return refuse();
+
+    const int32_t stored = sb::bank_get_int(&bank, "ShotCount", -1);
+    if (stored < 0 || stored > static_cast<int32_t>(shots.size()) ||
+        stored > OA_KINGDOMS_SHOT_CAPACITY)
+        return refuse();
+    KingdomsShot shot_image[OA_KINGDOMS_SHOT_CAPACITY]{};
+    if (stored > 0) {
+        sb::bank_open_blob_name(&bank, "Shots");
+        sb::bank_blob_seek(&bank, 0);
+        const auto bytes =
+            static_cast<uint32_t>(stored) * static_cast<uint32_t>(sizeof(KingdomsShot));
+        if (sb::bank_blob_read(&bank, shot_image, bytes) != bytes)
+            return refuse();
+    }
+
+    // The unit blob is walked once to reject a short record or a slot this
+    // match cannot hold, and again only after every other blob has been read.
+    auto read_units = [&](bool apply) {
+        sb::bank_open_blob_name(&bank, "Units");
+        sb::bank_blob_seek(&bank, 0);
+        uint32_t alive = 0;
+        if (sb::bank_blob_read(&bank, &alive, sizeof alive) != sizeof alive)
+            return false;
+        for (uint32_t index = 0; index < alive; ++index) {
+            uint32_t slot = 0;
+            KingdomsUnit image{};
+            if (sb::bank_blob_read(&bank, &slot, sizeof slot) != sizeof slot ||
+                sb::bank_blob_read(&bank, &image, sizeof image) != sizeof image ||
+                slot >= units.size())
+                return false;
+            if (apply)
+                overlay_unit(units[slot], image);
+        }
+        return true;
+    };
+    if (!read_units(false))
+        return refuse();
+
+    generator = next_generator;
+    runtime_seed = next_runtime;
+    impact_seed = next_impact;
+    game.wind_next = wind_next;
+    game.wind_x = wind_x;
+    game.wind_y = wind_y;
+    game.wind_speed = wind_speed;
+    game.wind_dir = wind_dir;
+    game.wind_changed = wind_changed;
+    for (int seat = 0; seat < OA_KINGDOMS_PLAYER_RECORD_COUNT; ++seat)
+        overlay_player(game.players[seat], players[seat]);
+    std::memcpy(pools.data(), pool_image, sizeof pool_image);
+    shot_count = stored;
+    if (stored > 0) {
+        std::memcpy(shots.data(), shot_image, static_cast<size_t>(stored) * sizeof(KingdomsShot));
+    }
+    if (!read_units(true))
+        return refuse();
+    return true;
 }
 
 } // namespace oa::kingdoms::data::persist

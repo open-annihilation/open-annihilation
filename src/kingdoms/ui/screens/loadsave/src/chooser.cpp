@@ -4,6 +4,7 @@
 // Installed controls, profile files and input for the saved-game chooser.
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
 
+#include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/persist/save-02.hpp"
 #include "oa/kingdoms/ui/gui/button_edit.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
@@ -42,6 +43,26 @@ void capitalise(char* name) {
             *name = static_cast<char>(*name - 'a' + 'A');
         initial = *name == ' ';
     }
+}
+
+/// The mounted store holds some maps. Others stay in map packages beside that store.
+bool installed_skirmish_map(const AssetStore& assets, std::string map) {
+    map.erase(0, map.find_last_of("/\\") + 1);
+    const auto dot = map.rfind('.');
+    if (dot == std::string::npos ||
+        !oa::same_archive_file_name(std::string_view(map).substr(dot), ".ota"))
+        map += ".ota";
+    if (assets.read_if_present("maps/" + map))
+        return true;
+    const std::string interior = "kmap/" + map;
+    for (const auto& root : assets.loose_roots()) {
+        for (const auto& path : kingdoms_map_packages(root)) {
+            auto opened = open_hpi_file(path);
+            if (opened.ok() && opened.value->lookup(interior))
+                return true;
+        }
+    }
+    return false;
 }
 
 bool save_leaf(std::string_view leaf) {
@@ -577,13 +598,7 @@ struct Chooser::State {
             auto& state = self(p);
             if (state.session.mode == SaveMode::campaign && state.session.chapter)
                 return static_cast<int32_t>(state.session.chapter(state.request.campaign, name));
-            std::string map(name);
-            map.erase(0, map.find_last_of("/\\") + 1);
-            const auto dot = map.rfind('.');
-            if (dot == std::string::npos ||
-                !oa::same_archive_file_name(std::string_view(map).substr(dot), ".ota"))
-                map += ".ota";
-            return static_cast<int32_t>(self(p).assets.read_if_present("maps/" + map).has_value());
+            return static_cast<int32_t>(installed_skirmish_map(state.assets, name ? name : ""));
         };
         dialogs.apply_max_units = [](void* p, int32_t limit) { self(p).request.max_units = limit; };
         dialogs.find_window = [](void*, const char*, const char*) -> KingdomsWindow* {

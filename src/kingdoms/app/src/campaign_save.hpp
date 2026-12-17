@@ -10,6 +10,10 @@
 #include "oa/kingdoms/sim/scenario/scenario_script.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
 
+namespace oa::data::save_bank {
+struct Bank;
+}
+
 namespace oa::kingdoms::app {
 
 /// Owners of the current map and the accounts written during a match.
@@ -36,6 +40,18 @@ struct SessionSave {
     void (*advance)(void*, sim::scenario::mission_state::Mission&){};
     /// Captures width by height consecutive two-byte pixels during play.
     std::unique_ptr<uint8_t[]> (*capture)(void*, ui::hud::Radar&, uint32_t&, uint32_t&){};
+    /// Shared generator and the runtime generator after the saved tick.
+    uint32_t generator{};
+    uint32_t runtime_seed{};
+    /// Runtime generator copied when the match finished loading.
+    uint32_t impact_seed{};
+    /// Terrain path used to open this map again. Empty when the caller has none.
+    const char* map_path{};
+    /// Resource pools and projectiles in use. Empty spans skip the resume account.
+    std::span<const KingdomsPlayerPool> pools{};
+    std::span<const KingdomsShot> shots{};
+    /// Writes squad timers the session sections do not cover. Null skips it.
+    void (*write_resume)(void* context, oa::data::save_bank::Bank& bank){};
 };
 
 /// Writes a Kingdoms bank for the selected chapter or a running game.

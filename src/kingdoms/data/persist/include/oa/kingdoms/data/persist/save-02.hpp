@@ -7,6 +7,7 @@
 #include "oa/base/bytes.hpp"
 #include "oa/base/layout.h"
 #include "oa/data/save_bank/bank.hpp"
+#include "oa/kingdoms/core/combat.h"
 #include "oa/kingdoms/core/combat/model.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/ui.hpp"
@@ -433,6 +434,73 @@ void save_write_units(
     const KingdomsGame& game,
     std::span<const KingdomsUnit> units,
     const UnitSaveHooks& hooks
+);
+
+/// Reports whether the Resume account matches this build.
+///
+/// An absent account is acceptable. A present account is refused when Version
+/// is missing or not 1, when PlayerBytes, PoolBytes, ShotBytes or UnitBytes
+/// differ from the records, or when a player, pool, shot or unit blob length
+/// does not match those sizes. The call does not change the match.
+///
+/// @param[in,out] bank saved game
+/// @return false when Resume is present and does not match
+bool resume_layout_matches(oa::data::save_bank::Bank& bank);
+
+/// Writes the generator, wind and live records a resumed match must keep.
+///
+/// The account is separate from the sections a saved game already carries.
+/// It records Version and the four record sizes beside the generator.
+/// A reader that does not know it leaves the account unread.
+///
+/// @param[in,out] bank saved game receiving the Resume account
+/// @param game match supplying seats and wind
+/// @param generator shared generator after the saved tick
+/// @param runtime_seed runtime generator after the saved tick
+/// @param impact_seed copy of the runtime generator taken when the match loaded
+/// @param units live units, including empty slots in the walked range
+/// @param pools resource pools indexed with the seats
+/// @param shots projectiles in use, which may be empty
+void save_write_resume_state(
+    oa::data::save_bank::Bank& bank,
+    const KingdomsGame& game,
+    uint32_t generator,
+    uint32_t runtime_seed,
+    uint32_t impact_seed,
+    std::span<const KingdomsUnit> units,
+    std::span<const KingdomsPlayerPool> pools,
+    std::span<const KingdomsShot> shots
+);
+
+/// Reads a Resume account written by save_write_resume_state.
+///
+/// Instance links on a unit (its script, motion and orders) stay as the
+/// caller placed them. Scalar words are replaced from the account.
+///
+/// @param[in,out] bank saved game
+/// @param[in,out] game match receiving wind
+/// @param[out] generator restored shared generator
+/// @param[out] runtime_seed restored runtime generator
+/// @param[out] impact_seed restored load-time generator copy
+/// @param[in,out] units live units already placed from the unit section
+/// @param[in,out] pools resource pools
+/// @param[out] shots projectile slots
+/// @param[out] shot_count projectiles in use
+/// @param[out] refused set when Resume is present and its layout does not match;
+///        left unchanged when the account is absent. May be null.
+/// @return false when the account is absent or its layout does not match.
+///        A mismatch writes nothing.
+bool save_read_resume_state(
+    oa::data::save_bank::Bank& bank,
+    KingdomsGame& game,
+    uint32_t& generator,
+    uint32_t& runtime_seed,
+    uint32_t& impact_seed,
+    std::span<KingdomsUnit> units,
+    std::span<KingdomsPlayerPool> pools,
+    std::span<KingdomsShot> shots,
+    int32_t& shot_count,
+    bool* refused = nullptr
 );
 
 } // namespace oa::kingdoms::data::persist

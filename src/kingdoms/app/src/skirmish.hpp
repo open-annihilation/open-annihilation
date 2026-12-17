@@ -143,6 +143,29 @@ void track_menu_pointer(LiveBattle& battle, int32_t x, int32_t y, bool focused);
 /// @return whether the complete bank was written
 [[nodiscard]] bool save_chapter(LiveBattle& battle, const char* path);
 
+/// Writes a running skirmish or chapter without opening the pause menu.
+/// @param battle match that has finished at least its setup
+/// @param path UTF-8 file selected in the saved game chooser
+/// @return whether the complete bank was written
+[[nodiscard]] bool save_match(LiveBattle& battle, const char* path);
+
+/// Reports whether a saved game can be resumed by this build.
+///
+/// A file that does not open is refused. A Resume account is refused when its
+/// version or record sizes differ, or when AiResume or Paths is present and
+/// cannot be read. A save with no Resume account is accepted.
+///
+/// @param path UTF-8 file selected in the saved game chooser
+/// @return false when the file must be shown as corrupt
+[[nodiscard]] bool resume_file_readable(const char* path);
+
+/// Opens a skirmish save and keeps its bank for the next match.
+/// @param[in,out] battle new match to receive the bank
+/// @param path UTF-8 file selected in the saved game chooser
+/// @return the terrain path stored with the battle, when the bank is a skirmish
+[[nodiscard]] std::optional<std::string>
+prepare_skirmish_resume(LiveBattle& battle, const char* path);
+
 /// Reports the move from the installed panel to the centre of the play area.
 /// @param battle live desktop with its menu open
 /// @return horizontal and vertical movement in pixels

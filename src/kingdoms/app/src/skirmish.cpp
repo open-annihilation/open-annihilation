@@ -175,6 +175,7 @@
 #include <array>
 #include <bit>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <limits>
@@ -638,6 +639,17 @@ struct Setup {
     std::vector<const char*> sound_names{};
     std::optional<ChapterLoad> chapter{};
     std::optional<data::persist::SavedGame> resume{};
+    /// Set for a match opened from a save, including after the bank is released.
+    bool resume_loaded{};
+    /// Generator words from the Resume account, reapplied after the load shuffle.
+    bool resume_clock{};
+    uint32_t saved_generator{};
+    uint32_t saved_runtime_seed{};
+    uint32_t saved_impact_seed{};
+    /// Squad timers, reapplied after the status step that runs during loading.
+    std::vector<uint8_t> saved_ai_resume{};
+    /// Navigator waypoints, reapplied after that same step.
+    std::vector<uint8_t> saved_paths{};
     std::vector<scenario::ScenarioMarker> markers =
         std::vector<scenario::ScenarioMarker>(occupied_seats);
     scenario::ActiveMapScript script{};
@@ -5225,6 +5237,33 @@ sim::map::GridCell* linked_cell(Setup& setup, oa_ref32 ref) {
     return &setup.terrain.buckets.at(offset / sizeof(sim::map::GridCell));
 }
 
+/// The saved occupancy chain names slots. Point each cell at the unit in it
+/// that no other unit lists next, and leave those next links unchanged.
+void relink_resumed_grid(Setup& state) {
+    for (auto& cell : state.terrain.buckets)
+        cell.head = 0;
+    state.terrain.outside.head = 0;
+    const auto units = std::span(state.slots).first(static_cast<size_t>(state.env.unit_count));
+    std::vector<uint8_t> followed(units.size());
+    for (const auto& unit : units) {
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
+            continue;
+        if (unit.chain_next == 0 || unit.chain_next >= followed.size())
+            continue;
+        followed[unit.chain_next] = 1;
+    }
+    for (const auto& unit : units) {
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) == 0 || unit.carrier != 0)
+            continue;
+        if (unit.slot_index >= followed.size() || followed[unit.slot_index])
+            continue;
+        auto* cell = linked_cell(state, unit.grid_cell);
+        if (!cell)
+            continue;
+        cell->head = unit.slot_index;
+    }
+}
+
 void bind_footprint(Setup& setup) {
     auto& footprint = setup.env.footprint;
     footprint.context = &setup;
@@ -9261,8 +9300,8 @@ void bind_profile(Setup& setup) {
             active.rules,
             *command.desktop,
             active.software->frame,
-            active.chapter || active.external_saves,
-            active.chapter || active.external_saves
+            !active.room,
+            !active.room
         );
         if (active.pause_menu) {
             active.pause_shift = {root.x - left, root.y - top};
@@ -9382,7 +9421,11 @@ data::persist::PlayerScoreHooks chapter_scores(Setup& state) {
         .pool = [](void* owner, oa_ref32 ref) -> KingdomsPlayerPool& {
             return match(owner).pools.at(ref - 1);
         },
-        .mission_kind = state.hooks.session_kind
+        .mission_kind = state.hooks.session_kind,
+        .set_team = [](void*, KingdomsPlayer& player, uint8_t team) { player.group = team; },
+        .team = [](void*, const KingdomsPlayer& player) -> uint8_t {
+            return static_cast<uint8_t>(player.group);
+        }
     };
 }
 
@@ -9391,6 +9434,602 @@ oa::data::save_bank::Bank& chapter_bank(void* owner, oa_ref32 ref) {
     if (!state.resume || !*state.resume || !ref || ref != state.game.mission_script)
         records::not_implemented("campaign save bank");
     return **state.resume;
+}
+
+/// Computer seats are created again when a match opens, with the starting
+/// countdown and wake ticks. The saved tick has already stepped those, so the
+/// continuation has to bring the same squads due.
+constexpr uint32_t ai_resume_version = 1;
+constexpr uint32_t ai_helper_slots = 98;
+constexpr size_t ai_member_slots =
+    static_cast<size_t>(sim::orders::seat_squad_slots) * Setup::member_capacity;
+
+void store_at(void* object, size_t offset, const void* src, size_t bytes) {
+    std::memcpy(static_cast<char*>(object) + offset, src, bytes);
+}
+
+uint32_t load_at_u32(const void* object, size_t offset) {
+    uint32_t value = 0;
+    std::memcpy(&value, static_cast<const char*>(object) + offset, sizeof value);
+    return value;
+}
+
+void append_bytes(std::vector<uint8_t>& out, const void* src, size_t bytes) {
+    const auto* begin = static_cast<const uint8_t*>(src);
+    out.insert(out.end(), begin, begin + bytes);
+}
+
+template <class T>
+void append_value(std::vector<uint8_t>& out, const T& value) {
+    append_bytes(out, &value, sizeof value);
+}
+
+struct ResumeCursor {
+    const uint8_t* bytes{};
+    size_t size{};
+    size_t at{};
+
+    bool read(void* out, size_t count) {
+        if (count > size - at)
+            return false;
+        std::memcpy(out, bytes + at, count);
+        at += count;
+        return true;
+    }
+
+    template <class T>
+    bool read(T& out) {
+        return read(&out, sizeof out);
+    }
+
+    /// Copies when the live row is the same length. A different length is skipped.
+    bool take_row(void* dest, size_t have, size_t need) {
+        if (need > size - at)
+            return false;
+        if (dest != nullptr && have == need && need != 0)
+            std::memcpy(dest, bytes + at, need);
+        at += need;
+        return true;
+    }
+};
+
+template <class T>
+void append_row(std::vector<uint8_t>& out, const std::vector<T>& live) {
+    append_value(out, static_cast<uint32_t>(live.size()));
+    if (!live.empty())
+        append_bytes(out, live.data(), live.size() * sizeof(T));
+}
+
+template <class T>
+bool take_row(ResumeCursor& cursor, std::vector<T>& live) {
+    uint32_t count = 0;
+    if (!cursor.read(count) || count > 100000)
+        return false;
+    const auto bytes = static_cast<size_t>(count) * sizeof(T);
+    void* dest = count == live.size() ? static_cast<void*>(live.data()) : nullptr;
+    return cursor.take_row(dest, bytes, bytes);
+}
+
+void enable_resumed_seats(Setup& state) {
+    for (size_t seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+        const auto status = state.game.players[seat].status;
+        state.ai_hooks[seat].enabled = status == tick::seat_mode_remote ? 1 : 0;
+    }
+}
+
+bool apply_ai_seat(Setup& state, ResumeCursor& cursor, size_t seat) {
+    uint32_t countdown = 0;
+    uint32_t after = 0;
+    uint32_t ready = 0;
+    uint32_t cursor_unit = 0;
+    uint8_t gate = 0;
+    uint8_t opening = 0;
+    uint16_t pad = 0;
+    uint32_t helper_count = 0;
+    if (!cursor.read(countdown) || !cursor.read(after) || !cursor.read(ready) ||
+        !cursor.read(cursor_unit) || !cursor.read(gate) || !cursor.read(opening) ||
+        !cursor.read(pad) || !cursor.read(helper_count) || helper_count > ai_helper_slots)
+        return false;
+    uint32_t wakes[ai_helper_slots]{};
+    if (!cursor.read(wakes))
+        return false;
+
+    auto* table = &state.order_tables[seat];
+    using Table = sim::orders::BuildSquadTable;
+    store_at(table, offsetof(Table, order_countdown), &countdown, sizeof countdown);
+    store_at(table, offsetof(Table, after_countdown), &after, sizeof after);
+    store_at(table, offsetof(Table, ready_tick), &ready, sizeof ready);
+    store_at(table, offsetof(Table, cursor), &cursor_unit, sizeof cursor_unit);
+    store_at(table, offsetof(Table, gate_fallback), &gate, sizeof gate);
+    store_at(table, offsetof(Table, opening_done), &opening, sizeof opening);
+
+    auto& store = state.order_stores[seat];
+    const auto apply = std::min(helper_count, store.count);
+    for (uint32_t i = 0; i < apply && i < store.helpers.size(); ++i) {
+        store_at(
+            &store.helpers[i],
+            offsetof(sim::orders::BuildSquad, wake_tick),
+            &wakes[i],
+            sizeof wakes[i]
+        );
+    }
+
+    const auto squad_bytes = sizeof(squads::SquadTable);
+    if (!cursor.take_row(&state.squads[seat], squad_bytes, squad_bytes))
+        return false;
+    const auto member_bytes = ai_member_slots * sizeof(oa_ref32);
+    auto* members = state.member_slots.data() + seat * ai_member_slots;
+    if (!cursor.take_row(members, member_bytes, member_bytes))
+        return false;
+
+    int32_t before_patrol = 0;
+    int32_t after_patrol = 0;
+    sim::map::BuildGrid land{};
+    sim::map::BuildGrid water{};
+    int32_t targeting = 0;
+    int32_t pending = 0;
+    int32_t bare_a[3]{};
+    int32_t bare_b[3]{};
+    if (!cursor.read(before_patrol) || !cursor.read(after_patrol) || !cursor.read(land) ||
+        !cursor.read(water) || !cursor.read(targeting) || !cursor.read(pending) ||
+        !cursor.read(bare_a) || !cursor.read(bare_b))
+        return false;
+
+    auto* search = &state.picture_storage[seat].search;
+    using Search = sim::map::SeatSearch;
+    store_at(search, offsetof(Search, before_patrol), &before_patrol, sizeof before_patrol);
+    store_at(search, offsetof(Search, after_patrol), &after_patrol, sizeof after_patrol);
+    store_at(search, offsetof(Search, land_grid), &land, sizeof land);
+    store_at(search, offsetof(Search, water_grid), &water, sizeof water);
+    store_at(search, offsetof(Search, targeting_upgrade), &targeting, sizeof targeting);
+    store_at(search, offsetof(Search, pending), &pending, sizeof pending);
+    store_at(search, offsetof(Search, bare_a), bare_a, sizeof bare_a);
+    store_at(search, offsetof(Search, bare_b), bare_b, sizeof bare_b);
+
+    auto& picture = state.picture_storage[seat].picture;
+    picture.second_list_flag = targeting;
+    picture.build_dword = pending;
+    sim::map::CellPoint centre{};
+    centre.x = bare_a[0];
+    centre.y = bare_a[1];
+    centre.z = bare_a[2];
+    picture.anchor = centre;
+
+    auto& rows = state.picture_storage[seat];
+    return take_row(cursor, rows.priorities) && take_row(cursor, rows.scores) &&
+           take_row(cursor, rows.weight_percent) && take_row(cursor, rows.base_weights) &&
+           take_row(cursor, rows.live) && take_row(cursor, rows.finished) &&
+           take_row(cursor, rows.limits) && take_row(cursor, rows.weight_locked) &&
+           take_row(cursor, rows.limit_locked);
+}
+
+bool consume_ai_seat(ResumeCursor& cursor) {
+    uint32_t countdown = 0;
+    uint32_t after = 0;
+    uint32_t ready = 0;
+    uint32_t cursor_unit = 0;
+    uint8_t gate = 0;
+    uint8_t opening = 0;
+    uint16_t pad = 0;
+    uint32_t helper_count = 0;
+    if (!cursor.read(countdown) || !cursor.read(after) || !cursor.read(ready) ||
+        !cursor.read(cursor_unit) || !cursor.read(gate) || !cursor.read(opening) ||
+        !cursor.read(pad) || !cursor.read(helper_count) || helper_count > ai_helper_slots)
+        return false;
+    uint32_t wakes[ai_helper_slots]{};
+    if (!cursor.read(wakes))
+        return false;
+    const auto squad_bytes = sizeof(squads::SquadTable);
+    if (!cursor.take_row(nullptr, squad_bytes, squad_bytes))
+        return false;
+    const auto member_bytes = ai_member_slots * sizeof(oa_ref32);
+    if (!cursor.take_row(nullptr, member_bytes, member_bytes))
+        return false;
+    int32_t before_patrol = 0;
+    int32_t after_patrol = 0;
+    sim::map::BuildGrid land{};
+    sim::map::BuildGrid water{};
+    int32_t targeting = 0;
+    int32_t pending = 0;
+    int32_t bare_a[3]{};
+    int32_t bare_b[3]{};
+    if (!cursor.read(before_patrol) || !cursor.read(after_patrol) || !cursor.read(land) ||
+        !cursor.read(water) || !cursor.read(targeting) || !cursor.read(pending) ||
+        !cursor.read(bare_a) || !cursor.read(bare_b))
+        return false;
+    std::vector<uint8_t> bytes;
+    std::vector<uint16_t> shorts;
+    std::vector<uint32_t> words;
+    return take_row(cursor, bytes) && take_row(cursor, bytes) && take_row(cursor, bytes) &&
+           take_row(cursor, bytes) && take_row(cursor, shorts) && take_row(cursor, shorts) &&
+           take_row(cursor, words) && take_row(cursor, words) && take_row(cursor, words);
+}
+
+bool ai_blob_readable(std::span<const uint8_t> bytes) {
+    if (bytes.empty())
+        return false;
+    ResumeCursor cursor{bytes.data(), bytes.size(), 0};
+    uint32_t version = 0;
+    uint32_t seats = 0;
+    if (!cursor.read(version) || !cursor.read(seats) || version != ai_resume_version ||
+        seats != OA_KINGDOMS_PLAYER_COUNT)
+        return false;
+    for (uint32_t seat = 0; seat < seats; ++seat) {
+        if (!consume_ai_seat(cursor))
+            return false;
+    }
+    return cursor.at == cursor.size;
+}
+
+bool apply_saved_ai(Setup& state, std::span<const uint8_t> bytes) {
+    if (!ai_blob_readable(bytes))
+        return false;
+    enable_resumed_seats(state);
+    ResumeCursor cursor{bytes.data(), bytes.size(), 0};
+    uint32_t version = 0;
+    uint32_t seats = 0;
+    if (!cursor.read(version) || !cursor.read(seats) || version != ai_resume_version ||
+        seats != OA_KINGDOMS_PLAYER_COUNT)
+        return false;
+    for (size_t seat = 0; seat < seats; ++seat) {
+        if (!apply_ai_seat(state, cursor, seat))
+            return false;
+    }
+    return true;
+}
+
+/// Orders bind a new goal token. The waypoints the unit was already following
+/// stay with the navigator, so the goal token from the restored order is kept.
+constexpr uint32_t path_resume_version = 1;
+
+static_assert(
+    offsetof(sim::movement::RemotePath, goal) == offsetof(sim::movement::Navigator, goal)
+);
+static_assert(
+    offsetof(sim::movement::RemotePath, unit) == offsetof(sim::movement::Navigator, unit)
+);
+static_assert(
+    offsetof(sim::movement::FlyerPrefix, goal) == offsetof(sim::movement::Navigator, goal)
+);
+static_assert(
+    offsetof(sim::movement::FlyerPrefix, unit) == offsetof(sim::movement::Navigator, unit)
+);
+static_assert(offsetof(sim::movement::LocalFlyer, prefix) == 0);
+static_assert(offsetof(sim::movement::RemoteFlyer, prefix) == 0);
+
+size_t navigator_copy_size(uint32_t kind) {
+    namespace movement = sim::movement;
+    if (kind == movement::navigator_kind_remote_path)
+        return sizeof(movement::RemotePath);
+    if (kind == movement::navigator_kind_local_vtol)
+        return sizeof(movement::LocalFlyer);
+    if (kind == movement::navigator_kind_remote_vtol)
+        return sizeof(movement::RemoteFlyer);
+    if (kind == movement::navigator_kind_waypoint_path || kind == movement::navigator_kind_base)
+        return sizeof(movement::Navigator);
+    return 0;
+}
+
+void* live_navigator(Setup& state, oa_ref32 ref) {
+    if (ref == 0)
+        return nullptr;
+    if (auto* flyer = state.env.motion.local_flyer(ref))
+        return flyer;
+    if (auto* flyer = state.remote_flight(ref))
+        return flyer;
+    if (ref > state.paths.size())
+        return &state.remote_paths.at(ref - state.paths.size() - 1);
+    return &state.paths.at(ref - 1);
+}
+
+size_t live_navigator_size(Setup& state, oa_ref32 ref) {
+    if (ref == 0)
+        return 0;
+    if (state.env.motion.local_flyer(ref))
+        return sizeof(sim::movement::LocalFlyer);
+    if (state.remote_flight(ref))
+        return sizeof(sim::movement::RemoteFlyer);
+    if (ref > state.paths.size())
+        return sizeof(sim::movement::RemotePath);
+    return sizeof(sim::movement::Navigator);
+}
+
+void keep_navigator_owner(void* object, const uint8_t* saved, size_t bytes) {
+    const auto goal_at = offsetof(sim::movement::Navigator, goal);
+    const auto unit_at = offsetof(sim::movement::Navigator, unit);
+    const auto goal = load_at_u32(object, goal_at);
+    const auto owner = load_at_u32(object, unit_at);
+    std::memcpy(object, saved, bytes);
+    store_at(object, goal_at, &goal, sizeof goal);
+    store_at(object, unit_at, &owner, sizeof owner);
+}
+
+bool path_blob_readable(std::span<const uint8_t> bytes) {
+    if (bytes.empty())
+        return false;
+    ResumeCursor cursor{bytes.data(), bytes.size(), 0};
+    uint32_t version = 0;
+    uint32_t count = 0;
+    if (!cursor.read(version) || !cursor.read(count) || version != path_resume_version ||
+        count > 100000)
+        return false;
+    for (uint32_t index = 0; index < count; ++index) {
+        uint32_t slot = 0;
+        units::UnitMotion image{};
+        uint32_t saved_ref = 0;
+        uint32_t kind = 0;
+        std::array<uint8_t, sim::movement::navigator_bytes> payload{};
+        if (!cursor.read(slot) || !cursor.read(image) || !cursor.read(saved_ref) ||
+            !cursor.read(kind) || !cursor.read(payload))
+            return false;
+    }
+    uint32_t seats = 0;
+    if (!cursor.read(seats) || seats != OA_KINGDOMS_PLAYER_COUNT)
+        return false;
+    const auto tail = static_cast<size_t>(seats) * sizeof(int32_t);
+    return cursor.take_row(nullptr, tail, tail) && cursor.at == cursor.size;
+}
+
+bool apply_saved_paths(Setup& state, std::span<const uint8_t> bytes) {
+    if (!path_blob_readable(bytes))
+        return false;
+    ResumeCursor cursor{bytes.data(), bytes.size(), 0};
+    uint32_t version = 0;
+    uint32_t count = 0;
+    if (!cursor.read(version) || !cursor.read(count) || version != path_resume_version)
+        return false;
+    for (uint32_t index = 0; index < count; ++index) {
+        uint32_t slot = 0;
+        units::UnitMotion image{};
+        uint32_t saved_ref = 0;
+        uint32_t kind = 0;
+        std::array<uint8_t, sim::movement::navigator_bytes> payload{};
+        if (!cursor.read(slot) || !cursor.read(image) || !cursor.read(saved_ref) ||
+            !cursor.read(kind) || !cursor.read(payload))
+            return false;
+        if (slot >= state.slots.size())
+            continue;
+        const auto& unit = state.slots[slot];
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) == 0 || unit.motion == 0 ||
+            unit.motion > state.motions.size())
+            continue;
+        auto* motion = &state.motions[unit.motion - 1];
+        const auto live_ref = load_at_u32(motion, offsetof(units::UnitMotion, navigator));
+        std::memcpy(motion, &image, sizeof image);
+        store_at(motion, offsetof(units::UnitMotion, navigator), &live_ref, sizeof live_ref);
+        const auto span = navigator_copy_size(kind);
+        const auto have = live_navigator_size(state, live_ref);
+        auto* object = saved_ref != 0 ? live_navigator(state, live_ref) : nullptr;
+        if (object != nullptr && span != 0 && span == have && span <= payload.size())
+            keep_navigator_owner(object, payload.data(), span);
+    }
+    uint32_t seats = 0;
+    if (!cursor.read(seats) || seats != state.active_paths.size())
+        return false;
+    return cursor.read(state.active_paths.data(), seats * sizeof(state.active_paths[0]));
+}
+
+bool same_resume_name(const char* name) {
+    const char* expected = "resume";
+    if (name == nullptr)
+        return false;
+    for (; *expected != 0; ++expected, ++name) {
+        unsigned char letter = static_cast<unsigned char>(*name);
+        if (letter >= 'A' && letter <= 'Z')
+            letter = static_cast<unsigned char>(letter - 'A' + 'a');
+        if (letter != static_cast<unsigned char>(*expected))
+            return false;
+    }
+    return *name == 0;
+}
+
+bool resume_account_listed(const oa::data::save_bank::Bank& bank) {
+    const auto* table = bank.accounts;
+    if (table == nullptr)
+        return false;
+    for (int32_t i = 0; i < table->count; ++i) {
+        if (same_resume_name(table->items[i].name))
+            return true;
+    }
+    return false;
+}
+
+bool copy_named_blob(
+    oa::data::save_bank::Bank& bank, const char* name, std::vector<uint8_t>& out, bool& present
+) {
+    present = false;
+    out.clear();
+    if (!bank_open_blob_name(&bank, name))
+        return true;
+    const auto size = bank_blob_size(&bank);
+    if (size <= 0)
+        return false;
+    bank_blob_seek(&bank, 0);
+    out.resize(static_cast<size_t>(size));
+    const auto bytes = static_cast<uint32_t>(size);
+    if (bank_blob_read(&bank, out.data(), bytes) != bytes)
+        return false;
+    present = true;
+    return true;
+}
+
+/// Reads AiResume and Paths when Resume is already in the file.
+/// An absent account is left unopened. A present blob that cannot be read
+/// fails before either blob is applied.
+bool resume_side_blobs(
+    oa::data::save_bank::Bank& bank, std::vector<uint8_t>& ai, std::vector<uint8_t>& paths
+) {
+    ai.clear();
+    paths.clear();
+    if (!resume_account_listed(bank))
+        return true;
+    if (!data::persist::resume_layout_matches(bank))
+        return false;
+    bool ai_present = false;
+    bool path_present = false;
+    if (!copy_named_blob(bank, "AiResume", ai, ai_present) ||
+        !copy_named_blob(bank, "Paths", paths, path_present))
+        return false;
+    if (ai_present && !ai_blob_readable(ai))
+        return false;
+    if (path_present && !path_blob_readable(paths))
+        return false;
+    if (!ai_present)
+        ai.clear();
+    if (!path_present)
+        paths.clear();
+    return true;
+}
+
+void write_path_resume(Setup& state, oa::data::save_bank::Bank& bank) {
+    std::vector<uint8_t> out;
+    append_value(out, path_resume_version);
+    std::vector<uint32_t> moving;
+    const auto limit = std::min(state.slots.size(), static_cast<size_t>(state.env.unit_count));
+    for (uint32_t slot = 0; slot < limit; ++slot) {
+        const auto& unit = state.slots[slot];
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && unit.motion != 0)
+            moving.push_back(slot);
+    }
+    append_value(out, static_cast<uint32_t>(moving.size()));
+    for (const auto slot : moving) {
+        const auto& unit = state.slots[slot];
+        const auto* motion = &state.motions.at(unit.motion - 1);
+        const auto saved_ref = load_at_u32(motion, offsetof(units::UnitMotion, navigator));
+        uint32_t kind = 0;
+        std::array<uint8_t, sim::movement::navigator_bytes> payload{};
+        if (auto* object = live_navigator(state, saved_ref)) {
+            std::memcpy(&kind, object, sizeof kind);
+            const auto span = navigator_copy_size(kind);
+            if (span != 0 && span <= payload.size())
+                std::memcpy(payload.data(), object, span);
+        }
+        append_value(out, slot);
+        append_bytes(out, motion, sizeof(units::UnitMotion));
+        append_value(out, saved_ref);
+        append_value(out, kind);
+        append_bytes(out, payload.data(), payload.size());
+    }
+    append_value(out, static_cast<uint32_t>(state.active_paths.size()));
+    append_bytes(out, state.active_paths.data(), sizeof state.active_paths);
+    bank_open_account(&bank, "Resume");
+    bank_open_blob_name(&bank, "Paths");
+    bank_blob_seek(&bank, 0);
+    const auto bytes = static_cast<uint32_t>(out.size());
+    if (out.size() != bytes || bank_blob_write(&bank, out.data(), bytes) != bytes)
+        records::not_implemented("resume path blob");
+}
+
+void write_ai_resume(void* owner, oa::data::save_bank::Bank& bank) {
+    auto& state = match(owner);
+    std::vector<uint8_t> out;
+    append_value(out, ai_resume_version);
+    append_value(out, static_cast<uint32_t>(OA_KINGDOMS_PLAYER_COUNT));
+    for (size_t seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+        const auto* table = &state.order_tables[seat];
+        using Table = sim::orders::BuildSquadTable;
+        append_value(out, load_at_u32(table, offsetof(Table, order_countdown)));
+        append_value(out, load_at_u32(table, offsetof(Table, after_countdown)));
+        append_value(out, load_at_u32(table, offsetof(Table, ready_tick)));
+        append_value(out, load_at_u32(table, offsetof(Table, cursor)));
+        uint8_t gate = 0;
+        uint8_t opening = 0;
+        std::memcpy(
+            &gate,
+            static_cast<const char*>(static_cast<const void*>(table)) +
+                offsetof(Table, gate_fallback),
+            sizeof gate
+        );
+        std::memcpy(
+            &opening,
+            static_cast<const char*>(static_cast<const void*>(table)) +
+                offsetof(Table, opening_done),
+            sizeof opening
+        );
+        const uint16_t pad = 0;
+        append_value(out, gate);
+        append_value(out, opening);
+        append_value(out, pad);
+        const auto& helpers = state.order_stores[seat];
+        const auto count = static_cast<uint32_t>(std::min(helpers.count, ai_helper_slots));
+        append_value(out, count);
+        for (uint32_t i = 0; i < ai_helper_slots; ++i) {
+            uint32_t wake = 0;
+            if (i < count) {
+                wake =
+                    load_at_u32(&helpers.helpers[i], offsetof(sim::orders::BuildSquad, wake_tick));
+            }
+            append_value(out, wake);
+        }
+        append_bytes(out, &state.squads[seat], sizeof(squads::SquadTable));
+        append_bytes(
+            out,
+            state.member_slots.data() + seat * ai_member_slots,
+            ai_member_slots * sizeof(oa_ref32)
+        );
+        const auto* search = &state.picture_storage[seat].search;
+        using Search = sim::map::SeatSearch;
+        auto search_value = [&](size_t offset) {
+            int32_t value = 0;
+            std::memcpy(
+                &value,
+                static_cast<const char*>(static_cast<const void*>(search)) + offset,
+                sizeof value
+            );
+            return value;
+        };
+        append_value(out, search_value(offsetof(Search, before_patrol)));
+        append_value(out, search_value(offsetof(Search, after_patrol)));
+        sim::map::BuildGrid land{};
+        sim::map::BuildGrid water{};
+        std::memcpy(
+            &land,
+            static_cast<const char*>(static_cast<const void*>(search)) +
+                offsetof(Search, land_grid),
+            sizeof land
+        );
+        std::memcpy(
+            &water,
+            static_cast<const char*>(static_cast<const void*>(search)) +
+                offsetof(Search, water_grid),
+            sizeof water
+        );
+        append_value(out, land);
+        append_value(out, water);
+        append_value(out, search_value(offsetof(Search, targeting_upgrade)));
+        append_value(out, search_value(offsetof(Search, pending)));
+        int32_t bare_a[3]{};
+        int32_t bare_b[3]{};
+        std::memcpy(
+            bare_a,
+            static_cast<const char*>(static_cast<const void*>(search)) + offsetof(Search, bare_a),
+            sizeof bare_a
+        );
+        std::memcpy(
+            bare_b,
+            static_cast<const char*>(static_cast<const void*>(search)) + offsetof(Search, bare_b),
+            sizeof bare_b
+        );
+        append_bytes(out, bare_a, sizeof bare_a);
+        append_bytes(out, bare_b, sizeof bare_b);
+        const auto& rows = state.picture_storage[seat];
+        append_row(out, rows.priorities);
+        append_row(out, rows.scores);
+        append_row(out, rows.weight_percent);
+        append_row(out, rows.base_weights);
+        append_row(out, rows.live);
+        append_row(out, rows.finished);
+        append_row(out, rows.limits);
+        append_row(out, rows.weight_locked);
+        append_row(out, rows.limit_locked);
+    }
+    bank_open_account(&bank, "Resume");
+    bank_open_blob_name(&bank, "AiResume");
+    bank_blob_seek(&bank, 0);
+    const auto bytes = static_cast<uint32_t>(out.size());
+    if (out.size() != bytes || bank_blob_write(&bank, out.data(), bytes) != bytes)
+        records::not_implemented("resume squad blob");
+    write_path_resume(state, bank);
 }
 
 void restore_chapter(void* owner, oa_ref32 ref) {
@@ -9419,6 +10058,10 @@ void restore_chapter(void* owner, oa_ref32 ref) {
     const auto scores = chapter_scores(state);
     const auto view = battle_view(state);
     std::vector<uint8_t> packed(state.feature_objects.plots.size() / 2);
+    uint32_t generator = state.clock.generator;
+    uint32_t runtime_seed = state.runtime_seed;
+    uint32_t impact_seed = state.impact_seed;
+    const auto walked = std::span(state.slots);
     SessionRestore load{
         state.feature_events,
         terrain,
@@ -9430,9 +10073,51 @@ void restore_chapter(void* owner, oa_ref32 ref) {
         scores,
         view,
         state.saved_units,
-        state.rules
+        state.rules,
+        walked,
+        state.pools,
+        state.shots.shots,
+        &state.shots.count,
+        &generator,
+        &runtime_seed,
+        &impact_seed
     };
+    std::vector<uint8_t> saved_ai;
+    std::vector<uint8_t> saved_paths;
+    if (!resume_side_blobs(bank, saved_ai, saved_paths)) {
+        state.load_failure = "SAVED_GAME_CURRUPT";
+        return;
+    }
     campaign_load_session_state(bank, load);
+    if (load.resume_refused) {
+        state.load_failure = "SAVED_GAME_CURRUPT";
+        return;
+    }
+    if (load.restored_clock) {
+        state.clock.generator = generator;
+        state.runtime_seed = runtime_seed;
+        state.saved_generator = generator;
+        state.saved_runtime_seed = runtime_seed;
+        state.saved_impact_seed = impact_seed;
+        state.resume_clock = true;
+        relink_resumed_grid(state);
+        if (saved_ai.empty())
+            enable_resumed_seats(state);
+        else {
+            state.saved_ai_resume = std::move(saved_ai);
+            if (!apply_saved_ai(state, state.saved_ai_resume)) {
+                state.load_failure = "SAVED_GAME_CURRUPT";
+                return;
+            }
+        }
+        if (!saved_paths.empty()) {
+            state.saved_paths = std::move(saved_paths);
+            if (!apply_saved_paths(state, state.saved_paths)) {
+                state.load_failure = "SAVED_GAME_CURRUPT";
+                return;
+            }
+        }
+    }
     state.sites.count = static_cast<int32_t>(state.feature_objects.site_count);
     *state.report << "Restored chapter at tick " << state.game.sim_tick << ".\n";
 }
@@ -10895,6 +11580,21 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     hooks.session_kind = [](void* owner, oa_ref32) {
         return mission::campaign_kind(&match(owner).selected.header);
     };
+    // A resumed match names seats when the pool opens. Naming them again
+    // replaces an empty seat's sentinel. A fresh match keeps the call.
+    hooks.init_seat = [](void* owner, int32_t seat, int32_t mode, int32_t side, int32_t) {
+        if (seat < 0 || seat >= OA_KINGDOMS_PLAYER_COUNT)
+            return;
+        if (match(owner).resume_loaded)
+            return;
+        name_seat(
+            match(owner),
+            static_cast<uint8_t>(seat),
+            static_cast<int8_t>(mode),
+            static_cast<int8_t>(side),
+            nullptr
+        );
+    };
     bind_footprint(setup);
     bind_player_status(setup);
     hooks.tick_player_status = [](void* owner, int32_t iterations, int32_t remaining) {
@@ -11484,7 +12184,19 @@ std::string ui_start_match_loading(Setup& setup, std::ostream& out) {
     const auto pending = pending_start(setup);
     if (!pending.empty())
         return pending;
+    if (setup.resume_clock) {
+        setup.runtime_seed = setup.saved_runtime_seed;
+        setup.clock.generator = setup.saved_generator;
+        // Loading steps every computer seat once at the saved tick. Put the
+        // squad timers back after that step, with the generator.
+        apply_saved_ai(setup, setup.saved_ai_resume);
+        apply_saved_paths(setup, setup.saved_paths);
+    }
     setup.impact_seed = setup.runtime_seed;
+    if (setup.resume_clock)
+        setup.impact_seed = setup.saved_impact_seed;
+    if (setup.resume_loaded)
+        setup.script.holder.loaded = 1;
     setup.sound_device->battle(setup.player);
     constexpr int32_t ready_phase = 2;
     video::video_play_named_movie(game, ready_phase, movies);
@@ -11856,9 +12568,22 @@ bool battle_menu_open(const LiveBattle& battle) {
     return battle.state->pause_menu != nullptr;
 }
 
+bool resume_file_readable(const char* path) {
+    auto bank = data::persist::save_open_kingdoms_saved_game(
+        path, oa::data::save_bank::stdio_file_source()
+    );
+    if (!bank)
+        return false;
+    std::vector<uint8_t> ai;
+    std::vector<uint8_t> paths;
+    return resume_side_blobs(*bank, ai, paths);
+}
+
 std::optional<ChapterLocation> prepare_chapter_resume(
     LiveBattle& battle, const Campaign& story, const AssetStore& store, const char* path
 ) {
+    if (!resume_file_readable(path))
+        return std::nullopt;
     auto bank = data::persist::save_open_kingdoms_saved_game(
         path, oa::data::save_bank::stdio_file_source()
     );
@@ -11877,13 +12602,13 @@ std::optional<ChapterLocation> prepare_chapter_resume(
     return chapter;
 }
 
-bool save_chapter(LiveBattle& battle, const char* path) {
-    auto& state = *battle.state;
-    if (!state.chapter || !state.pause_menu || state.room || state.game.match_phase != 3)
+bool write_battle_save(Setup& state, const char* path) {
+    if (state.room || state.game.match_phase != 3)
         return false;
     const auto scores = chapter_scores(state);
     std::vector<sim::features::SavedFeatureName> names(state.feature_objects.definitions.size());
     std::vector<uint8_t> packed(state.feature_objects.plots.size() / 2);
+    const auto shot_count = std::clamp(state.shots.count, 0, sim::combat::ShotPool::capacity);
     SessionSave save{
         .mission = state.selected,
         .settings = state.rules,
@@ -11920,11 +12645,54 @@ bool save_chapter(LiveBattle& battle, const char* path) {
                     width,
                     height
                 );
-            }
+            },
+        .generator = state.clock.generator,
+        .runtime_seed = state.runtime_seed,
+        .impact_seed = state.impact_seed,
+        .map_path = state.selected.strings[1],
+        .pools = state.pools,
+        .shots = std::span(state.shots.shots).first(static_cast<size_t>(shot_count)),
+        .write_resume = write_ai_resume
     };
     return sim_write_scenario_summary(
         save, path, "No Description", 0, oa::data::save_bank::stdio_file_sink()
     );
+}
+
+bool save_chapter(LiveBattle& battle, const char* path) {
+    auto& state = *battle.state;
+    if (!state.chapter || !state.pause_menu)
+        return false;
+    return write_battle_save(state, path);
+}
+
+bool save_match(LiveBattle& battle, const char* path) {
+    if (!battle.state)
+        return false;
+    return write_battle_save(*battle.state, path);
+}
+
+std::optional<std::string> prepare_skirmish_resume(LiveBattle& battle, const char* path) {
+    if (!resume_file_readable(path))
+        return std::nullopt;
+    auto bank = data::persist::save_open_kingdoms_saved_game(
+        path, oa::data::save_bank::stdio_file_source()
+    );
+    if (!bank || !bank_open_account(bank.get(), "Summary") ||
+        bank_get_int(bank.get(), "Gametype", 0) != 2 ||
+        bank_has_field(bank.get(), "BetweenMissions"))
+        return std::nullopt;
+    if (!bank_open_account(bank.get(), "Players") || !bank_open_account(bank.get(), "Units") ||
+        bank_get_int(bank.get(), "Number of Units", 0) <= 0)
+        return std::nullopt;
+    if (!bank_open_account(bank.get(), "Summary"))
+        return std::nullopt;
+    const char* ground = bank_get_text(bank.get(), "OpenMap", nullptr);
+    if (!ground || !ground[0])
+        return std::nullopt;
+    std::string map(ground);
+    battle.resume.emplace(std::move(bank));
+    return map;
 }
 
 std::pair<int32_t, int32_t> battle_menu_shift(const LiveBattle& battle) {
@@ -12755,6 +13523,21 @@ std::string check_match(
         metadata.kingdom.size() >= sizeof(selected.kingdom))
         return "The map or kingdom name is too long.";
     std::copy(terrain_path.begin(), terrain_path.end(), selected.strings[1]);
+    // A local skirmish has no host map name. The saved Mission is the ground file's stem.
+    if (!story && !lan && selected.mission_name[0] == '\0') {
+        const auto slash = terrain_path.find_last_of("/\\");
+        const auto leaf =
+            std::string_view(terrain_path).substr(slash == std::string::npos ? 0 : slash + 1);
+        auto stem = leaf;
+        if (stem.size() > 4) {
+            const auto ext = stem.substr(stem.size() - 4);
+            if (ext == ".tnt" || ext == ".TNT" || ext == ".ota" || ext == ".OTA")
+                stem.remove_suffix(4);
+        }
+        if (stem.empty() || stem.size() >= sizeof(selected.mission_name))
+            return "The map name is too long.";
+        std::copy(stem.begin(), stem.end(), selected.mission_name);
+    }
     std::copy(metadata.kingdom.begin(), metadata.kingdom.end(), selected.kingdom);
     selected.min_wind = metadata.min_wind_speed.empty()
                             ? 100
@@ -12979,6 +13762,7 @@ std::string check_match(
         bind_story(*setup);
     if (live && live->resume) {
         setup->resume = std::move(live->resume);
+        setup->resume_loaded = true;
         game.mission_script = 1;
         bind_resume(*setup);
     }
