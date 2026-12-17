@@ -291,6 +291,7 @@ struct MenuInput::Records {
     const oa::AssetStore* demo{};
     std::string notice{};
     MenuAction action{};
+    bool adventure{};
     bool options_available{};
     bool options_requested{};
     bool information_requested{};
@@ -599,6 +600,10 @@ struct MenuInput::Records {
     /// The menu hears a control it holds was activated.
     void clicked(oa_ref32 source) {
         const std::string name = name_of(source);
+        if (adventure) {
+            choice = name;
+            return;
+        }
         if (options_available && same_name(name, "Options")) {
             options_requested = true;
             return;
@@ -722,6 +727,10 @@ struct MenuInput::Records {
             if (record.state_index != before)
                 changed = true;
             return taken;
+        }
+        if (adventure && kind == Role::other && code == codes.left_down) {
+            clicked(window);
+            return true;
         }
         if (code == codes.mouse_move)
             return takes_pointer(record, message);
@@ -937,15 +946,25 @@ struct MenuInput::Records {
                 edit.inset = widget.inset;
                 edit.length_limit = limit;
                 gui::set_edit_line(edit, widget.edit_text.text, store);
+                if (adventure) {
+                    edit.caret = widget.caret;
+                    edit.selection_start = widget.selection_start;
+                    edit.selection_end = widget.selection_end;
+                }
             }
             if (same_name(widget.name.text, "OK"))
                 accept = window;
             Control made;
             made.window = window;
             made.kind = widget.kind;
-            if (std::any_of(std::begin(kPlainButtons), std::end(kPlainButtons), [&](auto name) {
+            if (adventure && (widget.kind == oa::formats::gui::Kind::button ||
+                              widget.kind == oa::formats::gui::Kind::scroll_button))
+                made.role = Role::plain_button;
+            else if (
+                std::any_of(std::begin(kPlainButtons), std::end(kPlainButtons), [&](auto name) {
                     return same_name(widget.name.text, name);
-                }))
+                })
+            )
                 made.role = Role::plain_button;
             else if (widget.hittable && same_name(widget.name.text, "PlayerReady"))
                 made.role = Role::ready_box;
@@ -1660,12 +1679,14 @@ MenuInput::MenuInput(
     const oa::formats::gui::Widget& root,
     const oa::AssetStore* demo,
     GameSound* sound,
+    bool adventure,
     std::string_view room_map,
     std::string_view selected_map
 )
     : records_(std::make_unique<Records>()) {
     records_->demo = demo;
     records_->playback = sound;
+    records_->adventure = adventure;
     records_->bind();
     records_->build(root, room_map, selected_map);
 }

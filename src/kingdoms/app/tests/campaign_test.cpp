@@ -198,7 +198,7 @@ inline constexpr ChapterPictureCall chapter_picture_calls[] = {
 
 /// Checks all four bytes of each selected picture number.
 void check_chapter_images() {
-    using namespace oa::kingdoms::app;
+    using oa::kingdoms::ui::screens_campaign::chapter_picture;
     using oa::kingdoms::KingdomsWindow;
     constexpr std::array names = {
         "book of darien.tdf",
@@ -237,37 +237,26 @@ void check_chapter_images() {
 }
 
 /// Switching books must replace the chapter links, including the end stops.
-void check_book_change() {
-    using namespace oa::kingdoms;
-    namespace profiles = ui::frontend::profiles;
-    app::Campaign story;
-    story.books.resize(2);
-    story.books[0].table.count = 48;
-    story.books[1].table.count = 25;
-    story.player = "Walk";
+void check_book_change(oa::kingdoms::app::Campaign& story) {
+    auto& journal = story.journal;
+    constexpr int32_t left = 0x40000050, right = 0x4000004f;
     for (int choice : {0, 1, 0}) {
-        story.choices.selection = choice;
-        story.select();
+        journal.click("ChangeUser");
+        journal.click(choice ? "IronPlague" : "BookOfDarien", true);
         const uint32_t count = choice ? 25 : 48;
-        OA_CHECK(story.active_player == "Walk" && story.active_book == choice);
-        OA_CHECK(!story.choosing && story.cursor.count == count && story.cursor.current == 1);
-        OA_CHECK(story.pages.size() == count + 1);
-        if (story.pages.size() != count + 1)
-            return;
-        OA_CHECK(!profiles::ui_previous_campaign_page(story.cursor, story.pages));
+        OA_CHECK(journal.player() == "Walk" && journal.choice.iron == (choice != 0));
+        OA_CHECK(journal.page() == 1 && story.book().table.count == static_cast<int32_t>(count));
+        journal.key(left);
         for (uint32_t i = 1; i <= count; ++i) {
-            OA_CHECK(story.cursor.current == i);
-            if (story.cursor.current != i)
-                return;
+            OA_CHECK(journal.page() == i);
             OA_CHECK(&story.chapter() == &story.book().table.missions[i - 1]);
-            OA_CHECK(profiles::ui_next_campaign_page(story.cursor, story.pages) == (i < count));
+            journal.key(right);
         }
         for (uint32_t i = count; i > 0; --i) {
-            OA_CHECK(story.cursor.current == i);
-            if (story.cursor.current != i)
-                return;
-            OA_CHECK(profiles::ui_previous_campaign_page(story.cursor, story.pages) == (i > 1));
+            OA_CHECK(journal.page() == i);
+            journal.key(left);
         }
+        OA_CHECK(journal.page() == 1);
     }
 }
 
@@ -790,20 +779,27 @@ void check_book_fields() {
 
 void check_missions() {
     using namespace oa::kingdoms;
-    namespace profiles = ui::frontend::profiles;
     oa::AssetStore store(oa::test::require_kingdoms_game_directory("campaign journal"));
     store.discover(oa::kingdoms_discovery_plan());
-    app::Campaign story;
-    app::PictureCache pictures;
+    auto game = std::make_unique<KingdomsGame>();
+    app::Campaign story(store, *game);
+    auto& journal = story.journal;
+    ui::screens_campaign::Progress progress;
+    const auto home = oa::test::make_scratch_directory("campaign-catalogue");
     std::vector<std::string> reports;
-    OA_CHECK(story.open(store, reports).empty());
+    OA_CHECK(story.open(store, reports, home, {.progress = &progress}).empty());
     OA_CHECK(story.books.size() == 2 && reports.size() == 75);
     if (story.books.size() != 2)
         return;
-    oa::formats::gui::Widget panel;
-    story.player = "Walk";
-    OA_CHECK(story.choose(store, panel).empty());
-    OA_CHECK(story.choices.window.left == 327 && story.choices.window.top == 203);
+    for (const auto& field : journal.root.children)
+        if (field.name.text == "CampaignList") {
+            OA_CHECK(field.x == 327 && field.y == 203 && field.height == 119);
+            OA_CHECK(field.item_count == 2 && field.first_row == 0 && field.last_row == 1);
+        }
+    for (auto c : std::string_view("Walk"))
+        journal.key(c);
+    journal.click("OK");
+    check_book_change(story);
     // The bank stores the mission table name. Only the book displays its localized title.
     const auto& iron = story.books[1];
     OA_CHECK(iron.titles.at(1) == "Dark Hulls");
@@ -812,19 +808,26 @@ void check_missions() {
     OA_CHECK(!story.find_chapter(store, "book of darien.tdf", saved_name));
     const auto second = story.find_chapter(store, "THE IRON PLAGUE.TDF", saved_name);
     OA_CHECK(second && second->book == 1 && second->page == 2);
-    OA_CHECK(story.choices.selection == 0 && story.choosing);
-    OA_CHECK(story.choices.window.height == 119 && story.choices.item_count == 2);
-    OA_CHECK(story.choices.first_visible == 0 && story.choices.last_visible == 1);
     for (int choice : {0, 1}) {
-        story.choices.selection = choice;
-        story.select();
+        journal.click("ChangeUser");
+        journal.click(choice ? "IronPlague" : "BookOfDarien", true);
         const int count = choice ? 25 : 48;
         OA_CHECK(story.book().title == (choice ? "The Iron Plague" : "Book of Darien"));
         OA_CHECK(story.book().table.count == count);
         if (story.book().table.count != count)
             return;
         for (int i = 0; i < count; ++i) {
-            OA_CHECK(story.show(store, pictures, panel).empty());
+            OA_CHECK(story.read_orders(store).empty());
+            OA_CHECK(journal.playable() == (i == 0));
+            const auto& fields = story.briefing.children;
+            const auto line = std::find_if(fields.begin(), fields.end(), [](const auto& field) {
+                return field.name.text == "Line0";
+            });
+            OA_CHECK(line != fields.end());
+            if (line != fields.end()) {
+                const auto& label = line->texts.at(static_cast<size_t>(line->state)).text;
+                OA_CHECK(label.text == "Chapter " + std::to_string(i + 1));
+            }
             const auto& mission = story.mission;
             OA_CHECK(mission.header.kind == 1 && mission.mission_index == i);
             OA_CHECK(story.book().file == mission.campaign_name);
@@ -881,23 +884,50 @@ void check_missions() {
                     std::string::npos
                 );
             }
-            for (const auto& widget : panel.children) {
+            for (const auto& widget : journal.root.children) {
                 const std::string_view name = widget.name.text;
                 if (name == "Play")
                     OA_CHECK(widget.state == (i ? 0 : 2));
                 if (name == "PreviousPage")
                     OA_CHECK(widget.state == (i ? 2 : 0));
                 if (name == "NextPage")
-                    OA_CHECK(widget.state == (i + 1 == count ? 0 : 2));
+                    OA_CHECK(widget.state == 0);
                 if (name == "ChapterImage")
                     OA_CHECK(
                         !widget.frames.empty() &&
                         widget.frames.front().frame == (choice ? 50 : 1) + i
                     );
             }
-            OA_CHECK(profiles::ui_next_campaign_page(story.cursor, story.pages) == (i + 1 < count));
+            journal.key(0x4000004f);
+            OA_CHECK(journal.page() == static_cast<uint32_t>(std::min(i + 2, count)));
         }
     }
+    // Following a saved mission changes the page without changing the unlocked chapters.
+    journal.resume_page("book of darien.tdf", 1);
+    OA_CHECK(journal.player() == "Walk" && journal.mission() == "takmission01_mt");
+    OA_CHECK(journal.playable() && progress.empty());
+    journal.resume_page("the iron plague.tdf", 2);
+    OA_CHECK(story.book().title == "The Iron Plague" && journal.page() == 2);
+    OA_CHECK(!journal.playable() && progress.empty());
+    journal.resume_page("the iron plague.tdf", 1);
+    OA_CHECK(journal.mission() == "takx01_dh" && journal.playable());
+    journal.click("ChangeUser");
+    journal.click("BookOfDarien", true);
+    journal.finish(false);
+    OA_CHECK(journal.page() == 1 && progress.empty());
+    journal.finish(true);
+    OA_CHECK(journal.page() == 2 && journal.playable());
+    journal.click("ChangeUser");
+    journal.click("IronPlague", true);
+    OA_CHECK(journal.page() == 1);
+    journal.click("ChangeUser");
+    journal.click("BookOfDarien", true);
+    OA_CHECK(journal.page() == 2);
+    journal.click("ChangeUser");
+    journal.key('a');
+    journal.click("OK");
+    OA_CHECK(journal.page() == 1 && journal.player() == "a");
+    std::filesystem::remove_all(home);
 }
 
 // Reference cases, generated: set rywpnwhqtr, 8 cases. Do not edit by hand.
@@ -2304,7 +2334,6 @@ int main(int argc, char** argv) {
     darien::check_defeat();
     check_computer_profiles();
     check_book_fields();
-    check_book_change();
     check_captions();
     check_chapter_images();
     return oa::test::check_exit_status();

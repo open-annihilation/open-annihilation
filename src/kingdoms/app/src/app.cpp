@@ -15,7 +15,6 @@
 #include "campaign.hpp"
 #include "cinema.hpp"
 #include "game_sound.hpp"
-#include "oa/platform/preferences.hpp"
 #include "input_script.hpp"
 #include "lan.hpp"
 #include "match_state.hpp"
@@ -34,6 +33,7 @@
 #include "oa/formats/tdf.hpp"
 #include "oa/formats/tsf.hpp"
 #include "oa/kingdoms/app/extension.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/data/defs_sides.hpp"
 #include "oa/kingdoms/present/output.hpp"
@@ -41,6 +41,7 @@
 #include "oa/ui/settings/settings.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
+#include "oa/kingdoms/ui/screens_campaign.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/kingdoms/ui/ingame_menus/settings_rows.hpp"
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
@@ -78,6 +79,8 @@ namespace oa::kingdoms::app {
 
 namespace {
 
+namespace campaign = oa::kingdoms::ui::screens_campaign;
+using campaign::Screen;
 using ui::screens_loadsave::Chooser;
 using ui::screens_loadsave::SaveMode;
 using ui::screens_loadsave::SaveRequest;
@@ -247,34 +250,182 @@ bool draw_chooser(Runtime& runtime, Frame& frame) {
     return true;
 }
 
+/// Paints the selected row behind its caption, across the list's template width.
+void highlight_row(Frame& frame, int32_t x_start, int32_t width, const campaign::Widget& field) {
+    const int left = std::max(0, x_start);
+    const int right = std::min(frame.width(), x_start + width);
+    const int bottom = std::min(frame.height(), field.y + field.height);
+    // Both focus states use the list's gold brush.
+    constexpr int red = 190, green = 175, blue = 90, opacity = 100;
+    const auto blend = [](int background, int foreground) {
+        constexpr int alpha = opacity >> 3;
+        return (((background & 31) * (32 - alpha)) + ((foreground >> 3) * alpha)) >> 5;
+    };
+    for (int y = std::max(field.y, 0); y < bottom; ++y)
+        for (int x = left; x < right; ++x) {
+            auto& pixel = frame.pixels()[y * frame.stride() + x];
+            pixel = static_cast<uint16_t>(
+                (blend(pixel >> 10, red) << 10) | (blend(pixel >> 5, green) << 5) |
+                blend(pixel, blue)
+            );
+        }
+}
+
+/// Put each slider behind the buttons and captions that overlap it.
+void draw_choice_lists(campaign::Widget& shown, Frame& frame, campaign::Widget& tracks) {
+    using Kind = oa::formats::gui::Kind;
+    for (auto& item : shown.children) {
+        if (item.kind != Kind::list_box)
+            continue;
+        append_list_bar(item, tracks.children, nullptr);
+        for (const auto& group : item.children) {
+            if (group.kind != Kind::group_box || group.height <= 0)
+                continue;
+            if (item.selection < item.first_row || item.selection > item.last_row)
+                continue;
+            auto row = group;
+            row.y += (item.selection - item.first_row) * group.height;
+            highlight_row(frame, item.x, group.width, row);
+        }
+        item.children.clear();
+    }
+}
+
+/// Draws the selected chapter or dialog using the same pictures and fonts as the menu.
+bool compose_adventure(Runtime& runtime) {
+    const auto& adventure = runtime.story->journal;
+    if (adventure.screen == Screen::loading && runtime.story->loading_picture) {
+        runtime.composed = *runtime.story->loading_picture;
+        return true;
+    }
+    runtime.composed = *runtime.background_frame;
+    auto& frame = *runtime.composed;
+    if (adventure.screen == Screen::movie) {
+        const auto& picture = adventure.picture();
+        std::fill_n(frame.pixels(), frame.stride() * frame.height(), 0);
+        const int left = (frame.width() - static_cast<int>(picture.width)) / 2;
+        const int top = (frame.height() - static_cast<int>(picture.height)) / 2;
+        for (uint32_t y = 0; y < picture.height; ++y) {
+            const auto* pixel = picture.pixels.data() + picture.stride * y;
+            for (uint32_t x = 0; x < picture.width; ++x, pixel += 4)
+                draw_pixel(
+                    &frame,
+                    left + static_cast<int>(x),
+                    top + static_cast<int>(y),
+                    pixel[2],
+                    pixel[1],
+                    pixel[0]
+                );
+        }
+        return true;
+    }
+    auto draw = [&](const auto& root, bool background, MenuInput* menu = nullptr) {
+        if (background)
+            runtime.problem = draw_panel(*runtime.store, root, frame, runtime.pictures);
+        if (runtime.problem.empty())
+            runtime.problem =
+                draw_controls(*runtime.store, root, frame, runtime.pictures, {}, menu).problem;
+        return runtime.problem.empty();
+    };
+    if (adventure.screen == Screen::choice) {
+        auto book = adventure.book;
+        std::erase_if(book.children, [](const auto& child) { return !child.enabled; });
+        for (auto& field : book.children)
+            if (same_name(field.name.text, "HelpText"))
+                caption(field, "");
+        if (!draw(book, true))
+            return false;
+        dim_frame(frame);
+    } else if (adventure.screen == Screen::saves && !draw(adventure.book, true))
+        return false;
+    auto shown = runtime.panel_root;
+    for (size_t index = 0; index < shown.children.size(); ++index) {
+        auto& item = shown.children[index];
+        item.state = runtime.menu->state(index);
+        if (item.name.text == "HelpText" && item.state >= 0 &&
+            static_cast<size_t>(item.state) < item.texts.size()) {
+            auto help = runtime.menu->help_text();
+            if (adventure.screen == Screen::choice) {
+                const int x = runtime.menu->pointer_x(), y = runtime.menu->pointer_y();
+                for (const auto& row : shown.children)
+                    if (row.name.text == "IronPlague" && !row.enabled && x >= row.x && y >= row.y &&
+                        int64_t(x) - row.x < row.width && int64_t(y) - row.y < row.height)
+                        help = row.help.text.text;
+                if (!adventure.choice.confirmation.empty())
+                    help = adventure.choice.confirmation;
+            }
+            if (adventure.screen == Screen::book && !runtime.story->notice.empty())
+                help = runtime.story->notice;
+            set_hover_text(item.texts[static_cast<size_t>(item.state)], help);
+        }
+    }
+    if (adventure.screen == Screen::choice) {
+        runtime.problem = draw_panel(*runtime.store, shown, frame, runtime.pictures);
+        if (!runtime.problem.empty())
+            return false;
+        campaign::Widget tracks;
+        draw_choice_lists(shown, frame, tracks);
+        if (!draw(tracks, false))
+            return false;
+    }
+    const bool panel = adventure.screen != Screen::briefing && adventure.screen != Screen::choice;
+    if (!draw(shown, panel, runtime.menu.get()))
+        return false;
+    // Keep each slider, template and visible row under the list that owns it.
+    auto children = [&](auto&& visit, const campaign::Widget& parent) -> bool {
+        for (const auto& item : parent.children) {
+            if (item.children.empty() || !item.enabled || item.close_byte)
+                continue;
+            if (!draw(item, false) || !visit(visit, item))
+                return false;
+        }
+        return true;
+    };
+    if (!children(children, shown))
+        return false;
+    for (const auto& item : shown.children) {
+        if (item.name.text != "IronPlague" || item.enabled)
+            continue;
+        const auto right = std::min<int64_t>(frame.width(), int64_t(item.x) + item.width);
+        const auto bottom = std::min<int64_t>(frame.height(), int64_t(item.y) + item.height);
+        for (int y = std::max(0, item.y); y < bottom; ++y) {
+            for (int x = std::max(0, item.x); x < right; ++x) {
+                auto& pixel = frame.pixels()[y * frame.stride() + x];
+                const auto grey = static_cast<uint8_t>(
+                    ((pixel & 31) + ((pixel >> 5) & 31) + ((pixel >> 10) & 31)) * 2
+                );
+                pixel = present::palette::pack_opaque(grey, grey, grey);
+            }
+        }
+    }
+    if (runtime.story->reading) {
+        auto& briefing = runtime.story->briefing;
+        const auto bottom = (frame.height() + briefing.height) / 2;
+        for (int y = 0; y < std::min(frame.height(), bottom); ++y)
+            for (int x = 0; x < frame.width(); ++x) {
+                auto& pixel = frame.pixels()[y * frame.stride() + x];
+                pixel = static_cast<uint16_t>((pixel >> 2) & 0x1ce7);
+            }
+        auto overlay = draw_controls(*runtime.store, briefing, frame, runtime.pictures);
+        if (!overlay.problem.empty()) {
+            fail(runtime, std::move(overlay.problem));
+            return false;
+        }
+    }
+    return true;
+}
+
 /// Draws the menu as it is now into `composed`: the background, then the
 /// controls in the states the pointer left them in, the help line showing
 /// its text.
 bool compose_menu(Runtime& runtime) {
+    if (runtime.story)
+        return compose_adventure(runtime) && draw_chooser(runtime, *runtime.composed);
     oa::formats::gui::Widget shown = runtime.covered_menu ? runtime.panel_root : runtime.root;
     for (std::size_t index = 0; index < shown.children.size(); ++index)
         shown.children[index].state = runtime.menu->state(index);
     runtime.menu->apply_help(shown, runtime.overlay.help_text(runtime.menu->help_text()));
     runtime.composed = runtime.lan_background ? *runtime.lan_background : *runtime.background_frame;
-    if (runtime.story) {
-        auto& story = *runtime.story;
-        if (story.choosing) {
-            auto& frame = *runtime.composed;
-            auto problem = draw_panel(*runtime.store, story.journal, frame, runtime.pictures);
-            if (problem.empty())
-                problem =
-                    draw_controls(*runtime.store, story.journal, frame, runtime.pictures).problem;
-            if (!problem.empty()) {
-                fail(runtime, std::move(problem));
-                return false;
-            }
-            dim_frame(frame);
-        }
-        if (!story.notice.empty())
-            for (auto& field : shown.children)
-                if (same_name(field.name.text, "HelpText"))
-                    caption(field, story.notice);
-    }
     if (runtime.covered_menu) {
         auto problem = draw_panel(*runtime.store, shown, *runtime.composed, runtime.pictures);
         if (!problem.empty()) {
@@ -282,35 +433,15 @@ bool compose_menu(Runtime& runtime) {
             return false;
         }
     }
-    const bool choosing_map = runtime.in_setup || runtime.choosing_map();
-    if (choosing_map || (runtime.story && runtime.story->choosing)) {
+    if (runtime.in_setup || runtime.choosing_map()) {
         auto& frame = *runtime.composed;
-        const auto& choices = choosing_map ? runtime.map_list : runtime.story->choices;
-        const auto name = runtime.choosing_map() ? "MapName"
-                          : runtime.in_setup     ? "MapNameTemplate"
-                                                 : "CampaignName";
+        const auto& choices = runtime.map_list;
+        const auto name = runtime.choosing_map() ? "MapName" : "MapNameTemplate";
         int32_t row = choices.first_visible;
         for (const auto& field : shown.children) {
             if (!same_name(field.name.text, name) || row++ != choices.selection)
                 continue;
-            const auto& list = choices.window;
-            const int left = std::max(0, int32_t{list.left});
-            const int right = std::min(frame.width(), list.left + list.width);
-            const int bottom = std::min(frame.height(), field.y + field.height);
-            // Both focus states use the list's gold brush.
-            constexpr int red = 190, green = 175, blue = 90, opacity = 100;
-            const auto blend = [](int background, int foreground) {
-                constexpr int alpha = opacity >> 3;
-                return (((background & 31) * (32 - alpha)) + ((foreground >> 3) * alpha)) >> 5;
-            };
-            for (int y = std::max(field.y, 0); y < bottom; ++y)
-                for (int x = left; x < right; ++x) {
-                    auto& pixel = frame.pixels()[y * frame.stride() + x];
-                    pixel = static_cast<uint16_t>(
-                        (blend(pixel >> 10, red) << 10) | (blend(pixel >> 5, green) << 5) |
-                        blend(pixel, blue)
-                    );
-                }
+            highlight_row(frame, choices.window.left, choices.window.width, field);
         }
     }
     auto drawn = draw_controls(
@@ -352,22 +483,7 @@ bool compose_menu(Runtime& runtime) {
     }
     if (!draw_chooser(runtime, *runtime.composed))
         return false;
-    if (runtime.story && runtime.story->reading) {
-        auto& frame = *runtime.composed;
-        auto& briefing = runtime.story->briefing;
-        const auto bottom = (frame.height() + briefing.height) / 2;
-        for (int y = 0; y < std::min(frame.height(), bottom); ++y)
-            for (int x = 0; x < frame.width(); ++x) {
-                auto& pixel = frame.pixels()[y * frame.stride() + x];
-                pixel = static_cast<uint16_t>((pixel >> 2) & 0x1ce7);
-            }
-        auto overlay = draw_controls(*runtime.store, briefing, frame, runtime.pictures);
-        if (!overlay.problem.empty()) {
-            fail(runtime, std::move(overlay.problem));
-            return false;
-        }
-    }
-    if ((runtime.in_setup || runtime.in_multiplayer || runtime.story) && !runtime.overlay.modal())
+    if ((runtime.in_setup || runtime.in_multiplayer) && !runtime.overlay.modal())
         return true;
     if (!runtime.chooser)
         draw_overlay(runtime.overlay, *runtime.composed);
@@ -377,6 +493,7 @@ bool compose_menu(Runtime& runtime) {
 /// Puts the menu with the cursor at the pointer into the presented frame.
 bool draw_pointer(Runtime& runtime) {
     runtime.frame = *runtime.composed;
+    runtime.changed = true;
     const bool system = runtime.options_dialog ? runtime.options_dialog->hardware_cursor()
                                                : runtime.hardware_cursor;
     if (runtime.window && system != runtime.system_pointer) {
@@ -402,6 +519,9 @@ bool draw_pointer(Runtime& runtime) {
         runtime.changed = true;
         return true;
     }
+    if (runtime.story && (runtime.story->journal.screen == Screen::movie ||
+                          runtime.story->journal.screen == Screen::loading))
+        return true;
     std::string problem = draw_cursor(
         *runtime.store,
         *runtime.frame,
@@ -413,11 +533,12 @@ bool draw_pointer(Runtime& runtime) {
         fail(runtime, std::move(problem));
         return false;
     }
-    runtime.changed = true;
     return true;
 }
 
 bool open_main_menu(Runtime& runtime, bool earlier) {
+    runtime.story.reset();
+    runtime.battle.reset();
     runtime.covered_menu.reset();
     runtime.script.earlier_menu = earlier;
     const auto menu = runtime.store->read_if_present(
@@ -941,6 +1062,7 @@ bool open_panel(Runtime& runtime, const char* name) {
             runtime.panel_root,
             nullptr,
             runtime.sound.get(),
+            false,
             runtime.lan->host_info().map_name,
             runtime.viewing_map ? std::string_view{}
                                 : std::string_view(runtime.maps.at(runtime.map_list.selection))
@@ -1183,7 +1305,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                 return;
             }
             session.mode = SaveMode::campaign;
-            session.player = runtime.story->active_player;
+            session.player = runtime.story->journal.player();
             session.chapter = [&runtime](std::string_view book, std::string_view mission) {
                 return runtime.story->find_chapter(*runtime.store, book, mission).has_value();
             };
@@ -1350,30 +1472,69 @@ bool poll_room(Runtime& runtime) {
     return true;
 }
 
-/// Swaps between the journal and its player dialog without losing the main menu.
-bool story_panel(Runtime& runtime, bool choose) {
+/// Rebinds the desktop after a book or dialog change. Lists draw their visible rows only.
+void bind_adventure(Runtime& runtime) {
+    auto& state = runtime.story->journal;
+    if (!state.problem.empty()) {
+        if (!runtime.menu)
+            runtime.menu = std::move(runtime.covered_menu);
+        fail(runtime, state.problem);
+        return;
+    }
+    const auto& previous = runtime.menu ? runtime.menu : runtime.covered_menu;
+    const int x = previous->pointer_x();
+    const int y = previous->pointer_y();
+    if (state.screen == Screen::menu) {
+        close_panel(runtime);
+        return;
+    } else if (state.screen == Screen::movie) {
+        runtime.started = runtime.now;
+        runtime.cinema.begin_chapter(state.picture(), runtime.story->mission.strings[7]);
+        return;
+    } else {
+        if (state.screen == Screen::choice || state.screen == Screen::book)
+            runtime.overlay.open_menu(
+                state.screen == Screen::choice ? "playerdialogue" : "bod",
+                {runtime.screen.width, runtime.screen.height}
+            );
+        const bool same_choice = state.screen == Screen::choice && runtime.menu &&
+                                 runtime.panel_root.name.text == state.root.name.text;
+        const auto shared =
+            std::min(runtime.panel_root.children.size(), state.root.children.size());
+        runtime.panel_root = state.root;
+        auto menu =
+            std::make_unique<MenuInput>(runtime.panel_root, nullptr, runtime.sound.get(), true);
+        // Rebuilding the visible rows must not restart the caret's blink or lose focus.
+        if (same_choice) {
+            for (size_t i = 0; i < shared; ++i) {
+                auto* edit = menu->single_edit(i);
+                if (!edit)
+                    continue;
+                if (auto* old = runtime.menu->single_edit(i)) {
+                    edit->window.active = old->window.active;
+                    edit->repeat_counter = old->repeat_counter;
+                }
+            }
+        }
+        runtime.menu = std::move(menu);
+    }
+    runtime.menu->handle({MenuEvent::Kind::move, x, y});
+}
+
+/// Loads the displayed chapter and its orders together.
+bool show_chapter(Runtime& runtime) {
     auto& story = *runtime.story;
-    auto& panel = runtime.panel_root;
-    auto error = choose ? story.choose(*runtime.store, panel)
-                        : story.show(*runtime.store, runtime.pictures, panel);
-    if (!error.empty()) {
+    story.reading = false;
+    if (auto error = story.read_orders(*runtime.store); !error.empty()) {
         fail(runtime, std::move(error));
         return false;
     }
-    const auto x = runtime.menu->pointer_x();
-    const auto y = runtime.menu->pointer_y();
-    if (!runtime.covered_menu)
-        runtime.covered_menu = std::move(runtime.menu);
-    runtime.menu = std::make_unique<MenuInput>(panel, nullptr, runtime.sound.get());
-    (void)runtime.menu->handle({MenuEvent::Kind::move, x, y});
-    runtime.overlay.open_menu(
-        choose ? "playerdialogue" : "bod", {runtime.screen.width, runtime.screen.height}
+    const auto page = story.journal.page();
+    runtime.pending.emplace_back(
+        story.book().title + ", chapter " + std::to_string(page) + ": " +
+        story.book().titles.at(page - 1)
     );
-    if (!choose)
-        runtime.pending.emplace_back(
-            story.book().title + ", chapter " + std::to_string(story.cursor.current) + ": " +
-            story.book().titles.at(story.cursor.current - 1)
-        );
+    runtime.pending.push_back("Chapter " + std::string(story.journal.mission()));
     return true;
 }
 
@@ -1399,14 +1560,13 @@ bool return_from_battle(Runtime& runtime) {
         return true;
     }
     auto& story = *runtime.story;
-    if (story.victory.value_or(false)) {
-        if (story.cursor.current < story.cursor.count)
-            ++story.cursor.current;
-        story.unlocked = std::max(story.unlocked, story.cursor.current);
-        runtime.progress[{story.active_player, story.book().file}] = story.unlocked;
-    }
+    story.loading_picture.reset();
+    story.journal.finish(story.victory.value_or(false));
     story.victory.reset();
-    return story_panel(runtime, false);
+    if (!show_chapter(runtime))
+        return false;
+    bind_adventure(runtime);
+    return true;
 }
 
 /// The panel rebuilds its visible labels, slider and map preview on a selection notice.
@@ -1414,10 +1574,6 @@ bool navigate_list(Runtime& runtime, KingdomsListBox& list, const MenuEvent& eve
     switch (event.key) {
     case menu_keys::home:
     case menu_keys::end:
-        // In the campaign chooser the name field owns both ends of the line.
-        if (runtime.story)
-            return false;
-        break;
     case menu_keys::up:
     case menu_keys::down:
     case menu_keys::page_up:
@@ -1451,13 +1607,9 @@ bool navigate_list(Runtime& runtime, KingdomsListBox& list, const MenuEvent& eve
            page.changed;
 }
 
-/// Moves the selection in the campaign book or map list.
+/// Moves the selection in the map list.
 bool choose_row(
-    Runtime& runtime,
-    KingdomsListBox& list,
-    std::string_view label,
-    const MenuEvent& event,
-    MenuAction* action = nullptr
+    Runtime& runtime, KingdomsListBox& list, std::string_view label, const MenuEvent& event
 ) {
     if (event.kind == MenuEvent::Kind::key)
         return navigate_list(runtime, list, event);
@@ -1488,8 +1640,6 @@ bool choose_row(
             if (event.x >= list.window.left && event.x - list.window.left < list.window.width &&
                 event.y >= field.y && event.y - field.y < field.height) {
                 selected = row;
-                if (action && event.double_click)
-                    *action = MenuAction::accept;
             }
             ++row;
         }
@@ -1500,79 +1650,6 @@ bool choose_row(
     }
 
     return false;
-}
-
-/// Restores the player's progress for the chosen book independently of the displayed page.
-void select_book(Runtime& runtime) {
-    auto& story = *runtime.story;
-    const auto mark = runtime.progress.find({story.player, story.book().file});
-    story.select(mark == runtime.progress.end() ? 1 : mark->second);
-}
-
-/// Load the selected chapter for Play, Restart or a saved battle.
-bool start_chapter(Runtime& runtime, const char* saved) {
-    auto& story = *runtime.story;
-    if (!runtime.match_ticks) {
-        auto battle = begin_battle(runtime.options, runtime.saves != nullptr);
-        if (saved) {
-            const auto chapter = prepare_chapter_resume(*battle, story, *runtime.store, saved);
-            if (!chapter) {
-                runtime.pending.emplace_back("Choose a saved battle from an installed campaign.");
-                return true;
-            }
-            if (runtime.battle)
-                release_battle(runtime);
-            else
-                take_menu_pointer(runtime);
-            if (chapter->book != story.active_book || chapter->page != story.cursor.current) {
-                story.choices.selection = chapter->book;
-                select_book(runtime);
-                story.cursor.current = chapter->page;
-                if (!story_panel(runtime, false))
-                    return false;
-            }
-        }
-        runtime.battle = std::move(battle);
-    }
-    story.reading = !saved;
-    if (!saved)
-        runtime.pending.push_back(story.orders);
-    std::string report;
-    const auto error = check_terrain(
-        runtime.keyboard,
-        *runtime.store,
-        story.chapter().file,
-        !runtime.snapshot.empty() && runtime.match_ticks.has_value(),
-        runtime.match_ticks.value_or(0),
-        runtime.frame,
-        report,
-        runtime.match_completed,
-        runtime.seed,
-        runtime.trace_digest,
-        &story,
-        runtime.give_orders,
-        &runtime.ground,
-        runtime.battle.get(),
-        nullptr,
-        nullptr,
-        runtime.sound.get(),
-        nullptr,
-        runtime.options.language()
-    );
-    runtime.showing_battle = error.empty() && runtime.match_completed && runtime.match_ticks &&
-                             !runtime.snapshot.empty();
-    if (!error.empty() || !runtime.match_completed)
-        runtime.battle.reset();
-    if (runtime.battle && saved)
-        runtime.showing_battle = true;
-    else if (runtime.battle)
-        runtime.pending.emplace_back("Press Enter to play or Escape to return to the book.");
-    if (!error.empty())
-        story.notice = error;
-    runtime.pending.push_back(error.empty() ? std::move(report) : error);
-    if (error.empty() && story.victory)
-        return return_from_battle(runtime);
-    return true;
 }
 
 /// Load the chosen map and seats for either Play or Restart.
@@ -1610,86 +1687,259 @@ bool start_skirmish(Runtime& runtime) {
     return true;
 }
 
-/// Routes the story dialog, page arrows and menu keys.
-bool story_input(Runtime& runtime, const MenuEvent& event) {
+/// Hands the selected mission to the same terrain and battle owner as skirmish.
+bool start_chapter(Runtime& runtime, const char* saved) {
     auto& story = *runtime.story;
-    if (runtime.battle && story.reading) {
-        if (event.kind == MenuEvent::Kind::move)
-            return runtime.menu->handle(event);
-        if ((event.kind == MenuEvent::Kind::key && event.key == menu_keys::enter) ||
-            event.kind == MenuEvent::Kind::press) {
-            story.reading = false;
-            runtime.battle_x = event.x;
-            runtime.battle_y = event.y;
-            runtime.showing_battle = true;
-            return true;
-        }
-        if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape)
-            return return_from_battle(runtime);
+    if (!story.journal.problem.empty()) {
+        fail(runtime, story.journal.problem);
         return false;
     }
-    const bool changed = runtime.menu->handle(event);
-    auto action = runtime.menu->take_action();
+    if (!same_name(story.journal.launch_file(), story.mission.campaign_name)) {
+        if (auto error = story.read_orders(*runtime.store); !error.empty()) {
+            fail(runtime, std::move(error));
+            return false;
+        }
+    }
+    if (!runtime.match_ticks) {
+        auto battle = begin_battle(runtime.options, runtime.saves != nullptr);
+        if (saved) {
+            const auto chapter = prepare_chapter_resume(*battle, story, *runtime.store, saved);
+            if (!chapter) {
+                runtime.pending.emplace_back("Choose a saved battle from an installed campaign.");
+                return true;
+            }
+            if (runtime.battle)
+                release_battle(runtime);
+            else
+                take_menu_pointer(runtime);
+            story.victory.reset();
+            const auto& book = story.books.at(static_cast<size_t>(chapter->book));
+            if (!same_name(book.file, story.journal.file()) ||
+                chapter->page != story.journal.page()) {
+                story.journal.resume_page(book.file, chapter->page);
+                if (!story.journal.problem.empty()) {
+                    fail(runtime, story.journal.problem);
+                    return false;
+                }
+                if (!show_chapter(runtime))
+                    return false;
+            }
+        }
+        runtime.battle = std::move(battle);
+    }
+    story.loading_picture.reset();
+    runtime.pending.emplace_back("LoadScreen");
+    if (!saved)
+        runtime.pending.push_back(story.orders);
+    std::string report;
+    const auto error = check_terrain(
+        runtime.keyboard,
+        *runtime.store,
+        story.mission_path.substr(story.mission_path.find_last_of("/\\") + 1),
+        !runtime.snapshot.empty() && runtime.match_ticks.has_value(),
+        runtime.match_ticks.value_or(0),
+        runtime.frame,
+        report,
+        runtime.match_completed,
+        runtime.seed,
+        runtime.trace_digest,
+        &story,
+        runtime.give_orders,
+        &runtime.ground,
+        runtime.battle.get(),
+        nullptr,
+        nullptr,
+        runtime.sound.get(),
+        nullptr,
+        runtime.options.language()
+    );
+    runtime.showing_battle = error.empty() && runtime.match_completed && runtime.match_ticks &&
+                             !runtime.snapshot.empty();
+    if (!error.empty() || !runtime.match_completed)
+        runtime.battle.reset();
+    if (runtime.battle && saved)
+        runtime.showing_battle = true;
+    else if (runtime.battle)
+        runtime.pending.emplace_back("Press Enter to play or Escape to return to the book.");
+    if (error.empty() && !runtime.showing_battle)
+        story.loading_picture = runtime.frame;
+    if (!error.empty())
+        story.notice = error;
+    runtime.pending.push_back(error.empty() ? std::move(report) : error);
+    if (error.empty() && story.victory)
+        return return_from_battle(runtime);
+    bind_adventure(runtime);
+    return true;
+}
+
+/// Gives the adventure its keys and the toolkit's completed button clicks.
+bool adventure_input(Runtime& runtime, const MenuEvent& event) {
+    auto& state = runtime.story->journal;
+    auto& story = *runtime.story;
+    const auto before = state.screen;
+    const auto mission = std::string(state.mission());
     const bool key = event.kind == MenuEvent::Kind::key;
-    if (key && event.key == menu_keys::escape)
-        action = MenuAction::previous;
-    if (action == MenuAction::previous) {
-        if (story.reading) {
-            story.reading = false;
-            story.notice.clear();
+    const bool escape = key && event.key == menu_keys::escape;
+    using Event = MenuEvent::Kind;
+    using Action = campaign::ListPointer::Action;
+    if (before == Screen::choice && event.kind == Event::wheel) {
+        for (const auto& field : state.root.children) {
+            if (field.name.text != "CampaignList" || event.x < field.x ||
+                event.x - field.x >= field.width || event.y < field.y ||
+                event.y - field.y >= field.height)
+                continue;
+            const auto book = oa::ui::kit::wheel_offset(
+                runtime.list_wheel, event.notches, 1, field.selection, field.item_count - 1
+            );
+            if (book == field.selection)
+                return false;
+            state.click(book ? "IronPlague" : "BookOfDarien");
+            bind_adventure(runtime);
             return true;
         }
-        if (story.choosing && story.cursor.count) {
-            story.choices.selection = story.active_book;
-            story.player = story.active_player;
-            return story_panel(runtime, false);
+        return false;
+    }
+    const auto open_briefing = [&](bool information) {
+        state.brief(
+            information,
+            [](void* context, const auto& label, std::string& text) {
+                auto& game = *static_cast<Runtime*>(context);
+                wrap_briefing(*game.store, *game.composed, game.pictures, label, text);
+            },
+            &runtime
+        );
+    };
+    if ((key || event.kind == Event::key_up) &&
+        (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift)) {
+        state.shift = key;
+        return false;
+    }
+    if (before == Screen::book) {
+        bool picture = false;
+        for (const auto& field : state.root.children)
+            if (same_name(field.name.text, "ChapterImage") && event.x >= field.x &&
+                event.x - field.x < field.width && event.y >= field.y &&
+                event.y - field.y < field.height)
+                picture = true;
+        if ((picture && event.kind == Event::press) || (key && event.key == 'b')) {
+            if (key)
+                state.key(event.key);
+            story.reading = !story.reading;
+            story.notice.clear();
+            if (story.reading)
+                runtime.pending.push_back(story.orders);
+            return true;
         }
-        close_panel(runtime);
+        if (escape && story.reading) {
+            story.reading = false;
+            return true;
+        }
+        if (key || event.kind == Event::press)
+            story.reading = false;
+        if (!story.reading && event.kind == Event::move && state.playable())
+            story.notice = picture ? "Click to read briefing" : "";
+    }
+    if (before == Screen::loading &&
+        (escape || (key && event.key == menu_keys::enter) || event.kind == Event::press)) {
+        if (escape || !runtime.battle)
+            return return_from_battle(runtime);
+        runtime.battle_x = event.x;
+        runtime.battle_y = event.y;
+        runtime.showing_battle = true;
         return true;
     }
-    if (story.choosing) {
-        story.player = runtime.menu->edit_text();
-        auto& list = story.choices;
-        const bool selected = choose_row(runtime, list, "CampaignName", event, &action);
-        if (action == MenuAction::accept && !story.player.empty()) {
-            select_book(runtime);
-            return story_panel(runtime, false);
+    if (state.screen == Screen::movie) {
+        if (!key && event.kind != Event::press)
+            return false;
+        runtime.cinema.end_chapter();
+        state.back();
+    } else if (key && before == Screen::book) {
+        state.key(event.key);
+    } else if (escape) {
+        state.back();
+    } else if (
+        key && event.key == menu_keys::f2 &&
+        (before == Screen::loading || before == Screen::briefing)
+    ) {
+        open_briefing(before == Screen::briefing);
+    } else if (key && event.key == menu_keys::enter && before == Screen::choice) {
+        state.click("OK");
+    } else if (
+        key && event.key == menu_keys::enter &&
+        (before == Screen::briefing || before == Screen::information)
+    ) {
+        state.back();
+    } else if (key && (before == Screen::choice || before == Screen::information)) {
+        const auto code = state.shift && event.key >= 'a' && event.key <= 'z'
+                              ? event.key - ('a' - 'A')
+                              : event.key;
+        state.key(code);
+    } else {
+        const bool pointer =
+            event.kind == Event::move || event.kind == Event::press || event.kind == Event::release;
+        const auto action = event.kind == Event::press     ? Action::press
+                            : event.kind == Event::release ? Action::release
+                                                           : Action::move;
+        const bool consumed =
+            pointer && (before == Screen::choice || before == Screen::information) &&
+            state.lists.handle(state.root, state.choice, state.rows, action, event.x, event.y);
+        if (consumed) {
+            runtime.menu->handle({Event::move, event.x, event.y});
+            if (!state.lists.row.empty()) {
+                const std::string& name = state.lists.row;
+                const auto now = runtime.now;
+                constexpr uint32_t double_click_ms = 500;
+                const bool twice =
+                    runtime.last_row == name &&
+                    (event.double_click || now - runtime.last_press < double_click_ms);
+                runtime.last_row = twice ? "" : name;
+                runtime.last_press = now;
+                state.click(name, twice);
+            }
+        } else {
+            if (before == Screen::information && event.kind == Event::press) {
+                for (const auto& group : state.root.children)
+                    for (const auto& item : group.children)
+                        if (item.kind == oa::formats::gui::Kind::radio_button &&
+                            item.name.text == "Briefing" && event.x >= item.x &&
+                            event.y >= item.y && int64_t(event.x) - item.x < item.width &&
+                            int64_t(event.y) - item.y < item.height) {
+                            state.click(item.name.text);
+                            bind_adventure(runtime);
+                            return true;
+                        }
+            }
+            const bool changed = runtime.menu->handle(event);
+            const auto clicked = runtime.menu->take_choice();
+            if (clicked.empty())
+                return changed || (before == Screen::choice && event.kind == Event::move);
+            runtime.last_row.clear();
+            if (before == Screen::book && clicked == "LoadGame" && !runtime.match_ticks) {
+                open_chooser(runtime, clicked);
+                return true;
+            }
+            state.click(clicked);
         }
-        return selected ? story_panel(runtime, true) : changed;
     }
-    if (action == MenuAction::choose) {
-        story.reading = false;
-        return story_panel(runtime, true);
+    if (before != state.screen || mission != state.mission()) {
+        runtime.last_row.clear();
+        if (state.screen == Screen::book) {
+            if (!show_chapter(runtime))
+                return false;
+        } else if (
+            state.screen == Screen::loading && before != Screen::briefing &&
+            before != Screen::information
+        )
+            return start_chapter(runtime);
+        else if (state.screen == Screen::movie)
+            runtime.pending.emplace_back("Mission movie");
+        else if (state.screen == Screen::menu)
+            runtime.pending.emplace_back("MainMenu");
+        else
+            runtime.pending.push_back(state.root.name.text);
     }
-    bool picture = false;
-    for (const auto& field : runtime.panel_root.children)
-        if (same_name(field.name.text, "ChapterImage") && event.x >= field.x &&
-            event.x - field.x < field.width && event.y >= field.y &&
-            event.y - field.y < field.height)
-            picture = true;
-    if ((key && event.key == 'b') || (picture && event.kind == MenuEvent::Kind::press)) {
-        story.reading = !story.reading;
-        story.notice.clear();
-        if (story.reading)
-            runtime.pending.push_back(story.orders);
-        return true;
-    }
-    if (!story.reading && event.kind == MenuEvent::Kind::move && story.playable())
-        story.notice = picture ? "Click to read briefing" : "";
-    if (key && event.key == menu_keys::right)
-        action = MenuAction::next_page;
-    if (key && event.key == menu_keys::left)
-        action = MenuAction::prior_page;
-    namespace profiles = ui::frontend::profiles;
-    if ((action == MenuAction::next_page &&
-         profiles::ui_next_campaign_page(story.cursor, story.pages)) ||
-        (action == MenuAction::prior_page &&
-         profiles::ui_previous_campaign_page(story.cursor, story.pages)))
-        return story_panel(runtime, false);
-    if (action == MenuAction::play && story.playable()) {
-        return start_chapter(runtime);
-    }
-    return changed;
+    bind_adventure(runtime);
+    return true;
 }
 
 /// Applies sound and mouse changes once, when the player accepts Settings.
@@ -1759,10 +2009,15 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 return true;
             }
             if (action == BattleAction::restart || action == BattleAction::main_menu) {
+                if (action == BattleAction::restart && runtime.story) {
+                    release_battle(runtime);
+                    runtime.story->victory.reset();
+                    return start_chapter(runtime);
+                }
                 if (!return_from_battle(runtime))
                     return false;
                 if (action == BattleAction::restart)
-                    return runtime.story ? start_chapter(runtime) : start_skirmish(runtime);
+                    return start_skirmish(runtime);
                 close_panel(runtime);
                 return true;
             }
@@ -1770,7 +2025,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return false;
     }
     if (runtime.story)
-        return story_input(runtime, event);
+        return adventure_input(runtime, event);
     if ((runtime.in_setup || runtime.choosing_map()) && !runtime.overlay.modal() &&
         choose_row(
             runtime, runtime.map_list, runtime.choosing_map() ? "MapName" : "MapNameTemplate", event
@@ -1896,14 +2151,42 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return connect_room(runtime, action);
     case MenuAction::multiplayer:
         return open_panel(runtime, "selectgame");
-    case MenuAction::story:
-        runtime.story = std::make_unique<Campaign>();
+    case MenuAction::story: {
+        runtime.game = std::make_unique<KingdomsGame>();
+        runtime.story = std::make_unique<Campaign>(*runtime.store, *runtime.game);
         runtime.story->moves = runtime.script.moves;
-        if (auto error = runtime.story->open(*runtime.store, runtime.pending); !error.empty()) {
+        if (runtime.window)
+            runtime.story->present_loading = [&runtime](const Frame& frame) {
+                runtime.window->present(frame, true, nullptr);
+            };
+        auto& options = runtime.options;
+        if (runtime.headless && !runtime.preferences_file) {
+            namespace prefs = oa::platform::preferences;
+            options.restore(prefs::load(prefs::default_file()));
+        }
+        const campaign::BookOptions settings{
+            options.language(),
+            options.flag("", "PretendNoExpansion", false),
+            options.flag("GameOptions", "CrusadesBalance", false),
+            options.text("GameOptions", "FavoriteUser").value_or(""),
+            options.text("GameOptions", "FavoriteCampaign").value_or(""),
+            &runtime.progress
+        };
+        if (auto error = runtime.story->open(
+                *runtime.store,
+                runtime.pending,
+                runtime.profiles.empty() ? runtime.folder : runtime.profiles,
+                settings
+            );
+            !error.empty()) {
             fail(runtime, std::move(error));
             return false;
         }
-        return story_panel(runtime, true);
+        runtime.covered_menu = std::move(runtime.menu);
+        bind_adventure(runtime);
+        runtime.pending.emplace_back("Opened campaign choice.");
+        return true;
+    }
     case MenuAction::accept:
         if (runtime.entering_address()) {
             runtime.menu->exchange_address(runtime.lan->state().game, runtime.options, false);
@@ -1981,6 +2264,7 @@ bool receive_input(void* context) {
         return false;
     if (!runtime.terrain_map.empty())
         return true;
+    runtime.now = runtime.clock_ms();
     std::vector<MenuEvent> events;
     // The input file's step for the frame about to be drawn.
     if (runtime.next_step < runtime.script.steps.size() &&
@@ -2022,7 +2306,7 @@ bool receive_input(void* context) {
         cinema.input.pop_front();
         const std::string_view before = runtime.overlay.screen().id;
         changed = take_menu_input(runtime, event) || changed;
-        if (runtime.cinema.quit)
+        if (cinema.quit)
             return false;
         const auto choice = runtime.menu->take_choice();
         if (runtime.in_multiplayer && !runtime.in_room && same_name(choice, "EnterTCPIPAddress") &&
@@ -2039,10 +2323,7 @@ bool receive_input(void* context) {
         ) {
             changed = open_panel(runtime, "viewmap") || changed;
         } else if (
-            runtime.covered_menu &&
-            (runtime.story ? choice == "LoadGame" && !runtime.story->choosing &&
-                                 !runtime.story->reading && !runtime.match_ticks
-                           : choice == "LoadGame" || choice == "SaveGame")
+            runtime.covered_menu && !runtime.story && (choice == "LoadGame" || choice == "SaveGame")
         ) {
             open_chooser(runtime, choice);
             changed = true;
@@ -2081,6 +2362,33 @@ bool receive_input(void* context) {
         if (runtime.menu->quit() || runtime.overlay.switching())
             break;
     }
+    if (runtime.story && !runtime.showing_battle) {
+        auto& journal = runtime.story->journal;
+        if ((journal.screen == Screen::choice || journal.screen == Screen::information) &&
+            journal.lists.handle(
+                journal.root,
+                journal.choice,
+                journal.rows,
+                campaign::ListPointer::Action::pulse,
+                runtime.menu->pointer_x(),
+                runtime.menu->pointer_y()
+            )) {
+            bind_adventure(runtime);
+            changed = true;
+        }
+    }
+    if (runtime.story && runtime.story->journal.screen == Screen::movie) {
+        auto& journal = runtime.story->journal;
+        const auto previous = journal.picture().index;
+        journal.advance(runtime.now - runtime.started);
+        if (journal.screen != Screen::movie) {
+            runtime.cinema.end_chapter();
+            if (!start_chapter(runtime))
+                return false;
+        } else if (previous != journal.picture().index)
+            runtime.cinema.sound(journal.picture());
+        changed = true;
+    }
     changed = poll_room(runtime) || changed;
     if (!runtime.problem.empty()) {
         runtime.failed = true;
@@ -2091,7 +2399,8 @@ bool receive_input(void* context) {
         return open;
     }
     // A text field advances its blink once per menu frame, even between key presses.
-    if (runtime.entering_address() || (runtime.story && runtime.story->choosing))
+    if (runtime.entering_address() ||
+        (runtime.story && runtime.story->journal.screen == Screen::choice))
         changed = true;
     if (changed && !compose_menu(runtime)) {
         runtime.failed = true;
@@ -2217,6 +2526,8 @@ void produce_frame(void* context) {
 
 void shutdown_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
+    if (runtime.story && runtime.story->journal.screen == Screen::movie)
+        runtime.cinema.end_chapter();
     // Exit clicked before the first frame still reports the menu it reached.
     if (!runtime.reported && runtime.menu &&
         (runtime.menu->quit() || runtime.overlay.switching())) {
@@ -2369,6 +2680,9 @@ int started(const Launch& launch) {
     runtime.give_orders = launch.give_orders;
     runtime.ground.presenter = launch.ground;
     runtime.folder = launch.folder;
+    runtime.profiles = launch.profiles;
+    if (launch.clock_ms)
+        runtime.clock_ms = launch.clock_ms;
     runtime.preferences_file = launch.preferences_file;
     runtime.headless = launch.headless;
     runtime.skip_intro = launch.skip_intro;

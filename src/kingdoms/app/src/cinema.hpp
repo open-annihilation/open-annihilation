@@ -36,6 +36,16 @@ struct Cinema {
     /// @param assets installed game
     [[nodiscard]] ui::screens_movies::MovieScreens screens(const AssetStore& assets);
 
+    /// Starts a chapter soundtrack on the menu clock.
+    /// @param picture first picture and its samples
+    /// @param path selected movie
+    void begin_chapter(const formats::bink::Frame& picture, std::string_view path);
+    /// Releases the chapter soundtrack and resumes the menu.
+    void end_chapter();
+    /// Sends the first soundtrack to the shared sound device.
+    /// @param picture the decoded frame and its interleaved samples
+    void sound(const formats::bink::Frame& picture);
+
   private:
 
     /// Removes one device event. The window pump also services device changes.
@@ -44,10 +54,6 @@ struct Cinema {
     /// Presents a complete picture, including black on a character skip.
     /// @param frame finished software picture
     void present(const present::surface::Frame& frame);
-
-    /// Sends the first soundtrack to the shared sound device.
-    /// @param picture the decoded frame and its interleaved samples
-    void sound(const formats::bink::Frame& picture);
 
     MenuEvent event_{};
     std::deque<MenuEvent> pointer_{};

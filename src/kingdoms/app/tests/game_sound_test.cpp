@@ -618,6 +618,10 @@ void play(
     click(501, 374);
     heard.requests.clear();
     click(562, 431);
+    OA_CHECK(run.cinema.film == "movies/takmission39_mt.bik" && !run.battle);
+    run.cinema.input.push_back({Kind::key, 0, 0, '.'});
+    run.cinema.input.push_back({Kind::key_up, 0, 0, '.'});
+    step();
     OA_CHECK(run.battle && run.match_completed);
     run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::enter});
     step();
@@ -632,6 +636,16 @@ void play(
         64,
         call.arguments[2].offset != 0
     );
+    // Cancelling a chapter save keeps the battle paused. Leaving for the
+    // main menu releases the chapter instead of starting its sound again.
+    key(app::menu_keys::f1);
+    click(424, 204);
+    OA_CHECK(run.chooser && run.showing_battle);
+    key(app::menu_keys::escape);
+    OA_CHECK(!run.chooser && run.showing_battle);
+    click(256, 204);
+    click(256, 200);
+    OA_CHECK(!run.battle && !run.story && !run.showing_battle);
     hooks.shutdown(&run);
 }
 

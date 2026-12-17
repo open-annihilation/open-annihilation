@@ -60,6 +60,10 @@ struct Launch {
     /// Requested skirmish display size in pixels, zero for the default view.
     int match_width{};
     int match_height{};
+    /// Directory holding an isolated player's SavedGames, empty for installed profiles.
+    std::filesystem::path profiles{};
+    /// Clock for movie playback and pointer timing. Empty selects the platform clock.
+    uint32_t (*clock_ms)(){};
     /// Active profile and match request receiver, borrowed for run(). Empty for the menu preview.
     const ui::screens_loadsave::SaveSession* saves{};
 };

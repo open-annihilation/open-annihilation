@@ -64,6 +64,9 @@ class LoadDialog : public ui::screens_movies::LoadMovie {
     /// @param stages current percentages from map and definition loading
     void update(KingdomsGame& game, const ui::frontend::LoadStageMarks& stages);
 
+    /// @return controls with the captions, visibility and bars of the last drawn frame
+    [[nodiscard]] const formats::gui::Widget& panel() const { return panel_; }
+
     ui::frontend::LoadScreen screen{};
     int32_t percent{};
 

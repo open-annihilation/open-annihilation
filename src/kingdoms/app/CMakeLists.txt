@@ -30,6 +30,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
   oa-app-shell-script-save
   oa-kingdoms-ui-screens-movies oa-audio-output
+  oa-kingdoms-ui-screens-campaign
   oa-kingdoms-ui-screens-options oa-kingdoms-ui-ingame-menus
   oa-kingdoms-data-defs-ai oa-kingdoms-data-defs-canbuild oa-kingdoms-data-defs-movement
   oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache
@@ -211,10 +212,11 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-campaign-test tests/campaign_test.cpp)
   target_include_directories(oa-kingdoms-app-campaign-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-campaign-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-frontend
-    oa-kingdoms-data-campaign oa-data-campaign-file oa-kingdoms-sim-scenario oa-formats-gui oa-formats-hpi oa-kingdoms-present-surface oa-test-support
+    oa-kingdoms-ui-screens-campaign oa-kingdoms-data-campaign oa-data-campaign-file oa-kingdoms-sim-scenario oa-formats-gui oa-formats-hpi oa-kingdoms-present-surface oa-test-support
     oa-test-game-data oa-options)
   add_test(NAME kingdoms-app-campaign COMMAND oa-kingdoms-app-campaign-test)
-  oa_add_kingdoms_game_data_test(kingdoms-app-campaign-data oa-kingdoms-app-campaign-test --data)
+  add_test(NAME kingdoms-app-campaign-data COMMAND oa-kingdoms-app-campaign-test --data)
+  oa_kingdoms_game_data_tests(kingdoms-app-campaign-data)
 
   # The main menu's pointer and keys over its window records: what the
   # pointer hovers, presses and releases, the help line, the movie buttons'
@@ -234,11 +236,12 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app-extension COMMAND oa-kingdoms-app-extension-test)
 
   add_executable(oa-kingdoms-app-data-test tests/install_test.cpp)
+  target_include_directories(oa-kingdoms-app-data-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-app oa-formats-hpi
     oa-kingdoms-ui-screens-options
+    oa-kingdoms-ui-screens-campaign oa-kingdoms-data-campaign oa-kingdoms-sim-scenario oa-base-sha256 oa-kingdoms-platform
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
-  target_include_directories(oa-kingdoms-app-data-test PRIVATE src)
-  target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-ui-screens-movies oa-kingdoms-platform
+  target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-ui-screens-movies
     oa-kingdoms-ui-screens-loadsave
     oa-formats-gui oa-audio-output oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-kingdoms-ui-shell
     oa-platform-shims oa-platform-preferences oa-base-bytes oa-kingdoms-data-languages)
@@ -1315,6 +1318,7 @@ if(BUILD_TESTING)
     # pressed; Exit pressed, dragged off and let go off it, which does
     # nothing; Escape, which the main menu's help text gives no control;
     # Options opened and cancelled before hovering over Play Story;
+    # Play the Adventure opening the campaign chooser;
     # and Exit clicked, which ends the game with status 0 before the frames
     # asked for, so no snapshot is written. The pointer and hover runs move
     # the pointer just before their last frame, so that frame differs from
@@ -1341,6 +1345,9 @@ if(BUILD_TESTING)
       endif()
       file(WRITE "${oa_kingdoms_checks}/${name}.txt" ${oa_kingdoms_menu} ${where}
         ${oa_kingdoms_last} ${output})
+      if(name STREQUAL "menu-adventure")
+        list(APPEND expect --campaign-route)
+      endif()
       oa_add_kingdoms_native_check(native-kingdoms-${name} ${oa_kingdoms_start_check} --status 0
         --stdout "${oa_kingdoms_checks}/${name}.txt" --home "${oa_kingdoms_checks}/${name}-home"
         ${oa_kingdoms_window} ${expect}
@@ -1455,6 +1462,46 @@ if(BUILD_TESTING)
       "{\"frame\": 4, \"events\": [{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, "
       "{\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}]}, "
       "{\"frame\": 5, \"events\": [{\"kind\": \"pointer_move\", \"x\": 320, \"y\": 300}]}")
+    # Choose a player, unlock the book, turn both ways and read the briefing.
+    oa_kingdoms_input_check(menu-adventure 13 6de38690accfed1bc1bd706f32f54894abc50ce3d2219b819d933b665997c5e1 HEADLESS
+      OUTPUT
+        "Opened campaign choice.\n"
+        "Chapter takmission01_mt\n"
+        "Chapter takmission02_mt\n"
+        "Chapter takmission01_mt\n"
+        "Mission movie\n"
+        "LoadScreen\n"
+        "Briefing\n"
+        "GameInformation\nBriefing\nLoadScreen\n"
+        "Chapter takmission01_mt\n"
+        "MainMenu\n"
+      STEPS
+        "{\"frame\": 2, \"events\": [{\"kind\": \"pointer_move\", \"x\": 320, \"y\": 300}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}]}, "
+        "{\"frame\": 3, \"events\": [{\"kind\": \"key_down\", \"scancode\": 4, \"keycode\": 97}, {\"kind\": \"key_up\", \"scancode\": 4, \"keycode\": 97}]}, "
+        "{\"frame\": 4, \"events\": [{\"kind\": \"pointer_move\", \"x\": 500, \"y\": 375}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}, "
+        "{\"kind\": \"key_down\", \"scancode\": 26, \"keycode\": 119}, {\"kind\": \"key_up\", \"scancode\": 26, \"keycode\": 119}, "
+        "{\"kind\": \"key_down\", \"scancode\": 4, \"keycode\": 97}, {\"kind\": \"key_up\", \"scancode\": 4, \"keycode\": 97}, "
+        "{\"kind\": \"key_down\", \"scancode\": 22, \"keycode\": 115}, {\"kind\": \"key_up\", \"scancode\": 22, \"keycode\": 115}, "
+        "{\"kind\": \"key_down\", \"scancode\": 4, \"keycode\": 97}, {\"kind\": \"key_up\", \"scancode\": 4, \"keycode\": 97}, "
+        "{\"kind\": \"key_down\", \"scancode\": 5, \"keycode\": 98}, {\"kind\": \"key_up\", \"scancode\": 5, \"keycode\": 98}, "
+        "{\"kind\": \"key_down\", \"scancode\": 12, \"keycode\": 105}, {\"kind\": \"key_up\", \"scancode\": 12, \"keycode\": 105}]}, "
+        "{\"frame\": 5, \"events\": [{\"kind\": \"pointer_move\", \"x\": 575, \"y\": 353}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}]}, "
+        "{\"frame\": 6, \"events\": [{\"kind\": \"pointer_move\", \"x\": 54, \"y\": 350}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}]}, "
+        "{\"frame\": 7, \"events\": [{\"kind\": \"pointer_move\", \"x\": 555, \"y\": 429}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}]}, "
+        "{\"frame\": 8, \"events\": [{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}]}, "
+        "{\"frame\": 9, \"events\": [{\"kind\": \"key_down\", \"scancode\": 59, \"keycode\": 1073741883}, {\"kind\": \"key_up\", \"scancode\": 59, \"keycode\": 1073741883}]}, "
+        "{\"frame\": 10, \"events\": [{\"kind\": \"key_down\", \"scancode\": 59, \"keycode\": 1073741883}, {\"kind\": \"key_up\", \"scancode\": 59, \"keycode\": 1073741883}]}, "
+        "{\"frame\": 11, \"events\": [{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, "
+        "{\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}, "
+        "{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, "
+        "{\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}, "
+        "{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}]}, "
+        "{\"frame\": 12, \"events\": [{\"kind\": \"pointer_move\", \"x\": 77, \"y\": 425}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}]}, "
+        "{\"frame\": 13, \"events\": [{\"kind\": \"pointer_move\", \"x\": 1, \"y\": 0}]}")
+    # Also run the route in process so that the app library is exercised on its own.
+    add_test(NAME kingdoms-app-adventure-data COMMAND oa-kingdoms-app-data-test
+      "${oa_kingdoms_checks}/menu-adventure.json")
+    oa_kingdoms_game_data_tests(kingdoms-app-adventure-data)
     oa_kingdoms_input_check(menu-exit-click 10 absent
       OUTPUT "Exit was clicked: the game ends.\n"
       "The run ended after 2 of 10 frames: no snapshot is written.\n"

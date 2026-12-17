@@ -1,0 +1,152 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Player names and available books on the campaign dialog.
+#pragma once
+
+#include "oa/formats/gui.hpp"
+#include "oa/kingdoms/ui/frontend/profiles.hpp"
+#include "oa/kingdoms/ui/gui/window.hpp"
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace oa::kingdoms::data::languages {
+struct TranslationTable;
+}
+
+namespace oa::kingdoms::ui::gui {
+class ToolkitAccess;
+}
+
+namespace oa::kingdoms::ui::screens_campaign {
+
+enum class ChoiceResult { stay, cancel, accept };
+
+/// Keeps the profile list across visits and owns the controls used by the profile handler.
+class Choice {
+  public:
+
+    /// Opens the two lists with the active name and book selected when available.
+    ///
+    /// @param[in,out] root campaign dialog from the installation
+    /// @param installed whether the expansion can be played
+    /// @param current player to select
+    /// @param expansion whether to select the expansion
+    /// @param words language catalogue kept by the book while the dialog is open,
+    ///              required for the delete confirmation
+    void open(
+        oa::formats::gui::Widget& root,
+        bool installed,
+        std::string_view current,
+        bool expansion,
+        const data::languages::TranslationTable* words = nullptr
+    );
+
+    /// Handles a control activation, including a double click on a list row.
+    ///
+    /// @param[in,out] root open dialog
+    /// @param name activated control
+    /// @param twice true for a double click
+    /// @return whether to keep the dialog open, cancel or enter the book
+    ChoiceResult click(oa::formats::gui::Widget& root, std::string_view name, bool twice);
+
+    /// Edits the name or selects a book with the arrow keys.
+    ///
+    /// @param[in,out] root open dialog
+    /// @param code character or navigation key
+    /// @param shift extend the selection on horizontal movement
+    void key(oa::formats::gui::Widget& root, int32_t code, bool shift = false);
+
+    std::vector<std::string> profiles{};
+    std::string player{};
+    std::string confirmation{};
+    bool iron{};
+    bool to_menu{}; ///< Cancel with no active profile also closes the book.
+
+  private:
+
+    /// Binds the dialog's controls to the player handler.
+    /// @return services valid during this control notification
+    frontend::profiles::PlayerHooks services();
+    /// Updates visible rows, the edit and the button states.
+    /// @param[in,out] root open dialog and its control templates
+    void refresh(oa::formats::gui::Widget& root);
+
+    /// Selects all characters when a saved player name enters the edit.
+    void select_name();
+    /// Handles text entry, selection and the caret using the single-line edit.
+    void edit_key(int32_t code, bool shift);
+
+    KingdomsDialog dialog_{};
+    KingdomsSingleEdit edit_{};
+    KingdomsButton ok_{};
+    KingdomsListBox players_{};
+    KingdomsListBox books_{};
+    KingdomsStatic player_label_{};
+    KingdomsStatic book_label_{};
+    KingdomsUi ui_{};
+    frontend::profiles::PlayerProfile profile_{};
+    const data::languages::TranslationTable* words_{};
+    std::string_view sender_{};
+    bool installed_{};
+    bool player_focus_{};
+
+    friend class ListPointer;
+    std::size_t fixed_control_count_{};
+};
+
+/// Positions the thumb over the visible portion of the list, disabling it when every row fits.
+/// @param[in,out] list loaded control with its range of visible rows
+void layout_list_slider(oa::formats::gui::Widget& list);
+
+/// Retains capture while the pointer moves outside a list or its visible rows change.
+class ListPointer {
+  public:
+
+    enum class Action { press, move, release, pulse };
+
+    /// Dispatches pointer input to one of the chooser lists or the game information list.
+    /// @param[in,out] root installed controls including the list and its slider
+    /// @param[in,out] choice chooser holding player and book selections
+    /// @param[in,out] rows list in the game information panel
+    /// @param action pointer event
+    /// @param x screen position
+    /// @param y screen position
+    /// @return true for an event taken by a list
+    bool handle(
+        oa::formats::gui::Widget& root,
+        Choice& choice,
+        KingdomsListBox& rows,
+        Action action,
+        int32_t x,
+        int32_t y
+    );
+
+    /// Activated chooser row for the menu's click and double click routing.
+    std::string row{};
+
+  private:
+
+    /// Shares the track and button records with the initial layout and refresh.
+    /// @param[in,out] list control whose slider is being positioned
+    friend void layout_list_slider(oa::formats::gui::Widget& list);
+
+    /// Binds one track and its buttons for layout or a new press.
+    /// @param slider slider within the selected list
+    /// @param access resolves this pointer's controls and names
+    /// @return true if the thumb has room to move between the arrows
+    bool bind_slider(oa::formats::gui::Widget& slider, const gui::ToolkitAccess& access);
+
+    std::string_view list_name_{};
+    std::string_view part_{};
+    KingdomsUiBlock desktop_{};
+    KingdomsSlider slider_{};
+    KingdomsSButton buttons_[3]{};
+    oa_ref32 children_[3]{};
+    char names_[3][10]{"incbutton", "decbutton", "sbutton"};
+    gui::WindowMessage message_{};
+};
+
+} // namespace oa::kingdoms::ui::screens_campaign

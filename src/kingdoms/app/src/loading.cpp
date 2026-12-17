@@ -88,8 +88,10 @@ LoadDialog::LoadDialog(
             if (window != &self.controls_[i].window)
                 continue;
             auto& child = self.panel_.children[i];
-            for (auto& caption : child.texts)
+            for (auto& caption : child.texts) {
                 caption.text.text = text;
+                caption.text.length = static_cast<int32_t>(caption.text.text.size());
+            }
             break;
         }
     };
@@ -157,8 +159,13 @@ void LoadDialog::draw() {
     formats::gui::Widget visible;
     for (size_t i = 0; i < controls_.size(); ++i) {
         auto& bar = controls_[i];
-        const auto& child = panel_.children[i];
-        if (!bar.window.enabled)
+        auto& child = panel_.children[i];
+        child.enabled = bar.window.enabled;
+        if (child.kind == formats::gui::Kind::progress) {
+            child.range = bar.range;
+            child.value = bar.value;
+        }
+        if (!child.enabled)
             continue;
         if (child.kind == formats::gui::Kind::panel) {
             if (const auto problem = draw_panel(store_, child, canvas, pictures_); !problem.empty())

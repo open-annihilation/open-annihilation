@@ -7,7 +7,7 @@
 #include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/data/campaign.hpp"
 #include "oa/kingdoms/sim/scenario/mission_state.hpp"
-#include "oa/kingdoms/ui/frontend/profiles.hpp"
+#include "oa/kingdoms/ui/screens_campaign.hpp"
 
 #include <functional>
 #include <memory>
@@ -15,13 +15,6 @@
 #include <span>
 
 namespace oa::kingdoms::app {
-
-/// Chooses a chapter illustration from the book's sequence.
-/// @param file campaign file name
-/// @param index zero-based chapter
-/// @param frames pictures in the installed sequence
-/// @return picture index, or the blank page if the picture is missing
-[[nodiscard]] int32_t chapter_picture(std::string_view file, int32_t index, int32_t frames);
 
 /// Opens a screen definition from the active installation.
 /// @param store mounted game files
@@ -114,44 +107,35 @@ struct Campaign {
 
     std::vector<Book> books{};
     std::span<const MatchMove> moves{};
-    KingdomsListBox choices{};
-    ui::frontend::profiles::PageCursor cursor{};
-    std::vector<ui::frontend::profiles::MissionNode> pages{};
-    formats::gui::Widget journal{};
-    std::string player{};
-    std::string active_player{};
-    int32_t active_book{};
-    uint32_t unlocked{1};
+    ui::screens_campaign::Adventure journal;
     std::optional<bool> victory{};
+    /// Last dialog picture, retained while a briefing covers the loaded chapter.
+    std::optional<present::surface::Frame> loading_picture{};
+    /// Present each stage during synchronous setup. Empty in a headless run.
+    std::function<void(const present::surface::Frame&)> present_loading{};
     std::string chapter_label{};
-    struct Labels;
-    std::shared_ptr<Labels> labels{};
     std::string mission_path{};
     sim::scenario::mission_state::Mission mission{};
     formats::gui::Widget briefing{};
     bool reading{};
     std::string orders{};
     std::string notice{};
-    bool choosing{true};
 
-    /// Reads the books, resolves localized titles and prepares the player's dialog.
+    /// Connects the book to the active desktop and mounted installation.
+    Campaign(const AssetStore& store, KingdomsGame& game) : journal(store, game) {}
+
+    /// Opens the chooser and lists the installed books in chapter order.
     /// @param store mounted installation
-    /// @param[out] reports book contents in chapter order
+    /// @param[out] reports localized chapter names
+    /// @param folder player folder
+    /// @param options language, player preferences and session marks
     /// @return error text, empty on success
-    std::string open(const AssetStore& store, std::vector<std::string>& reports);
-
-    /// Builds the player and campaign rows from the installed templates.
-    /// @param store mounted installation
-    /// @param[out] panel player dialog
-    /// @return error text, empty on success
-    std::string choose(const AssetStore& store, formats::gui::Widget& panel);
-
-    /// Opens the player's last unlocked page.
-    /// @param page highest playable chapter, counted from one
-    void select(uint32_t page = 1);
-
-    /// @return whether the displayed chapter can be played
-    [[nodiscard]] bool playable() const { return cursor.current <= unlocked; }
+    std::string open(
+        const AssetStore& store,
+        std::vector<std::string>& reports,
+        const std::filesystem::path& folder,
+        const ui::screens_campaign::BookOptions& options
+    );
 
     /// Displays the saved game dialog's message in the journal.
     /// @param key message from the dialog
@@ -165,26 +149,17 @@ struct Campaign {
     [[nodiscard]] std::optional<ChapterLocation>
     find_chapter(const AssetStore& store, std::string_view file, std::string_view title) const;
 
-    /// Prepares a page for the current chapter.
-    /// @param store mounted installation
-    /// @param[in,out] cache pictures read from the game
-    /// @param[out] panel chapter panel
-    /// @return error text, empty on success
-    std::string show(AssetStore& store, PictureCache& cache, formats::gui::Widget& panel);
-
     /// Resolves the chapter's files and fills the briefing controls.
     /// @param store mounted game files
     /// @return error text, empty on success
     std::string read_orders(const AssetStore& store);
 
     /// @return book selected in the campaign list
-    [[nodiscard]] const Book& book() const {
-        return books.at(static_cast<size_t>(choices.selection));
-    }
+    [[nodiscard]] const Book& book() const;
 
     /// @return mission under the current page
     [[nodiscard]] const data::campaign::CampaignMission& chapter() const {
-        return book().table.missions[cursor.current - 1];
+        return book().table.missions[journal.page() - 1];
     }
 };
 } // namespace oa::kingdoms::app

@@ -209,6 +209,21 @@ struct DrawnControls {
     MenuInput* menu = nullptr
 );
 
+/// Wraps a mission briefing using the font and width of its line template.
+///
+/// @param store installation containing the font
+/// @param[in,out] frame current drawing surface
+/// @param[in,out] cache loaded pictures and fonts
+/// @param label line template
+/// @param[in,out] text body of the briefing
+void wrap_briefing(
+    AssetStore& store,
+    oa::kingdoms::present::surface::Frame& frame,
+    PictureCache& cache,
+    const oa::formats::gui::Widget& label,
+    std::string& text
+);
+
 /// Counts the installed frames of a picture sequence.
 /// @param store mounted files
 /// @param[in,out] cache pictures kept across screens

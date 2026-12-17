@@ -1271,7 +1271,7 @@ read_chapter(Setup& setup, const Campaign& story, std::string_view source, std::
     namespace tdf = formats::tdf;
     namespace files = scenario::mission_files;
     auto& chapter = setup.chapter.emplace();
-    chapter.player = story.player;
+    chapter.player = story.journal.player();
     tdf::OwnedDocument document;
     if (!document.parse(source))
         return "Could not read mission data.";
@@ -12671,7 +12671,15 @@ std::string check_match(
     // The map description, ground and map data have already been read.
     constexpr uint8_t complete = 100;
     ui::frontend::LoadStageMarks stages{.map = complete, .terrain = complete, .map_data = complete};
-    loading.update(game, stages);
+    const auto update_loading = [&] {
+        loading.update(game, stages);
+        if (story) {
+            story->journal.root = loading.panel();
+            if (story->present_loading)
+                story->present_loading(loading_frame);
+        }
+    };
+    update_loading();
     const int32_t initial_percent = loading.percent;
     if (!read_table(store, "gamedata/sidedata.tdf", setup->sides, data::defs_sides::load_text))
         return "Could not read the side definitions.";
@@ -12718,12 +12726,12 @@ std::string check_match(
         types.units.size() - 1 > std::numeric_limits<uint16_t>::max())
         return "Could not load the skirmish units.";
     stages.units = complete;
-    loading.update(game, stages);
+    update_loading();
     if (!read_features(store, terrain, *setup))
         return "Could not load the map's feature definitions.";
 
     stages.features = complete;
-    loading.update(game, stages);
+    update_loading();
 
     setup->definitions.reserve(types.units.size());
     for (const auto& type : types.units)
@@ -12756,7 +12764,7 @@ std::string check_match(
         }
     }
     stages.move_info = complete;
-    loading.update(game, stages);
+    update_loading();
     out << "Loading screen: " << initial_percent << "% to " << loading.percent << "%";
     if (!loading.picture.pixels.empty())
         out << ", movie picture " << loading.picture.index + 1 << " of "

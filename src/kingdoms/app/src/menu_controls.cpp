@@ -707,6 +707,20 @@ void set_hover_text(gui::Caption& caption, const std::string& text) {
     caption.text.length = static_cast<int32_t>(text.size());
 }
 
+void wrap_briefing(
+    AssetStore& store,
+    Frame& frame,
+    PictureCache& cache,
+    const gui::Widget& label,
+    std::string& text
+) {
+    auto& parts = *cache.parts;
+    Drawing drawing(store, frame, parts);
+    const auto slot = font_slot(parts, label.font.name.text);
+    if (slot >= 0 && parts.problem.empty())
+        (void)fonts::text_wrap_font_line(parts.handler, parts.host, label.width, text.data(), slot);
+}
+
 DrawnControls draw_controls(oa::AssetStore& store, const gui::Widget& root, Frame& frame) {
     PictureCache cache;
     return draw_controls(store, root, frame, cache);

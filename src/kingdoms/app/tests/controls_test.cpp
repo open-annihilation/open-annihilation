@@ -69,6 +69,11 @@ void help_uses_the_fonts_pictures() {
             draw_controls(empty, root, frame, cache).problem ==
             "The font fonts/help.gaf is not in this installation."
         );
+        std::string orders = "A AB";
+        wrap_briefing(empty, frame, cache, help, orders);
+        OA_CHECK(orders == "A AB");
+        wrap_briefing(store, frame, cache, help, orders);
+        OA_CHECK(orders == "A\nAB");
         const auto result = draw_controls(store, root, frame, cache);
         OA_CHECK(result.problem.empty());
         OA_CHECK(result.lines.size() == 1);

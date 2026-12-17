@@ -188,12 +188,14 @@ class MenuInput {
     /// @param root the screen's first control
     /// @param demo the demo's files for the life of this menu, null for the full game
     /// @param sound session mixer, null for control inspection
+    /// @param adventure whether this is a campaign panel
     /// @param room_map current mission in the room, empty outside the map chooser
     /// @param selected_map highlighted mission, empty for the read-only map viewer
     explicit MenuInput(
         const oa::formats::gui::Widget& root,
         const oa::AssetStore* demo = nullptr,
         GameSound* sound = nullptr,
+        bool adventure = false,
         std::string_view room_map = {},
         std::string_view selected_map = {}
     );

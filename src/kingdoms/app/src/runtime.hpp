@@ -123,6 +123,14 @@ struct Runtime {
     bool in_multiplayer{};
     bool in_room{};
     std::unique_ptr<LanRoom> lan{};
+    /// The campaign panels use the same game and clock until the player returns to the menu.
+    std::unique_ptr<KingdomsGame> game{};
+    std::filesystem::path profiles{};
+    uint32_t (*clock_ms)(){oa::platform::tick_ms};
+    std::string last_row{};
+    uint32_t last_press{};
+    uint32_t now{};
+    uint32_t started{};
     std::unique_ptr<Campaign> story{};
     /// Keep the loaded battle alive across shell frames, including the mission briefing.
     std::shared_ptr<LiveBattle> battle{};
