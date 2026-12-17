@@ -51,6 +51,8 @@ struct MessageSource {
     bool (*next)(void*, std::string_view screen, ui::screens_dialogs::Request& request){};
 };
 
+struct MatchFinish;
+
 /// What one start of Kingdoms is asked to do.
 struct Launch {
     /// The installation folder. Empty reads OA_KINGDOMS_GAME_DIR.
@@ -77,6 +79,9 @@ struct Launch {
     oa::app::GroundPresenter ground{};
     /// Ticks requested for a headless match, including zero for the start alone.
     std::optional<std::size_t> match_ticks{};
+    /// Optional running skirmish at the instant the local outcome is decided.
+    /// Its owner keeps the game, player store and desktop alive through run().
+    const MatchFinish* finish{};
     /// Borrowed for the run. Without a match F2 previews the installed panels.
     ui::ingame_menus::Menus* battle_menus{};
     /// For a match started here, the desktop owner binds its services to the

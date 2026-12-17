@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <utility>
+#include <type_traits>
 
 namespace oa::kingdoms::app {
 
@@ -42,6 +43,61 @@ InputScript read_input_script(std::string_view text) {
         if (*name != "mainmenu" && *name != "mainmenu1")
             return refused("The input file's menu must be mainmenu or mainmenu1.");
         script.earlier_menu = *name == "mainmenu";
+    }
+    if (const auto* match = parsed->find("skirmish")) {
+        const auto* side = match->find("side");
+        const auto units = [match](const char* key) {
+            const auto* n = match->find(key);
+            return n ? n->integer().value_or(-1) : -1;
+        };
+        const auto local = units("localUnits");
+        const auto other = units("enemyUnits");
+        if (!side || !side->string() || side->string()->empty() || local < 0 || other < 0 ||
+            local > UINT16_MAX || other > UINT16_MAX || (local == 0) == (other == 0))
+            return refused("A finished skirmish needs a side and exactly one surviving army.");
+        auto& finish = script.skirmish.emplace();
+        finish.side = *side->string();
+        finish.local_units = static_cast<uint16_t>(local);
+        finish.enemy_units = static_cast<uint16_t>(other);
+        if (const auto* map = match->find("map")) {
+            if (!map->string() || map->string()->empty() ||
+                map->string()->find_first_of("/\\:") != std::string::npos)
+                return refused("A skirmish map needs a name without a path.");
+            finish.map = *map->string();
+        }
+        if (match->find("tick")) {
+            const auto tick = units("tick");
+            if (tick < 0 || tick > UINT32_MAX)
+                return refused("Invalid skirmish tick.");
+            finish.tick = static_cast<uint32_t>(tick);
+        }
+        if (const auto* seats = match->find("players")) {
+            auto& players = finish.players.emplace();
+            if (seats->type() != JsonType::array || seats->elements().size() != players.size())
+                return refused("The skirmish needs two player results.");
+            size_t index = 0;
+            for (const auto& seat : seats->elements()) {
+                auto& row = players[index++];
+                const auto* name = seat.find("name");
+                const auto* prefix = seat.find("side");
+                auto number = [&](const char* field, auto& value) {
+                    const auto* item = seat.find(field);
+                    const auto n = item ? item->integer() : std::nullopt;
+                    using Value = std::remove_reference_t<decltype(value)>;
+                    if (!n || !std::in_range<Value>(*n))
+                        return false;
+                    value = static_cast<Value>(*n);
+                    return true;
+                };
+                if (!name || !name->string() || !prefix || !prefix->string() ||
+                    !number("colour", row.colour) || !number("built", row.built) ||
+                    !number("kills", row.kills) || !number("losses", row.losses) ||
+                    !number("ticks", row.ticks) || !number("score", row.score))
+                    return refused("Incomplete or invalid skirmish result.");
+                row.name = *name->string();
+                row.side = *prefix->string();
+            }
+        }
     }
     if (const auto* sides = parsed->find("sides")) {
         const auto* player = sides->find("player");

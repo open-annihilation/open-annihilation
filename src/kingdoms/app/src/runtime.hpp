@@ -36,6 +36,10 @@
 
 namespace oa::kingdoms::app {
 
+struct MatchFinish;
+struct SkirmishMatch;
+class MatchEnd;
+class ResultRoom;
 struct Launch;
 struct PausedBattle;
 class GameSound;
@@ -98,12 +102,12 @@ struct Runtime {
     MessageSource messages{};
     ui::screens_dialogs::Display display{};
     ui::screens_dialogs::Screen message_box{display};
-    std::unique_ptr<MenuInput> requester{};
+    std::shared_ptr<MenuInput> requester{};
     std::optional<present::surface::Frame> behind_dialog{};
     /// The menu's controls as window records, and what input does to them.
-    std::unique_ptr<MenuInput> menu{};
+    std::shared_ptr<MenuInput> menu{};
     /// Main menu kept under the pause or setup menu, when open.
-    std::unique_ptr<MenuInput> covered_menu{};
+    std::shared_ptr<MenuInput> covered_menu{};
     oa::formats::gui::Widget panel_root{};
     bool in_setup{};
     std::optional<ui::screens_ingame_menus::Binding> binding{};
@@ -167,6 +171,11 @@ struct Runtime {
     ui::screens_options::Size opened_size{};
     /// What clicks did, waiting for standard output.
     std::vector<std::string> pending{};
+    const MatchFinish* finish{};
+    std::unique_ptr<SkirmishMatch> position{};
+    std::optional<present::surface::Frame> frozen{};
+    std::unique_ptr<ResultRoom> room{};
+    std::unique_ptr<MatchEnd> match{};
     /// The picture file the background was drawn from.
     std::string background{};
     /// One line for each of the menu's controls: what it is and what of it

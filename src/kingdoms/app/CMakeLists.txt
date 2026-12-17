@@ -17,6 +17,7 @@ endif()
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
+target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-formats-hpi
@@ -31,6 +32,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
   oa-app-shell-script-save
+  oa-kingdoms-ui-screens-endgame
   oa-kingdoms-ui-screens-movies oa-audio-output
   oa-kingdoms-ui-screens-dialogs
   oa-kingdoms-ui-screens-campaign
@@ -147,7 +149,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-app-battle-picture-test PRIVATE oa-kingdoms-app oa-app-automation-input
     oa-base-sha256 oa-kingdoms-data-defs-effects oa-kingdoms-present-surface oa-ui-key-bindings
     oa-formats-ota oa-formats-tnt oa-kingdoms-core-game oa-kingdoms-core-unit oa-kingdoms-platform
-    oa-formats-hpi oa-test-support oa-test-game-data oa-options)
+    oa-kingdoms-sim-scenario oa-formats-hpi oa-test-support oa-test-game-data oa-options)
   add_test(NAME kingdoms-app-battle-picture-data COMMAND oa-kingdoms-app-battle-picture-test)
   oa_kingdoms_game_data_tests(kingdoms-app-battle-picture-data)
 
@@ -185,7 +187,7 @@ if(BUILD_TESTING)
     set(oa_kingdoms_app_test_pattern oa-app-shell-render-host oa-app-render-pattern)
   endif()
   add_executable(oa-kingdoms-app-test tests/runtime_test.cpp)
-  target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-formats-hpi oa-test-support oa-ui-settings
+  target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi oa-test-support oa-ui-settings
     oa-kingdoms-present-output oa-kingdoms-present-surface oa-platform-shims oa-platform-display-modes
     ${oa_kingdoms_app_test_pattern} oa-options oa-app-automation-input oa-formats-gui oa-test-game-data)
   add_test(NAME kingdoms-app COMMAND oa-kingdoms-app-test)
@@ -251,6 +253,21 @@ if(BUILD_TESTING)
   oa_kingdoms_game_data_tests(kingdoms-app-dialogs-data)
   set_tests_properties(kingdoms-app-dialogs-data PROPERTIES TIMEOUT 180)
 
+  add_executable(oa-kingdoms-app-finish-test tests/finish_test.cpp)
+  target_include_directories(oa-kingdoms-app-finish-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-finish-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui
+    oa-kingdoms-ui-screens-endgame oa-kingdoms-ui-screens-loadsave
+    oa-kingdoms-ui-screens-loadsave-test-bank oa-platform-display-modes
+    oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-screens-options
+    oa-kingdoms-ui-screens-ingame-menus oa-kingdoms-ui-screens-dialogs
+    oa-kingdoms-ui-screens-movies oa-kingdoms-sim-scenario oa-formats-ota oa-formats-tnt oa-formats-hpi
+    oa-formats-gui oa-audio-output oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-kingdoms-ui-shell
+    oa-platform-shims oa-platform-preferences oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
+  add_test(NAME kingdoms-app-finish COMMAND oa-kingdoms-app-finish-test)
+  add_test(NAME kingdoms-app-finish-data COMMAND oa-kingdoms-app-finish-test --data)
+  oa_kingdoms_game_data_tests(kingdoms-app-finish-data)
+  set_tests_properties(kingdoms-app-finish-data PROPERTIES TIMEOUT 180)
+
   # The extension table's test. It is added here, with the app, because the
   # table is part of this target.
   add_executable(oa-kingdoms-app-extension-test tests/extension_table_test.cpp)
@@ -260,7 +277,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-app-data-test tests/install_test.cpp)
   target_include_directories(oa-kingdoms-app-data-test PRIVATE src)
-  target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-app oa-formats-hpi
+  target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi
     oa-kingdoms-ui-screens-options
     oa-kingdoms-ui-screens-campaign oa-kingdoms-data-campaign oa-kingdoms-sim-scenario oa-base-sha256 oa-kingdoms-platform
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
@@ -277,7 +294,7 @@ if(BUILD_TESTING)
   if(OA_BUILD_PLATFORM)
     add_executable(oa-kingdoms-app-sound-test tests/game_sound_test.cpp)
     target_include_directories(oa-kingdoms-app-sound-test PRIVATE src)
-    target_link_libraries(oa-kingdoms-app-sound-test PRIVATE oa-kingdoms-app oa-audio-sdl ${oa_kingdoms_app_test_pattern}
+    target_link_libraries(oa-kingdoms-app-sound-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-audio-sdl ${oa_kingdoms_app_test_pattern}
       oa-kingdoms-ui-screens-dialogs
       oa-kingdoms-ui-screens-multiplayer
       oa-kingdoms-ui-screens-options oa-platform-display-modes
@@ -287,6 +304,7 @@ if(BUILD_TESTING)
       oa-kingdoms-ui-screens-movies oa-formats-gui oa-app-automation-input oa-ui-key-bindings
       oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-platform-shims oa-test-support oa-test-game-data oa-options)
     # Use the game's typefaces for the settings dialog and its slider hit areas.
+    oa_copy_text_fonts(oa-kingdoms-app-finish-test "$<TARGET_FILE_DIR:oa-kingdoms-app-finish-test>")
     oa_copy_text_fonts(oa-kingdoms-app-sound-test "$<TARGET_FILE_DIR:oa-kingdoms-app-sound-test>")
     add_test(NAME kingdoms-app-sound-data COMMAND oa-kingdoms-app-sound-test)
     oa_kingdoms_game_data_tests(kingdoms-app-sound-data)
@@ -320,7 +338,7 @@ if(BUILD_TESTING)
   endif()
   add_executable(oa-kingdoms-app-demo-test tests/demo_test.cpp)
   target_include_directories(oa-kingdoms-app-demo-test PRIVATE src)
-  target_link_libraries(oa-kingdoms-app-demo-test PRIVATE oa-kingdoms-app oa-formats-hpi
+  target_link_libraries(oa-kingdoms-app-demo-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi
     oa-formats-gui oa-platform-preferences oa-test-support oa-test-game-data
     ${oa_kingdoms_app_test_pattern} oa-options)
   add_test(NAME kingdoms-app-demo COMMAND oa-kingdoms-app-demo-test)

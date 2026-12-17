@@ -7,6 +7,8 @@
 #include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/app/finish.hpp"
+#include "oa/kingdoms/sim/scenario/mission_state.hpp"
 #include "oa/kingdoms/platform/options.hpp"
 
 #include <cstddef>
@@ -47,6 +49,25 @@ struct Menus;
 }
 
 namespace oa::kingdoms::app {
+
+struct SkirmishFinish;
+
+/// The same match and one-based player slots back setup, the finish wait and the score panel.
+struct SkirmishMatch {
+    /// Starts with the same rules in setup and when reading a saved position.
+    SkirmishMatch();
+    KingdomsMatchSettings rules{};
+    KingdomsGame game{};
+    KingdomsPlayerInfo info[OA_KINGDOMS_PLAYER_RECORD_COUNT]{};
+    sim::scenario::mission_state::Mission mission{};
+
+    /// Reads the sides from the current installation.
+    bool load_sides(const AssetStore& store);
+    /// Opens the local and opposing seats.
+    void open_seats(int32_t local, int32_t opponent);
+    /// Restores the terminal positions supplied by an input file.
+    void resume(const AssetStore& store, const SkirmishFinish& match);
+};
 
 struct GroundPicture;
 
@@ -151,6 +172,11 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
 /// @return session with the player's command button choice
 [[nodiscard]] std::shared_ptr<LiveBattle>
 begin_battle(const platform::Options& options = {}, bool external_saves = false);
+
+/// Takes the live desktop and borrows its standings after the banner expires.
+/// @param[in,out] battle retains the players and rules until the result closes
+/// @return the desktop, frozen frame and player resolver for this battle
+[[nodiscard]] MatchFinish take_battle_finish(LiveBattle& battle);
 
 /// Chooses the button for orders without changing the current selection.
 /// @param[in,out] battle match receiving the player's clicks

@@ -714,6 +714,10 @@ void host_game_handle_host_form(
 /// @param hooks calls this routine does not make itself
 void ui_open_battle_menu(HostForm& form, const HostFormHooks& hooks);
 
+/// Opens the game list after leaving the battle room or a completed game.
+/// @param hooks game list storage and session settings
+void open_game_list(const BattleLeaveHooks& hooks);
+
 /// Destroys the battle-menu panel and opens the next screen.
 ///
 /// Mode 2 notifies the session. Any other mode builds the play dialog.

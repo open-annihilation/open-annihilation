@@ -186,6 +186,7 @@
 #include <string>
 #include <string_view>
 #include <sstream>
+#include <stdexcept>
 #include <vector>
 
 namespace oa::kingdoms::app {
@@ -839,6 +840,8 @@ Setup::Setup(AssetStore& store, MatchState& state)
     video::video_set_time_scale(display, normal_clock_scale, timers, {.seconds = elapsed});
 }
 
+Setup& display_match(void* context);
+
 /// Releases the building's layers and model before reusing the preview unit.
 void release_build_preview(Setup& setup, oa_ref32 model) {
     if (model != setup.selection.machine)
@@ -852,8 +855,23 @@ Setup::~Setup() {
         release_build_preview(*this, selection.machine);
     for (auto& layer : shot_layers)
         software->backend.release_surface(layer->picture.texture);
-    if (env.units)
+    if (env.units) {
+        // After the score panel opens, the last unit messages still take the
+        // desktop text lock. A local battle has no network chat panel.
+        ui::hud::Desktop desktop{game, slots, hot, definitions};
+        desktop.hooks.context = battle.hooks.context;
+        desktop.hooks.gui_lock = battle.hooks.text_lock;
+        desktop.hooks.enter = [](void* context, oa_ref32 lock) {
+            (void)display_match(context).battle.hooks.enter(context, lock);
+        };
+        desktop.hooks.leave = battle.hooks.leave;
+        desktop.hooks.find_panel = [](void*, const char*, const char*) {
+            return ui::hud::DesktopPanel{};
+        };
+        commands.state.desktop = &desktop;
         pool::sim_free_unit_pool(env, announcements.death);
+        commands.state.desktop = nullptr;
+    }
     if (battle_map &&
         (battle_map->picture_surface || battle_map->mapped_surface || battle_map->final_surface ||
          battle_map->mapped_texture || battle_map->final_texture))
@@ -11555,6 +11573,74 @@ void reset_skirmish_interface(ui::frontend::messages::InterfaceSettings& options
     options.game_speed = platform::default_game_speed;
 }
 
+SkirmishMatch::SkirmishMatch() : rules(settings) {
+}
+
+bool SkirmishMatch::load_sides(const AssetStore& store) {
+    auto sides = std::make_unique<data::defs_sides::SideTable>();
+    if (!read_table(store, "gamedata/sidedata.tdf", *sides, data::defs_sides::load_text))
+        return false;
+    data::defs_sides::store(&game, sides.get());
+    return true;
+}
+
+void SkirmishMatch::open_seats(int32_t local, int32_t opponent) {
+    rules.side = local;
+    rules.enemy_side = opponent;
+    mission.header.kind = skirmish_kind;
+    game.mission = 1;
+    game.finish_clock = -1;
+    for (KingdomsPlayer& player : game.players)
+        player.index = OA_KINGDOMS_PLAYER_COUNT;
+    for (uint8_t index = 0; index < occupied_seats; ++index) {
+        auto& player = game.players[index];
+        player.occupied = 1;
+        player.index = index;
+        player.status = index == 0 ? tick::seat_mode_local : tick::seat_mode_remote;
+        player.player_info = index + 1u;
+        auto& details = info[index];
+        details.side = static_cast<uint8_t>(index == 0 ? local : opponent);
+        details.colour = index;
+    }
+}
+
+void SkirmishMatch::resume(const AssetStore& store, const SkirmishFinish& match) {
+    if (!load_sides(store))
+        throw std::runtime_error("Could not read the side definitions.");
+    auto installed_side = [&](const std::string& prefix) {
+        for (int32_t i = 0; i < game.side_count; ++i)
+            if (same_name(game.sides[i].nameprefix, prefix))
+                return i;
+        throw std::runtime_error("Unknown skirmish side " + prefix + ".");
+    };
+    const auto side = installed_side(match.side);
+    if (game.side_count < 2)
+        throw std::runtime_error("The skirmish needs two installed sides.");
+    open_seats(
+        side, match.players ? installed_side((*match.players)[1].side) : (side == 0 ? 1 : 0)
+    );
+    game.sim_tick = match.tick;
+    game.players[0].unit_limit = match.local_units;
+    game.players[1].unit_limit = match.enemy_units;
+    if (!match.players)
+        return;
+    if (installed_side(match.players->front().side) != side)
+        throw std::runtime_error("The local player's side differs from the skirmish side.");
+    for (size_t i = 0; i < match.players->size(); ++i) {
+        auto& seat = game.players[i];
+        const auto& row = (*match.players)[i];
+        if (row.name.size() >= sizeof seat.name || row.colour >= OA_KINGDOMS_PLAYER_COUNT)
+            throw std::runtime_error("Invalid skirmish name or colour.");
+        std::memcpy(seat.name, row.name.c_str(), row.name.size() + 1);
+        info[i].colour = row.colour;
+        seat.pos_d = row.built;
+        seat.pos_b = static_cast<uint16_t>(row.losses);
+        seat.pos_a = static_cast<uint16_t>(row.kills);
+        seat.pos_c = static_cast<uint32_t>(row.score);
+        seat.pos_tick = static_cast<int32_t>(row.ticks);
+    }
+}
+
 const KingdomsMatchSettings& skirmish_settings() noexcept {
     return settings;
 }
@@ -11745,6 +11831,26 @@ struct LiveBattle {
     formats::tnt::KingdomsMap terrain{};
     std::unique_ptr<Setup> state{};
 };
+
+MatchFinish take_battle_finish(LiveBattle& battle) {
+    auto& state = *battle.state;
+    auto& game = state.game;
+    const std::string_view path = state.selected.strings[1];
+    const auto name = path.substr(path.find_last_of("/\\") + 1);
+    return {
+        game,
+        state.selected,
+        state.rules,
+        &state,
+        [](void* context, oa_ref32 ref) -> const KingdomsPlayerInfo& {
+            return *player_info(context, ref);
+        },
+        std::move(state.battle_controls),
+        state.software->frame,
+        std::string(name.substr(0, name.rfind('.'))),
+        (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0
+    };
+}
 
 bool battle_menu_open(const LiveBattle& battle) {
     return battle.state->pause_menu != nullptr;

@@ -16,6 +16,9 @@
 #include "menu_event.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
+
+#include <optional>
 
 #include <cstddef>
 #include <cstdint>
@@ -221,6 +224,24 @@ class MenuInput {
     ~MenuInput();
     MenuInput(const MenuInput&) = delete;
     MenuInput& operator=(const MenuInput&) = delete;
+
+    /// Installs a decoded panel at the address its constructor allocated.
+    void install(const oa::formats::gui::Widget& root, KingdomsWindow& panel);
+
+    /// Returns the desktop's active panel, including the playfield during a battle.
+    KingdomsWindow& panel();
+
+    /// Keeps the cursor position when another dialog owns input.
+    void move_pointer(int32_t x, int32_t y);
+
+    /// Loads the installed wording for help keys and captions.
+    void load_language(const AssetStore& store);
+
+    /// Takes the activation after the desktop has released pointer capture.
+    [[nodiscard]] std::optional<ui::gui::WindowNotify> take_activation();
+
+    /// Projects visible controls, including the contents of enabled groups.
+    void update(oa::formats::gui::Widget& root, const std::vector<oa::formats::gui::Frame>& images);
 
     /// Binds the solo setup's start locations, visibility, monarch rule and unit set.
     /// @param[in,out] settings rules kept by the room for the life of the menu

@@ -9,6 +9,7 @@
 
 #include "input_events.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -24,6 +25,29 @@ struct InputStep {
     std::size_t frame{};
     /// The events, in order.
     std::vector<oa::app::automation::InputEvent> events{};
+};
+
+/// A seat's displayed statistics are independent of its surviving army.
+struct SkirmishStanding {
+    std::string name{};
+    std::string side{};
+    uint8_t colour{};
+    uint32_t built{};
+    int16_t kills{};
+    int16_t losses{};
+    int32_t score{};
+    uint32_t ticks{};
+};
+
+/// Surviving units in a two-seat skirmish at the end of play.
+struct SkirmishFinish {
+    std::string side{};
+    uint16_t local_units{};
+    uint16_t enemy_units{};
+    std::string map{"Castle"};
+    uint32_t tick{};
+
+    std::optional<std::array<SkirmishStanding, 2>> players{};
 };
 
 /// A player order issued after a given number of ticks, before the next tick.
@@ -48,6 +72,8 @@ struct SkirmishSides {
 struct InputScript {
     /// Which of the two installed main menus opens.
     bool earlier_menu{false};
+    /// Optional final positions to resume at the skirmish finish wait.
+    std::optional<SkirmishFinish> skirmish{};
     /// Override the two default skirmish seats together.
     std::optional<SkirmishSides> sides{};
     /// Use the battle room's marker draw unless a script chooses the start rule.

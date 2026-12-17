@@ -1017,6 +1017,105 @@ void captions_and_keys_are_translated() {
     OA_CHECK(!oa::kingdoms::app::movie_hit_box("Options", box));
 }
 
+/// A result panel has no initial HelpText faces. Its owner takes the
+/// notification once, after release, even over a former main menu button.
+void result_help_and_activation_follow_the_pointer() {
+    auto root = main_menu();
+    auto& button = root.children[exit_button];
+    button.name = span("Proceed");
+    button.x = 533;
+    button.help.text = span("Skirmish Battle Room");
+    MenuInput menu(root);
+    menu.install(root, menu.panel());
+    // A dialog button follows the release rule even at a movie button's position.
+    menu.handle(press(320, 300));
+    OA_CHECK(!menu.take_activation());
+    menu.handle(release(320, 300));
+    OA_CHECK(menu.take_activation().has_value());
+    const auto desk = menu.desktop_records();
+    oa::kingdoms::ui::gui::WindowNotify other{-1, 0, 0};
+    desk.hooks.notify(
+        desk.hooks.context, desk.store.reference_of(desk.store.context, &menu.panel()), &other
+    );
+    OA_CHECK(!menu.take_activation());
+    root.children[help_text].texts.resize(1);
+    menu.move_pointer(487, 421);
+    OA_CHECK(menu.pointer_x() == 487 && menu.pointer_y() == 421);
+    menu.handle(move(552, 432));
+    OA_CHECK(menu.hover_name() == "Proceed");
+    menu.update(root, {});
+    const auto& line = root.children.at(help_text);
+    OA_CHECK(line.state == 1);
+    OA_CHECK(line.texts.size() == 2);
+    if (line.texts.size() == 2) {
+        OA_CHECK(line.texts[0].text.text.empty());
+        OA_CHECK(line.texts[1].text.text == "Skirmish Battle Room");
+    }
+    menu.handle(press(552, 432));
+    OA_CHECK(!menu.take_activation());
+    menu.handle(release(552, 432));
+    const auto note = menu.take_activation();
+    OA_CHECK(note && note->source != 0);
+    OA_CHECK(!menu.take_activation());
+}
+
+/// The finish wait accepts two independently observed rows or no standings.
+void skirmish_results_are_read_without_filling_in_statistics() {
+    using oa::kingdoms::app::read_input_script;
+    const std::string start =
+        R"({"steps":[],"skirmish":{"side":"Ara","localUnits":0,"enemyUnits":1)";
+    OA_CHECK(
+        !read_input_script(R"({"steps":[],"skirmish":{"side":"","localUnits":0,"enemyUnits":1}})")
+             .problem.empty()
+    );
+    const auto armies = [](std::string_view numbers) {
+        return read_input_script(
+            std::string(R"({"steps":[],"skirmish":{"side":"Ara",)") + std::string(numbers) + "}}"
+        );
+    };
+    const auto enemy = armies(R"("localUnits":0,"enemyUnits":65535)");
+    OA_CHECK(enemy.problem.empty() && enemy.skirmish && enemy.skirmish->enemy_units == 65535);
+    const auto local = armies(R"("localUnits":65535,"enemyUnits":0)");
+    OA_CHECK(local.problem.empty() && local.skirmish && local.skirmish->local_units == 65535);
+    for (const auto* numbers :
+         {R"("localUnits":0,"enemyUnits":65536)",
+          R"("localUnits":65536,"enemyUnits":0)",
+          R"("localUnits":0,"enemyUnits":-1)",
+          R"("localUnits":-1,"enemyUnits":0)",
+          R"("localUnits":0,"enemyUnits":0)",
+          R"("localUnits":1,"enemyUnits":1)"})
+        OA_CHECK(!armies(numbers).problem.empty());
+    const auto last = read_input_script(start + R"(,"tick":4294967295}})");
+    OA_CHECK(last.problem.empty() && last.skirmish && last.skirmish->tick == 4294967295u);
+    const auto counts = read_input_script(start + "}}");
+    OA_CHECK(counts.problem.empty() && counts.skirmish && !counts.skirmish->players);
+    const auto zero = read_input_script(start + R"(,"tick":0}})");
+    OA_CHECK(zero.problem.empty() && zero.skirmish && zero.skirmish->tick == 0);
+    OA_CHECK(!read_input_script(start + R"(,"tick":-1}})").problem.empty());
+    OA_CHECK(!read_input_script(start + R"(,"tick":4294967296}})").problem.empty());
+    const std::string rows = start + R"(,"tick":1320,"players":[)";
+    const std::string player =
+        R"({"name":"Player","side":"Ara","colour":0,"built":1,"kills":0,"losses":1,"ticks":1170,"score":0})";
+    const std::string other =
+        R"({"name":"AI Stephen","side":"Tar","colour":1,"built":3,"kills":0,"losses":0,"ticks":1320,"score":0})";
+    const std::string no_colour =
+        R"({"name":"AI Stephen","side":"Tar","built":3,"kills":0,"losses":0,"ticks":1320,"score":0})";
+    OA_CHECK(!read_input_script(rows + player + "," + no_colour + "]}}").problem.empty());
+    const auto match = read_input_script(rows + player + "," + other + "]}}");
+    OA_CHECK(match.problem.empty() && match.skirmish && match.skirmish->players);
+    if (match.skirmish && match.skirmish->players) {
+        const auto& seats = *match.skirmish->players;
+        OA_CHECK(seats.size() == 2 && match.skirmish->tick == 1320);
+        OA_CHECK(seats.at(0).name == "Player" && seats.at(0).ticks == 1170);
+        OA_CHECK(seats.at(1).name == "AI Stephen" && seats.at(1).built == 3);
+    }
+    OA_CHECK(!read_input_script(rows + player + "]}}").problem.empty());
+    OA_CHECK(
+        !read_input_script(rows + player + "," + other + "," + player + "]}}").problem.empty()
+    );
+    OA_CHECK(!read_input_script(rows + player + R"(,{"name":"East"}]}})").problem.empty());
+}
+
 void the_input_file_is_read_step_by_step() {
     using oa::kingdoms::app::read_input_script;
     namespace automation = oa::app::automation;
@@ -1176,5 +1275,7 @@ int main() {
     player_names_follow_the_edit_control();
     captions_and_keys_are_translated();
     the_input_file_is_read_step_by_step();
+    result_help_and_activation_follow_the_pointer();
+    skirmish_results_are_read_without_filling_in_statistics();
     return oa::test::check_exit_status();
 }

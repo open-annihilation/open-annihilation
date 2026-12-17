@@ -560,6 +560,24 @@ void click_control(KingdomsWindow* control, const ScreenHooks& hooks);
 /// @return the same panel
 HelpPrefix& build_empty_panel(HelpPrefix& panel, const ScreenHooks& hooks);
 
+/// Opens the main menu and prepares its skirmish settings.
+/// @param[in,out] menu help text and counters
+/// @param hooks menu construction and screen loading
+void build_main_menu(ScreenMenuState& menu, const ScreenHooks& hooks);
+
+/// Posts the finished game's identity before marking the session inactive.
+/// @param[in,out] session current session
+/// @param hooks identity delivery
+void post_match_identity(SessionView& session, const ScreenHooks& hooks);
+
+/// Returns to the war console, side shields or update console.
+/// @param session current session
+/// @param flags launch options for the next screen
+/// @param hooks screen creation and logout
+/// @return true when the side shields were selected
+[[nodiscard]] bool
+open_session_screen(const SessionView& session, uint32_t flags, const ScreenHooks& hooks);
+
 /// Builds a panel and loads the named screen file.
 ///
 /// @param panel panel

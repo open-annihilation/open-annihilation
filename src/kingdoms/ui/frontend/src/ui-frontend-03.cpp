@@ -231,6 +231,8 @@ SessionView& online_session(const ScreenMenuState& menu, const ScreenHooks& hook
     return need(hooks.session, "session")(hooks.context, menu.service);
 }
 
+} // namespace
+
 void build_main_menu(ScreenMenuState& menu, const ScreenHooks& hooks) {
     if (hooks.restore_menu) {
         hooks.restore_menu(hooks.context);
@@ -244,7 +246,32 @@ void build_main_menu(ScreenMenuState& menu, const ScreenHooks& hooks) {
     need(hooks.choose_skirmish, "choose skirmish")(hooks.context, *menu_page);
 }
 
-} // namespace
+void post_match_identity(SessionView& session, const ScreenHooks& hooks) {
+    uint8_t identity[sizeof session.identity];
+    std::memcpy(identity, session.identity, sizeof identity);
+    need(hooks.post_identity, "post identity")(hooks.context, session.token, identity);
+    session.active = 0;
+}
+
+bool open_session_screen(const SessionView& session, uint32_t flags, const ScreenHooks& hooks) {
+    constexpr int32_t war = 2;
+    constexpr uint32_t shields = 1;
+    constexpr uint32_t shield_bytes = 0x120;
+    constexpr uint32_t console_bytes = 0x219;
+    if (session.kind != war) {
+        need(hooks.logout, "logout")(hooks.context);
+        need(hooks.open_update_console, "open update console")(hooks.context);
+    } else if ((flags & shields) != 0) {
+        if (const auto page = need(hooks.take_bytes, "take bytes")(hooks.context, shield_bytes))
+            need(hooks.show_shields, "show shields")(hooks.context, page, shield_word(flags));
+        return true;
+    } else if (
+        const auto page = need(hooks.take_bytes, "take bytes")(hooks.context, console_bytes)
+    ) {
+        need(hooks.war_console, "war console")(hooks.context, page, session.side, 0, 1);
+    }
+    return false;
+}
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
     return {};
@@ -832,38 +859,10 @@ void ui_handle_leave_match_clicks(
         if (menu.lobbied == 1) {
             if (need(hooks.launched_online, "launched online")(hooks.context) != 0) {
                 need(hooks.prepare_online_exit, "prepare online exit")(hooks.context);
-                SessionView& online = online_session(menu, hooks);
-                uint8_t identity[sizeof(online.identity)];
-                std::memcpy(identity, online.identity, sizeof identity);
-                need(hooks.post_identity, "post identity")(hooks.context, online.token, identity);
-                online.active = 0;
+                post_match_identity(online_session(menu, hooks), hooks);
             }
-            SessionView& session = online_session(menu, hooks);
-            if (session.kind == 2) {
-                if ((menu.service_flags & 1u) != 0) {
-                    const oa_ref32 shields =
-                        need(hooks.take_bytes, "take bytes")(hooks.context, 0x120);
-                    if (shields != 0)
-                        need(hooks.show_shields, "show shields")(
-                            hooks.context, shields, shield_word(menu.service_flags)
-                        );
-                    dialog.dialog.help.window.close = 1;
-                    apply_stack(hooks);
-                    return;
-                }
-                const oa_ref32 console = need(hooks.take_bytes, "take bytes")(hooks.context, 0x219);
-                if (console != 0) {
-                    need(hooks.war_console, "war console")(
-                        hooks.context, console, session.side, 0, 1
-                    );
-                    apply_stack(hooks);
-                    return;
-                }
-                apply_stack(hooks);
-                return;
-            }
-            need(hooks.logout, "logout")(hooks.context);
-            need(hooks.open_update_console, "open update console")(hooks.context);
+            if (open_session_screen(online_session(menu, hooks), menu.service_flags, hooks))
+                dialog.dialog.help.window.close = 1;
             apply_stack(hooks);
             return;
         }

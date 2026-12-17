@@ -827,6 +827,23 @@ void ui_open_battle_menu(HostForm& form, const HostFormHooks& hooks) {
     form.window.close = 1;
 }
 
+void open_game_list(const BattleLeaveHooks& hooks) {
+    const oa_ref32 play = allocate(hooks.play.store, sizeof(SelectGame));
+    if (play != 0) {
+        SelectGame& screen = record_of<SelectGame>(hooks.play.store, play);
+        screen = SelectGame{};
+        ui_fill_boneyards_play_dialog(
+            screen,
+            hooks.from_service,
+            hooks.creator,
+            hooks.game_name,
+            hooks.blank,
+            hooks.directplay_warn,
+            hooks.play
+        );
+    }
+}
+
 void ui_destroy_battle_menu(
     FrontendSession& session, int32_t /*unused*/, const BattleLeaveHooks& hooks
 ) {
@@ -852,20 +869,7 @@ void ui_destroy_battle_menu(
             return;
         }
     } else {
-        const oa_ref32 play = allocate(hooks.play.store, sizeof(SelectGame));
-        if (play != 0) {
-            SelectGame& screen = record_of<SelectGame>(hooks.play.store, play);
-            screen = SelectGame{};
-            ui_fill_boneyards_play_dialog(
-                screen,
-                hooks.from_service,
-                hooks.creator,
-                hooks.game_name,
-                hooks.blank,
-                hooks.directplay_warn,
-                hooks.play
-            );
-        }
+        open_game_list(hooks);
     }
     need(hooks.lock_screen, "lock screen")(hooks.context);
     need(hooks.unlock_screen, "unlock screen")(hooks.context);

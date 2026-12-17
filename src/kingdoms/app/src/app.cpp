@@ -17,6 +17,7 @@
 #include "game_sound.hpp"
 #include "input_script.hpp"
 #include "lan.hpp"
+#include "match_end.hpp"
 #include "match_state.hpp"
 #include "menu_controls.hpp"
 #include "menu_input.hpp"
@@ -86,7 +87,7 @@ namespace oa::kingdoms::app {
 
 /// The setup or book under the match, and the last battle frame under F2.
 struct PausedBattle {
-    std::unique_ptr<MenuInput> menu;
+    std::shared_ptr<MenuInput> menu;
     oa::formats::gui::Widget panel;
     std::unique_ptr<Campaign> story;
     present::surface::Frame background;
@@ -516,6 +517,28 @@ bool compose_menu(Runtime& runtime) {
         }
         return true;
     }
+    if (runtime.match) {
+        auto shown = runtime.match->view();
+        if (shown.kind == formats::gui::Kind::static_widget) {
+            runtime.composed = runtime.frozen;
+            formats::gui::Widget overlay;
+            overlay.children.push_back(std::move(shown));
+            shown = std::move(overlay);
+        } else {
+            runtime.composed.emplace(runtime.screen.width, runtime.screen.height);
+            auto problem = draw_panel(*runtime.store, shown, *runtime.composed, runtime.pictures);
+            if (!problem.empty()) {
+                fail(runtime, std::move(problem));
+                return false;
+            }
+        }
+        auto drawn = draw_controls(
+            *runtime.store, shown, *runtime.composed, runtime.pictures, runtime.version
+        );
+        if (!drawn.problem.empty())
+            fail(runtime, std::move(drawn.problem));
+        return runtime.problem.empty();
+    }
     if (runtime.story)
         return compose_adventure(runtime) && draw_chooser(runtime, *runtime.composed);
     if (runtime.opponents) {
@@ -789,6 +812,65 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
     return draw_pointer(runtime);
 }
 
+/// Keeps the match owner alive through scoring and the next screen selection.
+void begin_finish(Runtime& runtime, const MatchFinish& finish) {
+    runtime.room.reset();
+    runtime.playable_sides.clear();
+    runtime.maps.clear();
+    runtime.map_list = {};
+    runtime.menu = finish.desktop;
+    if (finish.game.finish_clock < 0)
+        runtime.frozen = finish.picture;
+    runtime.match = std::make_unique<MatchEnd>(finish, *runtime.store, runtime.pending);
+}
+
+/// The input file supplies observed standings. Draw the installed map once
+/// for runs without a running match's last frame.
+void resume_finish(Runtime& runtime, const SkirmishFinish& position) {
+    auto& store = *runtime.store;
+    runtime.position = std::make_unique<SkirmishMatch>();
+    auto& battle = *runtime.position;
+    battle.resume(store, position);
+    auto desktop = open_battle_desktop(store, position.side);
+    std::optional<Frame> terrain;
+    std::string report;
+    const auto problem = check_terrain(
+        runtime.keyboard, store, position.map, true, {}, terrain, report, runtime.match_completed
+    );
+    if (!problem.empty())
+        throw std::runtime_error(problem);
+    Frame view(runtime.screen.width, runtime.screen.height);
+    output::draw_picture(
+        view,
+        *terrain,
+        (view.width() - terrain->width()) / 2,
+        (view.height() - terrain->height()) / 2
+    );
+    // A counts-only position carries an outcome but no score rows.
+    const auto& game = battle.game;
+    const bool victory = position.players ? sim::core::session::sim_local_has_no_enemy(game) != 0
+                                          : position.local_units != 0;
+    if (position.players && !victory && !sim::core::session::sim_local_unit_limit_zero(game))
+        throw std::runtime_error("The supplied skirmish has no result.");
+    const MatchFinish finish{
+        battle.game,
+        battle.mission,
+        battle.rules,
+        &battle,
+        [](void* context, oa_ref32 ref) -> const KingdomsPlayerInfo& {
+            const auto& owner = *static_cast<SkirmishMatch*>(context);
+            if (!ref || ref > std::size(owner.info))
+                throw std::runtime_error("Unknown skirmish player.");
+            return owner.info[ref - 1];
+        },
+        desktop,
+        view,
+        position.map,
+        victory
+    };
+    begin_finish(runtime, finish);
+}
+
 bool create_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     runtime.store = std::make_unique<oa::AssetStore>(runtime.folder);
@@ -855,6 +937,10 @@ bool create_game(void* context) {
     runtime.sound->menu();
     if (!open_main_menu(runtime, runtime.script.earlier_menu))
         return false;
+    if (runtime.finish)
+        begin_finish(runtime, *runtime.finish);
+    else if (runtime.script.skirmish)
+        resume_finish(runtime, *runtime.script.skirmish);
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
         const auto size = runtime.overlay.viewport();
@@ -873,7 +959,7 @@ bool create_game(void* context) {
         if (!open_main_menu(runtime, false))
             throw std::runtime_error(runtime.problem);
     };
-    if (!runtime.skip_intro && !runtime.script.earlier_menu) {
+    if (!runtime.match && !runtime.skip_intro && !runtime.script.earlier_menu) {
         auto movies = cinema.screens(*runtime.store);
         (void)movies.video_play_bink(ui::screens_movies::logo_movie);
         if (cinema.failure)
@@ -1085,11 +1171,16 @@ bool list_maps(Runtime& runtime) {
     return true;
 }
 
+/// Both setup routes keep the chosen rules until the player leaves the room.
+KingdomsMatchSettings& solo_rules(Runtime& runtime) {
+    return runtime.room ? runtime.room->settings : runtime.skirmish_rules;
+}
+
 /// Fills the two seats and the match rules. The screen gives their positions
 /// in panel coordinates, even inside a group or the map list.
 bool prepare_setup(Runtime& runtime) {
     const auto* room = runtime.in_room ? runtime.lan.get() : nullptr;
-    const auto rules = room ? room->settings() : runtime.skirmish_rules;
+    const auto rules = room ? room->settings() : solo_rules(runtime);
     const auto source = runtime.store->read_if_present("gamedata/sidedata.tdf");
     data::defs_sides::SideTable sides;
     if (!source || source->bytes.size() > UINT32_MAX ||
@@ -1112,8 +1203,25 @@ bool prepare_setup(Runtime& runtime) {
             if (sides.sides[i].commander[0])
                 runtime.playable_sides.emplace_back(static_cast<uint8_t>(i), sides.sides[i].name);
         runtime.seats = {sides.sides[rules.side].name, sides.sides[rules.enemy_side].name};
+        if (runtime.room) {
+            const auto selected = std::ranges::find_if(runtime.maps, [&](const auto& name) {
+                return same_name(name, runtime.room->map);
+            });
+            if (selected == runtime.maps.end()) {
+                fail(runtime, "The completed skirmish map is missing.");
+                return false;
+            }
+            runtime.map_list.selection = static_cast<int32_t>(selected - runtime.maps.begin());
+        }
     }
 
+    if (runtime.room) {
+        // The lobby already populated these controls, including the players' own
+        // names and colours. The same setup choices drive both routes to Play.
+        runtime.room->show_choices(
+            runtime.panel_root, runtime.maps.at(runtime.map_list.selection), runtime.seats, sides
+        );
+    }
     auto& controls = runtime.panel_root.children;
     std::vector<oa::formats::gui::Widget> fields;
     for (auto& control : controls) {
@@ -1130,7 +1238,7 @@ bool prepare_setup(Runtime& runtime) {
         }
         if (room && same_name(control.name.text, "MapName"))
             caption(control, room->host_info().map_name);
-        if (same_name(control.name.text, "MapDescription"))
+        if (!runtime.room && same_name(control.name.text, "MapDescription"))
             caption(
                 control,
                 room ? room->host_info().map_name : runtime.maps.at(runtime.map_list.selection)
@@ -1150,7 +1258,14 @@ bool prepare_setup(Runtime& runtime) {
             append_list_bar(control, fields, &runtime.map_list);
             continue;
         }
-        if (control.kind != oa::formats::gui::Kind::group_box) {
+        if (runtime.room && control.kind == oa::formats::gui::Kind::check_box) {
+            if (const auto value = setup_rule(control.name.text, rules)) {
+                namespace face = oa::boneyards::ops::face;
+                control.state = *value ? face::checked_up : face::unchecked_up;
+            } else
+                control.kind = oa::formats::gui::Kind::window;
+        }
+        if (runtime.room || control.kind != oa::formats::gui::Kind::group_box) {
             fields.push_back(std::move(control));
             continue;
         }
@@ -1209,7 +1324,9 @@ bool prepare_setup(Runtime& runtime) {
 
 /// Opens a panel from the mounted installation, preserving the main menu.
 bool open_panel(Runtime& runtime, const char* name, Destination next = Destination::pause) {
-    if (auto error = read_panel(*runtime.store, name, runtime.panel_root); !error.empty()) {
+    if (runtime.room && same_name(name, kSkirmishScreen))
+        runtime.panel_root = runtime.room->panel;
+    else if (auto error = read_panel(*runtime.store, name, runtime.panel_root); !error.empty()) {
         fail(runtime, std::move(error));
         return false;
     }
@@ -1283,7 +1400,7 @@ bool open_panel(Runtime& runtime, const char* name, Destination next = Destinati
         runtime.menu =
             std::make_unique<MenuInput>(runtime.panel_root, nullptr, runtime.sound.get());
     if (runtime.in_setup)
-        runtime.menu->bind_skirmish(runtime.skirmish_rules);
+        runtime.menu->bind_skirmish(solo_rules(runtime));
     if (address) {
         if (!runtime.lan)
             runtime.lan = std::make_unique<LanRoom>(false, std::cout);
@@ -1349,9 +1466,13 @@ void close_panel(Runtime& runtime) {
             std::make_unique<MenuInput>(runtime.root, nullptr, runtime.sound.get());
         if (runtime.options_installed)
             runtime.covered_menu->enable_options();
-        (void)runtime.covered_menu->handle(
-            {MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()}
-        );
+        // A score panel returns to a fresh main menu, including its pointer.
+        if (runtime.room)
+            runtime.room.reset();
+        else
+            (void)runtime.covered_menu->handle(
+                {MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()}
+            );
     }
     runtime.menu = std::move(runtime.covered_menu);
     runtime.panel_root = oa::formats::gui::Widget{};
@@ -1627,6 +1748,10 @@ void open_chooser(Runtime& runtime, std::string_view button) {
             runtime.pending.emplace_back("The preview has no battle to save or resume.");
         };
     }
+    // The returned room and a fresh skirmish setup load skirmish saves, even
+    // when the caller supplied a session for another kind of battle.
+    if (runtime.in_setup && !runtime.battle)
+        session.mode = SaveMode::skirmish;
     runtime.chooser = std::make_unique<Chooser>(*runtime.store, std::move(session), button);
     if (runtime.chooser->action() == Chooser::Action::none)
         runtime.pending.emplace_back(
@@ -2003,7 +2128,7 @@ bool start_skirmish(Runtime& runtime) {
         &runtime.seats,
         nullptr,
         runtime.sound.get(),
-        &runtime.skirmish_rules,
+        &solo_rules(runtime),
         runtime.options.language()
     );
     if (!problem.empty()) {
@@ -2320,6 +2445,21 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             runtime.right_command = key;
             return false;
         }
+    }
+    if (runtime.match) {
+        const bool changed = runtime.match->handle(event);
+        if (!runtime.match->finished()) {
+            runtime.room = runtime.match->take_room();
+            if (!runtime.room)
+                return changed;
+        }
+        runtime.match.reset();
+        runtime.battle.reset();
+        runtime.position.reset();
+        runtime.frozen.reset();
+        if (!open_main_menu(runtime, false))
+            return false;
+        return !runtime.room || open_panel(runtime, kSkirmishScreen);
     }
     if (runtime.showing_battle && runtime.battle &&
         (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
@@ -2793,8 +2933,9 @@ bool receive_input(void* context) {
     const int32_t x = runtime.menu->pointer_x();
     const int32_t y = runtime.menu->pointer_y();
     const bool had_dialog = runtime.behind_dialog.has_value();
-    bool changed = !had_dialog && runtime.overlay.update();
-    if (runtime.searching && runtime.opponents) {
+    bool changed = !had_dialog && (runtime.match ? runtime.match->advance(runtime.frames_drawn)
+                                                 : runtime.overlay.update());
+    if (!runtime.match && runtime.searching && runtime.opponents) {
         runtime.searching = false;
         auto& owner = runtime.session;
         auto& screens = *runtime.opponents;
@@ -2808,7 +2949,7 @@ bool receive_input(void* context) {
         runtime.pending.emplace_back("Multiplayer screen " + std::string(screens.current()));
         changed = true;
     }
-    if (runtime.opponents) {
+    if (!runtime.match && runtime.opponents) {
         const auto before = runtime.opponents->current();
         changed = runtime.opponents->update() || changed;
         if (runtime.opponents->current() != before)
@@ -2816,7 +2957,7 @@ bool receive_input(void* context) {
                 "Multiplayer screen " + std::string(runtime.opponents->current())
             );
     }
-    if (runtime.options_dialog && !runtime.overlay.modal())
+    if (!runtime.match && runtime.options_dialog && !runtime.overlay.modal())
         changed = runtime.options_dialog->pulse() || changed;
     auto& cinema = runtime.cinema;
     cinema.input.insert(cinema.input.end(), events.begin(), events.end());
@@ -2850,6 +2991,10 @@ bool receive_input(void* context) {
             (choice == "LoadGame" || choice == "SaveGame")
         ) {
             open_chooser(runtime, choice);
+            changed = true;
+        } else if (runtime.in_setup && same_name(choice, "LoadSkirmish")) {
+            runtime.pause_mode = SaveMode::skirmish;
+            open_chooser(runtime, "LoadGame");
             changed = true;
         } else if (
             runtime.covered_menu && !runtime.in_setup && !runtime.in_multiplayer &&
@@ -2986,8 +3131,24 @@ bool step_game(void* context) {
         runtime.failed = true;
         return false;
     }
-    if (result &&
-        (!return_from_battle(runtime) || !compose_menu(runtime) || !draw_pointer(runtime))) {
+    if (!result)
+        return true;
+    if (runtime.story || runtime.in_room) {
+        if (!return_from_battle(runtime)) {
+            runtime.failed = true;
+            return false;
+        }
+    } else {
+        const auto finish = take_battle_finish(*runtime.battle);
+        finish.desktop->move_pointer(runtime.battle_x, runtime.battle_y);
+        runtime.showing_battle = false;
+        runtime.in_setup = false;
+        runtime.sound->menu();
+        runtime.ground.pixels.clear();
+        runtime.covered_menu.reset();
+        begin_finish(runtime, finish);
+    }
+    if (!compose_menu(runtime) || !draw_pointer(runtime)) {
         runtime.failed = true;
         return false;
     }
@@ -3000,6 +3161,8 @@ void write_report(const Runtime& runtime) {
         std::cout << runtime.terrain_report << std::flush;
         return;
     }
+    if (runtime.match)
+        return;
     oa::kingdoms::ui::shell::write_menu(std::cout, runtime.screen);
     std::cout << "Background: " << runtime.background << ", " << runtime.frame->width() << 'x'
               << runtime.frame->height() << '\n';
@@ -3161,6 +3324,11 @@ void write_game_options(
 }
 
 int started(const Launch& launch) {
+    if (const auto* finish = launch.finish;
+        finish && (!finish->desktop || !finish->resolve || finish->game.finish_clock >= 0)) {
+        write_problem("The skirmish needs its active desktop, players and a fresh finish wait.");
+        return 2;
+    }
     settings::bind_game_options({read_game_options, write_game_options});
     const bool single_view = launch.headless && launch.frame_limit.value_or(1) == 1;
     if (launch.give_orders && !launch.match_ticks.value_or(0)) {
@@ -3211,6 +3379,7 @@ int started(const Launch& launch) {
                             : launch.user_folder;
     runtime.session.folder = oa::app::recordings_folder(folder, launch.mod_id);
     runtime.saves = launch.saves;
+    runtime.finish = launch.finish;
     runtime.messages = launch.messages;
     if (launch.match_width || launch.match_height) {
         ui::hud::HudSize size{};
