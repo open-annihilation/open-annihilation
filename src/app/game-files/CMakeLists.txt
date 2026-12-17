@@ -12,7 +12,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-app-kingdoms-start-test tests/kingdoms_start_test.cpp)
   target_link_libraries(oa-app-kingdoms-start-test PRIVATE oa-app-kingdoms-files oa-test-support
-    oa-options)
+    oa-options oa-app-netgame-options oa-app-game-options)
   add_test(NAME kingdoms-game-files-start COMMAND oa-app-kingdoms-start-test)
 
   add_executable(oa-app-kingdoms-demo-test tests/kingdoms_demo_test.cpp)

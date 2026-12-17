@@ -41,7 +41,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache
   oa-formats-palette-sets oa-kingdoms-data-defs-sides
   oa-kingdoms-data-defs-units oa-kingdoms-data-defs-features oa-kingdoms-sim-core
-  oa-kingdoms-ui-hud oa-kingdoms-ui-console oa-kingdoms-data-defs-sounds oa-kingdoms-audio-music
+  oa-kingdoms-ui-hud oa-kingdoms-ui-screens-hud
+  oa-kingdoms-ui-console oa-kingdoms-data-defs-sounds oa-kingdoms-audio-music
   oa-kingdoms-present-effects oa-kingdoms-data-defs-effects oa-kingdoms-audio-sound
   oa::sim::ai_shared oa::sim::particles_shared oa-base-geometry oa-base-game-math oa-kingdoms-sim-health
   oa-base-text oa-kingdoms-present-model oa-kingdoms-sim-orders oa-kingdoms-sim-movement
@@ -704,6 +705,88 @@ if(BUILD_TESTING)
     oa_skirmish_frame_check("Abnar's Terrace" pointer 100
       4c6f048cecec96df021d896b555d79e82b35b57bf37b30a99250f8d06c5e22ca
       ${oa_frame_digest} 100 --give-orders --input-events "${oa_setup_path}-pointer.json")
+
+    # F2 while --play-demo is set draws the playback menu over the same battle.
+    file(WRITE "${oa_setup_path}-playback.txt" "playback\n")
+    file(WRITE "${oa_setup_path}-playback.json"
+      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F2","scancode":59,"keycode":1073741883}]}]}]=])
+    file(WRITE "${oa_setup_path}-playback-out.txt" ${oa_frame_setup}
+      "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
+      ${oa_frame_panels} "Mixed shroud cells: 0.\n"
+      "Ticks run: 0 of 0. No simulation digest.\n"
+      "The recording is not played yet: this battle runs live.\n"
+      "Playback menu oa_f2menu_replay\n"
+      "OA screen oa_f2menu_replay\n")
+    # The picture is the drawn menu: grey diplomacy, the crown, and the OA letters.
+    oa_add_kingdoms_native_check(native-kingdoms-playback-menu ${oa_kingdoms_start_check}
+      --status 0 --stdout "${oa_setup_path}-playback-out.txt"
+      --home "${oa_setup_path}-playback-home" ${oa_kingdoms_window}
+      --picture "${oa_setup_path}-playback.ppm" --size 640x480
+      --sha256 1633678caa546a608c41b1eb0a5f5414048085a84695e061f9933e8c5af58aa6
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+      --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks 0 --seed 7
+      --snapshot "${oa_setup_path}-playback.ppm"
+      --play-demo "${oa_setup_path}-playback.txt"
+      --input-events "${oa_setup_path}-playback.json")
+
+    # The same F2, then Resume, Stop watching, or the OA square.
+    file(WRITE "${oa_setup_path}-playback-resume.json"
+      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F2","scancode":59,"keycode":1073741883},{"kind":"button_down","x":454,"y":212,"button":"left"},{"kind":"button_up","x":454,"y":212,"button":"left"}]}]}]=])
+    file(WRITE "${oa_setup_path}-playback-resume-out.txt" ${oa_frame_setup}
+      "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
+      ${oa_frame_panels} "Mixed shroud cells: 0.\n"
+      "Ticks run: 0 of 0. No simulation digest.\n"
+      "The recording is not played yet: this battle runs live.\n"
+      "Playback menu oa_f2menu_replay\n"
+      "OA screen oa_f2menu_replay\n"
+      "OA screen battlemenusingle\n")
+    oa_add_kingdoms_native_check(native-kingdoms-playback-resume ${oa_kingdoms_start_check}
+      --status 0 --stdout "${oa_setup_path}-playback-resume-out.txt"
+      --home "${oa_setup_path}-playback-resume-home" ${oa_kingdoms_window}
+      --picture "${oa_setup_path}-playback-resume.ppm" --size 640x480
+      --sha256 e7dc0347f037ed42abdbcf307f17f3a51761598304f7fd854915c0b26b050a7a
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+      --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks 0 --seed 7
+      --snapshot "${oa_setup_path}-playback-resume.ppm"
+      --play-demo "${oa_setup_path}-playback.txt"
+      --input-events "${oa_setup_path}-playback-resume.json")
+    file(WRITE "${oa_setup_path}-playback-stop.json"
+      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F2","scancode":59,"keycode":1073741883},{"kind":"button_down","x":274,"y":139,"button":"left"},{"kind":"button_up","x":274,"y":139,"button":"left"}]}]}]=])
+    file(WRITE "${oa_setup_path}-playback-stop-out.txt" ${oa_frame_setup}
+      "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
+      ${oa_frame_panels} "Mixed shroud cells: 0.\n"
+      "Ticks run: 0 of 0. No simulation digest.\n"
+      "The recording is not played yet: this battle runs live.\n"
+      "Playback menu oa_f2menu_replay\n"
+      "OA screen oa_f2menu_replay\n"
+      "Stop watching\n"
+      "OA screen mainmenu1\n")
+    oa_add_kingdoms_native_check(native-kingdoms-playback-stop ${oa_kingdoms_start_check}
+      --status 0 --stdout "${oa_setup_path}-playback-stop-out.txt"
+      --home "${oa_setup_path}-playback-stop-home" ${oa_kingdoms_window}
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+      --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks 0 --seed 7
+      --snapshot "${oa_setup_path}-playback-stop.ppm"
+      --play-demo "${oa_setup_path}-playback.txt"
+      --input-events "${oa_setup_path}-playback-stop.json")
+    file(WRITE "${oa_setup_path}-playback-oa.json"
+      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F2","scancode":59,"keycode":1073741883},{"kind":"button_down","x":416,"y":226,"button":"left"},{"kind":"button_up","x":416,"y":226,"button":"left"}]}]}]=])
+    file(WRITE "${oa_setup_path}-playback-oa-out.txt" ${oa_frame_setup}
+      "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
+      ${oa_frame_panels} "Mixed shroud cells: 0.\n"
+      "Ticks run: 0 of 0. No simulation digest.\n"
+      "The recording is not played yet: this battle runs live.\n"
+      "Playback menu oa_f2menu_replay\n"
+      "OA screen oa_f2menu_replay\n"
+      "OA screen oa_settings\n")
+    oa_add_kingdoms_native_check(native-kingdoms-playback-oa ${oa_kingdoms_start_check}
+      --status 0 --stdout "${oa_setup_path}-playback-oa-out.txt"
+      --home "${oa_setup_path}-playback-oa-home" ${oa_kingdoms_window}
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+      --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks 0 --seed 7
+      --snapshot "${oa_setup_path}-playback-oa.ppm"
+      --play-demo "${oa_setup_path}-playback.txt"
+      --input-events "${oa_setup_path}-playback-oa.json")
 
     # The commander is still walking here. It reaches its destination at tick 37.
     file(WRITE "${oa_setup_path}-frame-walking.txt" ${oa_frame_setup} ${oa_move_order}

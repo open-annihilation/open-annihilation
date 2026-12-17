@@ -451,7 +451,7 @@ add_library(oa-app-kingdoms-files src/app/kingdoms_start.cpp src/app/kingdoms_sc
   src/app/kingdoms_check.cpp)
 add_library(oa::app::kingdoms_files ALIAS oa-app-kingdoms-files)
 target_link_libraries(oa-app-kingdoms-files PUBLIC oa-app-game-files oa-ui-game-files
-  oa-app-shell-user-folder oa-app-shell-game PRIVATE oa-options)
+  oa-app-shell-user-folder oa-app-shell-game PRIVATE oa-options oa-app-netgame-options)
 
 add_subdirectory(src/app/game-files)
 # The player's folder, the renderer records and their files live in the app

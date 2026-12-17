@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "net_options.hpp"
 #include "oa/app/game_files_import.hpp"
 #include "oa/app/shell/game_starts.hpp"
 #include <algorithm>
@@ -117,6 +118,7 @@ template <class Command, class Choose>
         .give_orders = options.give_orders,
         .match_width = size_match ? options.match_width : 0,
         .match_height = size_match ? options.match_height : 0,
+        .play_demo = net_options().play_demo,
     });
 }
 

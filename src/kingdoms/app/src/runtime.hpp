@@ -71,6 +71,10 @@ struct Runtime {
     GroundPicture ground{};
     bool match_completed{};
     bool showing_battle{};
+    /// Recording this run is watching. Empty while the player is in the battle.
+    std::filesystem::path play_demo{};
+    /// F2 is showing the playback menu over the battle.
+    bool playback_menu{};
     const Launch* launch{};
     std::unique_ptr<PausedBattle> paused{};
     int32_t battle_x{};

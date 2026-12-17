@@ -52,6 +52,8 @@ struct GameStartFacts {
     /// Requested skirmish display size in pixels, zero for the default view.
     int match_width{};
     int match_height{};
+    /// Recording named by `--play-demo`, empty when that option was not given.
+    std::filesystem::path play_demo{};
 };
 
 /// One game the build can start.

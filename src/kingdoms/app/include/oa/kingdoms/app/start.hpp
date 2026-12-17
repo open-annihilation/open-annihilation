@@ -109,6 +109,8 @@ struct Launch {
     /// Active profile and match request receiver, borrowed for run(). Empty for the menu preview.
     const ui::screens_loadsave::SaveSession* saves{};
     MessageSource messages{};
+    /// Recording named by `--play-demo`. Empty when this start is not watching one.
+    std::filesystem::path play_demo{};
 };
 
 /// Starts Kingdoms, reaches the main menu, draws its background picture and
@@ -163,8 +165,8 @@ struct Launch {
 /// The options this start honours: `--game`, `--game-dir`, `--skip-intro`,
 /// `--mute`, `--preferences-file`, `--headless-check`, `--frames`,
 /// `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`,
-/// `--trace-digest`, `--give-orders`, `--resolution`, `--host` and `--join`. The last two
-/// select the headless network opening exchange.
+/// `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--host` and
+/// `--join`. The last two select the headless network opening exchange.
 ///
 /// @return the options, valid for the process
 [[nodiscard]] std::span<const std::string_view> honoured_options() noexcept;

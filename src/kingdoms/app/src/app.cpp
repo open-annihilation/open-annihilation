@@ -11,6 +11,7 @@
 // from the file --input-events names. It says what it cannot do yet.
 
 #include "oa/kingdoms/app/start.hpp"
+#include "oa/kingdoms/ui/screens_hud.hpp"
 
 #include "campaign.hpp"
 #include "cinema.hpp"
@@ -29,10 +30,14 @@
 
 #include "oa/app/shell/game_hooks.hpp"
 #include "oa/boneyards/controls.hpp"
+#include "oa/formats/fnt.hpp"
+#include "oa/formats/gaf.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/formats/tsf.hpp"
+#include "oa/kingdoms/ui/text/fonts.hpp"
+#include "oa/present/drawing/copy.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/kingdoms/present/blit.hpp"
@@ -115,6 +120,9 @@ namespace {
 
 namespace multiplayer = oa::kingdoms::ui::screens_multiplayer;
 namespace campaign = oa::kingdoms::ui::screens_campaign;
+namespace gaf = oa::formats::gaf;
+namespace fnt = oa::formats::fnt;
+namespace fonts = oa::kingdoms::ui::text::fonts;
 using campaign::Screen;
 using ui::screens_loadsave::Chooser;
 using ui::screens_loadsave::SaveMode;
@@ -122,6 +130,7 @@ using ui::screens_loadsave::SaveRequest;
 using ui::screens_loadsave::SaveSession;
 namespace settings = oa::ui::settings;
 namespace menus = oa::kingdoms::ui::screens_ingame_menus;
+namespace battle_screens = oa::kingdoms::ui::screens_hud;
 using menus::Destination;
 namespace options = oa::kingdoms::ui::screens_options;
 namespace prefs = oa::platform::preferences;
@@ -232,6 +241,26 @@ void draw_game_selection(Frame& frame, const formats::gui::Widget& box) {
             row[x] = static_cast<uint16_t>(
                 0x8000 | (tint(0, 10) << 10) | (tint(1, 5) << 5) | tint(2, 0)
             );
+        }
+    }
+}
+
+/// Paints the playback menu's settings mark over the composed battle.
+void paint_playback_marks(Frame& frame) {
+    for (const auto& mark : battle_screens::replay_marks()) {
+        const int left = std::max(0, mark.x);
+        const int top = std::max(0, mark.y);
+        const int right = std::min(frame.width(), mark.x + mark.width);
+        const int bottom = std::min(frame.height(), mark.y + mark.height);
+        const uint16_t colour = present::palette::pack_opaque(mark.red, mark.green, mark.blue);
+        for (int y = top; y < bottom; ++y) {
+            auto* row = frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride();
+            for (int x = left; x < right; ++x) {
+                const bool edge = x == mark.x || y == mark.y || x == mark.x + mark.width - 1 ||
+                                  y == mark.y + mark.height - 1;
+                if (mark.filled || edge)
+                    row[x] = colour;
+            }
         }
     }
 }
@@ -479,6 +508,179 @@ bool compose_adventure(Runtime& runtime) {
     return true;
 }
 
+/// Drains a sample to grey. Diplomacy's disabled frame is the same gold eagle
+/// as its enabled frame, so it is drawn grey beside Control's grey crown.
+uint16_t grey_sample(uint16_t pixel) {
+    if (pixel == present::palette::transparent_sample)
+        return pixel;
+    const auto channel = [](uint16_t sample, int shift) {
+        const int five = (sample >> shift) & 31;
+        return (five << 3) | (five >> 2);
+    };
+    const int red = channel(pixel, 10);
+    const int green = channel(pixel, 5);
+    const int blue = channel(pixel, 0);
+    const int luma = (red * 30 + green * 59 + blue * 11) / 100 * 2 / 3;
+    const auto grey = static_cast<uint8_t>(std::clamp(luma, 0, 255));
+    return present::palette::pack_opaque(grey, grey, grey);
+}
+
+/// Draws Diplomacy's disabled frame in grey. Control already has a grey crown.
+bool grey_diplomacy(Runtime& runtime, const oa::formats::gui::Widget& shown) {
+    const auto diplomacy = std::ranges::find_if(shown.children, [](const auto& child) {
+        return same_name(child.name.text, "Diplomacy");
+    });
+    if (diplomacy == shown.children.end() || diplomacy->state != 0 || diplomacy->frames.empty() ||
+        static_cast<std::size_t>(diplomacy->state) >= diplomacy->frames.size())
+        return true;
+    const auto& named = diplomacy->frames[static_cast<std::size_t>(diplomacy->state)];
+    const std::string file = std::string(kPictureFolder) + named.gaf.text;
+    const auto bytes = runtime.store->read_if_present(file);
+    if (!bytes) {
+        fail(runtime, "The picture " + file + " is not in this installation.");
+        return false;
+    }
+    auto parsed = gaf::parse(
+        bytes->bytes, gaf::PixelData::decoded, static_cast<uint16_t>(65535), gaf::Game::kingdoms
+    );
+    if (!parsed.ok()) {
+        fail(runtime, "The picture " + file + " could not be read.");
+        return false;
+    }
+    const auto& archive = *parsed.archive;
+    const auto sequence = std::ranges::find_if(archive.sequences, [&](const auto& each) {
+        return same_name(each.name, named.sequence.text);
+    });
+    const gaf::Frame* chosen =
+        sequence == archive.sequences.end() ? nullptr : gaf::frame_at(&*sequence, named.frame);
+    if (chosen == nullptr) {
+        fail(runtime, "The picture " + file + " has no disabled diplomacy frame.");
+        return false;
+    }
+    const auto rendered = gaf::render_normal(*chosen);
+    if (!rendered.ok()) {
+        fail(runtime, "The picture " + file + " could not be drawn.");
+        return false;
+    }
+    const auto colours = fnt::picture_palette(*runtime.store, file);
+    if (!colours) {
+        fail(runtime, "The picture " + file + " has no colours in this installation.");
+        return false;
+    }
+    const auto& drawn = *rendered.frame;
+    std::vector<uint8_t> indices(drawn.pixels.begin(), drawn.pixels.end());
+    present::palette::IndexedPicture source{};
+    source.width = drawn.width;
+    source.height = drawn.height;
+    source.key = drawn.transparency_index;
+    source.indices = indices.data();
+    source.bytes = static_cast<int32_t>(indices.size());
+    Frame picture(drawn.width, drawn.height);
+    present::palette::expand_interface(source, *colours, picture, 0, 0, nullptr);
+    // The corners outside the medallion are the parchment. Greying them paints
+    // a square the other buttons do not have.
+    const int centre_x = drawn.width / 2;
+    const int centre_y = drawn.height / 2;
+    const int radius = std::min(drawn.width, drawn.height) / 2;
+    const int limit = radius * radius;
+    const int stride = picture.stride();
+    auto* samples = picture.pixels();
+    for (int y = 0; y < drawn.height; ++y) {
+        for (int x = 0; x < drawn.width; ++x) {
+            const int dx = x - centre_x;
+            const int dy = y - centre_y;
+            if (dx * dx + dy * dy > limit)
+                continue;
+            auto& pixel = samples[y * stride + x];
+            pixel = grey_sample(pixel);
+        }
+    }
+    oa::present::drawing::copy_surface_keyed(
+        output::FrameAccess{},
+        *runtime.composed,
+        picture,
+        diplomacy->x - drawn.origin_x,
+        diplomacy->y - drawn.origin_y,
+        present::palette::transparent_sample
+    );
+    return true;
+}
+
+/// Draws "OA" after the settings mark. The mark is painted over the menu, so
+/// a caption drawn with the buttons would sit under the fill.
+bool paint_playback_caption(Runtime& runtime) {
+    const auto marks = battle_screens::replay_marks();
+    if (marks.empty() || !runtime.composed)
+        return true;
+    const auto& spot = marks.front();
+    // kingdoms/flow/design/design.json places the caption five rows down.
+    constexpr int32_t text_row = 5;
+    constexpr int design_red = 214;
+    constexpr int design_green = 172;
+    constexpr int design_blue = 66;
+    Frame& frame = *runtime.composed;
+    const int count = frame.pixel_count();
+    const std::vector<uint16_t> before(frame.pixels(), frame.pixels() + count);
+    const int32_t slot = runtime.pictures.load_face(*runtime.store, frame, "lombardic (cd).gaf");
+    if (slot < 0) {
+        fail(runtime, "The playback menu has no caption font.");
+        return false;
+    }
+    int32_t run = 0;
+    int32_t pitch = 0;
+    fonts::gui_measure_font_text(
+        runtime.pictures.font_handler(), runtime.pictures.font_store(), run, pitch, slot, "OA"
+    );
+    // Both letters are wider than the square. Centre them on it and keep the
+    // pair: a box exactly as wide as the pair drops the last letter.
+    const int32_t span = run > 0 ? run + 1 : spot.width;
+    const int32_t left = spot.x + spot.width / 2 - run / 2;
+    const int32_t height =
+        pitch > 0 ? pitch : fonts::font_height(runtime.pictures.font_handler(), slot);
+    const auto problem = runtime.pictures.draw_caption(
+        *runtime.store,
+        frame,
+        slot,
+        left,
+        spot.y + text_row,
+        span,
+        height > 0 ? height : spot.height,
+        "OA"
+    );
+    if (!problem.empty()) {
+        fail(runtime, problem);
+        return false;
+    }
+    auto* pixels = frame.pixels();
+    const auto channel = [](uint16_t sample, int shift) {
+        const int five = (sample >> shift) & 31;
+        return (five << 3) | (five >> 2);
+    };
+    int brightest = 1;
+    for (int index = 0; index < count; ++index) {
+        if (pixels[index] == before[static_cast<size_t>(index)])
+            continue;
+        const int red = channel(pixels[index], 10);
+        const int green = channel(pixels[index], 5);
+        const int blue = channel(pixels[index], 0);
+        brightest = std::max(brightest, (red * 30 + green * 59 + blue * 11) / 100);
+    }
+    for (int index = 0; index < count; ++index) {
+        if (pixels[index] == before[static_cast<size_t>(index)])
+            continue;
+        const int red = channel(pixels[index], 10);
+        const int green = channel(pixels[index], 5);
+        const int blue = channel(pixels[index], 0);
+        const int luma = (red * 30 + green * 59 + blue * 11) / 100;
+        const auto ink = [&](int design) {
+            return static_cast<uint8_t>(std::clamp(design * luma / brightest, 0, 255));
+        };
+        pixels[index] =
+            present::palette::pack_opaque(ink(design_red), ink(design_green), ink(design_blue));
+    }
+    return true;
+}
+
 /// Draws the menu as it is now into `composed`: the background, then the
 /// controls in the states the pointer left them in, the help line showing
 /// its text.
@@ -664,6 +866,13 @@ bool compose_menu(Runtime& runtime) {
         return true;
     if (!runtime.chooser)
         draw_overlay(runtime.overlay, *runtime.composed);
+    if (runtime.playback_menu && runtime.dialog == Destination::pause) {
+        if (!grey_diplomacy(runtime, shown))
+            return false;
+        paint_playback_marks(*runtime.composed);
+        if (!paint_playback_caption(runtime))
+            return false;
+    }
     return true;
 }
 
@@ -871,6 +1080,9 @@ void resume_finish(Runtime& runtime, const SkirmishFinish& position) {
     begin_finish(runtime, finish);
 }
 
+bool open_playback_menu(Runtime& runtime);
+void release_battle(Runtime& runtime);
+
 bool create_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     runtime.store = std::make_unique<oa::AssetStore>(runtime.folder);
@@ -893,6 +1105,15 @@ bool create_game(void* context) {
         fail(runtime, "This folder does not hold a Kingdoms installation.");
         return false;
     }
+    if (!runtime.play_demo.empty() && !std::filesystem::is_regular_file(runtime.play_demo)) {
+        fail(
+            runtime,
+            "The recording " + oa::platform::path_to_utf8(runtime.play_demo) + " could not be read."
+        );
+        return false;
+    }
+    if (!runtime.play_demo.empty())
+        runtime.pending.emplace_back("The recording is not played yet: this battle runs live.");
     runtime.sound = std::make_unique<GameSound>();
     runtime.cinema.sound_device = runtime.sound.get();
     const bool play_sound =
@@ -932,7 +1153,12 @@ bool create_game(void* context) {
             &runtime.skirmish_rules,
             runtime.options.language()
         );
-        return runtime.problem.empty();
+        if (!runtime.problem.empty())
+            return false;
+        // F2 arrives later, through the same menu event a player's key takes.
+        if (!runtime.play_demo.empty())
+            runtime.showing_battle = true;
+        return true;
     }
     runtime.sound->menu();
     if (!open_main_menu(runtime, runtime.script.earlier_menu))
@@ -1451,6 +1677,52 @@ bool open_pause(Runtime& runtime) {
     return open_panel(runtime, menus::resource(runtime.pause_mode, Destination::pause));
 }
 
+/// Leaves the recording and opens the main menu.
+bool stop_watching(Runtime& runtime) {
+    runtime.pending.emplace_back("Stop watching");
+    runtime.playback_menu = false;
+    runtime.paused.reset();
+    runtime.covered_menu.reset();
+    runtime.dialog = Destination::pause;
+    if (runtime.battle)
+        release_battle(runtime);
+    return open_main_menu(runtime, runtime.script.earlier_menu);
+}
+
+/// Draws the playback menu over the frozen battle and routes its buttons.
+bool open_playback_menu(Runtime& runtime) {
+    if (!runtime.paused) {
+        if (!runtime.frame) {
+            fail(runtime, "The playback menu has no battle picture.");
+            return false;
+        }
+        auto underneath = runtime.menu;
+        runtime.paused = std::make_unique<PausedBattle>(runtime);
+        if (!runtime.covered_menu)
+            runtime.covered_menu = std::move(underneath);
+    }
+    if (auto error = read_panel(*runtime.store, battle_screens::playback_art(), runtime.panel_root);
+        !error.empty()) {
+        fail(runtime, std::move(error));
+        return false;
+    }
+    if (!battle_screens::prepare_replay(runtime.panel_root)) {
+        fail(runtime, "The playback menu is missing a button.");
+        return false;
+    }
+    runtime.menu = std::make_shared<MenuInput>(runtime.panel_root, nullptr, runtime.sound.get());
+    if (!runtime.covered_menu)
+        runtime.covered_menu = runtime.menu;
+    runtime.dialog = Destination::pause;
+    runtime.playback_menu = true;
+    runtime.in_setup = false;
+    runtime.in_multiplayer = false;
+    runtime.pending.emplace_back(std::string("Playback menu ") + battle_screens::playback_name());
+    const auto size = oa::ui::kit::Point{runtime.frame->width(), runtime.frame->height()};
+    runtime.overlay.open_menu(battle_screens::playback_name(), size);
+    return compose_menu(runtime) && draw_pointer(runtime);
+}
+
 /// Restores the main menu after Previous or Resume.
 void close_panel(Runtime& runtime) {
     if (runtime.in_setup || runtime.in_multiplayer || runtime.story) {
@@ -1492,7 +1764,15 @@ const char* battle_parent(const Runtime& runtime) {
 
 /// Delivers the choice after the desktop has released the clicked button.
 bool follow_dialog(Runtime& runtime, std::string_view button) {
-    if (runtime.paused && !runtime.binding) {
+    if (runtime.playback_menu) {
+        if (button == "Exit")
+            return stop_watching(runtime);
+        if (button == "OAButton")
+            return runtime.overlay.handle(settings::Action::open_settings);
+        if (button == "Diplomacy" || button == "Control")
+            return false;
+    }
+    if (runtime.paused && !runtime.binding && !runtime.playback_menu) {
         // The native desktop still owns both dialogs and the original click.
         if (button != "Yes" && button != "No")
             return false;
@@ -1519,6 +1799,10 @@ bool follow_dialog(Runtime& runtime, std::string_view button) {
     if (next == runtime.dialog)
         return false;
     if (next == Destination::resume && runtime.paused) {
+        if (runtime.playback_menu) {
+            runtime.playback_menu = false;
+            runtime.covered_menu.reset();
+        }
         auto paused = std::move(runtime.paused);
         paused->restore(runtime);
         runtime.binding.reset();
@@ -1547,6 +1831,8 @@ bool follow_dialog(Runtime& runtime, std::string_view button) {
             close_panel(runtime);
         break;
     default:
+        if (runtime.playback_menu && next == Destination::pause)
+            return open_playback_menu(runtime);
         return open_panel(runtime, menus::resource(runtime.pause_mode, next), next);
     }
     return true;
@@ -2545,6 +2831,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         (runtime.keyboard.held(0x199) || runtime.left_command || runtime.right_command);
     if (runtime.showing_battle) {
         const bool held = runtime.battle && battle_menu_open(*runtime.battle);
+        // F2 while a recording is open draws the playback menu.
+        if (!runtime.play_demo.empty() && pause && !held)
+            return open_playback_menu(runtime);
         if (!held && runtime.battle && runtime.launch && runtime.launch->live_menus &&
             (pause || (key && event.key == menu_keys::f1)))
             return open_pause(runtime);
@@ -2943,6 +3232,57 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     return changed;
 }
 
+/// Gives a recording's scripted keys and clicks to the menu, one frame at a time.
+bool deliver_playback_input(Runtime& runtime) {
+    if (runtime.next_step >= runtime.script.steps.size() ||
+        runtime.script.steps[runtime.next_step].frame != runtime.frames_drawn + 1)
+        return true;
+    const InputStep& step = runtime.script.steps[runtime.next_step++];
+    MenuEvent made{};
+    for (const auto& event : step.events) {
+        if (!headless_event(runtime, event, made)) {
+            if (!runtime.problem.empty()) {
+                runtime.failed = true;
+                return false;
+            }
+            continue;
+        }
+        const auto* id_before = runtime.overlay.screen().id;
+        const std::string_view before = id_before == nullptr ? std::string_view{} : id_before;
+        (void)take_menu_input(runtime, made);
+        if (!runtime.problem.empty()) {
+            runtime.failed = true;
+            return false;
+        }
+        // Resume clears the menu inside the key handler. Exit and the OA
+        // square leave a choice for the dialog that follows.
+        if (runtime.menu) {
+            const auto choice = runtime.menu->take_choice();
+            const auto action = runtime.menu->take_action();
+            const bool menu_click = runtime.covered_menu && !runtime.showing_battle &&
+                                    !runtime.in_setup && !runtime.in_multiplayer;
+            if (menu_click && !choice.empty())
+                (void)follow_dialog(runtime, choice);
+            else if (menu_click && action == MenuAction::previous)
+                (void)follow_dialog(runtime, menus::dismissal(runtime.dialog));
+            if (!runtime.problem.empty()) {
+                runtime.failed = true;
+                return false;
+            }
+        }
+        const auto* id_now = runtime.overlay.screen().id;
+        const std::string_view now = id_now == nullptr ? std::string_view{} : id_now;
+        if (before != now) {
+            std::string line = "OA screen ";
+            line.append(now);
+            if (runtime.overlay.screen().locked != nullptr)
+                line.append(" ").append(runtime.overlay.screen().locked);
+            runtime.pending.push_back(std::move(line));
+        }
+    }
+    return true;
+}
+
 /// Ends the run on a main menu exit, a confirmed battle exit or a game switch.
 bool finished(const Runtime& runtime) {
     return runtime.menu->quit() || runtime.dialog == Destination::quit ||
@@ -2957,7 +3297,7 @@ bool receive_input(void* context) {
         !another_frame(runtime.frame_limit, runtime.frames_drawn, runtime.window != nullptr))
         return false;
     if (!runtime.terrain_map.empty())
-        return true;
+        return runtime.play_demo.empty() ? true : deliver_playback_input(runtime);
     runtime.now = runtime.clock_ms();
     if (!runtime.behind_dialog && runtime.messages.next) {
         ui::screens_dialogs::Request request;
@@ -3465,6 +3805,7 @@ int started(const Launch& launch) {
     runtime.trace_digest = launch.trace_digest;
     runtime.give_orders = launch.give_orders;
     runtime.ground.presenter = launch.ground;
+    runtime.play_demo = launch.play_demo;
     runtime.folder = launch.folder;
     runtime.profiles = launch.profiles;
     if (launch.clock_ms)
@@ -3544,6 +3885,26 @@ int started(const Launch& launch) {
                     continue;
                 }
                 using oa::app::automation::InputKind;
+                if (!launch.play_demo.empty()) {
+                    const bool typed = event.kind == InputKind::key_down;
+                    const bool pointed = event.kind == InputKind::button_down ||
+                                         event.kind == InputKind::button_up ||
+                                         event.kind == InputKind::pointer_move;
+                    if (typed) {
+                        if (!headless_event(runtime, event, point) || point.key != menu_keys::f2) {
+                            write_problem("A playback picture takes F2 to open the playback menu.");
+                            return 2;
+                        }
+                        continue;
+                    }
+                    if (!pointed || !event.has_point || !headless_event(runtime, event, point) ||
+                        point.right || point.x < 0 || point.y < 0 ||
+                        point.x >= runtime.frame->width() || point.y >= runtime.frame->height()) {
+                        write_problem("A playback picture takes F2 and clicks inside the picture.");
+                        return 2;
+                    }
+                    continue;
+                }
                 const bool press = event.kind == InputKind::button_down;
                 if ((!press && event.kind != InputKind::pointer_move) || !event.has_point ||
                     !headless_event(runtime, event, point) ||
@@ -3607,7 +3968,7 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 17> kHonouredOptions{
+constexpr std::array<std::string_view, 18> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -3623,6 +3984,7 @@ constexpr std::array<std::string_view, 17> kHonouredOptions{
     "--trace-digest",
     "--give-orders",
     "--resolution",
+    "--play-demo",
     "--host",
     "--join",
 };
@@ -3642,8 +4004,8 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         message.append(
             " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
             "--preferences-file, --headless-check, --frames, --snapshot, --input-events, "
-            "--terrain, --match-ticks, --seed, --trace-digest, --give-orders, --resolution, --host "
-            "and --join."
+            "--terrain, --match-ticks, --seed, --trace-digest, --give-orders, --resolution, "
+            "--play-demo, --host and --join."
         );
         write_problem(message);
         return 2;
@@ -3708,6 +4070,8 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.give_orders = facts.give_orders;
     launch.match_width = facts.match_width;
     launch.match_height = facts.match_height;
+    if (std::ranges::find(facts.command_words, "--play-demo") != facts.command_words.end())
+        launch.play_demo = facts.play_demo;
     return run(launch);
 }
 
