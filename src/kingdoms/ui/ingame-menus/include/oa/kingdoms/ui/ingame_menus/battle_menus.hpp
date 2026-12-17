@@ -234,7 +234,8 @@ void ui_destroy_f2_menu(BattleMenu& menu, Menus& menus);
 /// @param[in,out] menu active battle menu
 /// @param click button notification
 /// @param[in,out] menus live battle and desktop
-void ui_bind_pause_menu(BattleMenu& menu, const Click& click, Menus& menus);
+/// @return the new exit dialog when opened, otherwise null
+BattleMenu* ui_bind_pause_menu(BattleMenu& menu, const Click& click, Menus& menus);
 
 /// Looks up the live F2 dialog under the desktop lock.
 ///

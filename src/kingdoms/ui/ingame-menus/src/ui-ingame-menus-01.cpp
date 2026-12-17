@@ -236,7 +236,7 @@ void ui_destroy_f2_menu(BattleMenu& menu, Menus& m) {
     screens::close_dialog(menu.dialog, m.counts, m.screen);
 }
 
-void ui_bind_pause_menu(BattleMenu& menu, const Click& click, Menus& m) {
+BattleMenu* ui_bind_pause_menu(BattleMenu& menu, const Click& click, Menus& m) {
     if (clicked(m, click, "Control")) {
         if (auto* d = create<ControlDialog>(m))
             ui_open_multiplayer_control(*d, m);
@@ -263,11 +263,12 @@ void ui_bind_pause_menu(BattleMenu& menu, const Click& click, Menus& m) {
         if (m.hooks.open_exit)
             m.hooks.open_exit(m.hooks.context, exit_file(m));
         else if (auto* d = create<BattleMenu>(m))
-            ui_open_exit_menu(*d, m);
+            return &ui_open_exit_menu(*d, m);
     } else if (clicked(m, click, "Resume")) {
         menu.dialog.help.window.close = 1;
         need(m.hooks.resume, "resume")(m.hooks.context);
     }
+    return nullptr;
 }
 
 BattleMenu* ui_open_f2_dialog(const Menus& m) {

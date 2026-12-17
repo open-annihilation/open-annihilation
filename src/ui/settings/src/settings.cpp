@@ -167,13 +167,21 @@ Screen open_menu(const char* menu, const OpenRequest& request) {
     screen.id = menu;
     screen.tone = tone;
     const bool pause_menu = f2_menu(menu);
+    if (pause_menu) {
+        // The hit area ends where Resume starts. The mark sits two points right of centre.
+        add_mark(
+            screen, "settings", 402, 214, 24, "Open Annihilation settings", Action::open_settings
+        );
+        return screen;
+    }
+    if (kingdoms_menu && std::string_view(menu) != "mainmenu" &&
+        std::string_view(menu) != "mainmenu1")
+        return screen;
     auto state = request;
     state.playing = shown;
-    state.during_match = pause_menu || request.during_match;
     const bool offer_switch = state.may_switch(other_game(shown)) == SwitchRefusal::none;
-    if (!pause_menu)
-        screen.exit_caption = "Exit to the system";
-    if (kingdoms_menu && !pause_menu) {
+    screen.exit_caption = "Exit to the system";
+    if (kingdoms_menu) {
         screen.kingdoms_main_menu = true;
         constexpr int side = 32;
         constexpr kit::Point books{548, 66}, gear{596, 66}, game{12, 390};
@@ -193,10 +201,7 @@ Screen open_menu(const char* menu, const OpenRequest& request) {
     }
     if (offer_switch)
         add_mark(screen, "game-switch", 12, 384, 32, "Games", Action::open_library);
-    const int mark = pause_menu ? 24 : 32;
-    const int x = pause_menu ? 402 : 596;
-    const int y = pause_menu ? 214 : 384;
-    add_mark(screen, "library", x, y, mark, "Library", Action::open_library);
+    add_mark(screen, "library", 596, 384, 32, "Library", Action::open_library);
     return screen;
 }
 
@@ -261,12 +266,18 @@ bool targets_fit(const Screen& screen) noexcept {
 Overlay::Overlay() = default;
 Overlay::~Overlay() = default;
 
-void Overlay::open_menu(const char* name, kit::Point size) {
+void Overlay::open_menu(const char* name, kit::Point size, kit::Point shift) {
     viewport_ = hooks.viewport.x && hooks.viewport.y ? hooks.viewport : size;
     request_ = current_request();
-    request_.during_match = f2_menu(name);
+    const std::string_view panel(name);
+    request_.during_match =
+        f2_menu(panel) || panel == "singleplayerexitmenu" || panel == "multiplayerexitmenu";
     switching_ = false;
     menu_ = settings::open_menu(name, request_);
+    for (int i = 0; i < menu_.control_count; ++i) {
+        menu_.controls[i].x += shift.x;
+        menu_.controls[i].y += shift.y;
+    }
     menu_.focus = -1;
     show_menu();
     if (!fonts_)
@@ -303,6 +314,8 @@ void Overlay::show_menu() {
 }
 
 std::string Overlay::help_text(const std::string& fallback) const {
+    if (request_.during_match && !modal() && screen_.focus >= 0)
+        return std::string(interface_text(screen_.controls[screen_.focus].label_key));
     if (!screen_.kingdoms_main_menu || screen_.focus < 0)
         return fallback;
     return list_.controls.at(static_cast<size_t>(screen_.focus)).text;
@@ -348,10 +361,11 @@ bool Overlay::handle(Action action) {
         if (!settings_)
             settings_ = std::make_unique<SettingsDialog>();
         settings_open_ = true;
+        const std::string_view panel(menu_.id);
         const engine_settings::GameState game{
             .in_game = request_.during_match,
-            .shared_game =
-                request_.during_match && std::string_view(menu_.id) == "f2menumultiplayer"
+            .shared_game = request_.during_match &&
+                           (panel == "f2menumultiplayer" || panel == "multiplayerexitmenu")
         };
         settings_->open(viewport_, fonts_.get(), hooks, game);
         return refresh_settings(false);
@@ -442,6 +456,8 @@ bool Overlay::key(Key key) {
             return answer(kit::question_key(*question_, key));
         return take(library::library_key(*model_, state_, list_, key));
     }
+    if (screen_.control_count == 0)
+        return false;
     if (screen_.focus < 0) {
         if (screen_.kingdoms_main_menu) {
             const bool backward = key == Key::left || key == Key::up || key == Key::back_tab;
@@ -501,7 +517,20 @@ bool Overlay::wheel(int x, int y, float notches) {
     );
 }
 
+bool Overlay::settings_shortcut() {
+    if (modal() || !request_.during_match)
+        return false;
+    return handle(Action::open_settings);
+}
+
 bool Overlay::release(int x, int y) {
+    if (screen_.mark_held) {
+        screen_.mark_held = false;
+        hover(x, y);
+        if (screen_.focus >= 0)
+            return handle(Action::open_settings);
+        return true;
+    }
     return modal() && pointer(library::PointerKind::up, x, y);
 }
 
@@ -517,7 +546,12 @@ bool Overlay::hover(int x, int y) {
 bool Overlay::touch(int x, int y) {
     if (modal())
         return pointer(library::PointerKind::down, x, y);
-    return handle(press_touch(screen_, x, y));
+    const auto action = press_touch(screen_, x, y);
+    if (request_.during_match && action == Action::open_settings) {
+        screen_.mark_held = true;
+        return true;
+    }
+    return handle(action);
 }
 
 } // namespace oa::ui::settings

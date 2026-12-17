@@ -88,19 +88,25 @@ void medallion(const Canvas& canvas, const Control& control, bool selected) {
     draw_picture(canvas, {x, y, side, side}, {side, side, face.rgba});
 }
 
-void mark(const Canvas& canvas, const Control& control, bool selected) {
+void mark(const Canvas& canvas, const Control& control, bool selected, bool held) {
     const int side = control.drawn_width;
-    const int x = control.x + (control.width - side) / 2;
+    const bool settings = control.action == Action::open_settings;
+    constexpr int pause_inset = 2;
+    const int x = control.x + (control.width - side) / 2 + (settings ? pause_inset : 0);
     const int y = control.y + (control.height - side) / 2;
-    if (std::string_view(control.id) == "library")
+    if (settings || std::string_view(control.id) == "library")
         draw_oa_button(
-            placed_at(canvas, {x, y}), side, selected ? OaButtonState::hovered : OaButtonState::idle
+            placed_at(canvas, {x, y}),
+            side,
+            !selected ? OaButtonState::idle
+            : held    ? OaButtonState::pressed
+                      : OaButtonState::hovered
         );
     else {
         fill_round_rect(canvas, {x, y, side, side}, side / 2, colour::accent);
         label(canvas, {x, y, side, side}, "TA", colour::on_accent);
     }
-    if (selected) {
+    if (selected && !settings) {
         fill_rect(canvas, {100, 434, 440, 32}, colour::band);
         label(canvas, {100, 434, 440, 32}, interface_text(control.label_key), colour::text);
     }
@@ -137,7 +143,7 @@ void draw_screen(const Screen& screen, const kit::Canvas& canvas) {
             continue;
         }
         if (control.drawn_width)
-            mark(canvas, control, selected);
+            mark(canvas, control, selected, screen.mark_held);
         else {
             ButtonLook look;
             look.caption = interface_text(control.label_key);
@@ -147,7 +153,7 @@ void draw_screen(const Screen& screen, const kit::Canvas& canvas) {
             look.hovered = selected;
             draw_button(canvas, rect, look);
         }
-        if (selected)
+        if (selected && control.action != Action::open_settings)
             outline_rect(
                 canvas,
                 {control.x - 2, control.y - 2, control.width + 4, control.height + 4},

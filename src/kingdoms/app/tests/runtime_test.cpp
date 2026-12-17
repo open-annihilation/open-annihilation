@@ -1263,6 +1263,42 @@ void pause_uses_its_own_panel() {
     OA_CHECK(snapshot_pixel(pixels, 8, 4) == red);
     OA_CHECK(snapshot_pixel(pixels, 4, 8) != red);
 
+    // A broken question must never silently accept an exit. Go through both
+    // buttons before the first frame, with a missing or empty message field.
+    using oa::kingdoms::app::stand_in::button_control;
+    using oa::kingdoms::app::stand_in::window;
+    write_bytes(
+        pause,
+        window("F2Menu", 640, 480, 1) + " " +
+            button_control("Exit", 4, 8, 3, 2, "Knobs.gaf", "Knob")
+    );
+    write_bytes(
+        root / "guis" / "singleplayerexitmenu.gui",
+        window("ExitMenu", 640, 480, 1) + " " +
+            button_control("ExitToWindows", 20, 8, 3, 2, "Knobs.gaf", "Knob")
+    );
+    write_bytes(input, R"({"steps":[{"frame":1,"events":[
+        {"kind":"pad_down","button":"start"},
+        {"kind":"pointer_move","x":5,"y":9},
+        {"kind":"finger_down","x":5,"y":9},{"kind":"finger_up","x":5,"y":9},
+        {"kind":"pointer_move","x":21,"y":9},
+        {"kind":"finger_down","x":21,"y":9},{"kind":"finger_up","x":21,"y":9}]}]})");
+    using oa::kingdoms::app::stand_in::static_control;
+    const auto question = root / "guis" / "yesno.gui";
+    auto panel = picture_menu_text(0, 0, 640, 480, 1, "Knobs.gaf", "Knob");
+    panel.replace(panel.find("8 MainMenu"), 10, "5 YesNo");
+    panel.resize(panel.find(" 8 " + window("Version", 1, 1, 0)));
+    panel += " 1 ";
+    // A caption on another control cannot serve as the question.
+    write_bytes(question, panel + static_control("Other", 0, 0, 20, 8, "tiny.gaf", "No"));
+    refused("The exit question has no message field.\n");
+    write_bytes(question, panel + window("Message", 10, 10, 0));
+    refused("The exit question has no message field.\n");
+    write_bytes(question, panel + static_control("Message", 0, 0, 20, 8, "tiny.gaf", "No"));
+    OA_CHECK(run_input(root, true, 1, {}, input, out, err) == 0);
+    OA_CHECK(err.empty());
+    OA_CHECK(out.find("Surrender this battle and exit to the system?") != std::string::npos);
+
     // The earlier main menu has its own panel too. A missing picture
     // must name the file before any of its controls can be drawn.
     write_bytes(input, R"({"menu":"mainmenu","steps":[]})");
@@ -1287,7 +1323,8 @@ void the_menu_switches_only_after_confirmation() {
         input,
         R"({"menu":"mainmenu","steps":[)"
         R"({"frame":2,"events":[{"kind":"pad_down","button":"start"}]},)"
-        R"({"frame":3,"events":[{"kind":"finger_down","x":410,"y":224}]},)"
+        R"({"frame":3,"events":[{"kind":"finger_down","x":410,"y":224},)"
+        R"({"kind":"finger_up","x":410,"y":224}]},)"
         R"({"frame":4,"events":[{"kind":"pad_down","button":"a"},{"kind":"pad_down","button":"b"}]},)"
         R"({"frame":5,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},)"
         R"({"frame":6,"events":[{"kind":"finger_down","x":585,"y":103}]},)"
@@ -1357,7 +1394,7 @@ void the_menu_switches_only_after_confirmation() {
         OA_CHECK(out.find("Background: anims/Knobs.gaf, 640x480") != std::string::npos);
         OA_CHECK(out.ends_with(
             "OA screen f2menusingleplayer\n"
-            "OA screen oa_library Switch games from the main menu.\n"
+            "OA screen oa_settings\n"
             "OA screen f2menusingleplayer\n"
             "OA screen mainmenu\n"
             "OA screen oa_library\n"

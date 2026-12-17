@@ -15,10 +15,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+
+namespace oa::kingdoms {
+struct KingdomsGame;
+struct KingdomsMatchSettings;
+} // namespace oa::kingdoms
+
+namespace oa::kingdoms::ui::ingame_menus {
+struct Menus;
+}
 
 namespace oa::kingdoms::ui::screens_multiplayer {
 struct Session;
@@ -56,6 +66,12 @@ struct Launch {
     oa::app::GroundPresenter ground{};
     /// Ticks requested for a headless match, including zero for the start alone.
     std::optional<std::size_t> match_ticks{};
+    /// Borrowed for the run. Without a match F2 previews the installed panels.
+    ui::ingame_menus::Menus* battle_menus{};
+    /// For a match started here, the desktop owner binds its services to the
+    /// active game, rules and mission kind. They must outlive the open panel.
+    std::function<ui::ingame_menus::Menus&(KingdomsGame&, KingdomsMatchSettings&, int32_t)>
+        live_menus{};
     /// Seed for both match generators, including zero. Empty uses the clocks.
     std::optional<uint32_t> seed{};
     /// File requested for the per-tick trace, empty for no trace.

@@ -199,6 +199,8 @@ bool chooser_message(const MenuEvent& event, bool& dragging, WindowMessage& mess
 int32_t menu_key(uint32_t keycode) noexcept {
     switch (keycode) {
     case ',':
+    case menu_keys::left_command:
+    case menu_keys::right_command:
     case '\b':
     case menu_keys::left_shift:
     case menu_keys::right_shift:
@@ -260,6 +262,7 @@ struct MenuInput::Records {
     int32_t battle_kind{};
     BattleAction battle_action{};
     std::string exit_file{};
+    ui::ingame_menus::Click pending_exit{};
     std::span<const oa_ref32> cursors{};
     oa_ref32* battle_cursor{};
     oa_ref32 held_cursor{};
@@ -294,6 +297,7 @@ struct MenuInput::Records {
     bool quit{false};
     const oa::AssetStore* demo{};
     std::string notice{};
+    bool main_menu{};
     MenuAction action{};
     bool adventure{};
     bool options_available{};
@@ -679,7 +683,7 @@ struct MenuInput::Records {
             action = MenuAction::setup;
             return;
         }
-        if (same_name(name, kExitControl)) {
+        if (main_menu && same_name(name, kExitControl)) {
             quit = true;
             reports.push_back(name + " was clicked: the game ends.");
             return;
@@ -810,6 +814,15 @@ struct MenuInput::Records {
         return result;
     }
 
+    void leave(const ui::ingame_menus::Click& click) {
+        auto& dialog = record<frontend::LeaveDialog>(panel);
+        frontend::ui_handle_leave_match_clicks(
+            dialog, click, *battle_game, screen_state, screen_hooks
+        );
+        if (dialog.dialog.help.window.close && battle_action == BattleAction::none)
+            battle_action = battle_game->restart ? BattleAction::restart : BattleAction::cancel;
+    }
+
     void place_dialog(
         formats::gui::Widget& root,
         KingdomsGame& game,
@@ -861,6 +874,7 @@ struct MenuInput::Records {
         std::string_view room_map = {},
         std::string_view selected_map = {}
     ) {
+        main_menu = same_name(root.name.text, "MainMenu");
         desktop = allocate(sizeof(KingdomsUiBlock));
         const oa_ref32 list = allocate(4);
         panel_kind = root.kind;
@@ -964,16 +978,17 @@ struct MenuInput::Records {
             if (adventure && (widget.kind == oa::formats::gui::Kind::button ||
                               widget.kind == oa::formats::gui::Kind::scroll_button))
                 made.role = Role::plain_button;
+            else if (widget.hittable && same_name(widget.name.text, "PlayerReady"))
+                made.role = Role::ready_box;
+            else if (main_menu && movie_hit_box(widget.name.text, made.box))
+                made.role = Role::movie_button;
             else if (
+                widget.kind == oa::formats::gui::Kind::button ||
                 std::any_of(std::begin(kPlainButtons), std::end(kPlainButtons), [&](auto name) {
                     return same_name(widget.name.text, name);
                 })
             )
                 made.role = Role::plain_button;
-            else if (widget.hittable && same_name(widget.name.text, "PlayerReady"))
-                made.role = Role::ready_box;
-            else if (movie_hit_box(widget.name.text, made.box))
-                made.role = Role::movie_button;
             if (same_name(widget.name.text, kHelpControl))
                 help_line = index;
             if (!widget.sounds.empty()) {
@@ -1135,17 +1150,15 @@ struct MenuInput::Records {
                 return;
             }
             if (self.battle_cursor) {
-                auto& dialog = self.record<frontend::LeaveDialog>(self.panel);
-                frontend::ui_handle_leave_match_clicks(
-                    dialog,
-                    {static_cast<uint32_t>(note->code), note->source},
-                    *self.battle_game,
-                    self.screen_state,
-                    self.screen_hooks
-                );
-                if (dialog.dialog.help.window.close && self.battle_action == BattleAction::none)
-                    self.battle_action =
-                        self.battle_game->restart ? BattleAction::restart : BattleAction::cancel;
+                const ui::ingame_menus::Click click{
+                    static_cast<uint32_t>(note->code), note->source
+                };
+                if (same_name(self.name_of(click.source), "ExitToWindows")) {
+                    self.pending_exit = click;
+                    self.battle_action = BattleAction::confirm_exit;
+                } else {
+                    self.leave(click);
+                }
                 return;
             }
             namespace menus = ui::ingame_menus;
@@ -2778,6 +2791,13 @@ bool MenuInput::handle(const MenuEvent& event) {
     const auto codes = gui::window_codes();
     WindowMessage message;
     switch (event.kind) {
+    case MenuEvent::Kind::accept_exit:
+    case MenuEvent::Kind::decline_exit: {
+        const auto click = std::exchange(r.pending_exit, {});
+        if (event.kind == MenuEvent::Kind::accept_exit && click.source)
+            r.leave(click);
+        return true;
+    }
     case MenuEvent::Kind::wheel:
     case MenuEvent::Kind::pad:
         return false;

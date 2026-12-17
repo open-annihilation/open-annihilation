@@ -18,6 +18,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa {
@@ -39,6 +40,10 @@ struct ActiveMapScript;
 
 namespace oa::kingdoms::ui::frontend::messages {
 struct InterfaceSettings;
+}
+
+namespace oa::kingdoms::ui::ingame_menus {
+struct Menus;
 }
 
 namespace oa::kingdoms::app {
@@ -77,11 +82,17 @@ tick_skirmish_map(const sim::scenario::ActiveMapScript& script, oa::sim::script_
 ) noexcept;
 
 struct Campaign;
+struct Launch;
 struct ChapterLocation;
 struct LiveBattle;
 struct SkirmishSides;
 struct MenuEvent;
 enum class BattleAction : uint8_t;
+
+/// @param[in,out] battle active skirmish or chapter
+/// @param launch supplies the running desktop's menu services
+/// @return the menus bound to this match
+ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& launch);
 
 /// Checks whether the battle dialog owns Escape.
 /// @param battle active match
@@ -110,6 +121,11 @@ void track_menu_pointer(LiveBattle& battle, int32_t x, int32_t y, bool focused);
 /// @param path UTF-8 file selected in the saved game chooser
 /// @return whether the complete bank was written
 [[nodiscard]] bool save_chapter(LiveBattle& battle, const char* path);
+
+/// Reports the move from the installed panel to the centre of the play area.
+/// @param battle live desktop with its menu open
+/// @return horizontal and vertical movement in pixels
+[[nodiscard]] std::pair<int32_t, int32_t> battle_menu_shift(const LiveBattle& battle);
 
 /// Gets the active command's pointer artwork.
 /// @param battle live desktop

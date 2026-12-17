@@ -103,6 +103,8 @@ inline constexpr int32_t tab = 9;
 inline constexpr int32_t f1 = 0x4000003a;
 /// The F2 key.
 inline constexpr int32_t f2 = 0x4000003b;
+inline constexpr int32_t left_command = 0x400000e3;
+inline constexpr int32_t right_command = 0x400000e7;
 inline constexpr int32_t del = 0x7f;
 inline constexpr int32_t home = 0x4000004a;
 inline constexpr int32_t page_up = 0x4000004b;
@@ -122,9 +124,8 @@ inline constexpr int32_t right_alt = 0x400000e6;
 } // namespace menu_keys
 
 /// The menu's key code of a key code as SDL gives it: its character for
-/// Enter, Escape, comma, the space bar, a letter or a digit, or the code
-/// of a navigation key or F2; 0 for any other key,
-/// which the menu does not take.
+/// Enter, Escape, a letter, digit, space or comma, or the code of a navigation key,
+/// Control, Command or F2. Other keys give zero.
 ///
 /// @param keycode the key code
 /// @return the menu's key code, or 0

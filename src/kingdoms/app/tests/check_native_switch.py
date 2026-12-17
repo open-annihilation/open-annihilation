@@ -28,7 +28,7 @@ KEYS = {
 }
 PAD = {"left": "left", "right": "right", "accept": "a", "cancel": "b", "pause": "start"}
 GAMES = "oa_library"
-PAUSED = GAMES + " Switch games from the main menu."
+PAUSED = "oa_settings"
 LOCKED = GAMES + " The command line chose this run's game."
 
 
@@ -59,14 +59,13 @@ def play(game, menu, device, locked):
             expect.append(screen)
 
     # The touch points include the margins of the 44-point hit areas,
-    # outside the smaller pictures. A disabled Play must leave Games open.
+    # outside the smaller pictures. Settings must return to the same F2 menu.
     for kind, x, y in (("singleplayer", 320, 300), ("skirmish", 121, 298),
                        ("multiplayer", 518, 300)):
         pause = "f2menu" + kind
         step([dict(kind="pointer_move", x=x, y=y)] + tap(device, "pause"), pause)
         step(choose(device, "right", (392, 204) if kind == "skirmish" else (435, 247)), PAUSED)
-        step(choose(device, None, (505, 150)))
-        step(tap(device, "cancel", (520, 382)), pause)
+        step(tap(device, "cancel", (454, 377)), pause)
         step(tap(device, "cancel", (450, 212)), menu)
 
     # With no switch the books come first. Otherwise move past the arrows.

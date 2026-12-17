@@ -13,6 +13,7 @@
 
 #include "oa/app/shell/game_hooks.hpp"
 #include "oa/kingdoms/platform/options.hpp"
+#include "oa/kingdoms/ui/screens_ingame_menus.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
@@ -33,6 +34,8 @@
 
 namespace oa::kingdoms::app {
 
+struct Launch;
+struct PausedBattle;
 class GameSound;
 
 struct Runtime {
@@ -62,6 +65,8 @@ struct Runtime {
     GroundPicture ground{};
     bool match_completed{};
     bool showing_battle{};
+    const Launch* launch{};
+    std::unique_ptr<PausedBattle> paused{};
     int32_t battle_x{};
     int32_t battle_y{};
     std::optional<std::size_t> frame_limit{};
@@ -93,6 +98,8 @@ struct Runtime {
     std::unique_ptr<MenuInput> covered_menu{};
     oa::formats::gui::Widget panel_root{};
     bool in_setup{};
+    std::optional<ui::screens_ingame_menus::Binding> binding{};
+    ui::screens_ingame_menus::Destination dialog{ui::screens_ingame_menus::Destination::pause};
     std::unique_ptr<ui::screens_loadsave::Chooser> chooser{};
     const ui::screens_loadsave::SaveSession* saves{};
     ui::screens_loadsave::SaveMode pause_mode{};
@@ -138,6 +145,8 @@ struct Runtime {
     /// Highest playable page per player and installed book for this session.
     std::map<std::pair<std::string, std::string>, uint32_t> progress{};
     oa::ui::settings::Overlay overlay{};
+    bool left_command{};
+    bool right_command{};
     std::unique_ptr<ui::screens_multiplayer::Screens> opponents{};
     ui::screens_multiplayer::Session session{};
     bool searching{};

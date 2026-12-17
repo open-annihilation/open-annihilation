@@ -82,7 +82,8 @@ struct Screen {
     std::array<Control, 3> controls{}; ///< the first choice or the menu medallions
     bool kingdoms_main_menu{};         ///< round marks share the menu's help line
     int control_count{0};
-    int focus{0}; ///< the control keys and the pad act on
+    bool mark_held{}; ///< the pointer pressed the mark beside Resume
+    int focus{0};     ///< the control keys and the pad act on
 };
 
 /// What the player has installed, and whether a switch is locked.
@@ -106,7 +107,7 @@ open_choose_game(bool ta_ready = true, bool kingdoms_ready = true, bool phone = 
 /// Opens the medallions patched onto a menu.
 ///
 /// `mainmenu` and `mainmenu1` are Kingdoms' main menu. `oa_ta_main_menu` is
-/// Total Annihilation's. The three F2 menus offer the Library only. The switch
+/// Total Annihilation's. The three F2 menus offer Settings only. The switch
 /// medallion is there when both games are installed, and not during a match.
 ///
 /// @param menu the screen's name
@@ -203,7 +204,8 @@ class Overlay {
     ///
     /// @param name the menu resource name
     /// @param size the menu's natural size in points
-    void open_menu(const char* name, kit::Point size = {640, 480});
+    /// @param shift movement of the menu from its installed position
+    void open_menu(const char* name, kit::Point size = {640, 480}, kit::Point shift = {});
     /// Returns the focused control's text for the menu's help line.
     ///
     /// @param fallback the help caption under the pointer
@@ -227,7 +229,12 @@ class Overlay {
     /// @return whether the overlay handled the turn
     bool wheel(int x, int y, float notches);
 
-    /// Releases a pointer over the Library.
+    /// Opens Settings from its keyboard shortcut.
+    ///
+    /// @return true if the menu offers Settings and no modal dialog is open
+    bool settings_shortcut();
+
+    /// Releases a pointer over a menu mark or a modal dialog.
     bool release(int x, int y);
 
     /// Delivers the accepted settings once to the active game.

@@ -15,6 +15,7 @@ enum class BattleAction : uint8_t {
     load,
     settings,
     exit_dialog,
+    confirm_exit,
     cancel,
     main_menu,
     quit,
@@ -25,13 +26,15 @@ enum class BattleAction : uint8_t {
 struct MenuEvent {
     /// What happened.
     enum class Kind : uint8_t {
-        move,    ///< the pointer moved to (x, y)
-        press,   ///< a pointer button went down at (x, y)
-        release, ///< a pointer button came up at (x, y)
-        key,     ///< a key went down
-        key_up,  ///< a key came up
-        pad,     ///< a gamepad button went down
-        wheel,   ///< the wheel turned over (x, y)
+        move,         ///< the pointer moved to (x, y)
+        press,        ///< a pointer button went down at (x, y)
+        release,      ///< a pointer button came up at (x, y)
+        key,          ///< a key went down
+        key_up,       ///< a key came up
+        pad,          ///< a gamepad button went down
+        wheel,        ///< the wheel turned over (x, y)
+        accept_exit,  ///< the system exit question was accepted
+        decline_exit, ///< the system exit question was dismissed
     };
     Kind kind{};
     int32_t x{}; ///< the pointer's column

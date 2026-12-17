@@ -348,6 +348,7 @@ void missing_button_sounds_are_silent() {
 
 void resume_returns_from_pause_only_on_release() {
     auto root = main_menu();
+    root.name = span("F2Menu");
     root.children[options].name = span("Resume");
     MenuInput menu(root);
     (void)menu.handle(move(553, 434));
@@ -355,6 +356,7 @@ void resume_returns_from_pause_only_on_release() {
     OA_CHECK(menu.take_action() == MenuAction::none);
     OA_CHECK(menu.handle(release(553, 434)));
     OA_CHECK(menu.take_action() == MenuAction::previous);
+    OA_CHECK(menu.take_action() == MenuAction::none);
     OA_CHECK(!menu.quit());
     OA_CHECK(menu.take_reports().empty());
 }

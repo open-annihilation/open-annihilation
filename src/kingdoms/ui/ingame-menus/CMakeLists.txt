@@ -12,11 +12,16 @@ target_link_libraries(oa-kingdoms-ui-ingame-menus
 target_compile_features(oa-kingdoms-ui-ingame-menus PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_library(oa-kingdoms-ui-ingame-menus-fixture INTERFACE)
+  add_library(oa::kingdoms::ui::ingame_menus_fixture ALIAS oa-kingdoms-ui-ingame-menus-fixture)
+  target_include_directories(oa-kingdoms-ui-ingame-menus-fixture INTERFACE tests)
+  target_link_libraries(oa-kingdoms-ui-ingame-menus-fixture INTERFACE
+    oa-kingdoms-ui-ingame-menus oa-test-support)
+
   add_executable(oa-kingdoms-ui-ingame-menus-test tests/ui-ingame-menus-01_test.cpp)
   target_link_libraries(oa-kingdoms-ui-ingame-menus-test
     PRIVATE
-      oa-kingdoms-ui-ingame-menus
-      oa-test-support
+      oa-kingdoms-ui-ingame-menus-fixture
       oa-options)
   add_test(NAME kingdoms-ui-ingame-menus COMMAND oa-kingdoms-ui-ingame-menus-test)
 endif()

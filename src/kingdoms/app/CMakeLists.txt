@@ -23,6 +23,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-formats-gui oa-formats-tsf oa-formats-jpeg oa-platform-shims oa-platform-preferences
   oa-options oa-ui-key-bindings oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
+  oa-kingdoms-ui-screens-ingame-menus
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui oa-kingdoms-ui-gui
   oa-kingdoms-ui-screens-multiplayer oa-app-shell-user-folder
   oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
@@ -250,6 +251,7 @@ if(BUILD_TESTING)
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-ui-screens-movies
     oa-kingdoms-ui-screens-multiplayer
+    oa-kingdoms-ui-screens-ingame-menus
     oa-kingdoms-ui-screens-loadsave
     oa-formats-gui oa-audio-output oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-kingdoms-ui-shell
     oa-platform-shims oa-platform-preferences oa-base-bytes oa-kingdoms-data-languages)
@@ -263,6 +265,7 @@ if(BUILD_TESTING)
       oa-kingdoms-ui-screens-multiplayer
       oa-kingdoms-ui-screens-options oa-platform-display-modes
       oa-kingdoms-audio-sound oa-kingdoms-audio-music oa-kingdoms-platform oa-platform-preferences
+      oa-kingdoms-ui-screens-ingame-menus
       oa-kingdoms-ui-screens-loadsave
       oa-kingdoms-ui-screens-movies oa-formats-gui oa-app-automation-input oa-ui-key-bindings
       oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-platform-shims oa-test-support oa-test-game-data oa-options)

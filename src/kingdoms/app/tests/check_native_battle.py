@@ -189,8 +189,9 @@ def play(renderer, backend, *args):
     layered = renderer in ("legacy-3d", "full-3d")
     if walk.count("Renderer: ") != 1 or walk.count("Mixed shroud cells:") != int(layered):
         sys.exit(f"Unexpected presentation during the walk\n{walk}")
+    # Includes the 24 by 24 Settings mark beside Resume at (386, 280).
     check(command, "pause over selection", king + [key(1073741882, 58), None, None],
-          "dcfafc6f1b2129cf0e0e72053319b51e58619cf8b201eb8846934e0e73c60843",
+          "aa6db2fb9a7354900e49681a10a85de0aff767fb2751022950865c69c0ffda08",
           path, "F2Menu at 13,116 opened at tick 5.")
     if renderer in ("software", "full-3d"):
         # Keep the king selected while changing Graphics, then issue the move without restarting.

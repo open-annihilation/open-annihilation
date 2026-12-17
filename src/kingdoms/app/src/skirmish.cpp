@@ -3,6 +3,7 @@
 
 // Lifetime and loading of a skirmish or a campaign chapter.
 #include "skirmish.hpp"
+#include "oa/kingdoms/app/start.hpp"
 #include "game_sound.hpp"
 
 #include "campaign.hpp"
@@ -759,6 +760,7 @@ struct Setup {
     bool external_saves{};
     std::unique_ptr<MenuInput> pause_menu{};
     formats::gui::Widget pause_root{};
+    std::pair<int32_t, int32_t> pause_shift{};
     std::unique_ptr<MenuInput> exit_menu{};
     formats::gui::Widget exit_root{};
     tick::MissionSetup load{
@@ -9233,6 +9235,8 @@ void bind_profile(Setup& setup) {
                                             : "f2menuskirmish";
         if (auto problem = read_panel(*active.catalogue.files, screen, root); !problem.empty())
             throw std::runtime_error(problem);
+        const auto left = root.x;
+        const auto top = root.y;
         active.pause_menu = active.battle_controls->open_battle_menu(
             root,
             active.game,
@@ -9243,6 +9247,7 @@ void bind_profile(Setup& setup) {
             active.chapter || active.external_saves
         );
         if (active.pause_menu) {
+            active.pause_shift = {root.x - left, root.y - top};
             active.pause_menu->update_battle_hold(
                 *active.battle_controls,
                 *command.desktop,
@@ -11816,6 +11821,10 @@ bool save_chapter(LiveBattle& battle, const char* path) {
     );
 }
 
+std::pair<int32_t, int32_t> battle_menu_shift(const LiveBattle& battle) {
+    return battle.state->pause_shift;
+}
+
 std::string_view battle_cursor(LiveBattle& battle) {
     auto& state = *battle.state;
     return state.active_cursor
@@ -11839,6 +11848,12 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept {
     battle.use_left_click = left;
     if (battle.state)
         battle.state->options.use_left_click = left;
+}
+
+ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& launch) {
+    auto& state = *battle.state;
+    const auto kind = state.hooks.session_kind(&state, state.game.mission);
+    return launch.live_menus(state.game, state.rules, kind);
 }
 
 namespace {
@@ -12398,7 +12413,8 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
             state.exit_menu.reset();
         } else if (
             action != BattleAction::none && action != BattleAction::settings &&
-            action != BattleAction::save && action != BattleAction::load
+            action != BattleAction::save && action != BattleAction::load &&
+            action != BattleAction::confirm_exit
         ) {
             state.exit_menu.reset();
             BattleGesture input(state);
