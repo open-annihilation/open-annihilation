@@ -21,6 +21,22 @@ void Window::open(const char*, int32_t, int32_t) {
     throw std::runtime_error("This build opens no window. Pass --headless-check.");
 }
 
+oa::platform::display_modes::DisplayReport Window::display() const {
+    return {};
+}
+
+oa::platform::display_modes::Size Window::size() const {
+    oa::platform::display_modes::Size result{};
+    return result;
+}
+
+void Window::resize(oa::platform::display_modes::Size) {
+}
+
+bool Window::show_cursor(const oa::kingdoms::present::surface::Frame*) {
+    return false;
+}
+
 bool Window::pump(uint32_t) {
     return false;
 }

@@ -92,15 +92,15 @@ constexpr std::string_view kExitControl = "Exit";
 constexpr std::string_view kHelpControl = "HelpText";
 
 /// The plain buttons of the main menu, skirmish setup and pause menus.
-constexpr std::string_view kPlainButtons[] = {"Options",        "Exit",       "ExitToWindows",
-                                              "ExitToMainMenu", "Restart",    "Resume",
-                                              "Proceed",        "Previous",   "Play",
-                                              "LoadSkirmish",   "PlayerSide", "MainMenu",
-                                              "HostGame",       "Join",       "EnterTCPIPAddress",
-                                              "Update",         "OK",         "Cancel",
-                                              "ChangeUser",     "NextPage",   "PreviousPage",
-                                              "LoadGame",       "SaveGame",   "Map",
-                                              "ViewMap"};
+constexpr std::string_view kPlainButtons[] = {
+    "Options",  "Exit",         "ExitToWindows", "ExitToMainMenu",
+    "Restart",  "Resume",       "GameInfo",      "Proceed",
+    "Previous", "Play",         "LoadSkirmish",  "PlayerSide",
+    "MainMenu", "HostGame",     "Join",          "EnterTCPIPAddress",
+    "Update",   "OK",           "Cancel",        "ChangeUser",
+    "NextPage", "PreviousPage", "LoadGame",      "SaveGame",
+    "Map",      "ViewMap"
+};
 
 struct MovieBox {
     std::string_view name;
@@ -198,6 +198,7 @@ bool chooser_message(const MenuEvent& event, bool& dragging, WindowMessage& mess
 
 int32_t menu_key(uint32_t keycode) noexcept {
     switch (keycode) {
+    case ',':
     case '\b':
     case menu_keys::left_shift:
     case menu_keys::right_shift:
@@ -290,6 +291,9 @@ struct MenuInput::Records {
     const oa::AssetStore* demo{};
     std::string notice{};
     MenuAction action{};
+    bool options_available{};
+    bool options_requested{};
+    bool information_requested{};
     std::string help_text{};
     std::string choice{};
     std::vector<std::string> reports{};
@@ -595,6 +599,14 @@ struct MenuInput::Records {
     /// The menu hears a control it holds was activated.
     void clicked(oa_ref32 source) {
         const std::string name = name_of(source);
+        if (options_available && same_name(name, "Options")) {
+            options_requested = true;
+            return;
+        }
+        if (options_available && same_name(name, "GameInfo")) {
+            information_requested = true;
+            return;
+        }
         if (!demo && same_name(name, "PlayStory")) {
             action = MenuAction::story;
             return;
@@ -2873,6 +2885,23 @@ int32_t MenuInput::pointer_x() const noexcept {
 
 int32_t MenuInput::pointer_y() const noexcept {
     return records_->pointer_y;
+}
+
+void MenuInput::enable_options() {
+    records_->options_available = true;
+}
+
+bool MenuInput::take_options() {
+    return std::exchange(records_->options_requested, false);
+}
+
+bool MenuInput::take_information() {
+    return std::exchange(records_->information_requested, false);
+}
+
+void MenuInput::point(int32_t x, int32_t y) {
+    records_->pointer_x = x;
+    records_->pointer_y = y;
 }
 
 bool MenuInput::quit() const noexcept {

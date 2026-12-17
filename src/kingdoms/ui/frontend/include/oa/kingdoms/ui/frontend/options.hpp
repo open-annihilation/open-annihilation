@@ -313,6 +313,9 @@ struct OptionsHooks {
     const char* (*reject_text)(int32_t code){};
     /// Shows the exit explanation. A null line shows the empty explanation. The exit explainer binds this.
     void (*explain)(const char* text){};
+    /// Optional window-size chooser for the software page, including Desktop.
+    /// Without it the display supplies the page's fixed list of modes.
+    void (*show_sizes)(void* context, VisualPage& page, bool changed){};
 };
 
 /// Binds the visual options page: builds its base and stores the visual

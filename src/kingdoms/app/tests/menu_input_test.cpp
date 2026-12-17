@@ -381,6 +381,25 @@ void a_button_let_go_off_it_does_nothing() {
     OA_CHECK(!menu.quit());
 }
 
+/// Only an installed dialog can be requested, and a request is consumed once.
+void information_request() {
+    auto root = main_menu();
+    root.children[options].name = span("GameInfo");
+    MenuInput menu(root);
+    (void)menu.handle(press(553, 434));
+    (void)menu.handle(release(553, 434));
+    OA_CHECK(!menu.take_information());
+    menu.enable_options();
+    (void)menu.handle(press(553, 434));
+    OA_CHECK(!menu.take_information());
+    (void)menu.handle(release(553, 434));
+    OA_CHECK(!menu.take_options());
+    OA_CHECK(menu.take_information());
+    OA_CHECK(!menu.take_information());
+    menu.point(150, 267);
+    OA_CHECK(menu.pointer_x() == 150 && menu.pointer_y() == 267);
+}
+
 void the_screen_receives_the_other_controls() {
     MenuInput menu(main_menu());
     (void)menu.handle(press(553, 434));
@@ -973,6 +992,7 @@ void captions_and_keys_are_translated() {
     OA_CHECK(menu_key('0') == '0');
     OA_CHECK(menu_key('9') == '9');
     OA_CHECK(menu_key(' ') == ' ');
+    OA_CHECK(menu_key(',') == ',');
     OA_CHECK(menu_key('A') == 0);
     OA_CHECK(menu_key('{') == 0);
     OA_CHECK(menu_key(8) == 8);
@@ -1077,6 +1097,18 @@ void the_input_file_is_read_step_by_step() {
     OA_CHECK(!read_input_script(R"({"view_unit":"54","steps":[]})").problem.empty());
     OA_CHECK(!read_input_script("steps").problem.empty());
     OA_CHECK(
+        read_input_script(
+            R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":511,"keycode":44}]}]})"
+        )
+            .problem.empty()
+    );
+    OA_CHECK(
+        !read_input_script(
+             R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":512,"keycode":44}]}]})"
+        )
+             .problem.empty()
+    );
+    OA_CHECK(
         read_input_script(R"({"step": []})").problem == "The input file has no list of steps."
     );
     const std::string late =
@@ -1137,6 +1169,7 @@ int main() {
     solo_monarch_choice();
     solo_balance_choice();
     play_accepts_enter_or_release_over_the_button();
+    information_request();
     escape_clicks_what_the_help_text_names();
     player_names_follow_the_edit_control();
     captions_and_keys_are_translated();

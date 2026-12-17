@@ -15,6 +15,7 @@
 
 #include "oa/test/check.hpp"
 #include "oa/test/kingdoms_frame.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -23,13 +24,17 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <initializer_list>
 #include <random>
+#include <utility>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -105,6 +110,410 @@ std::string run_from_environment() {
     std::cout.rdbuf(previous);
     OA_CHECK(status == 0);
     return output.str();
+}
+
+/// Each launch has its own dialog but shares the same scratch profile.
+void options_profile(const std::filesystem::path& folder) {
+    namespace prefs = oa::platform::preferences;
+    const auto root = oa::test::make_scratch_directory("kingdoms-options");
+    const auto file = root / "profile.conf";
+    const auto events = root / "input.json";
+    const auto snapshot = root / "menu.ppm";
+    const std::array<std::string, 3> words{"--skip-intro", "--mute", "--preferences-file"};
+    auto play = [&](const std::string& steps,
+                    size_t frames,
+                    bool headless = true,
+                    bool user_profile = false) {
+        std::filesystem::remove(snapshot);
+        std::ofstream(events) << "{\"steps\":[" << steps << "]}";
+        oa::app::GameStartFacts facts;
+        facts.folder = folder;
+        facts.command_words = std::span{words}.first(user_profile ? 2 : words.size());
+        facts.headless = headless;
+        facts.input_events = events;
+        if (!user_profile)
+            facts.preferences_file = file;
+        facts.frame_limit = frames;
+        facts.snapshot = snapshot;
+        std::ostringstream out;
+        auto* previous = std::cout.rdbuf(out.rdbuf());
+        auto status = oa::kingdoms::app::start_from_command_line(facts);
+        std::cout.rdbuf(previous);
+        OA_CHECK(status == 0);
+        return out.str();
+    };
+    const std::string open =
+        R"({"frame":1,"events":[{"kind":"button_down","x":553,"y":434},{"kind":"button_up"}]},)";
+    const std::string sound =
+        R"({"frame":2,"events":[{"kind":"button_down","x":355,"y":125},{"kind":"button_up"}]},)"
+        R"({"frame":3,"events":[{"kind":"button_down","x":269,"y":222},{"kind":"button_up"}]},)";
+    const std::string enter =
+        R"({"frame":4,"events":[{"kind":"key_down","scancode":40,"keycode":13}]})";
+    const std::string cancel =
+        R"({"frame":4,"events":[{"kind":"key_down","scancode":41,"keycode":27}]})";
+    const std::string report = "Options page interfaceoptions\nOptions page soundoptions\n";
+    prefs::save(file, {{"keep", "value"}});
+    OA_CHECK(play(open + sound + enter, 4).ends_with(report + "Options saved\n"));
+    const auto saved = prefs::load(file);
+    OA_CHECK(saved.contains("SoundOptions\\SpeechFXOn"));
+    if (saved.contains("SoundOptions\\SpeechFXOn"))
+        OA_CHECK(saved.at("SoundOptions\\SpeechFXOn") == "0");
+    OA_CHECK(saved.at("keep") == "value");
+    OA_CHECK(play(open + sound + cancel, 4).ends_with(report + "Options cancelled\n"));
+    OA_CHECK(prefs::load(file) == saved);
+    OA_CHECK(play(open + sound + enter, 4).ends_with(report + "Options saved\n"));
+    auto restored = prefs::load(file);
+    OA_CHECK(restored["SoundOptions\\SpeechFXOn"] == "1");
+
+    // Move off the panel before comparing the open pages.
+    const std::string parked = R"({"frame":4,"events":[{"kind":"pointer_move","x":1,"y":1}]})";
+    const std::string preview =
+        R"({"frame":1,"events":[{"kind":"pad_down","button":"start"}]},)"
+        R"({"frame":2,"events":[{"kind":"button_down","x":188,"y":137},{"kind":"button_up"}]},)";
+    const std::string preview_report = "Game information preview page gamesettings\n";
+    auto bytes = [&] {
+        std::ifstream input(snapshot, std::ios::binary);
+        std::ostringstream pixels;
+        pixels << input.rdbuf();
+        OA_CHECK(!pixels.str().empty());
+        return pixels.str();
+    };
+    auto picture = [&](const std::string& prefix) {
+        OA_CHECK(play(prefix + parked, 4).ends_with(preview_report));
+        return bytes();
+    };
+    const auto initial = picture(preview);
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "150";
+    prefs::save(file, restored);
+    OA_CHECK(picture(preview) == initial);
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "200";
+    prefs::save(file, restored);
+    OA_CHECK(picture(preview) != initial);
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "20";
+    prefs::save(file, restored);
+    const auto minimum = picture(preview);
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "21";
+    prefs::save(file, restored);
+    OA_CHECK(picture(preview) != minimum);
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "1";
+    prefs::save(file, restored);
+    OA_CHECK(picture(preview) == minimum);
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "499";
+    prefs::save(file, restored);
+    const auto below_maximum = picture(preview);
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "500";
+    prefs::save(file, restored);
+    const auto maximum = picture(preview);
+    OA_CHECK(maximum != below_maximum);
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "501";
+    prefs::save(file, restored);
+    OA_CHECK(picture(preview) == maximum);
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "20";
+    prefs::save(file, restored);
+    const std::string skirmish =
+        R"({"frame":1,"events":[{"kind":"pointer_move","x":121,"y":298},{"kind":"pad_down","button":"start"}]},)"
+        R"({"frame":2,"events":[{"kind":"button_down","x":188,"y":137},{"kind":"button_up"}]},)";
+    const auto fixed = picture(skirmish);
+    OA_CHECK(fixed != minimum);
+    restored["GameOptions\\RandomStartLocations"] = "1";
+    prefs::save(file, restored);
+    const auto random = picture(skirmish);
+    OA_CHECK(random != fixed);
+    restored["GameOptions\\MonarchDeath"] = "0";
+    prefs::save(file, restored);
+    const auto expendable = picture(skirmish);
+    OA_CHECK(expendable != random);
+    OA_CHECK(picture(preview) == minimum);
+    restored["GameOptions\\MappingOn"] = "0";
+    prefs::save(file, restored);
+    const auto revealed = picture(skirmish);
+    OA_CHECK(revealed != expendable);
+    restored["GameOptions\\LosOn"] = "0";
+    prefs::save(file, restored);
+    OA_CHECK(picture(skirmish) != revealed);
+
+    // Hold the modifier across frames, dismiss the overlay, then try a
+    // plain comma after releasing the modifier. Try both shortcuts on each
+    // page, with both devices and both sides of the keyboard represented.
+    const std::string comma =
+        R"({"kind":"key_down","scancode":54,"keycode":44},{"kind":"key_up","scancode":54,"keycode":44})";
+    const std::string escape =
+        R"({"kind":"key_down","scancode":41,"keycode":27},{"kind":"key_up","scancode":41,"keycode":27})";
+    const auto chord = [&](int frame, int scan, int code, bool show) {
+        const auto key = R"(,"scancode":)" + std::to_string(scan) + R"(,"keycode":)" +
+                         std::to_string(code) + "}";
+        auto steps = R"({"frame":)" + std::to_string(frame) + R"(,"events":[{"kind":"key_down")" +
+                     key + "]}," + R"({"frame":)" + std::to_string(frame + 1) + R"(,"events":[)" +
+                     comma + R"(,{"kind":"key_up")" + key;
+        if (show)
+            steps += R"(]},{"frame":)" + std::to_string(frame + 2) + R"(,"events":[)";
+        else
+            steps += ",";
+        return steps + escape + "," + comma + "]}";
+    };
+    const auto through_settings = [&](bool headless) {
+        // Capture the returned page through SDL. Without a window, save
+        // the edit and close the preview to prove input reached them again.
+        prefs::save(
+            file,
+            {{"VisualOptions\\InGameScreenWidth", "640"},
+             {"VisualOptions\\InGameScreenHeight", "480"}}
+        );
+        const auto check = [&](const std::string& prefix,
+                               const std::string& page,
+                               const std::string& menu,
+                               bool info) {
+            const auto start = prefix + parked;
+            std::string before;
+            if (!headless) {
+                OA_CHECK(play(start, 4, false).ends_with(page));
+                before = bytes();
+            }
+            const auto visit = "OA screen oa_settings\nOA screen " + menu + "\n";
+            const auto ctrl =
+                info ? chord(5, 228, 1073742052, !headless) : chord(5, 224, 1073742048, !headless);
+            const auto cmd =
+                info ? chord(8, 231, 1073742055, false) : chord(8, 227, 1073742051, false);
+            auto script = start + "," + ctrl + "," + cmd;
+            auto expected = page + visit + visit;
+            if (headless) {
+                script += info ? R"(,{"frame":10,"events":[{"kind":"pad_down","button":"b"}]})"
+                               : R"(,{"frame":10,"events":[{"kind":"pad_down","button":"a"}]})";
+                expected += info ? "Game information closed\n" : "Options saved\n";
+            }
+            const auto result = play(script, 10, headless);
+            if (!result.ends_with(expected))
+                std::cerr << result;
+            OA_CHECK(result.ends_with(expected));
+            if (!headless)
+                OA_CHECK(bytes() == before);
+        };
+        check(open + sound, report, "mainmenu1", false);
+        if (headless)
+            OA_CHECK(prefs::load(file)["SoundOptions\\SpeechFXOn"] == "0");
+        check(preview, preview_report, "f2menusingleplayer", true);
+    };
+    through_settings(true);
+
+    // Exercise the installed page selectors, defaults, check boxes and
+    // adjustment buttons. Changes to all four pages must survive the switch.
+    auto click = [](int x, int y) {
+        return R"({"kind":"button_down","x":)" + std::to_string(x) + R"(,"y":)" +
+               std::to_string(y) + R"(},{"kind":"button_up"})";
+    };
+    auto sequence = [&](int frame, std::initializer_list<std::pair<int, int>> points) {
+        auto events_text = R"({"frame":)" + std::to_string(frame) + R"(,"events":[)";
+        for (const auto& [x, y] : points)
+            events_text += click(x, y) + ",";
+        events_text.pop_back();
+        return events_text + "]}";
+    };
+    // Both a period and a system key leave Credits. After returning from
+    // setup, the click following either key in the same queue reaches Options.
+    const auto after_movie = [&](const std::string& interrupt) {
+        const auto events = sequence(1, {{121, 298}}) + "," + sequence(2, {{78, 432}}) + "," +
+                            R"({"frame":3,"events":[)" + click(159, 107) + "," + interrupt + "," +
+                            click(553, 434) + "," + escape + "]}";
+        return play(events, 3);
+    };
+    const std::string returned = "Options page interfaceoptions\nOptions cancelled\n";
+    const auto period = after_movie(R"({"kind":"key_down","scancode":55,"keycode":46})");
+    OA_CHECK(period.ends_with("Movies\\Credits.bik finished. MainMenu1.gui\n" + returned));
+    // Left Alt interrupts before the first movie frame is presented.
+    const auto alt = after_movie(R"({"kind":"key_down","scancode":226,"keycode":1073742050})");
+    OA_CHECK(alt.ends_with(returned));
+
+    prefs::save(file, {});
+    const auto music = open + sequence(2, {{275, 125}}) + ",";
+    OA_CHECK(play(music + parked, 4).ends_with("Options page musicoptions\n"));
+    const auto page = bytes();
+    OA_CHECK(page.starts_with("P6\n640 480\n255\n"));
+    // The cursor is undimmed and the uncovered menu behind the page is dimmed.
+    OA_CHECK(page.substr(15 + 3 * (6 * 640 + 6), 3) == "\x31\x39\x18");
+    OA_CHECK(page.substr(15 + 3 * (450 * 640 + 600), 3) == "\x42\x42\x31");
+
+    // The first held track repeat should paint the same position as two
+    // separate presses. Releasing ends the repeat, even away from the track.
+    const auto twice = sequence(3, {{283, 223}, {283, 223}});
+    OA_CHECK(play(music + twice, 4).ends_with("Options page musicoptions\n"));
+    const auto released = bytes();
+    const auto held = music + R"({"frame":3,"events":[{"kind":"button_down","x":283,"y":223}]})";
+    OA_CHECK(play(held, 34).ends_with("Options page musicoptions\n"));
+    const auto waiting = bytes();
+    OA_CHECK(play(held, 35).ends_with("Options page musicoptions\n"));
+    OA_CHECK(bytes() != waiting);
+    OA_CHECK(play(held + R"(,{"frame":35,"events":[{"kind":"button_up"}]})", 40)
+                 .ends_with("Options page musicoptions\n"));
+    OA_CHECK(bytes() == released);
+    // After 29 track pulses the arrow press and the next pulse both
+    // wait. The second pulse moves one step. Compare at the same pointer
+    // position with ordinary track clicks checked by the screen tests.
+    auto volume_picture = [&](const std::string& prefix, int frame) {
+        const auto stop =
+            R"(,{"frame":)" + std::to_string(frame) +
+            R"(,"events":[{"kind":"button_up"},{"kind":"pointer_move","x":1,"y":1}]})";
+        OA_CHECK(play(prefix + stop, frame).ends_with("Options page musicoptions\n"));
+        return bytes();
+    };
+    const auto once = volume_picture(held, 4);
+    const auto after_two = volume_picture(music + twice, 4);
+    OA_CHECK(once != after_two);
+    const auto transfer = held + R"(,{"frame":32,"events":[{"kind":"button_up"},)"
+                                 R"({"kind":"button_down","x":)";
+    const std::string row = R"(,"y":223}]})";
+    for (const std::string side : {"268", "414"}) {
+        const auto arrow = transfer + side + row;
+        OA_CHECK(volume_picture(arrow, 33) == once);
+        OA_CHECK(volume_picture(arrow, 34) == (side == "268" ? after_two : page));
+    }
+
+    // Start with an edit on Sound, answer the cursor question, and then
+    // save the dialog or discard all changes. Enter alone must leave the
+    // question open so that the following answer still goes to it.
+    const std::string ask = open + sound + sequence(4, {{425, 125}, {446, 266}}) + ",";
+    auto answer_cursor =
+        [&](const char* language, const std::string& answer, bool keep, bool save) {
+            prefs::save(file, {{"InterfaceOptions\\Language", language}});
+            const auto original = prefs::load(file);
+            const auto script =
+                ask +
+                R"({"frame":5,"events":[{"kind":"key_down","scancode":40,"keycode":13},)"
+                R"({"kind":"key_up","scancode":40,"keycode":13}]},)"
+                R"({"frame":6,"events":[)" +
+                answer + "]}," + sequence(7, {{save ? 500 : 139, 368}});
+            const auto text = play(script, 7);
+            const auto result = save ? "Options saved\n" : "Options cancelled\n";
+            OA_CHECK(text.ends_with(
+                std::string("Options page okcancel\nOptions page visualoptions\n") + result
+            ));
+            auto profile = prefs::load(file);
+            if (save) {
+                OA_CHECK(profile["RendererOptions\\UseHardwareCursor"] == (keep ? "1" : "0"));
+                OA_CHECK(profile["SoundOptions\\SpeechFXOn"] == "0");
+                OA_CHECK(profile["InterfaceOptions\\Language"] == language);
+            } else {
+                OA_CHECK(profile == original);
+            }
+        };
+    const std::string a = R"({"kind":"key_down","scancode":4,"keycode":97})";
+    const std::string c = R"({"kind":"key_down","scancode":6,"keycode":99})";
+    const std::string o = R"({"kind":"key_down","scancode":18,"keycode":111})";
+    answer_cursor("english", escape, false, true);
+    answer_cursor("english", click(500, 300), true, true);
+    answer_cursor("english", click(140, 300), false, true);
+    answer_cursor("english", o, true, false);
+    answer_cursor("english", c, false, true);
+    answer_cursor("german", a, false, true);
+    answer_cursor("german", o, true, true);
+    answer_cursor("french", c, true, true);
+    answer_cursor("french", a, false, true);
+
+    const auto controls =
+        open +
+        sequence(
+            2,
+            {{320, 330},
+             {414, 201},
+             {414, 223},
+             {414, 245},
+             {414, 267},
+             {269, 289},
+             {447, 289},
+             {275, 125}}
+        ) +
+        "," + sequence(3, {{321, 330}, {268, 223}, {269, 200}, {355, 125}}) + "," +
+        sequence(4, {{321, 330}, {414, 245}, {269, 222}, {269, 200}, {425, 125}}) + "," +
+        sequence(
+            5,
+            {{321, 330},
+             {394, 200},
+             {446, 244},
+             {446, 222},
+             {269, 222},
+             {269, 266},
+             {269, 244},
+             {446, 266}}
+        ) +
+        ",";
+    prefs::save(file, {});
+    const auto answered =
+        controls + R"({"frame":6,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},)" +
+        sequence(7, {{446, 266}}) + "," +
+        R"({"frame":8,"events":[{"kind":"key_down","scancode":40,"keycode":13}]},)" +
+        sequence(9, {{500, 300}, {210, 125}, {500, 368}});
+    OA_CHECK(
+        play(answered, 9)
+            .ends_with("Options page visualoptions\nOptions page interfaceoptions\nOptions saved\n")
+    );
+    auto chosen = prefs::load(file);
+    OA_CHECK(chosen["InterfaceOptions\\GameSpeed"] == "11");
+    OA_CHECK(chosen["InterfaceOptions\\ScrollSpeed"] == "33");
+    OA_CHECK(chosen["InterfaceOptions\\TextScrollTime"] == "11");
+    OA_CHECK(chosen["InterfaceOptions\\MaxTextLines"] == "11");
+    OA_CHECK(chosen["InterfaceOptions\\ChatLevel"] == "0");
+    OA_CHECK(chosen["InterfaceOptions\\UseLeftClickIface"] == "0");
+    OA_CHECK(chosen["MusicOptions\\MusicOn"] == "0");
+    OA_CHECK(chosen["SoundOptions\\SoundMode"] == "0");
+    OA_CHECK(chosen["SoundOptions\\SpeechFXOn"] == "0");
+    OA_CHECK(chosen["VisualOptions\\PixelSamplingRate"] == "0");
+    OA_CHECK(chosen["VisualOptions\\DisplayDamageBars"] == "1");
+    OA_CHECK(chosen["VisualOptions\\DoShading"] == "0");
+    OA_CHECK(chosen["VisualOptions\\DrawShadows"] == "0");
+    OA_CHECK(chosen["VisualOptions\\AntiAlias"] == "0");
+    OA_CHECK(chosen["RendererOptions\\UseHardwareCursor"] == "1");
+    OA_CHECK(chosen["VisualOptions\\InGameScreenWidth"] == "800");
+    OA_CHECK(chosen["VisualOptions\\InGameScreenHeight"] == "600");
+    OA_CHECK(play(
+                 preview +
+                     sequence(
+                         3, {{250, 119}, {334, 119}, {210, 180}, {440, 182}, {440, 280}, {476, 350}}
+                     ),
+                 3
+    )
+                 .ends_with("Game information closed\n"));
+    OA_CHECK(prefs::load(file) == chosen);
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    // The saved size reaches the real SDL window, including the first
+    // launch after pressing OK. An invalid pair leaves the menu at 640x480.
+    OA_CHECK(play("", 2, false).find("The frame is presented in the window.") != std::string::npos);
+    OA_CHECK(bytes().starts_with("P6\n800 600\n255\n"));
+    chosen["VisualOptions\\InGameScreenWidth"] = "8193";
+    prefs::save(file, chosen);
+    (void)play("", 2, false);
+    OA_CHECK(bytes().starts_with("P6\n640 480\n255\n"));
+    prefs::save(file, {});
+    // Opening the menu at its own default size is not a player resize.
+    OA_CHECK(
+        play(open + sequence(2, {{425, 125}, {500, 368}}), 4, false).ends_with("Options saved\n")
+    );
+    OA_CHECK(prefs::load(file)["VisualOptions\\InGameScreenWidth"] == "0");
+    prefs::use_location_roots(
+        prefs::LocationLayout::linux, {.config_home = root / "config", .home = root}
+    );
+    const auto user_file = prefs::default_file();
+    OA_CHECK(play(open + sound + enter, 4, true, true).ends_with("Options saved\n"));
+    OA_CHECK(!std::filesystem::exists(user_file));
+    OA_CHECK(play(open + sound + enter, 4, false, true).ends_with("Options saved\n"));
+    OA_CHECK(prefs::load(user_file)["SoundOptions\\SpeechFXOn"] == "0");
+    prefs::use_location_roots(prefs::LocationLayout::host);
+
+    // The system cursor is separate from the window snapshot. At startup
+    // the saved choice must already apply even before any pointer event.
+    prefs::save(file, {});
+    (void)play("", 2, false);
+    const auto software = bytes();
+    prefs::save(file, {{"RendererOptions\\UseHardwareCursor", "1"}});
+    (void)play("", 2, false);
+    const auto hardware = bytes();
+    OA_CHECK(hardware != software);
+    (void)play(parked, 4, false);
+    OA_CHECK(bytes() == hardware);
+    through_settings(false);
+    OA_CHECK(play(open + sequence(2, {{425, 125}, {394, 200}, {500, 368}}), 4, false)
+                 .ends_with("Options saved\n"));
+    OA_CHECK(bytes().starts_with("P6\n800 600\n255\n"));
+#endif
+    std::filesystem::remove_all(root);
 }
 
 /// Sends the installed selection shortcuts before leaving each match.
@@ -847,6 +1256,7 @@ int main(int argc, char** argv) {
         OA_CHECK(err == "The main menu names no background picture.\n");
         return oa::test::check_exit_status();
     }
+    options_profile(installed);
     check_skirmish_start(installed, folder);
     std::error_code error;
     std::filesystem::remove_all(folder, error);

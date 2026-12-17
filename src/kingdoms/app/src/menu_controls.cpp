@@ -490,7 +490,10 @@ std::string draw_control(
     const bool is_static = control.kind == gui::Kind::static_widget;
     const bool drawable =
         is_static || control.kind == gui::Kind::button || control.kind == gui::Kind::check_box ||
-        control.kind == gui::Kind::radio_button || control.kind == gui::Kind::window;
+        control.kind == gui::Kind::radio_button || control.kind == gui::Kind::window ||
+        control.kind == gui::Kind::scroll_button || control.kind == gui::Kind::slider ||
+        control.kind == gui::Kind::dialog || control.kind == gui::Kind::panel ||
+        control.kind == gui::Kind::group_box;
     const auto [text, style] = state_caption(control, version);
     if (is_static) {
         line += ", font " + (control.font.name.text.empty() ? "none" : control.font.name.text);

@@ -3,6 +3,7 @@
 
 // Battle menus, settings rows and the saved-game preview.
 #include "oa/kingdoms/ui/ingame_menus.hpp"
+#include "oa/kingdoms/ui/ingame_menus/settings_rows.hpp"
 
 #include "oa/base/bytes.hpp"
 #include "oa/kingdoms/ui/gui/dialog.hpp"
@@ -374,19 +375,13 @@ ui_bind_game_settings(frontend::InformationPage& page, frontend::GameInformation
         auto& item = ui_read_setting_row(m, label(m, key), value);
         need(s.place_row, "place row")(s.context, list, item);
     };
-    const auto& options = m.settings;
-    row("Line of Sight:", label(m, options.los_on ? "On" : "Off"));
-    row("Map Revealed:", label(m, options.mapping_on ? "No" : "Yes"));
-    if (kind != single_player) {
-        if (options.monarch_death == OA_KINGDOMS_MONARCH_DEATH_OFF)
-            row("Monarch Expendable:", label(m, "Yes"));
-        else if (options.monarch_death == OA_KINGDOMS_MONARCH_DEATH_ON)
-            row("Monarch Expendable:", label(m, "No"));
-        row("Start Locations:", label(m, options.random_start_locations ? "Random" : "Fixed"));
-    }
-    row("Map:", label(m, need(m.hooks.map_name, "map name")(m.hooks.context, m.game.mission)));
-    const auto units = std::to_string(options.unit_modulus);
-    row("Max Units:", units.c_str());
+    settings_rows(
+        m.settings,
+        kind == single_player,
+        [&] { return need(m.hooks.map_name, "map name")(m.hooks.context, m.game.mission); },
+        [&](const char* name) { return label(m, name); },
+        row
+    );
     gui::gui_select_list_index(list, 0, m.selection);
     return page;
 }

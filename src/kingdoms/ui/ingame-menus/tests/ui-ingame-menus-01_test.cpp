@@ -4629,6 +4629,15 @@ void check_settings() {
         f.rules.mapping_on = c.options_mapping;
         f.guide.left = c.guide_left;
         f.guide.top = c.guide_top;
+        // Without a briefing, opening Game Information must show this same
+        // mission's settings immediately, including the multiplayer-only rows.
+        Fixture shell;
+        shell.kind = f.kind;
+        shell.rules = f.rules;
+        shell.briefing = 0;
+        OA_CHECK(ui_open_game_information(shell.menus) == 300);
+        OA_CHECK(shell.paths.size() == 2 && shell.paths.back() == "guis\\GameSettings.gui");
+        OA_CHECK(shell.bound == 0);
         const auto patch = changes(c, settings_changes);
         const auto expected = after(f.list, patch, settings_list);
         const auto pattern = after(f.pattern, patch, settings_pattern);
@@ -4652,6 +4661,7 @@ void check_settings() {
                     const char* text =
                         arg.buffer == settings_labels ? labels[arg.offset / 32] : units[index];
                     OA_CHECK(column < f.captions.size() && f.captions[column].text == text);
+                    OA_CHECK(column < shell.captions.size() && shell.captions[column].text == text);
                     ++column;
                 }
             }
@@ -4661,6 +4671,7 @@ void check_settings() {
         OA_CHECK(
             column == f.captions.size() && f.list.item_count == static_cast<int32_t>(column / 2)
         );
+        OA_CHECK(shell.captions.size() == column && shell.list.item_count == f.list.item_count);
         ++index;
     }
     for (const auto& c : setting_row_cases) {

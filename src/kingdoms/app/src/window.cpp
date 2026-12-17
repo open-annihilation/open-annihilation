@@ -13,6 +13,8 @@
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/platform/machine.hpp"
+#include "oa/platform/display_modes/sdl.hpp"
+#include "oa/kingdoms/present/palette.hpp"
 #include "oa/platform/render_probe.hpp"
 #include "oa/platform/screen_reader.hpp"
 #include "oa/platform/screen_reader/speech.hpp"
@@ -85,6 +87,7 @@ void write_read_back(SDL_Renderer* renderer, const std::filesystem::path& path) 
 
 struct Window::Parts {
     SDL_Window* window{};
+    std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> cursor{nullptr, SDL_DestroyCursor};
     oa::app::RendererHost host{};
     oa::app::TiledTexture texture{};
     /// SDL subsystems opened by this window, including those shared with the shell.
@@ -126,13 +129,56 @@ void Window::open(const char* title, int32_t width, int32_t height) {
     // Gamepads are optional. SDL sends one added event per connected pad.
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD))
         parts.subsystems |= SDL_INIT_GAMEPAD;
-    parts.window = SDL_CreateWindow(title, width, height, 0);
+    parts.window = SDL_CreateWindow(title, width, height, SDL_WINDOW_RESIZABLE);
     if (parts.window == nullptr)
         throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
     parts.host.create(parts.window);
     // The game draws the pointer's cursor into its frame.
     if (!SDL_HideCursor())
         throw std::runtime_error(std::string("SDL_HideCursor: ") + SDL_GetError());
+}
+
+oa::platform::display_modes::DisplayReport Window::display() const {
+    return oa::platform::display_modes::read_display(SDL_GetDisplayForWindow(parts_->window));
+}
+
+oa::platform::display_modes::Size Window::size() const {
+    oa::platform::display_modes::Size result{};
+    SDL_GetWindowSize(parts_->window, &result.width, &result.height);
+    return result;
+}
+
+void Window::resize(oa::platform::display_modes::Size size) {
+    if (size == oa::platform::display_modes::Size{})
+        size = display().desktop.size;
+    if (size.width > 0 && size.height > 0 &&
+        !SDL_SetWindowSize(parts_->window, size.width, size.height))
+        throw std::runtime_error(std::string("Window size: ") + SDL_GetError());
+}
+
+bool Window::show_cursor(const present::surface::Frame* picture) {
+    if (!picture) {
+        SDL_HideCursor();
+        return false;
+    }
+    if (!parts_->cursor) {
+        // SDL copies the 1-5-5-5 picture and its colour key into the cursor.
+        const int width = picture->width();
+        const int height = picture->height();
+        auto* surface = SDL_CreateSurfaceFrom(
+            width,
+            height,
+            SDL_PIXELFORMAT_XRGB1555,
+            output::FrameAccess::pixels(*picture),
+            output::FrameAccess::pitch(*picture)
+        );
+        if (!surface)
+            return false;
+        if (SDL_SetSurfaceColorKey(surface, true, present::palette::transparent_sample))
+            parts_->cursor.reset(SDL_CreateColorCursor(surface, width / 2, height / 2));
+        SDL_DestroySurface(surface);
+    }
+    return parts_->cursor && SDL_SetCursor(parts_->cursor.get()) && SDL_ShowCursor();
 }
 
 void Window::read_menu(const oa::ui::kit::DisplayList& buttons, int focus) {
@@ -274,6 +320,7 @@ namespace {
     case SDL_EVENT_KEY_UP:
         made.system = (event.key.mod & SDL_KMOD_ALT) != 0;
         made.key = static_cast<int32_t>(event.key.key);
+        made.primary = (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
         made.kind =
             event.type == SDL_EVENT_KEY_DOWN ? MenuEvent::Kind::key : MenuEvent::Kind::key_up;
         return made.system || made.key != 0;
@@ -426,6 +473,8 @@ void Window::close() noexcept {
     if (parts.window != nullptr) {
         if (reader::attached_to(parts.window))
             reader::detach();
+        // SDL restores its default cursor when the active cursor is freed.
+        parts.cursor.reset();
         SDL_DestroyWindow(parts.window);
         parts.window = nullptr;
     }

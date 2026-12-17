@@ -30,6 +30,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
   oa-app-shell-script-save
   oa-kingdoms-ui-screens-movies oa-audio-output
+  oa-kingdoms-ui-screens-options oa-kingdoms-ui-ingame-menus
   oa-kingdoms-data-defs-ai oa-kingdoms-data-defs-canbuild oa-kingdoms-data-defs-movement
   oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache
   oa-formats-palette-sets oa-kingdoms-data-defs-sides
@@ -49,7 +50,7 @@ if(OA_BUILD_PLATFORM)
   target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-audio-sdl oa-kingdoms-data-defs-misc
     oa-app-shell-render-host
-    oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
+    oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
     oa-ui-kit SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
@@ -181,9 +182,11 @@ if(BUILD_TESTING)
   endif()
   add_executable(oa-kingdoms-app-test tests/runtime_test.cpp)
   target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-formats-hpi oa-test-support oa-ui-settings
-    oa-kingdoms-present-output oa-kingdoms-present-surface oa-platform-shims
-    ${oa_kingdoms_app_test_pattern} oa-options oa-app-automation-input oa-formats-gui)
+    oa-kingdoms-present-output oa-kingdoms-present-surface oa-platform-shims oa-platform-display-modes
+    ${oa_kingdoms_app_test_pattern} oa-options oa-app-automation-input oa-formats-gui oa-test-game-data)
   add_test(NAME kingdoms-app COMMAND oa-kingdoms-app-test)
+  add_test(NAME kingdoms-app-options-artwork COMMAND oa-kingdoms-app-test --data)
+  oa_kingdoms_game_data_tests(kingdoms-app-options-artwork)
   # With the platform layer, the stand-in menu is also presented in a window
   # on SDL's dummy video driver and its software renderer, and the window
   # itself is tested: what it presents, read back from its renderer, its
@@ -232,6 +235,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-app-data-test tests/install_test.cpp)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-app oa-formats-hpi
+    oa-kingdoms-ui-screens-options
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   target_include_directories(oa-kingdoms-app-data-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-ui-screens-movies oa-kingdoms-platform
@@ -245,6 +249,7 @@ if(BUILD_TESTING)
     add_executable(oa-kingdoms-app-sound-test tests/game_sound_test.cpp)
     target_include_directories(oa-kingdoms-app-sound-test PRIVATE src)
     target_link_libraries(oa-kingdoms-app-sound-test PRIVATE oa-kingdoms-app oa-audio-sdl ${oa_kingdoms_app_test_pattern}
+      oa-kingdoms-ui-screens-options oa-platform-display-modes
       oa-kingdoms-audio-sound oa-kingdoms-audio-music oa-kingdoms-platform oa-platform-preferences
       oa-kingdoms-ui-screens-loadsave
       oa-kingdoms-ui-screens-movies oa-formats-gui oa-app-automation-input oa-ui-key-bindings
@@ -270,7 +275,7 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app-loadsave COMMAND oa-kingdoms-app-loadsave-test)
   if(OA_BUILD_PLATFORM)
     target_compile_definitions(oa-kingdoms-app-loadsave-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
-    target_link_libraries(oa-kingdoms-app-loadsave-test PRIVATE SDL3::SDL3)
+    target_link_libraries(oa-kingdoms-app-loadsave-test PRIVATE SDL3::SDL3 oa-platform-display-modes)
     set_tests_properties(kingdoms-app-loadsave PROPERTIES
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
@@ -1309,7 +1314,7 @@ if(BUILD_TESTING)
     # over each button, its help caption on the help line; Exit held, shown
     # pressed; Exit pressed, dragged off and let go off it, which does
     # nothing; Escape, which the main menu's help text gives no control;
-    # Options clicked and a movie button pressed, each not available yet;
+    # Options opened and cancelled before hovering over Play Story;
     # and Exit clicked, which ends the game with status 0 before the frames
     # asked for, so no snapshot is written. The pointer and hover runs move
     # the pointer just before their last frame, so that frame differs from
@@ -1378,10 +1383,75 @@ if(BUILD_TESTING)
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"key_down\", "
       "\"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, "
       "\"keycode\": 27}]}")
-    oa_kingdoms_input_check(menu-options-return 6 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
-      OUTPUT "OA screen oa_settings\nOA screen mainmenu1\n"
+    oa_kingdoms_input_check(menu-options-cancel 6 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
+      OUTPUT "Options page interfaceoptions\nOptions cancelled\n"
       STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"button_down\", \"x\": 553, \"y\": 434}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}, "
+      "{\"frame\": 4, \"events\": [{\"kind\": \"button_down\", \"x\": 139, \"y\": 369}, "
+      "{\"kind\": \"button_up\"}]}, "
+      "{\"frame\": 5, \"events\": [{\"kind\": \"pointer_move\", \"x\": 320, \"y\": 300}]}")
+    # Keep each open dialog and its dimmed background in the snapshot.
+    set(oa_options_steps "")
+    set(oa_options_output "")
+    foreach(page IN ITEMS
+        "options:2:553:434:019af176a9b3059ea715813d3a0067f3c828b9aa4261de9616b10b5dca6f3e34"
+        "soundoptions:3:355:125:66fed52b134d8217c35a3481a116bd682429550a05a660c35b4c6b5a9a27cff2"
+        "musicoptions:4:275:125:49de7ea93923e09b50144adb566b5fe8c227f4b605d9f17f64ae032ebf18262b"
+        "interfaceoptions:5:210:125:019af176a9b3059ea715813d3a0067f3c828b9aa4261de9616b10b5dca6f3e34"
+        "visualoptions:6:425:125:6780511f0426ee3ff335c13e5d465997f6793b54600799b6c21ed41ebbffa281")
+      string(REPLACE ":" ";" parts "${page}")
+      list(GET parts 0 scene)
+      list(GET parts 1 frame)
+      list(GET parts 2 x)
+      list(GET parts 3 y)
+      list(GET parts 4 digest)
+      if(scene STREQUAL "options")
+        set(label interfaceoptions)
+      else()
+        set(label "${scene}")
+        string(APPEND oa_options_steps ", ")
+      endif()
+      string(APPEND oa_options_output "Options page ${label}\n")
+      string(APPEND oa_options_steps
+        "{\"frame\":${frame},\"events\":[{\"kind\":\"button_down\",\"x\":${x},\"y\":${y}},"
+        "{\"kind\":\"button_up\"},{\"kind\":\"pointer_move\",\"x\":1,\"y\":1}]}")
+      math(EXPR frames "${frame} + 1")
+      oa_kingdoms_input_check(menu-open-${scene} ${frames} ${digest}
+        HEADLESS OUTPUT "${oa_options_output}" STEPS "${oa_options_steps}")
+    endforeach()
+    oa_kingdoms_input_check(menu-options 10 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
+      HEADLESS OUTPUT "Options page interfaceoptions\nOptions page musicoptions\n"
+      "Options page soundoptions\nOptions page visualoptions\nOptions page interfaceoptions\n"
+      "Options saved\n"
+      STEPS
+      "{\"frame\":2,\"events\":[{\"kind\":\"button_down\",\"x\":553,\"y\":434},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":3,\"events\":[{\"kind\":\"button_down\",\"x\":275,\"y\":125},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":4,\"events\":[{\"kind\":\"button_down\",\"x\":355,\"y\":125},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":5,\"events\":[{\"kind\":\"button_down\",\"x\":425,\"y\":125},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":6,\"events\":[{\"kind\":\"button_down\",\"x\":391,\"y\":199},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":7,\"events\":[{\"kind\":\"button_down\",\"x\":210,\"y\":125},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":8,\"events\":[{\"kind\":\"button_down\",\"x\":500,\"y\":368},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":9,\"events\":[{\"kind\":\"pointer_move\",\"x\":320,\"y\":300}]}")
+    oa_kingdoms_input_check(menu-pause-options 10 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
+      HEADLESS OUTPUT "OA screen f2menusingleplayer\nGame information preview page gamesettings\n"
+      "Game information closed\nOptions page interfaceoptions\nOptions cancelled\n"
+      "OA screen mainmenu1\n"
+      STEPS
+      "{\"frame\":2,\"events\":[{\"kind\":\"pad_down\",\"button\":\"start\"}]}, "
+      "{\"frame\":3,\"events\":[{\"kind\":\"button_down\",\"x\":188,\"y\":137},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":4,\"events\":[{\"kind\":\"button_down\",\"x\":334,\"y\":119},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":5,\"events\":[{\"kind\":\"button_down\",\"x\":476,\"y\":350},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":6,\"events\":[{\"kind\":\"button_down\",\"x\":104,\"y\":138},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":7,\"events\":[{\"kind\":\"button_down\",\"x\":139,\"y\":369},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":8,\"events\":[{\"kind\":\"button_down\",\"x\":450,\"y\":210},{\"kind\":\"button_up\"}]}, "
+      "{\"frame\":9,\"events\":[{\"kind\":\"pointer_move\",\"x\":320,\"y\":300}]}")
+    # The installed Options button opens the game dialog. Ctrl+, opens OA Settings.
+    oa_kingdoms_input_check(menu-options-return 6 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
+      OUTPUT "OA screen oa_settings\nOA screen mainmenu1\n"
+      STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"key_down\", \"scancode\": 224, \"keycode\": 1073742048}]}, "
+      "{\"frame\": 3, \"events\": [{\"kind\": \"key_down\", \"scancode\": 54, \"keycode\": 44}, "
+      "{\"kind\": \"key_up\", \"scancode\": 54, \"keycode\": 44}, "
+      "{\"kind\": \"key_up\", \"scancode\": 224, \"keycode\": 1073742048}]}, "
       "{\"frame\": 4, \"events\": [{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, "
       "{\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}]}, "
       "{\"frame\": 5, \"events\": [{\"kind\": \"pointer_move\", \"x\": 320, \"y\": 300}]}")

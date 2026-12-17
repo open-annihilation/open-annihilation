@@ -122,7 +122,8 @@ inline constexpr int32_t right_alt = 0x400000e6;
 } // namespace menu_keys
 
 /// The menu's key code of a key code as SDL gives it: its character for
-/// Enter, Escape, the space bar, a letter or a digit, or the code of a navigation key or F2; 0 for any other key,
+/// Enter, Escape, comma, the space bar, a letter or a digit, or the code
+/// of a navigation key or F2; 0 for any other key,
 /// which the menu does not take.
 ///
 /// @param keycode the key code
@@ -435,6 +436,16 @@ class MenuInput {
 
     /// The pointer's row.
     [[nodiscard]] int32_t pointer_y() const noexcept;
+
+    /// Connects the Options button when the dialog is installed.
+    void enable_options();
+    /// Consumes the request to open Options.
+    bool take_options();
+    /// Consumes the pause menu's request to show Game Information.
+    bool take_information();
+
+    /// Keeps the pointer position current while a dialog owns the mouse.
+    void point(int32_t x, int32_t y);
 
     /// True once Exit was clicked.
     [[nodiscard]] bool quit() const noexcept;

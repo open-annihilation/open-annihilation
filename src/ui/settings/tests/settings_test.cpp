@@ -383,7 +383,12 @@ void test_overlay() {
     OA_CHECK(overlay.key(Key::right));
     OA_CHECK(overlay.key(Key::enter) && overlay.switching() && switches == 1);
     overlay.open_menu("f2menuskirmish");
+    OA_CHECK(overlay.handle(Action::open_settings));
+    OA_CHECK(std::string_view(overlay.screen().id) == "oa_settings");
+    OA_CHECK(overlay.key(Key::escape));
+    OA_CHECK(std::string_view(overlay.screen().id) == "f2menuskirmish");
     OA_CHECK(overlay.touch(392, 204));
+    OA_CHECK(std::string_view(overlay.screen().id) == "oa_library");
     OA_CHECK(overlay.screen().locked);
     OA_CHECK(overlay.touch(361, 212));
     OA_CHECK(!overlay.switching() && switches == 1);

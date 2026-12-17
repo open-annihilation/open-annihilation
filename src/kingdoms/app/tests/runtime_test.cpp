@@ -32,6 +32,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include "oa/formats/hpi.hpp"
+#include "oa/test/game_data.hpp"
 
 #include <array>
 #include <filesystem>
@@ -302,6 +304,8 @@ int run_picture(
 ) {
     oa::app::GameStartFacts facts;
     facts.folder = folder;
+    // The window must use the fixture size even when the player saved another one.
+    facts.preferences_file = folder / "preferences.conf";
     const std::vector<std::string> words{"--game", "--game-dir"};
     facts.command_words = words;
     facts.headless = headless;
@@ -815,6 +819,26 @@ void movie_devices() {
     OA_CHECK(hooks.poll(hooks.context) == Event::character);
     OA_CHECK(hooks.poll(hooks.context) == Event::character);
     OA_CHECK(hooks.poll(hooks.context) == Event::system_key);
+    // The device keeps the menu chord and the cinema system key independent.
+    auto comma = [&](SDL_Keymod modifiers, bool system, bool primary) {
+        key.key.key = SDLK_COMMA;
+        key.key.mod = modifiers;
+        OA_CHECK(SDL_PushEvent(&key));
+        std::vector<app::MenuEvent> input;
+        OA_CHECK(window.pump(0, input));
+        OA_CHECK(input.size() == 1);
+        if (input.size() == 1) {
+            OA_CHECK(input[0].kind == app::MenuEvent::Kind::key);
+            OA_CHECK(input[0].key == ',');
+            OA_CHECK(input[0].system == system);
+            OA_CHECK(input[0].primary == primary);
+        }
+    };
+    comma(SDL_KMOD_NONE, false, false);
+    comma(SDL_KMOD_LCTRL, false, true);
+    comma(SDL_KMOD_RGUI, false, true);
+    comma(SDL_KMOD_RALT, true, false);
+    comma(SDL_KMOD_LALT | SDL_KMOD_RCTRL, true, true);
     for (const int code : {0, 0xd800, 0xdfff, 0x110000, app::menu_keys::left}) {
         cinema.input.push_back({app::MenuEvent::Kind::key, 0, 0, code});
         OA_CHECK(hooks.poll(hooks.context) == Event::other);
@@ -952,6 +976,55 @@ void a_close_request_ends_the_events() {
     OA_CHECK(window.pump(0));
 }
 
+/// Exercises SDL's real window size, rendered extent and cursor lifetime.
+void visual_choices_reach_the_window() {
+    using oa::platform::display_modes::Size;
+    oa::kingdoms::app::Window window;
+    window.open("Visual", 640, 480);
+    int count{};
+    auto** windows = SDL_GetWindows(&count);
+    OA_CHECK(count == 1);
+    if (count == 1)
+        OA_CHECK((SDL_GetWindowFlags(windows[0]) & SDL_WINDOW_RESIZABLE) != 0);
+    SDL_free(windows);
+    OA_CHECK((window.size() == Size{640, 480}));
+    window.resize({799, 601});
+    OA_CHECK((window.size() == Size{799, 601}));
+    Frame frame(640, 480);
+    OA_CHECK(presented(window, frame, true).starts_with("P6\n799 601\n255\n"));
+    for (Size invalid : {Size{0, 600}, Size{600, 0}, Size{-1, 480}, Size{320, -1}}) {
+        window.resize(invalid);
+        OA_CHECK((window.size() == Size{799, 601}));
+    }
+    const auto desktop = window.display().desktop.size;
+    OA_CHECK(desktop.width > 0 && desktop.height > 0);
+    window.resize({});
+    OA_CHECK(window.size() == desktop);
+
+    OA_CHECK(!SDL_CursorVisible());
+    Frame cursor(17, 13);
+    paint(cursor, 0x1084);
+    OA_CHECK(window.show_cursor(&cursor));
+    auto* shown = SDL_GetCursor();
+    OA_CHECK(shown && shown != SDL_GetDefaultCursor());
+    OA_CHECK(SDL_CursorVisible());
+    OA_CHECK(!window.show_cursor(nullptr));
+    OA_CHECK(!SDL_CursorVisible());
+    OA_CHECK(window.show_cursor(&cursor));
+    OA_CHECK(SDL_GetCursor() == shown);
+    OA_CHECK(SDL_InitSubSystem(SDL_INIT_VIDEO));
+    window.close();
+    OA_CHECK(SDL_GetCursor() == SDL_GetDefaultCursor());
+    OA_CHECK(SDL_WasInit(SDL_INIT_GAMEPAD) == 0);
+    OA_CHECK(SDL_WasInit(SDL_INIT_VIDEO) == SDL_INIT_VIDEO);
+    window.open("New window", 640, 480);
+    OA_CHECK(window.show_cursor(&cursor));
+    OA_CHECK(SDL_CursorVisible());
+    window.close();
+    OA_CHECK(SDL_GetCursor() == SDL_GetDefaultCursor());
+    SDL_Quit();
+}
+
 void the_bars_are_black() {
     oa::kingdoms::app::Window window;
     window.open("bars", 20, 20);
@@ -985,6 +1058,8 @@ int run_input(
 ) {
     oa::app::GameStartFacts facts;
     facts.folder = folder;
+    // The window must use the fixture size even when the player saved another one.
+    facts.preferences_file = folder / "preferences.conf";
     const std::vector<std::string> words{"--game", "--game-dir", "--input-events"};
     facts.command_words = words;
     facts.headless = headless;
@@ -1416,7 +1491,27 @@ void edition_selection() {
     expect_refused(invalid, out, err, "This folder does not hold a Kingdoms installation.");
 }
 
-int main() {
+/// A menu with its own artwork can still lack the pictures for a dialog.
+void missing_options_artwork() {
+    ControlsFolder stand_in;
+    oa::AssetStore assets(oa::test::require_kingdoms_game_directory("Options artwork"));
+    (void)assets.discover(oa::kingdoms_discovery_plan());
+    for (auto name : {"guis/Options.gui", "guis/InterfaceOptions.gui"}) {
+        const auto file = assets.read(name);
+        write_bytes(stand_in.path() / name, std::string(file.bytes.begin(), file.bytes.end()));
+    }
+    std::string out, err;
+    const auto input = stand_in.path() / "input.json";
+    write_bytes(input, clicks_and_escape());
+    OA_CHECK(run_input(stand_in.path(), true, 3, {}, input, out, err) == 1);
+    OA_CHECK(err.find("is not in this installation.") != std::string::npos);
+}
+
+int main(int argc, char** argv) {
+    if (oa::test::game_data_requested(argc, argv)) {
+        missing_options_artwork();
+        return oa::test::check_exit_status();
+    }
     edition_selection();
     terrain_failures();
     std::string out;
@@ -1614,6 +1709,7 @@ int main() {
     the_window_opens_and_releases_gamepads();
     a_close_request_ends_the_events();
     the_bars_are_black();
+    visual_choices_reach_the_window();
 #endif
     return oa::test::check_exit_status();
 }

@@ -176,7 +176,9 @@ VisualPage& ui_bind_visual_options(
 ) {
     need(hooks.prepare_page, "prepare_page")(page);
     page.window.calls = hooks.visual_methods;
-    need(hooks.load_page_file, "load_page_file")(page, k_visual_file, k_load_flag);
+    need(hooks.load_page_file, "load_page_file")(
+        page, hooks.show_sizes ? "VisualOptions.gui" : k_visual_file, k_load_flag
+    );
     const oa_ref32 placeholder = find_named(hooks, parent, k_placeholder, k_group);
     if (placeholder == 0)
         not_implemented(k_placeholder);
@@ -192,6 +194,8 @@ VisualPage& ui_bind_visual_options(
     page.antialiasing = find_named(hooks, page.window, k_antialiasing, k_check_kind);
     page.shadows = find_named(hooks, page.window, k_shadows, k_check_kind);
     page.hardware_cursor = find_named(hooks, page.window, k_hardware, k_check_kind);
+    if (hooks.show_sizes)
+        return page;
     page.filtering = find_named(hooks, page.window, k_filtering, k_check_kind);
 
     DisplayLock* lock = need(hooks.fetch_lock, "fetch_lock")();
@@ -232,39 +236,48 @@ void ui_format_screen_size(VisualPage& page, uint8_t filters_offered, const Opti
     if (page.settings == 0)
         not_implemented("visual settings");
     messages::VisualSettings& settings = as_visual(hooks, page.settings);
-    int32_t index = 0;
-    const int32_t count = page.mode_count;
-    if (count > 0) {
-        for (; index < count; ++index) {
-            if (page.modes[index].width == settings.screen_width &&
-                page.modes[index].height == settings.screen_height)
-                break;
+    if (hooks.show_sizes) {
+        hooks.show_sizes(hooks.store.context, page, false);
+        show_flag(hooks, page.hardware_cursor, settings.hardware_cursor);
+    } else {
+        int32_t index = 0;
+        const int32_t count = page.mode_count;
+        if (count > 0) {
+            for (; index < count; ++index) {
+                if (page.modes[index].width == settings.screen_width &&
+                    page.modes[index].height == settings.screen_height)
+                    break;
+            }
         }
+        if (index == count) {
+            need(hooks.store_screen_size, "store_screen_size")(settings, k_min_width, k_min_height);
+            index = 0;
+        }
+        if (page.slider == 0)
+            not_implemented(k_slider_name);
+        need(hooks.set_slider_index, "set_slider_index")(
+            as_window(hooks, page.slider, k_slider_name), index
+        );
+        char caption[k_caption_bytes];
+        std::snprintf(
+            caption,
+            sizeof caption,
+            k_size_format,
+            page.modes[index].width,
+            page.modes[index].height
+        );
+        if (page.size_label == 0)
+            not_implemented(k_size_name);
+        need(hooks.set_caption, "set_caption")(
+            as_window(hooks, page.size_label, k_size_name), caption, k_caption_flag
+        );
     }
-    if (index == count) {
-        need(hooks.store_screen_size, "store_screen_size")(settings, k_min_width, k_min_height);
-        index = 0;
-    }
-    if (page.slider == 0)
-        not_implemented(k_slider_name);
-    need(hooks.set_slider_index, "set_slider_index")(
-        as_window(hooks, page.slider, k_slider_name), index
-    );
-    char caption[k_caption_bytes];
-    std::snprintf(
-        caption, sizeof caption, k_size_format, page.modes[index].width, page.modes[index].height
-    );
-    if (page.size_label == 0)
-        not_implemented(k_size_name);
-    need(hooks.set_caption, "set_caption")(
-        as_window(hooks, page.size_label, k_size_name), caption, k_caption_flag
-    );
     show_flag(hooks, page.show_blood, settings.pixel_sampling);
     show_flag(hooks, page.show_damage, settings.damage_bars);
     show_flag(hooks, page.shading, settings.shading);
     show_flag(hooks, page.antialiasing, settings.anti_alias);
     show_flag(hooks, page.shadows, settings.draw_shadows);
-    if (filters_offered != 0) {
+    if (!hooks.show_sizes && filters_offered != 0) {
         DisplayLock* lock = need(hooks.fetch_lock, "fetch_lock")();
         need(hooks.acquire_display, "acquire_display")(lock);
         show_flag(hooks, page.hardware_cursor, settings.hardware_cursor);
@@ -295,6 +308,10 @@ void ui_apply_visual_defaults(
         return;
     }
     if (named(hooks, event.source, k_slider_name)) {
+        if (hooks.show_sizes) {
+            hooks.show_sizes(hooks.store.context, page, true);
+            return;
+        }
         if (page.slider == 0)
             not_implemented(k_slider_name);
         const int32_t index =

@@ -34,12 +34,15 @@
 #include "oa/formats/tdf.hpp"
 #include "oa/formats/tsf.hpp"
 #include "oa/kingdoms/app/extension.hpp"
+#include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/data/defs_sides.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/ui/settings/settings.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
+#include "oa/kingdoms/ui/screens_options.hpp"
+#include "oa/kingdoms/ui/ingame_menus/settings_rows.hpp"
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
@@ -80,6 +83,8 @@ using ui::screens_loadsave::SaveMode;
 using ui::screens_loadsave::SaveRequest;
 using ui::screens_loadsave::SaveSession;
 namespace settings = oa::ui::settings;
+namespace options = oa::kingdoms::ui::screens_options;
+namespace prefs = oa::platform::preferences;
 namespace output = oa::kingdoms::present::output;
 using oa::kingdoms::present::surface::Frame;
 
@@ -320,6 +325,24 @@ bool compose_menu(Runtime& runtime) {
         fail(runtime, std::move(drawn.problem));
         return false;
     }
+    if (runtime.options_dialog) {
+        auto& frame = *runtime.composed;
+        const uint16_t black = present::palette::pack_opaque(0, 0, 0);
+        present::blit::Draw shade{};
+        shade.dest_right = frame.width();
+        shade.dest_bottom = frame.height();
+        shade.blend = present::blit::Blend::average;
+        present::blit::scale_picture(frame, {1, 1, &black}, shade);
+        auto controls = draw_controls(
+            *runtime.store, runtime.options_dialog->drawing(), *runtime.composed, runtime.pictures
+        );
+        if (!controls.problem.empty()) {
+            fail(runtime, std::move(controls.problem));
+            return false;
+        }
+        if (!runtime.overlay.modal())
+            return true;
+    }
     if (runtime.map_picture) {
         for (const auto& field : shown.children)
             if (same_name(field.name.text, "MapView"))
@@ -354,6 +377,31 @@ bool compose_menu(Runtime& runtime) {
 /// Puts the menu with the cursor at the pointer into the presented frame.
 bool draw_pointer(Runtime& runtime) {
     runtime.frame = *runtime.composed;
+    const bool system = runtime.options_dialog ? runtime.options_dialog->hardware_cursor()
+                                               : runtime.hardware_cursor;
+    if (runtime.window && system != runtime.system_pointer) {
+        if (system) {
+            constexpr int side = 64;
+            constexpr int centre = side / 2;
+            Frame cursor(side, side);
+            std::fill_n(
+                cursor.pixels(), cursor.stride() * side, present::palette::transparent_sample
+            );
+            auto error = draw_cursor(*runtime.store, cursor, centre, centre, runtime.pictures);
+            if (!error.empty()) {
+                fail(runtime, std::move(error));
+                return false;
+            }
+            runtime.system_pointer = runtime.window->show_cursor(&cursor);
+        } else {
+            runtime.window->show_cursor(nullptr);
+            runtime.system_pointer = false;
+        }
+    }
+    if (runtime.system_pointer) {
+        runtime.changed = true;
+        return true;
+    }
     std::string problem = draw_cursor(
         *runtime.store,
         *runtime.frame,
@@ -413,11 +461,17 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
         fail(runtime, std::move(drawn.problem));
         return false;
     }
+    runtime.options_installed = runtime.store->read_if_present("guis/options.gui").has_value();
+    if (runtime.options_installed)
+        runtime.hardware_cursor =
+            runtime.options.flag("RendererOptions", "UseHardwareCursor", false);
     runtime.controls = std::move(drawn.lines);
     runtime.composed = *runtime.frame;
     runtime.menu = std::make_unique<MenuInput>(
         runtime.root, runtime.demo ? runtime.store.get() : nullptr, runtime.sound.get()
     );
+    if (runtime.options_installed)
+        runtime.menu->enable_options();
     runtime.overlay.open_menu(
         runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
         {runtime.screen.width, runtime.screen.height}
@@ -462,10 +516,11 @@ bool create_game(void* context) {
         !runtime.cinema.muted &&
         (!runtime.headless || oa::platform::environment_value("SDL_AUDIO_DRIVER") == "dummy");
     if (runtime.preferences_file || !runtime.headless || play_sound) {
-        namespace prefs = oa::platform::preferences;
         auto file = runtime.preferences_file.value_or(prefs::default_file());
         if (runtime.demo && !runtime.preferences_file)
             file = file.parent_path() / game.demo_bundle_id / file.filename();
+        if (!runtime.headless)
+            runtime.preferences_file = file;
         runtime.options.restore(prefs::load(file));
     }
     if (play_sound)
@@ -503,6 +558,11 @@ bool create_game(void* context) {
         runtime.window = std::make_unique<Window>();
         const auto size = runtime.overlay.viewport();
         runtime.window->open(runtime.title.data(), size.x, size.y);
+        if (const auto saved = options::saved_size(runtime.options))
+            runtime.window->resize(*saved);
+        runtime.opened_size = runtime.window->size();
+        if (runtime.hardware_cursor && !draw_pointer(runtime))
+            return false;
     }
     auto& cinema = runtime.cinema;
     cinema.window = runtime.window.get();
@@ -566,7 +626,7 @@ bool headless_event(
         made.double_click = event.clicks == 2;
         return made.right || event.button == automation::PointerButton::left;
     case automation::InputKind::key_down:
-    case automation::InputKind::key_up:
+    case automation::InputKind::key_up: {
         if (event.keycode == 0) {
             fail(runtime, "A key of a run without a window needs its keycode.");
             return false;
@@ -574,7 +634,15 @@ bool headless_event(
         made.kind = event.kind == automation::InputKind::key_down ? MenuEvent::Kind::key
                                                                   : MenuEvent::Kind::key_up;
         made.key = static_cast<int32_t>(event.keycode);
+        runtime.held_keys.at(event.scancode) = made.kind == MenuEvent::Kind::key;
+        // Left and right Control, Alt and Command in the input file's SDL scancodes.
+        constexpr uint32_t left_ctrl = 224, right_ctrl = 228, left_gui = 227, right_gui = 231;
+        constexpr uint32_t left_alt = 226, right_alt = 230;
+        const auto& keys = runtime.held_keys;
+        made.system = keys[left_alt] || keys[right_alt];
+        made.primary = keys[left_ctrl] || keys[right_ctrl] || keys[left_gui] || keys[right_gui];
         return true;
+    }
     default:
         return false;
     }
@@ -839,6 +907,7 @@ bool open_panel(Runtime& runtime, const char* name) {
         fail(runtime, std::move(error));
         return false;
     }
+    runtime.single_player = std::string_view(name) == "f2menusingleplayer";
     runtime.in_setup = same_name(name, kSkirmishScreen);
     runtime.map_picture.reset();
     runtime.viewing_map = same_name(name, "viewmap");
@@ -886,6 +955,8 @@ bool open_panel(Runtime& runtime, const char* name) {
             runtime.lan = std::make_unique<LanRoom>(false, std::cout);
         runtime.menu->exchange_address(runtime.lan->state().game, runtime.options, true);
     }
+    if (!runtime.in_setup && !runtime.in_multiplayer && runtime.options_installed)
+        runtime.menu->enable_options();
     if (runtime.in_setup || runtime.in_multiplayer) {
         (void)runtime.menu->handle(
             {MenuEvent::Kind::move,
@@ -937,6 +1008,8 @@ void close_panel(Runtime& runtime) {
         runtime.lan.reset();
         runtime.covered_menu =
             std::make_unique<MenuInput>(runtime.root, nullptr, runtime.sound.get());
+        if (runtime.options_installed)
+            runtime.covered_menu->enable_options();
         (void)runtime.covered_menu->handle(
             {MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()}
         );
@@ -1029,6 +1102,29 @@ bool settings_event(settings::Overlay& overlay, const MenuEvent& event, BattleKe
         }
     }
     return false;
+}
+
+/// The F2 preview has no active map. Use the player's setup choices until
+/// the battle supplies the actual settings and map name.
+std::vector<options::Row> preview_settings(const Runtime& runtime) {
+    const auto& profile = runtime.options;
+    KingdomsMatchSettings match{};
+    match.los_on = profile.flag("GameOptions", "LosOn", true);
+    match.mapping_on = profile.flag("GameOptions", "MappingOn", true);
+    match.random_start_locations = profile.flag("GameOptions", "RandomStartLocations", false);
+    match.monarch_death = profile.flag("GameOptions", "MonarchDeath", true);
+    match.unit_modulus = static_cast<int32_t>(
+        profile.clamped_dword("GameOptions", "FavoriteUnitsPerPlayer", 20, 500, 150)
+    );
+    std::vector<options::Row> rows;
+    ui::ingame_menus::settings_rows(
+        match,
+        runtime.single_player,
+        [] { return ""; },
+        [](const char* name) { return name; },
+        [&](const char* key, const char* value) { rows.push_back({key, value}); }
+    );
+    return rows;
 }
 
 /// Dismiss the chooser while retaining the underlying battle hold.
@@ -1687,12 +1783,63 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (event.key == menu_keys::left_ctrl || event.key == menu_keys::right_ctrl)
             return false;
         // The address field uses Shift to extend its selection and takes punctuation.
-        if (!runtime.entering_address() &&
+        // Localized Options prompts also use keys outside the menu accelerators.
+        if (!runtime.entering_address() && !runtime.options_dialog &&
             (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
              !menu_key(static_cast<uint32_t>(event.key))))
             return false;
     }
     const bool pad = event.kind == MenuEvent::Kind::pad;
+    if (key && event.key == ',' && event.primary)
+        return !runtime.overlay.modal() && runtime.overlay.handle(settings::Action::open_settings);
+    if (runtime.options_dialog && !runtime.overlay.modal()) {
+        auto& screen = *runtime.options_dialog;
+        const auto before = screen.page();
+        if (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
+            event.kind == MenuEvent::Kind::release)
+            runtime.menu->point(event.x, event.y);
+        if (event.kind == MenuEvent::Kind::move)
+            screen.move(event.x, event.y);
+        else if (event.kind == MenuEvent::Kind::press)
+            screen.press(event.x, event.y);
+        else if (event.kind == MenuEvent::Kind::release)
+            screen.release(event.x, event.y);
+        else if (key && (event.key == menu_keys::right || event.key == menu_keys::up))
+            screen.arrow(true);
+        else if (key && (event.key == menu_keys::left || event.key == menu_keys::down))
+            screen.arrow(false);
+        else if (key)
+            screen.key(event.key);
+        else if (pad && event.key == static_cast<int32_t>(Button::b))
+            screen.finish(true);
+        else if (pad && event.key == static_cast<int32_t>(Button::a))
+            screen.finish(false);
+        if (screen.closed()) {
+            if (screen.accepted()) {
+                if (runtime.preferences_file) {
+                    auto entries = prefs::load(*runtime.preferences_file);
+                    for (const auto& [name, value] : runtime.options.preference_entries())
+                        entries[name] = value;
+                    prefs::save(*runtime.preferences_file, entries);
+                }
+                if (runtime.window) {
+                    runtime.window->resize(screen.size());
+                    runtime.opened_size = runtime.window->size();
+                }
+                runtime.hardware_cursor = screen.hardware_cursor();
+            }
+            if (runtime.information)
+                runtime.pending.emplace_back("Game information closed");
+            else
+                runtime.pending.emplace_back(
+                    screen.accepted() ? "Options saved" : "Options cancelled"
+                );
+            runtime.information = false;
+            runtime.options_dialog.reset();
+        } else if (before != screen.page())
+            runtime.pending.push_back("Options page " + std::string(screen.page()));
+        return true;
+    }
     const bool panel = runtime.in_setup || runtime.in_multiplayer;
     if (!runtime.overlay.modal()) {
         const bool pause = (key && event.key == menu_keys::f2) ||
@@ -1711,6 +1858,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     if (event.kind == MenuEvent::Kind::move) {
         const bool highlight =
             (!panel || runtime.overlay.modal()) && runtime.overlay.hover(event.x, event.y);
+        if (runtime.overlay.modal()) {
+            runtime.menu->point(event.x, event.y);
+            return highlight;
+        }
         return runtime.menu->handle(event) || highlight;
     }
     if ((!panel || runtime.overlay.modal()) && take_settings_input(runtime, event))
@@ -1718,6 +1869,25 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     if (runtime.overlay.modal())
         return false;
     const bool changed = runtime.menu->handle(event);
+    if (runtime.menu->take_information()) {
+        runtime.information = true;
+        runtime.options_dialog = std::make_unique<options::Screen>(
+            *runtime.store, preview_settings(runtime), runtime.options.language()
+        );
+        runtime.pending.emplace_back("Game information preview page gamesettings");
+        return true;
+    }
+    if (runtime.menu->take_options()) {
+        runtime.options_dialog = std::make_unique<options::Screen>(
+            *runtime.store,
+            runtime.options,
+            runtime.window ? runtime.window->display() : options::Display{},
+            runtime.window && runtime.window->size() != runtime.opened_size ? runtime.window->size()
+                                                                            : options::Size{}
+        );
+        runtime.pending.push_back("Options page " + std::string(runtime.options_dialog->page()));
+        return true;
+    }
     const auto action = runtime.menu->take_action();
     switch (action) {
     case MenuAction::host:
@@ -1843,6 +2013,8 @@ bool receive_input(void* context) {
     const int32_t x = runtime.menu->pointer_x();
     const int32_t y = runtime.menu->pointer_y();
     bool changed = runtime.overlay.update();
+    if (runtime.options_dialog && !runtime.overlay.modal())
+        changed = runtime.options_dialog->pulse() || changed;
     auto& cinema = runtime.cinema;
     cinema.input.insert(cinema.input.end(), events.begin(), events.end());
     while (!cinema.input.empty()) {
@@ -2035,7 +2207,7 @@ void produce_frame(void* context) {
         const std::filesystem::path* snapshot =
             runtime.snapshot.empty() ? nullptr : &runtime.snapshot;
         runtime.window->present(*runtime.frame, runtime.changed, last ? snapshot : nullptr);
-        if (runtime.overlay.modal() || runtime.covered_menu)
+        if (runtime.overlay.modal() || runtime.covered_menu || runtime.options_dialog)
             runtime.window->read_menu({}, -1);
         else
             runtime.window->read_menu(runtime.overlay.controls(), runtime.overlay.screen().focus);

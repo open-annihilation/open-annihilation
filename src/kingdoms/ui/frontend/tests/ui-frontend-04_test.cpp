@@ -5408,6 +5408,12 @@ void partial_dimension() {
     ui_format_screen_size(page, 0, hooks);
     OA_CHECK(g_partial_index == 1);
     OA_CHECK(std::strcmp(g_partial_caption, "800x480") == 0);
+    page.modes[0].width = 640;
+    page.modes[0].height = 480;
+    g_partial_index = -1;
+    ui_format_screen_size(page, 0, hooks);
+    OA_CHECK(g_partial_index == 1);
+    OA_CHECK(std::strcmp(g_partial_caption, "800x480") == 0);
 }
 
 #ifndef _WIN32

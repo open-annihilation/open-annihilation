@@ -15,11 +15,13 @@
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
+#include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/settings/settings.hpp"
 
+#include <array>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -67,6 +69,8 @@ struct Runtime {
     BattleKeyboard keyboard{};
     platform::Options options{};
     std::size_t next_step{0};
+    /// Held scancodes across steps without an SDL event queue.
+    std::array<bool, oa::app::automation::scancode_limit> held_keys{};
 
     std::unique_ptr<oa::AssetStore> store{};
     std::unique_ptr<GameSound> sound{};
@@ -125,6 +129,13 @@ struct Runtime {
     /// Highest playable page per player and installed book for this session.
     std::map<std::pair<std::string, std::string>, uint32_t> progress{};
     oa::ui::settings::Overlay overlay{};
+    std::unique_ptr<ui::screens_options::Screen> options_dialog{};
+    bool options_installed{};
+    bool single_player{};
+    bool information{};
+    bool hardware_cursor{};
+    bool system_pointer{};
+    ui::screens_options::Size opened_size{};
     /// What clicks did, waiting for standard output.
     std::vector<std::string> pending{};
     /// The picture file the background was drawn from.

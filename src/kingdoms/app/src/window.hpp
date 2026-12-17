@@ -12,6 +12,7 @@
 #include "input_events.hpp"
 
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/platform/display_modes.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -51,6 +52,15 @@ class Window {
     /// @param width the window's width, in pixels
     /// @param height the window's height, in pixels
     void open(const char* title, int32_t width, int32_t height);
+
+    /// Lists the sizes on the display holding the window.
+    [[nodiscard]] oa::platform::display_modes::DisplayReport display() const;
+    /// The window dimensions in display units.
+    [[nodiscard]] oa::platform::display_modes::Size size() const;
+    /// Sets the selected window size, including Desktop.
+    void resize(oa::platform::display_modes::Size size);
+    /// Shows the cursor picture at its centre hotspot, or hides it for software drawing.
+    bool show_cursor(const oa::kingdoms::present::surface::Frame* picture);
 
     /// Publishes the main menu buttons using the presented frame's coordinates.
     ///

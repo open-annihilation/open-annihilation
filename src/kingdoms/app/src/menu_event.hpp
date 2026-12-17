@@ -43,6 +43,7 @@ struct MenuEvent {
     bool right{};        ///< secondary mouse button on a press or release
     bool double_click{}; ///< second click of a double click
     float notches{};     ///< vertical wheel travel, positive towards the top
+    bool primary{};      ///< Control or Command was held for this key
 };
 
 } // namespace oa::kingdoms::app

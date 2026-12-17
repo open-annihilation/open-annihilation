@@ -209,6 +209,26 @@ void button_picture() {
     OA_CHECK(draw_controls(store, root, frame).problem.empty());
     OA_CHECK(frame.pixels()[3 * frame.stride() + 4] == 0xffff);
     OA_CHECK(frame.pixels()[3 * frame.stride() + 5] == 0);
+    using oa::formats::gui::Kind;
+    for (auto kind :
+         {Kind::window,
+          Kind::dialog,
+          Kind::radio_button,
+          Kind::check_box,
+          Kind::scroll_button,
+          Kind::slider,
+          Kind::panel,
+          Kind::group_box}) {
+        button.kind = kind;
+        frame.pixels()[3 * frame.stride() + 4] = 0;
+        OA_CHECK(draw_controls(store, root, frame).problem.empty());
+        OA_CHECK(frame.pixels()[3 * frame.stride() + 4] == 0xffff);
+    }
+    button.kind = Kind::list_box;
+    frame.pixels()[3 * frame.stride() + 4] = 0;
+    OA_CHECK(draw_controls(store, root, frame).problem.empty());
+    OA_CHECK(frame.pixels()[3 * frame.stride() + 4] == 0);
+    button.kind = Kind::button;
     picture.sequence.text.clear();
     OA_CHECK(
         draw_controls(store, root, frame).problem ==

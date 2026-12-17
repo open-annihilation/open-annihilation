@@ -217,7 +217,7 @@ def saved_settings(game):
     from battle_steps import check, click, key
 
     command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
-    options = click(553, 434)
+    options = click(612, 82)  # OA Settings holds the renderer and key labels.
     graphics = click(135, 166)
     other = '"open-annihilation.renderer" "legacy-3d"'
     with tempfile.TemporaryDirectory() as home:
