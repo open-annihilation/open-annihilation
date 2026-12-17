@@ -6,9 +6,11 @@
 #include "settings_dialog.hpp"
 
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/platform/preferences.hpp"
 
 #include <algorithm>
 #include <string_view>
+#include <utility>
 
 namespace oa::ui::settings {
 using oa::data::languages::interface_text;
@@ -110,6 +112,10 @@ SwitchRefusal OpenRequest::may_switch(GameShown target) const noexcept {
     if (!both_installed)
         return SwitchRefusal::missing_install;
     return SwitchRefusal::none;
+}
+
+bool Discovery::start_kingdoms() const noexcept {
+    return interactive && !forced && !remembered && !explicit_folder && !has_ta && found_kingdoms;
 }
 
 library::Games current_games() {
@@ -270,9 +276,15 @@ void Overlay::open_menu(const char* name, kit::Point size, kit::Point shift) {
     viewport_ = hooks.viewport.x && hooks.viewport.y ? hooks.viewport : size;
     request_ = current_request();
     const std::string_view panel(name);
-    request_.during_match =
-        f2_menu(panel) || panel == "singleplayerexitmenu" || panel == "multiplayerexitmenu";
+    // A match already in progress keeps the game links hidden on the main menu too.
+    request_.during_match = request_.during_match || f2_menu(panel) ||
+                            panel == "singleplayerexitmenu" || panel == "multiplayerexitmenu";
+    if (request_.profile)
+        display_ = display_choices(oa::platform::preferences::load(*request_.profile));
     switching_ = false;
+    folder_request_ = false;
+    other_folder_ = false;
+    folder_name_ = {};
     menu_ = settings::open_menu(name, request_);
     for (int i = 0; i < menu_.control_count; ++i) {
         menu_.controls[i].x += shift.x;
@@ -290,6 +302,7 @@ void Overlay::show_menu() {
     model_.reset();
     settings_open_ = false;
     question_.reset();
+    notice_ = false;
     list_ = {};
     screen_ = menu_;
     if (!screen_.kingdoms_main_menu)
@@ -318,7 +331,9 @@ std::string Overlay::help_text(const std::string& fallback) const {
         return std::string(interface_text(screen_.controls[screen_.focus].label_key));
     if (!screen_.kingdoms_main_menu || screen_.focus < 0)
         return fallback;
-    return list_.controls.at(static_cast<size_t>(screen_.focus)).text;
+    const auto index = static_cast<size_t>(screen_.focus);
+    const auto& control = list_.controls.at(index);
+    return screen_.controls[index].action == Action::open_library ? control.text : control.label;
 }
 
 const engine_settings::EngineSettings* Overlay::take_game_settings() noexcept {
@@ -326,22 +341,122 @@ const engine_settings::EngineSettings* Overlay::take_game_settings() noexcept {
 }
 
 bool Overlay::refresh_settings(bool close) {
-    if (close)
+    using Dialog = SettingsDialog;
+    const auto command = settings_->take_command();
+    if (command == Dialog::library || command == Dialog::play) {
         show_menu();
-    else
+        return handle(command == Dialog::library ? Action::open_library : Action::confirm_switch);
+    }
+    if (command == Dialog::change || command == Dialog::change_ta) {
+        const bool kingdoms = command == Dialog::change;
+        if (hooks.choose_folder && !request_.during_match && !request_.command_line_chose) {
+            std::string problem;
+            const auto game = kingdoms ? GameShown::kingdoms : GameShown::totala;
+            auto selected = hooks.choose_folder(hooks.context, game, problem);
+            if (!selected.empty()) {
+                if (kingdoms) {
+                    switching_ = true;
+                } else {
+                    details.other = std::move(selected);
+                    hooks.request.both_installed = true;
+                    open_menu(menu_.id, viewport_);
+                }
+                return true;
+            }
+            if (!problem.empty()) {
+                notice("oa_box_folder_error", "Cannot use this folder", std::move(problem));
+                return true;
+            }
+        }
+    } else if (command == Dialog::language_changed) {
+        if (hooks.apply_language)
+            hooks.apply_language(hooks.context);
+    } else if (command != Dialog::none) {
+        folder_request_ = true;
+        other_folder_ = command == Dialog::other;
+        switch (command) {
+        case Dialog::mods:
+            folder_name_ = "Mods";
+            break;
+        case Dialog::saves:
+            folder_name_ = "Saves";
+            break;
+        case Dialog::screenshots:
+            folder_name_ = "Screenshots";
+            break;
+        case Dialog::recordings:
+            folder_name_ = "Recordings";
+            break;
+        default:
+            folder_name_ = {};
+            break;
+        }
+    }
+    if (close) {
+        display_ = settings_->display();
+        show_menu();
+    } else
         list_ = settings_->layout();
     return true;
 }
 
 bool Overlay::answer(kit::QuestionAnswer answer) {
     if (answer.action == kit::QuestionAction::answered) {
-        if (answer.button == question_->primary_button)
+        if (notice_)
+            folder_request_ = answer.button != question_->cancel_button;
+        else if (answer.button == question_->primary_button)
             switching_ =
                 press_game(library::GameSlot::totala, request_.during_match, current_games());
         if (!switching_)
             show_menu();
     }
     return true;
+}
+
+void Overlay::place_prompt() {
+    auto& prompt = *question_;
+    question_fonts_.modern = fonts_.get();
+    prompt.size_class = question_fonts_.size_class = kit::size_class_of(viewport_.x, viewport_.y);
+    const auto placed = kit::place_question(prompt, &question_fonts_);
+    question_height_ = placed.height;
+    origin_ = {(viewport_.x - placed.width) / 2, (viewport_.y - placed.height) / 2};
+    list_ = kit::question_list(prompt, &question_fonts_);
+}
+
+void Overlay::notice(const char* id, std::string title, std::string body, bool offer_folder) {
+    show_menu();
+    screen_ = {};
+    screen_.id = id;
+    screen_.tone = menu_.tone;
+    notice_ = true;
+    other_folder_ = false;
+    folder_name_ = {};
+    question_ = std::make_unique<kit::Question>();
+    auto& prompt = *question_;
+    prompt.title = std::move(title);
+    prompt.lead = std::move(body);
+    prompt.buttons.push_back({std::string(interface_text("OK")), true, "ok"});
+    if (offer_folder)
+        prompt.buttons.push_back({std::string(interface_text("Open folder")), false, "open"});
+    place_prompt();
+}
+
+bool Overlay::take_folder_request() noexcept {
+    return std::exchange(folder_request_, false);
+}
+
+bool Overlay::escape_opens_menu() const {
+    if (settings_)
+        return settings_->escape_opens_menu();
+    if (!request_.profile)
+        return false;
+    const auto saved = oa::platform::preferences::load(*request_.profile);
+    const auto key = saved.find("kingdoms.controls.escape");
+    return key != saved.end() && key->second == "1";
+}
+
+bool Overlay::open_settings() {
+    return !modal() && handle(Action::open_settings);
 }
 
 bool Overlay::handle(Action action) {
@@ -367,7 +482,8 @@ bool Overlay::handle(Action action) {
             .shared_game = request_.during_match &&
                            (panel == "f2menumultiplayer" || panel == "multiplayerexitmenu")
         };
-        settings_->open(viewport_, fonts_.get(), hooks, game);
+        const bool kingdoms_sections = panel == "mainmenu" || panel == "mainmenu1";
+        settings_->open(viewport_, fonts_.get(), details, request_, hooks, game, kingdoms_sections);
         return refresh_settings(false);
     }
     if (action == Action::confirm_switch) {
@@ -386,13 +502,7 @@ bool Overlay::handle(Action action) {
         };
         prompt.primary_button = 1;
         prompt.marked = prompt.cancel_button;
-        question_fonts_.modern = fonts_.get();
-        prompt.size_class = question_fonts_.size_class =
-            kit::size_class_of(viewport_.x, viewport_.y);
-        const auto placed = kit::place_question(prompt, &question_fonts_);
-        question_height_ = placed.height;
-        origin_ = {(viewport_.x - placed.width) / 2, (viewport_.y - placed.height) / 2};
-        list_ = kit::question_list(prompt, &question_fonts_);
+        place_prompt();
         return true;
     }
     model_ = std::make_unique<library::Library>();

@@ -566,8 +566,13 @@ void ui_clear_leave_match(LeaveMatchScratch& block) {
 
 void ui_exit_front(oa::kingdoms::KingdomsGame& game, const OptionsHooks& hooks) {
     need(hooks.release_clip, "release_clip")();
-    if (game.match_phase == k_phase_front)
+    if (game.match_phase == k_phase_front) {
+        if (hooks.request_shutdown) {
+            hooks.request_shutdown(hooks.store.context, k_shutdown_code);
+            return;
+        }
         std::exit(k_shutdown_code);
+    }
     if ((game.send_enable & OA_KINGDOMS_SEND_ENABLE) != 0) {
         need(hooks.report_online, "report_online")(k_online_kind, k_online_detail);
         need(hooks.drop_live_seats, "drop_live_seats")();

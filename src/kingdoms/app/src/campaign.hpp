@@ -10,6 +10,7 @@
 #include "oa/kingdoms/ui/screens_campaign.hpp"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -105,8 +106,18 @@ struct Campaign {
         std::vector<std::string> titles{};
     };
 
+    using Progress = std::map<std::pair<std::string, std::string>, uint32_t>;
     std::vector<Book> books{};
     std::span<const MatchMove> moves{};
+    KingdomsListBox choices{};
+    ui::frontend::profiles::PageCursor cursor{};
+    std::vector<ui::frontend::profiles::MissionNode> pages{};
+    std::optional<formats::gui::Widget> chooser{};
+    std::string player{};
+    std::string active_player{};
+    int32_t active_book{};
+    uint32_t unlocked{1};
+    bool choosing{true};
     ui::screens_campaign::Adventure journal;
     std::optional<bool> victory{};
     /// Last dialog picture, retained while a briefing covers the loaded chapter.
@@ -123,6 +134,25 @@ struct Campaign {
 
     /// Connects the book to the active desktop and mounted installation.
     Campaign(const AssetStore& store, KingdomsGame& game) : journal(store, game) {}
+
+    /// Selects the saved player and book when they still exist.
+    /// @param accounts chapter marks by player and book file
+    /// @param name preferred player
+    /// @param title preferred campaign file or displayed title
+    void restore_favorites(const Progress& accounts, std::string_view name, std::string_view title);
+
+    /// Builds the player and campaign rows from the installed templates.
+    /// @param store mounted installation
+    /// @param[out] panel player dialog
+    /// @return error text, empty on success
+    std::string choose(const AssetStore& store, formats::gui::Widget& panel);
+
+    /// Opens the player's last unlocked page.
+    /// @param page highest playable chapter, counted from one
+    void select(uint32_t page = 1);
+
+    /// @return whether the displayed chapter can be played
+    [[nodiscard]] bool playable() const { return cursor.current <= unlocked; }
 
     /// Opens the chooser and lists the installed books in chapter order.
     /// @param store mounted installation

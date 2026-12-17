@@ -7,7 +7,6 @@
 #include "oa/base/text/variant_path.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/defs_misc.hpp"
-#include "oa/platform/system.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -43,7 +42,8 @@ struct Score::State {
     music::StreamCallback finished{};
     output::SdlMusicDevice* device{};
     std::string path{};
-    uint32_t menu_seed{oa::platform::tick_ms()};
+    // Each menu construction continues the session's numbered draws.
+    uint32_t menu_seed{1};
 
     /// Binds the only active stream to the player's callbacks.
     State(const AssetStore& files, output::Mixer& target) : assets(files), mixer(target) {
@@ -157,9 +157,8 @@ Score::~Score() {
     music::music_stop_stream(state_->player, state_->hooks);
 }
 
-void Score::menu() {
+void Score::prepare_menu() {
     auto& state = *state_;
-    music::music_stop_stream(state.player, state.hooks);
     data::defs_misc::InterfaceMusic list;
     if (const auto file = state.assets.read_if_present("gamedata/interface.tdf");
         file && !file->bytes.empty()) {
@@ -170,7 +169,11 @@ void Score::menu() {
     }
     list.tracks.push_back(0);
     music::music_shuffle_numbers(state.player, list.tracks.data(), state.menu_seed);
-    state.start();
+}
+
+void Score::menu() {
+    music::music_stop_stream(state_->player, state_->hooks);
+    state_->start();
 }
 
 void Score::battle(const music::MusicPlayer& shuffled) {
@@ -199,6 +202,8 @@ void Score::volume(int32_t level) {
 
 void Score::enable(bool enabled) {
     auto& state = *state_;
+    if (enabled == (state.player.music_enabled != 0))
+        return;
     music::music_set_enabled(state.player, enabled, state.hooks);
     if (enabled && !state.player.stream)
         music::music_pump_stream(state.player, state.hooks);

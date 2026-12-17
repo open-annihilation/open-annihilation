@@ -13,6 +13,7 @@
 
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/platform/display_modes.hpp"
+#include "oa/ui/settings/settings.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -22,6 +23,10 @@
 
 namespace oa::ui::kit {
 struct DisplayList;
+}
+
+namespace oa::app {
+struct FolderOpenerHooks;
 }
 
 namespace oa::kingdoms::app {
@@ -41,8 +46,7 @@ class Window {
     /// Starts SDL's video, opens the window at a size and makes its renderer
     /// through the shell's renderer host (oa::app::RendererHost::create),
     /// walking SDL's render drivers as the other game does, or taking
-    /// SDL_RENDER_DRIVER's. The window is drawn at one pixel per point. The
-    /// system's pointer is hidden over the window: the game draws its own.
+    /// SDL_RENDER_DRIVER's. The system's pointer is hidden over the window: the game draws its own.
     ///
     /// Throws std::runtime_error when SDL's video, the window or the
     /// renderer cannot be made, and in a build without the platform layer,
@@ -51,7 +55,16 @@ class Window {
     /// @param title the window's title
     /// @param width the window's width, in pixels
     /// @param height the window's height, in pixels
-    void open(const char* title, int32_t width, int32_t height);
+    /// @param display window and presentation choices at startup
+    void open(
+        const char* title,
+        int32_t width,
+        int32_t height,
+        const oa::ui::settings::MenuDisplay& display = {}
+    );
+
+    /// Applies the display choices that can change with the window open.
+    void configure(const oa::ui::settings::MenuDisplay& display);
 
     /// Lists the sizes on the display holding the window.
     [[nodiscard]] oa::platform::display_modes::DisplayReport display() const;
@@ -103,10 +116,8 @@ class Window {
     /// opaque layers (32-bit, or 5-6-5 on a 16-bit window), is made at the
     /// frame's size when it does not match, and filled from the frame when
     /// it was made or `changed` says the frame changed. The renderer's
-    /// logical presentation holds the frame as the Menu scaling setting's
-    /// default asks (oa::app::set_frame_presentation): the window is drawn at
-    /// one pixel per point, so SDL places the frame where the other game's
-    /// window places it. The bars beside it are black. The frame is
+    /// logical presentation holds the frame as the Menu scaling setting
+    /// asks (oa::app::set_frame_presentation). The bars beside it are black. The frame is
     /// drawn with the filter the render policy picks for a 640x480 screen
     /// in the standard tier (render_policy::frame_filter), then shown.
     ///
@@ -127,6 +138,11 @@ class Window {
     /// Destroys the texture, the renderer and the window, and stops SDL's
     /// video. Nothing happens a second time.
     void close() noexcept;
+    /// Shows the discovered game folder in the system file manager.
+    void show_folder(const std::filesystem::path& folder, const oa::app::FolderOpenerHooks* opener);
+
+    /// Releases mouse capture before leaving the front end.
+    static void release_pointer();
 
   private:
 

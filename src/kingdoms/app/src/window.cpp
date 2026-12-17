@@ -10,6 +10,7 @@
 #include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/render_policy.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/platform/machine.hpp"
@@ -101,10 +102,8 @@ struct Window::Parts {
     std::optional<bool> pixelart{};
     /// A reader's button press in the menu's own points, for the next pump.
     std::optional<oa::ui::kit::Point> reader_press{};
-    /// The Menu scaling setting's default: the start reads no settings.
-    oa::ui::engine_settings::MenuScaling scaling{
-        oa::ui::engine_settings::EngineSettings{}.menu_scaling
-    };
+    oa::ui::settings::MenuDisplay display{};
+    uint64_t last_present{};
 
     /// Whether the pixel-art scale mode works, probed once on a renderer
     /// that is not SDL's software renderer.
@@ -121,7 +120,9 @@ Window::~Window() {
     close();
 }
 
-void Window::open(const char* title, int32_t width, int32_t height) {
+void Window::open(
+    const char* title, int32_t width, int32_t height, const oa::ui::settings::MenuDisplay& display
+) {
     Parts& parts = *parts_;
     if (!SDL_Init(SDL_INIT_VIDEO))
         throw std::runtime_error(std::string("SDL_Init: ") + SDL_GetError());
@@ -129,13 +130,34 @@ void Window::open(const char* title, int32_t width, int32_t height) {
     // Gamepads are optional. SDL sends one added event per connected pad.
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD))
         parts.subsystems |= SDL_INIT_GAMEPAD;
-    parts.window = SDL_CreateWindow(title, width, height, SDL_WINDOW_RESIZABLE);
+    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;
+    if (display.native_density)
+        flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (!display.framed)
+        flags |= SDL_WINDOW_BORDERLESS;
+    if (display.desktop)
+        flags |= SDL_WINDOW_FULLSCREEN;
+    parts.window = SDL_CreateWindow(title, width, height, flags);
     if (parts.window == nullptr)
         throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
     parts.host.create(parts.window);
+    parts.display = display;
+    parts.last_present = 0;
+    (void)SDL_SetRenderVSync(parts.host.renderer(), display.sync ? 1 : 0);
     // The game draws the pointer's cursor into its frame.
     if (!SDL_HideCursor())
         throw std::runtime_error(std::string("SDL_HideCursor: ") + SDL_GetError());
+}
+
+void Window::configure(const oa::ui::settings::MenuDisplay& display) {
+    Parts& parts = *parts_;
+    if (parts.display.desktop != display.desktop)
+        (void)SDL_SetWindowFullscreen(parts.window, display.desktop);
+    if (!display.desktop && (parts.display.desktop || parts.display.framed != display.framed))
+        (void)SDL_SetWindowBordered(parts.window, display.framed);
+    if (parts.display.sync != display.sync)
+        (void)SDL_SetRenderVSync(parts.host.renderer(), display.sync ? 1 : 0);
+    parts.display = display;
 }
 
 oa::platform::display_modes::DisplayReport Window::display() const {
@@ -320,6 +342,8 @@ namespace {
     case SDL_EVENT_KEY_UP:
         made.system = (event.key.mod & SDL_KMOD_ALT) != 0;
         made.key = static_cast<int32_t>(event.key.key);
+        made.settings_shortcut =
+            event.key.key == SDLK_COMMA && (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI));
         made.primary = (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
         made.kind =
             event.type == SDL_EVENT_KEY_DOWN ? MenuEvent::Kind::key : MenuEvent::Kind::key_up;
@@ -341,6 +365,12 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
     }
     bool open = true;
     SDL_Event event{};
+    // Waiting for vertical sync has already spent part or all of this
+    // interval. Still drain input when the next frame is due.
+    if (parts_->last_present) {
+        const auto spent = SDL_NS_TO_MS(SDL_GetTicksNS() - parts_->last_present);
+        wait_ms = spent >= wait_ms ? 0 : wait_ms - static_cast<uint32_t>(spent);
+    }
     bool waiting = SDL_WaitEventTimeout(&event, static_cast<Sint32>(wait_ms));
     while (waiting) {
         if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
@@ -394,6 +424,7 @@ void Window::Parts::remake() {
     // makes it again and fills it.
     texture.reset();
     host.service();
+    (void)SDL_SetRenderVSync(host.renderer(), display.sync ? 1 : 0);
     pixelart.reset();
 }
 
@@ -440,7 +471,7 @@ void Window::present(
         parts.uploaded = true;
     }
 
-    if (!oa::app::set_frame_presentation(renderer, parts.scaling, width, height))
+    if (!oa::app::set_frame_presentation(renderer, parts.display.scaling, width, height))
         oa::app::throw_present_error("SDL logical presentation");
     // The filter is found from the presentation's scale before the frame
     // begins: the first look at the pixel-art mode draws into a target of
@@ -450,9 +481,9 @@ void Window::present(
     if (SDL_GetRenderLogicalPresentationRect(renderer, &placed) && placed.w > 0.0F) {
         const double scale = static_cast<double>(placed.w) / static_cast<double>(width);
         const bool pixelart =
-            policy::frame_wants_pixelart(parts.scaling, scale) && parts.pixelart_works();
+            policy::frame_wants_pixelart(parts.display.scaling, scale) && parts.pixelart_works();
         scale_mode = oa::app::direct_scale_mode(
-            policy::frame_filter(parts.scaling, nullptr, pixelart, scale)
+            policy::frame_filter(parts.display.scaling, nullptr, pixelart, scale)
         );
     }
     // The bars beside the frame are black.
@@ -461,8 +492,26 @@ void Window::present(
     oa::app::draw_frame(renderer, parts.texture, scale_mode);
     if (snapshot != nullptr)
         write_read_back(renderer, *snapshot);
+    // Input can wake the event wait early. Count the work and the time
+    // already spent waiting toward the interval between frames.
+    const auto now = SDL_GetTicksNS();
+    const auto due = parts.last_present + SDL_SECONDS_TO_NS(1) / parts.display.frame_rate;
+    if (parts.last_present && now < due)
+        SDL_DelayNS(due - now);
+    parts.last_present = SDL_GetTicksNS();
     if (!SDL_RenderPresent(renderer))
         oa::app::throw_present_error("SDL_RenderPresent");
+}
+
+void Window::release_pointer() {
+    if (SDL_WasInit(SDL_INIT_VIDEO))
+        (void)SDL_CaptureMouse(false);
+}
+
+void Window::show_folder(
+    const std::filesystem::path& folder, const oa::app::FolderOpenerHooks* opener
+) {
+    (void)oa::app::open_folder(opener ? *opener : oa::app::system_folder_opener(), folder);
 }
 
 void Window::close() noexcept {

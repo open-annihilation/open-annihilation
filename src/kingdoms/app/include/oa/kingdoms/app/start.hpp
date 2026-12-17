@@ -21,6 +21,10 @@
 #include <string>
 #include <string_view>
 
+namespace oa::app {
+struct FolderOpenerHooks;
+}
+
 namespace oa::kingdoms::ui::screens_dialogs {
 struct Request;
 }
@@ -55,6 +59,8 @@ struct MatchFinish;
 
 /// What one start of Kingdoms is asked to do.
 struct Launch {
+    /// Optional file manager binding for hosts without a desktop shell.
+    const oa::app::FolderOpenerHooks* opener{};
     /// The installation folder. Empty reads OA_KINGDOMS_GAME_DIR.
     std::filesystem::path folder{};
     /// Preferences selected for this run, or the player's own file when absent.
@@ -138,6 +144,7 @@ struct Launch {
 /// window, or from `input_events` (menu_input.hpp says what they do): Exit
 /// ends the run, Credits plays a movie and Play the Machine opens setup. Play checks the same
 /// start as the headless run. A blocked start stays on the setup screen.
+/// Escape leaves a movie or returns from an opened screen.
 /// PlayPlayer opens the multiplayer connection screen.
 ///
 /// Without `headless` the start opens a window through the shell's renderer

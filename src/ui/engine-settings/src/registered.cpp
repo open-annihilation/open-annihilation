@@ -78,6 +78,26 @@ std::string stored(const oa::platform::preferences::Values& values, std::string_
     return found == values.end() ? std::string{} : found->second;
 }
 
+DialogAction finish_registered_row(
+    Dialog& dialog, const RegisteredPage& page, int32_t index, kit::RowResult result
+) {
+    if (result.event == kit::RowEvent::open_menu && dialog.registered_only) {
+        // The compact game pages cycle through choices on a press.
+        auto& model = dialog.registered_values;
+        const auto& row = page.rows[index];
+        const auto count = kit::row_count(row, model);
+        if (count > 1) {
+            kit::set_row_index(row, model, (kit::row_index(row, model) + 1) % count);
+            return DialogAction::changed;
+        }
+    }
+    if (result.event == kit::RowEvent::action && page.act)
+        page.act(page.state, result.action);
+    if (result.event == kit::RowEvent::changed)
+        return DialogAction::changed;
+    return DialogAction::redraw;
+}
+
 } // namespace
 
 bool registered_nav(const Dialog& dialog) noexcept {
@@ -216,6 +236,8 @@ void append_registered_content(
 
 std::optional<DialogAction> activate_registered(Dialog& dialog, int32_t control) {
     if (const int32_t index = registered_nav_index(dialog, control); index >= 0) {
+        if (dialog.registered_only && dialog.registered_page != static_cast<std::size_t>(index))
+            dialog.scroll[static_cast<std::size_t>(Page::registered)] = 0;
         dialog.registered_page = static_cast<std::size_t>(index);
         dialog.open_list = no_control;
         dialog.list_pressed = -1;
@@ -236,11 +258,7 @@ std::optional<DialogAction> activate_registered(Dialog& dialog, int32_t control)
         return std::nullopt;
     const RegisteredPage& page = dialog.registered_pages[dialog.registered_page];
     const kit::RowResult result = kit::activate(page.rows[index], dialog.registered_values, 0);
-    if (result.event == kit::RowEvent::action && page.act)
-        page.act(page.state, result.action);
-    if (result.event == kit::RowEvent::changed)
-        return DialogAction::changed;
-    return DialogAction::redraw;
+    return finish_registered_row(dialog, page, index, result);
 }
 
 std::optional<DialogAction>
@@ -256,11 +274,7 @@ press_registered_row(Dialog& dialog, int32_t control, kit::Point point) {
     const RegisteredPage& page = dialog.registered_pages[dialog.registered_page];
     const kit::RowResult result =
         kit::press(page.rows[index], dialog.registered_values, content.placed.rows[index], point);
-    if (result.event == kit::RowEvent::action && page.act)
-        page.act(page.state, result.action);
-    if (result.event == kit::RowEvent::changed)
-        return DialogAction::changed;
-    return DialogAction::redraw;
+    return finish_registered_row(dialog, page, index, result);
 }
 
 std::optional<DialogAction> step_registered_row(Dialog& dialog, int32_t control, bool up) {

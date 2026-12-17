@@ -10,6 +10,7 @@
 #pragma once
 
 #include "oa/formats/gui.hpp"
+#include "oa/kingdoms/ui/screens_mainmenu.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/core/ui.h"
 #include "oa/kingdoms/present/surface.hpp"
@@ -32,15 +33,9 @@ namespace oa::kingdoms::app {
 
 class MenuInput;
 
-/// The text the main menu puts on its Version control when it opens.
-inline constexpr std::string_view version_text = "v4.0BB";
-
-/// The control whose caption for `version_state` the main menu replaces
-/// with the edition’s version.
-inline constexpr std::string_view version_control = "Version";
-
-/// The state whose caption the main menu replaces on its Version control.
-inline constexpr int32_t version_state = 1;
+using oa::kingdoms::ui::screens_mainmenu::version_control;
+using oa::kingdoms::ui::screens_mainmenu::version_state;
+using oa::kingdoms::ui::screens_mainmenu::version_text;
 
 /// Sets the hover line's caption. Hover help always wraps and centres both ways.
 ///
@@ -48,12 +43,7 @@ inline constexpr int32_t version_state = 1;
 /// @param text the hovered control's help text
 void set_hover_text(oa::formats::gui::Caption& caption, const std::string& text);
 
-/// Compares two names, ignoring ASCII case.
-///
-/// @param left one name
-/// @param right the other
-/// @return true when they are the same name
-[[nodiscard]] bool same_name(std::string_view left, std::string_view right) noexcept;
+using oa::kingdoms::ui::screens_mainmenu::same_name;
 
 /// Scales an indexed or truecolour picture into the bounds of a menu control.
 /// @param picture source plane and optional palette

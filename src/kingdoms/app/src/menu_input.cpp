@@ -84,56 +84,10 @@ constexpr int32_t kMovieReady = 2;    ///< see kMoviePressed
 /// A movie button's press sound.
 constexpr int32_t kPressSound = 1;
 
-// The names, the hit boxes and the click outcomes below restate what the
-// main menu's own construction and click handler set up. They stay here
-// only until that construction has a body, which then owns them.
-
-/// The control the main menu ends the game with.
-constexpr std::string_view kExitControl = "Exit";
-
 /// The control the help line is drawn in.
 constexpr std::string_view kHelpControl = "HelpText";
 
-/// The plain buttons of the main menu, skirmish setup and pause menus.
-constexpr std::string_view kPlainButtons[] = {
-    "Options",  "Exit",         "ExitToWindows", "ExitToMainMenu",
-    "Restart",  "Resume",       "GameInfo",      "Proceed",
-    "Previous", "Play",         "LoadSkirmish",  "PlayerSide",
-    "MainMenu", "HostGame",     "Join",          "EnterTCPIPAddress",
-    "Update",   "OK",           "Cancel",        "ChangeUser",
-    "NextPage", "PreviousPage", "LoadGame",      "SaveGame",
-    "Map",      "ViewMap"
-};
-
-struct MovieBox {
-    std::string_view name;
-    HitBox box;
-};
-
-/// The four movie buttons and the boxes inside them that take the pointer.
-constexpr MovieBox kMovieBoxes[] = {
-    {"PlayStory", {289, 217, 62, 168}},
-    {"PlayPlayer", {487, 216, 63, 157}},
-    {"PlayComputer", {71, 219, 101, 158}},
-    {"Credits", {124, 42, 71, 130}},
-};
-
-/// What a control does with the pointer.
-enum class Role : uint8_t {
-    panel,         ///< the menu's own panel
-    plain_button,  ///< buttons with press and release faces
-    setup_control, ///< list, slider, checkbox or stage button
-    ready_box,     ///< the guest’s own ready check box
-    radio_button,  ///< mutually exclusive choices in the unit menu
-    start_rule,    ///< random or fixed starts in solo setup
-    sight_rule,    ///< line of sight in solo setup
-    map_rule,      ///< map revealed in solo setup
-    monarch_rule,  ///< whether the player can continue without a monarch
-    balance_rule,  ///< the solo unit set
-    group_box,     ///< forwards notifications to the enclosing menu
-    movie_button,  ///< the four movie buttons
-    other,         ///< a static, the help line included
-};
+using menu::Role;
 
 /// Identifies the check boxes that edit the local battle settings.
 bool solo_rule(Role role) {
@@ -252,25 +206,6 @@ int32_t setup_key(int32_t key) noexcept {
     }
 }
 
-bool movie_hit_box(std::string_view name, HitBox& box) noexcept {
-    for (const MovieBox& each : kMovieBoxes)
-        if (same_name(name, each.name)) {
-            box = each.box;
-            return true;
-        }
-    return false;
-}
-
-std::string cross_platform_caption(std::string_view caption) {
-    constexpr std::string_view game_words = "to Windows";
-    constexpr std::string_view engine_words = "to the system";
-    std::string out(caption);
-    for (std::size_t at = out.find(game_words); at != std::string::npos;
-         at = out.find(game_words, at + engine_words.size()))
-        out.replace(at, game_words.size(), engine_words);
-    return out;
-}
-
 struct MenuInput::Records {
     std::vector<uint8_t> bytes = std::vector<uint8_t>(kStoreBytes);
     uint32_t used{0};
@@ -324,6 +259,9 @@ struct MenuInput::Records {
     int32_t pointer_x{0};
     int32_t pointer_y{0};
     uint32_t held{0};
+    menu::Selection selection{};
+    menu::MenuSession local{};
+    menu::MenuSession* session{&local};
     bool quit{false};
     const oa::AssetStore* demo{};
     ui::screens_dialogs::Screen* modal{};
@@ -671,12 +609,8 @@ struct MenuInput::Records {
             information_requested = true;
             return;
         }
-        if (!demo && same_name(name, "PlayStory")) {
-            action = MenuAction::story;
-            return;
-        }
         if (same_name(name, "OK")) {
-            action = MenuAction::accept;
+            action = line_edit ? MenuAction::accept : MenuAction::previous;
             return;
         }
         if (same_name(name, "ChangeUser")) {
@@ -691,7 +625,7 @@ struct MenuInput::Records {
             action = MenuAction::prior_page;
             return;
         }
-        if (same_name(name, "Cancel") || same_name(name, "Resume") || same_name(name, "Previous") ||
+        if (same_name(name, "Resume") || same_name(name, "Cancel") || same_name(name, "Previous") ||
             same_name(name, "MainMenu")) {
             action = MenuAction::previous;
             return;
@@ -726,19 +660,6 @@ struct MenuInput::Records {
             action = MenuAction::join;
             return;
         }
-        if (!demo && same_name(name, "PlayPlayer")) {
-            action = MenuAction::multiplayer;
-            return;
-        }
-        if (!demo && same_name(name, "PlayComputer")) {
-            action = MenuAction::setup;
-            return;
-        }
-        if (main_menu && same_name(name, kExitControl)) {
-            quit = true;
-            reports.push_back(name + " was clicked: the game ends.");
-            return;
-        }
         if (demo && !same_name(name, "Credits")) {
             notice = demo_choice(*demo, name, reports);
             if (!notice.empty()) {
@@ -746,7 +667,29 @@ struct MenuInput::Records {
                 return;
             }
         }
-        choice = name;
+        // Exit on a battle menu opens that menu's question. Only the main menu ends the game.
+        if (same_name(name, "Exit") && !main_menu) {
+            choice = name;
+            return;
+        }
+        if (!same_name(name, "Exit"))
+            choice = name;
+        if (same_name(name, "Proceed"))
+            return;
+        menu::video_play_menu_movie(
+            record<KingdomsWindow>(panel), record<KingdomsWindow>(source), desk(), *session
+        );
+        selection = session->take();
+        if (selection.destination == menu::Destination::book)
+            action = MenuAction::story;
+        if (selection.destination == menu::Destination::opponent)
+            action = MenuAction::multiplayer;
+        if (selection.destination == menu::Destination::machine)
+            action = MenuAction::setup;
+        if (selection.quit) {
+            quit = true;
+            reports.push_back(name + " was clicked: the game ends.");
+        }
     }
 
     bool handle(oa_ref32 window, int32_t code, const WindowMessage* message) {
@@ -1081,15 +1024,19 @@ struct MenuInput::Records {
                 made.role = Role::plain_button;
             else if (widget.hittable && same_name(widget.name.text, "PlayerReady"))
                 made.role = Role::ready_box;
-            else if (!external && main_menu && movie_hit_box(widget.name.text, made.box))
-                made.role = Role::movie_button;
-            else if (
-                widget.kind == oa::formats::gui::Kind::button ||
-                std::any_of(std::begin(kPlainButtons), std::end(kPlainButtons), [&](auto name) {
-                    return same_name(widget.name.text, name);
-                })
-            )
+            else if (!external && main_menu) {
+                made.role = menu::control_role(widget.name.text, made.box);
+                if (made.role == Role::other && widget.kind == oa::formats::gui::Kind::button)
+                    made.role = Role::plain_button;
+            } else if (widget.kind == oa::formats::gui::Kind::button) {
                 made.role = Role::plain_button;
+            } else if (!external) {
+                // Setup and the score room keep these names after the picture
+                // stops being a button. A movie box belongs to the main menu.
+                menu::HitBox unused{};
+                if (menu::control_role(widget.name.text, unused) == Role::plain_button)
+                    made.role = Role::plain_button;
+            }
             if (owner == panel && same_name(widget.name.text, kHelpControl))
                 help_line = index;
             if (!widget.sounds.empty() || made.role == Role::plain_button) {
@@ -1827,6 +1774,7 @@ void MenuInput::draw_cards(present::surface::Frame& frame) {
 MenuInput::MenuInput(
     const oa::formats::gui::Widget& root,
     const oa::AssetStore* demo,
+    menu::MenuSession* owner,
     GameSound* sound,
     bool adventure,
     std::string_view room_map,
@@ -1834,6 +1782,8 @@ MenuInput::MenuInput(
     bool setup
 )
     : records_(std::make_unique<Records>()) {
+    if (owner)
+        records_->session = owner;
     records_->demo = demo;
     records_->playback = sound;
     records_->adventure = adventure;
@@ -2139,7 +2089,7 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
     });
     if (where == root.children.end() || products.empty())
         return {};
-    auto desktop = std::make_unique<MenuInput>(root, nullptr, playback);
+    auto desktop = std::make_unique<MenuInput>(root, nullptr, nullptr, playback);
     auto& records = *desktop->records_;
     const auto index = static_cast<size_t>(where - root.children.begin());
     const auto panel_ref = records.controls.at(index).window;
@@ -2385,7 +2335,7 @@ std::unique_ptr<MenuInput> MenuInput::open_battle_menu(
         auto& panel = open.root;
         if (!same_name(panel.name.text, "F2Menu"))
             throw std::runtime_error("The battle menu has no F2Menu dialog.");
-        open.result = std::make_unique<MenuInput>(panel, nullptr, open.playback);
+        open.result = std::make_unique<MenuInput>(panel, nullptr, nullptr, open.playback);
         auto& r = *open.result->records_;
         r.place_dialog(panel, open.game, open.settings, open.frame, open.saving, open.loading);
         ui::hud::cancel_hud_drag(&open.game, 0, open.desktop.hooks);
@@ -2460,7 +2410,7 @@ std::unique_ptr<MenuInput> MenuInput::open_exit_menu(
         throw std::runtime_error(error);
     if (!same_name(root.name.text, "ChooseExitMenu"))
         throw std::runtime_error("The exit menu has no ChooseExitMenu dialog.");
-    auto result = std::make_unique<MenuInput>(root, nullptr, owner.playback);
+    auto result = std::make_unique<MenuInput>(root, nullptr, nullptr, owner.playback);
     auto& r = *result->records_;
     r.battle_cursor = &cursor;
     r.cursors = cursors;
@@ -2878,7 +2828,7 @@ void MenuInput::update_unit_menu(
     const Orders& orders,
     GameSound* playback
 ) {
-    auto desktop = std::make_unique<MenuInput>(root, nullptr, playback);
+    auto desktop = std::make_unique<MenuInput>(root, nullptr, nullptr, playback);
     auto& records = *desktop->records_;
     if (active)
         desktop->cards_ = std::move(active->cards_);
@@ -3232,6 +3182,14 @@ int32_t MenuInput::pointer_x() const noexcept {
 
 int32_t MenuInput::pointer_y() const noexcept {
     return records_->pointer_y;
+}
+
+menu::Selection MenuInput::take_selection() noexcept {
+    // A movie button opens its new screen on the down event. Its release
+    // belongs to the new screen, so leave the menu with no held button.
+    if (!records_->selection.panel.empty() || !records_->selection.movie.empty())
+        records_->held = 0;
+    return std::exchange(records_->selection, {});
 }
 
 void MenuInput::enable_options() {

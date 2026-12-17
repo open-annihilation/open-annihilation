@@ -53,15 +53,6 @@ constexpr std::string_view kPictureFolder = "anims/";
 /// The folder a control's font is read from.
 constexpr std::string_view kFontFolder = "fonts/";
 
-/// The main menu's movie buttons. They carry no picture of their own and
-/// show a movie of the menu's when the pointer is over them.
-constexpr std::string_view kMovieButtons[] = {
-    "PlayStory",
-    "PlayPlayer",
-    "PlayComputer",
-    "Credits",
-};
-
 /// The word a control's kind is described by.
 std::string_view kind_word(gui::Kind kind) noexcept {
     switch (kind) {
@@ -471,11 +462,8 @@ std::string draw_control(
                 std::to_string(named->frame);
     else
         line += ", no picture";
-    const bool movie =
-        std::any_of(std::begin(kMovieButtons), std::end(kMovieButtons), [&](auto name) {
-            return same_name(control.name.text, name);
-        });
-    if (movie)
+    ui::screens_mainmenu::HitBox box;
+    if (ui::screens_mainmenu::movie_hit_box(control.name.text, box))
         return line + ": the main menu makes it a movie button, which draws nothing at rest.";
 
     if (control.kind == gui::Kind::single_edit && menu) {
@@ -547,15 +535,6 @@ std::string draw_control(
 }
 
 } // namespace
-
-bool same_name(std::string_view left, std::string_view right) noexcept {
-    const auto lower = [](char c) {
-        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-    };
-    return std::equal(left.begin(), left.end(), right.begin(), right.end(), [&](char a, char b) {
-        return lower(a) == lower(b);
-    });
-}
 
 /// Connects the font handler to the menu's picture cache and target frame.
 PictureCache::Parts::Parts() {

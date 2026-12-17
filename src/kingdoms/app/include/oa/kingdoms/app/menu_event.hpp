@@ -41,12 +41,13 @@ struct MenuEvent {
     int32_t y{}; ///< the pointer's row
     /// A key's SDL code or a gamepad button's SDL number.
     int32_t key{};
-    bool system{};       ///< system key chord during a movie
-    bool focused{true};  ///< keyboard focus when the pointer event arrived
-    bool right{};        ///< secondary mouse button on a press or release
-    bool double_click{}; ///< second click of a double click
-    float notches{};     ///< vertical wheel travel, positive towards the top
-    bool primary{};      ///< Control or Command was held for this key
+    bool system{};            ///< system key chord during a movie
+    bool focused{true};       ///< keyboard focus when the pointer event arrived
+    bool right{};             ///< secondary mouse button on a press or release
+    bool settings_shortcut{}; ///< platform shortcut for the Settings dialog
+    bool double_click{};      ///< second click of a double click
+    float notches{};          ///< vertical wheel travel, positive towards the top
+    bool primary{};           ///< Control or Command was held for this key
 };
 
 } // namespace oa::kingdoms::app

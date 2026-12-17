@@ -299,6 +299,9 @@ struct OptionsHooks {
     void (*save_options)(OptionsRoot& live){};
     /// Releases the cursor clip. The platform binds this.
     void (*release_clip)(){};
+    /// A shell which owns its event loop handles the shutdown request after
+    /// the current dispatch. Without one, the standalone front end exits.
+    void (*request_shutdown)(void*, int32_t){};
     /// Reports an online result. The online report binds this.
     void (*report_online)(int32_t kind, int32_t detail){};
     /// Drops live seats. The net lobby binds this.

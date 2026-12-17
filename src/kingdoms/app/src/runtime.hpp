@@ -9,6 +9,8 @@
 #include "lan.hpp"
 #include "match_keys.hpp"
 #include "menu_controls.hpp"
+#include "menu_panels.hpp"
+#include "oa/kingdoms/ui/screens_mainmenu/menu_movie.hpp"
 #include "terrain.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
@@ -57,6 +59,7 @@ struct Runtime {
     /// Preferences selected for this run, or the player's own file when absent.
     std::optional<std::filesystem::path> preferences_file{};
     bool headless{false};
+    const oa::app::FolderOpenerHooks* opener{};
     bool demo{};
     bool skip_intro{};
     bool intro_played{};
@@ -112,6 +115,7 @@ struct Runtime {
     std::shared_ptr<MenuInput> requester{};
     std::optional<present::surface::Frame> behind_dialog{};
     /// The menu's controls as window records, and what input does to them.
+    std::unique_ptr<MenuPanels> panels{};
     std::shared_ptr<MenuInput> menu{};
     /// Main menu kept under the pause or setup menu, when open.
     std::shared_ptr<MenuInput> covered_menu{};
@@ -178,6 +182,9 @@ struct Runtime {
     /// Highest playable page per player and installed book for this session.
     std::map<std::pair<std::string, std::string>, uint32_t> progress{};
     oa::ui::settings::Overlay overlay{};
+    menu::MenuFigures hover{};
+    menu::Destination destination{menu::Destination::none};
+    bool missing_expansion{};
     bool left_command{};
     bool right_command{};
     std::unique_ptr<ui::screens_multiplayer::Screens> opponents{};

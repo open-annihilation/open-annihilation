@@ -15,15 +15,27 @@
 #include <array>
 
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <string>
 
 namespace oa::ui::engine_settings {
+enum class MenuScaling : uint8_t;
 struct EngineSettings;
-}
+} // namespace oa::ui::engine_settings
 
 namespace oa::ui::settings {
+
+/// The settings the Kingdoms window uses when presenting the menu.
+struct MenuDisplay {
+    uint32_t frame_rate{60};
+    engine_settings::MenuScaling scaling{};
+    bool desktop{};
+    bool sync{true};
+    bool native_density{true};
+    bool framed{true};
+};
 
 /// The smallest hit target, in points.
 inline constexpr int minimum_target = 44;
@@ -93,9 +105,31 @@ struct OpenRequest {
     bool command_line_chose{false}; ///< `--game` named this run
     bool phone{false};              ///< an iPhone or an iPad, whose missing folder says Set up
     GameShown playing{GameShown::totala};
+    /// True for a folder discovered by the shell on this start.
+    bool found_folder{};
+    /// The active profile for one-time notices, valid until the game closes.
+    const std::filesystem::path* profile{};
+    /// The folder for the player's Kingdoms files, supplied by the shell.
+    const std::filesystem::path* files{};
+
+    /// The other installation, when it can be opened from Games.
+    const std::filesystem::path* ta_folder{};
 
     /// Checks the current restrictions before offering or accepting a switch.
     [[nodiscard]] SwitchRefusal may_switch(GameShown target) const noexcept;
+};
+
+/// A first launch can go directly to the one discovered game. A picker,
+/// explicit game, folder or remembered choice takes precedence.
+struct Discovery {
+    bool interactive{};
+    bool forced{};
+    bool remembered{};
+    bool explicit_folder{};
+    bool has_ta{};
+    bool found_kingdoms{};
+    /// True when the one discovered game can start without the picker.
+    [[nodiscard]] bool start_kingdoms() const noexcept;
 };
 
 /// Opens Choose a game, in the neutral tones.
@@ -162,6 +196,11 @@ struct SwitchHooks {
     bool (*press)(void*, library::GameSlot){};
     /// Requested size for the window and dialogs. Zero keeps the menu's size.
     kit::Point viewport{};
+    /// Chooses and stores a usable folder. An empty result cancels or gives a problem.
+    /// A new folder for the running game requests a fresh start from the shell.
+    std::string (*choose_folder)(void*, GameShown, std::string& problem){};
+    /// Reads the saved choice into the shell's interface catalogue.
+    void (*apply_language)(void*){};
     /// Current settings for the active game. Null keeps settings in this dialog only.
     const engine_settings::EngineSettings* settings{};
     /// Applies accepted changes. Null leaves them local to the dialog.
@@ -191,6 +230,15 @@ void bind_game_options(GameOptions options);
 /// Draws the picker or menu in the host's 640 by 480 canvas.
 void draw_screen(const Screen& screen, const kit::Canvas& canvas);
 
+/// The installed files the running game has found.
+struct GameDetails {
+    std::string folder{};
+    std::string other{};
+    bool gog{};
+    bool expansion{};
+    bool network{};
+};
+
 /// The controls on a game's menu and the modal screens above it.
 /// An input method returns true when the overlay consumed the event.
 class Overlay {
@@ -206,6 +254,22 @@ class Overlay {
     /// @param size the menu's natural size in points
     /// @param shift movement of the menu from its installed position
     void open_menu(const char* name, kit::Point size = {640, 480}, kit::Point shift = {});
+    /// Installed game details for the Games page, kept between visits.
+    GameDetails details{};
+    /// Opens Settings from the application shortcut when no dialog is open.
+    bool open_settings();
+    /// Shows a menu notice. The id must live as long as this menu.
+    /// An optional second button asks the host to show the installation folder.
+    void notice(const char* id, std::string title, std::string body, bool offer_folder = false);
+    /// Consumes a request from the folder button of a notice.
+    [[nodiscard]] bool take_folder_request() noexcept;
+
+    /// Whether Games asked for the other game's installation.
+    bool other_folder() const noexcept { return other_folder_; }
+
+    /// A requested folder among the player's own files, empty for the installation.
+    std::string_view folder_name() const noexcept { return folder_name_; }
+
     /// Returns the focused control's text for the menu's help line.
     ///
     /// @param fallback the help caption under the pointer
@@ -253,6 +317,15 @@ class Overlay {
     /// True while the game below must not handle input.
     [[nodiscard]] bool modal() const noexcept { return model_ || settings_open_ || question_; }
 
+    /// Whether Escape with nothing selected opens the pause menu.
+    bool escape_opens_menu() const;
+
+    /// Current window choices, updated on OK.
+    [[nodiscard]] const MenuDisplay& display() const noexcept { return display_; }
+
+    /// Longest wait for an event before presenting the next frame.
+    [[nodiscard]] uint32_t frame_wait_ms() const noexcept { return 1000 / display_.frame_rate; }
+
     /// True when the shell should finish this game.
     [[nodiscard]] bool switching() const noexcept { return switching_; }
 
@@ -265,9 +338,16 @@ class Overlay {
   private:
 
     std::unique_ptr<SettingsDialog> settings_{};
+    MenuDisplay display_{};
     bool settings_open_{};
     std::unique_ptr<kit::Question> question_{};
     int question_height_{};
+    bool folder_request_{};
+    bool other_folder_{};
+    std::string_view folder_name_{};
+    bool notice_{};
+    /// Centres the active prompt and builds its controls.
+    void place_prompt();
     kit::Fonts question_fonts_{};
     /// Restores the menu and its accessible controls.
     void show_menu();

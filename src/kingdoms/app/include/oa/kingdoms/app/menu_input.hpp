@@ -15,6 +15,8 @@
 
 #include "oa/kingdoms/app/menu_event.hpp"
 #include "oa/formats/gui.hpp"
+#include "oa/kingdoms/ui/screens_mainmenu.hpp"
+#include "oa/kingdoms/ui/text/captions.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 
@@ -117,6 +119,8 @@ inline constexpr int32_t enter = 0x0d;
 inline constexpr int32_t escape = 0x1b;
 /// SDL navigation keys, also taken by the menu without a window.
 inline constexpr int32_t tab = 9;
+/// The application Settings shortcut, after the platform checks its modifiers.
+inline constexpr int32_t settings = ',';
 inline constexpr int32_t f1 = 0x4000003a;
 /// The F2 key.
 inline constexpr int32_t f2 = 0x4000003b;
@@ -148,34 +152,16 @@ inline constexpr int32_t right_alt = 0x400000e6;
 /// @return the menu's key code, or 0
 [[nodiscard]] int32_t menu_key(uint32_t keycode) noexcept;
 
+namespace menu = oa::kingdoms::ui::screens_mainmenu;
+using menu::HitBox;
+using menu::Role;
+using menu::movie_hit_box;
+using oa::kingdoms::ui::text::cross_platform_caption;
+
 /// Maps a menu navigation key to the code the setup desktop receives.
 /// @param key device key accepted by menu_key
 /// @return the setup key, with character keys unchanged
 [[nodiscard]] int32_t setup_key(int32_t key) noexcept;
-
-/// The box inside a movie button that takes the pointer.
-struct HitBox {
-    int32_t x{};
-    int32_t y{};
-    int32_t width{};
-    int32_t height{};
-};
-
-/// The hit box the main menu gives a movie button, if the name is one of its
-/// four: PlayStory 289,217 62x168; PlayPlayer 487,216 63x157; PlayComputer
-/// 71,219 101x158; Credits 124,42 71x130.
-///
-/// @param name the control's name
-/// @param[out] box the box, when it is one
-/// @return true for a movie button
-[[nodiscard]] bool movie_hit_box(std::string_view name, HitBox& box) noexcept;
-
-/// Rewrites a caption's "to Windows" as "to the system": the engine runs on
-/// more than one system. Other text is kept as it is.
-///
-/// @param caption the game's caption
-/// @return the caption as the engine shows it
-[[nodiscard]] std::string cross_platform_caption(std::string_view caption);
 
 /// A screen change requested by a menu control.
 enum class MenuAction : uint8_t {
@@ -210,6 +196,7 @@ class MenuInput {
     ///
     /// @param root the screen's first control
     /// @param demo the demo's files for the life of this menu, null for the full game
+    /// @param owner the game's panel and movie services, if attached
     /// @param sound session mixer, null for control inspection
     /// @param adventure whether this is a campaign panel
     /// @param room_map current mission in the room, empty outside the map chooser
@@ -218,6 +205,7 @@ class MenuInput {
     explicit MenuInput(
         const oa::formats::gui::Widget& root,
         const oa::AssetStore* demo = nullptr,
+        menu::MenuSession* owner = nullptr,
         GameSound* sound = nullptr,
         bool adventure = false,
         std::string_view room_map = {},
@@ -508,6 +496,9 @@ class MenuInput {
     /// The pointer's row.
     [[nodiscard]] int32_t pointer_y() const noexcept;
 
+    /// Takes the most recent choice, leaving no pending action.
+    [[nodiscard]] menu::Selection take_selection() noexcept;
+
     /// Connects the Options button when the dialog is installed.
     void enable_options();
     /// Consumes the request to open Options.
@@ -536,8 +527,7 @@ class MenuInput {
     /// @return the command for the owning screen, or an empty string
     [[nodiscard]] std::string take_choice();
 
-    /// The sounds the menu would have played, in order, by file name: the
-    /// start opens no audio device.
+    /// The button sounds requested, in order, by file name.
     [[nodiscard]] const std::vector<std::string>& sounds() const noexcept;
 
   private:

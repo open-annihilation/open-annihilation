@@ -1257,6 +1257,8 @@ NavLayout nav_layout(const Dialog& dialog, const Sizes* sizes) {
     NavGroup group = NavGroup::play;
     for (const Page page :
          dialog_pages(dialog.kind, dialog.touch, dialog.game_files, dialog.controller)) {
+        if (dialog.registered_only)
+            break;
         if (any && nav_group(page) != group)
             add_rule();
         else if (any)
@@ -1631,6 +1633,21 @@ DialogAction show_row(Dialog& dialog, layout::ScrolledRows& open, int32_t contro
     }
     if (control < first_row_control)
         return DialogAction::none;
+    if (dialog.page == Page::registered) {
+        const auto sized = layout::shown_sizes(dialog, dialog.drawn_fonts);
+        auto content = registered_content(dialog, &sized);
+        const auto index = static_cast<std::size_t>(control - first_row_control);
+        const auto& rows = content.placed.rows;
+        if (index >= rows.size())
+            return DialogAction::none;
+        const auto& row = rows[index];
+        content.scroll.offset = content.offset;
+        const auto next = content.scroll.offset_showing(
+            row.top + content.offset, row.height, index + 1 == rows.size()
+        );
+        dialog.scroll[static_cast<std::size_t>(Page::registered)] = next;
+        return next == content.offset ? DialogAction::none : DialogAction::redraw;
+    }
     // Where Developer scrolls as one, a row, a row of its list, Show Active
     // Only and Restore profile values each scroll the least that shows them
     // whole, the line over a row included.

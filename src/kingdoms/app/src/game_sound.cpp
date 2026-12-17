@@ -177,6 +177,13 @@ void GameSound::update() {
 #endif
 }
 
+void GameSound::prepare_menu() {
+#ifdef OA_KINGDOMS_AUDIO
+    if (device_ && device_->score)
+        device_->score->prepare_menu();
+#endif
+}
+
 void GameSound::menu() {
 #ifdef OA_KINGDOMS_AUDIO
     if (device_ && device_->score)

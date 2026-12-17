@@ -211,13 +211,50 @@ def play_demo(game, archive):
             sys.exit("Switched Kingdoms demo differs from a fresh start")
 
 
+def discover(game):
+    """The first automatic start records its folder, and a later one skips the notice."""
+    with tempfile.TemporaryDirectory() as home:
+        root = Path(home)
+        config = root / "config"
+        heroic = config / "heroic" / "gog_store"
+        heroic.mkdir(parents=True)
+        install = os.environ["OA_KINGDOMS_GAME_DIR"]
+        (heroic / "installed.json").write_text(json.dumps({"installed": [{"install_path": install}]}))
+        script = root / "events.json"
+        script.write_text(json.dumps({"steps": [{"frame": 1, "events": tap("key", "cancel")}]}))
+        profile = root / "preferences.conf"
+        profile.write_text(native_offline.preferences_text())
+        env = dict(os.environ, HOME=home, XDG_DATA_HOME=str(root / "offline-data"),
+                   XDG_CONFIG_HOME=str(config), SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
+        for key in ("OA_GAME_DIR", "OA_KINGDOMS_GAME_DIR"):
+            env.pop(key, None)
+        for first in (True, False):
+            run = subprocess.run([game, "--skip-intro", "--mute", "--headless-check",
+                                  "--preferences-file", str(profile), "--frames", "3",
+                                  "--input-events", str(script)], cwd=root, env=env, timeout=90,
+                                 capture_output=True, text=True)
+            if (run.returncode or "OA button oa.game-switch" in run.stdout or
+                    ("OA screen mainmenu1" in run.stdout) != first or
+                    install not in profile.read_text()):
+                raise RuntimeError(f"automatic discovery, first={first}: {run.stdout} {run.stderr}")
+
+
 def saved_settings(game):
     """Accept on one launch, cancel a change on the next and enter battle on a third."""
     from battle_steps import check, click, key
 
     command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
-    options = click(612, 82)  # OA Settings holds the renderer and key labels.
-    graphics = click(135, 166)
+    gear = click(612, 82)
+    controls = click(135, 178)
+    graphics = click(135, 235)
+    tab = tap("key", "tab")
+    right = tap("key", "right")
+    left = tap("key", "left")
+    # Tab from the section entry to the last Graphics row, below the fold.
+    renderer = graphics + tab * 7
+    # Leave Escape alone, show shortcuts, adjust both volumes, and silence
+    # the music and spoken acknowledgements.
+    sound = controls + tab * 2 + right + tab + right + tab + left + tab + left + tab + left
     other = '"open-annihilation.renderer" "legacy-3d"'
     with tempfile.TemporaryDirectory() as home:
         prefs = Path(home, "preferences.conf")
@@ -229,19 +266,28 @@ def saved_settings(game):
         space = tap("key", "space")
         page_down = key(1073741902, 78)
         page_up = key(1073741899, 75)
-        check(command, "accept controls and graphics",
-              [back_tab, space, space, page_down, click(518, 300), page_up, click(524, 237),
-               graphics, click(355, 202), click(518, 377)],
+        check(command, "keyboard navigation in Controls",
+              [back_tab, space, controls, space, page_down, page_up, controls + tab * 7 + left,
+               click(518, 377)],
               None, "OA screen oa_settings", "OA screen mainmenu1", preferences_file=prefs)
-        check(command, "discard different renderer",
-              [options, graphics, click(516, 202), tap("key", "cancel")],
-              None, "OA screen mainmenu1", preferences_file=prefs)
+        check(command, "accept controls and graphics",
+              [click(553, 434), tap("key", "cancel"), gear, sound, renderer + right, click(518, 377)],
+              None, "Options page interfaceoptions", "Options cancelled",
+              "OA screen oa_settings", "OA screen mainmenu1",
+              preferences_file=prefs)
+        check(command, "discard different renderer and volume in skirmish setup",
+              [click(121, 298), click(500, 434), controls + tab * 3 + right, renderer + left,
+               tap("key", "cancel"), tap("key", "cancel")],
+              None, "OA screen oa_settings\nOA screen battlemenusingle\nOA screen mainmenu1",
+              preferences_file=prefs)
         check(command, "start with saved renderer", [click(121, 298), click(563, 432)],
               None, "Renderer: hardware-2d (", preferences_file=prefs)
         saved = prefs.read_text(encoding="utf-8").splitlines()
         for item in (other, r'"InterfaceOptions\\UseLeftClickIface" "0"',
                      '"open-annihilation.kingdoms.settings.keys.show-on-buttons" "1"',
-                     '"open-annihilation.kingdoms.settings.renderer" "hardware-2d"'):
+                     '"open-annihilation.kingdoms.settings.renderer" "hardware-2d"',
+                     r'"SoundOptions\\SoundVolume" "33"', r'"MusicOptions\\MusicVolume" "63"',
+                     r'"MusicOptions\\MusicOn" "0"', r'"SoundOptions\\SpeechFXOn" "0"'):
             if item not in saved:
                 sys.exit(f"Missing {item} after restart in {saved}")
 
@@ -322,6 +368,8 @@ def skirmish(game):
             if fact not in before or fact not in after:
                 sys.exit(f"Restart lost {fact!r} in {name}\n{report}")
     # The dialog owns Escape and the pause menu retains the battle until Resume.
+    # Sound and the renderer stay on the shared pages. Save and Load are in the
+    # menu, so these presses hit the rows instead of walking them with Tab.
     options = click(88, 204)
     with tempfile.TemporaryDirectory() as home:
         prefs = Path(home, "preferences.conf")
@@ -402,6 +450,8 @@ def skirmish(game):
 def main():
     """Use SDL for the locked run and headless dispatch for a full switch."""
     locked = "--locked" in sys.argv
+    if locked and sys.platform.startswith("linux"):
+        discover(sys.argv[1])
     picture(sys.argv[1], locked)
     if locked:
         skirmish(sys.argv[1])

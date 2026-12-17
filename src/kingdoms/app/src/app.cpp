@@ -22,6 +22,7 @@
 #include "match_state.hpp"
 #include "menu_controls.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
+#include "menu_panels.hpp"
 #include "run_frames.hpp"
 #include "runtime.hpp"
 #include "skirmish.hpp"
@@ -29,6 +30,8 @@
 #include "window.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
+#include "oa/platform/preferences.hpp"
+#include "oa/base/sha256.hpp"
 #include "oa/boneyards/controls.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/formats/gaf.hpp"
@@ -52,6 +55,7 @@
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
+#include "oa/kingdoms/media/video/player.hpp"
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/platform/preferences.hpp"
@@ -821,9 +825,12 @@ bool compose_menu(Runtime& runtime) {
         return true;
     }
     // A battle dialog owns the menu until the match resumes. The setup panel
-    // stays loaded behind it and has a different control count.
+    // stays loaded behind it and has a different control count. A main-menu
+    // destination draws the panel that choice opened.
     const bool battle_dialog = runtime.paused != nullptr;
-    oa::formats::gui::Widget shown = battle_dialog          ? runtime.panel_root
+    oa::formats::gui::Widget shown = battle_dialog ? runtime.panel_root
+                                     : runtime.destination != menu::Destination::none
+                                         ? *runtime.panels->root
                                      : runtime.skirmish     ? runtime.skirmish->panel()
                                      : runtime.caller       ? *runtime.caller
                                      : runtime.covered_menu ? runtime.panel_root
@@ -918,7 +925,7 @@ bool compose_menu(Runtime& runtime) {
     if (!battle_dialog && (setup_visible(runtime) || runtime.in_setup || runtime.in_multiplayer) &&
         !runtime.overlay.modal())
         return true;
-    if (!runtime.chooser)
+    if (!runtime.chooser && runtime.destination == menu::Destination::none)
         draw_overlay(runtime.overlay, *runtime.composed);
     if (runtime.playback_menu && runtime.dialog == Destination::pause) {
         if (!grey_diplomacy(runtime, shown))
@@ -930,12 +937,30 @@ bool compose_menu(Runtime& runtime) {
     return true;
 }
 
+/// Input scripts advance on the same 16 ms cadence on a headless host
+/// and in a window. A live player follows the platform clock.
+uint32_t movie_time(const Runtime& runtime) {
+    return runtime.script.steps.empty()
+               ? oa::platform::tick_ms()
+               : static_cast<uint32_t>(runtime.frames_drawn) * kFrameWaitMs;
+}
+
 /// Puts the menu with the cursor at the pointer into the presented frame.
 bool draw_pointer(Runtime& runtime) {
     runtime.frame = *runtime.composed;
     runtime.changed = true;
-    if (!runtime.display.visible)
+    if (!runtime.display.visible) {
+        runtime.hover.reset();
         return true;
+    }
+    // Movie-button figures belong to the uncovered main menu. A dialog, a
+    // campaign or the options screen draws its own picture.
+    const bool hover_menu = !runtime.demo && !runtime.covered_menu && !runtime.overlay.modal() &&
+                            !runtime.options_dialog && !runtime.story;
+    if (!hover_menu)
+        runtime.hover.reset();
+    else
+        runtime.hover.draw(*runtime.frame, runtime.menu->hover_name(), movie_time(runtime));
     const bool system = runtime.options_dialog ? runtime.options_dialog->hardware_cursor()
                                                : runtime.hardware_cursor;
     if (runtime.window && system != runtime.system_pointer) {
@@ -978,6 +1003,45 @@ bool draw_pointer(Runtime& runtime) {
     return true;
 }
 
+void installation_notices(Runtime& runtime, bool discovered) {
+    namespace prefs = oa::platform::preferences;
+    const auto request = settings::current_request();
+    runtime.missing_expansion = false;
+    const bool missing = !runtime.overlay.details.expansion;
+    if (!discovered && (!missing || !request.profile))
+        return;
+    const auto folder =
+        oa::platform::path_to_utf8(std::filesystem::absolute(runtime.folder).lexically_normal());
+    auto values = request.profile ? prefs::load(*request.profile) : prefs::Values{};
+    if (discovered) {
+        values[std::string(prefs::kingdoms_install_key)] = folder;
+        runtime.overlay.notice(
+            "oa_box_found_install",
+            "Game folder found",
+            "Total Annihilation: Kingdoms\n" + folder,
+            true
+        );
+        runtime.missing_expansion = missing;
+    } else {
+        namespace sha = oa::base::sha256;
+        const auto digest = sha::to_hex(
+            sha::digest_of({reinterpret_cast<const uint8_t*>(folder.data()), folder.size()})
+        );
+        const auto key = "open-annihilation.kingdoms.expansion-notice." +
+                         std::string(digest.begin(), digest.end());
+        if (!values.emplace(key, "1").second)
+            return;
+        runtime.overlay.notice(
+            "oa_box_iron_plague_missing",
+            "The Iron Plague is not installed",
+            "Creon, the Iron Plague campaign and its maps are unavailable. You cannot join games "
+            "that allow Creon."
+        );
+    }
+    if (request.profile)
+        prefs::save(*request.profile, values);
+}
+
 /// Both the opening preview and a live requester cover the last composed
 /// picture, including any panel that was already over the main menu.
 bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request) {
@@ -1007,6 +1071,7 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
     runtime.battle.reset();
     runtime.covered_menu.reset();
     runtime.script.earlier_menu = earlier;
+    runtime.destination = menu::Destination::none;
     const auto menu = runtime.store->read_if_present(
         runtime.script.earlier_menu ? "guis/mainmenu.gui"
                                     : oa::kingdoms::ui::shell::main_menu_resource
@@ -1054,8 +1119,14 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
             runtime.options.flag("RendererOptions", "UseHardwareCursor", false);
     runtime.controls = std::move(drawn.lines);
     runtime.composed = *runtime.frame;
+    runtime.panels =
+        std::make_unique<MenuPanels>(*runtime.store, runtime.options, runtime.sound.get());
+    runtime.sound->prepare_menu();
     runtime.menu = std::make_unique<MenuInput>(
-        runtime.root, runtime.demo ? runtime.store.get() : nullptr, runtime.sound.get()
+        runtime.root,
+        runtime.demo ? runtime.store.get() : nullptr,
+        runtime.panels.get(),
+        runtime.sound.get()
     );
     if (runtime.options_installed)
         runtime.menu->enable_options();
@@ -1071,7 +1142,25 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
         std::max(runtime.screen.width, viewport.x * limit / extent),
         std::max(runtime.screen.height, viewport.y * limit / extent)
     );
-    runtime.overlay.draw(&*runtime.composed, draw_pixel);
+    if (!runtime.demo) {
+        const auto request = settings::current_request();
+        runtime.hover.open(*runtime.store, runtime.root);
+        const auto installation = inspect_kingdoms_install(runtime.folder);
+        runtime.overlay.details = {
+            oa::platform::path_to_utf8(runtime.folder),
+            request.ta_folder ? oa::platform::path_to_utf8(*request.ta_folder) : std::string{},
+            installation.gog,
+            installation.iron_plague,
+            runtime.store->provider("KINGDOMS.icd", LoosePolicy::prefer_loose).kind !=
+                ProviderKind::none
+        };
+        installation_notices(runtime, request.found_folder);
+    }
+    if (runtime.overlay.modal()) {
+        if (!compose_menu(runtime))
+            return false;
+    } else
+        runtime.overlay.draw(&*runtime.composed, draw_pixel);
     return draw_pointer(runtime);
 }
 
@@ -1079,6 +1168,7 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
 void bind_setup(Runtime& runtime) {
     auto menu = std::make_unique<MenuInput>(
         runtime.skirmish->panel(),
+        nullptr,
         nullptr,
         runtime.sound.get(),
         false,
@@ -1107,7 +1197,14 @@ void bind_caller(Runtime& runtime) {
             };
     }
     runtime.menu = std::make_unique<MenuInput>(
-        root, nullptr, runtime.sound.get(), false, std::string_view{}, std::string_view{}, true
+        root,
+        nullptr,
+        nullptr,
+        runtime.sound.get(),
+        false,
+        std::string_view{},
+        std::string_view{},
+        true
     );
 }
 
@@ -1314,6 +1411,8 @@ bool create_game(void* context) {
     const bool play_sound =
         !runtime.cinema.muted &&
         (!runtime.headless || oa::platform::environment_value("SDL_AUDIO_DRIVER") == "dummy");
+    if (const auto* profile = settings::current_request().profile)
+        runtime.preferences_file = *profile;
     if (runtime.preferences_file || !runtime.headless || play_sound) {
         auto file = runtime.preferences_file.value_or(prefs::default_file());
         if (runtime.demo && !runtime.preferences_file)
@@ -1355,7 +1454,6 @@ bool create_game(void* context) {
             runtime.showing_battle = true;
         return true;
     }
-    runtime.sound->menu();
     if (!open_main_menu(runtime, runtime.script.earlier_menu))
         return false;
     if (runtime.finish)
@@ -1370,7 +1468,7 @@ bool create_game(void* context) {
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
         const auto size = runtime.overlay.viewport();
-        runtime.window->open(runtime.title.data(), size.x, size.y);
+        runtime.window->open(runtime.title.data(), size.x, size.y, runtime.overlay.display());
         if (const auto saved = options::saved_size(runtime.options))
             runtime.window->resize(*saved);
         runtime.opened_size = runtime.window->size();
@@ -1384,8 +1482,9 @@ bool create_game(void* context) {
             throw std::runtime_error("Unknown movie destination.");
         if (!open_main_menu(runtime, false))
             throw std::runtime_error(runtime.problem);
+        runtime.sound->menu();
     };
-    if (!runtime.match && !runtime.skip_intro && !runtime.script.earlier_menu) {
+    if (!runtime.match && !runtime.skip_intro && !runtime.demo && !runtime.script.earlier_menu) {
         auto movies = cinema.screens(*runtime.store);
         (void)movies.video_play_bink(ui::screens_movies::logo_movie);
         if (cinema.failure)
@@ -1394,6 +1493,8 @@ bool create_game(void* context) {
         if (runtime.intro_played)
             runtime.pending.push_back(cinema.film + " finished. MainMenu1.gui");
     }
+    if (!cinema.quit)
+        runtime.sound->menu();
     if (!runtime.script.dialog.empty()) {
         const auto& script = runtime.script;
         return show_message(runtime, {script.dialog, script.message, script.language}) &&
@@ -1729,10 +1830,18 @@ bool prepare_setup(Runtime& runtime) {
 }
 
 /// Opens a panel from the mounted installation, preserving the main menu.
-bool open_panel(Runtime& runtime, const char* name, Destination next = Destination::pause) {
+bool open_panel(
+    Runtime& runtime,
+    const char* name,
+    Destination next = Destination::pause,
+    oa::formats::gui::Widget* prepared = nullptr
+) {
     if (runtime.room && same_name(name, kSkirmishScreen))
         runtime.panel_root = runtime.room->panel;
-    else if (auto error = read_panel(*runtime.store, name, runtime.panel_root); !error.empty()) {
+    else if (prepared) {
+        // The menu has already loaded and initialized these controls.
+        runtime.panel_root = std::move(*prepared);
+    } else if (auto error = read_panel(*runtime.store, name, runtime.panel_root); !error.empty()) {
         fail(runtime, std::move(error));
         return false;
     }
@@ -1796,6 +1905,7 @@ bool open_panel(Runtime& runtime, const char* name, Destination next = Destinati
         runtime.menu = std::make_unique<MenuInput>(
             runtime.panel_root,
             nullptr,
+            nullptr,
             runtime.sound.get(),
             false,
             runtime.lan->host_info().map_name,
@@ -1804,7 +1914,7 @@ bool open_panel(Runtime& runtime, const char* name, Destination next = Destinati
         );
     else
         runtime.menu =
-            std::make_unique<MenuInput>(runtime.panel_root, nullptr, runtime.sound.get());
+            std::make_unique<MenuInput>(runtime.panel_root, nullptr, nullptr, runtime.sound.get());
     if (runtime.in_setup)
         runtime.menu->bind_skirmish(solo_rules(runtime));
     if (address) {
@@ -1890,7 +2000,9 @@ bool open_playback_menu(Runtime& runtime) {
         fail(runtime, "The playback menu is missing a button.");
         return false;
     }
-    runtime.menu = std::make_shared<MenuInput>(runtime.panel_root, nullptr, runtime.sound.get());
+    // The session owner sits between the asset store and the mixer.
+    runtime.menu =
+        std::make_shared<MenuInput>(runtime.panel_root, nullptr, nullptr, runtime.sound.get());
     if (!runtime.covered_menu)
         runtime.covered_menu = runtime.menu;
     runtime.dialog = Destination::pause;
@@ -1905,6 +2017,8 @@ bool open_playback_menu(Runtime& runtime) {
 
 /// Restores the main menu after Previous or Resume.
 void close_panel(Runtime& runtime) {
+    if (runtime.in_setup || runtime.story || runtime.in_multiplayer)
+        runtime.sound->prepare_menu();
     if (runtime.in_setup || runtime.in_multiplayer || runtime.story) {
         runtime.story.reset();
         runtime.in_setup = false;
@@ -1915,8 +2029,9 @@ void close_panel(Runtime& runtime) {
         runtime.in_multiplayer = false;
         runtime.in_room = false;
         runtime.lan.reset();
-        runtime.covered_menu =
-            std::make_unique<MenuInput>(runtime.root, nullptr, runtime.sound.get());
+        runtime.covered_menu = std::make_unique<MenuInput>(
+            runtime.root, nullptr, runtime.panels.get(), runtime.sound.get()
+        );
         if (runtime.options_installed)
             runtime.covered_menu->enable_options();
         // A score panel returns to a fresh main menu, including its pointer.
@@ -1933,6 +2048,126 @@ void close_panel(Runtime& runtime) {
         runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
         {runtime.screen.width, runtime.screen.height}
     );
+}
+
+/// Keeps the previous desktop until the player returns from the panel.
+void enter_panel(Runtime& runtime) {
+    auto& panels = *runtime.panels;
+    runtime.covered_menu = std::move(runtime.menu);
+    runtime.menu = std::make_unique<MenuInput>(*panels.root, nullptr, nullptr, runtime.sound.get());
+}
+
+/// A name or an answer typed with the click. Escape still skips the film.
+bool typed_for_the_next_screen(const MenuEvent& event) {
+    if (event.kind != MenuEvent::Kind::key || event.system)
+        return false;
+    constexpr int32_t last_character = 0x10ffff;
+    constexpr int32_t escape = 0x1b;
+    const bool surrogate = event.key >= 0xd800 && event.key <= 0xdfff;
+    return event.key > 0 && event.key <= last_character && !surrogate && event.key != escape;
+}
+
+/// Plays the film the menu session selected and records how it ended.
+bool play_menu_film(Runtime& runtime, const menu::Selection& choice) {
+    if (choice.movie.empty())
+        return true;
+    runtime.hover.reset();
+    // The film stops on Escape. Letters and Enter belong to the screen it opens.
+    std::deque<MenuEvent> typed;
+    std::deque<MenuEvent> during;
+    for (const auto& event : runtime.cinema.input) {
+        if (typed_for_the_next_screen(event))
+            typed.push_back(event);
+        else
+            during.push_back(event);
+    }
+    runtime.cinema.input = std::move(during);
+    auto movies = runtime.cinema.screens(*runtime.store);
+    (void)movies.video_play_bink(choice.movie);
+    if (!typed.empty()) {
+        typed.insert(typed.end(), runtime.cinema.input.begin(), runtime.cinema.input.end());
+        runtime.cinema.input = std::move(typed);
+    }
+    if (runtime.panels)
+        runtime.panels->finish_movie();
+    if (runtime.cinema.failure)
+        std::rethrow_exception(runtime.cinema.failure);
+    if (runtime.cinema.quit)
+        return false;
+    runtime.pending.push_back(
+        runtime.cinema.film.empty() ? "Cannot play " + std::string(choice.movie)
+                                    : runtime.cinema.film + " finished."
+    );
+    return true;
+}
+
+/// The profile dialog the open book asked for.
+const char* campaign_chooser(const Runtime& runtime) {
+    const bool several = runtime.story && runtime.story->books.size() > 1;
+    const bool combined = runtime.store->file_size("guis/playercampaigndialogue.gui") != 0;
+    const bool single = runtime.store->file_size("guis/playerdialogue.gui") != 0;
+    return (several && combined) || !single ? "guis/playercampaigndialogue.gui"
+                                            : "guis/playerdialogue.gui";
+}
+
+/// Open the selected resource above the menu. Keep the previous desktop
+/// until the player returns, including the first visit to the book.
+bool open_choice(Runtime& runtime, const menu::Selection& choice) {
+    auto& panels = *runtime.panels;
+    if (choice.destination == menu::Destination::opponent && panels.network_missing) {
+        runtime.overlay.notice(
+            "oa_box_no_kingdoms_icd",
+            "Network games need KINGDOMS.icd",
+            "Choose a complete game folder to play an opponent. You can still play alone."
+        );
+        return true;
+    }
+    if (!choice.panel.empty()) {
+        if (!panels.problem.empty()) {
+            fail(runtime, panels.problem);
+            return false;
+        }
+        if (!panels.root) {
+            runtime.pending.push_back("Missing screen " + std::string(choice.panel));
+        } else {
+            runtime.pending.push_back("Opened " + std::string(choice.panel));
+            if (choice.destination == menu::Destination::machine)
+                return open_panel(runtime, kSkirmishScreen, Destination::pause, &*panels.root);
+            if (choice.destination == menu::Destination::opponent)
+                return open_panel(runtime, "selectgame", Destination::pause, &*panels.root);
+            runtime.destination = choice.destination;
+        }
+    }
+    if (!choice.movie.empty()) {
+        runtime.hover.reset();
+        auto& cinema = runtime.cinema;
+        auto movies = cinema.screens(*runtime.store);
+        const bool credits = choice.movie == media::video::credits_movie;
+        // The menu session paused its own stream before handing us the film.
+        (void)movies.video_play_bink(choice.movie);
+        panels.finish_movie();
+        if (cinema.failure)
+            std::rethrow_exception(cinema.failure);
+        if (cinema.quit)
+            return false;
+        if (credits) {
+            runtime.pending.emplace_back(
+                cinema.film.empty()
+                    ? "Credits could not be displayed."
+                    : cinema.film + " finished. " +
+                          (runtime.script.earlier_menu ? "MainMenu.gui" : "MainMenu1.gui")
+            );
+            return true;
+        }
+        runtime.pending.push_back(
+            cinema.film.empty() ? "Cannot play " + std::string(choice.movie)
+                                : cinema.film + " finished."
+        );
+    }
+    if (runtime.destination == menu::Destination::none)
+        return false;
+    enter_panel(runtime);
+    return true;
 }
 
 void release_battle(Runtime& runtime);
@@ -2068,6 +2303,8 @@ bool settings_event(settings::Overlay& overlay, const MenuEvent& event, BattleKe
     }
     if (event.kind == MenuEvent::Kind::key) {
         switch (event.key) {
+        case menu_keys::settings:
+            return event.settings_shortcut && overlay.open_settings();
         case menu_keys::left:
             return overlay.key(Key::left);
         case menu_keys::right:
@@ -2441,8 +2678,9 @@ void bind_adventure(Runtime& runtime) {
         const auto shared =
             std::min(runtime.panel_root.children.size(), state.root.children.size());
         runtime.panel_root = state.root;
-        auto menu =
-            std::make_unique<MenuInput>(runtime.panel_root, nullptr, runtime.sound.get(), true);
+        auto menu = std::make_unique<MenuInput>(
+            runtime.panel_root, nullptr, nullptr, runtime.sound.get(), true
+        );
         // Rebuilding the visible rows must not restart the caret's blink or lose focus.
         if (same_choice) {
             for (size_t i = 0; i < shared; ++i) {
@@ -2483,6 +2721,7 @@ void release_battle(Runtime& runtime) {
     if (runtime.story && runtime.battle)
         runtime.story->victory = battle_result(*runtime.battle);
     runtime.battle.reset();
+    runtime.sound->prepare_menu();
     runtime.sound->menu();
     runtime.ground.pixels.clear();
 }
@@ -2911,7 +3150,9 @@ void main_menu(Runtime& runtime) {
         runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
         {runtime.screen.width, runtime.screen.height}
     );
-    runtime.menu = std::make_unique<MenuInput>(runtime.root, nullptr, runtime.sound.get());
+    runtime.menu = std::make_unique<MenuInput>(
+        runtime.root, nullptr, runtime.panels.get(), runtime.sound.get()
+    );
     if (runtime.options_installed)
         runtime.menu->enable_options();
     runtime.pending.emplace_back("Returned to the main menu.");
@@ -3292,8 +3533,19 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         // Localized Options prompts also use keys outside the menu accelerators.
         if (!typing && !runtime.entering_address() && !runtime.options_dialog &&
             (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
-             !menu_key(static_cast<uint32_t>(event.key))))
+             (!event.settings_shortcut && !menu_key(static_cast<uint32_t>(event.key)))))
             return false;
+    }
+    if (runtime.destination != menu::Destination::none) {
+        const bool changed = runtime.menu->handle(event);
+        if (runtime.menu->take_action() == MenuAction::previous ||
+            (key && event.key == menu_keys::escape) ||
+            (pad && event.key == static_cast<int32_t>(Button::b))) {
+            close_panel(runtime);
+            runtime.destination = menu::Destination::none;
+            return true;
+        }
+        return changed;
     }
     if (key && event.key == ',' && event.primary)
         return !runtime.overlay.modal() && runtime.overlay.handle(settings::Action::open_settings);
@@ -3384,7 +3636,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         if ((runtime.covered_menu || runtime.paused) && !panel && (pause || resume))
             return follow_dialog(runtime, menus::dismissal(runtime.dialog));
-        if (pause && !panel)
+        if (!panel &&
+            (pause || (key && event.key == menu_keys::escape &&
+                       runtime.overlay.screen().focus < 0 && runtime.overlay.escape_opens_menu())))
             return open_pause(runtime);
     }
     if (event.kind == MenuEvent::Kind::move) {
@@ -3420,8 +3674,21 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     case MenuAction::join:
         return connect_room(runtime, action);
     case MenuAction::multiplayer:
-        if (!open_panel(runtime, "selectgame"))
-            return false;
+        if (runtime.covered_menu || runtime.menu->quit())
+            break;
+        {
+            const auto selection = runtime.menu->take_selection();
+            // A missing network driver or screen stays on the notice the menu prepared.
+            if (runtime.panels->network_missing || !runtime.panels->root)
+                return open_choice(runtime, selection);
+            if (!selection.panel.empty())
+                runtime.pending.push_back("Opened " + std::string(selection.panel));
+            if (!open_panel(runtime, "selectgame", Destination::pause, &*runtime.panels->root))
+                return false;
+            if (!runtime.cinema.input.empty() &&
+                runtime.cinema.input.front().kind == MenuEvent::Kind::release)
+                runtime.cinema.input.pop_front();
+        }
         // Scripted matches use the fixed two-seat setup and start directly.
         if (!runtime.match_ticks) {
             if (runtime.session.context == &runtime)
@@ -3431,13 +3698,14 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             runtime.opponents =
                 std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
             if (runtime.opponents->current().empty()) {
+                // Leave the panel up so the key that follows can return to the menu.
                 runtime.opponents.reset();
-                close_panel(runtime);
                 runtime.pending.emplace_back("This installation has no connection screen.");
             }
         }
         return true;
     case MenuAction::story: {
+        const auto selection = runtime.menu->take_selection();
         runtime.game = std::make_unique<KingdomsGame>();
         runtime.story = std::make_unique<Campaign>(*runtime.store, *runtime.game);
         runtime.story->moves = runtime.script.moves;
@@ -3465,11 +3733,41 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 settings
             );
             !error.empty()) {
-            fail(runtime, std::move(error));
+            runtime.story.reset();
+            runtime.game.reset();
+            return open_choice(runtime, selection);
+        }
+        // The chapter list is already recorded. The intro plays once, then the chooser.
+        if (!selection.panel.empty())
+            runtime.pending.push_back("Opened " + std::string(selection.panel));
+        if (!play_menu_film(runtime, selection))
             return false;
+        if (runtime.story->journal.screen == Screen::choice) {
+            // A saved account keeps the spelling in the progress table when the
+            // favourite was stored in another case and has no save directory yet.
+            const auto& favorite = settings.favorite_user;
+            auto& picked = runtime.story->journal.choice;
+            if (!favorite.empty() && !same_name(picked.player, favorite)) {
+                const auto saved = std::find_if(
+                    runtime.progress.begin(), runtime.progress.end(), [&](const auto& entry) {
+                        return same_name(entry.first.first, favorite);
+                    }
+                );
+                if (saved != runtime.progress.end()) {
+                    // The dialog is already open. A non-character redraws the edit
+                    // from this spelling and leaves the typed text alone.
+                    picked.player = saved->first.first;
+                    runtime.story->journal.key(0);
+                }
+            }
+            runtime.pending.push_back(std::string("Requested ") + campaign_chooser(runtime));
         }
         runtime.covered_menu = std::move(runtime.menu);
         bind_adventure(runtime);
+        // The release belongs to the button that opened the book, not the chooser.
+        if (!runtime.cinema.input.empty() &&
+            runtime.cinema.input.front().kind == MenuEvent::Kind::release)
+            runtime.cinema.input.pop_front();
         runtime.pending.emplace_back("Opened campaign choice.");
         return true;
     }
@@ -3515,7 +3813,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         break;
     case MenuAction::setup:
-        return open_panel(runtime, kSkirmishScreen);
+        if (!runtime.covered_menu && !runtime.menu->quit()) {
+            (void)runtime.menu->take_choice();
+            return open_choice(runtime, runtime.menu->take_selection());
+        }
+        break;
     case MenuAction::previous:
         if (runtime.lan_background)
             return open_panel(runtime, runtime.in_room ? "battlemenumulti" : "selectgame");
@@ -3543,6 +3845,34 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     case MenuAction::none:
         break;
     }
+    const auto choice = runtime.menu->take_choice();
+    const bool covering = runtime.covered_menu || runtime.paused;
+    if (runtime.in_multiplayer && !runtime.in_room && same_name(choice, "EnterTCPIPAddress") &&
+        (!runtime.lan || runtime.lan->stage() < LanStage::waiting))
+        return open_panel(runtime, "entertcpipaddress") || changed;
+    if (runtime.in_room && same_name(choice, "Map") &&
+        runtime.lan->info(runtime.lan->game().local_seat).host)
+        return open_panel(runtime, "choosemap") || changed;
+    if (runtime.in_room && same_name(choice, "ViewMap") &&
+        !runtime.lan->info(runtime.lan->game().local_seat).host)
+        return open_panel(runtime, "viewmap") || changed;
+    if (covering && !runtime.binding && !runtime.showing_battle && !runtime.story &&
+        (choice == "LoadGame" || choice == "SaveGame")) {
+        open_chooser(runtime, choice);
+        return true;
+    }
+    if (runtime.in_setup && same_name(choice, "LoadSkirmish")) {
+        runtime.pause_mode = SaveMode::skirmish;
+        open_chooser(runtime, "LoadGame");
+        return true;
+    }
+    if (panel && same_name(choice, "Options"))
+        return runtime.overlay.handle(settings::Action::open_settings) || changed;
+    if (covering && !runtime.in_setup && !runtime.in_multiplayer && !runtime.story &&
+        !runtime.showing_battle && !choice.empty())
+        return follow_dialog(runtime, choice) || changed;
+    if (!runtime.covered_menu && !runtime.menu->quit() && !choice.empty())
+        return open_choice(runtime, runtime.menu->take_selection()) || changed;
     return changed;
 }
 
@@ -3649,7 +3979,8 @@ bool receive_input(void* context) {
             }
         }
     }
-    const bool open = !runtime.window || runtime.window->pump(kFrameWaitMs, events);
+    const bool open =
+        !runtime.window || runtime.window->pump(runtime.overlay.frame_wait_ms(), events);
     const int32_t x = runtime.menu->pointer_x();
     const int32_t y = runtime.menu->pointer_y();
     const bool had_dialog = runtime.behind_dialog.has_value();
@@ -3692,59 +4023,19 @@ bool receive_input(void* context) {
             runtime.failed = true;
             return false;
         }
-        const auto choice = runtime.menu->take_choice();
-        const bool covering = runtime.covered_menu || runtime.paused;
-        if (runtime.in_multiplayer && !runtime.in_room && same_name(choice, "EnterTCPIPAddress") &&
-            (!runtime.lan || runtime.lan->stage() < LanStage::waiting)) {
-            changed = open_panel(runtime, "entertcpipaddress") || changed;
-        } else if (
-            runtime.in_room && same_name(choice, "Map") &&
-            runtime.lan->info(runtime.lan->game().local_seat).host
-        ) {
-            changed = open_panel(runtime, "choosemap") || changed;
-        } else if (
-            runtime.in_room && same_name(choice, "ViewMap") &&
-            !runtime.lan->info(runtime.lan->game().local_seat).host
-        ) {
-            changed = open_panel(runtime, "viewmap") || changed;
-        } else if (
-            covering && !runtime.binding && !runtime.showing_battle && !runtime.story &&
-            (choice == "LoadGame" || choice == "SaveGame")
-        ) {
-            open_chooser(runtime, choice);
-            changed = true;
-        } else if (runtime.in_setup && same_name(choice, "LoadSkirmish")) {
-            runtime.pause_mode = SaveMode::skirmish;
-            open_chooser(runtime, "LoadGame");
-            changed = true;
-        } else if (
-            covering && !runtime.in_setup && !runtime.in_multiplayer && !runtime.story &&
-            !runtime.showing_battle && !choice.empty()
-        ) {
-            changed = follow_dialog(runtime, choice) || changed;
-        } else if (same_name(choice, "Options") && open) {
-            changed = runtime.overlay.handle(settings::Action::open_settings) || changed;
-        } else if (same_name(choice, "Credits") && open) {
-            auto movies = cinema.screens(*runtime.store);
-            movies.video_play_menu_movie();
-            if (cinema.failure)
-                std::rethrow_exception(cinema.failure);
-            if (cinema.quit)
-                return false;
-            runtime.pending.emplace_back(
-                cinema.film.empty()
-                    ? "Credits could not be displayed."
-                    : cinema.film + " finished. " +
-                          (runtime.script.earlier_menu ? "MainMenu.gui" : "MainMenu1.gui")
-            );
-            changed = true;
-        } else if (!choice.empty() && open) {
-            runtime.pending.push_back(choice + " was clicked, which is not available yet.");
+        if (runtime.overlay.take_folder_request() && runtime.window) {
+            const auto name = runtime.overlay.folder_name();
+            const auto request = settings::current_request();
+            const auto* files = request.files;
+            if (runtime.overlay.other_folder() && request.ta_folder)
+                runtime.window->show_folder(*request.ta_folder, runtime.opener);
+            else if (name.empty())
+                runtime.window->show_folder(runtime.folder, runtime.opener);
+            else if (files)
+                runtime.window->show_folder(*files / "Kingdoms" / name, runtime.opener);
         }
-        if (!runtime.problem.empty()) {
-            runtime.failed = true;
-            return false;
-        }
+        if (runtime.missing_expansion && !runtime.overlay.modal())
+            installation_notices(runtime, false);
         const auto& shown = runtime.overlay.screen();
         if (before != shown.id) {
             std::string line = "OA screen " + std::string(shown.id);
@@ -3801,7 +4092,7 @@ bool receive_input(void* context) {
         runtime.failed = true;
         return false;
     }
-    if ((changed || had_dialog != runtime.behind_dialog.has_value() ||
+    if ((changed || runtime.hover.active() || had_dialog != runtime.behind_dialog.has_value() ||
          x != runtime.menu->pointer_x() || y != runtime.menu->pointer_y()) &&
         !draw_pointer(runtime)) {
         runtime.failed = true;
@@ -3933,6 +4224,7 @@ void produce_frame(void* context) {
         const bool last = runtime.frames_drawn == runtime.frame_limit;
         const std::filesystem::path* snapshot =
             runtime.snapshot.empty() ? nullptr : &runtime.snapshot;
+        runtime.window->configure(runtime.overlay.display());
         runtime.window->present(*runtime.frame, runtime.changed, last ? snapshot : nullptr);
         if (!main_buttons_visible(runtime) || runtime.options_dialog)
             runtime.window->read_menu({}, -1);
@@ -3953,6 +4245,9 @@ void shutdown_game(void* context) {
     }
     if (runtime.reported)
         write_pending(runtime);
+    if (runtime.panels) {
+        runtime.panels->finish_movie();
+    }
     if (runtime.window)
         runtime.window->close();
     // A window's snapshot is taken on the last of the frames asked for; a
@@ -4085,6 +4380,7 @@ int started(const Launch& launch) {
         }
     }
     Runtime runtime;
+    runtime.opener = launch.opener;
     runtime.launch = &launch;
     if (launch.battle_menus)
         runtime.binding.emplace(*launch.battle_menus);

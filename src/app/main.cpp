@@ -61,6 +61,7 @@
 #include "oa/formats/json.hpp"
 #include "oa/formats/ota.hpp"
 #include "oa/app/shell/platform_hooks.hpp"
+#include "oa/app/shell/settings_folder.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/video_capture.hpp"
 #include "oa/app/shell/window_icon.hpp"
@@ -1936,6 +1937,7 @@ struct GameFolders {
     fs::path ta_demo;
     fs::path tak_demo;
     bool ta_managed{};
+    bool found_kingdoms{};
 };
 
 namespace library = oa::ui::library;
@@ -1956,6 +1958,94 @@ struct GameLibrary {
     Slot playing{};
     std::optional<Slot> requested{};
     LibraryDemoDownload& download;
+    const Options& launch;
+
+    /// Uses the running window for Game files on a device and the game
+    /// locator where the desktop dialog is unavailable.
+    fs::path locate(bool kingdoms, SDL_Window* window, const fs::path& player) const {
+        if (!kingdoms && !kTouchFirst) {
+            FolderChooserDisplayHooks display{};
+            display.context = window;
+            display.window = [](void* p) { return static_cast<SDL_Window*>(p); };
+            display.renderer = [](void* p) { return SDL_GetRenderer(static_cast<SDL_Window*>(p)); };
+            GameFilesNeeded needed{.needed = true, .chooser = true, .stored_folder = folders.ta};
+            std::optional<GameDirectory> chosen;
+            if (!run_folder_chooser_until_resolved(launch, display, needed, chosen) || !chosen)
+                return {};
+            return chosen->installation;
+        }
+        game_files::LocatedInstall selected;
+        const auto destination = kingdoms ? game_files::kingdoms_copy_folder(player)
+                                          : start_game_files(launch).paths.game_folder;
+        if (destination.empty())
+            return {};
+        const GameFilesScreenRequest request{
+            .window = window,
+            .renderer = SDL_GetRenderer(window),
+            .paths =
+                game_files::import_paths(destination, data_folder_of(launch).value_or(fs::path{})),
+            .version = game_files_version_text(),
+            .preferences_file = launch.preferences_file,
+            .user_folder = player,
+            .selection = kingdoms ? &selected : nullptr
+        };
+        if (run_game_files_screen(request) != GameFilesEnd::play)
+            return {};
+        return kingdoms ? selected.folder : destination;
+    }
+
+    /// Checks a new installation before updating the Library. Changing the
+    /// mounted game asks the outer loop to start it again with those files.
+    static std::string
+    choose_folder(void* context, oa::ui::settings::GameShown game, std::string& problem) {
+        namespace prefs = oa::platform::preferences;
+        auto& self = *static_cast<GameLibrary*>(context);
+        const bool kingdoms = game == oa::ui::settings::GameShown::kingdoms;
+        auto& current = kingdoms ? self.folders.kingdoms : self.folders.ta;
+        SDL_Window* window = SDL_GetKeyboardFocus();
+        if (!window)
+            window = SDL_GetMouseFocus();
+        const auto picked = choose_settings_folder(
+            window,
+            kingdoms,
+            problem,
+            [&](fs::path& choice, std::string& error) {
+                if (kTouchFirst || oa::platform::running_in_steam_game_mode())
+                    return false;
+                return pick_folder_with_dialog(
+                           current,
+                           kingdoms ? "Choose the Kingdoms folder"
+                                    : "Choose the Total Annihilation folder",
+                           &choice,
+                           &error,
+                           window
+                       ) != FolderPick::unavailable;
+            },
+            [&] { return launch_user_folder(self.launch).value_or(fs::path{}); },
+            [&](const fs::path& player) { return self.locate(kingdoms, window, player); }
+        );
+        if (picked.empty())
+            return {};
+        if (kingdoms ? !oa::inspect_kingdoms_install(picked).present
+                     : !usable(inspect_game_install(picked))) {
+            problem = kingdoms ? "Choose a Kingdoms installation with a readable data.hpi."
+                               : "Choose a playable Total Annihilation installation.";
+            return {};
+        }
+        const auto profile = preference_file(self.launch.preferences_file);
+        auto values = prefs::load(profile);
+        remember_game_directory(
+            values, picked, kingdoms ? prefs::GameScope::kingdoms : prefs::GameScope::totala
+        );
+        prefs::save(profile, values);
+        current = picked;
+        if (kingdoms)
+            self.requested = Slot::kingdoms;
+        else
+            self.folders.ta_managed = false;
+        return path_to_utf8(current);
+    }
+
     fs::path settings_file{};
     oa::ui::engine_settings::EngineSettings settings{};
     Options* active_options{};
@@ -2994,8 +3084,10 @@ installed_games(const Options& options, const oa::platform::preferences::Values&
                 usable(inspect_game_install(found.folder)))
                 result.ta = found.folder;
             if (found.game_id == "kingdoms" && result.kingdoms.empty() &&
-                oa::inspect_kingdoms_install(found.folder).present)
+                oa::inspect_kingdoms_install(found.folder).present) {
                 result.kingdoms = found.folder;
+                result.found_kingdoms = true;
+            }
         }
     }
     return result;
@@ -3475,7 +3567,20 @@ int main(int argc, char** argv) {
         const auto choice = choose_start(
             named ? named->id : std::string_view{}, remembered, both, attended || !events.empty()
         );
-        GameId game = choice == StartChoice::kingdoms ? GameId::kingdoms : GameId::totala;
+        // With only one discovered game there is no picker. Announce its
+        // folder once, on that first menu, never on a switch from the Library.
+        const menus::Discovery discovery{
+            .interactive = attended || (parsed.preferences_file && !parsed.input_events.empty() &&
+                                        events.empty()),
+            .forced = forced,
+            .remembered = remembered.has_value(),
+            .explicit_folder = !parsed.game_dir.empty(),
+            .has_ta = !folders.ta.empty(),
+            .found_kingdoms = folders.found_kingdoms
+        };
+        const bool discovered_only_kingdoms = discovery.start_kingdoms();
+        GameId game = choice == StartChoice::kingdoms || discovered_only_kingdoms ? GameId::kingdoms
+                                                                                  : GameId::totala;
         const bool last_ta_demo = last == "totala-demo" && !folders.ta_demo.empty();
         const bool last_tak_demo = last == "kingdoms-demo" && !folders.tak_demo.empty();
         // Let the player locate a missing game or play the other one.
@@ -3506,19 +3611,34 @@ int main(int argc, char** argv) {
             game == GameId::kingdoms ? (demo ? Slot::kingdoms_demo : Slot::kingdoms)
                                      : (demo ? Slot::totala_demo : Slot::totala),
             {},
-            download
+            download,
+            parsed
         };
         for (;;) {
             games.requested.reset();
             apply_float_mode(game);
             const bool kingdoms = active_game() == GameId::kingdoms;
+            const auto menu_profile =
+                profile && kingdoms ? preference_file(parsed.preferences_file) : fs::path{};
+            const auto player_files = kingdoms ? launch_user_folder(parsed) : std::nullopt;
             menus::OpenRequest menu{
-                .both_installed = both,
+                .both_installed = !games.folders.ta.empty() && !games.folders.kingdoms.empty(),
                 .command_line_chose = forced,
                 .phone = kTouchFirst,
-                .playing = kingdoms ? menus::GameShown::kingdoms : menus::GameShown::totala
+                .playing = kingdoms ? menus::GameShown::kingdoms : menus::GameShown::totala,
+                .found_folder = discovered_only_kingdoms && !ask && !switched,
+                .profile = menu_profile.empty() ? nullptr : &menu_profile,
+                .files = player_files ? &*player_files : nullptr,
+                .ta_folder = &games.folders.ta
             };
             menus::SwitchHooks hooks{menu, &games, GameLibrary::read, GameLibrary::press};
+            if (kingdoms && profile) {
+                hooks.apply_language = [](void* context) {
+                    apply_stored_interface_language(static_cast<GameLibrary*>(context)->launch);
+                };
+                if (attended)
+                    hooks.choose_folder = GameLibrary::choose_folder;
+            }
             if (parsed.window_resolution)
                 hooks.viewport = {
                     std::clamp(parsed.match_width, 640, 7680),
@@ -3535,6 +3655,8 @@ int main(int argc, char** argv) {
             if (switched) {
                 options.skip_intro = true;
                 options.command_words.clear();
+                if (kingdoms)
+                    options.command_words.emplace_back("--skip-intro");
                 options.game_dir = games.folder(games.playing);
                 if (!kingdoms && options.game_dir.empty())
                     options.choose_game_dir = true;
@@ -3631,7 +3753,8 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("The game changed its floating-point precision");
             if (*result != 0)
                 return *result;
-            if (profile && !forced && (attended || switched || games.requested || ask)) {
+            if (profile && !forced &&
+                (attended || discovered_only_kingdoms || switched || games.requested || ask)) {
                 const auto file = preference_file(parsed.preferences_file);
                 auto saved = prefs::load(file);
                 constexpr std::string_view ids[]{

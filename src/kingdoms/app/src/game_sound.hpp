@@ -54,6 +54,9 @@ class GameSound {
     /// Collects finished copies and delivers music completion on the game thread.
     void update();
 
+    /// Selects the interface playlist when constructing the menu.
+    void prepare_menu();
+
     /// Starts the interface playlist.
     void menu();
 

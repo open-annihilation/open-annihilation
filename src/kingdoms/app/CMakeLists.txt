@@ -14,21 +14,22 @@ else()
   add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
 endif()
-target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
+target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-formats-hpi oa-formats-gui
-  oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish
+  oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
+  oa-kingdoms-ui-text
   PRIVATE oa-formats-tsf oa-formats-jpeg oa-platform-shims oa-platform-preferences
   oa-options oa-ui-key-bindings oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
   oa-kingdoms-ui-screens-ingame-menus
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui
   oa-kingdoms-ui-screens-multiplayer oa-app-shell-user-folder
-  oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
+  oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
@@ -57,7 +58,7 @@ if(OA_BUILD_PLATFORM)
   target_sources(oa-kingdoms-app PRIVATE src/score.cpp)
   target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-audio-sdl oa-kingdoms-data-defs-misc
-    oa-app-shell-render-host
+    oa-app-shell-render-host oa-ui-engine-settings oa-app-shell-folder-open oa-app-shell-user-folder
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
     oa-ui-kit SDL3::SDL3)
 endif()
@@ -207,7 +208,7 @@ if(BUILD_TESTING)
     target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE ${oa_kingdoms_app_test_pattern})
   endif()
   add_executable(oa-kingdoms-app-test tests/runtime_test.cpp)
-  target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi oa-test-support oa-ui-settings
+  target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi oa-test-support oa-ui-settings oa-platform-preferences
     oa-kingdoms-present-output oa-kingdoms-present-surface oa-platform-shims oa-platform-display-modes
     ${oa_kingdoms_app_test_pattern} oa-options oa-app-automation-input oa-formats-gui oa-test-game-data)
   add_test(NAME kingdoms-app COMMAND oa-kingdoms-app-test)
@@ -220,8 +221,9 @@ if(BUILD_TESTING)
   if(OA_BUILD_PLATFORM)
     target_compile_definitions(oa-kingdoms-app-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
     target_include_directories(oa-kingdoms-app-test PRIVATE src)
-    target_link_libraries(oa-kingdoms-app-test PRIVATE SDL3::SDL3 oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-movies
-      oa-audio-output)
+    target_link_libraries(oa-kingdoms-app-test PRIVATE SDL3::SDL3 oa-kingdoms-ui-screens-skirmish
+      oa-kingdoms-ui-screens-movies oa-audio-output oa-app-shell-folder-open
+      oa-app-shell-user-folder)
     set_tests_properties(kingdoms-app PROPERTIES
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
@@ -254,8 +256,9 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-app-input-test tests/menu_input_test.cpp)
   target_include_directories(oa-kingdoms-app-input-test PRIVATE src)
-  target_link_libraries(oa-kingdoms-app-input-test PRIVATE oa-kingdoms-app oa-formats-gui oa-kingdoms-ui-gui
-    oa-kingdoms-core-game oa-kingdoms-core-net oa-kingdoms-netgame-transport oa-kingdoms-netgame-lobby
+  target_link_libraries(oa-kingdoms-app-input-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-sim-scenario oa-formats-tdf oa-formats-gui oa-platform-preferences
+    oa-kingdoms-present-surface oa-ui-key-bindings oa-kingdoms-audio-music oa-formats-hpi oa-formats-ota oa-formats-tnt oa-kingdoms-netgame-lobby oa-kingdoms-ui-frontend oa-data-languages
+    oa-kingdoms-core-game oa-kingdoms-core-net oa-kingdoms-netgame-transport
     oa-app-automation-input oa-ui-settings oa-test-support ${oa_kingdoms_app_test_pattern} oa-options)
   add_test(NAME kingdoms-app-input COMMAND oa-kingdoms-app-input-test)
 
@@ -306,8 +309,8 @@ if(BUILD_TESTING)
     oa-kingdoms-ui-screens-multiplayer
     oa-kingdoms-ui-screens-ingame-menus
     oa-kingdoms-ui-screens-loadsave
-    oa-formats-gui oa-audio-output oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-kingdoms-ui-shell
-    oa-kingdoms-ui-screens-dialogs
+    oa-formats-gui oa-audio-output oa-kingdoms-audio-music oa-app-automation-input oa-ui-key-bindings
+    oa-ui-settings oa-kingdoms-ui-shell oa-kingdoms-ui-screens-dialogs
     oa-platform-shims oa-platform-preferences oa-base-bytes oa-kingdoms-data-languages)
   add_test(NAME kingdoms-app-data COMMAND oa-kingdoms-app-data-test)
   oa_kingdoms_game_data_tests(kingdoms-app-data)
@@ -343,7 +346,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-app-loadsave-test PRIVATE oa-kingdoms-app
     oa-kingdoms-ui-screens-loadsave oa-kingdoms-ui-screens-loadsave-test-bank
     oa-kingdoms-present-surface oa-app-automation-input ${oa_kingdoms_app_test_pattern}
-    oa-test-support oa-test-game-data oa-options)
+    oa-test-support oa-test-game-data oa-options oa-ui-settings)
   add_test(NAME kingdoms-app-loadsave COMMAND oa-kingdoms-app-loadsave-test)
   if(OA_BUILD_PLATFORM)
     target_compile_definitions(oa-kingdoms-app-loadsave-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
@@ -1463,6 +1466,7 @@ if(BUILD_TESTING)
     # over each button, its help caption on the help line; Exit held, shown
     # pressed; Exit pressed, dragged off and let go off it, which does
     # nothing; Escape, which the main menu's help text gives no control;
+    # Options opened, then dismissed with Escape;
     # Options opened and cancelled before hovering over Play Story;
     # Play the Adventure opening the campaign chooser;
     # Options clicked and the campaign book opened and closed;
@@ -1537,7 +1541,7 @@ if(BUILD_TESTING)
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"key_down\", "
       "\"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, "
       "\"keycode\": 27}]}")
-    oa_kingdoms_input_check(menu-options-cancel 6 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
+    oa_kingdoms_input_check(menu-options-cancel 6 41e864f3bba8be55be43eb9573c223f9851fb94e3dd167c25f6dca724f4b415c
       OUTPUT "Options page interfaceoptions\nOptions cancelled\n"
       STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"button_down\", \"x\": 553, \"y\": 434}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}, "
@@ -1573,7 +1577,7 @@ if(BUILD_TESTING)
       oa_kingdoms_input_check(menu-open-${scene} ${frames} ${digest}
         HEADLESS OUTPUT "${oa_options_output}" STEPS "${oa_options_steps}")
     endforeach()
-    oa_kingdoms_input_check(menu-options 10 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
+    oa_kingdoms_input_check(menu-options 10 41e864f3bba8be55be43eb9573c223f9851fb94e3dd167c25f6dca724f4b415c
       HEADLESS OUTPUT "Options page interfaceoptions\nOptions page musicoptions\n"
       "Options page soundoptions\nOptions page visualoptions\nOptions page interfaceoptions\n"
       "Options saved\n"
@@ -1586,7 +1590,7 @@ if(BUILD_TESTING)
       "{\"frame\":7,\"events\":[{\"kind\":\"button_down\",\"x\":210,\"y\":125},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":8,\"events\":[{\"kind\":\"button_down\",\"x\":500,\"y\":368},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":9,\"events\":[{\"kind\":\"pointer_move\",\"x\":320,\"y\":300}]}")
-    oa_kingdoms_input_check(menu-pause-options 10 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
+    oa_kingdoms_input_check(menu-pause-options 10 41e864f3bba8be55be43eb9573c223f9851fb94e3dd167c25f6dca724f4b415c
       HEADLESS OUTPUT "OA screen f2menusingleplayer\nGame information preview page gamesettings\n"
       "Game information closed\nOptions page interfaceoptions\nOptions cancelled\n"
       "OA screen mainmenu1\n"
@@ -1600,7 +1604,7 @@ if(BUILD_TESTING)
       "{\"frame\":8,\"events\":[{\"kind\":\"button_down\",\"x\":450,\"y\":210},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":9,\"events\":[{\"kind\":\"pointer_move\",\"x\":320,\"y\":300}]}")
     # The installed Options button opens the game dialog. Ctrl+, opens OA Settings.
-    oa_kingdoms_input_check(menu-options-return 6 242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa
+    oa_kingdoms_input_check(menu-options-return 6 41e864f3bba8be55be43eb9573c223f9851fb94e3dd167c25f6dca724f4b415c
       OUTPUT "OA screen oa_settings\nOA screen mainmenu1\n"
       STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"key_down\", \"scancode\": 224, \"keycode\": 1073742048}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"key_down\", \"scancode\": 54, \"keycode\": 44}, "

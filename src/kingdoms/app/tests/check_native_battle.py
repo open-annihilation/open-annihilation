@@ -184,24 +184,26 @@ def play(renderer, backend, *args):
             f"Renderer: {renderer} ({backend})")
     king = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
     walk = check(command, "walk from Play", king + [click(320, 185)] + [None] * 55,
-                 "f5281b04d9a2b9c08dc8af2b2e45c2c6029e38fabda54a0bdafa814d8a46eb61",
-                 path, "Selected slot 127", "MOVE slot 127 final XYZ 42521902,4063232,199321319 arrived at tick 42")
+                 "79f5fac70bbc7874b6d6b56495c9e654cbd445802f85203ca2f97c7d78ef0075",
+                 path, "Selected slot 127", "MOVE slot 127 final XYZ 42555000,4063232,199304480 arrived at tick 46")
     layered = renderer in ("legacy-3d", "full-3d")
     if walk.count("Renderer: ") != 1 or walk.count("Mixed shroud cells:") != int(layered):
         sys.exit(f"Unexpected presentation during the walk\n{walk}")
     # Includes the 24 by 24 Settings mark beside Resume at (386, 280).
     check(command, "pause over selection", king + [key(1073741882, 58), None, None],
-          "aa6db2fb9a7354900e49681a10a85de0aff767fb2751022950865c69c0ffda08",
+          "eb9b04ec90085aee8c8b435ffa1d199353809768b996c2ca574448d1190536e7",
           path, "F2Menu at 13,116 opened at tick 5.")
     if renderer in ("software", "full-3d"):
         # Keep the king selected while changing Graphics, then issue the move without restarting.
+        # The battle menu uses the shared settings pages. Save and Load sit in that
+        # menu, so the renderer row is pressed directly rather than reached by Tab.
         source, button = ("full-3d", 274) if renderer == "software" else ("software", 516)
         graphics = [key(1073741882, 58), click(88, 204), click(135, 166), click(button, 202)]
         resume = [click(518, 377), key(27, 41), click(320, 185)]
         switched = check([*args, "--seed", "7"], "change renderer in play",
                          king + graphics + resume + [None] * 100,
-                         "ff2c5d9bdfc982aae7bc116239399d5ddc4430a66ba45bd1a45bec051a96547e",
-                         "F2Menu closed at tick 5.", "arrived at tick 43", "Tick 100: state 8cd6888b",
+                         "d7897430f2595c63a72ea8e94e5bcd0aa8e547927d2e0b82a3dbca82a7c8da59",
+                         "F2Menu closed at tick 5.", "arrived at tick 47", "Tick 100: state 2add38ca",
                          preferences={"open-annihilation.kingdoms.settings.renderer": source})
         paths = [line for line in switched.splitlines() if line.startswith("Renderer: ")]
         if (len(paths) != 2 or paths[0].split()[1] != source or paths[1] != path or
@@ -209,7 +211,7 @@ def play(renderer, backend, *args):
             sys.exit(f"Unexpected renderer change during play\n{switched}")
     chapter = darien_steps() + [key(13, 40), click(192, 216), click(260, 180), None, None]
     check(command, "move in Darien", chapter,
-          "46ccb4999e5585141c10f162825548ee8884b000086edd7821abd5e3796d731f",
+          "fe1cf5f9d2411bcc1cbe77a7d5122bcb1426a2e73c7b4fab91d56e928f9b1449",
           path, "Selected slot 110", "MOVE slot 110 Move_Ground target XYZ 81002496,5242880,179044352")
 
 

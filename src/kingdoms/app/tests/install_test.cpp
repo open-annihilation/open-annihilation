@@ -15,6 +15,8 @@
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "menu_controls.hpp"
 #include "loading.hpp"
+#include "oa/kingdoms/netgame/lobby/battle_room.hpp"
+#include "oa/platform/preferences.hpp"
 #include "runtime.hpp"
 #include "stand_in_menu.hpp"
 
@@ -30,6 +32,7 @@
 #include "oa/test/scratch_directory.hpp"
 
 #ifdef OA_KINGDOMS_TEST_WINDOW
+#include "menu_audio.hpp"
 #include <SDL3/SDL.h>
 #endif
 
@@ -351,14 +354,16 @@ void campaign_clicks(const std::filesystem::path& folder) {
     OA_CHECK(standalone.take_choice() == "Options");
     standalone.handle({Kind::press, 320, 300});
     standalone.handle({Kind::release, 320, 300});
-    OA_CHECK(standalone.take_action() == MenuAction::story && standalone.take_choice().empty());
+    OA_CHECK(
+        standalone.take_action() == MenuAction::story && standalone.take_choice() == "PlayStory"
+    );
     auto match = std::make_unique<oa::kingdoms::KingdomsGame>();
     oa::kingdoms::ui::screens_campaign::Adventure game(store, *match);
     const auto home = oa::test::make_scratch_directory("kingdoms-clicks");
     game.open(home);
     std::filesystem::remove_all(home);
     game.key('a');
-    MenuInput menu(game.root, nullptr, nullptr, true);
+    MenuInput menu(game.root, nullptr, nullptr, nullptr, true);
     menu.handle({Kind::move, 500, 375});
     OA_CHECK(menu.take_choice().empty());
     menu.handle({Kind::press, 500, 375});
@@ -619,6 +624,129 @@ std::string run_from_environment() {
     std::cout.rdbuf(previous);
     OA_CHECK(status == 0);
     return output.str();
+}
+
+/// Check the controls inside the installed groups as well as the panel names.
+void installed_panel_controls(const std::filesystem::path& folder) {
+    using namespace oa::kingdoms;
+    using app::menu::Destination;
+    oa::AssetStore assets(folder);
+    assets.discover(oa::kingdoms_discovery_plan());
+    ui::frontend::OptionsDialog options{};
+    ui::frontend::SelectGame opponent{};
+    netgame::lobby::BattleRoomMenu room{};
+    const oa::kingdoms::platform::Options preferences;
+    app::MenuPanels panels(assets, preferences);
+    panels.open(Destination::options, &options, 0, 0);
+    OA_CHECK(options.current != 0);
+    panels.open(Destination::opponent, &opponent, 0, 0);
+    OA_CHECK(opponent.game_list != 0);
+    bool template_closed = false;
+    if (panels.root) {
+        for (const auto& list : panels.root->children)
+            for (const auto& item : list.children)
+                if (app::menu::same_name(item.name.text, "GameInfoTemplate"))
+                    template_closed = !item.enabled && !item.hittable;
+    }
+    OA_CHECK(template_closed);
+    panels.open(Destination::machine, &room, 0, 0);
+    OA_CHECK(room.options.picture[0] != 0);
+    OA_CHECK(room.options.picture[1] != 0);
+    OA_CHECK(room.options.picture[2] != 0);
+    OA_CHECK(room.options.picture[3] != 0);
+    OA_CHECK(room.options.picture[4] != 0);
+    OA_CHECK(room.options.picture[10] != 0);
+    OA_CHECK(room.options.picture[11] != 0);
+}
+
+void navigate(const std::filesystem::path& folder, const char* menu) {
+    const auto scratch = oa::test::make_scratch_directory("menu-route");
+    oa::kingdoms::app::Launch launch;
+    launch.folder = folder;
+    launch.headless = true;
+    launch.skip_intro = true;
+    launch.input_events = scratch / "input.json";
+    std::ofstream script(launch.input_events);
+    script << R"({"menu":")" << menu << R"(","steps":[)";
+    int frame = 1;
+    const auto step = [&](const std::string& events) {
+        script << (frame == 1 ? "" : ",") << R"({"frame":)" << frame << R"(,"events":[)" << events
+               << "]}";
+        ++frame;
+    };
+    const auto click = [&](int x, int y, bool skip = false) {
+        step(
+            R"({"kind":"pointer_move","x":)" + std::to_string(x) + R"(,"y":)" + std::to_string(y) +
+            R"(},{"kind":"button_down"},{"kind":"button_up"})" +
+            std::string(skip ? R"(,{"kind":"key_down","scancode":41,"keycode":27})" : "")
+        );
+    };
+    const auto escape = [&] {
+        step(
+            R"({"kind":"key_down","scancode":41,"keycode":27},{"kind":"key_up","scancode":41,"keycode":27})"
+        );
+    };
+    click(320, 415); // Version
+    click(320, 450); // HelpText
+    click(553, 434);
+    escape();
+    click(121, 298);
+    escape();
+    click(518, 300);
+    escape();
+    click(159, 107, true);
+    click(320, 300, true);
+    step(R"({"kind":"pointer_move","x":90,"y":429})");
+    escape(); // Leave the book.
+    click(320, 300);
+    escape(); // The second visit goes straight to the book.
+    click(87, 432);
+    script << "]}";
+    script.close();
+    launch.frame_limit = static_cast<std::size_t>(frame);
+    std::ostringstream output;
+    auto* old = std::cout.rdbuf(output.rdbuf());
+    const int result = oa::kingdoms::app::run(launch);
+    std::cout.rdbuf(old);
+    const auto report = output.str();
+    const std::string expected =
+        std::string(
+            "Options page interfaceoptions\n"
+            "Options cancelled\n"
+            "Opened guis/battlemenusingle.gui\n"
+            "Skirmish setup: ARAMON against TAROS.\n"
+            "OA screen battlemenusingle\n"
+            "OA screen " +
+            std::string(menu) +
+            "\n"
+            "Opened guis/selectgame.gui\n"
+            "Multiplayer screen selectgame\n"
+            "OA screen selectgame\n"
+            "Multiplayer closed.\n"
+            "OA screen " +
+            std::string(menu) +
+            "\n"
+            "Movies\\Credits.bik finished. "
+        ) +
+        (std::string_view(menu) == "mainmenu" ? "MainMenu.gui\n" : "MainMenu1.gui\n");
+    const auto start = report.find(expected);
+    if (start == std::string::npos)
+        std::fprintf(stderr, "navigate report:\n%s", report.c_str());
+    OA_CHECK(start != std::string::npos);
+    const auto film = report.find("Movies\\intro.bik finished.\n", start);
+    OA_CHECK(film != std::string::npos);
+    OA_CHECK(report.find("Book of Darien: 48 chapters\n", start) < film);
+    OA_CHECK(report.find("Opened guis/bod.gui\n", start) < film);
+    const auto returned = report.find("OA screen " + std::string(menu) + "\n", film);
+    OA_CHECK(returned != std::string::npos);
+    OA_CHECK(report.find("The Iron Plague: 25 chapters\n", returned) != std::string::npos);
+    OA_CHECK(report.find("Movies\\intro.bik") == report.rfind("Movies\\intro.bik"));
+    OA_CHECK(report.find("Requested guis/playercampaigndialogue.gui") != std::string::npos);
+    OA_CHECK(report.ends_with("Exit was clicked: the game ends.\n"));
+    OA_CHECK(result == 0);
+    OA_CHECK(report.find("Missing screen") == std::string::npos);
+    OA_CHECK(report.find("Cannot play") == std::string::npos);
+    std::filesystem::remove_all(scratch);
 }
 
 /// Each launch has its own dialog but shares the same scratch profile.
@@ -1642,88 +1770,6 @@ void movie_handoffs(const std::filesystem::path& folder, const std::filesystem::
 }
 
 #ifdef OA_KINGDOMS_TEST_WINDOW
-/// Observe the menu's stream separately from the movie soundtrack.
-struct MenuMusic : oa::audio::OutputStream {
-    std::string events{};
-
-    bool put(const void*, int32_t) override { return false; }
-
-    bool flush() override { return true; }
-
-    int32_t queued_bytes() override { return 0; }
-
-    int32_t available_bytes() override { return 0; }
-
-    void clear() override {}
-
-    bool set_gain(float) override { return true; }
-
-    bool pause() override {
-        events += "pause ";
-        return true;
-    }
-
-    bool resume() override {
-        events += "resume";
-        return true;
-    }
-
-    void lock() override {}
-
-    void unlock() override {}
-};
-
-// Count attempts to play the first Credits packet. Never open a real device.
-struct MovieAudio final : oa::audio::SoundOutput {
-    unsigned starts{};
-    unsigned stops{};
-    unsigned packets{};
-    unsigned releases{};
-    unsigned resumes{};
-    bool available{};
-
-    struct Track final : MenuMusic {
-        MovieAudio& device;
-
-        explicit Track(MovieAudio& output) : device(output) {}
-
-        ~Track() override { ++device.releases; }
-
-        bool resume() override {
-            ++device.resumes;
-            return true;
-        }
-
-        bool put(const void* samples, int32_t size) override {
-            OA_CHECK(samples && size > 0);
-            ++device.packets;
-            return true;
-        }
-    };
-
-    bool start(std::string&) override {
-        ++starts;
-        return available;
-    }
-
-    void stop() override { ++stops; }
-
-    bool started() const override { return starts > stops && available; }
-
-    std::unique_ptr<oa::audio::OutputStream> open_stream(
-        const oa::audio::StreamFormat&, oa::audio::StreamFeed feed, void*, std::string&
-    ) override {
-        // Effects and music pull from their own feeds. Only movies push decoded packets.
-        if (feed)
-            return std::make_unique<MenuMusic>();
-        return std::make_unique<Track>(*this);
-    }
-
-    std::string driver_name() const override { return {}; }
-
-    std::string last_error() const override { return {}; }
-};
-
 /// Queue a period after the first visible picture. Read the texture back without
 /// uploading the canvas again, so clearing memory alone would fail.
 void period_clears_movie(const std::filesystem::path& folder, const std::filesystem::path& dir) {
@@ -1830,12 +1876,13 @@ void movies_return_to_menu(const std::filesystem::path& folder) {
     OA_CHECK(device.starts == 1 && device.packets == 0);
     facts.command_words = std::span(options).first(1);
     OA_CHECK(oa::kingdoms::app::start_from_command_line(facts) == 0);
-    OA_CHECK(device.starts == 2 && device.packets == 0);
+    OA_CHECK(device.starts == 2 && device.stops == 0 && device.packets == 0);
     device.available = true;
     OA_CHECK(oa::kingdoms::app::start_from_command_line(facts) == 0);
-    // The session and music both release their output. Credits borrows the session.
     OA_CHECK(device.starts == 4 && device.stops == 2);
     OA_CHECK(device.resumes == 1 && device.packets == 1 && device.releases == 1);
+    OA_CHECK(device.blocks == 1 && device.active_music == 0);
+    OA_CHECK(device.music == "play pause resume pause close ");
     // A chapter playing on its own device must close its track before resuming music.
     oa::kingdoms::app::Window window;
     MenuMusic music;
@@ -1856,6 +1903,66 @@ void movies_return_to_menu(const std::filesystem::path& folder) {
     OA_CHECK(device.releases == 3 && device.stops == 4);
     oa::audio::set_sound_output(nullptr);
 #endif
+    std::filesystem::remove_all(scratch);
+}
+
+/// The installed chooser must accept both favorites without another edit or row click.
+void installed_campaign_favorites(const std::filesystem::path& folder) {
+    namespace app = oa::kingdoms::app;
+    using Kind = app::MenuEvent::Kind;
+    const auto scratch = oa::test::make_scratch_directory("menu-favorites");
+    const auto profile = scratch / "preferences";
+    oa::platform::preferences::save(
+        profile,
+        {{"GameOptions\\FavoriteUser", "ada"},
+         {"GameOptions\\FavoriteCampaign", "The Iron Plague.tdf"}}
+    );
+    oa::ui::settings::SwitchHooks settings{};
+    settings.request.profile = &profile;
+    oa::ui::settings::set_switch_hooks(settings);
+    app::Runtime run;
+    run.folder = folder;
+    run.preferences_file = profile;
+    run.headless = true;
+    run.skip_intro = true;
+    run.cinema.muted = true;
+    run.frame_limit = 3;
+    run.progress[{"Aaron", "book of darien.tdf"}] = 1;
+    run.progress[{"Ada", "the iron plague.tdf"}] = 2;
+    const auto hooks = run.game_hooks();
+    OA_CHECK(hooks.create(&run));
+    if (run.menu) {
+        run.cinema.input.push_back({Kind::press, 320, 300});
+        run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::escape});
+        OA_CHECK(hooks.receive_input(&run));
+        OA_CHECK(std::string_view(run.overlay.screen().id) == "playerdialogue");
+        OA_CHECK(run.menu->edit_text() == "Ada");
+        OA_CHECK(
+            std::any_of(
+                run.panel_root.children.begin(),
+                run.panel_root.children.end(),
+                [](const auto& control) {
+                    return control.name.text == "PlayerEditName" &&
+                           control.edit_text.text == "Ada" && control.edit_text.length == 3;
+                }
+            )
+        );
+        OA_CHECK(
+            std::count(
+                run.pending.begin(), run.pending.end(), "Requested guis/playercampaigndialogue.gui"
+            ) == 1
+        );
+        run.cinema.input.push_back({Kind::move, 501, 374});
+        run.cinema.input.push_back({Kind::press, 501, 374});
+        run.cinema.input.push_back({Kind::release, 501, 374});
+        OA_CHECK(hooks.receive_input(&run));
+        OA_CHECK(std::string_view(run.overlay.screen().id) == "bod");
+        OA_CHECK(std::any_of(run.pending.begin(), run.pending.end(), [](const auto& line) {
+            return line.starts_with("The Iron Plague, chapter 2: ");
+        }));
+        hooks.shutdown(&run);
+    }
+    oa::ui::settings::set_switch_hooks({});
     std::filesystem::remove_all(scratch);
 }
 
@@ -2206,6 +2313,36 @@ int main(int argc, char** argv) {
     std::error_code error;
     std::filesystem::remove_all(folder, error);
     movies_return_to_menu(installed);
+    // Interrupt the real logo before the first idle poll. The menu still
+    // offers the story film once, and a skip leaves the chooser ready.
+    {
+        namespace app = oa::kingdoms::app;
+        app::Runtime runtime;
+        runtime.folder = installed;
+        runtime.headless = true;
+        runtime.frame_limit = 4;
+        const app::MenuEvent escape{app::MenuEvent::Kind::key, 0, 0, app::menu_keys::escape};
+        runtime.cinema.input.push_back(escape);
+        auto hooks = runtime.game_hooks();
+        OA_CHECK(hooks.create(&runtime));
+        OA_CHECK(runtime.cinema.player.result == 2);
+        OA_CHECK(runtime.cinema.film == "Movies\\logo.bik");
+        if (runtime.menu) {
+            for (int visit = 0; visit < 2; ++visit) {
+                runtime.cinema.film.clear();
+                runtime.cinema.input.push_back({app::MenuEvent::Kind::press, 320, 300});
+                if (!visit)
+                    runtime.cinema.input.push_back(escape);
+                OA_CHECK(hooks.receive_input(&runtime));
+                OA_CHECK(runtime.cinema.film == (visit ? "" : "Movies\\intro.bik"));
+                OA_CHECK(runtime.panels->played == 1 && !runtime.panels->paused);
+                OA_CHECK(runtime.covered_menu != nullptr);
+                runtime.cinema.input.push_back(escape);
+                OA_CHECK(hooks.receive_input(&runtime));
+                OA_CHECK(!runtime.covered_menu);
+            }
+        }
+    }
     const auto directory = argc == 3 && std::string_view(argv[1]) == "--capture"
                                ? std::filesystem::path(argv[2])
                                : std::filesystem::path{};
@@ -2223,6 +2360,10 @@ int main(int argc, char** argv) {
     if (from_environment != expected)
         std::fprintf(stderr, "environment report:\n%s", from_environment.c_str());
     OA_CHECK(from_environment == expected);
+    installed_panel_controls(installed);
+    installed_campaign_favorites(installed);
+    navigate(installed, "mainmenu1");
+    navigate(installed, "mainmenu");
     check_pool_inputs(installed);
     check_setup(installed);
     pin_setup_edges(installed);

@@ -21,7 +21,10 @@ class Score {
     /// Stops playback and releases the decoder before the mixer closes.
     ~Score();
 
-    /// Selects the interface definition's music for the menus.
+    /// Shuffles the interface list without interrupting a playing track.
+    void prepare_menu();
+
+    /// Starts the prepared playlist after the logo or a battle.
     void menu();
 
     /// Changes to the match's shuffled tracks without spending another random draw.

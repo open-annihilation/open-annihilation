@@ -109,6 +109,7 @@ def controls(command):
                          preferences={r"InterfaceOptions\UseLeftClickIface": 0})
     # Open F1 Options with the king selected, scroll down in Controls, turn
     # off Left-click orders and accept. Escape resumes the same battle.
+    # The order row stays on the shared Controls page, beside Save and Load.
     with tempfile.TemporaryDirectory() as folder:
         profile = Path(folder) / "preferences.conf"
         scroll = click(412, 290)[:1] + [dict(kind="wheel", dx=0, dy=-9)]

@@ -3,28 +3,68 @@
 
 #pragma once
 
+#include <utility>
+
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/library/screen.hpp"
+#include "oa/ui/settings/settings.hpp"
 
 namespace oa::ui::settings {
 
-struct SwitchHooks;
+/// Reads the saved settings the Kingdoms window can apply.
+[[nodiscard]] MenuDisplay display_choices(const oa::platform::preferences::Values& saved);
 
-/// Hosts the shared Settings dialog over the Kingdoms menu.
+/// Hosts the game's six sections in the shared dialog. OK writes just the
+/// changed keys to the active profile. Cancel drops all edits.
 class SettingsDialog {
   public:
+
+    /// Commands for the game host. Folder actions leave the dialog open.
+    enum Command {
+        none,
+        library,
+        play,
+        installed,
+        other,
+        mods,
+        saves,
+        screenshots,
+        recordings,
+        change,
+        change_ta,
+        language_changed
+    };
+
+    /// Consumes the latest action that needs the surrounding menu.
+    Command take_command() { return std::exchange(command_, none); }
+
+    /// Whether Escape with no selection opens the pause menu.
+    bool escape_opens_menu() const {
+        const auto stored = saved_.find("kingdoms.controls.escape");
+        return stored != saved_.end() && stored->second == "1";
+    }
+
+    /// Returns the choices accepted for the running window.
+    [[nodiscard]] MenuDisplay display() const { return display_choices(saved_); }
 
     /// Centres Settings over the menu, with the last accepted choices.
     ///
     /// @param viewport the available width and height in points
     /// @param fonts the menu's text faces, kept by the host
-    /// @param hooks profile maintained by the shell while the menu is open
+    /// @param details the installations the game has opened
+    /// @param request current restrictions on changing games
+    /// @param hooks game profile and folder actions supplied by the shell
     /// @param game current match restrictions
+    /// @param kingdoms_sections the main menu's six sections; a battle menu
+    ///        uses the shared sections instead
     void open(
         kit::Point viewport,
         oa::platform::text_font::FontStack* fonts,
+        const GameDetails& details,
+        const OpenRequest& request,
         const SwitchHooks& hooks,
-        const engine_settings::GameState& game
+        const engine_settings::GameState& game,
+        bool kingdoms_sections
     );
 
     /// Locates the dialog's controls in the menu.
@@ -81,6 +121,11 @@ class SettingsDialog {
     /// @return true on OK and Cancel
     [[nodiscard]] bool finish(engine_settings::DialogAction action);
 
+    Command command_{};
+    std::size_t last_page_{};
+    std::filesystem::path profile_{};
+    oa::platform::preferences::Values saved_{};
+    std::vector<kit::PreferenceRow> games_{};
     bool options_pending_{};
     const SwitchHooks* hooks_{};
     kit::Point origin_{};

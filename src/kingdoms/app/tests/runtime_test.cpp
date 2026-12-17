@@ -12,16 +12,23 @@
 
 #include "stand_in_menu.hpp"
 
+#include "oa/test/blank_movie.hpp"
 #include "oa/test/check.hpp"
 
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/preferences.hpp"
+#ifdef OA_KINGDOMS_TEST_WINDOW
+#include "oa/app/shell/settings_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
+#endif
 #include "oa/platform/system.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 #ifdef OA_KINGDOMS_TEST_WINDOW
 #include "cinema.hpp"
+#include "menu_audio.hpp"
 #include "oa/formats/hpi.hpp"
 #include "window.hpp"
 
@@ -596,9 +603,12 @@ struct ControlsFolder : PictureFolder {
 };
 
 // One pixel of a 30 by 10 snapshot: red, green and blue.
-std::array<int, 3> snapshot_pixel(const std::string& snapshot, int x, int y) {
-    const std::size_t at =
-        std::string_view("P6\n30 10\n255\n").size() + static_cast<std::size_t>(y * 30 + x) * 3;
+std::array<int, 3> snapshot_pixel(const std::string& snapshot, int x, int y, int width = 30) {
+    constexpr std::string_view end = "\n255\n";
+    const auto header = snapshot.find(end);
+    if (header == std::string::npos)
+        return {-1, -1, -1};
+    const std::size_t at = header + end.size() + static_cast<std::size_t>(y * width + x) * 3;
     if (snapshot.size() < at + 3)
         return {-1, -1, -1};
     return {
@@ -790,6 +800,160 @@ void push(uint32_t type, SDL_WindowID window = 0) {
     OA_CHECK(SDL_PushEvent(&event));
 }
 
+/// A cancelled system dialog must not open another dialog. The in-game
+/// locator needs a window, and its Kingdoms copy needs a player folder.
+void folder_choices(SDL_Window* window) {
+    namespace fs = std::filesystem;
+    const auto player = fs::path("player");
+    const auto choice = fs::path("chosen");
+    const auto found = fs::path("found");
+    for (bool visible : {false, true}) {
+        OA_CHECK(visible ? SDL_ShowCursor() : SDL_HideCursor());
+        const auto pick = [&](bool available,
+                              fs::path chosen,
+                              SDL_Window* parent,
+                              bool kingdoms,
+                              fs::path user,
+                              bool fallback) {
+            std::string error;
+            bool asked = false;
+            bool located = false;
+            const auto result = oa::app::choose_settings_folder(
+                parent,
+                kingdoms,
+                error,
+                [&](fs::path& path, std::string& problem) {
+                    OA_CHECK(SDL_CursorVisible());
+                    asked = true;
+                    if (available)
+                        path = chosen;
+                    else
+                        problem = "Unavailable";
+                    return available;
+                },
+                [&] { return user; },
+                [&](const fs::path& folder) {
+                    OA_CHECK(folder == user && SDL_CursorVisible());
+                    located = true;
+                    return found;
+                }
+            );
+            OA_CHECK(asked && located == fallback);
+            OA_CHECK(SDL_CursorVisible() == visible);
+            OA_CHECK(error == (!available && !parent ? "Unavailable" : ""));
+            OA_CHECK(result == (fallback ? found : chosen));
+        };
+        pick(true, choice, window, true, {}, false);
+        pick(true, {}, window, true, player, false);
+        pick(false, {}, nullptr, true, player, false);
+        pick(false, {}, window, true, {}, false);
+        pick(false, {}, window, true, player, true);
+        pick(false, {}, window, false, {}, true);
+    }
+    OA_CHECK(SDL_HideCursor());
+}
+
+void the_window_applies_settings() {
+    namespace settings = oa::ui::settings;
+    namespace prefs = oa::platform::preferences;
+    TemporaryDirectory directory("window-settings");
+    const auto profile = directory.path() / "profile";
+    prefs::save(
+        profile,
+        {{"kingdoms.graphics.frames", "30"},
+         {"kingdoms.graphics.sync", "0"},
+         {"kingdoms.graphics.scaling", "whole"},
+         {"kingdoms.graphics.density", "0"},
+         {"kingdoms.graphics.frame", "0"}}
+    );
+    settings::SwitchHooks hooks;
+    hooks.request.profile = &profile;
+    settings::set_switch_hooks(hooks);
+    settings::Overlay overlay;
+    overlay.open_menu("mainmenu1");
+    OA_CHECK(overlay.frame_wait_ms() == 33);
+    oa::kingdoms::app::Window window;
+    window.open("settings", 40, 30, overlay.display());
+    int count{};
+    SDL_Window** windows = SDL_GetWindows(&count);
+    OA_CHECK(count == 1);
+    SDL_Window* shown = count == 1 ? windows[0] : nullptr;
+    SDL_free(windows);
+    if (shown) {
+        OA_CHECK(!SDL_CursorVisible());
+        folder_choices(shown);
+        const auto flags = SDL_GetWindowFlags(shown);
+        OA_CHECK((flags & SDL_WINDOW_BORDERLESS) != 0);
+        OA_CHECK((flags & SDL_WINDOW_HIGH_PIXEL_DENSITY) == 0);
+        // An unchanged preference leaves a host border adjustment alone.
+        // The dummy driver can accept the request without changing the flag.
+        if (SDL_SetWindowBordered(shown, true) &&
+            (SDL_GetWindowFlags(shown) & SDL_WINDOW_BORDERLESS) == 0) {
+            window.configure(overlay.display());
+            OA_CHECK((SDL_GetWindowFlags(shown) & SDL_WINDOW_BORDERLESS) == 0);
+            auto framed = overlay.display();
+            framed.framed = true;
+            window.configure(framed);
+            window.configure(overlay.display());
+            OA_CHECK((SDL_GetWindowFlags(shown) & SDL_WINDOW_BORDERLESS) != 0);
+        }
+        OA_CHECK(window.pump(0));
+        const auto before_first = SDL_GetTicksNS();
+        OA_CHECK(window.pump(30));
+        OA_CHECK(SDL_GetTicksNS() - before_first >= SDL_MS_TO_NS(28));
+        auto* renderer = SDL_GetRenderer(shown);
+        int sync{};
+        OA_CHECK(SDL_GetRenderVSync(renderer, &sync) && sync == 0);
+        OA_CHECK(SDL_SetRenderVSync(renderer, 1));
+        window.configure(overlay.display());
+        OA_CHECK(SDL_GetRenderVSync(renderer, &sync) && sync == 1);
+        OA_CHECK(SDL_SetRenderVSync(renderer, 0));
+        Frame frame(24, 18);
+        paint(frame, 0x0421);
+        const auto begin = SDL_GetTicksNS();
+        window.present(frame, true, nullptr);
+        window.present(frame, false, nullptr);
+        OA_CHECK(SDL_GetTicksNS() - begin >= SDL_MS_TO_NS(30));
+        SDL_FRect rect{};
+        OA_CHECK(SDL_GetRenderLogicalPresentationRect(renderer, &rect));
+        OA_CHECK(rect.w == 24 && rect.h == 18);
+        push(SDL_EVENT_RENDER_DEVICE_RESET);
+        OA_CHECK(window.pump(0));
+        window.present(frame, false, nullptr);
+        renderer = SDL_GetRenderer(shown);
+        OA_CHECK(SDL_GetRenderVSync(renderer, &sync) && sync == 0);
+        prefs::save(
+            profile,
+            {{"kingdoms.graphics.frames", "0"}, {"kingdoms.graphics.scaling", "unfiltered"}}
+        );
+        overlay.open_menu("mainmenu1");
+        OA_CHECK(overlay.display().frame_rate == 60);
+        OA_CHECK(overlay.frame_wait_ms() == 16);
+        window.configure(overlay.display());
+        OA_CHECK(SDL_GetRenderVSync(renderer, &sync) && sync == 1);
+        push(SDL_EVENT_RENDER_DEVICE_RESET);
+        OA_CHECK(window.pump(0));
+        window.present(frame, false, nullptr);
+        renderer = SDL_GetRenderer(shown);
+        OA_CHECK(SDL_GetRenderVSync(renderer, &sync) && sync == 1);
+        OA_CHECK(SDL_GetRenderLogicalPresentationRect(renderer, &rect));
+        OA_CHECK(rect.w == 40 && rect.h == 30);
+        prefs::save(
+            profile, {{"kingdoms.graphics.screen", "desktop"}, {"kingdoms.graphics.frames", "240"}}
+        );
+        overlay.open_menu("mainmenu1");
+        OA_CHECK(overlay.frame_wait_ms() == 4);
+        window.configure(overlay.display());
+        OA_CHECK((SDL_GetWindowFlags(shown) & SDL_WINDOW_FULLSCREEN) != 0);
+        auto windowed = overlay.display();
+        windowed.desktop = false;
+        window.configure(windowed);
+        OA_CHECK((SDL_GetWindowFlags(shown) & SDL_WINDOW_FULLSCREEN) == 0);
+    }
+    window.close();
+    settings::set_switch_hooks({});
+}
+
 // Use the same dummy video and audio devices as the other window checks.
 // A movie owns its texture updates, pointer queue and sound until it stops.
 void movie_devices() {
@@ -884,6 +1048,12 @@ void movie_devices() {
 void the_window_shows_the_frame() {
     oa::kingdoms::app::Window window;
     window.open("frame", 20, 10);
+    int count{};
+    SDL_Window** windows = SDL_GetWindows(&count);
+    SDL_Window* shown = count == 1 ? windows[0] : nullptr;
+    SDL_free(windows);
+    int sync{};
+    OA_CHECK(shown && SDL_GetRenderVSync(SDL_GetRenderer(shown), &sync) && sync == 1);
     Frame frame(20, 10);
     paint(frame, 0x0000);
     const std::string first = expected(frame);
@@ -898,12 +1068,35 @@ void the_window_shows_the_frame() {
 
     // No event waits: the window stays open.
     OA_CHECK(window.pump(0));
+    // A bare comma does nothing. The platform shortcuts open Settings,
+    // and holding a modifier with another key preserves that key.
+    const auto send_key = [](SDL_Keycode key, SDL_Keymod mod) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.key = key;
+        event.key.mod = mod;
+        OA_CHECK(SDL_PushEvent(&event));
+    };
+    send_key(SDLK_COMMA, SDL_KMOD_NONE);
+    send_key(SDLK_COMMA, SDL_KMOD_CTRL);
+    send_key(SDLK_COMMA, SDL_KMOD_GUI);
+    send_key(SDLK_Q, SDL_KMOD_CTRL);
+    std::vector<oa::kingdoms::app::MenuEvent> keys;
+    OA_CHECK(window.pump(0, keys));
+    OA_CHECK(keys.size() == 4);
+    if (keys.size() == 4) {
+        OA_CHECK(keys[0].key == ',' && !keys[0].settings_shortcut);
+        OA_CHECK(keys[1].settings_shortcut && keys[2].settings_shortcut);
+        OA_CHECK(keys[3].key == 'q' && !keys[3].settings_shortcut);
+    }
     // A reset device makes the texture again, and the next present fills it
     // even though the frame is said to be unchanged.
     paint(frame, 0x2108);
     push(SDL_EVENT_RENDER_DEVICE_RESET);
     OA_CHECK(window.pump(0));
     OA_CHECK(presented(window, frame, false) == expected(frame));
+
+    OA_CHECK(shown && SDL_GetRenderVSync(SDL_GetRenderer(shown), &sync) && sync == 1);
 
     // A snapshot that cannot be written ends the present with the reason.
     const std::filesystem::path nowhere =
@@ -1060,7 +1253,9 @@ int run_input(
     facts.folder = folder;
     // The window must use the fixture size even when the player saved another one.
     facts.preferences_file = folder / "preferences.conf";
-    const std::vector<std::string> words{"--game", "--game-dir", "--input-events"};
+    const std::vector<std::string> words{
+        "--game", "--game-dir", "--skip-intro", "--mute", "--input-events"
+    };
     facts.command_words = words;
     facts.headless = headless;
     facts.frame_limit = frames;
@@ -1091,8 +1286,10 @@ std::string clicks_and_escape() {
            R"("scancode": 41, "keycode": 27}]}]})";
 }
 
-/// The installed button and the settings mark open the same dialog.
-constexpr std::string_view kClickLines = "OA screen oa_settings\nOA screen mainmenu1\n";
+/// What the stand-in's clicks print after the report: Options clicked, then
+/// clicked again by Escape, which the menu's help text gives it.
+constexpr std::string_view kClickLines = "Missing screen guis/options.gui\n"
+                                         "Missing screen guis/options.gui\n";
 
 // Escape dismisses Settings. The pointer still rests on Options and the
 // help caption differs from the one at rest.
@@ -1263,6 +1460,21 @@ void pause_uses_its_own_panel() {
     OA_CHECK(snapshot_pixel(pixels, 8, 4) == red);
     OA_CHECK(snapshot_pixel(pixels, 4, 8) != red);
 
+    // A button named like a main-menu choice belongs to the covering
+    // desktop. Its activation must not open a movie over the pause menu.
+    auto covered = picture_menu_text(0, 0, 640, 480, 1, "Knobs.gaf", "Knob");
+    constexpr std::string_view credits = "Credits ";
+    covered.replace(covered.find(credits) + credits.size(), 3, "2 8");
+    write_bytes(pause, covered);
+    write_bytes(
+        input,
+        R"({"steps":[{"frame":1,"events":[{"kind":"pad_down","button":"start"}]},)"
+        R"({"frame":2,"events":[{"kind":"pointer_move","x":159,"y":107},{"kind":"button_down"}]}]})"
+    );
+    OA_CHECK(run_input(root, true, 2, shot, input, out, err) == 0);
+    OA_CHECK(out.ends_with("OA screen f2menusingleplayer\n"));
+    OA_CHECK(out.find("Credits.bik") == std::string::npos);
+
     // A broken question must never silently accept an exit. Go through both
     // buttons before the first frame, with a missing or empty message field.
     using oa::kingdoms::app::stand_in::button_control;
@@ -1306,6 +1518,534 @@ void pause_uses_its_own_panel() {
         root / "guis" / "mainmenu.gui", picture_menu_text(0, 0, 640, 480, 1, "Title.gaf", "Knob")
     );
     refused("The picture anims/Title.gaf is not in this installation.\n");
+}
+
+void a_panel_covers_the_menu_until_escape() {
+    using oa::kingdoms::app::stand_in::picture_menu_text;
+    const ControlsFolder folder;
+    const auto root = folder.path();
+    auto panel = picture_menu_text(0, 0, 640, 480, 1, "Pics.tsf", "AShown");
+    constexpr std::string_view computer = "PlayComputer ";
+    panel.replace(panel.find(computer) + computer.size(), 3, "2 8");
+    write_bytes(root / "guis" / "mainmenu1.gui", panel);
+    std::filesystem::create_directories(root / "gamedata");
+    write_bytes(root / "gamedata" / "sidedata.tdf", "[SIDE0]{name=ARAMON;}[SIDE1]{name=TAROS;}");
+    write_bytes(root / "maps" / "example.ota", "[GlobalHeader]{}");
+    write_bytes(root / "maps" / "example.tnt", "terrain");
+    const auto battle = root / "guis" / "battlemenusingle.gui";
+    write_bytes(battle, picture_menu_text(8, 4, 10, 4, 1, "Knobs.gaf", "Knob"));
+    const auto input = root / "panel.json";
+    const auto shot = root / "screen.ppm";
+    write_bytes(
+        input,
+        R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":121,"y":298},)"
+        R"({"kind":"button_down"},{"kind":"button_up"}]},)"
+        R"({"frame":2,"events":[{"kind":"key_down","scancode":41,"keycode":27}]}]})"
+    );
+    std::string out, err;
+    const std::array<int, 3> red{255, 0, 0};
+    OA_CHECK(run_input(root, true, 1, shot, input, out, err) == 0);
+    OA_CHECK(err.empty());
+    OA_CHECK(out.ends_with(
+        "Opened guis/battlemenusingle.gui\nSkirmish setup: ARAMON against TAROS.\nOA screen "
+        "battlemenusingle\n"
+    ));
+    OA_CHECK(snapshot_pixel(read_all(shot), 8, 4, 640) == red);
+    OA_CHECK(run_input(root, true, 2, shot, input, out, err) == 0);
+    OA_CHECK(snapshot_pixel(read_all(shot), 8, 4, 640) != red);
+    // The pad's B button leaves the panel. Accept alone stays in it.
+    write_bytes(
+        input,
+        R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":121,"y":298},)"
+        R"({"kind":"button_down"},{"kind":"button_up"}]},)"
+        R"({"frame":2,"events":[{"kind":"pad_down","button":"a"}]},)"
+        R"({"frame":3,"events":[{"kind":"pad_down","button":"b"}]}]})"
+    );
+    OA_CHECK(run_input(root, true, 2, shot, input, out, err) == 0);
+    OA_CHECK(snapshot_pixel(read_all(shot), 8, 4, 640) == red);
+    OA_CHECK(run_input(root, true, 3, shot, input, out, err) == 0);
+    OA_CHECK(snapshot_pixel(read_all(shot), 8, 4, 640) != red);
+    write_bytes(battle, "not a screen");
+    OA_CHECK(run_input(root, true, 1, {}, input, out, err) == 1);
+    OA_CHECK(err == "Cannot read guis/battlemenusingle.gui\n");
+}
+
+// The movie player stops on reaching its last frame number. A second
+// packet therefore lets it present the first 8 by 8 picture.
+constexpr char short_film[1080] = {'B', 'I', 'K', 'f', 48, 4, 0,  0, 2, 0, 0,  0, 0, 2,
+                                   0,   0,   2,   0,   0,  0, 8,  0, 0, 0, 8,  0, 0, 0,
+                                   15,  0,   0,   0,   1,  0, 0,  0, 0, 0, 0,  0, 0, 0,
+                                   0,   0,   56,  0,   0,  0, 56, 2, 0, 0, 56, 4, 0, 0};
+
+void credits_return_to_menu() {
+    using oa::kingdoms::app::stand_in::picture_menu_text;
+    auto panel = picture_menu_text(0, 0, 640, 480, 1, "Pics.tsf", "AShown");
+    constexpr std::string_view credits = "Credits ";
+    panel.replace(panel.find(credits) + credits.size(), 3, "2 8");
+    const PictureFolder folder(panel);
+    const auto root = folder.path();
+    const auto input = root / "credits.json";
+    const auto shot = root / "credits.ppm";
+    write_bytes(
+        input,
+        R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":159,"y":107},)"
+        R"({"kind":"button_down"},{"kind":"button_up"}]}]})"
+    );
+    std::string out, err;
+    OA_CHECK(run_input(root, true, 1, shot, input, out, err) == 0);
+    OA_CHECK(out.ends_with("Credits could not be displayed.\n"));
+    const auto menu = read_all(shot);
+    write_bytes(root / "Movies" / "Credits.bik", {short_film, sizeof(short_film)});
+    OA_CHECK(run_input(root, true, 1, shot, input, out, err) == 0);
+    OA_CHECK(out.ends_with("Movies\\Credits.bik finished. MainMenu1.gui\n"));
+    OA_CHECK(read_all(shot) == menu);
+}
+
+#ifdef OA_KINGDOMS_TEST_WINDOW
+/// Start with a menu list whose first play selects track five. The other
+/// selection after draining the first track must play track 250.
+void menu_soundtrack() {
+    using oa::kingdoms::app::stand_in::picture_menu_text;
+    const ControlsFolder folder;
+    const auto root = folder.path();
+    auto panel = picture_menu_text(0, 0, 640, 480, 1, "Pics.tsf", "AShown");
+    for (std::string_view name : {"PlayStory ", "PlayPlayer ", "Credits "})
+        panel.replace(panel.find(name) + name.size(), 3, "2 8");
+    write_bytes(root / "guis/mainmenu1.gui", panel);
+    write_bytes(root / "gamedata/interface.tdf", "[InterfaceMusic]{musictracks=4,7,5,250;}");
+    // Four samples at 22,050 Hz fit inside the resampler's initial window.
+    // It emits the whole clip at end of input, so the first audio callback
+    // that gets samples can also drain the track before the first menu tick.
+    constexpr char wave[] = "RIFF\x2c\0\0\0WAVEfmt \x10\0\0\0\1\0\1\0"
+                            "\x22\x56\0\0\x44\xac\0\0\2\0\x10\0data\10\0\0\0"
+                            "\0\x40\0\x20\0\x10\0\x08";
+    write_bytes(root / "Music/track5.wav", {wave, sizeof(wave) - 1});
+    write_bytes(
+        root / "camps/first.tdf", "[MISSION0]\n{\nmissionname=Chapter;\nmissionfile=one.ota;\n}\n"
+    );
+    for (const auto* name : {"bod.gui", "playerdialogue.gui"})
+        write_bytes(
+            root / "guis" / name, picture_menu_text(0, 0, 640, 480, 1, "Knobs.gaf", "Knob")
+        );
+    oa::kingdoms::app::Launch launch;
+    launch.folder = root;
+    launch.skip_intro = true;
+    launch.input_events = root / "input.json";
+    launch.frame_limit = 1;
+    MovieAudio output;
+    oa::audio::set_sound_output(&output);
+    std::string out, err;
+    const auto run = [&](bool drain = false) {
+        output = {};
+        output.drain = drain;
+        output.available = true;
+        OA_CHECK(run_launch(launch, out, err) == 0);
+        OA_CHECK(err.empty());
+        OA_CHECK(output.starts == output.stops);
+        OA_CHECK(output.active_music == 0);
+    };
+    for (bool story : {false, true}) {
+        const auto film = root / "Movies" / (story ? "intro.bik" : "Credits.bik");
+        for (const auto mode : {0, 1, 2}) {
+            if (mode == 1)
+                write_bytes(film, {short_film, sizeof(short_film)});
+            const auto point = story ? R"("x":320,"y":300)" : R"("x":159,"y":107)";
+            const auto skip = mode == 2 ? R"(,{"kind":"key_down","scancode":41,"keycode":27})" : "";
+            write_bytes(
+                launch.input_events,
+                std::string(R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move",)") + point +
+                    R"(},{"kind":"button_down"},{"kind":"button_up"})" + skip + "]}]}"
+            );
+            run();
+            OA_CHECK(output.music == "play pause resume pause close ");
+            // The effects session and the single music file each own one output reference.
+            OA_CHECK(output.starts == 2 && output.blocks == 1);
+            OA_CHECK(output.volume > 0.50f && output.volume < 0.51f);
+            if (story) {
+                OA_CHECK(out.find("Requested guis/playerdialogue.gui") != std::string::npos);
+                OA_CHECK(
+                    out.find(mode ? "intro.bik finished" : "Cannot play") != std::string::npos
+                );
+            } else {
+                OA_CHECK(
+                    out.find(mode ? "Credits.bik finished" : "Credits could not") !=
+                    std::string::npos
+                );
+            }
+        }
+    }
+    launch.mute = true;
+    write_bytes(launch.input_events, R"({"steps":[]})");
+    run();
+    OA_CHECK(output.starts == 0 && output.music.empty());
+    launch.mute = false;
+    const auto profile = root / "prefs";
+    oa::ui::settings::SwitchHooks hooks;
+    hooks.request.profile = &profile;
+    oa::ui::settings::set_switch_hooks(hooks);
+    oa::platform::preferences::save(profile, {{"MusicOptions\\MusicOn", "0"}});
+    run();
+    OA_CHECK(output.starts == 1 && output.music.empty() && output.blocks == 0);
+    oa::platform::preferences::save(profile, {{"MusicOptions\\MusicVolume", "127"}});
+    run();
+    OA_CHECK(output.volume == 1.0f && output.music == "play pause close ");
+    oa::ui::settings::set_switch_hooks({});
+    write_bytes(root / "Music/track250.wav", {wave, sizeof(wave) - 1});
+    run(true);
+    OA_CHECK(output.music == "play pause close play pause close ");
+    OA_CHECK(output.starts == 3 && output.blocks == 2);
+
+    // The first list is 4,5,250,7. Each return prepares 7,250,5,4 without
+    // interrupting the current song. The third completed selection must
+    // open track four. Track seven is deliberately absent.
+    write_bytes(root / "Music/track4.wav", {wave, sizeof(wave) - 1});
+    write_bytes(root / "KINGDOMS.icd", "present");
+    write_bytes(
+        root / "guis/selectgame.gui", oa::kingdoms::app::stand_in::window("SelectGame", 640, 480, 0)
+    );
+    std::filesystem::remove(root / "Movies/intro.bik");
+    launch.frame_limit = 3;
+    for (bool story : {true, false}) {
+        const auto point = story ? R"("x":320,"y":300)" : R"("x":518,"y":300)";
+        write_bytes(
+            launch.input_events,
+            std::string(R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move",)") + point +
+                R"(},{"kind":"button_down"},{"kind":"button_up"},)"
+                R"({"kind":"key_down","scancode":41,"keycode":27}]}]})"
+        );
+        run();
+        OA_CHECK(output.blocks == 1);
+        OA_CHECK(
+            out.find(
+                story ? "Requested guis/playerdialogue.gui" : "Multiplayer screen selectgame"
+            ) != std::string::npos
+        );
+        if (out.find("OA screen mainmenu1") == std::string::npos)
+            std::fprintf(stderr, "soundtrack return:\n%s", out.c_str());
+        OA_CHECK(out.find("OA screen mainmenu1") != std::string::npos);
+        run(true);
+        OA_CHECK(output.blocks == 3);
+        OA_CHECK(output.starts == 4);
+        launch.mute = true;
+        run();
+        OA_CHECK(output.starts == 0 && output.music.empty());
+        launch.mute = false;
+    }
+    oa::audio::set_sound_output(nullptr);
+}
+#endif
+
+void startup_and_hover() {
+    using oa::test::blank_movie;
+    using oa::kingdoms::app::stand_in::picture_menu_text;
+    auto panel = picture_menu_text(0, 0, 640, 480, 1, "Pics.tsf", "AShown");
+    constexpr std::string_view story = "PlayStory ";
+    panel.replace(panel.find(story) + story.size(), 3, "2 8");
+    const ControlsFolder folder;
+    const auto root = folder.path();
+    write_bytes(root / "guis" / "mainmenu1.gui", panel);
+    write_bytes(root / "camps" / "book of darien.tdf", "[Campaign] {}");
+    const std::string_view clip(blank_movie, sizeof(blank_movie));
+    const std::string_view film(short_film, sizeof(short_film));
+    write_bytes(root / "Movies" / "logo.bik", film);
+    write_bytes(root / "Movies" / "intro.bik", film);
+    write_bytes(root / "Movies" / "Gui" / "girl5.bik", clip);
+    const auto script = root / "script.json";
+    const auto shot = root / "played.ppm";
+    oa::kingdoms::app::Launch launch;
+    launch.headless = true;
+    launch.folder = root;
+    launch.input_events = script;
+    launch.snapshot = shot;
+    std::string out, err;
+    write_bytes(
+        script, R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":10,"y":20}]}]})"
+    );
+    const auto play = [&](int frames) {
+        launch.frame_limit = frames;
+        const auto status = run_launch(launch, out, err);
+        if (status)
+            std::fprintf(stderr, "Frame %d: %s%s", frames, out.c_str(), err.c_str());
+        OA_CHECK(status == 0);
+        OA_CHECK(err.empty());
+        return snapshot_pixel(read_all(shot), 320, 240, 640);
+    };
+    const auto menu = play(1);
+    OA_CHECK(out.ends_with("Movies\\logo.bik finished. MainMenu1.gui\n"));
+    // After playback the first menu frame is ready for input.
+    std::filesystem::create_directories(root / "camps");
+    write_bytes(
+        root / "camps" / "first.tdf",
+        "[MISSION0]\n{\nmissionname=Chapter;\nmissionfile=one.ota;\n}\n"
+    );
+    write_bytes(
+        root / "guis" / "bod.gui", picture_menu_text(0, 0, 640, 480, 1, "Knobs.gaf", "Knob")
+    );
+    write_bytes(
+        root / "guis" / "playerdialogue.gui",
+        picture_menu_text(8, 4, 640, 480, 1, "Knobs.gaf", "Knob")
+    );
+    const auto adventure = [&](bool logo, bool skip_story) {
+        const std::string escape = R"({"kind":"key_down","scancode":41,"keycode":27})";
+        const std::string click =
+            R"({"kind":"pointer_move","x":320,"y":300},{"kind":"button_down"})";
+        write_bytes(
+            script,
+            R"({"steps":[{"frame":1,"events":[)" + click + (skip_story ? "," + escape : "") +
+                R"(]},{"frame":2,"events":[)" + escape + R"(]},{"frame":3,"events":[)" + click +
+                "]}]}"
+        );
+        (void)play(3);
+        const std::array<int, 3> red{255, 0, 0};
+        OA_CHECK(snapshot_pixel(read_all(shot), 8, 4, 640) == red);
+        OA_CHECK((out.find("Movies\\logo.bik finished.") != std::string::npos) == logo);
+        const std::string adventure_report =
+            "first.tdf: 1 chapters\n1. Chapter (one.ota)\n"
+            "Opened guis/bod.gui\nMovies\\intro.bik finished.\n"
+            "Requested guis/playerdialogue.gui\nOpened campaign choice.\n"
+            "OA screen playerdialogue\nMainMenu\nOA screen mainmenu1\n"
+            "first.tdf: 1 chapters\n1. Chapter (one.ota)\n"
+            "Opened guis/bod.gui\n"
+            "Requested guis/playerdialogue.gui\nOpened campaign choice.\n"
+            "OA screen playerdialogue\n";
+        if (!out.ends_with(adventure_report))
+            std::fprintf(stderr, "adventure report:\n%s", out.c_str());
+        OA_CHECK(out.ends_with(adventure_report));
+        OA_CHECK(out.find("Movies\\intro.bik") == out.rfind("Movies\\intro.bik"));
+    };
+    write_bytes(
+        root / "guis" / "mainmenu.gui", picture_menu_text(0, 0, 640, 480, 1, "Knobs.gaf", "Knob")
+    );
+    write_bytes(script, R"({"menu":"mainmenu","steps":[]})");
+    (void)play(1);
+    OA_CHECK(out.find("Movies\\logo.bik") == std::string::npos);
+    adventure(true, false);
+    launch.skip_intro = true;
+    adventure(false, true);
+    launch.skip_intro = false;
+    std::filesystem::remove(root / "Movies" / "logo.bik");
+    adventure(false, false);
+    write_bytes(
+        script, R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":10,"y":20}]}]})"
+    );
+    OA_CHECK(play(1) == menu);
+    const std::array<int, 3> green{0, 156, 0};
+    launch.skip_intro = true;
+    write_bytes(
+        script,
+        R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":320,"y":300}]},)"
+        R"({"frame":3,"events":[{"kind":"pointer_move","x":10,"y":30}]}]})"
+    );
+    (void)play(2);
+    OA_CHECK(out.find("Movies\\") == std::string::npos);
+    OA_CHECK(snapshot_pixel(read_all(shot), 3, 3, 640) == green);
+    (void)play(3);
+    OA_CHECK(snapshot_pixel(read_all(shot), 3, 3, 640) != green);
+    // The same button name on a covering desktop must not start the menu figure.
+    write_bytes(
+        root / "guis" / "f2menusingleplayer.gui",
+        picture_menu_text(0, 0, 640, 480, 1, "Knobs.gaf", "Knob")
+    );
+    write_bytes(
+        script,
+        R"({"steps":[{"frame":1,"events":[{"kind":"pad_down","button":"start"}]},)"
+        R"({"frame":2,"events":[{"kind":"pointer_move","x":320,"y":300}]}]})"
+    );
+    (void)play(3);
+    OA_CHECK(out.ends_with("OA screen f2menusingleplayer\n"));
+    OA_CHECK(snapshot_pixel(read_all(shot), 3, 3, 640) != green);
+    std::filesystem::remove(root / "Movies" / "Gui" / "girl5.bik");
+
+    struct Figure {
+        const char* stem;
+        int x;
+        int y;
+    };
+
+    for (const auto& figure :
+         {Figure{"girl", 320, 300},
+          {"machine", 121, 298},
+          {"knight", 518, 300},
+          {"snort", 159, 107}}) {
+        const auto file = [&](int state) {
+            return root / "Movies" / "Gui" /
+                   (std::string(figure.stem) + std::to_string(state) + ".bik");
+        };
+        for (int state : {5, 6, 7})
+            write_bytes(file(state), clip);
+        write_bytes(
+            script,
+            R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":)" +
+                std::to_string(figure.x) + R"(,"y":)" + std::to_string(figure.y) +
+                R"(}]},)"
+                R"({"frame":66,"events":[{"kind":"pointer_move","x":10,"y":30}]},)"
+                R"({"frame":130,"events":[{"kind":"pointer_move","x":)" +
+                std::to_string(figure.x) + R"(,"y":)" + std::to_string(figure.y) + R"(}]}]})"
+        );
+        for (int frames : {1, 2, 65, 66, 129, 130, 131}) {
+            (void)play(frames);
+            const bool animated = snapshot_pixel(read_all(shot), 3, 3, 640) == green;
+            OA_CHECK(animated == (frames == 2 || frames == 65 || frames == 66 || frames == 131));
+        }
+        for (int state : {5, 6, 7})
+            std::filesystem::remove(file(state));
+    }
+}
+
+void installation_notices() {
+    namespace settings = oa::ui::settings;
+    namespace prefs = oa::platform::preferences;
+    using oa::kingdoms::app::stand_in::picture_menu_text;
+    auto panel = picture_menu_text(0, 0, 640, 480, 1, "Pics.tsf", "AShown");
+    // Give the movie button its ready state and eight faces.
+    constexpr std::string_view player = "PlayPlayer ";
+    panel.replace(panel.find(player) + player.size(), 3, "2 8");
+    const PictureFolder folder(panel);
+    const auto root = folder.path();
+    const auto profile = root / "profile.txt";
+    const auto input = root / "notices.json";
+    // Moving over the first notice must not replace it with the second.
+    write_bytes(
+        input,
+        R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":40,"y":20}]},)"
+        R"({"frame":2,"events":[{"kind":"pad_down","button":"b"}]},)"
+        R"({"frame":3,"events":[{"kind":"pad_down","button":"a"}]}]})"
+    );
+    settings::SwitchHooks hooks;
+    hooks.request.profile = &profile;
+    hooks.request.found_folder = true;
+    settings::set_switch_hooks(hooks);
+    std::string out, err;
+    OA_CHECK(run_input(root, true, 1, {}, input, out, err) == 0);
+    OA_CHECK(out.find("OA screen") == std::string::npos);
+    OA_CHECK(run_input(root, true, 3, {}, input, out, err) == 0);
+    OA_CHECK(err.empty());
+    OA_CHECK(out.ends_with("OA screen oa_box_iron_plague_missing\nOA screen mainmenu1\n"));
+    const auto values = prefs::load(profile);
+    const auto saved = values.find(std::string(prefs::kingdoms_install_key));
+    OA_CHECK(saved != values.end() && saved->second == oa::platform::path_to_utf8(root));
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    std::vector<std::filesystem::path> opened;
+    const auto opener = oa::app::recorded_folder_opener(opened);
+    oa::kingdoms::app::Launch interactive;
+    interactive.folder = root;
+    interactive.frame_limit = 3;
+    interactive.input_events = root / "open.json";
+    interactive.opener = &opener;
+    write_bytes(
+        interactive.input_events,
+        R"({"steps":[{"frame":1,"events":[{"kind":"pad_down","button":"right"},)"
+        R"({"kind":"pad_down","button":"a"}]},{"frame":2,"events":[{"kind":"pointer_move","x":10,"y":5}]}]})"
+    );
+    OA_CHECK(run_launch(interactive, out, err) == 0);
+    OA_CHECK(opened == std::vector<std::filesystem::path>{root});
+#endif
+    hooks.request.found_folder = false;
+    settings::set_switch_hooks(hooks);
+    OA_CHECK(run_input(root, true, 2, {}, input, out, err) == 0);
+    OA_CHECK(out.find("OA screen") == std::string::npos);
+    OA_CHECK(prefs::load(profile) == values);
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    // A comma is ordinary movie input. Only the platform shortcuts open
+    // Settings from the menu, including after a plain comma was released.
+    for (const auto modifier : {224, 227}) {
+        const auto shortcut = root / "shortcut.json";
+        write_bytes(
+            shortcut,
+            R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":54,"keycode":44},)"
+            R"({"kind":"key_up","scancode":54,"keycode":44}]},)"
+            R"({"frame":2,"events":[{"kind":"key_down","scancode":)" +
+                std::to_string(modifier) + R"(},{"kind":"key_down","scancode":54,"keycode":44}]}]})"
+        );
+        OA_CHECK(run_input(root, false, 1, {}, shortcut, out, err) == 0);
+        OA_CHECK(out.find("OA screen") == std::string::npos);
+        OA_CHECK(run_input(root, false, 2, {}, shortcut, out, err) == 0);
+        OA_CHECK(out.ends_with("OA screen oa_settings\n"));
+    }
+    // Use the current dialog geometry to send real clicks to the running
+    // window. Inspect the renderer on the next visit to Games.
+    settings::Overlay layout;
+    layout.open_menu("mainmenu1");
+    int step{};
+    std::ostringstream clicks;
+    clicks << R"({"steps":[)";
+    const auto tap = [&](int x, int y) {
+        if (step)
+            clicks << ',';
+        clicks << R"({"frame":)" << ++step << R"(,"events":[{"kind":"pointer_move","x":)" << x
+               << R"(,"y":)" << y << R"(},{"kind":"button_down"},{"kind":"button_up"}]})";
+        (void)layout.touch(x, y);
+        (void)layout.release(x, y);
+    };
+    const auto click = [&](std::string_view name) {
+        for (const auto& control : layout.controls().controls) {
+            if (control.name == name) {
+                tap(80 + (control.kind == oa::ui::kit::ControlKind::toggle
+                              ? control.clip.x + control.clip.width / 4
+                              : control.rect.x + control.rect.width / 2),
+                    78 + control.rect.y + control.rect.height / 2);
+                return;
+            }
+        }
+        OA_CHECK(false);
+    };
+    tap(612, 82);
+    click("settings.nav.graphics");
+    click("settings.graphics.sync");
+    click("settings.ok");
+    OA_CHECK(!layout.display().sync);
+    tap(612, 82);
+    click("settings.nav.games");
+    click("settings.games.open");
+    clicks << "]}";
+    prefs::save(profile, values);
+    int observed = -1;
+    const oa::app::FolderOpenerHooks inspect{
+        &observed, [](void* state, const std::filesystem::path&) {
+            int count{};
+            SDL_Window** list = SDL_GetWindows(&count);
+            OA_CHECK(
+                count == 1 && SDL_GetRenderVSync(SDL_GetRenderer(list[0]), static_cast<int*>(state))
+            );
+            SDL_free(list);
+            return oa::app::FolderOpening{true, {}, {}};
+        }
+    };
+    interactive.opener = &inspect;
+    interactive.frame_limit = static_cast<std::size_t>(step);
+    write_bytes(interactive.input_events, clicks.str());
+    OA_CHECK(run_launch(interactive, out, err) == 0);
+    OA_CHECK(observed == 0);
+#endif
+    auto custom = values;
+    custom["kingdoms.controls.escape"] = "1";
+    prefs::save(profile, custom);
+    write_bytes(
+        root / "guis" / "f2menusingleplayer.gui",
+        picture_menu_text(0, 0, 8, 8, 0, "cursors.gaf", "cursornormal")
+    );
+    write_bytes(
+        input,
+        R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":43,"keycode":9},)"
+        R"({"kind":"key_down","scancode":41,"keycode":27}]},)"
+        R"({"frame":2,"events":[{"kind":"key_down","scancode":41,"keycode":27}]}]})"
+    );
+    OA_CHECK(run_input(root, true, 1, {}, input, out, err) == 0);
+    OA_CHECK(out.find("OA screen") == std::string::npos);
+    OA_CHECK(run_input(root, true, 2, {}, input, out, err) == 0);
+    OA_CHECK(out.ends_with("OA screen f2menusingleplayer\n"));
+    settings::set_switch_hooks({});
+    write_bytes(
+        input,
+        R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":510,"y":230},)"
+        R"({"kind":"button_down","x":510,"y":230}]},)"
+        R"({"frame":2,"events":[{"kind":"pad_down","button":"a"}]}]})"
+    );
+    OA_CHECK(run_input(root, true, 2, {}, input, out, err) == 0);
+    OA_CHECK(out.ends_with("OA screen oa_box_no_kingdoms_icd\nOA screen mainmenu1\n"));
+    write_bytes(root / "KINGDOMS.icd", "present");
+    OA_CHECK(run_input(root, true, 1, {}, input, out, err) == 0);
+    OA_CHECK(out.ends_with("Missing screen guis/selectgame.gui\n"));
 }
 
 // A full-size canvas over a tiny picture. Exercise the same switch with and
@@ -1496,6 +2236,14 @@ void the_cursor_is_drawn_at_the_pointer() {
     OA_CHECK(snapshot_pixel(moved, 7, 2) == red);
     OA_CHECK(snapshot_pixel(moved, 2, 7) == snapshot_pixel(at_rest, 2, 7));
     OA_CHECK(snapshot_pixel(moved, 0, 0) != red);
+    write_bytes(
+        input,
+        R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":7,"y":2}]},)"
+        R"({"frame":2,"events":[{"kind":"pointer_move","x":8,"y":2}]}]})"
+    );
+    OA_CHECK(run_input(stand_in.path(), true, 2, pointed, input, out, err) == 0);
+    OA_CHECK(snapshot_pixel(read_all(pointed), 8, 2) == red);
+    OA_CHECK(snapshot_pixel(read_all(pointed), 7, 2) != red);
 }
 
 // A full install beside the demo keeps its own menu. A demo alone ignores
@@ -1523,6 +2271,17 @@ void edition_selection() {
         std::string::npos
     );
     OA_CHECK(read_all(path / "demo.ppm") != read_all(path / "full.ppm"));
+    write_bytes(
+        path / "Movies" / "logo.bik",
+        std::string_view(oa::test::blank_movie, sizeof(oa::test::blank_movie))
+    );
+    oa::kingdoms::app::Launch launch;
+    launch.folder = path;
+    launch.headless = true;
+    launch.frame_limit = 1;
+    OA_CHECK(run_launch(launch, out, err) == 0);
+    OA_CHECK(out.find("Movies\\") == std::string::npos);
+    OA_CHECK(out.find("The intro is not played.") != std::string::npos);
     write_bytes(path / "demo.key", "broken");
     const int invalid = run_picture(path, true, 1, path / "invalid.ppm", out, err);
     expect_refused(invalid, out, err, "This folder does not hold a Kingdoms installation.");
@@ -1739,12 +2498,20 @@ int main(int argc, char** argv) {
     the_input_file_drives_the_menu();
     exit_before_the_first_frame_is_reported();
     pause_uses_its_own_panel();
+    a_panel_covers_the_menu_until_escape();
+    credits_return_to_menu();
+    startup_and_hover();
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    menu_soundtrack();
+#endif
+    installation_notices();
     the_menu_switches_only_after_confirmation();
     an_input_file_it_cannot_follow_is_named();
     the_cursor_is_drawn_at_the_pointer();
 #ifdef OA_KINGDOMS_TEST_WINDOW
     movie_devices();
     the_window_shows_the_frame();
+    the_window_applies_settings();
     the_window_opens_and_releases_gamepads();
     a_close_request_ends_the_events();
     the_bars_are_black();

@@ -114,27 +114,40 @@ subfolder of **Open Annihilation**.
 
 ### Settings in Kingdoms
 
-Choose **Options** on the main menu or in skirmish setup. During a battle,
-press **F1** and choose **Options** on the left. Solo play stays paused
-until you resume. Multiplayer keeps running while you change settings.
+Choose the gold **gear** beside the books at the top right of the map.
+The Options wheel opens the game’s own Options panel. Escape returns to the menu.
+Tab or D-pad Right moves through the controls. The help line shows
+**Open Annihilation settings** when the gear has focus. Ctrl+comma or
+Command+comma opens the same dialog. In skirmish setup, choose **Options**
+to open these settings.
+During a battle, press **F1** and choose **Options** on the left.
+Solo play stays paused until you resume. Multiplayer keeps running while
+you change settings.
 
-The gold **gear** beside the books also opens Settings. Tab or D-pad Right moves
-through the controls. The help line shows **Settings** when the gear has focus.
+Kingdoms opens **Games** first and remembers the last section for the
+session. Open a game folder, **Change** it or **Locate** Total Annihilation
+if its folder is missing. Cancelling the picker leaves both games as they
+were. Choosing a usable folder updates the Library immediately. Changing
+the running Kingdoms installation restarts its menu. A match or a game
+chosen with `--game` locks the folder and switch actions.
 
-**OK** saves your choices in the Kingdoms profile. **Cancel**, Escape or B
-discards edits. Choose **Graphics** to set the renderer for the next battle.
-Under **Controls**, adjust **Sound effects** and **Music volume** or scroll
-down to switch music and unit speech on or off. These choices use the
-Kingdoms sound and music preferences. Playback depends on the sound service.
+**Mods** shows the stock rules and opens the Mods folder. **Controls**
+can make Escape open the game menu, show shortcut keys on buttons,
+and adjust the sound effects, music and unit speech. **Common Tweaks** opens your Saves,
+Screenshots, Recordings and Mods folders. **Language** chooses the language
+of Open Annihilation's interface. **Graphics** controls the window or desktop
+view, frame rate, vertical sync, menu scaling, pixel density, window frame
+and the renderer for the next battle.
+
+**OK** keeps edits in your profile. **Cancel**, Escape or B discards them.
+Native pixel density applies when the next window opens. Kingdoms keeps its
+sound and rendering choices separate from Total Annihilation.
 
 Under **Controls**, scroll past **Unit speech** to **Left-click orders**.
 Turn it off to give orders with the right mouse button. Left-click still
 selects a unit. **OK** applies the choice to the current battle and saves
 it for the next one.
 
-Kingdoms keeps these settings separate from Total Annihilation. Some rows
-describe features only available in Total Annihilation. Actions such as
-opening folders and editing key layouts are unavailable here.
 The descriptions below cover Total Annihilation.
 
 ## OK, Cancel and Restore defaults

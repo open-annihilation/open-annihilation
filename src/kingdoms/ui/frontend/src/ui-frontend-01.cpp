@@ -4,6 +4,7 @@
 // Message boxes, the main menu, the game list, and the matchmaking wait.
 
 #include "oa/kingdoms/ui/frontend.hpp"
+#include "oa/kingdoms/ui/frontend/version.hpp"
 
 #include "oa/base/text.hpp"
 
@@ -415,7 +416,7 @@ void notify_player(
 void version_notice(GameList& list, const KingdomsPlayerInfo& info) {
     std::string_view format = local_text(list, "NOT_A_COMPATIBLE_VERSION");
     const std::string fields[] = {
-        "4.0BB",
+        std::string(version_number),
         std::to_string(oa::netgame::create_player_data_bytes),
         published_text(info),
         std::to_string(info.stored_mark)

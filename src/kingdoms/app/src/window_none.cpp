@@ -17,8 +17,11 @@ Window::Window() : parts_(std::make_unique<Parts>()) {
 
 Window::~Window() = default;
 
-void Window::open(const char*, int32_t, int32_t) {
+void Window::open(const char*, int32_t, int32_t, const oa::ui::settings::MenuDisplay&) {
     throw std::runtime_error("This build opens no window. Pass --headless-check.");
+}
+
+void Window::configure(const oa::ui::settings::MenuDisplay&) {
 }
 
 oa::platform::display_modes::DisplayReport Window::display() const {
@@ -55,6 +58,12 @@ std::string Window::push(const std::vector<oa::app::automation::InputEvent>&) {
 void Window::present(
     const oa::kingdoms::present::surface::Frame&, bool, const std::filesystem::path*
 ) {
+}
+
+void Window::release_pointer() {
+}
+
+void Window::show_folder(const std::filesystem::path&, const oa::app::FolderOpenerHooks*) {
 }
 
 void Window::close() noexcept {

@@ -357,10 +357,17 @@ void playing(app::GameSound& sound) {
     OA_CHECK(audio::sdl_music_device_position(device) > 0);
 }
 
-// Gear, Controls, effects, music and unit speech on the installed menu.
-constexpr oa::ui::kit::Point sound_controls[]{
-    {610, 80}, {400, 316}, {554, 195}, {282, 156}, {518, 224}
-};
+/// Make the same sound adjustments on a running menu and on a muted start.
+void sound_controls(const auto& click, const auto& key, int32_t raise_effects) {
+    click(610, 80);
+    click(135, 178);
+    key(app::menu_keys::tab, 3);
+    key(app::menu_keys::right, raise_effects);
+    key(app::menu_keys::tab, 1);
+    key(app::menu_keys::left, 35);
+    key(app::menu_keys::tab, 2);
+    key(app::menu_keys::left, 1);
+}
 
 /// Use the installed menu, Play button and skirmish pointer route.
 void play(
@@ -456,11 +463,23 @@ void play(
     move(320, test);
     if (!test.call_count) {
         // Raise effects after either kind of silent start, then repeat the order.
-        oa::ui::settings::set_switch_hooks({.game_controls = true});
+        oa::ui::engine_settings::EngineSettings initial{};
+        initial.effects_volume = 0;
+        initial.music_volume = 127;
+        oa::ui::settings::set_switch_hooks({.settings = &initial, .game_controls = true});
         key(app::menu_keys::f1);
         click(88, 204);
         OA_CHECK(run.overlay.modal());
-        click(400, 316);
+        // A battle menu opens the shared Controls section. The ring starts
+        // hidden on that section, so Tab lands on Key layout, then Show keys
+        // on buttons, then Sound effects.
+        for (int i = 0; i < 3; ++i)
+            key(app::menu_keys::tab);
+        for (int i = 0; i < 56; ++i) {
+            run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::right});
+            run.cinema.input.push_back({Kind::key_up, 0, 0, app::menu_keys::right});
+        }
+        step();
         click(518, 377);
         OA_CHECK(!run.overlay.modal() && sound.gate.armed == 56 && sound.gate.mark);
         oa::ui::settings::set_switch_hooks({});
@@ -573,11 +592,22 @@ void play(
     oa::ui::settings::SwitchHooks profile{};
     profile.game_controls = true;
     oa::ui::settings::set_switch_hooks(profile);
-    const auto controls = [&] {
-        for (auto point : sound_controls) {
-            click(point.x, point.y);
-            OA_CHECK(run.overlay.modal());
+    const auto press_key = [&](int32_t code, int32_t count = 1) {
+        for (int32_t i = 0; i < count; ++i) {
+            run.cinema.input.push_back({Kind::key, 0, 0, code});
+            run.cinema.input.push_back({Kind::key_up, 0, 0, code});
         }
+    };
+    const auto controls = [&] {
+        sound_controls(
+            [&](int x, int y) {
+                click(x, y);
+                OA_CHECK(run.overlay.modal());
+            },
+            press_key,
+            24
+        );
+        step();
     };
     controls();
     click(454, 377);
@@ -598,20 +628,23 @@ void play(
     OA_CHECK(sound.gate.armed == 56 && !sound.speech);
     OA_CHECK(audio::mixer_wave_out_volume(mixer) == 57344);
     OA_CHECK(audio::mixer_music_line_volume(mixer) == 29 * 65535 / 127);
-    const auto toggle_music = [&] {
+    const auto toggle_music = [&](int32_t direction) {
         click(610, 80);
-        click(554, 195);
-        click(518, 189);
+        click(135, 178);
+        press_key(app::menu_keys::tab, 5);
+        press_key(direction);
         click(518, 377);
     };
-    toggle_music();
+    toggle_music(app::menu_keys::left);
     OA_CHECK(sound.track().empty());
-    toggle_music();
+    toggle_music(app::menu_keys::right);
     playing(sound);
     oa::ui::settings::set_switch_hooks({});
 
     run.progress[{"a", "book of darien.tdf"}] = 39;
-    click(320, 300);
+    run.cinema.input.push_back({Kind::press, 320, 300});
+    press_key(app::menu_keys::escape);
+    step();
     click(199, 138);
     run.cinema.input.push_back({Kind::key, 0, 0, 'a'});
     run.cinema.input.push_back({Kind::key_up, 0, 0, 'a'});
@@ -776,8 +809,21 @@ void muted_start(const std::filesystem::path& folder, const std::filesystem::pat
             events << R"({"frame":)" << ++frame << R"(,"events":[{"kind":"pointer_move","x":)" << x
                    << R"(,"y":)" << y << R"(},{"kind":"button_down"},{"kind":"button_up"}]})";
         };
-        for (auto point : sound_controls)
-            click(point.x, point.y);
+        const auto key = [&](int32_t code, int32_t count) {
+            const int scan = code == app::menu_keys::tab     ? 43
+                             : code == app::menu_keys::right ? 79
+                                                             : 80;
+            events << R"(,{"frame":)" << ++frame << R"(,"events":[)";
+            for (int32_t i = 0; i < count; ++i) {
+                if (i)
+                    events << ',';
+                events << R"({"kind":"key_down","scancode":)" << scan << R"(,"keycode":)" << code
+                       << R"(},{"kind":"key_up","scancode":)" << scan << R"(,"keycode":)" << code
+                       << '}';
+            }
+            events << "]}";
+        };
+        sound_controls(click, key, 56);
         click(518, 377);
         events << "]}";
         launch.frame_limit = frame + 1;

@@ -316,6 +316,80 @@ std::string append_list_rows(
     return {};
 }
 
+void Campaign::restore_favorites(
+    const Progress& accounts, std::string_view name, std::string_view title
+) {
+    const auto saved = std::find_if(accounts.begin(), accounts.end(), [&](const auto& entry) {
+        return same_name(entry.first.first, name);
+    });
+    player = saved == accounts.end() ? "" : saved->first.first;
+    const auto selected = std::find_if(books.begin(), books.end(), [&](const Book& entry) {
+        return same_name(entry.file, title) || same_name(entry.title, title);
+    });
+    choices.selection =
+        selected == books.end() ? 0 : static_cast<int32_t>(selected - books.begin());
+}
+
+std::string Campaign::choose(const AssetStore& store, Widget& panel) {
+    choosing = true;
+    notice.clear();
+    if (chooser)
+        panel = *chooser;
+    else if (
+        auto error = read_panel(
+            store, books.size() > 1 ? "playercampaigndialogue" : "playerdialogue", panel
+        );
+        !error.empty()
+    )
+        return error;
+    std::vector<Widget> rows;
+    std::vector<Widget> scrollbars;
+    for (auto& control : panel.children) {
+        if (same_name(control.name.text, "PlayerEditName")) {
+            control.edit_text.text = player;
+            control.edit_text.length = static_cast<int32_t>(player.size());
+        }
+        if (same_name(control.name.text, "OK") && player.empty())
+            control.state = 0;
+        if (control.kind == formats::gui::Kind::list_box) {
+            append_list_bar(control, scrollbars, nullptr);
+        }
+        if (!same_name(control.name.text, "CampaignList"))
+            continue;
+        if (auto error = append_list_rows(
+                control,
+                "CampaignName",
+                choices,
+                rows,
+                [&](size_t index) -> const std::string& { return books.at(index).title; }
+            );
+            !error.empty())
+            return error;
+    }
+    if (books.size() > 1 && rows.empty())
+        return "Missing campaign list template.";
+    panel.children.insert(panel.children.end(), rows.begin(), rows.end());
+    // The lower end of the player bar lies behind the Delete button.
+    const auto lists =
+        std::find_if(panel.children.begin(), panel.children.end(), [](const auto& widget) {
+            return widget.kind == formats::gui::Kind::list_box;
+        });
+    panel.children.insert(lists, scrollbars.begin(), scrollbars.end());
+    return {};
+}
+
+void Campaign::select(uint32_t page) {
+    active_book = choices.selection;
+    active_player = player;
+    choosing = false;
+    notice.clear();
+    cursor.count = static_cast<uint32_t>(book().table.count);
+    unlocked = cursor.current = std::clamp(page, 1u, cursor.count);
+    pages.resize(cursor.count + 1);
+    for (uint32_t i = 0; i <= cursor.count; ++i)
+        pages[i].links = {i == cursor.count ? 0 : i + 1, i ? i - 1 : cursor.count};
+}
+
 void Campaign::show_notice(const std::string& key) {
     notice = languages::translate(&journal.captions(), key.c_str());
 }
