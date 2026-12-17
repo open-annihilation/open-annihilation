@@ -113,6 +113,7 @@
 #include "oa/kingdoms/netgame/records/unit_records.hpp"
 #include "oa/kingdoms/netgame/records/status_records.hpp"
 #include "oa/kingdoms/netgame/records/delivery.hpp"
+#include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/sim/ai/squads.hpp"
 #include "oa/kingdoms/sim/scenario/mission_units.hpp"
 #include "oa/base/game_math.hpp"
@@ -176,6 +177,7 @@
 #include <bit>
 #include <chrono>
 #include <cstddef>
+#include <cstdio>
 #include <cstdint>
 #include <fstream>
 #include <limits>
@@ -1454,14 +1456,243 @@ bool read_features(const AssetStore& store, const formats::tnt::Map& terrain, Se
     return features::load_feature_names(setup.feature_files, names, &setup.scenery, &context);
 }
 
+/// Bytes of one definition opened from the mounted game data.
+struct OpenedDefinition {
+    const AssetStore* store{};
+    std::optional<AssetData> data{};
+    /// Filled when the opener describes a roster file. The loader passes this
+    /// object, not the roster that owns it.
+    formats::tdf::Document* document{};
+    const formats::tdf::Block** section{};
+
+    OpenedDefinition() = default;
+
+    explicit OpenedDefinition(const AssetStore& files) : store(&files) {}
+};
+
+/// Opens, sizes and reads one archived definition. The description is supplied by the caller.
+void bind_archived_read(data::tdf::reader::OpenPathHooks& hooks, OpenedDefinition& opened) {
+    hooks.context = &opened;
+    hooks.open_archived = [](void* context, const char* path) -> void* {
+        auto& file = *static_cast<OpenedDefinition*>(context);
+        file.data = file.store->read_if_present(path);
+        if (!file.data || file.data->bytes.empty() ||
+            file.data->bytes.size() > formats::tdf::max_input_bytes ||
+            file.data->bytes.size() > static_cast<size_t>(std::numeric_limits<int32_t>::max()))
+            return nullptr;
+        return &file;
+    };
+    hooks.file_size = [](void* context, void*) -> int32_t {
+        const auto& file = *static_cast<OpenedDefinition*>(context);
+        return static_cast<int32_t>(file.data->bytes.size());
+    };
+    hooks.seek = [](void*, void*, int32_t) {};
+    hooks.read = [](void* context, void*, void* dest, int32_t size) -> int32_t {
+        const auto& file = *static_cast<OpenedDefinition*>(context);
+        std::memcpy(dest, file.data->bytes.data(), static_cast<size_t>(size));
+        return size;
+    };
+    hooks.file_flag = [](void*, void*) -> int32_t { return 0; };
+    hooks.close = [](void* context, void*) {
+        static_cast<OpenedDefinition*>(context)->data.reset();
+    };
+}
+
+/// Writes a variant path with the base directory when no variant is selected.
+void write_definition_path(
+    void*,
+    const char* variant,
+    std::span<char> dest,
+    const char* directory,
+    const char* stem,
+    const char* extension
+) {
+    oa::base::text::build_variant_path(dest, directory, stem, extension, variant, [](const char*) {
+        return false;
+    });
+}
+
+/// Shuffles the menu playlist on a private copy of the match's fifteen-bit stream.
+void shuffle_menu_playlist(const AssetStore& store, uint32_t& stream) {
+    OpenedDefinition opened(store);
+    music::InterfaceHooks hooks{};
+    hooks.variant = [](void*) -> const char* { return nullptr; };
+    hooks.build_path = write_definition_path;
+    bind_archived_read(hooks.file, opened);
+    std::array<uint8_t, OA_KINGDOMS_MUSIC_TRACK_COUNT> tracks{};
+    music::music_load_interface_tracks(tracks, hooks);
+    music::MusicPlayer playlist{};
+    music::music_shuffle_numbers(playlist, tracks.data(), stream);
+}
+
+/// Names held while the roster is shuffled. The list reads them back through the same section.
+struct RosterNames {
+    Setup* setup{};
+    OpenedDefinition opened{};
+    formats::tdf::Document document{};
+    const formats::tdf::Block* section{};
+
+    explicit RosterNames(Setup& match) : setup(&match), opened(match.artwork) {
+        formats::tdf::document_init(&document);
+    }
+
+    ~RosterNames() { formats::tdf::document_free(&document); }
+};
+
+/// How many numbered names the roster keeps: each nonempty NameN before the first missing key.
+uint32_t count_roster_names(const formats::tdf::Block* section) {
+    uint32_t count = 0;
+    if (!section)
+        return count;
+    for (uint32_t index = 0;; ++index) {
+        char key[32]{};
+        std::snprintf(key, sizeof key, "Name%d", static_cast<int32_t>(index));
+        const char* value = formats::tdf::find_value(section, key);
+        if (!value)
+            break;
+        if (value[0] != '\0')
+            ++count;
+    }
+    return count;
+}
+
+/// Reads the roster once so the name list can be reserved before the shuffle fills it.
+uint32_t reserve_roster_names(const AssetStore& store) {
+    const auto file = store.read_if_present("gamedata/ainames.tdf");
+    if (!file || file->bytes.empty() || file->bytes.size() > formats::tdf::max_input_bytes)
+        return 0;
+    formats::tdf::Document document{};
+    formats::tdf::document_init(&document);
+    formats::tdf::ParseError error{};
+    const bool parsed = formats::tdf::parse_text(
+        &document,
+        reinterpret_cast<const char*>(file->bytes.data()),
+        static_cast<uint32_t>(file->bytes.size()),
+        true,
+        &error
+    );
+    const uint32_t count =
+        parsed ? count_roster_names(formats::tdf::find_child(document.root, "AI_NAMES")) : 0;
+    formats::tdf::document_free(&document);
+    return count;
+}
+
+/// The computer's label is the second shuffled roster name. Menu tracks are drawn on the same
+/// private copy of the match seed, so the shared generator and the tick stream stay put.
+bool computer_roster_name(Setup& setup, uint32_t match_seed, std::span<char> label) {
+    if (label.empty())
+        return false;
+    label[0] = '\0';
+    const uint32_t count = reserve_roster_names(setup.artwork);
+    if (count < 2)
+        return false;
+    uint32_t stream = match_seed;
+    shuffle_menu_playlist(setup.artwork, stream);
+
+    RosterNames names(setup);
+    namespace roster = sim::ai::knowledge;
+    roster::AiNameHooks hooks{};
+    hooks.context = &names;
+    hooks.variant = [](void*) -> const char* { return nullptr; };
+    hooks.build_path = write_definition_path;
+    bind_archived_read(hooks.file, names.opened);
+    names.opened.document = &names.document;
+    names.opened.section = &names.section;
+    hooks.file.describe = [](void* context,
+                             data::tdf::reader::DefinitionDocument&,
+                             void* buffer,
+                             int32_t size,
+                             int32_t,
+                             const char*) {
+        auto& opened = *static_cast<OpenedDefinition*>(context);
+        if (!opened.document || !opened.section)
+            return;
+        formats::tdf::ParseError error{};
+        const bool parsed = formats::tdf::parse_text(
+            opened.document,
+            static_cast<const char*>(buffer),
+            static_cast<uint32_t>(size),
+            true,
+            &error
+        );
+        *opened.section =
+            parsed ? formats::tdf::find_child(opened.document->root, "AI_NAMES") : nullptr;
+    };
+    hooks.section =
+        [](void* context, data::tdf::reader::DefinitionDocument&, const char* name) -> int32_t {
+        const auto& names = *static_cast<RosterNames*>(context);
+        return names.section != nullptr && formats::tdf::compare_nocase(name, "AI_NAMES") == 0;
+    };
+    hooks.read_text = [](void* context,
+                         data::tdf::reader::DefinitionDocument&,
+                         char* dest,
+                         const char* key,
+                         uint32_t capacity,
+                         const char* fallback) -> int32_t {
+        const auto& names = *static_cast<RosterNames*>(context);
+        const char* value = formats::tdf::find_value(names.section, key);
+        const char* text = value != nullptr ? value : fallback;
+        uint32_t used = 0;
+        if (capacity > 0) {
+            if (text != nullptr) {
+                while (text[used] != '\0' && used + 1 < capacity) {
+                    dest[used] = text[used];
+                    ++used;
+                }
+            }
+            dest[used] = '\0';
+        }
+        return value != nullptr;
+    };
+    hooks.lookup = [](void* context, const char* key) -> const char* {
+        const auto& names = *static_cast<RosterNames*>(context);
+        return data::languages::translate(&names.setup->battle_labels, key);
+    };
+    hooks.release = [](void* context, data::tdf::reader::DefinitionDocument&) {
+        auto& names = *static_cast<RosterNames*>(context);
+        formats::tdf::document_free(&names.document);
+        names.section = nullptr;
+    };
+
+    roster::AiNameList list{};
+    const auto slot_bytes = static_cast<uint32_t>(sizeof(KingdomsStringObject));
+    list.limit = count * slot_bytes;
+    std::vector<KingdomsStringObject> slots(count);
+    std::vector<roster::AiNameText> text(count);
+    roster::sim_load_ai_names(list, {slots, text, 0}, stream, hooks);
+    const uint32_t stored = (list.end - list.begin) / slot_bytes;
+    if (stored < 2 || slots[1].characters == 0 || slots[1].length == 0)
+        return false;
+    const auto* bytes = reinterpret_cast<const char*>(text.data());
+    const char* source = bytes + slots[1].characters;
+    std::size_t used = 0;
+    while (source[used] != '\0' && used + 1 < label.size()) {
+        label[used] = source[used];
+        ++used;
+    }
+    label[used] = '\0';
+    return used > 0;
+}
+
 /// Opens the empty unit windows with the skirmish seat order.
-void open_pool(Setup& setup, units::UnitEnv& env) {
+void open_pool(Setup& setup, units::UnitEnv& env, std::optional<uint32_t> match_seed) {
     if (!setup.chapter && !setup.room) {
         setup.game.player_count = occupied_seats;
+        // The roster labels every seat, and gives a vacant seat no network id,
+        // before the occupied seats are named. The local label is written over
+        // that text, so a vacant seat keeps both. A new skirmish keeps no chat.
+        auto hooks = match_roster(setup);
+        hooks.clear_chat = [](void*, KingdomsGame& game) { ui::console::clear_message_ring(game); };
+        netgame::lobby::net_reset_player_roster(setup.game, 0, hooks);
+        std::array<char, 16> computer_label{};
+        const char* computer = nullptr;
+        if (match_seed && computer_roster_name(setup, *match_seed, computer_label))
+            computer = computer_label.data();
         for (uint8_t index = 0; index < occupied_seats; ++index) {
             const auto mode = index == 0 ? tick::seat_mode_local : tick::seat_mode_remote;
             const auto side = index == 0 ? setup.rules.side : setup.rules.enemy_side;
-            name_seat(setup, index, static_cast<int8_t>(mode), static_cast<int8_t>(side), nullptr);
+            const char* name = index == 0 ? nullptr : computer;
+            name_seat(setup, index, static_cast<int8_t>(mode), static_cast<int8_t>(side), name);
         }
         set_solo_balance(setup.info[0], setup.rules);
     }
@@ -10332,6 +10563,9 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
                 def.name, data::languages::translate(&active.battle_labels, type.def.name)
             );
             def.sound_class = category(assets.sound_class);
+            // The idle pass reads this byte as an order index. A name that is
+            // not in the order table stays zero and queues nothing.
+            def.mission = active.labels.find(assets.mission.c_str());
             def.corpse = remains(assets.corpse);
             def.stone = remains(assets.stone);
             def.frozen = remains(assets.frozen);
@@ -10639,6 +10873,10 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             .sound_class_count = active.sounds.count,
             .host = &active.feature_host
         };
+        // Water waves and feature facing roll on the stream that loads the map.
+        // Copy the tick stream's starting value so those rolls leave the shared
+        // match generator and the tick stream where they are.
+        uint32_t terrain_random = active.runtime_seed;
         if (!load_match_terrain(
                 active.selected,
                 active.chapter
@@ -10646,7 +10884,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
                     : std::span<const sim::features::MissionFeature>{},
                 active.map_features,
                 active.queue,
-                active.clock.generator,
+                terrain_random,
                 active.terrain,
                 active.terrain_hooks
             ) &&
@@ -12513,19 +12751,23 @@ static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOu
     auto& game = state.game;
     std::size_t done = 0;
     while (done < count && state.load_failure.empty() && game.finish_clock < 0) {
-        if (!tick::pump_match_ticks(
-                game,
-                state.clock,
-                state.speed,
-                records,
-                state.hooks,
-                1,
-                output,
-                state.room ? tick::ReplaySession::network : tick::ReplaySession::local,
-                {.quiet = static_cast<uint8_t>(!state.presenting)}
-            ))
+        // One startup frame is two steps. The sight pass runs after the frame.
+        const auto room = count - done;
+        const auto batch = room < 2 ? room : static_cast<std::size_t>(2);
+        const auto ran = tick::pump_match_ticks(
+            game,
+            state.clock,
+            state.speed,
+            records,
+            state.hooks,
+            batch,
+            output,
+            state.room ? tick::ReplaySession::network : tick::ReplaySession::local,
+            {.quiet = static_cast<uint8_t>(!state.presenting)}
+        );
+        if (ran == 0)
             break;
-        ++done;
+        done += ran;
     }
     return done;
 }
@@ -13643,7 +13885,7 @@ std::string check_match(
         setup->definitions.push_back(type.def);
 
     auto& env = setup->env;
-    open_pool(*setup, env);
+    open_pool(*setup, env, seed);
     const auto& map = *terrain.kingdoms;
     setup->window_width = static_cast<int32_t>(display_width);
     setup->window_height = static_cast<int32_t>(display_height);

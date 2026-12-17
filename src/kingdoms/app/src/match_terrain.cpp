@@ -244,6 +244,8 @@ void set_sort_storage(KingdomsGame& game, MatchTerrain& output, int32_t width, i
     game.sort_line_count = first_slot;
 }
 
+} // namespace
+
 /// Draws a phase and then a rate for each wave after the terrain is ready.
 void initialize_terrain_waves(MatchTerrain& output, uint32_t& random_state) {
     constexpr int32_t phase_steps = 10000;
@@ -260,7 +262,6 @@ void initialize_terrain_waves(MatchTerrain& output, uint32_t& random_state) {
         output.wave_rates[i] = static_cast<float>(draw(rate_steps) * rate_scale + minimum_rate);
     }
 }
-} // namespace
 
 bool load_match_terrain(
     const Mission& mission,

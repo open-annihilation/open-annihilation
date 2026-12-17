@@ -3,6 +3,7 @@
 
 #include "match_radar.hpp"
 
+#include "oa/base/rand15.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>
@@ -12195,9 +12196,33 @@ struct Replay {
         check_picture(terrain_start_large, 1);
     }
 };
+
+/// Seed 7's water waves start at this state and finish at this state.
+void check_wave_stream() {
+    constexpr uint32_t seed = 7;
+    constexpr uint32_t first_wave = 0x003d7aaeu;
+    constexpr uint32_t last_wave = 0x5f890a5du;
+    constexpr int draws = static_cast<int>(app::terrain_wave_count) * 2;
+    uint32_t state = seed;
+    oa::base::rand15::rand15_step(&state);
+    OA_CHECK(state == first_wave);
+
+    uint32_t replay = seed;
+    for (int step = 0; step < draws; ++step)
+        oa::base::rand15::rand15_step(&replay);
+    OA_CHECK(replay == last_wave);
+
+    std::vector<sim::map::MapPlot> plots;
+    std::vector<uint16_t> sight;
+    app::MatchTerrain output{plots, sight};
+    uint32_t waves = seed;
+    app::initialize_terrain_waves(output, waves);
+    OA_CHECK(waves == replay);
+}
 } // namespace
 
 int main() {
+    check_wave_stream();
     for (const auto& item : terrain_start_cases)
         Replay{item}.run();
     return oa::test::check_exit_status();

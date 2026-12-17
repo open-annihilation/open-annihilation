@@ -2422,17 +2422,18 @@ void check_local_frames() {
     OA_CHECK(world.samples == 3 && world.sampled_ticks[0] == 1 && world.sampled_ticks[2] == 3);
     OA_CHECK(named(world, "net_dispatch_records") == 0);
     OA_CHECK(named(world, "console_dispatch_key") == 0);
-    OA_CHECK(named(world, "render_list_playfield_units") == 3);
-    OA_CHECK(named(world, "ui_hud_refresh_ingame_desktop") == 3);
+    // Two steps, then one. The desktop follows the frame, not the step.
+    OA_CHECK(named(world, "render_list_playfield_units") == 2);
+    OA_CHECK(named(world, "ui_hud_refresh_ingame_desktop") == 2);
     OA_CHECK(run(1, ReplayOutput::simulation) == 1 && game.sim_tick == 4);
     OA_CHECK(world.samples == 4);
-    OA_CHECK(named(world, "render_list_playfield_units") == 4);
-    OA_CHECK(named(world, "match_plot_visible_units") == 4);
-    OA_CHECK(named(world, "ui_hud_refresh_ingame_desktop") == 3);
+    OA_CHECK(named(world, "render_list_playfield_units") == 3);
+    OA_CHECK(named(world, "match_plot_visible_units") == 3);
+    OA_CHECK(named(world, "ui_hud_refresh_ingame_desktop") == 2);
     game.movie_index = 1;
     game.movie_due = 9;
     OA_CHECK(run(1, ReplayOutput::simulation) == 1 && game.sim_tick == 5);
-    OA_CHECK(named(world, "ui_hud_refresh_ingame_desktop") == 4);
+    OA_CHECK(named(world, "ui_hud_refresh_ingame_desktop") == 3);
     OA_CHECK(clock.lock_step == 0 && clock.lock_ratio == 7);
     game.movie_index = 0;
     game.send_enable = OA_KINGDOMS_SEND_ENABLE;

@@ -48,7 +48,7 @@ def controls(command):
     stones = king + [click(122, 327)[:1], None]
     for name, point, digest in (
         ("Menhirs", (87, 339), "88b28472159548eef058937ecca0560dea80e17894b7101b462c8f2ebe0c75c9"),
-        ("back to the monarch", (300, 185), "aa6b9e4726e49e5f63b54bfa1bf7d007ffeeb306c2ccbcfd1247f705719fcef5"),
+        ("back to the monarch", (300, 185), "f8aed1a77a75cb8ad6c896af28af210d16e7235c3dbacfb6160abae4acc90edf"),
     ):
         check(command, name, stones + [click(*point)[:1], None, None], None, "Selected slot 127",
               preferences=french, region=(114, 439, 267, 33, digest))
@@ -397,10 +397,10 @@ FRAMES = {
                      "d73362819d80c25c6d93c8534f7205acf715685171a2b16f15bd62d005284617"),
     "target-cleared": (1800, 54, "71d4e364b5f564e68b06610d835dc0814ef887ea8376a66fe1ac8ffbdeaa8ed4",
                        "19f23581ac684047d1de151fd96f8535c74a11c5c1c54ff51bcbb9b168c75391"),
-    "spells-early": (10, None, "aac7b86a15f3b29a32ef9f3dd96b87ea7cb4e6b5e97204cd729a2517ccd3894a",
-                     "4a2120584e84602001de77eb56f9ca49c2a749305ea456a76e9acdaa0bdcf43b"),
-    "spells-ready": (2400, None, "bc0044b111d171e2776c000c0283940f95184354c7427ea5f3fe58734dd28788",
-                     "ce034968da0f6025535e47d56a7c60a5242470fe18ee6ebedbdfb8cb1d0e2359"),
+    "spells-early": (10, None, "0d2ef73eee365e0bb6a15ebcf4b8db9b16c02b65461677c33c8e3976674e5f23",
+                     "b7cbbfaf578fba8404d005438fe58a40fdc3b20e76403f9c1f13f5beb46ee2c5"),
+    "spells-ready": (2400, None, "9af7103fc61d863b24a017efeaca5859e2d72b5e02e986fda702beb3299b9718",
+                     "3e766fd802cb869400e01f02fc998da8f5409c38d58292ab0fb589f48d1fe0a1"),
     "aramon": (3000, 54, "a50aebfa31dc5880bf4da816830820ef37c7657b43c63b3778c8b0de51040698", BASE_TRACE),
     "taros": (3000, 285, "d0e4d802669fd8e7e24c3616fbfa3e350ab0c7125cad51d5647c9ba4baf4beb7", BASE_TRACE),
     "factory": (6000, 54, "4fa266c1fad85600cba8dc7c460fc4ab99c15b9b74f46f5640edf39875e9e3d9",

@@ -29,6 +29,8 @@ constexpr int32_t k_lag_slow = 0x78;
 constexpr int32_t k_lag_cap = 0xe10;
 constexpr int32_t k_lag_heavy = 0x1c2;
 constexpr int32_t k_iteration_limit = 5;
+// The startup lock. The sight pass runs once after these steps, not after each one.
+constexpr int32_t k_startup_steps = 2;
 constexpr int16_t k_streak_high = 10;
 constexpr int16_t k_streak_low = -100;
 constexpr uint16_t k_unit_limit_floor = 0;
@@ -510,7 +512,6 @@ std::size_t pump_match_ticks(
     const auto locked = clock.lock_step;
     const auto ratio = clock.lock_ratio;
     clock.lock_step = 1;
-    clock.lock_ratio = 1;
     std::size_t completed = 0;
     while (completed < count && (game.loaded_gate & loaded_gate_open_bit) &&
            ((game.send_enable & OA_KINGDOMS_SEND_ENABLE) != 0) ==
@@ -518,13 +519,19 @@ std::size_t pump_match_ticks(
            !paused(game) && speed.live == normal_speed && speed.target == normal_speed &&
            game.clock_accum == 0.0f) {
         const auto before = game.sim_tick;
+        const auto room = count - completed;
+        clock.lock_ratio = static_cast<int32_t>(
+            room < static_cast<std::size_t>(k_startup_steps)
+                ? room
+                : static_cast<std::size_t>(k_startup_steps)
+        );
         if (output == ReplayOutput::desktop || game.movie_index > 0)
             sim_pump_frame(game, clock, speed, input, records, hooks);
         else
             update_frame(game, clock, speed, input, records, hooks);
         if (game.sim_tick == before)
             break;
-        ++completed;
+        completed += static_cast<std::size_t>(game.sim_tick - before);
     }
     clock.lock_step = locked;
     clock.lock_ratio = ratio;

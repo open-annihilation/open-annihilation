@@ -86,6 +86,9 @@ struct TerrainLoadHooks {
     std::string_view* missing_service{};
 };
 
+/// Draws one phase and one rate for each water wave.
+void initialize_terrain_waves(MatchTerrain& output, uint32_t& random_state);
+
 /// Reads the mission's terrain and prepares the match for unit placement.
 /// @param mission selected mission, including climate, map path and feature count
 /// @param rows mission feature placements in file order

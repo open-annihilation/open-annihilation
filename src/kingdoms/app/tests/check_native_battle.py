@@ -118,10 +118,10 @@ def main(scene, setup, renderer, comparison, *args):
                 display = dict(show_damage=True, select_visible=True)
                 facts.append("Selected local units: 12.")
                 # The selected group fills the command panel. Keep the earlier battlefield crop.
-                frame = "0823dee55ce6af599bd4718c095418a83a293447da80510c0558fa1e14637d27"
+                frame = "473e965a9e9d63e6b2da71b3d8f9b577cd3bcf909bf13e7ee11767e63709f420"
                 if not turned:
-                    region = (0, 0, 512, 432, "534ef181167b805da214a5b2b3ed75f08c94267884c67a09171efd28860a6a2e")
-            trace = "dc6df425b2d1e69c919e1b30a80535a8715bd6511f341164a34a48ee90776b85"
+                    region = (0, 0, 512, 432, "249c326fdb29af8b40b3cd6f7506d698e4a33961c5262a6ec0a512facbb3f8a4")
+            trace = "617faab8d83a77ce0c8f924eaa2633505a484b23ce2458278ae1a7fa9ad76339"
             facts.append("Map ticks: 100, trigger hits: 22, victory checks: 4, defeat checks: 4.")
             view, mixed, standing, triangles = "976,2512 pixels, visible units: 12", 24, 3, 2136
         else:

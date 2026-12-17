@@ -115,7 +115,7 @@ struct CommandContext {
     sim::economy::pool::ShareHooks sharing{};
     netgame::records::RecordSession* session{};
     std::span<netgame::records::GivenName> names{};
-    int32_t plan_matches{};
+    int32_t plan_matches{1}; // Profiles can start with weights and limits before a plan.
     float render_target{};
     float render_min{};
     float frame_interval{};

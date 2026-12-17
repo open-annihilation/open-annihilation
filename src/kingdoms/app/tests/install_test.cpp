@@ -893,7 +893,7 @@ void check_skirmish_start(
             "Start 1 ground height: 62\nStart 2 ground height: 62\n"
             "Match types: 70, ARAKING #14, TARNECRO #59\n"
             "Play area: 1152x912 pixels.\n"
-            "Loading: Player / TAROS, acknowledgements 1,1, gate 1\n"
+            "Loading: Player / AI Andrew, acknowledgements 1,1, gate 1\n"
             "Terrain loaded: 208 sections, 64512 plots, 16128 sight words.\n"
             "Terrain file: maps/Abnar's Terrace.tnt, 16128 graphic cells, veruna palette, 256 grey "
             "entries.\n"
@@ -904,6 +904,10 @@ void check_skirmish_start(
             "LIVE slot 177 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000\n"
         ) != std::string::npos
     );
+    OA_CHECK(
+        direct.find("Loading: Player / AI Andrew, acknowledgements 1,1, gate 1\n") !=
+        std::string::npos
+    );
     // The two-seat shuffle can also exchange the starts before either slot is drawn.
     request.seed = 2;
     const auto swapped = run_installed(request, 0, err);
@@ -913,6 +917,10 @@ void check_skirmish_start(
             "LIVE slot 84 ARAKING #14 XYZ 225443840,4063232,39845888 facing 32768 health 16000\n"
             "LIVE slot 176 TARNECRO #59 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
         ) != std::string::npos
+    );
+    OA_CHECK(
+        swapped.find("Loading: Player / AI Eric, acknowledgements 1,1, gate 1\n") !=
+        std::string::npos
     );
     // A fixed room skips the draw even without a battle picture.
     request.seed = 7;
@@ -928,6 +936,9 @@ void check_skirmish_start(
             "LIVE slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000\n"
             "LIVE slot 277 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000\n"
         ) != std::string::npos
+    );
+    OA_CHECK(
+        fixed.find("Loading: Player / AI Matt, acknowledgements 1,1, gate 1\n") != std::string::npos
     );
     request.terrain_map.clear();
     run_installed(request, 2, err);

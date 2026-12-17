@@ -440,8 +440,10 @@ enum class ReplayOutput { desktop, simulation };
 /// The match must stay in the selected session for the entire replay.
 enum class ReplaySession { local, network };
 
-/// Runs a bounded replay at normal speed, one clock step per frame.
-/// Stops on a closed gate, session change, pause, speed change or stalled frame.
+/// Runs a bounded replay at normal speed. A frame takes the two startup
+/// steps, and a short last frame finishes an odd count. The sight pass runs
+/// once after the frame. Stops on a closed gate, session change, pause, speed
+/// change or stalled frame.
 /// The display clock is still sampled. The previous lock settings are restored.
 /// @param[in,out] game match after placement
 /// @param[in,out] clock match clock and generators

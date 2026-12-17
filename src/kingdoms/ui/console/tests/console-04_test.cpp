@@ -830,6 +830,96 @@ inline constexpr AiLimitCall ai_limit_calls[] = {
     {ai_limit_calls_apply, 4, {{-1, 0}, {-2, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
 };
 // End of reference cases yktshttpjr.
+
+// Reference cases, generated: set hmqjhshwkv, 1 case. Do not edit by hand.
+enum InitialWeightBuffer : int8_t { initial_weight_line, initial_weight_game };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct InitialWeightRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct InitialWeightCase {
+    const char* name{};
+    InitialWeightRef command{};
+    InitialWeightRef line_words[3]{};
+    int32_t line_count{};
+    int32_t game_start{};
+    int32_t game_squad{};
+    uint8_t game_kind{};
+    int32_t game_middle{};
+    int32_t game_middle_group{};
+    uint8_t game_middle_kind{};
+    int32_t game_last{};
+    int32_t game_last_group{};
+    uint8_t game_last_kind{};
+    InitialWeightRef match_ref{};
+    /// Index into initial_weight_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr InitialWeightCase initial_weight_cases[] = {
+    {"weight TARCASTL 42", {initial_weight_line, 0}, {{initial_weight_line, 512}, {initial_weight_line, 519}, {initial_weight_line, 528}}, 3, 0, 0, 0u, 1, 2, 2u, 0, 0, 0u, {initial_weight_game, 0}, 0, 2},
+};
+enum InitialWeightCalled : uint8_t { initial_weight_calls_parse, initial_weight_calls_apply };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct InitialWeightCall {
+    InitialWeightCalled called{};
+    uint8_t argument_count{};
+    InitialWeightRef arguments[4]{};
+    InitialWeightRef result{};
+};
+inline constexpr InitialWeightCall initial_weight_calls[] = {
+    {initial_weight_calls_parse, 3, {{-2, 0}, {initial_weight_line, 519}, {-2, 0}}, {-1, 0}},
+    {initial_weight_calls_apply, 4, {{-1, 1}, {-2, 0}, {-1, 1109917696}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases hmqjhshwkv.
+
+// Reference cases, generated: set rvqrkqmgkp, 1 case. Do not edit by hand.
+enum InitialLimitBuffer : int8_t { initial_limit_line, initial_limit_game };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct InitialLimitRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct InitialLimitCase {
+    const char* name{};
+    InitialLimitRef command{};
+    InitialLimitRef line_words[3]{};
+    int32_t line_count{};
+    int32_t game_start{};
+    int32_t game_squad{};
+    uint8_t game_kind{};
+    int32_t game_middle{};
+    int32_t game_middle_group{};
+    uint8_t game_middle_kind{};
+    int32_t game_last{};
+    int32_t game_last_group{};
+    uint8_t game_last_kind{};
+    InitialLimitRef match_ref{};
+    /// Index into initial_limit_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr InitialLimitCase initial_limit_cases[] = {
+    {"limit TARCASTL 3", {initial_limit_line, 0}, {{initial_limit_line, 512}, {initial_limit_line, 518}, {initial_limit_line, 527}}, 3, 0, 0, 0u, 1, 2, 2u, 0, 0, 0u, {initial_limit_game, 0}, 0, 2},
+};
+enum InitialLimitCalled : uint8_t { initial_limit_calls_parse, initial_limit_calls_apply };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct InitialLimitCall {
+    InitialLimitCalled called{};
+    uint8_t argument_count{};
+    InitialLimitRef arguments[4]{};
+    InitialLimitRef result{};
+};
+inline constexpr InitialLimitCall initial_limit_calls[] = {
+    {initial_limit_calls_parse, 3, {{-2, 0}, {initial_limit_line, 518}, {-2, 0}}, {-1, 0}},
+    {initial_limit_calls_apply, 4, {{-1, 1}, {-2, 0}, {-1, 3}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases rvqrkqmgkp.
 // Reference cases, generated: set ttqwvjygnp, 4 cases. Do not edit by hand.
 enum AiWeightBuffer : int8_t { ai_weight_line, ai_weight_game };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -4447,7 +4537,9 @@ void check_match() {
 
 void check_ai(const auto& c, const auto& calls, CommandHandler routine) {
     Fixture f;
-    f.state.plan_matches = c.enabled;
+    // A profile can start with a directive before it selects a plan.
+    if constexpr (requires { c.enabled; })
+        f.state.plan_matches = c.enabled;
     auto* seats = f.game.players;
     seats[0].occupied = c.game_start;
     seats[0].squad_group = c.game_squad;
@@ -4750,6 +4842,10 @@ int main() {
     check_chat();
     check_switches();
     check_match();
+    for (const auto& c : initial_weight_cases)
+        check_ai(c, initial_weight_calls, console_set_ai_weight);
+    for (const auto& c : initial_limit_cases)
+        check_ai(c, initial_limit_calls, console_set_ai_limit);
     for (const auto& c : ai_weight_cases)
         check_ai(c, ai_weight_calls, console_set_ai_weight);
     for (const auto& c : ai_limit_cases)
