@@ -1413,6 +1413,279 @@ inline constexpr RosterCall roster_calls[] = {
 };
 // End of reference cases syjxyvxkkr.
 
+// Reference cases, generated: set ksmghmkrjt, 14 cases. Do not edit by hand.
+enum BattleCensusBuffer : int8_t {
+    battle_census_game,
+    battle_census_local_seat,
+    battle_census_computer_seat
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BattleCensusRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct BattleCensusCase {
+    const char* name{};
+    uint32_t game_first_taken{};
+    uint8_t game_first_status{};
+    uint8_t game_first_index{};
+    uint32_t game_second_taken{};
+    uint8_t game_second_status{};
+    uint8_t game_second_index{};
+    uint32_t game_last_taken{};
+    uint8_t game_last_status{};
+    uint8_t game_last_index{};
+    uint32_t game_spare_taken{};
+    uint8_t game_spare_status{};
+    uint8_t game_spare_index{};
+    uint16_t game_count{};
+    uint8_t local_seat_hi{};
+    uint8_t computer_seat_hi{};
+    BattleCensusRef match_state{};
+    int32_t result{};
+    /// Index into battle_census_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr BattleCensusCase battle_census_cases[] = {
+    {"local_and_computer",    1u, 1u, 0u, 1u, 2u, 1u, 0u, 3u, 9u, 0u, 2u, 0u, 0u, 0u, 0u,
+     {battle_census_game, 0}, 2,  0,  1},
+    {"watching_computer",     1u, 1u, 0u, 1u, 2u, 1u, 0u, 3u, 9u, 0u, 2u, 0u, 0u, 0u, 1u,
+     {battle_census_game, 0}, 1,  1,  1},
+    {"other_flag",
+     1u,
+     1u,
+     0u,
+     1u,
+     2u,
+     1u,
+     0u,
+     3u,
+     9u,
+     0u,
+     2u,
+     0u,
+     65535u,
+     0u,
+     2u,
+     {battle_census_game, 0},
+     2,
+     2,
+     2},
+    {"remote",
+     1u,
+     1u,
+     0u,
+     1u,
+     3u,
+     1u,
+     0u,
+     3u,
+     9u,
+     0u,
+     2u,
+     0u,
+     65535u,
+     0u,
+     0u,
+     {battle_census_game, 0},
+     2,
+     4,
+     2},
+    {"closed",
+     1u,
+     1u,
+     0u,
+     1u,
+     4u,
+     1u,
+     0u,
+     3u,
+     9u,
+     0u,
+     2u,
+     0u,
+     65535u,
+     0u,
+     0u,
+     {battle_census_game, 0},
+     1,
+     6,
+     2},
+    {"unknown",
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     1u,
+     0u,
+     3u,
+     9u,
+     0u,
+     2u,
+     0u,
+     65535u,
+     0u,
+     0u,
+     {battle_census_game, 0},
+     1,
+     8,
+     2},
+    {"unassigned",
+     1u,
+     1u,
+     0u,
+     1u,
+     2u,
+     10u,
+     0u,
+     3u,
+     9u,
+     0u,
+     2u,
+     0u,
+     65535u,
+     0u,
+     0u,
+     {battle_census_game, 0},
+     1,
+     10,
+     2},
+    {"beyond",
+     1u,
+     1u,
+     0u,
+     1u,
+     2u,
+     11u,
+     0u,
+     3u,
+     9u,
+     0u,
+     2u,
+     0u,
+     65535u,
+     0u,
+     0u,
+     {battle_census_game, 0},
+     2,
+     12,
+     2},
+    {"absent",
+     0u,
+     1u,
+     0u,
+     1u,
+     2u,
+     1u,
+     0u,
+     3u,
+     9u,
+     0u,
+     2u,
+     0u,
+     65535u,
+     0u,
+     0u,
+     {battle_census_game, 0},
+     1,
+     14,
+     2},
+    {"empty",
+     0u,
+     1u,
+     0u,
+     0u,
+     2u,
+     1u,
+     0u,
+     3u,
+     9u,
+     0u,
+     2u,
+     0u,
+     65535u,
+     0u,
+     0u,
+     {battle_census_game, 0},
+     0,
+     16,
+     2},
+    {"last",
+     1u,
+     1u,
+     0u,
+     1u,
+     2u,
+     1u,
+     2u,
+     3u,
+     9u,
+     0u,
+     2u,
+     0u,
+     65535u,
+     0u,
+     0u,
+     {battle_census_game, 0},
+     3,
+     18,
+     2},
+    {"spare",
+     1u,
+     1u,
+     0u,
+     1u,
+     2u,
+     1u,
+     0u,
+     3u,
+     9u,
+     1u,
+     2u,
+     0u,
+     65535u,
+     0u,
+     0u,
+     {battle_census_game, 0},
+     2,
+     20,
+     2},
+    {"watching_local",        1u, 1u, 0u, 1u, 2u, 1u, 0u, 3u, 9u, 0u, 2u, 0u, 65535u, 1u, 0u,
+     {battle_census_game, 0}, 1,  22, 2},
+    {"watching_both",         1u, 1u, 0u, 1u, 2u, 1u, 0u, 3u, 9u, 0u, 2u, 0u, 65535u, 1u, 1u,
+     {battle_census_game, 0}, 0,  24, 2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct BattleCensusChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr BattleCensusChange battle_census_changes[] = {
+    {battle_census_game, 12392, 0x02}, {battle_census_game, 12392, 0x02},
+    {battle_census_game, 12392, 0x02}, {battle_census_game, 12393, 0x00},
+    {battle_census_game, 12392, 0x02}, {battle_census_game, 12393, 0x00},
+    {battle_census_game, 12392, 0x01}, {battle_census_game, 12393, 0x00},
+    {battle_census_game, 12392, 0x01}, {battle_census_game, 12393, 0x00},
+    {battle_census_game, 12392, 0x01}, {battle_census_game, 12393, 0x00},
+    {battle_census_game, 12392, 0x02}, {battle_census_game, 12393, 0x00},
+    {battle_census_game, 12392, 0x01}, {battle_census_game, 12393, 0x00},
+    {battle_census_game, 12392, 0x00}, {battle_census_game, 12393, 0x00},
+    {battle_census_game, 12392, 0x03}, {battle_census_game, 12393, 0x00},
+    {battle_census_game, 12392, 0x02}, {battle_census_game, 12393, 0x00},
+    {battle_census_game, 12392, 0x02}, {battle_census_game, 12393, 0x00},
+    {battle_census_game, 12392, 0x02}, {battle_census_game, 12393, 0x00},
+};
+// End of reference cases ksmghmkrjt.
+
 struct State {
     KingdomsGame game{};
     KingdomsPlayerInfo info[11]{};
@@ -1523,6 +1796,45 @@ struct Fixture {
 
     RosterHooks hooks() { return {this, resolve, set_status, kind, lookup, clear_chat}; }
 };
+
+void check_battle_census() {
+    for (const auto& c : battle_census_cases) {
+        Fixture f;
+        auto& game = f.state.game;
+        game.player_count = c.game_count;
+        auto place =
+            [&](size_t slot, uint32_t occupied, uint8_t status, uint8_t index, oa_ref32 reference) {
+                auto& seat = game.players[slot];
+                seat.occupied = occupied;
+                seat.status = status;
+                seat.index = index;
+                seat.player_info = reference;
+            };
+        const auto local = game.players[0].player_info;
+        const auto computer = game.players[1].player_info;
+        place(0, c.game_first_taken, c.game_first_status, c.game_first_index, local);
+        place(1, c.game_second_taken, c.game_second_status, c.game_second_index, computer);
+        place(
+            OA_KINGDOMS_PLAYER_COUNT - 1,
+            c.game_last_taken,
+            c.game_last_status,
+            c.game_last_index,
+            computer
+        );
+        place(
+            OA_KINGDOMS_PLAYER_COUNT,
+            c.game_spare_taken,
+            c.game_spare_status,
+            c.game_spare_index,
+            computer
+        );
+        f.state.info[0].flags_hi = c.local_seat_hi;
+        f.state.info[1].flags_hi = c.computer_seat_hi;
+        State expected = f.state;
+        OA_CHECK(net_count_battle_players(game, f.hooks()) == c.result);
+        check_state(f.state, expected, c, battle_census_changes);
+    }
+}
 
 void check_named_seats() {
     for (const auto& item : named_cases) {
@@ -1790,6 +2102,7 @@ void check_invalid_inputs() {
 } // namespace
 
 int main() {
+    check_battle_census();
     check_named_seats();
     check_reset();
     check_controllers();

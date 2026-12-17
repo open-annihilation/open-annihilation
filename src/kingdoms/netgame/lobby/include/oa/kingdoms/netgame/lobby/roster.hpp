@@ -7,6 +7,9 @@
 #include "oa/data/save_bank/bank.hpp"
 #include "oa/kingdoms/core/game.h"
 
+#include "oa/kingdoms/core/net.hpp"
+
+#include <bit>
 #include <cstdint>
 
 namespace oa::kingdoms::netgame::lobby {
@@ -44,6 +47,42 @@ struct RosterHooks {
     /// Clears both message ring cursors. A missing call ends the game.
     void (*clear_chat)(void* context, KingdomsGame& game){};
 };
+
+/// A remote controller retains the role announced by its owner.
+///
+/// @tparam InfoFor resolves the seat's player data in this match
+/// @param context match that owns the seat
+/// @param[in,out] player seat receiving the new status
+/// @param controller controller number from the roster or saved game
+template <KingdomsPlayerInfo* (*InfoFor)(void*, oa_ref32)>
+void set_status(void* context, KingdomsPlayer& player, int32_t controller) {
+    constexpr int32_t remote_controller = 3;
+    player.status = static_cast<uint8_t>(controller);
+    if (controller != remote_controller) {
+        auto& info = *InfoFor(context, player.player_info);
+        auto setup = std::bit_cast<KingdomsNetPlayerSetup>(info);
+        setup.role = player.status;
+        info = std::bit_cast<KingdomsPlayerInfo>(setup);
+    }
+}
+
+/// True for an occupied seat with an assigned controller and player index.
+/// @param seat player record to check
+[[nodiscard]] bool assigned_seat(const KingdomsPlayer& seat);
+
+/// Checks whether a battle seat takes a map start position.
+///
+/// @param seat player record to check
+/// @param hooks match services and player-info lookup
+/// @return true for an assigned player who is not watching
+bool net_eligible_battle_seat(const KingdomsPlayer& seat, const RosterHooks& hooks);
+
+/// Updates the scenario player total and counts players taking start positions.
+///
+/// @param[in,out] game match receiving the total, including watching players
+/// @param hooks match services and player-info lookup
+/// @return number of eligible players for the room's capacity and opponent checks
+int32_t net_count_battle_players(KingdomsGame& game, const RosterHooks& hooks);
 
 /// Prepares a seat and chooses its name from the mission and controller.
 ///

@@ -8,7 +8,7 @@ add_library(oa-kingdoms-data-campaign-runtime
   src/campaign-02.cpp)
 add_library(oa::kingdoms::data::campaign_runtime ALIAS oa-kingdoms-data-campaign-runtime)
 target_include_directories(oa-kingdoms-data-campaign-runtime PUBLIC include)
-target_link_libraries(oa-kingdoms-data-campaign-runtime PUBLIC oa-kingdoms-core-ui PRIVATE oa-options oa-kingdoms-data-tdf)
+target_link_libraries(oa-kingdoms-data-campaign-runtime PUBLIC oa-kingdoms-core-ui PRIVATE oa-options oa-kingdoms-data-tdf oa-formats-hpi)
 target_compile_features(oa-kingdoms-data-campaign-runtime PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

@@ -21,7 +21,7 @@
 #include "match_end.hpp"
 #include "match_state.hpp"
 #include "menu_controls.hpp"
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "run_frames.hpp"
 #include "runtime.hpp"
 #include "skirmish.hpp"
@@ -42,7 +42,10 @@
 #include "oa/platform/preferences.hpp"
 #include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/data/defs_sides.hpp"
-#include "oa/kingdoms/present/blit.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/ui/settings/settings.hpp"
@@ -129,6 +132,7 @@ using ui::screens_loadsave::SaveMode;
 using ui::screens_loadsave::SaveRequest;
 using ui::screens_loadsave::SaveSession;
 namespace settings = oa::ui::settings;
+namespace setup = oa::kingdoms::ui::screens_skirmish;
 namespace menus = oa::kingdoms::ui::screens_ingame_menus;
 namespace battle_screens = oa::kingdoms::ui::screens_hud;
 using menus::Destination;
@@ -143,6 +147,12 @@ constexpr std::string_view kPictureFolder = "anims/";
 /// The longest wait for the window's events between two frames, in
 /// milliseconds: about sixty frames a second.
 constexpr uint32_t kFrameWaitMs = 16;
+
+/// The fixed two-seat skirmish uses the same map for display and for Play.
+constexpr const char* kSkirmishMap = "Abnar's Terrace";
+
+/// The installed solo battle menu opened from Play the Machine.
+constexpr const char* kSkirmishScreen = "battlemenusingle";
 
 void fail(Runtime& runtime, std::string problem) {
     runtime.problem = std::move(problem);
@@ -216,6 +226,16 @@ void draw_pixel(void* context, int x, int y, uint8_t r, uint8_t g, uint8_t b) {
     if (x >= 0 && x < frame.width() && y >= 0 && y < frame.height())
         frame.pixels()[static_cast<std::ptrdiff_t>(y) * frame.stride() + x] =
             present::palette::pack_opaque(r, g, b);
+}
+
+/// The setup dialog and its caller each occupy the whole menu canvas.
+bool setup_visible(const Runtime& runtime) {
+    return runtime.skirmish || runtime.caller;
+}
+
+/// Report and announce only the buttons that the main menu can display.
+bool main_buttons_visible(const Runtime& runtime) {
+    return runtime.main_menu_visible() && !setup_visible(runtime);
 }
 
 /// Tints the selected game behind the two captions, within the visible rows.
@@ -685,7 +705,9 @@ bool paint_playback_caption(Runtime& runtime) {
 /// controls in the states the pointer left them in, the help line showing
 /// its text.
 bool compose_menu(Runtime& runtime) {
-    if (runtime.behind_dialog) {
+    // A message box keeps the previous picture. A setup dialog uses the same
+    // slot for the room under it, and that room is drawn below.
+    if (runtime.requester && runtime.behind_dialog) {
         oa::formats::gui::Widget shown = runtime.message_box.root;
         for (std::size_t index = 0; index < shown.children.size(); ++index)
             shown.children[index].state = runtime.menu->state(index);
@@ -798,18 +820,49 @@ bool compose_menu(Runtime& runtime) {
         }
         return true;
     }
-    oa::formats::gui::Widget shown = runtime.covered_menu ? runtime.panel_root : runtime.root;
+    // A battle dialog owns the menu until the match resumes. The setup panel
+    // stays loaded behind it and has a different control count.
+    const bool battle_dialog = runtime.paused != nullptr;
+    oa::formats::gui::Widget shown = battle_dialog          ? runtime.panel_root
+                                     : runtime.skirmish     ? runtime.skirmish->panel()
+                                     : runtime.caller       ? *runtime.caller
+                                     : runtime.covered_menu ? runtime.panel_root
+                                                            : runtime.root;
     for (std::size_t index = 0; index < shown.children.size(); ++index)
         shown.children[index].state = runtime.menu->state(index);
-    runtime.menu->apply_help(shown, runtime.overlay.help_text(runtime.menu->help_text()));
+    const auto help = !battle_dialog && setup_visible(runtime)
+                          ? runtime.menu->help_text()
+                          : runtime.overlay.help_text(runtime.menu->help_text());
+    runtime.menu->apply_help(shown, help);
     runtime.composed = runtime.paused           ? runtime.paused->background
                        : runtime.lan_background ? *runtime.lan_background
                                                 : *runtime.background_frame;
-    if (runtime.covered_menu) {
+    if (!battle_dialog && runtime.skirmish && runtime.behind_dialog) {
+        runtime.composed = *runtime.behind_dialog;
+        constexpr uint16_t black = 0x8000;
+        present::blit::Draw shade{};
+        shade.dest_right = runtime.composed->width();
+        shade.dest_bottom = runtime.composed->height();
+        shade.blend = present::blit::Blend::average;
+        present::blit::scale_picture(*runtime.composed, {1, 1, &black}, shade);
+    }
+    if (runtime.covered_menu || battle_dialog || setup_visible(runtime)) {
         auto problem = draw_panel(*runtime.store, shown, *runtime.composed, runtime.pictures);
         if (!problem.empty()) {
             fail(runtime, std::move(problem));
             return false;
+        }
+    }
+    if (!battle_dialog && setup_visible(runtime)) {
+        if (runtime.skirmish)
+            runtime.skirmish->draw(*runtime.composed);
+        using Kind = oa::formats::gui::Kind;
+        for (auto& child : shown.children) {
+            // Faces with their own caption use the same font layout as a label.
+            if (!child.font.name.text.empty() && child.name.text != "PlayerColor")
+                child.kind = Kind::static_widget;
+            else
+                child.kind = Kind::window;
         }
     }
     if (runtime.in_setup || runtime.choosing_map()) {
@@ -862,7 +915,8 @@ bool compose_menu(Runtime& runtime) {
     }
     if (!draw_chooser(runtime, *runtime.composed))
         return false;
-    if ((runtime.in_setup || runtime.in_multiplayer) && !runtime.overlay.modal())
+    if (!battle_dialog && (setup_visible(runtime) || runtime.in_setup || runtime.in_multiplayer) &&
+        !runtime.overlay.modal())
         return true;
     if (!runtime.chooser)
         draw_overlay(runtime.overlay, *runtime.composed);
@@ -1021,8 +1075,149 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
     return draw_pointer(runtime);
 }
 
+/// Binds the desktop to the current setup page, preserving the pointer when pages change.
+void bind_setup(Runtime& runtime) {
+    auto menu = std::make_unique<MenuInput>(
+        runtime.skirmish->panel(),
+        nullptr,
+        runtime.sound.get(),
+        false,
+        std::string_view{},
+        std::string_view{},
+        true
+    );
+    if (runtime.skirmish->page() == setup::Page::room)
+        menu->bind_skirmish(runtime.setup_battle->rules);
+    menu->handle({MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()});
+    runtime.menu = std::move(menu);
+}
+
+/// Restores the installed panel that owns the map or profile choice.
+void bind_caller(Runtime& runtime) {
+    auto& root = *runtime.caller;
+    if (auto* label = setup::find(root, "MapName")) {
+        for (auto& face : label->texts)
+            face.text = {static_cast<int32_t>(runtime.network_map.size()), runtime.network_map};
+    }
+    if (auto* label = setup::find(root, "BookName")) {
+        for (auto& face : label->texts)
+            face.text = {
+                static_cast<int32_t>(runtime.player_profiles.current.size()),
+                runtime.player_profiles.current
+            };
+    }
+    runtime.menu = std::make_unique<MenuInput>(
+        root, nullptr, runtime.sound.get(), false, std::string_view{}, std::string_view{}, true
+    );
+}
+
+/// Retains the caller's direct controls and the visible rows and slider faces.
+/// A list's row template is not a visible child.
+void append_caller(std::vector<formats::gui::Widget>& controls, formats::gui::Widget& item) {
+    using formats::gui::Kind;
+    if (!item.enabled)
+        return;
+    auto nested = std::move(item.children);
+    const auto kind = item.kind;
+    if (kind != Kind::group_box)
+        controls.push_back(std::move(item));
+    for (auto& child : nested)
+        if (kind != Kind::list_box || child.kind == Kind::slider)
+            append_caller(controls, child);
+}
+
+bool open_caller(Runtime& runtime, std::string_view name, bool viewer) {
+    auto& root = runtime.caller.emplace();
+    if (!setup::load_screen(*runtime.store, name, root)) {
+        fail(runtime, "Could not open " + std::string(name) + ".");
+        return false;
+    }
+    if (name == "battlemenumulti") {
+        if (!setup::Room::paint_map_caller(
+                *runtime.store, root, runtime.player_profiles.current, viewer
+            )) {
+            fail(runtime, "Could not prepare the network battle room.");
+            return false;
+        }
+        std::vector<formats::gui::Widget> visible;
+        for (auto& child : root.children)
+            append_caller(visible, child);
+        root.children = std::move(visible);
+    }
+    for (auto& child : root.children) {
+        if (child.name.text == "HelpText")
+            child.texts.clear();
+        if (child.name.text == "Play") {
+            child.enabled = false;
+            child.state = ui::gui::toolkit_ops::face::disabled;
+        }
+        if (child.name.text == "Map" || child.name.text == "ViewMap") {
+            child.enabled = (child.name.text == "ViewMap") == viewer;
+            if (!child.enabled)
+                child.frames.clear();
+        }
+        child.hittable = child.enabled && child.kind == formats::gui::Kind::button;
+    }
+    bind_caller(runtime);
+    runtime.pending.push_back("Opened " + std::string(name) + ".");
+    return compose_menu(runtime);
+}
+
+/// Opens a room from Play the Machine or a dialog requested by the input script.
+bool open_setup(Runtime& runtime, std::string_view name) {
+    if (name == "bod" || name == "battlemenumulti")
+        return open_caller(runtime, name, false);
+    const auto page = name == "choosemap"        ? setup::Page::choose_map
+                      : name == "viewmap"        ? setup::Page::view_map
+                      : name == "playerdialogue" ? setup::Page::players
+                                                 : setup::Page::room;
+    runtime.player_profiles.folder = oa::platform::preferences::default_user_folder() /
+                                     oa::platform::kingdoms().id /
+                                     oa::platform::application().saves_folder;
+    if (page != setup::Page::room && !runtime.caller &&
+        !open_caller(
+            runtime,
+            page == setup::Page::players ? "bod" : "battlemenumulti",
+            page == setup::Page::view_map
+        ))
+        return false;
+    runtime.last_list.reset();
+    runtime.skirmish = std::make_unique<setup::Setup>(
+        *runtime.store,
+        *runtime.setup_battle,
+        runtime.player_profiles,
+        runtime.options,
+        [&runtime](const formats::gui::Widget& label, std::string& text) {
+            wrap_caption(*runtime.store, *runtime.frame, runtime.pictures, label, text);
+        }
+    );
+    const auto& current = page == setup::Page::players ? runtime.player_profiles.current
+                          : page == setup::Page::room  ? runtime.setup_battle->map
+                                                       : runtime.network_map;
+    if (runtime.demo || !runtime.skirmish->open(page, current)) {
+        fail(runtime, "Could not open " + std::string(name) + ".");
+        return false;
+    }
+    if (page != setup::Page::room)
+        runtime.behind_dialog = runtime.composed;
+    if (page == setup::Page::room) {
+        runtime.in_setup = true;
+        runtime.room.reset();
+        runtime.overlay.open_menu(
+            "battlemenusingle", {runtime.screen.width, runtime.screen.height}
+        );
+    }
+    bind_setup(runtime);
+    runtime.pending.push_back("Opened " + std::string(name) + ".");
+    return true;
+}
+
 /// Keeps the match owner alive through scoring and the next screen selection.
 void begin_finish(Runtime& runtime, const MatchFinish& finish) {
+    if (runtime.skirmish)
+        runtime.behind_dialog.reset();
+    runtime.skirmish.reset();
+    runtime.caller.reset();
     runtime.room.reset();
     runtime.playable_sides.clear();
     runtime.maps.clear();
@@ -1167,6 +1362,11 @@ bool create_game(void* context) {
         begin_finish(runtime, *runtime.finish);
     else if (runtime.script.skirmish)
         resume_finish(runtime, *runtime.script.skirmish);
+    else if (
+        !runtime.script.setup.empty() && (!open_setup(runtime, runtime.script.setup) ||
+                                          !compose_menu(runtime) || !draw_pointer(runtime))
+    )
+        return false;
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
         const auto size = runtime.overlay.viewport();
@@ -1240,6 +1440,7 @@ bool headless_event(
     case automation::InputKind::button_up:
         made.kind = event.kind == automation::InputKind::button_down ? MenuEvent::Kind::press
                                                                      : MenuEvent::Kind::release;
+        made.double_click = event.clicks == 2;
         made.right = event.button == automation::PointerButton::right;
         made.double_click = event.clicks == 2;
         return made.right || event.button == automation::PointerButton::left;
@@ -1264,27 +1465,6 @@ bool headless_event(
     default:
         return false;
     }
-}
-
-/// The fixed two-seat skirmish uses the same map for display and for Play.
-constexpr const char* kSkirmishMap = "Abnar's Terrace";
-constexpr const char* kSkirmishScreen = "battlemenusingle";
-
-/// The check boxes show the current rules for the selected room.
-std::optional<bool> setup_rule(std::string_view name, const KingdomsMatchSettings& rules) {
-    if (same_name(name, "LineOfSight"))
-        return rules.los_on != 0;
-    if (same_name(name, "Mapping"))
-        return rules.mapping_on == 0;
-    if (same_name(name, "MonarchDeath"))
-        return rules.monarch_death == OA_KINGDOMS_MONARCH_DEATH_OFF;
-    if (same_name(name, "StartLocations"))
-        return rules.random_start_locations != 0;
-    if (same_name(name, "CheatCodes"))
-        return rules.allow_cheating != 0;
-    if (same_name(name, "CrusadesBalance"))
-        return rules.crusades_balance != 0;
-    return {};
 }
 
 /// Reads the installed captions shared by the battle and connection screens.
@@ -1731,6 +1911,7 @@ void close_panel(Runtime& runtime) {
         runtime.playable_sides.clear();
         runtime.maps.clear();
         runtime.map_list = {};
+        runtime.lan_background.reset();
         runtime.in_multiplayer = false;
         runtime.in_room = false;
         runtime.lan.reset();
@@ -1958,7 +2139,8 @@ void finish_chooser(Runtime& runtime) {
     }
     runtime.chooser.reset();
     runtime.dragging = false;
-    if (action == Chooser::Action::corrupt && !runtime.battle && !runtime.story)
+    if (action == Chooser::Action::corrupt && !runtime.battle && !runtime.story &&
+        !runtime.skirmish)
         close_panel(runtime);
 }
 
@@ -1982,7 +2164,7 @@ bool start_chapter(Runtime& runtime, const char* saved = nullptr);
 bool resume_skirmish(Runtime& runtime, const char* path);
 bool return_from_battle(Runtime& runtime);
 
-/// Opens the saved games for the book, a paused battle or the menu preview.
+/// Opens the saved games for setup, a campaign book, a paused battle or a menu preview.
 void open_chooser(Runtime& runtime, std::string_view button) {
     SaveSession session;
     if (runtime.saves) {
@@ -2313,7 +2495,9 @@ bool return_from_battle(Runtime& runtime) {
         return open_panel(runtime, "selectgame");
     }
     if (!runtime.story) {
-        runtime.overlay.open_menu(kSkirmishScreen, {runtime.screen.width, runtime.screen.height});
+        runtime.overlay.open_menu(
+            "battlemenusingle", {runtime.screen.width, runtime.screen.height}
+        );
         return true;
     }
     auto& story = *runtime.story;
@@ -2326,50 +2510,16 @@ bool return_from_battle(Runtime& runtime) {
     return true;
 }
 
-/// The panel rebuilds its visible labels, slider and map preview on a selection notice.
-bool navigate_list(Runtime& runtime, KingdomsListBox& list, const MenuEvent& event) {
-    switch (event.key) {
-    case menu_keys::home:
-    case menu_keys::end:
-    case menu_keys::up:
-    case menu_keys::down:
-    case menu_keys::page_up:
-    case menu_keys::page_down:
-        break;
-    default:
-        return false;
-    }
-    ui::gui::WindowMessage message{};
-    if (list.item_count < 2 || !chooser_message(event, runtime.dragging, message))
-        return false;
-
-    struct Page {
-        int32_t last_offset;
-        bool changed;
-    } page{list.last_visible - list.first_visible, false};
-
-    ui::gui::ListSelectHooks hooks{};
-    hooks.context = &page;
-    hooks.layout_slider = [](void* context, KingdomsListBox& box) {
-        box.last_visible = box.first_visible + static_cast<Page*>(context)->last_offset;
-    };
-    hooks.notice_selection = [](void* context, KingdomsListBox&) {
-        static_cast<Page*>(context)->changed = true;
-    };
-    hooks.choose = [](void* context, KingdomsListBox& box, int32_t row) {
-        static_cast<Page*>(context)->changed = row != box.selection;
-        box.selection = row;
-    };
-    return ui::gui::list_box_on_key(list, &message, hooks, runtime.menu->desktop_records()) &&
-           page.changed;
-}
-
-/// Moves the selection in the map list.
+/// Moves the selection in the campaign book or map list.
 bool choose_row(
     Runtime& runtime, KingdomsListBox& list, std::string_view label, const MenuEvent& event
 ) {
-    if (event.kind == MenuEvent::Kind::key)
-        return navigate_list(runtime, list, event);
+    if (event.kind == MenuEvent::Kind::key) {
+        // In the campaign chooser the name field owns both ends of the line.
+        if (runtime.story && (event.key == menu_keys::home || event.key == menu_keys::end))
+            return false;
+        return runtime.menu->navigate_list(list, event, runtime.dragging);
+    }
     int32_t selected = list.selection;
     if (event.kind == MenuEvent::Kind::wheel) {
         const auto& area = list.window;
@@ -2462,10 +2612,13 @@ bool resume_skirmish(Runtime& runtime, const char* path) {
 bool start_skirmish(Runtime& runtime) {
     auto battle = begin_battle(runtime.options, runtime.saves != nullptr);
     std::string report;
+    // The edited room owns Play and Restart. A returned score room keeps the
+    // map and seats the panel is showing.
+    const auto* edited = runtime.skirmish && !runtime.room ? runtime.setup_battle.get() : nullptr;
     const auto problem = check_terrain(
         runtime.keyboard,
         *runtime.store,
-        runtime.maps.at(runtime.map_list.selection),
+        edited ? edited->map : runtime.maps.at(runtime.map_list.selection),
         false,
         runtime.match_ticks.value_or(0),
         runtime.frame,
@@ -2477,11 +2630,12 @@ bool start_skirmish(Runtime& runtime) {
         false,
         &runtime.ground,
         battle.get(),
-        &runtime.seats,
+        edited ? nullptr : &runtime.seats,
         nullptr,
         runtime.sound.get(),
         &solo_rules(runtime),
-        runtime.options.language()
+        runtime.options.language(),
+        edited
     );
     if (!problem.empty()) {
         runtime.pending.push_back(problem);
@@ -2748,6 +2902,197 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
     return true;
 }
 
+void main_menu(Runtime& runtime) {
+    runtime.in_setup = false;
+    runtime.skirmish.reset();
+    runtime.behind_dialog.reset();
+    runtime.caller.reset();
+    runtime.overlay.open_menu(
+        runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
+        {runtime.screen.width, runtime.screen.height}
+    );
+    runtime.menu = std::make_unique<MenuInput>(runtime.root, nullptr, runtime.sound.get());
+    if (runtime.options_installed)
+        runtime.menu->enable_options();
+    runtime.pending.emplace_back("Returned to the main menu.");
+}
+
+/// Receives an installed list's second press. Headless events have a frame
+/// clock, while a pointer in a window carries the device's click count.
+bool double_click(Runtime& runtime, const MenuEvent& event, size_t child) {
+    const auto row = runtime.skirmish->list_row(child, event.x, event.y);
+    if (row < 0) {
+        runtime.last_list.reset();
+        return false;
+    }
+    constexpr size_t double_frames = 30;
+    constexpr int tolerance = 4;
+    const bool nearby = runtime.headless &&
+                        runtime.frames_drawn - runtime.setup_press <= double_frames &&
+                        std::abs(int64_t{event.x} - runtime.last_x) <= tolerance &&
+                        std::abs(int64_t{event.y} - runtime.last_y) <= tolerance;
+    const bool twice =
+        runtime.last_list == child && runtime.setup_row == row && (event.double_click || nearby);
+    runtime.setup_row = row;
+    runtime.setup_press = runtime.frames_drawn;
+    runtime.last_x = event.x;
+    runtime.last_y = event.y;
+    runtime.last_list = child;
+    if (twice)
+        runtime.last_list.reset();
+    return twice;
+}
+
+/// Opens the installed options dialog on its first page.
+void open_installed_options(Runtime& runtime) {
+    runtime.options_dialog = std::make_unique<options::Screen>(
+        *runtime.store,
+        runtime.options,
+        runtime.window ? runtime.window->display() : options::Display{},
+        runtime.window && runtime.window->size() != runtime.opened_size ? runtime.window->size()
+                                                                        : options::Size{}
+    );
+    runtime.pending.push_back("Options page " + std::string(runtime.options_dialog->page()));
+}
+
+/// Routes one event to the open options dialog and closes it on OK or Cancel.
+bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
+    using Button = oa::app::automation::PadButton;
+    auto& screen = *runtime.options_dialog;
+    const auto before = screen.page();
+    const bool key = event.kind == MenuEvent::Kind::key;
+    const bool pad = event.kind == MenuEvent::Kind::pad;
+    if (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
+        event.kind == MenuEvent::Kind::release)
+        runtime.menu->point(event.x, event.y);
+    if (event.kind == MenuEvent::Kind::move)
+        screen.move(event.x, event.y);
+    else if (event.kind == MenuEvent::Kind::press)
+        screen.press(event.x, event.y);
+    else if (event.kind == MenuEvent::Kind::release)
+        screen.release(event.x, event.y);
+    else if (key && (event.key == menu_keys::right || event.key == menu_keys::up))
+        screen.arrow(true);
+    else if (key && (event.key == menu_keys::left || event.key == menu_keys::down))
+        screen.arrow(false);
+    else if (key)
+        screen.key(event.key);
+    else if (pad && event.key == static_cast<int32_t>(Button::b))
+        screen.finish(true);
+    else if (pad && event.key == static_cast<int32_t>(Button::a))
+        screen.finish(false);
+    if (screen.closed()) {
+        if (screen.accepted()) {
+            if (runtime.preferences_file) {
+                auto entries = prefs::load(*runtime.preferences_file);
+                for (const auto& [name, value] : runtime.options.preference_entries())
+                    entries[name] = value;
+                prefs::save(*runtime.preferences_file, entries);
+            }
+            if (runtime.window) {
+                runtime.window->resize(screen.size());
+                runtime.opened_size = runtime.window->size();
+            }
+            runtime.hardware_cursor = screen.hardware_cursor();
+            // Play and Restart read the saved sound settings from this session.
+            if (runtime.skirmish && runtime.sound)
+                runtime.sound->apply(runtime.options);
+        }
+        if (runtime.information)
+            runtime.pending.emplace_back("Game information closed");
+        else
+            runtime.pending.emplace_back(screen.accepted() ? "Options saved" : "Options cancelled");
+        runtime.information = false;
+        runtime.options_dialog.reset();
+    } else if (before != screen.page())
+        runtime.pending.push_back("Options page " + std::string(screen.page()));
+    return true;
+}
+
+/// Gives ordinary desktop events to the room. Only a notification changes page.
+bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
+    if (runtime.options_dialog)
+        return take_options_dialog(runtime, event);
+    auto& screen = *runtime.skirmish;
+    const auto before = screen.page();
+    if ((event.kind == MenuEvent::Kind::wheel || event.kind == MenuEvent::Kind::key) &&
+        screen.navigate_maps([&](KingdomsListBox& list) {
+            return choose_row(runtime, list, "MapNameTemplate", event);
+        })) {
+        runtime.last_list.reset();
+        bind_setup(runtime);
+        return true;
+    }
+    setup::Outcome result{};
+    if (event.kind == MenuEvent::Kind::key) {
+        runtime.last_list.reset();
+        result = screen.key(setup_key(event.key));
+    } else {
+        const bool changed = runtime.menu->handle(event);
+        const auto child = runtime.menu->take_setup_child();
+        if (event.kind == MenuEvent::Kind::move && screen.move(event.x, event.y)) {
+            bind_setup(runtime);
+            return true;
+        }
+        if (event.kind == MenuEvent::Kind::release && screen.release()) {
+            bind_setup(runtime);
+            return true;
+        }
+        if (!child)
+            return changed;
+        // The installed options dialog owns this button when its screen is present.
+        if (screen.page() == setup::Page::room && runtime.options_installed &&
+            *child < screen.panel().children.size() &&
+            screen.panel().children[*child].name.text == "Options") {
+            open_installed_options(runtime);
+            return true;
+        }
+        const bool twice = double_click(runtime, event, *child);
+        if (event.kind != MenuEvent::Kind::press || !screen.press(*child, event.x, event.y))
+            result = screen.click(*child, event.x, event.y, twice);
+    }
+    if (result == setup::Outcome::failed) {
+        fail(runtime, "Could not load the selected dialog.");
+        return false;
+    }
+    if (result == setup::Outcome::back || result == setup::Outcome::accepted ||
+        result == setup::Outcome::cancelled) {
+        if (result == setup::Outcome::accepted) {
+            runtime.pending.push_back("Selected " + screen.selection() + ".");
+            if (before == setup::Page::choose_map)
+                runtime.network_map = screen.selection();
+        }
+        runtime.skirmish.reset();
+        runtime.behind_dialog.reset();
+        if (runtime.caller && result != setup::Outcome::back) {
+            bind_caller(runtime);
+            runtime.pending.push_back("Returned to " + runtime.caller->name.text + ".");
+        } else {
+            main_menu(runtime);
+        }
+        return true;
+    }
+    if (result == setup::Outcome::play)
+        return start_skirmish(runtime);
+    if (result == setup::Outcome::load) {
+        open_chooser(runtime, "LoadGame");
+        return true;
+    }
+    if (result == setup::Outcome::applied) {
+        runtime.sound->apply(runtime.options);
+        runtime.pending.emplace_back("Applied options.");
+    }
+    if (before != screen.page()) {
+        if (screen.page() == setup::Page::room)
+            runtime.behind_dialog.reset();
+        else
+            runtime.behind_dialog = runtime.composed;
+        runtime.pending.push_back("Opened " + screen.panel().name.text + ".");
+    }
+    bind_setup(runtime);
+    return true;
+}
+
 /// Applies sound and mouse changes once, when the player accepts Settings.
 bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
     if (!settings_event(runtime.overlay, event, runtime.keyboard))
@@ -2773,7 +3118,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (event.right && !runtime.showing_battle)
         return false;
-    if (runtime.behind_dialog) {
+    if (runtime.requester && runtime.behind_dialog) {
         const bool changed = runtime.menu->handle(event);
         if (!runtime.menu->closed())
             return changed;
@@ -2878,8 +3223,12 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 if (!return_from_battle(runtime))
                     return false;
                 if (action == BattleAction::restart)
-                    return start_skirmish(runtime);
-                close_panel(runtime);
+                    return runtime.story ? start_chapter(runtime) : start_skirmish(runtime);
+                if (runtime.skirmish) {
+                    runtime.skirmish.reset();
+                    main_menu(runtime);
+                } else
+                    close_panel(runtime);
                 return true;
             }
             const bool opened = battle_menu_open(*runtime.battle);
@@ -2903,6 +3252,24 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             }
         }
         return false;
+    }
+    // The pause dialog is a different menu from the setup that started the match.
+    if (runtime.skirmish && !runtime.paused)
+        return take_setup_input(runtime, event);
+    if (runtime.caller && !runtime.paused) {
+        const bool changed = runtime.menu->handle(event);
+        const auto child = runtime.menu->take_setup_child();
+        const auto name = child ? runtime.caller->children[*child].name.text : std::string{};
+        if (name == "ChangeUser")
+            return open_setup(runtime, "playerdialogue");
+        if (name == "Map" || name == "ViewMap")
+            return open_setup(runtime, name == "Map" ? "choosemap" : "viewmap");
+        if (name == "Previous" ||
+            (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape)) {
+            main_menu(runtime);
+            return true;
+        }
+        return changed;
     }
     if (runtime.story)
         return adventure_input(runtime, event);
@@ -2930,54 +3297,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (key && event.key == ',' && event.primary)
         return !runtime.overlay.modal() && runtime.overlay.handle(settings::Action::open_settings);
-    if (runtime.options_dialog && !runtime.overlay.modal()) {
-        auto& screen = *runtime.options_dialog;
-        const auto before = screen.page();
-        if (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
-            event.kind == MenuEvent::Kind::release)
-            runtime.menu->point(event.x, event.y);
-        if (event.kind == MenuEvent::Kind::move)
-            screen.move(event.x, event.y);
-        else if (event.kind == MenuEvent::Kind::press)
-            screen.press(event.x, event.y);
-        else if (event.kind == MenuEvent::Kind::release)
-            screen.release(event.x, event.y);
-        else if (key && (event.key == menu_keys::right || event.key == menu_keys::up))
-            screen.arrow(true);
-        else if (key && (event.key == menu_keys::left || event.key == menu_keys::down))
-            screen.arrow(false);
-        else if (key)
-            screen.key(event.key);
-        else if (pad && event.key == static_cast<int32_t>(Button::b))
-            screen.finish(true);
-        else if (pad && event.key == static_cast<int32_t>(Button::a))
-            screen.finish(false);
-        if (screen.closed()) {
-            if (screen.accepted()) {
-                if (runtime.preferences_file) {
-                    auto entries = prefs::load(*runtime.preferences_file);
-                    for (const auto& [name, value] : runtime.options.preference_entries())
-                        entries[name] = value;
-                    prefs::save(*runtime.preferences_file, entries);
-                }
-                if (runtime.window) {
-                    runtime.window->resize(screen.size());
-                    runtime.opened_size = runtime.window->size();
-                }
-                runtime.hardware_cursor = screen.hardware_cursor();
-            }
-            if (runtime.information)
-                runtime.pending.emplace_back("Game information closed");
-            else
-                runtime.pending.emplace_back(
-                    screen.accepted() ? "Options saved" : "Options cancelled"
-                );
-            runtime.information = false;
-            runtime.options_dialog.reset();
-        } else if (before != screen.page())
-            runtime.pending.push_back("Options page " + std::string(screen.page()));
-        return true;
-    }
+    if (runtime.options_dialog && !runtime.overlay.modal())
+        return take_options_dialog(runtime, event);
     if (runtime.opponents) {
         auto& screens = *runtime.opponents;
         const auto before = screens.current();
@@ -3061,7 +3382,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             close_panel(runtime);
             return true;
         }
-        if (runtime.covered_menu && !panel && (pause || resume))
+        if ((runtime.covered_menu || runtime.paused) && !panel && (pause || resume))
             return follow_dialog(runtime, menus::dismissal(runtime.dialog));
         if (pause && !panel)
             return open_pause(runtime);
@@ -3089,14 +3410,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return true;
     }
     if (runtime.menu->take_options()) {
-        runtime.options_dialog = std::make_unique<options::Screen>(
-            *runtime.store,
-            runtime.options,
-            runtime.window ? runtime.window->display() : options::Display{},
-            runtime.window && runtime.window->size() != runtime.opened_size ? runtime.window->size()
-                                                                            : options::Size{}
-        );
-        runtime.pending.push_back("Options page " + std::string(runtime.options_dialog->page()));
+        open_installed_options(runtime);
         return true;
     }
     const auto action = runtime.menu->take_action();
@@ -3170,7 +3484,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 return connection_error(runtime, std::move(error));
             return open_panel(runtime, "battlemenumulti");
         }
-        if (runtime.covered_menu && !panel)
+        if ((runtime.covered_menu || runtime.paused) && !panel)
             return follow_dialog(runtime, "Ok") || changed;
         break;
     case MenuAction::choose:
@@ -3205,7 +3519,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     case MenuAction::previous:
         if (runtime.lan_background)
             return open_panel(runtime, runtime.in_room ? "battlemenumulti" : "selectgame");
-        if (runtime.covered_menu && !panel)
+        if ((runtime.covered_menu || runtime.paused) && !panel)
             return follow_dialog(runtime, menus::dismissal(runtime.dialog)) || changed;
         if (panel) {
             close_panel(runtime);
@@ -3379,6 +3693,7 @@ bool receive_input(void* context) {
             return false;
         }
         const auto choice = runtime.menu->take_choice();
+        const bool covering = runtime.covered_menu || runtime.paused;
         if (runtime.in_multiplayer && !runtime.in_room && same_name(choice, "EnterTCPIPAddress") &&
             (!runtime.lan || runtime.lan->stage() < LanStage::waiting)) {
             changed = open_panel(runtime, "entertcpipaddress") || changed;
@@ -3393,7 +3708,7 @@ bool receive_input(void* context) {
         ) {
             changed = open_panel(runtime, "viewmap") || changed;
         } else if (
-            runtime.covered_menu && !runtime.binding && !runtime.showing_battle && !runtime.story &&
+            covering && !runtime.binding && !runtime.showing_battle && !runtime.story &&
             (choice == "LoadGame" || choice == "SaveGame")
         ) {
             open_chooser(runtime, choice);
@@ -3403,8 +3718,8 @@ bool receive_input(void* context) {
             open_chooser(runtime, "LoadGame");
             changed = true;
         } else if (
-            runtime.covered_menu && !runtime.in_setup && !runtime.in_multiplayer &&
-            !runtime.story && !runtime.showing_battle && !choice.empty()
+            covering && !runtime.in_setup && !runtime.in_multiplayer && !runtime.story &&
+            !runtime.showing_battle && !choice.empty()
         ) {
             changed = follow_dialog(runtime, choice) || changed;
         } else if (same_name(choice, "Options") && open) {
@@ -3574,7 +3889,7 @@ void write_report(const Runtime& runtime) {
               << runtime.frame->height() << '\n';
     for (const std::string& line : runtime.controls)
         std::cout << line << '\n';
-    if (runtime.main_menu_visible())
+    if (main_buttons_visible(runtime))
         for (const auto& button : runtime.overlay.controls().controls)
             std::cout << "OA button oa." << button.name << " " << button.label << " "
                       << button.rect.x << "," << button.rect.y << " " << button.rect.width << "x"
@@ -3619,7 +3934,7 @@ void produce_frame(void* context) {
         const std::filesystem::path* snapshot =
             runtime.snapshot.empty() ? nullptr : &runtime.snapshot;
         runtime.window->present(*runtime.frame, runtime.changed, last ? snapshot : nullptr);
-        if (!runtime.main_menu_visible() || runtime.options_dialog)
+        if (!main_buttons_visible(runtime) || runtime.options_dialog)
             runtime.window->read_menu({}, -1);
         else
             runtime.window->read_menu(runtime.overlay.controls(), runtime.overlay.screen().focus);
@@ -3650,7 +3965,9 @@ void shutdown_game(void* context) {
     // A run without a window writes the frame it ends on in the window's
     // colours.
     if (runtime.headless && runtime.reported && !runtime.snapshot.empty()) {
-        const auto& frame = *runtime.frame;
+        const auto& frame = !runtime.showing_battle && setup_visible(runtime) && runtime.composed
+                                ? *runtime.composed
+                                : *runtime.frame;
         const auto& pixels = runtime.ground.pixels;
         const bool written = (pixels.empty() || runtime.paused ||
                               (runtime.battle && battle_menu_open(*runtime.battle)))

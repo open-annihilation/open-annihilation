@@ -9,7 +9,8 @@
 #include "oa/kingdoms/netgame/transport/condenser.hpp"
 #include "oa/kingdoms/netgame/transport/receive.hpp"
 
-#include <bit>
+#include "oa/kingdoms/netgame/lobby/roster.hpp"
+
 #include <cstdint>
 #include <cstring>
 
@@ -54,22 +55,6 @@ set_solo_balance(KingdomsPlayerInfo& info, const KingdomsMatchSettings& rules) n
         info.flags_hi &= static_cast<uint8_t>(~OA_KINGDOMS_INFO_HI_CRUSADES);
 }
 
-/// A remote controller retains the role announced by its owner.
-///
-/// @tparam InfoFor resolves the seat's player data in this match
-/// @param context match that owns the seat
-/// @param[in,out] player seat receiving the new status
-/// @param controller controller number from the roster or saved game
-template <KingdomsPlayerInfo* (*InfoFor)(void*, oa_ref32)>
-void set_status(void* context, KingdomsPlayer& player, int32_t controller) {
-    constexpr int32_t remote_controller = 3;
-    player.status = static_cast<uint8_t>(controller);
-    if (controller != remote_controller) {
-        auto& info = *InfoFor(context, player.player_info);
-        auto setup = std::bit_cast<KingdomsNetPlayerSetup>(info);
-        setup.role = player.status;
-        info = std::bit_cast<KingdomsPlayerInfo>(setup);
-    }
-}
+using netgame::lobby::set_status;
 
 } // namespace oa::kingdoms::app

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "match_keys.hpp"
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/sim/core.hpp"
 
 namespace oa::kingdoms::app {

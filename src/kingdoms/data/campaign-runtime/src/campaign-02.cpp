@@ -6,6 +6,11 @@
 #include "oa/kingdoms/data/campaign_runtime.hpp"
 #include "oa/kingdoms/data/tdf/lists.hpp"
 
+#include "oa/formats/hpi.hpp"
+
+#include <algorithm>
+#include <optional>
+#include <stdexcept>
 #include <iterator>
 #include <new>
 #include <utility>
@@ -101,6 +106,52 @@ uint8_t campaign_has_iron_plague(ExpansionCache& cache, const ExpansionHooks& ho
     }
     cache.available = 0;
     return 0;
+}
+
+namespace {
+/// Retains file bytes only while the requesting reader has the file open.
+struct Files {
+    const AssetStore& store;
+    bool suppressed{};
+    std::optional<AssetData> current{};
+
+    /// Opens a single campaign asset by its mounted path.
+    static oa_ref32 open(void* context, const char* path) {
+        auto& self = *static_cast<Files*>(context);
+        self.current = self.store.read_if_present(path);
+        return self.current ? 1 : 0;
+    }
+
+    /// Releases the current asset.
+    static void close(void* context, oa_ref32) { static_cast<Files*>(context)->current.reset(); }
+};
+
+} // namespace
+
+/// Checks both expansion tables before offering the expansion.
+bool iron_plague_installed(const AssetStore& store, ExpansionCache& cache, bool suppressed) {
+    Files files{store, suppressed};
+    return campaign_has_iron_plague(
+               cache,
+               {.context = &files,
+                .pretend_no_expansion = [](void* p) -> uint8_t {
+                    return static_cast<Files*>(p)->suppressed;
+                },
+                .build_path =
+                    [](void*,
+                       const char*,
+                       std::span<char> path,
+                       const char* directory,
+                       const char* stem,
+                       const char* extension) {
+                        const auto name = std::string(directory) + "/" + stem + "." + extension;
+                        if (name.size() >= path.size())
+                            throw std::length_error("Campaign path too long.");
+                        std::copy_n(name.c_str(), name.size() + 1, path.begin());
+                    },
+                .open = Files::open,
+                .close = Files::close}
+           ) != 0;
 }
 
 std::span<const std::string_view> not_implemented_routines() noexcept {

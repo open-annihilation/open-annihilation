@@ -13,7 +13,7 @@
 // the help caption of the control under the pointer.
 #pragma once
 
-#include "menu_event.hpp"
+#include "oa/kingdoms/app/menu_event.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
@@ -23,6 +23,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -44,6 +45,7 @@ class Options;
 namespace oa::kingdoms {
 struct KingdomsGame;
 struct KingdomsWindow;
+struct KingdomsListBox;
 struct KingdomsSingleEdit;
 struct KingdomsMatchSettings;
 struct KingdomsPlayer;
@@ -87,6 +89,14 @@ struct BattleFrameHooks;
 } // namespace oa::kingdoms::ui::hud
 
 namespace oa::kingdoms::app {
+
+/// Reads the face of a solo or network room checkbox.
+/// @param name installed control name
+/// @param rules current match settings
+/// @return checked state, empty for other controls
+[[nodiscard]] std::optional<bool>
+setup_rule(std::string_view name, const KingdomsMatchSettings& rules);
+
 struct InterfaceLabels;
 struct PictureCache;
 class GameSound;
@@ -131,12 +141,17 @@ inline constexpr int32_t right_alt = 0x400000e6;
 } // namespace menu_keys
 
 /// The menu's key code of a key code as SDL gives it: its character for
-/// Enter, Escape, a letter, digit, space or comma, or the code of a navigation key,
-/// Control, Command or F2. Other keys give zero.
+/// Enter, Escape, Backspace, comma, the space bar, a letter or a digit, or
+/// the code of a navigation key, Control, Command or F2. Other keys produce zero.
 ///
 /// @param keycode the key code
 /// @return the menu's key code, or 0
 [[nodiscard]] int32_t menu_key(uint32_t keycode) noexcept;
+
+/// Maps a menu navigation key to the code the setup desktop receives.
+/// @param key device key accepted by menu_key
+/// @return the setup key, with character keys unchanged
+[[nodiscard]] int32_t setup_key(int32_t key) noexcept;
 
 /// The box inside a movie button that takes the pointer.
 struct HitBox {
@@ -199,14 +214,21 @@ class MenuInput {
     /// @param adventure whether this is a campaign panel
     /// @param room_map current mission in the room, empty outside the map chooser
     /// @param selected_map highlighted mission, empty for the read-only map viewer
+    /// @param setup true when the setup owner handles child activations
     explicit MenuInput(
         const oa::formats::gui::Widget& root,
         const oa::AssetStore* demo = nullptr,
         GameSound* sound = nullptr,
         bool adventure = false,
         std::string_view room_map = {},
-        std::string_view selected_map = {}
+        std::string_view selected_map = {},
+        bool setup = false
     );
+
+    /// Takes the child index passed to the setup owner by the last event.
+    /// @return the activated child, or none when the menu handled the event itself
+    [[nodiscard]] std::optional<std::size_t> take_setup_child() noexcept;
+
     /// Builds a modal desktop for a loaded message screen.
     ///
     /// @param[in,out] screen receives the answer and outlives this desktop
@@ -345,6 +367,14 @@ class MenuInput {
         std::span<const uint16_t> products,
         GameSound* playback
     );
+
+    /// Handles a navigation key on a list in the current menu.
+    /// @param[in,out] list the room or campaign list
+    /// @param event desktop key press
+    /// @param dragging whether the left button is held
+    /// @return true when the list selection changed
+    [[nodiscard]] bool
+    navigate_list(KingdomsListBox& list, const MenuEvent& event, bool dragging) const;
 
     /// Gives the desktop owner access to this window store under the interface lock.
     /// @return the toolkit references for this desktop

@@ -296,6 +296,10 @@ def skirmish(game):
     pause = key(1073741882, 58)
     leave = click(256, 204)
     main_menu = click(256, 200)
+    check(command, "map package by keyboard",
+          [enter, key(1073741905, 81), click(563, 432), cancel,
+           key(1073741906, 82), click(563, 432)],
+          None, "Terrain: Adamantine Gate, 192x192 cells", "Terrain: Abnar's Terrace, 288x224 cells")
     check(command, "cancel exit and return to main menu",
           [enter, click(563, 432), pause, leave, click(175, 264), leave, main_menu, opponent],
           None, "F2Menu closed at tick 1.", "OA screen mainmenu1", "OA screen selectgame")

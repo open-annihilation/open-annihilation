@@ -9,7 +9,11 @@
 
 #include "oa/kingdoms/app/start.hpp"
 
-#include "menu_input.hpp"
+#include "skirmish.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
+#include "menu_controls.hpp"
 #include "loading.hpp"
 #include "runtime.hpp"
 #include "stand_in_menu.hpp"
@@ -32,6 +36,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <memory>
 #include <cstring>
 
 #include <filesystem>
@@ -103,6 +108,228 @@ run_installed(const oa::kingdoms::app::Launch& launch, int expected_status, std:
     OA_CHECK(status == expected_status);
     err = errors.str();
     return output.str();
+}
+
+// Check the startup consumer before it allocates a pool, then with three
+// occupied seats and an invalid third start in otherwise installed map data.
+void check_pool_inputs(const std::filesystem::path& folder) {
+    namespace app = oa::kingdoms::app;
+    namespace ota = oa::formats::ota;
+    namespace tnt = oa::formats::tnt;
+    oa::AssetStore store(folder);
+    store.discover(oa::kingdoms_discovery_plan());
+    auto battle = std::make_unique<oa::kingdoms::ui::screens_skirmish::Battle>();
+    auto description = store.read_if_present("maps/Alkhest Quadrille.ota");
+    auto terrain = store.read_if_present("maps/Alkhest Quadrille.tnt");
+    OA_CHECK(description && terrain);
+    if (!description || !terrain)
+        return;
+    const auto& bytes = description->bytes;
+    auto map = ota::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    const auto loaded = tnt::parse(terrain->bytes, tnt::Accepted::kingdoms);
+    OA_CHECK(loaded.ok() && map.ok() && map.metadata->kingdoms_map);
+    if (!loaded.ok() || !map.ok() || !map.metadata->kingdoms_map)
+        return;
+    auto& starts = map.metadata->kingdoms_map->specials;
+    starts.resize(3);
+    starts[2].special_what = "StartPos3";
+    std::ostringstream report;
+    app::BattleKeyboard keyboard{};
+    oa::kingdoms::present::surface::Frame frame(640, 480);
+    bool completed{};
+    const auto start = [&] {
+        return app::check_match(
+            keyboard,
+            store,
+            "maps/Alkhest Quadrille.tnt",
+            *terrain,
+            *map.metadata,
+            *loaded.map,
+            starts[0],
+            &starts[1],
+            640,
+            480,
+            0,
+            frame,
+            nullptr,
+            report,
+            completed,
+            {},
+            {},
+            nullptr,
+            {},
+            false,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            {},
+            battle.get()
+        );
+    };
+    for (auto limit : {19, 501}) {
+        battle->rules.unit_modulus = limit;
+        OA_CHECK(start() == "Invalid unit limit.");
+        OA_CHECK(report.str().empty());
+    }
+    battle->rules.unit_modulus = 20;
+    battle->game.player_count = 3;
+    for (uint8_t i = 0; i < 3; ++i) {
+        auto& seat = battle->game.players[i];
+        seat.occupied = 1;
+        seat.index = i;
+        seat.status = i == 0 ? 1 : 2;
+        seat.player_info = i + 1u;
+        battle->info[i].colour = i;
+    }
+    battle->game.players[0].occupied = 0;
+    OA_CHECK(start() == "Invalid local roster.");
+    battle->game.players[0].occupied = 1;
+    battle->game.players[10].occupied = 1;
+    OA_CHECK(start() == "Invalid local roster.");
+    battle->game.players[10].occupied = 0;
+    battle->game.local_seat = 1;
+    OA_CHECK(start() == "Invalid local roster.");
+    battle->game.local_seat = 0;
+    for (const auto outside : {-1, static_cast<int32_t>(loaded.map->kingdoms->width)}) {
+        starts[2].x = outside;
+        starts[2].z = 0;
+        OA_CHECK(start() == "Missing or invalid StartPos3.");
+    }
+    starts[2].x = 0;
+    starts[2].z = -1;
+    OA_CHECK(start() == "Missing or invalid StartPos3.");
+    OA_CHECK(report.str().find("Players: 3") != std::string::npos);
+
+    // Neither invalid sides nor invalid colour indices may reach the commander tables.
+    battle->info[2].side = 255;
+    OA_CHECK(start() == "Invalid skirmish side or colour.");
+    battle->info[2].side = 0;
+    battle->info[2].colour = OA_KINGDOMS_PLAYER_COUNT;
+    OA_CHECK(start() == "Invalid skirmish side or colour.");
+    battle->info[2].colour = 2;
+    battle->game.players[2].player_info = 0;
+    OA_CHECK(start() == "Invalid skirmish seat.");
+    battle->game.players[2].player_info = 3;
+    battle->game.players[2].status = 3;
+    OA_CHECK(start() == "Invalid skirmish seat.");
+    battle->game.players[2].status = 2;
+
+    // The third start is still invalid. A watcher keeps its place in the
+    // count, while only the other two players need valid starts.
+    battle->info[2].flags_hi = OA_KINGDOMS_INFO_HI_OPEN | OA_KINGDOMS_INFO_HI_CRUSADES;
+    report.str("");
+    OA_CHECK(start().empty());
+    OA_CHECK(report.str().find("Players: 3") != std::string::npos);
+    OA_CHECK(
+        report.str().find("Seat 1 (computer, ARA), slots 21-40: StartPos2") != std::string::npos
+    );
+    OA_CHECK(report.str().find("Seat 2 (") == std::string::npos);
+    OA_CHECK(report.str().find("Start 3 ground height") == std::string::npos);
+    // A watcher must not add a duplicate start for either participant.
+    const auto log = report.str();
+    for (const auto* marker : {"Start 1 ground height", "Start 2 ground height"}) {
+        const auto first = log.find(marker);
+        OA_CHECK(first != std::string::npos);
+        OA_CHECK(log.rfind(marker) == first);
+    }
+    OA_CHECK(report.str().find("Pending:") == std::string::npos);
+}
+
+// Leave the host panel after choosing a map. Play the Machine opens the
+// installed room, which keeps its own map and commanders.
+void check_setup(const std::filesystem::path& folder) {
+    const auto scratch = oa::test::make_scratch_directory("installed-room");
+    const auto events = scratch / "events.json";
+    std::ofstream(events) << R"({"menu":"battlemenumulti","steps":[
+        {"frame":1,"events":[{"kind":"key_down","keycode":1073741902,"scancode":78},{"kind":"key_up","keycode":1073741902,"scancode":78},
+                              {"kind":"button_down","x":136,"y":420},{"kind":"button_up","x":136,"y":420}]},
+        {"frame":2,"events":[{"kind":"button_down","x":151,"y":101},{"kind":"button_up","x":151,"y":101},
+                              {"kind":"button_down","x":151,"y":118},{"kind":"button_up","x":151,"y":118}]},
+        {"frame":3,"events":[{"kind":"button_down","x":151,"y":118},{"kind":"button_up","x":151,"y":118}]},
+        {"frame":4,"events":[{"kind":"key_down","keycode":27,"scancode":41},{"kind":"key_up","keycode":27,"scancode":41}]},
+        {"frame":5,"events":[{"kind":"button_down","x":121,"y":298},{"kind":"button_up","x":121,"y":298}]},
+        {"frame":6,"events":[{"kind":"button_down","x":238,"y":374},{"kind":"button_up","x":238,"y":374},
+                              {"kind":"button_down","x":565,"y":221},{"kind":"button_up","x":565,"y":221},
+                              {"kind":"key_down","keycode":1073741902,"scancode":78},{"kind":"key_up","keycode":1073741902,"scancode":78},
+                              {"kind":"key_down","keycode":1073741899,"scancode":75},{"kind":"key_up","keycode":1073741899,"scancode":75},
+                              {"kind":"key_down","keycode":1073741899,"scancode":75},{"kind":"key_up","keycode":1073741899,"scancode":75}]},
+        {"frame":7,"events":[{"kind":"button_down","x":78,"y":420},{"kind":"button_up","x":78,"y":420}]},
+        {"frame":8,"events":[{"kind":"button_down","x":121,"y":298},{"kind":"button_up","x":121,"y":298},
+                              {"kind":"button_down","x":560,"y":424},{"kind":"button_up","x":560,"y":424}]}
+    ]})";
+    std::string errors;
+    oa::kingdoms::app::Launch request{};
+    request.folder = folder;
+    request.headless = request.skip_intro = true;
+    request.input_events = events;
+    request.frame_limit = 9;
+    const auto result = run_installed(request, 0, errors);
+    OA_CHECK(errors.empty());
+    OA_CHECK(result.find("OA button oa.library") == std::string::npos);
+    std::size_t at = 0;
+    for (const auto* line :
+         {"Opened battlemenumulti.",
+          "Opened choosemap.",
+          "Selected Alkhest Quadrille.",
+          "Returned to the main menu.",
+          "Skirmish setup: ARAMON against TAROS.",
+          "Terrain: Abnar's Terrace, 288x224 cells",
+          "Unit pool: 1501 slots, 150 per seat, one spare",
+          "Loading: Player / TAROS"}) {
+        at = result.find(line, at);
+        if (at == std::string::npos) {
+            std::fprintf(stderr, "Missing %s in %s", line, result.c_str());
+            OA_CHECK(false);
+            break;
+        }
+        ++at;
+    }
+    // Change the map, unit limit, one colour and one side. Two allies need
+    // the third commander as an opponent when the match starts.
+    std::ofstream(events) << R"({"menu":"battlemenusingle","steps":[
+        {"frame":1,"events":[{"kind":"button_down","x":238,"y":374},{"kind":"button_up","x":238,"y":374},
+                              {"kind":"button_down","x":565,"y":221},{"kind":"button_up","x":565,"y":221},
+                              {"kind":"key_down","keycode":1073741899,"scancode":75},{"kind":"key_up","keycode":1073741899,"scancode":75}]},
+        {"frame":2,"events":[{"kind":"button_down","x":110,"y":114},{"kind":"button_up","x":110,"y":114},
+                              {"kind":"button_down","x":330,"y":70},{"kind":"button_up","x":330,"y":70},
+                              {"kind":"button_down","x":330,"y":92},{"kind":"button_up","x":330,"y":92}]},
+        {"frame":3,"events":[{"kind":"button_down","x":294,"y":70},{"kind":"button_up","x":294,"y":70},
+                              {"kind":"button_down","x":230,"y":92},{"kind":"button_up","x":230,"y":92},
+                              {"kind":"button_down","x":560,"y":424},{"kind":"button_up","x":560,"y":424}]}
+    ]})";
+    request.frame_limit = 4;
+    const auto started = run_installed(request, 0, errors);
+    OA_CHECK(errors.empty());
+    for (const auto* expected :
+         {"Terrain: Alkhest Quadrille, 322x328 cells",
+          "Unit pool: 1521 slots, 152 per seat, one spare",
+          "Players: 3",
+          "Player 0: Player, colour 3, team 0",
+          "colour 1, team 0",
+          "Seat 1 (computer, VER), slots 153-304: StartPos2",
+          "Seat 2 (computer, ARA), slots 305-456: StartPos3",
+          "definition VERMAGE #",
+          "Ready for play.",
+          "Skirmish battle at tick 1,"}) {
+        if (started.find(expected) == std::string::npos) {
+            std::fprintf(stderr, "Missing %s in %s", expected, started.c_str());
+            OA_CHECK(false);
+            break;
+        }
+    }
+    // A guest may inspect a map but cannot choose a replacement. The
+    // campaign selector returns to the book and leaves the overlay closed.
+    for (auto menu : {"viewmap", "playerdialogue", "choosemap", "battlemenusingle"}) {
+        std::ofstream(events) << "{\"menu\":\"" << menu << "\",\"steps\":[]}";
+        const auto opened = run_installed(request, 0, errors);
+        OA_CHECK(errors.empty());
+        OA_CHECK(opened.find(std::string("Opened ") + menu + ".") != std::string::npos);
+        OA_CHECK(opened.find("OA button oa.library") == std::string::npos);
+    }
+    std::filesystem::remove_all(scratch);
 }
 
 /// A row selects on press. OK acts only on release over the same button.
@@ -981,13 +1208,7 @@ void check_skirmish_start(
     const auto report = run_installed(menu, 0, err);
     OA_CHECK(err.empty());
     // Play uses the session seed. The occupied slot and heading can vary.
-    auto menu_start = start.substr(0, start.find("LIVE slot"));
-    constexpr std::string_view direct_area = "Play area: 1152x912 pixels.";
-    const auto area = menu_start.find(direct_area);
-    OA_CHECK(area != std::string::npos);
-    if (area == std::string::npos)
-        return;
-    menu_start.replace(area, direct_area.size(), "Play area: 512x432 pixels.");
+    constexpr std::string_view menu_start = "Terrain: Abnar's Terrace, 288x224 cells";
     const auto first = report.find(menu_start);
     OA_CHECK(first != std::string::npos);
     if (first == std::string::npos)
@@ -995,6 +1216,17 @@ void check_skirmish_start(
     const auto retry = report.find(menu_start, first + menu_start.size());
     OA_CHECK(retry != std::string::npos);
     const auto check_commanders = [](std::string_view log, bool again) {
+        OA_CHECK(log.find("Play area: 512x432 pixels.") != std::string_view::npos);
+        OA_CHECK(
+            log.find("Seat 0 (local, ARA), slots 1-150: StartPos1 37,190 cells") !=
+            std::string_view::npos
+        );
+        OA_CHECK(
+            log.find("Seat 1 (computer, TAR), slots 151-300: StartPos2 215,38 cells") !=
+            std::string_view::npos
+        );
+        OA_CHECK(log.find("Loading: Player / TAROS") != std::string_view::npos);
+        OA_CHECK(log.find("Match phase: 3") != std::string_view::npos);
         const auto first = log.find("LIVE slot ");
         OA_CHECK(first != std::string_view::npos);
         if (first == std::string_view::npos)
@@ -1661,6 +1893,222 @@ void replay_chapter(const std::filesystem::path& folder, char** args) {
     std::cout << "Playable through chapter " << run.progress.at(profile) << ".\n";
 }
 
+namespace setup = oa::kingdoms::ui::screens_skirmish;
+namespace app = oa::kingdoms::app;
+
+void feed(
+    app::Runtime& run, oa::app::GameHooks& hooks, std::initializer_list<app::MenuEvent> events
+) {
+    for (const auto& event : events)
+        run.cinema.input.push_back(event);
+    OA_CHECK(hooks.receive_input(hooks.context));
+}
+
+void click_at(app::Runtime& run, oa::app::GameHooks& hooks, int32_t x, int32_t y) {
+    using Kind = app::MenuEvent::Kind;
+    feed(run, hooks, {{Kind::press, x, y}, {Kind::release, x, y}});
+}
+
+bool open_menu(
+    app::Runtime& run,
+    oa::app::GameHooks& hooks,
+    const std::filesystem::path& folder,
+    std::string_view menu
+) {
+    const auto home = oa::test::make_scratch_directory("kingdoms-setup-pin");
+    run.folder = folder;
+    run.profiles = home;
+    run.headless = true;
+    run.seed = 7;
+    run.preferences_file = home / "options";
+    run.skip_intro = true;
+    run.cinema.muted = true;
+    if (!menu.empty())
+        run.script.setup = std::string(menu);
+    // A headless run with no limit accepts input only before its first frame.
+    run.frame_limit = 64;
+    hooks = run.game_hooks();
+    const bool opened = hooks.create(hooks.context);
+    OA_CHECK(opened);
+    if (!opened)
+        std::fprintf(stderr, "setup pin: %s\n", run.problem.c_str());
+    return opened;
+}
+
+std::string captured_report(oa::app::GameHooks& hooks) {
+    std::ostringstream sink;
+    const auto previous = std::cout.rdbuf(sink.rdbuf());
+    hooks.produce_frame(hooks.context);
+    std::cout.rdbuf(previous);
+    return sink.str();
+}
+
+bool slider_point(const oa::formats::gui::Widget& root, int32_t& x, int32_t& y, int32_t& value) {
+    using oa::formats::gui::Kind;
+    if (root.kind == Kind::slider && root.width > 0 && root.height > 0 && root.state != 0) {
+        x = root.x + root.width / 2;
+        y = root.y + root.height / 2;
+        value = root.value;
+        return true;
+    }
+    for (const auto& child : root.children)
+        if (slider_point(child, x, y, value))
+            return true;
+    return false;
+}
+
+/// Pins edges the landed room and the editable room must keep apart.
+void pin_setup_edges(const std::filesystem::path& folder) {
+    using namespace oa::kingdoms::app;
+    using Kind = MenuEvent::Kind;
+    OA_CHECK(Runtime{}.setup_row == -1);
+
+    Runtime caller_run;
+    oa::app::GameHooks caller_hooks;
+    if (!open_menu(caller_run, caller_hooks, folder, "battlemenumulti"))
+        return;
+    OA_CHECK(caller_run.caller);
+    if (!caller_run.caller)
+        return;
+    if (!setup::find(*caller_run.caller, "PlayerSide")) {
+        for (const auto& child : caller_run.caller->children)
+            std::fprintf(stderr, "caller child %s\n", child.name.text.c_str());
+    }
+    OA_CHECK(setup::find(*caller_run.caller, "PlayerSide"));
+    const auto* play = setup::find(*caller_run.caller, "Play");
+    OA_CHECK(play && play->enabled == 0 && play->hittable == 0);
+    for (const auto& child : caller_run.caller->children)
+        if (child.enabled != 0 && child.kind != oa::formats::gui::Kind::button)
+            OA_CHECK(child.hittable == 0);
+    feed(caller_run, caller_hooks, {{Kind::key, 0, 0, 0x400000e7}});
+    OA_CHECK(caller_run.right_command);
+    const auto caller_report = captured_report(caller_hooks);
+    OA_CHECK(caller_report.find("OA button oa.") == std::string::npos);
+
+    Runtime room;
+    oa::app::GameHooks room_hooks;
+    if (!open_menu(room, room_hooks, folder, "battlemenusingle"))
+        return;
+    OA_CHECK(room.skirmish && room.menu);
+    if (!room.skirmish || !room.menu)
+        return;
+    bool found_starts = false;
+    const auto& children = room.skirmish->panel().children;
+    for (size_t i = 0; i < children.size(); ++i) {
+        if (children[i].name.text != "StartLocations")
+            continue;
+        found_starts = true;
+        const auto state = room.menu->state(i);
+        if (state != 4)
+            std::fprintf(stderr, "StartLocations state %d\n", state);
+        OA_CHECK(state == 4);
+    }
+    if (!found_starts) {
+        for (const auto& child : children)
+            if (child.kind == oa::formats::gui::Kind::check_box)
+                std::fprintf(stderr, "room box %s\n", child.name.text.c_str());
+    }
+    OA_CHECK(found_starts);
+    const auto room_report = captured_report(room_hooks);
+    OA_CHECK(room_report.find("OA button oa.") == std::string::npos);
+
+    auto room_panel = room.skirmish->panel();
+    const auto* options = setup::find(room_panel, "Options");
+    OA_CHECK(options);
+    if (options) {
+        const int32_t options_x = options->x + options->width / 2;
+        const int32_t options_y = options->y + options->height / 2;
+        // A plain button activates on release. The release is still on the room:
+        // the dialog opens only after this click returns.
+        click_at(room, room_hooks, options_x, options_y);
+        if (!room.options_dialog)
+            click_at(room, room_hooks, 490, 420);
+        if (!room.options_dialog) {
+            std::fprintf(
+                stderr,
+                "options click missed at %d,%d size %d,%d installed %d page %d\n",
+                options_x,
+                options_y,
+                options->width,
+                options->height,
+                static_cast<int>(room.options_installed),
+                static_cast<int>(room.skirmish->page())
+            );
+            for (const auto& line : room.pending)
+                std::fprintf(stderr, "options pending: %s\n", line.c_str());
+        }
+        OA_CHECK(room.options_dialog);
+        if (room.options_dialog) {
+            int32_t x = 0;
+            int32_t y = 0;
+            int32_t value = 0;
+            auto drawing = room.options_dialog->drawing();
+            if (!slider_point(drawing, x, y, value)) {
+                for (const auto& child : drawing.children)
+                    std::fprintf(
+                        stderr,
+                        "options %s kind %d state %d\n",
+                        child.name.text.c_str(),
+                        int(child.kind),
+                        child.state
+                    );
+            }
+            OA_CHECK(slider_point(drawing, x, y, value));
+            if (slider_point(drawing, x, y, value)) {
+                feed(room, room_hooks, {{Kind::press, x, y}});
+                OA_CHECK(slider_point(room.options_dialog->drawing(), x, y, value));
+                // Step away from the end, then back. Right alone must move the thumb.
+                feed(room, room_hooks, {{Kind::key, 0, 0, menu_keys::left}});
+                int32_t stepped = value;
+                OA_CHECK(slider_point(room.options_dialog->drawing(), x, y, stepped));
+                feed(room, room_hooks, {{Kind::key, 0, 0, menu_keys::right}});
+                int32_t after = stepped;
+                OA_CHECK(slider_point(room.options_dialog->drawing(), x, y, after));
+                if (after == stepped)
+                    std::fprintf(stderr, "options slider stayed %d at %d,%d\n", stepped, x, y);
+                OA_CHECK(after != stepped);
+            }
+        }
+    }
+
+    if (room.store && room.frame) {
+        auto* help = setup::find(room_panel, "HelpText");
+        OA_CHECK(help);
+        if (help) {
+            oa::formats::gui::Widget bad;
+            bad.width = 4;
+            bad.font.name.text = "no-such-font";
+            std::string ignored = "xxxx";
+            PictureCache cache;
+            wrap_caption(*room.store, *room.frame, cache, bad, ignored);
+            oa::formats::gui::Widget good;
+            good.width = 4;
+            good.font = help->font;
+            const std::string original = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+            std::string text = original;
+            wrap_caption(*room.store, *room.frame, cache, good, text);
+            OA_CHECK(text == original);
+        }
+    }
+
+    Runtime maps;
+    oa::app::GameHooks map_hooks;
+    if (!open_menu(maps, map_hooks, folder, "choosemap"))
+        return;
+    OA_CHECK(maps.skirmish && maps.skirmish->page() == setup::Page::choose_map);
+    feed(maps, map_hooks, {{Kind::press, 151, 101}});
+    if (maps.setup_row < 0)
+        std::fprintf(stderr, "map press missed, row %d\n", maps.setup_row);
+    OA_CHECK(maps.setup_row >= 0);
+    OA_CHECK(maps.skirmish);
+    // Ten pixels is past the four-pixel double-click tolerance, still on the row.
+    feed(maps, map_hooks, {{Kind::press, 161, 101}});
+    OA_CHECK(maps.skirmish && maps.skirmish->page() == setup::Page::choose_map);
+    OA_CHECK(std::none_of(maps.pending.begin(), maps.pending.end(), [](const std::string& line) {
+        return line.starts_with("Selected ");
+    }));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1775,5 +2223,8 @@ int main(int argc, char** argv) {
     if (from_environment != expected)
         std::fprintf(stderr, "environment report:\n%s", from_environment.c_str());
     OA_CHECK(from_environment == expected);
+    check_pool_inputs(installed);
+    check_setup(installed);
+    pin_setup_edges(installed);
     return oa::test::check_exit_status();
 }

@@ -359,8 +359,16 @@ void test_draw_and_dispatch() {
 // The slider's keys move it by one or by its page step.
 void test_slider_keys() {
     Slider* slider = slider_create();
-    window_create(&slider->base, "slider", 0, 0, 100, 10, nullptr, true);
+    auto* parent = make_probe(0, 0, 100, 10, nullptr);
+    window_create(&slider->base, "slider", 0, 0, 100, 10, parent, true);
     slider->page_step = 4;
+    const Message tab = message(MessageCode::key_down, 9, 0, 0, 0);
+    clear();
+    check(window_dispatch(&slider->base, &tab), "slider handles Tab");
+    check(
+        first_value(Call::focus) == 0 && g_focus_from == &slider->base,
+        "Tab asks the parent to advance from the slider"
+    );
 
     struct Move {
         int32_t key;
@@ -381,11 +389,31 @@ void test_slider_keys() {
         const Message msg = message(MessageCode::key_down, move.key, 0, 0, 0);
         check(window_dispatch(&slider->base, &msg) && slider->index == move.after, move.what);
     }
-    slider->index = 50;
+    // A Page key and the next arrow press share one track and index.
+    auto& bar = slider->base;
+    auto* dec = scroll_button_create();
+    auto* inc = scroll_button_create();
+    auto* thumb = scroll_button_create();
+    window_create(dec, "decbutton", 0, 0, 10, 10, &bar, true);
+    window_create(inc, "incbutton", 90, 0, 10, 10, &bar, true);
+    window_create(thumb, "sbutton", 10, 0, 10, 10, &bar, true);
+    slider_set_range(slider, 11, false);
+    slider_set_index(slider, 4);
+    const Message page = message(MessageCode::key_down, key::page_down, 0, 0, 0);
+    OA_CHECK(window_dispatch(&bar, &page));
+    OA_CHECK(slider_index(slider) == 0 && thumb->x == 10);
+    const Notify step{NotifyCode::activated, inc, 0, nullptr};
+    bar.ops->on_notify(&bar, &step);
+    OA_CHECK(slider_index(slider) == 1 && thumb->x > 10 && slider->repeat_count == 1);
+    const Notify release{NotifyCode::scroll_released, inc, 0, nullptr};
+    bar.ops->on_notify(&bar, &release);
+    OA_CHECK(slider->repeat_count == 0);
+    slider_set_index(slider, 10);
+    OA_CHECK(thumb->x == 80);
     window_set_state(&slider->base, button_state::disabled);
     const Message up = message(MessageCode::key_down, key::up, 0, 0, 0);
-    check(!window_dispatch(&slider->base, &up) && slider->index == 50, "a disabled slider");
-    window_destroy(&slider->base);
+    check(!window_dispatch(&slider->base, &up) && slider->index == 10, "a disabled slider");
+    window_destroy(parent);
 }
 
 // A scroll button reports its release and its drags; a drag shows pressed

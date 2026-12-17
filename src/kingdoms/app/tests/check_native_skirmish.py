@@ -14,9 +14,19 @@ import tempfile
 from battle_steps import check, click, key, secondary
 
 
+def fixed_start():
+    """Select fixed starts before Play so the camera and ground orders use the same locations."""
+    return [None, click(121, 298), click(564, 137), click(563, 432), None]
+
+
+def random_monarch():
+    """Select the commander with the default starts used for the caption pictures."""
+    return [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
+
+
 def controls(command):
     """Scroll from the start, then exercise the live selection and modal controls."""
-    start = [None, click(121, 298), click(563, 432), None]
+    start = fixed_start()
     right = key(1073741903, 79)
 
     camera = start + [click(639, 230)[:1], None, click(300, 185)[:1], [right[0]], [right[1]]]
@@ -38,14 +48,15 @@ def controls(command):
 
     select_all = [ctrl[0]] + key(97, 4) + [ctrl[1]]
     king = start + [click(256, 185), None, None]
+    caption_steps = random_monarch()
     french = {r"InterfaceOptions\Language": "french"}
     # The selected king's action follows the saved language while the move is in progress.
-    check(command, "French move caption", king + [click(320, 185), None, None], None,
+    check(command, "French move caption", caption_steps + [click(320, 185), None, None], None,
           "MOVE slot 127 Move_Ground target", preferences=french,
           region=(240, 439, 141, 19, "8cbf5ca03ac25e601a39f55bb9df08dc88723b325b1092d1bfae1fb27b0e525b"))
 
     # Hovering the standing stones replaces the name, gauges and action without deselecting.
-    stones = king + [click(122, 327)[:1], None]
+    stones = caption_steps + [click(122, 327)[:1], None]
     for name, point, digest in (
         ("Menhirs", (87, 339), "88b28472159548eef058937ecca0560dea80e17894b7101b462c8f2ebe0c75c9"),
         ("back to the monarch", (300, 185), "f8aed1a77a75cb8ad6c896af28af210d16e7235c3dbacfb6160abae4acc90edf"),
@@ -56,7 +67,7 @@ def controls(command):
     # The build strip covers part of the map. Follow the help box from the
     # Barracks name and cost to a stance, a spell and back to the mana total.
     # The map alone shows 2069/5000 at this point in the opening refill.
-    hover = list(king)
+    hover = list(caption_steps)
     for label, x, y, picture in (
         ("Barracks", 352, 405, "3b07768599aa10ec41ab40ca90940dd5c929dfb3514b90b9c6016fb7d8853d25"),
         ("Offensive", 545, 362, "13bb3433c4303a792b488e14023535d139764dd18c8ea66a61bbbfe43cc74fea"),
@@ -106,6 +117,27 @@ def controls(command):
         check_secondary_move("change order button", change, preferences_file=profile)
         check_secondary_move("reload order button", [], preferences_file=profile)
 
+    # An accepted interface change must reach the very first order and survive Restart.
+    for initial in (0, 1):
+        for accept in (False, True):
+            edit = [click(490, 420), click(447, 289), click(500, 368) if accept else click(139, 368)]
+            order = [None, click(256, 185), None, None, click(320, 185), None, None]
+            restart = [key(1073741882, 58), click(256, 204), click(325, 200)]
+            # The installed options screen belongs to the editable room. The landed
+            # room's Options button opens the shell settings page.
+            report = check(command, f"interface {initial} accept {accept}",
+                           [None, *edit, *start[2:4], *order, *restart, *order], None,
+                           preferences={r"InterfaceOptions\UseLeftClickIface": initial},
+                           menu="battlemenusingle")
+            battles = report.split("Skirmish battle at tick 1,")[1:]
+            if len(battles) != 2:
+                sys.exit(f"Expected two starts with the edited room\n{report}")
+            move = bool(initial) != accept
+            for battle in battles:
+                counts = re.findall(r"^Selected local units: (\d+)\.", battle, re.MULTILINE)
+                if counts != (["1"] if move else ["1", "0"]) or battle.count("Move_Ground target") != int(move):
+                    sys.exit(f"Wrong interface after Options or Restart\n{report}")
+
     # Store the king, recall an empty group, then order the restored selection.
     one = key(49, 30)
     zero = key(48, 39)
@@ -148,7 +180,7 @@ def controls(command):
     attack = click(543, 201)
     patrol = click(611, 166)
     # Move off Patrol without pressing. A new help field replaces the previous caption.
-    over_patrol = king + [patrol[:1], None]
+    over_patrol = caption_steps + [patrol[:1], None]
     for name, point, digest in (
         ("En patrouille", patrol, "08a925ed7f26c5f3378ee9926c62fbb3c9671eeda4baf6018e3dc16afe8ea131"),
         ("Eclair", click(543, 322), "9e9bbde2df64f4a29b09f048264cedaece73930aca0ff8da59ea54fb80271c70"),
@@ -170,7 +202,7 @@ def controls(command):
 
     pause = key(1073741896, 72)
     menu = key(1073741882, 58)
-    paused = king + [menu, None]
+    paused = caption_steps + [menu, None]
     check(command, "Reprendre partie", paused + [click(436, 278)[:1], None, None], None,
           "F2Menu at 13,116 opened at tick 5.", preferences=french,
           region=(137, 279, 238, 35, "33d787ed6dcdab17e5be288530feea90e43ec965b60f1d3512e3245271e27355"))
@@ -220,7 +252,7 @@ def controls(command):
 
 def construction(command):
     """A refused site leaves the tower armed for a second try."""
-    steps = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
+    steps = random_monarch()
     tower = click(224, 405)
     preview = steps + [tower[:1], None]
     language = {r"InterfaceOptions\Language": "french"}
@@ -233,6 +265,7 @@ def construction(command):
     check(command, "mana after leaving the build menu", preview + [click(300, 185)[:1], None, None],
           None, "Selected slot 127", preferences=language,
           region=(526, 397, 104, 34, "687462f4952db6d3e38d31b0b119eb16edf3a5be3555d03cad9c9b2a354a1446"))
+    steps = fixed_start() + [click(256, 185), None, None]
     steps += [tower, click(256, 185), click(160, 185)[:1], click(160, 185)]
     report = check(command, "place tower", steps + [None] * 100, None, "Building site refused.")
     king = re.search(r"^LIVE slot (\d+) ARAKING ", report, re.MULTILINE)
@@ -250,7 +283,7 @@ def construction(command):
 
 def production(command):
     """Use both sets of portraits, then select and move the unit outside the Barracks."""
-    king = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
+    king = fixed_start() + [click(256, 185), None, None]
     ctrl = key(1073742048, 224)
     shift = key(1073742049, 225)
     one = key(49, 30)
@@ -539,7 +572,7 @@ def main(command):
     if slots != [("54", "ARAKING"), ("277", "TARNECRO"), ("127", "ARAKING"), ("244", "TARNECRO")]:
         sys.exit(f"Unexpected fixed and random starts\n{starts}")
 
-    steps = [None, click(121, 298), play, None, click(256, 185), None, None, key(97, 4), click(336, 185)]
+    steps = fixed_start() + [click(256, 185), None, None, key(97, 4), click(336, 185)]
     steps += [None] * 70 + [key(109, 16), click(320, 185)]
     steps += [None] * 90 + [escape, None, play, None, click(256, 185), None, None]
     # Let go off the first icon, then press and release on the tower across two frames.
@@ -558,7 +591,7 @@ def main(command):
         sys.exit(f"The commander did not receive the attack and move bindings\n{report}")
     # The menus keep their own coordinates. On a taller desktop the tower icon
     # moves down with the build grid while the king stays centred in the play area.
-    wide = [None, click(121, 298), play, None, click(336, 245), None, None]
+    wide = fixed_start() + [click(336, 245), None, None]
     wide += [click(224, 524), None, click(240, 245), None, escape, click(78, 432)]
     larger = check([*command, "--resolution", "800x600"], "resized tower order", wide, None,
                    "Play area: 672x552 pixels.", "OA screen mainmenu1")
@@ -570,7 +603,7 @@ def main(command):
 
     # Cross a frame boundary with the button held. The box starts on empty
     # ground and ends beyond the commander, so neither corner can select him.
-    start = [None, click(121, 298), play, None]
+    start = fixed_start()
     down = click(202, 119)[:2]
     crossing, _, release = click(308, 236)
     held = start + [down, [crossing]]

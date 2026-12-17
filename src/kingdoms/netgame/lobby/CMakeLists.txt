@@ -9,7 +9,7 @@ target_sources(oa-kingdoms-netgame-lobby PRIVATE src/net-lobby-05.cpp src/colour
 target_link_libraries(oa-kingdoms-netgame-lobby PRIVATE oa::netgame::match_records)
 target_link_libraries(oa-kingdoms-netgame-lobby PUBLIC oa::kingdoms::ui::frontend)
 target_include_directories(oa-kingdoms-netgame-lobby PUBLIC include)
-target_link_libraries(oa-kingdoms-netgame-lobby PRIVATE oa::kingdoms::core::net)
+target_link_libraries(oa-kingdoms-netgame-lobby PUBLIC oa::kingdoms::core::net)
 target_link_libraries(oa-kingdoms-netgame-lobby
   PUBLIC oa::kingdoms::core::game oa::data::save_bank
          oa::kingdoms::ui::frontend oa::kingdoms::ui::gui

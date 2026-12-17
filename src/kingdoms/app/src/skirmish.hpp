@@ -44,6 +44,10 @@ namespace oa::kingdoms::ui::frontend::messages {
 struct InterfaceSettings;
 }
 
+namespace oa::kingdoms::ui::screens_skirmish {
+struct Battle;
+}
+
 namespace oa::kingdoms::ui::ingame_menus {
 struct Menus;
 }
@@ -252,9 +256,9 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
 /// @param trace_digest destination for the tick trace, empty for none
 /// @param sound_device session audio, null for silent playback
 /// @param sides requested player and computer names, null for the default seats
-/// @param lan network room supplying its own settings, null for local games
 /// @param solo_rules solo skirmish settings, null for the standard rules
 /// @param language interface language for loading and battle captions
+/// @param battle the edited room, null for fixed or campaign starts
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story chapter being loaded, empty for skirmish
 /// @param source mission description including the placement tables
@@ -286,7 +290,8 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
     LanRoom* lan = nullptr,
     GameSound* sound_device = nullptr,
     const KingdomsMatchSettings* solo_rules = nullptr,
-    const std::string& language = {}
+    const std::string& language = {},
+    const ui::screens_skirmish::Battle* battle = nullptr
 );
 
 } // namespace oa::kingdoms::app

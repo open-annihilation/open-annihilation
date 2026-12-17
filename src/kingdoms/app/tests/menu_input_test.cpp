@@ -10,7 +10,7 @@
 // read and refused as they should be.
 
 #include "input_script.hpp"
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "prepare_seat.hpp"
 
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
@@ -381,6 +381,27 @@ void a_button_let_go_off_it_does_nothing() {
     // A release with nothing pressed does nothing.
     OA_CHECK(!menu.handle(release(87, 432)));
     OA_CHECK(!menu.quit());
+}
+
+// Setup arrows and thumbs take capture on the down event. A neighbouring
+// command button still waits for release.
+void setup_buttons() {
+    auto root = main_menu();
+    root.children.clear();
+    for (auto name : {"incbutton", "decbutton", "sbutton", "Cancel"}) {
+        auto button = control(gui::Kind::button, name, 10, 10, 21, 22, 2, 3, {}, "");
+        button.hittable = 1;
+        root.children = {button};
+        MenuInput menu(root, nullptr, nullptr, false, {}, {}, true);
+        (void)menu.handle(press(18, 18));
+        const auto down = menu.take_setup_child();
+        (void)menu.handle(release(18, 18));
+        const auto up = menu.take_setup_child();
+        if (std::string_view(name) == "Cancel")
+            OA_CHECK(!down && up == 0);
+        else
+            OA_CHECK(down == 0 && !up);
+    }
 }
 
 /// Only an installed dialog can be requested, and a request is consumed once.
@@ -1241,9 +1262,11 @@ void the_input_file_is_read_step_by_step() {
     OA_CHECK(!script.earlier_menu);
     const auto title = read_input_script(R"({"menu":"mainmenu1","steps":[]})");
     OA_CHECK(title.problem.empty() && !title.earlier_menu);
+    const auto setup = read_input_script(R"({"menu":"choosemap","view_unit":7,"steps":[]})");
+    OA_CHECK(setup.problem.empty() && setup.setup == "choosemap" && setup.view_unit == 7);
     OA_CHECK(
         read_input_script(R"({"menu":"other","steps":[]})").problem ==
-        "The input file's menu must be mainmenu or mainmenu1."
+        "The input file names an unavailable menu."
     );
     OA_CHECK(
         read_input_script(R"({"menu":1,"steps":[]})").problem ==
@@ -1251,6 +1274,18 @@ void the_input_file_is_read_step_by_step() {
     );
     OA_CHECK(read_input_script(R"({"steps": [{"frame": 1, "events": [{"kind": "fly"}]}]})")
                  .problem.starts_with("Step 1 of the input file: "));
+}
+
+/// An ordinary menu replaces help that is already written. Setup menus keep a filled line.
+void filled_help_is_replaced_on_an_ordinary_menu() {
+    auto root = main_menu();
+    auto& line = root.children[help_text];
+    line.texts.resize(2);
+    line.texts[1].text = span("Old help");
+    MenuInput menu(root);
+    menu.apply_help(root, "New help");
+    OA_CHECK(root.children[help_text].texts[1].text.text == "New help");
+    OA_CHECK(oa::kingdoms::app::menu_keys::right_command == 0x400000e7);
 }
 
 } // namespace
@@ -1264,6 +1299,7 @@ int main() {
     missing_button_sounds_are_silent();
     resume_returns_from_pause_only_on_release();
     a_button_let_go_off_it_does_nothing();
+    setup_buttons();
     the_screen_receives_the_other_controls();
     start_locations_change_only_on_release_over_the_box();
     solo_visibility_choices();
@@ -1277,5 +1313,6 @@ int main() {
     the_input_file_is_read_step_by_step();
     result_help_and_activation_follow_the_pointer();
     skirmish_results_are_read_without_filling_in_statistics();
+    filled_help_is_replaced_on_an_ordinary_menu();
     return oa::test::check_exit_status();
 }

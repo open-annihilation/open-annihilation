@@ -8,7 +8,7 @@
 #include "menu_controls.hpp"
 
 #include "loading.hpp"
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
@@ -647,6 +647,16 @@ PictureCache::PictureCache() : parts(std::make_unique<Parts>()) {
 }
 
 PictureCache::~PictureCache() = default;
+
+void wrap_caption(
+    AssetStore& store, Frame& frame, PictureCache& cache, const gui::Widget& line, std::string& text
+) {
+    auto& parts = *cache.parts;
+    Drawing drawing(store, frame, parts);
+    const auto slot = font_slot(parts, line.font.name.text);
+    if (slot >= 0 && parts.problem.empty())
+        (void)fonts::text_wrap_font_line(parts.handler, parts.host, line.width, text.data(), slot);
+}
 
 KingdomsFontHandler& PictureCache::font_handler() {
     return parts->handler;

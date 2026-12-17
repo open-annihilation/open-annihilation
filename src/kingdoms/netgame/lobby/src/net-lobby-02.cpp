@@ -22,6 +22,7 @@ namespace bank = oa::data::save_bank;
 constexpr int32_t no_controller = 0;
 constexpr int32_t local_controller = 1;
 constexpr int32_t computer_controller = 2;
+constexpr int32_t remote_controller = 3;
 constexpr uint32_t profile_match = 1;
 constexpr uint32_t scenario_match = 2;
 constexpr uint8_t seat_ready = 0x20;
@@ -47,6 +48,14 @@ KingdomsPlayerInfo& info_for(const RosterHooks& hooks, const KingdomsPlayer& sea
     return *info;
 }
 
+/// Refreshes the scenario total before any player-info lookups.
+void refresh_player_count(KingdomsGame& game) {
+    game.player_count = 0;
+    for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i)
+        if (assigned_seat(game.players[i]))
+            ++game.player_count;
+}
+
 /// Writes at most fifteen characters, leaving the rest of the name intact.
 void set_computer_name(KingdomsPlayer& seat, const char* name) {
     size_t length = 0;
@@ -57,6 +66,25 @@ void set_computer_name(KingdomsPlayer& seat, const char* name) {
 }
 
 } // namespace
+
+/// Checks that the occupied seat has both a controller and a player index.
+bool assigned_seat(const KingdomsPlayer& seat) {
+    return seat.occupied && seat.status >= local_controller && seat.status <= remote_controller &&
+           seat.index != OA_KINGDOMS_PLAYER_COUNT;
+}
+
+bool net_eligible_battle_seat(const KingdomsPlayer& seat, const RosterHooks& hooks) {
+    return assigned_seat(seat) && !(info_for(hooks, seat).flags_hi & OA_KINGDOMS_INFO_HI_OPEN);
+}
+
+int32_t net_count_battle_players(KingdomsGame& game, const RosterHooks& hooks) {
+    refresh_player_count(game);
+    int32_t count = 0;
+    for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i)
+        if (net_eligible_battle_seat(game.players[i], hooks))
+            ++count;
+    return count;
+}
 
 void net_init_named_seat(
     KingdomsGame& game,

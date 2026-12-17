@@ -6,7 +6,7 @@
 #include "result_room.hpp"
 #include "oa/kingdoms/app/finish.hpp"
 #include "oa/kingdoms/present/surface.hpp"
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/netgame/match_status/status.hpp"
 #include "oa/kingdoms/sim/core/session.hpp"
 #include "oa/kingdoms/ui/hud/battle_widgets.hpp"

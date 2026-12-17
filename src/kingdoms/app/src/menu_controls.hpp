@@ -155,6 +155,20 @@ struct PictureCache {
     std::unique_ptr<Parts> parts;
 };
 
+/// Breaks the map description at spaces using its installed row font.
+/// @param[in,out] store mounted game files
+/// @param[in,out] frame current menu canvas
+/// @param[in,out] cache the desktop's font slots
+/// @param line installed line template
+/// @param[in,out] text paragraph, with newlines inserted on return
+void wrap_caption(
+    AssetStore& store,
+    present::surface::Frame& frame,
+    PictureCache& cache,
+    const formats::gui::Widget& line,
+    std::string& text
+);
+
 /// What draw_controls drew, or why it stopped.
 struct DrawnControls {
     /// One line per control of the screen's root, in the file's order.

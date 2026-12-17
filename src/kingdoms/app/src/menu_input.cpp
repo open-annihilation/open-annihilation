@@ -5,7 +5,7 @@
 // routes pointer and key events and handles plain buttons through the
 // toolkit. The frontend handles the menu panel's keys.
 
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "gauge_images.hpp"
 #include "oa/kingdoms/ui/gui/dialog.hpp"
 #include "oa/kingdoms/ui/gui/anim_buttons.hpp"
@@ -17,7 +17,6 @@
 #include "demo.hpp"
 #include "loading.hpp"
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
-#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/hud/battle_widgets.hpp"
 #include "menu_controls.hpp"
 
@@ -31,6 +30,7 @@
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/frontend/screens.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/gui/progress_group.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
 #include "oa/kingdoms/data/languages.hpp"
@@ -61,6 +61,7 @@ namespace {
 /// The bytes the menu's records take: the desktop, its list, the panel, its
 /// children's list, one window per control with its sound row, and the
 /// names. The main menu needs under a fifth of it.
+/// Message screens and the room's nested controls share this store.
 constexpr uint32_t kStoreBytes = 256 * 1024;
 
 /// The reference of the store's first byte. References are byte positions
@@ -119,18 +120,19 @@ constexpr MovieBox kMovieBoxes[] = {
 
 /// What a control does with the pointer.
 enum class Role : uint8_t {
-    panel,        ///< the menu's own panel
-    plain_button, ///< Options and Exit
-    ready_box,    ///< the guest’s own ready check box
-    radio_button, ///< mutually exclusive choices in the unit menu
-    start_rule,   ///< random or fixed starts in solo setup
-    sight_rule,   ///< line of sight in solo setup
-    map_rule,     ///< map revealed in solo setup
-    monarch_rule, ///< whether the player can continue without a monarch
-    balance_rule, ///< the solo unit set
-    group_box,    ///< forwards notifications to the enclosing menu
-    movie_button, ///< the four movie buttons
-    other,        ///< a static, the help line included
+    panel,         ///< the menu's own panel
+    plain_button,  ///< buttons with press and release faces
+    setup_control, ///< list, slider, checkbox or stage button
+    ready_box,     ///< the guest’s own ready check box
+    radio_button,  ///< mutually exclusive choices in the unit menu
+    start_rule,    ///< random or fixed starts in solo setup
+    sight_rule,    ///< line of sight in solo setup
+    map_rule,      ///< map revealed in solo setup
+    monarch_rule,  ///< whether the player can continue without a monarch
+    balance_rule,  ///< the solo unit set
+    group_box,     ///< forwards notifications to the enclosing menu
+    movie_button,  ///< the four movie buttons
+    other,         ///< a static, the help line included
 };
 
 /// Identifies the check boxes that edit the local battle settings.
@@ -230,6 +232,26 @@ int32_t menu_key(uint32_t keycode) noexcept {
     return 0;
 }
 
+int32_t setup_key(int32_t key) noexcept {
+    constexpr auto keys = ui::gui::toolkit_rules::keys();
+    switch (key) {
+    case menu_keys::page_up:
+        return keys.page_up;
+    case menu_keys::page_down:
+        return keys.page_down;
+    case menu_keys::left:
+        return keys.left;
+    case menu_keys::right:
+        return keys.right;
+    case menu_keys::up:
+        return keys.up;
+    case menu_keys::down:
+        return keys.down;
+    default:
+        return key;
+    }
+}
+
 bool movie_hit_box(std::string_view name, HitBox& box) noexcept {
     for (const MovieBox& each : kMovieBoxes)
         if (same_name(name, each.name)) {
@@ -307,6 +329,9 @@ struct MenuInput::Records {
     ui::screens_dialogs::Screen* modal{};
     MenuInput* requester{};
     std::string notice{};
+    bool setup{};
+    /// Child index a setup screen hands to its owner. Message boxes use `activation`.
+    std::optional<std::size_t> setup_child{};
     bool main_menu{};
     MenuAction action{};
     bool adventure{};
@@ -629,6 +654,11 @@ struct MenuInput::Records {
         }
         const oa_ref32 source = event.source;
         const std::string name = name_of(source);
+        if (setup) {
+            if (const auto* sender = control(source))
+                setup_child = static_cast<std::size_t>(sender - controls.data());
+            return;
+        }
         if (adventure) {
             choice = name;
             return;
@@ -723,6 +753,10 @@ struct MenuInput::Records {
         const auto codes = gui::window_codes();
         auto& record = this->record<KingdomsWindow>(window);
         const Role kind = role(window);
+        if (kind == Role::setup_control && code == codes.left_down) {
+            gui::activate_button(desk(), record);
+            return true;
+        }
         const bool checkbox = solo_rule(kind) || kind == Role::ready_box;
         if ((kind == Role::plain_button || kind == Role::radio_button || checkbox) &&
             (code == codes.mouse_move || code == codes.left_down || code == codes.left_up ||
@@ -1030,11 +1064,19 @@ struct MenuInput::Records {
             Control made;
             made.window = window;
             made.kind = widget.kind;
-            if (modal && widget.kind == oa::formats::gui::Kind::button)
+            using Kind = oa::formats::gui::Kind;
+            if (setup) {
+                if (widget.name.text == "incbutton" || widget.name.text == "decbutton" ||
+                    widget.name.text == "sbutton")
+                    made.role = Role::setup_control;
+                else if (widget.kind == Kind::button)
+                    made.role = Role::plain_button;
+                else if (widget.kind != Kind::static_widget)
+                    made.role = Role::setup_control;
+            } else if (modal && widget.kind == Kind::button)
                 made.role = Role::plain_button;
             else if (
-                adventure && (widget.kind == oa::formats::gui::Kind::button ||
-                              widget.kind == oa::formats::gui::Kind::scroll_button)
+                adventure && (widget.kind == Kind::button || widget.kind == Kind::scroll_button)
             )
                 made.role = Role::plain_button;
             else if (widget.hittable && same_name(widget.name.text, "PlayerReady"))
@@ -1788,12 +1830,14 @@ MenuInput::MenuInput(
     GameSound* sound,
     bool adventure,
     std::string_view room_map,
-    std::string_view selected_map
+    std::string_view selected_map,
+    bool setup
 )
     : records_(std::make_unique<Records>()) {
     records_->demo = demo;
     records_->playback = sound;
     records_->adventure = adventure;
+    records_->setup = setup;
     records_->bind();
     records_->build(root, room_map, selected_map);
 }
@@ -1905,6 +1949,22 @@ void MenuInput::update(
     root.children = std::move(visible);
 }
 
+std::optional<bool> setup_rule(std::string_view name, const KingdomsMatchSettings& rules) {
+    if (same_name(name, "LineOfSight"))
+        return rules.los_on != 0;
+    if (same_name(name, "Mapping"))
+        return rules.mapping_on == 0;
+    if (same_name(name, "MonarchDeath"))
+        return rules.monarch_death == OA_KINGDOMS_MONARCH_DEATH_OFF;
+    if (same_name(name, "StartLocations"))
+        return rules.random_start_locations != 0;
+    if (same_name(name, "CheatCodes"))
+        return rules.allow_cheating != 0;
+    if (same_name(name, "CrusadesBalance"))
+        return rules.crusades_balance != 0;
+    return {};
+}
+
 void MenuInput::bind_skirmish(KingdomsMatchSettings& settings) {
     auto& r = *records_;
     r.battle_settings = &settings;
@@ -1922,7 +1982,50 @@ void MenuInput::bind_skirmish(KingdomsMatchSettings& settings) {
             child.role = Role::monarch_rule;
         else if (same_name(name, "CrusadesBalance"))
             child.role = Role::balance_rule;
+        else
+            continue;
+        // Rebuilding the desktop after a map change keeps the last released faces.
+        namespace face = oa::boneyards::ops::face;
+        r.record<KingdomsWindow>(child.window).state_index =
+            *setup_rule(name, settings) ? face::checked_up : face::unchecked_up;
     }
+}
+
+/// The panel rebuilds its visible labels, slider and map preview on a selection notice.
+bool MenuInput::navigate_list(KingdomsListBox& list, const MenuEvent& event, bool dragging) const {
+    switch (event.key) {
+    case menu_keys::home:
+    case menu_keys::end:
+    case menu_keys::up:
+    case menu_keys::down:
+    case menu_keys::page_up:
+    case menu_keys::page_down:
+        break;
+    default:
+        return false;
+    }
+    ui::gui::WindowMessage message{};
+    if (list.item_count < 2 || !chooser_message(event, dragging, message))
+        return false;
+
+    struct Page {
+        int32_t last_offset;
+        bool changed;
+    } page{list.last_visible - list.first_visible, false};
+
+    ui::gui::ListSelectHooks hooks{};
+    hooks.context = &page;
+    hooks.layout_slider = [](void* context, KingdomsListBox& box) {
+        box.last_visible = box.first_visible + static_cast<Page*>(context)->last_offset;
+    };
+    hooks.notice_selection = [](void* context, KingdomsListBox&) {
+        static_cast<Page*>(context)->changed = true;
+    };
+    hooks.choose = [](void* context, KingdomsListBox& box, int32_t row) {
+        static_cast<Page*>(context)->changed = row != box.selection;
+        box.selection = row;
+    };
+    return ui::gui::list_box_on_key(list, &message, hooks, desktop_records()) && page.changed;
 }
 
 gui::DesktopRecords MenuInput::desktop_records() const {
@@ -3105,7 +3208,8 @@ void MenuInput::apply_help(formats::gui::Widget& panel, const std::string& text)
     const auto state = static_cast<std::size_t>(line.state);
     if (line.texts.size() <= state)
         line.texts.resize(state + 1);
-    set_hover_text(line.texts[state], text);
+    if (!records_->setup || line.texts[state].text.text.empty())
+        set_hover_text(line.texts[state], text);
 }
 
 std::size_t MenuInput::help_line() const noexcept {
@@ -3149,6 +3253,10 @@ void MenuInput::point(int32_t x, int32_t y) {
 
 bool MenuInput::quit() const noexcept {
     return records_->quit;
+}
+
+std::optional<std::size_t> MenuInput::take_setup_child() noexcept {
+    return std::exchange(records_->setup_child, std::nullopt);
 }
 
 MenuAction MenuInput::take_action() noexcept {

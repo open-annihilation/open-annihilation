@@ -1,7 +1,63 @@
 # Kingdoms skirmish setup screens
 
-Kingdoms skirmish setup screens. The library is registered. The behaviour is not in it yet.
+Play the Machine opens the installed battle room. Previous remembers
+the map, the two starting sides and the favourite unit limit. Play
+checks the map's starting places, local seat, opponent and alliances.
+Editing a seat clears readiness. The roster counts assigned players,
+including watchers when checking teams. Only active players count
+towards map capacity and the minimum of two participants. The
+application receives the map, seats, total player count and rules
+together and prepares the terrain, unit definitions and unit pool. Play
+places commanders at the map starts and runs the battle clock. Escape
+returns to setup. Restart uses the same edited room.
 
-Target `oa-kingdoms-ui-screens-skirmish`, header `oa/kingdoms/ui/screens_skirmish.hpp`, namespace `oa::kingdoms::ui::screens_skirmish`.
+The local list combines maps from the installation and separate packages
+by internal name. It lists each name once, in case-insensitive order,
+when both the map description and terrain are present. Package artwork
+stays outside the normal search. With no list or slider focused, Up,
+Down, Home, End, Page Up and Page Down move the map selection. The mouse
+wheel also changes the selection over the map list. The host and guest
+dialogs keep their own mounted map order.
 
-`module_present` reports that the library is linked. The test `kingdoms-ui-screens-skirmish` checks that.
+The application owns a `Battle` and `PlayerProfiles` across visits. Give
+these, the live options and the mounted files to `Setup`. Its panel contains the visible
+controls in canvas coordinates. The desktop sends pointer presses, moves,
+releases, activations and keys to that panel. The room and dialog handlers
+resolve the sender in the current panel. Each list has its own range,
+thumb, page and capture. A press focuses that list or the unit limit for
+Page Up, Page Down and the arrow keys until focus changes. Rows reaching
+the lower edge stay hidden. Drawing, highlighting and clicks use the
+same row positions. The description list uses the row template's font,
+width and height.
+
+* Options opens a copy of the running application's settings. OK applies
+  the checked values to the mixer and to the settings used by Play and
+  Restart. Cancel discards the copy. The installed Interface, Music, Sound
+  and Visual pages provide checkboxes. Other controls await the full
+  Options screen.
+* Load Game asks the application for the shared saved-game chooser in
+  skirmish mode. It uses the active profile and delivers a validated
+  selection to the session receiver. An empty list reports
+  `NO_SAVED_GAMES`. Dismissing either dialog preserves the roster, map
+  and rules. Resuming the simulation belongs to the match owner.
+* The multiplayer room supplies Map for the host and View Map for a guest.
+  A double click accepts a choice. Cancel restores the previous map.
+  The application handles live network sessions separately.
+* Change User opens the player dialog over the Book of Darien. Player
+  names are folders under the Kingdoms save directory. The current name
+  lasts for the session. A confirmed deletion moves the folder under a
+  hidden numbered directory that keeps its saved games intact.
+
+The headless input file accepts `battlemenusingle`, `battlemenumulti`,
+`bod`, `choosemap`, `viewmap` and `playerdialogue` as its menu. The
+last three open with the corresponding caller behind them. The campaign
+and multiplayer panels here provide the dialog entry and return paths
+while their own modules are under construction.
+
+The skirmish tests cover the installed controls, the roster, paging and
+dragging, the saved-game bank and dialog results. The native menu check
+drives the application from the main menu through setup to a live match
+and exercises the map and campaign dialogs. The headless setup snapshot
+shows the composed panel before the window pointer is drawn. The native
+check compares both complete map dialogs including the dimmed host or
+guest room, and the interior of the host dialog separately.

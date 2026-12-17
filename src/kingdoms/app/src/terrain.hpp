@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "menu_event.hpp"
+#include "oa/kingdoms/app/menu_event.hpp"
 #include "oa/app/shell/ground_picture.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 
@@ -22,6 +22,10 @@ class AssetStore;
 
 namespace oa::kingdoms {
 struct KingdomsMatchSettings;
+}
+
+namespace oa::kingdoms::ui::screens_skirmish {
+struct Battle;
 }
 
 namespace oa::kingdoms::app {
@@ -83,9 +87,9 @@ map_preview(const AssetStore& store, const std::string& name, int32_t width, int
 /// @param trace_digest destination for a match trace, empty for none
 /// @param sound_device session audio, null for silent playback
 /// @param sides requested player and computer names, null for the default seats
-/// @param lan network room supplying its own settings, null for local games
 /// @param solo_rules solo skirmish settings, null for the standard rules
 /// @param language interface language for loading and battle captions
+/// @param battle the edited room, null for fixed or campaign starts
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story the selected chapter, empty for a map under maps
 /// @return the reason the view could not be drawn, empty on success
@@ -108,7 +112,8 @@ map_preview(const AssetStore& store, const std::string& name, int32_t width, int
     LanRoom* lan = nullptr,
     GameSound* sound_device = nullptr,
     const KingdomsMatchSettings* solo_rules = nullptr,
-    const std::string& language = {}
+    const std::string& language = {},
+    const ui::screens_skirmish::Battle* battle = nullptr
 );
 
 } // namespace oa::kingdoms::app

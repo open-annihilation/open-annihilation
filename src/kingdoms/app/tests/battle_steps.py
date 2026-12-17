@@ -48,7 +48,7 @@ def darien_steps():
 
 
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
-          region=None, preferences=None, preferences_file=None, size=(640, 480)):
+          region=None, preferences=None, preferences_file=None, size=(640, 480), menu=None):
     """Pin the entire native PPM and verify the matching report from this run."""
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
@@ -56,6 +56,8 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
         inputs = home / "events.json"
         events = [{"frame": i, "events": step} for i, step in enumerate(steps, 1) if step]
         script = {"steps": events}
+        if menu:
+            script["menu"] = menu
         if display:
             script.update(display)
         if moves:

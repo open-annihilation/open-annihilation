@@ -7,7 +7,7 @@
 // asked to close.
 #pragma once
 
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 
 #include "input_events.hpp"
 

@@ -40,8 +40,11 @@ InputScript read_input_script(std::string_view text) {
         const auto* name = menu->string();
         if (name == nullptr)
             return refused("The input file's menu must be a name.");
-        if (*name != "mainmenu" && *name != "mainmenu1")
-            return refused("The input file's menu must be mainmenu or mainmenu1.");
+        if (*name == "battlemenusingle" || *name == "choosemap" || *name == "viewmap" ||
+            *name == "playerdialogue" || *name == "bod" || *name == "battlemenumulti")
+            script.setup = *name;
+        else if (*name != "mainmenu" && *name != "mainmenu1")
+            return refused("The input file names an unavailable menu.");
         script.earlier_menu = *name == "mainmenu";
     }
     if (const auto* match = parsed->find("skirmish")) {

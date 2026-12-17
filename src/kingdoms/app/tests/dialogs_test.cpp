@@ -3,7 +3,7 @@
 
 // The installed message boxes use the same desktop and frame path as the menu.
 #include "input_script.hpp"
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "runtime.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"

@@ -17,7 +17,8 @@
 #include "lan.hpp"
 #include "match_display.hpp"
 #include "menu_controls.hpp"
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "match_keys.hpp"
 #include "match_motion.hpp"
 #include "match_radar.hpp"
@@ -240,8 +241,8 @@ constexpr std::size_t occupied_seats = 2;
 constexpr int32_t scale = formats::tnt::layout::attribute_cell_pixels;
 constexpr int32_t start_marker = 1;
 constexpr uint32_t normal_clock_scale = 30;
-// The largest installed chapter requests 500 units for each of the ten seats.
-constexpr int32_t max_seat_units = 500;
+// Match storage covers the full range of the room's unit slider.
+constexpr int32_t max_seat_units = OA_KINGDOMS_UNIT_MODULUS_MAX;
 constexpr std::size_t slot_count = pool::seat_windows * max_seat_units + 1;
 
 /// The display clock and match load timer have a common origin.
@@ -1456,6 +1457,46 @@ bool read_features(const AssetStore& store, const formats::tnt::Map& terrain, Se
     return features::load_feature_names(setup.feature_files, names, &setup.scenery, &context);
 }
 
+/// Transfer active seats to the live store. A watcher contributes to the room
+/// total but takes neither a start marker nor a commander in the local match.
+std::string take_room(Setup& setup, const ui::screens_skirmish::Battle& room) {
+    const auto& roster = room.game;
+    if (roster.local_seat != 0 || !roster.players[0].occupied ||
+        roster.players[OA_KINGDOMS_PLAYER_COUNT].occupied)
+        return "Invalid local roster.";
+    setup.rules = room.rules;
+    setup.game.player_count = roster.player_count;
+    size_t participants = 0;
+    size_t assigned = 0;
+    for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
+        const auto& seat = roster.players[i];
+        if (!seat.occupied)
+            continue;
+        if (seat.index != i || seat.player_info != i + 1 ||
+            seat.status != (i ? tick::seat_mode_remote : tick::seat_mode_local))
+            return "Invalid skirmish seat.";
+        ++assigned;
+        const auto& data = room.info[i];
+        if (data.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) {
+            if (!i)
+                return "The local player needs a start.";
+            continue;
+        }
+        if (data.side >= setup.game.side_count || data.colour >= OA_KINGDOMS_PLAYER_COUNT ||
+            !setup.game.sides[data.side].commander[0])
+            return "Invalid skirmish side or colour.";
+        setup.game.players[i] = seat;
+        setup.info[i] = data;
+        setup.info[i].unit_modulus_low = static_cast<uint16_t>(setup.rules.unit_modulus);
+        ++participants;
+    }
+    if (participants < 2 || assigned != roster.player_count)
+        return "Invalid skirmish player count.";
+    set_solo_balance(setup.info[0], setup.rules);
+    setup.markers.resize(participants);
+    return {};
+}
+
 /// Bytes of one definition opened from the mounted game data.
 struct OpenedDefinition {
     const AssetStore* store{};
@@ -1675,8 +1716,10 @@ bool computer_roster_name(Setup& setup, uint32_t match_seed, std::span<char> lab
 }
 
 /// Opens the empty unit windows with the skirmish seat order.
-void open_pool(Setup& setup, units::UnitEnv& env, std::optional<uint32_t> match_seed) {
-    if (!setup.chapter && !setup.room) {
+void open_pool(
+    Setup& setup, units::UnitEnv& env, bool fixed_seats, std::optional<uint32_t> match_seed
+) {
+    if (fixed_seats) {
         setup.game.player_count = occupied_seats;
         // The roster labels every seat, and gives a vacant seat no network id,
         // before the occupied seats are named. The local label is written over
@@ -1729,7 +1772,7 @@ void open_pool(Setup& setup, units::UnitEnv& env, std::optional<uint32_t> match_
     );
 }
 
-/// Resolves the two fixed map starts through the same script interface as placement.
+/// Resolves the map starts through the same script interface as placement.
 bool read_marker(
     Setup& setup, const formats::ota::MapMarker& source, uint8_t seat, sim::map::CellPoint& point
 ) {
@@ -10479,7 +10522,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     constexpr std::size_t grid_alignment = 8;
     const auto bytes = (setup.sight_words.size() + grid_alignment - 1) & ~(grid_alignment - 1);
     for (std::size_t i = 0; i < setup.los.size(); ++i) {
-        if (i >= occupied_seats && !setup.selected.seats[i].present)
+        if (!setup.game.players[i].occupied && !setup.selected.seats[i].present &&
+            (!setup.chapter || i >= occupied_seats))
             continue;
         setup.los[i].resize(bytes);
         setup.load.grids[i] = setup.los[i];
@@ -12378,10 +12422,17 @@ std::string ui_start_match_loading(Setup& setup, std::ostream& out) {
     if (setup.chapter)
         out << "Loading: " << setup.chapter->player << ", " << setup.rules.unit_modulus
             << " units per seat\n";
-    else
-        out << "Loading: " << game.players[0].name << " / " << game.players[1].name
-            << ", acknowledgements " << game.loaded_ack[0] << ',' << game.loaded_ack[1] << ", gate "
-            << +game.loaded_gate << '\n';
+    else {
+        out << "Loading: ";
+        for (const auto& player : game.players)
+            if (player.occupied)
+                out << (player.index ? " / " : "") << player.name;
+        out << ", acknowledgements ";
+        for (const auto& player : game.players)
+            if (player.occupied)
+                out << (player.index ? "," : "") << game.loaded_ack[player.index];
+        out << ", gate " << +game.loaded_gate << '\n';
+    }
     tick::sim_time_match_load(game, setup.clock, 0, setup.start, setup.hooks);
     if (game.plot_load_percent == 100)
         out << "Terrain loaded: " << setup.terrain.tile_set.count << " sections, "
@@ -13722,9 +13773,13 @@ std::string check_match(
     LanRoom* lan,
     GameSound* sound_device,
     const KingdomsMatchSettings* solo_rules,
-    const std::string& language
+    const std::string& language,
+    const ui::screens_skirmish::Battle* battle
 ) {
     completed = false;
+    if (battle && (battle->rules.unit_modulus < OA_KINGDOMS_UNIT_MODULUS_MIN ||
+                   battle->rules.unit_modulus > max_seat_units))
+        return "Invalid unit limit.";
     if (!story && !metadata.has_scenario.empty() && metadata.has_scenario != "0")
         return "A scripted map cannot use fixed skirmish starts.";
     auto state = lan ? nullptr : std::make_unique<MatchState>();
@@ -13836,7 +13891,10 @@ std::string check_match(
             return error;
     } else if (!second)
         return "Missing second skirmish start.";
-    if (!story && sides) {
+    if (battle) {
+        if (auto error = take_room(*setup, *battle); !error.empty())
+            return error;
+    } else if (!story && sides) {
         const auto playable = [&game](const std::string& name) -> int32_t {
             for (int32_t i = 0; i < game.side_count; ++i) {
                 const auto& side = game.sides[i];
@@ -13885,7 +13943,7 @@ std::string check_match(
         setup->definitions.push_back(type.def);
 
     auto& env = setup->env;
-    open_pool(*setup, env, seed);
+    open_pool(*setup, env, !story && !battle && !lan, seed);
     const auto& map = *terrain.kingdoms;
     setup->window_width = static_cast<int32_t>(display_width);
     setup->window_height = static_cast<int32_t>(display_height);
@@ -13936,6 +13994,9 @@ std::string check_match(
             << env.def_count - 1 << " unit types, " << game.feature_def_count << " feature types\n"
             << "Unit pool: " << env.unit_count << " slots, " << game.units_per_player
             << " per seat, one spare\n";
+        if (battle)
+            out << "Players: " << game.player_count << '\n';
+        size_t ordinal = 0;
         for (const auto& player : game.players) {
             if (player.occupied == 0)
                 continue;
@@ -13949,9 +14010,29 @@ std::string check_match(
                 return "Missing movement class for " + std::string(side.commander) + ".";
             char key[sizeof(KingdomsUnitDef::unitname)];
             sim::core::commands::sim_copy_unit_def_name(key, env.defs, unit->def.id);
-            const auto& marker = player.index == 0 ? first : *second;
+            const auto* start = ordinal == 0 ? &first : second;
+            if (ordinal >= occupied_seats) {
+                const auto label = "StartPos" + std::to_string(ordinal + 1);
+                const auto& markers = metadata.kingdoms_map->specials;
+                const auto it = std::find_if(markers.begin(), markers.end(), [&](const auto& item) {
+                    return same_name(item.special_what, label);
+                });
+                if (it == markers.end() || it->x < 0 || it->z < 0 ||
+                    it->x >= static_cast<int32_t>(map.width) ||
+                    it->z >= static_cast<int32_t>(map.height))
+                    return "Missing or invalid " + label + ".";
+                start = &*it;
+            }
+            const auto& marker = *start;
+            if (battle) {
+                const auto team =
+                    sim::core::phases::info_alliance_mark(setup->info[player.player_info - 1]).mark;
+                word(hash, team);
+                out << "Player " << +player.index << ": " << player.name << ", colour "
+                    << +info.colour << ", team " << +team << '\n';
+            }
             sim::map::CellPoint point{};
-            if (!read_marker(*setup, marker, player.index, point))
+            if (!read_marker(*setup, marker, static_cast<uint8_t>(ordinal++), point))
                 return "Start marker outside the world coordinate range.";
             const int32_t x = point.x;
             const int32_t z = point.z;
@@ -14070,10 +14151,10 @@ std::string check_match(
         out << "Mission started. Live units: " << *live_count << ".\n";
     } else {
         const auto& script = setup->load.script_hooks.owner;
-        for (std::size_t i = 0; i < occupied_seats; ++i) {
+        for (std::size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
             const auto& seat = game.players[i];
             if (!seat.occupied)
-                return "Missing skirmish seat " + std::to_string(i) + ".";
+                continue;
             const auto side = script.player_info(script.context, seat)->side;
             const auto id = script.type_id(script.context, game.sides[side].commander);
             if (lan && i != game.local_seat) {

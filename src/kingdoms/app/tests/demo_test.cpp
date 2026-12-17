@@ -5,7 +5,7 @@
 #include "oa/kingdoms/app/start.hpp"
 
 #include "demo.hpp"
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "stand_in_menu.hpp"
 
 #include "oa/formats/gui.hpp"

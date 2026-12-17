@@ -10,6 +10,10 @@
 #include <span>
 #include <string_view>
 
+namespace oa {
+class AssetStore;
+}
+
 namespace oa::kingdoms::data::campaign_runtime::progress {
 
 #pragma pack(push, 1)
@@ -135,6 +139,14 @@ struct ExpansionHooks {
 /// @param hooks option and file services for the first check
 /// @return the remembered byte, set to one on success and zero on failure
 [[nodiscard]] uint8_t campaign_has_iron_plague(ExpansionCache& cache, const ExpansionHooks& hooks);
+
+/// Checks the campaign files mounted for the active installation.
+/// @param store mounted files
+/// @param[in,out] cache shared by visits to the same installation
+/// @param suppressed whether to hide expansion content for this run
+/// @return true if both books are available and enabled
+[[nodiscard]] bool
+iron_plague_installed(const AssetStore& store, ExpansionCache& cache, bool suppressed);
 
 /// How many routines of this unit are named and still have no body.
 inline constexpr std::size_t not_implemented_count = 1;

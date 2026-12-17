@@ -20,6 +20,9 @@
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -113,17 +116,31 @@ struct Runtime {
     /// Main menu kept under the pause or setup menu, when open.
     std::shared_ptr<MenuInput> covered_menu{};
     oa::formats::gui::Widget panel_root{};
+    /// The skirmish setup's edited room. The score handoff uses `room`.
+    std::unique_ptr<ui::screens_skirmish::Battle> setup_battle{
+        std::make_unique<ui::screens_skirmish::Battle>()
+    };
+    ui::screens_skirmish::PlayerProfiles player_profiles{};
+    std::unique_ptr<ui::screens_skirmish::Setup> skirmish{};
+    /// The list row last pressed in setup, for a second press on the same row.
+    int32_t setup_row{-1};
+    std::optional<formats::gui::Widget> caller{};
+    std::string network_map{};
+    std::optional<size_t> last_list{};
+    int32_t last_x{}, last_y{};
+    /// The frame of the last setup list press.
+    size_t setup_press{};
     bool in_setup{};
+    /// Both seats keep their choice until the player leaves setup.
+    SkirmishSides seats{};
+    /// The solo setup keeps its rules through map changes and restarts.
+    KingdomsMatchSettings skirmish_rules{};
     std::optional<ui::screens_ingame_menus::Binding> binding{};
     ui::screens_ingame_menus::Destination dialog{ui::screens_ingame_menus::Destination::pause};
     std::unique_ptr<ui::screens_loadsave::Chooser> chooser{};
     const ui::screens_loadsave::SaveSession* saves{};
     ui::screens_loadsave::SaveMode pause_mode{};
     bool dragging{};
-    /// Both seats keep their choice until the player leaves setup.
-    SkirmishSides seats{};
-    /// The solo setup keeps its rules through map changes and restarts.
-    KingdomsMatchSettings skirmish_rules{};
     std::vector<std::pair<uint8_t, std::string>> playable_sides{};
     std::vector<std::string> maps{};
     KingdomsListBox map_list{};

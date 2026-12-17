@@ -14,6 +14,7 @@
 #include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/present/terrain.hpp"
 #include "oa/kingdoms/present/terrain_cache.hpp"
 
@@ -49,35 +50,6 @@ bool read_texture(void* context, uint32_t name, std::vector<uint8_t>& bytes) {
     return true;
 }
 
-/// Find a map by its internal name. Keep the two files together and the
-/// rest of the package out of the installation's unit and art lookups.
-std::string read_map_package(
-    const AssetStore& store,
-    const std::string& base,
-    std::optional<AssetData>& description,
-    std::optional<AssetData>& terrain
-) {
-    const auto file = base + ".ota";
-    const auto ground = base + ".tnt";
-    for (const auto& root : store.loose_roots()) {
-        for (const auto& path : kingdoms_map_packages(root)) {
-            auto opened = open_hpi_file(path);
-            if (!opened.ok() || !opened.value->lookup(file))
-                continue;
-            auto text = opened.value->read(file);
-            if (!text.ok())
-                return file + ": " + text.error.message;
-            auto data = opened.value->read(ground);
-            if (!data.ok())
-                return ground + ": " + data.error.message;
-            description = AssetData{std::move(*text.value), path, true};
-            terrain = AssetData{std::move(*data.value), path, true};
-            return {};
-        }
-    }
-    return {};
-}
-
 /// Keeps the selected description and terrain from the same installed map package.
 struct MapFiles {
     std::string file, ground;
@@ -94,7 +66,8 @@ struct MapFiles {
         description = store.read_if_present(file);
         if (!description && !story) {
             const auto packaged = "kmap/" + name;
-            if (auto error = read_map_package(store, packaged, description, terrain);
+            if (auto error =
+                    ui::screens_skirmish::read_map_package(store, packaged, description, terrain);
                 !error.empty())
                 return error;
             if (description) {
@@ -183,7 +156,8 @@ std::string check_terrain(
     LanRoom* lan,
     GameSound* sound_device,
     const KingdomsMatchSettings* solo_rules,
-    const std::string& language
+    const std::string& language,
+    const ui::screens_skirmish::Battle* battle
 ) {
     match_completed = false;
     MapFiles files;
@@ -258,7 +232,8 @@ std::string check_terrain(
             lan,
             sound_device,
             solo_rules,
-            language
+            language,
+            battle
         );
         if (!problem.empty())
             return problem;

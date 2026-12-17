@@ -3,7 +3,7 @@
 
 // Check the route from application input to the active profile's save requests.
 #include "oa/kingdoms/app/start.hpp"
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
@@ -113,6 +113,87 @@ void activation(const fs::path& installed) {
         (void)menu.handle({MenuEvent::Kind::move, 0, 0});
         OA_CHECK(menu.take_choice().empty());
     }
+}
+
+// Open the editable room by name. Play the Machine is the installed panel.
+// A campaign profile stays in campaign mode when this room loads a game.
+void room_requests(const fs::path& installed) {
+    const auto home = oa::test::make_scratch_directory("kingdoms-room-load");
+    std::vector<SaveRequest> received;
+    SaveSession session{home / "Marin", SaveMode::campaign, "Marin", [&](const SaveRequest& r) {
+                            received.push_back(r);
+                        }};
+    Launch launch;
+    launch.folder = installed;
+    launch.saves = &session;
+    launch.headless = true;
+    launch.skip_intro = true;
+    launch.mute = true;
+    launch.input_events = home / "events.json";
+    launch.snapshot = home / "room.ppm";
+    launch.frame_limit = 9;
+    const auto visit = [&](std::string_view answer, std::string_view notice) {
+        received.clear();
+        std::ofstream events(launch.input_events);
+        events << R"({"menu":"battlemenusingle","steps":[)";
+        int frame = 1;
+        const auto click = [&](int x, int y) {
+            events << R"({"frame":)" << frame++ << R"(,"events":[{"kind":"pointer_move","x":)" << x
+                   << R"(,"y":)" << y << R"(},{"kind":"button_down"},{"kind":"button_up"}]},)";
+        };
+        click(238, 374);
+        click(565, 221);
+        click(330, 70);
+        click(132, 420);
+        events << R"({"frame":5,"events":[)" << answer
+               << R"(]},{"frame":6,"events":[{"kind":"pointer_move","x":4,"y":4}]}]})";
+        events.close();
+        std::ostringstream report;
+        auto* previous = std::cout.rdbuf(report.rdbuf());
+        const int status = run(launch);
+        std::cout.rdbuf(previous);
+        OA_CHECK(status == 0);
+        const auto output = report.str();
+        OA_CHECK(output.find("Opened battlemenusingle.") != std::string::npos);
+        OA_CHECK(output.find(notice) != std::string::npos);
+        OA_CHECK(
+            (output.find("OA screen loadgame") == std::string::npos) == (notice == "NO_SAVED_GAMES")
+        );
+        OA_CHECK(output.find("The preview has no battle") == std::string::npos);
+        OA_CHECK(session.mode == SaveMode::campaign);
+        std::ifstream picture(launch.snapshot, std::ios::binary);
+        OA_CHECK(picture.good());
+        return std::string(std::istreambuf_iterator<char>(picture), {});
+    };
+    const auto room = visit("", "NO_SAVED_GAMES");
+    OA_CHECK(received.empty() && !fs::exists(session.folder));
+    fs::create_directory(session.folder);
+    for (const auto* file : {"Highwater.tak", "hIgHwAtErExPBook.TaK", "other.sav"})
+        std::ofstream(session.folder / file) << "reserved";
+    OA_CHECK(visit("", "NO_SAVED_GAMES") == room && received.empty());
+    const auto game = session.folder / "Sea Fort.tak";
+    std::ofstream(game) << "truncated";
+    constexpr auto enter = R"({"kind":"key_down","scancode":40,"keycode":13})";
+    constexpr auto cancel = R"({"kind":"key_down","scancode":41,"keycode":27})";
+    OA_CHECK(visit(enter, "SAVED_GAME_CURRUPT") == room && received.empty());
+    test::write_bank(game, "Aramon", "Terrace", "Abnar's Terrace.ota", 1);
+    oa::AssetStore assets(installed);
+    assets.discover(oa::kingdoms_discovery_plan());
+    Chooser chooser(assets, session, "LoadGame");
+    std::vector<std::string> names;
+    for (const auto& row : chooser.panel().children)
+        if (row.name.text == "FileName")
+            names.push_back(row.texts.at(static_cast<size_t>(row.state)).text.text);
+    OA_CHECK(names == std::vector<std::string>{"Sea Fort"});
+    OA_CHECK(visit("", "OA screen loadgame") != room && received.empty());
+    OA_CHECK(visit(cancel, "OA screen loadgame") == room && received.empty());
+    OA_CHECK(visit(enter, "OA screen loadgame") == room);
+    OA_CHECK(
+        received.size() == 1 && received.front().loading &&
+        received.front().mode == SaveMode::skirmish && received.front().path == game &&
+        received.front().max_units == 321
+    );
+    fs::remove_all(home);
 }
 
 void requests(const fs::path& installed) {
@@ -266,6 +347,7 @@ int main() {
     if (!installed.empty()) {
         activation(installed);
         requests(installed);
+        room_requests(installed);
     } else if (oa::test::kingdoms_game_data_required())
         (void)oa::test::require_kingdoms_game_directory("the Kingdoms pause menu");
     return oa::test::check_exit_status();

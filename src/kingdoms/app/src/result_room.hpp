@@ -4,7 +4,7 @@
 #pragma once
 
 #include "input_script.hpp"
-#include "menu_input.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/ui/screens_endgame.hpp"
 
 #include <string>

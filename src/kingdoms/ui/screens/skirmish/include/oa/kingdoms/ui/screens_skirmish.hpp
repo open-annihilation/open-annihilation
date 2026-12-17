@@ -1,14 +1,155 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms skirmish setup screens. The library is registered. The behaviour is not in it yet.
+// Installed battle room, map and player screens.
 #pragma once
+
+#include "oa/formats/gui.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/core/ui.h"
+#include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/platform/options.hpp"
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::ui::screens_skirmish {
 
-/// Reports that this library is linked into the program.
-///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+struct Battle;
+struct PlayerProfiles;
+
+/// Lists the available maps by internal name.
+/// @param store mounted game files
+/// @param local include paired maps from packages and sort by name
+/// @return map names in list order
+[[nodiscard]] std::vector<std::string> map_names(const AssetStore& store, bool local);
+
+/// Reads a map package without mounting its other files.
+/// @param store installed game roots
+/// @param base internal path without the extension
+/// @param[out] description map settings when found
+/// @param[out] terrain matching ground data when found
+/// @return an error for an unreadable map, empty on success or no match
+[[nodiscard]] std::string read_map_package(
+    const AssetStore& store,
+    const std::string& base,
+    std::optional<AssetData>& description,
+    std::optional<AssetData>& terrain
+);
+
+/// Reads one complete panel or dialog from the installed screen files.
+/// @param store mounted game files
+/// @param name screen file stem
+/// @param[out] root the single root and all of its children on success
+/// @return false if the file is absent, malformed or ambiguous
+[[nodiscard]] bool
+load_screen(const AssetStore& store, std::string_view name, formats::gui::Widget& root);
+
+/// Searches the root and its descendants in file order.
+/// @param[in,out] root start of the search
+/// @param name exact control name
+/// @return the first match or null
+[[nodiscard]] formats::gui::Widget* find(formats::gui::Widget& root, std::string_view name);
+
+/// The active panel or dialog. Closing a dialog leaves its caller in charge.
+enum class Page { room, choose_map, view_map, players, options };
+
+/// Actions that leave the setup screens.
+enum class Outcome { stay, back, play, accepted, cancelled, load, applied, failed };
+
+/// Owns the open screen and the map selection shared with its dialogs.
+class Setup {
+  public:
+
+    /// Wraps a caption with the desktop's installed font and line width.
+    using Wrap = std::function<void(const formats::gui::Widget&, std::string&)>;
+
+    /// Keeps the game files available while this screen is open.
+    /// @param store mounted files, which outlive the setup
+    /// @param[in,out] battle startup records retained between visits
+    /// @param[in,out] profiles the campaign's named users
+    /// @param[in,out] options application settings, updated only on OK
+    /// @param wrap desktop font service, empty for text with explicit breaks
+    Setup(
+        const AssetStore& store,
+        Battle& battle,
+        PlayerProfiles& profiles,
+        platform::Options& options,
+        Wrap wrap = {}
+    );
+    /// Releases the open screen and its pictures.
+    ~Setup();
+
+    /// Opens the requested screen with the current map or player selected.
+    /// @param page screen to load
+    /// @param current map or player name, empty for the default
+    /// @return true if the controls were loaded and bound
+    [[nodiscard]] bool open(Page page, std::string_view current = {});
+
+    /// Returns the screen taking input.
+    /// @return current page
+    [[nodiscard]] Page page() const;
+
+    /// Returns the panel with its visible children in drawing order.
+    /// @return panel valid until the next change
+    [[nodiscard]] const formats::gui::Widget& panel() const;
+
+    /// Returns the chosen map or player name.
+    /// @return current selection
+    [[nodiscard]] std::string selection() const;
+
+    /// Finds the list row under the pointer.
+    /// @param index child in drawing order
+    /// @param x pointer column
+    /// @param y pointer row
+    /// @return item index, or -1 outside a visible list row
+    [[nodiscard]] int32_t list_row(std::size_t index, int32_t x, int32_t y) const;
+
+    /// Activates a control by its index in the panel.
+    /// @param index child in drawing order
+    /// @param x pointer column
+    /// @param y pointer row
+    /// @param twice true on a list double click
+    /// @return action for the enclosing menu
+    [[nodiscard]] Outcome click(std::size_t index, int32_t x, int32_t y, bool twice = false);
+
+    /// Offers a pointer press to the active sliders.
+    /// @param index child under the pointer
+    /// @param x pointer column
+    /// @param y pointer row
+    /// @return true when a slider took the press
+    bool press(std::size_t index, int32_t x, int32_t y);
+    /// Moves a captured slider.
+    /// @param x pointer column
+    /// @param y pointer row
+    /// @return true if the slider handled the move
+    bool move(int32_t x, int32_t y);
+    /// Releases slider capture.
+    /// @return true if a slider held capture
+    bool release();
+
+    /// Moves the room's map selection unless a slider has keyboard focus.
+    /// @param navigate desktop key or wheel handler for the map list
+    /// @return true when the selected map changed
+    [[nodiscard]] bool navigate_maps(const std::function<bool(KingdomsListBox&)>& navigate);
+
+    /// Handles a key in the current dialog.
+    /// @param code character or navigation key
+    /// @return action for the enclosing menu
+    [[nodiscard]] Outcome key(int32_t code);
+
+    /// Draws the selected map and the list highlight over the panel background.
+    /// @param[in,out] frame menu canvas
+    void draw(present::surface::Frame& frame) const;
+
+  private:
+
+    struct State;
+    std::unique_ptr<State> state_;
+};
 
 } // namespace oa::kingdoms::ui::screens_skirmish
