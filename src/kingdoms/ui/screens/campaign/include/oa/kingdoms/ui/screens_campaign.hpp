@@ -37,6 +37,12 @@ struct BookOptions {
     Progress* progress{}; ///< Session marks, or null for an independent visit.
 };
 
+/// Checks the two expansion tables and the first playable map.
+/// @param store mounted game files
+/// @param suppressed whether the player's options hide the expansion
+/// @return true when the expansion can be offered
+[[nodiscard]] bool expansion_installed(const AssetStore& store, bool suppressed);
+
 /// Selects the illustration for a chapter.
 /// @param file campaign file name
 /// @param index zero-based chapter

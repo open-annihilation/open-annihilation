@@ -181,6 +181,11 @@ void ui_handle_diplomacy_buttons(
     ActionHooks& hooks
 );
 
+/// Whether this seat has a row in the host's player controls.
+/// @param player seat to check
+/// @param hooks match widget store
+bool boot_candidate(const KingdomsPlayer& player, const ActionHooks& hooks);
+
 /// Appends the digits of checked seats in player order.
 /// @param[in,out] panel multiplayer controls
 /// @param game seats to scan

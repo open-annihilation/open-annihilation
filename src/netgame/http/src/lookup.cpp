@@ -3,7 +3,7 @@
 
 // A name lookup on a detached thread, so cancel and the connect limit stay honest.
 
-#include "lookup.hpp"
+#include "oa/netgame/http/lookup.hpp"
 
 #include "oa/base/threads.hpp"
 #include "oa/formats/url.hpp"

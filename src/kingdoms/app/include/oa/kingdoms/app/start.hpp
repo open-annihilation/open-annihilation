@@ -5,8 +5,9 @@
 // background picture, controls and pointer are drawn into the 16-bit frame
 // and presented in a window through the shell's renderer host. The pointer
 // hovers and presses the controls, the help line names the one under it,
-// Play the Machine opens skirmish setup, Credits plays over the menu,
-// and Exit ends the game. Unsupported options are refused before loading.
+// PlayPlayer opens multiplayer, Play the Machine opens skirmish setup,
+// Credits plays over the menu, and Exit ends the game. Unsupported options
+// are refused before loading.
 #pragma once
 
 #include "oa/app/shell/game_starts.hpp"
@@ -18,6 +19,10 @@
 #include <span>
 #include <string>
 #include <string_view>
+
+namespace oa::kingdoms::ui::screens_multiplayer {
+struct Session;
+}
 
 namespace oa::kingdoms::ui::screens_loadsave {
 struct SaveSession;
@@ -60,6 +65,11 @@ struct Launch {
     /// Requested skirmish display size in pixels, zero for the default view.
     int match_width{};
     int match_height{};
+    /// Multiplayer services owned by the running game for this launch.
+    ui::screens_multiplayer::Session* multiplayer{};
+    /// Active profile id and optional Kingdoms user folder.
+    std::string mod_id{};
+    std::filesystem::path user_folder{};
     /// Directory holding an isolated player's SavedGames, empty for installed profiles.
     std::filesystem::path profiles{};
     /// Clock for movie playback and pointer timing. Empty selects the platform clock.
@@ -93,6 +103,7 @@ struct Launch {
 /// window, or from `input_events` (menu_input.hpp says what they do): Exit
 /// ends the run, Credits plays a movie and Play the Machine opens setup. Play checks the same
 /// start as the headless run. A blocked start stays on the setup screen.
+/// PlayPlayer opens the multiplayer connection screen.
 ///
 /// Without `headless` the start opens a window through the shell's renderer
 /// host and presents the frame in it, frame after frame, until the window

@@ -24,6 +24,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-options oa-ui-key-bindings oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui oa-kingdoms-ui-gui
+  oa-kingdoms-ui-screens-multiplayer oa-app-shell-user-folder
   oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
@@ -221,6 +222,12 @@ if(BUILD_TESTING)
   # The main menu's pointer and keys over its window records: what the
   # pointer hovers, presses and releases, the help line, the movie buttons'
   # hit boxes, Exit, the keys, and the input file's steps.
+  add_library(oa-kingdoms-app-multiplayer-fixture STATIC tests/multiplayer_fixture.cpp)
+  add_library(oa::kingdoms::app::multiplayer_fixture ALIAS oa-kingdoms-app-multiplayer-fixture)
+  target_include_directories(oa-kingdoms-app-multiplayer-fixture PUBLIC tests/include PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-multiplayer-fixture PUBLIC oa-kingdoms-ui-screens-multiplayer
+    PRIVATE oa-kingdoms-app oa-test-support oa-options)
+
   add_executable(oa-kingdoms-app-input-test tests/menu_input_test.cpp)
   target_include_directories(oa-kingdoms-app-input-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-input-test PRIVATE oa-kingdoms-app oa-formats-gui oa-kingdoms-ui-gui
@@ -242,6 +249,7 @@ if(BUILD_TESTING)
     oa-kingdoms-ui-screens-campaign oa-kingdoms-data-campaign oa-kingdoms-sim-scenario oa-base-sha256 oa-kingdoms-platform
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-ui-screens-movies
+    oa-kingdoms-ui-screens-multiplayer
     oa-kingdoms-ui-screens-loadsave
     oa-formats-gui oa-audio-output oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-kingdoms-ui-shell
     oa-platform-shims oa-platform-preferences oa-base-bytes oa-kingdoms-data-languages)
@@ -252,6 +260,7 @@ if(BUILD_TESTING)
     add_executable(oa-kingdoms-app-sound-test tests/game_sound_test.cpp)
     target_include_directories(oa-kingdoms-app-sound-test PRIVATE src)
     target_link_libraries(oa-kingdoms-app-sound-test PRIVATE oa-kingdoms-app oa-audio-sdl ${oa_kingdoms_app_test_pattern}
+      oa-kingdoms-ui-screens-multiplayer
       oa-kingdoms-ui-screens-options oa-platform-display-modes
       oa-kingdoms-audio-sound oa-kingdoms-audio-music oa-kingdoms-platform oa-platform-preferences
       oa-kingdoms-ui-screens-loadsave

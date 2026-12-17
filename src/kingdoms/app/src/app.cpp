@@ -41,6 +41,9 @@
 #include "oa/ui/settings/settings.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
+#include "oa/kingdoms/ui/screens_multiplayer.hpp"
+#include "oa/platform/preferences.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/kingdoms/ui/screens_campaign.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/kingdoms/ui/ingame_menus/settings_rows.hpp"
@@ -58,6 +61,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 
 #include <algorithm>
 #include <array>
@@ -79,6 +83,7 @@ namespace oa::kingdoms::app {
 
 namespace {
 
+namespace multiplayer = oa::kingdoms::ui::screens_multiplayer;
 namespace campaign = oa::kingdoms::ui::screens_campaign;
 using campaign::Screen;
 using ui::screens_loadsave::Chooser;
@@ -170,6 +175,33 @@ void draw_pixel(void* context, int x, int y, uint8_t r, uint8_t g, uint8_t b) {
     if (x >= 0 && x < frame.width() && y >= 0 && y < frame.height())
         frame.pixels()[static_cast<std::ptrdiff_t>(y) * frame.stride() + x] =
             present::palette::pack_opaque(r, g, b);
+}
+
+/// Tints the selected game behind the two captions, within the visible rows.
+void draw_game_selection(Frame& frame, const formats::gui::Widget& box) {
+    if (box.children.empty() || box.selection < box.first_row || box.selection > box.last_row)
+        return;
+    const int height = box.children.front().height;
+    const int top = box.y + (box.selection - box.first_row) * height;
+    if (top < box.y || top + height > box.y + box.height)
+        return;
+    // Older lists use the selection brush from gui_list_box_stream_read.
+    constexpr int defaults[] = {158, 110, 45, 75};
+    const auto* colour = box.selected_colour.kind == 3 ? box.selected_colour.component : defaults;
+    const int alpha = std::clamp(colour[3], 0, 255);
+    for (int y = std::max(0, top); y < std::min(frame.height(), top + height); ++y) {
+        auto* row = frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride();
+        for (int x = std::max(0, box.x); x < std::min(frame.width(), box.x + box.width); ++x) {
+            const auto tint = [&](int channel, int shift) {
+                const int dest = (row[x] >> shift) & 31;
+                const int source = std::clamp(colour[channel], 0, 255) >> 3;
+                return ((255 - alpha) * dest + alpha * source + 127) / 255;
+            };
+            row[x] = static_cast<uint16_t>(
+                0x8000 | (tint(0, 10) << 10) | (tint(1, 5) << 5) | tint(2, 0)
+            );
+        }
+    }
 }
 
 /// Halves each colour channel of the picture beneath a dialog.
@@ -421,6 +453,61 @@ bool compose_adventure(Runtime& runtime) {
 bool compose_menu(Runtime& runtime) {
     if (runtime.story)
         return compose_adventure(runtime) && draw_chooser(runtime, *runtime.composed);
+    if (runtime.opponents) {
+        runtime.composed = *runtime.background_frame;
+        const auto panels = runtime.opponents->panels();
+        for (const auto& source : panels) {
+            auto panel = source;
+            // Embedded pages can have controls over their parent's picture.
+            if (panel.state >= 0 && static_cast<std::size_t>(panel.state) < panel.frames.size() &&
+                !panel.frames[panel.state].gaf.text.empty()) {
+                auto problem =
+                    draw_panel(*runtime.store, panel, *runtime.composed, runtime.pictures);
+                if (!problem.empty()) {
+                    fail(runtime, std::move(problem));
+                    return false;
+                }
+            }
+            using formats::gui::Kind;
+            for (auto& w : panel.children) {
+                if (w.kind == Kind::list_box && !w.children.empty()) {
+                    std::erase_if(w.children, [&](const auto& row) {
+                        return row.y < w.y || row.y + row.height > w.y + w.height;
+                    });
+                    if (w.name.text == "GameList")
+                        draw_game_selection(*runtime.composed, w);
+                    auto cells =
+                        draw_controls(*runtime.store, w, *runtime.composed, runtime.pictures);
+                    if (!cells.problem.empty()) {
+                        fail(runtime, std::move(cells.problem));
+                        return false;
+                    }
+                }
+                if (w.kind == Kind::single_edit || w.kind == Kind::edit_box) {
+                    w.kind = Kind::static_widget;
+                    if (w.font.name.text.empty())
+                        w.font.name.text = "lombardic (cd).gaf";
+                    if (w.state >= 0 && w.state < formats::gui::limit::states) {
+                        w.texts.resize(static_cast<std::size_t>(w.state) + 1);
+                        set_hover_text(w.texts.back(), w.edit_text.text);
+                    }
+                } else if (
+                    w.kind == Kind::check_box || w.kind == Kind::radio_button ||
+                    w.kind == Kind::scroll_button || w.kind == Kind::slider ||
+                    w.kind == Kind::stage_button
+                )
+                    w.kind = Kind::button;
+            }
+            auto drawn = draw_controls(*runtime.store, panel, *runtime.composed, runtime.pictures);
+            if (!drawn.problem.empty()) {
+                fail(runtime, std::move(drawn.problem));
+                return false;
+            }
+            if (&source == &panels.front())
+                runtime.opponents->draw(*runtime.composed);
+        }
+        return true;
+    }
     oa::formats::gui::Widget shown = runtime.covered_menu ? runtime.panel_root : runtime.root;
     for (std::size_t index = 0; index < shown.children.size(); ++index)
         shown.children[index].state = runtime.menu->state(index);
@@ -1350,9 +1437,15 @@ void open_chooser(Runtime& runtime, std::string_view button) {
 /// Report failed connections in the browser. Automated starts also fail the run.
 bool connection_error(Runtime& runtime, std::string problem) {
     runtime.lan.reset();
-    if (runtime.headless) {
+    if (runtime.headless && !runtime.opponents) {
         fail(runtime, std::move(problem));
         return false;
+    }
+    if (runtime.opponents) {
+        runtime.opponents->open("selectgame");
+        runtime.opponents->refuse(std::move(problem));
+        runtime.pending.emplace_back(runtime.opponents->notice());
+        return true;
     }
     runtime.pending.push_back(std::move(problem));
     if (!open_panel(runtime, "selectgame"))
@@ -1364,16 +1457,20 @@ bool connection_error(Runtime& runtime, std::string problem) {
 }
 
 /// Keeps the same connection from Update through Join, and while waiting for a guest.
-bool connect_room(Runtime& runtime, MenuAction action) {
+bool connect_room(Runtime& runtime, MenuAction action, std::string_view address = {}) {
     if (!runtime.in_multiplayer || runtime.in_room ||
         (runtime.lan && runtime.lan->stage() >= LanStage::waiting))
         return false;
     const bool hosting = action == MenuAction::host;
-    if (hosting || !runtime.lan || runtime.lan->stage() == LanStage::idle) {
+    if (hosting || !runtime.lan || runtime.lan->stage() == LanStage::idle ||
+        (runtime.opponents && action == MenuAction::refresh)) {
+        runtime.lan.reset();
         runtime.lan = std::make_unique<LanRoom>(hosting, std::cout);
         const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
         const auto host = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS");
-        const auto entered = runtime.options.text("GameOptions", "IPAddress");
+        auto entered = runtime.options.text("GameOptions", "IPAddress");
+        if (runtime.opponents && !hosting)
+            entered = address.empty() && host ? *host : std::string(address);
         const auto local = bind.value_or(hosting || entered || host ? "" : "127.0.0.1");
         if (!runtime.lan->addresses(local, entered.value_or(host.value_or("127.0.0.1"))))
             return connection_error(runtime, "Could not resolve the local or host address.");
@@ -1382,6 +1479,8 @@ bool connect_room(Runtime& runtime, MenuAction action) {
     if (!hosting && (action == MenuAction::refresh || !lan.selection())) {
         if (auto error = lan.search(); !error.empty())
             return connection_error(runtime, std::move(error));
+        if (runtime.opponents)
+            return true;
         if (action == MenuAction::refresh || !lan.selection())
             return open_panel(runtime, "selectgame");
     }
@@ -1393,6 +1492,34 @@ bool connect_room(Runtime& runtime, MenuAction action) {
         if (same_name(control.name.text, "GameStatus"))
             caption(control, hosting ? "Hosting" : "Joining");
     return true;
+}
+
+/// Keeps the advertised instance alive between discovery and the player's choice.
+void bind_lan(Runtime& runtime) {
+    using ui::frontend::messages::ListedGame;
+    runtime.session.context = &runtime;
+    runtime.session.discover = [](void* p,
+                                  std::string_view address) -> std::span<const ListedGame> {
+        auto& owner = *static_cast<Runtime*>(p);
+        if (!connect_room(owner, MenuAction::refresh, address) || !owner.lan)
+            return {};
+        const auto* row = owner.lan->selection();
+        return {row, row ? 1u : 0u};
+    };
+    runtime.session.join = [](void* p, const ListedGame& room, const char*) {
+        auto& owner = *static_cast<Runtime*>(p);
+        const auto* row = owner.lan ? owner.lan->selection() : nullptr;
+        return row && !std::memcmp(&room.instance, &row->instance, sizeof room.instance);
+    };
+    runtime.session.host = [](void* p, const multiplayer::HostedGame& game) {
+        auto& owner = *static_cast<Runtime*>(p);
+        if (game.password.empty())
+            connect_room(owner, MenuAction::host);
+        else {
+            owner.opponents->open("selectgame");
+            owner.opponents->refuse("The local two-player room cannot require a password.");
+        }
+    };
 }
 
 void take_menu_pointer(Runtime& runtime) {
@@ -1407,7 +1534,7 @@ void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
     runtime.showing_battle = true;
 }
 
-/// A headless run spends no frame budget while waiting for the other process.
+/// A scripted match spends no frame budget while waiting for the other process.
 bool poll_room(Runtime& runtime) {
     if (!runtime.lan || runtime.lan->stage() < LanStage::waiting ||
         runtime.lan->stage() >= LanStage::catalogue)
@@ -1421,7 +1548,7 @@ bool poll_room(Runtime& runtime) {
         do {
             if (auto error = lan.poll(!runtime.headless); !error.empty())
                 return connection_error(runtime, std::move(error));
-        } while (runtime.headless && lan.stage() < LanStage::starting &&
+        } while (runtime.headless && !runtime.opponents && lan.stage() < LanStage::starting &&
                  !(host && lan.stage() == LanStage::ready) &&
                  !(!host && lan.stage() == LanStage::seated));
     }
@@ -1465,6 +1592,7 @@ bool poll_room(Runtime& runtime) {
         (before == lan.stage() && other_side == lan.settings().enemy_side &&
          before_map == lan.host_info().map_name))
         return false;
+    runtime.opponents.reset();
     if (!open_panel(runtime, "battlemenumulti"))
         return false;
     if (before < LanStage::seated)
@@ -2034,12 +2162,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     // A dialog takes its own navigation keys before the menu checks accelerators.
     if (runtime.overlay.modal() && key)
         return take_settings_input(runtime, event);
+    const bool typing = runtime.opponents && event.key >= ' ' && event.key <= '~';
     if (key || event.kind == MenuEvent::Kind::key_up) {
         if (event.key == menu_keys::left_ctrl || event.key == menu_keys::right_ctrl)
             return false;
         // The address field uses Shift to extend its selection and takes punctuation.
         // Localized Options prompts also use keys outside the menu accelerators.
-        if (!runtime.entering_address() && !runtime.options_dialog &&
+        if (!typing && !runtime.entering_address() && !runtime.options_dialog &&
             (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
              !menu_key(static_cast<uint32_t>(event.key))))
             return false;
@@ -2093,6 +2222,80 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             runtime.options_dialog.reset();
         } else if (before != screen.page())
             runtime.pending.push_back("Options page " + std::string(screen.page()));
+        return true;
+    }
+    if (runtime.opponents) {
+        auto& screens = *runtime.opponents;
+        const auto before = screens.current();
+        auto action = multiplayer::Action::none;
+        if (key) {
+            constexpr int32_t shift = 0x198;
+            auto code = event.key;
+            if (typing && runtime.keyboard.held(shift)) {
+                if (code == '=')
+                    code = '+';
+                else if (code >= 'a' && code <= 'z')
+                    code -= 'a' - 'A';
+            }
+            action = screens.key(code);
+        } else if (event.kind == MenuEvent::Kind::press || event.kind == MenuEvent::Kind::release)
+            action = screens.pointer(event.x, event.y, event.kind == MenuEvent::Kind::press);
+        if (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
+            event.kind == MenuEvent::Kind::release) {
+            if (event.kind == MenuEvent::Kind::move)
+                screens.hover(event.x, event.y);
+            auto move = event;
+            move.kind = MenuEvent::Kind::move;
+            runtime.menu->handle(move);
+        }
+        if (action == multiplayer::Action::main_menu) {
+            runtime.opponents.reset();
+            runtime.searching = false;
+            close_panel(runtime);
+            runtime.pending.emplace_back("Multiplayer closed.");
+        } else {
+            if (before == "battlemenumulti" && screens.current() == "selectgame")
+                runtime.lan.reset();
+            auto& owner = runtime.session;
+            using multiplayer::Action;
+            switch (action) {
+            case Action::search:
+                runtime.searching = true;
+                break;
+            case Action::host:
+                if (owner.host)
+                    owner.host(owner.context, screens.hosted());
+                else
+                    screens.refuse("Hosting is unavailable.");
+                break;
+            case Action::join:
+                if (runtime.lan)
+                    connect_room(runtime, MenuAction::join);
+                break;
+            case Action::play:
+                if (owner.play)
+                    owner.play(owner.context, screens.value());
+                else
+                    screens.refuse("Starting a network game is unavailable.");
+                break;
+            case Action::watch: {
+                const auto path = oa::platform::path_from_utf8(screens.value());
+                const auto error = owner.watch ? owner.watch(owner.context, path)
+                                               : std::string("Playback is unavailable.");
+                if (!error.empty())
+                    screens.refuse(error);
+                break;
+            }
+            default:
+                break;
+            }
+            if (screens.current() != before)
+                runtime.pending.emplace_back(
+                    "Multiplayer screen " + std::string(screens.current())
+                );
+            if (!screens.notice().empty())
+                runtime.pending.emplace_back(screens.notice());
+        }
         return true;
     }
     const bool panel = runtime.in_setup || runtime.in_multiplayer;
@@ -2150,7 +2353,23 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     case MenuAction::join:
         return connect_room(runtime, action);
     case MenuAction::multiplayer:
-        return open_panel(runtime, "selectgame");
+        if (!open_panel(runtime, "selectgame"))
+            return false;
+        // Scripted matches use the fixed two-seat setup and start directly.
+        if (!runtime.match_ticks) {
+            if (runtime.session.context == &runtime)
+                runtime.session.expansion = campaign::expansion_installed(
+                    *runtime.store, runtime.options.flag("", "PretendNoExpansion", false)
+                );
+            runtime.opponents =
+                std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
+            if (runtime.opponents->current().empty()) {
+                runtime.opponents.reset();
+                close_panel(runtime);
+                runtime.pending.emplace_back("This installation has no connection screen.");
+            }
+        }
+        return true;
     case MenuAction::story: {
         runtime.game = std::make_unique<KingdomsGame>();
         runtime.story = std::make_unique<Campaign>(*runtime.store, *runtime.game);
@@ -2297,6 +2516,28 @@ bool receive_input(void* context) {
     const int32_t x = runtime.menu->pointer_x();
     const int32_t y = runtime.menu->pointer_y();
     bool changed = runtime.overlay.update();
+    if (runtime.searching && runtime.opponents) {
+        runtime.searching = false;
+        auto& owner = runtime.session;
+        auto& screens = *runtime.opponents;
+        if (owner.discover)
+            screens.discovered(owner.discover(owner.context, screens.value()));
+        else {
+            screens.key(menu_keys::escape);
+            screens.refuse("Network discovery is unavailable.");
+            runtime.pending.emplace_back(screens.notice());
+        }
+        runtime.pending.emplace_back("Multiplayer screen " + std::string(screens.current()));
+        changed = true;
+    }
+    if (runtime.opponents) {
+        const auto before = runtime.opponents->current();
+        changed = runtime.opponents->update() || changed;
+        if (runtime.opponents->current() != before)
+            runtime.pending.emplace_back(
+                "Multiplayer screen " + std::string(runtime.opponents->current())
+            );
+    }
     if (runtime.options_dialog && !runtime.overlay.modal())
         changed = runtime.options_dialog->pulse() || changed;
     auto& cinema = runtime.cinema;
@@ -2660,6 +2901,19 @@ int started(const Launch& launch) {
         }
     }
     Runtime runtime;
+    if (launch.multiplayer)
+        runtime.session = *launch.multiplayer;
+    else
+        bind_lan(runtime);
+    runtime.session.chat_font = [&runtime](const char* name) {
+        auto& cache = runtime.pictures;
+        const auto slot = cache.load_face(*runtime.store, *runtime.frame, name);
+        return multiplayer::ChatFont{cache.font_handler(), cache.font_store(), slot};
+    };
+    const auto folder = launch.user_folder.empty()
+                            ? oa::platform::preferences::default_user_folder() / "Kingdoms"
+                            : launch.user_folder;
+    runtime.session.folder = oa::app::recordings_folder(folder, launch.mod_id);
     runtime.saves = launch.saves;
     if (launch.match_width || launch.match_height) {
         ui::hud::HudSize size{};

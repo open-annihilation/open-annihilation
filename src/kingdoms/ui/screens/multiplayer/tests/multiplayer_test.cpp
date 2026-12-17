@@ -1,0 +1,3569 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Multiplayer screen controls and installed dialogs.
+#include "oa/kingdoms/ui/screens_multiplayer.hpp"
+#include "../src/battle_panels.hpp"
+#include "oa/kingdoms/app/start.hpp"
+#include "oa/kingdoms/app/multiplayer_fixture.hpp"
+#include <cstdlib>
+#include <optional>
+#if defined(__linux__)
+#include <unistd.h>
+#endif
+#include "oa/kingdoms/data/languages.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/game_data.hpp"
+#include "oa/test/scratch_directory.hpp"
+
+#include <algorithm>
+#include <utility>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <memory>
+#include <sstream>
+#include <iostream>
+#include <string>
+
+namespace {
+using namespace oa::kingdoms;
+namespace mp = ui::screens_multiplayer;
+using namespace std::literals;
+
+// Reference cases, generated: set hsysxzmhsp, 8 cases. Do not edit by hand.
+enum UiCancelWatchBuffer : int8_t {
+    ui_cancel_watch_panel,
+    ui_cancel_watch_click,
+    ui_cancel_watch_button,
+    ui_cancel_watch_text,
+    ui_cancel_watch_game,
+    ui_cancel_watch_player
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct UiCancelWatchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct UiCancelWatchCase {
+    const char* name{};
+    UiCancelWatchRef panel_arg{};
+    UiCancelWatchRef click_arg{};
+    uint8_t panel_close{};
+    uint8_t panel_watch{};
+    uint32_t click_kind{};
+    UiCancelWatchRef click_source{};
+    UiCancelWatchRef button_caption{};
+    uint8_t game_seat{};
+    UiCancelWatchRef game_info{};
+    uint8_t player_flags{};
+    UiCancelWatchRef game_ref{};
+    /// Index into ui_cancel_watch_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into ui_cancel_watch_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr UiCancelWatchCase ui_cancel_watch_cases[] = {
+    {"Watching 1",
+     {ui_cancel_watch_panel, 0},
+     {ui_cancel_watch_click, 0},
+     0u,
+     0u,
+     1u,
+     {ui_cancel_watch_button, 0},
+     {ui_cancel_watch_text, 0},
+     1u,
+     {ui_cancel_watch_player, 0},
+     18u,
+     {ui_cancel_watch_game, 0},
+     0,
+     1,
+     0,
+     0},
+    {"Watching 1",
+     {ui_cancel_watch_panel, 0},
+     {ui_cancel_watch_click, 0},
+     0u,
+     3u,
+     1u,
+     {ui_cancel_watch_button, 0},
+     {ui_cancel_watch_text, 0},
+     1u,
+     {ui_cancel_watch_player, 0},
+     19u,
+     {ui_cancel_watch_game, 0},
+     1,
+     1,
+     0,
+     0},
+    {"Cancel 1",
+     {ui_cancel_watch_panel, 0},
+     {ui_cancel_watch_click, 0},
+     0u,
+     1u,
+     1u,
+     {ui_cancel_watch_button, 0},
+     {ui_cancel_watch_text, 0},
+     1u,
+     {ui_cancel_watch_player, 0},
+     19u,
+     {ui_cancel_watch_game, 0},
+     2,
+     1,
+     0,
+     0},
+    {"BootPlayer 1",
+     {ui_cancel_watch_panel, 0},
+     {ui_cancel_watch_click, 0},
+     0u,
+     1u,
+     1u,
+     {ui_cancel_watch_button, 0},
+     {ui_cancel_watch_text, 0},
+     1u,
+     {ui_cancel_watch_player, 0},
+     20u,
+     {ui_cancel_watch_game, 0},
+     3,
+     0,
+     0,
+     0},
+    {"Ok 201",
+     {ui_cancel_watch_panel, 0},
+     {ui_cancel_watch_click, 0},
+     0u,
+     0u,
+     201u,
+     {-1, 0},
+     {ui_cancel_watch_text, 0},
+     1u,
+     {ui_cancel_watch_player, 0},
+     211u,
+     {ui_cancel_watch_game, 0},
+     3,
+     3,
+     0,
+     1},
+    {"Ok 200",
+     {ui_cancel_watch_panel, 0},
+     {ui_cancel_watch_click, 0},
+     0u,
+     0u,
+     200u,
+     {ui_cancel_watch_button, 0},
+     {ui_cancel_watch_text, 0},
+     1u,
+     {ui_cancel_watch_player, 0},
+     211u,
+     {ui_cancel_watch_game, 0},
+     6,
+     1,
+     1,
+     3},
+    {"Ok 1",
+     {ui_cancel_watch_panel, 0},
+     {ui_cancel_watch_click, 0},
+     0u,
+     3u,
+     1u,
+     {ui_cancel_watch_button, 0},
+     {ui_cancel_watch_text, 0},
+     1u,
+     {ui_cancel_watch_player, 0},
+     128u,
+     {ui_cancel_watch_game, 0},
+     7,
+     1,
+     4,
+     3},
+    {"Ok 202",
+     {ui_cancel_watch_panel, 0},
+     {ui_cancel_watch_click, 0},
+     0u,
+     2u,
+     202u,
+     {ui_cancel_watch_button, 0},
+     {ui_cancel_watch_text, 0},
+     1u,
+     {ui_cancel_watch_player, 0},
+     192u,
+     {ui_cancel_watch_game, 0},
+     8,
+     0,
+     7,
+     3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct UiCancelWatchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr UiCancelWatchChange ui_cancel_watch_changes[] = {
+    {ui_cancel_watch_panel, 161, 0x01},
+    {ui_cancel_watch_panel, 161, 0x02},
+    {ui_cancel_watch_panel, 23, 0x01},
+    {ui_cancel_watch_panel, 23, 0x01},
+    {ui_cancel_watch_click, 5, 0x12},
+    {ui_cancel_watch_click, 7, 0x38},
+    {ui_cancel_watch_player, 154, 0xd2},
+    {ui_cancel_watch_player, 154, 0x81},
+};
+
+enum UiCancelWatchCalled : uint8_t {
+    ui_cancel_watch_calls_find_ok,
+    ui_cancel_watch_calls_send_setup,
+    ui_cancel_watch_calls_check_seats,
+    ui_cancel_watch_calls_reject_next
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct UiCancelWatchCall {
+    UiCancelWatchCalled called{};
+    uint8_t argument_count{};
+    UiCancelWatchRef arguments[3]{};
+    UiCancelWatchRef result{};
+};
+
+inline constexpr UiCancelWatchCall ui_cancel_watch_calls[] = {
+    {ui_cancel_watch_calls_find_ok,
+     3,
+     {{ui_cancel_watch_panel, 0}, {-3, 0}, {-3, 0}},
+     {ui_cancel_watch_button, 0}},
+    {ui_cancel_watch_calls_send_setup, 0, {}, {-1, 0}},
+    {ui_cancel_watch_calls_check_seats, 1, {{ui_cancel_watch_panel, 0}}, {-1, 0}},
+    {ui_cancel_watch_calls_reject_next, 0, {}, {-1, 0}},
+    {ui_cancel_watch_calls_send_setup, 0, {}, {-1, 0}},
+    {ui_cancel_watch_calls_check_seats, 1, {{ui_cancel_watch_panel, 0}}, {-1, 0}},
+    {ui_cancel_watch_calls_reject_next, 0, {}, {-1, 0}},
+    {ui_cancel_watch_calls_send_setup, 0, {}, {-1, 0}},
+    {ui_cancel_watch_calls_check_seats, 1, {{ui_cancel_watch_panel, 0}}, {-1, 0}},
+    {ui_cancel_watch_calls_reject_next, 0, {}, {-1, 0}},
+};
+// End of reference cases hsysxzmhsp.
+
+namespace menus = ui::ingame_menus;
+namespace front = ui::frontend;
+namespace gui = ui::gui;
+std::vector<UiCancelWatchCalled> observed;
+
+/// The actual control list drives the name search and the empty boot queue.
+struct Visit {
+    gui::ToolkitHooks toolkit{};
+    gui::WidgetHooks widgets{};
+    front::screens::ScreenHooks screens{};
+    front::screens::ScreenMenuState menu{};
+    front::DialogHooks dialogs{};
+    menus::ActionHooks hooks{this, widgets, screens, menu, dialogs};
+    std::unique_ptr<KingdomsGame> game = std::make_unique<KingdomsGame>();
+    menus::ControlDialog panel{};
+    menus::BootQueue queue{};
+    KingdomsNetSession network{};
+    sim::core::units::UnitEnv world{};
+    KingdomsPlayerInfo players[11]{};
+    KingdomsPlayerInfo& info{players[1]};
+    std::array<uint8_t, 256> packet{};
+    netgame::records::Session match{*game, network, world, players, packet};
+    KingdomsWindow button{};
+    KingdomsWindow group{}, watch{}, boot{}, cancel{};
+    front::KingdomsMesgBox prompt{};
+    std::string watch_name{"Watching"}, boot_name{"BootPlayer"}, cancel_name{"Cancel"};
+    oa_ref32 third{10}, fourth{11}, row_child{12};
+    mp::ControlQuestion confirmation{};
+    inline static Visit* answering{};
+    int32_t choice{};
+    uint32_t dropped{};
+    int rejects{};
+
+    /// Populate the watch and boot checkboxes as well as the two buttons.
+    void connect() {
+        name = "Ok";
+        panel.dialog.help.window.children_end = 17;
+        watch.name = 14;
+        cancel.name = 15;
+        boot.name = 16;
+        group.children_begin = 17;
+        group.children_end = 21;
+        players[0].host = 0;
+        std::memcpy(game->players[0].name, "Bea", 4);
+        widgets.store.allocate = [](void*, uint32_t n) -> oa_ref32 {
+            OA_CHECK(n == sizeof(front::KingdomsMesgBox));
+            return 18;
+        };
+        dialogs.context = this;
+        dialogs.lookup = [](void*, const char* key) {
+            OA_CHECK(key == "REJECT_PLAYER"sv);
+            return "Reject %s?";
+        };
+        dialogs.prepare_box = [](void*, front::KingdomsMesgBox*, int32_t, int32_t, int32_t) {};
+        dialogs.fill_box = [](void* p,
+                              front::KingdomsMesgBox* box,
+                              const char* text,
+                              int32_t,
+                              void (*answer)(int32_t)) {
+            auto& v = self(p);
+            OA_CHECK(box == &v.prompt && answer == v.hooks.reject_answer);
+            v.confirmation = {text, answer};
+            answering = &v;
+        };
+        hooks.reject_answer = [](int32_t choice) {
+            auto& v = *std::exchange(answering, nullptr);
+            v.choice = choice;
+            menus::ui_open_control_or_reject(v.queue, *v.game, v.hooks);
+        };
+        dialogs.find_window = [](void* p, const char* name, const char* kind) {
+            OA_CHECK(name == "MultiPlayerControl"sv && kind == "Dialog"sv);
+            return &self(p).panel.dialog.help.window;
+        };
+        toolkit.context = this;
+        toolkit.notify = [](void* p, oa_ref32 window, const gui::WindowNotify* note) {
+            auto& v = self(p);
+            OA_CHECK(window == 19 && note->code == 201 && !note->source);
+            menus::Click click{static_cast<uint32_t>(note->code), note->source};
+            mp::ui_cancel_watch(v.panel, click, v.match, v.queue, v.hooks);
+        };
+        match.hooks.broadcast = [](void* p,
+                                   uint32_t,
+                                   std::span<const uint8_t> bytes,
+                                   netgame::records::Delivery) -> uint32_t {
+            OA_CHECK(bytes.size() == 6);
+            if (bytes.size() == 6)
+                OA_CHECK(bytes[0] == 25 && bytes[1] == 75 && bytes[5] == 6);
+            ++self(p).rejects;
+            return 1;
+        };
+        match.hooks.drop = [](void* p, uint32_t id) { self(p).dropped = id; };
+    }
+
+    std::string number{"0"};
+    oa_ref32 second{6};
+    std::string name;
+    oa_ref32 child{2};
+
+    static Visit& self(void* p) { return *static_cast<Visit*>(p); }
+
+    Visit() {
+        widgets.toolkit = &toolkit;
+        widgets.store.context = this;
+        widgets.store.reference_of = [](void* p, const void* ptr) -> oa_ref32 {
+            if (ptr == &self(p).panel.dialog.help.window)
+                return 19;
+            if (ptr == &self(p).group)
+                return 6;
+            if (ptr == &self(p).watch)
+                return 10;
+            if (ptr == &self(p).cancel)
+                return 11;
+            if (ptr == &self(p).boot)
+                return 12;
+            OA_CHECK(ptr == &self(p).button);
+            return 2;
+        };
+        widgets.store.bytes = [](void* p, oa_ref32 slot) -> uint8_t* {
+            auto& s = self(p);
+            if (slot == 1)
+                return reinterpret_cast<uint8_t*>(&s.child);
+            if (slot == 2)
+                return reinterpret_cast<uint8_t*>(&s.button);
+            if (slot == 5)
+                return reinterpret_cast<uint8_t*>(&s.second);
+            if (slot == 6)
+                return reinterpret_cast<uint8_t*>(&s.group);
+            if (slot == 8)
+                return reinterpret_cast<uint8_t*>(&s.players[0]);
+            if (slot == 9)
+                return reinterpret_cast<uint8_t*>(&s.third);
+            if (slot == 10)
+                return reinterpret_cast<uint8_t*>(&s.watch);
+            if (slot == 11)
+                return reinterpret_cast<uint8_t*>(&s.cancel);
+            if (slot == 12)
+                return reinterpret_cast<uint8_t*>(&s.boot);
+            if (slot == 13)
+                return reinterpret_cast<uint8_t*>(&s.fourth);
+            if (slot == 17)
+                return reinterpret_cast<uint8_t*>(&s.row_child);
+            if (slot == 19)
+                return reinterpret_cast<uint8_t*>(&s.panel);
+            if (slot == 18)
+                return reinterpret_cast<uint8_t*>(&s.prompt);
+            OA_CHECK(slot == 3);
+            return reinterpret_cast<uint8_t*>(&s.info);
+        };
+        widgets.store.name_text = [](void* p, oa_ref32 slot) {
+            if (slot == 7)
+                return self(p).number.data();
+            if (slot == 14)
+                return self(p).watch_name.data();
+            if (slot == 15)
+                return self(p).cancel_name.data();
+            if (slot == 16)
+                return self(p).boot_name.data();
+            OA_CHECK(slot == 4);
+            return self(p).name.data();
+        };
+        toolkit.is_class = [](void*, oa_ref32 ref, const char* kind) {
+            if (ref == 6) {
+                OA_CHECK(kind == "GroupBox"sv);
+                if (observed.empty() || observed.back() != ui_cancel_watch_calls_check_seats)
+                    observed.push_back(ui_cancel_watch_calls_check_seats);
+                return true;
+            }
+            if (ref == 12 || ref == 10)
+                return kind == "CheckBox"sv;
+            OA_CHECK(ref == 2);
+            OA_CHECK(kind == "Button"sv);
+            observed.push_back(ui_cancel_watch_calls_find_ok);
+            return true;
+        };
+        game->local_seat = 1;
+        game->send_enable = 1;
+        for (int seat : {0, 1}) {
+            auto& player = game->players[seat];
+            player.status = seat == 1 ? 1 : 3;
+            player.index = static_cast<uint8_t>(seat);
+            player.group = 1;
+            player.occupied = 1;
+            player.directplay_id = 75 + seat;
+            player.player_info = seat == 1 ? 3 : 8;
+            players[seat].host = 1;
+        }
+        match.hooks.context = this;
+        match.hooks.direct = [](void* context,
+                                uint32_t from,
+                                uint32_t to,
+                                std::span<const uint8_t> data,
+                                netgame::records::Delivery mode) -> uint32_t {
+            OA_CHECK(from == 76 && to == 75);
+            OA_CHECK(mode == netgame::records::Delivery::normal);
+            OA_CHECK(data.size() == 1 + sizeof(KingdomsPlayerInfo));
+            if (data.size() == 1 + sizeof(KingdomsPlayerInfo)) {
+                OA_CHECK(data[0] == 0x1e);
+                OA_CHECK(
+                    std::memcmp(&self(context).info, data.data() + 1, sizeof(KingdomsPlayerInfo)) ==
+                    0
+                );
+            }
+            observed.push_back(ui_cancel_watch_calls_send_setup);
+            return 1;
+        };
+        screens.text_lock = [](void*) -> oa_ref32 { return 1; };
+        screens.text_acquire = [](void*, oa_ref32 lock) { OA_CHECK(lock == 1); };
+        screens.text_release = screens.text_acquire;
+        dialogs.find_window = [](void*, const char* n, const char* kind) -> KingdomsWindow* {
+            OA_CHECK(n == "MultiPlayerControl"sv);
+            OA_CHECK(kind == "Dialog"sv);
+            observed.push_back(ui_cancel_watch_calls_reject_next);
+            return nullptr;
+        };
+        button.name = 4;
+        auto& w = panel.dialog.help.window;
+        w.children_begin = 1;
+        group.name = 7;
+        w.children_end = 9;
+    }
+};
+
+void watching() {
+    for (const auto& c : ui_cancel_watch_cases) {
+        Visit v;
+        v.name = c.name;
+        v.name.resize(v.name.find(' '));
+        v.panel.watcher[0] = c.panel_watch;
+        v.panel.dialog.help.window.close = c.panel_close;
+        v.game->local_seat = c.game_seat;
+        v.game->players[c.game_seat].player_info = 3;
+        v.info.flags = c.player_flags;
+        menus::Click click{c.click_kind, c.click_source.buffer == ui_cancel_watch_button ? 2u : 0u};
+        auto expected = v.panel;
+        auto info = v.info;
+        auto event = click;
+        for (auto i = c.first_change; i < c.first_change + c.change_count; ++i) {
+            const auto& delta = ui_cancel_watch_changes[i];
+            if (delta.buffer == ui_cancel_watch_click) {
+                event.source = 2;
+                continue;
+            }
+            OA_CHECK(
+                delta.buffer == ui_cancel_watch_panel || delta.buffer == ui_cancel_watch_player
+            );
+            auto* bytes = delta.buffer == ui_cancel_watch_panel
+                              ? reinterpret_cast<uint8_t*>(&expected)
+                              : reinterpret_cast<uint8_t*>(&info);
+            bytes[delta.offset] = delta.value;
+        }
+        observed.clear();
+        mp::ui_cancel_watch(v.panel, click, v.match, v.queue, v.hooks);
+        OA_CHECK(std::memcmp(&v.panel, &expected, sizeof expected) == 0);
+        OA_CHECK(std::memcmp(&v.info, &info, sizeof info) == 0);
+        OA_CHECK(std::memcmp(&event, &click, sizeof event) == 0);
+        std::vector<UiCancelWatchCalled> calls;
+        for (auto i = c.first_call; i < c.first_call + c.call_count; ++i) {
+            const auto& call = ui_cancel_watch_calls[i];
+            calls.push_back(call.called);
+        }
+        OA_CHECK(calls == observed);
+        OA_CHECK(v.queue.seats[0] == 0);
+    }
+}
+
+using mp::Action;
+using mp::Screens;
+
+/// Names and counts of all the installed screens.
+struct ScreenCase {
+    const char* name{};
+    std::size_t count{};
+};
+
+constexpr ScreenCase pages[] = {
+    {"battlemenumulti", 110},
+    {"entergamepassword", 5},
+    {"entertcpipaddress", 6},
+    {"gameinformation", 6},
+    {"hostgame", 11},
+    {"leaderboard", 68},
+    {"multiplayercontrol", 35},
+    {"reject", 3},
+    {"searchmessage", 1},
+    {"selectgame", 41}
+};
+
+std::size_t index_of(const Screens& screens, std::string_view name) {
+    for (std::size_t i = 0; i < screens.controls().size(); ++i)
+        if (screens.controls()[i].name.text == name)
+            return i;
+    std::fprintf(stderr, "Missing control %.*s\n", int(name.size()), name.data());
+    OA_CHECK(false);
+    return screens.controls().size();
+}
+
+Action click(Screens& screens, std::string_view name, bool twice = false) {
+    return screens.activate(index_of(screens, name), twice);
+}
+
+Action tap(Screens& screens, int x, int y) {
+    OA_CHECK(screens.pointer(x, y, true) == Action::none);
+    return screens.pointer(x, y, false);
+}
+
+void type(Screens& screens, std::string_view line) {
+    for (char c : line)
+        OA_CHECK(screens.key(c) == Action::none);
+}
+
+constexpr uint16_t password_word = 0x5747;
+
+void protect(front::messages::ListedGame& entry) {
+    entry.description.flags_hi = 4;
+    std::memcpy(entry.description.block_after_stored_text, &password_word, sizeof password_word);
+}
+
+mp::Session settings() {
+    mp::Session result;
+    result.launch = {1, "Ari", "Isles", "Cloud"};
+    result.expansion = true;
+    result.connected = [](void*) { return true; };
+    result.late_player = 75;
+    result.join = [](void*, const front::messages::ListedGame& entry, const char* player) {
+        OA_CHECK(player == "Ari"sv);
+        return entry.instance.words[0] != 0;
+    };
+    result.password_code = [](const char* s) -> uint32_t {
+        return s == "Cloud"sv ? password_word : 71;
+    };
+    return result;
+}
+
+void navigation(oa::AssetStore& store) {
+    Screens screens(store, settings());
+    std::size_t visited = 0;
+    for (auto [page, count] : pages) {
+        const std::string_view id = page;
+        if (!screens.open(page)) {
+            std::fprintf(stderr, "Missing %s\n", page);
+            OA_CHECK(false);
+            continue;
+        }
+        OA_CHECK(screens.controls().size() == count);
+        if (id == "entertcpipaddress") {
+            const auto& dialog = screens.panels().back();
+            OA_CHECK(dialog.x == 188 && dialog.y == 150);
+            const auto& ok = screens.controls()[index_of(screens, "Ok")];
+            OA_CHECK(ok.x == 381 && ok.y == 266);
+        }
+        if (id == "entertcpipaddress" || id == "hostgame" || id == "entergamepassword" ||
+            id == "searchmessage") {
+            present::surface::Frame frame(640, 480);
+            frame.pixels()[0] = 0x8841;
+            frame.pixels()[1] = 0x8000;
+            frame.pixels()[6] = 0x8000;
+            frame.pixels()[7] = 0x8841;
+            screens.draw(frame);
+            OA_CHECK(frame.pixels()[0] == 0x0420 && frame.pixels()[1] == 0);
+            OA_CHECK(frame.pixels()[6] == 0x8000 && frame.pixels()[7] == 0x0420);
+        }
+        for (std::size_t i = 0; i < count && i < screens.controls().size(); ++i) {
+            const auto w = screens.controls()[i];
+            const std::string& name = w.name.text;
+            auto destination = id;
+            auto action = Action::none;
+            if (id == "selectgame") {
+                if (name == "HostGame")
+                    destination = "hostgame";
+                if (name == "EnterTCPIPAddress")
+                    destination = "entertcpipaddress";
+                if (name == "Recordings") {
+                    destination = "oa_recordings";
+                    OA_CHECK(w.x == 514 && w.y == 33 && w.width == 57 && w.height == 54);
+                    OA_CHECK(w.frames.empty() && w.help.text.text == "Watch a Recording");
+                }
+                if (name == "Update") {
+                    destination = "searchmessage";
+                    action = Action::search;
+                }
+                if (name == "MainMenu")
+                    action = Action::main_menu;
+                if (name == "Boneyards") {
+                    action = Action::online;
+                    destination = "byupdateconsole";
+                }
+                OA_CHECK(name != "Mplayer");
+            }
+            if (id == "battlemenumulti") {
+                if (name == "Previous")
+                    destination = "selectgame";
+                if (name == "Play")
+                    action = Action::play;
+                if (name == "Options") {
+                    action = Action::options;
+                    destination = "options";
+                }
+                if (name == "ViewMap") {
+                    action = Action::view_map;
+                    destination = "viewmap";
+                }
+                if (name == "Map") {
+                    action = Action::choose_map;
+                    destination = "choosemap";
+                }
+            }
+            if (id == "gameinformation") {
+                if (name == "Briefing") {
+                    action = Action::briefing;
+                    destination = "gameinfobriefing";
+                }
+                if (name == "GameSettings") {
+                    action = Action::settings;
+                    destination = "gamesettings";
+                }
+                if (name == "Ok")
+                    action = Action::dismiss;
+            }
+            if (id == "multiplayercontrol" && (name == "Ok" || name == "Cancel"))
+                action = Action::dismiss;
+            if (id == "reject" && name == "Reject")
+                action = Action::reject;
+            if (id == "hostgame" || id == "entergamepassword" || id == "entertcpipaddress") {
+                if (name == "Cancel")
+                    destination = "selectgame";
+                if (name == "Ok" && id == "entergamepassword")
+                    destination = "ok";
+                if (name == "Ok" && id == "hostgame") {
+                    destination = "battlemenumulti";
+                    action = Action::host;
+                }
+                if (name == "Ok" && id == "entertcpipaddress") {
+                    destination = "searchmessage";
+                    action = Action::search;
+                }
+            }
+            const auto result = screens.activate(i);
+            if (result != action || screens.current() != destination)
+                std::fprintf(
+                    stderr,
+                    "%s.%s gave %d on %.*s\n",
+                    page,
+                    name.c_str(),
+                    int(result),
+                    int(screens.current().size()),
+                    screens.current().data()
+                );
+            OA_CHECK(result == action);
+            OA_CHECK(screens.current() == destination);
+            ++visited;
+            if (result == Action::host) {
+                OA_CHECK(screens.hosted().player == "Ari");
+                OA_CHECK(screens.hosted().title == "Isles");
+                OA_CHECK(screens.hosted().password == "Cloud");
+            }
+            if (screens.current() != id)
+                OA_CHECK(screens.open(id));
+            else if (
+                id == "battlemenumulti" && w.kind == oa::formats::gui::Kind::check_box &&
+                name != "PlayerReady"
+            )
+                OA_CHECK(screens.controls()[i].state == w.state);
+            else if (w.kind == oa::formats::gui::Kind::check_box && w.state != 0)
+                OA_CHECK(screens.controls()[i].state == (w.state == 3 ? 4 : 3));
+        }
+    }
+    OA_CHECK(visited == 286);
+    OA_CHECK(!screens.open("missing"));
+    auto session = settings();
+    session.scores = [](void*) -> std::span<const mp::Score> {
+        static const mp::Score board[] = {{"Ari", 12, 5, 39}, {"Bea", 8, 4, 22}};
+        return board;
+    };
+    Screens scores(store, session);
+    OA_CHECK(scores.open("battlemenumulti"));
+    OA_CHECK(scores.open("leaderboard"));
+    OA_CHECK(scores.panels().size() == 2);
+    OA_CHECK(scores.update());
+    std::vector<std::string> cells;
+    for (const auto& w : scores.controls()) {
+        if (w.name.text != "Player" && w.name.text != "Kills" && w.name.text != "Losses" &&
+            w.name.text != "Score")
+            continue;
+        if (w.state >= 0 && static_cast<std::size_t>(w.state) < w.texts.size() &&
+            !w.texts[w.state].text.text.empty()) {
+            OA_CHECK(!w.font.name.text.empty());
+            OA_CHECK(w.width > 0 && w.height > 0 && w.x >= 0 && w.x < 640 && w.y >= 0 && w.y < 480);
+            cells.push_back(w.texts[w.state].text.text);
+        }
+    }
+    const std::vector<std::string> expected{"Ari", "12", "5", "39", "Bea", "8", "4", "22"};
+    OA_CHECK(cells == expected);
+    OA_CHECK(scores.key(27) == Action::dismiss);
+    OA_CHECK(scores.current() == "battlemenumulti");
+}
+
+void read_notice(Screens& s, std::string_view key) {
+    OA_CHECK(s.current() == "ok");
+    OA_CHECK(!s.notice().empty() && s.notice() != key);
+    const auto& label = s.controls()[index_of(s, "Message")];
+    OA_CHECK(label.texts.at(label.state).text.text == s.notice());
+    OA_CHECK(s.key(13) == Action::none);
+    OA_CHECK(s.notice().empty());
+}
+
+void search_and_join(oa::AssetStore& store) {
+    auto offline = settings();
+    offline.connected = [](void*) { return false; };
+    offline.language = "french";
+    Screens consent(store, offline);
+    data::languages::TranslationTable translations{};
+    OA_CHECK(data::languages::load_translation_table(&translations, store, "french"));
+    OA_CHECK(tap(consent, 450, 43) == Action::none);
+    OA_CHECK(consent.current() == "yesno");
+    OA_CHECK(consent.notice() != "NOT_CONNECTED_TO_INTERNET");
+    OA_CHECK(
+        consent.notice() == data::languages::translate(&translations, "NOT_CONNECTED_TO_INTERNET")
+    );
+    OA_CHECK(click(consent, "No") == Action::none);
+    OA_CHECK(consent.current() == "selectgame" && consent.notice().empty());
+    OA_CHECK(tap(consent, 450, 43) == Action::none);
+    const auto* yes = data::languages::translate(&translations, "MESG_BOX_YES");
+    OA_CHECK(consent.key(*yes) == Action::online && consent.current() == "byupdateconsole");
+    data::languages::translation_table_free(&translations);
+    for (auto target : {"", "127.0.0.1", "localhost", "1.2.3", "999.1.2.3"}) {
+        Screens s(store, settings());
+        OA_CHECK(tap(s, 128, 420) == Action::none);
+        OA_CHECK(s.current() == "entertcpipaddress");
+        type(s, target);
+        if (target == "1.2.3"sv || target == "999.1.2.3"sv) {
+            OA_CHECK(s.key(13) == Action::none);
+            read_notice(s, "TCPIP_ADDRESS_MALFORMED");
+            OA_CHECK(s.current() == "entertcpipaddress");
+            OA_CHECK(s.key(27) == Action::none);
+        } else {
+            OA_CHECK(s.key(13) == Action::search);
+            OA_CHECK(
+                s.value() == (target == "localhost"sv ? "127.0.0.1"sv : std::string_view(target))
+            );
+            OA_CHECK(s.current() == "searchmessage");
+            s.discovered({});
+            OA_CHECK(s.current() == "selectgame");
+            OA_CHECK(s.controls()[index_of(s, "Join")].state == 0);
+        }
+    }
+    front::messages::ListedGame games[3]{};
+    games[0].description.version = 16;
+    for (auto i : {1, 2}) {
+        games[i].description.version = 17;
+        games[i].description.stored_mark = 21;
+        games[i].instance.words[0] = i;
+    }
+    protect(games[2]);
+    std::memcpy(games[2].game, "Night", 6);
+    std::memcpy(games[2].host, "Bea", 4);
+    std::memcpy(games[2].map, "Cay", 4);
+    Screens s(store, settings());
+    s.discovered(games);
+    OA_CHECK(s.controls()[index_of(s, "Game")].texts.at(1).text.text == "");
+    const auto& list = s.controls()[index_of(s, "GameList")];
+    OA_CHECK(list.children.size() == 4);
+    if (list.children.size() == 4) {
+        OA_CHECK(list.children[2].texts.at(1).text.text == "Night");
+        OA_CHECK(list.children[3].texts.at(1).text.text == "Bea");
+        OA_CHECK(list.children[2].y == 148);
+    }
+    OA_CHECK(s.key(0x40000051) == Action::none);
+    OA_CHECK(s.controls()[index_of(s, "Game")].texts.at(1).text.text == "Night");
+    OA_CHECK(s.key(0x40000052) == Action::none);
+    OA_CHECK(s.controls()[index_of(s, "Game")].texts.at(1).text.text == "");
+    OA_CHECK(tap(s, 100, 151) == Action::none);
+    OA_CHECK(s.controls()[index_of(s, "Game")].texts.at(1).text.text == "Night");
+    OA_CHECK(s.controls()[index_of(s, "MapName")].texts.at(1).text.text == "Cay");
+    OA_CHECK(click(s, "GameList", true) == Action::none);
+    OA_CHECK(s.current() == "entergamepassword");
+    OA_CHECK(s.key(13) == Action::none);
+    read_notice(s, "PASSWORD_DOES_NOT_MATCH");
+    type(s, "Cloud");
+    OA_CHECK(s.key(13) == Action::join);
+    OA_CHECK(s.current() == "battlemenumulti");
+    OA_CHECK(s.key(13) == Action::none);
+    type(s, "   ");
+    OA_CHECK(s.key(13) == Action::none);
+    OA_CHECK(s.controls()[index_of(s, "Chat")].edit_text.text.empty());
+    type(s, ".record Sunday");
+    OA_CHECK(s.key(13) == Action::none);
+    OA_CHECK(s.value() == "Sunday");
+    type(s, ".recording");
+    OA_CHECK(s.key(13) == Action::chat);
+    OA_CHECK(s.value() == ".recording");
+    OA_CHECK(click(s, "Play") == Action::play);
+    OA_CHECK(s.value() == "Sunday");
+    OA_CHECK(s.key(27) == Action::none);
+    OA_CHECK(s.current() == "selectgame");
+    s.discovered(games);
+    OA_CHECK(click(s, "Join") == Action::join);
+    OA_CHECK(s.current() == "battlemenumulti");
+}
+
+bool displays(const oa::formats::gui::Widget& w, std::string_view text) {
+    if (w.state >= 0 && static_cast<std::size_t>(w.state) < w.texts.size() &&
+        w.texts[w.state].text.text == text)
+        return true;
+    return std::ranges::any_of(w.children, [&](auto& child) { return displays(child, text); });
+}
+
+/// A full desktop must keep the last byte distinct from the local player's reference.
+void panel_storage(oa::AssetStore& assets) {
+    auto live = std::make_unique<Visit>();
+    auto session = settings();
+    session.match = &live->match;
+    live->game->players[1].player_info = 65536;
+    data::languages::TranslationTable language{};
+    mp::BattlePanels panels(assets, session, *live->game, language);
+    const auto& store = panels.menus.desktop.store;
+    // Two seven-character captions and their terminators occupy the final 16 bytes.
+    const auto first = store.allocate(store.context, 65520);
+    session.briefing_text = "Defend!";
+    const auto& hooks = panels.menus.hooks;
+    const auto briefing = hooks.briefing(hooks.context, 0);
+    const auto& screen = panels.menus.screen;
+    KingdomsStringObject help{};
+    OA_CHECK(screen.reserve_text(screen.context, help, 7, 1));
+    OA_CHECK(help.capacity == 8);
+    std::memcpy(screen.text_of(screen.context, help), "Resume!", 8);
+    OA_CHECK(store.name_text(store.context, briefing) == "Defend!"sv);
+    OA_CHECK(screen.text_of(screen.context, help) == "Resume!"sv);
+    auto* last = store.bytes(store.context, help.characters + 7);
+    OA_CHECK(*last == 0);
+    OA_CHECK(last == store.bytes(store.context, first) + 65535);
+    OA_CHECK(store.bytes(store.context, 65536) == reinterpret_cast<uint8_t*>(&live->info));
+    OA_CHECK(last != reinterpret_cast<uint8_t*>(&live->info));
+}
+
+/// The native list remains addressable by its installed name after the rows are added.
+void panel_rows(oa::AssetStore& assets) {
+    auto live = std::make_unique<Visit>();
+    auto session = settings();
+    session.map_name = "Isle";
+    data::languages::TranslationTable language{};
+    mp::BattlePanels panels(assets, session, *live->game, language);
+    auto& menu = panels.menus;
+
+    struct Observer {
+        gui::ListSelectHooks original;
+        KingdomsListBox* list{};
+    } observer{menu.selection};
+
+    menu.selection.context = &observer;
+    menu.selection.layout_slider = [](void* context, KingdomsListBox& list) {
+        auto& saved = static_cast<Observer*>(context)->original;
+        saved.layout_slider(saved.context, list);
+    };
+    menu.selection.notice_selection = [](void* context, KingdomsListBox& list) {
+        auto& o = *static_cast<Observer*>(context);
+        o.list = &list;
+        o.original.notice_selection(o.original.context, list);
+    };
+    oa::formats::gui::Widget parent;
+    OA_CHECK(panels.information(parent));
+    OA_CHECK(observer.list);
+    if (observer.list) {
+        const auto& list = *observer.list;
+        const auto& store = menu.desktop.store;
+        OA_CHECK(store.name_text(store.context, list.window.name) == "SettingsListbox"sv);
+        OA_CHECK(list.selection == 0 && list.item_count > 0 && list.hide_selection == 1);
+        OA_CHECK(displays(panels.page(), "Isle"));
+    }
+}
+
+/// A custom layout can omit the host column or a slider button, or leave a
+/// caption to be filled by the page. Files stay fixed for one F2 visit.
+void loose_layouts(oa::AssetStore& installed) {
+    namespace fs = std::filesystem;
+    namespace layout = oa::formats::gui;
+    const auto root = oa::test::make_scratch_directory("kingdoms-room-layouts");
+    fs::create_directory(root / "guis");
+    for (auto id :
+         {"selectgame",
+          "battlemenumulti",
+          "f2menumultiplayer",
+          "gameinformation",
+          "gameinfobriefing",
+          "gamesettings",
+          "multiplayercontrol"}) {
+        const auto file = "guis/" + std::string(id) + ".gui";
+        const auto bytes = installed.read(file).bytes;
+        auto doc = layout::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+        OA_CHECK(doc.ok());
+        if (!doc.ok())
+            continue;
+        const auto change = [&](auto& visit, layout::Widget& w) -> void {
+            auto& widget_name = w.name.text;
+            if (id == "selectgame"sv) {
+                if (widget_name == "HostName" || widget_name == "sbutton" ||
+                    widget_name == "slider")
+                    widget_name[0] = '_';
+                if (widget_name == "HelpText") {
+                    w.state = 64;
+                    w.texts.clear();
+                }
+            }
+            if (id == "gamesettings"sv && widget_name == "Setting") {
+                w.state = 0;
+                w.texts.clear();
+            }
+            for (auto& child : w.children)
+                visit(visit, child);
+        };
+        change(change, doc.value->roots.front());
+        std::ofstream output(root / file, std::ios::binary);
+        for (const auto& token : layout::tokens(*doc.value))
+            output << token << ' ';
+        OA_CHECK(output.good());
+    }
+    oa::AssetStore assets(root);
+    panel_rows(assets);
+    auto live = std::make_unique<Visit>();
+    live->connect();
+    auto session = settings();
+    session.match = &live->match;
+    session.map_name = "Isle";
+    Screens s(assets, session);
+    front::messages::ListedGame game{};
+    game.description.version = 17;
+    game.description.stored_mark = 21;
+    std::memcpy(game.game, "Cloud", 6);
+    std::memcpy(game.host, "Ari", 4);
+    s.discovered({&game, 1});
+    const auto& box = s.controls()[index_of(s, "GameList")];
+    OA_CHECK(click(s, "decbutton") == Action::none);
+    OA_CHECK(box.first_row == 0 && box.last_row == 0);
+    OA_CHECK(box.item_count == 1 && box.children.size() == 1);
+    OA_CHECK(displays(box, "Cloud") && !displays(box, "Ari"));
+    OA_CHECK(s.controls()[index_of(s, "HelpText")].texts.empty());
+    OA_CHECK(s.open("battlemenumulti"));
+    OA_CHECK(s.key(0x4000003b) == Action::none);
+    OA_CHECK(click(s, "GameInfo") == Action::none);
+    OA_CHECK(s.current() == "gameinformation" && displays(s.panels().back(), "Isle"));
+    OA_CHECK(s.key(27) == Action::dismiss);
+    // A second root is refused by a fresh loader but does not replace an open menu's page.
+    const auto file = root / "guis/gameinformation.gui";
+    const auto original = assets.read("guis/gameinformation.gui").bytes;
+    std::ofstream(file, std::ios::binary | std::ios::app)
+        .write(
+            reinterpret_cast<const char*>(original.data()),
+            static_cast<std::streamsize>(original.size())
+        );
+    data::languages::TranslationTable language{};
+    mp::BattlePanels fresh(assets, session, *live->game, language);
+    OA_CHECK(!fresh.prepare("gameinformation"));
+    OA_CHECK(click(s, "Control") == Action::none);
+    OA_CHECK(s.current() == "multiplayercontrol");
+    OA_CHECK(click(s, "Cancel") == Action::dismiss);
+    OA_CHECK(s.current() == "f2menumultiplayer");
+    OA_CHECK(click(s, "GameInfo") == Action::none);
+    OA_CHECK(s.current() == "gameinformation" && displays(s.panels().back(), "Isle"));
+    fs::remove_all(root);
+}
+
+// Reference cases, generated: set gtxsjyzkzv, 3 cases. Do not edit by hand.
+enum RoomKeyBuffer : int8_t {
+    room_key_room,
+    room_key_key,
+    room_key_edit,
+    room_key_match,
+    room_key_packet
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RoomKeyRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct RoomKeyCase {
+    const char* name{};
+    RoomKeyRef self{};
+    RoomKeyRef event{};
+    int32_t room_mode{};
+    int32_t key_code{};
+    RoomKeyRef match_out{};
+    uint8_t match_seat{};
+    uint32_t copy_fn{};
+    RoomKeyRef game{};
+    uint8_t result{};
+    bool copy_fn_written{};
+    uint32_t copy_fn_after{};
+    /// Index into room_key_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into room_key_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr RoomKeyCase room_key_cases[] = {
+    {"empty",
+     {room_key_room, 0},
+     {room_key_key, 0},
+     1,
+     13,
+     {room_key_packet, 0},
+     1u,
+     4335105u,
+     {room_key_match, 0},
+     1u,
+     false,
+     0,
+     0,
+     0,
+     0,
+     5},
+    {"spaces",
+     {room_key_room, 0},
+     {room_key_key, 0},
+     1,
+     13,
+     {room_key_packet, 0},
+     1u,
+     4335105u,
+     {room_key_match, 0},
+     1u,
+     false,
+     0,
+     0,
+     0,
+     5,
+     6},
+    {"text",
+     {room_key_room, 0},
+     {room_key_key, 0},
+     1,
+     13,
+     {room_key_packet, 0},
+     1u,
+     4335105u,
+     {room_key_match, 0},
+     1u,
+     false,
+     0,
+     0,
+     6,
+     11,
+     10},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RoomKeyChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr RoomKeyChange room_key_changes[] = {
+    {room_key_packet, 0, 0x05},
+    {room_key_packet, 1, 0x68},
+    {room_key_packet, 2, 0x65},
+    {room_key_packet, 3, 0x6c},
+    {room_key_packet, 4, 0x6c},
+    {room_key_packet, 5, 0x6f},
+};
+
+enum RoomKeyCalled : uint8_t {
+    room_key_calls_find,
+    room_key_calls_set,
+    room_key_calls_read,
+    room_key_calls_copy,
+    room_key_calls_clear,
+    room_key_calls_peer,
+    room_key_calls_send,
+    room_key_calls_echo
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RoomKeyCall {
+    RoomKeyCalled called{};
+    uint8_t argument_count{};
+    RoomKeyRef arguments[4]{};
+    RoomKeyRef result{};
+};
+
+inline constexpr RoomKeyCall room_key_calls[] = {
+    {room_key_calls_find, 3, {{room_key_room, 0}, {-3, 0}, {-3, 0}}, {room_key_edit, 0}},
+    {room_key_calls_set, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {room_key_calls_read, 4, {{-2, 0}, {room_key_edit, 121}, {-1, 0}, {-1, 4294967295}}, {-1, 0}},
+    {room_key_calls_copy, 3, {{-2, 0}, {-3, 0}, {-1, 257}}, {-1, 0}},
+    {room_key_calls_set, 2, {{-2, 0}, {-1, 1}}, {-1, 0}},
+    {room_key_calls_find, 3, {{room_key_room, 0}, {-3, 0}, {-3, 0}}, {room_key_edit, 0}},
+    {room_key_calls_set, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {room_key_calls_read, 4, {{-2, 0}, {room_key_edit, 121}, {-1, 0}, {-1, 4294967295}}, {-1, 0}},
+    {room_key_calls_copy, 3, {{-2, 0}, {-3, 0}, {-1, 257}}, {-1, 0}},
+    {room_key_calls_set, 2, {{-2, 0}, {-1, 1}}, {-1, 0}},
+    {room_key_calls_clear, 1, {{room_key_edit, 0}}, {-1, 0}},
+    {room_key_calls_find, 3, {{room_key_room, 0}, {-3, 0}, {-3, 0}}, {room_key_edit, 0}},
+    {room_key_calls_set, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {room_key_calls_read, 4, {{-2, 0}, {room_key_edit, 121}, {-1, 0}, {-1, 4294967295}}, {-1, 0}},
+    {room_key_calls_copy, 3, {{-2, 0}, {-3, 0}, {-1, 257}}, {-1, 0}},
+    {room_key_calls_set, 2, {{-2, 0}, {-1, 1}}, {-1, 0}},
+    {room_key_calls_clear, 1, {{room_key_edit, 0}}, {-1, 0}},
+    {room_key_calls_copy, 3, {{room_key_packet, 1}, {-2, 0}, {-1, 257}}, {-1, 0}},
+    {room_key_calls_peer, 1, {{room_key_match, 0}}, {-1, 0}},
+    {room_key_calls_send,
+     4,
+     {{room_key_match, 0}, {-1, 0}, {room_key_packet, 0}, {-1, 299}},
+     {-1, 0}},
+    {room_key_calls_echo, 3, {{room_key_room, 0}, {-2, 0}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases gtxsjyzkzv.
+
+// Reference cases, generated: set hsvgrsqxjt, 8 cases. Do not edit by hand.
+enum RoomCommandBuffer : int8_t {
+    room_command_room,
+    room_command_key,
+    room_command_edit,
+    room_command_match,
+    room_command_packet
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RoomCommandRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct RoomCommandCase {
+    const char* name{};
+    RoomCommandRef self{};
+    RoomCommandRef event{};
+    int32_t room_mode{};
+    int32_t key_code{};
+    RoomCommandRef match_out{};
+    uint8_t match_seat{};
+    uint32_t copy_fn{};
+    RoomCommandRef game{};
+    uint8_t result{};
+    bool copy_fn_written{};
+    uint32_t copy_fn_after{};
+    /// Index into room_command_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into room_command_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr RoomCommandCase room_command_cases[] = {
+    {"+whisper bea private",
+     {room_command_room, 0},
+     {room_command_key, 0},
+     1,
+     13,
+     {room_command_packet, 0},
+     1u,
+     4335105u,
+     {room_command_match, 0},
+     1u,
+     false,
+     0,
+     0,
+     0,
+     0,
+     7},
+    {"  +WhIsPeR bea private",
+     {room_command_room, 0},
+     {room_command_key, 0},
+     1,
+     13,
+     {room_command_packet, 0},
+     1u,
+     4335105u,
+     {room_command_match, 0},
+     1u,
+     false,
+     0,
+     0,
+     0,
+     7,
+     7},
+    {"+page bea hi",
+     {room_command_room, 0},
+     {room_command_key, 0},
+     1,
+     13,
+     {room_command_packet, 0},
+     1u,
+     4335105u,
+     {room_command_match, 0},
+     1u,
+     false,
+     0,
+     0,
+     0,
+     14,
+     7},
+    {"  +PaGe bea hi",
+     {room_command_room, 0},
+     {room_command_key, 0},
+     1,
+     13,
+     {room_command_packet, 0},
+     1u,
+     4335105u,
+     {room_command_match, 0},
+     1u,
+     false,
+     0,
+     0,
+     0,
+     21,
+     7},
+    {"+p bea hi",
+     {room_command_room, 0},
+     {room_command_key, 0},
+     1,
+     13,
+     {room_command_packet, 0},
+     1u,
+     4335105u,
+     {room_command_match, 0},
+     1u,
+     false,
+     0,
+     0,
+     0,
+     28,
+     7},
+    {"+page",
+     {room_command_room, 0},
+     {room_command_key, 0},
+     1,
+     13,
+     {room_command_packet, 0},
+     1u,
+     4335105u,
+     {room_command_match, 0},
+     1u,
+     false,
+     0,
+     0,
+     0,
+     35,
+     7},
+    {"+P",
+     {room_command_room, 0},
+     {room_command_key, 0},
+     1,
+     13,
+     {room_command_packet, 0},
+     1u,
+     4335105u,
+     {room_command_match, 0},
+     1u,
+     false,
+     0,
+     0,
+     0,
+     42,
+     7},
+    {"/whisper bea hi",
+     {room_command_room, 0},
+     {room_command_key, 0},
+     1,
+     13,
+     {room_command_packet, 0},
+     1u,
+     4335105u,
+     {room_command_match, 0},
+     1u,
+     false,
+     0,
+     0,
+     16,
+     49,
+     10},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RoomCommandChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr RoomCommandChange room_command_changes[] = {
+    {room_command_packet, 0, 0x05},
+    {room_command_packet, 1, 0x2f},
+    {room_command_packet, 2, 0x77},
+    {room_command_packet, 3, 0x68},
+    {room_command_packet, 4, 0x69},
+    {room_command_packet, 5, 0x73},
+    {room_command_packet, 6, 0x70},
+    {room_command_packet, 7, 0x65},
+    {room_command_packet, 8, 0x72},
+    {room_command_packet, 9, 0x20},
+    {room_command_packet, 10, 0x62},
+    {room_command_packet, 11, 0x65},
+    {room_command_packet, 12, 0x61},
+    {room_command_packet, 13, 0x20},
+    {room_command_packet, 14, 0x68},
+    {room_command_packet, 15, 0x69},
+};
+
+enum RoomCommandCalled : uint8_t {
+    room_command_calls_find,
+    room_command_calls_set,
+    room_command_calls_read,
+    room_command_calls_copy,
+    room_command_calls_clear,
+    room_command_calls_peer,
+    room_command_calls_send,
+    room_command_calls_echo,
+    room_command_calls_notice,
+    room_command_calls_command
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RoomCommandCall {
+    RoomCommandCalled called{};
+    uint8_t argument_count{};
+    RoomCommandRef arguments[4]{};
+    RoomCommandRef result{};
+};
+
+inline constexpr RoomCommandCall room_command_calls[] = {
+    {room_command_calls_find,
+     3,
+     {{room_command_room, 0}, {-3, 0}, {-3, 0}},
+     {room_command_edit, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {room_command_calls_read,
+     4,
+     {{-2, 0}, {room_command_edit, 121}, {-1, 0}, {-1, 4294967295}},
+     {-1, 0}},
+    {room_command_calls_copy, 3, {{-2, 0}, {-3, 0}, {-1, 257}}, {-1, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 1}}, {-1, 0}},
+    {room_command_calls_clear, 1, {{room_command_edit, 0}}, {-1, 0}},
+    {room_command_calls_notice, 3, {{room_command_room, 0}, {-3, 0}, {-1, 3}}, {-1, 0}},
+    {room_command_calls_find,
+     3,
+     {{room_command_room, 0}, {-3, 0}, {-3, 0}},
+     {room_command_edit, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {room_command_calls_read,
+     4,
+     {{-2, 0}, {room_command_edit, 121}, {-1, 0}, {-1, 4294967295}},
+     {-1, 0}},
+    {room_command_calls_copy, 3, {{-2, 0}, {-3, 0}, {-1, 257}}, {-1, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 1}}, {-1, 0}},
+    {room_command_calls_clear, 1, {{room_command_edit, 0}}, {-1, 0}},
+    {room_command_calls_notice, 3, {{room_command_room, 0}, {-3, 0}, {-1, 3}}, {-1, 0}},
+    {room_command_calls_find,
+     3,
+     {{room_command_room, 0}, {-3, 0}, {-3, 0}},
+     {room_command_edit, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {room_command_calls_read,
+     4,
+     {{-2, 0}, {room_command_edit, 121}, {-1, 0}, {-1, 4294967295}},
+     {-1, 0}},
+    {room_command_calls_copy, 3, {{-2, 0}, {-3, 0}, {-1, 257}}, {-1, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 1}}, {-1, 0}},
+    {room_command_calls_clear, 1, {{room_command_edit, 0}}, {-1, 0}},
+    {room_command_calls_command, 1, {{-2, 0}}, {-1, 0}},
+    {room_command_calls_find,
+     3,
+     {{room_command_room, 0}, {-3, 0}, {-3, 0}},
+     {room_command_edit, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {room_command_calls_read,
+     4,
+     {{-2, 0}, {room_command_edit, 121}, {-1, 0}, {-1, 4294967295}},
+     {-1, 0}},
+    {room_command_calls_copy, 3, {{-2, 0}, {-3, 0}, {-1, 257}}, {-1, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 1}}, {-1, 0}},
+    {room_command_calls_clear, 1, {{room_command_edit, 0}}, {-1, 0}},
+    {room_command_calls_command, 1, {{-2, 0}}, {-1, 0}},
+    {room_command_calls_find,
+     3,
+     {{room_command_room, 0}, {-3, 0}, {-3, 0}},
+     {room_command_edit, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {room_command_calls_read,
+     4,
+     {{-2, 0}, {room_command_edit, 121}, {-1, 0}, {-1, 4294967295}},
+     {-1, 0}},
+    {room_command_calls_copy, 3, {{-2, 0}, {-3, 0}, {-1, 257}}, {-1, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 1}}, {-1, 0}},
+    {room_command_calls_clear, 1, {{room_command_edit, 0}}, {-1, 0}},
+    {room_command_calls_command, 1, {{-2, 0}}, {-1, 0}},
+    {room_command_calls_find,
+     3,
+     {{room_command_room, 0}, {-3, 0}, {-3, 0}},
+     {room_command_edit, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {room_command_calls_read,
+     4,
+     {{-2, 0}, {room_command_edit, 121}, {-1, 0}, {-1, 4294967295}},
+     {-1, 0}},
+    {room_command_calls_copy, 3, {{-2, 0}, {-3, 0}, {-1, 257}}, {-1, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 1}}, {-1, 0}},
+    {room_command_calls_clear, 1, {{room_command_edit, 0}}, {-1, 0}},
+    {room_command_calls_command, 1, {{-2, 0}}, {-1, 0}},
+    {room_command_calls_find,
+     3,
+     {{room_command_room, 0}, {-3, 0}, {-3, 0}},
+     {room_command_edit, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {room_command_calls_read,
+     4,
+     {{-2, 0}, {room_command_edit, 121}, {-1, 0}, {-1, 4294967295}},
+     {-1, 0}},
+    {room_command_calls_copy, 3, {{-2, 0}, {-3, 0}, {-1, 257}}, {-1, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 1}}, {-1, 0}},
+    {room_command_calls_clear, 1, {{room_command_edit, 0}}, {-1, 0}},
+    {room_command_calls_command, 1, {{-2, 0}}, {-1, 0}},
+    {room_command_calls_find,
+     3,
+     {{room_command_room, 0}, {-3, 0}, {-3, 0}},
+     {room_command_edit, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {room_command_calls_read,
+     4,
+     {{-2, 0}, {room_command_edit, 121}, {-1, 0}, {-1, 4294967295}},
+     {-1, 0}},
+    {room_command_calls_copy, 3, {{-2, 0}, {-3, 0}, {-1, 257}}, {-1, 0}},
+    {room_command_calls_set, 2, {{-2, 0}, {-1, 1}}, {-1, 0}},
+    {room_command_calls_clear, 1, {{room_command_edit, 0}}, {-1, 0}},
+    {room_command_calls_copy, 3, {{room_command_packet, 1}, {-2, 0}, {-1, 257}}, {-1, 0}},
+    {room_command_calls_peer, 1, {{room_command_match, 0}}, {-1, 0}},
+    {room_command_calls_send,
+     4,
+     {{room_command_match, 0}, {-1, 0}, {room_command_packet, 0}, {-1, 299}},
+     {-1, 0}},
+    {room_command_calls_echo, 3, {{room_command_room, 0}, {-2, 0}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases hsvgrsqxjt.
+
+constexpr auto disabled_whisper =
+    "<Whisper disabled while not in gathering. Click the button at the end of the chat "
+    "line to re-enter the gathering>"sv;
+
+/// A host can type on arrival. Only an ordinary line reaches other players.
+void room_chat(oa::AssetStore& assets) {
+    auto live = std::make_unique<Visit>();
+    live->connect();
+    std::memcpy(live->game->players[1].name, "Ada", 4);
+    auto session = settings();
+    session.match = &live->match;
+
+    app::fixture::bind_chat_font(session, assets);
+
+    struct Room {
+        Screens* screens{};
+        std::vector<std::string> pages{};
+        Visit* visit{};
+        std::vector<uint8_t> delivered{};
+        std::vector<std::string> sent{};
+        std::string incoming{};
+        uint32_t seat{};
+    } room;
+
+    std::array<uint8_t, 299> packet{};
+    room.visit = live.get();
+    live->match.packet = packet;
+    live->match.hooks.context = &room;
+    live->match.hooks.direct = [](void* context,
+                                  uint32_t from,
+                                  uint32_t to,
+                                  std::span<const uint8_t> data,
+                                  netgame::records::Delivery mode) -> uint32_t {
+        OA_CHECK(from == 76 && to == 75);
+        OA_CHECK(mode == netgame::records::Delivery::normal);
+        static_cast<Room*>(context)->delivered.assign(data.begin(), data.end());
+        return 1;
+    };
+    session.context = &room;
+    session.page = [](void* p, std::string_view command) {
+        static_cast<Room*>(p)->pages.emplace_back(command);
+    };
+    session.chat = [](void* p, std::string_view text) {
+        auto& r = *static_cast<Room*>(p);
+        const auto& s = *r.screens;
+        OA_CHECK(s.controls()[index_of(s, "Chat")].edit_text.text.empty());
+        OA_CHECK(
+            s.controls()[index_of(s, "UserChat")].item_count == static_cast<int>(r.sent.size())
+        );
+        netgame::records::net_send_chat(r.visit->match, r.visit->game->players[0], text);
+        r.sent.emplace_back(text);
+    };
+    session.receive_chat = [](void* p, uint32_t& seat, std::string& text) {
+        auto& r = *static_cast<Room*>(p);
+        seat = r.seat;
+        text = std::exchange(r.incoming, {});
+        return !text.empty();
+    };
+    Screens s(assets, session);
+    room.screens = &s;
+    OA_CHECK(tap(s, 488, 418) == Action::none);
+    OA_CHECK(s.key(13) == Action::host);
+    OA_CHECK(s.current() == "battlemenumulti");
+    const auto chat = [&]() -> const auto& { return s.controls()[index_of(s, "UserChat")]; };
+    for (const auto& item : room_key_cases) {
+        const auto test = std::string_view(item.name);
+        const auto input = test == "empty" ? ""sv : test == "spaces" ? "   "sv : "hello"sv;
+        type(s, input);
+        const auto reply = s.key(item.key_code);
+        const auto calls = std::span(room_key_calls).subspan(item.first_call, item.call_count);
+        const bool sent = calls.back().called == room_key_calls_echo;
+        const auto changes =
+            std::span(room_key_changes).subspan(item.first_change, item.change_count);
+        std::vector<uint8_t> expected(sent ? 299 : 0);
+        for (const auto& change : changes) {
+            OA_CHECK(change.buffer == room_key_packet);
+            expected.at(change.offset) = change.value;
+        }
+        OA_CHECK(room.delivered == expected);
+        OA_CHECK(reply == (sent ? Action::chat : Action::none));
+        OA_CHECK(s.controls()[index_of(s, "Chat")].edit_text.text.empty());
+        OA_CHECK(s.current() == "battlemenumulti");
+        if (!sent) {
+            OA_CHECK(room.sent.empty() && chat().children.empty());
+            continue;
+        }
+        OA_CHECK(room.sent.size() == 1 && room.sent.front() == "hello");
+        OA_CHECK(chat().item_count == 1 && chat().selection == 0);
+        OA_CHECK(displays(chat().children.at(0), "Ada:"));
+        OA_CHECK(displays(chat().children.at(1), "hello"));
+        OA_CHECK(
+            chat().children.at(0).x + chat().children.at(0).width + 6 == chat().children.at(1).x
+        );
+        OA_CHECK(chat().children.at(1).x + chat().children.at(1).width == 548);
+        OA_CHECK(chat().children.at(0).y == 341);
+    }
+    OA_CHECK(tap(s, 489, 428) == Action::options);
+    OA_CHECK(s.key(27) == Action::dismiss);
+    type(s, ".record friday");
+    OA_CHECK(s.key(13) == Action::none);
+    OA_CHECK(room.sent.size() == 1 && chat().item_count == 1);
+    type(s, "again");
+    OA_CHECK(s.key(13) == Action::chat);
+    OA_CHECK(room.sent.size() == 2 && room.sent.back() == "again");
+    OA_CHECK(displays(chat().children.at(3), "again"));
+    room.incoming = "first\nsecond\nthird";
+    OA_CHECK(s.update());
+    OA_CHECK(chat().item_count == 5 && chat().children.size() == 10);
+    OA_CHECK(chat().selection == 4 && chat().first_row == 1 && chat().last_row == 4);
+    OA_CHECK(displays(chat().children.at(4), "Bea:") && displays(chat().children.at(5), "first"));
+    OA_CHECK(displays(chat().children.at(6), "") && displays(chat().children.at(7), "second"));
+    OA_CHECK(displays(chat().children.at(9), "third") && chat().children.at(9).y == 341);
+    OA_CHECK(tap(s, 567, 283) == Action::none);
+    OA_CHECK(chat().first_row == 0 && chat().last_row == 3 && chat().selection == 4);
+    room.seat = 10;
+    room.incoming = "joined";
+    OA_CHECK(s.update());
+    OA_CHECK(displays(chat().children.at(10), ">>") && displays(chat().children.at(11), "joined"));
+    OA_CHECK(chat().selection == 5 && chat().first_row == 2 && chat().last_row == 5);
+    OA_CHECK(!s.update());
+    OA_CHECK(room.sent.size() == 2);
+
+    room.seat = 0;
+    const std::string wide(90, 'W');
+    room.incoming = wide + " end";
+    OA_CHECK(s.update());
+    OA_CHECK(chat().item_count == 7 && displays(chat().children.at(13), wide + " end"));
+    const std::string word(25, 'W');
+    room.incoming = word + " " + word;
+    OA_CHECK(s.update());
+    OA_CHECK(chat().item_count == 9);
+    OA_CHECK(displays(chat().children.at(14), "Bea:"));
+    OA_CHECK(displays(chat().children.at(15), word));
+    OA_CHECK(displays(chat().children.at(16), ""));
+    OA_CHECK(displays(chat().children.at(17), word));
+    OA_CHECK(tap(s, 553, 430) == Action::play && s.value() == "friday");
+    for (const auto& item : room_command_cases) {
+        Screens screen(assets, session);
+        room.screens = &screen;
+        room.delivered.clear();
+        room.sent.clear();
+        room.pages.clear();
+        OA_CHECK(screen.open("battlemenumulti"));
+        type(screen, item.name);
+        const auto result = screen.key(item.key_code);
+        const auto calls = std::span(room_command_calls).subspan(item.first_call, item.call_count);
+        const auto& last = calls.back();
+        const auto& history = screen.controls()[index_of(screen, "UserChat")];
+        OA_CHECK(screen.current() == "battlemenumulti");
+        OA_CHECK(screen.controls()[index_of(screen, "Chat")].edit_text.text.empty());
+        const bool ordinary = last.called == room_command_calls_echo;
+        OA_CHECK(result == (ordinary ? Action::chat : Action::none));
+        OA_CHECK(room.sent.size() == (ordinary ? 1u : 0u));
+        OA_CHECK(history.item_count == (ordinary ? 1 : 0));
+        std::vector<uint8_t> sent(ordinary ? 299 : 0);
+        for (const auto& change :
+             std::span(room_command_changes).subspan(item.first_change, item.change_count)) {
+            OA_CHECK(change.buffer == room_command_packet);
+            sent.at(change.offset) = change.value;
+        }
+        OA_CHECK(room.delivered == sent);
+        if (ordinary) {
+            OA_CHECK(room.sent.at(0) == item.name);
+            OA_CHECK(displays(history.children.at(1), item.name));
+        }
+        if (last.called == room_command_calls_notice) {
+            OA_CHECK(screen.notice() == disabled_whisper);
+            OA_CHECK(displays(screen.controls()[index_of(screen, "HelpText")], disabled_whisper));
+        } else
+            OA_CHECK(screen.notice().empty());
+        if (last.called == room_command_calls_command) {
+            const std::string_view input(item.name);
+            OA_CHECK(room.pages.size() == 1);
+            OA_CHECK(room.pages.at(0) == input.substr(input.find('+') + 1));
+        } else
+            OA_CHECK(room.pages.empty());
+    }
+}
+
+// Reference cases, generated: set zntxjrnstn, 10 cases. Do not edit by hand.
+enum HostChoiceBuffer : int8_t {
+    host_choice_rules,
+    host_choice_event,
+    host_choice_room,
+    host_choice_holder,
+    host_choice_game,
+    host_choice_settings,
+    host_choice_control,
+    host_choice_info,
+    host_choice_cheats,
+    host_choice_table,
+    host_choice_mission
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct HostChoiceRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct HostChoiceCase {
+    const char* name{};
+    HostChoiceRef self{};
+    HostChoiceRef menu{};
+    HostChoiceRef click{};
+    uint8_t rules_visitor{};
+    int32_t settings_limit{};
+    int32_t settings_monarch{};
+    uint8_t settings_los{};
+    uint8_t settings_random{};
+    uint8_t settings_mapping{};
+    uint8_t settings_power{};
+    uint8_t settings_disabled{};
+    uint8_t settings_slow{};
+    uint8_t settings_crusades{};
+    int32_t control_state{};
+    uint8_t info_upper{};
+    uint32_t mission_script{};
+    HostChoiceRef preferences{};
+    uint32_t locked{};
+    HostChoiceRef owner{};
+    bool locked_written{};
+    uint32_t locked_after{};
+    /// Index into host_choice_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr HostChoiceCase host_choice_cases[] = {
+    {"MonarchDeath",
+     {host_choice_rules, 0},
+     {host_choice_room, 0},
+     {host_choice_event, 0},
+     0u,
+     150,
+     0,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     3,
+     3u,
+     0u,
+     {host_choice_holder, 0},
+     0u,
+     {host_choice_game, 0},
+     false,
+     0,
+     0,
+     1},
+    {"MonarchDeath",
+     {host_choice_rules, 0},
+     {host_choice_room, 0},
+     {host_choice_event, 0},
+     0u,
+     150,
+     1,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     4,
+     3u,
+     0u,
+     {host_choice_holder, 0},
+     0u,
+     {host_choice_game, 0},
+     false,
+     0,
+     1,
+     1},
+    {"StartLocations",
+     {host_choice_rules, 0},
+     {host_choice_room, 0},
+     {host_choice_event, 0},
+     0u,
+     150,
+     1,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     3,
+     3u,
+     0u,
+     {host_choice_holder, 0},
+     0u,
+     {host_choice_game, 0},
+     false,
+     0,
+     2,
+     1},
+    {"StartLocations",
+     {host_choice_rules, 0},
+     {host_choice_room, 0},
+     {host_choice_event, 0},
+     0u,
+     150,
+     1,
+     1u,
+     0u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     4,
+     3u,
+     0u,
+     {host_choice_holder, 0},
+     0u,
+     {host_choice_game, 0},
+     false,
+     0,
+     3,
+     1},
+    {"Mapping",
+     {host_choice_rules, 0},
+     {host_choice_room, 0},
+     {host_choice_event, 0},
+     0u,
+     150,
+     1,
+     1u,
+     1u,
+     0u,
+     0u,
+     1u,
+     0u,
+     0u,
+     3,
+     3u,
+     0u,
+     {host_choice_holder, 0},
+     0u,
+     {host_choice_game, 0},
+     false,
+     0,
+     4,
+     1},
+    {"Mapping",
+     {host_choice_rules, 0},
+     {host_choice_room, 0},
+     {host_choice_event, 0},
+     0u,
+     150,
+     1,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     4,
+     3u,
+     0u,
+     {host_choice_holder, 0},
+     0u,
+     {host_choice_game, 0},
+     false,
+     0,
+     5,
+     1},
+    {"LineOfSight",
+     {host_choice_rules, 0},
+     {host_choice_room, 0},
+     {host_choice_event, 0},
+     0u,
+     150,
+     1,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     3,
+     3u,
+     0u,
+     {host_choice_holder, 0},
+     0u,
+     {host_choice_game, 0},
+     false,
+     0,
+     6,
+     1},
+    {"LineOfSight",
+     {host_choice_rules, 0},
+     {host_choice_room, 0},
+     {host_choice_event, 0},
+     0u,
+     150,
+     1,
+     0u,
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     4,
+     3u,
+     0u,
+     {host_choice_holder, 0},
+     0u,
+     {host_choice_game, 0},
+     false,
+     0,
+     7,
+     1},
+    {"LineOfSight",
+     {host_choice_rules, 0},
+     {host_choice_room, 0},
+     {host_choice_event, 0},
+     1u,
+     150,
+     1,
+     0u,
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     4,
+     3u,
+     0u,
+     {host_choice_holder, 0},
+     0u,
+     {host_choice_game, 0},
+     false,
+     0,
+     8,
+     0},
+    {"LineOfSight",
+     {host_choice_rules, 0},
+     {host_choice_room, 0},
+     {host_choice_event, 0},
+     0u,
+     150,
+     1,
+     0u,
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     4,
+     3u,
+     0u,
+     {host_choice_holder, 0},
+     1u,
+     {host_choice_game, 0},
+     false,
+     0,
+     8,
+     0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct HostChoiceChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr HostChoiceChange host_choice_changes[] = {
+    {host_choice_settings, 8, 0x01},
+    {host_choice_settings, 8, 0x00},
+    {host_choice_settings, 20, 0x00},
+    {host_choice_settings, 20, 0x01},
+    {host_choice_settings, 22, 0x01},
+    {host_choice_settings, 22, 0x00},
+    {host_choice_settings, 21, 0x00},
+    {host_choice_settings, 21, 0x01},
+};
+// End of reference cases zntxjrnstn.
+
+/// Exercise both directions of the host's switches and the two read-only cases.
+void room_choices(oa::AssetStore& store) {
+    auto live = std::make_unique<Visit>();
+    live->connect();
+    for (const auto& c : host_choice_cases) {
+        auto session = settings();
+        session.match = &live->match;
+        session.restrict_control = c.locked != 0;
+        live->info.host = !c.rules_visitor;
+        live->info.flags_hi = c.info_upper;
+        KingdomsMatchSettings rules{};
+        rules.monarch_death = c.settings_monarch;
+        rules.unit_modulus = c.settings_limit;
+        rules.random_start_locations = c.settings_random;
+        rules.los_on = c.settings_los;
+        rules.mapping_on = c.settings_mapping;
+        rules.disable_map_script = c.settings_disabled;
+        live->world.settings = &rules;
+        auto expected = rules;
+        auto bytes = std::as_writable_bytes(std::span(&expected, 1));
+        for (const auto& change :
+             std::span(host_choice_changes).subspan(c.first_change, c.change_count)) {
+            OA_CHECK(change.buffer == host_choice_settings);
+            bytes[change.offset] = static_cast<std::byte>(change.value);
+        }
+        Screens s(store, session);
+        OA_CHECK(s.open("battlemenumulti"));
+        const auto& w = s.controls()[index_of(s, c.name)];
+        const auto initial = w.state;
+        OA_CHECK(initial != c.control_state);
+        OA_CHECK(tap(s, w.x + 4, w.y + 5) == Action::none);
+        OA_CHECK(w.state == (c.change_count ? c.control_state : initial));
+        OA_CHECK(std::memcmp(&rules, &expected, sizeof rules) == 0);
+        OA_CHECK(live->info.flags_hi == c.info_upper);
+        if (!c.change_count) {
+            OA_CHECK(s.controls()[index_of(s, "MaxUnits")].state == 0);
+            OA_CHECK(tap(s, 537, 224) == Action::none);
+            OA_CHECK(tap(s, 562, 201) == Action::none);
+            OA_CHECK(std::memcmp(&rules, &expected, sizeof rules) == 0);
+            OA_CHECK(live->info.flags_hi == c.info_upper);
+        }
+    }
+}
+
+// Reference cases, generated: set sskvkrqyjp, 4 cases. Do not edit by hand.
+enum CheatChoiceBuffer : int8_t {
+    cheat_choice_rules,
+    cheat_choice_event,
+    cheat_choice_room,
+    cheat_choice_holder,
+    cheat_choice_game,
+    cheat_choice_settings,
+    cheat_choice_control,
+    cheat_choice_info,
+    cheat_choice_cheats,
+    cheat_choice_table,
+    cheat_choice_mission
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CheatChoiceRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CheatChoiceCase {
+    const char* name{};
+    CheatChoiceRef self{};
+    CheatChoiceRef menu{};
+    CheatChoiceRef click{};
+    uint8_t rules_visitor{};
+    int32_t settings_limit{};
+    int32_t settings_monarch{};
+    uint8_t settings_los{};
+    uint8_t settings_random{};
+    uint8_t settings_mapping{};
+    uint8_t settings_power{};
+    uint8_t settings_disabled{};
+    uint8_t settings_slow{};
+    uint8_t settings_crusades{};
+    int32_t control_state{};
+    uint8_t info_upper{};
+    uint32_t mission_script{};
+    uint32_t mission_kind{};
+    CheatChoiceRef preferences{};
+    uint32_t locked{};
+    CheatChoiceRef owner{};
+    bool locked_written{};
+    uint32_t locked_after{};
+    /// Index into cheat_choice_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into cheat_choice_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr CheatChoiceCase cheat_choice_cases[] = {
+    {"active",
+     {cheat_choice_rules, 0},
+     {cheat_choice_room, 0},
+     {cheat_choice_event, 0},
+     0u,
+     150,
+     1,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     4,
+     3u,
+     0u,
+     3u,
+     {cheat_choice_holder, 0},
+     0u,
+     {cheat_choice_game, 0},
+     false,
+     0,
+     0,
+     1,
+     0,
+     1},
+    {"off",
+     {cheat_choice_rules, 0},
+     {cheat_choice_room, 0},
+     {cheat_choice_event, 0},
+     0u,
+     150,
+     1,
+     1u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     0u,
+     3,
+     3u,
+     0u,
+     3u,
+     {cheat_choice_holder, 0},
+     0u,
+     {cheat_choice_game, 0},
+     false,
+     0,
+     1,
+     1,
+     1,
+     1},
+    {"campaign",
+     {cheat_choice_rules, 0},
+     {cheat_choice_room, 0},
+     {cheat_choice_event, 0},
+     0u,
+     150,
+     1,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     4,
+     3u,
+     0u,
+     1u,
+     {cheat_choice_holder, 0},
+     0u,
+     {cheat_choice_game, 0},
+     false,
+     0,
+     2,
+     1,
+     2,
+     1},
+    {"absent",
+     {cheat_choice_rules, 0},
+     {cheat_choice_room, 0},
+     {cheat_choice_event, 0},
+     0u,
+     150,
+     1,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     0u,
+     0u,
+     4,
+     3u,
+     0u,
+     0u,
+     {cheat_choice_holder, 0},
+     0u,
+     {cheat_choice_game, 0},
+     false,
+     0,
+     3,
+     1,
+     3,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CheatChoiceChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr CheatChoiceChange cheat_choice_changes[] = {
+    {cheat_choice_settings, 24, 0x01},
+    {cheat_choice_settings, 24, 0x00},
+    {cheat_choice_settings, 24, 0x01},
+    {cheat_choice_settings, 24, 0x01},
+};
+
+enum CheatChoiceCalled : uint8_t {
+    cheat_choice_calls_online,
+    cheat_choice_calls_clear,
+    cheat_choice_calls_refresh,
+    cheat_choice_calls_slider,
+    cheat_choice_calls_mark,
+    cheat_choice_calls_enable
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CheatChoiceCall {
+    CheatChoiceCalled called{};
+    uint8_t argument_count{};
+    CheatChoiceRef arguments[3]{};
+    CheatChoiceRef result{};
+};
+
+inline constexpr CheatChoiceCall cheat_choice_calls[] = {
+    {cheat_choice_calls_enable, 3, {{cheat_choice_cheats, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {cheat_choice_calls_clear, 1, {{cheat_choice_cheats, 0}}, {-1, 0}},
+    {cheat_choice_calls_clear, 1, {{cheat_choice_cheats, 0}}, {-1, 0}},
+    {cheat_choice_calls_clear, 1, {{cheat_choice_cheats, 0}}, {-1, 0}},
+};
+// End of reference cases sskvkrqyjp.
+
+/// Changing the switch stores the choice even when the mission disallows it.
+void cheat_choices(oa::AssetStore& store) {
+    for (const auto& item : cheat_choice_cases) {
+        auto live = std::make_unique<Visit>();
+        live->connect();
+        live->info.flags_hi = item.info_upper;
+        sim::core::units::MissionHeader mission{static_cast<int32_t>(item.mission_kind)};
+        live->game->mission = item.mission_kind ? 1 : 0;
+        live->world.mission = &mission;
+        auto session = settings();
+        session.match = &live->match;
+        KingdomsMatchSettings rules{};
+        rules.allow_cheating = item.settings_power;
+        rules.unit_modulus = item.settings_limit;
+        live->world.settings = &rules;
+
+        struct Services {
+            KingdomsMatchSettings& rules;
+            std::vector<CheatChoiceCalled> calls{};
+            int32_t first{-1}, second{-1};
+            uint8_t value{};
+        } observed{rules};
+
+        session.context = &observed;
+        session.apply_cheats = [](void* p, int32_t first, int32_t second) {
+            auto& o = *static_cast<Services*>(p);
+            o.value = o.rules.allow_cheating;
+            o.calls.push_back(cheat_choice_calls_enable);
+            o.first = first;
+            o.second = second;
+        };
+        session.clear_cheats = [](void* p) {
+            auto& o = *static_cast<Services*>(p);
+            o.value = o.rules.allow_cheating;
+            o.calls.push_back(cheat_choice_calls_clear);
+        };
+        Screens screen(store, session);
+        OA_CHECK(screen.open("battlemenumulti"));
+        const auto& mark = screen.controls()[index_of(screen, "CheatCodes")];
+        OA_CHECK(mark.state != item.control_state);
+        auto expected = rules;
+        auto bytes = std::as_writable_bytes(std::span(&expected, 1));
+        for (const auto& change :
+             std::span(cheat_choice_changes).subspan(item.first_change, item.change_count)) {
+            OA_CHECK(change.buffer == cheat_choice_settings);
+            bytes[change.offset] = static_cast<std::byte>(change.value);
+        }
+        OA_CHECK(tap(screen, 562, 179) == Action::none);
+        OA_CHECK(std::memcmp(&rules, &expected, sizeof rules) == 0);
+        OA_CHECK(observed.value == expected.allow_cheating);
+        OA_CHECK(observed.calls.size() == item.call_count);
+        const auto& call = cheat_choice_calls[item.first_call];
+        OA_CHECK(observed.calls.at(0) == call.called);
+        const bool enabled = call.called == cheat_choice_calls_enable;
+        OA_CHECK(mark.state == (enabled ? 4 : 3));
+        if (enabled) {
+            OA_CHECK(observed.first == call.arguments[1].offset);
+            OA_CHECK(observed.second == call.arguments[2].offset);
+        }
+    }
+}
+
+/// F2 reads the same settings the host chooses before starting.
+void room_settings(oa::AssetStore& store) {
+    auto live = std::make_unique<Visit>();
+    live->connect();
+    auto session = settings();
+    session.match = &live->match;
+    KingdomsMatchSettings rules{};
+    rules.unit_modulus = 150;
+    rules.disable_map_script = 1;
+    live->world.settings = &rules;
+    live->info.flags_hi = 3;
+    Screens s(store, session);
+    OA_CHECK(tap(s, 488, 418) == Action::none);
+    OA_CHECK(s.key(13) == Action::host);
+    const auto check_info = [&](std::string_view sight, std::string_view units) {
+        OA_CHECK(s.key(0x4000003b) == Action::none);
+        OA_CHECK(tap(s, 175, 130) == Action::none);
+        OA_CHECK(s.current() == "gameinformation");
+        const auto& page = s.panels().back();
+        const auto list = std::ranges::find_if(page.children, [](const auto& w) {
+            return w.name.text == "SettingsListbox";
+        });
+        OA_CHECK(list != page.children.end());
+        if (list != page.children.end()) {
+            OA_CHECK(list->children.size() == 12);
+            OA_CHECK(displays(list->children.at(1), sight));
+            OA_CHECK(displays(list->children.at(11), units));
+        }
+        OA_CHECK(s.key(27) == Action::dismiss);
+        OA_CHECK(s.key(27) == Action::dismiss);
+        OA_CHECK(s.current() == "battlemenumulti");
+    };
+    OA_CHECK(tap(s, 562, 92) == Action::none);
+    OA_CHECK(rules.los_on == 1);
+    check_info("On", "150");
+    OA_CHECK(tap(s, 562, 92) == Action::none);
+    OA_CHECK(rules.los_on == 0);
+    const auto track = index_of(s, "MaxUnits");
+    const auto& bar = s.controls()[track];
+    const auto& thumb = s.controls()[track + 2];
+    OA_CHECK(bar.maximum == 480 && bar.value == 130 && thumb.x == 479);
+    OA_CHECK(tap(s, 537, 224) == Action::none);
+    OA_CHECK(bar.value == 131 && thumb.x == 480 && rules.unit_modulus == 151);
+    OA_CHECK(displays(s.controls()[index_of(s, "NumberOfUnits")], "151"));
+    check_info("Off", "151");
+    OA_CHECK(tap(s, 458, 224) == Action::none);
+    OA_CHECK(rules.unit_modulus == 150);
+    for (int key : {0x40000052, 0x4000004f}) {
+        OA_CHECK(s.key(key) == Action::none);
+        OA_CHECK(rules.unit_modulus == 151);
+        OA_CHECK(s.key(key == 0x40000052 ? 0x40000051 : 0x40000050) == Action::none);
+        OA_CHECK(rules.unit_modulus == 150);
+    }
+    OA_CHECK(tap(s, 562, 201) == Action::none);
+    OA_CHECK(rules.crusades_balance == 1 && live->info.flags_hi == 19);
+    OA_CHECK(tap(s, 562, 201) == Action::none);
+    OA_CHECK(rules.crusades_balance == 0 && live->info.flags_hi == 3);
+    OA_CHECK(tap(s, 562, 69) == Action::none);
+    OA_CHECK(rules.disable_map_script == 1);
+    OA_CHECK(s.controls()[index_of(s, "MapScript")].state == 3);
+
+    session.map_script_available = true;
+    rules.unit_modulus = 500;
+    Screens scripted(store, session);
+    OA_CHECK(scripted.open("battlemenumulti"));
+    OA_CHECK(tap(scripted, 562, 69) == Action::none);
+    OA_CHECK(rules.disable_map_script == 0);
+    for (auto name : {"MonarchDeath", "Mapping", "LineOfSight", "StartLocations"}) {
+        OA_CHECK(scripted.controls()[index_of(scripted, name)].state == 0);
+        OA_CHECK(click(scripted, name) == Action::none);
+    }
+    OA_CHECK(rules.monarch_death == 0 && rules.mapping_on == 0 && rules.los_on == 0);
+    OA_CHECK(rules.random_start_locations == 0);
+    OA_CHECK(tap(scripted, 562, 69) == Action::none);
+    OA_CHECK(rules.disable_map_script == 1);
+    OA_CHECK(scripted.controls()[index_of(scripted, "MonarchDeath")].state == 4);
+    OA_CHECK(scripted.controls()[index_of(scripted, "LineOfSight")].state == 3);
+    OA_CHECK(tap(scripted, 562, 224) == Action::none);
+    OA_CHECK(rules.option_high == 1 && rules.unit_modulus == 500);
+    OA_CHECK(scripted.controls()[index_of(scripted, "MaxUnits")].maximum == 780);
+    OA_CHECK(tap(scripted, 537, 224) == Action::none);
+    OA_CHECK(rules.unit_modulus == 500);
+    OA_CHECK(scripted.controls()[index_of(scripted, "MaxUnits")].value == 480);
+    OA_CHECK(tap(scripted, 562, 224) == Action::none);
+    OA_CHECK(rules.option_high == 0 && rules.unit_modulus == 200);
+    OA_CHECK(displays(scripted.controls()[index_of(scripted, "NumberOfUnits")], "200"));
+    for (auto [input, expected] :
+         {std::pair{0, 150},
+          {1, 20},
+          {19, 20},
+          {20, 20},
+          {149, 149},
+          {150, 150},
+          {499, 499},
+          {500, 500},
+          {501, 500}}) {
+        rules.unit_modulus = input;
+        OA_CHECK(scripted.open("battlemenumulti"));
+        OA_CHECK(rules.unit_modulus == expected);
+        OA_CHECK(displays(
+            scripted.controls()[index_of(scripted, "NumberOfUnits")], std::to_string(expected)
+        ));
+    }
+}
+
+void battle_controls(oa::AssetStore& store) {
+    auto live = std::make_unique<Visit>();
+    live->connect();
+    auto session = settings();
+    session.match = &live->match;
+    session.control = &live->panel;
+    // A preview can show the watching choice without a live boot queue.
+    {
+        Screens preview(store, session);
+        OA_CHECK(preview.open("multiplayercontrol"));
+        OA_CHECK(click(preview, "Cancel") == Action::dismiss);
+        OA_CHECK(live->panel.dialog.help.window.close == 0);
+    }
+    session.actions = &live->hooks;
+    session.queue = &live->queue;
+    session.map_name = "Cay";
+    session.settings.unit_modulus = 350;
+    live->info.flags = 1;
+    for (int i = 0; i < 4; ++i) {
+        live->info.host = i != 0;
+        live->players[0].host = i == 0;
+        session.restrict_control = i == 1;
+        session.briefing_text = i == 3 ? "Escort the monarch" : "";
+        Screens s(store, session);
+        OA_CHECK(s.open("battlemenumulti"));
+        OA_CHECK(displays(s.controls()[index_of(s, "MapName")], "Cay"));
+        OA_CHECK(displays(s.controls()[index_of(s, "NumberOfUnits")], "350"));
+        for (auto key : {"Message", "ChatPlayerName"})
+            OA_CHECK(displays(s.controls()[index_of(s, key)], ""));
+        OA_CHECK(s.key(0x4000003b) == Action::none);
+        OA_CHECK(s.current() == "f2menumultiplayer");
+        OA_CHECK(s.controls()[index_of(s, "Control")].state == (i < 2 ? 0 : 2));
+        OA_CHECK(tap(s, 430, 134) == Action::none);
+        if (i < 2) {
+            OA_CHECK(s.current() == "f2menumultiplayer");
+            continue;
+        }
+        OA_CHECK(s.current() == "multiplayercontrol");
+        const auto& row = s.controls()[index_of(s, "PlayerName")];
+        OA_CHECK(displays(row, "Bea") && !row.font.name.text.empty());
+        const auto& box = s.controls()[index_of(s, "BootPlayer")];
+        OA_CHECK(box.state == 3 && row.y < box.y + box.height && box.y < row.y + row.height);
+        OA_CHECK(s.controls()[index_of(s, "Watching")].state == 4);
+        OA_CHECK(tap(s, 288, 306) == Action::dismiss);
+        OA_CHECK(live->panel.dialog.help.window.close == 1 && live->info.flags == 1);
+        OA_CHECK(s.current() == "f2menumultiplayer");
+        OA_CHECK(tap(s, 175, 130) == Action::none);
+        OA_CHECK(s.current() == "gameinformation");
+        OA_CHECK(s.controls()[index_of(s, "Briefing")].state == (i == 3 ? 1 : 0));
+        OA_CHECK((live->game->pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0);
+        const auto& page = s.panels().back();
+        OA_CHECK(page.x == 138 && page.y == 172);
+        if (i == 3) {
+            const auto line = std::ranges::find_if(page.children, [](const auto& w) {
+                return w.name.text == "Briefing";
+            });
+            OA_CHECK(line != page.children.end());
+            if (line != page.children.end()) {
+                OA_CHECK(line->item_count == 1 && line->children.size() == 1);
+                OA_CHECK(displays(*line, "Escort the monarch"));
+                if (!line->children.empty()) {
+                    const auto& item = line->children.front();
+                    OA_CHECK(item.texts.at(item.state).alignment == 1);
+                }
+            }
+            OA_CHECK(tap(s, 324, 108) == Action::settings);
+        }
+        OA_CHECK(displays(s.panels().back(), "Cay") && displays(s.panels().back(), "350"));
+        // The reusable templates are not additional rows on the page.
+        const auto& children = s.panels().back().children;
+        for (auto key : {"SettingTemplate", "Setting", "Attribute", "BriefingText"})
+            OA_CHECK(std::ranges::none_of(children, [&](const auto& w) {
+                return w.name.text == key;
+            }));
+        const auto rows = std::ranges::find_if(children, [](const auto& w) {
+            return w.name.text == "SettingsListbox";
+        });
+        OA_CHECK(rows != children.end());
+        if (rows != children.end()) {
+            OA_CHECK(
+                rows->item_count > 0 &&
+                rows->children.size() == 2 * static_cast<std::size_t>(rows->item_count)
+            );
+            OA_CHECK(rows->first_row == 0 && rows->last_row == rows->item_count - 1);
+        }
+        OA_CHECK(s.controls()[index_of(s, "GameSettings")].state == 1);
+        OA_CHECK(s.controls()[index_of(s, "Briefing")].state == 0);
+        OA_CHECK(tap(s, 464, 350) == Action::dismiss);
+        OA_CHECK((live->game->pause_bit & OA_KINGDOMS_PAUSE_BIT) == 0);
+        OA_CHECK(s.current() == "f2menumultiplayer" && s.panels().size() == 2);
+        // Leaving the application with the dialog open releases its pause.
+        OA_CHECK(tap(s, 175, 130) == Action::none);
+        OA_CHECK((live->game->pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0);
+    }
+    OA_CHECK((live->game->pause_bit & OA_KINGDOMS_PAUSE_BIT) == 0);
+}
+
+void hosting(oa::AssetStore& store) {
+    // Three adjacent launch strings fill separate fields and survive editing just the last.
+    auto launch = settings();
+    launch.launch = {1, "Ari", "Island", "Drizzle"};
+    Screens supplied(store, launch);
+    OA_CHECK(click(supplied, "HostGame") == Action::none);
+    const auto field = [&](std::string_view name) {
+        return supplied.controls()[index_of(supplied, name)].edit_text.text;
+    };
+    OA_CHECK(field("PlayerName") == "Ari");
+    OA_CHECK(field("GameName") == "Island");
+    OA_CHECK(field("GamePassword") == "Drizzle");
+    OA_CHECK(click(supplied, "GamePassword") == Action::none);
+    OA_CHECK(supplied.key(8) == Action::none);
+    OA_CHECK(supplied.key(13) == Action::host);
+    OA_CHECK(supplied.hosted().player == "Ari" && supplied.hosted().title == "Island");
+    OA_CHECK(supplied.hosted().password == "Drizzl");
+
+    Screens s(store);
+    OA_CHECK(tap(s, 488, 418) == Action::none);
+    OA_CHECK(s.current() == "hostgame");
+    OA_CHECK(s.key(13) == Action::none);
+    read_notice(s, "YOU_MUST_ENTER_A_NAME");
+    type(s, "Alex");
+    OA_CHECK(s.key(13) == Action::none);
+    read_notice(s, "YOU_MUST_ENTER_A_GAME_NAME");
+    type(s, "Rainy");
+    OA_CHECK(s.key(8) == Action::none);
+    OA_CHECK(s.key(9) == Action::none);
+    type(s, "May");
+    OA_CHECK(s.key(13) == Action::host);
+    OA_CHECK(s.hosted().player == "Alex");
+    OA_CHECK(s.hosted().title == "Rain");
+    OA_CHECK(s.hosted().password == "May");
+    OA_CHECK(!s.hosted().allow_creon);
+    OA_CHECK(s.current() == "battlemenumulti");
+}
+
+/// Checks that there is ink in a caption box over a flat background.
+bool caption_drawn(const present::surface::Frame& frame, int x, int y, int width, int height) {
+    const auto* start = frame.pixels() + y * frame.stride() + x;
+    for (int row = 0; row < height; ++row) {
+        const auto* pixels = start + row * frame.stride();
+        if (std::any_of(pixels, pixels + width, [start](uint16_t p) { return p != *start; }))
+            return true;
+    }
+    return false;
+}
+
+/// Seven complete rows fit. The four pixels below them belong to no file.
+void recording_rows(oa::AssetStore& store) {
+    namespace fs = std::filesystem;
+    auto session = settings();
+    const auto path = oa::test::make_scratch_directory("kingdoms-recording-rows");
+    session.folder = path;
+    std::vector<std::string> played;
+    session.context = &played;
+    session.sound = [](void* context, std::string_view name) {
+        static_cast<std::vector<std::string>*>(context)->emplace_back(name);
+    };
+    const auto recent = fs::file_time_type::clock::now();
+    for (int i = 0; i < 8; ++i) {
+        const auto file = path / ("Round " + std::to_string(i) + ".tkd");
+        std::ofstream(file) << i;
+        fs::last_write_time(file, recent - 1h * i);
+    }
+    Screens s(store, session);
+    OA_CHECK(s.open("oa_recordings"));
+    OA_CHECK(s.notice().empty());
+    for (const auto& button : s.controls().subspan(1))
+        OA_CHECK(button.state_count == 3 && button.state == 2);
+    const auto watch = [&](std::string_view file) {
+        OA_CHECK(s.key(13) == Action::watch);
+        OA_CHECK(fs::path(s.value()).filename() == fs::path(file));
+    };
+    present::surface::Frame frame(640, 480);
+    const auto pixel = [&](int x, int y) { return frame.pixels()[y * frame.stride() + x]; };
+    // The Kingdoms list and selected row in the menu's 1-5-5-5 surface.
+    constexpr uint16_t list = 0xea8a, selected = 0xfbb5, panel = 0xf2ed;
+    s.draw(frame);
+    OA_CHECK(caption_drawn(frame, 92, 80, 210, 30));
+    OA_CHECK(caption_drawn(frame, 312, 80, 232, 30));
+    for (int y : {112, 140, 168, 196, 224, 252, 280})
+        OA_CHECK(caption_drawn(frame, 100, y, 195, 28));
+    OA_CHECK(!caption_drawn(frame, 100, 312, 195, 24));
+    OA_CHECK(pixel(92, 112) == selected && pixel(301, 139) == selected);
+    OA_CHECK(pixel(92, 140) == list && pixel(301, 307) == list);
+    OA_CHECK(caption_drawn(frame, 100, 378, 72, 16));
+    OA_CHECK(caption_drawn(frame, 258, 378, 72, 16));
+    OA_CHECK(caption_drawn(frame, 468, 378, 68, 16));
+    watch("Round 0.tkd");
+    for (int y : {308, 310, 310, 311})
+        OA_CHECK(tap(s, 100, y) == Action::none);
+    OA_CHECK(s.pointer(100, 310, true) == Action::none);
+    OA_CHECK(s.pointer(100, 307, false) == Action::none);
+    watch("Round 0.tkd");
+    OA_CHECK(tap(s, 301, 307) == Action::none);
+    watch("Round 6.tkd");
+    s.draw(frame);
+    OA_CHECK(pixel(92, 279) == list && pixel(92, 280) == selected);
+    OA_CHECK(pixel(301, 307) == selected && pixel(301, 308) == list);
+    constexpr int up = 0x40000052, down = 0x40000051;
+    OA_CHECK(s.key(down) == Action::none);
+    OA_CHECK(s.key(down) == Action::none);
+    watch("Round 7.tkd");
+    s.draw(frame);
+    OA_CHECK(pixel(92, 280) == selected && pixel(92, 308) == list);
+    OA_CHECK(tap(s, 92, 112) == Action::none);
+    watch("Round 1.tkd");
+    s.draw(frame);
+    OA_CHECK(pixel(92, 112) == selected && pixel(92, 140) == list);
+    OA_CHECK(s.key(up) == Action::none);
+    OA_CHECK(s.key(up) == Action::none);
+    watch("Round 0.tkd");
+    OA_CHECK(tap(s, 100, 140) == Action::none);
+    watch("Round 1.tkd");
+    s.draw(frame);
+    OA_CHECK(pixel(92, 112) == list && pixel(92, 140) == selected);
+
+    // A click exactly outside a button cannot open or answer the question.
+    played.clear();
+    OA_CHECK(tap(s, 249, 374) == Action::none);
+    OA_CHECK(tap(s, 338, 374) == Action::none);
+    OA_CHECK(tap(s, 460, 398) == Action::none);
+    OA_CHECK(tap(s, 460, 373) == Action::none);
+    OA_CHECK(tap(s, 92, 373) == Action::none);
+    OA_CHECK(tap(s, 180, 374) == Action::none);
+    OA_CHECK(tap(s, 92, 398) == Action::none);
+    OA_CHECK(tap(s, 91, 397) == Action::none);
+    OA_CHECK(tap(s, 544, 397) == Action::none);
+    OA_CHECK(tap(s, 459, 374) == Action::none);
+    OA_CHECK(tap(s, 250, 398) == Action::none);
+    OA_CHECK(played.empty() && s.current() == "oa_recordings");
+    OA_CHECK(tap(s, 250, 374) == Action::none);
+    s.draw(frame);
+    OA_CHECK(pixel(150, 138) == panel && pixel(450, 250) == panel);
+    OA_CHECK(caption_drawn(frame, 136, 142, 368, 22));
+    OA_CHECK(caption_drawn(frame, 136, 174, 368, 26));
+    OA_CHECK(caption_drawn(frame, 136, 206, 368, 26));
+    OA_CHECK(caption_drawn(frame, 262, 290, 100, 20));
+    OA_CHECK(caption_drawn(frame, 394, 290, 100, 20));
+    OA_CHECK(tap(s, 504, 286) == Action::none);
+    OA_CHECK(tap(s, 384, 314) == Action::none);
+    OA_CHECK(tap(s, 252, 314) == Action::none);
+    OA_CHECK(tap(s, 372, 313) == Action::none);
+    OA_CHECK(played == std::vector<std::string>{"reset.wav"});
+    OA_CHECK(tap(s, 371, 313) == Action::none);
+    OA_CHECK(fs::exists(path / "Round 1.tkd"));
+    OA_CHECK(tap(s, 337, 397) == Action::none);
+    OA_CHECK(tap(s, 503, 313) == Action::none);
+    OA_CHECK(
+        (played == std::vector<std::string>{"reset.wav", "cancel.wav", "reset.wav", "ok.wav"})
+    );
+    OA_CHECK(!fs::exists(path / "Round 1.tkd"));
+    OA_CHECK(fs::exists(path / "Round 0.tkd") && fs::exists(path / "Round 2.tkd"));
+    OA_CHECK(tap(s, 543, 397) == Action::watch);
+    OA_CHECK(fs::path(s.value()).filename() == "Round 2.tkd");
+    OA_CHECK(s.key(up) == Action::none);
+    watch("Round 0.tkd");
+    OA_CHECK(tap(s, 92, 374) == Action::none);
+    OA_CHECK(s.current() == "selectgame");
+    fs::remove_all(path);
+}
+
+void recordings(oa::AssetStore& store) {
+    namespace fs = std::filesystem;
+    auto session = settings();
+    const auto path = oa::test::make_scratch_directory("kingdoms-recordings");
+    session.folder = path;
+    session.describe = [](mp::Recording& item) {
+        item.players = "A, B";
+        item.map = "Athri Cay";
+        item.length = "41:12";
+        if (item.relay)
+            item.refusal = "Map missing";
+    };
+    Screens s(store, session);
+    OA_CHECK(!s.controls().empty());
+    present::surface::Frame normal(640, 480), over(640, 480), pressed(640, 480);
+    s.draw(normal);
+    s.hover(513, 33);
+    OA_CHECK(s.controls()[index_of(s, "HelpText")].texts.at(1).text.text.empty());
+    s.hover(514, 32);
+    OA_CHECK(s.controls()[index_of(s, "HelpText")].texts.at(1).text.text.empty());
+    s.hover(514, 33);
+    s.draw(over);
+    OA_CHECK(s.controls()[index_of(s, "HelpText")].texts.at(1).text.text == "Watch a Recording");
+    const auto& badge = s.controls()[index_of(s, "Recordings")];
+    OA_CHECK(badge.state_count == 3 && badge.sounds.at(0).name.text == "menubutton.wav");
+    OA_CHECK(s.pointer(514, 33, true) == Action::none);
+    s.draw(pressed);
+    // The eye on the scroll has matching left and right tips.
+    for (const auto* icon : {&normal, &over, &pressed}) {
+        const auto* row = icon->pixels() + 60 * icon->stride();
+        OA_CHECK(row[532] == row[552]);
+        OA_CHECK(row[552] != row[553]);
+    }
+    // Both ends of the scroll use the button's current gold.
+    for (int y : {47, 71}) {
+        OA_CHECK(normal.pixels()[y * 640 + 535] == 0xeaa8);
+        OA_CHECK(over.pixels()[y * 640 + 535] == 0xff6e);
+        OA_CHECK(pressed.pixels()[y * 640 + 535] == 0xc9c5);
+    }
+    OA_CHECK(s.pointer(571, 33, false) == Action::none);
+    OA_CHECK(s.current() == "selectgame");
+    OA_CHECK(tap(s, 570, 86) == Action::none);
+    OA_CHECK(s.current() == "oa_recordings");
+    OA_CHECK(s.controls().size() == 4);
+    present::surface::Frame empty(640, 480);
+    s.draw(empty);
+    OA_CHECK(caption_drawn(empty, 100, 118, 195, 24));
+    OA_CHECK(caption_drawn(empty, 92, 320, 452, 24));
+    OA_CHECK(s.controls()[1].help.text.text == "Delete selected recording");
+    OA_CHECK(s.controls()[1].sounds.at(0).name.text == "reset.wav");
+    OA_CHECK(s.controls()[2].help.text.text == "Watch the selected recording");
+    OA_CHECK(s.controls()[2].sounds.at(0).name.text == "ok.wav");
+    OA_CHECK(s.controls()[3].help.text.text == "Cancel");
+    OA_CHECK(s.controls()[3].sounds.at(0).name.text == "cancel.wav");
+    OA_CHECK(click(s, "Watch") == Action::none);
+    OA_CHECK(click(s, "DeleteGame") == Action::none);
+    OA_CHECK(s.key(27) == Action::none);
+    OA_CHECK(s.current() == "selectgame");
+    // A direct visit to Recordings replaces any connection prompt.
+    OA_CHECK(s.open("hostgame"));
+    OA_CHECK(s.open("oa_recordings"));
+    OA_CHECK(s.key(27) == Action::none);
+    OA_CHECK(s.current() == "selectgame");
+    for (auto file : {"one.tkd", "two.tkd", "three.cgr1", "other.txt"})
+        std::ofstream(path / file) << file;
+    fs::last_write_time(path / "one.tkd", fs::last_write_time(path / "two.tkd") - 24h);
+    OA_CHECK(tap(s, 514, 33) == Action::none);
+    OA_CHECK(s.key(13) == Action::watch);
+    OA_CHECK(fs::path(s.value()).filename() == "two.tkd");
+    OA_CHECK(tap(s, 97, 141) == Action::none);
+    OA_CHECK(click(s, "GameList", true) == Action::watch);
+    OA_CHECK(fs::path(s.value()).filename() == "one.tkd");
+    OA_CHECK(tap(s, 255, 377) == Action::none);
+    OA_CHECK(tap(s, 254, 296) == Action::none);
+    OA_CHECK(fs::exists(path / "one.tkd"));
+    OA_CHECK(s.key(0x40000051) == Action::none);
+    OA_CHECK(tap(s, 470, 378) == Action::none);
+    OA_CHECK(s.notice() == "Map missing");
+    present::surface::Frame refusal(640, 480);
+    s.draw(refusal);
+    OA_CHECK(caption_drawn(refusal, 136, 142, 368, 22));
+    OA_CHECK(caption_drawn(refusal, 136, 174, 368, 72));
+    OA_CHECK(caption_drawn(refusal, 262, 290, 100, 20));
+    OA_CHECK(s.key(13) == Action::none);
+    OA_CHECK(s.notice().empty());
+    OA_CHECK(s.key(0x40000052) == Action::none);
+    OA_CHECK(s.key(13) == Action::watch);
+    OA_CHECK(fs::path(s.value()).filename() == "one.tkd");
+    present::surface::Frame frame(640, 480);
+    s.draw(frame);
+    OA_CHECK(caption_drawn(frame, 324, 222, 208, 16));
+    OA_CHECK(caption_drawn(frame, 324, 240, 208, 16));
+    OA_CHECK(caption_drawn(frame, 324, 258, 208, 16));
+    OA_CHECK(frame.pixels()[78 * 640 + 150] != 0);
+    OA_CHECK(frame.pixels()[34 * 640 + 542] != 0);
+    OA_CHECK(frame.pixels()[33 * 640 + 514] == 0);
+    OA_CHECK(frame.pixels()[402 * 640 + 140] == 0);
+    OA_CHECK(click(s, "DeleteGame") == Action::none);
+    fs::last_write_time(path / "one.tkd", fs::last_write_time(path / "two.tkd"));
+    OA_CHECK(tap(s, 400, 300) == Action::none);
+    OA_CHECK(s.notice() == "Recording changed. Reopen Recordings.");
+    OA_CHECK(fs::exists(path / "one.tkd"));
+    OA_CHECK(click(s, "DeleteGame") == Action::none);
+    OA_CHECK(s.key(27) == Action::none);
+    OA_CHECK(fs::exists(path / "one.tkd"));
+    OA_CHECK(s.key(0x40000052) == Action::none);
+    OA_CHECK(click(s, "DeleteGame") == Action::none);
+    OA_CHECK(s.key(13) == Action::none);
+    OA_CHECK(!fs::exists(path / "two.tkd"));
+    OA_CHECK(fs::exists(path / "one.tkd"));
+    OA_CHECK(tap(s, 100, 385) == Action::none);
+    OA_CHECK(s.current() == "selectgame");
+    fs::remove(path / "three.cgr1");
+    OA_CHECK(tap(s, 514, 33) == Action::none);
+    OA_CHECK(s.key(0x40000051) == Action::none);
+    OA_CHECK(s.key(13) == Action::watch);
+    OA_CHECK(fs::path(s.value()).filename() == "one.tkd");
+    OA_CHECK(tap(s, 100, 385) == Action::none);
+    OA_CHECK(s.current() == "selectgame");
+    fs::remove_all(path);
+}
+
+/// Plays a sequence of input frames through the same driver as a headless game.
+struct Journey {
+    std::vector<std::string> frames;
+    std::string address, recorded, sent, incoming;
+    std::vector<std::string> pages;
+    std::vector<std::string> sounds;
+    std::vector<std::filesystem::path> watched;
+    std::vector<front::messages::ListedGame> games;
+    mp::HostedGame hosted;
+    mp::Overlay pending{};
+    std::array<mp::Score, 2> scores{{{"Ari", 12, 5, 39}, {"Bea", 8, 4, 22}}};
+    int shown{};
+    bool online{true};
+    int connections{}, searches{}, plays{}, sends{};
+
+    static Journey& self(void* p) { return *static_cast<Journey*>(p); }
+
+    void tap(int x, int y) {
+        frames.push_back(
+            R"({"kind":"button_down","x":)" + std::to_string(x) + R"(,"y":)" + std::to_string(y) +
+            R"(},{"kind":"button_up"})"
+        );
+    }
+
+    void key(int code) {
+        frames.push_back(
+            R"({"kind":"key_down","scancode":4,"keycode":)" + std::to_string(code) + "}"
+        );
+    }
+
+    void type(std::string_view line) {
+        std::string events;
+        for (char c : line) {
+            key(c);
+            if (!events.empty())
+                events += ",";
+            events += frames.back();
+            frames.pop_back();
+        }
+        frames.push_back(events);
+    }
+
+    void wait() { frames.emplace_back(); }
+
+    std::string
+    run(mp::Session session,
+        const std::filesystem::path& path,
+        const std::filesystem::path& snapshot = {}) {
+        session.context = this;
+        session.connect = [](void* p, int32_t mode) {
+            OA_CHECK(mode == 0);
+            ++self(p).connections;
+        };
+        session.connected = [](void* p) { return self(p).online; };
+        session.host = [](void* p, const mp::HostedGame& room) { self(p).hosted = room; };
+        session.play = [](void* p, std::string_view title) {
+            ++self(p).plays;
+            self(p).recorded = title;
+            self(p).pending = mp::Overlay::leaderboard;
+        };
+        session.page = [](void* p, std::string_view command) {
+            self(p).pages.emplace_back(command);
+        };
+        session.receive_chat = [](void* p, uint32_t& seat, std::string& line) {
+            seat = 10;
+            line = std::exchange(self(p).incoming, {});
+            return !line.empty();
+        };
+        session.chat = [](void* p, std::string_view line) {
+            ++self(p).sends;
+            self(p).sent += line;
+        };
+        session.watch = [](void* p, const std::filesystem::path& file) {
+            auto& j = self(p);
+            j.watched.push_back(file);
+            return j.watched.size() == 1 ? std::string("Recording has no map") : std::string{};
+        };
+        session.sound = [](void* p, std::string_view sound) { self(p).sounds.emplace_back(sound); };
+        session.discover =
+            [](void* p, std::string_view target) -> std::span<const front::messages::ListedGame> {
+            ++self(p).searches;
+            self(p).address = target;
+            return self(p).games;
+        };
+        session.poll = [](void* p, uint32_t& id) {
+            auto& j = self(p);
+            id = 75;
+            return std::exchange(j.pending, mp::Overlay::none);
+        };
+        session.scores = [](void* p) -> std::span<const mp::Score> {
+            auto& j = self(p);
+            ++j.shown;
+            j.pending = mp::Overlay::reject;
+            return j.scores;
+        };
+        return start(&session, path, snapshot);
+    }
+
+    std::string start(
+        mp::Session* services,
+        const std::filesystem::path& path,
+        const std::filesystem::path& snapshot = {}
+    ) const {
+        app::Launch launch;
+        launch.headless = true;
+        launch.mute = true;
+        launch.skip_intro = true;
+        launch.multiplayer = services;
+        launch.mod_id = "isles";
+        launch.user_folder = path;
+        launch.folder = oa::test::require_kingdoms_game_directory("multiplayer journey");
+        launch.snapshot = snapshot;
+        launch.input_events = path / "events.json";
+        launch.frame_limit = frames.size();
+        std::ofstream script(launch.input_events);
+        script << R"({"steps":[)";
+        bool comma = false;
+        for (std::size_t i = 0; i < frames.size(); ++i) {
+            if (frames[i].empty())
+                continue;
+            if (comma)
+                script << ',';
+            script << R"({"frame":)" << i + 1 << R"(,"events":[)" << frames[i] << "]}";
+            comma = true;
+        }
+        script << "]}";
+        script.close();
+        std::ostringstream report;
+        auto* previous = std::cout.rdbuf(report.rdbuf());
+        const int status = app::run(launch);
+        std::cout.rdbuf(previous);
+        OA_CHECK(status == 0);
+        return report.str();
+    }
+};
+
+void route(std::string_view output, std::initializer_list<std::string_view> screens) {
+    for (auto screen : screens) {
+        const auto pos = output.find(screen);
+        if (pos == std::string_view::npos) {
+            std::cerr << "Missing " << screen << " after " << output.substr(0, 700) << '\n';
+            OA_CHECK(false);
+            return;
+        }
+        output.remove_prefix(pos + screen.size());
+    }
+}
+
+/// A scroll button changes the visible rows. A page key also selects a game.
+void game_list(oa::AssetStore& store) {
+    constexpr int home = 0x4000004a, page_up = 0x4000004b, end = 0x4000004d, page_down = 0x4000004e;
+    Journey visitor;
+    visitor.games.resize(24);
+    for (int i = 1; i <= 24; ++i) {
+        auto& room = visitor.games[i - 1];
+        room.description.version = 17;
+        room.description.stored_mark = 21;
+        room.instance = {{static_cast<uint32_t>(i), 0xfedcba98u, 0x76543210u, 0x89abcdefu}};
+        std::snprintf(room.game, sizeof(room.game), "Room%d", i);
+        std::snprintf(room.host, sizeof(room.host), "Host%d", i);
+        std::snprintf(room.map, sizeof(room.map), "Map%d", i);
+    }
+    auto session = settings();
+    session.join = [](void*, const front::messages::ListedGame& room, const char* player) {
+        OA_CHECK(player == "Ari"sv);
+        OA_CHECK(room.game == "Room12"sv);
+        OA_CHECK(room.instance.words[0] == 12);
+        OA_CHECK(room.instance.words[1] == 0xfedcba98u);
+        OA_CHECK(room.instance.words[2] == 0x76543210u);
+        OA_CHECK(room.instance.words[3] == 0x89abcdefu);
+        return room.instance.words[0] == 12;
+    };
+    Screens s(store, session);
+    for (auto key : {"GameName", "HostName"})
+        OA_CHECK(displays(s.controls()[index_of(s, key)], ""));
+    s.discovered(visitor.games);
+    const auto& box = s.controls()[index_of(s, "GameList")];
+    const auto& slider = s.controls()[index_of(s, "slider")];
+    const auto& thumb = s.controls()[index_of(s, "sbutton")];
+    const auto check = [&](int first, int selected) {
+        OA_CHECK(box.item_count == 24 && box.children.size() == 48);
+        OA_CHECK(box.first_row == first - 1 && box.last_row == first + 9);
+        OA_CHECK(box.selection == selected - 1);
+        OA_CHECK(slider.maximum == 13 && slider.value == 14 - first && slider.step == 1);
+        OA_CHECK(slider.state == 2);
+        int visible = 0;
+        for (const auto& cell : box.children) {
+            if (cell.y < box.y || cell.y + cell.height > box.y + box.height)
+                continue;
+            OA_CHECK(cell.y == 126 + 22 * (visible / 2));
+            const auto name =
+                (visible % 2 == 0 ? "Room" : "Host") + std::to_string(first + visible / 2);
+            OA_CHECK(cell.texts.at(cell.state).text.text == name);
+            ++visible;
+        }
+        OA_CHECK(visible == 22);
+        const auto caption = [&](std::string_view name) {
+            const auto& label = s.controls()[index_of(s, name)];
+            return label.texts.at(label.state).text.text;
+        };
+        OA_CHECK(caption("Game") == "Room" + std::to_string(selected));
+        OA_CHECK(caption("Host") == "Host" + std::to_string(selected));
+        OA_CHECK(caption("MapName") == "Map" + std::to_string(selected));
+    };
+    check(1, 1);
+    OA_CHECK(click(s, "decbutton") == Action::none);
+    check(2, 1);
+    OA_CHECK(click(s, "incbutton") == Action::none);
+    check(1, 1);
+    const int top = thumb.y;
+    OA_CHECK(s.pointer(367, 158, true) == Action::none);
+    OA_CHECK(thumb.state == 1);
+    s.hover(100, 171);
+    check(1, 1);
+    s.hover(100, 172);
+    check(2, 1);
+    s.hover(100, 247);
+    check(7, 1);
+    OA_CHECK(thumb.y == 228);
+    s.hover(100, 335);
+    check(14, 1);
+    OA_CHECK(thumb.y == 324);
+    s.hover(100, 422);
+    check(14, 1);
+    s.hover(100, 90);
+    check(1, 1);
+    OA_CHECK(s.pointer(100, 90, false) == Action::none);
+    OA_CHECK(thumb.state == 2);
+    s.hover(100, 335);
+    check(1, 1);
+    OA_CHECK(s.pointer(367, 356, true) == Action::none);
+    check(2, 1);
+    for (int i = 0; i < 30; ++i)
+        (void)s.update();
+    check(2, 1);
+    (void)s.update();
+    check(3, 1);
+    s.hover(100, 356);
+    (void)s.update();
+    check(3, 1);
+    OA_CHECK(s.pointer(100, 356, false) == Action::none);
+    OA_CHECK(tap(s, 367, 135) == Action::none);
+    check(2, 1);
+    OA_CHECK(tap(s, 367, 135) == Action::none);
+    check(1, 1);
+    OA_CHECK(tap(s, 367, 356) == Action::none);
+    OA_CHECK(thumb.y > top);
+    check(2, 1);
+    OA_CHECK(tap(s, 367, 135) == Action::none);
+    OA_CHECK(thumb.y == top);
+    check(1, 1);
+    OA_CHECK(thumb.y == 147);
+    OA_CHECK(s.pointer(367, 280, true) == Action::none);
+    OA_CHECK(slider.state == 1 && slider.value == 12 && thumb.y == 160);
+    for (int i = 0; i < 31; ++i)
+        (void)s.update();
+    OA_CHECK(slider.value == 12);
+    s.hover(100, 280);
+    (void)s.update();
+    check(2, 1);
+    s.hover(367, 280);
+    (void)s.update();
+    OA_CHECK(slider.value == 11 && thumb.y == 174);
+    OA_CHECK(s.pointer(100, 280, false) == Action::none);
+    check(3, 1);
+    OA_CHECK(tap(s, 367, 135) == Action::none);
+    OA_CHECK(tap(s, 367, 135) == Action::none);
+    check(1, 1);
+    OA_CHECK(tap(s, 367, 169) == Action::none);
+    check(1, 1);
+    OA_CHECK(tap(s, 367, 280) == Action::none);
+    OA_CHECK(thumb.y == 160);
+    check(2, 1);
+    OA_CHECK(tap(s, 100, 367) == Action::none);
+    check(2, 12);
+    OA_CHECK(tap(s, 100, 368) == Action::none);
+    check(2, 12);
+    OA_CHECK(tap(s, 367, 149) == Action::none);
+    OA_CHECK(thumb.y == 147);
+    check(1, 12);
+    OA_CHECK(tap(s, 100, 135) == Action::none);
+    check(1, 1);
+    OA_CHECK(s.key(page_down) == Action::none);
+    check(12, 12);
+    OA_CHECK(s.key(page_down) == Action::none);
+    check(14, 23);
+    OA_CHECK(s.key(end) == Action::none);
+    check(14, 24);
+    OA_CHECK(tap(s, 367, 356) == Action::none);
+    check(14, 24);
+    OA_CHECK(s.key(page_up) == Action::none);
+    check(13, 13);
+    OA_CHECK(s.key(home) == Action::none);
+    check(1, 1);
+    OA_CHECK(s.key(page_down) == Action::none);
+    check(12, 12);
+    OA_CHECK(s.key(13) == Action::join);
+    OA_CHECK(s.current() == "battlemenumulti");
+
+    const auto path = oa::test::make_scratch_directory("kingdoms-game-list");
+    visitor.tap(121, 298);
+    visitor.tap(73, 432);
+    visitor.tap(518, 300);
+    visitor.tap(128, 420);
+    visitor.type("127.0.0.12");
+    visitor.key(8);
+    visitor.key(13);
+    visitor.wait();
+    visitor.tap(367, 356);
+    visitor.tap(367, 135);
+    visitor.tap(100, 135);
+    visitor.key(page_down);
+
+    // Compare the same page against a list of empty captions, with the
+    // selection one row lower. Only whole rows can draw inside the list.
+    const auto snapshot = [&](Journey& visit) {
+        const auto file = path / "game-list.ppm";
+        visit.run(session, path, file);
+        std::ifstream input(file, std::ios::binary);
+        std::string header;
+        std::getline(input, header);
+        OA_CHECK(header == "P6");
+        std::getline(input, header);
+        OA_CHECK(header == "640 480");
+        std::getline(input, header);
+        OA_CHECK(header == "255");
+        std::string pixels(640 * 480 * 3, 0);
+        input.read(pixels.data(), static_cast<std::streamsize>(pixels.size()));
+        OA_CHECK(input.good());
+        return pixels;
+    };
+    // Cross the edge of the Recordings button without pressing it. The two
+    // scroll ends change colour, well away from the pointer.
+    Journey hover;
+    hover.tap(518, 300);
+    hover.frames.emplace_back(R"({"kind":"pointer_move","x":513,"y":33})");
+    const auto away = snapshot(hover);
+    hover.frames.emplace_back(R"({"kind":"pointer_move","x":514,"y":33})");
+    const auto over = snapshot(hover);
+    for (int y : {47, 71}) {
+        const auto offset = (y * 640 + 535) * 3;
+        OA_CHECK(away.compare(offset, 3, over, offset, 3) != 0);
+    }
+    Journey blank = visitor;
+    for (auto& room : blank.games)
+        room.game[0] = room.host[0] = '\0';
+    blank.key(0x40000051);
+    const auto shown = snapshot(visitor);
+    const auto empty = snapshot(blank);
+    const auto differs = [&](int x, int width, int y) {
+        for (int line = y; line < y + 22; ++line) {
+            const auto offset = (line * 640 + x) * 3;
+            if (shown.compare(offset, width * 3, empty, offset, width * 3) != 0)
+                return true;
+        }
+        return false;
+    };
+    OA_CHECK(differs(64, 6, 126) && differs(64, 6, 148));
+    OA_CHECK(!differs(64, 6, 170));
+    OA_CHECK(differs(71, 145, 170) && differs(222, 130, 170));
+    OA_CHECK(differs(71, 145, 346) && differs(222, 130, 346));
+    OA_CHECK(!differs(71, 281, 104) && !differs(71, 281, 368));
+
+    visitor.key(page_up);
+    OA_CHECK(snapshot(visitor) != shown);
+    visitor.key(page_down);
+    visitor.tap(555, 422);
+    visitor.tap(73, 432);
+    visitor.tap(73, 432);
+    const auto output = visitor.run(session, path);
+    route(
+        output,
+        {"OA screen battlemenusingle", "OA screen mainmenu1", "Multiplayer screen selectgame"}
+    );
+    route(
+        output,
+        {"screen selectgame",
+         "entertcpipaddress",
+         "searchmessage",
+         "screen selectgame",
+         "battlemenumulti",
+         "screen selectgame",
+         "Multiplayer closed."}
+    );
+    OA_CHECK(visitor.address == "127.0.0.1");
+    std::filesystem::remove_all(path);
+
+    OA_CHECK(s.key(27) == Action::none);
+    visitor.games.resize(front::messages::GameDescriptions{}.size(), visitor.games.front());
+    auto& first = visitor.games.front();
+    std::memset(first.host, 'x', sizeof(first.host));
+    s.discovered(visitor.games);
+    const auto& full = s.controls()[index_of(s, "GameList")];
+    OA_CHECK(full.item_count == 256);
+    OA_CHECK(full.children.at(1).texts.at(1).text.text == std::string(sizeof(first.host) - 1, 'x'));
+    OA_CHECK(s.key(end) == Action::none);
+    OA_CHECK(full.first_row == 245 && full.selection == 255);
+    s.discovered({});
+    OA_CHECK(tap(s, 367, 356) == Action::none);
+    OA_CHECK(tap(s, 367, 135) == Action::none);
+    OA_CHECK(full.first_row == 0 && full.last_row == -1);
+    OA_CHECK(full.children.empty() && full.item_count == 0);
+    OA_CHECK(s.controls()[index_of(s, "slider")].state == 0);
+    OA_CHECK(s.controls()[index_of(s, "Game")].texts.at(1).text.text.empty());
+}
+
+/// Regression journey through connection, room, guest, match controls and recordings.
+void multiplayer_journey() {
+    namespace fs = std::filesystem;
+    const auto path = oa::test::make_scratch_directory("kingdoms-multiplayer-journey");
+    const auto replay = path / "Recordings" / "isles" / "Saturday.tkd";
+    fs::create_directories(replay.parent_path());
+    std::ofstream(replay) << "Saturday";
+    Journey host;
+    host.tap(518, 300);
+    host.tap(520, 45);
+    host.tap(472, 380);
+    host.key(13);
+    host.tap(98, 123);
+    host.tap(98, 123);
+    host.key(27);
+    host.tap(450, 43);
+    host.key(27);
+    host.tap(488, 418);
+    host.key(13);
+    host.type("  +WhIsPeR bea private\r+page bea hi\r  +P bea hi\r   \r.record friday\r");
+    host.key(0x400000e1);
+    host.key('=');
+    host.frames.emplace_back(R"({"kind":"key_up","scancode":225,"keycode":1073742049})");
+    host.type("whisper bea private\r");
+    host.type("hello");
+    host.key(13);
+    host.tap(489, 428);
+    host.key(27);
+    host.tap(134, 420);
+    host.key(27);
+    host.tap(73, 432);
+    host.tap(73, 432);
+    auto output = host.run(settings(), path);
+    route(
+        output,
+        {"Multiplayer screen selectgame",
+         "oa_recordings",
+         "Recording has no map",
+         "screen selectgame",
+         "byupdateconsole",
+         "screen selectgame",
+         "hostgame",
+         "battlemenumulti",
+         "screen options",
+         "battlemenumulti",
+         "choosemap",
+         "battlemenumulti",
+         "screen selectgame",
+         "Multiplayer closed."}
+    );
+    OA_CHECK(output.find(disabled_whisper) != std::string::npos);
+    OA_CHECK(output.find("bea private") == std::string::npos);
+    OA_CHECK(host.pages.size() == 2);
+    OA_CHECK(host.pages.at(0) == "page bea hi" && host.pages.at(1) == "P bea hi");
+    OA_CHECK(host.watched.size() == 2);
+    OA_CHECK(host.sent == "hello" && host.sends == 1 && host.plays == 0);
+    for (const auto& file : host.watched)
+        OA_CHECK(file == replay);
+    OA_CHECK(
+        host.hosted.player == "Ari" && host.hosted.title == "Isles" &&
+        host.hosted.password == "Cloud"
+    );
+    OA_CHECK(output.find("Cloud") == std::string::npos);
+    OA_CHECK(std::ranges::find(host.sounds, "menubutton.wav") != host.sounds.end());
+    OA_CHECK(std::ranges::find(host.sounds, "ok.wav") != host.sounds.end());
+    OA_CHECK(std::ranges::find(host.sounds, "cancel.wav") != host.sounds.end());
+    // A received line alone must repaint the list on the next frame.
+    Journey listener;
+    listener.tap(518, 300);
+    listener.tap(488, 418);
+    listener.key(13);
+    listener.wait();
+    const auto picture = [&] {
+        const auto file = path / "incoming.ppm";
+        listener.run(settings(), path, file);
+        std::ifstream input(file, std::ios::binary);
+        std::string header;
+        for (int i = 0; i < 3; ++i)
+            std::getline(input, header);
+        OA_CHECK(header == "255");
+        input.seekg(640 * 341 * 3, std::ios::cur);
+        std::string row(640 * 21 * 3, 0);
+        input.read(row.data(), static_cast<std::streamsize>(row.size()));
+        OA_CHECK(input.good());
+        return row;
+    };
+    const auto quiet = picture();
+    listener.incoming = "A visitor joined";
+    OA_CHECK(picture() != quiet);
+    OA_CHECK(listener.incoming.empty());
+    Journey guest;
+    guest.online = false;
+    guest.games.resize(2);
+    for (auto& g : guest.games) {
+        g.description.version = 17;
+        g.description.stored_mark = 21;
+    }
+    auto& game = guest.games[1];
+    game.instance.words[0] = 42;
+    game.instance.words[1] = 43;
+    game.instance.words[2] = 44;
+    game.instance.words[3] = 45;
+    protect(game);
+    std::memcpy(game.game, "Night", 6);
+    auto session = settings();
+    session.password_code = [](const char* text) -> uint32_t {
+        return text == "cloud"sv ? password_word : 71;
+    };
+    session.join = [](void*, const front::messages::ListedGame& g, const char* player) {
+        return player == "Ari"sv && g.instance.words[0] == 42 && g.instance.words[1] == 43 &&
+               g.instance.words[2] == 44 && g.instance.words[3] == 45;
+    };
+    auto live = std::make_unique<Visit>();
+    live->connect();
+    session.match = &live->match;
+    session.queue = &live->queue;
+    session.actions = &live->hooks;
+    session.control = &live->panel;
+    session.confirmation = &live->confirmation;
+    live->info.flags = 1;
+    guest.tap(518, 300);
+    guest.tap(450, 43);
+    guest.key(27);
+    guest.tap(128, 420);
+    guest.type("localhost");
+    guest.key(13);
+    guest.wait();
+    guest.tap(100, 151);
+    guest.tap(555, 422);
+    guest.type("cloud");
+    guest.key(13);
+    guest.tap(133, 425);
+    guest.key(27);
+    guest.type(".record friday");
+    guest.key(13);
+    guest.type("hello");
+    guest.key(13);
+    guest.key(0x4000003b);
+    guest.tap(175, 130);
+    guest.tap(244, 109);
+    guest.tap(324, 108);
+    guest.tap(464, 350);
+    guest.tap(175, 130);
+    guest.tap(324, 108);
+    guest.tap(244, 109);
+    guest.tap(464, 350);
+    guest.tap(430, 134);
+    guest.tap(134, 244);
+    guest.tap(280, 71);
+    guest.tap(288, 306);
+    guest.key(27);
+    guest.tap(451, 200);
+    guest.tap(553, 430);
+    guest.wait();
+    guest.key(27);
+    guest.wait();
+    guest.tap(491, 190);
+    guest.tap(73, 432);
+    guest.tap(73, 432);
+    output = guest.run(session, path);
+    route(output, {"screen selectgame", "screen yesno",       "screen selectgame",
+                   "entertcpipaddress", "searchmessage",      "screen selectgame",
+                   "entergamepassword", "battlemenumulti",    "viewmap",
+                   "battlemenumulti",   "f2menumultiplayer",  "gameinformation",
+                   "gameinfobriefing",  "gamesettings",       "f2menumultiplayer",
+                   "gameinformation",   "gamesettings",       "gameinfobriefing",
+                   "f2menumultiplayer", "multiplayercontrol", "yesno",
+                   "f2menumultiplayer", "battlemenumulti",    "leaderboard",
+                   "battlemenumulti",   "screen reject",      "battlemenumulti",
+                   "screen selectgame", "Multiplayer closed."});
+    OA_CHECK(guest.address == "127.0.0.1");
+    OA_CHECK(guest.plays == 1 && guest.sends == 1);
+    OA_CHECK(guest.recorded == "friday" && guest.sent == "hello");
+    OA_CHECK(host.connections == 1 && guest.connections == 0);
+    OA_CHECK(output.find("NOT_CONNECTED_TO_INTERNET") == std::string::npos);
+    OA_CHECK(live->choice == 8 && live->panel.dialog.help.window.close == 1);
+    OA_CHECK(live->info.flags == 0 && live->game->players[0].setup_checksums[1] != 0);
+    OA_CHECK(live->confirmation.text == "Reject Bea?");
+    OA_CHECK(live->queue.seats[0] == 'R' && live->queue.selected == 0);
+    OA_CHECK(guest.shown > 0);
+    OA_CHECK(live->rejects == 1 && live->dropped == 75);
+
+    Journey refused;
+    refused.online = false;
+    refused.games.resize(1);
+    refused.games.front().description.version = 17;
+    refused.games.front().description.stored_mark = 21;
+    refused.tap(518, 300);
+    refused.tap(450, 43);
+    refused.key(13);
+    refused.key(27);
+    refused.tap(128, 420);
+    refused.type("127.0.0.1");
+    refused.key(13);
+    refused.wait();
+    refused.tap(555, 422);
+    refused.key(13);
+    refused.wait();
+    output = refused.run(settings(), path);
+    route(
+        output,
+        {"screen yesno",
+         "byupdateconsole",
+         "screen selectgame",
+         "searchmessage",
+         "screen selectgame",
+         "screen ok",
+         "searchmessage",
+         "screen selectgame"}
+    );
+    OA_CHECK(refused.connections == 1 && refused.searches == 2);
+    OA_CHECK(refused.address == "127.0.0.1");
+    OA_CHECK(output.find("ERROR_JOINING_GAME") == std::string::npos);
+
+    Journey nonhost;
+    live->info.host = 0;
+    live->players[0].host = 1;
+    nonhost.games = guest.games;
+    nonhost.tap(518, 300);
+    nonhost.tap(128, 420);
+    nonhost.key(13);
+    nonhost.wait();
+    nonhost.tap(100, 151);
+    nonhost.tap(555, 422);
+    nonhost.type("cloud");
+    nonhost.key(13);
+    nonhost.key(0x4000003b);
+    nonhost.tap(430, 134);
+    nonhost.tap(451, 200);
+    output = nonhost.run(session, path);
+    route(output, {"battlemenumulti", "f2menumultiplayer", "battlemenumulti"});
+    OA_CHECK(output.find("multiplayercontrol") == std::string::npos);
+    fs::remove_all(path);
+}
+
+#if defined(__linux__)
+/// A Linux loopback address per process keeps simultaneous rooms independent.
+void interactive_lan() {
+    const auto path = oa::test::make_scratch_directory("kingdoms-lan");
+    constexpr auto binding = "OA_KINGDOMS_BIND_ADDRESS";
+    constexpr auto target = "OA_KINGDOMS_JOIN_ADDRESS";
+    const auto save = [](const char* key) -> std::optional<std::string> {
+        if (const auto* text = std::getenv(key))
+            return text;
+        return {};
+    };
+    const auto saved_bind = save(binding);
+    const auto saved_target = save(target);
+    const auto suffix =
+        std::to_string((::getpid() >> 8) & 255) + "." + std::to_string(::getpid() & 255);
+    const auto host_address = "127.62." + suffix;
+    OA_CHECK(::setenv(target, host_address.c_str(), 1) == 0);
+    Journey browser;
+    browser.tap(518, 300);
+    browser.type("guest");
+    browser.tap(210, 380);
+    browser.wait();
+    OA_CHECK(::setenv(binding, "0.0.0.0", 1) == 0);
+    const auto error = browser.start(nullptr, path);
+    route(
+        error,
+        {"screen searchmessage",
+         "Could not resolve the local or host address.",
+         "screen selectgame"}
+    );
+
+    OA_CHECK(::setenv(binding, host_address.c_str(), 1) == 0);
+    Journey owner;
+    owner.tap(518, 300);
+    owner.tap(488, 418);
+    owner.type("host\troom\r");
+    owner.wait();
+    owner.tap(73, 432);
+    owner.tap(73, 432);
+    const auto waiting = owner.start(nullptr, path);
+    route(
+        waiting,
+        {"Kingdoms host listening",
+         "screen battlemenumulti",
+         "screen selectgame",
+         "Multiplayer closed."}
+    );
+
+    // The room must be released before this second host can advertise.
+    app::fixture::with_host(host_address, [&] {
+        browser.tap(100, 135);
+        browser.tap(555, 422);
+        const auto joined = browser.start(nullptr, path);
+        route(
+            joined,
+            {"screen searchmessage",
+             "Kingdoms game ",
+             "screen selectgame",
+             "screen battlemenumulti"}
+        );
+        OA_CHECK(joined.find("Could not") == std::string::npos);
+        OA_CHECK(joined.find("Kingdoms game ") == joined.rfind("Kingdoms game "));
+    });
+    const auto restore = [](const char* name, const auto& value) {
+        if (value)
+            OA_CHECK(::setenv(name, value->c_str(), 1) == 0);
+        else
+            OA_CHECK(::unsetenv(name) == 0);
+    };
+    restore(binding, saved_bind);
+    restore(target, saved_target);
+    std::filesystem::remove_all(path);
+}
+#endif
+
+void from_main_menu() {
+    const auto path = oa::test::make_scratch_directory("kingdoms-connection");
+    Journey menu;
+    menu.tap(518, 300);
+    menu.tap(520, 45);
+    menu.tap(110, 385);
+    menu.tap(488, 418);
+    Journey host = menu;
+    host.type("a\tb\r");
+    host.tap(74, 430);
+    host.tap(128, 420);
+    host.key(13);
+    host.wait();
+    host.tap(73, 432);
+    const auto output = host.run({}, path);
+    OA_CHECK(host.hosted.player == "a" && host.hosted.title == "b");
+    route(
+        output,
+        {"Multiplayer screen selectgame",
+         "Multiplayer screen oa_recordings",
+         "Multiplayer screen hostgame",
+         "Multiplayer screen battlemenumulti",
+         "Multiplayer screen entertcpipaddress",
+         "Multiplayer screen searchmessage",
+         "Multiplayer closed."}
+    );
+
+    // Never advertise an unprotected room when a password was requested.
+    menu.type("a\tb\tc\r");
+    const auto local = menu.start(nullptr, path);
+    route(
+        local,
+        {"Multiplayer screen oa_recordings",
+         "Multiplayer screen hostgame",
+         "cannot require a password"}
+    );
+    OA_CHECK(local.find("Kingdoms host listening") == std::string::npos);
+    std::filesystem::remove_all(path);
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    if (oa::test::game_data_requested(argc, argv)) {
+        oa::AssetStore store(oa::test::require_kingdoms_game_directory("multiplayer screens"));
+        store.discover(oa::kingdoms_discovery_plan());
+        navigation(store);
+        search_and_join(store);
+        game_list(store);
+        panel_storage(store);
+        panel_rows(store);
+        loose_layouts(store);
+        room_choices(store);
+        cheat_choices(store);
+        room_settings(store);
+        room_chat(store);
+        battle_controls(store);
+        hosting(store);
+        recordings(store);
+        recording_rows(store);
+        from_main_menu();
+#if defined(__linux__)
+        interactive_lan();
+#endif
+        multiplayer_journey();
+    } else
+        watching();
+    return oa::test::check_exit_status();
+}

@@ -206,6 +206,10 @@ int32_t menu_key(uint32_t keycode) noexcept {
     case menu_keys::right_ctrl:
     case menu_keys::tab:
     case menu_keys::f2:
+    case menu_keys::home:
+    case menu_keys::end:
+    case menu_keys::page_up:
+    case menu_keys::page_down:
     case menu_keys::left:
     case menu_keys::right:
     case menu_keys::up:

@@ -163,6 +163,10 @@ bool multiple_books(const AssetStore& store, bool suppressed) {
 
 } // namespace
 
+bool expansion_installed(const AssetStore& store, bool suppressed) {
+    return installed(store, suppressed);
+}
+
 void ui_open_book_of_darien(
     frontend::BookScreen& screen, Widget& root, int32_t mode, int32_t frames, std::string_view help
 ) {

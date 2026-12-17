@@ -578,14 +578,13 @@ void ui_show_join_error(GameList& list) {
     const auto& entry = selected_game(list);
     KingdomsPlayerInfo info{};
     ui_copy_game_rules(info, entry);
-    const auto& id = entry.instance.words;
     const auto& menus = list.menus;
     const auto joined = required(menus.explain_join, "join session")(
         menus.context,
-        id[0],
-        id[1],
-        id[2],
-        id[3],
+        entry.instance.words[0],
+        entry.instance.words[1],
+        entry.instance.words[2],
+        entry.instance.words[3],
         list.game.local_seat,
         (info.flags_hi & info_hi_creon) != 0
     );

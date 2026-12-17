@@ -6,7 +6,7 @@
 #include "oa/netgame/http/client.hpp"
 
 #include "gzip.hpp"
-#include "lookup.hpp"
+#include "oa/netgame/http/lookup.hpp"
 #include "response_reader.hpp"
 #include "tls.hpp"
 #include "url_request.hpp"

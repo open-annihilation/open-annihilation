@@ -331,6 +331,11 @@ void ui_handle_diplomacy_buttons(
     root.close = 1;
 }
 
+bool boot_candidate(const KingdomsPlayer& player, const ActionHooks& hooks) {
+    return occupied(player) &&
+           !access_for(hooks).resolve<KingdomsPlayerInfo>(player.player_info)->host;
+}
+
 void ui_checked_boot_seats(
     KingdomsWindow& panel, const KingdomsGame& game, BootQueue& queue, ActionHooks& hooks
 ) {
@@ -342,7 +347,7 @@ void ui_checked_boot_seats(
         if (!row)
             return;
         const auto& p = game.players[i];
-        if (!occupied(p) || access.resolve<KingdomsPlayerInfo>(p.player_info)->host)
+        if (!boot_candidate(p, hooks))
             continue;
         if (box(row, "BootPlayer", access)->state_index == checked) {
             auto* end = std::find(std::begin(queue.seats), std::end(queue.seats), '\0');

@@ -13,6 +13,7 @@
 
 #include "oa/app/shell/game_hooks.hpp"
 #include "oa/kingdoms/platform/options.hpp"
+#include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
@@ -137,6 +138,9 @@ struct Runtime {
     /// Highest playable page per player and installed book for this session.
     std::map<std::pair<std::string, std::string>, uint32_t> progress{};
     oa::ui::settings::Overlay overlay{};
+    std::unique_ptr<ui::screens_multiplayer::Screens> opponents{};
+    ui::screens_multiplayer::Session session{};
+    bool searching{};
     std::unique_ptr<ui::screens_options::Screen> options_dialog{};
     bool options_installed{};
     bool single_player{};

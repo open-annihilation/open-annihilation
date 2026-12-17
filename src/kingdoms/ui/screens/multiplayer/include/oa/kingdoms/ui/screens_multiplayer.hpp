@@ -1,14 +1,242 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms multiplayer setup screens. The library is registered. The behaviour is not in it yet.
+// The connection screen, battle room, match dialogs and recordings.
 #pragma once
+
+#include "oa/formats/gui.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/netgame/lobby/battle_room.hpp"
+#include "oa/kingdoms/netgame/records/session_records.hpp"
+#include "oa/kingdoms/ui/ingame_menus/menu_actions.hpp"
+#include "oa/kingdoms/present/surface.hpp"
+
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace oa::kingdoms::ui::text::fonts {
+struct FontHostStore;
+}
 
 namespace oa::kingdoms::ui::screens_multiplayer {
 
-/// Reports that this library is linked into the program.
+/// A face borrowed from the menu's picture cache for the duration of a chat line.
+struct ChatFont {
+    KingdomsFontHandler& handler;
+    text::fonts::FontHostStore& store;
+    int32_t slot{};
+};
+
+/// Applies the watching choice and starts the boot queue on OK.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// @param[in,out] panel the control dialog
+/// @param[in,out] click button notification, completed with OK if the source was absent
+/// @param[in,out] match the local seat, displayed players and setup delivery
+/// @param[in,out] queue seats awaiting confirmation
+/// @param[in,out] hooks window store and confirmation services
+void ui_cancel_watch(
+    ingame_menus::ControlDialog& panel,
+    ingame_menus::Click& click,
+    netgame::records::Session& match,
+    ingame_menus::BootQueue& queue,
+    ingame_menus::ActionHooks& hooks
+);
+
+/// One item returned by the recording reader. An empty refusal allows Watch.
+struct Recording {
+    std::filesystem::path file;
+    std::string title;
+    std::string map;
+    std::string players;
+    std::string length;
+    std::string refusal;
+    /// Map thumbnail, four bytes per pixel in red, green, blue, alpha order.
+    uint32_t width{}, height{};
+    std::vector<uint8_t> thumbnail;
+    std::filesystem::file_time_type modified{};
+    bool relay{};
+};
+
+/// Work that leaves the menu. The session supplies search results and handles
+/// host and join requests. A player viewing a recording joins as a watcher.
+enum class Action {
+    none,
+    main_menu,
+    online,
+    search,
+    host,
+    join,
+    play,
+    options,
+    view_map,
+    choose_map,
+    briefing,
+    settings,
+    reject,
+    chat,
+    watch,
+    dismiss
+};
+
+/// Values accepted by the host form.
+struct HostedGame {
+    std::string player;
+    std::string title;
+    std::string password;
+    bool allow_creon{};
+};
+
+/// Statistics supplied by the running game, in displayed player order.
+struct Score {
+    std::string player;
+    int32_t kills{}, losses{}, score{};
+};
+
+/// Match notifications that bring up an overlay.
+enum class Overlay { none, leaderboard, reject };
+
+/// Pending confirmation supplied by the match's message box service.
+struct ControlQuestion {
+    std::string text{};
+    void (*answer)(int32_t){};
+};
+
+/// The session's input to one visit to the connection screen.
+struct Session {
+    netgame::lobby::HostedNames launch{};
+    bool expansion{};
+    std::filesystem::path folder;
+    std::string language{};
+    KingdomsMatchSettings settings{};
+    std::string map_name{};
+    std::string briefing_text{};
+    bool restrict_control{};
+    /// True when the selected map offers a script.
+    bool map_script_available{};
+    /// Returns the live match settings, or the visit's settings before a match exists.
+    KingdomsMatchSettings& rules();
+    /// Cancels a pending order when the pause menu opens.
+    void (*cancel_command)(void*, KingdomsGame&){};
+    /// The match's live control dialog, when opened from F2.
+    ingame_menus::ControlDialog* control{};
+    ingame_menus::ActionHooks* actions{};
+    ingame_menus::BootQueue* queue{};
+    ControlQuestion* confirmation{};
+    netgame::records::Session* match{};
+    /// Owner of the session, replay and sound services below.
+    void* context{};
+    /// Whether the player is connected to the Internet.
+    bool (*connected)(void*){};
+    /// Opens the online screen after the connection check or the player's consent.
+    void (*connect)(void*, int32_t){};
+    /// Lists sessions for a numeric address or the local subnet when empty.
+    std::span<const frontend::messages::ListedGame> (*discover)(void*, std::string_view){};
+    /// Registers the accepted hosting fields with the room.
+    void (*host)(void*, const HostedGame&){};
+    /// Starts play with the locally chosen recording name, empty for automatic naming.
+    void (*play)(void*, std::string_view){};
+    /// Supplies the next incoming line and its seat, or false when none is queued.
+    /// Seat ten identifies a room announcement. Null disables incoming chat.
+    bool (*receive_chat)(void*, uint32_t&, std::string&){};
+    /// Loads the indicated face in the menu cache. Required for visible chat.
+    std::function<ChatFont(const char*)> chat_font{};
+    /// Routes page commands without the leading plus. Null means paging is unavailable.
+    void (*page)(void*, std::string_view){};
+    /// Clears active cheats when the switch is off or the mission forbids them.
+    /// Required when changing cheats in a live match.
+    void (*clear_cheats)(void*){};
+    /// Enables cheats with the match's two mode arguments. Required when allowed.
+    void (*apply_cheats)(void*, int32_t, int32_t){};
+    /// Sends a chat line to the room.
+    void (*chat)(void*, std::string_view){};
+    /// Opens a recording for watching. Returns a reason on refusal.
+    std::string (*watch)(void*, const std::filesystem::path&){};
+    /// Plays a named menu sound on an enabled audio device.
+    void (*sound)(void*, std::string_view){};
+    /// Consumes one pending match notification, filling the timeout id for Reject.
+    Overlay (*poll)(void*, uint32_t&){};
+    /// Reads the current scores while the board is visible.
+    std::span<const Score> (*scores)(void*){};
+    /// The timeout owner sets this before opening Reject.
+    uint32_t late_player{};
+    /// Joins the selected instance as the named player. Returns true on success.
+    bool (*join)(void*, const frontend::messages::ListedGame&, const char*){};
+    /// Reads the password code of an entered password. Required for a protected game.
+    uint32_t (*password_code)(const char*){};
+    /// Reads the map, players, length and playability of a recording when available.
+    void (*describe)(Recording&){};
+};
+
+/// Owns a visit to the multiplayer screens. The installation and the session's
+/// borrowed records must outlive the visit.
+class Screens {
+  public:
+
+    /// Opens the connection screen.
+    /// @param store installed game files
+    /// @param session current launch settings and match services
+    explicit Screens(AssetStore& store, Session session = {});
+    /// Releases the screen files and dialog records.
+    ~Screens();
+
+    /// Loads an installed screen, or the recordings list over the connection screen.
+    /// @param id lower-case screen name
+    /// @return false for a missing or unreadable screen
+    bool open(std::string_view id);
+    /// Returns the active screen name.
+    [[nodiscard]] std::string_view current() const;
+    /// Returns the active controls in file order, including nested controls.
+    [[nodiscard]] std::span<const formats::gui::Widget> controls() const;
+    /// Returns the visible panels from back to front in screen coordinates.
+    [[nodiscard]] std::span<const formats::gui::Widget> panels() const;
+    /// Returns the latest notice, or an empty string.
+    [[nodiscard]] std::string_view notice() const;
+    /// Presents discovered games in their discovery order.
+    /// @param games session descriptions from the network
+    void discovered(std::span<const frontend::messages::ListedGame> games);
+    /// Returns the hosted game, with the player's name and password.
+    [[nodiscard]] const HostedGame& hosted() const;
+    /// Returns the chosen address, recording name, chat line or file for the requested action.
+    [[nodiscard]] const std::string& value() const;
+    /// Displays a refusal returned by playback or discovery.
+    /// @param reason the player's explanation
+    void refuse(std::string reason);
+    /// Refreshes scores and handles late players or leaderboard requests.
+    /// @return true when the visible panels changed
+    bool update();
+    /// Shows the help for the button under the pointer.
+    /// @param x horizontal position
+    /// @param y vertical position
+    void hover(int x, int y);
+    /// Activates one control.
+    /// @param index control in file order
+    /// @param twice true for a double click
+    /// @return the work for the session or another screen family
+    Action activate(std::size_t index, bool twice = false);
+    /// Routes a press and release to the same control.
+    /// @param x column in screen pixels
+    /// @param y row in screen pixels
+    /// @param down true for press, false for release
+    /// @return the requested session action
+    Action pointer(int x, int y, bool down);
+    /// Handles typing, list navigation and the dialog's default buttons.
+    /// A chat action has already sent the text and shown the local copy.
+    /// @param code character or navigation key
+    /// @return the requested session action
+    Action key(int32_t code);
+    /// Paints the connection controls and shades the list behind modal dialogs.
+    /// @param[in,out] frame the composed screen
+    void draw(present::surface::Frame& frame) const;
+
+  private:
+
+    struct State;
+    std::unique_ptr<State> state_;
+};
 
 } // namespace oa::kingdoms::ui::screens_multiplayer

@@ -1,7 +1,70 @@
-# Kingdoms multiplayer setup screens
+# Kingdoms multiplayer screens
 
-Kingdoms multiplayer setup screens. The library is registered. The behaviour is not in it yet.
+The main menu opens `Screens` from `oa/kingdoms/ui/screens_multiplayer.hpp`.
+The library is `oa-kingdoms-ui-screens-multiplayer`, in
+`oa::kingdoms::ui::screens_multiplayer`.
 
-Target `oa-kingdoms-ui-screens-multiplayer`, header `oa/kingdoms/ui/screens_multiplayer.hpp`, namespace `oa::kingdoms::ui::screens_multiplayer`.
+The connection screen reads the installed controls. It opens the host, address
+and password dialogs over the list of games. Blank addresses search the local
+network. Names resolve to IPv4 before the address enters the saved field.
+The frontend filters sessions, fills the selected game's details and checks
+the player's name, version, expansion and password before joining. The scroll
+buttons move the view. A track press uses the installed step. Holding the
+track repeats it and dragging the thumb keeps capture outside the list.
+Page Up and Page Down also move the selected game.
+The session supplies the language of the connection prompts. Accepting an
+offline connection continues online. Acknowledging a failed join searches again.
 
-`module_present` reports that the library is linked. The test `kingdoms-ui-screens-multiplayer` checks that.
+The battle room focuses Chat on arrival and on return from another panel.
+Enter clears the edit, sends ordinary text through `Session::chat` and
+shows it under the local player's name. The room takes incoming seat numbers
+and messages from `Session::receive_chat`. The list follows the latest line.
+The menu supplies the same face for wrapping and drawing. A word wider than
+the line stops automatic wrapping. Explicit newlines still separate rows.
+Outside a gathering, `+whisper` displays a local notice. The room sends
+`+p` and `+page` through `Session::page`. None of these commands appears
+in public chat. The room keeps `.record NAME` local. Play returns the
+name for the recording writer.
+
+The host can choose a map. Guests can inspect it. The room controls and
+Game Information use the same settings, from the match when available.
+The host's changes include line of sight, map rules and the unit limit.
+A restricted seat cannot change them. The cheat switch stores the host's
+choice. The check mark and the match's apply and clear calls follow the
+mission's permission to use cheats. Game Information switches between
+briefing and settings. The match supplies the
+F2 control dialog, late player and boot queue. The host sees eligible players
+beside the boot checkboxes. The match's message service can supply the pending
+question and answer callback in `Session::confirmation`. Completing the queue
+returns to F2. The session supplies map settings and briefing lines. The tabs
+and OK stay on the parent dialog while the embedded page changes.
+`ui_cancel_watch` applies the watching choice on OK and asks about checked
+players in turn. Cancel leaves the player's choice alone.
+
+Recordings reads the active folder, newest first within each file type.
+The session supplies the thumbnail, map, player names, duration and any reason
+a file cannot play. Enter, Watch and a double click request playback.
+A playback refusal opens an OK dialog. Enter confirms deletion and Escape
+keeps the file. The dialog checks that the file is still
+present and unchanged before asking the system to remove it.
+
+The application searches the chosen address for a compatible two-player game.
+It checks the same expansion files as the campaign before allowing Creon.
+The local room uses fixed names and refuses password protection. Once both
+players are seated, the host can choose an installed map for the pair.
+Scripted matches with a tick count go straight to the fixed setup. Recording
+and playback need a session supplied through `Launch::multiplayer`.
+The app gives discovery the numeric address and routes
+the accepted host form, chat, recording name and selected playback file to
+the session. The session provides scores and player timeouts. The leaderboard
+uses the installed layout, and Reject sends the timeout decision to the match.
+
+Run `kingdoms-ui-screens-multiplayer` for control dialog events and
+`kingdoms-ui-screens-multiplayer-data` for installed screens, menu navigation,
+address and game selection, hosting and recordings. Its `multiplayer_journey`
+sends pointer and key events through the headless application. It hosts,
+returns to the list, joins a password-protected room in a separate visit,
+and exercises the F2 controls, scores, timeouts and replay selection.
+On Linux, `interactive_lan` also opens a room, leaves it, then discovers and
+joins a second host on loopback. The address check exercises a failed search
+before either room opens.
