@@ -45,4 +45,12 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-audio-sound-04-test
     PRIVATE oa-kingdoms-audio-sound oa-test-support oa-options)
   add_test(NAME kingdoms-audio-sound-04 COMMAND oa-kingdoms-audio-sound-04-test)
+
+  add_executable(oa-kingdoms-audio-sound-alert-test tests/side-alert_test.cpp)
+  target_link_libraries(oa-kingdoms-audio-sound-alert-test
+    PRIVATE oa-kingdoms-audio-sound oa-kingdoms-data-defs-sides oa-formats-hpi
+            oa-test-support oa-test-game-data oa-options)
+  add_test(NAME kingdoms-audio-sound-alert COMMAND oa-kingdoms-audio-sound-alert-test)
+  oa_add_kingdoms_game_data_test(kingdoms-audio-sound-alert-data
+    oa-kingdoms-audio-sound-alert-test --data)
 endif()
