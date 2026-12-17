@@ -32,6 +32,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
   oa-app-shell-script-save
   oa-kingdoms-ui-screens-movies oa-audio-output
+  oa-kingdoms-ui-screens-dialogs
   oa-kingdoms-ui-screens-campaign
   oa-kingdoms-ui-screens-options oa-kingdoms-ui-ingame-menus
   oa-kingdoms-data-defs-ai oa-kingdoms-data-defs-canbuild oa-kingdoms-data-defs-movement
@@ -236,6 +237,20 @@ if(BUILD_TESTING)
     oa-app-automation-input oa-ui-settings oa-test-support ${oa_kingdoms_app_test_pattern} oa-options)
   add_test(NAME kingdoms-app-input COMMAND oa-kingdoms-app-input-test)
 
+  add_executable(oa-kingdoms-app-dialogs-test tests/dialogs_test.cpp)
+  target_include_directories(oa-kingdoms-app-dialogs-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-dialogs-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-platform oa-kingdoms-ui-screens-loadsave oa-platform-display-modes
+    oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-screens-options
+    oa-kingdoms-ui-screens-ingame-menus
+    oa-kingdoms-ui-screens-dialogs oa-app-automation-input oa-formats-gui oa-formats-hpi
+    oa-kingdoms-ui-screens-movies oa-audio-output oa-ui-key-bindings oa-ui-settings
+    oa-kingdoms-ui-shell oa-platform-shims oa-platform-preferences oa-base-bytes
+    oa-test-game-data oa-test-support ${oa_kingdoms_app_test_pattern} oa-options)
+  add_test(NAME kingdoms-app-dialogs-data COMMAND oa-kingdoms-app-dialogs-test)
+  oa_kingdoms_game_data_tests(kingdoms-app-dialogs-data)
+  set_tests_properties(kingdoms-app-dialogs-data PROPERTIES TIMEOUT 180)
+
   # The extension table's test. It is added here, with the app, because the
   # table is part of this target.
   add_executable(oa-kingdoms-app-extension-test tests/extension_table_test.cpp)
@@ -254,6 +269,7 @@ if(BUILD_TESTING)
     oa-kingdoms-ui-screens-ingame-menus
     oa-kingdoms-ui-screens-loadsave
     oa-formats-gui oa-audio-output oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-kingdoms-ui-shell
+    oa-kingdoms-ui-screens-dialogs
     oa-platform-shims oa-platform-preferences oa-base-bytes oa-kingdoms-data-languages)
   add_test(NAME kingdoms-app-data COMMAND oa-kingdoms-app-data-test)
   oa_kingdoms_game_data_tests(kingdoms-app-data)
@@ -262,6 +278,7 @@ if(BUILD_TESTING)
     add_executable(oa-kingdoms-app-sound-test tests/game_sound_test.cpp)
     target_include_directories(oa-kingdoms-app-sound-test PRIVATE src)
     target_link_libraries(oa-kingdoms-app-sound-test PRIVATE oa-kingdoms-app oa-audio-sdl ${oa_kingdoms_app_test_pattern}
+      oa-kingdoms-ui-screens-dialogs
       oa-kingdoms-ui-screens-multiplayer
       oa-kingdoms-ui-screens-options oa-platform-display-modes
       oa-kingdoms-audio-sound oa-kingdoms-audio-music oa-kingdoms-platform oa-platform-preferences

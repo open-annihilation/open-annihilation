@@ -56,6 +56,18 @@ InputScript read_input_script(std::string_view text) {
         if (!script.random_start_locations)
             return refused("The start location setting needs a boolean.");
     }
+    if (const auto* dialog = parsed->find("dialog")) {
+        const auto* message = parsed->find("message");
+        if (!dialog->string() || dialog->string()->empty() || !message || !message->string())
+            return refused("The input file needs a dialog name and message text.");
+        script.dialog = *dialog->string();
+        script.message = *message->string();
+        if (const auto* language = parsed->find("language")) {
+            if (!language->string())
+                return refused("The dialog language must be a name.");
+            script.language = *language->string();
+        }
+    }
     if (const auto* value = parsed->find("view_unit")) {
         const auto slot = value->integer();
         if (!slot || *slot <= 0 || *slot > UINT16_MAX)

@@ -36,10 +36,12 @@
 #include "oa/platform/preferences.hpp"
 #include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/data/defs_sides.hpp"
+#include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/ui/settings/settings.hpp"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/ui/screens_dialogs.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
@@ -480,6 +482,40 @@ bool compose_adventure(Runtime& runtime) {
 /// controls in the states the pointer left them in, the help line showing
 /// its text.
 bool compose_menu(Runtime& runtime) {
+    if (runtime.behind_dialog) {
+        oa::formats::gui::Widget shown = runtime.message_box.root;
+        for (std::size_t index = 0; index < shown.children.size(); ++index)
+            shown.children[index].state = runtime.menu->state(index);
+        runtime.menu->apply_help(shown, runtime.menu->help_text());
+        runtime.composed = *runtime.behind_dialog;
+        // The box's half-black brush covers the whole desktop once. Always
+        // shade the fresh copy, so hovering a button cannot darken it again.
+        auto& frame = *runtime.composed;
+        constexpr uint16_t black = 0x8000;
+        present::blit::Draw fill{};
+        fill.dest_right = frame.width();
+        fill.dest_bottom = frame.height();
+        fill.blend = present::blit::Blend::average;
+        present::blit::scale_picture(frame, {1, 1, &black}, fill);
+        auto problem = draw_panel(*runtime.store, shown, *runtime.composed, runtime.pictures);
+        if (!problem.empty()) {
+            fail(runtime, std::move(problem));
+            return false;
+        }
+        auto drawn = draw_controls(
+            *runtime.store,
+            shown,
+            *runtime.composed,
+            runtime.pictures,
+            runtime.version,
+            runtime.menu.get()
+        );
+        if (!drawn.problem.empty()) {
+            fail(runtime, std::move(drawn.problem));
+            return false;
+        }
+        return true;
+    }
     if (runtime.story)
         return compose_adventure(runtime) && draw_chooser(runtime, *runtime.composed);
     if (runtime.opponents) {
@@ -612,6 +648,8 @@ bool compose_menu(Runtime& runtime) {
 bool draw_pointer(Runtime& runtime) {
     runtime.frame = *runtime.composed;
     runtime.changed = true;
+    if (!runtime.display.visible)
+        return true;
     const bool system = runtime.options_dialog ? runtime.options_dialog->hardware_cursor()
                                                : runtime.hardware_cursor;
     if (runtime.window && system != runtime.system_pointer) {
@@ -651,6 +689,30 @@ bool draw_pointer(Runtime& runtime) {
         fail(runtime, std::move(problem));
         return false;
     }
+    return true;
+}
+
+/// Both the opening preview and a live requester cover the last composed
+/// picture, including any panel that was already over the main menu.
+bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request) {
+    auto& dialog = runtime.message_box;
+    dialog.display.focus = runtime.menu->focus();
+    runtime.problem =
+        dialog.open(*runtime.store, request, runtime.composed->width(), runtime.composed->height());
+    if (!runtime.problem.empty())
+        return false;
+    if (dialog.root.children.empty())
+        return true;
+    const MenuEvent pointer{
+        MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()
+    };
+    runtime.requester = std::move(runtime.menu);
+    runtime.behind_dialog = std::move(runtime.composed);
+    runtime.menu = std::make_unique<MenuInput>(dialog, runtime.requester.get());
+    runtime.menu->handle(pointer);
+    if (!compose_menu(runtime))
+        return false;
+    runtime.pending.push_back("Message box " + request.name);
     return true;
 }
 
@@ -819,6 +881,11 @@ bool create_game(void* context) {
         runtime.intro_played = !cinema.film.empty();
         if (runtime.intro_played)
             runtime.pending.push_back(cinema.film + " finished. MainMenu1.gui");
+    }
+    if (!runtime.script.dialog.empty()) {
+        const auto& script = runtime.script;
+        return show_message(runtime, {script.dialog, script.message, script.language}) &&
+               draw_pointer(runtime);
     }
     return true;
 }
@@ -2229,6 +2296,19 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (event.right && !runtime.showing_battle)
         return false;
+    if (runtime.behind_dialog) {
+        const bool changed = runtime.menu->handle(event);
+        if (!runtime.menu->closed())
+            return changed;
+        runtime.pending.push_back("Message answer " + std::to_string(runtime.message_box.choice));
+        const MenuEvent pointer{
+            MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()
+        };
+        runtime.menu = std::move(runtime.requester);
+        runtime.composed = std::move(runtime.behind_dialog);
+        runtime.behind_dialog.reset();
+        return runtime.menu->handle(pointer);
+    }
     const bool key = event.kind == MenuEvent::Kind::key;
     if (key || event.kind == MenuEvent::Kind::key_up) {
         runtime.keyboard.update(event.key, key);
@@ -2673,6 +2753,14 @@ bool receive_input(void* context) {
     if (!runtime.terrain_map.empty())
         return true;
     runtime.now = runtime.clock_ms();
+    if (!runtime.behind_dialog && runtime.messages.next) {
+        ui::screens_dialogs::Request request;
+        if (runtime.messages.next(runtime.messages.context, runtime.overlay.screen().id, request) &&
+            (!show_message(runtime, request) || !draw_pointer(runtime))) {
+            runtime.failed = true;
+            return false;
+        }
+    }
     std::vector<MenuEvent> events;
     // The input file's step for the frame about to be drawn.
     if (runtime.next_step < runtime.script.steps.size() &&
@@ -2704,7 +2792,8 @@ bool receive_input(void* context) {
     const bool open = !runtime.window || runtime.window->pump(kFrameWaitMs, events);
     const int32_t x = runtime.menu->pointer_x();
     const int32_t y = runtime.menu->pointer_y();
-    bool changed = runtime.overlay.update();
+    const bool had_dialog = runtime.behind_dialog.has_value();
+    bool changed = !had_dialog && runtime.overlay.update();
     if (runtime.searching && runtime.opponents) {
         runtime.searching = false;
         auto& owner = runtime.session;
@@ -2846,7 +2935,8 @@ bool receive_input(void* context) {
         runtime.failed = true;
         return false;
     }
-    if ((changed || x != runtime.menu->pointer_x() || y != runtime.menu->pointer_y()) &&
+    if ((changed || had_dialog != runtime.behind_dialog.has_value() ||
+         x != runtime.menu->pointer_x() || y != runtime.menu->pointer_y()) &&
         !draw_pointer(runtime)) {
         runtime.failed = true;
         return false;
@@ -2915,7 +3005,7 @@ void write_report(const Runtime& runtime) {
               << runtime.frame->height() << '\n';
     for (const std::string& line : runtime.controls)
         std::cout << line << '\n';
-    if (!runtime.overlay.modal() && !runtime.covered_menu)
+    if (runtime.main_menu_visible())
         for (const auto& button : runtime.overlay.controls().controls)
             std::cout << "OA button oa." << button.name << " " << button.label << " "
                       << button.rect.x << "," << button.rect.y << " " << button.rect.width << "x"
@@ -2960,7 +3050,7 @@ void produce_frame(void* context) {
         const std::filesystem::path* snapshot =
             runtime.snapshot.empty() ? nullptr : &runtime.snapshot;
         runtime.window->present(*runtime.frame, runtime.changed, last ? snapshot : nullptr);
-        if (runtime.overlay.modal() || runtime.covered_menu || runtime.options_dialog)
+        if (!runtime.main_menu_visible() || runtime.options_dialog)
             runtime.window->read_menu({}, -1);
         else
             runtime.window->read_menu(runtime.overlay.controls(), runtime.overlay.screen().focus);
@@ -3121,6 +3211,7 @@ int started(const Launch& launch) {
                             : launch.user_folder;
     runtime.session.folder = oa::app::recordings_folder(folder, launch.mod_id);
     runtime.saves = launch.saves;
+    runtime.messages = launch.messages;
     if (launch.match_width || launch.match_height) {
         ui::hud::HudSize size{};
         ui::hud::reset_hud_size(size);

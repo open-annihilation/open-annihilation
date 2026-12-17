@@ -34,6 +34,7 @@
 #include "oa/kingdoms/ui/gui/progress_group.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
+#include "oa/kingdoms/ui/screens_dialogs.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/kingdoms/ui/ingame_menus.hpp"
@@ -296,6 +297,8 @@ struct MenuInput::Records {
     uint32_t held{0};
     bool quit{false};
     const oa::AssetStore* demo{};
+    ui::screens_dialogs::Screen* modal{};
+    MenuInput* requester{};
     std::string notice{};
     bool main_menu{};
     MenuAction action{};
@@ -351,12 +354,16 @@ struct MenuInput::Records {
     }
 
     uint8_t* at(oa_ref32 reference) {
+        if (modal && reference == panel)
+            return reinterpret_cast<uint8_t*>(&modal->box);
         if (reference < kStoreBase || reference - kStoreBase >= bytes.size())
             throw std::runtime_error("A menu record names a byte outside its store.");
         return bytes.data() + (reference - kStoreBase);
     }
 
     oa_ref32 reference_of(const void* byte) const noexcept {
+        if (modal && byte == &modal->box)
+            return panel;
         const auto* p = static_cast<const uint8_t*>(byte);
         if (p < bytes.data() || p >= bytes.data() + bytes.size())
             return 0;
@@ -599,6 +606,8 @@ struct MenuInput::Records {
     bool panel_key_down(const WindowMessage* message) {
         if (message == nullptr)
             return false;
+        if (modal)
+            return modal->key(modal->box, desk(), message->key, screen_hooks);
         auto& prefix = record<frontend::HelpPrefix>(panel);
         frontend::KeyPress press{};
         press.key = message->key;
@@ -606,7 +615,12 @@ struct MenuInput::Records {
     }
 
     /// The menu hears a control it holds was activated.
-    void clicked(oa_ref32 source) {
+    void clicked(const gui::WindowNotify& event) {
+        if (modal) {
+            modal->notify(modal->box, desk(), event);
+            return;
+        }
+        const oa_ref32 source = event.source;
         const std::string name = name_of(source);
         if (adventure) {
             choice = name;
@@ -737,7 +751,9 @@ struct MenuInput::Records {
             return taken;
         }
         if (adventure && kind == Role::other && code == codes.left_down) {
-            clicked(window);
+            gui::WindowNotify notice{};
+            notice.source = window;
+            clicked(notice);
             return true;
         }
         if (code == codes.mouse_move)
@@ -893,6 +909,8 @@ struct MenuInput::Records {
             chooser.original = text(room_map);
             chooser.view_only = selected_map.empty();
             chooser.selected = text(chooser.view_only ? room_map : selected_map);
+        } else if (modal) {
+            panel = allocate(sizeof(ui::frontend::KingdomsMesgBox));
         } else if (same_name(root.name.text, "InGameDesktop")) {
             bytes.resize(bytes.size() + sizeof(ui::hud::SelectionDesktop));
             panel = allocate(sizeof(ui::hud::SelectionDesktop));
@@ -926,10 +944,14 @@ struct MenuInput::Records {
             made.capacity = made.length;
             return made;
         };
-        const KingdomsStringObject enter_text = string_object(enter);
-        const KingdomsStringObject escape_text = string_object(escape);
-        record<frontend::HelpPrefix>(panel).enter = enter_text;
-        record<frontend::HelpPrefix>(panel).escape = escape_text;
+        const auto bind_keys = [&](auto& owner) {
+            owner.enter = string_object(enter);
+            owner.escape = string_object(escape);
+        };
+        if (modal)
+            bind_keys(modal->box);
+        else
+            bind_keys(record<frontend::HelpPrefix>(panel));
 
         help_line = root.children.size();
         for (size_t index = 0; index < children.size(); ++index) {
@@ -975,8 +997,12 @@ struct MenuInput::Records {
             Control made;
             made.window = window;
             made.kind = widget.kind;
-            if (adventure && (widget.kind == oa::formats::gui::Kind::button ||
-                              widget.kind == oa::formats::gui::Kind::scroll_button))
+            if (modal && widget.kind == oa::formats::gui::Kind::button)
+                made.role = Role::plain_button;
+            else if (
+                adventure && (widget.kind == oa::formats::gui::Kind::button ||
+                              widget.kind == oa::formats::gui::Kind::scroll_button)
+            )
                 made.role = Role::plain_button;
             else if (widget.hittable && same_name(widget.name.text, "PlayerReady"))
                 made.role = Role::ready_box;
@@ -1048,6 +1074,8 @@ struct MenuInput::Records {
                 const auto* child = self.control(id);
                 return child && child->kind == formats::gui::Kind::panel;
             }
+            if (self.modal && same_name(kind, "Button"))
+                return self.role(id) == Role::plain_button;
             if (id != self.panel || self.panel_kind != formats::gui::Kind::dialog)
                 return false;
             const auto name = self.name_of(id);
@@ -1146,7 +1174,7 @@ struct MenuInput::Records {
                 return;
             }
             if (!self.battle_game) {
-                self.clicked(note->source);
+                self.clicked(*note);
                 return;
             }
             if (self.battle_cursor) {
@@ -1708,7 +1736,40 @@ MenuInput::MenuInput(
     records_->build(root, room_map, selected_map);
 }
 
-MenuInput::~MenuInput() = default;
+MenuInput::MenuInput(ui::screens_dialogs::Screen& screen, MenuInput* requester)
+    : records_(std::make_unique<Records>()) {
+    records_->modal = &screen;
+    records_->bind();
+    records_->build(screen.root);
+    records_->requester = requester;
+    if (requester)
+        requester->set_focus(0);
+    set_focus(records_->panel);
+    screen.display.focus = focus();
+}
+
+bool MenuInput::closed() const {
+    return records_->record<KingdomsWindow>(records_->panel).close;
+}
+
+uint32_t MenuInput::focus() const {
+    auto& r = *records_;
+    gui::ToolkitAccess access(r.store, r.hooks, r.desktop);
+    return r.reference_of(access.focus(&r.record<KingdomsUiBlock>(r.desktop)));
+}
+
+void MenuInput::set_focus(uint32_t control) {
+    auto& r = *records_;
+    gui::ToolkitAccess access(r.store, r.hooks, r.desktop);
+    access.desktop_focus(control ? &r.record<KingdomsWindow>(control) : nullptr);
+}
+
+MenuInput::~MenuInput() {
+    if (records_->modal)
+        records_->modal->close();
+    if (records_->requester)
+        records_->requester->set_focus(records_->modal->display.focus);
+}
 
 void MenuInput::bind_skirmish(KingdomsMatchSettings& settings) {
     auto& r = *records_;
@@ -2788,6 +2849,8 @@ void MenuInput::update_unit_menu(
 
 bool MenuInput::handle(const MenuEvent& event) {
     Records& r = *records_;
+    if (r.modal && closed())
+        return false;
     const auto codes = gui::window_codes();
     WindowMessage message;
     switch (event.kind) {

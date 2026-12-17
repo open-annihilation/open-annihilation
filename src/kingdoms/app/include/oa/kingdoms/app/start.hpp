@@ -21,6 +21,10 @@
 #include <string>
 #include <string_view>
 
+namespace oa::kingdoms::ui::screens_dialogs {
+struct Request;
+}
+
 namespace oa::kingdoms {
 struct KingdomsGame;
 struct KingdomsMatchSettings;
@@ -39,6 +43,13 @@ struct SaveSession;
 }
 
 namespace oa::kingdoms::app {
+
+/// The active screen can issue one question between frames. The app copies
+/// the request. Its answer destination must remain alive until dismissal.
+struct MessageSource {
+    void* context{};
+    bool (*next)(void*, std::string_view screen, ui::screens_dialogs::Request& request){};
+};
 
 /// What one start of Kingdoms is asked to do.
 struct Launch {
@@ -92,6 +103,7 @@ struct Launch {
     uint32_t (*clock_ms)(){};
     /// Active profile and match request receiver, borrowed for run(). Empty for the menu preview.
     const ui::screens_loadsave::SaveSession* saves{};
+    MessageSource messages{};
 };
 
 /// Starts Kingdoms, reaches the main menu, draws its background picture and

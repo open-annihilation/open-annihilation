@@ -1,0 +1,963 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The installed message boxes use the same desktop and frame path as the menu.
+#include "input_script.hpp"
+#include "menu_input.hpp"
+#include "runtime.hpp"
+#include "oa/kingdoms/app/start.hpp"
+#include "oa/kingdoms/ui/screens_dialogs.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/game_data.hpp"
+#include "oa/test/kingdoms_frame.hpp"
+#include "oa/test/scratch_directory.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+
+namespace {
+using namespace oa::kingdoms::app;
+using oa::kingdoms::ui::screens_dialogs::Screen;
+using oa::kingdoms::oa_ref32;
+using Kind = MenuEvent::Kind;
+namespace fs = std::filesystem;
+
+// Reference cases, generated: set mgrmgjntmy, 3 cases. Do not edit by hand.
+enum DialogKeyBuffer : int8_t {
+    dialog_key_box,
+    dialog_key_event,
+    dialog_key_ok_button,
+    dialog_key_cancel_button,
+    dialog_key_yes_button,
+    dialog_key_no_button,
+    dialog_key_ok_label,
+    dialog_key_cancel_label,
+    dialog_key_yes_label,
+    dialog_key_no_label
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DialogKeyRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct DialogKeyCase {
+    const char* name{};
+    DialogKeyRef box_ref{};
+    DialogKeyRef event_ref{};
+    uint8_t box_close{};
+    uint32_t box_callback{};
+    uint32_t event_code{};
+    uint32_t result{};
+    /// Index into dialog_key_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into dialog_key_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr DialogKeyCase dialog_key_cases[] = {
+    {"n", {dialog_key_box, 0}, {dialog_key_event, 0}, 0u, 4415216u, 110u, 4414977u, 0, 0, 0, 9},
+    {"m", {dialog_key_box, 0}, {dialog_key_event, 0}, 0u, 4415216u, 109u, 1u, 0, 1, 9, 10},
+    {"y", {dialog_key_box, 0}, {dialog_key_event, 0}, 0u, 4415216u, 121u, 1u, 1, 1, 19, 10},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct DialogKeyChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr DialogKeyChange dialog_key_changes[] = {
+    {dialog_key_box, 23, 0x01},
+    {dialog_key_box, 23, 0x01},
+};
+
+enum DialogKeyCalled : uint8_t {
+    dialog_key_calls_take_key,
+    dialog_key_calls_find,
+    dialog_key_calls_lookup,
+    dialog_key_calls_answer
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DialogKeyCall {
+    DialogKeyCalled called{};
+    uint8_t argument_count{};
+    DialogKeyRef arguments[3]{};
+    DialogKeyRef result{};
+};
+
+inline constexpr DialogKeyCall dialog_key_calls[] = {
+    {dialog_key_calls_take_key, 2, {{dialog_key_box, 0}, {dialog_key_event, 0}}, {-1, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {dialog_key_yes_button, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {dialog_key_no_button, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_ok_label, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_cancel_label, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_yes_label, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_no_label, 0}},
+    {dialog_key_calls_take_key, 2, {{dialog_key_box, 0}, {dialog_key_event, 0}}, {-1, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {dialog_key_yes_button, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {dialog_key_no_button, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_ok_label, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_cancel_label, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_yes_label, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_no_label, 0}},
+    {dialog_key_calls_answer, 1, {{-1, 8}}, {-1, 0}},
+    {dialog_key_calls_take_key, 2, {{dialog_key_box, 0}, {dialog_key_event, 0}}, {-1, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {dialog_key_yes_button, 0}},
+    {dialog_key_calls_find, 3, {{dialog_key_box, 0}, {-3, 0}, {-3, 0}}, {dialog_key_no_button, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_ok_label, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_cancel_label, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_yes_label, 0}},
+    {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_no_label, 0}},
+    {dialog_key_calls_answer, 1, {{-1, 4}}, {-1, 0}},
+};
+// End of reference cases mgrmgjntmy.
+
+// Reference cases, generated: set npymmpyqvr, 2 cases. Do not edit by hand.
+enum OkLetterBuffer : int8_t {
+    ok_letter_box,
+    ok_letter_event,
+    ok_letter_ok_button,
+    ok_letter_cancel_button,
+    ok_letter_yes_button,
+    ok_letter_no_button,
+    ok_letter_ok_label,
+    ok_letter_cancel_label,
+    ok_letter_yes_label,
+    ok_letter_no_label
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct OkLetterRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct OkLetterCase {
+    const char* name{};
+    OkLetterRef box_ref{};
+    OkLetterRef event_ref{};
+    uint8_t box_close{};
+    uint32_t box_callback{};
+    uint32_t event_code{};
+    uint32_t result{};
+    /// Index into ok_letter_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into ok_letter_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr OkLetterCase ok_letter_cases[] = {
+    {"o", {ok_letter_box, 0}, {ok_letter_event, 0}, 0u, 4415216u, 111u, 1u, 0, 1, 0, 10},
+    {"c", {ok_letter_box, 0}, {ok_letter_event, 0}, 0u, 4415216u, 99u, 1u, 1, 1, 10, 10},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct OkLetterChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr OkLetterChange ok_letter_changes[] = {
+    {ok_letter_box, 23, 0x01},
+    {ok_letter_box, 23, 0x01},
+};
+
+enum OkLetterCalled : uint8_t {
+    ok_letter_calls_take_key,
+    ok_letter_calls_find,
+    ok_letter_calls_lookup,
+    ok_letter_calls_answer
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct OkLetterCall {
+    OkLetterCalled called{};
+    uint8_t argument_count{};
+    OkLetterRef arguments[3]{};
+    OkLetterRef result{};
+};
+
+inline constexpr OkLetterCall ok_letter_calls[] = {
+    {ok_letter_calls_take_key, 2, {{ok_letter_box, 0}, {ok_letter_event, 0}}, {-1, 0}},
+    {ok_letter_calls_find, 3, {{ok_letter_box, 0}, {-3, 0}, {-3, 0}}, {ok_letter_ok_button, 0}},
+    {ok_letter_calls_find, 3, {{ok_letter_box, 0}, {-3, 0}, {-3, 0}}, {ok_letter_cancel_button, 0}},
+    {ok_letter_calls_find, 3, {{ok_letter_box, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {ok_letter_calls_find, 3, {{ok_letter_box, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {ok_letter_calls_lookup, 1, {{-3, 0}}, {ok_letter_ok_label, 0}},
+    {ok_letter_calls_lookup, 1, {{-3, 0}}, {ok_letter_cancel_label, 0}},
+    {ok_letter_calls_lookup, 1, {{-3, 0}}, {ok_letter_yes_label, 0}},
+    {ok_letter_calls_lookup, 1, {{-3, 0}}, {ok_letter_no_label, 0}},
+    {ok_letter_calls_answer, 1, {{-1, 1}}, {-1, 0}},
+    {ok_letter_calls_take_key, 2, {{ok_letter_box, 0}, {ok_letter_event, 0}}, {-1, 0}},
+    {ok_letter_calls_find, 3, {{ok_letter_box, 0}, {-3, 0}, {-3, 0}}, {ok_letter_ok_button, 0}},
+    {ok_letter_calls_find, 3, {{ok_letter_box, 0}, {-3, 0}, {-3, 0}}, {ok_letter_cancel_button, 0}},
+    {ok_letter_calls_find, 3, {{ok_letter_box, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {ok_letter_calls_find, 3, {{ok_letter_box, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {ok_letter_calls_lookup, 1, {{-3, 0}}, {ok_letter_ok_label, 0}},
+    {ok_letter_calls_lookup, 1, {{-3, 0}}, {ok_letter_cancel_label, 0}},
+    {ok_letter_calls_lookup, 1, {{-3, 0}}, {ok_letter_yes_label, 0}},
+    {ok_letter_calls_lookup, 1, {{-3, 0}}, {ok_letter_no_label, 0}},
+    {ok_letter_calls_answer, 1, {{-1, 2}}, {-1, 0}},
+};
+// End of reference cases npymmpyqvr.
+
+// Reference cases, generated: set gwgmmhzvkx, 6 cases. Do not edit by hand.
+enum NamedKeyBuffer : int8_t {
+    named_key_dialog,
+    named_key_event,
+    named_key_names,
+    named_key_window,
+    named_key_table
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct NamedKeyRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct NamedKeyCase {
+    const char* name{};
+    NamedKeyRef dialog_ref{};
+    NamedKeyRef key_event{};
+    NamedKeyRef dialog_enter_characters{};
+    int32_t dialog_enter_length{};
+    NamedKeyRef dialog_escape_characters{};
+    int32_t dialog_escape_length{};
+    uint8_t dialog_kept{};
+    int32_t event_code{};
+    NamedKeyRef window_methods{};
+    int32_t window_left{};
+    int32_t window_top{};
+    uint32_t table_press{};
+    uint32_t table_release{};
+    uint8_t result{};
+    /// Index into named_key_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr NamedKeyCase named_key_cases[] = {
+    {"ok",
+     {named_key_dialog, 0},
+     {named_key_event, 0},
+     {named_key_names, 0},
+     2,
+     {-1, 0},
+     0,
+     1u,
+     13,
+     {named_key_table, 0},
+     482,
+     282,
+     4895152u,
+     4895760u,
+     1u,
+     0,
+     3},
+    {"ok",
+     {named_key_dialog, 0},
+     {named_key_event, 0},
+     {-1, 0},
+     0,
+     {named_key_names, 0},
+     2,
+     1u,
+     27,
+     {named_key_table, 0},
+     482,
+     282,
+     4895152u,
+     4895760u,
+     1u,
+     3,
+     3},
+    {"okcancel",
+     {named_key_dialog, 0},
+     {named_key_event, 0},
+     {named_key_names, 0},
+     2,
+     {-1, 0},
+     0,
+     1u,
+     13,
+     {named_key_table, 0},
+     482,
+     282,
+     4895152u,
+     4895760u,
+     1u,
+     6,
+     3},
+    {"okcancel",
+     {named_key_dialog, 0},
+     {named_key_event, 0},
+     {-1, 0},
+     0,
+     {named_key_names, 0},
+     6,
+     1u,
+     27,
+     {named_key_table, 0},
+     121,
+     282,
+     4895152u,
+     4895760u,
+     1u,
+     9,
+     3},
+    {"yesno",
+     {named_key_dialog, 0},
+     {named_key_event, 0},
+     {named_key_names, 0},
+     3,
+     {-1, 0},
+     0,
+     1u,
+     13,
+     {named_key_table, 0},
+     482,
+     282,
+     4895152u,
+     4895760u,
+     1u,
+     12,
+     3},
+    {"yesno",
+     {named_key_dialog, 0},
+     {named_key_event, 0},
+     {-1, 0},
+     0,
+     {named_key_names, 0},
+     2,
+     1u,
+     27,
+     {named_key_table, 0},
+     121,
+     282,
+     4895152u,
+     4895760u,
+     1u,
+     15,
+     3},
+};
+
+enum NamedKeyCalled : uint8_t {
+    named_key_calls_find_child,
+    named_key_calls_press,
+    named_key_calls_release
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct NamedKeyCall {
+    NamedKeyCalled called{};
+    uint8_t argument_count{};
+    NamedKeyRef arguments[3]{};
+    NamedKeyRef result{};
+};
+
+inline constexpr NamedKeyCall named_key_calls[] = {
+    {named_key_calls_find_child,
+     3,
+     {{named_key_dialog, 0}, {named_key_names, 0}, {-1, 0}},
+     {named_key_window, 0}},
+    {named_key_calls_press, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+    {named_key_calls_release, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+    {named_key_calls_find_child,
+     3,
+     {{named_key_dialog, 0}, {named_key_names, 0}, {-1, 0}},
+     {named_key_window, 0}},
+    {named_key_calls_press, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+    {named_key_calls_release, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+    {named_key_calls_find_child,
+     3,
+     {{named_key_dialog, 0}, {named_key_names, 0}, {-1, 0}},
+     {named_key_window, 0}},
+    {named_key_calls_press, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+    {named_key_calls_release, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+    {named_key_calls_find_child,
+     3,
+     {{named_key_dialog, 0}, {named_key_names, 0}, {-1, 0}},
+     {named_key_window, 0}},
+    {named_key_calls_press, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+    {named_key_calls_release, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+    {named_key_calls_find_child,
+     3,
+     {{named_key_dialog, 0}, {named_key_names, 0}, {-1, 0}},
+     {named_key_window, 0}},
+    {named_key_calls_press, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+    {named_key_calls_release, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+    {named_key_calls_find_child,
+     3,
+     {{named_key_dialog, 0}, {named_key_names, 0}, {-1, 0}},
+     {named_key_window, 0}},
+    {named_key_calls_press, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+    {named_key_calls_release, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
+};
+// End of reference cases gwgmmhzvkx.
+
+/// Checks the message parameters before mounting a game.
+void scripts() {
+    const auto input =
+        read_input_script(R"({"dialog":"ok","message":"Hello","language":"italian","steps":[]})");
+    OA_CHECK(input.problem.empty());
+    OA_CHECK(input.dialog == "ok" && input.message == "Hello" && input.language == "italian");
+    for (auto bad :
+         {R"({"dialog":42,"message":"Hi","steps":[]})",
+          R"({"dialog":"","message":"Hi","steps":[]})",
+          R"({"dialog":"ok","steps":[]})",
+          R"({"dialog":"ok","message":42,"steps":[]})",
+          R"({"dialog":"ok","message":"Hi","language":0,"steps":[]})"})
+        OA_CHECK(!read_input_script(bad).problem.empty());
+}
+
+/// The named button receives both halves of the click at its own origin.
+void named_delivery(Screen& screen, const NamedKeyCase& c, const oa::formats::gui::Widget& button) {
+    struct Receiver {
+        const NamedKeyCase& sample;
+        oa::kingdoms::KingdomsWindow child{};
+        std::string text;
+        uint32_t count{};
+    } receiver{c, {}, std::string(1, '\0') + button.name.text};
+
+    receiver.child.left = button.x;
+    receiver.child.top = button.y;
+    auto& box = screen.box;
+    box.hold = c.dialog_kept;
+    box.enter.length = c.dialog_enter_length;
+    box.escape.length = c.dialog_escape_length;
+    box.enter.characters = c.dialog_enter_length ? 1 : 0;
+    box.escape.characters = c.dialog_escape_length ? 1 : 0;
+    oa::kingdoms::ui::gui::DesktopRecords desktop{};
+    desktop.store.context = &receiver;
+    desktop.store.bytes = [](void* p, oa_ref32 ref) {
+        OA_CHECK(ref == 0);
+        return reinterpret_cast<uint8_t*>(static_cast<Receiver*>(p)->text.data());
+    };
+    oa::kingdoms::ui::frontend::screens::ScreenHooks delivery{};
+    delivery.context = &receiver;
+    delivery.find_child =
+        [](void* p, oa::kingdoms::KingdomsWindow*, const char* name, const char* kind) {
+            auto& r = *static_cast<Receiver*>(p);
+            OA_CHECK(kind == nullptr && r.text.substr(1) == name);
+            OA_CHECK(
+                named_key_calls[r.sample.first_call + r.count].called == named_key_calls_find_child
+            );
+            ++r.count;
+            return &r.child;
+        };
+    delivery.deliver_click =
+        [](void* p, oa::kingdoms::KingdomsWindow& child, uint32_t code, int32_t x, int32_t y) {
+            auto& r = *static_cast<Receiver*>(p);
+            OA_CHECK(&child == &r.child);
+            OA_CHECK(r.count < r.sample.call_count);
+            if (r.count < r.sample.call_count) {
+                const auto& call = named_key_calls[r.sample.first_call + r.count];
+                OA_CHECK(call.arguments[0].buffer == named_key_window);
+                OA_CHECK(
+                    (call.called == named_key_calls_press && code == 0x201) ||
+                    (call.called == named_key_calls_release && code == 0x202)
+                );
+            }
+            OA_CHECK(x == r.sample.window_left && y == r.sample.window_top);
+            ++r.count;
+        };
+    OA_CHECK(screen.key(box, desktop, c.event_code, delivery) == (c.result != 0));
+    OA_CHECK(receiver.count == c.call_count);
+}
+
+/// The letter cases supply O, C, Y and M as lookup results. Check what
+/// the installed English table actually returns independently.
+void initials(const oa::AssetStore& store) {
+    namespace words = oa::kingdoms::data::languages;
+    words::TranslationTable table{};
+    OA_CHECK(words::load_translation_table(&table, store, "english"));
+    const auto lookup = [&](const char* id) { return std::string(words::translate(&table, id)); };
+    OA_CHECK(lookup("MESG_BOX_OK") == "O");
+    OA_CHECK(lookup("MESG_BOX_CANCEL") == "C");
+    OA_CHECK(lookup("MESG_BOX_YES") == "Y");
+    OA_CHECK(lookup("MESG_BOX_No") == "N");
+    OA_CHECK(lookup("MESG_BOX_NO") == "MESG_BOX_NO");
+    words::translation_table_free(&table);
+}
+
+/// Presses both labels, drags off the positive button, then takes each answer.
+void navigation(const oa::AssetStore& store) {
+    oa::kingdoms::ui::screens_dialogs::Display display;
+    Screen screen(display);
+
+    struct Reply {
+        Screen& screen;
+        int count{};
+        int value{};
+    } reply{screen};
+
+    const auto receive = [](void* p, oa_ref32 destination, int32_t value) {
+        auto& r = *static_cast<Reply*>(p);
+        OA_CHECK(destination == 37 && r.count == 0);
+        OA_CHECK(r.screen.box.window.enabled && r.screen.box.owned);
+        OA_CHECK(r.screen.display.menu.open_dialogs == 1);
+        OA_CHECK(value == r.screen.choice);
+        ++r.count;
+        r.value = value;
+    };
+    screen.display.focus = 57;
+    for (std::string_view name : {"ok", "okcancel", "yesno"}) {
+        const auto open = [&] {
+            OA_CHECK(screen.display.focus == 57 && screen.display.menu.open_dialogs == 0);
+            reply.count = reply.value = 0;
+            OA_CHECK(screen
+                         .open(
+                             store,
+                             {std::string(name), "A question", "english", 0, 37, &reply, receive},
+                             640,
+                             480
+                         )
+                         .empty());
+        };
+        const auto check = [&](MenuInput& input, int expected) {
+            OA_CHECK(input.closed() == (expected != 0));
+            if (input.closed())
+                input.handle({Kind::key, 0, 0, 27});
+            OA_CHECK(reply.count == (expected != 0));
+            OA_CHECK(reply.value == expected && screen.choice == expected);
+        };
+        const auto button = [&](int x, int result) {
+            open();
+            MenuInput input(screen);
+            OA_CHECK(input.focus() && input.focus() == screen.display.focus);
+            for (int y : {210, 320}) {
+                input.handle({Kind::move, 320, y});
+                input.handle({Kind::press, 320, y});
+                input.handle({Kind::release, 320, y});
+                OA_CHECK(!input.closed());
+                OA_CHECK(input.sounds().empty());
+            }
+            input.handle({Kind::move, 500, 305});
+            OA_CHECK(!input.help_text().empty());
+            input.handle({Kind::press, 500, 305});
+            OA_CHECK(input.state(1) == 1);
+            input.handle({Kind::move, 320, 210});
+            OA_CHECK(input.state(1) == 2);
+            input.handle({Kind::release, 320, 210});
+            OA_CHECK(!input.closed());
+            input.handle({Kind::move, x, 305});
+            input.handle({Kind::press, x, 305});
+            OA_CHECK(!input.closed());
+            input.handle({Kind::release, x, 305});
+            check(input, result);
+            OA_CHECK(!input.sounds().empty());
+            return input.sounds().back();
+        };
+        const auto key = [&](int code, int answer, bool disable = false) {
+            open();
+            if (disable)
+                screen.root.children.at(1).kind = oa::formats::gui::Kind::static_widget;
+            MenuInput input(screen);
+            input.handle({Kind::key, 0, 0, 'z'});
+            OA_CHECK(!input.closed());
+            input.handle({Kind::key, 0, 0, code});
+            check(input, answer);
+            return input.closed();
+        };
+        const auto letter =
+            [&](const auto& c, const auto& calls, const auto& changes, auto answer, auto box) {
+                const auto& last = calls[c.first_call + c.call_count - 1];
+                const bool answers = last.called == answer;
+                OA_CHECK(c.change_count == (answers ? 1u : 0u));
+                auto close = c.box_close;
+                for (uint32_t i = 0; i < c.change_count; ++i) {
+                    const auto& change = changes[c.first_change + i];
+                    OA_CHECK(change.buffer == box);
+                    OA_CHECK(change.offset == offsetof(oa::kingdoms::KingdomsWindow, close));
+                    close = change.value;
+                }
+                const int result = answers ? static_cast<int>(last.arguments[0].offset) : 0;
+                OA_CHECK(key(static_cast<int>(c.event_code), result) == (close != 0));
+                // The desktop has returned the window to its owner.
+                OA_CHECK(screen.box.window.close == close && !screen.box.window.enabled);
+                return result;
+            };
+        int positive = 0, negative = 0;
+        if (name == "yesno") {
+            for (const auto& c : dialog_key_cases) {
+                int value = letter(
+                    c, dialog_key_calls, dialog_key_changes, dialog_key_calls_answer, dialog_key_box
+                );
+                if (c.event_code == 'y')
+                    positive = value;
+                if (c.event_code == 'm')
+                    negative = value;
+            }
+            key('y', 0, true);
+        } else {
+            for (const auto& c : ok_letter_cases) {
+                if (c.event_code == 'c' && name == "ok")
+                    continue;
+                int value = letter(
+                    c, ok_letter_calls, ok_letter_changes, ok_letter_calls_answer, ok_letter_box
+                );
+                (c.event_code == 'o' ? positive : negative) = value;
+            }
+        }
+        const auto yes_sound = button(500, positive);
+        const auto no_sound = name == "ok" ? std::string{} : button(140, negative);
+        for (const auto& c : named_key_cases) {
+            if (name != c.name)
+                continue;
+            open();
+            const bool first = screen.root.children.at(1).x == c.window_left;
+            const auto& child = screen.root.children.at(first ? 1 : 2);
+            OA_CHECK(
+                child.name.text ==
+                (c.event_code == 13 ? screen.root.enter_key : screen.root.escape_key)
+            );
+            named_delivery(screen, c, child);
+            MenuInput input(screen);
+            input.handle({Kind::key, 0, 0, c.event_code});
+            check(input, first ? positive : negative);
+            OA_CHECK(!input.sounds().empty());
+            if (!input.sounds().empty())
+                OA_CHECK(input.sounds().back() == (first ? yes_sound : no_sound));
+        }
+    }
+}
+
+/// A real focused desktop loses the keyboard only for the lifetime of the question.
+void focus(const oa::AssetStore& store) {
+    oa::kingdoms::ui::screens_dialogs::Display previous;
+    Screen owner(previous);
+    OA_CHECK(owner.open(store, {"ok", "Previous"}, 640, 480).empty());
+    MenuInput desktop(owner);
+    const auto saved = desktop.focus();
+    OA_CHECK(saved != 0);
+    oa::kingdoms::ui::screens_dialogs::Display display;
+    Screen screen(display);
+    screen.display.focus = saved;
+    OA_CHECK(screen.open(store, {"okcancel", "Check"}, 640, 480).empty());
+    {
+        MenuInput input(screen, &desktop);
+        OA_CHECK(!desktop.focus() && input.focus());
+        input.handle({Kind::key, 0, 0, 13});
+        OA_CHECK(input.closed() && !desktop.focus());
+    }
+    OA_CHECK(desktop.focus() == saved && !desktop.closed());
+    desktop.handle({Kind::key, 0, 0, 13});
+    OA_CHECK(desktop.closed());
+}
+
+/// The full RGB area, including the border, at the original five bits per channel.
+uint64_t panel_rgb(const std::string& frame) {
+    constexpr size_t size = 640 * 480 * 3;
+    OA_CHECK(frame.size() >= size);
+    if (frame.size() < size)
+        return 0;
+    uint64_t hash = 14695981039346656037ULL;
+    for (size_t y = 135; y < 345; ++y) {
+        const size_t start = frame.size() - size + 640 * 3 * y;
+        for (size_t offset = 77 * 3; offset < 563 * 3; ++offset) {
+            const auto channel = static_cast<unsigned char>(frame[start + offset]);
+            hash ^= channel >> 3;
+            hash *= 1099511628211ULL;
+        }
+    }
+    return hash;
+}
+
+/// Enter setup through Play the Machine. The room stays in place while its
+/// notice owns the desktop. Dismissing without moving still presents the room.
+void room(const fs::path& folder, const fs::path& captures) {
+    using Request = oa::kingdoms::ui::screens_dialogs::Request;
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    const auto pump = [&] {
+        game.changed = false;
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    OA_CHECK(game.main_menu_visible());
+    pump();
+    OA_CHECK(!game.changed);
+    game.cinema.input = {
+        {Kind::move, 121, 298},
+        {Kind::press, 121, 298},
+        {Kind::release, 121, 298},
+        {Kind::move, 0, 0}
+    };
+    pump();
+    OA_CHECK(game.in_setup && !game.main_menu_visible() && game.changed);
+    const auto before = *game.frame;
+    const auto* desktop = game.menu.get();
+    const auto focus = desktop->focus();
+    game.messages.next = [](void*, std::string_view active, Request& request) {
+        OA_CHECK(active == "battlemenusingle");
+        request = {"ok", "There are no saved games.", "english"};
+        return true;
+    };
+    pump();
+    game.messages = {};
+    OA_CHECK(game.requester.get() == desktop && game.menu->focus() && game.changed);
+    OA_CHECK(!game.main_menu_visible());
+    // Pairs from the room before and during the notice, including the high bit.
+    const auto samples = [&](int x, int y, uint16_t a, uint16_t b, uint16_t c, uint16_t d) {
+        const auto* under = before.pixels() + y * before.stride() + x;
+        const auto* over = game.frame->pixels() + y * game.frame->stride() + x;
+        OA_CHECK(under[0] == a && under[1] == b);
+        OA_CHECK(over[0] == c && over[1] == d);
+    };
+    samples(44, 12, 0xad48, 0xa927, 0x94a4, 0x1483);
+    // The main menu's Library and Settings marks stay behind the room.
+    samples(554, 80, 0x98a2, 0x9882, 0x0c41, 0x0c41);
+    samples(614, 80, 0xe66d, 0xe66d, 0xb126, 0x3126);
+    samples(614, 160, 0xeaaf, 0xeeac, 0x3547, 0x3546);
+    samples(554, 470, 0x8000, 0x9083, 0x8000, 0x0841);
+    oa::test::capture_kingdoms_frame(captures, "ok", "battlemenusingle", 0, *game.frame);
+    pump();
+    OA_CHECK(!game.changed);
+    game.cinema.input.push_back({Kind::move, 500, 305});
+    pump();
+    samples(44, 12, 0xad48, 0xa927, 0x94a4, 0x1483);
+    game.cinema.input.push_back({Kind::move, 0, 0});
+    pump();
+    game.cinema.input.push_back({Kind::key, 0, 0, menu_keys::enter});
+    pump();
+    OA_CHECK(game.changed && !game.behind_dialog && game.in_setup);
+    OA_CHECK(game.menu.get() == desktop && game.menu->focus() == focus);
+    OA_CHECK(
+        std::equal(
+            before.pixels(),
+            before.pixels() + before.pixel_count(),
+            game.frame->pixels(),
+            game.frame->pixels() + game.frame->pixel_count()
+        )
+    );
+    game.cinema.input.push_back({Kind::key, 0, 0, menu_keys::escape});
+    pump();
+    OA_CHECK(game.main_menu_visible() && !game.in_setup);
+
+    // A menu phase that hides the pointer still needs to present the restored frame.
+    game.messages.next = [](void*, std::string_view active, Request& request) {
+        OA_CHECK(active == "mainmenu1");
+        request = {"okcancel", "Return to the game?", "english", 1};
+        return true;
+    };
+    pump();
+    game.messages = {};
+    OA_CHECK(!game.main_menu_visible() && game.display.visible);
+    game.cinema.input.push_back({Kind::key, 0, 0, menu_keys::escape});
+    pump();
+    OA_CHECK(game.changed && game.main_menu_visible() && !game.display.visible);
+    OA_CHECK(
+        std::equal(
+            game.composed->pixels(),
+            game.composed->pixels() + game.composed->pixel_count(),
+            game.frame->pixels(),
+            game.frame->pixels() + game.frame->pixel_count()
+        )
+    );
+}
+
+/// An already running skirmish menu asks a question, receives one answer
+/// and resumes with its entire picture intact.
+void running(const fs::path& folder, const fs::path& scratch) {
+    using Request = oa::kingdoms::ui::screens_dialogs::Request;
+
+    struct Owner {
+        bool sent{};
+        int answers{};
+        bool resumed{};
+    } owner;
+
+    Launch launch;
+    launch.folder = folder;
+    launch.headless = true;
+    launch.skip_intro = true;
+    launch.mute = true;
+    launch.input_events = scratch / "active.json";
+    launch.snapshot = scratch / "active.ppm";
+    // Park the cursor inside the panel so it covers none of the shaded pixels.
+    std::ofstream(launch.input_events) << R"({"steps":[
+        {"frame":1,"events":[{"kind":"pointer_move","x":140,"y":305},
+        {"kind":"key_down","scancode":59,"keycode":1073741883},
+        {"kind":"pointer_move","x":320,"y":224}]},
+        {"frame":3,"events":[{"kind":"key_down","scancode":40,"keycode":13}]}]})";
+    const auto frame = [&](size_t count) {
+        launch.frame_limit = count;
+        fs::remove(launch.snapshot);
+        OA_CHECK(run(launch) == 0);
+        std::ifstream input(launch.snapshot, std::ios::binary);
+        OA_CHECK(input.good());
+        return std::string(std::istreambuf_iterator<char>(input), {});
+    };
+    const auto before = frame(2);
+    launch.messages.context = &owner;
+    launch.messages.next = [](void* p, std::string_view active, Request& request) {
+        auto& state = *static_cast<Owner*>(p);
+        if (state.sent) {
+            OA_CHECK(active == "f2menuskirmish" && state.answers == 1);
+            state.resumed = true;
+            return false;
+        }
+        if (active != "f2menuskirmish")
+            return false;
+        state.sent = true;
+        request = {
+            "okcancel",
+            "Return to the game?",
+            "english",
+            0,
+            73,
+            p,
+            [](void* context, oa_ref32 destination, int32_t answer) {
+                auto& requester = *static_cast<Owner*>(context);
+                OA_CHECK(destination == 73 && requester.sent && !requester.resumed);
+                OA_CHECK(
+                    answer == ok_letter_calls[ok_letter_cases[0].call_count - 1].arguments[0].offset
+                );
+                ++requester.answers;
+            }
+        };
+        return true;
+    };
+    const auto during = frame(2);
+    OA_CHECK(owner.sent && !owner.answers && !owner.resumed);
+    OA_CHECK(before != during && before.size() == during.size());
+    constexpr size_t pixels = 640 * 480 * 3;
+    OA_CHECK(before.size() >= pixels);
+    if (before.size() >= pixels && before.size() == during.size()) {
+        const size_t start = before.size() - pixels;
+        // Compare each five-bit channel of the covered picture outside the panel.
+        const auto shaded = [](char original, char shown) {
+            return (static_cast<unsigned char>(original) >> 4) ==
+                   (static_cast<unsigned char>(shown) >> 3);
+        };
+        for (size_t y = 0; y < 480; ++y) {
+            const size_t offset = start + y * 640 * 3;
+            const size_t edge = y >= 135 && y < 345 ? 77 * 3 : 640 * 3;
+            OA_CHECK(
+                std::equal(
+                    before.data() + offset,
+                    before.data() + offset + edge,
+                    during.data() + offset,
+                    shaded
+                )
+            );
+            const size_t right = offset + 563 * 3;
+            OA_CHECK(
+                std::equal(
+                    before.data() + right,
+                    before.data() + right + 77 * 3,
+                    during.data() + right,
+                    shaded
+                )
+            );
+        }
+    }
+    owner = {};
+    const auto after = frame(4);
+    OA_CHECK(owner.sent && owner.answers == 1 && owner.resumed);
+    OA_CHECK(after == before);
+    launch.messages.next = [](void*, std::string_view active, Request& request) {
+        if (active != "f2menuskirmish")
+            return false;
+        request = {"unknown", "Check"};
+        return true;
+    };
+    OA_CHECK(run(launch) == 1);
+
+    launch.messages = {};
+    std::ofstream(launch.input_events)
+        << R"({"dialog":"ok","message":"There are no saved games.","steps":[
+        {"frame":2,"events":[{"kind":"pointer_move","x":0,"y":90}]}]})";
+    const auto still = frame(1);
+    const auto moved = frame(2);
+    OA_CHECK(still != moved);
+    OA_CHECK(panel_rgb(still) == 0xccc8c3e007b4d3d2ULL);
+    OA_CHECK(panel_rgb(moved) == 0xccc8c3e007b4d3d2ULL);
+    std::ofstream(
+        launch.input_events
+    ) << R"({"dialog":"yesno","message":"Are you sure you want to delete the player 'Walk'?","steps":[]})";
+    OA_CHECK(panel_rgb(frame(3)) == 0xdecf085cfd3a0808ULL);
+}
+
+/// Exit is covered. Dismissing over Play Computer returns the pointer to it,
+/// so the next F2 opens the skirmish menu. Exit works after returning.
+void modal(const fs::path& folder, const fs::path& scratch) {
+    Launch launch;
+    launch.folder = folder;
+    launch.headless = true;
+    launch.skip_intro = true;
+    launch.mute = true;
+    launch.frame_limit = 6;
+    launch.input_events = scratch / "events.json";
+    launch.snapshot = scratch / "menu.ppm";
+    std::ofstream(launch.input_events) << R"({"dialog":"yesno","message":"A question","steps":[
+        {"frame":1,"events":[{"kind":"button_down","x":87,"y":432},{"kind":"button_up"}]},
+        {"frame":2,"events":[{"kind":"pointer_move","x":140,"y":305},{"kind":"button_down"}]},
+        {"frame":3,"events":[{"kind":"button_up"}]},
+        {"frame":4,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},
+        {"frame":5,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},
+        {"frame":6,"events":[{"kind":"button_down","x":87,"y":432},{"kind":"button_up"}]}]})";
+    std::ostringstream out;
+    auto* previous = std::cout.rdbuf(out.rdbuf());
+    const int status = run(launch);
+    std::cout.rdbuf(previous);
+    OA_CHECK(status == 0);
+    OA_CHECK(
+        out.str().find(
+            "Message box yesno\nMessage answer 8\nOA screen f2menuskirmish\n"
+            "OA screen mainmenu1\nExit was clicked: the game ends."
+        ) != std::string::npos
+    );
+    OA_CHECK(out.str().find("OA button oa.") == std::string::npos);
+    OA_CHECK(fs::exists(launch.snapshot));
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    scripts();
+    const auto folder = oa::test::require_kingdoms_game_directory("message box navigation");
+    oa::AssetStore store(folder);
+    (void)store.discover(oa::kingdoms_discovery_plan());
+    initials(store);
+    navigation(store);
+    focus(store);
+    const auto scratch = oa::test::make_scratch_directory("kingdoms-dialog-input");
+    room(folder, argc == 3 && std::string_view(argv[1]) == "--capture" ? argv[2] : "");
+    modal(folder, scratch);
+    running(folder, scratch);
+    fs::remove_all(scratch);
+    return oa::test::check_exit_status();
+}

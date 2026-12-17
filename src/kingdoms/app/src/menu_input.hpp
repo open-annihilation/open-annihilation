@@ -30,6 +30,10 @@ namespace oa::kingdoms::ui::gui {
 struct WindowMessage;
 }
 
+namespace oa::kingdoms::ui::screens_dialogs {
+class Screen;
+}
+
 namespace oa::kingdoms::platform {
 class Options;
 }
@@ -200,6 +204,19 @@ class MenuInput {
         std::string_view room_map = {},
         std::string_view selected_map = {}
     );
+    /// Builds a modal desktop for a loaded message screen.
+    ///
+    /// @param[in,out] screen receives the answer and outlives this desktop
+    /// @param requester desktop to suspend and refocus on close, if present
+    explicit MenuInput(ui::screens_dialogs::Screen& screen, MenuInput* requester = nullptr);
+    /// Returns whether the active message box has asked to close.
+    [[nodiscard]] bool closed() const;
+    /// The focused control, in this desktop's own store.
+    [[nodiscard]] uint32_t focus() const;
+    /// Returns the keyboard to a control, or clears focus for a modal window.
+    ///
+    /// @param control previous focus on this desktop, zero for none
+    void set_focus(uint32_t control);
     /// Lets go of the records.
     ~MenuInput();
     MenuInput(const MenuInput&) = delete;

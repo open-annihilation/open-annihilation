@@ -12,10 +12,12 @@
 #include "terrain.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
+#include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
+#include "oa/kingdoms/ui/screens_dialogs.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/platform/preferences/identity.hpp"
@@ -92,6 +94,12 @@ struct Runtime {
     oa::formats::gui::Widget root{};
     /// The picture files and fonts read so far.
     PictureCache pictures{};
+    /// The message and the menu as it stood when the box opened.
+    MessageSource messages{};
+    ui::screens_dialogs::Display display{};
+    ui::screens_dialogs::Screen message_box{display};
+    std::unique_ptr<MenuInput> requester{};
+    std::optional<present::surface::Frame> behind_dialog{};
     /// The menu's controls as window records, and what input does to them.
     std::unique_ptr<MenuInput> menu{};
     /// Main menu kept under the pause or setup menu, when open.
@@ -170,6 +178,11 @@ struct Runtime {
     bool changed{true};
     bool reported{false};
     bool failed{false};
+
+    /// Only an uncovered menu publishes its controls to the player.
+    [[nodiscard]] bool main_menu_visible() const {
+        return !overlay.modal() && !covered_menu && !behind_dialog;
+    }
 
     /// Binds the shell to this run, which must outlive the session.
     [[nodiscard]] oa::app::GameHooks game_hooks();
