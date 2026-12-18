@@ -815,8 +815,12 @@ calls `queue_factory_build`, with a count from 1 to 1000 and a default of 1.
 calls `issue_stop`. `on` calls `toggle_activation` for the active bit only
 when that bit differs, and returns true when nothing needed changing. The
 host is still told when the bit already matches.
-`cloak` calls `issue_cloak`. `self_destruct` calls `toggle_self_destruct`
-for that one unit. Where a method takes a queue flag, a missing flag is
+`cloak` calls `issue_cloak`. `stockpile` calls `issue_build_weapon` for a
+weapon slot (1 to 3 in Lua, 0 to 2 in the order) with a count from 1 to 1000
+and a default of 1: the BuildWeapon order a silo's build-missile button gives,
+which the engine runs in the unit's background queue. A silo whose build list
+is empty, as the base game's are, stockpiles only this way. `self_destruct`
+calls `toggle_self_destruct` for that one unit. Where a method takes a queue flag, a missing flag is
 false.
 
 `stance` gives `issue_state_order` for each of `move` (`hold`, `manoeuvre`,
