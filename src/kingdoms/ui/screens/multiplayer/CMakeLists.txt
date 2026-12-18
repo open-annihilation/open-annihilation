@@ -7,7 +7,7 @@ add_library(oa::kingdoms::ui::screens_multiplayer ALIAS oa-kingdoms-ui-screens-m
 target_include_directories(oa-kingdoms-ui-screens-multiplayer PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-screens-multiplayer
   PUBLIC oa-formats-gui oa-formats-hpi oa-kingdoms-ui-ingame-menus oa-kingdoms-ui-frontend
-    oa-kingdoms-netgame-lobby oa-kingdoms-present-surface
+    oa-kingdoms-netgame-lobby oa-kingdoms-present-surface oa-kingdoms-ui-multiplayer
   PRIVATE oa-kingdoms-data-languages oa-kingdoms-ui-gui oa-kingdoms-present-blit oa-kingdoms-present-palette oa-netgame-http oa-formats-url oa-kingdoms-ui-text oa-kingdoms-ui-console
     oa-platform-shims oa-ui-kit oa-options)
 target_compile_features(oa-kingdoms-ui-screens-multiplayer PUBLIC cxx_std_20)

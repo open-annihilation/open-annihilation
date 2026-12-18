@@ -69,6 +69,12 @@ struct GameStartFacts {
     bool no_mutators{false};
     /// The folder `--user-folder` named. Empty uses the player's own folder.
     std::optional<std::filesystem::path> user_folder{};
+    /// The name `--player-name` gave. Empty when the option was not given.
+    std::string player_name{};
+    /// The battle name `--game-name` gave. Empty when the option was not given.
+    std::string game_name{};
+    /// The password `--game-password` gave. Empty when the option was not given.
+    std::string game_password{};
     /// The profile file `--mod` named for Kingdoms. Empty resolves the mod
     /// folder's own oamod.yaml, or none.
     std::filesystem::path mod_file{};

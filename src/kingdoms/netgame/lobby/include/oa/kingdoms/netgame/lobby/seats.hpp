@@ -70,6 +70,38 @@ net_report_empty_or_unflagged_seat(const records::Session& session, const SeatHo
 /// @param[in,out] game match with its ten playing seats
 void net_note_shared_machines(KingdomsGame& game) noexcept;
 
+/// Copies the host's map onto a guest whose map name differs, and the low option bit with it.
+///
+/// @param[in,out] own the guest's setup
+/// @param host the host's setup
+/// @return true when the map name was copied
+bool net_take_host_map(KingdomsPlayerInfo& own, const KingdomsPlayerInfo& host) noexcept;
+
+/// Stores the player count in the low nibble of the session flags.
+///
+/// @param[in,out] info the setup whose session flags change
+/// @param count the player count, stored in the low four bits
+void net_store_player_count(KingdomsPlayerInfo& info, uint8_t count) noexcept;
+
+/// Sets the ready bit, keeps the count, and requests the start when this machine is the host.
+///
+/// @param flags the session flags before the change
+/// @param count the player count stored in the low four bits
+/// @param hosting true when this machine is the host
+/// @return the session flags to send
+[[nodiscard]] uint8_t net_ready_session_flags(uint8_t flags, uint8_t count, bool hosting) noexcept;
+
+/// Sets the entering bit on the session flags.
+///
+/// @param flags the session flags before the change
+/// @return the session flags with the entering bit set
+[[nodiscard]] uint8_t net_entering_session_flags(uint8_t flags) noexcept;
+
+/// Toggles the ready bit on a guest's session flags.
+///
+/// @param[in,out] info the guest's setup
+void net_toggle_seat_ready(KingdomsPlayerInfo& info) noexcept;
+
 /// Each colour holds its seat index, or the free mark.
 using ColourOwners = std::array<uint8_t, OA_KINGDOMS_PLAYER_COUNT>;
 

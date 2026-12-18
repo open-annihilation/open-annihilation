@@ -99,6 +99,9 @@ struct Runtime {
     /// F2 is showing the playback menu over the battle.
     bool playback_menu{};
     const Launch* launch{};
+    /// The address typed on the Join screen, including an empty edit.
+    std::string join_target{};
+    bool join_target_set{false};
     /// Mutators this run plays, resolved once from the launch.
     std::vector<oa::data::mutators::ResolvedMutator> mutators{};
     /// The Mutators folder those were resolved from.

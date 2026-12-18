@@ -145,6 +145,9 @@ template <class Command, class Choose>
         .mutator_versions = options.mutator_versions,
         .no_mutators = options.no_mutators,
         .user_folder = options.user_folder,
+        .player_name = net_options().direct_game.player_name,
+        .game_name = net_options().direct_game.game_name,
+        .game_password = net_options().direct_game.password,
         .mod_file = kingdoms_profile,
     });
 }

@@ -973,7 +973,7 @@ struct MenuInput::Records {
                 line_edit = window;
                 if (entering_address)
                     record<netgame::lobby::AddressDialog>(panel).edit = window;
-                constexpr uint32_t address_limit = sizeof(netgame::lobby::BattleRoom::address) - 1;
+                constexpr uint32_t address_limit = 253;
                 const auto limit = entering_address ? address_limit : player_limit;
                 auto& edit = record<KingdomsSingleEdit>(window);
                 edit.text.characters = allocate(limit + 1);
@@ -3136,6 +3136,13 @@ void MenuInput::exchange_address(KingdomsGame& game, platform::Options& options,
     netgame::lobby::net_store_game_address(
         r.record<netgame::lobby::AddressDialog>(r.panel), load, room
     );
+}
+
+void MenuInput::set_address_text(std::string_view text) {
+    auto& r = *records_;
+    if (!r.entering_address || !r.line_edit)
+        throw std::runtime_error("The address dialog has no address field.");
+    gui::set_edit_line(r.record<KingdomsSingleEdit>(r.line_edit), text, r.store);
 }
 
 std::string MenuInput::edit_text() const {

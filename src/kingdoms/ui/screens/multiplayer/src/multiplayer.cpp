@@ -17,11 +17,13 @@
 #include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/formats/url.hpp"
 #include "oa/netgame/http/lookup.hpp"
+#include "oa/platform/system.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstring>
 #include <cstdio>
+#include <iostream>
 #include <limits>
 #include <iterator>
 #include <sstream>
@@ -572,6 +574,11 @@ struct Screens::State {
     }
 
     State(AssetStore& assets, Session settings) : store(assets), session(std::move(settings)) {
+        // The session was copied. Point the host form at this copy's names.
+        multiplayer::bind_host_command(session.launch, session.command);
+        options.set_text("GameOptions", "PlayerName", session.saved_player);
+        options.set_text("GameOptions", "GameName", session.saved_game);
+        options.set_text("GameOptions", "GamePassword", session.saved_password);
         if (!data::languages::load_translation_table(
                 &translations, store, session.language.c_str()
             ))
@@ -1151,6 +1158,22 @@ struct Screens::State {
 };
 
 void Screens::State::form_click(std::string_view name, bool load) {
+    // A command-line name fills the gaps from saved text. With none set, a
+    // launch the caller already filled stays as it is.
+    if (load && screen == host &&
+        (session.command.player_set || session.command.game_set || session.command.password_set)) {
+        const auto saved = [this](std::string_view key) {
+            for (const auto& spec : platform::text_rules)
+                if (spec.name == key)
+                    return platform::text_value(options, spec, "");
+            return std::string{};
+        };
+        session.launch = {};
+        multiplayer::keep_saved_host_texts(
+            session.command, saved("PlayerName"), saved("GameName"), saved("GamePassword")
+        );
+        multiplayer::bind_host_command(session.launch, session.command);
+    }
     Form f;
     selected_control = name;
     const messages::ControlClick click{1, f.button(name)};
@@ -1192,15 +1215,22 @@ void Screens::State::form_click(std::string_view name, bool load) {
     };
     if (screen == address) {
         auto& text = input("TCPIPAddress");
-        if (!load && name == "Ok" && !resolve(text)) {
-            notice(hooks.lookup(this, "TCPIP_ADDRESS_MALFORMED"), 1);
-            return;
+        if (!load && name == "Ok") {
+            std::cout << "Kingdoms join " << (text.empty() ? "local" : text) << '\n';
+            if (!resolve(text)) {
+                notice(hooks.lookup(this, "TCPIP_ADDRESS_MALFORMED"), 1);
+                return;
+            }
         }
         lobby::AddressDialog form{};
         form.edit = f.edit("TCPIPAddress", text);
         if (load) {
-            lobby::net_store_game_address(form, true, room);
-            text = room.address;
+            if (const auto given = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS"))
+                text = given->substr(0, 253);
+            else {
+                lobby::net_store_game_address(form, true, room);
+                text = room.address;
+            }
             return;
         }
         auto& window = form.dialog.help.window;

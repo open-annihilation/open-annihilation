@@ -112,4 +112,35 @@ void net_note_shared_machines(KingdomsGame& game) noexcept {
     game.shared_machines = match::shared_machine<OA_KINGDOMS_PLAYER_COUNT>(seats, active_machine);
 }
 
+bool net_take_host_map(KingdomsPlayerInfo& own, const KingdomsPlayerInfo& host) noexcept {
+    if (std::strcmp(own.map_name, host.map_name) == 0)
+        return false;
+    std::memcpy(own.map_name, host.map_name, sizeof own.map_name);
+    own.flags = static_cast<uint8_t>(own.flags | (host.flags & OA_KINGDOMS_INFO_LOW_OPTION));
+    return true;
+}
+
+void net_store_player_count(KingdomsPlayerInfo& info, uint8_t count) noexcept {
+    constexpr uint8_t count_mask = 0x0f;
+    info.session_flags = static_cast<uint8_t>((info.session_flags & ~count_mask) | count);
+}
+
+uint8_t net_ready_session_flags(uint8_t flags, uint8_t count, bool hosting) noexcept {
+    constexpr uint8_t count_mask = 0x0f;
+    constexpr uint8_t start_requested = 0x40;
+    auto next = static_cast<uint8_t>((flags & ~count_mask) | count | seat_ready);
+    if (hosting)
+        next = static_cast<uint8_t>(next | start_requested);
+    return next;
+}
+
+uint8_t net_entering_session_flags(uint8_t flags) noexcept {
+    constexpr uint8_t entering = 0x80;
+    return static_cast<uint8_t>(flags | entering);
+}
+
+void net_toggle_seat_ready(KingdomsPlayerInfo& info) noexcept {
+    info.session_flags = static_cast<uint8_t>(info.session_flags ^ seat_ready);
+}
+
 } // namespace oa::kingdoms::netgame::lobby

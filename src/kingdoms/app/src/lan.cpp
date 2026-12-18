@@ -671,18 +671,14 @@ struct LanRoom::Room : MatchState {
             stage = LanStage::groups;
         }
         if (!hosting && stage >= LanStage::groups && stage < LanStage::starting &&
-            std::strcmp(own.map_name, host.map_name)) {
-            std::memcpy(own.map_name, host.map_name, sizeof own.map_name);
-            own.flags |= host.flags & OA_KINGDOMS_INFO_LOW_OPTION;
+            lobby::net_take_host_map(own, host)) {
             records::net_send_player_setup(match);
             if (!flush())
                 return false;
         }
         if (stage == LanStage::groups && grouped()) {
             if (hosting) {
-                own.session_flags = static_cast<uint8_t>(
-                    (own.session_flags & ~player_count_mask) | game.player_count
-                );
+                lobby::net_store_player_count(own, static_cast<uint8_t>(game.player_count));
                 records::net_send_player_setup(match);
             }
             stage = LanStage::count;
@@ -842,7 +838,7 @@ std::string LanRoom::choose_side(uint8_t side) {
 std::string LanRoom::toggle_guest_ready() {
     if (room->hosting || (stage() != LanStage::seated && stage() != LanStage::ready))
         return "Only the seated guest can change readiness.";
-    room->info[room->guest_seat].session_flags ^= ready;
+    lobby::net_toggle_seat_ready(room->info[room->guest_seat]);
     records::net_send_player_setup(room->match);
     if (!room->flush())
         return "Could not send the guest's settings.";
@@ -906,14 +902,12 @@ std::string LanRoom::start_loading() {
     };
     r.began = sock::host_now_ms(&r.socket);
     records::net_broadcast_load_state(r.delivery);
-    own.session_flags = static_cast<uint8_t>(
-        (own.session_flags & ~player_count_mask) | r.game.player_count | ready
+    own.session_flags = lobby::net_ready_session_flags(
+        own.session_flags, static_cast<uint8_t>(r.game.player_count), r.hosting
     );
-    if (r.hosting) {
-        own.session_flags |= start_requested;
+    if (r.hosting)
         records::net_send_player_setup(r.match);
-    }
-    own.session_flags |= entering;
+    own.session_flags = lobby::net_entering_session_flags(own.session_flags);
     records::net_send_player_setup(r.match);
     if (!r.flush())
         return "Could not send the mission settings.";

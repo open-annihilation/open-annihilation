@@ -140,6 +140,12 @@ struct Launch {
     MessageSource messages{};
     /// Recording named by `--play-demo`. Empty when this start is not watching one.
     std::filesystem::path play_demo{};
+    /// Player name from `--player-name`. Empty when the option was not given.
+    std::string host_player{};
+    /// Battle name from `--game-name`. Empty when the option was not given.
+    std::string host_game{};
+    /// Password from `--game-password`. Empty when the option was not given.
+    std::string host_password{};
     /// The mod folder layered over the game data before units, maps and menus
     /// are read. Empty plays the installation alone.
     std::filesystem::path mod_folder{};
@@ -203,13 +209,15 @@ struct Launch {
 /// `--mute`, `--preferences-file`, `--headless-check`, `--frames`,
 /// `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`,
 /// `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--mutator`,
-/// `--no-mutators`, `--user-folder`, `--host`, `--join`, `--mod`, `--mod-dir`
-/// and `--check-map-side`. `--host` and `--join` select the headless network
-/// opening exchange. `--mutator` names a package in the run's Mutators folder.
-/// `--no-mutators` plays none. `--mod` names a profile file and `--mod-dir`
-/// layers a folder over the game data. `--check-map-side` needs
-/// `--headless-check` and a mod folder, and reports whether the map picker
-/// keeps a map past 1280 cells.
+/// `--no-mutators`, `--user-folder`, `--host`, `--join`, `--player-name`,
+/// `--game-name`, `--game-password`, `--mod`, `--mod-dir` and `--check-map-side`.
+/// `--host` and `--join` select the headless network opening exchange.
+/// `--player-name`, `--game-name` and `--game-password` fill the host form on
+/// a start that opens the menu. `--mutator` names a package in the run's
+/// Mutators folder. `--no-mutators` plays none. `--mod` names a profile file
+/// and `--mod-dir` layers a folder over the game data. `--check-map-side`
+/// needs `--headless-check` and a mod folder, and reports whether the map
+/// picker keeps a map past 1280 cells.
 ///
 /// @return the options, valid for the process
 [[nodiscard]] std::span<const std::string_view> honoured_options() noexcept;
@@ -220,10 +228,12 @@ struct Launch {
 /// start: standard error names it, nothing is read and the status is 2. So
 /// does `--frames 0`, and `--snapshot` with a window but without `--frames`.
 /// A headless host or join exchanges player setup over loopback and exits.
-/// Otherwise the folder, `--headless-check`, `--frames`, `--snapshot`,
-/// `--input-events`, `--terrain`, `--match-ticks`, `--seed`, `--trace-digest`,
-/// `--mutator`, `--no-mutators`, `--user-folder`, the mod folder and `--mod`
-/// go to run(). `--check-map-side` goes there with `--headless-check`.
+/// `--player-name`, `--game-name` and `--game-password` longer than 15
+/// characters are refused. Otherwise the folder, `--headless-check`,
+/// `--frames`, `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`,
+/// `--seed`, `--trace-digest`, `--mutator`, `--no-mutators`, `--user-folder`,
+/// the host-form names, the mod folder and `--mod` go to run().
+/// `--check-map-side` goes there with `--headless-check`.
 ///
 /// @param facts the folder, the command words and the run's options
 /// @return 2 when an option was refused, else what run() returns

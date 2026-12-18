@@ -28,7 +28,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-data-mutators 
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
   oa-kingdoms-ui-screens-ingame-menus
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui
-  oa-kingdoms-ui-screens-multiplayer oa-app-shell-user-folder
+  oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer oa-app-shell-user-folder
   oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
@@ -251,6 +251,7 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-test tests/runtime_test.cpp)
   target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi oa-test-support oa-ui-settings oa-platform-preferences
     oa-kingdoms-present-output oa-kingdoms-present-surface oa-platform-shims oa-platform-display-modes
+    oa-kingdoms-ui-screens-multiplayer
     ${oa_kingdoms_app_test_pattern} oa-options oa-app-automation-input oa-formats-gui oa-test-game-data)
   add_test(NAME kingdoms-app COMMAND oa-kingdoms-app-test)
   add_test(NAME kingdoms-app-options-artwork COMMAND oa-kingdoms-app-test --data)
@@ -545,6 +546,14 @@ if(BUILD_TESTING)
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --frames 8)
     if(TEST native-kingdoms-library)
       set_tests_properties(native-kingdoms-library PROPERTIES TIMEOUT 180)
+    endif()
+    oa_add_kingdoms_native_check(native-kingdoms-join ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_join.py"
+      --home "${oa_kingdoms_checks}/join-home"
+      ${oa_kingdoms_window}
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    if(TEST native-kingdoms-join)
+      set_tests_properties(native-kingdoms-join PROPERTIES TIMEOUT 180)
     endif()
 
     # Actual placement comes from the seeded pool and the filtered unit table.

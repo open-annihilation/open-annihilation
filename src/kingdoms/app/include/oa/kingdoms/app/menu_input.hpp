@@ -467,6 +467,10 @@ class MenuInput {
     /// @return text from the single-line edit, empty on other screens
     [[nodiscard]] std::string edit_text() const;
 
+    /// Puts a host name into the address edit without writing the preferences.
+    /// @param text the host name, clipped to the edit's limit
+    void set_address_text(std::string_view text);
+
     /// Exchanges the address edit with the current game options.
     /// @param[in,out] game local network game
     /// @param[in,out] options settings shared by the connection dialogs

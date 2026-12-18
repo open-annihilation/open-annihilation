@@ -8,6 +8,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/kingdoms/netgame/records/session_records.hpp"
+#include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/ingame_menus/menu_actions.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 
@@ -170,6 +171,12 @@ struct Session {
     uint32_t (*password_code)(const char*){};
     /// Reads the map, players, length and playability of a recording when available.
     void (*describe)(Recording&){};
+    /// Names the command line gave the host form. Empty fields keep the saved text.
+    multiplayer::HostCommand command{};
+    /// Saved host-form text. A field the command left unset keeps this.
+    std::string saved_player{};
+    std::string saved_game{};
+    std::string saved_password{};
 };
 
 /// Owns a visit to the multiplayer screens. The installation and the session's

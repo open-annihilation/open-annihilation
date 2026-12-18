@@ -66,6 +66,7 @@
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/kingdoms/media/video/player.hpp"
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
+#include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -2098,7 +2099,10 @@ bool open_panel(
     if (address) {
         if (!runtime.lan)
             runtime.lan = std::make_unique<LanRoom>(false, std::cout);
-        runtime.menu->exchange_address(runtime.lan->state().game, runtime.options, true);
+        if (const auto given = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS"))
+            runtime.menu->set_address_text(*given);
+        else
+            runtime.menu->exchange_address(runtime.lan->state().game, runtime.options, true);
     }
     // A battle's own menu handles its Options and Game Information buttons.
     if (!runtime.in_setup && !runtime.in_multiplayer && runtime.options_installed &&
@@ -2695,8 +2699,14 @@ bool connect_room(Runtime& runtime, MenuAction action, std::string_view address 
         const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
         const auto host = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS");
         auto entered = runtime.options.text("GameOptions", "IPAddress");
+        if (!hosting && runtime.join_target_set)
+            entered = runtime.join_target;
         if (runtime.opponents && !hosting)
             entered = address.empty() && host ? *host : std::string(address);
+        if (!hosting && runtime.join_target_set) {
+            const auto& target = runtime.join_target;
+            std::cout << "Kingdoms join " << (target.empty() ? "local" : target) << '\n';
+        }
         const auto local = bind.value_or(hosting || entered || host ? "" : "127.0.0.1");
         if (!runtime.lan->addresses(local, entered.value_or(host.value_or("127.0.0.1"))))
             return connection_error(runtime, "Could not resolve the local or host address.");
@@ -4125,6 +4135,21 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 runtime.session.expansion = campaign::expansion_installed(
                     *runtime.store, runtime.options.flag("", "PretendNoExpansion", false)
                 );
+            if (runtime.session.command.player_set || runtime.session.command.game_set ||
+                runtime.session.command.password_set) {
+                const auto saved = [&](std::string_view key) {
+                    for (const auto& spec : platform::text_rules)
+                        if (spec.name == key)
+                            return platform::text_value(runtime.options, spec, "");
+                    return std::string{};
+                };
+                ui::multiplayer::keep_saved_host_texts(
+                    runtime.session.command,
+                    saved("PlayerName"),
+                    saved("GameName"),
+                    saved("GamePassword")
+                );
+            }
             runtime.opponents =
                 std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
             if (runtime.opponents->current().empty()) {
@@ -4203,7 +4228,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     case MenuAction::accept:
         if (runtime.entering_address()) {
-            runtime.menu->exchange_address(runtime.lan->state().game, runtime.options, false);
+            runtime.join_target = runtime.menu->edit_text();
+            runtime.join_target_set = true;
             runtime.lan.reset();
             return connect_room(runtime, MenuAction::refresh);
         }
@@ -4888,6 +4914,20 @@ int started(const Launch& launch) {
         runtime.session = *launch.multiplayer;
     else
         bind_lan(runtime);
+    if (!launch.host_player.empty() || !launch.host_game.empty() || !launch.host_password.empty()) {
+        ui::multiplayer::HostCommand command;
+        const auto refused = ui::multiplayer::accept_host_texts(
+            launch.host_player, launch.host_game, launch.host_password, command
+        );
+        if (!refused.empty()) {
+            write_problem(refused);
+            return 2;
+        }
+        runtime.session.command = command;
+        std::cout << "Host form " << runtime.session.command.player << ' '
+                  << runtime.session.command.game << ' ' << runtime.session.command.password
+                  << '\n';
+    }
     runtime.session.chat_font = [&runtime](const char* name) {
         auto& cache = runtime.pictures;
         const auto slot = cache.load_face(*runtime.store, *runtime.frame, name);
@@ -5164,12 +5204,34 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 24> kHonouredOptions{
-    "--game",           "--game-dir", "--skip-intro",   "--mute",           "--preferences-file",
-    "--headless-check", "--frames",   "--snapshot",     "--input-events",   "--terrain",
-    "--match-ticks",    "--seed",     "--trace-digest", "--give-orders",    "--resolution",
-    "--play-demo",      "--mutator",  "--no-mutators",  "--user-folder",    "--host",
-    "--join",           "--mod",      "--mod-dir",      "--check-map-side",
+constexpr std::array<std::string_view, 27> kHonouredOptions{
+    "--game",
+    "--game-dir",
+    "--skip-intro",
+    "--mute",
+    "--preferences-file",
+    "--headless-check",
+    "--frames",
+    "--snapshot",
+    "--input-events",
+    "--terrain",
+    "--match-ticks",
+    "--seed",
+    "--trace-digest",
+    "--give-orders",
+    "--resolution",
+    "--play-demo",
+    "--mutator",
+    "--no-mutators",
+    "--user-folder",
+    "--host",
+    "--join",
+    "--player-name",
+    "--game-name",
+    "--game-password",
+    "--mod",
+    "--mod-dir",
+    "--check-map-side",
 };
 
 } // namespace
@@ -5188,8 +5250,9 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
             " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
             "--preferences-file, --headless-check, --frames, --snapshot, --input-events, "
             "--terrain, --match-ticks, --seed, --trace-digest, --give-orders, --resolution, "
-            "--play-demo, --mutator, --no-mutators, --user-folder, --host, --join, --mod, "
-            "--mod-dir and --check-map-side."
+            "--play-demo, --mutator, --no-mutators, --user-folder, --host, --join, "
+            "--player-name, --game-name, --game-password, --mod, --mod-dir and "
+            "--check-map-side."
         );
         write_problem(message);
         return 2;
@@ -5204,6 +5267,16 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
             "for: give --frames, or --headless-check."
         );
         return 2;
+    }
+    {
+        ui::multiplayer::HostCommand command;
+        const auto refused = ui::multiplayer::accept_host_texts(
+            facts.player_name, facts.game_name, facts.game_password, command
+        );
+        if (!refused.empty()) {
+            write_problem(refused);
+            return 2;
+        }
     }
     const bool host = std::ranges::find(facts.command_words, "--host") != facts.command_words.end();
     const bool join = std::ranges::find(facts.command_words, "--join") != facts.command_words.end();
@@ -5270,6 +5343,9 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         if (!facts.user_folder->empty())
             launch.user_folder = *facts.user_folder;
     }
+    launch.host_player = facts.player_name;
+    launch.host_game = facts.game_name;
+    launch.host_password = facts.game_password;
     launch.mod_folder = facts.mod_folder;
     launch.mod_file = facts.mod_file;
     launch.check_map_side = check_map_side;

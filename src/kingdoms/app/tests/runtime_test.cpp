@@ -8,7 +8,9 @@
 // on. The reference installation's menu, drawn and presented, is checked by
 // running the game (tests/check_native_start.py).
 
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/app/start.hpp"
+#include "oa/kingdoms/ui/screens_multiplayer.hpp"
 
 #include "stand_in_menu.hpp"
 
@@ -44,6 +46,7 @@
 #include "oa/test/game_data.hpp"
 
 #include <array>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -54,7 +57,17 @@
 #include <string>
 #include <system_error>
 #include <string_view>
+#include <thread>
 #include <vector>
+#if defined(__linux__)
+#include <unistd.h>
+#endif
+
+namespace oa::kingdoms::app {
+std::string exchange_lan_setup(
+    bool hosting, std::ostream& output, const std::string& local, const std::string& target
+);
+}
 
 namespace {
 
@@ -2523,10 +2536,356 @@ void preferences_reach_the_profile() {
     OA_CHECK(plain_hash != bound_hash);
 }
 
+/// One host-form name is enough to copy it, and 16 characters are still refused.
+void one_host_name_is_copied() {
+    oa::kingdoms::app::Launch launch;
+    launch.folder = "/no/such/kingdoms";
+    launch.headless = true;
+    launch.host_player = "Ada";
+    std::string out;
+    std::string err;
+    const int status = run_launch(launch, out, err);
+    if (status != 1 || out.find("Host form Ada") == std::string::npos ||
+        err.find("does not exist") == std::string::npos)
+        std::fprintf(
+            stderr, "one name %d\nstdout:\n%sstderr:\n%s", status, out.c_str(), err.c_str()
+        );
+    OA_CHECK(status == 1);
+    OA_CHECK(out.find("Host form Ada") != std::string::npos);
+    OA_CHECK(err.find("does not exist") != std::string::npos);
+
+    launch.host_player = std::string(16, 'B');
+    const int refused = run_launch(launch, out, err);
+    if (refused != 2 || err != "--player-name: is longer than 15 characters\n" ||
+        out.find("Host form") != std::string::npos)
+        std::fprintf(
+            stderr, "long name %d\nstdout:\n%sstderr:\n%s", refused, out.c_str(), err.c_str()
+        );
+    OA_CHECK(refused == 2);
+    OA_CHECK(err == "--player-name: is longer than 15 characters\n");
+    OA_CHECK(out.find("Host form") == std::string::npos);
+}
+
+oa::formats::gui::TextSpan text_span(std::string_view text) {
+    oa::formats::gui::TextSpan made;
+    made.length = static_cast<int32_t>(text.size());
+    made.text = std::string(text);
+    return made;
+}
+
+oa::formats::gui::Widget
+gadget(oa::formats::gui::Kind kind, std::string_view name, int x, int y, int width, int height) {
+    oa::formats::gui::Widget made{};
+    made.kind = kind;
+    made.x = x;
+    made.y = y;
+    made.width = width;
+    made.height = height;
+    made.enabled = 1;
+    made.hittable = 1;
+    made.name = text_span(name);
+    made.state_count = 1;
+    made.help.kind = 2;
+    return made;
+}
+
+/// The address edit keeps 253 characters, and a control that is not that edit is refused.
+void address_edit_keeps_two_hundred_fifty_three() {
+    using oa::formats::gui::Kind;
+    using oa::kingdoms::app::MenuEvent;
+    using oa::kingdoms::app::MenuInput;
+    auto root = gadget(Kind::window, "EnterTCPIPAddress", 0, 0, 640, 480);
+    root.children.push_back(gadget(Kind::single_edit, "TCPIPAddress", 10, 10, 400, 24));
+    root.children.push_back(gadget(Kind::button, "OK", 10, 80, 40, 20));
+    MenuInput menu(root);
+    for (int i = 0; i < 254; ++i)
+        (void)menu.handle(MenuEvent{MenuEvent::Kind::key, 0, 0, 'A'});
+    OA_CHECK(menu.edit_text() == std::string(253, 'A'));
+
+    MenuInput filled(root);
+    filled.set_address_text("open-annihilation.local");
+    OA_CHECK(filled.edit_text() == "open-annihilation.local");
+
+    auto bare = gadget(Kind::window, "EnterTCPIPAddress", 0, 0, 640, 480);
+    bare.children.push_back(gadget(Kind::button, "TCPIPAddress", 10, 10, 80, 24));
+    MenuInput missing(bare);
+    bool threw = false;
+    try {
+        missing.set_address_text("open-annihilation.local");
+    } catch (const std::runtime_error& error) {
+        threw = std::string_view(error.what()).find("address") != std::string_view::npos;
+    }
+    OA_CHECK(threw);
+}
+
+std::string control_body(
+    std::string_view name,
+    int x,
+    int y,
+    int width,
+    int height,
+    int children,
+    int state,
+    std::string_view font = {}
+) {
+    const std::string face =
+        font.empty() ? "1 0" : "1 " + std::to_string(font.size()) + " " + std::string(font);
+    return "2 " + std::to_string(x) + " " + std::to_string(y) + " " + std::to_string(width) + " " +
+           std::to_string(height) + " 1 1 0 0 3 0 0 0 0 1 0 0 " + face + " " +
+           std::to_string(name.size()) + " " + std::string(name) + " " + std::to_string(state) +
+           " 3 0 0 0 2 0 0 " + std::to_string(children);
+}
+
+std::string control_window(std::string_view name, int width, int height, int children) {
+    // An opened panel is drawn as a GAF. The stand-in cursor is one frame of one.
+    return "0 2 0 0 " + std::to_string(width) + " " + std::to_string(height) +
+           " 1 1 0 0 3 0 0 0 0 1 0 0 1 0 " + std::to_string(name.size()) + " " + std::string(name) +
+           " 0 1 1 1 11 cursors.gaf 12 cursornormal 0 9 0 0 2 0 0 " + std::to_string(children);
+}
+
+std::string control_button(std::string_view name, int x, int y, int width, int height) {
+    // State 0 is the disabled face, so a click never reports. State 2 is raised.
+    return "4 1 1 " + control_body(name, x, y, width, height, 0, 2);
+}
+
+std::string control_edit(std::string_view name, int x, int y, int width, int height) {
+    return "21 3 18 256 0 0 0 0 0 5 16 1 1 0 0 3 255 192 192 192 3 255 128 128 128 1 " +
+           control_body(name, x, y, width, height, 0, 0, "tiny.gaf");
+}
+
+std::string tap(int frame, int x, int y) {
+    return R"({"frame":)" + std::to_string(frame) + R"(,"events":[{"kind":"button_down","x":)" +
+           std::to_string(x) + R"(,"y":)" + std::to_string(y) + R"(},{"kind":"button_up","x":)" +
+           std::to_string(x) + R"(,"y":)" + std::to_string(y) + "}]}";
+}
+
+void show_run(const char* name, int status, const std::string& out, const std::string& err) {
+    std::fprintf(
+        stderr, "%s status %d\nstdout:\n%sstderr:\n%s", name, status, out.c_str(), err.c_str()
+    );
+}
+
+/// The Join screen has no Name, so the product menu, not the screen stack, owns the click.
+std::string join_menu_text() {
+    auto panel =
+        oa::kingdoms::app::stand_in::picture_menu_text(0, 0, 640, 480, 1, "Pics.tsf", "AShown");
+    constexpr std::string_view player = "PlayPlayer ";
+    panel.replace(panel.find(player) + player.size(), 3, "2 8");
+    return panel;
+}
+
+void install_join_font(const std::filesystem::path& root) {
+    using oa::kingdoms::app::stand_in::GafFrame;
+    const std::vector<GafFrame> glyphs(256, GafFrame{2, 3, 0, 2, 9, {3, 3, 3, 9, 3, 3}});
+    const auto font = oa::kingdoms::app::stand_in::gaf_file("Tiny", glyphs);
+    const auto colours =
+        oa::kingdoms::app::stand_in::palette_picture({{3, 0, 0, 248}, {9, 0, 248, 0}});
+    const auto view = [](const std::vector<uint8_t>& bytes) {
+        return std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    };
+    write_bytes(root / "fonts" / "tiny.gaf", view(font));
+    write_bytes(root / "fonts" / "tiny.pcx", view(colours));
+    write_bytes(
+        root / "fonts" / "tiny.tdf",
+        "[Kerning Table]\n{\n\tTracking = 1;\n\tNumeralTracking = 2;\n}\n"
+    );
+}
+
+void install_join_screens(const std::filesystem::path& root) {
+    write_bytes(root / "KINGDOMS.icd", "present");
+    install_join_font(root);
+    write_bytes(
+        root / "guis" / "selectgame.gui",
+        control_window("SelectGame", 640, 480, 2) + " " + control_button("Join", 10, 10, 80, 40) +
+            " " + control_button("EnterTCPIPAddress", 100, 10, 160, 40)
+    );
+    write_bytes(
+        root / "guis" / "entertcpipaddress.gui",
+        control_window("EnterTCPIPAddress", 640, 480, 2) + " " +
+            control_edit("TCPIPAddress", 10, 10, 400, 24) + " " +
+            control_button("OK", 10, 80, 40, 20)
+    );
+}
+
+void remember_address(const std::filesystem::path& folder, std::string_view address) {
+    oa::kingdoms::platform::Options options;
+    options.set_text("", "IronPlagueNoticeFolder", oa::platform::path_to_utf8(folder));
+    options.set_text("GameOptions", "IPAddress", std::string(address));
+    oa::platform::preferences::save(folder / "preferences.conf", options.preference_entries());
+}
+
+/// A saved host name that is not an address still reaches resolve, and is not replaced by a label.
+void saved_address_is_resolved() {
+    const PictureFolder folder(join_menu_text());
+    install_join_screens(folder.path());
+    remember_address(folder.path(), "not-a-host.invalid");
+    const auto input = folder.path() / "join.json";
+    write_bytes(input, R"({"steps":[)" + tap(1, 510, 230) + "," + tap(2, 50, 30) + "]}");
+    std::string out;
+    std::string err;
+    const int status = run_input(folder.path(), true, 2, {}, input, out, err);
+    const bool resolved = err.find("Could not resolve") != std::string::npos;
+    const bool labelled = out.find("Kingdoms join") != std::string::npos;
+    if (status != 1 || !resolved || labelled ||
+        out.find("Multiplayer screen selectgame") == std::string::npos)
+        show_run("saved address", status, out, err);
+    OA_CHECK(status == 1);
+    OA_CHECK(resolved);
+    OA_CHECK(!labelled);
+    OA_CHECK(out.find("Multiplayer screen selectgame") != std::string::npos);
+}
+
+/// A given name longer than an address is cut to 253 and is the name resolve is asked for.
+void given_name_reaches_resolve() {
+    const SavedVariable saved("OA_KINGDOMS_JOIN_ADDRESS");
+    std::string given(254, 'B');
+    given.front() = 'A';
+    given.back() = 'C';
+    set_environment("OA_KINGDOMS_JOIN_ADDRESS", given.c_str());
+    const std::string kept = given.substr(0, 253);
+    const PictureFolder folder(join_menu_text());
+    install_join_screens(folder.path());
+    remember_address(folder.path(), "1.2.3.4");
+    const auto input = folder.path() / "join.json";
+    write_bytes(
+        input,
+        R"({"steps":[)" + tap(1, 510, 230) + "," + tap(2, 180, 30) + "," + tap(3, 30, 90) + "]}"
+    );
+    std::string out;
+    std::string err;
+    const int status = run_input(folder.path(), true, 3, {}, input, out, err);
+    const auto line = "Kingdoms join " + kept;
+    const auto at = out.find(line);
+    if (at == std::string::npos || at + line.size() >= out.size() ||
+        out[at + line.size()] != '\n' || out.find("Kingdoms join local") != std::string::npos)
+        show_run("given name", status, out, err);
+    OA_CHECK(at != std::string::npos);
+    OA_CHECK(at + line.size() < out.size() && out[at + line.size()] == '\n');
+    OA_CHECK(out.find("Kingdoms join local") == std::string::npos);
+    OA_CHECK(kept.size() == 253 && kept.front() == 'A' && kept.back() == 'B');
+    (void)status;
+}
+
+#if defined(__linux__)
+/// Two loopback addresses let the host and the guest bind in one process.
+void two_players_finish_the_opening() {
+    const auto pid = static_cast<unsigned>(::getpid());
+    const auto address = [&](int base) {
+        return "127." + std::to_string(base) + "." + std::to_string((pid >> 8) & 255) + "." +
+               std::to_string(pid & 255);
+    };
+    const auto host_address = address(63);
+    const auto guest_address = address(64);
+    std::string host_error;
+    std::string guest_error;
+    std::string host_log;
+    std::string guest_log;
+    std::thread host([&] {
+        std::ostringstream recorded;
+        host_error = oa::kingdoms::app::exchange_lan_setup(true, recorded, host_address, "");
+        host_log = recorded.str();
+    });
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    std::thread guest([&] {
+        std::ostringstream recorded;
+        guest_error =
+            oa::kingdoms::app::exchange_lan_setup(false, recorded, guest_address, host_address);
+        guest_log = recorded.str();
+    });
+    host.join();
+    guest.join();
+    if (!host_error.empty() || !guest_error.empty()) {
+        std::fprintf(
+            stderr,
+            "host %s: %s\n%.*s\nguest %s: %s\n%.*s\n",
+            host_address.c_str(),
+            host_error.c_str(),
+            2000,
+            host_log.c_str(),
+            guest_address.c_str(),
+            guest_error.c_str(),
+            2000,
+            guest_log.c_str()
+        );
+    }
+    OA_CHECK(host_error.empty());
+    OA_CHECK(guest_error.empty());
+}
+#endif
+
+/// Saved player and password fill the host form when only the battle name was given.
+void saved_names_open_the_host_room() {
+    struct Caught {
+        bool called{};
+        std::string player;
+        std::string title;
+        std::string password;
+    } caught;
+
+    oa::kingdoms::ui::screens_multiplayer::Session session;
+    session.context = &caught;
+    session.host = [](void* pointer,
+                      const oa::kingdoms::ui::screens_multiplayer::HostedGame& game) {
+        auto& box = *static_cast<Caught*>(pointer);
+        box.called = true;
+        box.player = game.player;
+        box.title = game.title;
+        box.password = game.password;
+    };
+    const auto game = oa::test::require_kingdoms_game_directory("saved host names");
+    const TemporaryDirectory folder("oa-kingdoms-saved-host");
+    oa::kingdoms::platform::Options options;
+    options.set_text("GameOptions", "PlayerName", "Ada");
+    options.set_text("GameOptions", "GamePassword", "secret");
+    options.set_text("", "IronPlagueNoticeFolder", oa::platform::path_to_utf8(game));
+    const auto preferences = folder.path() / "preferences.conf";
+    oa::platform::preferences::save(preferences, options.preference_entries());
+    const auto input = folder.path() / "events.json";
+    write_bytes(
+        input,
+        R"({"steps":[)" + tap(1, 518, 300) + "," + tap(2, 520, 45) + "," + tap(3, 110, 385) + "," +
+            tap(4, 488, 418) +
+            R"(,{"frame":5,"events":[{"kind":"key_down","scancode":40,"keycode":13}]}]})"
+    );
+    oa::kingdoms::app::Launch launch;
+    launch.folder = game;
+    launch.headless = true;
+    launch.mute = true;
+    launch.skip_intro = true;
+    launch.preferences_file = preferences;
+    launch.input_events = input;
+    launch.frame_limit = 5;
+    launch.host_game = "Isle";
+    launch.multiplayer = &session;
+    launch.user_folder = folder.path();
+    std::string out;
+    std::string err;
+    const int status = run_launch(launch, out, err);
+    if (status != 0 || !caught.called || caught.player != "Ada" || caught.title != "Isle" ||
+        caught.password != "secret")
+        std::fprintf(
+            stderr,
+            "saved host %d called %d player %s title %s password %s\nstdout:\n%sstderr:\n%s",
+            status,
+            static_cast<int>(caught.called),
+            caught.player.c_str(),
+            caught.title.c_str(),
+            caught.password.c_str(),
+            out.c_str(),
+            err.c_str()
+        );
+    OA_CHECK(status == 0);
+    OA_CHECK(caught.called);
+    OA_CHECK(caught.player == "Ada");
+    OA_CHECK(caught.title == "Isle");
+    OA_CHECK(caught.password == "secret");
+}
+
 int main(int argc, char** argv) {
     if (oa::test::game_data_requested(argc, argv)) {
         missing_options_artwork();
         wide_ground_reaches_the_match();
+        saved_names_open_the_host_room();
         return oa::test::check_exit_status();
     }
     edition_selection();
@@ -2605,8 +2964,8 @@ int main(int argc, char** argv) {
         " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
         "--preferences-file, --headless-check, --frames, --snapshot, --input-events, --terrain, "
         "--match-ticks, --seed, --trace-digest, --give-orders, --resolution, --play-demo, "
-        "--mutator, --no-mutators, --user-folder, --host, --join, --mod, --mod-dir and "
-        "--check-map-side.";
+        "--mutator, --no-mutators, --user-folder, --host, --join, --player-name, --game-name, "
+        "--game-password, --mod, --mod-dir and --check-map-side.";
     for (const char* word : {"--content", "--record", "--trace-units"}) {
         const int refused = run_options(empty.path(), {"--game", word}, out, err);
         expect_refused(
@@ -2638,9 +2997,64 @@ int main(int argc, char** argv) {
             2
         );
     }
+    {
+        oa::app::GameStartFacts facts;
+        facts.folder = "/no/such/kingdoms";
+        const std::vector<std::string> words{
+            "--game", "--player-name", "--game-name", "--game-password"
+        };
+        facts.command_words = words;
+        facts.player_name = std::string(16, 'B');
+        facts.game_name = "Isle";
+        facts.game_password = "pw";
+        std::ostringstream errors;
+        std::streambuf* const previous_err = std::cerr.rdbuf(errors.rdbuf());
+        const int longer = oa::kingdoms::app::start_from_command_line(facts);
+        std::cerr.rdbuf(previous_err);
+        OA_CHECK(longer == 2);
+        OA_CHECK(errors.str() == "--player-name: is longer than 15 characters\n");
+
+        facts.player_name = std::string(15, 'A');
+        std::ostringstream accepted;
+        std::ostringstream host_form;
+        std::streambuf* const previous_again = std::cerr.rdbuf(accepted.rdbuf());
+        std::streambuf* const previous_out = std::cout.rdbuf(host_form.rdbuf());
+        const int named = oa::kingdoms::app::start_from_command_line(facts);
+        std::cout.rdbuf(previous_out);
+        std::cerr.rdbuf(previous_again);
+        OA_CHECK(named == 1);
+        OA_CHECK(accepted.str().find("longer than 15") == std::string::npos);
+        OA_CHECK(accepted.str().find("does not exist") != std::string::npos);
+        OA_CHECK(
+            host_form.str().find("Host form " + std::string(15, 'A') + " Isle pw") !=
+            std::string::npos
+        );
+
+        auto refuse_long = [&](std::string game, std::string password, const char* message) {
+            facts.player_name = "Ada";
+            facts.game_name = std::move(game);
+            facts.game_password = std::move(password);
+            std::ostringstream errors;
+            std::ostringstream echoed;
+            std::streambuf* const prior_err = std::cerr.rdbuf(errors.rdbuf());
+            std::streambuf* const prior_out = std::cout.rdbuf(echoed.rdbuf());
+            const int status = oa::kingdoms::app::start_from_command_line(facts);
+            std::cout.rdbuf(prior_out);
+            std::cerr.rdbuf(prior_err);
+            OA_CHECK(status == 2);
+            OA_CHECK(errors.str() == std::string(message) + "\n");
+            OA_CHECK(echoed.str().find("Host form") == std::string::npos);
+            OA_CHECK(errors.str().find(facts.game_password) == std::string::npos);
+        };
+        refuse_long(std::string(16, 'G'), "pw", "--game-name: is longer than 15 characters");
+        refuse_long("Isle", std::string(16, 'x'), "--game-password: is longer than 15 characters");
+    }
     auto listed_options = honoured;
     listed_options.push_back("--host");
     listed_options.push_back("--join");
+    listed_options.push_back("--player-name");
+    listed_options.push_back("--game-name");
+    listed_options.push_back("--game-password");
     listed_options.push_back("--mod");
     listed_options.push_back("--mod-dir");
     listed_options.push_back("--check-map-side");
@@ -2748,6 +3162,13 @@ int main(int argc, char** argv) {
     a_close_request_ends_the_events();
     the_bars_are_black();
     visual_choices_reach_the_window();
+#endif
+    one_host_name_is_copied();
+    address_edit_keeps_two_hundred_fifty_three();
+    saved_address_is_resolved();
+    given_name_reaches_resolve();
+#if defined(__linux__)
+    two_players_finish_the_opening();
 #endif
     return oa::test::check_exit_status();
 }

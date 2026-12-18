@@ -2498,6 +2498,27 @@ void battle_controls(oa::AssetStore& store) {
 }
 
 void hosting(oa::AssetStore& store) {
+    auto named = settings();
+    named.command.player_set = true;
+    std::memcpy(named.command.player, "Ada", 4);
+    Screens bound(store, named);
+    OA_CHECK(bound.controls()[index_of(bound, "Name")].edit_text.text == "Ada");
+
+    auto mixed = settings();
+    mixed.command.game_set = true;
+    std::memcpy(mixed.command.game, "Isle", 5);
+    mixed.saved_player = "Saved";
+    mixed.saved_game = "Other";
+    mixed.saved_password = "secret";
+    Screens filled(store, mixed);
+    OA_CHECK(click(filled, "HostGame") == Action::none);
+    const auto filled_field = [&](std::string_view name) {
+        return filled.controls()[index_of(filled, name)].edit_text.text;
+    };
+    OA_CHECK(filled_field("PlayerName") == "Saved");
+    OA_CHECK(filled_field("GameName") == "Isle");
+    OA_CHECK(filled_field("GamePassword") == "secret");
+
     // Three adjacent launch strings fill separate fields and survive editing just the last.
     auto launch = settings();
     launch.launch = {1, "Ari", "Island", "Drizzle"};
