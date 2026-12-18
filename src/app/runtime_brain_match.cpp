@@ -4,10 +4,12 @@
 // A two-seat headless skirmish. Each seat is an installed brain, a brain
 // folder, or the built-in computer player. The match stops when one seat or
 // neither has units left, or after the tick count, and prints a fixed report.
+// With --world-shots it writes pictures of the whole map as it plays.
 
 #include "oa/app/runtime.hpp"
 
 #include "oa/app/brain_match.hpp"
+#include "oa/app/world_shots.hpp"
 #include "oa/core/game_state.h"
 #include "oa/platform/files.hpp"
 #include "oa/sim/ai.hpp"
@@ -22,6 +24,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 namespace oa::app {
 namespace {
@@ -173,6 +176,11 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
     };
 
     const uint32_t limit = ticks > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(ticks);
+    const bool world_shots = !options_.world_shots.empty();
+    const uint32_t shot_spacing = options_.world_shot_ticks.value_or(0);
+    std::optional<uint32_t> shot_tick;
+    if (world_shots)
+        begin_world_shots();
     BrainMatchEnd reason = BrainMatchEnd::time;
     uint8_t winner = 255;
     for (std::size_t step = 1; step <= ticks; ++step) {
@@ -183,9 +191,18 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
         }
         const std::array<uint32_t, 2> live = live_units();
         reason = brain_match_end(live, match_->state().game.tick, limit, winner);
+        // A picture between ticks, never inside one: no seat's turn includes it.
+        if (const uint32_t played = match_->state().game.tick;
+            world_shots && world_shot_due(played, shot_spacing)) {
+            shot_tick = played;
+            std::ignore = write_world_shot(played);
+        }
         if (reason != BrainMatchEnd::going)
             break;
     }
+    // The last tick, unless the spacing pictured it already.
+    if (const uint32_t last = match_->state().game.tick; world_shots && shot_tick != last)
+        std::ignore = write_world_shot(last);
     if (reason == BrainMatchEnd::going) {
         reason = BrainMatchEnd::time;
         winner = 255;

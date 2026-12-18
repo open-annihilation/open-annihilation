@@ -8,6 +8,7 @@
 #include "oa/data/limits.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/app/brain_match.hpp"
+#include "oa/app/world_shots.hpp"
 #include "oa/data/mutators/choice.hpp"
 #include "oa/app/extension.hpp"
 #include "oa/app/game_directory.hpp"
@@ -34,6 +35,7 @@
 #include <filesystem>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -1654,6 +1656,46 @@ parse_minimap_movie_count(std::string_view text, std::string_view option, uint32
     return value;
 }
 
+/// One --world-shot-ticks N: the ticks between two pictures of the whole map.
+///
+/// Anything but a whole number from 1 through 4294967295 throws
+/// std::runtime_error.
+///
+/// @param text the option's value
+/// @return the ticks
+[[nodiscard]] uint32_t parse_world_shot_ticks(std::string_view text) {
+    uint32_t value = 0;
+    const char* const first = text.data();
+    const char* const last = text.data() + text.size();
+    const auto parsed =
+        text.empty() ? std::from_chars_result{} : std::from_chars(first, last, value);
+    if (text.empty() || parsed.ec != std::errc{} || parsed.ptr != last || value < 1)
+        throw std::runtime_error(
+            "--world-shot-ticks takes a number of ticks from 1 through " +
+            std::to_string(std::numeric_limits<uint32_t>::max())
+        );
+    return value;
+}
+
+/// One --world-shot-scale N: the map pixels a picture pixel covers on each
+/// side.
+///
+/// Anything but 1, 2, 4 or 8 throws std::runtime_error.
+///
+/// @param text the option's value
+/// @return the scale
+[[nodiscard]] int32_t parse_world_shot_scale(std::string_view text) {
+    int32_t value = 0;
+    const char* const first = text.data();
+    const char* const last = text.data() + text.size();
+    const auto parsed =
+        text.empty() ? std::from_chars_result{} : std::from_chars(first, last, value);
+    if (text.empty() || parsed.ec != std::errc{} || parsed.ptr != last ||
+        !world_shot_scale_allowed(value))
+        throw std::runtime_error("--world-shot-scale takes 1, 2, 4 or 8");
+    return value;
+}
+
 /// Reads an option that sets up the match a run plays: its length, the
 /// campaign mission, the armies, the stage, the saved games, the zoom, the
 /// camera and the random seed.
@@ -1742,6 +1784,18 @@ take_match_option(std::string_view argument, ArgumentCursor& cursor, Options& op
     }
     if (argument == "--brain-match-millis") {
         options.brain_match_millis = parse_brain_match_millis(option_value(cursor));
+        return true;
+    }
+    if (argument == "--world-shots") {
+        options.world_shots = path_from_utf8(option_value(cursor));
+        return true;
+    }
+    if (argument == "--world-shot-ticks") {
+        options.world_shot_ticks = parse_world_shot_ticks(option_value(cursor));
+        return true;
+    }
+    if (argument == "--world-shot-scale") {
+        options.world_shot_scale = parse_world_shot_scale(option_value(cursor));
         return true;
     }
     if (argument == "--brain-lab") {
@@ -2364,7 +2418,8 @@ void write_startup_line(std::string_view text) {
                   << "[--save-after TICK] "
                      "[--save-file PATH.sav] [--load PATH.sav] [--give-orders] [--seed N] "
                      "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] "
-                     "[--brain-match-millis MS] [--brain-lab SETUP] "
+                     "[--brain-match-millis MS] [--world-shots DIR [--world-shot-ticks N] "
+                     "[--world-shot-scale 1|2|4|8]] [--brain-lab SETUP] "
                      "[--brain-shadow BRAIN [--brain-shadow-sections LIST] "
                      "[--brain-shadow-log DIR]] "
                      "[--brain-trace FILE] [--brain-record FILE] [--brain-turn-times] "
@@ -2690,6 +2745,12 @@ void write_startup_line(std::string_view text) {
         throw std::runtime_error("--brain-map needs --brain-match");
     if (result.brain_match_millis && result.brain_match.empty())
         throw std::runtime_error("--brain-match-millis needs --brain-match");
+    if (!result.world_shots.empty() && result.brain_match.empty())
+        throw std::runtime_error("--world-shots needs --brain-match");
+    if (result.world_shot_ticks && result.world_shots.empty())
+        throw std::runtime_error("--world-shot-ticks needs --world-shots");
+    if (result.world_shot_scale && result.world_shots.empty())
+        throw std::runtime_error("--world-shot-scale needs --world-shots");
     if (!result.brain_shadow_sections.empty() && result.brain_shadow.empty())
         throw std::runtime_error("--brain-shadow-sections needs --brain-shadow");
     if (!result.brain_shadow_log.empty() && result.brain_shadow.empty())

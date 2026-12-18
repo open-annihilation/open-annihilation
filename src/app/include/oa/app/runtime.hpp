@@ -2593,6 +2593,32 @@ class Runtime final : public menu::Host,
     /// @return 0 when the match played, 1 when it did not
     int run_headless_brain_match(std::size_t ticks);
 
+    /// Makes the folder `--world-shots` names and starts its index afresh.
+    ///
+    /// The folder and those above it are made when they are missing, and
+    /// the index, `world-shots.jsonl`, is emptied. Pictures an earlier run
+    /// left there stay. Throws std::runtime_error when the folder cannot be
+    /// made or the index cannot be written.
+    void begin_world_shots();
+
+    /// Writes a picture of the whole map as it stands, and its index line.
+    ///
+    /// The processor draws the battlefield alone, strip by strip
+    /// (draw_poster_strips), with every player's units and the whole map
+    /// shown whatever the match's sight rules, and each strip is reduced
+    /// into the picture at the scale world_shot_fitted_scale gives. The
+    /// picture goes to the folder `--world-shots` names as a PNG named by
+    /// the tick, written under another name and renamed when it is whole,
+    /// and then its line is added to the index. Nothing the match computes
+    /// is read back from the drawing: the sight grids, the Game block and
+    /// the camera are as they were when it returns. A picture that cannot
+    /// be drawn or written is reported on the standard error stream and
+    /// leaves no index line.
+    ///
+    /// @param tick the tick the picture shows, which names its file
+    /// @return true when the picture and its index line were written
+    bool write_world_shot(uint32_t tick);
+
     /// Plays the headless Brain Lab match the `--brain-lab` setup file names.
     ///
     /// The match stops when its end rule holds, at its time limit, when the
@@ -3440,6 +3466,31 @@ class Runtime final : public menu::Host,
     /// @param limit the cap the edge sentence names
     /// @return the sentence
     [[nodiscard]] std::string photo_poster_reason(oa::present::photo::SizeLock lock, int32_t limit);
+
+    /// Draws a rectangle of the map on the processor, strip by strip, at one
+    /// map pixel a picture pixel, and hands each strip to `take` as it is
+    /// drawn. Each strip is drawn as the processor draws a photo
+    /// (draw_processor_photo), from a camera on the area's 16-pixel row
+    /// phase. The window's picture, camera and Game block are put back
+    /// however it returns.
+    ///
+    /// @param area the rectangle, in map pixels
+    /// @param strip_width the widest strip, in map pixels; 0 draws the area
+    ///        in one strip across
+    /// @param strip_height the tallest strip, in map pixels; 0 draws the
+    ///        area in one strip down
+    /// @param take takes a strip and its draw, three bytes a pixel, the
+    ///        strip's width by its height and its skip rows; false stops
+    ///        the drawing
+    /// @return false when the area has no pixels, a strip could not be
+    ///         drawn, or `take` refused one
+    [[nodiscard]] bool draw_poster_strips(
+        const oa::present::photo::PosterArea& area,
+        int32_t strip_width,
+        int32_t strip_height,
+        const std::function<
+            bool(const oa::present::photo::PosterStrip&, const std::vector<uint8_t>&)>& take
+    );
 
     /// Draws a poster in the render mode in use: strips on the processor,
     /// tiles on Full classic. The turned view and a shared match draw none.
@@ -22541,6 +22592,23 @@ class Runtime final : public menu::Host,
     /// @return true with line of sight on
     [[nodiscard]] bool match_line_of_sight_on() const;
 
+    /// Tests whether the frame being drawn shows a unit: one the view player
+    /// sees (Match::unit_shown), and every unit while a world shot is drawn
+    /// (whole_world_drawn_). The match must be running.
+    ///
+    /// @param unit the unit's slot
+    /// @return true when the frame draws the unit
+    [[nodiscard]] bool frame_shows_unit(uint16_t unit) const;
+
+    /// Tests whether the frame being drawn shows what lies at a point, such
+    /// as a shot or a particle: a point the view player sees
+    /// (Match::point_shown), and every point while a world shot is drawn
+    /// (whole_world_drawn_). The match must be running.
+    ///
+    /// @param position the point, 16.16 fixed point
+    /// @return true when the frame draws what lies there
+    [[nodiscard]] bool frame_shows_point(const std::array<uint32_t, 3>& position) const;
+
     /// Plays a main-menu sound by its ALLSOUND name unless muted; a failure is reported on stderr.
     ///
     /// @param sound sound to play
@@ -25654,6 +25722,11 @@ class Runtime final : public menu::Host,
     /// with line of sight and mapping, or the whole map in their own view.
     enum class WatchedSight : uint8_t { game, player, whole_map };
     WatchedSight watched_sight_ = WatchedSight::game;
+    /// Set while a world shot is drawn (write_world_shot): the frame reads
+    /// mapping and line of sight as off and draws every player's units,
+    /// shots and particles, whatever the view player sees. The match's sight
+    /// grids and rules are not touched.
+    bool whole_world_drawn_{};
     /// ui.whiteboard's marks and the pointer's stroke on it.
     oa::ui::hud::Whiteboard whiteboard_{};
     oa::ui::hud::WhiteboardInput whiteboard_input_{};

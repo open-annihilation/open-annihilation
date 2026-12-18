@@ -196,6 +196,9 @@ void Runtime::ensure_fog_frames() {
 bool Runtime::feature_hidden_by_fog(uint16_t feature_index, int32_t cell_x, int32_t cell_z) {
     if (!match_ || !selected_tnt_ || feature_index >= selected_tnt_->features.size())
         return false;
+    // A world shot draws every feature.
+    if (whole_world_drawn_)
+        return false;
     if (feature_fog_rules_.map != &*selected_tnt_ ||
         feature_fog_rules_.hidden_under_gray.size() != selected_tnt_->features.size()) {
         feature_fog_rules_.map = &*selected_tnt_;
@@ -270,6 +273,8 @@ bool Runtime::feature_hidden_by_fog(uint16_t feature_index, int32_t cell_x, int3
 }
 
 bool Runtime::match_mapping_on() const {
+    if (whole_world_drawn_)
+        return false;
     if (match_ && watched_sight_ != WatchedSight::game)
         return watched_sight_ == WatchedSight::player;
     return match_ &&
@@ -277,10 +282,22 @@ bool Runtime::match_mapping_on() const {
 }
 
 bool Runtime::match_line_of_sight_on() const {
+    if (whole_world_drawn_)
+        return false;
     if (match_ && watched_sight_ != WatchedSight::game)
         return watched_sight_ == WatchedSight::player;
     return match_ && (match_->state().game.visibility_flags &
                       oa::ui::console::visibility_flag::line_of_sight) != 0;
+}
+
+bool Runtime::frame_shows_unit(uint16_t unit) const {
+    return whole_world_drawn_ ||
+           match_->unit_shown(static_cast<uint8_t>(match_view_player()), unit);
+}
+
+bool Runtime::frame_shows_point(const std::array<uint32_t, 3>& position) const {
+    return whole_world_drawn_ ||
+           match_->point_shown(static_cast<uint8_t>(match_view_player()), position);
 }
 
 } // namespace oa::app
