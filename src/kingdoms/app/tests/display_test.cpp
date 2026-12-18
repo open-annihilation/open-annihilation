@@ -12,8 +12,14 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <csignal>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <sstream>
+
+#include <sys/wait.h>
+#include <unistd.h>
 
 namespace {
 // clang-format off
@@ -8084,6 +8090,92 @@ void check_holder(oa::kingdoms::app::MatchSoftware& display) {
     for (const auto& c : display_drop_cases)
         check(c, display_drop_changes, display_drop_calls, display_drop_calls_mutex);
 }
+
+/// A nonnegative camera with no recorded terrain quads is still a desktop.
+/// The map tiles and the blitted frame are what the picture draws. A negative
+/// origin is still refused out loud.
+void check_open_camera(
+    oa::kingdoms::app::MatchSoftware& display, oa::kingdoms::ui::hud::BattleView& view
+) {
+    using namespace oa::kingdoms;
+
+    struct Seen {
+        bool tiles{};
+        bool desktop{};
+    } seen{};
+
+    display.recording = false;
+    display.terrain_end = 0;
+    display.world.clear();
+    std::fill_n(display.frame.pixels(), display.frame.pixel_count(), uint16_t{});
+    display.frame.set_clip(0, 0, display.frame.width(), display.frame.height());
+    view.game.view_x = 0;
+    view.game.view_y = 0;
+    sim::map::map_draw_terrain(
+        view.game,
+        view.plots,
+        view.texels,
+        view.tiles,
+        view.wave_a,
+        view.wave_b,
+        view.waves,
+        view.terrain_x,
+        view.terrain_y,
+        view.terrain
+    );
+    OA_CHECK(display.terrain_end == 0);
+    OA_CHECK(display.world.empty());
+    oa::kingdoms::app::GroundPicture picture{};
+    picture.presenter.context = &seen;
+    picture.presenter.draw = [](void* context,
+                                const oa::app::GroundView& ground,
+                                std::span<uint32_t> pixels,
+                                std::ostream&) {
+        auto& found = *static_cast<Seen*>(context);
+        ground.software(ground.context, pixels);
+        const auto* window = ground.window;
+        found.tiles = !ground.tiles.empty() && ground.colour && ground.tiles[0] &&
+                      (ground.colour(ground.tiles[0][0]) >> 24) == 0xff;
+        if (!window)
+            return;
+        for (uint32_t row = 0; row < window->height && !found.desktop; ++row) {
+            for (uint32_t column = 0; column < window->width; ++column) {
+                if (window->overlay[row * window->screen_width + column] >> 24)
+                    found.desktop = true;
+            }
+        }
+    };
+    std::ostringstream report;
+    oa::formats::tnt::KingdomsMap map{};
+    display.present(picture, view, map, report);
+    OA_CHECK(report.str().find("Mixed shroud cells: 0.\n") != std::string::npos);
+    OA_CHECK(seen.tiles && seen.desktop);
+
+    int pipe_fds[2] = {-1, -1};
+    OA_CHECK(pipe(pipe_fds) == 0);
+    std::fflush(nullptr);
+    const auto child = fork();
+    OA_CHECK(child >= 0);
+    if (child == 0) {
+        if (dup2(pipe_fds[1], STDERR_FILENO) != -1) {
+            close(pipe_fds[0]);
+            close(pipe_fds[1]);
+            view.game.view_x = -1;
+            std::ostringstream ignored;
+            display.present(picture, view, map, ignored);
+        }
+        std::_Exit(2);
+    }
+    close(pipe_fds[1]);
+    char got[160] = {};
+    const auto n = read(pipe_fds[0], got, sizeof got - 1);
+    close(pipe_fds[0]);
+    int status = 0;
+    OA_CHECK(waitpid(child, &status, 0) == child);
+    OA_CHECK(n > 0);
+    OA_CHECK(std::strcmp(got, "not implemented: battle camera\n") == 0);
+    OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+}
 } // namespace
 
 int main() {
@@ -8260,6 +8352,7 @@ int main() {
     h.release(h.context, holder);
     OA_CHECK(display.holder.use_count == 0 && display.holder.flag == 0);
     check_standing(display, view);
+    check_open_camera(display, view);
     display.backend.release_surface(handle);
     OA_CHECK(handle == 0);
     check_holder(display);

@@ -256,8 +256,12 @@ std::string check_terrain(
             mutators_folder,
             no_mutators
         );
-        if (!problem.empty())
+        if (!problem.empty()) {
+            // The caller prints this report when the match is refused. Leaving
+            // it untouched kept the previous match's roster on the failure.
+            report = out.str();
             return problem;
+        }
         if (!snapshot || match_completed) {
             report = out.str();
             return {};

@@ -38,6 +38,10 @@
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/audio/music/tracks.hpp"
 #include "oa/kingdoms/audio/sound.hpp"
+
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
 #include "oa/kingdoms/data/defs_units/categories.hpp"
 #include "oa/kingdoms/data/defs_units/snapshot.hpp"
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
@@ -9546,6 +9550,21 @@ uint32_t convert_unit(void* owner, KingdomsUnit& unit, KingdomsPlayer& target, i
 void report_result(Setup& state, const char* result) {
     state.snapshot_tick = state.sampled;
     *state.report << result << " at tick " << state.game.sim_tick << ".\n";
+    // OA_ROSTER is a one-run probe. It prints the naval roster when a result lands.
+    if (!std::getenv("OA_ROSTER"))
+        return;
+    for (const auto& unit : state.slots) {
+        if (!unit.type_index || unit.type_index >= state.env.def_count)
+            continue;
+        const char* name = state.env.defs[unit.type_index].unitname;
+        if (std::strcmp(name, "TARCSHIP") != 0 && std::strcmp(name, "TARKNIGH") != 0 &&
+            std::strcmp(name, "VERTRANS") != 0)
+            continue;
+        const bool alive = (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0;
+        std::cerr << "ROSTER " << (alive ? "live" : "dead") << " slot " << unit.slot_index << ' '
+                  << name << " XYZ " << unit.pos_x << ',' << unit.pos_y << ',' << unit.pos_z
+                  << " health " << unit.health << '\n';
+    }
 }
 
 void bind_player_status(Setup& setup) {
@@ -11855,7 +11874,9 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         view.phases = env.phase;
         active.model_refresh.updates = 0;
         active.next_layer = 0;
-        if (active.picture && (active.presenting || active.sampled == active.snapshot_tick))
+        // A display frame steps twice. The result is latched on its own step,
+        // and this draw is the picture of the frame that reached it.
+        if (active.picture && (active.presenting || active.sampled >= active.snapshot_tick))
             active.software->begin_picture();
         ui::hud::ui_hud_refresh_ingame_desktop(view, draw);
     };
@@ -14784,8 +14805,18 @@ std::string check_match(
     if (story && completed)
         story->victory = match_result(game);
     if (snapshot && completed && !(story && story->victory)) {
-        if (picture && picture->view_unit && !setup->focused)
-            return "The requested unit is not live at the snapshot tick.";
+        if (picture && picture->view_unit && !setup->focused) {
+            const auto slot = *picture->view_unit;
+            auto why = std::string("The requested unit is not live at the snapshot tick.");
+            if (slot < setup->slots.size()) {
+                const auto& unit = setup->slots[slot];
+                why += " slot " + std::to_string(slot) + " flags " + std::to_string(unit.flags) +
+                       " index " + std::to_string(unit.slot_index);
+            } else {
+                why += " slot " + std::to_string(slot) + " is outside the pool";
+            }
+            return why;
+        }
         if (auto problem = draw_battle_panels(*setup, store, picture); !problem.empty())
             return problem;
         auto& frame = setup->software->frame;

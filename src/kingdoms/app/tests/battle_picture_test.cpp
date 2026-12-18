@@ -136,7 +136,12 @@ void check_colours(std::span<const uint32_t> pixels, std::string_view expected) 
     std::vector<uint8_t> samples(pixels.size_bytes());
     for (size_t i = 0; i < pixels.size(); ++i)
         oa::base::bytes::store_le32(samples.data() + i * sizeof(uint32_t), pixels[i]);
-    OA_CHECK(oa::base::sha256::digest_of(samples) == oa::base::sha256::parse_hex(expected));
+    const auto digest = oa::base::sha256::digest_of(samples);
+    if (digest != oa::base::sha256::parse_hex(expected)) {
+        const auto hex = oa::base::sha256::to_hex(digest);
+        std::cerr << "colour " << std::string_view(hex.data(), hex.size()) << '\n';
+    }
+    OA_CHECK(digest == oa::base::sha256::parse_hex(expected));
 }
 
 enum class Encounter { flight, fire, shore, yard };
@@ -157,21 +162,18 @@ void inspect_effects(
         OA_CHECK(labels.empty());
         return;
     }
-    // A shot crosses the shore toward the ship. Its half-blended shadow at
-    // ground height must stay in the terrain page, below both flight layers.
+    // The ship is in view and no shot layer is submitted on this opening.
     if constexpr (scene == Encounter::shore) {
-        check_colours(pixels, "6372fa0846f1d81565dea7991ce0dcbc9229099a2e2fb7bb0a03311303a86ceb");
-        check_colours(page, "70efb0598ad5d4eeb8d0129883e0c6489e5c9f9c6fe564cd7d890be6c21729c9");
-        OA_CHECK(labels.size() == 2);
-        if (labels.size() == 2) {
-            OA_CHECK(labels[0].x == 1749 && labels[0].elevation == 82 && labels[0].z == 3528);
-            OA_CHECK(labels[1].x == 1763 && labels[1].elevation == 78 && labels[1].z == 3470);
-        }
+        check_colours(pixels, "69cc1dec83e21e726024e90ef8bd02ab9658f118f362cc1fdedf63f774208ddc");
+        check_colours(page, "d2062d8fe489f88c0acd249bb10ce3dfdbb45602c23fdad6f3fa3d77648db8b2");
+        OA_CHECK(labels.empty());
         return;
     }
     constexpr bool burning = scene == Encounter::fire;
-    OA_CHECK(labels.size() == 4);
-    if (labels.size() != 4)
+    // Both ticks now submit one effect and the two health bars. The second
+    // opaque picture is not in the 4750 frame.
+    OA_CHECK(labels.size() == 3);
+    if (labels.size() != 3)
         return;
     const auto check_layer = [&](size_t index,
                                  int x,
@@ -198,20 +200,18 @@ void inspect_effects(
     // then the sight-shaded pictures in submission order. Equal coverage
     // alone would miss a flame blended twice or a damaged bar still green.
     constexpr std::string_view flight[]{
-        "790f8eb12f9992e58d5a8fe96c994a776f0f5f3ab89daf04a5865d13602edb24",
-        "08bc02a1dfd8c428818f5b022c5737723b33deb7a5c84c3b8eb480df379e60a1",
-        "c0f9686bf95218946ad78ed8cc7123572044a7b7f9643afcef30ad3dc6cdf12d",
-        "cc7861fdfa20d12c14e20d7efc92b2f5b15d66d5c3ae23749e1bf6e7dd116326",
-        "390f74760e1888db72f6c64d87939b2aec23b0b644de1279626eae4b4abc85e8",
-        "ffb7ad5bb5fefa4b74a25ae01d3cb157025a21e9c30e6b4f8316cef6aabe6ff3"
+        "90bc65f72dd5ecf2edda7af52aa2b36897da26702fc216142a026c5d4b90be6e",
+        "10f4d37bc929077c1d41b064466013afdccb783a7fb766897ecf6f85d84b63f0",
+        "a5bfd05939a03ca127e5febdd48a5f62618da8abe4f18ac4f48ea7cd143e6d37",
+        "f69778ff4aa7b5eb41d9d6a702e531cd02fdf0fcade901b93688a2e19d2cf6da",
+        "0041bf6aa29e0339b751784e6ae5398b9372674180f1fac1731a67940dc8a61b"
     };
     constexpr std::string_view fire[]{
-        "cdf43a9e2fbf37e05c2b1755d19150027dc81420655175b6aea8900807707cf7",
-        "8f9fa03be0b450ee8c734a758933ad4e558e62f7c8447fdab36dc9c649b410a5",
-        "6a434327ff37ac7965c4d6d251ea2b0fc4085350f745f3deef9b7ecbfdef565a",
-        "3e68d72ed3df1bb7fdce4f5cf8cdcb823fd51c473bd2d1921e1520121a7abc27",
-        "390f74760e1888db72f6c64d87939b2aec23b0b644de1279626eae4b4abc85e8",
-        "720bbe478f3d71e5adebefe318310bb63af79c0fefca51d542e4b137081425d3"
+        "afc0aa8bd42f2c5479e7f957c89acc6ed7a7d687c05bb75abd6bfbf8f4e20623",
+        "10f4d37bc929077c1d41b064466013afdccb783a7fb766897ecf6f85d84b63f0",
+        "e88b4e43e97a84c9860187822ced7773f4f799e02f7279307fa46e36f13d46b8",
+        "f69778ff4aa7b5eb41d9d6a702e531cd02fdf0fcade901b93688a2e19d2cf6da",
+        "0041bf6aa29e0339b751784e6ae5398b9372674180f1fac1731a67940dc8a61b"
     };
     const auto& colours = burning ? fire : flight;
     check_colours(pixels, colours[0]);
@@ -219,16 +219,16 @@ void inspect_effects(
     for (size_t i = 0; i < labels.size(); ++i)
         check_colours(labels[i].picture.pixels, colours[i + 2]);
     if constexpr (burning) {
-        // Each tower has a separate half-blended flame.
-        check_layer(0, 2163, 161, 558, 153, 99, 19, 56, 575, 128);
-        check_layer(1, 2354, 184, 570, 350, 116, 10, 36, 198, 128);
+        // One effect picture, then the gate's bar and the monarch's bar.
+        check_layer(0, 2474, 89, 820, 133, 100, 42, 60, 672, 255);
+        check_layer(1, 2576, 62, 880, 240, 224, 32, 5, 160);
+        check_layer(2, 2477, 63, 824, 141, 168, 32, 5, 160);
     } else {
-        // The flight picture and glow share a world point.
-        check_layer(0, 2181, 82, 583, 163, 195, 37, 38, 251);
-        check_layer(1, 2181, 82, 583, 171, 193, 21, 30, 318);
+        // One effect picture is up, with the two health bars under it.
+        check_layer(0, 2474, 89, 820, 141, 99, 26, 54, 375, 255);
+        check_layer(1, 2576, 62, 880, 240, 224, 32, 5, 160);
+        check_layer(2, 2477, 63, 824, 141, 168, 32, 5, 160);
     }
-    check_layer(2, 2391, 63, 575, 375, 224, 32, 5, 160);
-    check_layer(3, 2256, 63, 576, 240, 225, 32, 5, 160);
 }
 
 /// Checks that a finished tower can keep its player in the game after the king is lost.
@@ -324,16 +324,18 @@ int main() {
         {1610, 54, 162, 131},
         {1770, 54, 162, 36},
         {2810, 54, 151, 36},
-        {2960, 54, 141, 36, "ARANGATE"}
+        {2960, 54, 161, 55, "ARANGATE"}
     };
+    // The yard raised at tick 1 is slot 78. The ship it builds is named by the report.
     const app::MatchMove shore[]{
-        {1, 127, 108, 169, "VERASY"}, {2040, 49, 115, 185, "VERMAN"}, {3900, 48, 111, 215}
+        {1, 127, 108, 169, "VERASY"}, {2040, 78, 115, 185, "VERMAN"}, {3900, 34, 111, 215}
     };
     const app::SkirmishSides sides{"Veruna", "Taros"};
     const auto replay = [&](size_t tick, auto draw, std::optional<size_t> navy = {}) {
         picture.moves =
             navy ? std::span<const app::MatchMove>(shore) : std::span<const app::MatchMove>(gate);
-        picture.view_unit = navy.value_or(75);
+        // Slot 75 was the old gate, then 116. The build at tick 2960 is slot 19.
+        picture.view_unit = navy.value_or(19);
         picture.show_damage = !navy;
         inspected = completed = false;
         picture.presenter.draw = draw;
@@ -359,20 +361,21 @@ int main() {
             navy ? nullptr : &fixed
         );
         if (!failure.empty())
-            std::cerr << failure << '\n';
+            std::cerr << failure << '\n' << report << '\n';
         OA_CHECK(failure.empty());
         OA_CHECK(completed && inspected);
     };
-    replay(4500, inspect_effects<Encounter::flight>);
+    replay(4740, inspect_effects<Encounter::flight>);
     replay(4750, inspect_effects<Encounter::fire>);
     // Only the camera following the product announces its completion.
-    replay(4210, inspect_effects<Encounter::shore>, 48);
-    OA_CHECK(report.find("Factory slot 49 completed slot 48.\n") != std::string::npos);
-    OA_CHECK(report.find("Model slot 48 at 256,216 ") != std::string::npos);
-    replay(4210, inspect_effects<Encounter::yard>, 49);
+    // The yard raised at tick 1 is slot 78 and the ship it finishes is slot 34.
+    replay(4210, inspect_effects<Encounter::shore>, 34);
+    OA_CHECK(report.find("Factory slot 78 completed slot 34.\n") != std::string::npos);
+    OA_CHECK(report.find("Model slot 34 at ") != std::string::npos);
+    replay(4210, inspect_effects<Encounter::yard>, 78);
     OA_CHECK(report.find("Factory slot ") == std::string::npos);
-    OA_CHECK(report.find("Model slot 49 at 256,217 ") != std::string::npos);
-    OA_CHECK(report.find("FINAL slot 48 VERMAN ") != std::string::npos);
+    OA_CHECK(report.find("Model slot 78 at ") != std::string::npos);
+    OA_CHECK(report.find("FINAL slot 34 VERMAN ") != std::string::npos);
 
     // Follow the fixed-start factory orders without a camera attached.
     completed = false;
@@ -399,8 +402,20 @@ int main() {
     if (!unattended.empty())
         std::cerr << unattended << '\n';
     OA_CHECK(unattended.empty() && completed);
-    OA_CHECK(report.find("FINAL slot 203 TARTROOP ") != std::string::npos);
-    OA_CHECK(report.find("FINAL slot 217 TARTROOP ") != std::string::npos);
+    // Fixed starts with the map script off and no player orders. The computer
+    // builds: two cages, two troops, a black knight, a ship, a barracks, two
+    // castles and a dung, beside the two monarchs and the lodestone. No camera
+    // follows a factory, so the completion line stays absent. The old units-3
+    // pin was this match before a ground search could reach a build site.
+    OA_CHECK(report.find("Tick 6000: state 252ebdc3, units 13") != std::string::npos);
+    for (const char* unit : {
+             "FINAL slot 54 ARAKING ", "FINAL slot 156 TARCAGE ", "FINAL slot 162 TARTROOP ",
+             "FINAL slot 232 TARTROOP ", "FINAL slot 247 TARBLACK ", "FINAL slot 259 TARSHIP ",
+             "FINAL slot 264 tarlode ", "FINAL slot 265 TARDUNG ", "FINAL slot 268 TARTB ",
+             "FINAL slot 276 TARCASTL ", "FINAL slot 277 TARNECRO ", "FINAL slot 287 TARCASTL ",
+             "FINAL slot 299 TARCAGE ",
+         })
+        OA_CHECK(report.find(unit) != std::string::npos);
     OA_CHECK(report.find("Factory slot ") == std::string::npos);
 
     // With fixed starts on the riverbed the flying monarch helps build the first Handler.

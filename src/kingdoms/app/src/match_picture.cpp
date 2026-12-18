@@ -441,7 +441,9 @@ void MatchSoftware::present(
         return;
     }
     const auto& game = view.game;
-    if (!terrain_end || game.view_x < 0 || game.view_y < 0)
+    // A negative origin is still not drawn here. An empty terrain pass is a
+    // camera the map tiles already cover: every recorded quad is past it.
+    if (game.view_x < 0 || game.view_y < 0)
         ui::hud::not_implemented("battle camera");
     const auto x = static_cast<uint32_t>(game.view_x), y = static_cast<uint32_t>(game.view_y);
     const auto width_bits = game.map_x, height_bits = game.map_y;

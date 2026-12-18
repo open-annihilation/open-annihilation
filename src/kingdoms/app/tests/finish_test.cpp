@@ -78,12 +78,14 @@ void finish_battle(bool win) {
     press_side();
     const auto edited = run.seats;
     OA_CHECK(edited.player != original.player && edited.computer == original.computer);
-    const std::array<MatchMove, 5> moves{{
+    const std::array<MatchMove, 7> moves{{
         {1, 54, 154, 164},
         {1280, 54, 154, 135},
         {1610, 54, 162, 131},
         {1770, 54, 162, 36},
-        {2810, 54, win ? 142 : 133, 36, win ? "ARAAT" : ""},
+        {2810, 54, 133, 36},
+        {3050, 54, 160, 39},
+        {3600, 54, win ? 161 : 164, win ? 55 : 45, win ? "ARAAT" : ""},
     }};
     // The orders for slot 54 use the fixed starting positions on Inner Circle.
     run.ground.moves = moves;
@@ -96,7 +98,7 @@ void finish_battle(bool win) {
         *run.store,
         "Inner Circle",
         false,
-        win ? 4529 : 4979,
+        win ? 6989 : 5159,
         run.frame,
         report,
         run.match_completed,
@@ -124,7 +126,7 @@ void finish_battle(bool win) {
             return line.find(text) != std::string::npos;
         });
     };
-    OA_CHECK(saw(win ? "Victory at tick 4530." : "Defeat at tick 4980."));
+    OA_CHECK(saw(win ? "Victory at tick 6990." : "Defeat at tick 5160."));
     const auto* pixels = run.frame->pixels();
     const std::vector<uint16_t> banner(pixels, pixels + run.frame->pixel_count());
     for (int i = 0; i < 90; ++i)

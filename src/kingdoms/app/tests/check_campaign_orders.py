@@ -12,12 +12,18 @@ import subprocess
 import sys
 import tempfile
 
-from battle_steps import click, darien_steps, key
+from battle_steps import click, darien_steps, key, secondary
 from check_native_campaign import scroll
 
 
+def drag(x0, y0, x1, y1):
+    """Press at one playfield point and release at another."""
+    return [dict(kind="pointer_move", x=x0, y=y0), dict(kind="button_down"),
+            dict(kind="pointer_move", x=x1, y=y1), dict(kind="button_up")]
+
+
 def crossing_steps():
-    """Give orders through the desktop from the opening camera to the north shore."""
+    """One order takes Joreth to the shore trigger; the ship loads him and sails north."""
     steps = dict(enumerate(darien_steps() + [key(13, 40)], 1))
     left, top = 80, 244
 
@@ -28,24 +34,25 @@ def crossing_steps():
         return ((scroll(79 if dx > 0 else 80, abs(dx)) if dx else []) +
                 (scroll(81 if dz > 0 else 82, abs(dz)) if dz else []))
 
-    # Keep Joreth selected while going around the trees to the tower.
+    # Trigger 1 is (113, 81) radius 10. One order to that cell. The ship
+    # leaves Wait only when he enters it. The click is (240, 224) once the
+    # view origin is at (x - 15, z - 16), the offset this desktop uses.
     move = key(109, 16) + click(240, 224)
-    for tick, x, z in (
-        (1, 78, 182), (640, 64, 84), (1530, 77, 43),
-        (2220, 71, 80), (2350, 72, 76), (2470, 74, 72), (2590, 75, 62),
-        (2820, 80, 54), (3010, 88, 58), (3250, 108, 68), (3580, 111, 81),
-    ):
-        select = click(240, 60) if tick == 1 else []
-        steps[tick + 5] = select + pan(x - 15, z - 16) + move
+    steps[25] = click(240, 60) + pan(113 - 15, 81 - 16) + move
 
-    # Select the ship, press Load and click Joreth. Clear the headland
-    # before turning north. Leave time for the book to reopen.
-    steps[4104] = pan(103, 73)
-    steps[4106] = click(291, 378)
-    steps[4107] = key(108, 15) + click(120, 74)
-    steps[4606] = pan(129, 87) + move
-    steps[5046] = pan(135, 24) + move
-    steps[6405] = [dict(kind="pointer_move", x=246, y=231)]
+    # He is inside the trigger well before these frames. Select the ship,
+    # press Load, and click Joreth. Then clear the headland and sail into
+    # the north rectangle, which ends the battle.
+    steps[2005] = pan(103, 73)
+    steps[2010] = click(291, 378)
+    # Load on its own frame. The cursor changes on the next frame, so the
+    # click has to follow. Joreth's body is above his ground cell (112.6, 81)
+    # once the view origin is (103, 73): ground pixel (154, 96), body near (146, 74).
+    steps[2012] = key(108, 15)
+    steps[2014] = click(146, 74)
+    steps[2505] = pan(129, 87) + move
+    steps[3205] = pan(135, 24) + move
+    steps[4505] = [dict(kind="pointer_move", x=246, y=231)]
     return [dict(frame=frame, events=events) for frame, events in steps.items()]
 
 
@@ -80,7 +87,12 @@ def outpost_steps():
     left, down, up = 80, 81, 82
     for tick, events in (
         (1, click(368, 160)), (10, click(288, 403)),
-        (870, scroll(down, 10)), (950, click(404, 255)),
+        (870, scroll(down, 10)),
+        # The yard click lands on the Cabal. His own point sits south of the
+        # Cabal's point, and the build's first progress is at tick 33. Drag
+        # the yard once that build can have finished, below the Cabal's point.
+        (1090, secondary(16, 16)),
+        (1100, drag(180, 16, 520, 420)),
         # Head west, then follow the shallow strip across the river.
         (1200, scroll(left, 11) + scroll(up, 4) + centre),
         (1500, scroll(left, 7) + scroll(down, 3) + centre),

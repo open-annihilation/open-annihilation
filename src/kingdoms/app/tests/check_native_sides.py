@@ -95,7 +95,9 @@ def main(case, *command):
     if case == "water":
         slot, _ = opening(1)
         display["view_unit"] = int(slot)
-        local, report = opening(300, moves=[(1, int(slot), 155, 96)])
+        # Arrival is the close approach. A few ticks later the hull is still
+        # over the offshore cell; a long run lets the hunter leave it.
+        local, report = opening(200, moves=[(1, int(slot), 155, 96)])
     elif case in COMMANDERS:
         opening(1)
         local, report = opening(300, "--give-orders")

@@ -19,20 +19,22 @@ def scroll(scan, cells):
 
 
 def intercept_steps():
-    """Send the Cult ship south with its flying escort to intercept the transports."""
+    """Sail the Cult ship south into the transports and let its escort finish them."""
     door, player, ok, start = darien_steps()
     steps = [door, player + click(368, 236), ok, start, key(13, 40)]
-    steps.append(click(288, 115) + scroll(81, 70) + key(109, 16) + click(96, 226))
+    # Opening view (3296, 0). The ship is the click at (288, 115). The order
+    # lands on cell (212, 100). The escort destroys the transports from there
+    # and the ship survives. Further south the transports sink the ship first.
+    steps.append(click(288, 115) + scroll(79, 4) + scroll(81, 84) + key(109, 16) + click(96, 226))
     steps.extend([None] * (3500 - len(steps)))
     return steps + [start, key(13, 40)] + [None] * 105
 
 
 def escort_steps():
-    """Select each escort, move north, then take Emen around the town to the well."""
-
+    """Send the eight escorts north, then give Emen one order to the well."""
     # Return to the opening camera after each order so the next unit can
     # be picked by its model. All eight leave on the same simulation tick.
-    right, down, up = 79, 81, 82
+    up, down = 82, 81
     orders = []
     for x, y, to_x, to_y in (
         (336, 136, 336, 232), (336, 232, 304, 248),
@@ -43,17 +45,23 @@ def escort_steps():
         orders += click(x, y) + scroll(up, 50) + click(to_x, to_y) + scroll(down, 50)
     steps = darien_steps() + [key(13, 40), orders]
 
-    # The first four frames open the mission. Keep Emen selected as the
-    # camera follows the path east and then north. Use the same four
-    # departure ticks as the bounded orders through the town.
-    for tick, events in (
-        (250, click(192, 216) + scroll(up, 50) + click(320, 104)),
-        (900, scroll(right, 20) + click(352, 136)),
-        (1260, scroll(right, 11) + scroll(up, 10) + click(352, 104)),
-        (1500, scroll(right, 16) + scroll(up, 30) + click(352, 104)),
-    ):
-        steps.extend([None] * (tick + 4 - len(steps)))
-        steps.append(events)
+    # Opening view (976, 2520). A click at (240, 200) floors to the named cell.
+    # (118, 84) is inside the radius of 15 around the well at (130, 76).
+    # One order, after the escorts have left.
+    view_x, view_y = 976, 2520
+    sx = 240
+    cell_x, cell_z = 118, 84
+    dx = (cell_x * 16 - sx - view_x) // 16
+    dy = (cell_z * 16 - 232 - view_y) // 16
+    events = click(192, 216)
+    if dx:
+        events += scroll(79 if dx > 0 else 80, abs(dx))
+    if dy:
+        events += scroll(81 if dy > 0 else 82, abs(dy))
+    events += key(109, 16) + click(sx, 200)
+    tick = 250
+    steps.extend([None] * (tick + 4 - len(steps)))
+    steps.append(events)
     return steps
 
 
@@ -289,7 +297,9 @@ def main(command):
         for mode, digest in (("display", "23930748dc4766a18d184e033f28b10a2e0c8ace450983363d0b6c0a4edab856"),
                              ("no snapshot", None)):
             trace = Path(folder) / (mode + ".oat")
-            loss = check([*command, "--match-ticks", "900", "--seed", "7", "--trace-digest", trace],
+            # He arrives near tick 595 and the match ends at tick 960. A 900-tick
+            # window closed while he was still standing, so the book never reopened.
+            loss = check([*command, "--match-ticks", "1200", "--seed", "7", "--trace-digest", trace],
                          "unescorted " + mode, darien + [start, [ok[0]]], digest, "Defeat at tick ",
                          moves=[(1, 110, 81, 116)])
             if loss.count("Book of Darien, chapter 1: All Hell Broken Loose") != 2 or "Victory at tick" in loss:
@@ -298,30 +308,33 @@ def main(command):
         if not traces[0] or traces[0] != traces[1]:
             sys.exit("Saving a picture changed the unescorted mission trace")
 
-    # Send the same order one tick apart through the desktop. The earlier
-    # move reaches the target. The later one leaves Emen exposed and the
-    # defeat banner must remain visible until the finish clock expires.
+    # The same order one frame apart. Both walks now reach the rocks and
+    # both are lost at tick 960; the one-frame gap no longer changes the
+    # tick. On the later order the banner is still up 1055 frames from the
+    # menu, and the book is open on the next frame.
     opening = darien + [start, key(13, 40)]
     move = [click(192, 216), key(1073741906, 82) * 50, click(320, 104)]
     early = opening + move
     check([*command, "--seed", "7"], "unescorted arrival",
-          early + [None] * (1025 - len(early)), None,
+          early + [None] * (1100 - len(early)), None,
           "Selected slot 110", "MOVE slot 110 Move_Ground target XYZ 84934656,5242880,121634816",
-          "MOVE slot 110 final XYZ 84871201,5242880,122137276 arrived at tick 826")
+          "Defeat at tick 960.")
     north = opening + [None] + move
-    for frames, visits in ((815, 1), (816, 2)):
+    for frames, visits in ((1055, 1), (1056, 2)):
         report = check([*command, "--seed", "7"], f"live defeat frame {frames}",
                        north + [None] * (frames - len(north)), None,
                        "Selected slot 110", "MOVE slot 110 Move_Ground target XYZ 84934656,5242880,121634816",
-                       "Campaign battle at tick 720,", 'text "Defeat": its text is drawn.')
+                       "Campaign battle at tick 960,", 'text "Defeat": its text is drawn.')
         if (report.count("Book of Darien, chapter 1: All Hell Broken Loose") != visits or
-                re.findall(r"^(Victory|Defeat) at tick (\d+)\.", report, re.MULTILINE) != [("Defeat", "720")]):
+                re.findall(r"^(Victory|Defeat) at tick (\d+)\.", report, re.MULTILINE) != [("Defeat", "960")]):
             sys.exit(f"Unexpected result or return time on frame {frames}\n{report}")
 
     # Let the victory banner expire, then start the newly unlocked chapter.
     # The second mission has a different set of slots and a different goal.
     escorted = escort_steps()
-    escorted.extend([None] * (1854 - len(escorted)))
+    # The one order is at frame 254. Leave time to reach the well and for the
+    # banner to expire before the book accepts the next chapter.
+    escorted.extend([None] * (4000 - len(escorted)))
     escorted += [start, key(13, 40), None, click(336, 296), click(336, 232)]
     escorted.extend([None] * 100)
     won = check([*command, "--seed", "7"], "escort and advance", escorted, None,
@@ -331,10 +344,16 @@ def main(command):
                 "MoveUnitToRadius NPCEMEN at 128,34 radius 16",
                 "missions/takmission02_mt.cob, 719 bytes, 3 entries, program bound",
                 "Mission started. Live units: 106.", "LIVE slot 184 NPCEMEN ",
-                "Selected slot 184", "MOVE slot 184 Move_Ground target XYZ 22020096,5242880,173539328")
-    if (re.findall(r"^(Victory|Defeat) at tick (\d+)\.", won, re.MULTILINE) != [("Victory", "1710")] or
-            won.count("Campaign battle at tick 1,") != 2 or
-            not re.search(r"^MOVE slot 184 final XYZ .* arrived at tick 49$", won, re.MULTILINE)):
+                "Selected slot 184", "MOVE slot 184 Move_Ground target XYZ 22020096,5242880,173539328",
+                timeout=360)
+    # The split-leg walk won at 3510 and the next order arrived at 68.
+    # One order, after the eight escorts have left, reaches the well at tick
+    # 1246 (search 624 seeds) and the chapter is won at 1260. The chapter-2
+    # order then arrives at tick 54.
+    results = re.findall(r"^(Victory|Defeat) at tick (\d+)\.", won, re.MULTILINE)
+    arrival = re.search(r"^MOVE slot 184 final XYZ .* arrived at tick (\d+)$", won, re.MULTILINE)
+    if (results != [("Victory", "1260")] or won.count("Campaign battle at tick 1,") != 2 or not arrival or
+            arrival[1] != "54"):
         sys.exit(f"Expected a single victory and a live move in the next mission\n{won}")
 
     # When the ship takes fire, its flying escort must find the attacker.
