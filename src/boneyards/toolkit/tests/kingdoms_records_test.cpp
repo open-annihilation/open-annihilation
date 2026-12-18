@@ -4846,7 +4846,14 @@ void edits() {
         selection_color_changes,
         selection_color_calls,
         [](auto* e, const auto& c, const auto& a) {
-            ops::single_edit_set_selection_color(e, c.red, c.green, c.blue, c.alpha, a);
+            ops::single_edit_set_selection_color(
+                e,
+                static_cast<uint8_t>(c.red),
+                static_cast<uint8_t>(c.green),
+                static_cast<uint8_t>(c.blue),
+                static_cast<uint8_t>(c.alpha),
+                a
+            );
         }
     );
     brushes(
@@ -4854,7 +4861,14 @@ void edits() {
         caret_color_changes,
         caret_color_calls,
         [](auto* e, const auto& c, const auto& a) {
-            ops::single_edit_set_caret_color(e, c.red, c.green, c.blue, c.alpha, a);
+            ops::single_edit_set_caret_color(
+                e,
+                static_cast<uint8_t>(c.red),
+                static_cast<uint8_t>(c.green),
+                static_cast<uint8_t>(c.blue),
+                static_cast<uint8_t>(c.alpha),
+                a
+            );
         }
     );
 }

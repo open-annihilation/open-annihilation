@@ -169,7 +169,11 @@ bool read_notice_ok(const std::string& output, int& x, int& y, int& width, int& 
     const auto at = output.find("Notice ok ");
     if (at == std::string::npos)
         return false;
-    return std::sscanf(output.c_str() + at, "Notice ok %d %d %d %d", &x, &y, &width, &height) == 4;
+    std::istringstream line(output.substr(at));
+    std::string notice;
+    std::string word;
+    return static_cast<bool>(line >> notice >> word >> x >> y >> width >> height) &&
+           notice == "Notice" && word == "ok";
 }
 
 void save_suppressed(const oa::kingdoms::app::Launch& launch) {

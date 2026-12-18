@@ -28,8 +28,8 @@ void fill_progress(
 struct InterfaceLabels : data::languages::TranslationTable {
     /// Reads all installed translations.
     /// @param store mounted game data
-    /// @param language saved interface language, null for the default
-    void load(AssetStore& store, const char* language);
+    /// @param language_name saved interface language, null for the default
+    void load(AssetStore& store, const char* language_name);
 
     /// Releases the loaded words on close or a failed load.
     ~InterfaceLabels() { data::languages::translation_table_free(this); }

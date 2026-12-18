@@ -735,9 +735,9 @@ struct MenuInput::Records {
             return taken;
         }
         if (adventure && kind == Role::other && code == codes.left_down) {
-            gui::WindowNotify notice{};
-            notice.source = window;
-            clicked(notice);
+            gui::WindowNotify click{};
+            click.source = window;
+            clicked(click);
             return true;
         }
         if (code == codes.mouse_move)

@@ -30,11 +30,11 @@
 #include "oa/ui/hud/health_bar.hpp"
 #include "oa/ui/hud/order_overlays.hpp"
 #include "oa/platform/job_pool.hpp"
+#include "oa/platform/system.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
-#include <cstdlib>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -100,11 +100,9 @@ struct GroundQueryObservations {
 int Runtime::check_live_renderer() {
     // OA_INSTALLED_FACE=1 runs the installed-picture match and returns before
     // the ordinary live-renderer checks. Any other value leaves those checks.
-    if (const char* installed = std::getenv("OA_INSTALLED_FACE")) {
-        if (*installed == '1') {
-            return check_installed_face();
-        }
-    }
+    const auto installed = oa::platform::environment_value("OA_INSTALLED_FACE");
+    if (installed.has_value() && !installed->empty() && installed->front() == '1')
+        return check_installed_face();
     const bool root_prefix_requested = options_.prototype_root_prefix;
 
     struct RestoreRootPrefix {

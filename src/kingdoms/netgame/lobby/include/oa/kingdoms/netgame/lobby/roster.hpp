@@ -60,9 +60,9 @@ void set_status(void* context, KingdomsPlayer& player, int32_t controller) {
     player.status = static_cast<uint8_t>(controller);
     if (controller != remote_controller) {
         auto& info = *InfoFor(context, player.player_info);
-        auto setup = std::bit_cast<KingdomsNetPlayerSetup>(info);
-        setup.role = player.status;
-        info = std::bit_cast<KingdomsPlayerInfo>(setup);
+        auto player_setup = std::bit_cast<KingdomsNetPlayerSetup>(info);
+        player_setup.role = player.status;
+        info = std::bit_cast<KingdomsPlayerInfo>(player_setup);
     }
 }
 

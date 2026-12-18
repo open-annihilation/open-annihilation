@@ -892,18 +892,18 @@ struct Save {
                 OA_CHECK(number("PosX") == 23);
             OA_CHECK(sb::bank_open_account(&bank, "MapScript") == (scripts == 1));
             if (scripts) {
-                scenario::map_script::MapScriptHolder restored{};
+                scenario::map_script::MapScriptHolder loaded_script{};
                 scenario::map_script::MapScriptHooks reader{};
                 reader.context = this;
                 reader.load_pieces =
                     [](void* context, scenario::map_script::MapScript&, sb::Bank* source) {
                         static_cast<Save*>(context)->map_script.resume_script(*source);
                     };
-                scenario::map_script::sim_load_map_script(restored, &bank, reader);
-                OA_CHECK(restored.loaded == 1);
-                OA_CHECK(restored.script.trigger_count == 1);
-                OA_CHECK(restored.script.trigger_filled[0] == 1);
-                OA_CHECK(restored.script.triggers[0].origin_x == 23);
+                scenario::map_script::sim_load_map_script(loaded_script, &bank, reader);
+                OA_CHECK(loaded_script.loaded == 1);
+                OA_CHECK(loaded_script.script.trigger_count == 1);
+                OA_CHECK(loaded_script.script.trigger_filled[0] == 1);
+                OA_CHECK(loaded_script.script.triggers[0].origin_x == 23);
             }
             const bool balance =
                 std::any_of(calls.begin(), calls.end(), [](const SummaryCall& call) {

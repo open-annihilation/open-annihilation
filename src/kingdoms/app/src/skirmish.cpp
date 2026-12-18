@@ -14682,9 +14682,11 @@ std::string check_match(
             return error;
     }
     setup->battle_labels.load(store, language.c_str());
-    if (!set_computer_profile(
-            selected, store, metadata.kingdoms_map->ai_profile, setup->battle_labels.language
-        ))
+    // No [Map Data] block uses the default computer profile.
+    const std::string_view profile = metadata.kingdoms_map
+                                         ? std::string_view{metadata.kingdoms_map->ai_profile}
+                                         : std::string_view{};
+    if (!set_computer_profile(selected, store, profile, setup->battle_labels.language))
         return "Computer profile path too long.";
     LoadDialog loading(
         store,
@@ -14843,6 +14845,8 @@ std::string check_match(
             const auto* start = ordinal == 0 ? &first : second;
             if (ordinal >= occupied_seats) {
                 const auto label = "StartPos" + std::to_string(ordinal + 1);
+                if (!metadata.kingdoms_map)
+                    return "Missing or invalid " + label + ".";
                 const auto& markers = metadata.kingdoms_map->specials;
                 const auto it = std::find_if(markers.begin(), markers.end(), [&](const auto& item) {
                     return same_name(item.special_what, label);

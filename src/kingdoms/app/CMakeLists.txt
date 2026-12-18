@@ -248,9 +248,21 @@ if(BUILD_TESTING)
     set(oa_kingdoms_app_test_pattern oa-app-shell-render-host oa-app-render-pattern)
     target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE ${oa_kingdoms_app_test_pattern})
     # start_from_command_line pulls the shell renderer. Its pattern picture is a
-    # separate archive, so the linker has to see the two together.
-    target_link_libraries(oa-kingdoms-app-match-mutators-test PRIVATE
-      "$<LINK_GROUP:RESCAN,oa-app-shell-render-host,oa-app-render-pattern>")
+    # separate archive, so the linker has to see the two together. A linker that
+    # walks each archive once keeps the pair in a rescan group. A linker with no
+    # such group takes every object of both archives, which resolves the same
+    # references. The plain link of the host, through the game library, is
+    # replaced so the two features are not mixed.
+    if(CMAKE_CXX_LINK_GROUP_USING_RESCAN_SUPPORTED OR CMAKE_LINK_GROUP_USING_RESCAN_SUPPORTED)
+      target_link_libraries(oa-kingdoms-app-match-mutators-test PRIVATE
+        "$<LINK_GROUP:RESCAN,oa-app-shell-render-host,oa-app-render-pattern>")
+    else()
+      set_property(TARGET oa-kingdoms-app-match-mutators-test PROPERTY LINK_LIBRARY_OVERRIDE
+        "WHOLE_ARCHIVE,oa-app-shell-render-host"
+        "WHOLE_ARCHIVE,oa-app-render-pattern")
+      target_link_libraries(oa-kingdoms-app-match-mutators-test PRIVATE
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,oa-app-shell-render-host,oa-app-render-pattern>")
+    endif()
   endif()
   add_executable(oa-kingdoms-app-test tests/runtime_test.cpp)
   target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi oa-test-support oa-ui-settings oa-platform-preferences

@@ -601,11 +601,11 @@ void Runtime::check_largest_map() {
     preferences_.skirmish_location = 1;
     skirmish_settings_.slot_count = 2;
     skirmish_settings_.map_name = std::string(kLargestStem);
-    for (std::size_t side = 0; side < skirmish_settings_.slots.size(); ++side) {
-        auto& slot = skirmish_settings_.slots[side];
-        slot.controller = side < 2 ? entry::controller::human : entry::controller::disabled;
-        slot.side = static_cast<int32_t>(side % 2);
-        slot.color = static_cast<int32_t>(side);
+    for (std::size_t seat = 0; seat < skirmish_settings_.slots.size(); ++seat) {
+        auto& slot = skirmish_settings_.slots[seat];
+        slot.controller = seat < 2 ? entry::controller::human : entry::controller::disabled;
+        slot.side = static_cast<int32_t>(seat % 2);
+        slot.color = static_cast<int32_t>(seat);
         slot.alliance = entry::unassigned_alliance;
         slot.metal = 1000;
         slot.energy = 1000;

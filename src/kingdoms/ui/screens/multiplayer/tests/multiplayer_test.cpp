@@ -2254,9 +2254,9 @@ void cheat_choices(oa::AssetStore& store) {
             std::vector<CheatChoiceCalled> calls{};
             int32_t first{-1}, second{-1};
             uint8_t value{};
-        } observed{rules};
+        } services{rules};
 
-        session.context = &observed;
+        session.context = &services;
         session.apply_cheats = [](void* p, int32_t first, int32_t second) {
             auto& o = *static_cast<Services*>(p);
             o.value = o.rules.allow_cheating;
@@ -2282,15 +2282,15 @@ void cheat_choices(oa::AssetStore& store) {
         }
         OA_CHECK(tap(screen, 562, 179) == Action::none);
         OA_CHECK(std::memcmp(&rules, &expected, sizeof rules) == 0);
-        OA_CHECK(observed.value == expected.allow_cheating);
-        OA_CHECK(observed.calls.size() == item.call_count);
+        OA_CHECK(services.value == expected.allow_cheating);
+        OA_CHECK(services.calls.size() == item.call_count);
         const auto& call = cheat_choice_calls[item.first_call];
-        OA_CHECK(observed.calls.at(0) == call.called);
+        OA_CHECK(services.calls.at(0) == call.called);
         const bool enabled = call.called == cheat_choice_calls_enable;
         OA_CHECK(mark.state == (enabled ? 4 : 3));
         if (enabled) {
-            OA_CHECK(observed.first == call.arguments[1].offset);
-            OA_CHECK(observed.second == call.arguments[2].offset);
+            OA_CHECK(services.first == call.arguments[1].offset);
+            OA_CHECK(services.second == call.arguments[2].offset);
         }
     }
 }

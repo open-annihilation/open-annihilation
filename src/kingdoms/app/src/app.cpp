@@ -5282,11 +5282,11 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     }
     {
         ui::multiplayer::HostCommand command;
-        const auto refused = ui::multiplayer::accept_host_texts(
+        const auto host_refusal = ui::multiplayer::accept_host_texts(
             facts.player_name, facts.game_name, facts.game_password, command
         );
-        if (!refused.empty()) {
-            write_problem(refused);
+        if (!host_refusal.empty()) {
+            write_problem(host_refusal);
             return 2;
         }
     }

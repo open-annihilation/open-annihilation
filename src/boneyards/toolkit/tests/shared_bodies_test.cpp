@@ -924,7 +924,7 @@ void test_edit_shape() {
     } fields;
 
     auto* line = &lines[1];
-    std::strcpy(line->text, "ab  cd e");
+    std::memcpy(line->text, "ab  cd e", sizeof "ab  cd e");
     ops::single_edit_move_word_right(line, true, fields);
     OA_CHECK(
         line->caret == 4 && line->selection_start == 0 && line->selection_end == 4 &&
@@ -936,10 +936,10 @@ void test_edit_shape() {
     OA_CHECK(line->caret == 8 && line->selection_end == 0);
     ops::single_edit_move_home(line, true, fields);
     OA_CHECK(line->caret == 0 && line->selection_end == 8 && line->scrolls == 7);
-    std::strcpy(line->text, "ab  ");
+    std::memcpy(line->text, "ab  ", sizeof "ab  ");
     ops::single_edit_move_word_right(line, false, fields);
     OA_CHECK(line->caret == 4 && line->scrolls == 11);
-    std::strcpy(line->text, "ab  cd e");
+    std::memcpy(line->text, "ab  cd e", sizeof "ab  cd e");
     ops::single_edit_select(line, 6, 2, fields);
     OA_CHECK(line->selection_start == 2 && line->selection_end == 6 && lines[0].scrolls == 0);
 }

@@ -3,16 +3,23 @@
 
 # LZMA and LZMA2. The decode itself is the public-domain LZMA SDK, kept
 # unchanged under vendor/ and compiled without the engine's warnings.
-add_library(oa-formats-lzma src/decoder.cpp vendor/LzmaDec.c vendor/Lzma2Dec.c)
+# The vendor objects leave out oa-options where that target sets a warning
+# level: an option given after the level would not replace it.
+add_library(oa-formats-lzma-vendor OBJECT vendor/LzmaDec.c vendor/Lzma2Dec.c)
+add_library(oa::formats::lzma_vendor ALIAS oa-formats-lzma-vendor)
+target_include_directories(oa-formats-lzma-vendor PRIVATE vendor)
+if(MSVC)
+  target_compile_options(oa-formats-lzma-vendor PRIVATE /W0)
+else()
+  target_link_libraries(oa-formats-lzma-vendor PRIVATE oa-options)
+  target_compile_options(oa-formats-lzma-vendor PRIVATE -w)
+endif()
+
+add_library(oa-formats-lzma src/decoder.cpp)
 add_library(oa::formats::lzma ALIAS oa-formats-lzma)
 target_include_directories(oa-formats-lzma PUBLIC include PRIVATE vendor)
-target_link_libraries(oa-formats-lzma PRIVATE oa-options)
+target_link_libraries(oa-formats-lzma PRIVATE oa-options oa-formats-lzma-vendor)
 target_compile_features(oa-formats-lzma PUBLIC cxx_std_20)
-if(MSVC)
-  set_source_files_properties(vendor/LzmaDec.c vendor/Lzma2Dec.c PROPERTIES COMPILE_OPTIONS /W0)
-else()
-  set_source_files_properties(vendor/LzmaDec.c vendor/Lzma2Dec.c PROPERTIES COMPILE_OPTIONS -w)
-endif()
 
 if(BUILD_TESTING)
   add_executable(oa-formats-lzma-test tests/lzma_test.cpp)

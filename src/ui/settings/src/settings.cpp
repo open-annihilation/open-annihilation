@@ -8,9 +8,9 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
+#include "oa/platform/system.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -62,9 +62,9 @@ bool f2_menu(std::string_view menu) noexcept {
 /// Tells whether the native library check asked for the Library's tab lines.
 ///
 /// @return true when OA_NOTE_LIBRARY is set, non-empty and not 0
-bool library_notes_requested() noexcept {
-    const char* value = std::getenv("OA_NOTE_LIBRARY");
-    return value != nullptr && value[0] != '\0' && value[0] != '0';
+bool library_notes_requested() {
+    const auto value = oa::platform::environment_value("OA_NOTE_LIBRARY");
+    return value.has_value() && !value->empty() && value->front() != '0';
 }
 
 /// Writes the Library's package tabs once the Mods or Maps tab is on the screen.

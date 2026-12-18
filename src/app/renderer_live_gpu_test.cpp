@@ -6352,7 +6352,9 @@ void replacement_on_the_card() {
         return;
 
     gpu::ModelMesh mesh;
-    constexpr std::array<std::pair<float, float>, 4> corners{{{0, 0}, {1, 0}, {1, 1}, {0, 1}}};
+    constexpr std::array<std::pair<float, float>, 4> corners{
+        {{0.f, 0.f}, {1.f, 0.f}, {1.f, 1.f}, {0.f, 1.f}}
+    };
     mesh.source_vertex = {0, 1, 2, 3};
     for (const auto [u, v] : corners) {
         gpu::MeshVertex vertex;

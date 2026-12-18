@@ -49,8 +49,8 @@ void LoadDialog::open(const char* name) {
     }
 }
 
-void InterfaceLabels::load(AssetStore& store, const char* language) {
-    if (!data::languages::load_translation_table(this, store, language))
+void InterfaceLabels::load(AssetStore& store, const char* language_name) {
+    if (!data::languages::load_translation_table(this, store, language_name))
         throw std::runtime_error("Could not read the interface language.");
 }
 

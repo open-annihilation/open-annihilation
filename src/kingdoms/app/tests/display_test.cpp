@@ -13,13 +13,24 @@
 #include <array>
 #include <bit>
 #include <csignal>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <sstream>
 
+#ifndef _WIN32
 #include <sys/wait.h>
 #include <unistd.h>
+#else
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace {
 // clang-format off
@@ -8091,6 +8102,155 @@ void check_holder(oa::kingdoms::app::MatchSoftware& display) {
         check(c, display_drop_changes, display_drop_calls, display_drop_calls_mutex);
 }
 
+#ifdef _WIN32
+bool refused_camera_requested() {
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "OA_MATCH_DISPLAY_REFUSED_CAMERA") != 0 || value == nullptr)
+        return false;
+    const bool requested = value[0] != '\0';
+    std::free(value);
+    return requested;
+}
+
+/// Presents one negative camera. The call ends the process.
+void refuse_open_camera() {
+    // Leave the call's own error line as the only text on the error stream.
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+    using namespace oa::kingdoms;
+    app::MatchRadar radar;
+    auto pixels = radar.access();
+    app::MatchSoftware display(36, 32, pixels);
+    auto game = std::make_unique<KingdomsGame>();
+    ui::hud::BattleView view{*game};
+    view.game.view_x = -1;
+    view.game.view_y = 0;
+    app::GroundPicture picture{};
+    oa::formats::tnt::KingdomsMap map{};
+    std::ostringstream ignored;
+    display.present(picture, view, map, ignored);
+}
+
+/// Runs this test again and keeps the refused camera's error text.
+///
+/// @param got the captured error text
+/// @param capacity bytes available at `got`, including the terminator
+/// @param count bytes written, not counting the terminator
+/// @param status the child process status
+/// @return true when the child was started
+bool capture_refused_camera(char* got, std::size_t capacity, int* count, unsigned long* status) {
+    *count = 0;
+    *status = 0;
+    got[0] = '\0';
+    char executable[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameA(nullptr, executable, MAX_PATH);
+    if (length == 0u || length >= static_cast<DWORD>(MAX_PATH))
+        return false;
+    std::string command = std::string("\"") + executable + "\"";
+    SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE read_end = nullptr;
+    HANDLE write_end = nullptr;
+    if (CreatePipe(&read_end, &write_end, &inherit, 0) == 0)
+        return false;
+    if (SetHandleInformation(read_end, HANDLE_FLAG_INHERIT, 0) == 0) {
+        CloseHandle(read_end);
+        CloseHandle(write_end);
+        return false;
+    }
+    HANDLE nul = CreateFileA(
+        "NUL",
+        GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        &inherit,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    if (nul == INVALID_HANDLE_VALUE) {
+        CloseHandle(read_end);
+        CloseHandle(write_end);
+        return false;
+    }
+    STARTUPINFOA start{};
+    start.cb = sizeof start;
+    start.dwFlags = STARTF_USESTDHANDLES;
+    start.hStdInput = nul;
+    start.hStdOutput = nul;
+    start.hStdError = write_end;
+    PROCESS_INFORMATION process{};
+    if (SetEnvironmentVariableA("OA_MATCH_DISPLAY_REFUSED_CAMERA", "1") == 0) {
+        CloseHandle(nul);
+        CloseHandle(read_end);
+        CloseHandle(write_end);
+        return false;
+    }
+    const auto created = CreateProcessA(
+        executable,
+        command.data(),
+        nullptr,
+        nullptr,
+        TRUE,
+        CREATE_NO_WINDOW,
+        nullptr,
+        nullptr,
+        &start,
+        &process
+    );
+    SetEnvironmentVariableA("OA_MATCH_DISPLAY_REFUSED_CAMERA", nullptr);
+    CloseHandle(nul);
+    CloseHandle(write_end);
+    if (created == 0) {
+        CloseHandle(read_end);
+        return false;
+    }
+    std::string collected;
+    const auto deadline = GetTickCount64() + 20000;
+    char block[128];
+    while (GetTickCount64() < deadline) {
+        DWORD available = 0;
+        if (PeekNamedPipe(read_end, nullptr, 0, nullptr, &available, nullptr) != 0 &&
+            available != 0u && collected.size() + 1 < capacity) {
+            const DWORD block_bytes = static_cast<DWORD>(sizeof block);
+            auto want = available > block_bytes ? block_bytes : available;
+            if (collected.size() + want >= capacity)
+                want = static_cast<DWORD>(capacity - 1 - collected.size());
+            DWORD read_bytes = 0;
+            if (ReadFile(read_end, block, want, &read_bytes, nullptr) != 0 && read_bytes > 0)
+                collected.append(block, block + read_bytes);
+        }
+        if (WaitForSingleObject(process.hProcess, 50) == WAIT_OBJECT_0)
+            break;
+    }
+    while (collected.size() + 1 < capacity) {
+        DWORD available = 0;
+        if (PeekNamedPipe(read_end, nullptr, 0, nullptr, &available, nullptr) == 0 ||
+            available == 0)
+            break;
+        const DWORD block_bytes = static_cast<DWORD>(sizeof block);
+        auto want = available > block_bytes ? block_bytes : available;
+        if (collected.size() + want >= capacity)
+            want = static_cast<DWORD>(capacity - 1 - collected.size());
+        DWORD read_bytes = 0;
+        if (ReadFile(read_end, block, want, &read_bytes, nullptr) == 0 || read_bytes == 0)
+            break;
+        collected.append(block, block + read_bytes);
+    }
+    CloseHandle(read_end);
+    if (WaitForSingleObject(process.hProcess, 1000) != WAIT_OBJECT_0)
+        TerminateProcess(process.hProcess, 1);
+    DWORD code = 1;
+    GetExitCodeProcess(process.hProcess, &code);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    if (!collected.empty())
+        std::memcpy(got, collected.data(), collected.size());
+    got[collected.size()] = '\0';
+    *count = static_cast<int>(collected.size());
+    *status = code;
+    return true;
+}
+#endif
+
 /// A nonnegative camera with no recorded terrain quads is still a desktop.
 /// The map tiles and the blitted frame are what the picture draws. A negative
 /// origin is still refused out loud.
@@ -8151,6 +8311,7 @@ void check_open_camera(
     OA_CHECK(report.str().find("Mixed shroud cells: 0.\n") != std::string::npos);
     OA_CHECK(seen.tiles && seen.desktop);
 
+#ifndef _WIN32
     int pipe_fds[2] = {-1, -1};
     OA_CHECK(pipe(pipe_fds) == 0);
     std::fflush(nullptr);
@@ -8175,10 +8336,38 @@ void check_open_camera(
     OA_CHECK(n > 0);
     OA_CHECK(std::strcmp(got, "not implemented: battle camera\n") == 0);
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+#else
+    char got[160] = {};
+    int count = 0;
+    unsigned long status = 0;
+    OA_CHECK(capture_refused_camera(got, sizeof got, &count, &status));
+    OA_CHECK(status == 3u);
+    OA_CHECK(count > 0);
+    // The error stream is a text stream, so the line's newline arrives as CR LF.
+    std::string line;
+    line.reserve(static_cast<std::size_t>(count));
+    for (int index = 0; index < count; ++index) {
+        if (got[index] != '\r')
+            line.push_back(got[index]);
+    }
+    if (line != "not implemented: battle camera\n") {
+        std::fprintf(stderr, "refused camera text:");
+        for (const char byte : line)
+            std::fprintf(stderr, " %02x", static_cast<unsigned char>(byte));
+        std::fprintf(stderr, "\n");
+    }
+    OA_CHECK(line == "not implemented: battle camera\n");
+#endif
 }
 } // namespace
 
 int main() {
+#ifdef _WIN32
+    if (refused_camera_requested()) {
+        refuse_open_camera();
+        return 2;
+    }
+#endif
     check_model_layers();
     check_effect_surfaces();
     check_health_texture();
