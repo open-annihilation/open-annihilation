@@ -32771,6 +32771,14 @@
 	it=La riga di comando ha scelto il gioco di questa esecuzione.;
 	}
 
+[The Iron Plague is not installed in this TA: Kingdoms folder. Creon, the Iron Plague campaign and its maps are not available, and games that allow Creon cannot be joined.]
+	{
+	de=Die Iron Plague ist in diesem TA: Kingdoms-Ordner nicht installiert. Creon, der Iron-Plague-Feldzug und seine Karten sind nicht verfügbar, und Spielen, die Creon erlauben, kann nicht beigetreten werden.;
+	fr=L'Iron Plague n'est pas installée dans ce dossier TA: Kingdoms. Créon, la campagne Iron Plague et ses cartes ne sont pas disponibles, et une partie qui autorise Créon ne peut pas être rejointe.;
+	es=La Plaga de Hierro no está instalada en esta carpeta de TA: Kingdoms. Creon, la campaña de la Plaga de Hierro y sus mapas no están disponibles, y no se puede entrar en partidas que permiten a Creon.;
+	it=L'Iron Plague non è installata in questa cartella di TA: Kingdoms. Creon, la campagna Iron Plague e le sue mappe non sono disponibili, e non ci si può unire a partite che consentono Creon.;
+	}
+
 [Play this game]
 	{
 	de=Dieses Spiel spielen;

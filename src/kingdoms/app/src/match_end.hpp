@@ -13,15 +13,28 @@
 #include "oa/kingdoms/ui/screens_endgame.hpp"
 
 #include <exception>
+#include <filesystem>
+#include <string>
 
 namespace oa::kingdoms::app {
+
+struct Campaign;
 
 /// Uses the battle desktop through the finish wait and the score panel.
 class MatchEnd {
   public:
 
     /// Binds the running match to the mounted files, input desktop and game report.
-    MatchEnd(const MatchFinish& battle, const AssetStore& files, std::vector<std::string>& reports);
+    /// A campaign binds the endgame progress hooks before the result screen opens.
+    /// @param campaign selected book, null for a skirmish
+    /// @param profile_root folder that holds SavedGames
+    MatchEnd(
+        const MatchFinish& battle,
+        const AssetStore& files,
+        std::vector<std::string>& reports,
+        Campaign* campaign,
+        const std::filesystem::path& profile_root
+    );
     /// Advances the finish clock and delivers the frame pump's end event.
     bool advance(std::size_t frame);
     /// Routes a desktop event, including the resulting button notification.
@@ -34,6 +47,18 @@ class MatchEnd {
 
     /// True when the main menu has replaced this desktop.
     [[nodiscard]] bool finished() const { return main_menu; }
+
+    /// True after Proceed has closed the result panel.
+    [[nodiscard]] bool result_closed() const {
+        if (!panel)
+            return false;
+        const uint8_t closed = panel->panel.window.close;
+        return closed != 0;
+    }
+
+    /// True when Proceed asked to play the current chapter again.
+    /// Chapter 0 is a real mission, so a number alone cannot say the request happened.
+    [[nodiscard]] bool replaying_chapter() const { return replay_selected; }
 
   private:
 
@@ -49,6 +74,12 @@ class MatchEnd {
     uint8_t* bytes(oa_ref32 ref);
     /// Constructs the result panel and returns its desktop reference.
     oa_ref32 open_results();
+    /// Binds the book, its mark, the saved-game writer and the mission movies.
+    void bind_campaign();
+    /// Writes the between-missions progress file for the current chapter.
+    void write_progress(
+        const char* directory, const char* file, const char* description, int32_t game_id
+    );
 
     const AssetStore& files;
     MenuInput& input;
@@ -97,5 +128,12 @@ class MatchEnd {
     sim::core::commands::GameSpeed speed{};
     std::exception_ptr problem{};
     bool main_menu{};
+    Campaign* story{};
+    std::filesystem::path profiles{};
+    std::string progress_player{};
+    ui::frontend::LobbyBookNode progress_book{};
+    bool progress_named{};
+    bool replay_selected{};
+    int32_t replay_mission{};
 };
 } // namespace oa::kingdoms::app

@@ -355,6 +355,22 @@ class Overlay {
     /// Composes the kit's pixels over the game's picture.
     void draw(void* context, void (*pixel)(void*, int, int, uint8_t, uint8_t, uint8_t)) const;
 
+    /// Tells the player, once, that this folder has no Iron Plague data.
+    void show_iron_plague_notice();
+
+    /// The open notice's origin in menu points. Zero when no notice is open.
+    [[nodiscard]] kit::Point notice_origin() const noexcept { return origin_; }
+
+    /// True when the notice's focus ring is shown.
+    [[nodiscard]] bool notice_focus_shown() const noexcept {
+        return iron_notice_ && iron_notice_->focus_shown;
+    }
+
+    /// True when the pointer is over one of the notice's buttons.
+    [[nodiscard]] bool notice_button_hovered() const noexcept {
+        return iron_notice_ && iron_notice_->hovered != kit::no_control;
+    }
+
   private:
 
     std::unique_ptr<SettingsDialog> settings_{};
@@ -384,6 +400,10 @@ class Overlay {
     /// Centres the active prompt and builds its controls.
     void place_prompt();
     kit::Fonts question_fonts_{};
+    std::unique_ptr<kit::Notice> iron_notice_{};
+    int notice_height_{};
+    /// Closes the notice on OK, Enter or Escape and leaves the menu underneath.
+    bool take_notice(kit::NoticeAction action);
     /// Restores the menu and its accessible controls.
     void show_menu();
     /// Takes the answer to the switch prompt.

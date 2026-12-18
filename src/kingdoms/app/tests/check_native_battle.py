@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 from battle_steps import DARIEN_FRAME, check, click, darien_steps, key
-from check_native_skirmish import FRAMES, result_orders
+from check_native_skirmish import FRAMES, fallen_gate, result_orders
 
 
 # Camera origin, visible units, mixed sight cells, standing cutouts and posed triangles.
@@ -20,14 +20,16 @@ CIRCLE = {
     "taros": (1839, 67, 2, 61, 2, 264),
     "factory": (249, 2377, 2, 53, 1, 489),
     "factory-late": (2167, 18, 2, 22, 61, 264),
-    "siege": (2320, 633, 4, 27, 5, 292),
-    "duel": (2128, 368, 2, 46, 41, 264),
-    "remains": (2128, 368, 2, 46, 46, 264),
-    "ruins": (2128, 368, 2, 46, 47, 264),
+    "siege": (2320, 633, 1, 27, 0, 288),
+    "duel": (2081, 379, 4, 43, 1, 609),
+    "remains": (2090, 388, 5, 45, 4, 611),
+    "ruins": (2248, 747, 3, 45, 54, 530),
     "lightning": (1975, 345, 4, 59, 2, 507),
     "victory": (192, 2408, 0, 43, 2, 0),
     "defeat": (192, 2408, 0, 43, 2, 0),
-    "victory-close": (2336, 594, 1, 70, 0, 241),
+    # The close victory camera sits on the king at (149, 47). The tower that
+    # shares the kill, slot 96, is the second unit in that view.
+    "victory-close": (2134, 511, 2, 38, 0, 481),
     "defeat-close": (2030, 319, 2, 62, 2, 264),
 }
 
@@ -54,14 +56,14 @@ def circle_frame(scene, setup, facts):
         display = dict(moves=[*orders, retreat])
         if scene.endswith("-close"):
             display.update(view_unit=54 if won else 277)
-            frame = ("544d2f34ae0aa53bc76cd7a62a17607d4149c0451ecb6def2c11ce7d2b13ccbb" if won else
+            frame = ("e3558fc20e6c01293d4c4213c208a3211ad28d53a9b5f5b3bfb6e954000d9c26" if won else
                      "b7f299cff6973d4ec9e5a7150f3f418e168924ffde1bbf99f4cd6bcf318da3b8")
         # The result is after the old yard. Keep the retreat inside the
         # requested match so the stop is the monarch's death, not the clock.
         return ticks, 8000, display, frame, trace
 
     base = scene in ("aramon", "taros", "factory", "factory-late")
-    route = "tower" if base else "siege" if scene == "siege" else "gate"
+    route = "tower" if base else "gate"
     display = json.loads(Path(f"{setup}-{route}.json").read_text(encoding="utf-8"))
     ticks, slot, frame, trace = FRAMES["factory" if scene == "factory-late" else scene]
     if scene in ("taros", "factory-late"):
@@ -85,10 +87,10 @@ def circle_frame(scene, setup, facts):
             # The ordered tower is still standing. The computer has kept building.
             facts += ["Tick 6000: state ca7f2a4c, units 14, players 2, projectiles 0"]
     elif scene == "siege":
-        facts += ["Tick 5800: state 7c9f1940, units 8, players 2, projectiles 1",
-                  "Model slot 100 at 256,216", "FINAL slot 100 ARANGATE "]
+        facts += ["Tick 6000: state be151270, units 7, players 2, projectiles 1",
+                  "Model slot 78 at 256,216", "FINAL slot 78 ARANGATE "]
     else:
-        facts.append("Feature model 4 at 448,481")
+        facts += ["FINAL slot 54 ARAKING ", "FINAL slot 277 TARNECRO "]
     return ticks, ticks, display, frame, trace
 
 
@@ -115,14 +117,14 @@ def main(scene, setup, renderer, comparison, *args):
             left = 249 if scene.startswith("victory") else 340
             region = (left, 209, 6, 28, "b78670290c23345399c2d624277acc8514850fc7e44f6005c0f421c05cfc99d6")
         elif scene == "siege":
-            # The bright pixel of the shot in flight, above the gate. The
-            # turned camera draws that pixel lower and two columns across.
+            # The fireball in flight toward the gate, up and to the left of
+            # it. The turned camera draws it further left.
             if turned:
-                region = (302, 65, 11, 11,
-                          "0fc20bc2d4d57a5df889393009646a5815e9077f23758aea2ecdebf5b6b35759")
+                region = (32, 51, 11, 11,
+                          "94a8364d5e75f2354b49f53f0937875ab4de02a91cfaf0ee44d595d4142e3e7e")
             else:
-                region = (300, 111, 11, 11,
-                          "b0835068eaff749af5f871ee13ba482bfcdd5e145ce1a1731dd7c6b73824815a")
+                region = (110, 55, 11, 11,
+                          "377aec532ef71bef2ebedd156a809ed66d11230242e6cbac7dfbd023cd555b54")
     elif scene == "alkhest":
         steps = [None]
         command += ["--terrain", "Alkhest Quadrille", "--resolution", "640x480", "--give-orders"]
@@ -195,6 +197,8 @@ def main(scene, setup, renderer, comparison, *args):
             sys.exit(f"Unexpected models in {scene}\n{report}")
         if not any(f"Renderer: {renderer} ({backend})" in report.splitlines() for backend in backends):
             sys.exit(f"Unexpected renderer for {scene}\n{report}")
+        if scene in ("duel", "remains", "ruins"):
+            fallen_gate(report, scene)
         if scene in ("darien-death", "darien-wreck") and "FINAL slot 240 " in report:
             sys.exit(f"Taros slot 240 still present\n{report}")
         actual = hashlib.sha256(path.read_bytes()).hexdigest()

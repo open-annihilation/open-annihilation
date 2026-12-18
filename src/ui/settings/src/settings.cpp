@@ -264,6 +264,7 @@ void Overlay::show_menu() {
     model_.reset();
     settings_open_ = false;
     question_.reset();
+    iron_notice_.reset();
     notice_ = false;
     library_prompt_ = false;
     pending_uninstall_.reset();
@@ -655,6 +656,8 @@ bool Overlay::take(const library::ScreenResult& result) {
 }
 
 bool Overlay::key(Key key) {
+    if (iron_notice_)
+        return take_notice(kit::notice_key(*iron_notice_, key));
     if (modal()) {
         if (settings_open_)
             return refresh_settings(settings_->key(key));
@@ -708,6 +711,13 @@ bool Overlay::pointer(library::PointerKind kind, int x, int y) {
                                                                        : kit::question_pointer_move;
         return answer(handle_pointer(*question_, point, question_height_, &question_fonts_));
     }
+    if (iron_notice_) {
+        const kit::Point point{x - origin_.x, y - origin_.y};
+        const auto handle_pointer = kind == library::PointerKind::down ? kit::notice_pointer_down
+                                    : kind == library::PointerKind::up ? kit::notice_pointer_up
+                                                                       : kit::notice_pointer_move;
+        return take_notice(handle_pointer(*iron_notice_, point, notice_height_));
+    }
     return take(
         library::library_pointer(*model_, state_, list_, kind, 1, {x - origin_.x, y - origin_.y}, 0)
     );
@@ -730,6 +740,8 @@ bool Overlay::settings_shortcut() {
 }
 
 bool Overlay::release(int x, int y) {
+    if (iron_notice_)
+        return pointer(library::PointerKind::up, x, y);
     if (screen_.mark_held) {
         screen_.mark_held = false;
         hover(x, y);
@@ -741,6 +753,8 @@ bool Overlay::release(int x, int y) {
 }
 
 bool Overlay::hover(int x, int y) {
+    if (iron_notice_)
+        return pointer(library::PointerKind::move, x, y);
     if (modal())
         return pointer(library::PointerKind::move, x, y);
     const int before = screen_.focus;
@@ -750,6 +764,8 @@ bool Overlay::hover(int x, int y) {
 }
 
 bool Overlay::touch(int x, int y) {
+    if (iron_notice_)
+        return pointer(library::PointerKind::down, x, y);
     if (modal())
         return pointer(library::PointerKind::down, x, y);
     const auto action = press_touch(screen_, x, y);
@@ -758,6 +774,36 @@ bool Overlay::touch(int x, int y) {
         return true;
     }
     return handle(action);
+}
+
+void Overlay::show_iron_plague_notice() {
+    if (!fonts_)
+        fonts_ = oa::platform::text_font::FontStack::open(
+            oa::platform::text_font::bundled_font_directory()
+        );
+    screen_.id = "oa_box_iron_plague_missing";
+    iron_notice_ = std::make_unique<kit::Notice>();
+    iron_notice_->focus_shown = false;
+    iron_notice_->title = std::string(interface_text("Iron Plague"));
+    iron_notice_->paragraphs.push_back(
+        {std::string(interface_text(
+             "The Iron Plague is not installed in this TA: Kingdoms folder. Creon, the "
+             "Iron Plague campaign and its maps are not available, and games that allow "
+             "Creon cannot be joined."
+         )),
+         false}
+    );
+    kit::Fonts fonts;
+    // The face is read while the notice is placed, so it is set in that call.
+    notice_height_ = (fonts.modern = fonts_.get(), kit::place_notice(*iron_notice_, &fonts)).height;
+    origin_ = {120, 130};
+    list_ = kit::notice_list(*iron_notice_, &fonts);
+}
+
+bool Overlay::take_notice(kit::NoticeAction action) {
+    if (action == kit::NoticeAction::closed)
+        show_menu();
+    return true;
 }
 
 } // namespace oa::ui::settings

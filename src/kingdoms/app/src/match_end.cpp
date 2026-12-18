@@ -4,8 +4,16 @@
 // Finish wait, screen file loading and result notifications on the game desktop.
 #include "match_end.hpp"
 
-#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "campaign.hpp"
+#include "campaign_save.hpp"
+
+#include "oa/base/text.hpp"
+#include "oa/data/save_bank/bank.hpp"
+#include "oa/kingdoms/core/ui.h"
 #include "oa/kingdoms/sim/ai/knowledge.hpp"
+#include "oa/kingdoms/sim/features/objects.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/platform/files.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -43,7 +51,11 @@ uint8_t* MatchEnd::bytes(oa_ref32 ref) {
 }
 
 MatchEnd::MatchEnd(
-    const MatchFinish& battle, const AssetStore& mounted, std::vector<std::string>& output
+    const MatchFinish& battle,
+    const AssetStore& mounted,
+    std::vector<std::string>& output,
+    Campaign* campaign,
+    const std::filesystem::path& profile_root
 )
     : files(mounted), input(*battle.desktop), reports(output), mission(battle.mission),
       rules(battle.rules), players(battle.players), resolve(battle.resolve),
@@ -82,6 +94,10 @@ MatchEnd::MatchEnd(
             page, self.root, self.game, self.rules, self.results.hooks, self.input
         );
     };
+    story = campaign;
+    profiles = profile_root;
+    if (story)
+        bind_campaign();
     // A live battle has already held its last picture for the finish wait.
     if (game.finish_clock >= 0) {
         open_results();
@@ -159,6 +175,9 @@ bool MatchEnd::handle(const MenuEvent& event) {
         return false;
     const bool changed = input.handle(event);
     if (const auto note = input.take_activation(); note && !panel->panel.window.close) {
+        const auto name = input.take_choice();
+        if (!name.empty())
+            reports.push_back(name);
         endgame::video_play_end_movie(*panel, *note, results);
         return true;
     }
@@ -281,5 +300,133 @@ void MatchEnd::bind_screens() {
         w.top = y;
     };
     screens.view_size = [](void* c) { return from(c).view_size; };
+}
+
+void MatchEnd::bind_campaign() {
+    progress_player = story->journal.player();
+    results.player_name = progress_player.c_str();
+    movies.context = this;
+    movies.mode = [](void* c, oa_ref32) { return from(c).mission.header.kind; };
+    movies.pause = [](void*, oa_ref32, int32_t) {};
+    movies.side = [](void* c, oa_ref32) -> uint8_t {
+        auto& self = from(c);
+        const auto info = self.game.players[self.game.local_seat].player_info;
+        const auto& player = self.resolve(self.players, info);
+        return player.side;
+    };
+    movies.slot = [](void*, oa_ref32, int32_t) -> const char* { return nullptr; };
+    movies.play = [](void* c, const char* path) {
+        if (path != nullptr)
+            from(c).reports.push_back(std::string("Campaign movie ") + path);
+        return OA_KINGDOMS_MOVIE_PLAYED;
+    };
+    replay.context = this;
+    replay.select_mission = [](void* c, oa_ref32, int32_t number) {
+        auto& self = from(c);
+        self.replay_selected = true;
+        self.replay_mission = number;
+        self.reports.push_back("Replay mission " + std::to_string(number));
+    };
+    replay.mission_number = [](void* c, oa_ref32) { return from(c).replay_mission; };
+    auto& hooks = results.hooks;
+    hooks.mission_count = [](void* c, oa_ref32) { return from(c).story->book().table.count; };
+    hooks.book = [](void* c) -> ui::frontend::LobbyBookNode& {
+        auto& self = from(c);
+        self.progress_book.mission_total = self.story->journal.mark();
+        if (!self.progress_named) {
+            const auto& file = self.story->journal.file();
+            // The score screen reads the title as a C string.
+            auto terminated = file;
+            terminated.push_back('\0');
+            const auto ref = self.allocate(static_cast<uint32_t>(terminated.size()));
+            std::memcpy(self.bytes(ref), terminated.data(), terminated.size());
+            auto& name = self.progress_book.node.book.name;
+            name.characters = ref;
+            name.length = static_cast<uint32_t>(file.size());
+            self.progress_named = true;
+        }
+        return self.progress_book;
+    };
+    hooks.make_directory = [](void* c, const char* path) {
+        auto& self = from(c);
+        std::string relative = path ? path : "";
+        std::replace(relative.begin(), relative.end(), '\\', '/');
+        std::filesystem::create_directories(self.profiles / oa::platform::path_from_utf8(relative));
+    };
+    hooks.save_summary = [](void* c,
+                            const char* directory,
+                            const char* file,
+                            const char* description,
+                            int32_t game_id) {
+        from(c).write_progress(directory, file, description, game_id);
+    };
+    hooks.open_book = [](void* c, oa_ref32, int32_t advance) {
+        from(c).story->journal.finish(advance != 0);
+    };
+}
+
+void MatchEnd::write_progress(
+    const char* directory, const char* file, const char* description, int32_t game_id
+) {
+    auto slashed = [](const char* text) {
+        std::string value = text ? text : "";
+        std::replace(value.begin(), value.end(), '\\', '/');
+        return value;
+    };
+    const auto folder = slashed(directory);
+    const auto leaf = slashed(file);
+    const auto saved =
+        profiles / oa::platform::path_from_utf8(folder) / oa::platform::path_from_utf8(leaf);
+    sim::features::FeatureObjects terrain{game};
+    data::persist::SightGridStorage sight{};
+    data::persist::UnitSaveHooks unit_hooks{};
+    data::persist::PlayerScoreHooks scores{};
+    scores.context = this;
+    scores.info = [](void* context, oa_ref32 ref) -> KingdomsPlayerInfo& {
+        auto& self = from(context);
+        return const_cast<KingdomsPlayerInfo&>(self.resolve(self.players, ref));
+    };
+    sim::scenario::mission_end::EndState end{};
+    sim::scenario::mission_end::EndHooks conditions{};
+    sim::scenario::ActiveMapScript script{};
+    sim::scenario::map_script::MapScriptHooks script_hooks{};
+    std::unique_ptr<ui::hud::Radar> radar;
+    auto& current = const_cast<sim::scenario::mission_state::Mission&>(mission);
+    SessionSave saved_match{
+        .mission = current,
+        .settings = rules,
+        .terrain = terrain,
+        .names = {},
+        .packed_plots = {},
+        .sight = sight,
+        .units = {},
+        .unit_hooks = unit_hooks,
+        .scores = scores,
+        .end = end,
+        .conditions = conditions,
+        .script = script,
+        .script_hooks = script_hooks,
+        .radar = radar,
+        .context = this,
+        .text = [](void*, oa_ref32) -> const char* { return ""; },
+        .advance =
+            [](void* context, sim::scenario::mission_state::Mission& selected) {
+                auto& self = from(context);
+                const auto next = static_cast<uint32_t>(selected.mission_index) + 1u;
+                const auto& table = self.story->book().table;
+                if (next >= static_cast<uint32_t>(table.count))
+                    return;
+                oa::base::text::copy_terminated(selected.mission_name, table.missions[next].name);
+            },
+    };
+    if (!sim_write_scenario_summary(
+            saved_match,
+            oa::platform::path_to_utf8(saved).c_str(),
+            description,
+            game_id,
+            oa::data::save_bank::stdio_file_sink()
+        ))
+        throw std::runtime_error("Could not write campaign progress.");
+    reports.push_back("Campaign progress " + folder + "/" + leaf);
 }
 } // namespace oa::kingdoms::app

@@ -238,6 +238,13 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
 [[nodiscard]] std::shared_ptr<LiveBattle>
 begin_battle(const platform::Options& options = {}, bool external_saves = false);
 
+/// Marks a loaded campaign match won or lost and keeps a desktop for its result.
+/// A load that stops before the first tick has the in-game panel, not the live controls.
+/// @param[in,out] battle loaded match
+/// @param won true when the chapter's forced result is a victory
+/// @return false when the load kept no panel to host the result
+[[nodiscard]] bool arm_campaign_result(LiveBattle& battle, bool won);
+
 /// Takes the live desktop and borrows its standings after the banner expires.
 /// @param[in,out] battle retains the players and rules until the result closes
 /// @return the desktop, frozen frame and player resolver for this battle

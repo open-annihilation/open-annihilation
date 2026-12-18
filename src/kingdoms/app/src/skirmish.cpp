@@ -38,10 +38,6 @@
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/audio/music/tracks.hpp"
 #include "oa/kingdoms/audio/sound.hpp"
-
-#include <cstdlib>
-#include <cstring>
-#include <iostream>
 #include "oa/kingdoms/data/defs_units/categories.hpp"
 #include "oa/kingdoms/data/defs_units/snapshot.hpp"
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
@@ -1326,6 +1322,42 @@ void bind_story(Setup& setup) {
     };
 }
 
+} // namespace
+
+/// Writes the first side whose name occurs in the mission's player line.
+///
+/// Player lines and side records do not share a spelling, so each character is
+/// compared the same way the role words in the line are compared.
+///
+/// @param[out] side receives the matching side, and is left unchanged otherwise
+/// @param description the Player row from the mission
+/// @param sides the installation's side records
+/// @param count how many of those records are filled
+/// @return true when a side name occurred in the line
+bool assign_declared_side(
+    int8_t& side, std::string_view description, const KingdomsSide* sides, int32_t count
+) {
+    for (int32_t index = 0; index != count; ++index) {
+        const std::string_view name(sides[index].name);
+        if (name.empty())
+            continue;
+        const auto found = std::search(
+            description.begin(),
+            description.end(),
+            name.begin(),
+            name.end(),
+            [](char left, char right) { return same_name({&left, 1}, {&right, 1}); }
+        );
+        if (found == description.end())
+            continue;
+        side = static_cast<int8_t>(index);
+        return true;
+    }
+    return false;
+}
+
+namespace {
+
 /// Uses the campaign's seat declarations, with additional seats supplied by placements.
 std::string
 read_chapter(Setup& setup, const Campaign& story, std::string_view source, std::ostream& out) {
@@ -1406,11 +1438,7 @@ read_chapter(Setup& setup, const Campaign& story, std::string_view source, std::
         seat.present = i == 0 || active + passive + opponent + ally + neutral == 2;
         seat.units_live = active && !passive;
         seat.alliance = neutral ? 0 : ally ? 1 : opponent ? 2 : 0;
-        for (int32_t side = 0; side < setup.game.side_count; ++side)
-            if (has(setup.game.sides[side].name)) {
-                seat.side = static_cast<int8_t>(side);
-                break;
-            }
+        assign_declared_side(seat.side, description, setup.game.sides, setup.game.side_count);
         constexpr std::string_view logo = "logo ";
         if (const auto where = description.find(logo); where != std::string_view::npos)
             seat.colour = tdf::parse_int(row + where + logo.size());
@@ -9550,21 +9578,6 @@ uint32_t convert_unit(void* owner, KingdomsUnit& unit, KingdomsPlayer& target, i
 void report_result(Setup& state, const char* result) {
     state.snapshot_tick = state.sampled;
     *state.report << result << " at tick " << state.game.sim_tick << ".\n";
-    // OA_ROSTER is a one-run probe. It prints the naval roster when a result lands.
-    if (!std::getenv("OA_ROSTER"))
-        return;
-    for (const auto& unit : state.slots) {
-        if (!unit.type_index || unit.type_index >= state.env.def_count)
-            continue;
-        const char* name = state.env.defs[unit.type_index].unitname;
-        if (std::strcmp(name, "TARCSHIP") != 0 && std::strcmp(name, "TARKNIGH") != 0 &&
-            std::strcmp(name, "VERTRANS") != 0)
-            continue;
-        const bool alive = (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0;
-        std::cerr << "ROSTER " << (alive ? "live" : "dead") << " slot " << unit.slot_index << ' '
-                  << name << " XYZ " << unit.pos_x << ',' << unit.pos_y << ',' << unit.pos_z
-                  << " health " << unit.health << '\n';
-    }
 }
 
 void bind_player_status(Setup& setup) {
@@ -13051,6 +13064,23 @@ struct LiveBattle {
     std::unique_ptr<Setup> state{};
 };
 
+bool arm_campaign_result(LiveBattle& battle, bool won) {
+    if (!battle.state)
+        return false;
+    auto& setup = *battle.state;
+    auto& game = setup.game;
+    if (won)
+        game.link_flags = static_cast<uint16_t>(game.link_flags | OA_KINGDOMS_LINK_CLEARED);
+    else
+        game.link_flags = static_cast<uint16_t>(
+            game.link_flags & static_cast<uint16_t>(~OA_KINGDOMS_LINK_CLEARED)
+        );
+    game.finish_clock = 0;
+    if (!setup.battle_controls)
+        setup.battle_controls = std::move(setup.panel_layout);
+    return setup.battle_controls != nullptr;
+}
+
 MatchFinish take_battle_finish(LiveBattle& battle) {
     auto& state = *battle.state;
     auto& game = state.game;
@@ -14805,18 +14835,8 @@ std::string check_match(
     if (story && completed)
         story->victory = match_result(game);
     if (snapshot && completed && !(story && story->victory)) {
-        if (picture && picture->view_unit && !setup->focused) {
-            const auto slot = *picture->view_unit;
-            auto why = std::string("The requested unit is not live at the snapshot tick.");
-            if (slot < setup->slots.size()) {
-                const auto& unit = setup->slots[slot];
-                why += " slot " + std::to_string(slot) + " flags " + std::to_string(unit.flags) +
-                       " index " + std::to_string(unit.slot_index);
-            } else {
-                why += " slot " + std::to_string(slot) + " is outside the pool";
-            }
-            return why;
-        }
+        if (picture && picture->view_unit && !setup->focused)
+            return "The requested unit is not live at the snapshot tick.";
         if (auto problem = draw_battle_panels(*setup, store, picture); !problem.empty())
             return problem;
         auto& frame = setup->software->frame;

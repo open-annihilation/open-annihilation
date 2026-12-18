@@ -120,6 +120,8 @@ class Adventure {
     [[nodiscard]] const std::string& file() const;
     /// @return displayed chapter, counted from one
     [[nodiscard]] uint32_t page() const;
+    /// @return chapters confirmed for this player and book
+    [[nodiscard]] int32_t mark() const;
     /// @return whether the previewed chapter may be started
     [[nodiscard]] bool playable() const;
     /// @return whether the expansion is available for selection

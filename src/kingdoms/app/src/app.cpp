@@ -92,6 +92,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -1070,6 +1071,47 @@ bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request)
     return true;
 }
 
+/// Shows the Iron Plague notice once on this main menu when the data is absent.
+void maybe_iron_plague_notice(Runtime& runtime) {
+    // This launch presses Play the Adventure itself. The notice would take that press.
+    if (runtime.campaign_walk)
+        return;
+    // The demo is its own product. It has no Iron Plague to be missing.
+    if (runtime.demo)
+        return;
+    // Without the Book of Darien this is not a campaign folder missing the expansion.
+    if (!runtime.store->read_if_present("camps/book of darien.tdf"))
+        return;
+    const bool missing = !campaign::expansion_installed(
+        *runtime.store, runtime.options.flag("", "PretendNoExpansion", false)
+    );
+    const auto remembered = runtime.options.text("", "IronPlagueNoticeFolder").value_or("");
+    if (!missing || remembered == oa::platform::path_to_utf8(runtime.folder))
+        return;
+    runtime.overlay.show_iron_plague_notice();
+    const auto origin = runtime.overlay.notice_origin();
+    std::ostringstream origin_line;
+    origin_line << "Notice origin " << origin.x << ' ' << origin.y;
+    runtime.pending.push_back(origin_line.str());
+    runtime.pending.emplace_back(
+        runtime.overlay.notice_focus_shown() ? "Notice focus 1" : "Notice focus 0"
+    );
+    std::ostringstream screen_line;
+    screen_line << "OA screen " << runtime.overlay.screen().id;
+    runtime.pending.push_back(screen_line.str());
+    for (const auto& control : runtime.overlay.controls().controls) {
+        if (!control.text.empty())
+            runtime.pending.push_back(control.text);
+        if (control.name.ends_with(".ok")) {
+            std::ostringstream ok_line;
+            ok_line << "Notice ok " << (origin.x + control.rect.x) << ' '
+                    << (origin.y + control.rect.y) << ' ' << control.rect.width << ' '
+                    << control.rect.height;
+            runtime.pending.push_back(ok_line.str());
+        }
+    }
+}
+
 bool open_main_menu(Runtime& runtime, bool earlier) {
     runtime.story.reset();
     runtime.battle.reset();
@@ -1160,6 +1202,9 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
         };
         installation_notices(runtime, request.found_folder);
     }
+    // The expansion notice above owns the menu when it is already open.
+    if (!runtime.overlay.modal())
+        maybe_iron_plague_notice(runtime);
     if (runtime.overlay.modal()) {
         if (!compose_menu(runtime))
             return false;
@@ -1326,7 +1371,10 @@ void begin_finish(Runtime& runtime, const MatchFinish& finish) {
     runtime.menu = finish.desktop;
     if (finish.game.finish_clock < 0)
         runtime.frozen = finish.picture;
-    runtime.match = std::make_unique<MatchEnd>(finish, *runtime.store, runtime.pending);
+    ++runtime.match_opens;
+    runtime.match = std::make_unique<MatchEnd>(
+        finish, *runtime.store, runtime.pending, runtime.story.get(), runtime.profiles
+    );
 }
 
 /// The input file supplies observed standings. Draw the installed map once
@@ -1399,6 +1447,8 @@ void resume_finish(Runtime& runtime, const SkirmishFinish& position) {
     begin_finish(runtime, finish);
 }
 
+bool walk_campaigns(Runtime& runtime);
+void write_pending(Runtime& runtime);
 bool open_playback_menu(Runtime& runtime);
 void release_battle(Runtime& runtime);
 
@@ -1532,6 +1582,8 @@ bool create_game(void* context) {
         return show_message(runtime, {script.dialog, script.message, script.language}) &&
                draw_pointer(runtime);
     }
+    if (runtime.campaign_walk && !walk_campaigns(runtime))
+        return false;
     return true;
 }
 
@@ -2933,6 +2985,19 @@ bool start_skirmish(Runtime& runtime) {
     return true;
 }
 
+/// Ends a loaded chapter at tick 0 by opening its result panel. Proceed,
+/// sent later through the menu, is what leaves that panel.
+bool finish_walked_chapter(Runtime& runtime) {
+    if (!runtime.battle || !arm_campaign_result(*runtime.battle, runtime.campaign_win))
+        return fail(runtime, "The loaded chapter has no result screen."), false;
+    const auto finish = take_battle_finish(*runtime.battle);
+    std::ostringstream clock_line;
+    clock_line << "Finish clock " << finish.game.finish_clock;
+    runtime.pending.push_back(clock_line.str());
+    begin_finish(runtime, finish);
+    return true;
+}
+
 /// Hands the selected mission to the same terrain and battle owner as skirmish.
 bool start_chapter(Runtime& runtime, const char* saved) {
     auto& story = *runtime.story;
@@ -3019,6 +3084,8 @@ bool start_chapter(Runtime& runtime, const char* saved) {
     runtime.pending.push_back(error.empty() ? std::move(report) : error);
     if (error.empty() && story.victory)
         return return_from_battle(runtime);
+    if (runtime.campaign_walk && error.empty() && runtime.match_completed && runtime.battle)
+        return finish_walked_chapter(runtime);
     bind_adventure(runtime);
     return true;
 }
@@ -3399,6 +3466,194 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
     return true;
 }
 
+bool take_menu_input(Runtime& runtime, const MenuEvent& event);
+
+/// Presses Play the Adventure. The menu action opens the campaign chooser.
+bool open_adventure(Runtime& runtime) {
+    HitBox box{};
+    if (!movie_hit_box("PlayStory", box))
+        return false;
+    MenuEvent event{};
+    event.kind = MenuEvent::Kind::press;
+    event.x = box.x;
+    event.y = box.y;
+    return take_menu_input(runtime, event);
+}
+
+/// Records the orders the briefing draws for the chapter now on the page.
+void log_orders(Runtime& runtime) {
+    std::string line("Orders ");
+    line.append(runtime.story->orders);
+    runtime.pending.push_back(std::move(line));
+}
+
+/// Names the screen the overlay is showing.
+void log_screen(Runtime& runtime) {
+    std::string line("OA screen ");
+    line.append(runtime.overlay.screen().id);
+    runtime.pending.push_back(std::move(line));
+}
+
+/// Records the Iron Plague's last page so the book opens there.
+void arm_final_chapter(Runtime& runtime) {
+    if (!runtime.campaign_final || !runtime.story)
+        return;
+    const auto& player = runtime.story->journal.choice.player;
+    if (player.empty())
+        return;
+    for (const auto& book : runtime.story->books) {
+        if (!same_name(book.file, "the iron plague.tdf"))
+            continue;
+        runtime.progress[{player, "the iron plague.tdf"}] = static_cast<uint32_t>(book.table.count);
+        return;
+    }
+}
+
+/// Presses and releases Proceed. A chapter played again opens a new result
+/// panel, which is success. The same panel still open is a missed press.
+bool press_proceed(Runtime& runtime) {
+    const auto* button = runtime.menu->battle_panel("Proceed", "Button");
+    MenuEvent event{};
+    event.x = button->left + button->width / 2;
+    event.y = button->top + button->height / 2;
+    std::ostringstream point;
+    point << "Proceed at " << event.x << ' ' << event.y;
+    runtime.pending.push_back(point.str());
+    const auto opened = runtime.match_opens;
+    event.kind = MenuEvent::Kind::press;
+    (void)take_menu_input(runtime, event);
+    if (!runtime.problem.empty())
+        return false;
+    if (runtime.match && runtime.match_opens == opened) {
+        event.kind = MenuEvent::Kind::release;
+        (void)take_menu_input(runtime, event);
+        if (!runtime.problem.empty())
+            return false;
+    }
+    if (runtime.match && runtime.match_opens == opened) {
+        std::ostringstream missed;
+        missed << "Proceed left the result panel open at " << event.x << ' ' << event.y << '.';
+        return fail(runtime, missed.str()), false;
+    }
+    return true;
+}
+
+/// Opens one book and ends each loaded chapter at tick 0 through Proceed.
+bool open_selected_book(Runtime& runtime, bool iron) {
+    runtime.options.set_text(
+        "GameOptions", "FavoriteCampaign", iron ? "The Iron Plague" : "Book of Darien"
+    );
+    runtime.pending.emplace_back(
+        iron ? "Campaign walk The Iron Plague" : "Campaign walk Book of Darien"
+    );
+    if (!runtime.story) {
+        if (!open_adventure(runtime))
+            return false;
+        if (!runtime.story)
+            return false;
+    }
+    auto& journal = runtime.story->journal;
+    // Play the Adventure leaves the chooser up until the favorite player is
+    // accepted. Accept that player so the book is showing, then Change User
+    // opens the dialogue. The book is recorded before the dialogue.
+    if (journal.screen == Screen::choice) {
+        journal.click(iron ? "IronPlague" : "BookOfDarien");
+        if (iron)
+            arm_final_chapter(runtime);
+        journal.click("OK");
+        bind_adventure(runtime);
+        if (!runtime.problem.empty())
+            return false;
+    }
+    // The second book is chosen from the campaign list, which the open book
+    // reaches through Change User.
+    if (journal.screen == Screen::book) {
+        log_screen(runtime);
+        journal.click("ChangeUser");
+        bind_adventure(runtime);
+    }
+    if (journal.screen == Screen::choice) {
+        log_screen(runtime);
+        for (const auto& name : journal.choice.profiles)
+            runtime.pending.emplace_back("Campaign profile " + name);
+        journal.click(iron ? "IronPlague" : "BookOfDarien");
+        bind_adventure(runtime);
+        // OK submits the name already in the edit, which is the favorite user.
+        if (iron)
+            arm_final_chapter(runtime);
+        journal.click("OK");
+        bind_adventure(runtime);
+    }
+    runtime.pending.emplace_back("Campaign player " + std::string(journal.player()));
+    log_screen(runtime);
+    if (!show_chapter(runtime))
+        return false;
+    log_orders(runtime);
+    if (runtime.campaign_open_only)
+        return true;
+    const int limit = runtime.campaign_chapters;
+    int played = 0;
+    for (;;) {
+        if (limit > 0 && played >= limit)
+            break;
+        const auto mission = std::string(journal.mission());
+        runtime.campaign_win = !(runtime.campaign_defeat && limit > 0 && played + 1 == limit);
+        if (!start_chapter(runtime))
+            return false;
+        if (!press_proceed(runtime))
+            return false;
+        if (!runtime.story)
+            return true;
+        log_orders(runtime);
+        ++played;
+        if (journal.mission() == mission)
+            return true;
+    }
+    if (!iron && runtime.campaign_revisit) {
+        while (journal.page() > 1) {
+            const auto before = journal.page();
+            journal.click("PreviousPage");
+            if (journal.page() == before) {
+                fail(runtime, "The book did not return to the first chapter.");
+                return false;
+            }
+        }
+        bind_adventure(runtime);
+        if (!show_chapter(runtime))
+            return false;
+        log_orders(runtime);
+        runtime.campaign_win = true;
+        if (!start_chapter(runtime))
+            return false;
+        if (!press_proceed(runtime))
+            return false;
+    }
+    return true;
+}
+
+/// Walks the selected book, then the Iron Plague when both books are requested.
+bool walk_campaigns(Runtime& runtime) {
+    // Aaron sorts ahead of Walker, so the favorite user is the name OK submits.
+    std::filesystem::create_directories(runtime.profiles / "SavedGames" / "Aaron");
+    std::filesystem::create_directories(runtime.profiles / "SavedGames" / "Walker");
+    runtime.options.set_text("GameOptions", "FavoriteUser", "Walker");
+    if (runtime.campaign_iron)
+        return open_selected_book(runtime, true);
+    if (!open_selected_book(runtime, false))
+        return false;
+    if (runtime.campaign_open_only)
+        return true;
+    if (!runtime.story->journal.expansion_available()) {
+        fail(runtime, "The Iron Plague is not available for the campaign walk.");
+        // create returns before the frame loop, which is what usually prints these lines.
+        write_pending(runtime);
+        return false;
+    }
+    if (runtime.campaign_chapters)
+        return true;
+    return open_selected_book(runtime, true);
+}
+
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     if (event.kind == MenuEvent::Kind::wheel) {
@@ -3438,6 +3693,32 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (runtime.match) {
         const bool changed = runtime.match->handle(event);
+        if (runtime.story && runtime.match->result_closed()) {
+            const bool menu = runtime.match->finished();
+            const bool replay = runtime.match->replaying_chapter();
+            runtime.match.reset();
+            runtime.battle.reset();
+            runtime.frozen.reset();
+            runtime.showing_battle = false;
+            runtime.sound->menu();
+            runtime.ground.pixels.clear();
+            if (menu) {
+                if (!open_main_menu(runtime, false))
+                    return false;
+                log_screen(runtime);
+                return true;
+            }
+            runtime.story->victory.reset();
+            runtime.story->loading_picture.reset();
+            // A loss plays the chapter again. A win returns to the book.
+            if (replay)
+                return start_chapter(runtime);
+            if (!show_chapter(runtime))
+                return false;
+            bind_adventure(runtime);
+            log_screen(runtime);
+            return true;
+        }
         if (!runtime.match->finished()) {
             runtime.room = runtime.match->take_room();
             if (!runtime.room)
@@ -3696,6 +3977,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     if (event.kind == MenuEvent::Kind::move) {
         const bool highlight =
             (!panel || runtime.overlay.modal()) && runtime.overlay.hover(event.x, event.y);
+        const bool notice_hit = runtime.overlay.notice_button_hovered();
+        if (notice_hit) {
+            runtime.pending.emplace_back("Notice hit");
+        }
         if (runtime.overlay.modal()) {
             runtime.menu->point(event.x, event.y);
             return highlight;
@@ -4090,6 +4375,17 @@ bool receive_input(void* context) {
             installation_notices(runtime, false);
         const auto& shown = runtime.overlay.screen();
         if (before != shown.id) {
+            if (before == "oa_box_iron_plague_missing") {
+                if (runtime.preferences_file) {
+                    runtime.options.set_text(
+                        "", "IronPlagueNoticeFolder", oa::platform::path_to_utf8(runtime.folder)
+                    );
+                    auto entries = prefs::load(*runtime.preferences_file);
+                    for (const auto& [name, value] : runtime.options.preference_entries())
+                        entries[name] = value;
+                    prefs::save(*runtime.preferences_file, entries);
+                }
+            }
             std::string line = "OA screen " + std::string(shown.id);
             if (shown.locked)
                 line += " " + std::string(shown.locked);
@@ -4197,7 +4493,7 @@ bool step_game(void* context) {
     }
     if (!result)
         return true;
-    if (runtime.story || runtime.in_room) {
+    if (runtime.in_room) {
         if (!return_from_battle(runtime)) {
             runtime.failed = true;
             return false;
@@ -4488,6 +4784,13 @@ int started(const Launch& launch) {
         runtime.clock_ms = launch.clock_ms;
     runtime.preferences_file = launch.preferences_file;
     runtime.headless = launch.headless;
+    runtime.campaign_walk = launch.campaign_walk;
+    runtime.campaign_chapters = launch.campaign_chapters;
+    runtime.campaign_defeat = launch.campaign_defeat;
+    runtime.campaign_revisit = launch.campaign_revisit;
+    runtime.campaign_open_only = launch.campaign_open_only;
+    runtime.campaign_iron = launch.campaign_iron;
+    runtime.campaign_final = launch.campaign_final;
     runtime.skip_intro = launch.skip_intro;
     runtime.cinema.muted = launch.mute;
     runtime.snapshot = launch.snapshot;

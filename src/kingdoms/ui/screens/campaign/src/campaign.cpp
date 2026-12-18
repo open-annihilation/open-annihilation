@@ -441,6 +441,10 @@ uint32_t Adventure::page() const {
     return state_->shelf.node.book.current;
 }
 
+int32_t Adventure::mark() const {
+    return state_->shelf.mission_total;
+}
+
 bool Adventure::expansion_available() const {
     return state_->available;
 }

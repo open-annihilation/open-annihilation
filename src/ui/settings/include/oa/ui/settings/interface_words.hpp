@@ -32,6 +32,9 @@ inline constexpr std::string_view interface_words[] = {
     "Set up…",
     "Switch to Total Annihilation?",
     "Switch to Total Annihilation: Kingdoms?",
+    "The Iron Plague is not installed in this TA: Kingdoms folder. Creon, the "
+    "Iron Plague campaign and its maps are not available, and games that allow "
+    "Creon cannot be joined.",
     "The command line chose this run's game.",
     "Total Annihilation closes. Total Annihilation: Kingdoms starts at its main menu. Each "
     "game keeps its own settings, saved games and recordings.",

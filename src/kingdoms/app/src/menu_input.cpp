@@ -1177,6 +1177,8 @@ struct MenuInput::Records {
                 return;
             if (self.external) {
                 self.activation = *note;
+                if (note->source)
+                    self.choice = self.name_of(note->source);
                 return;
             }
             if (self.choosing_map) {

@@ -15,6 +15,7 @@
 #include "oa/test/blank_movie.hpp"
 #include "oa/test/check.hpp"
 
+#include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/platform/files.hpp"
@@ -1757,6 +1758,14 @@ void startup_and_hover() {
     launch.folder = root;
     launch.input_events = script;
     launch.snapshot = shot;
+    // The book makes this folder look like a campaign install without the
+    // expansion. Remember the notice so the scripted menu presses are not taken.
+    launch.preferences_file = root / "preferences.conf";
+    {
+        oa::kingdoms::platform::Options options;
+        options.set_text("", "IronPlagueNoticeFolder", oa::platform::path_to_utf8(root));
+        oa::platform::preferences::save(*launch.preferences_file, options.preference_entries());
+    }
     std::string out, err;
     write_bytes(
         script, R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":10,"y":20}]}]})"

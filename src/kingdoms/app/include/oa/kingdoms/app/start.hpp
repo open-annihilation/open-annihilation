@@ -69,6 +69,21 @@ struct Launch {
     std::optional<std::filesystem::path> preferences_file{};
     /// True for a run with no window (`--headless-check`).
     bool headless{false};
+    /// Load each selected chapter and end it at tick 0 through Proceed.
+    /// The command line does not offer this. A test sets it on Launch.
+    bool campaign_walk{false};
+    /// When set, play this many chapters of the selected book and then stop.
+    int campaign_chapters{0};
+    /// The last limited chapter is a defeat. The full walk leaves this unset.
+    bool campaign_defeat{false};
+    /// After the limited wins, play the first chapter again.
+    bool campaign_revisit{false};
+    /// Open the book on the saved chapter and do not enter a mission.
+    bool campaign_open_only{false};
+    /// Walk the Iron Plague. Unset walks the Book of Darien first.
+    bool campaign_iron{false};
+    /// Open the selected book on its last chapter before the mission.
+    bool campaign_final{false};
     /// Suppress the startup logo.
     bool skip_intro{};
     /// Leave effects, music and movie sound off.

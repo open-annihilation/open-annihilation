@@ -156,6 +156,8 @@ void Overlay::draw(void* context, void (*pixel)(void*, int, int, uint8_t, uint8_
         settings_->draw(canvas, list_);
     else if (question_)
         kit::draw_question(kit::placed_at(canvas, origin_), *question_);
+    else if (iron_notice_)
+        kit::draw_notice(kit::placed_at(canvas, origin_), *iron_notice_);
     else if (model_)
         library::draw_library(kit::placed_at(canvas, origin_), list_);
     else

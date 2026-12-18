@@ -495,6 +495,7 @@ void play(
         return;
     }
     const auto& impact = gate_impact_cases[0];
+    const auto& cell = gate_impact_calls[impact.first_call].arguments;
     const auto& start = gate_impact_calls[impact.first_call + 1].arguments;
     // Both sound routes use fixed starts so the king receives the orders for slot 54.
     const app::MatchMove gate[]{
@@ -502,10 +503,17 @@ void play(
         {1280, 54, 154, 135},
         {1610, 54, 162, 131},
         {1770, 54, 162, 36},
+        // The yard of the dungeon the Taros monarch is raising reaches the gate's
+        // first row, and a gate ordered then is refused as blocked. This walk draws
+        // him off to fight, and his unfinished dungeon is gone by tick 3400.
         {2810, 54, 151, 36},
-        // Cell 141,36 is accepted and builds nothing: the monarch parks
-        // short of it. The gate just south of that park is the one he can raise.
-        {3600, 54, 161, 55, "ARANGATE"}
+        {3450,
+         54,
+         static_cast<int32_t>(cell[0].offset),
+         static_cast<int32_t>(cell[1].offset),
+         "ARANGATE"},
+        // With the king gone from his side, he turns his fire on the gate.
+        {3950, 54, 133, 36}
     };
     app::GroundPicture picture{};
     picture.moves = gate;
@@ -516,12 +524,19 @@ void play(
     heard.requests.clear();
     auto fixed = run.skirmish_rules;
     fixed.random_start_locations = 0;
+    // This match runs in one call, faster than one sound lasts, and nothing
+    // between its ticks collects the voices that have ended. The eight
+    // voices of the duel would then refuse every later sound of equal
+    // priority, which a match played at the game's speed never does. Let the
+    // oldest give way for this match only, so each request reaches the device.
+    const auto full_table = mixer.voice_rules;
+    mixer.voice_rules.drop_unless_lower_priority = false;
     const auto problem = app::check_terrain(
         keyboard,
         *run.store,
         "Inner Circle",
         true,
-        4750,
+        5200,
         frame,
         report,
         completed,
@@ -536,9 +551,20 @@ void play(
         &sound,
         &fixed
     );
+    mixer.voice_rules = full_table;
     if (!problem.empty())
         std::fprintf(stderr, "%s\n", problem.c_str());
     OA_CHECK(problem.empty() && completed);
+    // The gate stands on the recorded cell, and it is the one that was hit.
+    const auto raised = report.find(
+        " ARANGATE #18 XYZ " + std::to_string(cell[0].offset << 20) + ",4128768," +
+        std::to_string(cell[1].offset << 20) + " "
+    );
+    OA_CHECK(raised != std::string::npos);
+    if (raised != std::string::npos) {
+        const auto health = report.find(" health ", raised);
+        OA_CHECK(health != std::string::npos && std::stoi(report.substr(health + 8)) < 16145);
+    }
     // The camera stays at home. The attack on the gate is beyond its right edge.
     // The alarm belongs to the player, so it remains centred over the battle.
     const auto requested = [&](const char* file_name, int64_t level, int64_t pan) {
@@ -546,10 +572,7 @@ void play(
             return request.file == file_name && request.level == level && request.pan == pan;
         });
     };
-    // The blows on this side of the mix are metal, at the level and pan the
-    // stone impact used to occupy. The gate raised at tick 3600 is slot 127.
-    OA_CHECK(requested("sounds\\firemetl.WAV", start[2].offset, start[4].offset));
-    OA_CHECK(report.find("FINAL slot 127 ARANGATE ") != std::string::npos);
+    OA_CHECK(requested("sounds\\fireston.WAV", start[2].offset, start[4].offset));
     OA_CHECK(requested("sounds\\AlarmAra.WAV", 127, 64));
     // The Taros monarch's three attacks all call for this swing.
     OA_CHECK(requested("sounds\\SWOOSH4.WAV", 64, 127));

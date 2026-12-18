@@ -27,6 +27,7 @@
 #include "oa/base/sha256.hpp"
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/test/kingdoms_frame.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -426,6 +427,8 @@ Shot snapshot(
     if (suppress || !favorite.empty()) {
         oa::kingdoms::platform::Options options;
         options.set_flag("", "PretendNoExpansion", suppress);
+        if (suppress)
+            options.set_text("", "IronPlagueNoticeFolder", oa::platform::path_to_utf8(folder));
         if (!favorite.empty()) {
             std::filesystem::create_directories(home / "SavedGames" / "Ada");
             std::filesystem::create_directories(home / "SavedGames" / "Zoe");
@@ -568,6 +571,7 @@ void timing(const std::filesystem::path& folder) {
     );
     oa::kingdoms::platform::Options options;
     options.set_flag("", "PretendNoExpansion", true);
+    options.set_text("", "IronPlagueNoticeFolder", oa::platform::path_to_utf8(folder));
     prefs::save(prefs::default_file(), options.preference_entries());
     oa::app::GameStartFacts facts;
     facts.folder = folder;
@@ -2291,6 +2295,8 @@ int main(int argc, char** argv) {
         OA_CHECK(err.empty());
         OA_CHECK(route.starts_with(expected + "Book of Darien: 48 chapters\n"));
         OA_CHECK(route.find("Mission started. Live units: 62.") != std::string::npos);
+        OA_CHECK(route.find("Campaign seat 0 ARAMON colour 3 active 1") != std::string::npos);
+        OA_CHECK(route.find("Campaign seat 1 TAROS colour 1 active 1") != std::string::npos);
         OA_CHECK(route.find("Ready for play.") != std::string::npos);
         std::istringstream lines(route);
         lines.ignore(static_cast<std::streamsize>(expected.size()));
@@ -2318,6 +2324,11 @@ int main(int argc, char** argv) {
     {
         namespace app = oa::kingdoms::app;
         app::Runtime runtime;
+        OA_CHECK(runtime.campaign_chapters == 0);
+        OA_CHECK(!runtime.campaign_defeat);
+        OA_CHECK(!runtime.campaign_revisit);
+        OA_CHECK(!runtime.campaign_open_only);
+        OA_CHECK(runtime.campaign_win);
         runtime.folder = installed;
         runtime.headless = true;
         runtime.frame_limit = 4;

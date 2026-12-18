@@ -16,12 +16,6 @@ from battle_steps import click, darien_steps, key, secondary
 from check_native_campaign import scroll
 
 
-def drag(x0, y0, x1, y1):
-    """Press at one playfield point and release at another."""
-    return [dict(kind="pointer_move", x=x0, y=y0), dict(kind="button_down"),
-            dict(kind="pointer_move", x=x1, y=y1), dict(kind="button_up")]
-
-
 def crossing_steps():
     """One order takes Joreth to the shore trigger; the ship loads him and sails north."""
     steps = dict(enumerate(darien_steps() + [key(13, 40)], 1))
@@ -53,6 +47,9 @@ def crossing_steps():
     steps[2505] = pan(129, 87) + move
     steps[3205] = pan(135, 24) + move
     steps[4505] = [dict(kind="pointer_move", x=246, y=231)]
+    # The result panel is up by the time the book used to reopen. Proceed
+    # returns to the book on chapter 4. Victory Proceed is 534,407 39x51.
+    steps[4600] = click(553, 432)
     return [dict(frame=frame, events=events) for frame, events in steps.items()]
 
 
@@ -84,15 +81,15 @@ def outpost_steps():
     steps = dict(enumerate(darien_steps() + [key(13, 40)], 1))
     move = key(109, 16)
     centre = move + click(240, 208)
-    left, down, up = 80, 81, 82
+    left, right, down, up = 80, 79, 81, 82
     for tick, events in (
         (1, click(368, 160)), (10, click(288, 403)),
         (870, scroll(down, 10)),
-        # The yard click lands on the Cabal. His own point sits south of the
-        # Cabal's point, and the build's first progress is at tick 33. Drag
-        # the yard once that build can have finished, below the Cabal's point.
-        (1090, secondary(16, 16)),
-        (1100, drag(180, 16, 520, 420)),
+        # A finished Mason leaves the yard for a ring around the Cabal and
+        # parks at cell (110.7, 42.5), under the build menu in this view.
+        # Pan eight cells east, click his body and pan back, so that the
+        # later pans start from the same view.
+        (950, scroll(right, 8) + click(396, 248) + scroll(left, 8)),
         # Head west, then follow the shallow strip across the river.
         (1200, scroll(left, 11) + scroll(up, 4) + centre),
         (1500, scroll(left, 7) + scroll(down, 3) + centre),
@@ -100,9 +97,13 @@ def outpost_steps():
         (2400, scroll(down, 19) + centre),
         # Walk east to clear the footprint, then build and use the new Cabal.
         (2680, move + click(400, 210)), (3000, click(160, 403)), (3030, click(272, 240)),
-        (5000, click(272, 240)), (5010, move + click(411, 374)),
-        (5020, click(160, 403)), (5025, click(160, 403)),
-        (5700, [dict(kind="pointer_move", x=230, y=155)]),
+        # A patrolling knight finds the site near tick 3800 and attacks it, so
+        # the Cabal is finished later, near tick 5450, and is already damaged.
+        # A click on it with the Mason selected would be a repair order:
+        # deselect him first, then select the Cabal and give it its orders.
+        (5500, secondary(16, 16)), (5510, click(272, 240)), (5520, move + click(411, 374)),
+        (5530, click(160, 403)), (5535, click(160, 403)),
+        (6400, [dict(kind="pointer_move", x=230, y=155)]),
     ):
         steps[tick + 5] = events
     return [dict(frame=frame, events=events) for frame, events in steps.items()]
@@ -163,8 +164,8 @@ def outpost(program):
     if not home:
         sys.exit(f"Missing starting Cabal in Black Peace\n{report}")
     mason = re.search(rf"^Construction slot (\d+) TARTB .* by slot {home[1]} ", report, re.MULTILINE)
-    if not mason:
-        sys.exit(f"The starting Cabal did not train the Dark Mason\n{report}")
+    if not mason or f"Selected slot {mason[1]}\n" not in report:
+        sys.exit(f"The starting Cabal did not train the Dark Mason, or he was not selected\n{report}")
     # The open site on the south bank is at cell (77, 98).
     site = re.search(r"^Construction slot (\d+) TARCASTL XYZ 80740352,5242880,102760448 "
                      rf"by slot {mason[1]} ", report, re.MULTILINE)

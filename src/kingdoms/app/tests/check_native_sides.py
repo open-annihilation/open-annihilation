@@ -95,9 +95,7 @@ def main(case, *command):
     if case == "water":
         slot, _ = opening(1)
         display["view_unit"] = int(slot)
-        # Arrival is the close approach. A few ticks later the hull is still
-        # over the offshore cell; a long run lets the hunter leave it.
-        local, report = opening(200, moves=[(1, int(slot), 155, 96)])
+        local, report = opening(300, moves=[(1, int(slot), 155, 96)])
     elif case in COMMANDERS:
         opening(1)
         local, report = opening(300, "--give-orders")
@@ -111,6 +109,15 @@ def main(case, *command):
             sys.exit(f"{player} did not finish the move\n{report}")
         if case == "water":
             # The destination lies offshore. Positions use 16 world pixels per map cell.
+            # The hunter cannot land on water, so after arriving she circles
+            # for a place to land and the long run ends away from the cell.
+            # The same match stopped on the tick of her arrival has her over it.
+            reached = int(arrival[3])
+            _, report = opening(reached, moves=[(1, int(slot), 155, 96)])
+            arrival = re.search(rf"^MOVE slot {local} final XYZ (-?\d+),-?\d+,(-?\d+) arrived at tick (\d+)$",
+                                report, re.M)
+            if not arrival or int(arrival[3]) != reached:
+                sys.exit(f"The flight did not arrive on the same tick again\n{report}")
             x, z, tick = map(int, arrival.groups())
             cell = 16 << 16
             if tick <= 1 or abs(x - 155 * cell) >= cell or abs(z - 96 * cell) >= cell:

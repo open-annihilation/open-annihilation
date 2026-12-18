@@ -59,6 +59,19 @@ struct Runtime {
     /// Preferences selected for this run, or the player's own file when absent.
     std::optional<std::filesystem::path> preferences_file{};
     bool headless{false};
+    /// Load walked chapters and end each at tick 0. Copied from Launch.
+    bool campaign_walk{false};
+    /// Limited chapters of the selected book, then stop.
+    int campaign_chapters{0};
+    bool campaign_defeat{false};
+    bool campaign_revisit{false};
+    bool campaign_open_only{false};
+    /// Walk the Iron Plague instead of starting with the Book of Darien.
+    bool campaign_iron{false};
+    /// Open the walked book on its last chapter.
+    bool campaign_final{false};
+    /// Outcome the campaign walk forces after the mission has loaded.
+    bool campaign_win{true};
     const oa::app::FolderOpenerHooks* opener{};
     bool demo{};
     bool skip_intro{};
@@ -210,6 +223,8 @@ struct Runtime {
     std::optional<present::surface::Frame> frozen{};
     std::unique_ptr<ResultRoom> room{};
     std::unique_ptr<MatchEnd> match{};
+    /// Result panels opened during this run. A chapter played again opens another.
+    uint32_t match_opens{0};
     /// The picture file the background was drawn from.
     std::string background{};
     /// One line for each of the menu's controls: what it is and what of it
