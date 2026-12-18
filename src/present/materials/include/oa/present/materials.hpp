@@ -217,6 +217,31 @@ struct ResolvedModel {
     std::span<const uint8_t> bytes{};
 };
 
+/// Extra pictures stored for one surface.
+///
+/// The spans point into the lookup until that surface is replaced or removed,
+/// or the lookup is cleared or destroyed. `present` is false when the name
+/// has no surface. An empty picture is an absent map. The factors are the
+/// bytes a shade reads: 255 leaves a sample as it is, and 0 adds nothing.
+struct SurfaceRecord {
+    bool present{false};
+    Picture normal{};
+    Picture roughness{};
+    Picture emissive{};
+    Picture team_colour{};
+    uint8_t roughness_factor{255};
+    uint8_t metallic{0};
+    uint8_t emissive_strength{0};
+};
+
+/// The sun stored for one map. A byte is 128 at zero. `present` false is no sun.
+struct SunRecord {
+    bool present{false};
+    uint8_t x{128};
+    uint8_t y{128};
+    uint8_t z{128};
+};
+
 /// Finds an enhanced asset for an original one by name.
 ///
 /// Names compare equal when they differ only by ASCII case or by `\` against
@@ -367,6 +392,71 @@ class Lookup {
     [[nodiscard]] ResolvedModel
     model(std::string_view name, std::span<const uint8_t> original) const;
 
+    /// Installs the extra pictures of one texture.
+    ///
+    /// The pictures are copied. An empty picture is an absent map. A picture
+    /// that is not empty rgba8 of its stated size is refused, and so is a
+    /// name the lookup cannot store or a pack id longer than 64 bytes. The
+    /// pictures count toward the byte cap and not toward `max_assets`: the
+    /// texture name is already a catalogue entry. A later install from the
+    /// same pack replaces that surface. A higher priority wins; equal
+    /// priority, the later install wins.
+    ///
+    /// @param name the original texture's name
+    /// @param normal the normal map, or an empty picture
+    /// @param roughness the roughness map, or an empty picture
+    /// @param emissive the emissive map, or an empty picture
+    /// @param team_colour the team-colour mask, or an empty picture
+    /// @param roughness_factor 255 leaves a roughness sample as it is
+    /// @param metallic 0 adds nothing
+    /// @param emissive_strength 0 adds nothing; 16 adds the emissive picture once, 255 sixteen times
+    /// @param source which pack the surface belongs to
+    /// @return whether the surface was installed, replaced an earlier one, or refused
+    [[nodiscard]] InstallResult install_surface(
+        std::string_view name,
+        const Picture& normal,
+        const Picture& roughness,
+        const Picture& emissive,
+        const Picture& team_colour,
+        uint8_t roughness_factor,
+        uint8_t metallic,
+        uint8_t emissive_strength,
+        AssetSource source = {}
+    );
+
+    /// Installs the sun of one map.
+    ///
+    /// A byte is 128 at zero. A sun adds no picture bytes and does not take a
+    /// catalogue name. A later install from the same pack replaces that sun.
+    /// A higher priority wins; equal priority, the later install wins.
+    ///
+    /// @param map the played map's name
+    /// @param x the sun's x
+    /// @param y the sun's y
+    /// @param z the sun's z
+    /// @param source which pack the sun belongs to
+    /// @return whether the sun was installed, replaced an earlier one, or refused
+    [[nodiscard]] InstallResult
+    install_sun(std::string_view map, uint8_t x, uint8_t y, uint8_t z, AssetSource source = {});
+
+    /// The extra pictures installed for a texture.
+    ///
+    /// With no surface installed, this returns before it reads `name`. An
+    /// empty name selects no surface.
+    ///
+    /// @param name the original texture's name
+    /// @return the pictures and factors, or a record with `present` false
+    [[nodiscard]] SurfaceRecord surface(std::string_view name) const;
+
+    /// The sun installed for a map.
+    ///
+    /// With no sun installed, this returns before it reads `map`. An empty
+    /// name selects no sun.
+    ///
+    /// @param map the played map's name
+    /// @return the sun, or a record with `present` false
+    [[nodiscard]] SunRecord sun(std::string_view map) const;
+
   private:
 
     /// Hashes an archive path the way two paths compare, without allocating.
@@ -414,6 +504,37 @@ class Lookup {
         std::vector<uint8_t> bytes{};
     };
 
+    /// One copied picture of a surface. An empty vector is an absent map.
+    struct StoredPicture {
+        uint32_t width{};
+        uint32_t height{};
+        std::vector<uint8_t> pixels{};
+    };
+
+    /// One pack's extra pictures and factors for a texture.
+    struct SurfaceSource {
+        std::string pack_id{};
+        int32_t priority{};
+        uint64_t order{};
+        StoredPicture normal{};
+        StoredPicture roughness{};
+        StoredPicture emissive{};
+        StoredPicture team_colour{};
+        uint8_t roughness_factor{};
+        uint8_t metallic{};
+        uint8_t emissive_strength{};
+    };
+
+    /// One pack's sun for a map.
+    struct SunSource {
+        std::string pack_id{};
+        int32_t priority{};
+        uint64_t order{};
+        uint8_t x{};
+        uint8_t y{};
+        uint8_t z{};
+    };
+
     /// Copies a picture into the lookup once the name and the cap allow it.
     ///
     /// @param name the stored name
@@ -449,12 +570,34 @@ class Lookup {
     /// @return true when the result would pass the cap
     [[nodiscard]] bool bytes_fit(std::size_t adding, std::size_t removing) const noexcept;
 
+    /// Copies one picture, or records an absent map when the picture is empty.
+    ///
+    /// @param picture the caller's picture
+    /// @param[out] stored the copy
+    /// @return false when the picture is neither empty nor a fitting rgba8 picture
+    [[nodiscard]] static bool store_picture(const Picture& picture, StoredPicture& stored);
+
+    /// The bytes one stored picture holds.
+    ///
+    /// @param picture the stored picture
+    /// @return its byte count
+    [[nodiscard]] static std::size_t stored_bytes(const StoredPicture& picture) noexcept;
+
+    /// A span over a stored picture.
+    ///
+    /// @param picture the stored picture
+    /// @return the span
+    [[nodiscard]] static Picture picture_of(const StoredPicture& picture);
+
     std::size_t byte_cap_;
     std::size_t installed_bytes_{0};
     uint64_t next_order_{1};
     std::unordered_map<std::string, std::vector<PictureSource>, ArchiveHash, ArchiveEqual>
         textures_{};
     std::unordered_map<std::string, std::vector<ModelSource>, ArchiveHash, ArchiveEqual> models_{};
+    std::unordered_map<std::string, std::vector<SurfaceSource>, ArchiveHash, ArchiveEqual>
+        surfaces_{};
+    std::unordered_map<std::string, std::vector<SunSource>, ArchiveHash, ArchiveEqual> suns_{};
 };
 
 /// A lookup when the picture that is drawing can use one, and otherwise nothing.

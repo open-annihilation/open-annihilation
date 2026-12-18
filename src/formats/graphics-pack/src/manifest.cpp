@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -27,7 +28,7 @@ namespace oamod = oa::formats::oamod;
 namespace shared = oa::formats::oamut::shared;
 
 /// The top-level keys a manifest may hold.
-constexpr std::array<std::string_view, 16> manifest_keys{
+constexpr std::string_view manifest_keys[]{
     "oagfx",
     "id",
     "name",
@@ -43,6 +44,7 @@ constexpr std::array<std::string_view, 16> manifest_keys{
     "tags",
     "assets",
     "materials",
+    "suns",
     "shader",
 };
 
@@ -103,7 +105,10 @@ constexpr std::array<std::string_view, 5> texture_only_keys{
     "team",
 };
 
-static_assert(manifest_keys.size() == 16);
+static_assert(std::size(manifest_keys) == 17);
+
+/// The keys a sun may hold.
+constexpr std::string_view sun_keys[]{"map", "direction"};
 
 /// Tells whether a key is one of a list.
 ///
@@ -693,6 +698,85 @@ bool read_one_role(
     return true;
 }
 
+/// Reads one sun and appends it when every field passed.
+///
+/// @param node the sun
+/// @param index the sun's index
+/// @param[in,out] suns the suns that passed
+/// @param[in,out] problems the problems
+void read_sun(
+    const oamod::Node& node,
+    std::size_t index,
+    std::vector<SunDecl>& suns,
+    std::vector<Problem>& problems
+) {
+    const std::string path = index_path("suns", index);
+    if (node.kind != oamod::NodeKind::mapping) {
+        shared::add_problem(problems, node.position, path, path + " must be a mapping");
+        return;
+    }
+    shared::refuse_unknown_keys(node, sun_keys, path, problems);
+
+    SunDecl sun;
+    bool ok = true;
+    if (const oamod::Node* map = oamod::find_entry(node, "map")) {
+        if (!read_stored_name(*map, child_path(path, "map"), sun.map, problems))
+            ok = false;
+    } else {
+        shared::add_problem(problems, node.position, child_path(path, "map"), "map is required");
+        ok = false;
+    }
+
+    if (const oamod::Node* direction = oamod::find_entry(node, "direction")) {
+        const std::string direction_path = child_path(path, "direction");
+        if (direction->kind != oamod::NodeKind::sequence || direction->children.size() != 3) {
+            shared::add_problem(
+                problems,
+                direction->position,
+                direction_path,
+                "direction must be three whole numbers from 0 to 255"
+            );
+            ok = false;
+        } else {
+            uint8_t channels[3] = {128, 128, 128};
+            for (std::size_t channel = 0; channel < 3; ++channel) {
+                int64_t value = 0;
+                const std::string channel_path = index_path(direction_path, channel);
+                if (!read_whole(
+                        direction->children[channel],
+                        channel_path,
+                        "direction must be three whole numbers from 0 to 255",
+                        value,
+                        problems
+                    ) ||
+                    value < 0 || value > 255) {
+                    shared::add_problem(
+                        problems,
+                        direction->children[channel].position,
+                        channel_path,
+                        "direction must be three whole numbers from 0 to 255"
+                    );
+                    ok = false;
+                } else {
+                    channels[channel] = static_cast<uint8_t>(value);
+                }
+            }
+            if (ok) {
+                sun.x = channels[0];
+                sun.y = channels[1];
+                sun.z = channels[2];
+            }
+        }
+    } else {
+        shared::add_problem(
+            problems, node.position, child_path(path, "direction"), "direction is required"
+        );
+        ok = false;
+    }
+    if (ok)
+        suns.push_back(std::move(sun));
+}
+
 /// Reads one material and appends it when every field passed.
 ///
 /// @param node the material
@@ -1229,6 +1313,24 @@ void read_document_manifest(
                  index < materials->children.size() && index < most_materials;
                  ++index)
                 read_material(materials->children[index], index, manifest.materials, problems);
+        }
+    }
+
+    if (const oamod::Node* suns = oamod::find_entry(root, "suns")) {
+        if (suns->kind != oamod::NodeKind::sequence) {
+            shared::add_problem(problems, suns->position, "suns", "suns must be a list");
+        } else {
+            if (suns->children.size() > most_suns) {
+                shared::add_problem(
+                    problems,
+                    suns->position,
+                    "suns",
+                    "suns lists " + std::to_string(suns->children.size()) + " suns; at most " +
+                        std::to_string(most_suns)
+                );
+            }
+            for (std::size_t index = 0; index < suns->children.size() && index < most_suns; ++index)
+                read_sun(suns->children[index], index, manifest.suns, problems);
         }
     }
 

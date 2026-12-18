@@ -17,7 +17,9 @@ library `oa-formats-graphics-pack`.
   by the shared content-needs reader. `supportedGames` left out means `totala`.
   `requiredExpansions` left out means none. A file
   or shader path that contains a colon is refused. An `original` must already
-  be the stored name the picture asks for.
+  be the stored name the picture asks for. A `suns` entry is the played map's
+  stored name and a direction of three whole numbers from 0 to 255, 128 at
+  zero. The example pack names no sun.
 - `describe` writes `oagfx.yaml:<line>:<column>: <key>: <message>`.
 - `canonical_archive_name`, `archive_names_equal` and `archive_name_hash` are
   the path rules the pack and the enhanced-asset lookup share. The comparison

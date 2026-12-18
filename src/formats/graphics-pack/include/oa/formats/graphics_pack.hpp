@@ -50,6 +50,9 @@ inline constexpr std::size_t most_assets = 4096;
 /// The most materials one pack names.
 inline constexpr std::size_t most_materials = 4096;
 
+/// The most map suns one pack names.
+inline constexpr std::size_t most_suns = 4096;
+
 /// The lowest priority a pack may declare.
 inline constexpr int32_t min_priority = -1000;
 
@@ -136,6 +139,14 @@ struct MaterialDecl {
     MapRole team_colour_role{MapRole::colour}; ///< how the team-colour map is read
 };
 
+/// The sun one map is drawn under. A byte is 128 at zero.
+struct SunDecl {
+    std::string map{}; ///< the played map's name, in stored form
+    uint8_t x{128};    ///< the sun's x, 128 at zero
+    uint8_t y{128};    ///< the sun's y, 128 at zero
+    uint8_t z{128};    ///< the sun's z, 128 at zero
+};
+
 /// A graphics pack, as its manifest describes it.
 struct Manifest {
     int64_t format{0};                          ///< the oagfx value, 1 when read
@@ -154,6 +165,7 @@ struct Manifest {
     std::vector<std::string> tags{};       ///< tags, in the order written
     std::vector<Asset> assets{};           ///< the files, in the order written
     std::vector<MaterialDecl> materials{}; ///< the surfaces, in the order written
+    std::vector<SunDecl> suns{};           ///< one sun per map, in the order written
     std::string shader{}; ///< the surface shader's package path; empty when unwritten
 };
 

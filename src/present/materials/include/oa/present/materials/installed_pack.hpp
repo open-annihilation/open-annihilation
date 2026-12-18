@@ -34,9 +34,14 @@ namespace oa::present::materials {
 /// @param programmable_materials the picture claims programmable materials
 /// @param[out] error why the folder was not loaded; cleared on success and
 ///             when `programmable_materials` is false
+/// @param installed_byte_cap how many picture bytes the lookup stores. A
+///        surface whose pictures do not fit is refused.
 /// @return the lookup, or null when the claim is off or the folder cannot be read
 [[nodiscard]] std::unique_ptr<Lookup> lookup_from_installed_folder(
-    const std::filesystem::path& folder, bool programmable_materials, std::string& error
+    const std::filesystem::path& folder,
+    bool programmable_materials,
+    std::string& error,
+    std::size_t installed_byte_cap = max_installed_bytes
 );
 
 /// Reads several installed pack folders into one lookup.

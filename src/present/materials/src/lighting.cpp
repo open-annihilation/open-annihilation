@@ -1,0 +1,277 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Lights one picture from a map's sun and the surface's extra pictures.
+#include "oa/present/materials/lighting.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <vector>
+
+namespace oa::present::materials {
+namespace {
+
+MapLight g_draw{};
+const Lookup* g_cards = nullptr;
+/// Pictures `light_rgba` has shaded. A cached face does not add to it.
+uint64_t g_lit_shades{};
+
+/// Whole square root, rounded down. `value` is not negative.
+int floor_sqrt(int value) noexcept {
+    unsigned left = static_cast<unsigned>(value);
+    unsigned result{};
+    // 1 << 30 is the highest power of four that fits. Smaller inputs skip those bits.
+    unsigned bit = 1u << 30;
+    while (bit != 0) {
+        const unsigned trial = result + bit;
+        result >>= 1;
+        if (left >= trial) {
+            left -= trial;
+            result += bit;
+        }
+        bit >>= 2;
+    }
+    return static_cast<int>(result);
+}
+
+/// A picture with room for every texel.
+bool picture_ready(const Picture& picture) noexcept {
+    if (picture.width == 0)
+        return false;
+    if (picture.height == 0)
+        return false;
+    const uint64_t span = picture.pixels.size();
+    const uint64_t row = span / bytes_per_pixel / picture.width;
+    return row >= picture.height;
+}
+
+/// One channel of a map texel. The column and row are inside the picture.
+uint8_t map_channel(const Picture& picture, int x, int y, int channel) noexcept {
+    const std::size_t offset =
+        (static_cast<std::size_t>(y) * picture.width + static_cast<std::size_t>(x)) *
+        bytes_per_pixel;
+    return picture.pixels[offset + static_cast<std::size_t>(channel)];
+}
+
+/// The map texel that sits on one base texel. A picture of one texel is that texel.
+int map_texel(int base_texel, int base_edge, int map_edge) noexcept {
+    if (base_edge < 2)
+        return 0;
+    if (map_edge < 2)
+        return 0;
+    if (base_texel >= base_edge)
+        base_texel = base_edge - 1;
+    const int along = map_edge - 1;
+    const int span = base_edge - 1;
+    return static_cast<int>((static_cast<int64_t>(base_texel) * along) / span);
+}
+
+int signed_byte(uint8_t byte) noexcept {
+    return static_cast<int>(byte) - 128;
+}
+
+/// The pictures and factors the bound lookup stored for one texture.
+///
+/// @param texture the texture's name
+/// @param[in,out] light the frame's sun; factors are replaced when a surface is stored
+/// @return the pictures, empty when no surface is stored
+SurfaceMaps maps_of(std::string_view texture, MapLight& light) {
+    SurfaceMaps maps;
+    const Lookup* lookup = g_cards;
+    if (lookup == nullptr)
+        return maps;
+    const SurfaceRecord surface = lookup->surface(texture);
+    if (!surface.present)
+        return maps;
+    maps.normal = surface.normal;
+    maps.roughness = surface.roughness;
+    maps.emissive = surface.emissive;
+    maps.team_colour = surface.team_colour;
+    light.roughness_factor = surface.roughness_factor;
+    light.metallic = surface.metallic;
+    light.emissive_strength = surface.emissive_strength;
+    return maps;
+}
+
+} // namespace
+
+Colour shade_surface(
+    Colour base,
+    const SurfaceMaps& maps,
+    int32_t texel_x,
+    int32_t texel_y,
+    int32_t base_width,
+    int32_t base_height,
+    const MapLight& light
+) noexcept {
+    if (!light.enabled || base.alpha == 0)
+        return base;
+    int red = base.red;
+    int green = base.green;
+    int blue = base.blue;
+    if (picture_ready(maps.team_colour)) {
+        const int column = map_texel(texel_x, base_width, static_cast<int>(maps.team_colour.width));
+        const int row = map_texel(texel_y, base_height, static_cast<int>(maps.team_colour.height));
+        const int mask = map_channel(maps.team_colour, column, row, 0);
+        red = (red * (255 - mask) + static_cast<int>(light.team.red) * mask) / 255;
+        green = (green * (255 - mask) + static_cast<int>(light.team.green) * mask) / 255;
+        blue = (blue * (255 - mask) + static_cast<int>(light.team.blue) * mask) / 255;
+    }
+    int normal_x = 0;
+    int normal_y = 127;
+    int normal_z = 0;
+    if (picture_ready(maps.normal)) {
+        const int column = map_texel(texel_x, base_width, static_cast<int>(maps.normal.width));
+        const int row = map_texel(texel_y, base_height, static_cast<int>(maps.normal.height));
+        normal_x = signed_byte(map_channel(maps.normal, column, row, 0));
+        normal_y = signed_byte(map_channel(maps.normal, column, row, 1));
+        normal_z = signed_byte(map_channel(maps.normal, column, row, 2));
+    }
+    const int sun_x = signed_byte(light.sun_x);
+    const int sun_y = signed_byte(light.sun_y);
+    const int sun_z = signed_byte(light.sun_z);
+    const int normal_length =
+        floor_sqrt(normal_x * normal_x + normal_y * normal_y + normal_z * normal_z);
+    const int sun_length = floor_sqrt(sun_x * sun_x + sun_y * sun_y + sun_z * sun_z);
+    const int facing = normal_x * sun_x + normal_y * sun_y + normal_z * sun_z;
+    int ndotl = 0;
+    // A positive dot needs both lengths, so the division below stays defined.
+    if (facing >= 1) {
+        ndotl = facing * 255 / (normal_length * sun_length);
+        ndotl = std::min(ndotl, 255);
+    }
+    const int shade = 40 + (215 * ndotl) / 255;
+    int rough = 255;
+    if (picture_ready(maps.roughness)) {
+        const int column = map_texel(texel_x, base_width, static_cast<int>(maps.roughness.width));
+        const int row = map_texel(texel_y, base_height, static_cast<int>(maps.roughness.height));
+        rough = map_channel(maps.roughness, column, row, 0);
+    }
+    rough = rough * static_cast<int>(light.roughness_factor) / 255;
+    const int smooth = 255 - rough;
+    const int highlight = ndotl > rough ? smooth * (ndotl - rough) / 255 : 0;
+    const int metal = light.metallic;
+    const auto lit_channel = [&](int channel) noexcept {
+        const int mixed = channel * (255 - metal) / 255 + 255 * metal / 255;
+        return mixed * shade / 255 + highlight;
+    };
+    int add_red = 0;
+    int add_green = 0;
+    int add_blue = 0;
+    if (picture_ready(maps.emissive)) {
+        const int column = map_texel(texel_x, base_width, static_cast<int>(maps.emissive.width));
+        const int row = map_texel(texel_y, base_height, static_cast<int>(maps.emissive.height));
+        // A strength byte of 255 is 16 times the picture, so 16 is once.
+        const int strength = light.emissive_strength * 16;
+        add_red = map_channel(maps.emissive, column, row, 0) * strength / 255;
+        add_green = map_channel(maps.emissive, column, row, 1) * strength / 255;
+        add_blue = map_channel(maps.emissive, column, row, 2) * strength / 255;
+    }
+    Colour out;
+    out.red = static_cast<uint8_t>(std::clamp(lit_channel(red) + add_red, 0, 255));
+    out.green = static_cast<uint8_t>(std::clamp(lit_channel(green) + add_green, 0, 255));
+    out.blue = static_cast<uint8_t>(std::clamp(lit_channel(blue) + add_blue, 0, 255));
+    out.alpha = base.alpha;
+    return out;
+}
+
+bool light_rgba(
+    uint32_t width,
+    uint32_t height,
+    std::span<const uint8_t> base,
+    const SurfaceMaps& maps,
+    const MapLight& light,
+    std::span<uint8_t> out
+) noexcept {
+    if (width == 0)
+        return false;
+    if (height == 0)
+        return false;
+    const std::size_t bytes = static_cast<std::size_t>(width) * height * bytes_per_pixel;
+    if (base.size() < bytes)
+        return false;
+    if (out.size() < bytes)
+        return false;
+    if (!light.enabled) {
+        for (std::size_t index = 0; index < bytes; ++index)
+            out[index] = base[index];
+        return true;
+    }
+    ++g_lit_shades;
+    for (uint32_t y = 0; y < height; ++y) {
+        for (uint32_t x = 0; x < width; ++x) {
+            const std::size_t offset = (static_cast<std::size_t>(y) * width + x) * bytes_per_pixel;
+            const Colour shaded = shade_surface(
+                Colour{base[offset], base[offset + 1], base[offset + 2], base[offset + 3]},
+                maps,
+                static_cast<int32_t>(x),
+                static_cast<int32_t>(y),
+                static_cast<int32_t>(width),
+                static_cast<int32_t>(height),
+                light
+            );
+            out[offset] = shaded.red;
+            out[offset + 1] = shaded.green;
+            out[offset + 2] = shaded.blue;
+            out[offset + 3] = shaded.alpha;
+        }
+    }
+    return true;
+}
+
+MapLight draw_light() noexcept {
+    return g_draw;
+}
+
+void bind_draw_light(const MapLight& light) noexcept {
+    g_draw = light;
+}
+
+void clear_draw_light() noexcept {
+    g_draw = MapLight{};
+}
+
+void bind_card_lookup(const Lookup* lookup) noexcept {
+    g_cards = lookup;
+}
+
+const Lookup* card_lookup() noexcept {
+    return g_cards;
+}
+
+uint64_t lit_shade_count() noexcept {
+    return g_lit_shades;
+}
+
+std::span<const uint8_t> lit_card_pixels(
+    std::span<const uint8_t> pixels,
+    uint32_t width,
+    std::string_view texture,
+    uint32_t height,
+    Colour team,
+    std::vector<uint8_t>& storage
+) {
+    MapLight light = draw_light();
+    const SurfaceMaps maps = maps_of(texture, light);
+    light.team = team;
+    if (!light.enabled)
+        return pixels;
+    if (width == 0)
+        return pixels;
+    if (height == 0)
+        return pixels;
+    const std::size_t bytes = static_cast<std::size_t>(width) * height;
+    if (bytes / width != static_cast<std::size_t>(height))
+        return pixels;
+    const std::size_t rgba = bytes * bytes_per_pixel;
+    if (rgba / bytes_per_pixel != bytes)
+        return pixels;
+    if (pixels.size() < rgba)
+        return pixels;
+    storage.resize(rgba);
+    if (!light_rgba(width, height, pixels, maps, light, storage))
+        return pixels;
+    return std::span<const uint8_t>(storage.data(), storage.size());
+}
+
+} // namespace oa::present::materials

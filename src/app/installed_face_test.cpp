@@ -1,22 +1,26 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The running game draws one installed face: Full 3D shows the picture,
-// Legacy 3D keeps the palette frame.
+// One program starts the game and asks it to draw an installed face.
+// Full 3D packs the lit picture. Legacy keeps the palette frame.
+// Software and Hardware 2D stay on the classic picture.
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
-#include <cerrno>
 #include <cstdio>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <spawn.h>
 #include <string>
-#include <string_view>
-#include <sys/wait.h>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <cerrno>
+#include <cstring>
+#include <spawn.h>
+#include <sys/wait.h>
+#endif
+
+#if !defined(_WIN32)
 extern char** environ;
 
 namespace {
@@ -93,11 +97,15 @@ int run_game(
 }
 
 } // namespace
+#endif
 
 int main(int argc, char** argv) {
     OA_CHECK(argc == 3);
     if (argc != 3)
         return oa::test::check_exit_status();
+#if defined(_WIN32)
+    OA_CHECK(false);
+#else
     const std::filesystem::path game(argv[1]);
     const std::filesystem::path data(argv[2]);
     const std::filesystem::path scratch = oa::test::make_scratch_directory("oa-installed-face-");
@@ -123,5 +131,6 @@ int main(int argc, char** argv) {
     OA_CHECK(status == 0);
     if (status != 0)
         std::fprintf(stderr, "installed face: the game exited %d\n", status);
+#endif
     return oa::test::check_exit_status();
 }

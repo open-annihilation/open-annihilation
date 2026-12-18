@@ -8,6 +8,7 @@
 #include "oa/formats/objects3d.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/materials.hpp"
+#include "oa/present/materials/lighting.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/renderer.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -162,6 +164,15 @@ void prepare(Stage& stage) {
 bool build(Stage& stage) {
     prepare(stage);
     stage.scene = {};
+    const bool built = live::build(stage.inputs, stage.scene, stage.error);
+    if (!built)
+        std::fprintf(stderr, "card picture: %s\n", stage.error.c_str());
+    return built;
+}
+
+/// Packs another frame into the atlas the last build left, so a second sun
+/// cannot reuse the rectangle the first sun placed.
+bool build_kept(Stage& stage) {
     const bool built = live::build(stage.inputs, stage.scene, stage.error);
     if (!built)
         std::fprintf(stderr, "card picture: %s\n", stage.error.c_str());
@@ -623,6 +634,76 @@ void check_the_rows() {
     }
 }
 
+struct SunGuard {
+    ~SunGuard() {
+        materials::clear_draw_light();
+        materials::bind_card_lookup(nullptr);
+    }
+};
+
+/// A side sun darkens the installed face. An up sun on the same atlas places
+/// the colour again, because the sun is part of the place's key. A normal
+/// that faces the side sun brings the colour back. A map with no sun does not.
+void check_a_lit_face() {
+    const SunGuard guard;
+    const Claims claims;
+    const std::vector<uint8_t> picture = solid(1, 1, 255, 0, 0);
+    const uint8_t shaded[4] = {40, 0, 0, 255};
+    const uint8_t full[4] = {255, 0, 0, 255};
+
+    Stage stage;
+    OA_CHECK(install(stage, "panel", 0, picture, 1, 1));
+    OA_CHECK(
+        stage.lookup.install_sun("dry", 255, 128, 128).status == materials::InstallStatus::installed
+    );
+    OA_CHECK(
+        stage.lookup.install_sun("sea", 128, 255, 128).status == materials::InstallStatus::installed
+    );
+    gpu::bind_drawing_replacements(&stage.lookup, "dry");
+    add_face(stage, "panel", 0, true, 0);
+    OA_CHECK(build(stage));
+    OA_CHECK(find_texel(stage.scene, shaded).has_value());
+    OA_CHECK(!find_texel(stage.scene, full).has_value());
+    OA_CHECK(stage.scene.installed_faces.size() == 1);
+
+    gpu::bind_drawing_replacements(&stage.lookup, "sea");
+    OA_CHECK(build_kept(stage));
+    OA_CHECK(find_texel(stage.scene, full).has_value());
+    OA_CHECK(stage.scene.installed_faces.size() == 2);
+
+    Stage faced;
+    OA_CHECK(install(faced, "panel", 0, picture, 1, 1));
+    const std::vector<uint8_t> facing_bytes{255, 128, 128, 255};
+    materials::Picture normal;
+    normal.width = 1;
+    normal.height = 1;
+    normal.pixels = facing_bytes;
+    const materials::Picture absent;
+    OA_CHECK(
+        faced.lookup.install_surface("panel", normal, absent, absent, absent, 255, 0, 0).status ==
+        materials::InstallStatus::installed
+    );
+    OA_CHECK(
+        faced.lookup.install_sun("dry", 255, 128, 128).status == materials::InstallStatus::installed
+    );
+    gpu::bind_drawing_replacements(&faced.lookup, "dry");
+    add_face(faced, "panel", 0, true, 0);
+    OA_CHECK(build(faced));
+    OA_CHECK(find_texel(faced.scene, full).has_value());
+    OA_CHECK(!find_texel(faced.scene, shaded).has_value());
+
+    Stage plain;
+    OA_CHECK(install(plain, "panel", 0, picture, 1, 1));
+    OA_CHECK(
+        plain.lookup.install_sun("dry", 255, 128, 128).status == materials::InstallStatus::installed
+    );
+    gpu::bind_drawing_replacements(&plain.lookup, "none");
+    add_face(plain, "panel", 0, true, 0);
+    OA_CHECK(build(plain));
+    OA_CHECK(find_texel(plain.scene, full).has_value());
+    OA_CHECK(!find_texel(plain.scene, shaded).has_value());
+}
+
 } // namespace
 
 int main() {
@@ -637,5 +718,6 @@ int main() {
     check_a_spare_block();
     check_the_atlas_height();
     check_the_rows();
+    check_a_lit_face();
     return oa::test::check_exit_status();
 }

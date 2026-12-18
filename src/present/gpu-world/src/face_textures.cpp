@@ -361,20 +361,26 @@ std::unique_ptr<materials::Lookup> enhanced_lookup(const renderer::Capabilities&
     return materials::make_lookup(replacements_apply(capabilities));
 }
 
-void bind_drawing_replacements(const materials::Lookup* lookup) noexcept {
-    if (lookup == nullptr) {
-        bound_replacements = nullptr;
-        return;
+void bind_drawing_replacements(
+    const materials::Lookup* lookup, std::string_view played_map
+) noexcept {
+    const materials::Lookup* bound = lookup;
+    if (bound == nullptr || bound->texture_count() == 0 ||
+        !replacements_apply(renderer::engine_session().claims(renderer::Path::live)))
+        bound = nullptr;
+    bound_replacements = bound;
+    materials::MapLight light{};
+    if (bound != nullptr) {
+        const materials::SunRecord sun = bound->sun(played_map);
+        if (sun.present) {
+            light.enabled = true;
+            light.sun_x = sun.x;
+            light.sun_y = sun.y;
+            light.sun_z = sun.z;
+        }
     }
-    if (lookup->texture_count() == 0) {
-        bound_replacements = nullptr;
-        return;
-    }
-    if (!replacements_apply(renderer::engine_session().claims(renderer::Path::live))) {
-        bound_replacements = nullptr;
-        return;
-    }
-    bound_replacements = lookup;
+    materials::bind_draw_light(light);
+    materials::bind_card_lookup(bound);
 }
 
 FacePicture card_face_picture(std::string_view name, bool team, uint16_t animated_frame) {

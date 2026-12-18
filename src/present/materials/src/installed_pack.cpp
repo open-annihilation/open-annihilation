@@ -9,6 +9,7 @@
 #include "oa/formats/content_needs.hpp"
 #include "oa/formats/graphics_pack.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
@@ -151,6 +152,87 @@ bool install_asset(
     return true;
 }
 
+/// A factor from 0 to 1, as a byte. 0 stays 0. 1 and above is 255.
+///
+/// @param value the factor
+/// @return the byte
+uint8_t scale_factor(double value) {
+    const int scaled = static_cast<int>(value * 255.0 + 0.5);
+    return static_cast<uint8_t>(std::clamp(scaled, 0, 255));
+}
+
+/// The rgba8 picture installed under `name`, copied so a later install cannot move it.
+///
+/// An unknown name, or a picture that is not rgba8, leaves `owned` empty.
+///
+/// @param lookup the lookup
+/// @param name the map's name; empty selects no picture
+/// @param[out] owned the copied bytes
+/// @return the picture, empty when the lookup has no such rgba8 texture
+Picture copied_map(const Lookup& lookup, std::string_view name, std::vector<uint8_t>& owned) {
+    owned.clear();
+    Picture picture;
+    if (name.empty())
+        return picture;
+    const ResolvedTexture resolved = lookup.texture(name, {});
+    if (!resolved.enhanced || resolved.picture.format != PixelFormat::rgba8)
+        return picture;
+    owned.assign(resolved.picture.pixels.begin(), resolved.picture.pixels.end());
+    picture.width = resolved.picture.width;
+    picture.height = resolved.picture.height;
+    picture.pixels = owned;
+    picture.format = PixelFormat::rgba8;
+    return picture;
+}
+
+/// Installs the manifest's materials and suns. Pictures are copied from textures already installed.
+///
+/// A map name that is not an installed rgba8 texture is an absent picture. The pack is refused
+/// when a name cannot be stored.
+///
+/// @param manifest the manifest
+/// @param source the pack id and priority
+/// @param lookup the lookup
+/// @param[out] error why a surface or a sun was not installed
+/// @return true when every surface and sun was installed
+bool install_surfaces(
+    const packs::Manifest& manifest, AssetSource source, Lookup& lookup, std::string& error
+) {
+    for (const packs::MaterialDecl& material : manifest.materials) {
+        std::vector<uint8_t> normal_bytes;
+        std::vector<uint8_t> roughness_bytes;
+        std::vector<uint8_t> emissive_bytes;
+        std::vector<uint8_t> team_bytes;
+        const Picture normal = copied_map(lookup, material.normal, normal_bytes);
+        const Picture roughness = copied_map(lookup, material.roughness, roughness_bytes);
+        const Picture emissive = copied_map(lookup, material.emissive, emissive_bytes);
+        const Picture team_colour = copied_map(lookup, material.team_colour, team_bytes);
+        const InstallResult result = lookup.install_surface(
+            material.original,
+            normal,
+            roughness,
+            emissive,
+            team_colour,
+            scale_factor(material.roughness_factor),
+            scale_factor(material.metallic),
+            scale_factor(material.emissive_strength / packs::max_emissive_strength),
+            source
+        );
+        if (result.status == InstallStatus::refused) {
+            error = "the pack's material was not installed";
+            return false;
+        }
+    }
+    for (const packs::SunDecl& sun : manifest.suns) {
+        const InstallResult result = lookup.install_sun(sun.map, sun.x, sun.y, sun.z, source);
+        if (result.status == InstallStatus::refused) {
+            error = "the pack's sun was not installed";
+            return false;
+        }
+    }
+    return true;
+}
+
 /// Reads a folder's manifest.
 ///
 /// @param folder the pack folder
@@ -188,6 +270,8 @@ bool install_manifest(
         if (!install_asset(folder, asset, source, lookup, error))
             return false;
     }
+    if (!install_surfaces(manifest, source, lookup, error))
+        return false;
     if (manifest.shader.empty())
         return true;
     fs::path shader_path;
@@ -208,12 +292,13 @@ bool install_manifest(
 /// @param folder the pack folder
 /// @param[out] error why it was not loaded
 /// @return the lookup, or null
-std::unique_ptr<Lookup> load_folder(const fs::path& folder, std::string& error) {
+std::unique_ptr<Lookup>
+load_folder(const fs::path& folder, std::string& error, std::size_t installed_byte_cap) {
     try {
         packs::Manifest manifest;
         if (!read_manifest_file(folder, manifest, error))
             return nullptr;
-        std::unique_ptr<Lookup> lookup = make_lookup(true);
+        std::unique_ptr<Lookup> lookup = std::make_unique<Lookup>(installed_byte_cap);
         if (!lookup) {
             error = "the picture does not claim programmable materials";
             return nullptr;
@@ -230,14 +315,17 @@ std::unique_ptr<Lookup> load_folder(const fs::path& folder, std::string& error) 
 } // namespace
 
 std::unique_ptr<Lookup> lookup_from_installed_folder(
-    const fs::path& folder, bool programmable_materials, std::string& error
+    const fs::path& folder,
+    bool programmable_materials,
+    std::string& error,
+    std::size_t installed_byte_cap
 ) {
     if (!programmable_materials) {
         error.clear();
         return nullptr;
     }
     error.clear();
-    return load_folder(folder, error);
+    return load_folder(folder, error, installed_byte_cap);
 }
 
 std::unique_ptr<Lookup> lookup_from_installed_folders(

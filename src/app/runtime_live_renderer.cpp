@@ -37,7 +37,10 @@
 #include "oa/platform/render_probe.hpp"
 #include "live_picture_replacements.hpp"
 #include "oa/app/package_install/oagfx.hpp"
+#include "oa/formats/graphics_pack/names.hpp"
+
 #include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/present/materials/lighting.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/renderer.hpp"
@@ -61,6 +64,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -1776,6 +1780,13 @@ bool Runtime::render_live_match_surface() {
             // it adds the lights too: the processor's lights find their
             // surfaces among the frame's own triangles.
             inputs.models_on_card = live_models_on_card();
+            // A headless frame has no device, so the card would pack no unit.
+            // This check still packs the commander's face into the atlas; the
+            // device draw is unchanged and, with no device, falls back.
+            if constexpr (!Parts::legacy) {
+                if (installed_face_check_)
+                    inputs.models_on_card = true;
+            }
             if constexpr (Parts::legacy) {
                 // Legacy 3D's shadow index encodings, which 0.9.3 took wherever
                 // it took the bodies' detail.
@@ -1842,7 +1853,7 @@ bool Runtime::render_live_match_surface() {
             inputs.bottom = prepared.crop[3];
             Parts::begin_root_prefix_bounds(inputs, parts.scene);
             resolve_root_prefix_fallbacks(models, inputs);
-            bind_live_picture_replacements(Parts::legacy, user_folder());
+            bind_live_picture_replacements(Parts::legacy, user_folder(), played_map_name());
             std::string error;
             Span building(Stage::scene_build);
             // A frame a check draws again on the card takes the scene drawn
@@ -1861,6 +1872,14 @@ bool Runtime::render_live_match_surface() {
                              : (turned_overlay_checked_ ? live.scene_built
                                                         : Parts::build(inputs, parts.scene, error));
             live.scene_built = built;
+            if (built && installed_face_check_) {
+                installed_face_atlas_ = parts.scene.texture_rgba;
+                installed_face_atlas_width_ = parts.scene.texture_width;
+                installed_face_atlas_height_ = parts.scene.texture_height;
+                // Legacy 3D keeps no replacement atlas. Full 3D does.
+                if constexpr (!Parts::legacy)
+                    installed_face_slots_ = parts.scene.installed_faces.size();
+            }
             // The windowless native check must reach a real hot kept-ground
             // producer, rather than accepting a compact path only in fixtures.
             // An ahead takeover and a first cut may legitimately use vertices.
@@ -3308,6 +3327,7 @@ void Runtime::draw_live_health_bars() {
 }
 
 int Runtime::check_installed_face() {
+    installed_face_check_ = true;
     namespace fs = std::filesystem;
     namespace model = oa::present::model;
     if (user_folder().empty())
@@ -3339,9 +3359,15 @@ int Runtime::check_installed_face() {
     if (live_renderer_active())
         throw std::runtime_error("installed face: the classic frame turned the camera");
 
-    std::string face_name;
+    std::vector<std::string> face_names;
     if (const MatchModels* models = drawn_match_models()) {
         for (const ModelDraw& draw : models->draws.models) {
+            if (draw.stand_in >= 0)
+                continue;
+            if (draw.model.unit == nullptr)
+                continue;
+            if (draw.model.unit->id != selected_match_unit_)
+                continue;
             if (draw.model.instance == nullptr)
                 continue;
             if (draw.model.prepared == nullptr)
@@ -3350,8 +3376,6 @@ int Runtime::check_installed_face() {
             const auto& prepared = *draw.model.prepared;
             const std::size_t objects = std::min(source.objects.size(), prepared.objects.size());
             for (std::size_t object = 0; object != objects; ++object) {
-                if (!face_name.empty())
-                    break;
                 const auto& source_faces = source.objects[object].primitives;
                 for (const model::PreparedPrimitive& face : prepared.objects[object].primitives) {
                     if ((face.flags & model::primitive_team) != 0)
@@ -3365,23 +3389,146 @@ int Runtime::check_installed_face() {
                     if (face.source_index >= source_faces.size())
                         continue;
                     const std::string& name = source_faces[face.source_index].texture_name;
-                    if (!name.empty()) {
-                        face_name = name;
-                        break;
+                    std::string stored;
+                    if (!oa::formats::graphics_pack::canonical_archive_name(name, stored))
+                        continue;
+                    if (stored != name)
+                        continue;
+                    bool seen = false;
+                    for (const std::string& earlier : face_names) {
+                        if (earlier == name) {
+                            seen = true;
+                            break;
+                        }
                     }
+                    if (!seen)
+                        face_names.push_back(name);
                 }
             }
         }
     }
-    if (face_name.empty())
+    if (face_names.empty())
         throw std::runtime_error("installed face: the commander has no fixed face");
+    const std::string& face_name = face_names.front();
 
     constexpr uint32_t edge = 4;
+    const std::size_t face_bytes = static_cast<std::size_t>(edge) * edge * 4;
     const fs::path pack = user_folder() /
                           fs::path(std::string(package_install::oagfx::graphics_folder_name)) /
                           "one-face";
-    fs::create_directories(pack);
-    {
+
+    auto use_renderer = [this](oa::ui::engine_settings::Renderer renderer) {
+        auto settings = engine_settings();
+        settings.allow_full_3d = true;
+        settings.set_renderer(renderer);
+        apply_engine_settings(settings);
+    };
+    auto require_classic = [this] {
+        if (live_renderer_active())
+            throw std::runtime_error("installed face: the classic frame turned the camera");
+    };
+    auto same_frame = [](const std::vector<uint8_t>& left, const std::vector<uint8_t>& right) {
+        if (left.size() != right.size())
+            return false;
+        return left == right;
+    };
+    auto count_texel = [this](uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha) {
+        const std::size_t width = installed_face_atlas_width_;
+        const std::size_t height = installed_face_atlas_height_;
+        const std::size_t bytes = width * height * 4;
+        if (installed_face_atlas_.size() < bytes)
+            return std::size_t{0};
+        std::size_t count = 0;
+        for (std::size_t index = 0; index + 3 < bytes; index += 4) {
+            if (installed_face_atlas_[index] != red)
+                continue;
+            if (installed_face_atlas_[index + 1] != green)
+                continue;
+            if (installed_face_atlas_[index + 2] != blue)
+                continue;
+            if (installed_face_atlas_[index + 3] != alpha)
+                continue;
+            ++count;
+        }
+        return count;
+    };
+    auto require_unlit_card = [&] {
+        const auto bound = oa::present::gpu_world::card_face_picture(face_name, false, 0);
+        if (!bound.truecolour)
+            throw std::runtime_error("installed face: the running frame did not bind the pack");
+        if (bound.width != edge)
+            throw std::runtime_error("installed face: the bound picture has the wrong size");
+        if (bound.height != edge)
+            throw std::runtime_error("installed face: the bound picture has the wrong size");
+        if (bound.pixels.size() != face_bytes)
+            throw std::runtime_error("installed face: the bound picture has the wrong size");
+        for (std::size_t index = 0; index != face_bytes; index += 4) {
+            const uint32_t got = uint32_t{bound.pixels[index]} |
+                                 (uint32_t{bound.pixels[index + 1]} << 8) |
+                                 (uint32_t{bound.pixels[index + 2]} << 16) |
+                                 (uint32_t{bound.pixels[index + 3]} << 24);
+            if (got != 0xFFB400FFu)
+                throw std::runtime_error("installed face: the bound picture is not the pack");
+        }
+    };
+    auto write_rgba = [&](const fs::path& path, uint8_t red, uint8_t green, uint8_t blue) {
+        std::ofstream picture(path, std::ios::binary);
+        const std::array<char, 4> texel{
+            static_cast<char>(red),
+            static_cast<char>(green),
+            static_cast<char>(blue),
+            static_cast<char>(255),
+        };
+        for (uint32_t texel_index = 0; texel_index != edge * edge; ++texel_index)
+            picture.write(texel.data(), static_cast<std::streamsize>(texel.size()));
+        if (!picture)
+            throw std::runtime_error("installed face: the pack picture was not written");
+    };
+    auto yaml_quote = [](const std::string& text) {
+        std::string quoted = "\"";
+        quoted.append(text);
+        quoted.push_back('"');
+        return quoted;
+    };
+    std::string sun_map;
+    if (!oa::formats::graphics_pack::canonical_archive_name(played_map_name(), sun_map))
+        throw std::runtime_error("installed face: the played map has no stored name");
+    const uint8_t local_player = match_local_player_;
+    const uint8_t other_player = static_cast<uint8_t>(local_player == 0 ? 1 : 0);
+    const uint8_t local_dot = oa::ui::hud::player_dot_color(match_->state(), local_player);
+    const uint8_t other_dot = oa::ui::hud::player_dot_color(match_->state(), other_player);
+    auto palette_channel = [&](uint8_t dot, int channel) {
+        const std::size_t at =
+            static_cast<std::size_t>(dot) * palette_entry_bytes + static_cast<std::size_t>(channel);
+        return match_palette_[at];
+    };
+    const uint8_t local_red = palette_channel(local_dot, 0);
+    const uint8_t local_green = palette_channel(local_dot, 1);
+    const uint8_t local_blue = palette_channel(local_dot, 2);
+    const uint8_t other_red = palette_channel(other_dot, 0);
+    const uint8_t other_green = palette_channel(other_dot, 1);
+    const uint8_t other_blue = palette_channel(other_dot, 2);
+    if (std::tie(local_red, local_green, local_blue) ==
+        std::tie(other_red, other_green, other_blue))
+        throw std::runtime_error("installed face: the two teams share a colour");
+    auto lit_byte = [](uint8_t channel, int shade) {
+        return static_cast<uint8_t>(static_cast<int>(channel) * shade / 255);
+    };
+    auto lit_blue = [](uint8_t channel, int shade) {
+        const int sum = static_cast<int>(channel) * shade / 255 + 100;
+        return static_cast<uint8_t>(std::min(sum, 255));
+    };
+    if (std::tuple<int, int, int>(
+            lit_byte(local_red, 255), lit_byte(local_green, 255), lit_blue(local_blue, 255)
+        ) == std::tuple<int, int, int>(10, 20, 130))
+        throw std::runtime_error("installed face: the team colour is the pack colour");
+    // maps: the normal, roughness, emissive and team pictures. sun: a direction.
+    // The up sun, with no maps, leaves the face bytes unchanged and still has
+    // to take a new atlas place, because the sun is part of the place's key.
+    uint8_t emissive_red = 0;
+    uint8_t emissive_blue = 100;
+    auto write_pack = [&](bool maps, bool sun, uint8_t x = {}, uint8_t y = {}, uint8_t z = {}) {
+        fs::create_directories(pack);
         std::ofstream manifest(pack / "oagfx.yaml", std::ios::binary);
         manifest << "oagfx: 1\n"
                     "id: one-face\n"
@@ -3390,76 +3537,297 @@ int Runtime::check_installed_face() {
                     "author:\n"
                     "  name: The Open Annihilation Authors\n"
                     "licence: Original work.\n"
-                    "assets:\n"
-                    "  - original: "
-                 << face_name
-                 << "\n"
-                    "    file: face.rgba\n"
-                    "    role: texture\n"
-                    "    format: rgba8\n"
-                    "    width: 4\n"
-                    "    height: 4\n";
+                    "assets:\n";
+        for (std::size_t index = 0; index != face_names.size(); ++index) {
+            const std::string file = "face" + std::to_string(index) + ".rgba";
+            write_rgba(pack / file, 255, 0, 180);
+            manifest << "  - original: " << yaml_quote(face_names[index])
+                     << "\n"
+                        "    file: "
+                     << file
+                     << "\n"
+                        "    role: texture\n"
+                        "    format: rgba8\n"
+                        "    width: 4\n"
+                        "    height: 4\n";
+        }
+        if (maps) {
+            write_rgba(pack / "normal.rgba", 255, 128, 128);
+            write_rgba(pack / "rough.rgba", 255, 255, 255);
+            write_rgba(pack / "emissive.rgba", emissive_red, 0, emissive_blue);
+            write_rgba(pack / "team.rgba", 255, 0, 0);
+            manifest << "  - original: maps/normal\n"
+                        "    file: normal.rgba\n"
+                        "    role: texture\n"
+                        "    format: rgba8\n"
+                        "    width: 4\n"
+                        "    height: 4\n"
+                        "  - original: maps/roughness\n"
+                        "    file: rough.rgba\n"
+                        "    role: texture\n"
+                        "    format: rgba8\n"
+                        "    width: 4\n"
+                        "    height: 4\n"
+                        "  - original: maps/emissive\n"
+                        "    file: emissive.rgba\n"
+                        "    role: texture\n"
+                        "    format: rgba8\n"
+                        "    width: 4\n"
+                        "    height: 4\n"
+                        "  - original: maps/team\n"
+                        "    file: team.rgba\n"
+                        "    role: texture\n"
+                        "    format: rgba8\n"
+                        "    width: 4\n"
+                        "    height: 4\n"
+                        "materials:\n";
+            for (const std::string& name : face_names) {
+                manifest << "  - original: " << yaml_quote(name)
+                         << "\n"
+                            "    base-colour: [10, 20, 30, 255]\n"
+                            "    normal: maps/normal\n"
+                            "    roughness: maps/roughness\n"
+                            "    emissive: maps/emissive\n"
+                            "    team-colour: maps/team\n"
+                            "    roughness-factor: 1\n"
+                            "    metallic: 0\n"
+                            "    emissive-strength: 1\n";
+            }
+        }
+        if (sun) {
+            manifest << "suns:\n"
+                        "  - map: "
+                     << yaml_quote(sun_map)
+                     << "\n"
+                        "    direction: ["
+                     << static_cast<unsigned>(x) << ", " << static_cast<unsigned>(y) << ", "
+                     << static_cast<unsigned>(z) << "]\n";
+        }
         if (!manifest)
             throw std::runtime_error("installed face: the pack manifest was not written");
-    }
-    {
-        std::ofstream picture(pack / "face.rgba", std::ios::binary);
-        const std::array<char, 4> texel{
-            static_cast<char>(255),
-            static_cast<char>(0),
-            static_cast<char>(180),
-            static_cast<char>(255),
-        };
-        for (uint32_t texel_index = 0; texel_index != edge * edge; ++texel_index)
-            picture.write(texel.data(), static_cast<std::streamsize>(texel.size()));
-        if (!picture)
-            throw std::runtime_error("installed face: the pack picture was not written");
-    }
+    };
 
-    const auto turn = [this] { return turn_live_camera(20.0F, -53.0F); };
-    if (!turn())
-        throw std::runtime_error("installed face: the camera did not turn");
-    const auto angles = live_camera_angles();
-    if (angles[0] != 20.0F)
-        throw std::runtime_error("installed face: the camera did not take the yaw");
-    if (angles[1] != -53.0F)
-        throw std::runtime_error("installed face: the camera did not take the pitch");
-    center_camera_on_unit(selected_match_unit_);
-
-    // The bind runs before the picture is drawn, so one turned frame is enough
-    // for the lookup, with or without a graphics device. The card test compares
-    // the pixels that frame puts on the card.
+    use_renderer(oa::ui::engine_settings::Renderer::software);
     render_match_surface();
-    const auto bound = oa::present::gpu_world::card_face_picture(face_name, false, 0);
-    const std::size_t bytes = static_cast<std::size_t>(edge) * edge * 4;
-    if (!bound.truecolour)
-        throw std::runtime_error("installed face: the running frame did not bind the pack");
-    if (bound.width != edge)
-        throw std::runtime_error("installed face: the bound picture has the wrong width");
-    if (bound.height != edge)
-        throw std::runtime_error("installed face: the bound picture has the wrong height");
-    if (bound.pixels.size() != bytes)
-        throw std::runtime_error("installed face: the bound picture has the wrong size");
-    std::size_t checked = 0;
-    for (std::size_t index = 0; index != bytes; index += 4) {
-        const uint32_t got =
-            uint32_t{bound.pixels[index]} | (uint32_t{bound.pixels[index + 1]} << 8) |
-            (uint32_t{bound.pixels[index + 2]} << 16) | (uint32_t{bound.pixels[index + 3]} << 24);
-        if (got != 0xFFB400FFu)
-            throw std::runtime_error("installed face: the bound picture is not the pack");
-        ++checked;
-    }
-    if (checked != bytes / 4)
-        throw std::runtime_error("installed face: the bound picture was not read");
+    require_classic();
+    const std::vector<uint8_t> software_rgb = match_world_cpu_.rgb;
+    use_renderer(oa::ui::engine_settings::Renderer::hardware_2d);
+    render_match_surface();
+    require_classic();
+    const std::vector<uint8_t> hardware_rgb = match_world_cpu_.rgb;
+
+    // A frame with no graphics device is marked failed and the camera is put
+    // back, so the next turned frame turns again before it is built. The pack
+    // is bound while that frame is built, including when the device is absent.
+    auto render_turned = [this] {
+        if (!turn_live_camera(20.0F, -53.0F))
+            throw std::runtime_error("installed face: the camera did not turn");
+        const auto angles = live_camera_angles();
+        if (angles[0] != 20.0F)
+            throw std::runtime_error("installed face: the camera did not take the yaw");
+        if (angles[1] != -53.0F)
+            throw std::runtime_error("installed face: the camera did not take the pitch");
+        center_camera_on_unit(selected_match_unit_);
+        render_match_surface();
+    };
+
+    use_renderer(oa::ui::engine_settings::Renderer::full_3d);
+    set_live_renderer_legacy(true);
+    render_turned();
+    const std::vector<uint8_t> legacy_rgb = match_world_cpu_.rgb;
+    if (oa::present::gpu_world::card_face_picture(face_name, false, 0).truecolour)
+        throw std::runtime_error("installed face: Legacy 3D bound a picture with no pack");
+
+    set_live_renderer_legacy(false);
+    render_turned();
+    if (oa::present::gpu_world::card_face_picture(face_name, false, 0).truecolour)
+        throw std::runtime_error("installed face: Full 3D bound a picture with no pack");
+
+    write_pack(true, false);
+    forget_live_picture_replacements();
+    render_turned();
+    require_unlit_card();
+    const std::size_t unlit_slots = installed_face_slots_;
+    if (count_texel(255, 0, 180, 255) < face_bytes / 4)
+        throw std::runtime_error("installed face: the atlas did not keep the unlit face");
+    if (count_texel(
+            lit_byte(local_red, 255), lit_byte(local_green, 255), lit_blue(local_blue, 255), 255
+        ) != 0)
+        throw std::runtime_error("installed face: a pack with no sun lit the face");
+
+    write_pack(false, true, 128, 255, 128);
+    forget_live_picture_replacements();
+    render_turned();
+    require_unlit_card();
+    if (installed_face_slots_ == unlit_slots)
+        throw std::runtime_error("installed face: a new sun reused the unlit face");
+
+    write_pack(true, true, 255, 128, 128);
+    forget_live_picture_replacements();
+    const auto shades_before = oa::present::materials::lit_shade_count();
+    render_turned();
+    require_unlit_card();
+    if (count_texel(
+            lit_byte(local_red, 255), lit_byte(local_green, 255), lit_blue(local_blue, 255), 255
+        ) < face_bytes / 4)
+        throw std::runtime_error("installed face: the atlas did not light the face");
+    if (oa::present::materials::lit_shade_count() == shades_before)
+        throw std::runtime_error("installed face: the frame did not light the face");
+    const auto shades_lit = oa::present::materials::lit_shade_count();
+    render_turned();
+    if (oa::present::materials::lit_shade_count() != shades_lit)
+        throw std::runtime_error("installed face: a face the atlas already held was lit again");
+
+    // The same sun, with the maps taken off, is a different place.
+    write_pack(false, true, 255, 128, 128);
+    forget_live_picture_replacements();
+    render_turned();
+    require_unlit_card();
+    if (count_texel(40, 0, 28, 255) < face_bytes / 4)
+        throw std::runtime_error("installed face: a changed surface reused the lit face");
+
+    // These two heights light the same texels: the normal has no height, and
+    // the squared heights match. Each still takes its own place in the atlas.
+    write_pack(true, true, 255, 128, 64);
+    forget_live_picture_replacements();
+    render_turned();
+    require_unlit_card();
+    if (count_texel(
+            lit_byte(local_red, 232), lit_byte(local_green, 232), lit_blue(local_blue, 232), 255
+        ) < face_bytes / 4)
+        throw std::runtime_error("installed face: the low sun did not light the face");
+    const std::size_t low_sun_slots = installed_face_slots_;
+    write_pack(true, true, 255, 128, 192);
+    forget_live_picture_replacements();
+    render_turned();
+    require_unlit_card();
+    if (installed_face_slots_ == low_sun_slots)
+        throw std::runtime_error("installed face: two suns shared one atlas place");
 
     set_live_renderer_legacy(true);
-    // One turned frame binds Legacy 3D's empty lookup, with or without a device.
-    if (!live_renderer_active() && !turn())
-        throw std::runtime_error("installed face: Legacy 3D did not turn");
-    render_match_surface();
-    const auto legacy_picture = oa::present::gpu_world::card_face_picture(face_name, false, 0);
-    if (legacy_picture.truecolour)
+    render_turned();
+    if (!same_frame(legacy_rgb, match_world_cpu_.rgb))
+        throw std::runtime_error("installed face: Legacy 3D changed when a pack was installed");
+    if (oa::present::gpu_world::card_face_picture(face_name, false, 0).truecolour)
         throw std::runtime_error("installed face: Legacy 3D kept the replacement");
+
+    std::ignore = turn_live_camera(0.0F, 0.0F);
+    set_live_renderer_legacy(false);
+    if (live_renderer_active())
+        throw std::runtime_error("installed face: the camera did not return to the classic view");
+    // The turned frames may have pulled the view. The classic snapshots were
+    // taken centered on the commander, so these frames are too.
+    center_camera_on_unit(selected_match_unit_);
+    use_renderer(oa::ui::engine_settings::Renderer::software);
+    render_match_surface();
+    require_classic();
+    if (!same_frame(software_rgb, match_world_cpu_.rgb))
+        throw std::runtime_error("installed face: Software changed when a pack was installed");
+    use_renderer(oa::ui::engine_settings::Renderer::hardware_2d);
+    render_match_surface();
+    require_classic();
+    if (!same_frame(hardware_rgb, match_world_cpu_.rgb))
+        throw std::runtime_error("installed face: Hardware 2D changed when a pack was installed");
+
+    // The places the commander's unlit faces take in an emptied atlas.
+    use_renderer(oa::ui::engine_settings::Renderer::full_3d);
+    set_live_renderer_legacy(false);
+    write_pack(true, false);
+    forget_live_picture_replacements();
+    drop_live_team_frames();
+    render_turned();
+    require_unlit_card();
+    const std::size_t one_team_unlit_slots = installed_face_slots_;
+    write_pack(true, true, 255, 128, 192);
+    forget_live_picture_replacements();
+    render_turned();
+
+    const sim::unit_spawn::Slot* commander = nullptr;
+    for (const auto& slot : match_->world().slots) {
+        if (slot.unit == nullptr)
+            continue;
+        if (slot.unit_index == selected_match_unit_) {
+            commander = &slot;
+            break;
+        }
+    }
+    if (commander == nullptr)
+        throw std::runtime_error("installed face: the commander is not on the map");
+    const auto map_w = static_cast<int32_t>(selected_tnt_->tile_width * 32U);
+    const auto commander_x = static_cast<int32_t>(commander->unit->position[0] >> 16);
+    const auto commander_z = static_cast<int32_t>(commander->unit->position[2] >> 16);
+    int32_t placed_x = commander_x + 96;
+    if (placed_x > map_w - 48)
+        placed_x = commander_x - 96;
+    if (placed_x < 48)
+        throw std::runtime_error("installed face: the second team has no room");
+    oa::sim::unit_spawn::Request request;
+    request.player = other_player;
+    request.type = commander->record.type_index;
+    request.finished = true;
+    request.state = kGroundOccupancyState;
+    request.position = {
+        static_cast<uint32_t>(placed_x) << 16,
+        static_cast<uint32_t>(match_->map_height(
+            static_cast<uint32_t>(placed_x) << 16, static_cast<uint32_t>(commander_z) << 16
+        )) << 16,
+        static_cast<uint32_t>(commander_z) << 16
+    };
+    auto* placed = match_->create(request);
+    if (placed == nullptr)
+        throw std::runtime_error("installed face: the second team was not placed");
+    if (placed->unit == nullptr)
+        throw std::runtime_error("installed face: the second team was not placed");
+    placed->unit->object_present = true;
+    use_renderer(oa::ui::engine_settings::Renderer::full_3d);
+    set_live_renderer_legacy(false);
+    const auto shades_one_team = oa::present::materials::lit_shade_count();
+    render_turned();
+    if (count_texel(
+            lit_byte(local_red, 232), lit_byte(local_green, 232), lit_blue(local_blue, 232), 255
+        ) < face_bytes / 4)
+        throw std::runtime_error("installed face: the first team's face is not lit");
+    if (count_texel(
+            lit_byte(other_red, 232), lit_byte(other_green, 232), lit_blue(other_blue, 232), 255
+        ) < face_bytes / 4)
+        throw std::runtime_error("installed face: the second team's face is not lit");
+    if (oa::present::materials::lit_shade_count() == shades_one_team)
+        throw std::runtime_error("installed face: the second team reused the first team's face");
+
+    // The same sun and a different emissive picture take a new place.
+    const auto shades_emissive = oa::present::materials::lit_shade_count();
+    emissive_red = 100;
+    emissive_blue = 0;
+    write_pack(true, true, 255, 128, 192);
+    forget_live_picture_replacements();
+    render_turned();
+    if (oa::present::materials::lit_shade_count() == shades_emissive)
+        throw std::runtime_error("installed face: a new emissive map reused the lit face");
+
+    // With no sun, each team's face is the stored picture, so the two teams
+    // need no more places than the commander alone did.
+    write_pack(true, false);
+    forget_live_picture_replacements();
+    drop_live_team_frames();
+    render_turned();
+    require_unlit_card();
+    if (installed_face_slots_ != one_team_unlit_slots)
+        throw std::runtime_error("installed face: with no sun, a team took a place of its own");
+
+    // A Full 3D frame with the check clear must not copy the atlas it is handed.
+    installed_face_check_ = false;
+    installed_face_atlas_.clear();
+    installed_face_atlas_width_ = 0;
+    render_turned();
+    if (!installed_face_atlas_.empty())
+        throw std::runtime_error("installed face: a switched-off check copied the atlas");
+    if (installed_face_atlas_width_ != 0)
+        throw std::runtime_error("installed face: a switched-off check copied the atlas");
+    installed_face_slots_ = 0;
+    render_turned();
+    if (installed_face_slots_ != 0)
+        throw std::runtime_error("installed face: a switched-off check still packed a face");
+
     std::cout << "installed face: " << face_name << " bound\n";
     return 0;
 }

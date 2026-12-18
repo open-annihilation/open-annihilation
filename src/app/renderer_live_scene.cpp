@@ -20,9 +20,12 @@
 #include "oa/present/rle.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/gpu_world/model_meshes.hpp"
+#include "oa/present/materials/lighting.hpp"
+#include "oa/ui/hud/shared_views.hpp"
 #include "oa/base/float_precision.hpp"
 
 #include <algorithm>
+#include <initializer_list>
 #include <bit>
 #include <array>
 #include <atomic>
@@ -7081,14 +7084,80 @@ void unit_marker(
     ++pass.list.drawn;
 }
 
+/// The palette colour a team's mask mixes in. An absent palette mixes black.
+///
+/// @param in the frame
+/// @param team the team's colour number
+/// @return red, green, blue and alpha
+present::materials::Colour team_draw_colour(const Inputs& in, uint8_t team) noexcept {
+    present::materials::Colour colour{};
+    if (in.palette == nullptr)
+        return colour;
+    const uint8_t index = oa::ui::hud::colour_dot_index(team);
+    const std::size_t at = static_cast<std::size_t>(index) * palette_entry_bytes;
+    colour.red = (*in.palette)[at];
+    colour.green = (*in.palette)[at + 1];
+    colour.blue = (*in.palette)[at + 2];
+    return colour;
+}
+
+/// The atlas key of one face.
+///
+/// With the frame's sun off the face is packed as stored, and the key is its
+/// size and bytes alone, so teams share one place. With the sun on, the key
+/// also holds the sun, the unit's team colour and the surface stored for its
+/// texture, so a face lit under one map's sun or for one team is not reused
+/// for another.
+///
+/// @param pixels the unlit bytes
+/// @param width the picture's width
+/// @param height its height
+/// @param texture the texture's name
+/// @param team the colour the mask mixes in
+/// @return the key
+uint64_t face_place_digest(
+    std::span<const uint8_t> pixels,
+    uint32_t width,
+    uint32_t height,
+    std::string_view texture,
+    present::materials::Colour team
+) {
+    const std::size_t bytes = static_cast<std::size_t>(width) * height * 4;
+    uint64_t digest = mix_word(hash_start, width);
+    digest = mix_word(digest, height);
+    digest = mix_bytes(digest, pixels.size() < bytes ? pixels : pixels.first(bytes));
+    const present::materials::MapLight sun = present::materials::draw_light();
+    if (!sun.enabled)
+        return digest;
+    const uint8_t sun_bytes[3] = {sun.sun_x, sun.sun_y, sun.sun_z};
+    digest = mix_bytes(digest, sun_bytes);
+    const uint8_t team_bytes[4] = {team.red, team.green, team.blue, team.alpha};
+    digest = mix_bytes(digest, team_bytes);
+    const present::materials::Lookup* lookup = present::materials::card_lookup();
+    if (lookup == nullptr)
+        return digest;
+    const present::materials::SurfaceRecord surface = lookup->surface(texture);
+    const uint8_t factors[3] = {
+        surface.roughness_factor, surface.metallic, surface.emissive_strength
+    };
+    digest = mix_bytes(digest, factors);
+    for (const present::materials::Picture* map :
+         {&surface.normal, &surface.roughness, &surface.emissive, &surface.team_colour}) {
+        digest = mix_word(digest, map->width);
+        digest = mix_word(digest, map->height);
+        digest = mix_bytes(digest, map->pixels);
+    }
+    return digest;
+}
+
 /// The atlas places of the colours and frames the models pass has found
 /// this frame, which its draws on the card and in the vertices share.
 struct ModelMaterials {
     std::array<std::optional<AtlasRect>, 256>& colors;
     std::unordered_map<const Sprite*, AtlasRect>& textures;
-    /// A replacement packed earlier in this pass, by its bytes, so one
-    /// picture is placed once. The atlas keeps the rectangle by digest.
-    std::unordered_map<const uint8_t*, AtlasRect> replacements;
+    /// A replacement packed earlier in this pass, by the face's atlas key, so
+    /// one picture, sun, surface and team is placed once.
+    std::unordered_map<uint64_t, AtlasRect> replacements;
 };
 
 /// Returns where a type's textures for a team start in the frame's model
@@ -7114,18 +7183,20 @@ uint32_t card_table(ModelCards& cards, uint32_t type, std::size_t slots, uint8_t
 
 /// Packs a truecolour replacement at its own size, or finds one already packed.
 ///
-/// The rectangle is kept apart from palette materials. A picture the rows
-/// cannot hold returns null, and the face keeps its palette frame. A pass
-/// that may not pack stops when the picture is not yet packed (Unpacked).
-/// The bytes are copied as stored.
+/// `digest` is the face's atlas key. The rectangle is kept apart from palette
+/// materials. A picture the rows cannot hold returns null, and the face keeps
+/// its palette frame. A pass that may not pack stops when the picture is not
+/// yet packed (Unpacked). The bytes are copied as stored.
 ///
 /// @param[in,out] pass the models pass
 /// @param width the picture's width
 /// @param height its height
 /// @param pixels packed red, green, blue, alpha
+/// @param digest the atlas key of the unlit face, the sun, the surface and the team
 /// @return the rectangle, or null when the picture cannot be packed
-std::optional<AtlasRect>
-replacement_material(Pass& pass, uint32_t width, uint32_t height, std::span<const uint8_t> pixels) {
+std::optional<AtlasRect> replacement_material(
+    Pass& pass, uint32_t width, uint32_t height, std::span<const uint8_t> pixels, uint64_t digest
+) {
     auto& scene = pass.scene;
     if (width == 0)
         return std::nullopt;
@@ -7136,9 +7207,6 @@ replacement_material(Pass& pass, uint32_t width, uint32_t height, std::span<cons
     const std::size_t bytes = static_cast<std::size_t>(width) * height * channels;
     if (pixels.size() < bytes)
         return std::nullopt;
-    uint64_t digest = mix_word(hash_start, width);
-    digest = mix_word(digest, height);
-    digest = mix_bytes(digest, pixels.first(bytes));
     if (const auto found = scene.installed_faces.find(digest); found != scene.installed_faces.end())
         return found->second.width == 0 ? std::nullopt : std::optional<AtlasRect>{found->second};
     if (!pass.packing)
@@ -7211,14 +7279,29 @@ void find_card_slot(
             present::gpu_world::card_face_picture(slot.texture_name, team_face, animated_frame);
         std::optional<AtlasRect> replaced;
         if (picture.truecolour) {
-            const auto cached = materials.replacements.find(picture.pixels.data());
+            const present::materials::Colour team_colour = team_draw_colour(in, team);
+            const uint64_t place = face_place_digest(
+                picture.pixels, picture.width, picture.height, slot.texture_name, team_colour
+            );
+            const auto cached = materials.replacements.find(place);
+            const auto kept = pass.scene.installed_faces.find(place);
             if (cached != materials.replacements.end())
                 replaced = cached->second;
+            else if (kept != pass.scene.installed_faces.end() && kept->second.width)
+                replaced = materials.replacements.emplace(place, kept->second).first->second;
             else {
-                replaced =
-                    replacement_material(pass, picture.width, picture.height, picture.pixels);
+                std::vector<uint8_t> lit_storage;
+                const std::span<const uint8_t> packed = present::materials::lit_card_pixels(
+                    picture.pixels,
+                    picture.width,
+                    slot.texture_name,
+                    picture.height,
+                    team_colour,
+                    lit_storage
+                );
+                replaced = replacement_material(pass, picture.width, picture.height, packed, place);
                 if (replaced)
-                    materials.replacements.emplace(picture.pixels.data(), *replaced);
+                    materials.replacements.emplace(place, *replaced);
             }
         }
         if (replaced) {

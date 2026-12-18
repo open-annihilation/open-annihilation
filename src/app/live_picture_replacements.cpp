@@ -12,6 +12,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <string_view>
 
 namespace {
 
@@ -26,8 +27,30 @@ oa::present::renderer::Capabilities claims_of_legacy_picture(void*) {
 } // namespace
 
 namespace oa::app {
+namespace {
 
-void bind_live_picture_replacements(bool legacy, const std::filesystem::path& user) {
+struct Held {
+    bool resolved{false};
+    std::filesystem::path graphics{};
+    std::unique_ptr<oa::present::materials::Lookup> lookup{};
+};
+
+Held& held_replacements() {
+    static Held held;
+    return held;
+}
+
+} // namespace
+
+void forget_live_picture_replacements() {
+    // The next bind reads the folder again. The lookup stays until that read
+    // replaces it, so a caller cannot use the pointer after it was freed.
+    held_replacements().resolved = false;
+}
+
+void bind_live_picture_replacements(
+    bool legacy, const std::filesystem::path& user, std::string_view played_map
+) {
     const auto which = legacy ? oa::ui::engine_settings::Renderer::legacy_3d
                               : oa::ui::engine_settings::Renderer::full_3d;
     note_engine_picture(which);
@@ -45,17 +68,11 @@ void bind_live_picture_replacements(bool legacy, const std::filesystem::path& us
         session.add(oa::present::renderer::Path::live, hooks);
     }
     if (legacy || !gpu::replacements_apply(session.claims(oa::present::renderer::Path::live))) {
-        gpu::bind_drawing_replacements(nullptr);
+        gpu::bind_drawing_replacements(nullptr, played_map);
         return;
     }
 
-    struct Held {
-        bool resolved{false};
-        std::filesystem::path graphics;
-        std::unique_ptr<oa::present::materials::Lookup> lookup;
-    };
-
-    static Held held;
+    Held& held = held_replacements();
     const std::filesystem::path graphics =
         user / std::filesystem::path(oa::app::package_install::oagfx::graphics_folder_name);
     if (!held.resolved || held.graphics != graphics) {
@@ -63,7 +80,7 @@ void bind_live_picture_replacements(bool legacy, const std::filesystem::path& us
         held.graphics = graphics;
         held.resolved = true;
     }
-    gpu::bind_drawing_replacements(held.lookup.get());
+    gpu::bind_drawing_replacements(held.lookup.get(), played_map);
 }
 
 } // namespace oa::app

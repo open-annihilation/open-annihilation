@@ -29,10 +29,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -1129,6 +1131,7 @@ void check_replacement_policy() {
     materials::Lookup none;
     OA_CHECK(none.texture_count() == 0);
     bind_drawing_replacements(&none);
+    OA_CHECK(materials::card_lookup() == nullptr);
     OA_CHECK(!card_face_picture("body", false, 0).truecolour);
     bind_drawing_replacements(&lookup);
 
@@ -1496,6 +1499,51 @@ assets:
     }
 }
 
+/// The played map's sun is the one the card bakes with. Another map, an empty
+/// name, or no lookup leaves the sun off.
+void check_the_played_map_sun() {
+    const LiveClaimsGuard guard;
+    oa::present::renderer::Capabilities full;
+    full.programmable_materials = true;
+    full.uses_card = true;
+    set_live_claims(full);
+
+    materials::Lookup lookup;
+    const std::vector<uint8_t> red{255, 0, 0, 255};
+    materials::TextureAsset asset;
+    asset.name = "panel";
+    asset.picture = {1, 1, red};
+    OA_CHECK(lookup.install(asset).status == materials::InstallStatus::installed);
+    OA_CHECK(
+        lookup.install_sun("dry", 255, 128, 128).status == materials::InstallStatus::installed
+    );
+
+    bind_drawing_replacements(&lookup, "dry");
+    const materials::MapLight on = materials::draw_light();
+    OA_CHECK(on.enabled);
+    OA_CHECK(on.sun_x == 255);
+    OA_CHECK(on.sun_y == 128);
+    OA_CHECK(on.sun_z == 128);
+    std::vector<uint8_t> storage;
+    const std::span<const uint8_t> lit =
+        materials::lit_card_pixels(red, 1, "panel", 1, {}, storage);
+    OA_CHECK(lit.size() == 4);
+    if (lit.size() == 4) {
+        OA_CHECK(lit[0] == 40);
+        OA_CHECK(lit[1] == 0);
+        OA_CHECK(lit[2] == 0);
+        OA_CHECK(lit[3] == 255);
+    }
+
+    bind_drawing_replacements(&lookup, "sea");
+    OA_CHECK(!materials::draw_light().enabled);
+    bind_drawing_replacements(&lookup, {});
+    OA_CHECK(!materials::draw_light().enabled);
+    bind_drawing_replacements(nullptr, "dry");
+    OA_CHECK(!materials::draw_light().enabled);
+    OA_CHECK(materials::card_lookup() == nullptr);
+}
+
 } // namespace
 
 int main() {
@@ -1505,5 +1553,6 @@ int main() {
     check_replacement_policy();
     test_an_installed_pack_changes_one_frame();
     check_the_graphics_folder();
+    check_the_played_map_sun();
     return oa::test::check_exit_status();
 }

@@ -210,6 +210,7 @@ void test_every_field() {
         OA_CHECK(manifest.assets[1].frame == -1);
     }
     OA_CHECK(manifest.materials.size() == 1);
+    OA_CHECK(manifest.suns.empty());
     if (manifest.materials.size() == 1) {
         const pack::MaterialDecl& material = manifest.materials[0];
         OA_CHECK(material.base == "textures/armcom.rgba");
@@ -255,6 +256,7 @@ void test_the_example_pack() {
     OA_CHECK(manifest.requires_engine.empty());
     OA_CHECK(manifest.assets.size() == 6);
     OA_CHECK(manifest.materials.size() == 1);
+    OA_CHECK(manifest.suns.empty());
     OA_CHECK(manifest.shader == "shaders/surface.glsl");
     int textures = 0;
     int models = 0;
@@ -585,6 +587,105 @@ void test_a_colon_in_a_path_is_refused() {
     OA_CHECK(saw_colon);
 }
 
+/// A sun is the played map's name and three whole numbers. 0 and 255 are in
+/// range. 256 is not, a missing direction is not, and a key the standard does
+/// not name leaves the caller's manifest unchanged.
+void test_a_sun() {
+    const std::string text = std::string{kSmall} + "suns:\n"
+                                                   "  - map: maps/dry\n"
+                                                   "    direction: [255, 0, 128]\n";
+    pack::Manifest manifest;
+    std::vector<pack::Problem> problems;
+    OA_CHECK(pack::read_manifest(as_bytes(text), manifest, problems));
+    OA_CHECK(problems.empty());
+    OA_CHECK(manifest.suns.size() == 1);
+    if (manifest.suns.size() == 1) {
+        OA_CHECK(manifest.suns[0].map == "maps/dry");
+        OA_CHECK(manifest.suns[0].x == 255);
+        OA_CHECK(manifest.suns[0].y == 0);
+        OA_CHECK(manifest.suns[0].z == 128);
+    }
+
+    pack::Manifest kept;
+    kept.id = "keep";
+    const std::string high = std::string{kSmall} + "suns:\n"
+                                                   "  - map: maps/dry\n"
+                                                   "    direction: [256, 0, 0]\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(high), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    OA_CHECK(kept.suns.empty());
+
+    // A direction that is not a whole number leaves the caller's manifest as it was.
+    const std::string fraction = std::string{kSmall} + "suns:\n"
+                                                       "  - map: maps/dry\n"
+                                                       "    direction: [1.5, 128, 128]\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(fraction), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    OA_CHECK(kept.suns.empty());
+    OA_CHECK(problems.size() == 2);
+
+    const std::string missing = std::string{kSmall} + "suns:\n"
+                                                      "  - map: maps/dry\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(missing), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    OA_CHECK(kept.suns.empty());
+
+    const std::string unknown = std::string{kSmall} + "suns:\n"
+                                                      "  - map: maps/dry\n"
+                                                      "    direction: [255, 128, 128]\n"
+                                                      "    brand: 1\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(unknown), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    OA_CHECK(kept.suns.empty());
+
+    const pack::SunDecl unset;
+    OA_CHECK(unset.x == 128);
+    OA_CHECK(unset.y == 128);
+    OA_CHECK(unset.z == 128);
+
+    auto suns_text = [](int count, bool spoil_last) {
+        std::string many = std::string{kSmall} + "suns:\n";
+        for (int index = 0; index < count; ++index) {
+            if (spoil_last && index + 1 == count) {
+                many += "  - 1\n";
+                continue;
+            }
+            many += "  - map: maps/m";
+            many += std::to_string(index);
+            many += "\n    direction: [128, 128, 128]\n";
+        }
+        return many;
+    };
+    pack::Manifest full;
+    problems.clear();
+    OA_CHECK(pack::read_manifest(as_bytes(suns_text(4096, false)), full, problems));
+    OA_CHECK(problems.empty());
+    OA_CHECK(full.suns.size() == 4096);
+    if (full.suns.size() == 4096) {
+        OA_CHECK(full.suns.front().x == 128);
+        OA_CHECK(full.suns.back().map == "maps/m4095");
+    }
+    // One past the cap is refused for the count alone. The last entry is not a
+    // sun, and that fault stays unread: the list stopped at the cap.
+    pack::Manifest overflow;
+    overflow.id = "keep";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(suns_text(4097, true)), overflow, problems));
+    OA_CHECK(overflow.id == "keep");
+    OA_CHECK(overflow.suns.empty());
+    OA_CHECK(problems.size() == 1);
+    bool capped = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.message.find("at most") != std::string::npos)
+            capped = true;
+    }
+    OA_CHECK(capped);
+}
+
 } // namespace
 
 int main() {
@@ -597,5 +698,6 @@ int main() {
     test_four_kinds_agree();
     test_hostile_manifests();
     test_a_colon_in_a_path_is_refused();
+    test_a_sun();
     return oa::test::check_exit_status();
 }

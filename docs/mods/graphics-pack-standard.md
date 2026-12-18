@@ -297,23 +297,27 @@ Each material is a mapping. One material per `original`. A map name is a
 stored name, under the same rules as an `original`. It need not be a file in
 the pack. An empty string is refused: leave the key out.
 
-Every field in this table is recorded. No picture reads any of them. A draw
-of a face reads the texture asset by its sequence name. It does not read the
-material. The fields stay in the manifest so a later picture can use them
-without a new key.
+Every field in this table is recorded. Full 3D's card bake reads `normal`,
+`roughness`, `emissive`, `team-colour`, `roughness-factor`, `metallic` and
+`emissive-strength` when the map being played has a sun in
+[Suns](#suns). The team-colour mask mixes the colour of the unit's team.
+With no sun, a face stays the texture asset. Software, Hardware 2D and
+Legacy 3D do not read a material. `base`, `base-colour`, `tiling`, `blend`,
+`two-sided`, `format`, `frames`, `team-range` and `map-role` stay recorded,
+and no picture reads them.
 
 | Key | Required | What it holds |
 | --- | --- | --- |
 | `original` | yes | the stored name the material restates |
 | `base` | no | the base map; recorded, not used by any picture |
-| `normal` | no | the normal map; recorded, not used by any picture |
-| `roughness` | no | the roughness map; recorded, not used by any picture |
-| `emissive` | no | the emissive map; recorded, not used by any picture |
-| `team-colour` | no | the team-colour map; recorded, not used by any picture |
+| `normal` | no | the normal map; Full 3D's card bake reads it when the played map has a sun |
+| `roughness` | no | the roughness map; Full 3D's card bake reads it when the played map has a sun |
+| `emissive` | no | the emissive map; Full 3D's card bake reads it when the played map has a sun |
+| `team-colour` | no | the team-colour mask; Full 3D's card bake reads it when the played map has a sun |
 | `base-colour` | no | four whole numbers from 0 to 255, red, green, blue, alpha; the default is 255, 255, 255, 255; recorded, not used by any picture |
-| `roughness-factor` | no | a number from 0 to 1; the default is 1; recorded, not used by any picture |
-| `metallic` | no | a number from 0 to 1; the default is 0; recorded, not used by any picture |
-| `emissive-strength` | no | a number from 0 to 16; the default is 0; recorded, not used by any picture |
+| `roughness-factor` | no | a number from 0 to 1; the default is 1; Full 3D's card bake reads it when the played map has a sun |
+| `metallic` | no | a number from 0 to 1; the default is 0; Full 3D's card bake reads it when the played map has a sun |
+| `emissive-strength` | no | a number from 0 to 16; the default is 0; Full 3D's card bake reads it when the played map has a sun |
 | `tiling` | no | a number greater than 0 and at most 64; the default is 1; recorded, not used by any picture |
 | `blend` | no | `opaque`, `cutout`, `alpha` or `additive`; the default is `opaque`; recorded, not used by any picture |
 | `two-sided` | no | `true` or `false`; the default is `false`; recorded, not used by any picture |
@@ -329,10 +333,27 @@ material names no team range.
 `map-role` may name `base`, `normal`, `roughness`, `emissive` and
 `team-colour`. The defaults are colour, data, data, colour and colour.
 
+## Suns
+
+Each sun is a mapping. One sun per `map`. The map name is a stored name,
+under the same rules as an `original`. Full 3D's card bake lights a face
+when the map being played has a sun here. Software, Hardware 2D and Legacy
+3D do not read it. With no sun for that map, the face stays the texture asset.
+
+| Key | Required | What it holds |
+| --- | --- | --- |
+| `map` | yes | the played map's stored name |
+| `direction` | yes | three whole numbers from 0 to 255; 128 is zero |
+
+A byte of 255 is the positive end and 0 the negative end. The example pack
+names no sun, so a face it replaces stays the picture.
+
 ## What a lookup keeps
 
 A lookup stores at most 256 MiB of one picture or model, and at most 512 MiB
-installed in total. An exact frame or team beats an unframed picture, even
+installed in total. A surface's extra pictures are stored with that texture
+and count toward the byte cap. A sun is stored by the map's name and adds no
+picture bytes. An exact frame or team beats an unframed picture, even
 when the unframed picture comes from a pack with a higher priority. Among
 matches of the same kind, priority and then install order decide.
 

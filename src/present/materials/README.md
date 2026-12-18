@@ -2,8 +2,8 @@
 
 How a surface is drawn, and which picture or model stands in for an original
 one. Presentation only: nothing here writes the simulation, a saved game, or
-a random stream. The picture the game presents does not ask this module
-anything, so with no enhanced asset installed that picture stays the original.
+a random stream. With no enhanced asset installed, a resolve returns the
+original picture. With the frame's sun off, a lit picture stays that picture.
 
 ## Entry points
 
@@ -46,6 +46,36 @@ library `oa-present-materials`.
 The lookup does not open files. The caller passes each asset's name and
 bytes, and those stay valid until `install` returns.
 
+## Lighting
+
+Header `include/oa/present/materials/lighting.hpp`.
+
+- `MapLight` is the sun the frame is drawing with, and the scalar factors a
+  stored surface carries. A sun byte is 128 at zero. `enabled` false leaves
+  a texel as it was. The frame's sun starts disabled.
+- `shade_surface` mixes a team-colour mask, faces the sun with the normal
+  (straight up when that picture is absent), keeps a little colour on a
+  side-on surface, adds a highlight on a smooth surface, moves metal toward
+  white, and adds the emissive picture. A texel of alpha 0 is not lit.
+  Alpha is unchanged. With the sun off it returns the texel unchanged.
+- `light_rgba` writes that picture. With the sun off it copies the bytes
+  and does not light them.
+- A lookup stores a surface with `install_surface` and a sun with
+  `install_sun`. `surface` and `sun` return them. Names compare as archive
+  paths. An empty name, or a name with nothing stored, returns before it
+  searches. A sun adds no picture bytes. The extra pictures are copied, and
+  they count toward the byte cap, not toward `max_assets`.
+- `bind_draw_light` sets the frame's sun. `bind_card_lookup` sets the lookup
+  the card bake reads. The picture bind does both from the installed pack
+  and the map being played. No stored sun leaves the sun off.
+- `lit_card_pixels` is the picture a Full 3D card packs. The frame's sun off
+  returns the caller's bytes. The sun on resizes the caller's buffer and
+  returns the lit bytes. The extra pictures and the factors come from the
+  bound lookup. The team colour is the caller's: the mask mixes that colour.
+  The caller keeps that buffer alive while the span is in use.
+- One drawing thread. The texel shade allocates nothing and writes nothing
+  in the simulation. Software, Hardware 2D and Legacy 3D do not read a sun.
+
 ## State
 
 A lookup owns the bytes it copied. An enhanced result points into that
@@ -74,11 +104,12 @@ is for one thread. It has no lock.
 `present-materials` covers a colour with no map, an empty lookup, a set
 that replaces one texture and one model, removal and `clear` returning the
 original picture, case, a name that is not the same asset, refusals, a full
-catalogue, and a map the lookup cannot supply.
+catalogue, and a map the lookup cannot supply. `present-materials-lighting`
+covers a sun off, a side sun, and each extra picture.
 
 ## Known limitations
 
-The picture the game presents does not consult the lookup, so an installed
-asset does not change a frame. A caller that does ask, and finds nothing
-installed, is given the original picture. The lookup does not read a
-package, and it does not fold letters outside ASCII.
+A live card face whose frame sun is on is shaded from the pictures bound
+for its texture. With the sun off, that face stays the unlit picture.
+The lookup does not read a package, and it does not fold letters outside
+ASCII.

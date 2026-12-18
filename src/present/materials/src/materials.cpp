@@ -310,12 +310,50 @@ bool Lookup::remove_pack(std::string_view pack_id) {
         else
             ++model;
     }
+    for (auto surface = surfaces_.begin(); surface != surfaces_.end();) {
+        std::vector<SurfaceSource>& sources = surface->second;
+        std::size_t index = 0;
+        while (index < sources.size()) {
+            if (sources[index].pack_id == pack_id) {
+                installed_bytes_ -= sources[index].normal.pixels.size();
+                installed_bytes_ -= sources[index].roughness.pixels.size();
+                installed_bytes_ -= sources[index].emissive.pixels.size();
+                installed_bytes_ -= sources[index].team_colour.pixels.size();
+                sources.erase(sources.begin() + static_cast<std::ptrdiff_t>(index));
+                removed = true;
+            } else {
+                ++index;
+            }
+        }
+        if (sources.empty())
+            surface = surfaces_.erase(surface);
+        else
+            ++surface;
+    }
+    for (auto sun = suns_.begin(); sun != suns_.end();) {
+        std::vector<SunSource>& sources = sun->second;
+        std::size_t index = 0;
+        while (index < sources.size()) {
+            if (sources[index].pack_id == pack_id) {
+                sources.erase(sources.begin() + static_cast<std::ptrdiff_t>(index));
+                removed = true;
+            } else {
+                ++index;
+            }
+        }
+        if (sources.empty())
+            sun = suns_.erase(sun);
+        else
+            ++sun;
+    }
     return removed;
 }
 
 void Lookup::clear() noexcept {
     textures_.clear();
     models_.clear();
+    surfaces_.clear();
+    suns_.clear();
     installed_bytes_ = 0;
 }
 
@@ -396,6 +434,183 @@ ResolvedModel Lookup::model(std::string_view name, std::span<const uint8_t> orig
     resolved.enhanced = true;
     resolved.bytes = std::span<const uint8_t>(winner->bytes);
     return resolved;
+}
+
+bool Lookup::store_picture(const Picture& picture, StoredPicture& stored) {
+    stored = {};
+    if (picture.width == 0 && picture.height == 0 && picture.pixels.empty())
+        return true;
+    if (picture.format != PixelFormat::rgba8 || !picture_fits(picture))
+        return false;
+    stored.width = picture.width;
+    stored.height = picture.height;
+    stored.pixels.assign(picture.pixels.begin(), picture.pixels.end());
+    return true;
+}
+
+std::size_t Lookup::stored_bytes(const StoredPicture& picture) noexcept {
+    return picture.pixels.size();
+}
+
+Picture Lookup::picture_of(const StoredPicture& picture) {
+    Picture out;
+    out.width = picture.width;
+    out.height = picture.height;
+    out.pixels = std::span<const uint8_t>(picture.pixels);
+    return out;
+}
+
+InstallResult Lookup::install_surface(
+    std::string_view name,
+    const Picture& normal,
+    const Picture& roughness,
+    const Picture& emissive,
+    const Picture& team_colour,
+    uint8_t roughness_factor,
+    uint8_t metallic,
+    uint8_t emissive_strength,
+    AssetSource source
+) {
+    if (source.pack_id.size() > max_pack_id_bytes)
+        return refused(Refusal::bad_name);
+    PreparedName prepared = prepare_name(name);
+    if (prepared.refusal != Refusal::none)
+        return refused(prepared.refusal);
+
+    SurfaceSource incoming;
+    incoming.pack_id = std::string{source.pack_id};
+    incoming.priority = source.priority;
+    incoming.roughness_factor = roughness_factor;
+    incoming.metallic = metallic;
+    incoming.emissive_strength = emissive_strength;
+    if (!store_picture(normal, incoming.normal) || !store_picture(roughness, incoming.roughness) ||
+        !store_picture(emissive, incoming.emissive) ||
+        !store_picture(team_colour, incoming.team_colour))
+        return refused(Refusal::picture_size);
+
+    // Each stored picture is already within max_picture_bytes, so the four
+    // counts fit in one size.
+    const std::size_t adding = stored_bytes(incoming.normal) + stored_bytes(incoming.roughness) +
+                               stored_bytes(incoming.emissive) + stored_bytes(incoming.team_colour);
+
+    auto existing = surfaces_.find(prepared.text);
+    const bool named = existing != surfaces_.end();
+    SurfaceSource* replaced = nullptr;
+    if (named) {
+        for (SurfaceSource& stored : existing->second) {
+            if (stored.pack_id == source.pack_id) {
+                replaced = &stored;
+                break;
+            }
+        }
+    }
+    std::size_t removing = 0;
+    if (replaced != nullptr) {
+        removing = stored_bytes(replaced->normal) + stored_bytes(replaced->roughness) +
+                   stored_bytes(replaced->emissive) + stored_bytes(replaced->team_colour);
+    }
+    if (!bytes_fit(adding, removing))
+        return refused(Refusal::byte_cap);
+
+    incoming.order = next_order_++;
+    installed_bytes_ = installed_bytes_ - removing + adding;
+    if (replaced != nullptr) {
+        *replaced = std::move(incoming);
+        return accepted(InstallStatus::replaced);
+    }
+    if (!named)
+        existing = surfaces_.try_emplace(std::move(prepared.text)).first;
+    existing->second.push_back(std::move(incoming));
+    return accepted(InstallStatus::installed);
+}
+
+InstallResult
+Lookup::install_sun(std::string_view map, uint8_t x, uint8_t y, uint8_t z, AssetSource source) {
+    if (source.pack_id.size() > max_pack_id_bytes)
+        return refused(Refusal::bad_name);
+    PreparedName prepared = prepare_name(map);
+    if (prepared.refusal != Refusal::none)
+        return refused(prepared.refusal);
+
+    auto existing = suns_.find(prepared.text);
+    const bool named = existing != suns_.end();
+    SunSource* replaced = nullptr;
+    if (named) {
+        for (SunSource& stored : existing->second) {
+            if (stored.pack_id == source.pack_id) {
+                replaced = &stored;
+                break;
+            }
+        }
+    }
+    if (replaced != nullptr) {
+        replaced->priority = source.priority;
+        replaced->order = next_order_++;
+        replaced->x = x;
+        replaced->y = y;
+        replaced->z = z;
+        return accepted(InstallStatus::replaced);
+    }
+
+    SunSource stored;
+    stored.pack_id = std::string{source.pack_id};
+    stored.priority = source.priority;
+    stored.order = next_order_++;
+    stored.x = x;
+    stored.y = y;
+    stored.z = z;
+    if (!named)
+        existing = suns_.try_emplace(std::move(prepared.text)).first;
+    existing->second.push_back(std::move(stored));
+    return accepted(InstallStatus::installed);
+}
+
+SurfaceRecord Lookup::surface(std::string_view name) const {
+    SurfaceRecord record;
+    if (surfaces_.empty() || name.empty())
+        return record;
+    const auto found = surfaces_.find(name);
+    if (found == surfaces_.end())
+        return record;
+    const SurfaceSource* winner = nullptr;
+    for (const SurfaceSource& source : found->second) {
+        const bool better = winner == nullptr || source.priority > winner->priority ||
+                            (source.priority == winner->priority && source.order > winner->order);
+        if (better)
+            winner = &source;
+    }
+    if (winner == nullptr)
+        return record;
+    record.present = true;
+    record.normal = picture_of(winner->normal);
+    record.roughness = picture_of(winner->roughness);
+    record.emissive = picture_of(winner->emissive);
+    record.team_colour = picture_of(winner->team_colour);
+    record.roughness_factor = winner->roughness_factor;
+    record.metallic = winner->metallic;
+    record.emissive_strength = winner->emissive_strength;
+    return record;
+}
+
+SunRecord Lookup::sun(std::string_view map) const {
+    SunRecord record;
+    const auto found = suns_.find(map);
+    if (found == suns_.end())
+        return record;
+    const SunSource* winner = nullptr;
+    for (const SunSource& source : found->second) {
+        const bool better = winner == nullptr || source.priority > winner->priority ||
+                            (source.priority == winner->priority && source.order > winner->order);
+        if (better)
+            winner = &source;
+    }
+    if (winner == nullptr)
+        return record;
+    record.present = true;
+    record.x = winner->x;
+    record.y = winner->y;
+    record.z = winner->z;
+    return record;
 }
 
 std::unique_ptr<Lookup> make_lookup(bool programmable_materials) {

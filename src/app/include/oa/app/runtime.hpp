@@ -25327,6 +25327,17 @@ class Runtime final : public menu::Host,
     };
     /// Legacy 3D draws the turned view (set_live_renderer_legacy).
     bool live_renderer_legacy_{};
+    /// The card atlas copied while the installed-face check is drawing, so
+    /// the check can read the texels a Full 3D frame packed. Empty otherwise.
+    std::vector<uint8_t> installed_face_atlas_{};
+    uint32_t installed_face_atlas_width_{};
+    uint32_t installed_face_atlas_height_{};
+    /// How many replacement faces the copied atlas had placed.
+    std::size_t installed_face_slots_{};
+    /// The installed-face check is drawing this frame. The check sets it
+    /// and clears it. A frame with it clear does not force the card or
+    /// copy the atlas.
+    bool installed_face_check_{};
     /// The turned frames each module drew in the run, Full 3D's then
     /// Legacy 3D's, which the director render check reads.
     std::array<uint64_t, 2> turned_module_frames_{};

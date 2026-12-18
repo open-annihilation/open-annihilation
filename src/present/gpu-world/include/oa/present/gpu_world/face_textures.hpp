@@ -11,6 +11,7 @@
 #include "oa/present/gpu_world/model_meshes.hpp"
 #include "oa/present/gpu_world/texel.hpp"
 #include "oa/present/materials.hpp"
+#include "oa/present/materials/lighting.hpp"
 #include "oa/present/renderer.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 
@@ -73,15 +74,20 @@ struct FacePicture {
 [[nodiscard]] std::unique_ptr<materials::Lookup>
 enhanced_lookup(const renderer::Capabilities& capabilities);
 
-/// Binds the lookup the picture that is drawing reads, or clears it.
+/// Binds the lookup the picture that is drawing reads, and the sun of the map
+/// being played.
 ///
 /// The live picture's claim is read from the engine session. A null lookup,
 /// an empty one, or a live picture that does not claim programmable materials
-/// stores null, so a later draw does not ask the lookup. The pointer is not
-/// copied. It stays valid while the picture draws.
+/// stores null and the sun off, so a later draw does not ask the lookup. An
+/// empty `played_map`, or a map with no sun in the lookup, leaves the sun
+/// off. The pointer is not copied. It stays valid while the picture draws.
 ///
 /// @param lookup the installed pictures, or null
-void bind_drawing_replacements(const materials::Lookup* lookup) noexcept;
+/// @param played_map the map being played; empty leaves the sun off
+void bind_drawing_replacements(
+    const materials::Lookup* lookup, std::string_view played_map = {}
+) noexcept;
 
 /// The truecolour picture a card face samples, or a palette picture.
 ///

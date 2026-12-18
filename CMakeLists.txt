@@ -688,7 +688,7 @@ if(OA_BUILD_PLATFORM)
     oa-app-full-models oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
     oa-app-renderer-effects
     PRIVATE oa-app-card-transform oa-present oa-present-photo oa-sim-visibility-state
-    oa-base-float-precision oa-platform-render-probe oa-options)
+    oa-base-float-precision oa-platform-render-probe oa-ui-hud oa-options)
   if(BUILD_TESTING)
     foreach(oa_live_part camera scene gpu lights overlay picking)
       add_executable(oa-app-renderer-live-${oa_live_part}-test
@@ -729,8 +729,9 @@ if(OA_BUILD_PLATFORM)
     add_test(NAME app-live-picture-replacements
       COMMAND oa-app-live-picture-replacements-test)
     set_tests_properties(app-live-picture-replacements PROPERTIES TIMEOUT 30)
-    # The running game, with one picture in a scratch Graphics folder. Full 3D
-    # binds it; Legacy 3D binds none. The game is built with this program.
+    # The running game, with one face in a scratch Graphics folder. Full 3D
+    # packs the lit picture; Legacy 3D binds none; Software and Hardware 2D
+    # stay on the classic picture. The game is built with this program.
     if(OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
       add_executable(oa-app-installed-face-test src/app/installed_face_test.cpp)
       target_link_libraries(oa-app-installed-face-test PRIVATE oa-test-support oa-options)
