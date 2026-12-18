@@ -1741,7 +1741,8 @@ bool prepare_setup(Runtime& runtime) {
             control.width <= runtime.screen.width && control.height <= runtime.screen.height) {
             const auto& name = runtime.viewing_map ? std::string(room->host_info().map_name)
                                                    : runtime.maps.at(runtime.map_list.selection);
-            runtime.map_picture = map_preview(*runtime.store, name, control.width, control.height);
+            runtime.map_picture =
+                map_preview(*runtime.store, name, control.width, control.height, nullptr);
         }
         if (room && same_name(control.name.text, "MapName"))
             caption(control, room->host_info().map_name);

@@ -4,8 +4,10 @@
 // Panels stacked over the battleroom or the match.
 #include "oa/ui/frontend_multiplayer/dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/map_list.hpp"
+#include "oa/ui/frontend_multiplayer/room_limits.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 
+#include "oa/base/bytes.hpp"
 #include "oa/base/game_loop.hpp"
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/formats/tnt.hpp"
@@ -195,6 +197,50 @@ const char* highlighted_refusal(const Lobby& lobby, const char* name) noexcept {
     if (reason == nullptr || reason[0] == '\0')
         return nullptr;
     return reason;
+}
+
+/// Reads the first twelve bytes of a map file as a terrain header.
+///
+/// @param lobby the battle room
+/// @param name the map's name
+/// @param[out] width attribute cells across
+/// @param[out] height attribute cells down
+/// @return true when those bytes are a Total Annihilation terrain header
+bool map_header_sides(Lobby& lobby, const char* name, uint32_t& width, uint32_t& height) noexcept {
+    if (name == nullptr || lobby.maps.read_map == nullptr)
+        return false;
+    const std::string path = std::string("maps/") + name + ".tnt";
+    uint8_t header[12]{};
+    if (!lobby.maps.read_map(lobby.maps.context, path.c_str(), 0, header, sizeof header))
+        return false;
+    const uint32_t version = oa::base::bytes::load_le32(header);
+    if (version != static_cast<uint32_t>(oa::formats::tnt::Version::total_annihilation) &&
+        version != static_cast<uint32_t>(oa::formats::tnt::Version::legacy_1020))
+        return false;
+    width = oa::base::bytes::load_le32(header + 4);
+    height = oa::base::bytes::load_le32(header + 8);
+    return true;
+}
+
+/// Posts the 3.1c map line and puts the previous map back.
+///
+/// @param lobby the battle room
+/// @param select the dialog's list
+/// @param name the highlighted map
+/// @return true when a seated 3.1c player cannot play that map
+bool refuse_large_map(Lobby& lobby, MapSelect& select, const char* name) noexcept {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    if (!map_header_sides(lobby, name, width, height))
+        return false;
+    const char* line = lobby_limits_large_map_line(lobby, width, height);
+    if (line == nullptr)
+        return false;
+    message(lobby, line);
+    lobby_post_limits_line(lobby, line, lobby_limits_classic_slot(lobby));
+    if (lobby.maps.select != nullptr)
+        (void)lobby.maps.select(lobby.maps.context, select.previous.c_str());
+    return true;
 }
 
 } // namespace
@@ -620,6 +666,8 @@ bool mapselect_handle_event(Lobby& lobby, MapSelect& select, Panel& panel) noexc
         panel.selected = kNoControl;
         play(lobby, "Multi");
         const char* name = highlighted_map(select, panel);
+        if (refuse_large_map(lobby, select, name))
+            return false;
         mapselect_preview(lobby, select, panel);
         if (const char* reason = highlighted_refusal(lobby, name)) {
             message(lobby, reason);

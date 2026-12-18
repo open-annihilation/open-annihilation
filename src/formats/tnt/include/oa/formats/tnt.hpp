@@ -172,7 +172,7 @@ inline constexpr uint16_t kingdoms_non_feature_marker = 0xfffcU;
 
 namespace limit {
 inline constexpr std::size_t input_bytes = 256U * 1024U * 1024U;
-inline constexpr uint32_t attribute_dimension = 4096;
+inline constexpr uint32_t attribute_dimension = 2040;
 inline constexpr std::size_t attribute_cells = 16U * 1024U * 1024U;
 inline constexpr std::size_t tiles = 65536;
 inline constexpr std::size_t features = 65536;
@@ -319,9 +319,15 @@ struct RenderResult {
 ///
 /// @param bytes the whole file
 /// @param accepted which versions to accept
+/// @param side_limit attribute cells a side may have. A side past this is
+///     dimension_limit. A value above limit::attribute_dimension is read as
+///     that absolute cap: no map past 2040 cells on a side is accepted.
 /// @return the map, or the first error and its offset
-[[nodiscard]] ParseResult
-parse(std::span<const uint8_t> bytes, Accepted accepted = Accepted::total_annihilation);
+[[nodiscard]] ParseResult parse(
+    std::span<const uint8_t> bytes,
+    Accepted accepted = Accepted::total_annihilation,
+    uint32_t side_limit = limit::attribute_dimension
+);
 
 /// Expands the 32x32 tile mosaic into one palette-index image.
 ///

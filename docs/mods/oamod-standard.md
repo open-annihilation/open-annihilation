@@ -462,6 +462,7 @@ mapping. Writing `true` selects Crusades Balance.
 | --- | --- | --- |
 | `units-per-player` | `{min: 20, default: 150, max: 500}` | Each value is an integer from 20 to 500. Keep `min <= default <= max`. A single number sets `default`. The preset `baseline` restores all three. |
 | `build-list-entries` | `{count: 32}` | Each builder's menu holds 1 to 32 entries. A single number sets `count`. |
+| `map-side` | `{cells: 1280}` | Attribute cells on a side, from 1,280 to 2,040. A single number sets `cells`. The preset `baseline` restores 1,280. At 1,280 the canonical form leaves the key out. Raised, a larger map plays only between Open Annihilation machines. |
 
 Only `units-per-player.default` is adjustable among these limits. A profile
 can bind it to `{registry: FavoriteUnitsPerPlayer}` under `settings`.
@@ -973,6 +974,7 @@ limit holds; this section states the format.
 | | `clamp-oversize` | `false` | `true` | boolean | fixed | |
 | [`weapon-types`](standard-hacks/limits.weapon-types.md) | `types` (shorthand) | 256 | 4,096 | 256 to 65,536 | fixed | |
 | [`sides`](standard-hacks/limits.sides.md) | `count` (shorthand) | 5 | 10 | 5 to 32 | fixed | |
+| [`map-side`](standard-hacks/limits.map-side.md) | `cells` (shorthand) | 1,280 | 2,040 | 1,280 to 2,040 | fixed | |
 
 What each limit holds:
 
@@ -1023,15 +1025,25 @@ What each limit holds:
   with this load's numbers. The identity keys that name sides follow
   `count` ([6.1](#61-identity)). Raising it makes the profile OA-only.
   Campaigns stay Arm and Core.
+- **`map-side`**: attribute cells on a side a map may have. A map whose
+  width or height is past `cells` does not load. The original games ship
+  nothing past 1,280, which is Seven Islands. A profile may raise it as
+  far as 2,040, the largest side a game finishes building. Raising it
+  makes the profile OA-only
+  ([12.3](#123-wire-behaviour-a-profile-selects)). A battle room that
+  already has a player on Total Annihilation 3.1c refuses a map past
+  1,280 even when this limit stays at 1,280.
 
 ```yaml
 limits:
   weapon-types: 1024   # weapon IDs 0 to 1,023
   sides: 7             # SIDE0 to SIDE6
+  map-side: 2040       # attribute cells on a side
 ```
 
-Writing `true` for either gives its default, 4,096 weapon types or 10
-sides ([5.2](#52-ways-to-write-a-limit-or-hack)).
+Writing `true` for one of these gives its default: 4,096 weapon types,
+10 sides, or 2,040 attribute cells
+([5.2](#52-ways-to-write-a-limit-or-hack)).
 
 ## 7. Script extensions
 
@@ -1335,7 +1347,7 @@ An absent `base` there means Total Annihilation, preserving its existing
 network and save hashes even when the profile spells out `ta-3.1c`.
 The full hash covers `requires.base` as written.
 
-Eight Total Annihilation keys were added after grammar 1's first release. The canonical form
+Nine Total Annihilation keys were added after grammar 1's first release. The canonical form
 leaves each out while it stays at its baseline, so every profile that
 leaves them there keeps the sim hash and the full hash it had:
 
@@ -1346,7 +1358,11 @@ leaves them there keeps the sim hash and the full hash it had:
 - `identity.computer-player-sides`, an empty list;
 - `limits.weapon-types`, 256;
 - `limits.sides`, 5;
+- `limits.map-side`, 1,280;
 - `media.boneyards-entry`, mode `auto`, x 497 and y 8.
+
+A Kingdoms profile leaves `limits.map-side` out of the canonical form at
+1,280 the same way, and includes it when the side is raised.
 
 Any other value is included. A named installation archive stays sim scope,
 because the mounted data changes the game. `--print-profile` still prints
@@ -1424,16 +1440,19 @@ Network play is part of the engine, and reads its rules from the profile:
   same map. While the match holds a mutator digest, that digest is folded
   into the hash the match plays. Without one, the bytes stay that hash
   and the map.
-- **OA-only profiles.** A profile whose `weapon-types` is above 256, or
-  whose `sides` is above 5, plays only between Open Annihilation builds
-  that know these limits, whatever its data uses, so raise a limit only
-  when the mod needs it. The host refuses a player on Total Annihilation
-  3.1c who tries to join, and posts one line. The line stays in the room
-  and is not sent as chat. When weapon types are raised it is
+- **OA-only profiles.** A profile whose `weapon-types` is above 256, whose
+  `sides` is above 5, or whose `map-side` is above 1,280, plays only
+  between Open Annihilation builds that know these limits, whatever its
+  data uses, so raise a limit only when the mod needs it. The host refuses
+  a player on Total Annihilation 3.1c who tries to join, and posts one
+  line. The line stays in the room and is not sent as chat. When weapon
+  types are raised it is
   `*** {player} plays Total Annihilation 3.1c, which cannot play a mod with more than 256 weapon types.`
-  When only the sides are raised it is
+  When the sides are raised and weapon types are not, it is
   `*** {player} plays Total Annihilation 3.1c, which cannot play a mod with more than five sides.`
-  When both are raised, the weapon-types line is the one shown. When the
+  When only the map side is raised it is
+  `*** {player} plays Total Annihilation 3.1c, which cannot play a map larger than 1280 cells.`
+  Weapon types win over sides, and sides win over the map. When the
   room also has mutators, the mutator line is the one shown. An Open
   Annihilation player is seated until that player's presence record
   arrives. A record that does not cover the mod refuses them once, with
@@ -1453,7 +1472,9 @@ Network play is part of the engine, and reads its rules from the profile:
 - **The `limits` presence tag.** Open Annihilation's presence record,
   which only Open Annihilation players receive, carries the most weapon
   types and the most sides this build plays. The room seats the player
-  when those cover the profile. An older build skips a tag it does not
+  when those cover the profile. A raised map side is not a further word
+  in that tag: a build that does not know `map-side` fails the profile's
+  sim-hash check. An older build skips a tag it does not
   know, so stock games between versions are unchanged.
 - **Wide weapon records.** Under `weapon-types` above 256 the weapon
   fire, interception and feature records are sent only in Open

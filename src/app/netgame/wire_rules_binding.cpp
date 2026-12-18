@@ -108,6 +108,7 @@ ng::WireRules wire_rules_of(const mp::ModProfile* profile) noexcept {
     rules.weapon_types = profile->limits.weapon_types.types;
     const auto side_count = profile->limits.sides.count;
     rules.sides = byte_of(side_count > 255u ? 255 : static_cast<int32_t>(side_count));
+    rules.map_side = profile->limits.map_side.cells;
     return rules;
 }
 

@@ -31,6 +31,7 @@ Limits highest_limits() {
     limits.model_composite = {highest_composite_side, highest_composite_side, true};
     limits.weapon_types.types = highest_weapon_types;
     limits.sides.count = highest_sides;
+    limits.map_side.cells = highest_map_side;
     return limits;
 }
 
@@ -50,6 +51,7 @@ void test_defaults_are_the_base_game() {
     OA_CHECK(!limits.model_composite.clamp_oversize);
     OA_CHECK(limits.weapon_types.types == 256);
     OA_CHECK(limits.sides.count == 5);
+    OA_CHECK(limits.map_side.cells == 1280);
     OA_CHECK(check_limits(limits) == LimitsError::none);
 }
 
@@ -128,9 +130,27 @@ void test_each_value_just_outside_fails() {
     OA_CHECK(check_limits(limits) == LimitsError::sides);
 
     limits = {};
+    limits.map_side.cells = 1279;
+    OA_CHECK(check_limits(limits) == LimitsError::map_side);
+    limits = {};
+    limits.map_side.cells = 2041;
+    OA_CHECK(check_limits(limits) == LimitsError::map_side);
+
+    limits = {};
     limits.weapon_types.types = 255;
     limits.sides.count = 4;
     OA_CHECK(check_limits(limits) == LimitsError::weapon_types);
+
+    OA_CHECK(KingdomsLimits{}.map_side.cells == base_map_side);
+    OA_CHECK(check_limits(MapSide{}) == LimitsError::none);
+    OA_CHECK(check_limits(MapSide{highest_map_side}) == LimitsError::none);
+    OA_CHECK(check_limits(MapSide{base_map_side - 1}) == LimitsError::map_side);
+    OA_CHECK(check_limits(MapSide{highest_map_side + 1}) == LimitsError::map_side);
+    OA_CHECK(played_map_side(nullptr) == base_map_side);
+    const MapSide raised{highest_map_side};
+    OA_CHECK(played_map_side(&raised) == highest_map_side);
+    const MapSide low{base_map_side - 1};
+    OA_CHECK(played_map_side(&low) == base_map_side);
 }
 
 } // namespace

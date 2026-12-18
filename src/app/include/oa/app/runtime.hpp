@@ -10729,6 +10729,17 @@ class Runtime final : public menu::Host,
     /// Throws std::runtime_error naming the first step that failed.
     void check_mod_map_settings();
 
+    /// Checks that the played profile's map side reaches select_map
+    /// (--check-map-side). The run layers a mod folder (--mod-dir). The
+    /// check writes maps/wide.ota and maps/wide.tnt there; the header names
+    /// 1,282 attribute cells. With no profile, select_map returns 0 and
+    /// map_refusal gives "This map is larger than this game plays." With
+    /// --mod naming a profile whose limits.map-side is 2,040, select_map
+    /// keeps the map.
+    ///
+    /// Throws std::runtime_error naming the first step that failed.
+    void check_map_side();
+
     /// Runs --check-map-browser: the map pack check's two packs in the
     /// player's own folder, and at 640x480, 1280x720, 1920x1080 and 2560x1440
     /// SELMAP's MORE MAPS… and the map browser: its size class, scale and
@@ -23419,26 +23430,41 @@ class Runtime final : public menu::Host,
         int32_t world_height
     ) override;
 
+    /// Attribute cells on a side the played profile accepts.
+    ///
+    /// No profile, or a side outside base_map_side..highest_map_side, is the
+    /// size the original games ship.
+    ///
+    /// @return the side, in attribute cells
+    [[nodiscard]] uint32_t played_map_side() const noexcept;
+
     /// Selects a map by name for a skirmish: its OTA metadata, terrain and start markers.
     ///
     /// An installed pack map's files are mounted first (prepare_pack_map); a
     /// pack map that is refused clears the selection as a missing file does.
     /// Any other name releases a mounted pack map before its files are read.
-    /// A map that does not load and is not a refused pack map is remembered,
-    /// so that map_refusal says why, until it loads.
-    /// Throws std::runtime_error when the metadata or terrain does not parse.
+    /// A map whose width or height is past played_map_side does not load, and
+    /// map_refusal says it is larger than this game plays, until it loads.
+    /// A map that does not load for another reason and is not a refused pack
+    /// map is remembered, so that map_refusal says its terrain does not exist,
+    /// until it loads.
+    /// Throws std::runtime_error when the metadata or terrain does not parse
+    /// for a reason other than that side.
     ///
     /// @param name map name
-    /// @return 1 when the map loads; 0 when a file is missing, it has no
-    ///     two-player schema or it is a pack map that does not fit
+    /// @return 1 when the map loads; 0 when a file is missing, a side is past
+    ///     the played limit, it has no two-player schema or it is a pack map
+    ///     that does not fit
     int32_t select_map(std::string_view name) override;
 
     /// Returns why a map in the picker cannot be chosen.
     ///
     /// @param name map name
-    /// @return the reason a pack map was refused; for the last other map
-    ///     select_map could not load, the game's "The terrain for the
-    ///     selected map does not exist."; nothing for any other map
+    /// @return the reason a pack map was refused; for the last map whose side
+    ///     was past the played limit, "This map is larger than this game
+    ///     plays."; for the last other map select_map could not load, the
+    ///     game's "The terrain for the selected map does not exist."; nothing
+    ///     for any other map
     std::optional<std::string> map_refusal(std::string_view name) override;
 
     /// Shows a map that cannot be chosen in the picker, with no picture:
@@ -23913,6 +23939,9 @@ class Runtime final : public menu::Host,
     /// The last map select_map could not load that was not a refused pack
     /// map; map_refusal says its terrain does not exist. Empty when none.
     std::string unloadable_map_name_;
+    /// The last map whose width or height was past played_map_side.
+    /// map_refusal says it is larger than this game plays. Empty when none.
+    std::string oversized_map_name_;
     std::vector<oa::sim::unit_spawn::StartMarker> selected_start_markers_;
     std::vector<oa::sim::unit_spawn::LoadedType> loaded_commander_types_;
     std::vector<oa::data::unit_definitions::UnitDefinition> unit_definitions_;

@@ -321,6 +321,17 @@ entries:
       count: {type: int, min: 5, max: 32, unit: sides, baseline: 5, default: 10, adjustable: fixed, scope: sim}
     presets:
       baseline: {count: 5}
+  limits.map-side:
+    kind: limit
+    area: limits
+    summary: "Attribute cells on a side a map may have: the 1,280 the original games ship, up to 2,040. Raised, a larger map plays only between Open Annihilation machines."
+    ownership: all-machines
+    scope: sim
+    shorthand: cells
+    params:
+      cells: {type: int, min: 1280, max: 2040, unit: attribute cells, baseline: 1280, default: 2040, adjustable: fixed, scope: sim}
+    presets:
+      baseline: {cells: 1280}
 
   # ---- script extensions (profile block script-extensions)
   unit.kills-x100:

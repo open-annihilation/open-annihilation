@@ -103,8 +103,17 @@ read_legacy_tile_attr(std::span<const uint8_t> bytes, std::size_t at) noexcept {
     return failure(code, at, std::move(message));
 }
 
+/// The attribute cells a side may have: the caller's limit, and never past
+/// the absolute cap.
+///
+/// @param side_limit the caller's limit
+/// @return the smaller of the two
+[[nodiscard]] uint32_t side_cap(uint32_t side_limit) noexcept {
+    return side_limit < limit::attribute_dimension ? side_limit : limit::attribute_dimension;
+}
+
 /// Decodes version 0x4000. The caller has checked the input-size limit.
-[[nodiscard]] ParseResult parse_kingdoms(std::span<const uint8_t> bytes) {
+[[nodiscard]] ParseResult parse_kingdoms(std::span<const uint8_t> bytes, uint32_t side_limit) {
     if (!fits(0, sizeof(uint32_t), bytes.size()))
         return failure(ErrorCode::truncated, 0, "truncated TNT header");
     const auto raw_version = load_le32(bytes.data());
@@ -131,8 +140,8 @@ read_legacy_tile_attr(std::span<const uint8_t> bytes, std::size_t at) noexcept {
     map.attribute_width = kingdoms.width;
     map.attribute_height = kingdoms.height;
     map.sea_level = kingdoms.sea_level;
-    if (kingdoms.width > limit::attribute_dimension ||
-        kingdoms.height > limit::attribute_dimension) {
+    const uint32_t cap = side_cap(side_limit);
+    if (kingdoms.width > cap || kingdoms.height > cap) {
         return failure(
             ErrorCode::dimension_limit, sizeof(uint32_t), "TNT attribute dimensions exceed limit"
         );
@@ -267,11 +276,11 @@ read_legacy_tile_attr(std::span<const uint8_t> bytes, std::size_t at) noexcept {
 
 } // namespace
 
-ParseResult parse(std::span<const uint8_t> bytes, Accepted accepted) {
+ParseResult parse(std::span<const uint8_t> bytes, Accepted accepted, uint32_t side_limit) {
     if (bytes.size() > limit::input_bytes)
         return failure(ErrorCode::input_limit, 0, "TNT input exceeds 256 MiB limit");
     if (accepted == Accepted::kingdoms)
-        return parse_kingdoms(bytes);
+        return parse_kingdoms(bytes, side_limit);
     if (!fits(0, layout::header_bytes, bytes.size()))
         return failure(ErrorCode::truncated, 0, "truncated TNT header");
 
@@ -287,8 +296,8 @@ ParseResult parse(std::span<const uint8_t> bytes, Accepted accepted) {
     }
     map.attribute_width = map.header.width;
     map.attribute_height = map.header.height;
-    if (map.attribute_width > limit::attribute_dimension ||
-        map.attribute_height > limit::attribute_dimension) {
+    const uint32_t cap = side_cap(side_limit);
+    if (map.attribute_width > cap || map.attribute_height > cap) {
         return failure(
             ErrorCode::dimension_limit,
             offsetof(Header, width),

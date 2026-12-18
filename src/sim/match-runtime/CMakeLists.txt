@@ -284,6 +284,12 @@ if(BUILD_TESTING)
  add_executable(oa-match-determinism-test tests/determinism_test.cpp)
  target_link_libraries(oa-match-determinism-test PRIVATE oa-sim-state-hash oa-data-mod-profile)
  add_test(NAME match-determinism COMMAND oa-match-determinism-test)
+ # A map of 2,040 attribute cells loads into a match, takes a move and
+ # hashes the same on two runs.
+ add_executable(oa-match-large-map-test tests/large_map_test.cpp)
+ target_link_libraries(oa-match-large-map-test PRIVATE oa-sim-state-hash oa-formats-tnt oa-test-support)
+ add_test(NAME match-large-map COMMAND oa-match-large-map-test)
+ set_tests_properties(match-large-map PROPERTIES TIMEOUT 180)
 endif()
 if(BUILD_TESTING)
  # The rules a match plays by and the state a rule keeps outside the records.

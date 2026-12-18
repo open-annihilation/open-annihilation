@@ -7,6 +7,7 @@
 #include "campaign.hpp"
 #include "menu_controls.hpp"
 #include "skirmish.hpp"
+#include "oa/data/limits.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/ota.hpp"
 #include "oa/formats/palette_sets.hpp"
@@ -57,6 +58,7 @@ struct MapFiles {
     std::string_view map_text;
     ota::ParseResult parsed;
     tnt::ParseResult loaded;
+    const oa::data::limits::MapSide* map_side{};
 
     /// Resolves the files once for a menu preview or a match.
     std::string open(const AssetStore& store, const std::string& name, const Campaign* story) {
@@ -93,9 +95,14 @@ struct MapFiles {
             terrain = store.read_if_present(ground);
         if (!terrain)
             return "Could not find " + ground + ".";
-        loaded = tnt::parse(terrain->bytes, tnt::Accepted::kingdoms);
-        if (!loaded.ok())
+        loaded = tnt::parse(
+            terrain->bytes, tnt::Accepted::kingdoms, oa::data::limits::played_map_side(map_side)
+        );
+        if (!loaded.ok()) {
+            if (loaded.error->code == tnt::ErrorCode::dimension_limit)
+                return std::string(oa::data::limits::oversized_map_sentence);
             return ground + ": " + loaded.error->message;
+        }
         return {};
     }
 };
@@ -108,9 +115,15 @@ int32_t origin(int32_t cell, int32_t extent, int32_t view) {
 
 } // namespace
 
-std::optional<Frame>
-map_preview(const AssetStore& store, const std::string& name, int32_t width, int32_t height) {
+std::optional<Frame> map_preview(
+    const AssetStore& store,
+    const std::string& name,
+    int32_t width,
+    int32_t height,
+    const oa::data::limits::MapSide* map_side
+) {
     MapFiles files;
+    files.map_side = map_side;
     if (width <= 0 || height <= 0 || !files.open(store, name, nullptr).empty() ||
         !files.read_ground(store).empty())
         return {};
@@ -157,10 +170,12 @@ std::string check_terrain(
     GameSound* sound_device,
     const KingdomsMatchSettings* solo_rules,
     const std::string& language,
-    const ui::screens_skirmish::Battle* battle
+    const ui::screens_skirmish::Battle* battle,
+    const oa::data::limits::MapSide* map_side
 ) {
     match_completed = false;
     MapFiles files;
+    files.map_side = map_side;
     if (auto error = files.open(store, name, story); !error.empty())
         return error;
     const auto& file = files.file;

@@ -1,8 +1,9 @@
 # Mod limits
 
-`KingdomsLimits` holds Kingdoms' unit range (20 to 500, favourite 150)
-and builder menu capacity (32 entries). The Kingdoms registry uses these
-bounds for [profile validation](../../../docs/mods/oamod-standard.md#38-kingdoms-profiles).
+`KingdomsLimits` holds Kingdoms' unit range (20 to 500, favourite 150),
+builder menu capacity (32 entries), and the same map side Total
+Annihilation raises (`map_side`, 1,280 attribute cells, up to 2,040). The
+Kingdoms registry uses these bounds for [profile validation](../../../docs/mods/oamod-standard.md#38-kingdoms-profiles).
 `data-mod-profile` checks both ends of each range and narrower mod limits.
 
 ## Total Annihilation
@@ -24,6 +25,7 @@ code that sizes its tables from it.
 | `model_composite` | 600 by 600, growing to fit a larger model | the model renderer's composite buffer (`present::model`) |
 | `weapon_types.types` | 256, ids 0 to 255 | kept for the profile; nothing reads it yet |
 | `sides.count` | 5, SIDE0 to SIDE4 | kept for the profile; nothing reads it yet |
+| `map_side.cells` | 1,280 attribute cells | the terrain reader, when a game selects a map, and the battle room, which refuses a larger map while a Total Annihilation 3.1c player is seated |
 
 The Open Annihilation settings already offer unit limits up to 1,500 per
 player for every game; a profile's `units_per_player.maximum` raises that
@@ -37,6 +39,7 @@ storage holds: 6,553 units per player (65,531 unit slots, within 16-bit unit
 ids) in classic mode. Enhanced Mode permits 10,000 per participating
 player with a compact pool of at most 32,767 units. Other limits include
 65,536 type ids, weapon types from 256 to 65,536, sides from 5 to 32,
+map sides from 1,280 to 2,040 attribute cells,
 a million emitters a layer and ten million in the pool, ten million path
 nodes a tick, 1,024 build-list entries and an 8,192 pixel composite side.
 

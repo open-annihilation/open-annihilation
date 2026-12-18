@@ -906,6 +906,11 @@ std::optional<int> Runtime::begin_run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_map_side) {
+            check_map_side();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_map_pack_lists) {
             check_map_pack_lists();
             flush_preferences();

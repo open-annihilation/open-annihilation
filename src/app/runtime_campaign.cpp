@@ -21,6 +21,7 @@
 #include "oa/data/content_bundles.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/ota.hpp"
+#include "oa/formats/tnt.hpp"
 #include "oa/core/player_setup.h"
 #include "oa/netgame/match/launch.hpp"
 #include "oa/core/unit_def.h"
@@ -861,11 +862,18 @@ bool Runtime::load_campaign_map(std::string_view mission_file) {
         throw std::runtime_error(
             "cannot parse campaign mission metadata: " + parsed.error->message
         );
-    auto terrain = oa::formats::tnt::parse(*tnt_data);
-    if (!terrain.ok())
+    auto terrain = oa::formats::tnt::parse(
+        *tnt_data, oa::formats::tnt::Accepted::total_annihilation, played_map_side()
+    );
+    if (!terrain.ok()) {
+        if (terrain.error && terrain.error->code == oa::formats::tnt::ErrorCode::dimension_limit) {
+            oversized_map_name_ = stem;
+            return false;
+        }
         throw std::runtime_error(
             "cannot parse campaign mission terrain: " + terrain.error->message
         );
+    }
     oa::formats::tdf::OwnedDocument scenario_document;
     oa::formats::tdf::ParseError scenario_error{};
     if (!scenario_document.parse(ota_text, &scenario_error))
@@ -879,6 +887,8 @@ bool Runtime::load_campaign_map(std::string_view mission_file) {
     selected_map_name_runtime_ = stem;
     if (unloadable_map_name_ == stem)
         unloadable_map_name_.clear();
+    if (oversized_map_name_ == stem)
+        oversized_map_name_.clear();
     selected_start_markers_.clear();
     for (const auto& schema : selected_map_metadata_->schemas)
         for (const auto& position : schema.start_positions)

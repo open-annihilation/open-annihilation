@@ -12,6 +12,7 @@
 #include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
 #include "oa/kingdoms/ui/gui/slider_list.hpp"
+#include "oa/data/limits.hpp"
 #include "oa/formats/ota.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/formats/tnt.hpp"
@@ -79,7 +80,9 @@ struct Preview {
     int32_t columns{}, rows{};
     present::terrain::GroundPalette colours{};
 
-    void read(const AssetStore& store, const std::string& name) {
+    void read(
+        const AssetStore& store, const std::string& name, const oa::data::limits::MapSide* map_side
+    ) {
         *this = {};
         const std::string stem = "maps/" + name;
         auto header = store.read_if_present(stem + ".ota");
@@ -117,7 +120,15 @@ struct Preview {
             terrain = store.read_if_present(stem + ".tnt");
         if (!palette || !terrain)
             return;
-        auto map = formats::tnt::parse(terrain->bytes, formats::tnt::Accepted::kingdoms);
+        auto map = formats::tnt::parse(
+            terrain->bytes,
+            formats::tnt::Accepted::kingdoms,
+            oa::data::limits::played_map_side(map_side)
+        );
+        if (!map.ok() && map.error->code == formats::tnt::ErrorCode::dimension_limit) {
+            description = std::string(oa::data::limits::oversized_map_sentence);
+            return;
+        }
         if (map.ok() && map.map->minimap) {
             // Omit the two border columns and the eight rows outside play.
             columns = static_cast<int32_t>(map.map->attribute_width) - 2;
@@ -352,7 +363,7 @@ struct Setup::State {
 
     void select(int32_t index) {
         selected = index;
-        preview.read(store, maps[index]);
+        preview.read(store, maps[index], nullptr);
         if (auto* list = find(root(), "MapList"))
             list->selection = selected;
         if (auto* label = find(root(), "MapDescription"))

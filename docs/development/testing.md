@@ -210,6 +210,13 @@ shows its name and the game's "The terrain for the selected map does not
 exist." with no picture, not the map highlighted before it. CMake writes
 the mod folder's files.
 
+`native-map-side-base` and `native-map-side-raised` (`--check-map-side`)
+write `maps/wide.tnt`, whose header names 1,282 attribute cells, into a
+mod folder (`--mod-dir`). With no profile, `select_map` returns 0 and
+`map_refusal` gives "This map is larger than this game plays." With
+`--mod` naming a profile whose `limits.map-side` is 2,040, `select_map`
+keeps the map. Each run starts from its own folder.
+
 Every native check names its preferences file with `--preferences-file`, so
 that it never reads or writes the player's own, nor the renderer records
 the game keeps beside it, which with a named file live in memory for the

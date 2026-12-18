@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace oa::data::limits {
 
@@ -47,6 +48,13 @@ inline constexpr uint32_t highest_weapon_types = 65536;
 inline constexpr uint32_t base_sides = 5;
 /// The most SIDEDATA sides a mod may load.
 inline constexpr uint32_t highest_sides = 32;
+/// The largest map side the original games ship, in attribute cells.
+/// Seven Islands is 1280 on a side, and every shipped map of both games
+/// is that size or smaller.
+inline constexpr uint32_t base_map_side = 1280;
+/// The largest map side a game can finish building, in attribute cells.
+/// Past this the bucket count of a side is no longer a positive count.
+inline constexpr uint32_t highest_map_side = 2040;
 
 /// The unit limit: how many units each player may own.
 struct UnitsPerPlayer {
@@ -153,6 +161,15 @@ struct Sides {
     bool operator==(const Sides&) const = default;
 };
 
+/// The attribute cells on a side a map may have.
+struct MapSide {
+    /// Cells on each side. A map whose width or height is past this does
+    /// not load. The original games ship nothing past base_map_side; a
+    /// profile may raise it as far as highest_map_side.
+    uint32_t cells{base_map_side}; /// Compares every field.
+    bool operator==(const MapSide&) const = default;
+};
+
 /// Returns how many CANBUILD entries a builder's list keeps.
 ///
 /// Both the unit table's build lists and the computer players' take their
@@ -177,6 +194,9 @@ struct KingdomsLimits {
     uint16_t minimum{least_units};
     uint16_t maximum{most_units};
     uint16_t build_list_entries{menu_capacity};
+    /// The same side record Total Annihilation raises. No profile plays
+    /// base_map_side.
+    MapSide map_side{};
 };
 
 /// Every capacity a mod may raise, each defaulting to its 3.1c value.
@@ -189,7 +209,8 @@ struct Limits {
     BuildLists build_lists{};
     ModelComposite model_composite{};
     WeaponTypes weapon_types{};
-    Sides sides{}; /// Compares every field.
+    Sides sides{};
+    MapSide map_side{}; /// Compares every field.
     bool operator==(const Limits&) const = default;
 };
 
@@ -208,6 +229,7 @@ enum class LimitsError : uint8_t {
     model_composite_sides, ///< a side outside lowest_composite_side..highest_composite_side
     weapon_types,          ///< outside base_weapon_types..highest_weapon_types
     sides,                 ///< outside base_sides..highest_sides
+    map_side,              ///< outside base_map_side..highest_map_side
 };
 
 /// Checks every value of a Limits record against its range.
@@ -217,6 +239,30 @@ enum class LimitsError : uint8_t {
 /// @return LimitsError::none when every value is in its range, else the
 ///     first value out of range, in the order of LimitsError
 [[nodiscard]] LimitsError check_limits(const Limits& limits, bool enhanced_mode = false) noexcept;
+
+/// Checks a map side against base_map_side..highest_map_side.
+///
+/// Both games call this one check. A side outside the range is
+/// LimitsError::map_side.
+///
+/// @param side the side to check
+/// @return LimitsError::none when the side is in range
+[[nodiscard]] LimitsError check_limits(const MapSide& side) noexcept;
+
+/// The side a game plays when no profile is loaded, or the profile's side
+/// when it is inside base_map_side..highest_map_side.
+///
+/// @param side the played profile's side, or null when no profile is loaded
+/// @return the side, in attribute cells
+[[nodiscard]] inline uint32_t played_map_side(const MapSide* side) noexcept {
+    if (side == nullptr || side->cells < base_map_side || side->cells > highest_map_side)
+        return base_map_side;
+    return side->cells;
+}
+
+/// What the map picker says when a map's side is past the one the game plays.
+inline constexpr std::string_view oversized_map_sentence =
+    "This map is larger than this game plays.";
 
 /// Returns the words of 32 type bits that hold a count of type ids.
 ///

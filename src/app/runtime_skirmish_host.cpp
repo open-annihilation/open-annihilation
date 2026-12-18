@@ -3,10 +3,12 @@
 
 // Skirmish menu and map-selection modal host services.
 #include "oa/app/runtime.hpp"
+#include "oa/data/limits.hpp"
 #include "map_packs.hpp"
 #include "map_picture_state.hpp"
 #include "match_models.hpp"
 #include "oa/data/map_pack/map_name.hpp"
+#include "oa/formats/tnt.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/gaf_sprites.hpp"
 #include "oa/present/surface.h"
@@ -29,6 +31,40 @@
 #include <vector>
 
 namespace oa::app {
+namespace {
+
+/// The map stem of a terrain path `maps/<stem>.tnt`.
+///
+/// @param terrain_path the path load_picture was given
+/// @return the stem; the path itself when it is not that shape
+std::string map_stem(std::string_view terrain_path) {
+    constexpr std::string_view prefix = "maps/";
+    constexpr std::string_view suffix = ".tnt";
+    std::string stem(terrain_path);
+    if (stem.starts_with(prefix))
+        stem.erase(0, prefix.size());
+    if (stem.ends_with(suffix) && stem.size() > suffix.size())
+        stem.resize(stem.size() - suffix.size());
+    return stem;
+}
+
+/// Tells whether a terrain parse stopped because a side was past the limit.
+///
+/// @param terrain the parse
+/// @return true for that one failure
+bool side_past_limit(const oa::formats::tnt::ParseResult& terrain) noexcept {
+    return !terrain.ok() && terrain.error &&
+           terrain.error->code == oa::formats::tnt::ErrorCode::dimension_limit;
+}
+
+} // namespace
+
+uint32_t Runtime::played_map_side() const noexcept {
+    const auto* profile = options_.mod_profile.get();
+    return oa::data::limits::played_map_side(
+        profile != nullptr ? &profile->limits.map_side : nullptr
+    );
+}
 
 std::string Runtime::pack_map_shown_name(std::string_view key) {
     const auto split = oa::data::map_pack::split_pack_map_name(key);
@@ -489,9 +525,16 @@ map_modal::LoadedPicture Runtime::load_picture(std::string_view terrain_path) {
     const std::string held = "maps/" + selected_map_name_runtime_ + ".tnt";
     if (!selected_tnt_ || terrain_path != held) {
         const auto bytes = assets_.read(terrain_path).bytes;
-        auto parsed = oa::formats::tnt::parse(bytes);
-        if (!parsed.ok())
+        auto parsed = oa::formats::tnt::parse(
+            bytes, oa::formats::tnt::Accepted::total_annihilation, played_map_side()
+        );
+        if (!parsed.ok()) {
+            if (side_past_limit(parsed)) {
+                oversized_map_name_ = map_stem(terrain_path);
+                return {};
+            }
             throw std::runtime_error("cannot parse map terrain: " + parsed.error->message);
+        }
         selected_tnt_ = std::move(*parsed.map);
     }
     auto& picture = map_picture_state();
@@ -593,9 +636,20 @@ int32_t Runtime::select_map(std::string_view name) {
         throw std::runtime_error("cannot parse selected map metadata: " + parsed.error->message);
     if (oa::formats::ota::select_multiplayer_schema(*parsed.metadata, 2) == nullptr)
         return unloadable();
-    auto terrain = oa::formats::tnt::parse(*tnt_data);
-    if (!terrain.ok())
+    auto terrain = oa::formats::tnt::parse(
+        *tnt_data, oa::formats::tnt::Accepted::total_annihilation, played_map_side()
+    );
+    if (!terrain.ok()) {
+        if (side_past_limit(terrain)) {
+            oversized_map_name_ = std::string(name);
+            if (unloadable_map_name_ == name)
+                unloadable_map_name_.clear();
+            selected_map_metadata_.reset();
+            selected_start_markers_.clear();
+            return 0;
+        }
         throw std::runtime_error("cannot parse selected map terrain: " + terrain.error->message);
+    }
     selected_map_metadata_ = std::move(*parsed.metadata);
     oa::formats::tdf::OwnedDocument scenario_document;
     oa::formats::tdf::ParseError scenario_error{};
@@ -610,6 +664,8 @@ int32_t Runtime::select_map(std::string_view name) {
     selected_start_markers_.clear();
     if (unloadable_map_name_ == name)
         unloadable_map_name_.clear();
+    if (oversized_map_name_ == name)
+        oversized_map_name_.clear();
     return 1;
 }
 

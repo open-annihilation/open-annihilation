@@ -145,6 +145,16 @@ packaging: {revision: 1, date: 2026-10-04, packager: Open Annihilation}
 limits: {weapon-types: 256, sides: 5}
 )";
 
+constexpr std::string_view large_map = R"(oamod: 1
+id: large-map
+name: "Large map"
+version: "1.0"
+requires: {base: ta-3.1c, catalogue: 1}
+author: {name: unknown}
+packaging: {revision: 1, date: 2026-10-04, packager: Open Annihilation}
+limits: {map-side: 2040}
+)";
+
 void profile_limits_choose_the_records() {
     const auto wide = resolve(wide_limits);
     CHECK(wide.has_value());
@@ -164,6 +174,16 @@ void profile_limits_choose_the_records() {
     CHECK(baseline.has_value());
     if (baseline)
         CHECK(oa::app::netgame::wire_rules_of(&*baseline) == ng::WireRules{});
+    const auto map = resolve(large_map);
+    CHECK(map.has_value());
+    if (map) {
+        const auto rules = oa::app::netgame::wire_rules_of(&*map);
+        CHECK(rules.map_side == 2040);
+        CHECK(
+            rules.weapon_types == ng::wire_base_weapon_types && rules.sides == ng::wire_base_sides
+        );
+        CHECK(ng::oa_only(rules) && !ng::wide_weapon_records(rules));
+    }
 }
 
 void speed_lock_follows_syncon() {

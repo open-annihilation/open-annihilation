@@ -53,7 +53,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-formats-hpi oa
   oa-kingdoms-netgame-lobby oa-kingdoms-netgame-records oa-kingdoms-netgame-match-status
   oa-netgame-socket oa-kingdoms-netgame-transport oa-kingdoms-core-net oa-kingdoms-sim-ai
   oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
-  oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility)
+  oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility
+  oa-data-limits)
 if(OA_BUILD_PLATFORM)
   target_sources(oa-kingdoms-app PRIVATE src/score.cpp)
   target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
@@ -67,6 +68,13 @@ oa_add_game_start(kingdoms LIBRARY oa-kingdoms-app
   START oa::kingdoms::app::start_from_command_line HEADER oa/kingdoms/app/start.hpp)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-app-map-side-test tests/map_side_test.cpp)
+  target_include_directories(oa-kingdoms-app-map-side-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-map-side-test PRIVATE oa-kingdoms-app oa-data-limits
+    oa-kingdoms-sim-scenario oa-kingdoms-sim-features-placement oa-kingdoms-present-core
+    oa-formats-tnt oa-kingdoms-data-defs-features oa-test-support)
+  add_test(NAME kingdoms-app-map-side COMMAND oa-kingdoms-app-map-side-test)
+
   add_executable(oa-kingdoms-app-saved-units-test tests/saved_units_test.cpp)
   target_include_directories(oa-kingdoms-app-saved-units-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-saved-units-test PRIVATE oa-kingdoms-app

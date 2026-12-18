@@ -123,6 +123,8 @@ constexpr uint16_t maximum = 5;
 constexpr uint16_t menu_size = 6;
 constexpr uint16_t standard = 7;
 constexpr uint16_t crusades = 8;
+constexpr uint16_t map_cells = 9;
+constexpr uint16_t map_raised = 10;
 
 const Literal values[]{
     {.kind = LiteralKind::string, .text = "units"},
@@ -134,6 +136,10 @@ const Literal values[]{
     {.kind = LiteralKind::number, .number = number_from_integer(KingdomsLimits::menu_capacity)},
     {.kind = LiteralKind::string, .text = "standard"},
     {.kind = LiteralKind::string, .text = "crusades"},
+    {.kind = LiteralKind::number,
+     .number = number_from_integer(static_cast<int64_t>(limits::base_map_side))},
+    {.kind = LiteralKind::number,
+     .number = number_from_integer(static_cast<int64_t>(limits::highest_map_side))},
 };
 
 constexpr std::string_view sets[]{"standard", "crusades"};
@@ -156,6 +162,7 @@ constexpr uint16_t lower = 1;
 constexpr uint16_t upper = 2;
 constexpr uint16_t menu = 3;
 constexpr uint16_t unit_set = 4;
+constexpr uint16_t map_side = 5;
 
 const Parameter fields[]{
     {.name = "default",
@@ -187,14 +194,29 @@ const Parameter fields[]{
           .base_id = kingdoms_base_game_id},
      .default_value = crusades,
      .adjustable = Adjustable::match},
+    {.name = "cells",
+     .value =
+         {.type = ValueType::integer,
+          .scope = Scope::sim,
+          .has_minimum = true,
+          .minimum = number_from_integer(static_cast<int64_t>(limits::base_map_side)),
+          .has_maximum = true,
+          .maximum = number_from_integer(static_cast<int64_t>(limits::highest_map_side)),
+          .baseline = map_cells,
+          .base_id = kingdoms_base_game_id},
+     .default_value = map_raised,
+     .adjustable = Adjustable::fixed,
+     .unit = "attribute cells"},
 };
 
 constexpr Constraint bounds[]{
     {lower, Comparison::less_equal, preferred, "min <= default"},
     {preferred, Comparison::less_equal, upper, "default <= max"},
 };
-constexpr PresetValue unit_values[]{{preferred, favourite}, {lower, minimum}, {upper, maximum}};
-constexpr Preset unit_presets[]{{"baseline", 0, std::size(unit_values)}};
+constexpr PresetValue preset_values[]{
+    {preferred, favourite}, {lower, minimum}, {upper, maximum}, {0, map_cells}
+};
+constexpr Preset presets[]{{"baseline", 0, 3}, {"baseline", 3, 1}};
 
 /// Describes one folder name inside the game's data tree.
 constexpr Entry directory(std::string_view id, std::string_view key, uint16_t baseline) {
@@ -231,9 +253,9 @@ constexpr Entry meanings[]{
     {.id = "limits.units-per-player",
      .kind = EntryKind::limit,
      .first_parameter = preferred,
-     .parameter_count = std::size(unit_values),
+     .parameter_count = 3,
      .shorthand = preferred,
-     .preset_count = std::size(unit_presets),
+     .preset_count = 1,
      .constraint_count = std::size(bounds),
      .base_id = kingdoms_base_game_id},
     {.id = "limits.build-list-entries",
@@ -241,6 +263,18 @@ constexpr Entry meanings[]{
      .first_parameter = menu,
      .parameter_count = 1,
      .shorthand = 0,
+     .base_id = kingdoms_base_game_id},
+    {.id = "limits.map-side",
+     .kind = EntryKind::limit,
+     .scope = Scope::sim,
+     .first_parameter = map_side,
+     .parameter_count = 1,
+     .shorthand = 0,
+     .first_preset = 1,
+     .preset_count = 1,
+     .summary = "Attribute cells on a side a map may have: the 1,280 the original games ship, up "
+                "to 2,040. Raised, a larger map plays only between Open Annihilation machines.",
+     .area = "limits",
      .base_id = kingdoms_base_game_id},
     mana_key("units.max-mana", DataFile::unit, "MaxMana"),
     mana_key("units.mana-recharge-rate", DataFile::unit, "ManaRechargeRate"),
@@ -269,8 +303,8 @@ constexpr Registry rules{
     .parameters = fields,
     .literals = values,
     .enum_values = sets,
-    .presets = unit_presets,
-    .preset_values = unit_values,
+    .presets = presets,
+    .preset_values = preset_values,
     .constraints = bounds,
     .area_titles = areas,
 };

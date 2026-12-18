@@ -329,6 +329,7 @@ void check_game_files_options(Options& options) {
         {options.check_enhanced_skirmish, "--check-enhanced-skirmish"},
         {options.check_map_pack_lists, "--check-map-pack-lists"},
         {options.check_mod_map_settings, "--check-mod-map-settings"},
+        {options.check_map_side, "--check-map-side"},
         {options.check_mod_warning, "--check-mod-warning"},
         {options.check_mod_install, "--check-mod-install"},
         {options.check_language_install, "--check-language-install"},
@@ -844,6 +845,7 @@ void check_director_options(Options& options) {
         {options.check_enhanced_skirmish, "--check-enhanced-skirmish"},
         {options.check_map_pack_lists, "--check-map-pack-lists"},
         {options.check_mod_map_settings, "--check-mod-map-settings"},
+        {options.check_map_side, "--check-map-side"},
         {options.check_mod_warning, "--check-mod-warning"},
         {options.check_mod_install, "--check-mod-install"},
         {options.check_language_install, "--check-language-install"},
@@ -1000,6 +1002,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_enhanced_skirmish, "--check-enhanced-skirmish"},
             {options.check_map_pack_lists, "--check-map-pack-lists"},
             {options.check_mod_map_settings, "--check-mod-map-settings"},
+            {options.check_map_side, "--check-map-side"},
             {options.check_mod_warning, "--check-mod-warning"},
             {options.check_mod_install, "--check-mod-install"},
             {options.check_language_install, "--check-language-install"},
@@ -1190,6 +1193,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-mutator-prompts", &Options::check_mutator_prompts},
     {"--check-map-pack-lists", &Options::check_map_pack_lists},
     {"--check-mod-map-settings", &Options::check_mod_map_settings},
+    {"--check-map-side", &Options::check_map_side},
     {"--check-mod-warning", &Options::check_mod_warning},
     {"--check-mod-install", &Options::check_mod_install},
     {"--check-language-install", &Options::check_language_install},
@@ -2326,6 +2330,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-registered-kit] [--check-brain-lab] [--check-kit-gallery] "
                      "[--check-user-folder] [--check-mod-switch] [--check-map-packs] "
                      "[--check-map-pack-lists] [--check-mod-map-settings] "
+                     "[--check-map-side] "
                      "[--check-map-browser] [--check-key-editor] [--check-replay-viewer] "
                      "[--check-key-capture] "
                      "[--check-key-views] [--check-key-share] [--check-keys-overlay] "
@@ -2909,10 +2914,10 @@ void write_startup_line(std::string_view text) {
         result.check_mutator_picker || result.check_brain_picker || result.check_picture_frames ||
         result.check_brain_seat_buttons || result.check_brain_campaign ||
         result.check_mutator_prompts || result.check_map_pack_lists ||
-        result.check_mod_map_settings || result.check_side_orders || result.check_skirmish_sides ||
-        result.check_mod_limits || result.check_click_snap || result.check_build_past_edge ||
-        result.check_selection_keys || result.check_factory_departure ||
-        result.check_build_page_fallback;
+        result.check_mod_map_settings || result.check_map_side || result.check_side_orders ||
+        result.check_skirmish_sides || result.check_mod_limits || result.check_click_snap ||
+        result.check_build_past_edge || result.check_selection_keys ||
+        result.check_factory_departure || result.check_build_page_fallback;
     // The Library's Replays section, a replay opened into it, a replay that
     // fetches what it needs and Core Prime's replays are walked on the fixed
     // clock too.

@@ -20,6 +20,10 @@ namespace oa {
 class AssetStore;
 }
 
+namespace oa::data::limits {
+struct MapSide;
+}
+
 namespace oa::kingdoms {
 struct KingdomsMatchSettings;
 }
@@ -66,8 +70,14 @@ struct GroundPicture {
 /// @param width width of the map control
 /// @param height height of the map control
 /// @return the scaled picture, empty if the map or its picture is unavailable
-[[nodiscard]] std::optional<present::surface::Frame>
-map_preview(const AssetStore& store, const std::string& name, int32_t width, int32_t height);
+/// @param map_side the played profile's side, or null for the side the original game ships
+[[nodiscard]] std::optional<present::surface::Frame> map_preview(
+    const AssetStore& store,
+    const std::string& name,
+    int32_t width,
+    int32_t height,
+    const oa::data::limits::MapSide* map_side = nullptr
+);
 
 /// Checks a map and optionally draws the ground around StartPos1, in the
 /// colours of the map's kingdom (`palettes/<kingdom>.pcx`).
@@ -90,6 +100,7 @@ map_preview(const AssetStore& store, const std::string& name, int32_t width, int
 /// @param solo_rules solo skirmish settings, null for the standard rules
 /// @param language interface language for loading and battle captions
 /// @param battle the edited room, null for fixed or campaign starts
+/// @param map_side the played profile's side, or null for the side the original game ships
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story the selected chapter, empty for a map under maps
 /// @return the reason the view could not be drawn, empty on success
@@ -113,7 +124,8 @@ map_preview(const AssetStore& store, const std::string& name, int32_t width, int
     GameSound* sound_device = nullptr,
     const KingdomsMatchSettings* solo_rules = nullptr,
     const std::string& language = {},
-    const ui::screens_skirmish::Battle* battle = nullptr
+    const ui::screens_skirmish::Battle* battle = nullptr,
+    const oa::data::limits::MapSide* map_side = nullptr
 );
 
 } // namespace oa::kingdoms::app

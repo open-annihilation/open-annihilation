@@ -310,6 +310,8 @@ SENTENCES = {
         "Sets how many weapon ids a mod may number. Raised past 256, the profile plays only on Open Annihilation.",
     "limits.sides":
         "Sets how many sides the game loads. Raised past five, the profile plays only on Open Annihilation.",
+    "limits.map-side":
+        "Sets how many attribute cells a map may have on a side. Raised past 1,280, the profile plays only on Open Annihilation.",
 }
 
 # The heading of a limit's page. The registry gives a limit no title.
@@ -323,6 +325,7 @@ LIMIT_TITLES = {
     "limits.category-mask-types": "Category Mask Types",
     "limits.weapon-types": "Weapon Types",
     "limits.sides": "Sides",
+    "limits.map-side": "Map Side",
 }
 
 # What each script extension gives a unit script: the title of its page,

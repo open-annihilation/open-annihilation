@@ -4,6 +4,7 @@
 #include "match_terrain.hpp"
 
 #include "oa/base/rand15.hpp"
+#include "oa/data/limits.hpp"
 #include "oa/kingdoms/present/core/render_core_01.hpp"
 #include "oa/kingdoms/sim/features.hpp"
 #include "oa/kingdoms/sim/scenario/mission_files.hpp"
@@ -270,7 +271,8 @@ bool load_match_terrain(
     sim::visibility::SightQueue& pending,
     uint32_t& random_state,
     MatchTerrain& output,
-    const TerrainLoadHooks& hooks
+    const TerrainLoadHooks& hooks,
+    const oa::data::limits::MapSide* map_side
 ) {
     constexpr int32_t terrain_path = 1;
     constexpr uint8_t begin = 1, plots_ready = 20, definitions_ready = 40, features_ready = 90;
@@ -297,7 +299,14 @@ bool load_match_terrain(
     if (bytes.empty())
         return false;
     game.map_load_percent = almost_complete;
-    auto file = tnt::parse(bytes, tnt::Accepted::kingdoms);
+    auto file =
+        tnt::parse(bytes, tnt::Accepted::kingdoms, oa::data::limits::played_map_side(map_side));
+    if (!file.ok() && file.error->code == tnt::ErrorCode::dimension_limit) {
+        if (hooks.missing_service != nullptr)
+            *hooks.missing_service = oa::data::limits::oversized_map_sentence;
+        hooks.release(hooks.context, bytes);
+        return false;
+    }
     if (!file.ok() || file.map->attribute_width < 2 || file.map->attribute_height < 2 ||
         file.map->attribute_width > largest_axis || file.map->attribute_height > largest_axis) {
         hooks.release(hooks.context, bytes);

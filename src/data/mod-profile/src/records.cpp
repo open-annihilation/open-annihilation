@@ -130,6 +130,7 @@ void fill_records(const Value& effective, ModProfile& profile) {
         filler.parameter("limits.units-per-player", "min", game.limits.minimum);
         filler.parameter("limits.units-per-player", "max", game.limits.maximum);
         filler.parameter("limits.build-list-entries", "count", game.limits.build_list_entries);
+        filler.parameter("limits.map-side", "cells", game.limits.map_side.cells);
         filler.data_key("units.max-mana", game.max_mana);
         filler.data_key("units.mana-recharge-rate", game.mana_recharge_rate);
         filler.data_key("weapons.mana-per-shot", game.mana_per_shot);

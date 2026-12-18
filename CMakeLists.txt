@@ -1633,6 +1633,7 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_map_packs_check.cpp
   src/app/runtime_map_pack_lists_check.cpp
   src/app/runtime_mod_map_settings_check.cpp
+  src/app/runtime_map_side_check.cpp
   src/app/runtime_map_browser_check.cpp
   src/app/runtime_key_editor_check.cpp
   src/app/runtime_replay_viewer_check.cpp
@@ -3324,6 +3325,50 @@ if(OA_BUILD_PLATFORM)
         WORKING_DIRECTORY "${oa_mod_map_settings_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
         FIXTURES_REQUIRED mod-map-settings-clean)
+      # A map whose header names 1,282 attribute cells. With no profile,
+      # select_map returns 0 and the refusal is the larger-than sentence.
+      # With limits.map-side at 2,040, select_map keeps the map. The check
+      # writes the map into the mod folder. Each run starts from a clean
+      # folder.
+      set(oa_map_side_base_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/map-side-base")
+      set(oa_map_side_raised_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/map-side-raised")
+      file(MAKE_DIRECTORY "${oa_map_side_base_dir}/mod" "${oa_map_side_raised_dir}/mod")
+      file(WRITE "${oa_map_side_raised_dir}/mod/oamod.yaml"
+        "oamod: 1\n"
+        "id: wide-map\n"
+        "name: t\n"
+        "version: \"1\"\n"
+        "requires: {base: ta-3.1c, catalogue: 1}\n"
+        "author: {name: unknown}\n"
+        "packaging: {revision: 1, date: 2026-10-04, packager: t}\n"
+        "limits: {map-side: 2040}\n")
+      add_test(NAME map-side-base-clean COMMAND ${CMAKE_COMMAND} -E rm -rf
+        "${oa_map_side_base_dir}/Open Annihilation" "${oa_map_side_base_dir}/data"
+        "${oa_map_side_base_dir}/map-side.conf")
+      set_tests_properties(map-side-base-clean PROPERTIES FIXTURES_SETUP map-side-base-clean)
+      add_test(NAME native-map-side-base COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --mod-dir "${oa_map_side_base_dir}/mod" --skip-intro --mute --check-map-side
+        --preferences-file "${oa_map_side_base_dir}/map-side.conf"
+        --user-folder "${oa_map_side_base_dir}/Open Annihilation"
+        --data-dir "${oa_map_side_base_dir}/data")
+      set_tests_properties(native-map-side-base PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_map_side_base_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
+        FIXTURES_REQUIRED map-side-base-clean)
+      add_test(NAME map-side-raised-clean COMMAND ${CMAKE_COMMAND} -E rm -rf
+        "${oa_map_side_raised_dir}/Open Annihilation" "${oa_map_side_raised_dir}/data"
+        "${oa_map_side_raised_dir}/map-side.conf")
+      set_tests_properties(map-side-raised-clean PROPERTIES FIXTURES_SETUP map-side-raised-clean)
+      add_test(NAME native-map-side-raised COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --mod "${oa_map_side_raised_dir}/mod/oamod.yaml"
+        --mod-dir "${oa_map_side_raised_dir}/mod" --skip-intro --mute --check-map-side
+        --preferences-file "${oa_map_side_raised_dir}/map-side.conf"
+        --user-folder "${oa_map_side_raised_dir}/Open Annihilation"
+        --data-dir "${oa_map_side_raised_dir}/data")
+      set_tests_properties(native-map-side-raised PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_map_side_raised_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
+        FIXTURES_REQUIRED map-side-raised-clean)
       # The welcome setup over the main menu: Deutsch, a language pack that
       # fails and then installs on Retry, Skip setup, both online choices,
       # and Start playing. The pack is served by the check. Each run starts

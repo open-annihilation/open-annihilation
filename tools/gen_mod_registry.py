@@ -77,6 +77,7 @@ LIMIT_FIELDS = {
     "limits.category-mask-types": {"types": "category_masks.types"},
     "limits.weapon-types": {"types": "weapon_types.types"},
     "limits.sides": {"count": "sides.count"},
+    "limits.map-side": {"cells": "map_side.cells"},
 }
 # Hack areas whose rules the simulation reads; the others are read outside it.
 SIM_AREAS = ["ai", "orders", "air", "weapons", "repair", "veterancy", "economy", "intel", "setup",

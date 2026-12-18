@@ -69,6 +69,8 @@ std::string_view limits_error_name(limits::LimitsError error) {
         return "weapon_types";
     case limits::LimitsError::sides:
         return "sides";
+    case limits::LimitsError::map_side:
+        return "map_side";
     }
     return "unknown";
 }
@@ -2172,8 +2174,7 @@ class Resolver {
         // release left out at their baselines, or the effective profile
         // itself when there is nothing to leave out. The effective profile still holds the list, and
         // --print-profile prints the effective profile.
-        const std::optional<Value> stripped =
-            options_.game == kingdoms_base_game_id ? std::nullopt : canonical_source(effective);
+        const std::optional<Value> stripped = canonical_source(effective);
         const Value& hashed = stripped ? *stripped : effective;
         Resolution resolution{};
         resolution.sim = sim_projection(hashed);
@@ -2257,6 +2258,18 @@ class Resolver {
                 return;
             }
             check_side_keys(resolution.profile);
+        } else if (
+            const limits::LimitsError limits_error =
+                limits::check_limits(resolution.profile.kingdoms->limits.map_side);
+            limits_error != limits::LimitsError::none
+        ) {
+            error(
+                {},
+                "limits",
+                "a limit is outside the range this engine holds (" +
+                    std::string{limits_error_name(limits_error)} + ")"
+            );
+            return;
         }
         if (!result_.errors.empty())
             return;
@@ -2276,16 +2289,17 @@ class Resolver {
 
     /// Returns the profile the hashes read, when it is not the effective one.
     ///
-    /// Eight keys were added after grammar 1's first release: an empty
+    /// Nine keys were added after grammar 1's first release: an empty
     /// `layout.installation-archives` list mounts nothing, an
     /// `identity.watcher-side-frame` of 2 shows 3.1c's watcher art, an empty
     /// `identity.skirmish-hidden-sides` or `battle-room-hidden-sides` list
     /// hides no side, and an empty `identity.computer-player-sides` list lets
     /// computer players take every side. A `limits.weapon-types` of 256
     /// weapon types and a `limits.sides` of five sides number and load what
-    /// 3.1c does. A `media.boneyards-entry` of mode `auto` at x 497 and y 8
-    /// shows the Boneyards' way in as the game does unasked. Each of
-    /// those is what a profile that never wrote the key does, so the
+    /// 3.1c does. A `limits.map-side` of 1280 attribute cells is the largest
+    /// side the original games ship. A `media.boneyards-entry` of mode `auto`
+    /// at x 497 and y 8 shows the Boneyards' way in as the game does unasked.
+    /// Each of those is what a profile that never wrote the key does, so the
     /// canonical form leaves each out at that value, and existing profiles
     /// keep both hashes. Any other value stays, and the effective
     /// profile is read as it is, uncopied, when none of the keys is at its
@@ -2300,7 +2314,7 @@ class Resolver {
             bool (*at_baseline)(const Value&);
         };
 
-        static constexpr std::array<LateKey, 8> late_keys{{
+        static constexpr std::array<LateKey, 9> late_keys{{
             {"layout",
              "installation-archives",
              [](const Value& value) {
@@ -2347,6 +2361,16 @@ class Resolver {
                         count->kind == ValueKind::number &&
                         formats::oamod::integer_value(count->number, loaded) &&
                         loaded == limits::base_sides;
+             }},
+            {"limits",
+             "map-side",
+             [](const Value& value) {
+                 const Value* cells = find_member(value, "cells");
+                 int64_t side = 0;
+                 return value.kind == ValueKind::map && cells != nullptr &&
+                        cells->kind == ValueKind::number &&
+                        formats::oamod::integer_value(cells->number, side) &&
+                        side == limits::base_map_side;
              }},
             {"media", "boneyards-entry", [](const Value& value) {
                  const Value* mode = find_member(value, "mode");

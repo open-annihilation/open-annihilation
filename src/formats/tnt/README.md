@@ -35,11 +35,13 @@ an optional minimap and full-screen picture. `describe_kingdoms` prints the
 text summary of that layout. `render_palette_indices` and
 `load_radar_picture` do not treat 0x4000 as a tile mosaic.
 
-Input is capped at 256 MiB, dimensions at 4096 attribute cells per axis,
+Input is capped at 256 MiB, dimensions at 2040 attribute cells per axis,
 attribute cells at 16 million, tile and feature counts at 65,536, minimaps at
-1024 per axis, and expanded terrain at 512 MiB. Every offset and product is
-checked before allocation. Tile references outside the loaded tile set are
-rejected.
+1024 per axis, and expanded terrain at 512 MiB. A caller may name a lower
+side, which is the size the game plays; a side past that is refused before
+the body is read, and a side past 2040 is refused even when the caller names
+more. Every offset and product is checked before allocation. Tile references
+outside the loaded tile set are rejected.
 
 ```sh
 cmake -S src/formats/tnt -B local/build-map-format

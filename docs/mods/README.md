@@ -731,6 +731,7 @@ Each name links to its page. Scope is `sim` or `view`, as
 | [Build List Entries](standard-hacks/limits.build-list-entries.md) | `limits.build-list-entries` | `build-list-entries` | Sets how many build-list entries a builder keeps, and what happens to the rest. | sim |
 | [Category Mask Types](standard-hacks/limits.category-mask-types.md) | `limits.category-mask-types` | `category-mask-types` | Sets how many unit types a category can hold; a type past it belongs to none. | sim |
 | [Effects](standard-hacks/limits.effects.md) | `limits.effects` | `effects` | Sets how many effect emitters a layer holds before it drops the oldest, and how many the shared pool hands out. | view |
+| [Map Side](standard-hacks/limits.map-side.md) | `limits.map-side` | `map-side` | Sets how many attribute cells a map may have on a side. Raised past 1,280, the profile plays only on Open Annihilation. | sim |
 | [Model Composite](standard-hacks/limits.model-composite.md) | `limits.model-composite` | `model-composite` | Sets the size of the buffer a unit's model is drawn into, and whether a larger model is cut to it. | view |
 | [Path Search Budget](standard-hacks/limits.path-search-budget.md) | `limits.path-search-budget` | `path-search-budget` | Sets how many path nodes a search may visit in one tick, before a local game's pathfinding setting scales it. | sim |
 | [Sides](standard-hacks/limits.sides.md) | `limits.sides` | `sides` | Sets how many sides the game loads. Raised past five, the profile plays only on Open Annihilation. | sim |

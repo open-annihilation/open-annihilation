@@ -68,6 +68,8 @@ inline constexpr uint8_t recording_header_version = 5;
 inline constexpr uint32_t wire_base_weapon_types = 256;
 /// The most sides 3.1c plays.
 inline constexpr uint8_t wire_base_sides = 5;
+/// The largest map side the original games ship, in attribute cells.
+inline constexpr uint32_t wire_base_map_side = 1280;
 
 /// The network rules of one game; value-initialised it is 3.1c.
 struct WireRules {
@@ -112,6 +114,10 @@ struct WireRules {
     uint32_t weapon_types{wire_base_weapon_types};
     /// The most sides this game plays.
     uint8_t sides{wire_base_sides};
+    /// Attribute cells on a side a map of this game may have. Above
+    /// wire_base_map_side the map is larger than the original games ship,
+    /// and the game plays only between Open Annihilation machines.
+    uint32_t map_side{wire_base_map_side};
     /// Each player's tick of route changes travels as one complete route
     /// batch (0xe4) in place of its 0x2c, and the machines acknowledge
     /// (0xe5) and send again what is lost: an Enhanced Mode match, whose
@@ -183,9 +189,11 @@ static_assert(WireRules{}.records.self_sized_last == static_cast<uint8_t>(Record
 /// Tells whether the game can be played only between OA machines.
 ///
 /// @param rules the game's rules
-/// @return true when weapon types pass 256 or sides pass five
+/// @return true when weapon types pass 256, sides pass five, or the map
+///     side passes 1280 attribute cells
 [[nodiscard]] constexpr bool oa_only(const WireRules& rules) noexcept {
-    return rules.weapon_types > wire_base_weapon_types || rules.sides > wire_base_sides;
+    return rules.weapon_types > wire_base_weapon_types || rules.sides > wire_base_sides ||
+           rules.map_side > wire_base_map_side;
 }
 
 } // namespace oa::netgame

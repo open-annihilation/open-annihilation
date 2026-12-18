@@ -28,17 +28,41 @@ struct LimitsBlock {
 /// Reads the profile's network rules, not the weapons or sides loaded.
 ///
 /// @param lobby Lobby state.
-/// @return True when weapon types pass 256 or sides pass five.
+/// @return True when weapon types pass 256, sides pass five, or the map
+///     side passes 1,280 attribute cells.
 [[nodiscard]] bool lobby_room_oa_only(const Lobby& lobby) noexcept;
 
 /// The line a room posts about a 3.1c player it cannot include.
 ///
 /// The weapon-types line when the rules name more than 256 weapon types,
-/// otherwise the five-sides line. Both raised: the weapon-types line.
+/// otherwise the five-sides line when the rules name more than five sides,
+/// otherwise the map line when a map side passes 1,280 attribute cells.
+/// Weapon types win over sides, and sides win over the map.
 ///
 /// @param lobby Lobby state.
 /// @return The English catalogue line, with `{player}`.
 [[nodiscard]] const char* lobby_limits_classic_line(const Lobby& lobby) noexcept;
+
+/// The first seated remote 3.1c human or watcher.
+///
+/// A computer player is not one. Allocates nothing.
+///
+/// @param lobby Lobby state.
+/// @return That slot, or -1 when none is seated.
+[[nodiscard]] int32_t lobby_limits_classic_slot(Lobby& lobby) noexcept;
+
+/// The line a room posts when a seated 3.1c player cannot play a map this large.
+///
+/// Width and height are attribute cells from the map file. A side past the
+/// size the original games ship, and a seated 3.1c human or watcher, names
+/// that player. A smaller map, or a room with no such player, names nobody.
+///
+/// @param lobby Lobby state.
+/// @param width Attribute cells across.
+/// @param height Attribute cells down.
+/// @return The English catalogue line, with `{player}`, or null.
+[[nodiscard]] const char*
+lobby_limits_large_map_line(Lobby& lobby, uint32_t width, uint32_t height) noexcept;
 
 /// The line a room posts about an Open Annihilation build that is too old.
 ///

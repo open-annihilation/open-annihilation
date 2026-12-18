@@ -1167,6 +1167,8 @@ void test_refusals() {
         {"limits: {weapon-types: 65537}", "outside"},
         {"limits: {sides: 4}", "outside"},
         {"limits: {sides: 33}", "outside"},
+        {"limits: {map-side: 1279}", "outside"},
+        {"limits: {map-side: 2041}", "outside"},
         {"limits: {weapon-types: 1.5}", "integer"},
     };
     for (const Case& refusal : cases) {
@@ -2064,6 +2066,8 @@ void test_kingdoms_profile() {
     OA_CHECK(defaults.limits.default_limit == 150);
     OA_CHECK(defaults.limits.minimum == 20 && defaults.limits.maximum == 500);
     OA_CHECK(defaults.limits.build_list_entries == 32);
+    OA_CHECK(defaults.limits.map_side.cells == 1280);
+    OA_CHECK(base.resolution->canonical.find("\"map-side\"") == std::string::npos);
     OA_CHECK(defaults.max_mana.empty() && defaults.mana_per_shot.empty());
     OA_CHECK(profile.sim_hash != ta.resolution->profile.sim_hash);
     OA_CHECK(profile.full_hash != ta.resolution->profile.full_hash);
@@ -2118,6 +2122,33 @@ void test_kingdoms_profile() {
     }
     const auto preset = resolve(text + "limits: {units-per-player: {preset: baseline}}\n", options);
     OA_CHECK(preset.resolution && preset.resolution->profile.sim_hash == profile.sim_hash);
+    const auto map_raised = resolve(text + "limits: {map-side: 2040}\n", options);
+    OA_CHECK(map_raised.resolution && map_raised.resolution->profile.kingdoms);
+    if (map_raised.resolution && map_raised.resolution->profile.kingdoms) {
+        OA_CHECK(map_raised.resolution->profile.kingdoms->limits.map_side.cells == 2040);
+        OA_CHECK(map_raised.resolution->profile.sim_hash != profile.sim_hash);
+        OA_CHECK(map_raised.resolution->profile.full_hash != profile.full_hash);
+        OA_CHECK(
+            canonical_json(map_raised.resolution->sim).find("\"map-side\":{\"cells\":2040}") !=
+            std::string::npos
+        );
+    }
+    for (const char* kept_side :
+         {"limits: {map-side: 1280}\n",
+          "limits: {map-side: {preset: baseline}}\n",
+          "limits: {map-side: false}\n"}) {
+        const auto kept = resolve(text + kept_side, options);
+        OA_CHECK(kept.resolution);
+        if (!kept.resolution)
+            continue;
+        OA_CHECK(kept.resolution->profile.sim_hash == profile.sim_hash);
+        OA_CHECK(kept.resolution->profile.full_hash == profile.full_hash);
+        OA_CHECK(kept.resolution->canonical.find("\"map-side\"") == std::string::npos);
+        OA_CHECK(
+            kept.resolution->profile.kingdoms &&
+            kept.resolution->profile.kingdoms->limits.map_side.cells == 1280
+        );
+    }
     const auto annotated = resolve(text + "description: Play on Darien\n", options);
     OA_CHECK(
         annotated.resolution && annotated.resolution->profile.sim_hash == profile.sim_hash &&
@@ -2166,6 +2197,8 @@ void test_kingdoms_registry() {
           "limits: {units-per-player: {max: 149}}\n",
           "limits: {build-list-entries: 0}\n",
           "limits: {build-list-entries: 33}\n",
+          "limits: {map-side: 1279}\n",
+          "limits: {map-side: 2041}\n",
           "limits: {effects: true}\n",
           "layout: {directories: {weapons: other}}\n",
           "layout: {directories: {unitscb: ../bad}}\n",
@@ -2355,10 +2388,13 @@ void test_weapon_and_side_limits() {
     const Resolution& base = *minimal.resolution;
     OA_CHECK(base.profile.limits.weapon_types.types == 256);
     OA_CHECK(base.profile.limits.sides.count == 5);
+    OA_CHECK(base.profile.limits.map_side.cells == 1280);
     OA_CHECK(text_of(at(base, {"limits", "weapon-types"})) == "{\"types\":256}");
     OA_CHECK(text_of(at(base, {"limits", "sides"})) == "{\"count\":5}");
+    OA_CHECK(text_of(at(base, {"limits", "map-side"})) == "{\"cells\":1280}");
     OA_CHECK(base.canonical.find("\"weapon-types\"") == std::string::npos);
     OA_CHECK(base.canonical.find("\"sides\"") == std::string::npos);
+    OA_CHECK(base.canonical.find("\"map-side\"") == std::string::npos);
 
     const ResolveResult turned_on =
         resolve(profile_text("on", "limits: {weapon-types: true, sides: true}\n"));
@@ -2383,10 +2419,36 @@ void test_weapon_and_side_limits() {
         );
     }
 
+    const ResolveResult map_on = resolve(profile_text("minimal", "limits: {map-side: true}\n"));
+    OA_CHECK(map_on.resolution.has_value());
+    if (map_on.resolution)
+        OA_CHECK(map_on.resolution->profile.limits.map_side.cells == 2040);
+    const ResolveResult map_raised = resolve(profile_text("minimal", "limits: {map-side: 2040}\n"));
+    OA_CHECK(map_raised.resolution.has_value());
+    if (map_raised.resolution) {
+        OA_CHECK(map_raised.resolution->profile.limits.map_side.cells == 2040);
+        OA_CHECK(
+            map_raised.resolution->canonical.find("\"map-side\":{\"cells\":2040}") !=
+            std::string::npos
+        );
+        OA_CHECK(map_raised.resolution->profile.sim_hash != base.profile.sim_hash);
+        OA_CHECK(map_raised.resolution->profile.full_hash != base.profile.full_hash);
+    }
+    const ResolveResult map_baseline =
+        resolve(profile_text("minimal", "limits: {map-side: 1280}\n"));
+    OA_CHECK(map_baseline.resolution.has_value());
+    if (map_baseline.resolution) {
+        OA_CHECK(map_baseline.resolution->profile.sim_hash == base.profile.sim_hash);
+        OA_CHECK(map_baseline.resolution->profile.full_hash == base.profile.full_hash);
+        OA_CHECK(map_baseline.resolution->canonical.find("\"map-side\"") == std::string::npos);
+    }
+
     const char* written_at_baseline[] = {
         "limits: {weapon-types: false, sides: false}\n",
         "limits: {weapon-types: 256, sides: 5}\n",
         "limits: {weapon-types: {preset: baseline}, sides: {preset: baseline}}\n",
+        "limits: {map-side: false}\n",
+        "limits: {map-side: {preset: baseline}}\n",
     };
     for (const char* body : written_at_baseline) {
         const ResolveResult written = resolve(profile_text("minimal", body));

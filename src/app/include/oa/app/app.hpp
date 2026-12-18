@@ -1067,6 +1067,11 @@ struct Options {
     // player counts, its OTA mounted as the mod's, and a map that does not
     // load shown with the game's missing-terrain message and no picture.
     bool check_mod_map_settings = false;
+    // Writes maps/wide.tnt, whose header names 1,282 attribute cells, into
+    // the played mod folder. With no profile, select_map returns 0 and
+    // map_refusal gives the larger-than sentence. With a profile whose
+    // limits.map-side is 2,040, select_map keeps the map.
+    bool check_map_side = false;
     // Switches to a made-up mod whose unit files are missing and to one
     // that plays whole, each a soft restart, and requires the first's
     // warning once over the main menu and over a refused Skirmish start,

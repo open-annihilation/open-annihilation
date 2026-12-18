@@ -17,6 +17,7 @@
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/data/limits.hpp"
 #include "oa/data/map_fit/map_fit.hpp"
 #include "oa/data/map_pack/manifest.hpp"
 #include "oa/data/map_pack/map_name.hpp"
@@ -734,6 +735,8 @@ std::optional<std::string> Runtime::pack_map_refusal(std::string_view name) cons
 std::optional<std::string> Runtime::map_refusal(std::string_view name) {
     if (std::optional<std::string> refused = pack_map_refusal(name))
         return refused;
+    if (!oversized_map_name_.empty() && oversized_map_name_ == name)
+        return std::string(oa::data::limits::oversized_map_sentence);
     if (!unloadable_map_name_.empty() && unloadable_map_name_ == name)
         return std::string(entry::message_text(entry::Message::missing_terrain));
     return std::nullopt;

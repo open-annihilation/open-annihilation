@@ -30,6 +30,10 @@ constexpr const char* kWeaponTypesLine =
 constexpr const char* kSidesLine =
     "*** {player} plays Total Annihilation 3.1c, which cannot play a mod with more than five sides.";
 
+/// "*** {player} plays Total Annihilation 3.1c, which cannot play a map larger than 1280 cells."
+constexpr const char* kMapSideLine =
+    "*** {player} plays Total Annihilation 3.1c, which cannot play a map larger than 1280 cells.";
+
 /// "*** {player} needs a newer Open Annihilation for this mod."
 constexpr const char* kNewerLine =
     "*** {player} needs a newer Open Annihilation for this mod.";
@@ -114,7 +118,27 @@ bool lobby_room_oa_only(const Lobby& lobby) noexcept {
 const char* lobby_limits_classic_line(const Lobby& lobby) noexcept {
     if (lobby.wire_rules.weapon_types > netgame::wire_base_weapon_types)
         return kWeaponTypesLine;
+    if (lobby.wire_rules.sides > netgame::wire_base_sides)
+        return kSidesLine;
+    if (lobby.wire_rules.map_side > netgame::wire_base_map_side)
+        return kMapSideLine;
     return kSidesLine;
+}
+
+int32_t lobby_limits_classic_slot(Lobby& lobby) noexcept {
+    for (int32_t player_slot = 0; player_slot < kSlotCount; ++player_slot) {
+        if (classic_seated(lobby, player_slot))
+            return player_slot;
+    }
+    return -1;
+}
+
+const char* lobby_limits_large_map_line(Lobby& lobby, uint32_t width, uint32_t height) noexcept {
+    if (width <= netgame::wire_base_map_side && height <= netgame::wire_base_map_side)
+        return nullptr;
+    if (lobby_limits_classic_slot(lobby) < 0)
+        return nullptr;
+    return kMapSideLine;
 }
 
 const char* lobby_limits_newer_line() noexcept {

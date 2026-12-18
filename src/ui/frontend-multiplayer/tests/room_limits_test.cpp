@@ -6,6 +6,7 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/netgame/presence.hpp"
 #include "oa/netgame/records.hpp"
+#include "oa/ui/frontend_multiplayer/dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
 #include "oa/ui/frontend_multiplayer/lobby_net.hpp"
 #include "oa/ui/frontend_multiplayer/room_limits.hpp"
@@ -255,6 +256,8 @@ constexpr const char* kLeaveLine =
     "This mod needs every player on Open Annihilation. The host plays Total Annihilation 3.1c.";
 constexpr const char* kMutatorLine =
     "*** {player} plays Total Annihilation 3.1c and cannot join a game with mutators.";
+constexpr const char* kMapSideLine =
+    "*** {player} plays Total Annihilation 3.1c, which cannot play a map larger than 1280 cells.";
 
 void set_rules(mp::Lobby& lobby, uint32_t weapons, uint8_t sides) {
     lobby.wire_rules.weapon_types = weapons;
@@ -880,6 +883,120 @@ void start_gate_allocates_nothing() {
     expect(used == 0, "the start gate allocates nothing");
 }
 
+/// A map side of 2,040 refuses a 3.1c player with the map line. Weapon types
+/// and sides still win when they are raised as well. A stock room with a
+/// seated 3.1c player refuses a map whose header is past 1,280 and puts the
+/// previous map back.
+void map_side_refuses_classic_client() {
+    const std::string map_line = filled(kMapSideLine, "Bo");
+    {
+        Room room(true);
+        room.lobby.wire_rules.map_side = 2040;
+        expect(mp::lobby_room_oa_only(room.lobby), "a map side of 2040 is OA-only");
+        expect(
+            std::string(mp::lobby_limits_classic_line(room.lobby)) == kMapSideLine,
+            "only a raised map side uses the map line"
+        );
+        room.lobby.presence_records.block_player[1] = 0;
+        name_slot(room, 1, "Bo");
+        expect(apply_block(room, 0x200, false, false), "a 3.1c block applies under a large map");
+        expect(
+            mp::slot_player(room.lobby, 1).reject_reason == 8,
+            "a map side of 2040 refuses a 3.1c player with reason 8"
+        );
+        expect(joined_lines(room_lines(room.lobby)) == map_line, "the room posts the map line");
+        expect(chat_sent(room) == 0, "the map line is not sent as chat");
+    }
+    {
+        Room room(true);
+        room.lobby.wire_rules.weapon_types = 1024;
+        room.lobby.wire_rules.map_side = 2040;
+        expect(
+            std::string(mp::lobby_limits_classic_line(room.lobby)) == kWeaponLine,
+            "weapon types win over the map line"
+        );
+        room.lobby.wire_rules.weapon_types = 256;
+        room.lobby.wire_rules.sides = 7;
+        expect(
+            std::string(mp::lobby_limits_classic_line(room.lobby)) == kSidesLine,
+            "sides win over the map line"
+        );
+    }
+    {
+        Room room(true);
+        set_rules(room.lobby, 256, 5);
+        room.seat(1, 0x200, false, false);
+        name_slot(room, 1, "Bo");
+        expect(
+            mp::lobby_limits_large_map_line(room.lobby, 1280, 1280) == nullptr,
+            "a map of 1280 with a 3.1c player is not refused"
+        );
+        expect(
+            std::string(mp::lobby_limits_large_map_line(room.lobby, 2040, 1280)) == kMapSideLine,
+            "a map past 1280 with a 3.1c player uses the map line"
+        );
+        room.seat(1, 0x200, true, false);
+        expect(
+            mp::lobby_limits_large_map_line(room.lobby, 2040, 2040) == nullptr,
+            "a map past 1280 with no 3.1c player is not refused"
+        );
+        room.seat(1, 0x200, false, false);
+        name_slot(room, 1, "Bo");
+
+        struct MapFile {
+            uint32_t width = 2040;
+            uint32_t height = 2040;
+            std::string chosen;
+        } file;
+
+        room.lobby.maps.context = &file;
+        room.lobby.maps.read_map =
+            [](void* context, const char*, uint32_t offset, void* out, uint32_t size) {
+                if (context == nullptr || out == nullptr || offset != 0 || size < 12)
+                    return false;
+                const auto* map = static_cast<const MapFile*>(context);
+                auto* bytes = static_cast<uint8_t*>(out);
+                std::memset(bytes, 0, size);
+                bytes[1] = 0x20;
+                const auto store = [](uint8_t* at, uint32_t value) {
+                    at[0] = static_cast<uint8_t>(value);
+                    at[1] = static_cast<uint8_t>(value >> 8U);
+                    at[2] = static_cast<uint8_t>(value >> 16U);
+                    at[3] = static_cast<uint8_t>(value >> 24U);
+                };
+                store(bytes + 4, map->width);
+                store(bytes + 8, map->height);
+                return true;
+            };
+        room.lobby.maps.select = [](void* context, const char* name) {
+            static_cast<MapFile*>(context)->chosen = name != nullptr ? name : "";
+            return true;
+        };
+        std::string shown;
+        room.lobby.services.context = &shown;
+        room.lobby.services.message = [](void* context, const char* text) {
+            if (context != nullptr)
+                *static_cast<std::string*>(context) = text != nullptr ? text : "";
+        };
+        std::snprintf(
+            room.panel.controls[1].name.data(), room.panel.controls[1].name.size(), "MAPNAMES"
+        );
+        room.panel.count = 2;
+        room.panel.controls[1].list_selection = 0;
+        room.panel.selected = 1;
+        mp::MapSelect select;
+        select.previous = "Ridge";
+        select.names = {"Huge"};
+        expect(
+            !mp::mapselect_handle_event(room.lobby, select, room.panel),
+            "choosing a map past 1280 does not close the list"
+        );
+        expect(file.chosen == "Ridge", "the room puts the previous map back");
+        expect(shown == kMapSideLine, "the room shows the map line");
+        expect(joined_lines(room_lines(room.lobby)) == map_line, "the room posts the named player");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -889,6 +1006,7 @@ int main() {
     classic_host_left();
     lines_reach_the_log();
     start_gate_allocates_nothing();
+    map_side_refuses_classic_client();
     if (g_failures != 0)
         std::fprintf(stderr, "%d failure(s)\n", g_failures);
     return g_failures == 0 ? 0 : 1;

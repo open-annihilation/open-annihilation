@@ -19,6 +19,10 @@
 #include <string_view>
 #include <vector>
 
+namespace oa::data::limits {
+struct MapSide;
+}
+
 namespace oa::kingdoms::app {
 
 #pragma pack(push, 1)
@@ -97,6 +101,7 @@ void initialize_terrain_waves(MatchTerrain& output, uint32_t& random_state);
 /// @param[in,out] random_state random stream for feature facings and water waves
 /// @param[in,out] output storage retained for the match
 /// @param hooks file, palette, texture, picture and feature owners
+/// @param map_side the played profile's side, or null for the side the original game ships
 /// @return false for an absent file, unusable map, invalid view or inconsistent input
 /// @quirk A resumed script skips map and mission features, but still places special cells.
 [[nodiscard]] bool load_match_terrain(
@@ -106,7 +111,8 @@ void initialize_terrain_waves(MatchTerrain& output, uint32_t& random_state);
     sim::visibility::SightQueue& pending,
     uint32_t& random_state,
     MatchTerrain& output,
-    const TerrainLoadHooks& hooks
+    const TerrainLoadHooks& hooks,
+    const oa::data::limits::MapSide* map_side = nullptr
 );
 
 } // namespace oa::kingdoms::app

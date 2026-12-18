@@ -10931,7 +10931,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
                 active.queue,
                 terrain_random,
                 active.terrain,
-                active.terrain_hooks
+                active.terrain_hooks,
+                nullptr
             ) &&
             active.load_failure.empty())
             active.load_failure = "read_match_terrain";

@@ -188,6 +188,9 @@ struct Options {
     uint32_t weapon_types = 256;
     // Id of the fixture's TESTGUN. 1 is today's gun.
     uint16_t gun_id = 1;
+    // Attribute cells on a side. 16 is the fixture's map; a larger side
+    // resizes the attribute grid, the terrain values and the plots.
+    uint32_t map_cells = 16;
 };
 
 /// Returns the fixture's TESTGUN section (slot 1): a 400-range turret gun
@@ -254,13 +257,21 @@ struct Fixture {
     ///
     /// @param options the map, weapons, features and outcome settings
     explicit Fixture(const Options& options = {}) {
-        map.attribute_width = map.attribute_height = 16;
-        map.attributes.resize(256);
+        const uint32_t side = options.map_cells < 1 ? 16u : options.map_cells;
+        const std::size_t count = static_cast<std::size_t>(side) * side;
+        map.attribute_width = map.attribute_height = side;
+        if (count != map.attributes.size()) {
+            map.attributes.assign(count, {});
+            terrain_values.assign(count, {});
+            collision_plots.assign(count, {});
+        } else {
+            map.attributes.resize(count);
+        }
         if (options.high_ground_from) {
             constexpr uint8_t high = 60;
             map.sea_level = 30;
-            for (uint32_t cell = 0; cell < 256; ++cell) {
-                if (cell % 16 < *options.high_ground_from)
+            for (std::size_t cell = 0; cell < count; ++cell) {
+                if (cell % side < *options.high_ground_from)
                     continue;
                 map.attributes[cell].height = high;
                 collision_plots[cell].low_height = collision_plots[cell].high_height = high;
