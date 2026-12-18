@@ -11,11 +11,13 @@
 
 #include "clone.hpp"
 #include "incompatible.hpp"
+#include "kingdoms_data.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/defs/asset_files.hpp"
 #include "oa/data/defs/files.hpp"
 #include "oa/data/defs/unit_catalog.hpp"
 #include "oa/data/field_schema.hpp"
+#include "oa/data/mod_profile/games.hpp"
 #include "oa/data/mod_profile/overrides.hpp"
 #include "oa/data/mutators/allow_list.hpp"
 #include "oa/data/mutators/hold_range.hpp"
@@ -349,6 +351,12 @@ bool same_text(std::string_view left, std::string_view right) {
             return false;
     }
     return true;
+}
+
+/// Kingdoms, as a profile names the base game or as the content id.
+bool kingdoms_game(std::string_view game) noexcept {
+    return same_text(game, oa::data::mod_profile::kingdoms_base_game_id) ||
+           same_text(game, oa::platform::kingdoms().id);
 }
 
 /// Folds a path byte: ASCII capitals become lower case, and '\\' becomes '/'.
@@ -757,6 +765,11 @@ int push_hook(void* context, lua_State* state) {
         box->menus->set_context(state, ctx);
     if (box->store != nullptr && box->layout != nullptr && box->variant != nullptr)
         set_context_sides(state, ctx, *box->collections, *box->store, *box->layout, *box->variant);
+    if (box->context != nullptr && box->context->mod != nullptr &&
+        kingdoms_game(box->context->mod->game)) {
+        if (box->collections != nullptr && box->menus != nullptr)
+            set_context_kingdoms(state, ctx, *box->collections, *box->menus);
+    }
     if (shared != nullptr) {
         lua_getfield(state, ctx, shared);
         lua_insert(state, ctx);
@@ -1755,6 +1768,7 @@ void parse_documents(
     consider_listed(documents, report, store, layout.directories[units], unit_suffix, false);
     consider_listed(documents, report, store, layout.directories[weapons], ".tdf", false);
     consider_listed(documents, report, store, k_features_folder, ".tdf", true);
+    consider_listed(documents, report, store, "canbuild", ".tdf", true);
     consider_listed(documents, report, store, layout.directories[download], ".tdf", false);
     consider_variant_file(documents, report, store, layout, variant, "sidedata");
     // Sides are read from the language variant when that file is present.

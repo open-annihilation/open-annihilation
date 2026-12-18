@@ -96,6 +96,9 @@ constexpr AllowRow kAllowRows[] = {
      false,
      kReadEachMatch},
     {kFixedFolder, "features", nullptr, PathRule::allowed, true, false, false, kReadEachMatch},
+    // canbuild/<builder>/<unit>.tdf. tdf_load_moveinfo_and_canbuild reads it
+    // for every match, and that read lists the folder again each time.
+    {kFixedFolder, "canbuild", nullptr, PathRule::allowed, true, false, false, kReadEachMatch},
     {kFixedFolder, "objects3d", nullptr, PathRule::allowed, true, false, false, kReadEachMatch},
     {kFixedFolder, "scripts", nullptr, PathRule::allowed, true, false, false, kReadEachMatch},
     {static_cast<uint8_t>(defs::DataDirectory::gamedata),

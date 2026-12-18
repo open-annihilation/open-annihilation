@@ -36,6 +36,9 @@ struct NamedStart {
     std::optional<std::size_t> frame_limit{};
     std::optional<fs::path> preferences_file{};
     std::optional<fs::path> user_folder{};
+    std::vector<std::string> mutators{};
+    std::vector<std::string> mutator_versions{};
+    bool no_mutators{false};
     bool unattended{};
     bool no_game_files_screen{};
     bool check_game_files{};

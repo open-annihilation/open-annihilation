@@ -133,6 +133,25 @@ struct ResolvedMutator {
     std::string* error = nullptr
 );
 
+/// Reads and finds one mutator a run names, as `--mutator` writes it.
+///
+/// The text is read by `parse_choice` and found by `resolve_choice` in
+/// `listing`. A `version` that is not empty must be the installed
+/// manifest's version; otherwise the run is refused with the version asked
+/// for and the one installed. The words carry no option or file in front.
+///
+/// @param text the choice, as `--mutator` writes it
+/// @param version the version the launch required; empty when it named none
+/// @param listing the player's Mutators folder, listed
+/// @param[out] error what is wrong, when the mutator cannot be used; may be null
+/// @return the package and its typed options, or nothing when it cannot be used
+[[nodiscard]] std::optional<ResolvedMutator> resolve_run_choice(
+    std::string_view text,
+    std::string_view version,
+    const oa::data::mutator_library::Listing& listing,
+    std::string* error = nullptr
+);
+
 /// Types the options of an installed mutator a choice already names.
 ///
 /// This is the id branch of `resolve_choice` after the Mutators folder has

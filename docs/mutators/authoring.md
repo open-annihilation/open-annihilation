@@ -412,6 +412,33 @@ leave empty, and greys 32 buttons, for example
 `menus:add`, `menus:move`, `menus:grey` and `menus:hide` are in
 [7.4 Menus](oamut-standard.md#74-menus).
 
+A Kingdoms build menu is one grant file, `canbuild/<builder>/<unit>.tdf`.
+Keep Range declares `layers: [units, menus]` and, from its units hook,
+changes the keep's inline weapon, its damage category and the priority of
+one grant:
+
+```lua
+function mutate(ctx)
+  return {
+    units = function(units, ctx)
+      local weapon = ctx.kingdoms:weapon("Keep", 1)
+      weapon.range = 40
+      weapon.damage.core = 2
+      ctx.kingdoms:category("Keep", "God")
+      ctx.kingdoms:menu("Keep", "Wall", 4)
+    end,
+  }
+end
+```
+
+The units hook has `ctx.kingdoms` on a Kingdoms match. A Total Annihilation
+match does not. `weapon` writes a field of `[WEAPON1]`, `[WEAPON2]` or
+`[WEAPON3]` in that unit file. `damage` writes a key of that weapon's
+`[DAMAGE]` block.
+`category` writes `DamageCategory` on `[UNITINFO]`. `menu` writes
+`Priority` on `[Menu]`. The calls are in
+[7.6 Kingdoms unit files](oamut-standard.md#76-kingdoms-unit-files).
+
 `maps` runs once the match has chosen a map, and it needs the `maps`
 layer. Rich Start declares `layers: [maps]`:
 

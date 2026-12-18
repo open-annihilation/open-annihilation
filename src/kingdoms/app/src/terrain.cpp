@@ -171,7 +171,10 @@ std::string check_terrain(
     const KingdomsMatchSettings* solo_rules,
     const std::string& language,
     const ui::screens_skirmish::Battle* battle,
-    const oa::data::limits::MapSide* map_side
+    const oa::data::limits::MapSide* map_side,
+    const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
+    const std::filesystem::path& mutators_folder,
+    bool no_mutators
 ) {
     match_completed = false;
     MapFiles files;
@@ -248,7 +251,10 @@ std::string check_terrain(
             sound_device,
             solo_rules,
             language,
-            battle
+            battle,
+            mutators,
+            mutators_folder,
+            no_mutators
         );
         if (!problem.empty())
             return problem;

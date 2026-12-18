@@ -15,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::app {
 
@@ -57,6 +58,16 @@ struct GameStartFacts {
     /// The Kingdoms mod folder stored for the next Kingdoms start. Empty when
     /// none is stored. The running game does not mount this folder yet.
     std::filesystem::path mod_folder{};
+    /// Mutators named by `--mutator`, in the order given, as the player wrote
+    /// them. Empty plays none.
+    std::vector<std::string> mutators{};
+    /// The version required of each entry of `mutators`. Empty when the
+    /// command named none, and for an entry `--mutator` named.
+    std::vector<std::string> mutator_versions{};
+    /// True when `--no-mutators` was given: the start plays none.
+    bool no_mutators{false};
+    /// The folder `--user-folder` named. Empty uses the player's own folder.
+    std::optional<std::filesystem::path> user_folder{};
 };
 
 /// One game the build can start.

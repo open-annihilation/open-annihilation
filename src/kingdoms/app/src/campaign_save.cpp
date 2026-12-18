@@ -4,8 +4,11 @@
 #include "campaign_save.hpp"
 
 #include "oa/data/mission_bind.hpp"
+#include "oa/data/saves/save_mutators.hpp"
 #include "oa/data/saves/session.hpp"
 #include "oa/kingdoms/present/view/camera.hpp"
+
+#include <stdexcept>
 
 namespace oa::kingdoms::app {
 namespace {
@@ -137,6 +140,10 @@ struct Writer {
                     break;
                 }
             }
+        }
+        if (match.mutator_loadout != nullptr && match.mutator_loadout[0] != '\0') {
+            if (!oa::data::saves::save_write_mutators(&bank, match.mutator_loadout))
+                throw std::runtime_error("the mutators' account cannot be saved");
         }
     }
 };

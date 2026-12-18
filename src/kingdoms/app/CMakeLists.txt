@@ -20,7 +20,7 @@ target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp sr
 target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
-target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-formats-hpi oa-formats-gui
+target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-data-mutators oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
   oa-kingdoms-ui-text
   PRIVATE oa-formats-tsf oa-formats-jpeg oa-platform-shims oa-platform-preferences
@@ -33,6 +33,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-formats-hpi oa
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
+  oa-data-mutator-library
   oa-app-shell-script-save
   oa-kingdoms-ui-screens-endgame
   oa-kingdoms-ui-screens-movies oa-audio-output
@@ -65,6 +66,7 @@ if(OA_BUILD_PLATFORM)
     oa-ui-kit SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
+target_compile_definitions(oa-kingdoms-app PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 oa_add_game_start(kingdoms LIBRARY oa-kingdoms-app
   START oa::kingdoms::app::start_from_command_line HEADER oa/kingdoms/app/start.hpp)
 
@@ -91,6 +93,32 @@ if(BUILD_TESTING)
     oa-kingdoms-sim-orders oa-kingdoms-sim-combat oa-kingdoms-present-view oa-kingdoms-sim-movement oa-kingdoms-ui-ingame-menus
     oa-test-support oa-options)
   add_test(NAME kingdoms-app-campaign-save COMMAND oa-kingdoms-app-campaign-save-test)
+  add_executable(oa-kingdoms-app-mutator-save-test tests/mutator_save_test.cpp)
+  target_include_directories(oa-kingdoms-app-mutator-save-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-mutator-save-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-data-persist oa-kingdoms-sim-features-placement oa-kingdoms-ui-hud
+    oa-data-mission-bind oa-data-saves oa-kingdoms-sim-scenario oa-kingdoms-sim-core
+    oa-kingdoms-present-view oa-test-support oa-options)
+  add_test(NAME kingdoms-app-mutator-save COMMAND oa-kingdoms-app-mutator-save-test)
+  add_executable(oa-kingdoms-app-match-mutators-test tests/match_mutators_test.cpp)
+  target_include_directories(oa-kingdoms-app-match-mutators-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-match-mutators-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-ui-frontend oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign
+    oa-kingdoms-ui-screens-loadsave oa-kingdoms-ui-screens-multiplayer
+    oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-ingame-menus
+    oa-kingdoms-ui-screens-dialogs oa-kingdoms-ui-screens-movies oa-kingdoms-ui-shell
+    oa-kingdoms-data-campaign oa-data-campaign-file oa-kingdoms-sim-scenario
+    oa-kingdoms-sim-ai oa-kingdoms-sim-map oa-kingdoms-data-persist oa-data-save-bank
+    oa-data-mutators oa-data-saves
+    oa-formats-gui oa-formats-hpi oa-formats-ota oa-formats-tnt oa-audio-output
+    oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-platform-display-modes
+    oa-platform-shims oa-platform-preferences oa-kingdoms-present-surface oa-base-bytes
+    oa-test-support oa-test-game-data oa-options)
+  add_test(NAME kingdoms-app-match-mutators-data COMMAND oa-kingdoms-app-match-mutators-test)
+  oa_kingdoms_game_data_tests(kingdoms-app-match-mutators-data)
+  set_tests_properties(kingdoms-app-match-mutators-data PROPERTIES TIMEOUT 900)
+  set_property(TEST kingdoms-app-match-mutators-data APPEND PROPERTY ENVIRONMENT
+    "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy" "SDL_RENDER_DRIVER=software")
   add_executable(oa-kingdoms-app-campaign-restore-test tests/campaign_restore_test.cpp)
   target_include_directories(oa-kingdoms-app-campaign-restore-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-campaign-restore-test PRIVATE oa-kingdoms-app
@@ -215,6 +243,10 @@ if(BUILD_TESTING)
   if(OA_BUILD_PLATFORM)
     set(oa_kingdoms_app_test_pattern oa-app-shell-render-host oa-app-render-pattern)
     target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE ${oa_kingdoms_app_test_pattern})
+    # start_from_command_line pulls the shell renderer. Its pattern picture is a
+    # separate archive, so the linker has to see the two together.
+    target_link_libraries(oa-kingdoms-app-match-mutators-test PRIVATE
+      "$<LINK_GROUP:RESCAN,oa-app-shell-render-host,oa-app-render-pattern>")
   endif()
   add_executable(oa-kingdoms-app-test tests/runtime_test.cpp)
   target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi oa-test-support oa-ui-settings oa-platform-preferences
@@ -560,6 +592,12 @@ if(BUILD_TESTING)
       ${oa_kingdoms_window}
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
       --terrain "Abnar's Terrace" --match-ticks 0 --seed 7)
+    oa_add_kingdoms_native_check(native-kingdoms-mutators ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_mutators.py"
+      $<TARGET_FILE:oa-game>)
+    if(TEST native-kingdoms-mutators)
+      set_tests_properties(native-kingdoms-mutators PROPERTIES TIMEOUT 600)
+    endif()
     # Each player sees its own contacts. The first radar refresh also changes
     # the visibility flags in the unit records used by the replay hashes.
     # Exercise both the autonomous builder and an explicit local move through arrival.

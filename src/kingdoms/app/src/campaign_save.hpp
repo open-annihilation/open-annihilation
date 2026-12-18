@@ -40,6 +40,8 @@ struct SessionSave {
     void (*advance)(void*, sim::scenario::mission_state::Mission&){};
     /// Captures width by height consecutive two-byte pixels during play.
     std::unique_ptr<uint8_t[]> (*capture)(void*, ui::hud::Radar&, uint32_t&, uint32_t&){};
+    /// Loadout text written to the Mutators account. Null or empty writes nothing.
+    const char* mutator_loadout = nullptr;
 };
 
 /// Writes a Kingdoms bank for the selected chapter or a running game.

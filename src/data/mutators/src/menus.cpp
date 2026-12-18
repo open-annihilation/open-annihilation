@@ -2336,6 +2336,10 @@ Menus::Menus(Collections& collections, const oa::AssetStore& store, const defs::
 
 Menus::~Menus() = default;
 
+bool Menus::menus_open() const noexcept {
+    return state_ != nullptr && state_->menus_layer;
+}
+
 void Menus::begin_mutator(bool menus_layer) {
     MenusState& m = *state_;
     m.menus_layer = menus_layer;

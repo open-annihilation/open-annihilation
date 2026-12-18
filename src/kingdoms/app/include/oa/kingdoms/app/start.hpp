@@ -11,6 +11,7 @@
 #pragma once
 
 #include "oa/app/shell/game_starts.hpp"
+#include "oa/data/mutators/choice.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +21,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::app {
 struct FolderOpenerHooks;
@@ -108,6 +110,12 @@ struct Launch {
     /// Active profile id and optional Kingdoms user folder.
     std::string mod_id{};
     std::filesystem::path user_folder{};
+    /// Mutators named by `--mutator`, as the player wrote them. Empty plays none.
+    std::vector<std::string> mutators{};
+    /// The version required of each entry of `mutators`. Empty when none was required.
+    std::vector<std::string> mutator_versions{};
+    /// True when `--no-mutators` was given: the start plays none.
+    bool no_mutators{false};
     /// Directory holding an isolated player's SavedGames, empty for installed profiles.
     std::filesystem::path profiles{};
     /// Clock for movie playback and pointer timing. Empty selects the platform clock.
@@ -172,8 +180,10 @@ struct Launch {
 /// The options this start honours: `--game`, `--game-dir`, `--skip-intro`,
 /// `--mute`, `--preferences-file`, `--headless-check`, `--frames`,
 /// `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`,
-/// `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--host` and
-/// `--join`. The last two select the headless network opening exchange.
+/// `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--mutator`,
+/// `--no-mutators`, `--user-folder`, `--host` and `--join`. The last two select
+/// the headless network opening exchange. `--mutator` names a package in the
+/// run's Mutators folder. `--no-mutators` plays none.
 ///
 /// @return the options, valid for the process
 [[nodiscard]] std::span<const std::string_view> honoured_options() noexcept;
@@ -185,11 +195,36 @@ struct Launch {
 /// does `--frames 0`, and `--snapshot` with a window but without `--frames`.
 /// A headless host or join exchanges player setup over loopback and exits.
 /// Otherwise the folder, `--headless-check`, `--frames`, `--snapshot`,
-/// `--input-events`, `--terrain`, `--match-ticks`, `--seed` and `--trace-digest`
-/// go to run().
+/// `--input-events`, `--terrain`, `--match-ticks`, `--seed`, `--trace-digest`,
+/// `--mutator`, `--no-mutators` and `--user-folder` go to run().
 ///
 /// @param facts the folder, the command words and the run's options
 /// @return 2 when an option was refused, else what run() returns
 [[nodiscard]] int start_from_command_line(const oa::app::GameStartFacts& facts);
+
+/// Mutators named on the command line, resolved once against a user folder.
+struct CommandMutators {
+    /// The packages to play, in the order given. Empty plays none.
+    std::vector<oa::data::mutators::ResolvedMutator> chosen{};
+    /// A mutator that cannot be played, in the words the Total Annihilation
+    /// start reports. Empty when the list can be played.
+    std::string error{};
+    /// The `--no-mutators` refusal, when that flag named a list. Empty otherwise.
+    std::string refused{};
+};
+
+/// Resolves `launch.mutators` in `user_folder`'s Mutators directory.
+///
+/// Uses the shared listing, `resolve_run_choice` and `list_refusal`, as the
+/// Total Annihilation start does. `--no-mutators` plays none and, when names
+/// were given, says so in `refused`. A missing package, a version that is not
+/// installed, and a list the manifests refuse are `error`, and the run ends
+/// with status 2.
+///
+/// @param launch the start, including the names and `--no-mutators`
+/// @param user_folder the folder this run keeps the player's files in
+/// @return the packages, or the refusal
+[[nodiscard]] CommandMutators
+resolve_command_mutators(const Launch& launch, const std::filesystem::path& user_folder);
 
 } // namespace oa::kingdoms::app

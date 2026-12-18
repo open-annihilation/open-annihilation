@@ -82,6 +82,12 @@ struct Runtime {
     /// F2 is showing the playback menu over the battle.
     bool playback_menu{};
     const Launch* launch{};
+    /// Mutators this run plays, resolved once from the launch.
+    std::vector<oa::data::mutators::ResolvedMutator> mutators{};
+    /// The Mutators folder those were resolved from.
+    std::filesystem::path mutators_folder{};
+    /// True when `--no-mutators` refused the list: a saved account is not applied.
+    bool no_mutators{false};
     std::unique_ptr<PausedBattle> paused{};
     int32_t battle_x{};
     int32_t battle_y{};

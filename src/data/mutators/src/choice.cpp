@@ -708,4 +708,31 @@ std::optional<ResolvedMutator> resolve_choice(
     return resolve_installed(choice, *installed, error);
 }
 
+std::optional<ResolvedMutator> resolve_run_choice(
+    std::string_view text,
+    std::string_view version,
+    const oa::data::mutator_library::Listing& listing,
+    std::string* error
+) {
+    std::string parse_error;
+    const std::optional<MutatorChoice> choice = parse_choice(text, &parse_error);
+    if (!choice)
+        return refuse_resolved(error, std::move(parse_error));
+    std::string resolve_error;
+    std::optional<ResolvedMutator> found = resolve_choice(*choice, listing, &resolve_error);
+    if (!found)
+        return refuse_resolved(error, std::move(resolve_error));
+    if (!version.empty()) {
+        const std::optional<oamut::Version> asked = oamut::parse_version(version);
+        if (!asked || *asked != found->manifest.version) {
+            return refuse_resolved(
+                error,
+                in_quotes(choice->target) + " " + std::string(version) + " is not installed; " +
+                    oamut::version_text(found->manifest.version) + " is"
+            );
+        }
+    }
+    return found;
+}
+
 } // namespace oa::data::mutators

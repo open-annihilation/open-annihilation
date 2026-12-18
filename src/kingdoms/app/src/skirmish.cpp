@@ -163,6 +163,7 @@
 #include "oa/kingdoms/data/defs_features.hpp"
 #include "oa/kingdoms/data/defs_movement.hpp"
 #include "oa/kingdoms/data/defs_sides.hpp"
+#include "oa/kingdoms/data/defs_canbuild.hpp"
 #include "oa/kingdoms/data/defs_units.hpp"
 #include "oa/kingdoms/sim/core/commands.hpp"
 #include "oa/kingdoms/present/view/camera.hpp"
@@ -194,6 +195,17 @@
 #include <sstream>
 #include <stdexcept>
 #include <vector>
+
+#include "oa/data/mod_profile/games.hpp"
+#include "oa/data/mutator_library/library.hpp"
+#include "oa/data/mutators/loadout.hpp"
+#include "oa/data/mutators/match_apply.hpp"
+#include "oa/data/saves/save_mutators.hpp"
+#include "oa/platform/preferences.hpp"
+
+#ifndef OA_ENGINE_VERSION
+#error "OA_ENGINE_VERSION names the engine for a mutator's requirement"
+#endif
 
 namespace oa::kingdoms::app {
 namespace {
@@ -808,6 +820,9 @@ struct Setup {
     std::array<std::vector<uint8_t>, OA_KINGDOMS_PLAYER_COUNT> los{};
 
     LanRoom* room{};
+    /// Canonical loadout text recorded with a match save. Empty writes no account.
+    std::string mutator_loadout;
+
     Setup(AssetStore& store, MatchState& state);
     ~Setup();
     Setup(const Setup&) = delete;
@@ -13116,6 +13131,7 @@ bool write_battle_save(Setup& state, const char* path) {
                     height
                 );
             },
+        .mutator_loadout = state.mutator_loadout.c_str(),
     };
     return sim_write_scenario_summary(
         save, path, "No Description", 0, oa::data::save_bank::stdio_file_sink()
@@ -13133,6 +13149,79 @@ bool save_match(LiveBattle& battle, const char* path) {
     if (!battle.state)
         return false;
     return write_battle_save(*battle.state, path);
+}
+
+namespace {
+
+/// The unit's first weapon, copied out of the packed definition.
+std::optional<oa::kingdoms::KingdomsWeapon>
+first_weapon(const LiveBattle& battle, const char* unitname) {
+    if (battle.state == nullptr || unitname == nullptr)
+        return std::nullopt;
+    const data::defs_units::LoadedUnit* unit =
+        data::defs_units::find_by_unitname(&battle.state->types, unitname);
+    if (unit == nullptr)
+        return std::nullopt;
+    const oa_ref32 slot = unit->def.weapon_1;
+    if (slot == 0 || static_cast<std::size_t>(slot) > battle.state->types.weapons.size())
+        return std::nullopt;
+    return battle.state->types.weapons[static_cast<std::size_t>(slot) - 1].weapon;
+}
+
+} // namespace
+
+std::optional<int32_t> match_weapon_range(const LiveBattle& battle, const char* unitname) {
+    const std::optional<oa::kingdoms::KingdomsWeapon> weapon = first_weapon(battle, unitname);
+    if (!weapon)
+        return std::nullopt;
+    return weapon->range;
+}
+
+std::optional<int32_t> match_closing_weapon_range(const LiveBattle& battle) {
+    if (battle.state == nullptr)
+        return std::nullopt;
+    const std::size_t last = battle.state->types.weapons.size();
+    for (const data::defs_units::LoadedUnit& unit : battle.state->types.units) {
+        if (static_cast<std::size_t>(unit.def.weapon_1) != last)
+            continue;
+        return match_weapon_range(battle, unit.def.unitname);
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> match_weapon_name(const LiveBattle& battle, const char* unitname) {
+    const std::optional<oa::kingdoms::KingdomsWeapon> weapon = first_weapon(battle, unitname);
+    if (!weapon)
+        return std::nullopt;
+    std::string name;
+    name.reserve(OA_KINGDOMS_WEAPON_NAME_BYTES);
+    for (std::size_t index = 0; index != OA_KINGDOMS_WEAPON_NAME_BYTES; ++index) {
+        const char byte = weapon->name[index];
+        if (byte == '\0')
+            break;
+        name.push_back(byte);
+    }
+    return name;
+}
+
+std::optional<double>
+match_menu_priority(const LiveBattle& battle, const char* builder, const char* product) {
+    if (battle.state == nullptr || builder == nullptr || product == nullptr)
+        return std::nullopt;
+    const data::defs_canbuild::BuilderMenu* menu =
+        data::defs_canbuild::find_menu(&battle.state->active_types.menus, builder);
+    if (menu == nullptr)
+        return std::nullopt;
+    const std::vector<data::defs_canbuild::MenuEntry>& entries =
+        battle.state->active_types.menus.entries;
+    for (uint32_t index = 0; index < menu->count; ++index) {
+        const std::size_t at = static_cast<std::size_t>(menu->begin) + index;
+        if (at >= entries.size())
+            break;
+        if (same_name(entries[at].unitname, product))
+            return entries[at].priority;
+    }
+    return std::nullopt;
 }
 
 std::optional<std::string> prepare_skirmish_resume(LiveBattle& battle, const char* path) {
@@ -13923,6 +14012,200 @@ std::string step_battle(
     return {};
 }
 
+namespace {
+
+/// Unmounts a layer this start mounted, unless the live match keeps it.
+struct MutatorLayerHold {
+    AssetStore& store;
+    bool hold{false};
+    bool keep{false};
+
+    explicit MutatorLayerHold(AssetStore& files) : store(files) {}
+
+    MutatorLayerHold(const MutatorLayerHold&) = delete;
+    MutatorLayerHold& operator=(const MutatorLayerHold&) = delete;
+
+    ~MutatorLayerHold() {
+        if (hold && !keep && store.mutator_layer_mounted())
+            static_cast<void>(store.unmount_mutator_layer());
+    }
+};
+
+/// Why a run cannot be played, as one line the match start can return.
+std::string mutator_reason(const oa::data::mutators::MatchMutatorRun& run) {
+    namespace mut = oa::data::mutators;
+    if (run.stop == mut::MatchMutatorStop::release_failed)
+        return "the mutator layer could not be released";
+    if (!run.result.refusal.empty())
+        return run.result.refusal;
+    // The run lists one outcome per judged mutator. Another length has no
+    // slot this reason can name.
+    if (run.result.mutators.size() != run.judged.size())
+        return "the mutators did not apply";
+    const std::size_t count = run.judged.size();
+    for (std::size_t index = 0; index != count; ++index) {
+        if (run.result.mutators[index].outcome == mut::Outcome::applied)
+            continue;
+        const std::string& id = run.judged[index].manifest.id.empty()
+                                    ? run.result.mutators[index].id
+                                    : run.judged[index].manifest.id;
+        if (run.result.mutators[index].message.empty())
+            return id + " did not apply";
+        return id + ": " + run.result.mutators[index].message;
+    }
+    return "the mutators did not apply";
+}
+
+/// Mounts the mutators this start plays and records their canonical loadout.
+///
+/// `--no-mutators` plays none, including a loadout the save holds. A resume
+/// with saved text otherwise replaces `chosen`. An absent account, an empty
+/// blob, or a blob over the save limit reads as none and plays no mutators:
+/// the reader does not distinguish an over-limit blob from an absent account,
+/// which is what Total Annihilation does with the same account. Unreadable
+/// text, a missing package, a version mismatch or a folder-digest mismatch
+/// is the returned reason. An empty list unmounts a layer already mounted,
+/// so the loaders read the installation.
+///
+/// @param[out] mounted true when the layer stays mounted for the loaders
+/// @return a reason, or empty when the loaders may read
+std::string mount_match_mutators(
+    AssetStore& store,
+    Setup& setup,
+    const std::vector<oa::data::mutators::ResolvedMutator>& chosen,
+    const std::filesystem::path& mutators_folder,
+    std::optional<uint32_t> seed,
+    const LiveBattle* live,
+    bool& mounted,
+    bool no_mutators
+) {
+    namespace mut = oa::data::mutators;
+    mounted = false;
+    std::vector<mut::ResolvedMutator> playing = chosen;
+    std::filesystem::path folder = mutators_folder;
+    if (folder.empty()) {
+        folder = oa::platform::preferences::default_user_folder() / "Kingdoms" /
+                 std::string(oa::data::mutator_library::mutators_folder_name);
+    }
+    if (no_mutators)
+        playing.clear();
+    else if (live != nullptr && live->resume) {
+        oa::data::save_bank::Bank* bank = live->resume->get();
+        const std::optional<std::string> saved = oa::data::saves::save_read_mutators(bank);
+        oa::data::save_bank::bank_open_account(bank, "Summary");
+        playing.clear();
+        if (saved && !saved->empty()) {
+            std::string error;
+            const std::optional<mut::Loadout> loadout = mut::parse_loadout(*saved, &error);
+            if (!loadout)
+                return error.empty() ? std::string{"the saved mutators cannot be read"} : error;
+            const std::optional<std::vector<mut::ResolvedMutator>> resolved =
+                mut::resolve_loadout(*loadout, folder, &error);
+            if (!resolved)
+                return error.empty() ? std::string{"the saved mutators cannot be read"} : error;
+            playing = *resolved;
+        }
+    }
+    if (playing.empty()) {
+        if (store.mutator_layer_mounted() && !store.unmount_mutator_layer())
+            return "the mutator layer could not be released";
+        return {};
+    }
+    const auto prepare = [&](std::span<const mut::ResolvedMutator> list) {
+        mut::PipelineInput input;
+        input.check_integrity = false;
+        input.mod.id = std::string(oa::data::mod_profile::kingdoms_base_game_id);
+        input.mod.game = input.mod.id;
+        input.engine_version = OA_ENGINE_VERSION;
+        // Left unset, the pipeline uses the layout in force. The layout
+        // module is the other game's, so this start does not name it.
+        input.seed = seed ? static_cast<uint64_t>(*seed) : 1;
+        input.mutators.reserve(list.size());
+        for (const mut::ResolvedMutator& one : list) {
+            mut::PipelineMutator item;
+            item.package = one.package_folder;
+            item.manifest = one.manifest;
+            item.options = one.options;
+            item.clashes = one.clashes;
+            input.mutators.push_back(std::move(item));
+        }
+        return input;
+    };
+    const mut::MatchMutatorRun run = mut::run_match_mutators(store, playing, prepare);
+    if (!run.ok) {
+        if (store.mutator_layer_mounted())
+            static_cast<void>(store.unmount_mutator_layer());
+        return mutator_reason(run);
+    }
+    setup.mutator_loadout = run.canonical;
+    mounted = store.mutator_layer_mounted();
+    return {};
+}
+
+/// One line of the match report, and the save a headless start can be checked by.
+///
+/// Written only when this start played a mutator. The weapon range, the grant
+/// the menu sorts first, and the build-menu priority are what the loaders read.
+/// A `--terrain` start that named its mutators on the command line also writes
+/// the battle save the Mutators account is stored in. A resumed loadout writes
+/// none, so resuming a save does not add a file beside it.
+void note_played_mutators(
+    Setup& setup,
+    std::ostream& out,
+    const std::filesystem::path& mutators_folder,
+    const LiveBattle* live,
+    bool named
+) {
+    const data::defs_units::LoadedUnit* unit =
+        data::defs_units::find_by_unitname(&setup.types, "ARAKING");
+    if (unit == nullptr)
+        return;
+    // A unit without a first weapon, or a slot past the weapon table, has no
+    // range to report.
+    const oa_ref32 slot = unit->def.weapon_1;
+    if (slot == 0 || slot > setup.types.weapons.size())
+        return;
+    const int32_t range = setup.types.weapons[static_cast<std::size_t>(slot) - 1].weapon.range;
+    const data::defs_canbuild::BuilderMenu* menu =
+        data::defs_canbuild::find_menu(&setup.active_types.menus, "ARAKING");
+    if (menu == nullptr)
+        return;
+    std::optional<double> priority;
+    std::string first;
+    const std::size_t count = menu->count;
+    for (std::size_t index = 0; index != count; ++index) {
+        const data::defs_canbuild::MenuEntry& entry =
+            setup.active_types.menus.entries[static_cast<std::size_t>(menu->begin) + index];
+        if (first.empty())
+            first = entry.unitname;
+        if (same_name(entry.unitname, "ARAWALL"))
+            priority = entry.priority;
+    }
+    if (!priority)
+        return;
+    if (first.empty())
+        return;
+    out << "Mutators: ARAKING weapon 1 range " << range << ", first " << first
+        << ", ARAKING/ARAWALL priority " << *priority << ", loadout " << setup.mutator_loadout;
+    const bool write_save = live == nullptr && named;
+    if (write_save) {
+        if (!mutators_folder.empty()) {
+            const std::filesystem::path save =
+                mutators_folder.parent_path() / "SavedGames" / "mutators.tak";
+            std::error_code error;
+            std::filesystem::create_directories(save.parent_path(), error);
+            if (!error) {
+                const std::string text = oa::platform::path_to_utf8(save);
+                if (write_battle_save(setup, text.c_str()))
+                    out << ", save " << text;
+            }
+        }
+    }
+    out << '\n';
+}
+
+} // namespace
+
 std::string check_match(
     BattleKeyboard& keyboard,
     AssetStore& store,
@@ -13951,7 +14234,10 @@ std::string check_match(
     GameSound* sound_device,
     const KingdomsMatchSettings* solo_rules,
     const std::string& language,
-    const ui::screens_skirmish::Battle* battle
+    const ui::screens_skirmish::Battle* battle,
+    const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
+    const std::filesystem::path& mutators_folder,
+    bool no_mutators
 ) {
     completed = false;
     if (battle && (battle->rules.unit_modulus < OA_KINGDOMS_UNIT_MODULUS_MIN ||
@@ -14104,6 +14390,12 @@ std::string check_match(
     auto& types = setup->types;
     const auto set =
         setup->rules.crusades_balance ? defs::UnitSet::crusades : defs::UnitSet::standard;
+    MutatorLayerHold layers{store};
+    if (const std::string mutator_reason = mount_match_mutators(
+            store, *setup, mutators, mutators_folder, seed, live, layers.hold, no_mutators
+        );
+        !mutator_reason.empty())
+        return mutator_reason;
     if (!defs::load_installed(store, set, &types, &context, nullptr) || types.units.size() <= 1 ||
         types.units.size() - 1 > std::numeric_limits<uint16_t>::max())
         return "Could not load the skirmish units.";
@@ -14515,6 +14807,8 @@ std::string check_match(
     if (!pending.empty() || !missing.empty())
         out << "\nPending:" << pending << missing;
     out << '\n';
+    if (!setup->mutator_loadout.empty())
+        note_played_mutators(*setup, out, mutators_folder, live, !no_mutators && !mutators.empty());
     if (live && completed && !(story && story->victory)) {
         setup->report = &live->report;
         live->ground = picture;
@@ -14522,6 +14816,7 @@ std::string check_match(
         if (picture && picture->presenter.turned)
             live->terrain = map;
         live->state = std::move(setup);
+        layers.keep = true;
     }
     return {};
 }

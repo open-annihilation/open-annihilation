@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/data/mutators/choice.hpp"
 #include "oa/formats/ota.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/core/game.hpp"
@@ -153,6 +154,43 @@ void track_menu_pointer(LiveBattle& battle, int32_t x, int32_t y, bool focused);
 /// @return whether the complete bank was written
 [[nodiscard]] bool save_match(LiveBattle& battle, const char* path);
 
+/// The first weapon's range on a unit the started match loaded.
+///
+/// @param battle a match that finished setup
+/// @param unitname the unit, matched without ASCII case
+/// @return the range, or nothing when that unit or weapon is absent
+[[nodiscard]] std::optional<int32_t>
+match_weapon_range(const LiveBattle& battle, const char* unitname);
+
+/// The range of the weapon that fills the last slot of the started match.
+///
+/// Slots are one-based, so the last slot equals the weapon table's length.
+/// Nothing is returned when no unit's first weapon is that slot.
+///
+/// @param battle a match that finished setup
+/// @return that range, or nothing when the slot is empty
+[[nodiscard]] std::optional<int32_t> match_closing_weapon_range(const LiveBattle& battle);
+
+/// The first weapon's name on a unit the started match loaded.
+///
+/// A name that fills the field has no trailing NUL. The returned text stops
+/// at the first NUL, or at the end of the field.
+///
+/// @param battle a match that finished setup
+/// @param unitname the unit, matched without ASCII case
+/// @return the name, or nothing when that unit or weapon is absent
+[[nodiscard]] std::optional<std::string>
+match_weapon_name(const LiveBattle& battle, const char* unitname);
+
+/// The priority of one grant in a builder's menu on the started match.
+///
+/// @param battle a match that finished setup
+/// @param builder the builder, matched without ASCII case
+/// @param product the granted unit, matched without ASCII case
+/// @return the priority, or nothing when that grant is absent
+[[nodiscard]] std::optional<double>
+match_menu_priority(const LiveBattle& battle, const char* builder, const char* product);
+
 /// Reports whether a saved game can be resumed by this build.
 ///
 /// A file that does not open is refused. A Resume account is refused when its
@@ -262,6 +300,9 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story chapter being loaded, empty for skirmish
 /// @param source mission description including the placement tables
+/// @param mutators the player's chosen mutators, top first; a resume replaces this
+/// @param mutators_folder the Mutators folder a saved loadout is resolved from
+/// @param no_mutators play none, including a loadout a resume would apply
 /// @return a data error, empty when setup was checked
 [[nodiscard]] std::string check_match(
     BattleKeyboard& keyboard,
@@ -291,7 +332,10 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
     GameSound* sound_device = nullptr,
     const KingdomsMatchSettings* solo_rules = nullptr,
     const std::string& language = {},
-    const ui::screens_skirmish::Battle* battle = nullptr
+    const ui::screens_skirmish::Battle* battle = nullptr,
+    const std::vector<oa::data::mutators::ResolvedMutator>& mutators = {},
+    const std::filesystem::path& mutators_folder = {},
+    bool no_mutators = false
 );
 
 } // namespace oa::kingdoms::app

@@ -132,6 +132,7 @@ int main() {
         {"features/rocks/rock.tdf", mutators::PathRule::allowed},
         {"FEATURES\\rock.tdf", mutators::PathRule::allowed},
         {"features-ice/rock.tdf", mutators::PathRule::allowed},
+        {"canbuild/keep/wall.tdf", mutators::PathRule::allowed},
         {"objects3d/ridge.3do", mutators::PathRule::allowed},
         {"scripts/ridge.cob", mutators::PathRule::allowed},
         {"SCRIPTS\\RIDGE.BOS", mutators::PathRule::allowed},
@@ -218,6 +219,9 @@ int main() {
         "gamedata/translate.tdf", "not yet shown to be read again for every match", plain, false
     );
     expect_sentence("sounds/ridge.wav", "this is loaded once when the game starts", plain, false);
+    expect_sentence(
+        "canbuild/keep/wall.tdf", "this file is read again for every match", plain, false
+    );
 
     defs::DataLayout renamed = base;
     renamed.directories[static_cast<std::size_t>(defs::DataDirectory::units)] = "machines";
@@ -282,6 +286,7 @@ int main() {
         {"units-German/*.fbi", mutators::PathRule::allowed},
         {"ai/**", mutators::PathRule::allowed},
         {"features/**/rock*.tdf", mutators::PathRule::allowed},
+        {"canbuild/**", mutators::PathRule::allowed},
         {"weapons/laser?.tdf", mutators::PathRule::allowed},
         {"gamedata/*.tdf", mutators::PathRule::not_confirmed},
         {"anims/*.gaf", mutators::PathRule::interface_art},

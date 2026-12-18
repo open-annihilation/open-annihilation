@@ -134,6 +134,10 @@ template <class Command, class Choose>
         .match_height = size_match ? options.match_height : 0,
         .play_demo = net_options().play_demo,
         .mod_folder = kingdoms_mod,
+        .mutators = options.mutators,
+        .mutator_versions = options.mutator_versions,
+        .no_mutators = options.no_mutators,
+        .user_folder = options.user_folder,
     });
 }
 

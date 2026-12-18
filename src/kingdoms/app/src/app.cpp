@@ -13,6 +13,10 @@
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/screens_hud.hpp"
 
+#include "oa/data/mutator_library/library.hpp"
+#include "oa/data/mutators/pipeline.hpp"
+#include "oa/formats/oamut/manifest.hpp"
+
 #include "campaign.hpp"
 #include "cinema.hpp"
 #include "game_sound.hpp"
@@ -1336,7 +1340,30 @@ void resume_finish(Runtime& runtime, const SkirmishFinish& position) {
     std::optional<Frame> terrain;
     std::string report;
     const auto problem = check_terrain(
-        runtime.keyboard, store, position.map, true, {}, terrain, report, runtime.match_completed
+        runtime.keyboard,
+        store,
+        position.map,
+        true,
+        {},
+        terrain,
+        report,
+        runtime.match_completed,
+        {},
+        {},
+        nullptr,
+        false,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        {},
+        nullptr,
+        nullptr,
+        runtime.mutators,
+        runtime.mutators_folder,
+        runtime.no_mutators
     );
     if (!problem.empty())
         throw std::runtime_error(problem);
@@ -1445,7 +1472,12 @@ bool create_game(void* context) {
             nullptr,
             runtime.sound.get(),
             &runtime.skirmish_rules,
-            runtime.options.language()
+            runtime.options.language(),
+            nullptr,
+            nullptr,
+            runtime.mutators,
+            runtime.mutators_folder,
+            runtime.no_mutators
         );
         if (!runtime.problem.empty())
             return false;
@@ -2625,7 +2657,12 @@ bool poll_room(Runtime& runtime) {
             &lan,
             runtime.sound.get(),
             nullptr,
-            runtime.options.language()
+            runtime.options.language(),
+            nullptr,
+            nullptr,
+            runtime.mutators,
+            runtime.mutators_folder,
+            runtime.no_mutators
         );
         if (!problem.empty())
             return connection_error(runtime, problem);
@@ -2836,7 +2873,12 @@ bool resume_skirmish(Runtime& runtime, const char* path) {
         nullptr,
         runtime.sound.get(),
         &runtime.skirmish_rules,
-        runtime.options.language()
+        runtime.options.language(),
+        nullptr,
+        nullptr,
+        runtime.mutators,
+        runtime.mutators_folder,
+        runtime.no_mutators
     );
     if (!problem.empty()) {
         runtime.pending.push_back(problem);
@@ -2875,7 +2917,11 @@ bool start_skirmish(Runtime& runtime) {
         runtime.sound.get(),
         &solo_rules(runtime),
         runtime.options.language(),
-        edited
+        edited,
+        nullptr,
+        runtime.mutators,
+        runtime.mutators_folder,
+        runtime.no_mutators
     );
     if (!problem.empty()) {
         runtime.pending.push_back(problem);
@@ -2951,7 +2997,12 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         nullptr,
         runtime.sound.get(),
         nullptr,
-        runtime.options.language()
+        runtime.options.language(),
+        nullptr,
+        nullptr,
+        runtime.mutators,
+        runtime.mutators_folder,
+        runtime.no_mutators
     );
     runtime.showing_battle = error.empty() && runtime.match_completed && runtime.match_ticks &&
                              !runtime.snapshot.empty();
@@ -4398,6 +4449,17 @@ int started(const Launch& launch) {
                             ? oa::platform::preferences::default_user_folder() / "Kingdoms"
                             : launch.user_folder;
     runtime.session.folder = oa::app::recordings_folder(folder, launch.mod_id);
+    CommandMutators command_mutators = resolve_command_mutators(launch, folder);
+    if (!command_mutators.error.empty()) {
+        write_problem(command_mutators.error);
+        return 2;
+    }
+    if (!command_mutators.refused.empty())
+        write_problem(command_mutators.refused);
+    runtime.mutators = std::move(command_mutators.chosen);
+    runtime.mutators_folder = folder / std::string(oa::data::mutator_library::mutators_folder_name);
+    if (launch.no_mutators)
+        runtime.no_mutators = true;
     runtime.saves = launch.saves;
     runtime.finish = launch.finish;
     runtime.messages = launch.messages;
@@ -4569,6 +4631,59 @@ int started(const Launch& launch) {
 
 } // namespace
 
+CommandMutators
+resolve_command_mutators(const Launch& launch, const std::filesystem::path& user_folder) {
+    CommandMutators out;
+    if (launch.no_mutators) {
+        std::string named;
+        for (std::size_t index = 0; index != launch.mutators.size(); ++index) {
+            if (index != 0)
+                named.append(", ");
+            named.append(launch.mutators[index]);
+        }
+        if (!named.empty()) {
+            out.refused.append("open-annihilation: mutators: --no-mutators refused ");
+            out.refused.append(named);
+        }
+        return out;
+    }
+    if (launch.mutators.empty())
+        return out;
+    const oa::data::mutator_library::Listing listing = oa::data::mutator_library::list_installed(
+        user_folder / std::string(oa::data::mutator_library::mutators_folder_name)
+    );
+    std::vector<oa::data::mutators::PipelineMutator> listed;
+    std::vector<std::string> installed;
+    for (std::size_t index = 0; index != launch.mutators.size(); ++index) {
+        const std::string& value = launch.mutators[index];
+        std::string version;
+        if (index < launch.mutator_versions.size())
+            version = launch.mutator_versions[index];
+        std::string error;
+        const std::optional<oa::data::mutators::ResolvedMutator> found =
+            oa::data::mutators::resolve_run_choice(value, version, listing, &error);
+        if (!found) {
+            out.error = "open-annihilation: --mutator: " + value + ": " + error;
+            return out;
+        }
+        oa::data::mutators::PipelineMutator entry;
+        entry.package = found->package_folder;
+        entry.manifest = found->manifest;
+        entry.options = found->options;
+        installed.push_back(oa::formats::oamut::version_text(found->manifest.version));
+        listed.push_back(std::move(entry));
+        out.chosen.push_back(*found);
+    }
+    // A list the manifests refuse, as Total Annihilation refuses it: one id
+    // twice, a prerequisite that is not above it, or two that conflict.
+    const std::string refusal = oa::data::mutators::list_refusal(listed, installed);
+    if (!refusal.empty()) {
+        out.chosen.clear();
+        out.error = "open-annihilation: --mutator: " + refusal;
+    }
+    return out;
+}
+
 int run(const Launch& launch) {
     try {
         return started(launch);
@@ -4582,24 +4697,11 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 18> kHonouredOptions{
-    "--game",
-    "--game-dir",
-    "--skip-intro",
-    "--mute",
-    "--preferences-file",
-    "--headless-check",
-    "--frames",
-    "--snapshot",
-    "--input-events",
-    "--terrain",
-    "--match-ticks",
-    "--seed",
-    "--trace-digest",
-    "--give-orders",
-    "--resolution",
-    "--play-demo",
-    "--host",
+constexpr std::array<std::string_view, 21> kHonouredOptions{
+    "--game",           "--game-dir", "--skip-intro",   "--mute",         "--preferences-file",
+    "--headless-check", "--frames",   "--snapshot",     "--input-events", "--terrain",
+    "--match-ticks",    "--seed",     "--trace-digest", "--give-orders",  "--resolution",
+    "--play-demo",      "--mutator",  "--no-mutators",  "--user-folder",  "--host",
     "--join",
 };
 
@@ -4619,7 +4721,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
             " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
             "--preferences-file, --headless-check, --frames, --snapshot, --input-events, "
             "--terrain, --match-ticks, --seed, --trace-digest, --give-orders, --resolution, "
-            "--play-demo, --host and --join."
+            "--play-demo, --mutator, --no-mutators, --user-folder, --host and --join."
         );
         write_problem(message);
         return 2;
@@ -4686,6 +4788,14 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.match_height = facts.match_height;
     if (std::ranges::find(facts.command_words, "--play-demo") != facts.command_words.end())
         launch.play_demo = facts.play_demo;
+    launch.mutators = facts.mutators;
+    launch.mutator_versions = facts.mutator_versions;
+    if (facts.no_mutators)
+        launch.no_mutators = true;
+    if (facts.user_folder) {
+        if (!facts.user_folder->empty())
+            launch.user_folder = *facts.user_folder;
+    }
     return run(launch);
 }
 

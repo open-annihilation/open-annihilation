@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/data/mutators/choice.hpp"
 #include "oa/kingdoms/app/menu_event.hpp"
 #include "oa/app/shell/ground_picture.hpp"
 #include "oa/kingdoms/present/surface.hpp"
@@ -101,6 +102,9 @@ struct GroundPicture {
 /// @param language interface language for loading and battle captions
 /// @param battle the edited room, null for fixed or campaign starts
 /// @param map_side the played profile's side, or null for the side the original game ships
+/// @param mutators the player's chosen mutators, top first; a resume replaces this
+/// @param mutators_folder the Mutators folder a saved loadout is resolved from
+/// @param no_mutators play none, including a loadout a resume would apply
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story the selected chapter, empty for a map under maps
 /// @return the reason the view could not be drawn, empty on success
@@ -125,7 +129,10 @@ struct GroundPicture {
     const KingdomsMatchSettings* solo_rules = nullptr,
     const std::string& language = {},
     const ui::screens_skirmish::Battle* battle = nullptr,
-    const oa::data::limits::MapSide* map_side = nullptr
+    const oa::data::limits::MapSide* map_side = nullptr,
+    const std::vector<oa::data::mutators::ResolvedMutator>& mutators = {},
+    const std::filesystem::path& mutators_folder = {},
+    bool no_mutators = false
 );
 
 } // namespace oa::kingdoms::app

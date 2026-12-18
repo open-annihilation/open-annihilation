@@ -505,7 +505,10 @@ same is true of weapons and menus. `mutate` itself does not receive
 the collections: they are not loaded until the plan has been read.
 
 The maps function's `ctx` has only `mod`, `engine`, `options` and
-`incompatible`. It does not hold the collections.
+`incompatible`. It does not hold the collections. A units, weapons,
+features, sides, tables or menus hook has `ctx.kingdoms` when
+`ctx.mod.game` is Kingdoms (`tak-30bb` or `kingdoms`). A Total
+Annihilation match does not. A maps hook does not.
 
 `ctx.incompatible(reason)` copies the reason and then raises
 `incompatible`, so a script that does not catch the error stops. The
@@ -655,6 +658,7 @@ A mask with no wildcard is judged as that one path.
 | `unitpics/` | allowed, the whole tree | Read again for every match. |
 | `download/` | allowed, the whole tree | Read again for every match. |
 | `features/` | allowed, the whole tree | Read again for every match. |
+| `canbuild/` | allowed, the whole tree | Read again for every match. `tdf_load_moveinfo_and_canbuild` reads each builder's folder, and that read lists the folder again. |
 | `objects3d/` | allowed, the whole tree | Read again for every match. |
 | `scripts/` | allowed, the whole tree | Read again for every match. |
 | `gamedata/moveinfo.tdf` | allowed | Read again for every match. |
@@ -1355,6 +1359,26 @@ A refused write is an error the script can catch with `pcall`, and it
 names the field or the rule it broke. Map writes count on the same
 tally as that mutator's other hooks.
 
+### 7.6 Kingdoms unit files
+
+`ctx.kingdoms` edits a Kingdoms unit file and a Kingdoms build-menu grant.
+It is on `ctx` in a units, weapons, features, sides, tables or menus hook
+when `ctx.mod.game` is Kingdoms (`tak-30bb` or `kingdoms`). A Total
+Annihilation match does not install it. A maps hook does not receive it.
+A weapon and a damage category need the
+`units` layer, because both live in the unit file. A grant needs the
+`menus` layer. The names are matched without ASCII case and have to be
+units the loaded unit files already hold.
+
+| Call | What it does |
+| --- | --- |
+| `ctx.kingdoms:weapon(unit, slot)` | The weapon in slot 1, 2 or 3, the file's `[WEAPON1]`, `[WEAPON2]` or `[WEAPON3]`. A field write sets that key. `weapon.damage` is the weapon's `[DAMAGE]` block, and each of its keys is a number. |
+| `ctx.kingdoms:category(unit, name)` | Writes `DamageCategory` on `[UNITINFO]`. |
+| `ctx.kingdoms:menu(builder, unit, priority)` | Writes `Priority` on `[Menu]` in `canbuild/<builder>/<unit>.tdf`. A missing grant file is created. A smaller priority is earlier. |
+
+A slot other than 1, 2 or 3 is `a weapon slot is 1, 2 or 3`. A name that
+is not a loaded unit is `no unit named <name>`.
+
 ## 8. Hacks
 
 A mutator's `hacks` table sets parameters of registry entries the
@@ -1955,7 +1979,10 @@ written. A recording without the sector plays no mutators.
 A save carries the same text in an account named `Mutators`, in one blob
 named `Loadout`, when the text is not empty and is at most 65,536 bytes.
 A save written without that account is unchanged. The text is stored as
-given. A campaign save keeps it the same way.
+given. A campaign save keeps it the same way. A Kingdoms match save writes
+that account from the canonical loadout the match start ran, and writes
+nothing when that text is empty. Loading the save plays that loadout. An
+absent account or an empty blob plays no mutators.
 
 A save or a recording also keeps a content note beside the file: the
 file's name with `.oa-content`. A film keeps `oa-content.txt` in the

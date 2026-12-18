@@ -19,6 +19,7 @@ Target `oa-data-mutators`, alias `oa::data::mutators`, namespace
 `oa/data/mutators/integrity.hpp`,
 `oa/data/mutators/journal.hpp`, `oa/data/mutators/loadout.hpp`,
 `oa/data/mutators/map_rules.hpp`, `oa/data/mutators/maps.hpp`,
+`oa/data/mutators/match_apply.hpp`,
 `oa/data/mutators/menus.hpp`,
 `oa/data/mutators/pipeline.hpp`, `oa/data/mutators/rules_lua.hpp`,
 `oa/data/mutators/verdicts.hpp` and `oa/data/mutators/weapon_ids.hpp`.
@@ -39,7 +40,20 @@ Target `oa-data-mutators`, alias `oa::data::mutators`, namespace
 - `run_pipeline` runs an ordered list of mutators against an asset store
   and returns each mutator's outcome, the layer it left mounted, the
   `Journal` of the changes kept and the `ConflictReport`. See
-  [Pipeline](#pipeline).
+  [Pipeline](#pipeline). A units, weapons, features, sides, tables or
+  menus hook receives `ctx.kingdoms` when `input.mod.game` is the Kingdoms
+  game id (`tak-30bb` or `kingdoms`). It edits a weapon written inside a
+  Kingdoms unit file, that unit's damage category, and one grant under
+  `canbuild/`. A Total Annihilation match does not receive it. A maps hook
+  does not receive it.
+- `run_match_mutators` runs one match start's list. It mounts the layer,
+  and when a mutator does not apply it runs the applied subset again so
+  the seed is the list that plays. Total Annihilation's match start and
+  Kingdoms' `check_match` both call it. `check_match` sets the integrity
+  check off and calls it before `load_installed` and before
+  `tdf_load_moveinfo_and_canbuild`, then records `canonical_loadout` on
+  the match. A resume plays the saved loadout, or no mutators when the
+  account is absent or the blob is empty.
 - `hold_narrow_fields` holds a number the run changed at the end of the
   range its field stores. See [Held values](#held-values).
 - `integrity_issues` walks one state of the documents and reports every
@@ -492,6 +506,15 @@ variant folder such as `Anims-German/` follows it), and the suffix
   button with no picture, then draws the picture after the mod folder
   gains the button's GAF (the bytes of the lab's build-page art, read
   through the store), then shows no picture once that file is gone.
+
+`canbuild/` is allowed as a whole tree so a mutator can write a Kingdoms
+build-menu grant. A Kingdoms match start mounts that layer before
+`tdf_load_moveinfo_and_canbuild`
+(`src/kingdoms/data/defs/canbuild/src/match_definitions.cpp`) reads those
+files. It calls `load_installed`, and `load_installed` lists
+`canbuild\<unitname>\*.tdf` from the store on every call, so the mounted
+files are the ones the match loads. That loader does not keep the file
+bytes.
 
 ## Files layer
 

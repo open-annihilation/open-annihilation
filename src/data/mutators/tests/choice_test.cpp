@@ -4,6 +4,7 @@
 // A mutator choice's text, and the package and typed options it names.
 
 #include "oa/data/mutators/choice.hpp"
+#include "oa/data/mutator_library/library.hpp"
 
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oamut/manifest.hpp"
@@ -524,6 +525,40 @@ void test_resolve(const Scratch& scratch) {
     OA_CHECK(!option_of(resolved_text("ridge-swift:ready=false", mutators), "ready")->toggle);
 }
 
+/// A run's `--mutator` text is read, found and held to the version it asks for.
+///
+/// @param scratch where the Mutators folder is written
+void test_run_choice(const Scratch& scratch) {
+    const fs::path mutators = scratch.path() / "Run" / "Mutators";
+    write_package(mutators / "ridge-swift", swift_manifest("ridge-swift"));
+    const oa::data::mutator_library::Listing listing =
+        oa::data::mutator_library::list_installed(mutators);
+
+    std::string error;
+    const std::optional<mutators::ResolvedMutator> any =
+        mutators::resolve_run_choice("ridge-swift:pace=fast", "", listing, &error);
+    OA_CHECK(any.has_value() && error.empty());
+    if (any) {
+        OA_CHECK(any->manifest.id == "ridge-swift");
+        const mutators::LoadoutOption* pace = option_of(*any, "pace");
+        OA_CHECK(pace != nullptr && pace->value.text == "fast");
+    }
+    OA_CHECK(mutators::resolve_run_choice("ridge-swift", "1", listing, &error).has_value());
+
+    error.clear();
+    OA_CHECK(!mutators::resolve_run_choice("ridge-swift", "2.0", listing, &error));
+    OA_CHECK(error == "\"ridge-swift\" 2.0 is not installed; 1 is");
+
+    error.clear();
+    OA_CHECK(!mutators::resolve_run_choice("no-such", "", listing, &error));
+    OA_CHECK(error == "\"no-such\" is not an installed mutator");
+
+    error.clear();
+    OA_CHECK(!mutators::resolve_run_choice("", "", listing, &error));
+    OA_CHECK(!error.empty());
+    OA_CHECK(!mutators::resolve_run_choice("no-such", "", listing, nullptr));
+}
+
 } // namespace
 
 int main() {
@@ -534,5 +569,6 @@ int main() {
     test_colon_folders(scratch);
 #endif
     test_resolve(scratch);
+    test_run_choice(scratch);
     return oa::test::check_exit_status();
 }

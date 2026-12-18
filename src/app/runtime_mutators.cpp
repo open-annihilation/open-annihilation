@@ -15,6 +15,7 @@
 #include "oa/data/mutators/choice.hpp"
 #include "oa/data/mutators/clashes.hpp"
 #include "oa/data/mutators/loadout.hpp"
+#include "oa/data/mutators/match_apply.hpp"
 #include "oa/data/mutators/pipeline.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
@@ -26,6 +27,7 @@
 #include <new>
 #include <optional>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -198,54 +200,6 @@ std::vector<MutatorStartStop> stops_of(
     return stops;
 }
 
-/// The mutators of one run whose outcome is applied, in that order.
-///
-/// @param chosen the mutators, in the order they were run
-/// @param result the pipeline's result
-/// @return those mutators
-std::vector<mutators::ResolvedMutator> mutators_that_applied(
-    const std::vector<mutators::ResolvedMutator>& chosen, const mutators::PipelineResult& result
-) {
-    std::vector<mutators::ResolvedMutator> kept;
-    const std::size_t count =
-        chosen.size() < result.mutators.size() ? chosen.size() : result.mutators.size();
-    kept.reserve(count);
-    for (std::size_t index = 0; index < count; ++index) {
-        if (result.mutators[index].outcome != mutators::Outcome::applied)
-            continue;
-        kept.push_back(chosen[index]);
-    }
-    return kept;
-}
-
-/// The ids a run left out, in list order.
-///
-/// @param chosen the mutators, in the order they were run
-/// @param result the pipeline's result
-/// @return those ids, separated by commas
-std::string mutators_left_out(
-    const std::vector<mutators::ResolvedMutator>& chosen, const mutators::PipelineResult& result
-) {
-    std::string omitted;
-    const std::size_t count =
-        chosen.size() < result.mutators.size() ? chosen.size() : result.mutators.size();
-    for (std::size_t index = 0; index < count; ++index) {
-        if (result.mutators[index].outcome == mutators::Outcome::applied)
-            continue;
-        if (!omitted.empty())
-            omitted += ", ";
-        omitted += result.mutators[index].id;
-    }
-    for (std::size_t index = count; index < chosen.size(); ++index) {
-        if (!omitted.empty())
-            omitted += ", ";
-        omitted += chosen[index].manifest.id;
-    }
-    if (omitted.empty())
-        omitted = "a mutator";
-    return omitted;
-}
-
 /// The outcome word a log line uses when a mutator left no message.
 ///
 /// @param outcome the outcome
@@ -395,33 +349,12 @@ bool resolve_run_mutator(
     mutators::ResolvedMutator* resolved,
     std::string* error
 ) {
-    const auto fail = [&](std::string message) {
-        if (error != nullptr)
-            *error = std::move(message);
-        return false;
-    };
-    std::string parse_error;
-    const std::optional<mutators::MutatorChoice> choice =
-        mutators::parse_choice(text, &parse_error);
-    if (!choice)
-        return fail(std::move(parse_error));
-    std::string resolve_error;
-    const std::optional<mutators::ResolvedMutator> found =
-        mutators::resolve_choice(*choice, listing, &resolve_error);
+    std::optional<mutators::ResolvedMutator> found =
+        mutators::resolve_run_choice(text, version, listing, error);
     if (!found)
-        return fail(std::move(resolve_error));
-    if (!version.empty()) {
-        const std::optional<oa::formats::oamut::Version> asked =
-            oa::formats::oamut::parse_version(version);
-        if (!asked || *asked != found->manifest.version) {
-            return fail(
-                "\"" + choice->target + "\" " + std::string(version) + " is not installed; " +
-                oa::formats::oamut::version_text(found->manifest.version) + " is"
-            );
-        }
-    }
+        return false;
     if (resolved != nullptr)
-        *resolved = *found;
+        *resolved = std::move(*found);
     return true;
 }
 
@@ -599,102 +532,88 @@ void Runtime::apply_match_mutators(const MatchBootstrap& bootstrap) {
     // leaves the file. A playable run rewrites it with what applied.
     arm_mutator_sentinel(pending_setup, requested);
     // A layer already mounted makes the pipeline refuse the list and leave
-    // that layer in place.
+    // that layer in place. Released here, so the shared run does not release
+    // it a second time. A release that fails leaves the layer, and the
+    // pipeline refuses it.
     if (assets_.mutator_layer_mounted())
         release_match_mutators();
 
-    mutators::PipelineInput input = mutator_pipeline_input(listed);
-    input.limits.shared = bootstrap.multiplayer;
-    input.map = chosen_map_for_mutators();
-    bind_planned_hack_check(input);
-    mutators::PipelineResult result = mutators::run_pipeline(assets_, input);
-    if (mutator_state_ == nullptr) {
-        release_match_mutators();
-        throw std::runtime_error("the mutators did not apply");
-    }
-    mutator_state_->result = std::move(result);
-    mutator_state_->served_map = serves_chosen_ota(*mutator_state_->result, input.map);
-    play_mutator_hacks();
-    log_applied(listed, *mutator_state_->result);
-    const std::optional<std::size_t> stopper =
-        mutators::first_blocking(*mutator_state_->result, input.mutators);
-    const bool blocking = !mutator_state_->result->refusal.empty() || stopper.has_value();
-    if (blocking) {
-        // A hack that was copied into the played profile is undone with the
-        // profile the match would have played without mutators.
-        play_latest_profile();
-        const std::string reason = failure_text(listed, *mutator_state_->result);
-        remember_mutator_start_stops(pending_setup, stops_of(listed, *mutator_state_->result));
-        release_match_mutators();
-        // A refused start is reported, not a crash: nothing is in play.
-        clear_mutator_sentinel();
-        throw std::runtime_error(reason);
-    }
-    // Taken after the hacks were played, so a mutator their check failed is
-    // not in the loadout. Kept as it is when the list is run again: the
-    // second result lists only these mutators, so pairing it with the list
-    // the start was given would name a mutator that did not apply.
-    const mutators::Loadout applied = mutators::applied_loadout(requested, *mutator_state_->result);
-    const std::vector<mutators::ResolvedMutator> played =
-        mutators_that_applied(listed, *mutator_state_->result);
-    // The scripts' seed is the list they run. A replay plays the applied
-    // list, so a start that left a mutator out runs again with that list
-    // and keeps the second layer. A list that applied in full runs once.
-    if (played.size() < listed.size()) {
-        const std::string skipped = mutators_left_out(listed, *mutator_state_->result);
-        if (mutator_state_->hacks_played) {
-            play_latest_profile();
-            mutator_state_->hacks_played = false;
-            mutator_state_->units_per_player.reset();
-        }
-        if (assets_.mutator_layer_mounted() && !assets_.unmount_mutator_layer()) {
-            release_match_mutators();
-            clear_mutator_sentinel();
-            throw std::runtime_error("the mutator layer could not be released");
-        }
-        mutators::PipelineInput again_input = mutator_pipeline_input(played);
-        again_input.limits.shared = bootstrap.multiplayer;
-        again_input.map = chosen_map_for_mutators();
-        bind_planned_hack_check(again_input);
-        mutators::PipelineResult again = mutators::run_pipeline(assets_, again_input);
+    const auto prepare = [&](std::span<const mutators::ResolvedMutator> chosen) {
+        std::vector<mutators::ResolvedMutator> copy(chosen.begin(), chosen.end());
+        mutators::PipelineInput input = mutator_pipeline_input(copy);
+        input.limits.shared = bootstrap.multiplayer;
+        input.map = chosen_map_for_mutators();
+        bind_planned_hack_check(input);
+        return input;
+    };
+    mutators::MatchMutatorHooks hooks;
+    hooks.keep = [&](mutators::PipelineResult& result, const mutators::PipelineInput& input) {
         if (mutator_state_ == nullptr) {
             release_match_mutators();
             throw std::runtime_error("the mutators did not apply");
         }
-        mutator_state_->result = std::move(again);
-        mutator_state_->served_map = serves_chosen_ota(*mutator_state_->result, again_input.map);
-        // A mutator that does not apply on this run stops the start. The
-        // first run already let a refused hack fail alone; this run is the
-        // list a replay will play, so every one of it has to apply.
-        if (!mutator_state_->result->playable()) {
-            const std::string reason = failure_text(played, *mutator_state_->result);
-            remember_mutator_start_stops(pending_setup, stops_of(played, *mutator_state_->result));
-            release_match_mutators();
-            clear_mutator_sentinel();
-            throw std::runtime_error(reason);
-        }
+        mutator_state_->result = result;
+        mutator_state_->served_map = serves_chosen_ota(result, input.map);
+    };
+    hooks.play_hacks = [&](mutators::PipelineResult& result) {
         play_mutator_hacks();
+        if (mutator_state_ != nullptr && mutator_state_->result.has_value())
+            result = *mutator_state_->result;
+    };
+    hooks.note_first = [&](const mutators::PipelineResult& result) { log_applied(listed, result); };
+    hooks.before_again = [&](bool blocking) {
+        // A hack copied into the played profile is undone with the profile
+        // the match would have played without mutators. A blocked start
+        // always does that. A second run does it only when a hack was played.
+        if (blocking) {
+            play_latest_profile();
+            return;
+        }
+        if (mutator_state_ != nullptr && mutator_state_->hacks_played) {
+            play_latest_profile();
+            mutator_state_->hacks_played = false;
+            mutator_state_->units_per_player.reset();
+        }
+    };
+    const mutators::MatchMutatorRun run =
+        mutators::run_match_mutators(assets_, listed, prepare, hooks, false);
+    if (!run.ok) {
+        const bool release_failed = run.stop == mutators::MatchMutatorStop::release_failed;
+        const std::string reason = release_failed
+                                       ? std::string("the mutator layer could not be released")
+                                       : failure_text(run.judged, run.result);
+        if (!release_failed)
+            remember_mutator_start_stops(pending_setup, stops_of(run.judged, run.result));
+        release_match_mutators();
+        clear_mutator_sentinel();
+        throw std::runtime_error(reason);
+    }
+    if (run.reseeded) {
         std::cerr << "open-annihilation: mutators: seeded again from the mutators that "
                      "applied, because "
-                  << skipped << " did not apply\n";
+                  << run.left_out << " did not apply\n";
+    }
+    if (mutator_state_ == nullptr) {
+        release_match_mutators();
+        throw std::runtime_error("the mutators did not apply");
     }
     if (mutator_state_->served_map)
         reread_chosen_map(true);
-    if (applied.entries.empty()) {
+    if (run.applied.entries.empty()) {
         clear_mutator_sentinel();
         return;
     }
-    arm_mutator_sentinel(pending_setup, applied);
+    arm_mutator_sentinel(pending_setup, run.applied);
     // The applied line above names the same mutators and then the files
     // they changed. This line is the one a crash report can quote.
-    std::cerr << "open-annihilation: mutators in play: " << mutator_names(applied) << '\n';
+    std::cerr << "open-annihilation: mutators in play: " << mutator_names(run.applied) << '\n';
     try {
         const oa::base::sha256::Digest layer =
             mutators::layer_digest(mutator_state_->result->layer, [this](std::string_view path) {
                 return assets_.read(path).bytes;
             });
-        mutator_state_->digest = mutators::mutator_digest(applied, layer);
-        mutator_state_->loadout = applied;
+        mutator_state_->digest = mutators::mutator_digest(run.applied, layer);
+        mutator_state_->loadout = run.applied;
     } catch (...) {
         release_match_mutators();
         throw;

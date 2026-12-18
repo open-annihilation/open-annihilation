@@ -92,6 +92,14 @@ class Menus {
     /// @param ctx_index stack index of the context table
     void set_context(lua_State* state, int ctx_index);
 
+    /// True while this mutator's turn may write menus.
+    ///
+    /// Set for the turn when the manifest declares the menus layer, and
+    /// cleared when the turn ends.
+    ///
+    /// @return true when a menus write is allowed
+    [[nodiscard]] bool menus_open() const noexcept;
+
     /// Download files the menus created, in the order they were created.
     ///
     /// The span is invalidated by the next created file.
