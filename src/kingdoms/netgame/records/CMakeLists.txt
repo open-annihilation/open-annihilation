@@ -94,4 +94,12 @@ if(BUILD_TESTING)
     oa-kingdoms-netgame-records oa::base::bytes oa::base::rand15 oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-records-delivery
     COMMAND oa-kingdoms-netgame-records-11-test)
+
+  add_executable(oa-kingdoms-netgame-records-codec-test tests/record_codec_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-records-codec-test
+    PRIVATE oa-kingdoms-netgame-records oa-kingdoms-netgame-match-status oa-netgame
+      oa-test-game-data oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-records-codec
+    COMMAND oa-kingdoms-netgame-records-codec-test)
+  oa_kingdoms_corpus_tests(kingdoms-netgame-records-codec)
 endif()

@@ -16,6 +16,34 @@ in that table; the length on the wire is the `u16` at +1. A phase of 0 is
 never sent, 1 is loading, 2 is play, and 3 is both. The byte is stored as
 published.
 
+`kingdoms-netgame-records-codec` reads the two-client captures with the
+shared capture walker. Script starts, builder links, feature events, colour
+bytes and machine-group requests are decoded and encoded with the shared
+field visitor. Each captured unit-name list is applied with
+`net_accept_unit_name_list`. The checksum's low word is the catalogue count,
+and the type-id width is the bit length of that count.
+
+A unit-state record whose first index is the delta terminator is applied
+with `net_apply_unit_state`. The full unit is read with
+`sim_apply_full_unit_state`, which is given every field, and the reader must
+stop inside the last byte. The four motion words and the two flag bits are
+written back with `net_write_unit_full_state`. The speed byte is the eight
+bits after the angles; these captures consume it, and the spread-scale
+velocity writes that byte back. The reader discards the build fraction, so
+that byte is not written back. A record that begins with a navigator delta
+has its index and type read. The coordinate width is not known, so the rest
+of the delta is not applied.
+
+Record row `0x2C`: the writer emits the unit's slot minus the owner's window
+start, and the reader treats sixteen one-bits as the end of the delta list.
+The product writer uses the seat's `units_begin` and the product reader
+stops on sixteen one-bits before the window check, so both sides match that
+row. A wrapped index happens only when a unit in the sender's window has an
+owner whose window starts above its slot. The captured delta indexes are not
+sixteen one-bits and sit below the 200-wide block of the longer recording.
+These captures do not carry the sender window. The test skips when
+`OA_KINGDOMS_CORPUS_DIR` is unset.
+
 The following differences affect outgoing records:
 
 - The shared bit writer packs the low bits first. When a field fills the last
