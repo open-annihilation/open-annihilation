@@ -147,6 +147,7 @@
 #include "oa/kingdoms/present/terrain.hpp"
 #include "oa/base/text/variant_path.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/app/shell/script_save.hpp"
 #include "oa/sim/script_state.hpp"
@@ -11911,6 +11912,83 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     };
 }
 
+/// True when the bank already holds an account of this name. Opening a missing
+/// account would create it, and a later read would treat that empty account as
+/// a seat.
+bool account_listed(const oa::data::save_bank::Bank& bank, const char* name) {
+    const auto* table = bank.accounts;
+    if (table == nullptr || name == nullptr)
+        return false;
+    for (int32_t i = 0; i < table->count; ++i) {
+        const char* stored = table->items[i].name;
+        if (stored == nullptr)
+            continue;
+        const char* left = stored;
+        const char* right = name;
+        while (true) {
+            unsigned char a = static_cast<unsigned char>(*left);
+            unsigned char b = static_cast<unsigned char>(*right);
+            if (a >= 'A' && a <= 'Z')
+                a = static_cast<unsigned char>(a - 'A' + 'a');
+            if (b >= 'A' && b <= 'Z')
+                b = static_cast<unsigned char>(b - 'A' + 'a');
+            if (a != b)
+                break;
+            if (a == '\0')
+                return true;
+            ++left;
+            ++right;
+        }
+    }
+    return false;
+}
+
+/// The side stored for one numbered seat, or -1 when that seat has none.
+int32_t saved_seat_side(const KingdomsGame& game, oa::data::save_bank::Bank& bank, int seat) {
+    // Seats are Player0 through Player9. The buffer fits any int so the
+    // formatted name is never cut off.
+    char account[32];
+    std::snprintf(account, sizeof account, "Player%i", seat);
+    if (!account_listed(bank, account) || !bank_open_account(&bank, account))
+        return -1;
+    const char* stored = bank_get_text(&bank, "Side", nullptr);
+    if (stored == nullptr || stored[0] == '\0')
+        return -1;
+    const int32_t limit = static_cast<int32_t>(OA_KINGDOMS_SIDE_SLOT_COUNT);
+    const int32_t count = game.side_count < limit ? game.side_count : limit;
+    for (int32_t index = 0; index < count; ++index) {
+        const char* name = game.sides[index].name;
+        std::size_t length = 0;
+        while (length < OA_KINGDOMS_SIDE_TEXT_BYTES && name[length] != '\0')
+            ++length;
+        if (std::string_view(name, length) == stored)
+            return index;
+    }
+    return -1;
+}
+
+constexpr std::size_t saved_prefix_letters = OA_KINGDOMS_SIDE_PREFIX_BYTES - 1;
+
+/// Appends each saved seat's side prefix and a separating space. A seat with
+/// no account, no side text, or a name that matches no loaded side is left out.
+void saved_side_prefixes(
+    void* owner, oa_ref32 ref, std::span<char, defs::side_list_bytes> prefixes
+) {
+    auto& game = match(owner).game;
+    auto& bank = chapter_bank(owner, ref);
+    for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+        const auto side = saved_seat_side(game, bank, seat);
+        if (side < 0)
+            continue;
+        const char* prefix = game.sides[side].nameprefix;
+        std::size_t length = 0;
+        while (length < saved_prefix_letters && prefix[length] != '\0')
+            ++length;
+        oa::base::text::append_terminated(prefixes, {prefix, length});
+        oa::base::text::append_terminated(prefixes, " ");
+    }
+}
+
 /// Switches from the installed directory to the active sides. Keep the directory
 /// digest separate, since mission type numbers only exist after selection.
 bool select_types(
@@ -11939,6 +12017,8 @@ bool select_types(
         return player_info(owner, ref);
     };
     auto& game = setup.game;
+    if (setup.resume && *setup.resume && game.mission_script != 0)
+        filter.hooks.saved_prefixes = saved_side_prefixes;
     game.reload_unit_defs = 1;
     defs::defs_reload_unit_fbi(game, catalogue);
     auto& env = setup.env;
@@ -11946,17 +12026,32 @@ bool select_types(
     env.map.definition_count = env.def_count;
     const map_script::MapScriptHooks& script = setup.load.script_hooks.owner;
     out << "Match types: " << env.def_count - 1;
-    if (!setup.chapter)
-        for (const auto& seat : game.players) {
-            if (!seat.occupied)
-                continue;
-            const auto side = script.player_info(script.context, seat)->side;
-            const char* name = game.sides[side].commander;
-            const auto id = script.type_id(script.context, name);
-            if (!id || id >= static_cast<uint32_t>(env.def_count))
-                return false;
-            out << ", " << env.defs[id].unitname << " #" << id;
+    if (!setup.chapter) {
+        if (setup.resume && *setup.resume && game.mission_script != 0) {
+            auto& bank = chapter_bank(&setup, game.mission_script);
+            for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+                const auto side = saved_seat_side(game, bank, seat);
+                if (side < 0)
+                    continue;
+                const char* name = game.sides[side].commander;
+                const auto id = script.type_id(script.context, name);
+                if (!id || id >= static_cast<uint32_t>(env.def_count))
+                    return false;
+                out << ", " << env.defs[id].unitname << " #" << id;
+            }
+        } else {
+            for (const auto& seat : game.players) {
+                if (!seat.occupied)
+                    continue;
+                const auto side = script.player_info(script.context, seat)->side;
+                const char* name = game.sides[side].commander;
+                const auto id = script.type_id(script.context, name);
+                if (!id || id >= static_cast<uint32_t>(env.def_count))
+                    return false;
+                out << ", " << env.defs[id].unitname << " #" << id;
+            }
         }
+    }
     out << '\n';
     publish_types(setup);
     auto& shots = setup.shot_env;
@@ -14064,6 +14159,12 @@ std::string check_match(
                 << '\n';
         }
     }
+    if (live && live->resume) {
+        setup->resume = std::move(live->resume);
+        setup->resume_loaded = true;
+        game.mission_script = 1;
+        bind_resume(*setup);
+    }
     if (!select_types(*setup, store, context, out))
         return "Missing commander in the match unit table.";
     if (lan) {
@@ -14083,12 +14184,6 @@ std::string check_match(
     out << "Play area: " << area.x2 - area.x1 + 1 << 'x' << area.y2 - area.y1 + 1 << " pixels.\n";
     if (story)
         bind_story(*setup);
-    if (live && live->resume) {
-        setup->resume = std::move(live->resume);
-        setup->resume_loaded = true;
-        game.mission_script = 1;
-        bind_resume(*setup);
-    }
     uint32_t local_slot = 0;
     const auto pending = ui_start_match_loading(*setup, out);
     if (lan) {

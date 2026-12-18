@@ -3,6 +3,7 @@
 
 // A saved match and an unsaved match share every later tick digest.
 #include "campaign.hpp"
+#include "input_script.hpp"
 #include "match_keys.hpp"
 #include "runtime.hpp"
 #include "skirmish.hpp"
@@ -144,7 +145,8 @@ Run play(
     const std::filesystem::path& trace,
     oa::kingdoms::app::LiveBattle* battle,
     oa::kingdoms::app::Campaign* story,
-    const oa::kingdoms::KingdomsMatchSettings* rules
+    const oa::kingdoms::KingdomsMatchSettings* rules,
+    const oa::kingdoms::app::SkirmishSides* sides = nullptr
 ) {
     using namespace oa::kingdoms;
     app::BattleKeyboard keyboard{};
@@ -165,7 +167,7 @@ Run play(
         false,
         nullptr,
         battle,
-        nullptr,
+        sides,
         nullptr,
         nullptr,
         rules
@@ -209,6 +211,66 @@ void continue_skirmish(oa::AssetStore& store, const std::filesystem::path& root)
         play(store, "Alkhest Quadrille", later_ticks, resumed, next.get(), nullptr, &rules),
         "skirmish resume"
     );
+    OA_CHECK(same_continuation(
+        full,
+        resumed,
+        static_cast<uint32_t>(saved_tick),
+        static_cast<uint32_t>(saved_tick + later_ticks)
+    ));
+}
+
+std::string match_types_line(const std::string& report) {
+    const auto at = report.find("Match types:");
+    if (at == std::string::npos)
+        return {};
+    const auto end = report.find('\n', at);
+    return report.substr(at, end == std::string::npos ? std::string::npos : end - at);
+}
+
+/// Saves a Veruna skirmish and loads it while the menu seats stay Aramon
+/// against Taros, which is what Load does when the player has not changed sides.
+void continue_other_side(oa::AssetStore& store, const std::filesystem::path& root) {
+    using namespace oa::kingdoms;
+    auto rules = app::skirmish_settings();
+    rules.random_start_locations = 0;
+    const app::SkirmishSides sides{"Veruna", "Taros"};
+    const auto full = root / "veruna-full.trace";
+    const auto saved_trace = root / "veruna-saved.trace";
+    const auto resumed = root / "veruna-resumed.trace";
+    const auto save = root / "veruna.sav";
+    auto held = app::begin_battle();
+    expect_run(
+        play(
+            store,
+            "Alkhest Quadrille",
+            saved_tick + later_ticks,
+            full,
+            held.get(),
+            nullptr,
+            &rules,
+            &sides
+        ),
+        "veruna"
+    );
+    auto battle = app::begin_battle();
+    const auto written = play(
+        store, "Alkhest Quadrille", saved_tick, saved_trace, battle.get(), nullptr, &rules, &sides
+    );
+    expect_run(written, "veruna save");
+    OA_CHECK(written.report.find("Seat 0 (local, VER),") != std::string::npos);
+    const auto types = match_types_line(written.report);
+    OA_CHECK(!types.empty());
+    OA_CHECK(app::save_match(*battle, save.string().c_str()));
+    OA_CHECK(same_records_at(full, saved_trace, static_cast<uint32_t>(saved_tick)));
+    auto next = app::begin_battle();
+    const auto opened = app::prepare_skirmish_resume(*next, save.string().c_str());
+    OA_CHECK(opened.has_value());
+    auto menu = app::skirmish_settings();
+    menu.random_start_locations = 0;
+    const auto loaded =
+        play(store, "Alkhest Quadrille", later_ticks, resumed, next.get(), nullptr, &menu);
+    expect_run(loaded, "veruna resume");
+    OA_CHECK(loaded.report.find(types) != std::string::npos);
     OA_CHECK(same_continuation(
         full,
         resumed,
@@ -480,6 +542,7 @@ int main() {
         prefs::LocationLayout::linux, {.config_home = root / "config", .home = root}
     );
     continue_skirmish(store, root);
+    continue_other_side(store, root);
     continue_campaign(store, root);
     menu_resume(root);
     menu_corrupt_resume();
