@@ -16,7 +16,7 @@
 #include "oa/ui/library/uninstall.hpp"
 
 #include <array>
-
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -46,6 +46,19 @@ inline constexpr int minimum_target = 44;
 
 /// The game identified by a menu or by the Playing badge.
 enum class GameShown : uint8_t { totala, kingdoms };
+
+/// Kingdoms fills this. The shared settings screen does not include that game.
+struct KingdomsLanguageHooks {
+    /// The speech line for the language the running game is playing.
+    /// The choice is the stored setting; the line names what is playing now.
+    const char* (*speech)(const char* choice){};
+};
+
+/// Remembers the hooks. An empty hook leaves the shared screen on its own list.
+void set_kingdoms_language_hooks(KingdomsLanguageHooks hooks);
+
+/// The hooks Kingdoms registered, or empty.
+[[nodiscard]] KingdomsLanguageHooks kingdoms_language_hooks();
 
 class SettingsDialog;
 

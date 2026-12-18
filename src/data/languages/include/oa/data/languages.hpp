@@ -168,6 +168,13 @@ struct FallbackChain {
 ///     command-line word may choose it
 [[nodiscard]] bool playable(const Language& language) noexcept;
 
+/// Tells whether Kingdoms lists a language: it is compiled into the game,
+/// its letters are in the game fonts, and this build can show it.
+///
+/// @param language the language
+/// @return true for English, German, Spanish, French and Italian
+[[nodiscard]] bool game_font_language(const Language& language) noexcept;
+
 /// Tells whether a language turns Unicode multiplayer chat on while it is
 /// shown: its text is held in UTF-8 (TextNeeds::modern_fonts, or
 /// TextNeeds::text_shaping), so that a line typed in it reaches each

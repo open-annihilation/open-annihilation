@@ -4,10 +4,12 @@
 #include "settings_dialog.hpp"
 
 #include "oa/ui/kit/components.hpp"
+#include "oa/data/languages.hpp"
 #include "oa/platform/preferences.hpp"
 
 #include <array>
 #include <charconv>
+#include <cstring>
 
 namespace oa::ui::settings {
 namespace {
@@ -21,6 +23,71 @@ constexpr char kVolume[] = "session.volume";
 constexpr char kMusic[] = "session.music";
 constexpr char kLeftOrders[] = "session.left-click-orders";
 constexpr char kSpeech[] = "session.speech";
+
+struct KingdomsLanguageRows {
+    std::array<std::array<char, 16>, 5> tags{};
+    std::array<std::array<char, 48>, 5> names{};
+    std::size_t count{0};
+};
+
+const KingdomsLanguageRows& kingdoms_language_rows() {
+    static const KingdomsLanguageRows rows = [] {
+        KingdomsLanguageRows made{};
+        for (const oa::data::languages::Language* language :
+             oa::data::languages::known_languages()) {
+            if (language == nullptr || !oa::data::languages::game_font_language(*language) ||
+                made.count >= 5)
+                continue;
+            const auto copy = [](auto& dest, std::string_view text) {
+                const std::size_t count =
+                    text.size() < dest.size() - 1 ? text.size() : dest.size() - 1;
+                if (count != 0)
+                    std::memcpy(dest.data(), text.data(), count);
+                dest[count] = '\0';
+            };
+            copy(made.tags[made.count], language->tag);
+            copy(made.names[made.count], language->endonym);
+            ++made.count;
+        }
+        return made;
+    }();
+    return rows;
+}
+
+const std::array<std::string_view, 6>& kingdoms_language_ids() {
+    static const std::array<std::string_view, 6> ids = [] {
+        std::array<std::string_view, 6> made{"system", "en", "de", "es", "fr", "it"};
+        const KingdomsLanguageRows& rows = kingdoms_language_rows();
+        for (std::size_t index = 0; index < rows.count && index + 1 < made.size(); ++index)
+            made[index + 1] = rows.tags[index].data();
+        return made;
+    }();
+    return ids;
+}
+
+const std::array<std::string_view, 6>& kingdoms_language_names() {
+    static const std::array<std::string_view, 6> names = [] {
+        std::array<std::string_view, 6> made{
+            "System default", "English", "Deutsch", "Español", "Français", "Italiano"
+        };
+        const KingdomsLanguageRows& rows = kingdoms_language_rows();
+        for (std::size_t index = 0; index < rows.count && index + 1 < made.size(); ++index)
+            made[index + 1] = rows.names[index].data();
+        return made;
+    }();
+    return names;
+}
+
+std::string speech_shown(const kit::PreferenceModel& model) {
+    const auto found = model.values.find(std::string(engine_settings::key::language));
+    const char* choice =
+        found == model.values.end() || found->second.empty() ? "system" : found->second.c_str();
+    const auto hooks = kingdoms_language_hooks();
+    if (hooks.speech == nullptr)
+        return "English";
+    const char* line = hooks.speech(choice);
+    return line == nullptr ? "English" : std::string(line);
+}
 
 void apply_choice(
     engine_settings::EngineSettings& chosen, const engine_settings::RegisteredWrite& write
@@ -109,10 +176,6 @@ void SettingsDialog::open(
     using Model = kit::PreferenceModel;
     using Row = kit::PreferenceRow;
     using namespace std::literals;
-    static constexpr std::array languages{"system"sv, "en"sv, "de"sv, "es"sv, "fr"sv, "it"sv};
-    static constexpr std::array names{
-        "System default"sv, "English"sv, "Deutsch"sv, "Español"sv, "Français"sv, "Italiano"sv
-    };
     static constexpr std::array scales{"sharp"sv, "whole"sv, "unfiltered"sv};
     static constexpr std::array scaling{"Sharp"sv, "Whole steps"sv, "Unfiltered"sv};
     static constexpr std::array screens{"window"sv, "desktop"sv};
@@ -154,9 +217,25 @@ void SettingsDialog::open(
         kit::link<Model>("recordings", "Recordings", recordings),
         kit::link<Model>("mods", "Mods", mods)
     };
-    static const std::array language{kit::preference_choice(
-        "language", "Interface language", engine_settings::key::language, "system", languages, names
-    )};
+    static const std::array language = [] {
+        std::array<Row, 2> rows{
+            kit::preference_choice(
+                "language",
+                "Interface language",
+                engine_settings::key::language,
+                "system",
+                kingdoms_language_ids(),
+                kingdoms_language_names(),
+                {"Applies from the next start."}
+            ),
+            kit::value_and_button<Model>(
+                "speech", "Speech", speech_shown, "", "", static_cast<kit::ActionId>(0)
+            ),
+        };
+        // The speech line names the folder. It is not a control the player sets.
+        rows[1].enabled = [](const Model&) { return false; };
+        return rows;
+    }();
     static constexpr std::array renderers{"software"sv, "hardware-2d"sv, "full-3d"sv};
     static constexpr std::array renderer_names{"Software"sv, "Hardware 2D"sv, "Full 3D"sv};
     static const std::array graphics{

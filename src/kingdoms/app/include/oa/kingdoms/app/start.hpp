@@ -153,6 +153,9 @@ struct Launch {
     std::filesystem::path mod_file{};
     /// True when `--check-map-side` was given.
     bool check_map_side{false};
+    /// Bare language word on the command line (`german`, `french`, …).
+    /// Empty when the command named none. It decides this run.
+    std::string interface_language{};
 };
 
 /// Starts Kingdoms, reaches the main menu, draws its background picture and

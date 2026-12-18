@@ -15,6 +15,7 @@
 #include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/core/remote.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "slider.hpp"
 #include "window_store.hpp"
 
@@ -108,7 +109,9 @@ struct Names {
 
     void load(const AssetStore& assets, uint32_t& seed) {
         lang::translation_table_init(&language);
-        (void)lang::load_translation_table(&language, assets, nullptr);
+        (void)lang::load_translation_table(
+            &language, assets, oa::kingdoms::ui::language::active_word()
+        );
         ai::AiNameHooks hooks{};
         hooks.context = this;
         hooks.variant = [](void*) -> const char* { return nullptr; };

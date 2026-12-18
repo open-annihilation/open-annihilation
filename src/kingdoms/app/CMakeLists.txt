@@ -32,6 +32,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-data-mutators 
   oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
+  oa-kingdoms-ui-language
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
   oa-data-mutator-library
   oa-app-shell-script-save
@@ -314,7 +315,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-app-input-test tests/menu_input_test.cpp)
   target_include_directories(oa-kingdoms-app-input-test PRIVATE src)
-  target_link_libraries(oa-kingdoms-app-input-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-sim-scenario oa-formats-tdf oa-formats-gui oa-platform-preferences
+  target_link_libraries(oa-kingdoms-app-input-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-language oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-sim-scenario oa-formats-tdf oa-formats-gui oa-platform-preferences
     oa-kingdoms-present-surface oa-ui-key-bindings oa-kingdoms-audio-music oa-formats-hpi oa-formats-ota oa-formats-tnt oa-kingdoms-netgame-lobby oa-kingdoms-ui-frontend oa-data-languages
     oa-kingdoms-core-game oa-kingdoms-core-net oa-kingdoms-netgame-transport
     oa-app-automation-input oa-ui-settings oa-test-support ${oa_kingdoms_app_test_pattern} oa-options)
@@ -440,6 +441,16 @@ if(BUILD_TESTING)
     oa-formats-gui oa-platform-preferences oa-test-support oa-test-game-data
     ${oa_kingdoms_app_test_pattern} oa-options)
   add_test(NAME kingdoms-app-demo COMMAND oa-kingdoms-app-demo-test)
+
+  add_executable(oa-kingdoms-app-language-test tests/language_menu_test.cpp)
+  target_include_directories(oa-kingdoms-app-language-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-language-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-language
+    oa-kingdoms-ui-hud oa-kingdoms-ui-screens-movies
+    oa-kingdoms-data-languages oa-formats-gui oa-formats-hpi oa-formats-tdf oa-formats-fnt
+    oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-campaign oa-kingdoms-platform
+    oa-platform-preferences oa-data-languages
+    oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
+  oa_add_kingdoms_game_data_test(kingdoms-app-language-data oa-kingdoms-app-language-test)
   oa_add_kingdoms_game_data_test(kingdoms-app-demo-data oa-kingdoms-app-demo-test --data)
   set_tests_properties(kingdoms-app-demo-data PROPERTIES TIMEOUT 120
     ENVIRONMENT "OA_KINGDOMS_DEMO_DIR=${oa_kingdoms_demo}")

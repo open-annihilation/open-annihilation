@@ -20,6 +20,18 @@ namespace oa::ui::settings {
 using oa::data::languages::interface_text;
 
 namespace {
+KingdomsLanguageHooks g_language_hooks{};
+}
+
+void set_kingdoms_language_hooks(KingdomsLanguageHooks hooks) {
+    g_language_hooks = hooks;
+}
+
+KingdomsLanguageHooks kingdoms_language_hooks() {
+    return g_language_hooks;
+}
+
+namespace {
 
 kit::ToneSet tone_of(GameShown game) noexcept {
     if (game == GameShown::kingdoms)

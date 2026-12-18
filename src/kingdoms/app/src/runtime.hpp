@@ -62,6 +62,8 @@ struct Runtime {
     std::filesystem::path folder{};
     /// Preferences selected for this run, or the player's own file when absent.
     std::optional<std::filesystem::path> preferences_file{};
+    /// Bare language word from the command line. Empty when the command named none.
+    std::string interface_language{};
     bool headless{false};
     /// Load walked chapters and end each at tick 0. Copied from Launch.
     bool campaign_walk{false};

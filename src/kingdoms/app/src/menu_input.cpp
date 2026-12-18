@@ -34,6 +34,7 @@
 #include "oa/kingdoms/ui/gui/progress_group.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
@@ -791,7 +792,11 @@ struct MenuInput::Records {
         // The root stores Enter and Escape bindings in the same field.
         if (parent_window && !widget.help.text.text.empty()) {
             window.help_text = static_cast<int32_t>(helps.size());
-            helps.push_back(widget.help);
+            auto caption = widget.help;
+            const char* shown = ui::language::wording(&wording, caption.text.text.c_str());
+            caption.text.text = cross_platform_caption(shown == nullptr ? "" : shown);
+            caption.text.length = static_cast<int32_t>(caption.text.text.size());
+            helps.push_back(std::move(caption));
         }
     }
 
@@ -1095,7 +1100,8 @@ struct MenuInput::Records {
             auto& self = *static_cast<Records*>(c);
             auto& caption = self.helps.emplace_back();
             caption.alignment = style;
-            caption.text.text = style ? value : data::languages::translate(&self.wording, value);
+            const char* shown = style != 0 ? value : ui::language::wording(&self.wording, value);
+            caption.text.text = cross_platform_caption(shown == nullptr ? "" : shown);
             caption.text.length = static_cast<int32_t>(caption.text.text.size());
             return static_cast<int32_t>(self.helps.size() - 1);
         };
@@ -1618,7 +1624,11 @@ struct MenuInput::Cards {
             int32_t handle = -1;
             if (i < widget.texts.size() && !widget.texts[i].text.text.empty()) {
                 handle = static_cast<int32_t>(windows.helps.size());
-                windows.helps.push_back(widget.texts[i]);
+                auto shown = widget.texts[i];
+                const char* text = ui::language::wording(&windows.wording, shown.text.text.c_str());
+                shown.text.text = cross_platform_caption(text == nullptr ? "" : text);
+                shown.text.length = static_cast<int32_t>(shown.text.text.size());
+                windows.helps.push_back(std::move(shown));
             }
             windows.write_word(
                 w.text_begin + static_cast<uint32_t>(4 * i), static_cast<uint32_t>(handle)
@@ -1843,7 +1853,9 @@ void MenuInput::move_pointer(int32_t x, int32_t y) {
 }
 
 void MenuInput::load_language(const AssetStore& store) {
-    if (!data::languages::load_translation_table(&records_->wording, store, nullptr))
+    if (!data::languages::load_translation_table(
+            &records_->wording, store, ui::language::active_word()
+        ))
         throw std::runtime_error("Could not read the interface language.");
 }
 
@@ -2502,7 +2514,8 @@ std::string MenuInput::draw_build_menu(
         const auto index = static_cast<int32_t>(empty - labels.begin());
         auto& label = empty == labels.end() ? labels.emplace_back() : *empty;
         label = {};
-        label.text.text = text;
+        const char* shown = ui::language::wording(&static_cast<Paint*>(p)->windows.wording, text);
+        label.text.text = cross_platform_caption(shown == nullptr ? "" : shown);
         return index;
     };
     hooks.release_text = [](void* p, int32_t id) {
@@ -2971,9 +2984,13 @@ void MenuInput::update_unit_menu(
             if (playfield) {
                 auto& screen = host_records.record<KingdomsWindow>(host_records.panel);
                 ui::hud::info_desktop_help(screen, inspected, game, windows, info);
-                if (screen.help_text >= 0)
-                    host_records.help_text =
+                if (screen.help_text >= 0) {
+                    const auto& stored =
                         host_records.helps.at(static_cast<size_t>(screen.help_text)).text.text;
+                    host_records.help_text = cross_platform_caption(
+                        ui::language::wording(&host_records.wording, stored.c_str())
+                    );
+                }
             }
             auto resources = info;
             resources.card = card;

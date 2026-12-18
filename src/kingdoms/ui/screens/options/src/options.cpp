@@ -6,6 +6,7 @@
 #include "defaults.hpp"
 #include "oa/kingdoms/data/defs_misc.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/text/captions.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 
@@ -291,6 +292,26 @@ struct Screen::Impl {
 
     void label(Ref id, const std::string& text) { caption(widget(id), text); }
 
+    std::string shown_line(const char* id) const {
+        const char* word = id == nullptr ? "" : lookup(id);
+        if (word == nullptr)
+            word = "";
+        return text::cross_platform_caption(word);
+    }
+
+    void show_widget_text(Widget& item) {
+        if (!item.help.text.text.empty()) {
+            item.help.text.text = shown_line(item.help.text.text.c_str());
+            item.help.text.length = static_cast<int32_t>(item.help.text.text.size());
+        }
+        for (auto& line : item.texts) {
+            if (line.text.text.empty())
+                continue;
+            line.text.text = shown_line(line.text.text.c_str());
+            line.text.length = static_cast<int32_t>(line.text.text.size());
+        }
+    }
+
     Ref add(Widget item, Ref parent, int dx, int dy, Ref id = 0) {
         constexpr int extent_limit = 8192;
         if (item.x < -extent_limit || item.x > extent_limit || item.y < -extent_limit ||
@@ -335,6 +356,7 @@ struct Screen::Impl {
             w.sound_end = w.sound_cap = w.sound_begin + sound_slots * sizeof(int32_t);
         }
         auto children = std::exchange(item.children, {});
+        show_widget_text(item);
         controls.push_back({id, std::move(item)});
         if (!children.empty()) {
             w.children_begin = pool.take(children.size() * sizeof(Ref));

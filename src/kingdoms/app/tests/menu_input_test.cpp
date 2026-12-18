@@ -26,8 +26,11 @@
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
+
+#include <cstring>
 #include "oa/platform/preferences.hpp"
 
 #include "oa/formats/gui.hpp"
@@ -453,7 +456,7 @@ void settings_sections_on_both_menus() {
             }
         };
         press("settings.nav.language");
-        OA_CHECK(!available("settings.language.speech"));
+        OA_CHECK(available("settings.language.speech"));
         step({Key::right});
         OA_CHECK(overlay.key(Key::right));
         press("settings.nav.graphics");
@@ -486,6 +489,12 @@ void settings_sections_on_both_menus() {
         OA_CHECK(
             changed.contains("open-annihilation.language") &&
             changed.at("open-annihilation.language") == "de"
+        );
+        OA_CHECK(std::strcmp(oa::kingdoms::ui::language::active_word(), "english") == 0);
+        OA_CHECK(
+            std::strcmp(
+                oa::kingdoms::ui::language::resolve_run(nullptr, "de", "english"), "german"
+            ) == 0
         );
         for (auto [id, value] :
              {std::pair{"graphics.frames", "75"},
@@ -1752,6 +1761,36 @@ void captions_and_keys_are_translated() {
     OA_CHECK(cross_platform_caption("Revenir \xe0 Windows") == "Revenir au syst\xe8me");
     OA_CHECK(cross_platform_caption("Esci a Windows") == "Torna al sistema");
     OA_CHECK(cross_platform_caption("Salir a Windows") == "Salir al sistema");
+    OA_CHECK(
+        cross_platform_caption("Surrender this battle and exit to Windows?") ==
+        "Surrender this battle and exit to the system?"
+    );
+    OA_CHECK(
+        cross_platform_caption("Surrender this battle and exit to the system?") ==
+        "Surrender this battle and exit to the system?"
+    );
+    OA_CHECK(
+        cross_platform_caption(
+            "Dieses Gefecht aufgeben und zur Windowsoberfl\xe4"
+            "che fl\xfc"
+            "chten?"
+        ) == "Dieses Gefecht aufgeben und zur Systemoberfl\xe4"
+             "che fl\xfc"
+             "chten?"
+    );
+    OA_CHECK(
+        cross_platform_caption(
+            "Serait-ce une capitulation ? Et un retour au bureau de Windows ?"
+        ) == "Serait-ce une capitulation ? Et un retour au syst\xe8me ?"
+    );
+    OA_CHECK(
+        cross_platform_caption("Vuoi arrenderti e uscire a Windows?") ==
+        "Vuoi arrenderti e uscire al sistema?"
+    );
+    OA_CHECK(
+        cross_platform_caption("\xbfQuieres dejar la batalla y salir a Windows?") ==
+        "\xbfQuieres dejar la batalla y salir al sistema?"
+    );
     OA_CHECK(cross_platform_caption("Play the Machine") == "Play the Machine");
     OA_CHECK(cross_platform_caption("") == "");
     OA_CHECK(menu_key(0x0d) == 0x0d);

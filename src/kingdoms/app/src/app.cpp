@@ -65,6 +65,7 @@
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/kingdoms/media/video/player.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
@@ -1530,6 +1531,47 @@ bool run_map_side_check(Runtime& runtime) {
     return true;
 }
 
+// Shared settings cannot include this game. The speech line names the
+// language the sound device is playing. A settings change waits for the
+// next start, so the line does not follow the dropdown.
+const char* speech_for(const char* /*choice*/) {
+    const char* word = ui::language::active_word();
+    if (!ui::language::speech_present(word))
+        return ui::language::speech_line("english");
+    return ui::language::speech_line(word);
+}
+
+void register_language_hooks() {
+    settings::set_kingdoms_language_hooks({speech_for});
+}
+
+/// The command line wins, then a shared choice this game shows, then the
+/// stored interface word. The shared choice is not rewritten.
+void show_interface_language(Runtime& runtime) {
+    register_language_hooks();
+    std::string shared_store;
+    const char* shared = nullptr;
+    const auto loaded = runtime.options.preference_entries();
+    const auto found = loaded.find("open-annihilation.language");
+    if (found != loaded.end()) {
+        shared_store = found->second;
+        shared = shared_store.c_str();
+    }
+    if (shared != nullptr && !ui::language::destination_keeps(shared, true))
+        shared = nullptr;
+    const auto stored = runtime.options.text("InterfaceOptions", "Language");
+    const char* word = ui::language::resolve_run(
+        runtime.interface_language.c_str(), shared, stored ? stored->c_str() : nullptr
+    );
+    if (runtime.options.language() != word)
+        runtime.options.set_text("InterfaceOptions", "Language", word);
+    ui::language::bind_word(word);
+    if (runtime.store) {
+        ui::language::scan_speech(*runtime.store);
+        ui::language::bind_files(runtime.store.get());
+    }
+}
+
 bool create_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     if (runtime.mod_folder.empty())
@@ -1581,6 +1623,7 @@ bool create_game(void* context) {
             runtime.preferences_file = file;
         runtime.options.restore(prefs::load(file));
     }
+    show_interface_language(runtime);
     if (play_sound)
         runtime.sound->open(*runtime.store, runtime.options);
     if (runtime.check_map_side)
@@ -2086,7 +2129,10 @@ bool open_panel(
             return false;
         }
         auto& caption = message->texts[static_cast<size_t>(message->state)];
-        set_hover_text(caption, menus::exit_question);
+        set_hover_text(
+            caption,
+            cross_platform_caption(ui::language::wording(nullptr, "SURRENDER_BATTLE_TO_WINDOWS"))
+        );
         runtime.pending.push_back(caption.text.text);
     }
     runtime.dialog = next;
@@ -4781,7 +4827,9 @@ void write_problem(const std::string& problem) {
 Runtime::Runtime() : skirmish_rules(skirmish_settings()) {
 }
 
-Runtime::~Runtime() = default;
+Runtime::~Runtime() {
+    ui::language::bind_files(nullptr);
+}
 
 const oa::data::limits::MapSide* Runtime::played_side() const {
     if (profile && profile->kingdoms)
@@ -4994,6 +5042,7 @@ int started(const Launch& launch) {
     if (launch.clock_ms)
         runtime.clock_ms = launch.clock_ms;
     runtime.preferences_file = launch.preferences_file;
+    runtime.interface_language = launch.interface_language;
     runtime.headless = launch.headless;
     runtime.campaign_walk = launch.campaign_walk;
     runtime.campaign_chapters = launch.campaign_chapters;
@@ -5253,8 +5302,25 @@ std::span<const std::string_view> honoured_options() noexcept {
 }
 
 int start_from_command_line(const oa::app::GameStartFacts& facts) {
-    const std::string_view refused =
-        oa::app::first_refused_word(facts.command_words, kHonouredOptions);
+    std::string interface_language;
+    std::string_view refused;
+    for (const std::string& word : facts.command_words) {
+        if (const char* language = ui::language::command_word(word)) {
+            interface_language = language;
+            continue;
+        }
+        bool honoured = false;
+        for (const std::string_view option : kHonouredOptions) {
+            if (word == option) {
+                honoured = true;
+                break;
+            }
+        }
+        if (!honoured) {
+            refused = word;
+            break;
+        }
+    }
     if (!refused.empty()) {
         std::string message("Kingdoms cannot do what ");
         message.append(refused);
@@ -5361,6 +5427,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.mod_folder = facts.mod_folder;
     launch.mod_file = facts.mod_file;
     launch.check_map_side = check_map_side;
+    launch.interface_language = std::move(interface_language);
     return run(launch);
 }
 

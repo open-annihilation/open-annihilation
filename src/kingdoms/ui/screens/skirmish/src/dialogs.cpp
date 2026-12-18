@@ -10,6 +10,7 @@
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/platform/files.hpp"
 #include "window_store.hpp"
 
@@ -287,7 +288,9 @@ struct Dialogs::State {
         hooks.destroy = [](void*, KingdomsWindow& panel, int32_t) { panel.close = 1; };
         hooks.message = [](void* p, const char* key) {
             auto& s = owner(p);
-            if (s.store && data::languages::load_translation_table(&s.language, *s.store, nullptr))
+            if (s.store && data::languages::load_translation_table(
+                               &s.language, *s.store, oa::kingdoms::ui::language::active_word()
+                           ))
                 return data::languages::translate(&s.language, key);
             return "Delete %s?";
         };

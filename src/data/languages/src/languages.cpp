@@ -318,6 +318,11 @@ bool playable(const Language& language) noexcept {
     return language.source != Source::available && drawable(language);
 }
 
+bool game_font_language(const Language& language) noexcept {
+    return language.source == Source::built_in && language.needs == TextNeeds::game_fonts &&
+           playable(language);
+}
+
 bool turns_unicode_chat_on(const Language& language, bool pack_asks) noexcept {
     return pack_asks || language.needs == TextNeeds::modern_fonts ||
            language.needs == TextNeeds::text_shaping;

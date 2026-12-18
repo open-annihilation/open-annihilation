@@ -3709,13 +3709,8 @@ int main(int argc, char** argv) {
                 .ta_folder = &games.folders.ta
             };
             menus::SwitchHooks hooks{menu, &games, GameLibrary::read, GameLibrary::press};
-            if (kingdoms && profile) {
-                hooks.apply_language = [](void* context) {
-                    apply_stored_interface_language(static_cast<GameLibrary*>(context)->launch);
-                };
-                if (attended)
-                    hooks.choose_folder = GameLibrary::choose_folder;
-            }
+            if (kingdoms && profile && attended)
+                hooks.choose_folder = GameLibrary::choose_folder;
             if (parsed.window_resolution)
                 hooks.viewport = {
                     std::clamp(parsed.match_width, 640, 7680),

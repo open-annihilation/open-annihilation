@@ -19,7 +19,9 @@
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 namespace app = oa::kingdoms::app;
@@ -904,10 +906,54 @@ void levels(const std::filesystem::path& folder, const std::filesystem::path& fi
     OA_CHECK(run.sound && audio::mixer_wave_out_volume(run.sound->mixer) == 17408);
     hooks.shutdown(&run);
 }
+
+/// French speech opens one file from sounds-french and one the folder lacks from sounds.
+void french_speech(const std::filesystem::path& folder) {
+    app::Runtime run;
+    run.folder = folder;
+    run.headless = true;
+    run.skip_intro = true;
+    run.interface_language = "french";
+    auto hooks = run.game_hooks();
+    if (!hooks.create(&run) || !run.sound) {
+        OA_CHECK(false);
+        return;
+    }
+
+    struct Capture {
+        audio::AudioFiles files{};
+        std::vector<std::string> paths{};
+    };
+
+    static Capture* active = nullptr;
+    Capture capture;
+    capture.files = run.sound->mixer.files;
+    active = &capture;
+    run.sound->mixer.files.load = [](void* context, const char* path, std::vector<uint8_t>* bytes) {
+        active->paths.emplace_back(path);
+        return active->files.load(context, path, bytes);
+    };
+    const auto local = run.sound->load("ARAGRENMOV1");
+    const auto fallback = run.sound->load("Monsara1");
+    active = nullptr;
+    OA_CHECK(local != 0);
+    OA_CHECK(fallback != 0);
+    OA_CHECK(capture.paths.size() == 2);
+    if (capture.paths.size() == 2) {
+        OA_CHECK(capture.paths[0] == "sounds-french\\ARAGRENMOV1.WAV");
+        OA_CHECK(capture.paths[1] == "sounds\\Monsara1.WAV");
+        std::printf(
+            "French speech: %s then %s\n", capture.paths[0].c_str(), capture.paths[1].c_str()
+        );
+    }
+    hooks.shutdown(&run);
+}
+
 } // namespace
 
 int main() {
     const auto folder = oa::test::require_kingdoms_game_directory("Kingdoms playback");
+    french_speech(folder);
     const auto scratch = oa::test::make_scratch_directory("kingdoms-sound");
     const auto file = scratch / "preferences.conf";
     oa::test::HandMixedOutput output;

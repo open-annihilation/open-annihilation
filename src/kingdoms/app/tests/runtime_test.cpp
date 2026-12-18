@@ -1489,6 +1489,15 @@ void pause_uses_its_own_panel() {
     OA_CHECK(out.ends_with("OA screen f2menusingleplayer\n"));
     OA_CHECK(out.find("Credits.bik") == std::string::npos);
 
+    // The question is the installation's own line for this id.
+    write_bytes(
+        root / "translate" / "messages.tdf",
+        "[SURRENDER_BATTLE_TO_WINDOWS]\n"
+        "{\n"
+        "\tEnglish = Surrender this battle and exit to Windows?;\n"
+        "}\n"
+    );
+
     // A broken question must never silently accept an exit. Go through both
     // buttons before the first frame, with a missing or empty message field.
     using oa::kingdoms::app::stand_in::button_control;
