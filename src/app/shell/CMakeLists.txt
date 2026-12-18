@@ -163,9 +163,18 @@ target_include_directories(oa-app-shell-tone PUBLIC include)
 target_compile_features(oa-app-shell-tone PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-tone PUBLIC oa-ui-kit PRIVATE oa-options)
 
+# Choose a game, in the neutral tones, and the start a choice asks for.
+add_library(oa-app-shell-picker src/game_picker.cpp)
+add_library(oa::app::shell_picker ALIAS oa-app-shell-picker)
+target_include_directories(oa-app-shell-picker PUBLIC include)
+target_compile_features(oa-app-shell-picker PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-picker PUBLIC oa-ui-game-picker oa-app-game-switch
+  PRIVATE oa-app-shell-tone oa-options)
+
 set(oa_app_shell_parts oa-app-shell-includes oa-app-shell-user-folder oa-app-shell-renderer-records
   oa-app-shell-renderer-state oa-app-shell-window-icon oa-app-shell-render-policy
-  oa-app-shell-acceleration oa-app-shell-frame oa-app-shell-game oa-app-shell-tone)
+  oa-app-shell-acceleration oa-app-shell-frame oa-app-shell-game oa-app-shell-tone
+  oa-app-shell-picker)
 
 if(OA_BUILD_PLATFORM)
   # What the platform provides beyond SDL (haptics, the default game folder,
@@ -417,4 +426,10 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-tone-for-game-test PRIVATE oa-app-shell-tone oa-ui-kit
     oa-app-headers oa-test-support oa-options)
   add_test(NAME app-tone-for-game COMMAND oa-app-tone-for-game-test)
+
+  # The picker opens in the neutral set, and each choice becomes a start.
+  add_executable(oa-app-shell-picker-test tests/game_picker_test.cpp)
+  target_link_libraries(oa-app-shell-picker-test PRIVATE oa-app-shell-picker oa-ui-kit
+    oa-test-support oa-options)
+  add_test(NAME app-game-picker COMMAND oa-app-shell-picker-test)
 endif()

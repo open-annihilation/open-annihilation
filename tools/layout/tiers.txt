@@ -235,6 +235,7 @@ src/ui/frontend-renderer totala
 src/ui/frontend-state totala
 src/ui/gadget-render totala
 src/ui/game-files shared
+src/ui/game-picker shared
 src/ui/glyph-raster shared
 src/ui/gui-input totala
 src/ui/gui-layout totala

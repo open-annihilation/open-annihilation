@@ -9093,6 +9093,14 @@
 	it=Non trovato;
 	}
 
+[Found]
+	{
+	de=Gefunden;
+	fr=Trouvé;
+	es=Encontrado;
+	it=Trovato;
+	}
+
 [Not implemented by this engine.]
 	{
 	de=Von diesem Motor nicht umgesetzt.;
@@ -32777,6 +32785,22 @@
 	fr=Jouer à la démo;
 	es=Jugar a la demo;
 	it=Gioca alla demo;
+	}
+
+[Demo only]
+	{
+	de=Nur Demo;
+	fr=Démo seule;
+	es=Solo demo;
+	it=Solo demo;
+	}
+
+[Switch games any time from the main menu or from Settings.]
+	{
+	de=Wechsle das Spiel jederzeit im Hauptmenü oder in den Einstellungen.;
+	fr=Change de jeu à tout moment depuis le menu principal ou depuis Réglages.;
+	es=Cambia de juego en cualquier momento desde el menú principal o desde Ajustes.;
+	it=Cambia gioco in qualsiasi momento dal menu principale o dalle Impostazioni.;
 	}
 
 [v4.0BB · GOG 30BB, the reference build]

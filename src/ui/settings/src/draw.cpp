@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The first choice and the Library over the menu.
+// The medallions over a menu.
 #include "oa/ui/settings/settings.hpp"
 
 #include "settings_dialog.hpp"
@@ -22,11 +22,6 @@ constexpr int height = 480;
 
 void label(const Canvas& canvas, const Rect& area, std::string_view text, Colour colour) {
     box_text(canvas, FontRole::regular, text, area, Align::centre, colour);
-}
-
-void panel(const Canvas& canvas, const Rect& bounds) {
-    fill_corner_rect(canvas, bounds, 12, colour::panel);
-    outline_corner_rect(canvas, bounds, 12, colour::accent);
 }
 
 /// Paints the parchment face, chased rim and ink of a menu medallion.
@@ -118,22 +113,6 @@ void draw_screen(const Screen& screen, const kit::Canvas& canvas) {
         return;
     if (!targets_fit(screen))
         throw std::logic_error("Game button smaller than 44 points");
-    const std::string_view id = screen.id;
-    if (id == "oa_choose_game") {
-        fill_rect(canvas, {0, 0, width, height}, colour::band);
-        label(canvas, {0, 94, width, 40}, interface_text(screen.title), colour::text);
-        for (int i = 0; i < 2; ++i) {
-            const int left = 52 + 276 * i;
-            panel(canvas, {left, 158, 260, 180});
-            label(
-                canvas,
-                {left, 182, 260, 36},
-                i == 0 ? "Total Annihilation" : interface_text("Total Annihilation: Kingdoms"),
-                colour::text
-            );
-            fill_rect(canvas, {left + 98, 230, 64, 2}, colour::accent);
-        }
-    }
     for (int index = 0; index < screen.control_count; ++index) {
         const auto& control = screen.controls[index];
         const Rect rect{control.x, control.y, control.width, control.height};

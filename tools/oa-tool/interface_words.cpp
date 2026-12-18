@@ -30,6 +30,7 @@
 #include "oa/ui/touch_hud/interface_words.hpp"
 #include "oa/ui/replay_viewer/interface_words.hpp"
 #include "oa/ui/settings/interface_words.hpp"
+#include "oa/ui/game_picker/interface_words.hpp"
 
 #include <algorithm>
 #include <ostream>
@@ -66,6 +67,7 @@ std::vector<std::string_view> join_interface_words() {
     append(words, oa::ui::touch_hud::interface_words);
     append(words, oa::ui::replay_viewer::interface_words);
     append(words, oa::ui::settings::interface_words);
+    append(words, oa::ui::game_picker::interface_words);
     append(words, oa::netgame::match::interface_words);
     append(words, oa::app::interface_words);
     append(words, oa::app::update::interface_words);

@@ -15,7 +15,6 @@ namespace oa::ui::settings {
 /// lists together and keeps one of each text.
 inline constexpr std::string_view interface_words[] = {
     "Atlas",
-    "Choose a game",
     "Common Tweaks",
     "Exit to the system",
     "Iron Plague",
@@ -26,7 +25,6 @@ inline constexpr std::string_view interface_words[] = {
     "Not set up",
     "Off or Basic",
     "Open Annihilation settings",
-    "Play the Demo",
     "Play this game",
     "Play Total Annihilation",
     "Play Total Annihilation: Kingdoms",

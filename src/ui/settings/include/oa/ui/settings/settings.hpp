@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The game switch as the player meets it: the first-start choice, the
-// Library’s Games section, and the medallions on the
-// main menu and the F2 menus. Hit targets are at least 44 points. The
-// drawn medallion stays the size the screen gives it. No window is opened.
+// The game switch as the player meets it: the Library’s Games section and
+// the medallions on the main menu and the F2 menus. Choose a game is the
+// picker. Hit targets are at least 44 points. The drawn medallion stays the
+// size the screen gives it. No window is opened.
 #pragma once
 
+#include "oa/ui/game_picker/picker.hpp"
+#include "oa/ui/game_picker/shared_input.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components_more.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -56,20 +58,18 @@ enum class SwitchRefusal : uint8_t {
 
 /// What a control does when it is chosen.
 enum class Action : uint8_t {
-    none,            ///< nothing
-    choose_totala,   ///< play Total Annihilation
-    choose_kingdoms, ///< play Total Annihilation: Kingdoms
-    cancel,          ///< leave without switching
-    open_settings,   ///< show engine settings
-    confirm_switch,  ///< ask before starting Total Annihilation
-    open_library,    ///< show the Library on Games
+    none,           ///< nothing
+    cancel,         ///< leave without switching
+    open_settings,  ///< show engine settings
+    confirm_switch, ///< ask before starting Total Annihilation
+    open_library,   ///< show the Library on Games
 };
 
 /// A key the screens move with.
 using Key = kit::Key;
 
-/// A pad button the screens move with.
-enum class PadButton : uint8_t { up, down, left, right, accept, cancel };
+/// A pad button the screens move with. The same buttons Choose a game uses.
+using PadButton = oa::ui::game_picker::PadButton;
 
 /// One control the player can reach.
 struct Control {
@@ -132,12 +132,6 @@ struct Discovery {
     [[nodiscard]] bool start_kingdoms() const noexcept;
 };
 
-/// Opens Choose a game, in the neutral tones.
-///
-/// @return the screen
-[[nodiscard]] Screen
-open_choose_game(bool ta_ready = true, bool kingdoms_ready = true, bool phone = false);
-
 /// Opens the medallions patched onto a menu.
 ///
 /// `mainmenu` and `mainmenu1` are Kingdoms' main menu. `oa_ta_main_menu` is
@@ -154,14 +148,18 @@ open_choose_game(bool ta_ready = true, bool kingdoms_ready = true, bool phone = 
 /// @param[in,out] screen the screen; its focus may move
 /// @param key the key
 /// @return what the key did
-[[nodiscard]] Action press_key(Screen& screen, Key key);
+inline Action press_key(Screen& screen, Key key) {
+    return oa::ui::game_picker::shared::press_key(screen, key);
+}
 
 /// Moves or activates with a pad button.
 ///
 /// @param[in,out] screen the screen; its focus may move
 /// @param button the button
 /// @return what the button did
-[[nodiscard]] Action press_pad(Screen& screen, PadButton button);
+inline Action press_pad(Screen& screen, PadButton button) {
+    return oa::ui::game_picker::shared::press_pad(screen, button);
+}
 
 /// Activates the control under a point, or nothing when the point misses.
 ///
@@ -175,7 +173,9 @@ open_choose_game(bool ta_ready = true, bool kingdoms_ready = true, bool phone = 
 ///
 /// @param screen the screen
 /// @return true when every hit is large enough
-[[nodiscard]] bool targets_fit(const Screen& screen) noexcept;
+inline bool targets_fit(const Screen& screen) noexcept {
+    return oa::ui::game_picker::shared::controls_fit(screen, minimum_target);
+}
 
 /// Game-owned options stored alongside the engine preferences.
 struct GameOptions {

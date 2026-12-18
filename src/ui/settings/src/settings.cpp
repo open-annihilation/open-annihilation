@@ -29,18 +29,6 @@ void add_control(Screen& screen, const Control& control) {
     screen.controls.at(static_cast<std::size_t>(screen.control_count++)) = control;
 }
 
-void add_button(Screen& screen, const char* id, int x, int y, const char* label, Action action) {
-    Control control;
-    control.id = id;
-    control.x = x;
-    control.y = y;
-    control.width = 160;
-    control.height = minimum_target;
-    control.label_key = label;
-    control.action = action;
-    add_control(screen, control);
-}
-
 void add_mark(
     Screen& screen, const char* id, int x, int y, int drawn, const char* label, Action action
 ) {
@@ -65,24 +53,6 @@ GameShown other_game(GameShown game) noexcept {
 
 bool f2_menu(std::string_view menu) noexcept {
     return menu == "f2menusingleplayer" || menu == "f2menuskirmish" || menu == "f2menumultiplayer";
-}
-
-Action move_focus(Screen& screen, int step) {
-    if (screen.control_count <= 0)
-        return Action::none;
-    int index = screen.focus + step;
-    if (index < 0)
-        index = screen.control_count - 1;
-    if (index >= screen.control_count)
-        index = 0;
-    screen.focus = index;
-    return Action::none;
-}
-
-Action activate(const Screen& screen) {
-    if (screen.focus < 0 || screen.focus >= screen.control_count)
-        return Action::none;
-    return screen.controls[screen.focus].action;
 }
 
 } // namespace
@@ -145,25 +115,6 @@ bool press_game(library::GameSlot game, bool in_match, const library::Games& gam
     return hooks.press(hooks.context, game);
 }
 
-Screen open_choose_game(bool ta_ready, bool kingdoms_ready, bool phone) {
-    kit::set_active_tone_set(kit::ToneSet::neutral);
-    Screen screen;
-    screen.id = "oa_choose_game";
-    screen.tone = kit::ToneSet::neutral;
-    screen.title = "Choose a game";
-    const char* missing = phone ? "Set up…" : "Locate…";
-    add_button(screen, "totala-play", 102, 260, ta_ready ? "Play" : missing, Action::choose_totala);
-    add_button(
-        screen,
-        "kingdoms-play",
-        378,
-        260,
-        kingdoms_ready ? "Play" : missing,
-        Action::choose_kingdoms
-    );
-    return screen;
-}
-
 Screen open_menu(const char* menu, const OpenRequest& request) {
     const bool kingdoms_menu = std::string_view(menu) != "oa_ta_main_menu";
     const auto shown = kingdoms_menu ? GameShown::kingdoms : GameShown::totala;
@@ -211,42 +162,6 @@ Screen open_menu(const char* menu, const OpenRequest& request) {
     return screen;
 }
 
-Action press_key(Screen& screen, Key key) {
-    switch (key) {
-    case Key::up:
-    case Key::left:
-    case Key::back_tab:
-        return move_focus(screen, -1);
-    case Key::down:
-    case Key::right:
-    case Key::tab:
-        return move_focus(screen, 1);
-    case Key::enter:
-    case Key::space:
-        return activate(screen);
-    case Key::escape:
-        return Action::cancel;
-    default:
-        return Action::none;
-    }
-}
-
-Action press_pad(Screen& screen, PadButton button) {
-    switch (button) {
-    case PadButton::up:
-    case PadButton::left:
-        return move_focus(screen, -1);
-    case PadButton::down:
-    case PadButton::right:
-        return move_focus(screen, 1);
-    case PadButton::accept:
-        return activate(screen);
-    case PadButton::cancel:
-        return Action::cancel;
-    }
-    return Action::none;
-}
-
 Action press_touch(Screen& screen, int x, int y) {
     for (int index = 0; index < screen.control_count; ++index) {
         const Control& control = screen.controls[index];
@@ -258,15 +173,6 @@ Action press_touch(Screen& screen, int x, int y) {
         return control.action;
     }
     return Action::none;
-}
-
-bool targets_fit(const Screen& screen) noexcept {
-    for (int index = 0; index < screen.control_count; ++index) {
-        const Control& control = screen.controls[index];
-        if (control.width < minimum_target || control.height < minimum_target)
-            return false;
-    }
-    return true;
 }
 
 Overlay::Overlay() = default;

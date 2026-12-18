@@ -97,20 +97,10 @@ void require_at(const Screen& screen, const char* id, int x, int y, int width, i
 }
 
 void test_choice(const std::string& text) {
-    const Screen choose = oa::ui::settings::open_choose_game();
-    require_screen(text, choose);
-    OA_CHECK(std::strcmp(choose.id, "oa_choose_game") == 0);
-    OA_CHECK(choose.tone == oa::ui::kit::ToneSet::neutral);
+    oa::ui::kit::set_active_tone_set(oa::ui::kit::ToneSet::neutral);
     const oa::ui::kit::Colour neutral_ink = oa::ui::kit::colour::text;
-    Screen moving = choose;
-    OA_CHECK(oa::ui::settings::press_key(moving, Key::down) == Action::none);
-    OA_CHECK(oa::ui::settings::press_key(moving, Key::enter) == Action::choose_kingdoms);
-    Screen pad = choose;
-    OA_CHECK(oa::ui::settings::press_pad(pad, PadButton::down) == Action::none);
-    OA_CHECK(oa::ui::settings::press_pad(pad, PadButton::accept) == Action::choose_kingdoms);
-    OA_CHECK(oa::ui::settings::press_touch(pad, 378, 260) == Action::choose_kingdoms);
-
     const auto menu = oa::ui::settings::open_menu("mainmenu", {});
+    require_screen(text, menu);
     OA_CHECK(menu.tone == oa::ui::kit::ToneSet::kingdoms);
     OA_CHECK(!(neutral_ink == oa::ui::kit::colour::text));
 }
@@ -182,15 +172,6 @@ void test_menus(const std::string& text) {
 }
 
 void test_targets() {
-    const Screen choose = oa::ui::settings::open_choose_game();
-    require_at(choose, "totala-play", 102, 260, 160, 44);
-    require_at(choose, "kingdoms-play", 378, 260, 160, 44);
-    const auto missing = oa::ui::settings::open_choose_game(false, true);
-    OA_CHECK(std::strcmp(missing.controls[0].label_key, "Locate…") == 0);
-    OA_CHECK(std::strcmp(missing.controls[1].label_key, "Play") == 0);
-    const auto mobile = oa::ui::settings::open_choose_game(true, false, true);
-    OA_CHECK(std::strcmp(mobile.controls[0].label_key, "Play") == 0);
-    OA_CHECK(std::strcmp(mobile.controls[1].label_key, "Set up…") == 0);
     OpenRequest both;
     both.both_installed = true;
     for (const char* menu : {"f2menusingleplayer", "f2menuskirmish", "f2menumultiplayer"}) {
@@ -206,18 +187,16 @@ void test_targets() {
         }
     }
 
-    Screen keys = oa::ui::settings::open_choose_game();
-    OA_CHECK(oa::ui::settings::press_key(keys, Key::up) == Action::none);
+    Screen keys = oa::ui::settings::open_menu("mainmenu", both);
+    OA_CHECK(keys.control_count == 3);
+    OA_CHECK(oa::ui::settings::press_key(keys, Key::right) == Action::none);
     OA_CHECK(keys.focus == 1);
-    OA_CHECK(oa::ui::settings::press_key(keys, Key::enter) == Action::choose_kingdoms);
-    OA_CHECK(oa::ui::settings::press_key(keys, Key::down) == Action::none);
+    OA_CHECK(oa::ui::settings::press_key(keys, Key::left) == Action::none);
     OA_CHECK(keys.focus == 0);
-    keys.focus = 1;
     OA_CHECK(oa::ui::settings::press_key(keys, Key::up) == Action::none);
-    OA_CHECK(keys.focus == 0);
-    OA_CHECK(oa::ui::settings::press_key(keys, Key::enter) == Action::choose_totala);
-    // With one button hidden, focus left on its old slot must not activate it.
-    keys.control_count = 1;
+    OA_CHECK(keys.focus == 2);
+    OA_CHECK(oa::ui::settings::press_key(keys, Key::enter) == Action::open_settings);
+    OA_CHECK(oa::ui::settings::press_key(keys, Key::escape) == Action::cancel);
     keys.focus = keys.control_count;
     OA_CHECK(oa::ui::settings::press_key(keys, Key::enter) == Action::none);
 
@@ -234,10 +213,6 @@ void test_targets() {
     touch.controls[1].height = 44;
     touch.controls[1].action = Action::open_library;
     OA_CHECK(oa::ui::settings::press_touch(touch, 100, 100) == Action::none);
-    Screen touch_choose = oa::ui::settings::open_choose_game();
-    OA_CHECK(oa::ui::settings::press_touch(touch_choose, 102, 260) == Action::choose_totala);
-    OA_CHECK(oa::ui::settings::press_touch(touch_choose, 262, 260) == Action::none);
-    OA_CHECK(oa::ui::settings::press_touch(touch_choose, 102, 304) == Action::none);
 
     Screen fit;
     fit.control_count = 1;
@@ -259,10 +234,11 @@ void test_targets() {
     OA_CHECK(oa::ui::settings::press_pad(empty, PadButton::right) == Action::none);
     OA_CHECK(empty.focus == -1);
 
-    Screen pad_step = oa::ui::settings::open_choose_game();
+    Screen pad_step = oa::ui::settings::open_menu("mainmenu", both);
     pad_step.focus = 1;
     OA_CHECK(oa::ui::settings::press_pad(pad_step, PadButton::up) == Action::none);
     OA_CHECK(pad_step.focus == 0);
+    OA_CHECK(oa::ui::settings::press_pad(pad_step, PadButton::cancel) == Action::cancel);
 }
 
 /// Draw with the same fixed glyphs on every machine, including a machine
@@ -295,9 +271,6 @@ void check_picture(const Screen& screen, std::string_view expected) {
 
 void test_pictures() {
     using namespace oa::ui::settings;
-    check_picture(
-        open_choose_game(), "bd692d4e00500ea41cce2aa210d8a0e99b571ed2828ea452d874e5f14b880d72"
-    );
     check_picture(
         open_menu("mainmenu", {.both_installed = true}),
         "05424dcf1f0266070ee402f877cde0eb3ec2351b81971aa5f6e854f290872472"

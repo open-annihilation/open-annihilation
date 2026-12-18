@@ -353,7 +353,10 @@ add_subdirectory(src/ui/photo-panel)
 add_subdirectory(src/ui/game-files)
 # The in-engine game folder chooser's model.
 add_subdirectory(src/ui/folder-chooser)
-# The game switch's screens: the choice, the question and the Games section.
+# Choose a game, before either game is playing. The menu medallions share its
+# key, pad and target-size steps, so this library comes first.
+add_subdirectory(src/ui/game-picker)
+# The game switch's screens: the question and the Games section.
 add_subdirectory(src/ui/settings)
 # The Library's model: packages to get and installed, search and queue lines.
 add_subdirectory(src/ui/library)
@@ -1687,7 +1690,7 @@ set_property(SOURCE src/app/runtime_director.cpp src/app/runtime_engine_settings
   src/app/runtime_photo_capture.cpp src/app/runtime_photo_check.cpp APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-game-directory oa-app-mod-profile
-  oa-app-game-switch oa-ui-settings oa-app-automation-device-events oa-app-automation-input
+  oa-app-game-switch oa-ui-settings oa-ui-game-picker oa-app-automation-device-events oa-app-automation-input
   oa-data-enhanced-mode
   oa-app-battle-benchmark oa-app-benchmark-suite
   oa-app-shell-user-folder
@@ -2385,6 +2388,17 @@ if(OA_BUILD_PLATFORM)
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_game_choice.py" $<TARGET_FILE:oa-game>)
         set_tests_properties(native-games-choice PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
           ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+        # Demo only, Play the Demo, and Play the Demo with no demo. The
+        # Kingdoms demo arrives in the environment (OA_KINGDOMS_DEMO_DIR) and
+        # the 1997 installer as the other demo tests get it
+        # (OA_DEMO_INSTALLER). Without either file the check exits 77.
+        add_test(NAME native-games-choice-demo COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_game_choice.py"
+          $<TARGET_FILE:oa-game> --demo)
+        set_tests_properties(native-games-choice-demo PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+        oa_demo_installer_tests(native-games-choice-demo)
         set(oa_game_switch_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/game-switch")
         file(MAKE_DIRECTORY "${oa_game_switch_dir}")
         add_test(NAME native-games-switch COMMAND ${Python3_EXECUTABLE}

@@ -31,6 +31,7 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/shell/game_starts.hpp"
+#include "oa/app/shell/game_picker.hpp"
 #include "oa/app/shell/tone_for_game.hpp"
 #include "oa/app/content_copy.hpp"
 #include "oa/app/long_work.hpp"
@@ -3094,28 +3095,28 @@ installed_games(const Options& options, const oa::platform::preferences::Values&
 }
 
 namespace menus = oa::ui::settings;
+namespace picker = oa::ui::game_picker;
 
 /// Routes live and scripted presses through the same picker controls.
-menus::Action picker_input(menus::Screen& screen, SDL_Event event, SDL_Renderer* renderer) {
-    using namespace oa::ui::settings;
+picker::Action picker_input(picker::Screen& screen, SDL_Event event, SDL_Renderer* renderer) {
     switch (event.type) {
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-        return Action::cancel;
+        return picker::Action::cancel;
     case SDL_EVENT_KEY_DOWN:
         switch (event.key.scancode) {
         case SDL_SCANCODE_RETURN:
         case SDL_SCANCODE_SPACE:
-            return press_key(screen, Key::enter);
+            return picker::press_key(screen, picker::Key::enter);
         case SDL_SCANCODE_ESCAPE:
-            return press_key(screen, Key::escape);
+            return picker::press_key(screen, picker::Key::escape);
         case SDL_SCANCODE_TAB:
         case SDL_SCANCODE_DOWN:
         case SDL_SCANCODE_RIGHT:
-            return press_key(screen, Key::right);
+            return picker::press_key(screen, picker::Key::right);
         case SDL_SCANCODE_UP:
         case SDL_SCANCODE_LEFT:
-            return press_key(screen, Key::left);
+            return picker::press_key(screen, picker::Key::left);
         default:
             break;
         }
@@ -3124,44 +3125,43 @@ menus::Action picker_input(menus::Screen& screen, SDL_Event event, SDL_Renderer*
         switch (event.gbutton.button) {
         case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
         case SDL_GAMEPAD_BUTTON_DPAD_UP:
-            return press_pad(screen, PadButton::left);
+            return picker::press_pad(screen, picker::PadButton::left);
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
         case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
-            return press_pad(screen, PadButton::right);
+            return picker::press_pad(screen, picker::PadButton::right);
         case SDL_GAMEPAD_BUTTON_SOUTH:
-            return press_pad(screen, PadButton::accept);
+            return picker::press_pad(screen, picker::PadButton::accept);
         case SDL_GAMEPAD_BUTTON_EAST:
-            return press_pad(screen, PadButton::cancel);
+            return picker::press_pad(screen, picker::PadButton::cancel);
         default:
             break;
         }
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (event.button.button == SDL_BUTTON_LEFT && convert_event_to_frame(renderer, event))
-            return press_touch(
+            return picker::press_pointer(
                 screen, static_cast<int>(event.button.x), static_cast<int>(event.button.y)
             );
         break;
     case SDL_EVENT_FINGER_UP:
         if (convert_event_to_frame(renderer, event))
-            return press_touch(
+            return picker::press_touch(
                 screen, static_cast<int>(event.tfinger.x), static_cast<int>(event.tfinger.y)
             );
         break;
     default:
         break;
     }
-    return Action::none;
+    return picker::Action::none;
 }
 
 /// Opens the neutral picker before either game has a runtime.
-std::optional<GameId> pick_game(
+std::optional<ChosenStart> pick_game(
     const Options& options,
     const GameFolders& folders,
     const std::vector<automation::InputEvent>& events
 ) {
     constexpr int width = 640, height = 480;
-    select_tone_set(nullptr);
     apply_stored_interface_language(options);
     HostDisplay display;
     display.initialize(options);
@@ -3170,8 +3170,14 @@ std::optional<GameId> pick_game(
             renderer, width, height, SDL_LOGICAL_PRESENTATION_LETTERBOX
         ))
         throw std::runtime_error(SDL_GetError());
-    auto screen =
-        menus::open_choose_game(!folders.ta.empty(), !folders.kingdoms.empty(), kTouchFirst);
+    const picker::Installs installs = installs_present(
+        !folders.ta.empty(),
+        !folders.kingdoms.empty(),
+        !folders.ta_demo.empty(),
+        !folders.tak_demo.empty(),
+        kTouchFirst
+    );
+    auto screen = open_game_picker(installs);
     namespace text = oa::platform::text_font;
     auto fonts = text::FontStack::open(text::bundled_font_directory());
     oa::ui::kit::Fonts type;
@@ -3197,20 +3203,16 @@ std::optional<GameId> pick_game(
     for (const auto& event : events)
         if (!script.make(event, 1, false))
             throw std::runtime_error("Cannot place a game choice event");
-    if (!events.empty()) {
-        std::cout << screen.id << " neutral";
-        for (int i = 0; i < screen.control_count; ++i) {
-            const auto& control = screen.controls[i];
-            std::cout << " " << control.id << " " << control.width << "x" << control.height;
-            if (std::string_view(control.label_key) != "Play")
-                std::cout << " " << control.label_key;
-        }
-        std::cout << '\n';
-    }
+    note_the_picker( // before the window waits for a choice
+        std::cout,
+        screen,
+        events.empty());
     std::vector<std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> pads;
     std::size_t next = 0;
     for (;;) {
-        menus::draw_screen(screen, canvas);
+        show_the_picker( // each frame, before it is presented
+            screen,
+            canvas);
         if (!SDL_UpdateTexture(texture.get(), nullptr, pixels.rgba.data(), width * 4) ||
             !SDL_RenderClear(renderer) ||
             !SDL_RenderTexture(renderer, texture.get(), nullptr, nullptr) ||
@@ -3225,16 +3227,12 @@ std::optional<GameId> pick_game(
             throw std::runtime_error(SDL_GetError());
         if (event.type == SDL_EVENT_GAMEPAD_ADDED)
             pads.emplace_back(SDL_OpenGamepad(event.gdevice.which), SDL_CloseGamepad);
-        switch (picker_input(screen, event, renderer)) {
-        case menus::Action::choose_totala:
-            return GameId::totala;
-        case menus::Action::choose_kingdoms:
-            return GameId::kingdoms;
-        case menus::Action::cancel:
+        const auto choice = choice_from(launch_for(picker_input(screen, event, renderer)));
+        if (choice.stays())
+            continue;
+        if (choice.leaves())
             return std::nullopt;
-        default:
-            break;
-        }
+        return choice.start;
     }
 }
 
@@ -3590,22 +3588,46 @@ int main(int argc, char** argv) {
         const bool ask = choice == StartChoice::ask ||
                          ((missing_last || (!remembered && !events.empty())) &&
                           (attended || !events.empty()) && find_game_start(starts, "kingdoms"));
+        bool picked_demo = false;
+        bool open_files = false;
+        bool open_installer = false;
         if (ask) {
             const auto picked = pick_game(parsed, folders, events);
             if (!picked)
                 return 0;
-            game = *picked;
+            else
+                take_the_choice(*picked, game, picked_demo, open_files, open_installer);
         }
+        // Locate, and Play the Demo with no demo, open the game files screen.
+        // This start does not mount a full install in that screen's place.
+        bool demo_route = false;
+        prepare_mounted_game(
+            game,
+            open_files,
+            open_installer,
+            folders.kingdoms,
+            folders.ta,
+            folders.ta_managed,
+            parsed.game_dir,
+            demo_route
+        );
+        if (demo_route)
+            parsed.game_files_route = GameFilesRoute::demo;
         const auto overlay = game_files_overlay_query();
         bool switched = false;
         LibraryDemoDownload download(parsed);
-        const bool demo =
-            !ask &&
-            ((game == GameId::totala &&
-              (parsed.game_dir.empty() ? last_ta_demo : parsed.game_dir == folders.ta_demo)) ||
-             (game == GameId::kingdoms &&
-              (last_tak_demo || (forced && !parsed.game_dir.empty() &&
-                                 !oa::inspect_kingdoms_install(parsed.game_dir).present))));
+        const bool kingdoms_present = oa::inspect_kingdoms_install(parsed.game_dir).present;
+        const bool demo = starts_as_demo(
+            ask,
+            picked_demo,
+            game,
+            parsed.game_dir,
+            folders.ta_demo,
+            last_ta_demo,
+            last_tak_demo,
+            forced,
+            kingdoms_present
+        );
         GameLibrary games{
             std::move(folders),
             game == GameId::kingdoms ? (demo ? Slot::kingdoms_demo : Slot::kingdoms)
@@ -3663,7 +3685,7 @@ int main(int argc, char** argv) {
             }
             if (!forced && kingdoms)
                 options.game_dir = games.folder(games.playing);
-            if (!kingdoms && !switched && options.game_dir.empty() && (ask || demo))
+            if (use_playing_folder(kingdoms, switched, ask, demo, options.game_dir.empty()))
                 options.game_dir = games.folder(games.playing);
             if (!kingdoms && games.playing == Slot::totala && games.folders.ta_managed &&
                 switched) {
