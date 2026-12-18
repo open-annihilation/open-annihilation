@@ -46,7 +46,7 @@ def circle_frame(scene, setup, facts):
         facts += ["Model slot 54 at 256,216", "Model slot 277 at 265,185"]
         return (3047, 3047, dict(moves=moves, view_unit=54),
                 "0aa59b074064d6cd5307a0197555c5860c0e9ac0707df5941fe6c3138b3c52a1",
-                "bdcf04d19936073fb5569cd681597afb6f2bf3faeacb1f624b51be7462f73bb0")
+                "bbb0b9691e6984f82ef288744a2bb31674cda0f8e0757e0b128c9c11eb83cb9a")
     if scene.startswith(("victory", "defeat")):
         won = not scene.startswith("defeat")
         orders, retreat = result_orders(f"{setup}-flight.json", won)
@@ -75,7 +75,7 @@ def circle_frame(scene, setup, facts):
     if base:
         # The tower the monarch ordered is slot 81. The computer now paths to a
         # castle, a black knight and a zombie, and still raises the lodestone.
-        facts += ["Tick 3000: state 7456c905, units 7, players 2, projectiles 0",
+        facts += ["Tick 3000: state 0a618674, units 7, players 2, projectiles 0",
                   "FINAL slot 81 ARAAT #2", "FINAL slot 210 tarlode ",
                   "FINAL slot 245 TARBLACK ", "FINAL slot 267 TARCASTL ",
                   "FINAL slot 277 TARNECRO ", "FINAL slot 280 TARZOM "]
@@ -85,9 +85,9 @@ def circle_frame(scene, setup, facts):
             facts.append("Viewing seat 1, slot 277")
         if ticks == 6000:
             # The ordered tower is still standing. The computer has kept building.
-            facts += ["Tick 6000: state ca7f2a4c, units 14, players 2, projectiles 0"]
+            facts += ["Tick 6000: state 80e20266, units 14, players 2, projectiles 0"]
     elif scene == "siege":
-        facts += ["Tick 6000: state be151270, units 7, players 2, projectiles 1",
+        facts += ["Tick 6000: state 5f32ad60, units 7, players 2, projectiles 1",
                   "Model slot 78 at 256,216", "FINAL slot 78 ARANGATE "]
     else:
         facts += ["FINAL slot 54 ARAKING ", "FINAL slot 277 TARNECRO "]
@@ -141,42 +141,43 @@ def main(scene, setup, renderer, comparison, *args):
                 display = dict(show_damage=True, select_visible=True)
                 facts.append("Selected local units: 12.")
                 # The selected group fills the command panel. Keep the earlier battlefield crop.
-                frame = "473e965a9e9d63e6b2da71b3d8f9b577cd3bcf909bf13e7ee11767e63709f420"
+                frame = "8a82f60494b901209cc0da1d92c3e844e684b72774264f56f9af83f31015c7cd"
                 if not turned:
-                    region = (0, 0, 512, 432, "249c326fdb29af8b40b3cd6f7506d698e4a33961c5262a6ec0a512facbb3f8a4")
-            trace = "8bad3db0b4f1f9fdb86bdcf1fcaf85eb5107f126969f88f5a0edcb1f6cac7df9"
+                    region = (0, 0, 512, 432, "1c142bf2149bd6c08693643c22d58794b5b19ccd834416cb8c3424b8d5d91bc1")
+            trace = "650c262d5f124bf10950422cc9e75f31ade7784b1bc7baccfce3b0a65ed92ef4"
             facts.append("Map ticks: 100, trigger hits: 22, victory checks: 4, defeat checks: 4.")
             view, mixed, standing, triangles = "976,2512 pixels, visible units: 12", 24, 3, 2136
         else:
-            moves = [(1, 110, 81, 116)]
-            display = dict(view_unit=110)
-            # The searched walk meets the zombie later. The shot is in flight at
-            # tick 205, the corpse is the feature at 250, and the wreck has
-            # settled at 280. Emen is still on that ground; he arrives at 595.
-            facts += ["Viewing seat 0, slot 110, build remaining 0.", "Model slot 110 at 256,216"]
+            moves = [(1, 72, 81, 116)]
+            display = dict(view_unit=72)
+            # The zombie follows Emen under the archers' fire. A shot is in
+            # flight at tick 205, the zombie falls at 380, its corpse is the
+            # feature at 400, and the wreck has settled at 430. Emen is still
+            # on that ground; he arrives at 608.
+            facts += ["Viewing seat 0, slot 72, build remaining 0.", "Model slot 72 at 256,216"]
             if scene == "darien-shots":
                 ticks = 205
-                frame = "8f6219d68535329eabe2d66187654aa07588260d740bd21b5d74fa24c3326e87"
-                trace = "ea72d0c3e7bd45224362b9ddfd274db3eaeb9c96fff4a9b3f3439b23a86ee7a0"
-                facts += ["Tick 100: state e1b74ed0, units 62, players 3, projectiles 0",
-                          "Tick 200: state 007d7431, units 62, players 3, projectiles 7",
-                          "Model slot 240 at 232,214", "health 476 seat 1 orders Attack_Melee",
+                frame = "fd7b1a501a75ccfda4d721c1403aaf111aeb778f5d1fadc8f8cfe6afa3c7c898"
+                trace = "11e563f5f4d5fd297c215acb7388255dc59beed182c1c110d46c7651151e3aee"
+                facts += ["Tick 100: state 9cfa4f68, units 62, players 3, projectiles 0",
+                          "Tick 200: state 36c6e79c, units 62, players 3, projectiles 7",
+                          "Model slot 265 at 232,214", "health 468 seat 1 orders Attack_Melee",
                           "Linked shot pictures: 4."]
-                view, mixed, standing, triangles = "1039,2246 pixels, visible units: 5", 43, 10, 566
+                view, mixed, standing, triangles = "1039,2245 pixels, visible units: 5", 43, 10, 566
             elif scene == "darien-death":
-                ticks = 250
-                frame = "4919190deb7cc26cb718d5e39d979d8b55de0452246449e63a0fc8787471c0e3"
-                trace = "95ab5cede59ceceac7cb8421449bfde887e344af98e73abf62be1a5884ec8359"
-                facts += ["Tick 200: state 007d7431, units 62, players 3, projectiles 7",
-                          "Feature model 63 at 232,286 layers 183,259..246,300 empty shadow none"]
-                view, mixed, standing, triangles = "1039,2174 pixels, visible units: 1", 48, 7, 398
+                ticks = 400
+                frame = "407bc28a515f85f3d682370a2707d34e68e9a4b6b625832168fd1edca1283d4d"
+                trace = "98e25de129a7978a202667673d6b5feb35ab546e9109a996626dc54f9a1516f9"
+                facts += ["Tick 200: state 36c6e79c, units 62, players 3, projectiles 7",
+                          "Feature model 63 at 254,391 layers 237,377..278,438 empty shadow none"]
+                view, mixed, standing, triangles = "1030,1938 pixels, visible units: 2", 50, 8, 398
             elif scene == "darien-wreck":
-                ticks = 280
-                frame = "22d1da5d7c33dfb82f57e892ffcac8ba264b753a9a96da375c2983c53d0180d1"
-                trace = "7aca853c411aebd3320dcb9b9247b07d7c195e38ad1b1a12de18639d43dd1a27"
-                facts += ["Tick 200: state 007d7431, units 62, players 3, projectiles 7",
-                          "Feature model 63 at 232,333 layers 183,306..246,347 empty shadow none"]
-                view, mixed, standing, triangles = "1039,2127 pixels, visible units: 2", 55, 7, 568
+                ticks = 430
+                frame = "0f9ff8bdfa5ff8c11ec6d7524e40540413951c97cb032535c3cb51f01f857caf"
+                trace = "7690065cdaafd679945ec46b24ce2821df1d511065890d8248fc569e4e002228"
+                facts += ["Tick 200: state 36c6e79c, units 62, players 3, projectiles 7",
+                          "Feature model 63 at 249,448 layers 232,434..273,495 empty shadow none"]
+                view, mixed, standing, triangles = "1035,1881 pixels, visible units: 3", 50, 8, 398
             else:
                 sys.exit(f"Unknown scene {scene}")
 
@@ -199,8 +200,8 @@ def main(scene, setup, renderer, comparison, *args):
             sys.exit(f"Unexpected renderer for {scene}\n{report}")
         if scene in ("duel", "remains", "ruins"):
             fallen_gate(report, scene)
-        if scene in ("darien-death", "darien-wreck") and "FINAL slot 240 " in report:
-            sys.exit(f"Taros slot 240 still present\n{report}")
+        if scene in ("darien-death", "darien-wreck") and "FINAL slot 265 " in report:
+            sys.exit(f"Taros slot 265 still present\n{report}")
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
         if actual != trace:
             sys.exit(f"{scene} trace {actual} differs from {trace}\n{report}")
@@ -241,8 +242,8 @@ def play(renderer, backend, *args):
             sys.exit(f"Unexpected renderer change during play\n{switched}")
     chapter = darien_steps() + [key(13, 40), click(192, 216), click(260, 180), None, None]
     check(command, "move in Darien", chapter,
-          "fe1cf5f9d2411bcc1cbe77a7d5122bcb1426a2e73c7b4fab91d56e928f9b1449",
-          path, "Selected slot 110", "MOVE slot 110 Move_Ground target XYZ 81002496,5242880,179044352")
+          "7f885db6983861a19922969d6f01110047ab1a63346e70f3bddf3d659b8dad0e",
+          path, "Selected slot 72", "MOVE slot 72 Move_Ground target XYZ 81002496,5242880,179044352")
 
 
 if __name__ == "__main__":

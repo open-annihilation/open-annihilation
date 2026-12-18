@@ -33,7 +33,12 @@ def intercept_steps():
     # cell (82, 124), and sink it on the way.
     steps.extend([None] * (3300 - len(steps)))
     steps.append(scroll(80, 139) + scroll(81, 40) + key(109, 16) + click(240, 200))
-    steps.extend([None] * (4600 - len(steps)))
+    # The leading transport is past that course by then. It rounds the south
+    # shore and turns north along the west edge. The ship reaches (82, 124)
+    # near tick 4750: send it on to cell (18, 88), across that last leg.
+    steps.extend([None] * (4750 - len(steps)))
+    steps.append(scroll(80, 64) + scroll(82, 45) + key(109, 16) + click(240, 338))
+    steps.extend([None] * (6500 - len(steps)))
     # The result panel stays up. Proceed returns to the book, then Play opens the next chapter.
     # Victory Proceed is 534,407 39x51, so its centre is 553,432.
     return steps + [click(553, 432), start, key(13, 40)] + [None] * 105
@@ -308,7 +313,7 @@ def main(command):
     # change a tick, including the random streams.
     def lost_after_arrival(name, report):
         """The walk arrived within a cell of its goal and the only result is a later defeat."""
-        final = re.search(r"^MOVE slot 110 final XYZ (-?\d+),5242880,(-?\d+) arrived at tick (\d+)$",
+        final = re.search(r"^MOVE slot 72 final XYZ (-?\d+),5242880,(-?\d+) arrived at tick (\d+)$",
                           report, re.MULTILINE)
         results = re.findall(r"^(Victory|Defeat) at tick (\d+)\.", report, re.MULTILINE)
         cell = 16 * 65536
@@ -326,7 +331,7 @@ def main(command):
             # The window must outlast the walk, the fight at the rocks and the banner.
             loss = check([*command, "--match-ticks", "1200", "--seed", "7", "--trace-digest", trace],
                          "unescorted " + mode, darien + [start, [ok[0]]], digest,
-                         moves=[(1, 110, 81, 116)])
+                         moves=[(1, 72, 81, 116)])
             lost_after_arrival("unescorted " + mode, loss)
             if loss.count("Book of Darien, chapter 1: All Hell Broken Loose") != 2:
                 sys.exit("Defeat did not return to the opening chapter")
@@ -335,15 +340,17 @@ def main(command):
             sys.exit("Saving a picture changed the unescorted mission trace")
 
     # The same order through the desktop, one frame apart. Both walks reach
-    # the rocks and both are lost there afterwards, at tick 960.
+    # the rocks and both are lost there afterwards: this one at tick 900, the
+    # one a frame later at tick 960.
     opening = darien + [start, key(13, 40)]
     move = [click(192, 216), key(1073741906, 82) * 50, click(320, 104)]
     early = opening + move
-    ordered = ("Selected slot 110", "MOVE slot 110 Move_Ground target XYZ 84934656,5242880,121634816")
-    if lost_after_arrival("unescorted arrival",
-                          check([*command, "--seed", "7"], "unescorted arrival",
-                                early + [None] * (1100 - len(early)), None, *ordered)) != 960:
-        sys.exit("unescorted arrival: expected the defeat at tick 960")
+    ordered = ("Selected slot 72", "MOVE slot 72 Move_Ground target XYZ 84934656,5242880,121634816")
+    lost = lost_after_arrival("unescorted arrival",
+                              check([*command, "--seed", "7"], "unescorted arrival",
+                                    early + [None] * (1100 - len(early)), None, *ordered))
+    if lost != 900:
+        sys.exit(f"unescorted arrival: expected the defeat at tick 900, not {lost}")
     north = opening + [None] + move
     # The banner is still up 1055 frames from the menu, and the result panel
     # opens on frame 1056. It stays up until Proceed: the chapter is not left early.
@@ -384,19 +391,19 @@ def main(command):
     escorted += [click(553, 432), start, key(13, 40), None, click(336, 296), click(336, 232)]
     escorted.extend([None] * 100)
     won = check([*command, "--seed", "7"], "escort and advance", escorted, None,
-                "Selected slot 110", 'text "Victory": its text is drawn.',
+                "Selected slot 72", 'text "Victory": its text is drawn.',
                 "Book of Darien, chapter 2: Victims, Not Victors",
                 "Campaign mission: missions/takmission02_mt.ota, 105 unit placements",
                 "MoveUnitToRadius NPCEMEN at 128,34 radius 16",
                 "missions/takmission02_mt.cob, 719 bytes, 3 entries, program bound",
-                "Mission started. Live units: 106.", "LIVE slot 184 NPCEMEN ",
-                "Selected slot 184", "MOVE slot 184 Move_Ground target XYZ 22020096,5242880,173539328")
+                "Mission started. Live units: 106.", "LIVE slot 65 NPCEMEN ",
+                "Selected slot 65", "MOVE slot 65 Move_Ground target XYZ 22020096,5242880,173539328")
     # The split-leg walk won at 3510 and the next order arrived at 68.
     # One order, after the eight escorts have left, reaches the well at tick
-    # 1246 (search 624 seeds) and the chapter is won at 1260. The chapter-2
+    # 1252 and the chapter is won at 1260. The chapter-2
     # order then arrives at tick 54.
     results = re.findall(r"^(Victory|Defeat) at tick (\d+)\.", won, re.MULTILINE)
-    arrival = re.search(r"^MOVE slot 184 final XYZ .* arrived at tick (\d+)$", won, re.MULTILINE)
+    arrival = re.search(r"^MOVE slot 65 final XYZ .* arrived at tick (\d+)$", won, re.MULTILINE)
     if (results != [("Victory", "1260")] or won.count("Campaign battle at tick 1,") != 2 or not arrival or
             arrival[1] != "54"):
         sys.exit(f"Expected a single victory and a live move in the next mission\n{won}")
@@ -406,12 +413,12 @@ def main(command):
     # lighthouse. Proceed returns to the book, then play the start of Dark Hulls.
     naval = check([*command, "--seed", "7"], "intercept and advance", intercept_steps(), None,
                   "The Iron Plague, chapter 1: Blood and Gold", "MakeSelectable,VTOL_Follow",
-                  "MOVE slot 1 Move_Ground", "MOVE slot 1 final", "Victory at tick",
+                  "MOVE slot 162 Move_Ground", "MOVE slot 162 final", "Victory at tick",
                   "The Iron Plague, chapter 2: Dark Hulls", "Campaign mission: missions/takx02_ph.ota",
                   timeout=120)
     results = re.findall(r"^(Victory|Defeat) at tick (\d+)\.", naval, re.MULTILINE)
-    if len(results) != 1 or results[0][0] != "Victory" or naval.count("MOVE slot 1 Move_Ground") != 2:
-        sys.exit(f"Expected two orders to the ship and a single victory\n{naval}")
+    if len(results) != 1 or results[0][0] != "Victory" or naval.count("MOVE slot 162 Move_Ground") != 3:
+        sys.exit(f"Expected three orders to the ship and a single victory\n{naval}")
     if naval.count("Campaign battle at tick 1,") != 2 or naval.count("Tick 100:") != 2:
         sys.exit(f"Expected both Iron Plague battles to run through tick 100\n{naval}")
 

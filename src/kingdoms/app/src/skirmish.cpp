@@ -685,6 +685,10 @@ struct Setup {
     music::MusicPlayer player{};
     std::string_view load_failure{};
     uint32_t runtime_seed{1};
+    /// Stream of the rolls made while a match loads: water waves, feature
+    /// facing and the slots of a mission's own units. It starts at the match
+    /// seed and is separate from the tick's stream, which starts there too.
+    uint32_t load_seed{1};
     // Each model owns a list head. Construction particles share the following slots.
     std::vector<effects::EnergyNode> sparks{};
     effects::EnergyStore energy{{}, 0, {}, runtime_seed, {}};
@@ -1215,6 +1219,10 @@ void bind_story(Setup& setup) {
     setup.hooks.spawn_units = [](void* owner) {
         auto& state = match(owner);
         auto& chapter = *state.chapter;
+        // The mission's own units are placed while the match loads, so each
+        // slot is drawn from the loading stream, after the map's rolls. A unit
+        // the mission program adds later draws from the tick stream.
+        uint32_t* const tick_stream = std::exchange(state.env.slot_seed, &state.load_seed);
         scenario::mission_units::sim_spawn_mission_units(
             state.selected,
             chapter.placements,
@@ -1223,6 +1231,7 @@ void bind_story(Setup& setup) {
             state.load.script_hooks.owner,
             state.start.missing_service
         );
+        state.env.slot_seed = tick_stream;
     };
     hooks.file_length = [](void* owner, const char* path) -> int32_t {
         if (!path)
@@ -1771,18 +1780,25 @@ bool computer_roster_name(Setup& setup, uint32_t match_seed, std::span<char> lab
     return used > 0;
 }
 
-/// Opens the empty unit windows with the skirmish seat order.
+/// Opens the empty unit windows. A skirmish also seats its two players; a
+/// chapter's seats are named later, by its mission.
 void open_pool(
-    Setup& setup, units::UnitEnv& env, bool fixed_seats, std::optional<uint32_t> match_seed
+    Setup& setup,
+    units::UnitEnv& env,
+    bool fixed_seats,
+    bool chapter,
+    std::optional<uint32_t> match_seed
 ) {
-    if (fixed_seats) {
-        setup.game.player_count = occupied_seats;
+    if (fixed_seats || chapter) {
         // The roster labels every seat, and gives a vacant seat no network id,
         // before the occupied seats are named. The local label is written over
-        // that text, so a vacant seat keeps both. A new skirmish keeps no chat.
+        // that text, so a vacant seat keeps both. A new match keeps no chat.
         auto hooks = match_roster(setup);
         hooks.clear_chat = [](void*, KingdomsGame& game) { ui::console::clear_message_ring(game); };
         netgame::lobby::net_reset_player_roster(setup.game, 0, hooks);
+    }
+    if (fixed_seats) {
+        setup.game.player_count = occupied_seats;
         std::array<char, 16> computer_label{};
         const char* computer = nullptr;
         if (match_seed && computer_roster_name(setup, *match_seed, computer_label))
@@ -11067,9 +11083,9 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             .host = &active.feature_host
         };
         // Water waves and feature facing roll on the stream that loads the map.
-        // Copy the tick stream's starting value so those rolls leave the shared
-        // match generator and the tick stream where they are.
-        uint32_t terrain_random = active.runtime_seed;
+        // It starts at the tick stream's starting value, so those rolls leave
+        // the shared match generator and the tick stream where they are.
+        active.load_seed = active.runtime_seed;
         if (!load_match_terrain(
                 active.selected,
                 active.chapter
@@ -11077,7 +11093,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
                     : std::span<const sim::features::MissionFeature>{},
                 active.map_features,
                 active.queue,
-                terrain_random,
+                active.load_seed,
                 active.terrain,
                 active.terrain_hooks,
                 active.map_side
@@ -14467,7 +14483,7 @@ std::string check_match(
         setup->definitions.push_back(type.def);
 
     auto& env = setup->env;
-    open_pool(*setup, env, !story && !battle && !lan, seed);
+    open_pool(*setup, env, !story && !battle && !lan, story != nullptr, seed);
     const auto& map = *terrain.kingdoms;
     setup->window_width = static_cast<int32_t>(display_width);
     setup->window_height = static_cast<int32_t>(display_height);

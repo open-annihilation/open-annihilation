@@ -118,8 +118,8 @@ void check_stream() {
     OA_CHECK(app::write_match_tick(sample, 7, true, &bytes, report));
     // Header, tick, then total, units, projectiles, players and runtime random.
     constexpr uint32_t words[] = {
-        0x3154414f, 1,          24, 7, 1,  100, 1, 0x2485d1a9, 0xe019036a, 19, 16, 100,
-        0,          0xbe25f275, 0,  4, 16, 100, 1, 0x2485d1a9, 0,          1,  16, 100,
+        0x3154414f, 1,          24, 7, 1,  100, 1, 0x1f0b508c, 0xe019036a, 19, 16, 100,
+        0,          0xf060665d, 0,  4, 16, 100, 1, 0x1f0b508c, 0,          1,  16, 100,
         4,          0x31ec31fc, 0,  1, 16, 100, 5, 0xe019036a, 0,          2,  16, 100,
         6,          31,         0,  1
     };
@@ -136,12 +136,12 @@ void check_stream() {
     game->sim_tick = 101;
     OA_CHECK(app::write_match_tick(sample, 7, false, &bytes, report));
     OA_CHECK(bytes.str().size() == 304);
-    OA_CHECK(report.str() == "Tick 100: state be25f275, units 1, players 2, projectiles 1\n");
+    OA_CHECK(report.str() == "Tick 100: state f060665d, units 1, players 2, projectiles 1\n");
     bytes.setstate(std::ios::badbit);
     OA_CHECK(!app::write_match_tick(sample, 7, false, &bytes, report));
     game->sim_tick = 200;
     OA_CHECK(app::write_match_tick(sample, 7, false, nullptr, report));
-    OA_CHECK(report.str().find("Tick 200: state be25f275") != std::string::npos);
+    OA_CHECK(report.str().find("Tick 200: state f060665d") != std::string::npos);
     player.float_object = 3;
     OA_CHECK(!app::write_match_tick(sample, 7, false, nullptr, report));
 }

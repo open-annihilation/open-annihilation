@@ -469,38 +469,38 @@ def attack(flight, command):
 
 # Full PPM and OAT1 hashes for the same seed and move queue, including the
 # last tick when a result interrupts a longer request.
-BASE_TRACE = "08f13f5052c6d43aeaf0f381e26d8889acd18fceda76db41c810b2ad9ec61b9a"
+BASE_TRACE = "80cfb2ccab0c8c12a262029024ef3f553c288deda60767743e65c0f819020e8a"
 FRAMES = {
     "target-barracks": (900, 54, "1d75100cac8124ed5e07c169ddeb2b98d1a6d1a534f3a6c6364fed784e331ed2",
-                        "87357bbee31ccd7f8cf9412ab0a97e015b5f9fbdaa9cc6bfe050c96d7eb80435"),
+                        "5374d8a8f778500c5fd08ee3fb4ea369304f06047924ed0a5502fe7f6aad302c"),
     "target-tower": (900, 54, "9ebc1dbed8c669aefb1596a863cb6871d0e72e5fbd3333371ef363154f228ca6",
-                     "a34f9f2fa0f066ad995b492ac76dbcd7606bc1f4f28317a2dd31f9d87dbb300e"),
+                     "cb2534579711a81aec529724a40b681541db364f10e88e065fe74e3b16519002"),
     "target-cleared": (1800, 54, "417601d9651e84810285d69dec3b07b488de76e539a1de341dd8bdde314efbd6",
-                       "8ff57870afcad777b794734582fc2cd9ec01894ae13ac4106fb35f2c71f5997b"),
+                       "273f7fa1cd50bea727a7844111861a5521ee6b3e013799c047e75676283f9416"),
     "spells-early": (10, None, "0d2ef73eee365e0bb6a15ebcf4b8db9b16c02b65461677c33c8e3976674e5f23",
                      "b7cbbfaf578fba8404d005438fe58a40fdc3b20e76403f9c1f13f5beb46ee2c5"),
     "spells-ready": (2400, None, "9af7103fc61d863b24a017efeaca5859e2d72b5e02e986fda702beb3299b9718",
-                     "3241d1fd37558bf72d0e732271fc6c6ea38c73438a50219acdab18bb84be2b53"),
+                     "bdb7c5f1aa29fa39adf0a66662b012ded2fd33f6f365d26c7dd2cb499b36c344"),
     "aramon": (3000, 54, "e9fce093db84524a4db280829c88a7d79feeb256d0f8cf026019eda577a31c88", BASE_TRACE),
     "taros": (3000, 277, "e6b1addd838329f14f57deb2f63713663ef9628ad86ed955de83d6f572a13fff", BASE_TRACE),
     "factory": (6000, 54, "f471f7391a8e07ecda88f884dcf571b89d69a532f606787650124b2f005554fc",
-                "1b2a1ffba10390bfff201704512324e1554dba93a85ef2dff8daa7bebb32bf35"),
+                "7254a6b0d54eeb2a16d58684db48b5eba6764275cc2c69a0058c1a6b30f4eaea"),
     # The gate at (161, 55) is slot 78. A shot is in flight toward it at tick
     # 6000. It falls at tick 6342, where the wreck first replaces it.
     "siege": (6000, 78, "b048a64cf07452fbff6ff2b72bb27cac4a57a347743fed6b4567bc2485afd2cb",
-              "c5e5d70c737396157f426a78e118131429f1876ff33145ee15f6d1ac79b27257"),
+              "0dae9733ffc16c7b24c152fe5d207bf9a1e04cdc6a611aa44d50c6dee1660e83"),
     "duel": (6342, 277, "fbc704740e30b26a26053e4e22274bbd5db14d4af62609f8dfa6f1af32e5ba67",
-             "838aeb85fd7a6c6a9f7477c55c9299d6fedfb1b4af465a890e6022e64a81461d"),
+             "5007dffdfae382d026ab756e2e379dc94d54581f85b5165852f9c19ea4ff8e3a"),
     "remains": (6350, 277, "850d5070386e088470e99cf135a88d93805aec8836e143ba424f1d25cb85d71c",
-                "dda555e2dc56de9660b33ce758dc17bec8aeb140b24547a707cc6f19b64daff9"),
+                "ef3ccfe78a24cb91ad6c7d416aa4c7171298bb0887773b40ca5ae8e53902cf28"),
     "ruins": (12400, 277, "291e02beb1f260e76f836d27f1673e3e6463a0393862baa62cbe961dac2d0252",
-              "18f5fb5cede42e538938a83d13a7e4378b3d449fe0efd89193a0c66b511defb9"),
+              "223ab4c0eb67c28d91df65a9685047920ab2cc6752a0ab8916ef50cd91207ffb"),
     # The tower at (161, 55) and the king, inside his own range at (149, 47),
     # drop the enemy monarch at tick 5370. The picture is that finish.
     "Victory": (5370, None, "a8c8e65c083f3de27456429dda1c28a3c98b1b5f1e6a99ae3c092a11c9931142",
-                "e1a7697e9f36cd6f6b81efba6fba6155fa8f1b23584b0b243528661efeb6edd1"),
+                "5c214e92ab665cf8f0503e9b47384e31dd9f1ac61afabe95fa48fca9fab8e5f1"),
     "Defeat": (5160, None, "b2de349e94bffea32c9014f1e25064b9ca30a65ca7d77741d97e0de723ef200f",
-               "c01f11f5a551b272a14b419b486500356af3120e2d73c7aae22aa865dfe4cd62"),
+               "1a490804cf28f438c7903e4e0915e272b15fe486f488b984e6bc769182b1fde3"),
 }
 
 
@@ -557,7 +557,7 @@ def battle_frame(name, orders, command):
               "FINAL slot 245 TARBLACK ", "FINAL slot 289 TARTROOP ", "FINAL slot 208 TARTB ")
     elif name == "siege":
         frame(command, name, moves, "FINAL slot 78 ARANGATE ",
-              "Tick 6000: state be151270, units 7, players 2, projectiles 1",
+              "Tick 6000: state 5f32ad60, units 7, players 2, projectiles 1",
               "Model slot 78 at 256,216")
     else:
         report = frame(command, name, moves, "FINAL slot 54 ARAKING ", "FINAL slot 277 TARNECRO ")

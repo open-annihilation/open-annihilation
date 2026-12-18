@@ -33,7 +33,7 @@ def key(code, scan):
 
 
 # The display expands RGB565 samples with a zero low green bit.
-DARIEN_FRAME = "566cbd1ef8b6d13a7f43eb854146f06dc31b76854c40c1363e3195886e306b9f"
+DARIEN_FRAME = "316d9dfe8ae491ce6782b505640f03b2259dae35aead24e858a6780b09f332a0"
 
 
 def darien_steps():

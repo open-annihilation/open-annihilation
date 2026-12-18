@@ -82,14 +82,21 @@ def outpost_steps():
     move = key(109, 16)
     centre = move + click(240, 208)
     left, right, down, up = 80, 79, 81, 82
+    ctrl = key(1073742048, 224)
+    select_all = [ctrl[0]] + key(97, 4) + [ctrl[1]]
     for tick, events in (
         (1, click(368, 160)), (10, click(288, 403)),
+        # Two Aramon swordsmen reach the south bank near tick 5900 and would
+        # kill the Mason at the unfinished Cabal. Send the starting army ahead
+        # to stand east of the site, at cell (84, 97), then return the view.
+        # That order also moves the Cabal's rally point, so give the Cabal a
+        # rally point of its own at cell (96.75, 35.75) for the Mason.
+        (20, select_all + scroll(left, 18) + scroll(down, 66) + move + click(384, 224) +
+         scroll(up, 66) + scroll(right, 18)),
+        (24, click(368, 160)), (26, move + click(300, 300)),
         (870, scroll(down, 10)),
-        # A finished Mason leaves the yard for a ring around the Cabal and
-        # parks at cell (110.7, 42.5), under the build menu in this view.
-        # Pan eight cells east, click his body and pan back, so that the
-        # later pans start from the same view.
-        (950, scroll(right, 8) + click(396, 248) + scroll(left, 8)),
+        # The finished Mason waits at the rally point. Click his body there.
+        (950, click(300, 140)),
         # Head west, then follow the shallow strip across the river.
         (1200, scroll(left, 11) + scroll(up, 4) + centre),
         (1500, scroll(left, 7) + scroll(down, 3) + centre),

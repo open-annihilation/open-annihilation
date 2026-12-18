@@ -54,7 +54,7 @@ def require_arrival(name, report, slot, cell_x, cell_z, victory=False):
 
 
 def darien(command):
-    """Seed 7, first Darien chapter: slot 110 once to the well at (118, 84)."""
+    """Seed 7, first Darien chapter: slot 72 once to the well at (118, 84)."""
     door, player, ok, start = darien_steps()
     report = check(
         [*command, "--match-ticks", "4000", "--seed", "7"],
@@ -62,12 +62,12 @@ def darien(command):
         [door, player, ok, start, [ok[0]]],
         None,
         "Requested match seed: 7",
-        "Order after tick 20: MOVE slot 110 Move_Ground",
-        moves=[(20, 110, 118, 84)],
+        "Order after tick 20: MOVE slot 72 Move_Ground",
+        moves=[(20, 72, 118, 84)],
         timeout=600,
     )
     worked = require_search("darien well", report)
-    tick = require_arrival("darien well", report, 110, 118, 84, victory=True)
+    tick = require_arrival("darien well", report, 72, 118, 84, victory=True)
     print("darien well", tick, *worked)
 
 

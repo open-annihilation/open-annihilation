@@ -28,9 +28,11 @@ uint32_t fold(uint32_t value, const Record& record, size_t size = sizeof(Record)
     return value;
 }
 
-/// Unit links are already one-based. Keep the seat number on player links
-/// and only presence on references into other stores.
+/// Seat numbers and the credited unit are already one-based. A carrier or chain
+/// slot stored on the unit is the array index, and the sample records that
+/// index plus one. References into other stores keep only presence.
 KingdomsUnit unit_image(KingdomsUnit unit, bool has_definitions) {
+    const auto slot_link = [](oa_ref32 slot) { return slot == 0 ? 0u : slot + 1u; };
     unit.heap_block = unit.heap_block != 0;
     unit.motion = unit.motion != 0;
     for (auto& slot : unit.weapons)
@@ -40,6 +42,9 @@ KingdomsUnit unit_image(KingdomsUnit unit, bool has_definitions) {
     if (unit.sight.selected_seat)
         unit.sight.selected_seat |= player_tag;
     unit.held_altitude = unit.held_altitude != 0;
+    unit.carrier = slot_link(unit.carrier);
+    unit.chain = slot_link(unit.chain);
+    unit.chain_next = slot_link(unit.chain_next);
     // Empty slots hold index zero, the first record in the definition table.
     unit.def = unit.def != 0 || (unit.type_index == 0 && has_definitions);
     if (unit.seat)
