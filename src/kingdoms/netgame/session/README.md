@@ -1,7 +1,19 @@
-# A Kingdoms network session from join to the end screen
+# A Kingdoms network session
 
-A Kingdoms network session from join to the end screen. The library is registered. The behaviour is not in it yet.
+The identity a Kingdoms session publishes on the shared transport: application
+identity, flags, the published player limit and the seat limit, the join
+version words, and a session name of three length-prefixed fields. The battle
+room supplies the four user words from the host's player information.
+`lan.cpp` binds this identity when a local network game opens and publishes
+the name and user words when the host advertises.
 
-Target `oa-kingdoms-netgame-session`, header `oa/kingdoms/netgame/session.hpp`, namespace `oa::kingdoms::netgame::session`.
+Target `oa-kingdoms-netgame-session`, header `oa/kingdoms/netgame/session.hpp`,
+namespace `oa::kingdoms::netgame::session`.
 
-`module_present` reports that the library is linked. The test `kingdoms-netgame-session` checks that.
+The test `kingdoms-netgame-session-data` compares a hosted session's
+enumeration answer and join block with the recorded two-client game. It skips
+when `OA_KINGDOMS_CORPUS_DIR` is unset.
+
+## Not implemented
+
+- The session from the moment a player is seated through the end screen.

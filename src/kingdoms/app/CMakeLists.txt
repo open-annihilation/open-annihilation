@@ -51,6 +51,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-formats-hpi oa
   oa-kingdoms-present-view oa-kingdoms-sim-combat oa-kingdoms-sim-script
   oa-kingdoms-media-video oa-kingdoms-sim-map oa-kingdoms-sim-scenario oa-kingdoms-sim-economy
   oa-kingdoms-netgame-lobby oa-kingdoms-netgame-records oa-kingdoms-netgame-match-status
+  oa-kingdoms-netgame-session
   oa-netgame-socket oa-kingdoms-netgame-transport oa-kingdoms-core-net oa-kingdoms-sim-ai
   oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
   oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility

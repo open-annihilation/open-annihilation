@@ -15,6 +15,7 @@
 #include "oa/base/bytes.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
+#include "oa/kingdoms/netgame/session.hpp"
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
 #include "oa/kingdoms/netgame/lobby/seats.hpp"
 #include "oa/kingdoms/ui/console/message_ring.hpp"
@@ -42,6 +43,7 @@ namespace {
 namespace wire = oa::netgame;
 namespace sock = wire::sock;
 namespace session = wire::session;
+namespace identity = netgame::session;
 namespace lobby = netgame::lobby;
 namespace records = netgame::records;
 namespace transport = netgame::transport;
@@ -68,7 +70,6 @@ constexpr char map[] = "abnar's terrace";
 constexpr char host_name[] = "Host";
 constexpr char guest_name[] = "Join";
 constexpr char game_name[] = "Capture";
-constexpr uint32_t player_limit = 8;
 constexpr uint16_t host_units = 150, guest_units = 100;
 constexpr uint8_t playing_seat = 1;
 constexpr uint8_t initial_high_flags = 8;
@@ -76,7 +77,6 @@ constexpr uint8_t host_rule_byte = 1;
 constexpr uint8_t host_options = OA_KINGDOMS_INFO_LOW_OPTION | OA_KINGDOMS_INFO_MAPPING |
                                  OA_KINGDOMS_INFO_LINE_OF_SIGHT | OA_KINGDOMS_INFO_MONARCH_DEATH |
                                  OA_KINGDOMS_INFO_RANDOM_START | OA_KINGDOMS_INFO_NO_MAP_SCRIPT;
-constexpr std::string_view identity = "{B2820763-1BF1-11D2-949A-00104B1FAC10}";
 
 /// Displays a frame without changing the stream's number format.
 std::string hex_bytes(std::span<const uint8_t> bytes) {
@@ -87,11 +87,6 @@ std::string hex_bytes(std::span<const uint8_t> bytes) {
         line += digits[byte & 15];
     }
     return line;
-}
-
-/// Formats a name field that can contain spaces.
-std::string field(std::string_view name) {
-    return std::to_string(name.size()) + " " + std::string(name);
 }
 
 } // namespace
@@ -193,34 +188,17 @@ struct LanRoom::Room : MatchState {
         if (!sock::host_open(&socket, config))
             return false;
         connected = true;
-        static_assert(OA_KINGDOMS_NET_SESSION_NAME_BYTES == wire::dplay::max_session_chars + 1);
-        socket.engine.config.session_name_limit = OA_KINGDOMS_NET_SESSION_NAME_BYTES - 1;
-        wire::WireRules wire_rules{};
-        if (!wire::parse_application_guid(identity, wire_rules.application_guid.data()))
+        if (!identity::bind_identity(
+                connection, socket.engine, sock::host_session_backend(&socket)
+            ))
             return false;
-        wire_rules.max_players = player_limit;
-        wire_rules.session_flags = wire::session_flag_game | wire::session_flag_favour_latency;
-        wire_rules.join_version_word = info[local].version;
-        wire_rules.join_version_mark = 0;
-        wire_rules.records = layout;
-        session::session_init_multiplay(&connection, sock::host_session_backend(&socket), {});
-        session::session_use_rules(&connection, wire_rules);
         session::session_set_guaranteed(&connection, true);
         return true;
     }
 
     /// Publishes the host's rule bytes and three length-prefixed names.
     bool advertise() {
-        const auto name = field(game_name) + " " + field(host_name) + " " + field(map);
-        constexpr auto start = ui::frontend::messages::game_rules_start;
-        std::array<uint32_t, 4> words{};
-        static_assert(sizeof words == sizeof(KingdomsPlayerInfo) - start);
-        std::memcpy(
-            words.data(), reinterpret_cast<const uint8_t*>(&info[local]) + start, sizeof words
-        );
-        return session::session_create_game(
-            &connection, name.c_str(), "", words[0], words[1], words[2], words[3]
-        );
+        return identity::publish_advertisement(connection, game_name, host_name, map, info[local]);
     }
 
     /// Reads the complete enumerated name before selecting the requested game.

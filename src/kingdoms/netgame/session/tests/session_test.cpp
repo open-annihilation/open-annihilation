@@ -1,0 +1,405 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A hosted Kingdoms session answers a recorded enumeration and presents the
+// recorded join block. Expected bytes are the recording's own messages.
+
+#include "oa/kingdoms/netgame/session.hpp"
+
+#include "oa/base/bytes.hpp"
+#include "oa/kingdoms/netgame/transport/receive.hpp"
+#include "oa/netgame/transport/dplay/engine.hpp"
+#include "oa/netgame/transport/dplay/protocol.hpp"
+#include "oa/netgame/transport/session.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/game_data.hpp"
+
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+namespace identity = oa::kingdoms::netgame::session;
+namespace play = oa::netgame::dplay;
+namespace shared = oa::netgame::session;
+
+using oa::base::bytes::load_le16;
+using oa::base::bytes::load_le32;
+using oa::base::bytes::store_le32;
+
+struct Recording {
+    std::vector<uint8_t> enumeration_request;
+    std::vector<uint8_t> enumeration_reply;
+    std::vector<uint8_t> create_player;
+};
+
+void keep_first(std::vector<uint8_t>& slot, const uint8_t* bytes, std::size_t size) {
+    if (!slot.empty())
+        return;
+    slot.assign(bytes, bytes + size);
+}
+
+void take_message(std::span<const uint8_t> payload, Recording& found) {
+    for (std::size_t i = 0; i + play::header_bytes <= payload.size(); ++i) {
+        const auto word = load_le32(payload.data() + i);
+        if ((word >> 20) != oa::netgame::dplay_envelope_token)
+            continue;
+        const auto size = static_cast<std::size_t>(word & oa::netgame::dplay_envelope_size_mask);
+        if (size < play::header_bytes || i + size > payload.size())
+            continue;
+        if (load_le32(payload.data() + i + oa::netgame::dplay_envelope_bytes) !=
+            oa::netgame::dplay_play_signature)
+            continue;
+        const auto command = load_le16(payload.data() + i + oa::netgame::dplay_envelope_bytes + 4);
+        const auto* start = payload.data() + i;
+        if (command == play::command::enum_sessions)
+            keep_first(found.enumeration_request, start, size);
+        else if (command == play::command::enum_sessions_reply)
+            keep_first(found.enumeration_reply, start, size);
+        else if (command == play::command::create_player)
+            keep_first(found.create_player, start, size);
+    }
+}
+
+void read_packet(std::span<const uint8_t> packet, Recording& found) {
+    if (packet.size() < 14 || load_le16(packet.data() + 12) != 0x0008)
+        return;
+    const auto* ip = packet.data() + 14;
+    const auto ip_bytes = packet.size() - 14;
+    if (ip_bytes < 20 || (ip[0] >> 4) != 4)
+        return;
+    const auto header = static_cast<std::size_t>(ip[0] & 0x0f) * 4;
+    if (header < 20 || header > ip_bytes)
+        return;
+    const auto protocol = ip[9];
+    const auto rest = ip_bytes - header;
+    std::size_t payload_at = 0;
+    if (protocol == 17) {
+        if (rest < 8)
+            return;
+        payload_at = 8;
+    } else if (protocol == 6) {
+        if (rest < 20)
+            return;
+        payload_at = static_cast<std::size_t>(ip[header + 12] >> 4) * 4;
+        if (payload_at < 20 || payload_at > rest)
+            return;
+    } else {
+        return;
+    }
+    take_message(std::span<const uint8_t>(ip + header + payload_at, rest - payload_at), found);
+}
+
+bool read_pcap(std::span<const uint8_t> bytes, Recording& found) {
+    constexpr std::size_t file_header = 24;
+    constexpr std::size_t packet_header = 16;
+    if (bytes.size() < file_header || load_le32(bytes.data()) != 0xa1b2c3d4 ||
+        load_le16(bytes.data() + 4) != 2 || load_le16(bytes.data() + 6) != 4 ||
+        load_le32(bytes.data() + 20) != 1)
+        return false;
+    bytes = bytes.subspan(file_header);
+    while (!bytes.empty()) {
+        if (bytes.size() < packet_header)
+            return false;
+        const auto saved = load_le32(bytes.data() + 8);
+        const auto original = load_le32(bytes.data() + 12);
+        bytes = bytes.subspan(packet_header);
+        if (saved > bytes.size() || saved > original)
+            return false;
+        if (saved == original)
+            read_packet(bytes.first(saved), found);
+        bytes = bytes.subspan(saved);
+    }
+    return !found.enumeration_request.empty() && !found.enumeration_reply.empty() &&
+           !found.create_player.empty();
+}
+
+bool load_file(const std::filesystem::path& path, std::vector<uint8_t>& out) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        return false;
+    in.seekg(0, std::ios::end);
+    const auto size = in.tellg();
+    if (size < 0)
+        return false;
+    in.seekg(0);
+    out.resize(static_cast<std::size_t>(size));
+    in.read(reinterpret_cast<char*>(out.data()), size);
+    return static_cast<std::streamsize>(in.gcount()) == size;
+}
+
+bool take_field(std::string_view& name, std::string& field) {
+    std::size_t i = 0;
+    if (name.empty() || name[0] < '0' || name[0] > '9')
+        return false;
+    std::size_t length = 0;
+    while (i < name.size() && name[i] >= '0' && name[i] <= '9') {
+        length = length * 10 + static_cast<std::size_t>(name[i] - '0');
+        ++i;
+    }
+    if (i >= name.size() || name[i] != ' ')
+        return false;
+    ++i;
+    if (name.size() - i < length)
+        return false;
+    field.assign(name.substr(i, length));
+    i += length;
+    if (i < name.size()) {
+        if (name[i] != ' ')
+            return false;
+        ++i;
+    }
+    name.remove_prefix(i);
+    return true;
+}
+
+struct Sent {
+    std::vector<uint8_t> bytes;
+};
+
+bool send_stream(void* context, const play::Address&, const uint8_t* bytes, std::size_t size) {
+    auto* sent = static_cast<Sent*>(context);
+    sent->bytes.assign(bytes, bytes + size);
+    return true;
+}
+
+bool send_datagram(void* context, const play::Address&, const uint8_t* bytes, std::size_t size) {
+    return send_stream(context, {}, bytes, size);
+}
+
+void check_rules() {
+    oa::netgame::WireRules rules{};
+    rules.seat_limit = 1;
+    rules.user_dwords_fixed = true;
+    rules.join_version_mark = 1;
+    OA_CHECK(identity::fill_wire_rules(rules));
+    uint8_t parsed[16]{};
+    OA_CHECK(oa::netgame::parse_application_guid(identity::application_guid_text, parsed));
+    OA_CHECK(std::memcmp(rules.application_guid.data(), parsed, 16) == 0);
+    OA_CHECK(rules.session_flags == OA_KINGDOMS_NET_DESC_FLAGS);
+    OA_CHECK(rules.max_players == 8);
+    OA_CHECK(rules.lobby_player_limit == 8);
+    OA_CHECK(rules.seat_limit == OA_KINGDOMS_PLAYER_COUNT);
+    OA_CHECK(rules.join_version_word == oa::kingdoms::netgame::transport::net_join_version_word());
+    OA_CHECK(rules.join_version_mark == 0);
+    OA_CHECK(!rules.user_dwords_fixed);
+    OA_CHECK(identity::session_name_limit == OA_KINGDOMS_NET_SESSION_NAME_BYTES - 1);
+    char tiny[1]{};
+    OA_CHECK(!identity::write_session_name(tiny, sizeof tiny, "A", "B", "C"));
+
+    // The recorded host's name: decimal lengths 7, 4 and 15, then the text.
+    constexpr char recorded_name[] = "7 Capture 4 Host 15 abnar's terrace";
+    char wide[OA_KINGDOMS_NET_SESSION_NAME_BYTES];
+    OA_CHECK(identity::write_session_name(wide, sizeof wide, "Capture", "Host", "abnar's terrace"));
+    OA_CHECK(std::strcmp(wide, recorded_name) == 0);
+    const auto encoded = std::strlen(recorded_name);
+    char exact[sizeof wide];
+    std::memset(exact, 'Z', sizeof exact);
+    OA_CHECK(
+        identity::write_session_name(exact, encoded + 1, "Capture", "Host", "abnar's terrace")
+    );
+    OA_CHECK(std::strcmp(exact, recorded_name) == 0);
+    char tight[sizeof wide];
+    std::memset(tight, 'Z', sizeof tight);
+    OA_CHECK(!identity::write_session_name(tight, encoded, "Capture", "Host", "abnar's terrace"));
+    OA_CHECK(tight[encoded] == 'Z');
+    char blocked[8];
+    std::memset(blocked, 'Q', sizeof blocked);
+    OA_CHECK(!identity::write_session_name(blocked, 0, "Capture", "Host", "abnar's terrace"));
+    OA_CHECK(blocked[0] == 'Q');
+    OA_CHECK(!identity::write_session_name(nullptr, 4, "Capture", "Host", "abnar's terrace"));
+}
+
+void check_publish() {
+    // Sixteen rule bytes from the recorded host, planted at the version field.
+    // The bytes before that field are different, so a copy that starts early
+    // cannot return these words.
+    constexpr uint8_t recorded[16] = {
+        0x11,
+        0x00,
+        0x15,
+        0x34,
+        0x2e,
+        0x30,
+        0x42,
+        0x42,
+        0x00,
+        0x00,
+        0x00,
+        0x96,
+        0x00,
+        0x01,
+        0x6f,
+        0x08,
+    };
+    oa::kingdoms::KingdomsPlayerInfo info{};
+    std::memset(&info, 0xa5, sizeof info);
+    const auto version_at = offsetof(oa::kingdoms::KingdomsPlayerInfo, version);
+    std::memcpy(reinterpret_cast<uint8_t*>(&info) + version_at, recorded, sizeof recorded);
+    uint32_t words[4]{};
+    identity::user_words(info, words);
+    for (int i = 0; i < 4; ++i)
+        OA_CHECK(words[i] == load_le32(recorded + static_cast<std::size_t>(i) * 4));
+
+    auto engine = std::make_unique<play::Engine>();
+    play::EngineConfig config{};
+    play::EngineIo io{};
+    io.context = engine.get();
+    io.send_stream = [](void*, const play::Address&, const uint8_t*, std::size_t) { return true; };
+    io.send_datagram = [](void*, const play::Address&, const uint8_t*, std::size_t) {
+        return true;
+    };
+    play::engine_init(engine.get(), config, io);
+    shared::Session session{};
+    shared::Backend backend{};
+    backend.engine = engine.get();
+    backend.now_ms = [](void*) { return 0u; };
+    backend.pump = [](void*, uint32_t) {};
+    backend.listen_enumeration = [](void*) { return true; };
+    OA_CHECK(identity::bind_identity(session, *engine, backend));
+    OA_CHECK(identity::publish_advertisement(session, "Capture", "Host", "abnar's terrace", info));
+    OA_CHECK(std::strcmp(engine->session_name, "7 Capture 4 Host 15 abnar's terrace") == 0);
+    for (int i = 0; i < 4; ++i)
+        OA_CHECK(engine->desc.user[i] == words[i]);
+}
+
+void check_recording(const std::filesystem::path& corpus) {
+    const auto path = corpus / "captures" / "2026-12-12-two-client-tcp" / "host.pcap";
+    std::vector<uint8_t> file;
+    OA_CHECK(load_file(path, file));
+    Recording found;
+    OA_CHECK(read_pcap(file, found));
+    if (oa::test::failed_checks() != 0)
+        return;
+
+    auto reply = std::make_unique<play::Message>();
+    auto created = std::make_unique<play::Message>();
+    OA_CHECK(
+        play::decode_message(
+            found.enumeration_reply.data(), found.enumeration_reply.size(), reply.get()
+        ) == play::ParseError::ok
+    );
+    OA_CHECK(
+        play::decode_message(
+            found.create_player.data(), found.create_player.size(), created.get()
+        ) == play::ParseError::ok
+    );
+    if (oa::test::failed_checks() != 0)
+        return;
+
+    std::string_view recorded_name = reply->session_name;
+    std::string game;
+    std::string host;
+    std::string map;
+    OA_CHECK(take_field(recorded_name, game));
+    OA_CHECK(take_field(recorded_name, host));
+    OA_CHECK(take_field(recorded_name, map));
+    OA_CHECK(recorded_name.empty());
+    char name[OA_KINGDOMS_NET_SESSION_NAME_BYTES];
+    OA_CHECK(identity::write_session_name(name, sizeof name, game, host, map));
+    OA_CHECK(std::strcmp(name, reply->session_name) == 0);
+
+    oa::kingdoms::KingdomsPlayerInfo info{};
+    uint8_t words[16]{};
+    for (int i = 0; i < 4; ++i)
+        store_le32(words + static_cast<std::size_t>(i) * 4, reply->desc.user[i]);
+    const auto version_at = offsetof(oa::kingdoms::KingdomsPlayerInfo, version);
+    std::memcpy(reinterpret_cast<uint8_t*>(&info) + version_at, words, sizeof words);
+    uint32_t published[4]{};
+    identity::user_words(info, published);
+    for (int i = 0; i < 4; ++i)
+        OA_CHECK(published[i] == reply->desc.user[i]);
+
+    auto engine = std::make_unique<play::Engine>();
+    Sent sent;
+    play::EngineConfig config{};
+    config.stream = reply->reply_to;
+    play::EngineIo io{};
+    io.context = &sent;
+    io.send_stream = send_stream;
+    io.send_datagram = send_datagram;
+    play::engine_init(engine.get(), config, io);
+
+    shared::Session session{};
+    shared::Backend backend{};
+    backend.engine = engine.get();
+    backend.now_ms = [](void*) { return 0u; };
+    backend.pump = [](void*, uint32_t) {};
+    backend.listen_enumeration = [](void*) { return true; };
+    OA_CHECK(identity::bind_identity(session, *engine, backend));
+    OA_CHECK(session.max_players == 8);
+    OA_CHECK(session.lobby_player_limit == 8);
+    OA_CHECK(session.seat_limit == OA_KINGDOMS_PLAYER_COUNT);
+    OA_CHECK(session.create_flags == OA_KINGDOMS_NET_DESC_FLAGS);
+    OA_CHECK(session.join_version_mark == 0);
+    OA_CHECK(engine->config.session_name_limit == identity::session_name_limit);
+
+    OA_CHECK(
+        shared::session_create_game(
+            &session, name, "", published[0], published[1], published[2], published[3]
+        )
+    );
+    uint32_t local_id = 0;
+    OA_CHECK(
+        shared::session_add_player(
+            &session,
+            &local_id,
+            host.c_str(),
+            host.c_str(),
+            "",
+            session.join_version_word,
+            session.join_version_mark
+        )
+    );
+    OA_CHECK(local_id != 0);
+    std::memcpy(engine->desc.instance_guid, reply->desc.instance_guid, 16);
+    engine->id_key = reply->desc.reserved[0];
+    engine->desc.reserved[0] = reply->desc.reserved[0];
+
+    sent.bytes.clear();
+    play::engine_on_stream(
+        engine.get(), {}, found.enumeration_request.data(), found.enumeration_request.size(), 0
+    );
+    OA_CHECK(sent.bytes.size() == found.enumeration_reply.size());
+    OA_CHECK(
+        sent.bytes.size() == found.enumeration_reply.size() &&
+        std::memcmp(sent.bytes.data(), found.enumeration_reply.data(), sent.bytes.size()) == 0
+    );
+
+    const play::EnginePlayer* player = nullptr;
+    for (const auto& slot : engine->players) {
+        if (!slot.used || (slot.info.flags & play::player_flag::system_player) != 0)
+            continue;
+        player = &slot;
+        break;
+    }
+    OA_CHECK(player != nullptr);
+    if (player == nullptr)
+        return;
+    OA_CHECK(player->info.data_size == created->player.data_size);
+    OA_CHECK(
+        player->info.data_size == created->player.data_size &&
+        std::memcmp(player->info.data, created->player.data, player->info.data_size) == 0
+    );
+}
+
+} // namespace
+
+int main() {
+    check_rules();
+    check_publish();
+    if (oa::test::failed_checks() != 0)
+        return oa::test::check_exit_status();
+    const auto corpus = oa::test::kingdoms_corpus_directory();
+    if (corpus.empty())
+        oa::test::skip_test("kingdoms session identity", "OA_KINGDOMS_CORPUS_DIR is not set");
+    check_recording(corpus);
+    return oa::test::check_exit_status();
+}
