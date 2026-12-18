@@ -217,6 +217,26 @@ mod folder (`--mod-dir`). With no profile, `select_map` returns 0 and
 `--mod` naming a profile whose `limits.map-side` is 2,040, `select_map`
 keeps the map. Each run starts from its own folder.
 
+`native-largest-map-software`, `native-largest-map-hardware-2d` and
+`native-largest-map-full-3d` (`--check-largest-map`) write one map of
+2,040 attribute cells, with a second tile in the far corner of the map the
+player sees, into that same kind of folder, start a match on it at 640x480
+and step the view to Whole map. Each prints the renderer, the zoom, the
+peak resident memory, the bytes of the grids that grow with the side, and
+the digests of the minimap and the far view, and compares those digests
+with the ones stored in `runtime_map_side_check.cpp`. The three renderers
+write the same pictures; the 1,280-cell run and the 2,040-cell run do not.
+The run stops when the peak passes that renderer's budget: the peak this
+check measured at 1,280 cells,
+plus those grids' growth, plus 8 MiB. `native-largest-map-baseline-software`,
+`native-largest-map-baseline-hardware-2d` and
+`native-largest-map-baseline-full-3d` are the same check with no profile, so
+the map is 1,280 cells. The 256 MiB floor is printed beside the peak.
+Software and hardware-2d at 2,040 cells are over it: the growth is the
+match's grids, and the pictures add none of it. Full's budget is its
+1,280-cell peak, which already counts the level-1 mosaic. The hardware-2d
+and full-3d runs pass `--force-capable`.
+
 Every native check names its preferences file with `--preferences-file`, so
 that it never reads or writes the player's own, nor the renderer records
 the game keeps beside it, which with a named file live in memory for the

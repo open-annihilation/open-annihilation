@@ -253,6 +253,11 @@ plan_mosaic_level(uint32_t grid_width, uint32_t grid_height, uint8_t level, uint
     if (grid_width == 0 || grid_height == 0 || level < first_mosaic_level ||
         level >= gw::tile_level_count || chunk_limit < least_chunk_limit)
         return mosaic;
+    // A picture past the shipped level-1 picture is drawn tile by tile.
+    // The chunks' gutters are not part of this: the guard on the upload
+    // judges those bytes again once the chunks exist.
+    if (mosaic_picture_bytes(grid_width, grid_height, level) > mosaic_picture_budget)
+        return mosaic;
     const uint32_t tile_texels = gw::tile_edge >> level;
     mosaic.width = grid_width * tile_texels;
     mosaic.height = grid_height * tile_texels;

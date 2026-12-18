@@ -38,7 +38,8 @@ inline constexpr uint32_t max_texels_per_map_pixel = 4;
 /// shipped with the game, is 640 tiles on a side: one picture of the whole
 /// of it at two texels per map pixel is far past this budget, so that map
 /// keeps one picture per distinct tile at the scale that fits, not one
-/// picture of the whole ground.
+/// picture of the whole ground. A 1,020-tile side is larger still, so it
+/// keeps no whole-ground picture at any allowed scale.
 inline constexpr uint64_t terrain_picture_budget = 192ull * 1024ull * 1024ull;
 
 /// Most slots a shipped map's terrain atlas holds: Crystal Maze.
@@ -186,6 +187,9 @@ reduced_source_texel(uint32_t kept_texel, uint32_t declared, uint32_t kept) noex
 static_assert(kept_covering_scale(60, 60, 4) == 2);
 static_assert(kept_covering_scale(2, 1, 2) == 2);
 static_assert(kept_covering_scale(largest_shipped_map_tiles, largest_shipped_map_tiles, 2) == 0);
+// 1,020 tiles is the largest map. No allowed scale of a covering picture fits.
+static_assert(kept_covering_scale(1020, 1020, max_texels_per_map_pixel) == 0);
+static_assert(kept_covering_scale(1020, 1020, 1) == 0);
 static_assert(reduced_source_texel(3, 4, 2) == 6);
 
 /// One chunk of a covering picture: a texture of at most the caller's

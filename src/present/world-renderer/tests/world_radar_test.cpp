@@ -123,6 +123,59 @@ void wide_map_from_tiles() {
     OA_CHECK(pixels[62 * 126 + 125] == 9);
 }
 
+// The largest map's radar picture is the 126 square, not the map. Column c
+// samples map x = 32640 * c / 126, and row r samples map y the same way, so
+// the corners and the centre name the tiles those samples hold.
+void largest_map_picture_spans_the_map() {
+    constexpr int32_t cells = 2040;
+    constexpr int32_t map_pixels = cells * 16;
+    constexpr int32_t tiles = cells / 2;
+    auto game = std::make_unique<oa::Game>();
+    game->map_pixel_width = map_pixels;
+    game->map_pixel_height = map_pixels;
+    game->map_width = cells;
+    game->map_height = cells;
+    std::vector<uint16_t> tile_map(
+        static_cast<std::size_t>(tiles) * static_cast<std::size_t>(tiles)
+    );
+    for (int32_t row = 0; row < tiles; ++row) {
+        for (int32_t column = 0; column < tiles; ++column) {
+            tile_map
+                [static_cast<std::size_t>(row) * static_cast<std::size_t>(tiles) +
+                 static_cast<std::size_t>(column)] =
+                    static_cast<uint16_t>((column & 15) | ((row & 15) << 4));
+        }
+    }
+    std::vector<uint8_t> tile_pixels(256U * 32U * 32U);
+    for (uint32_t tile = 0; tile < 256U; ++tile) {
+        std::fill(
+            tile_pixels.begin() + static_cast<std::ptrdiff_t>(tile * 32U * 32U),
+            tile_pixels.begin() + static_cast<std::ptrdiff_t>((tile + 1U) * 32U * 32U),
+            static_cast<uint8_t>(tile)
+        );
+    }
+    FirstOfPair pairs;
+    wr::RadarPictureSource source;
+    source.tile_map = tile_map.data();
+    source.tile_count = 256;
+    source.tile_pixels = tile_pixels.data();
+    source.display = &pairs.display;
+    SurfacePool pool;
+    wr::RadarSurfaces surfaces;
+    wr::radar_build_picture(*game, surfaces, source, make_host(pool));
+    OA_CHECK(game->radar_width == 126 && game->radar_height == 126);
+    OA_CHECK(surfaces.picture != nullptr);
+    OA_CHECK(surfaces.picture->width == 126 && surfaces.picture->height == 126);
+    OA_CHECK(pool.freed == 1);
+    const auto* pixels = surfaces.picture->pixels;
+    constexpr int32_t pitch = 126;
+    OA_CHECK(pixels[0] == 0);
+    OA_CHECK(pixels[125] == 3);
+    OA_CHECK(pixels[125 * pitch] == 48);
+    OA_CHECK(pixels[125 * pitch + 125] == 51);
+    OA_CHECK(pixels[63 * pitch + 63] == 238);
+}
+
 void tall_map_from_minimap() {
     auto game = std::make_unique<oa::Game>();
     game->map_pixel_width = 256;
@@ -937,6 +990,7 @@ int main(int argc, char** argv) {
     }
     fitted_map();
     wide_map_from_tiles();
+    largest_map_picture_spans_the_map();
     tall_map_from_minimap();
     halving_mixes_rows_then_columns();
     blink_clock();

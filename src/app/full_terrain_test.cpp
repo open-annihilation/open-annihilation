@@ -339,7 +339,10 @@ void test_tiles() {
 /// A mosaic's chunks: one for a picture within the limit; past it, drawn
 /// parts that follow one another across the whole picture, each texture
 /// within the limit and holding one texel of each neighbour; none for a
-/// level without a mosaic, a limit too small or an empty grid.
+/// level without a mosaic, a limit too small, an empty grid, or a picture
+/// past the shipped level-1 picture. Seven Islands still has one. A
+/// 1,020-tile side keeps level 2, whose picture is smaller than that, and
+/// not level 1.
 void test_mosaic_plan() {
     const ft::MosaicLevel whole = ft::plan_mosaic_level(3, 2, 1, 4096);
     OA_CHECK(whole.level == 1 && whole.width == 48 && whole.height == 32);
@@ -371,6 +374,24 @@ void test_mosaic_plan() {
     OA_CHECK(ft::plan_mosaic_level(3, 2, 3, 4096).chunks.empty());
     OA_CHECK(ft::plan_mosaic_level(3, 2, 1, 2).chunks.empty());
     OA_CHECK(ft::plan_mosaic_level(0, 2, 1, 4096).chunks.empty());
+    // Seven Islands is 640 tiles on a side. At a 4,096-texel limit its
+    // level-1 picture is three spans each way.
+    const ft::MosaicLevel shipped = ft::plan_mosaic_level(640, 640, 1, 4096);
+    OA_CHECK(shipped.chunks.size() == 9);
+    OA_CHECK(shipped.width == 10240 && shipped.height == 10240);
+    // One tile past Seven Islands, level 1 is past the picture budget and
+    // level 2 is not: a cut by side would refuse both.
+    OA_CHECK(ft::plan_mosaic_level(641, 640, 1, 4096).chunks.empty());
+    const ft::MosaicLevel past = ft::plan_mosaic_level(641, 640, 2, 4096);
+    OA_CHECK(!past.chunks.empty());
+    OA_CHECK(past.width == 641U * 8U && past.height == 640U * 8U);
+    // The largest map is 1,020 tiles. Level 1 is past the budget. Level 2
+    // is 8,160 texels a side, two spans each way at a 4,096-texel limit.
+    const ft::MosaicLevel largest = ft::plan_mosaic_level(1020, 1020, 1, 4096);
+    OA_CHECK(largest.chunks.empty() && largest.width == 0 && largest.height == 0);
+    const ft::MosaicLevel coarse = ft::plan_mosaic_level(1020, 1020, 2, 4096);
+    OA_CHECK(coarse.width == 8160 && coarse.height == 8160);
+    OA_CHECK(coarse.chunks.size() == 4);
 }
 
 /// A pass from a mosaic: one quad a chunk the view shows, at the chunk's

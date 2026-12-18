@@ -3416,6 +3416,84 @@ if(OA_BUILD_PLATFORM)
         WORKING_DIRECTORY "${oa_map_side_raised_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
         FIXTURES_REQUIRED map-side-raised-clean)
+      # One 2,040-cell map, a match, and Whole map, once for each renderer
+      # the farm runs headless. The check writes the map into the mod folder,
+      # prints the process's peak memory and stores the minimap and far-view
+      # digests in the working directory. Each renderer has its own folder.
+      # Hardware 2D and Full name the card capable: the software renderer is
+      # what the farm has.
+      foreach(oa_largest_renderer software hardware-2d full-3d)
+        set(oa_largest_dir
+          "${CMAKE_CURRENT_BINARY_DIR}/native-checks/largest-map-${oa_largest_renderer}")
+        set(oa_largest_force)
+        if(NOT oa_largest_renderer STREQUAL "software")
+          set(oa_largest_force --force-capable)
+        endif()
+        file(MAKE_DIRECTORY "${oa_largest_dir}/mod")
+        file(WRITE "${oa_largest_dir}/mod/oamod.yaml"
+          "oamod: 1\n"
+          "id: wide-map\n"
+          "name: t\n"
+          "version: \"1\"\n"
+          "requires: {base: ta-3.1c, catalogue: 1}\n"
+          "author: {name: unknown}\n"
+          "packaging: {revision: 1, date: 2026-10-04, packager: t}\n"
+          "limits: {map-side: 2040}\n")
+        add_test(NAME largest-map-${oa_largest_renderer}-clean COMMAND ${CMAKE_COMMAND} -E rm -rf
+          "${oa_largest_dir}/Open Annihilation" "${oa_largest_dir}/data"
+          "${oa_largest_dir}/largest-map.conf")
+        set_tests_properties(largest-map-${oa_largest_renderer}-clean PROPERTIES
+          FIXTURES_SETUP largest-map-${oa_largest_renderer}-clean)
+        add_test(NAME native-largest-map-${oa_largest_renderer} COMMAND oa-game
+          --game-dir "${OA_GAME_DIR}"
+          --mod "${oa_largest_dir}/mod/oamod.yaml"
+          --mod-dir "${oa_largest_dir}/mod"
+          --skip-intro --mute --check-largest-map
+          --renderer=${oa_largest_renderer} ${oa_largest_force}
+          --resolution 640x480
+          --preferences-file "${oa_largest_dir}/largest-map.conf"
+          --user-folder "${oa_largest_dir}/Open Annihilation"
+          --data-dir "${oa_largest_dir}/data")
+        set_tests_properties(native-largest-map-${oa_largest_renderer} PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          WORKING_DIRECTORY "${oa_largest_dir}"
+          ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
+          FIXTURES_REQUIRED largest-map-${oa_largest_renderer}-clean
+          PASS_REGULAR_EXPRESSION "largest map: side 2040"
+          FAIL_REGULAR_EXPRESSION "map side check:")
+      endforeach()
+      # The same check on the original side, with no raised limit, so the
+      # cost of 2,040 cells is separate from the engine's fixed cost.
+      foreach(oa_base_renderer software hardware-2d full-3d)
+        set(oa_base_dir
+          "${CMAKE_CURRENT_BINARY_DIR}/native-checks/largest-map-baseline-${oa_base_renderer}")
+        set(oa_base_force)
+        if(NOT oa_base_renderer STREQUAL "software")
+          set(oa_base_force --force-capable)
+        endif()
+        file(MAKE_DIRECTORY "${oa_base_dir}/mod")
+        add_test(NAME largest-map-baseline-${oa_base_renderer}-clean COMMAND ${CMAKE_COMMAND} -E rm -rf
+          "${oa_base_dir}/Open Annihilation" "${oa_base_dir}/data"
+          "${oa_base_dir}/largest-map.conf")
+        set_tests_properties(largest-map-baseline-${oa_base_renderer}-clean PROPERTIES
+          FIXTURES_SETUP largest-map-baseline-${oa_base_renderer}-clean)
+        add_test(NAME native-largest-map-baseline-${oa_base_renderer} COMMAND oa-game
+          --game-dir "${OA_GAME_DIR}"
+          --mod-dir "${oa_base_dir}/mod"
+          --skip-intro --mute --check-largest-map
+          --renderer=${oa_base_renderer} ${oa_base_force}
+          --resolution 640x480
+          --preferences-file "${oa_base_dir}/largest-map.conf"
+          --user-folder "${oa_base_dir}/Open Annihilation"
+          --data-dir "${oa_base_dir}/data")
+        set_tests_properties(native-largest-map-baseline-${oa_base_renderer} PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          WORKING_DIRECTORY "${oa_base_dir}"
+          ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
+          FIXTURES_REQUIRED largest-map-baseline-${oa_base_renderer}-clean
+          PASS_REGULAR_EXPRESSION "largest map: side 1280"
+          FAIL_REGULAR_EXPRESSION "map side check:")
+      endforeach()
       # The welcome setup over the main menu: Deutsch, a language pack that
       # fails and then installs on Retry, Skip setup, both online choices,
       # and Start playing. The pack is served by the check. Each run starts

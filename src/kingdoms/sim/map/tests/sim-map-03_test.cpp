@@ -1444,6 +1444,33 @@ void check_sight_window() {
     OA_CHECK(word_at(picture, 0x204) == 0x1ddd);
 }
 
+/// The same window on a 1,020-tile map, 2,040 attribute cells. The sight
+/// word sits at row 1 of that map's stride, and the draw is still 36 quads.
+void check_largest_map_window() {
+    auto game = std::make_unique<KingdomsGame>();
+    prepare_map(*game, 1020);
+    game->view_x = 32;
+    game->view_y = 0;
+    const int half = 510;
+    std::vector<uint16_t> grid(static_cast<std::size_t>(5 * half), 1);
+    grid[static_cast<std::size_t>(1 * half)] = 0;
+    std::vector<uint8_t> los(64, 1);
+    los[static_cast<std::size_t>(2 * 8 + 1)] = 0;
+    KingdomsMatchSettings settings{};
+    settings.los_on = 1;
+    MinimapPicture picture{};
+    picture.shroud.texture = 99;
+    picture.shroud.red = 1;
+    picture.shroud.green = 2;
+    picture.shroud.blue = 3;
+    DeviceLog log;
+    map_draw_minimap(picture, *game, settings, grid.data(), los.data(), device_of(log));
+    OA_CHECK(word_at(picture, 0x204) == 0x6ddd);
+    OA_CHECK(word_at(picture, 0x100) == 0x6ddd);
+    OA_CHECK(word_at(picture, 0x30e) == 0);
+    OA_CHECK(log.corners.size() == 36u * 4u);
+}
+
 void check_row_clamp() {
     auto game = std::make_unique<KingdomsGame>();
     prepare_map(*game, 16);
@@ -1891,6 +1918,7 @@ int main() {
     check_shift();
     check_alloc();
     check_sight_window();
+    check_largest_map_window();
     check_row_clamp();
     check_clamped_edges();
     check_quad_weight();

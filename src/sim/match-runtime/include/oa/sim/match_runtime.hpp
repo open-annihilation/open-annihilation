@@ -1302,6 +1302,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @return The map, or null when no loaded type names the class.
     const sim::ground_orders::MovementMap*
     movement_map(sim::unit_spawn::AssetHandle movement_class) const;
+    /// Bytes of every movement-class grid built for this match.
+    [[nodiscard]] uint64_t movement_grid_bytes() const noexcept;
     /// Returns Game.player_count, or the live player slots while setup
     /// leaves it zero.
     uint16_t participant_count() const noexcept;

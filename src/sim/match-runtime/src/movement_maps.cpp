@@ -124,6 +124,14 @@ Match::movement_map(sim::unit_spawn::AssetHandle movement_class) const {
     return nullptr;
 }
 
+uint64_t Match::movement_grid_bytes() const noexcept {
+    uint64_t bytes = 0;
+    for (const auto& klass : movement_classes_)
+        if (klass.map)
+            bytes += klass.map->resident_bytes();
+    return bytes;
+}
+
 void Match::MapListeners::refresh_plot_height_range(
     std::array<int16_t, 2> origin_minus_one, std::array<int16_t, 2> footprint_plus_two
 ) {

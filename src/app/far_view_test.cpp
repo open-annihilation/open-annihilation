@@ -13,7 +13,8 @@
 // selected and clipped at the picture's edges; the pixels a dot covers for
 // the pointer, which are the pixels drawn in its colour; and how far past
 // the map's edges the view's centre goes, and how a view and a camera are
-// held there.
+// held there. The largest map fits the 640 by 480 battlefield, and a window
+// at its far corner is the tiles there.
 #include "oa/app/far_view.hpp"
 #include "unit_detail_transition.hpp"
 
@@ -22,6 +23,7 @@
 #include "oa/test/check.hpp"
 #include "oa/formats/objects3d.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -383,6 +385,88 @@ void the_filter_averages_the_texels_each_pixel_covers() {
     OA_CHECK(!oa::app::filter_far_terrain(
         map, empty, 0, 0, 288, 224, 20, 10, 0.1F, picture.data(), nullptr
     ));
+}
+
+/// The largest map, 2040 attribute cells, fits the 640 by 480 battlefield,
+/// and a window at its far corner is the four tiles there. The pyramid is
+/// those tiles, not a picture of the map.
+void the_largest_map_fits_and_its_far_corner_is_its_tiles() {
+    constexpr int32_t map_pixels = 2040 * 16;
+    constexpr int32_t battlefield_wide = 512;
+    constexpr int32_t battlefield_high = 416;
+    const float fit =
+        oa::app::whole_map_zoom(map_pixels, map_pixels, battlefield_wide, battlefield_high);
+    OA_CHECK(oa::app::furthest_battlefield_zoom == fit);
+    OA_CHECK(
+        oa::app::least_battlefield_zoom(
+            ZoomOutLimit::whole_map,
+            0.5F,
+            map_pixels,
+            map_pixels,
+            battlefield_wide,
+            battlefield_high
+        ) == fit
+    );
+    OA_CHECK(
+        static_cast<double>(battlefield_high) / static_cast<double>(fit) >=
+        static_cast<double>(map_pixels) - 1.0
+    );
+    OA_CHECK(
+        static_cast<double>(battlefield_wide) / static_cast<double>(fit) >=
+        static_cast<double>(map_pixels)
+    );
+
+    constexpr uint32_t tiles = 1020;
+    constexpr uint32_t edge = 32;
+    oa::formats::tnt::Map map;
+    map.tile_width = tiles;
+    map.tile_height = tiles;
+    map.tile_count = 4;
+    map.tile_palette_indices.assign(4U * edge * edge, 0);
+    for (uint32_t tile = 0; tile < 4; ++tile) {
+        std::fill_n(
+            map.tile_palette_indices.begin() + static_cast<std::ptrdiff_t>(tile * edge * edge),
+            edge * edge,
+            static_cast<uint8_t>(tile + 1)
+        );
+    }
+    map.tile_indices.assign(static_cast<std::size_t>(tiles) * tiles, 0);
+    map.tile_indices[1018U * tiles + 1018U] = 0;
+    map.tile_indices[1018U * tiles + 1019U] = 1;
+    map.tile_indices[1019U * tiles + 1018U] = 2;
+    map.tile_indices[1019U * tiles + 1019U] = 3;
+    oa::PaletteBytes palette{};
+    palette[1 * 4] = 255;
+    palette[2 * 4 + 1] = 255;
+    palette[3 * 4 + 2] = 255;
+    palette[4 * 4] = 255;
+    palette[4 * 4 + 1] = 255;
+    palette[4 * 4 + 2] = 255;
+    const auto pyramid = oa::app::build_terrain_pyramid(map, palette);
+    OA_CHECK(pyramid.tile_count == 4);
+    OA_CHECK(pyramid.rgb.size() == 4U * oa::app::pyramid_tile_texels * 3U);
+    // Zoom 1/32 steps 32 map pixels, one tile, and the furthest level is one
+    // texel a tile, so each destination pixel is one solid tile. The window
+    // starts on tile 1018 of the 1020.
+    constexpr int32_t origin = 1018 * 32;
+    std::array<uint8_t, 12> picture{};
+    OA_CHECK(
+        oa::app::filter_far_terrain(
+            map,
+            pyramid,
+            origin,
+            origin,
+            static_cast<uint32_t>(map_pixels),
+            static_cast<uint32_t>(map_pixels),
+            2,
+            2,
+            1.0F / 32.0F,
+            picture.data(),
+            nullptr
+        )
+    );
+    constexpr std::array<uint8_t, 12> corner{255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255};
+    OA_CHECK(picture == corner);
 }
 
 void dots_are_framed_when_selected_and_clipped() {
@@ -876,6 +960,7 @@ int main() {
     the_pyramid_holds_the_means_of_the_map_pixels();
     each_zoom_reads_its_level();
     the_filter_averages_the_texels_each_pixel_covers();
+    the_largest_map_fits_and_its_far_corner_is_its_tiles();
     dots_are_framed_when_selected_and_clipped();
     a_dot_covers_the_pixels_drawn_in_its_colour();
     the_view_goes_past_the_map_until_its_edge_reaches_the_middle();

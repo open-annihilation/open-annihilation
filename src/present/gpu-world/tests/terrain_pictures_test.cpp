@@ -256,6 +256,9 @@ void test_budget() {
         gw::kept_covering_scale(gw::largest_shipped_map_tiles, gw::largest_shipped_map_tiles, 4) ==
         0
     );
+    // A 1,020-tile side keeps no whole-ground picture at the largest scale or at one texel.
+    OA_CHECK(gw::kept_covering_scale(1020, 1020, gw::max_texels_per_map_pixel) == 0);
+    OA_CHECK(gw::kept_covering_scale(1020, 1020, 1) == 0);
     OA_CHECK(gw::reduced_source_texel(3, 4, 2) == 6);
 
     std::printf(

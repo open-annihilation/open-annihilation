@@ -26,9 +26,12 @@
 namespace oa::app {
 
 /// The farthest any view zooms out, whatever the map and the window, in
-/// screen pixels per map pixel: a sixty-fourth of normal size, past where
-/// the largest maps fit the smallest battlefield.
-inline constexpr float furthest_battlefield_zoom = 1.0F / 64.0F;
+/// screen pixels per map pixel. It is the fit of the largest map, 2040
+/// attribute cells (32,640 map pixels), on the 640 by 480 battlefield,
+/// which is 416 pixels down, so Whole map shows the whole of that map and
+/// a larger one stops here.
+inline constexpr float furthest_battlefield_zoom =
+    static_cast<float>(static_cast<double>(416) / static_cast<double>(2040 * 16));
 
 /// Returns the zoom at which the whole shown map fits the battlefield: the
 /// lesser of the battlefield's width over the map's and its height over the

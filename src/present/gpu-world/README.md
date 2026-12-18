@@ -153,9 +153,12 @@ inside the budget, and at four texels it is not.
 largest map shipped with the game, is 640 tiles on a side. One picture of
 the whole of it at two texels per map pixel is past the budget, so the plan
 of that picture is empty and the draw is not made; the map keeps one
-picture per distinct tile at the scale that fits. A set whose bytes at the
-scale it asks for are past the budget is not drawn. The palette atlas is
-unchanged, and it remains what is drawn when no picture applies.
+picture per distinct tile at the scale that fits. A 1,020-tile side, the
+largest map, is larger still: `kept_covering_scale` of it is 0 at every
+allowed scale, so that path keeps no whole-ground picture. A set whose
+bytes at the scale it asks for are past the budget is not drawn. The
+palette atlas is unchanged, and it remains what is drawn when no picture
+applies.
 
 `present-gpu-world-terrain-pictures` draws a one-tile map from a 64×64
 picture and compares the window with bytes stored in the check, checks a

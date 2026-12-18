@@ -10740,6 +10740,18 @@ class Runtime final : public menu::Host,
     /// Throws std::runtime_error naming the first step that failed.
     void check_map_side();
 
+    /// Checks a match on the largest map (--check-largest-map). The run
+    /// layers a mod folder (--mod-dir) and a profile (--mod) whose
+    /// limits.map-side is 2,040. The check writes maps/largest.ota and
+    /// maps/largest.tnt there, starts a two-player skirmish on that map
+    /// and steps the view to Whole map. It prints the named renderer, the
+    /// zoom, the process's peak resident memory and the digests of the
+    /// minimap and of the battlefield, and writes those digests beside the
+    /// working directory. The peak must stay under 256 MiB.
+    ///
+    /// Throws std::runtime_error naming the first step that failed.
+    void check_largest_map();
+
     /// Runs --check-map-browser: the map pack check's two packs in the
     /// player's own folder, and at 640x480, 1280x720, 1920x1080 and 2560x1440
     /// SELMAP's MORE MAPS… and the map browser: its size class, scale and

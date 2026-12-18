@@ -366,5 +366,61 @@ int main() {
     OA_CHECK(oa::present::world_renderer::shared_radar_contact({1, 0x41}));
     OA_CHECK(oa::present::world_renderer::shared_radar_contact({0xff, 0x40}));
     OA_CHECK(oa::present::world_renderer::shared_radar_contact({0x80, 0xef}));
+
+    // The largest map is 1020 tiles on a side. The match draws a window of
+    // it, and that window at the far corner is the corner tile. The picture
+    // is the window. The whole map is past the output limit.
+    oa::formats::tnt::Map large;
+    constexpr uint32_t tiles_on_a_side = 1020;
+    constexpr uint32_t tile_edge = oa::formats::tnt::layout::tile_edge_pixels;
+    large.tile_width = tiles_on_a_side;
+    large.tile_height = tiles_on_a_side;
+    large.tile_count = 2;
+    large.tile_indices.assign(
+        static_cast<std::size_t>(tiles_on_a_side) * tiles_on_a_side, static_cast<uint16_t>(0)
+    );
+    large.tile_indices.back() = 1;
+    large.tile_palette_indices.assign(2U * oa::formats::tnt::layout::tile_bytes, 1);
+    std::fill(
+        large.tile_palette_indices.begin() + oa::formats::tnt::layout::tile_bytes,
+        large.tile_palette_indices.end(),
+        static_cast<uint8_t>(9)
+    );
+    oa::PaletteBytes indexed{};
+    for (std::size_t index = 0; index < oa::palette_color_count; ++index)
+        indexed[index * oa::palette_entry_bytes] = static_cast<uint8_t>(index);
+    constexpr uint32_t far_corner = (tiles_on_a_side - 1U) * tile_edge;
+    const auto far_crop = oa::present::world_renderer::render_viewport(
+        large, indexed, {far_corner, far_corner, 2, 2}
+    );
+    OA_CHECK(far_crop.ok());
+    OA_CHECK(far_crop.surface->width == 2 && far_crop.surface->height == 2);
+    OA_CHECK(far_crop.surface->rgb.size() == 12);
+    OA_CHECK(red_at(*far_crop.surface, 0, 0) == 9);
+    OA_CHECK(red_at(*far_crop.surface, 1, 1) == 9);
+    const auto near_crop =
+        oa::present::world_renderer::render_viewport(large, indexed, {0, 0, 2, 2});
+    OA_CHECK(near_crop.ok() && red_at(*near_crop.surface, 0, 0) == 1);
+    uint8_t window[12] = {};
+    const auto filled = oa::present::world_renderer::fill_scaled_viewport(
+        large,
+        indexed,
+        static_cast<int32_t>(far_corner),
+        static_cast<int32_t>(far_corner),
+        tiles_on_a_side * tile_edge,
+        tiles_on_a_side * tile_edge,
+        2,
+        2,
+        1.0F,
+        window,
+        2
+    );
+    OA_CHECK(!filled.has_value());
+    OA_CHECK(window[0] == 9 && window[3] == 9 && window[6] == 9 && window[9] == 9);
+    const auto whole_map = oa::present::world_renderer::render_viewport(
+        large, indexed, {0, 0, tiles_on_a_side * tile_edge, tiles_on_a_side * tile_edge}
+    );
+    OA_CHECK(!whole_map.ok());
+    OA_CHECK(whole_map.error->code == oa::present::world_renderer::ErrorCode::output_limit);
     return oa::test::check_exit_status();
 }

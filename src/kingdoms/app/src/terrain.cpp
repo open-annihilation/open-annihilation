@@ -37,8 +37,6 @@ using present::surface::Frame;
 
 // Limit the cache and the output to one view, even on the largest maps.
 constexpr int32_t tile_pixels = cache::graphic_unit_pixels;
-constexpr int32_t view_columns = 40;
-constexpr int32_t view_rows = 30;
 
 /// Reads one of the JPEGs the terrain grid names.
 bool read_texture(void* context, uint32_t name, std::vector<uint8_t>& bytes) {
@@ -107,13 +105,17 @@ struct MapFiles {
     }
 };
 
-/// Centres a view of whole graphic tiles on the tile containing the start cell.
-int32_t origin(int32_t cell, int32_t extent, int32_t view) {
-    constexpr int32_t cells_per_tile = tnt::layout::attribute_cells_per_tile_edge;
-    return std::clamp(cell / cells_per_tile - view / 2, 0, extent - view);
+} // namespace
+
+int32_t terrain_view_origin(int32_t cell, int32_t tile_extent, int32_t view) {
+    constexpr int32_t cells_per_tile =
+        static_cast<int32_t>(tnt::layout::attribute_cells_per_tile_edge);
+    return std::clamp(cell / cells_per_tile - view / 2, 0, tile_extent - view);
 }
 
-} // namespace
+int32_t terrain_view_span(int32_t tile_extent, int32_t view) {
+    return std::min(tile_extent, view);
+}
 
 std::optional<Frame> map_preview(
     const AssetStore& store,
@@ -204,8 +206,8 @@ std::string check_terrain(
     std::ostringstream out;
     out << "Terrain: " << name << ", " << map.width << 'x' << map.height << " cells\n"
         << "StartPos1: " << start->x << ',' << start->z << " cells\n";
-    const int32_t columns = std::min(width, view_columns);
-    const int32_t rows = std::min(height, view_rows);
+    const int32_t columns = terrain_view_span(width, terrain_view_columns);
+    const int32_t rows = terrain_view_span(height, terrain_view_rows);
     if (match_ticks) {
         const auto second = std::find_if(markers.begin(), markers.end(), [](const auto& marker) {
             return same_name(marker.special_what, "StartPos2");
@@ -268,8 +270,8 @@ std::string check_terrain(
         }
     }
 
-    const int32_t left = origin(start->x, width, columns);
-    const int32_t top = origin(start->z, height, rows);
+    const int32_t left = terrain_view_origin(start->x, width, columns);
+    const int32_t top = terrain_view_origin(start->z, height, rows);
     std::vector<cache::GraphicCell> cells;
     cells.reserve(static_cast<std::size_t>(columns * rows));
     for (int32_t y = top; y < top + rows; ++y) {

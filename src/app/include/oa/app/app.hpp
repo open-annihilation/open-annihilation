@@ -1072,6 +1072,12 @@ struct Options {
     // map_refusal gives the larger-than sentence. With a profile whose
     // limits.map-side is 2,040, select_map keeps the map.
     bool check_map_side = false;
+    // Writes maps/largest.tnt, 2,040 attribute cells, into the played mod
+    // folder, starts a match on it and steps the view to Whole map. Prints
+    // the renderer's name, that zoom, the process's peak resident memory
+    // and the digests of the minimap and the far view. The peak must stay
+    // under 256 MiB. --renderer names software, hardware-2d or full-3d.
+    bool check_largest_map = false;
     // Switches to a made-up mod whose unit files are missing and to one
     // that plays whole, each a soft restart, and requires the first's
     // warning once over the main menu and over a refused Skirmish start,

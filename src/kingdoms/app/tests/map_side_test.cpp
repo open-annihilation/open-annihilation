@@ -6,6 +6,7 @@
 // does not refuse it once the side is raised. The header has no body, so a
 // raised side still stops the load, without the size sentence.
 #include "match_terrain.hpp"
+#include "terrain.hpp"
 
 #include "oa/data/limits.hpp"
 #include "oa/kingdoms/data/defs_features.hpp"
@@ -88,9 +89,24 @@ void header_of_1281_follows_the_played_side() {
     OA_CHECK(sentence.empty());
 }
 
+/// A 1,020-tile map, 2,040 attribute cells, still draws one 40 by 30 view.
+/// The view stays on the map: the centre cell opens at tile 490, and a cell
+/// on the far edge opens at tile 980.
+void the_largest_map_keeps_one_view() {
+    constexpr int32_t tiles = 1020;
+    OA_CHECK(app::terrain_view_span(tiles, app::terrain_view_columns) == app::terrain_view_columns);
+    OA_CHECK(app::terrain_view_span(tiles, app::terrain_view_rows) == app::terrain_view_rows);
+    OA_CHECK(app::terrain_view_origin(0, tiles, app::terrain_view_columns) == 0);
+    // The middle attribute cell is tile 510. Half of a 40-tile view is 20.
+    OA_CHECK(app::terrain_view_origin(1020, tiles, app::terrain_view_columns) == 490);
+    // Tile 1,019 less half the view is 999, and the map ends the view at 980.
+    OA_CHECK(app::terrain_view_origin(2039, tiles, app::terrain_view_columns) == 980);
+}
+
 } // namespace
 
 int main() {
     header_of_1281_follows_the_played_side();
+    the_largest_map_keeps_one_view();
     return oa::test::check_exit_status();
 }

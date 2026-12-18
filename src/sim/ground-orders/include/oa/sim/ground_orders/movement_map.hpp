@@ -125,6 +125,12 @@ class MovementMap {
     /// @param z cell row
     /// @return the class, 0 off the map
     [[nodiscard]] uint8_t cell(uint32_t x, uint32_t z) const noexcept;
+
+    /// Bytes of the packed class grid this map holds.
+    [[nodiscard]] std::size_t resident_bytes() const noexcept {
+        return cells_.size() * sizeof(uint32_t);
+    }
+
     /// Reclassifies every anchor cell whose footprint or one-cell rim touches a rectangle.
     ///
     /// @param rectangle packed origin and extent to refresh around

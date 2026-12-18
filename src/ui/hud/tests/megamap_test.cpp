@@ -39,6 +39,17 @@ void layout() {
     CHECK(back.has_value() && (*back)[0] == 2048 && (*back)[1] == 1024);
     CHECK(!megamap_map_point(fitted, 128, 100).has_value());
     CHECK(megamap_layout(0, 0, 0, 10, 10, 10).width == 0);
+    // A square map in the 640 by 480 battlefield fills its height and is
+    // centred. The last map pixel is the picture's last pixel, and that
+    // pixel stands for a span that reaches the map's far edge.
+    const auto largest = megamap_layout(128, 32, 512, 416, 32640, 32640);
+    CHECK(
+        largest.left == 176 && largest.top == 32 && largest.width == 416 && largest.height == 416
+    );
+    const auto far_pixel = megamap_point(largest, 32639, 32639);
+    CHECK(far_pixel[0] == 176 + 415 && far_pixel[1] == 32 + 415);
+    const auto far_map = megamap_map_point(largest, 176 + 415, 32 + 415);
+    CHECK(far_map.has_value() && (*far_map)[0] == 32561 && (*far_map)[1] == 32561);
 }
 
 /// A palette of greys: entry n is (n, n, n).

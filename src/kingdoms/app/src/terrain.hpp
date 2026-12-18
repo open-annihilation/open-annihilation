@@ -35,6 +35,27 @@ struct Battle;
 
 namespace oa::kingdoms::app {
 
+/// Tiles across one terrain view. The picture never grows past this.
+inline constexpr int32_t terrain_view_columns = 40;
+/// Tiles down one terrain view. The picture never grows past this.
+inline constexpr int32_t terrain_view_rows = 30;
+
+/// The first tile of a view of `view` tiles centred on the tile that holds
+/// attribute cell `cell`, kept inside a map of `tile_extent` tiles.
+///
+/// @param cell the attribute cell the view centres on
+/// @param tile_extent tiles along that axis of the map
+/// @param view tiles the view holds along that axis
+/// @return the first tile of the view
+[[nodiscard]] int32_t terrain_view_origin(int32_t cell, int32_t tile_extent, int32_t view);
+
+/// Tiles of one view along an axis: the map's, and no more than `view`.
+///
+/// @param tile_extent tiles along that axis of the map
+/// @param view the most tiles the view holds
+/// @return the tiles the view draws
+[[nodiscard]] int32_t terrain_view_span(int32_t tile_extent, int32_t view);
+
 struct Campaign;
 struct LiveBattle;
 struct SkirmishSides;

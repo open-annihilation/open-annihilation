@@ -2336,7 +2336,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   (`detail_zoom_floor`, half the game's scale, a sixth while Full draws),
   Whole map the zoom at which the whole shown map fits the battlefield
   (`whole_map_zoom`), a share that share or the whole map, never past
-  `furthest_battlefield_zoom`, a sixty-fourth; a view past the limits eases
+  `furthest_battlefield_zoom`, the fit of the largest map on the 640 by 480
+  battlefield; a view past the limits eases
   within them about the battlefield's centre (`step_match_zoom`). The
   director, the checks' `--zoom` and the recorded games' replay keep their
   own range.

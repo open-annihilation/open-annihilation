@@ -154,6 +154,50 @@ inline constexpr uint8_t first_mosaic_level = 1;
 inline constexpr uint32_t mosaic_level_count =
     oa::present::gpu_world::tile_level_count - first_mosaic_level;
 
+/// Bytes of one level's picture: the grid's tiles at that level, four bytes
+/// a texel, and no gutter. 0 for an empty grid or a level without a mosaic.
+///
+/// @param grid_width tile columns
+/// @param grid_height tile rows
+/// @param level the atlas level
+/// @return the picture's bytes
+[[nodiscard]] constexpr uint64_t
+mosaic_picture_bytes(uint32_t grid_width, uint32_t grid_height, uint8_t level) noexcept {
+    namespace pictures = oa::present::gpu_world;
+    if (grid_width == 0 || grid_height == 0 || level < first_mosaic_level ||
+        level >= pictures::tile_level_count)
+        return 0;
+    const uint64_t tile_texels = uint64_t{pictures::tile_edge} >> level;
+    return uint64_t{grid_width} * tile_texels * uint64_t{grid_height} * tile_texels *
+           uint64_t{card::texel_bytes};
+}
+
+/// The most bytes a mosaic picture may take: the level-1 picture of the
+/// largest map shipped with the game. A level whose picture is within this
+/// is planned; a larger one is drawn tile by tile. The comparison is the
+/// picture's own bytes, not the chunks' gutters. Seven Islands' level 1
+/// picture is this budget. A 1,020-tile side's level 2 picture is smaller
+/// and is planned; its level 1 picture is larger and is not. The budget is
+/// that shipped picture, 419,430,400 bytes, which is more than a 256 MiB
+/// process floor because Seven Islands already keeps the picture and a
+/// machine that counts the card's textures counts them in the process.
+inline constexpr uint64_t mosaic_picture_budget = mosaic_picture_bytes(
+    oa::present::gpu_world::largest_shipped_map_tiles,
+    oa::present::gpu_world::largest_shipped_map_tiles,
+    first_mosaic_level
+);
+
+static_assert(
+    mosaic_picture_bytes(
+        oa::present::gpu_world::largest_shipped_map_tiles,
+        oa::present::gpu_world::largest_shipped_map_tiles,
+        first_mosaic_level
+    ) == mosaic_picture_budget
+);
+// 1,020 tiles is the largest map, 2,040 attribute cells at two a tile.
+static_assert(mosaic_picture_bytes(1020, 1020, 2) <= mosaic_picture_budget);
+static_assert(mosaic_picture_bytes(1020, 1020, 1) > mosaic_picture_budget);
+
 /// One chunk of a level's mosaic: a texture holding a part of the whole
 /// map's picture at the level, and the part of it the chunk draws. Where a
 /// chunk meets another, its texture holds one texel of its neighbour's
@@ -191,7 +235,8 @@ struct MosaicLevel {
 /// @param level the atlas level, from first_mosaic_level to the last tile level
 /// @param chunk_limit the most texels a chunk's texture may span a side, at least 3
 /// @return the plan; no chunks for an empty grid, a level outside the
-///         mosaic levels or a limit below 3
+///         mosaic levels, a limit below 3, or a picture past
+///         mosaic_picture_budget
 [[nodiscard]] MosaicLevel
 plan_mosaic_level(uint32_t grid_width, uint32_t grid_height, uint8_t level, uint32_t chunk_limit);
 

@@ -426,6 +426,7 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-map-pack-lists", &Options::check_map_pack_lists, {}},
         {"--check-mod-map-settings", &Options::check_mod_map_settings, {}},
         {"--check-map-side", &Options::check_map_side, {}},
+        {"--check-largest-map", &Options::check_largest_map, {}},
         {"--check-mod-warning", &Options::check_mod_warning, {}},
         {"--check-mod-install", &Options::check_mod_install, {}},
         {"--check-language-install", &Options::check_language_install, {}},
@@ -2367,16 +2368,20 @@ int main() {
         "--force-capable goes with --check-photo"
     );
     expect(
+        parse({"--check-largest-map", "--force-capable"}).force_capable,
+        "--force-capable goes with --check-largest-map"
+    );
+    expect(
         rejection({"--force-capable"}) ==
                 "--force-capable is accepted only with --check-render-tiers, "
                 "--check-build-preview, --check-dialog-backdrop, --check-engine-settings, "
-                "--check-kill-board, --check-photo and "
-                "--check-underwater-features" &&
+                "--check-kill-board, --check-photo, --check-underwater-features and "
+                "--check-largest-map" &&
             rejection({"--force-capable", "--check-navigation"}) ==
                 "--force-capable is accepted only with --check-render-tiers, "
                 "--check-build-preview, --check-dialog-backdrop, --check-engine-settings, "
-                "--check-kill-board, --check-photo and "
-                "--check-underwater-features",
+                "--check-kill-board, --check-photo, --check-underwater-features and "
+                "--check-largest-map",
         "--force-capable is refused without a check that takes it"
     );
     // A made-up monitor for checks: kept as named, for unattended runs only.
@@ -3279,16 +3284,16 @@ int main() {
         rejection({"--force-capable"}) ==
             "--force-capable is accepted only with --check-render-tiers, "
             "--check-build-preview, --check-dialog-backdrop, --check-engine-settings, "
-            "--check-kill-board, --check-photo and "
-            "--check-underwater-features",
+            "--check-kill-board, --check-photo, --check-underwater-features and "
+            "--check-largest-map",
         "--force-capable alone is refused"
     );
     expect(
         rejection({"--check-match-layers", "--force-capable"}) ==
             "--force-capable is accepted only with --check-render-tiers, "
             "--check-build-preview, --check-dialog-backdrop, --check-engine-settings, "
-            "--check-kill-board, --check-photo and "
-            "--check-underwater-features",
+            "--check-kill-board, --check-photo, --check-underwater-features and "
+            "--check-largest-map",
         "--force-capable with another check is refused"
     );
     // --native-density opens the window at the display's own density for
