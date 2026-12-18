@@ -2312,9 +2312,221 @@ void missing_options_artwork() {
     OA_CHECK(err.find("is not in this installation.") != std::string::npos);
 }
 
+/// Requires `line` in the launch's standard output.
+void require_line(int status, const std::string& out, const std::string& err, const char* line) {
+    if (status != 0 || out.find(line) == std::string::npos)
+        std::fprintf(stderr, "status %d\nstdout:\n%sstderr:\n%s", status, out.c_str(), err.c_str());
+    OA_CHECK(status == 0);
+    OA_CHECK(out.find(line) != std::string::npos);
+}
+
+/// The text after "sim hash " on the profile report.
+std::string sim_hash_of(const std::string& out) {
+    const std::string marker = "sim hash ";
+    const auto at = out.find(marker);
+    if (at == std::string::npos)
+        return {};
+    const auto start = at + marker.size();
+    const auto end = out.find_first_of(" ;\n", start);
+    return out.substr(start, end == std::string::npos ? std::string::npos : end - start);
+}
+
+/// Kingdoms ground, thirteen little-endian words, then the grids.
+/// Width 1282 is past the side the game ships. Height 32 keeps the 640x480
+/// play area inside the map (each cell is 16 pixels).
+std::string wide_ground() {
+    constexpr uint32_t width = 1282;
+    constexpr uint32_t height = 32;
+    constexpr uint32_t cells = width * height;
+    constexpr uint32_t tiles = (width / 2U) * (height / 2U);
+    constexpr uint32_t header = 13U * 4U;
+    const uint32_t heights_at = header;
+    const uint32_t features_at = heights_at + cells;
+    const uint32_t names_at = features_at + cells * 2U;
+    const uint32_t textures_at = names_at;
+    const uint32_t columns_at = textures_at + tiles * 4U;
+    const uint32_t rows_at = columns_at + tiles;
+    std::string bytes(static_cast<std::size_t>(rows_at + tiles), '\0');
+    const auto put = [&](uint32_t at, uint32_t value) {
+        bytes[at] = static_cast<char>(value);
+        bytes[at + 1U] = static_cast<char>(value >> 8U);
+        bytes[at + 2U] = static_cast<char>(value >> 16U);
+        bytes[at + 3U] = static_cast<char>(value >> 24U);
+    };
+    put(0, 0x00004000U);
+    put(4, width);
+    put(8, height);
+    put(16, heights_at);
+    put(20, features_at);
+    put(24, names_at);
+    put(32, textures_at);
+    put(36, columns_at);
+    put(40, rows_at);
+    for (uint32_t index = 0; index < cells; ++index) {
+        bytes[features_at + index * 2U] = static_cast<char>(0xff);
+        bytes[features_at + index * 2U + 1U] = static_cast<char>(0xff);
+    }
+    return bytes;
+}
+
+/// A raised profile lets a map past 1280 through the in-match ground load.
+/// The shipped side stops that load with the oversized sentence.
+void wide_ground_reaches_the_match() {
+    const auto game = oa::test::require_kingdoms_game_directory("a wide skirmish");
+    const TemporaryDirectory root("oa-kingdoms-wide-match");
+    const auto mod = root.path() / "mod";
+    constexpr std::string_view profile = "oamod: 1\n"
+                                         "id: wide-map\n"
+                                         "name: t\n"
+                                         "version: \"1\"\n"
+                                         "requires: {base: tak-30bb, catalogue: 1}\n"
+                                         "author: {name: unknown}\n"
+                                         "packaging: {revision: 1, date: 2026-10-04, packager: t}\n"
+                                         "limits: {map-side: 2040}\n";
+    write_bytes(mod / "oamod.yaml", profile);
+    write_bytes(
+        mod / "maps" / "wide.ota",
+        "[GlobalHeader]{kingdom=nosuch;[Map Data]{Type=Network 1;[specials]{"
+        "[special0]{specialwhat=StartPos1;XPos=0;ZPos=0;}"
+        "[special1]{specialwhat=StartPos2;XPos=1;ZPos=0;}}}}"
+    );
+    write_bytes(mod / "maps" / "wide.tnt", wide_ground());
+    oa::kingdoms::app::Launch launch;
+    launch.folder = game;
+    launch.headless = true;
+    launch.mute = true;
+    launch.skip_intro = true;
+    launch.frame_limit = 1;
+    launch.mod_folder = mod;
+    launch.mod_file = mod / "oamod.yaml";
+    launch.terrain_map = "wide";
+    launch.match_ticks = 0;
+    launch.seed = 7;
+    launch.user_folder = root.path() / "user";
+    std::string out;
+    std::string err;
+    const int status = run_launch(launch, out, err);
+    constexpr std::string_view sentence = "This map is larger than this game plays.";
+    const bool sentence_seen =
+        out.find(sentence) != std::string::npos || err.find(sentence) != std::string::npos;
+    // The in-match load prints this after it reads the ground again. A stored
+    // side that was dropped names the oversized sentence instead.
+    const bool reloaded = out.find("Terrain: wide, 1282x32 cells\n") != std::string::npos &&
+                          (out.find("Stopped at ") != std::string::npos ||
+                           out.find("Terrain loaded:") != std::string::npos);
+    if (sentence_seen || !reloaded) {
+        std::fprintf(stderr, "status %d\nstdout:\n%sstderr:\n%s", status, out.c_str(), err.c_str());
+    }
+    OA_CHECK(!sentence_seen);
+    OA_CHECK(reloaded);
+}
+
+/// A version stub is enough for the map-side launch: the picker, not the menu.
+void map_side_on_stub() {
+    const TemporaryDirectory root("oa-kingdoms-map-side");
+    write_version_stub(root.path());
+    const auto mod = root.path() / "mod";
+    std::filesystem::create_directories(mod);
+    oa::kingdoms::app::Launch launch;
+    launch.folder = root.path();
+    launch.headless = true;
+    launch.mod_folder = mod;
+    launch.check_map_side = true;
+    std::string out;
+    std::string err;
+    const int base = run_launch(launch, out, err);
+    require_line(
+        base,
+        out,
+        err,
+        "map side check: the map picker left out Wide; "
+        "\"This map is larger than this game plays.\""
+    );
+    OA_CHECK(out.find("holds no oamod.yaml") != std::string::npos);
+
+    constexpr std::string_view head = "oamod: 1\n"
+                                      "id: wide-map\n"
+                                      "name: t\n"
+                                      "version: \"1\"\n"
+                                      "requires: {base: tak-30bb, catalogue: 1}\n"
+                                      "author: {name: unknown}\n"
+                                      "packaging: {revision: 1, date: 2026-10-04, packager: t}\n";
+    write_bytes(mod / "oamod.yaml", std::string(head) + "limits: {map-side: 2040}\n");
+    launch.mod_file = mod / "oamod.yaml";
+    const int high = run_launch(launch, out, err);
+    require_line(high, out, err, "map side check: the map picker kept Wide at 2040");
+    OA_CHECK(out.find("mod profile wide-map") != std::string::npos);
+
+    std::string foreign(head);
+    const auto at = foreign.find("tak-30bb");
+    OA_CHECK(at != std::string::npos);
+    if (at != std::string::npos)
+        foreign.replace(at, std::string("tak-30bb").size(), "ta-3.1c");
+    write_bytes(mod / "oamod.yaml", foreign + "limits: {map-side: 2040}\n");
+    const int other = run_launch(launch, out, err);
+    if (other != 1 || err.find("the mod profile cannot be used:") == std::string::npos)
+        std::fprintf(stderr, "status %d\nstdout:\n%sstderr:\n%s", other, out.c_str(), err.c_str());
+    OA_CHECK(other == 1);
+    OA_CHECK(err.find("the mod profile cannot be used:") != std::string::npos);
+    OA_CHECK(err.find("Total Annihilation") != std::string::npos);
+}
+
+/// A preferences file changes the profile the map-side launch resolves.
+void preferences_reach_the_profile() {
+    const TemporaryDirectory root("oa-kingdoms-profile-preferences");
+    write_version_stub(root.path());
+    const auto mod = root.path() / "mod";
+    std::filesystem::create_directories(mod);
+    constexpr std::string_view profile =
+        "oamod: 1\n"
+        "id: wide-map\n"
+        "name: t\n"
+        "version: \"1\"\n"
+        "requires: {base: tak-30bb, catalogue: 1}\n"
+        "author: {name: unknown}\n"
+        "packaging: {revision: 1, date: 2026-10-04, packager: t}\n"
+        "limits: {map-side: 2040, units-per-player: {default: 100, min: 20, max: 500}}\n"
+        "settings: {limits.units-per-player: {registry: FavoriteUnitsPerPlayer}}\n";
+    write_bytes(mod / "oamod.yaml", profile);
+    oa::kingdoms::app::Launch launch;
+    launch.folder = root.path();
+    launch.headless = true;
+    launch.mod_folder = mod;
+    launch.mod_file = mod / "oamod.yaml";
+    launch.check_map_side = true;
+    std::string plain_out;
+    std::string plain_err;
+    const int plain = run_launch(launch, plain_out, plain_err);
+    require_line(plain, plain_out, plain_err, "map side check: the map picker kept Wide at 2040");
+    const auto plain_hash = sim_hash_of(plain_out);
+    const auto preferences = root.path() / "preferences.conf";
+    oa::platform::preferences::save(
+        preferences, {{"Total Annihilation|FavoriteUnitsPerPlayer", "300"}}
+    );
+    launch.preferences_file = preferences;
+    std::string bound_out;
+    std::string bound_err;
+    const int bound = run_launch(launch, bound_out, bound_err);
+    require_line(bound, bound_out, bound_err, "map side check: the map picker kept Wide at 2040");
+    const auto bound_hash = sim_hash_of(bound_out);
+    if (plain_hash.empty() || plain_hash == bound_hash) {
+        std::fprintf(
+            stderr,
+            "plain %s\nbound %s\nstdout:\n%sstderr:\n%s",
+            plain_hash.c_str(),
+            bound_hash.c_str(),
+            bound_out.c_str(),
+            bound_err.c_str()
+        );
+    }
+    OA_CHECK(!plain_hash.empty());
+    OA_CHECK(plain_hash != bound_hash);
+}
+
 int main(int argc, char** argv) {
     if (oa::test::game_data_requested(argc, argv)) {
         missing_options_artwork();
+        wide_ground_reaches_the_match();
         return oa::test::check_exit_status();
     }
     edition_selection();
@@ -2393,8 +2605,9 @@ int main(int argc, char** argv) {
         " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
         "--preferences-file, --headless-check, --frames, --snapshot, --input-events, --terrain, "
         "--match-ticks, --seed, --trace-digest, --give-orders, --resolution, --play-demo, "
-        "--mutator, --no-mutators, --user-folder, --host and --join.";
-    for (const char* word : {"--mod", "--content", "--record", "--trace-units"}) {
+        "--mutator, --no-mutators, --user-folder, --host, --join, --mod, --mod-dir and "
+        "--check-map-side.";
+    for (const char* word : {"--content", "--record", "--trace-units"}) {
         const int refused = run_options(empty.path(), {"--game", word}, out, err);
         expect_refused(
             refused, out, err, std::string("Kingdoms cannot do what ") + word + takes_only, 2
@@ -2428,8 +2641,30 @@ int main(int argc, char** argv) {
     auto listed_options = honoured;
     listed_options.push_back("--host");
     listed_options.push_back("--join");
+    listed_options.push_back("--mod");
+    listed_options.push_back("--mod-dir");
+    listed_options.push_back("--check-map-side");
     const auto listed = oa::kingdoms::app::honoured_options();
     OA_CHECK(std::vector<std::string>(listed.begin(), listed.end()) == listed_options);
+
+    const int bare = run_options(empty.path(), {"--check-map-side"}, out, err);
+    expect_refused(
+        bare,
+        out,
+        err,
+        "Kingdoms takes --check-map-side with --headless-check and a mod folder (--mod-dir).",
+        2
+    );
+    const int with_host = run_options(empty.path(), {"--check-map-side", "--host"}, out, err);
+    expect_refused(
+        with_host,
+        out,
+        err,
+        "Kingdoms takes --check-map-side on its own, not with --host or --join.",
+        2
+    );
+    map_side_on_stub();
+    preferences_reach_the_profile();
 
     const TemporaryDirectory stub("oa-kingdoms-no-menu");
     write_version_stub(stub.path());

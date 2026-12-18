@@ -28,6 +28,7 @@ src/app/game-files shared
 src/app/game-switch shared
 src/app/games composition
 src/app/mcp shared
+src/app/mod-profile shared
 src/app/netgame totala
 src/app/package-install shared
 src/app/shell shared

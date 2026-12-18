@@ -2232,7 +2232,8 @@ void AssetStore::mark_loose_shadows() {
         return;
     auto updated = std::make_shared<PackLayer>(*current);
     for (auto& entry : updated->entries)
-        entry.hidden = !archives_only_ && loose_path(entry.path).has_value();
+        entry.hidden = archives_only_ ? layered_loose_path(entry.path).has_value()
+                                      : loose_path(entry.path).has_value();
     const base::threads::LockGuard guard(pack_layer_->lock);
     if (pack_layer_->layer == current)
         pack_layer_->layer = std::move(updated);
@@ -2276,6 +2277,11 @@ const HpiArchive& AssetStore::mounted(std::size_t index) const {
 }
 
 std::optional<std::filesystem::path> AssetStore::loose_path(std::string_view resource) const {
+    return loose_in_roots(resource, loose_roots_.size());
+}
+
+std::optional<std::filesystem::path>
+AssetStore::loose_in_roots(std::string_view resource, std::size_t root_count) const {
     note_lookup(resource);
     if (resource.empty() || resource.front() == '/' || resource.front() == '\\' ||
         resource.find(':') != std::string_view::npos ||
@@ -2284,10 +2290,18 @@ std::optional<std::filesystem::path> AssetStore::loose_path(std::string_view res
     const auto key = normalized_path(resource);
     if (hidden_at_top(first_part(key)))
         return std::nullopt;
-    for (std::size_t root = 0; root < loose_roots_.size(); ++root)
+    const std::size_t end = std::min(root_count, loose_roots_.size());
+    for (std::size_t root = 0; root < end; ++root)
         if (auto found = loose_path_in(root, key))
             return found;
     return std::nullopt;
+}
+
+std::optional<std::filesystem::path>
+AssetStore::layered_loose_path(std::string_view resource) const {
+    if (!archives_only_ || loose_roots_.size() < 2)
+        return std::nullopt;
+    return loose_in_roots(resource, loose_roots_.size() - 1);
 }
 
 std::optional<std::filesystem::path>
@@ -2416,9 +2430,12 @@ std::optional<AssetData> AssetStore::read_present_skipping(
         return MutatorLayerOps::read_entry(*hit.layer, *hit.decision.entry);
     }
     const bool skip_loose = archives_only_ && loose == LoosePolicy::skip_when_keyed;
-    if (skip_loose)
-        note_lookup(resource);
-    else if (const auto path = loose_path(resource))
+    if (skip_loose) {
+        if (const auto path = layered_loose_path(resource))
+            return AssetData{read_loose(*path), *path, false};
+        if (loose_roots_.size() < 2)
+            note_lookup(resource);
+    } else if (const auto path = loose_path(resource))
         return AssetData{read_loose(*path), *path, false};
     if (const auto found = archived_node(resource, skipped)) {
         const auto& mounted = mounts_[found->mount];
@@ -2465,9 +2482,12 @@ AssetStore::providing_archive(std::string_view resource) const {
         note_mutator(observer_, resource, hit.decision.owner(), hit.decision.hidden());
         return std::nullopt;
     }
-    if (archives_only_)
-        note_lookup(resource);
-    else if (loose_path(resource))
+    if (archives_only_) {
+        if (layered_loose_path(resource))
+            return std::nullopt;
+        if (loose_roots_.size() < 2)
+            note_lookup(resource);
+    } else if (loose_path(resource))
         return std::nullopt;
     if (const auto found = archived_node(resource, nullptr))
         return mounts_[found->mount].path;
@@ -2504,7 +2524,8 @@ bool AssetStore::mount_pack_layer(PackLayerSpec spec, std::string* error) {
         return false;
     }
     for (auto& entry : built->entries)
-        entry.hidden = !archives_only_ && loose_path(entry.path).has_value();
+        entry.hidden = archives_only_ ? layered_loose_path(entry.path).has_value()
+                                      : loose_path(entry.path).has_value();
     built->serial = next_pack_serial();
     const base::threads::LockGuard guard(pack_layer_->lock);
     if (pack_layer_->layer) {
@@ -2629,9 +2650,12 @@ Provider AssetStore::provider(std::string_view resource, LoosePolicy loose) cons
         return MutatorLayerOps::provider_of(*hit.layer, *hit.decision.entry);
     }
     const bool skip_loose = archives_only_ && loose == LoosePolicy::skip_when_keyed;
-    if (skip_loose)
-        note_lookup(resource);
-    else if (const auto path = loose_path(resource))
+    if (skip_loose) {
+        if (const auto path = layered_loose_path(resource))
+            return {ProviderKind::loose, *path, "loose:" + utf8_text(*path)};
+        if (loose_roots_.size() < 2)
+            note_lookup(resource);
+    } else if (const auto path = loose_path(resource))
         return {ProviderKind::loose, *path, "loose:" + utf8_text(*path)};
     if (const auto found = archived_node(resource, nullptr)) {
         const auto& path = mounts_[found->mount].path;
@@ -2750,10 +2774,18 @@ std::vector<FoundEntry> AssetStore::find(std::string_view pattern, FindScope sco
         MutatorLayerOps::append_matches(found, *mutator, directory, spec);
     if (layer_start && !scope.continue_into_mounts)
         return found;
-    const bool list_loose =
-        !archives_only_ || (greatest_stamp_ && scope.loose == LoosePolicy::prefer_loose);
+    // A key hides loose files in the game folder. Folders layered above it
+    // still list, which is how a mod folder replaces one file.
+    std::size_t loose_listed = 0;
+    if (!archives_only_ || scope.loose == LoosePolicy::prefer_loose)
+        loose_listed = loose_roots_.size();
+    else if (!loose_roots_.empty())
+        loose_listed = loose_roots_.size() - 1;
+    const bool list_loose = loose_listed != 0;
     if (greatest_stamp_ && (loose_start || layer_start) && scope.continue_into_mounts) {
-        append_kingdoms_rows(found, directory, spec, list_loose, mutator.get(), hidden_noted);
+        append_kingdoms_rows(
+            found, directory, spec, list_loose, mutator.get(), hidden_noted, loose_listed
+        );
         if (scope.include_pack_layer) {
             FindScope pack_scope = scope;
             pack_scope.first_mount = static_cast<int>(mounts_.size());
@@ -2805,7 +2837,8 @@ void AssetStore::append_kingdoms_rows(
     std::string_view spec,
     bool list_loose,
     const MutatorLayer* mutator,
-    std::unordered_set<std::string>& hidden_noted
+    std::unordered_set<std::string>& hidden_noted,
+    std::size_t loose_root_count
 ) const {
     struct Row {
         FoundEntry entry{};
@@ -2866,14 +2899,17 @@ void AssetStore::append_kingdoms_rows(
     if (list_loose) {
         std::vector<std::filesystem::path> folders;
         const bool roots = directory.empty();
+        const std::size_t count = std::min(loose_root_count, loose_roots_.size());
         if (roots) {
-            folders = loose_roots_;
+            folders.assign(
+                loose_roots_.begin(), loose_roots_.begin() + static_cast<std::ptrdiff_t>(count)
+            );
         } else {
             const std::string trimmed(directory.substr(0, directory.size() - 1));
             if (!trimmed.empty() && trimmed.find(':') == std::string::npos) {
                 const auto key = normalized_path(trimmed);
-                for (const auto& root : loose_roots_)
-                    if (auto folder = find_loose_directory(root, key))
+                for (std::size_t index = 0; index < count; ++index)
+                    if (auto folder = find_loose_directory(loose_roots_[index], key))
                         folders.push_back(std::move(*folder));
             }
         }
@@ -3006,19 +3042,29 @@ ResourceFile* AssetStore::open(std::string_view resource, LoosePolicy loose) con
         return MutatorLayerOps::open_entry(hit.layer, *hit.decision.entry);
     }
     const bool skip_loose = archives_only_ && loose == LoosePolicy::skip_when_keyed;
-    if (skip_loose) {
-        note_lookup(resource);
-    } else if (const auto path = loose_path(resource)) {
+    const auto open_loose = [](const std::filesystem::path& path) -> ResourceFile* {
         auto* file = new ResourceFile;
-        file->loose.open(*path, std::ios::binary);
-        if (file->loose) {
-            std::error_code error;
-            const auto size = std::filesystem::file_size(*path, error);
-            file->loose_size =
-                error ? 0 : static_cast<uint32_t>(std::min<uintmax_t>(size, 0xFFFFFFFFU));
-            return file;
+        file->loose.open(path, std::ios::binary);
+        if (!file->loose) {
+            delete file;
+            return nullptr;
         }
-        delete file;
+        std::error_code error;
+        const auto size = std::filesystem::file_size(path, error);
+        file->loose_size =
+            error ? 0 : static_cast<uint32_t>(std::min<uintmax_t>(size, 0xFFFFFFFFU));
+        return file;
+    };
+    if (skip_loose) {
+        if (const auto path = layered_loose_path(resource)) {
+            if (ResourceFile* file = open_loose(*path))
+                return file;
+        } else if (loose_roots_.size() < 2) {
+            note_lookup(resource);
+        }
+    } else if (const auto path = loose_path(resource)) {
+        if (ResourceFile* file = open_loose(*path))
+            return file;
     }
     if (const auto found = archived_node(resource, nullptr)) {
         const auto& mounted = mounts_[found->mount];

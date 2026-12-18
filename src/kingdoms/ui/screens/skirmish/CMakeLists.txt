@@ -34,6 +34,13 @@ if(BUILD_TESTING)
   foreach(test IN ITEMS room dialogs)
     target_link_libraries(oa-kingdoms-ui-screens-skirmish-${test}-test PRIVATE oa-kingdoms-app)
   endforeach()
+  add_executable(oa-kingdoms-ui-screens-skirmish-map-side-test tests/map_picker_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-screens-skirmish-map-side-test PRIVATE
+    oa-kingdoms-ui-screens-skirmish oa-data-limits oa-formats-tnt oa-test-support oa-test-game-data
+    oa-options)
+  add_test(NAME kingdoms-ui-screens-skirmish-map-side
+    COMMAND oa-kingdoms-ui-screens-skirmish-map-side-test)
+  oa_kingdoms_game_data_tests(kingdoms-ui-screens-skirmish-map-side)
   add_executable(oa-kingdoms-ui-screens-skirmish-slider-test tests/slider_test.cpp)
   target_link_libraries(oa-kingdoms-ui-screens-skirmish-slider-test PRIVATE
     oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-gui oa-kingdoms-app oa-test-support oa-options)

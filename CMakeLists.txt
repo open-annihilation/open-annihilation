@@ -405,6 +405,20 @@ target_link_libraries(oa-app-headers INTERFACE oa-base-sha256 oa-data-languages 
   oa-data-mod-profile oa-data-enhanced-mode oa-data-brain-library oa-ui-engine-settings oa-ui-pad-controls
   oa-platform-game-installs oa-platform-shims oa-ui-kit oa-ui-screen-registry
   oa-data-content-bundles)
+# The shared mod profile loader (src/app/mod-profile): a folder's oamod.yaml,
+# the settings it binds, and the --mod and --print-profile options. One
+# loader for every game. Total Annihilation's archive discovery is
+# discovery_plan_of in oa/app/mod_profile_loader.hpp. The Library's summary
+# of a mod folder stays in the game-directory library. That library is
+# created first: the loader's test links it, and its own link waits until
+# the loader exists.
+add_library(oa-app-game-directory src/app/game_directory.cpp src/app/demo_installer.cpp
+  src/app/mod_summary.cpp)
+add_library(oa::app::game_directory ALIAS oa-app-game-directory)
+add_subdirectory(src/app/mod-profile)
+# The Total Annihilation header includes the shared loader, so a target that
+# includes that header needs this directory.
+target_link_libraries(oa-app-headers INTERFACE oa-app-mod-profile)
 # oa-game's command line, which the option tests parse without a running app.
 add_library(oa-app-game-options src/app/startup.cpp)
 add_library(oa::app::game_options ALIAS oa-app-game-options)
@@ -417,22 +431,12 @@ target_link_libraries(oa-app-game-options PUBLIC oa-ui-frontend-renderer oa-ui-f
 # oa-game's game folder: --game-dir, the remembered folder, a folder found
 # where Steam, Heroic or Lutris put it, or the folder dialog's choice, the
 # installation checks, and the installer of the Total Annihilation demo
-# (1997) recognised and its archive unpacked.
-add_library(oa-app-game-directory src/app/game_directory.cpp src/app/demo_installer.cpp)
-add_library(oa::app::game_directory ALIAS oa-app-game-directory)
+# (1997) recognised and its archive unpacked. The library itself is created
+# above, before the shared loader's test.
 target_link_libraries(oa-app-game-directory PUBLIC oa-app-headers oa-base-sha256 oa-platform-preferences
   oa-app-mod-profile oa-platform-game-installs oa-data-content-bundles
-  PRIVATE oa-formats-hpi oa-formats-pe oa-formats-zip oa-formats-installshield oa-platform-shims oa-options)
-# oa-game's mod profile: a folder's oamod.yaml found and resolved with the
-# settings it binds, the mod folders a game folder offers, the layout and
-# discovery a profile sets, the --mod and --print-profile options, and the
-# Library's summary of a mod folder: its title, version and description, and
-# its badge decoded.
-add_library(oa-app-mod-profile src/app/mod_profile_loader.cpp src/app/mod_folder.cpp
-  src/app/mod_summary.cpp)
-add_library(oa::app::mod_profile ALIAS oa-app-mod-profile)
-target_link_libraries(oa-app-mod-profile PUBLIC oa-app-headers oa-data-mod-profile oa-data-defs
-  oa-formats-hpi oa-platform-preferences PRIVATE oa-formats-png oa-options)
+  PRIVATE oa-formats-hpi oa-formats-pe oa-formats-zip oa-formats-installshield oa-formats-png
+  oa-platform-shims oa-options)
 # Bringing the player's game files into the game's own storage, with no SDL:
 # the files copied and left out, the name check, the plan, the space it
 # needs, the listing and the copy on worker threads, the state file, the
@@ -1003,17 +1007,12 @@ if(BUILD_TESTING)
   add_executable(oa-game-options-test src/app/startup_test.cpp)
   target_link_libraries(oa-game-options-test PRIVATE oa-app-game-options oa-data-enhanced-mode oa-options)
   add_test(NAME game-options COMMAND oa-game-options-test)
-  # A folder's profile found without case, the profile printed with its
-  # hashes, and the errors of one the engine cannot use.
-  add_executable(oa-app-mod-profile-test src/app/mod_profile_loader_test.cpp)
-  target_link_libraries(oa-app-mod-profile-test PRIVATE oa-app-mod-profile oa-test-support oa-options)
-  add_test(NAME app-mod-profile COMMAND oa-app-mod-profile-test)
   # Mod folders' summaries over scratch folders: a profile's name, version and
   # description, a folder without a profile or with a damaged one, and
   # badges of each colour type, scaled down, damaged or too large.
   add_executable(oa-app-mod-summary-test src/app/mod_summary_test.cpp)
-  target_link_libraries(oa-app-mod-summary-test PRIVATE oa-app-mod-profile oa-formats-png oa-test-support
-    oa-options)
+  target_link_libraries(oa-app-mod-summary-test PRIVATE oa-app-game-directory oa-app-mod-profile
+    oa-formats-png oa-test-support oa-options)
   add_test(NAME app-mod-summary COMMAND oa-app-mod-summary-test)
   # A copy of a 0.7 home folder, written as that release wrote it. The
   # engine's own lookups find the preferences, the saved games and the
@@ -7032,6 +7031,25 @@ add_subdirectory(src/formats/gui)
 add_subdirectory(src/formats/palette-sets)
 add_subdirectory(src/formats/tsf)
 add_subdirectory(src/kingdoms/app)
+if(BUILD_TESTING AND IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}" AND TARGET oa-game AND TARGET oa-tool)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    # A raised map side, one unit value from a mod folder, and the picker
+    # line each launch prints. The checks run oa-game, not this directory's
+    # build tree.
+    oa_add_kingdoms_native_check(native-kingdoms-map-side-base ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_map_side.py" base
+      $<TARGET_FILE:oa-game>)
+    oa_add_kingdoms_native_check(native-kingdoms-map-side-raised ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_map_side.py" raised
+      $<TARGET_FILE:oa-game>)
+    oa_add_kingdoms_native_check(native-kingdoms-mod-unit ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_mod_unit.py"
+      $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
+    set_tests_properties(native-kingdoms-map-side-base native-kingdoms-map-side-raised
+      native-kingdoms-mod-unit PROPERTIES TIMEOUT 600)
+  endif()
+endif()
 add_subdirectory(src/kingdoms/app/extension)
 add_subdirectory(src/kingdoms/audio/music)
 add_subdirectory(src/kingdoms/audio/sound)

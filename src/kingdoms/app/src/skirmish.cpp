@@ -822,6 +822,8 @@ struct Setup {
     LanRoom* room{};
     /// Canonical loadout text recorded with a match save. Empty writes no account.
     std::string mutator_loadout;
+    /// The side this match plays. Null is the side the original game ships.
+    const oa::data::limits::MapSide* map_side{};
 
     Setup(AssetStore& store, MatchState& state);
     ~Setup();
@@ -11078,7 +11080,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
                 terrain_random,
                 active.terrain,
                 active.terrain_hooks,
-                nullptr
+                active.map_side
             ) &&
             active.load_failure.empty())
             active.load_failure = "read_match_terrain";
@@ -14288,7 +14290,8 @@ std::string check_match(
     const ui::screens_skirmish::Battle* battle,
     const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
     const std::filesystem::path& mutators_folder,
-    bool no_mutators
+    bool no_mutators,
+    const oa::data::limits::MapSide* map_side
 ) {
     completed = false;
     if (battle && (battle->rules.unit_modulus < OA_KINGDOMS_UNIT_MODULUS_MIN ||
@@ -14299,6 +14302,7 @@ std::string check_match(
     auto state = lan ? nullptr : std::make_unique<MatchState>();
     auto setup = std::make_unique<Setup>(store, lan ? lan->state() : *state);
     setup->owned_state = std::move(state);
+    setup->map_side = map_side;
     if (!story && !lan && solo_rules)
         setup->rules = *solo_rules;
     if (live) {

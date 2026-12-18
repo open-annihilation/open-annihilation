@@ -13,9 +13,14 @@
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/screens_hud.hpp"
 
+#include "oa/app/mod_profile.hpp"
+#include "oa/data/limits.hpp"
+#include "oa/data/mod_profile.hpp"
+#include "oa/data/mod_profile/games.hpp"
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/data/mutators/pipeline.hpp"
 #include "oa/formats/oamut/manifest.hpp"
+#include "oa/formats/tnt.hpp"
 
 #include "campaign.hpp"
 #include "cinema.hpp"
@@ -1335,7 +1340,8 @@ bool open_setup(Runtime& runtime, std::string_view name) {
         runtime.options,
         [&runtime](const formats::gui::Widget& label, std::string& text) {
             wrap_caption(*runtime.store, *runtime.frame, runtime.pictures, label, text);
-        }
+        },
+        runtime.played_side()
     );
     const auto& current = page == setup::Page::players ? runtime.player_profiles.current
                           : page == setup::Page::room  ? runtime.setup_battle->map
@@ -1408,7 +1414,7 @@ void resume_finish(Runtime& runtime, const SkirmishFinish& position) {
         nullptr,
         {},
         nullptr,
-        nullptr,
+        runtime.played_side(),
         runtime.mutators,
         runtime.mutators_folder,
         runtime.no_mutators
@@ -1452,9 +1458,85 @@ void write_pending(Runtime& runtime);
 bool open_playback_menu(Runtime& runtime);
 void release_battle(Runtime& runtime);
 
+/// Writes a map past 1280 cells into the mod folder and asks the map picker.
+///
+/// Called from create_game when `--check-map-side` was given. The line is
+/// reported once and the menu is not opened.
+bool run_map_side_check(Runtime& runtime) {
+    namespace limits = oa::data::limits;
+    if (runtime.profile &&
+        (!runtime.profile->kingdoms ||
+         runtime.profile->kingdoms->limits.map_side.cells != limits::highest_map_side)) {
+        fail(runtime, "The profile's map side is not 2040.");
+        return false;
+    }
+    const auto maps = runtime.mod_folder / "maps";
+    std::error_code failure;
+    std::filesystem::create_directories(maps, failure);
+    if (failure) {
+        fail(runtime, "The mod folder's maps directory was not created.");
+        return false;
+    }
+    {
+        std::ofstream description(maps / "wide.ota", std::ios::binary);
+        description << "[GlobalHeader]\n{\nmissionname=Wide;\n}\n";
+        if (!description) {
+            fail(runtime, "Could not write maps/wide.ota.");
+            return false;
+        }
+    }
+    constexpr uint32_t side =
+        limits::base_map_side + oa::formats::tnt::layout::attribute_cells_per_tile_edge;
+    uint8_t header[12]{};
+    const auto put = [&](std::size_t at, uint32_t value) {
+        header[at] = static_cast<uint8_t>(value);
+        header[at + 1] = static_cast<uint8_t>(value >> 8U);
+        header[at + 2] = static_cast<uint8_t>(value >> 16U);
+        header[at + 3] = static_cast<uint8_t>(value >> 24U);
+    };
+    put(0, static_cast<uint32_t>(oa::formats::tnt::Version::kingdoms));
+    put(4, side);
+    put(8, side);
+    {
+        std::ofstream ground(maps / "wide.tnt", std::ios::binary);
+        ground.write(
+            reinterpret_cast<const char*>(header), static_cast<std::streamsize>(sizeof header)
+        );
+        if (!ground) {
+            fail(runtime, "Could not write maps/wide.tnt.");
+            return false;
+        }
+    }
+    runtime.store->mark_loose_shadows();
+    const auto names = setup::map_names(*runtime.store, true, runtime.played_side());
+    const bool raised = runtime.profile != nullptr;
+    const bool kept = std::ranges::find(names, "Wide") != names.end();
+    if (raised != kept) {
+        fail(
+            runtime,
+            raised ? "The map picker left out a map the profile allows."
+                   : "The map picker kept a map past 1280."
+        );
+        return false;
+    }
+    if (raised) {
+        runtime.map_side_report = "map side check: the map picker kept Wide at " +
+                                  std::to_string(limits::highest_map_side);
+    } else {
+        runtime.map_side_report = "map side check: the map picker left out Wide; \"" +
+                                  std::string(limits::oversized_map_sentence) + "\"";
+    }
+    return true;
+}
+
 bool create_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
-    runtime.store = std::make_unique<oa::AssetStore>(runtime.folder);
+    if (runtime.mod_folder.empty())
+        runtime.store = std::make_unique<oa::AssetStore>(runtime.folder);
+    else
+        runtime.store = std::make_unique<oa::AssetStore>(
+            std::vector<std::filesystem::path>{runtime.mod_folder, runtime.folder}
+        );
     auto plan = oa::kingdoms_discovery_plan();
     const auto& game = oa::platform::kingdoms();
     if (runtime.demo) {
@@ -1500,6 +1582,8 @@ bool create_game(void* context) {
     }
     if (play_sound)
         runtime.sound->open(*runtime.store, runtime.options);
+    if (runtime.check_map_side)
+        return run_map_side_check(runtime);
     if (!runtime.terrain_map.empty()) {
         if (runtime.script.random_start_locations)
             runtime.skirmish_rules.random_start_locations = *runtime.script.random_start_locations;
@@ -1524,7 +1608,7 @@ bool create_game(void* context) {
             &runtime.skirmish_rules,
             runtime.options.language(),
             nullptr,
-            nullptr,
+            runtime.played_side(),
             runtime.mutators,
             runtime.mutators_folder,
             runtime.no_mutators
@@ -1719,11 +1803,12 @@ bool list_maps(Runtime& runtime) {
     auto& maps = runtime.maps;
     for (const auto& entry : runtime.store->find("maps\\*.ota")) {
         const auto& file = entry.name;
-        if (file.size() > extension.size() &&
-            runtime.store
-                    ->provider("maps/" + file.substr(0, file.size() - extension.size()) + ".tnt")
-                    .kind != ProviderKind::none)
-            maps.push_back(file.substr(0, file.size() - extension.size()));
+        if (file.size() <= extension.size())
+            continue;
+        const auto stem = file.substr(0, file.size() - extension.size());
+        if (runtime.store->provider("maps/" + stem + ".tnt").kind != ProviderKind::none &&
+            setup::map_within_played_side(*runtime.store, stem, runtime.played_side()))
+            maps.push_back(stem);
     }
     for (const auto& root : runtime.store->loose_roots()) {
         for (const auto& path : kingdoms_map_packages(root)) {
@@ -1738,7 +1823,14 @@ bool list_maps(Runtime& runtime) {
                     continue;
                 const auto name =
                     file.substr(folder.size(), file.size() - folder.size() - extension.size());
-                if (opened.value->lookup("kmap/" + name + ".tnt"))
+                const auto ground = "kmap/" + name + ".tnt";
+                const auto index = opened.value->lookup(ground);
+                if (!index)
+                    continue;
+                const auto& node = opened.value->nodes()[*index];
+                if (!node.directory() && setup::package_map_within_played_side(
+                                             *opened.value, ground, node.size, runtime.played_side()
+                                         ))
                     maps.push_back(name);
             }
         }
@@ -1825,8 +1917,9 @@ bool prepare_setup(Runtime& runtime) {
             control.width <= runtime.screen.width && control.height <= runtime.screen.height) {
             const auto& name = runtime.viewing_map ? std::string(room->host_info().map_name)
                                                    : runtime.maps.at(runtime.map_list.selection);
-            runtime.map_picture =
-                map_preview(*runtime.store, name, control.width, control.height, nullptr);
+            runtime.map_picture = map_preview(
+                *runtime.store, name, control.width, control.height, runtime.played_side()
+            );
         }
         if (room && same_name(control.name.text, "MapName"))
             caption(control, room->host_info().map_name);
@@ -2711,7 +2804,7 @@ bool poll_room(Runtime& runtime) {
             nullptr,
             runtime.options.language(),
             nullptr,
-            nullptr,
+            runtime.played_side(),
             runtime.mutators,
             runtime.mutators_folder,
             runtime.no_mutators
@@ -2927,7 +3020,7 @@ bool resume_skirmish(Runtime& runtime, const char* path) {
         &runtime.skirmish_rules,
         runtime.options.language(),
         nullptr,
-        nullptr,
+        runtime.played_side(),
         runtime.mutators,
         runtime.mutators_folder,
         runtime.no_mutators
@@ -2970,7 +3063,7 @@ bool start_skirmish(Runtime& runtime) {
         &solo_rules(runtime),
         runtime.options.language(),
         edited,
-        nullptr,
+        runtime.played_side(),
         runtime.mutators,
         runtime.mutators_folder,
         runtime.no_mutators
@@ -3064,7 +3157,7 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         nullptr,
         runtime.options.language(),
         nullptr,
-        nullptr,
+        runtime.played_side(),
         runtime.mutators,
         runtime.mutators_folder,
         runtime.no_mutators
@@ -4277,6 +4370,8 @@ bool receive_input(void* context) {
     if (runtime.cinema.quit ||
         !another_frame(runtime.frame_limit, runtime.frames_drawn, runtime.window != nullptr))
         return false;
+    if (runtime.check_map_side)
+        return true;
     if (!runtime.terrain_map.empty())
         return runtime.play_demo.empty() ? true : deliver_playback_input(runtime);
     runtime.now = runtime.clock_ms();
@@ -4516,6 +4611,10 @@ bool step_game(void* context) {
 }
 
 void write_report(const Runtime& runtime) {
+    if (!runtime.map_side_report.empty()) {
+        std::cout << runtime.map_side_report << '\n' << std::flush;
+        return;
+    }
     std::cout << runtime.title << '\n' << "Archives mounted: " << runtime.archives_mounted << '\n';
     if (!runtime.terrain_map.empty()) {
         std::cout << runtime.terrain_report << std::flush;
@@ -4646,6 +4745,12 @@ Runtime::Runtime() : skirmish_rules(skirmish_settings()) {
 
 Runtime::~Runtime() = default;
 
+const oa::data::limits::MapSide* Runtime::played_side() const {
+    if (profile && profile->kingdoms)
+        return &profile->kingdoms->limits.map_side;
+    return nullptr;
+}
+
 oa::app::GameHooks Runtime::game_hooks() {
     oa::app::GameHooks hooks;
     hooks.context = this;
@@ -4689,7 +4794,54 @@ void write_game_options(
     values = options.preference_entries();
 }
 
+/// Resolves the mod profile for this Kingdoms run, as the shared start does.
+///
+/// Called from started on a full installation. Nothing is read when the run
+/// names neither a mod folder nor a profile file.
+void bind_played_profile(Runtime& runtime) {
+    if (runtime.mod_folder.empty() && runtime.mod_file.empty())
+        return;
+    std::vector<std::filesystem::path> folders;
+    if (!runtime.mod_folder.empty())
+        folders.push_back(runtime.mod_folder);
+    folders.push_back(runtime.folder);
+    oa::platform::preferences::Values loaded;
+    const oa::platform::preferences::Values* preferences = nullptr;
+    if (runtime.preferences_file) {
+        // A missing file loads no entries, the same as passing none.
+        loaded = oa::platform::preferences::load(*runtime.preferences_file);
+        preferences = &loaded;
+    }
+    const oa::app::ModChoice choice{
+        runtime.mod_folder,
+        runtime.mod_file,
+        false,
+        preferences,
+        std::string(oa::data::mod_profile::kingdoms_base_game_id),
+    };
+    const oa::app::FolderProfile resolved = oa::app::resolve_folder_profile(folders, choice);
+    if (!resolved.errors.empty()) {
+        std::string message = "the mod profile cannot be used:";
+        for (const auto& error : resolved.errors)
+            message += "\n  " + error;
+        throw std::runtime_error(message);
+    }
+    if (resolved.profile) {
+        oa::app::report_mod_profile(*resolved.profile, resolved.warnings, std::cout);
+        runtime.profile = resolved.profile;
+    } else if (!runtime.mod_folder.empty()) {
+        std::cout << "Kingdoms: the mod folder " << oa::platform::path_to_utf8(runtime.mod_folder)
+                  << " holds no oamod.yaml; its files are layered over the game folder.\n";
+    }
+}
+
 int started(const Launch& launch) {
+    if (launch.check_map_side && (!launch.headless || launch.mod_folder.empty())) {
+        write_problem(
+            "Kingdoms takes --check-map-side with --headless-check and a mod folder (--mod-dir)."
+        );
+        return 2;
+    }
     if (const auto* finish = launch.finish;
         finish && (!finish->desktop || !finish->resolve || finish->game.finish_clock >= 0)) {
         write_problem("The skirmish needs its active desktop, players and a fresh finish wait.");
@@ -4779,6 +4931,13 @@ int started(const Launch& launch) {
     runtime.ground.presenter = launch.ground;
     runtime.play_demo = launch.play_demo;
     runtime.folder = launch.folder;
+    runtime.mod_file = launch.mod_file;
+    runtime.check_map_side = launch.check_map_side;
+    if (!launch.mod_folder.empty()) {
+        std::error_code absolute_error;
+        const auto absolute = std::filesystem::absolute(launch.mod_folder, absolute_error);
+        runtime.mod_folder = (absolute_error ? launch.mod_folder : absolute).lexically_normal();
+    }
     runtime.profiles = launch.profiles;
     if (launch.clock_ms)
         runtime.clock_ms = launch.clock_ms;
@@ -4916,11 +5075,16 @@ int started(const Launch& launch) {
         runtime.problem =
             "The folder " + oa::platform::path_to_utf8(runtime.folder) + " does not exist.";
     else if (!oa::inspect_kingdoms_install(runtime.folder).present) {
-        runtime.demo = true;
-        drive_game(runtime);
+        if (runtime.check_map_side)
+            runtime.problem = "The map side check needs the full Kingdoms installation.";
+        else {
+            runtime.demo = true;
+            drive_game(runtime);
+        }
     } else {
         // Active for this run. An empty registration leaves the printed report unchanged.
         [[maybe_unused]] const RunningExtensions online;
+        bind_played_profile(runtime);
         drive_game(runtime);
     }
     if (!runtime.reported || runtime.failed) {
@@ -5000,12 +5164,12 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 21> kHonouredOptions{
-    "--game",           "--game-dir", "--skip-intro",   "--mute",         "--preferences-file",
-    "--headless-check", "--frames",   "--snapshot",     "--input-events", "--terrain",
-    "--match-ticks",    "--seed",     "--trace-digest", "--give-orders",  "--resolution",
-    "--play-demo",      "--mutator",  "--no-mutators",  "--user-folder",  "--host",
-    "--join",
+constexpr std::array<std::string_view, 24> kHonouredOptions{
+    "--game",           "--game-dir", "--skip-intro",   "--mute",           "--preferences-file",
+    "--headless-check", "--frames",   "--snapshot",     "--input-events",   "--terrain",
+    "--match-ticks",    "--seed",     "--trace-digest", "--give-orders",    "--resolution",
+    "--play-demo",      "--mutator",  "--no-mutators",  "--user-folder",    "--host",
+    "--join",           "--mod",      "--mod-dir",      "--check-map-side",
 };
 
 } // namespace
@@ -5024,7 +5188,8 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
             " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
             "--preferences-file, --headless-check, --frames, --snapshot, --input-events, "
             "--terrain, --match-ticks, --seed, --trace-digest, --give-orders, --resolution, "
-            "--play-demo, --mutator, --no-mutators, --user-folder, --host and --join."
+            "--play-demo, --mutator, --no-mutators, --user-folder, --host, --join, --mod, "
+            "--mod-dir and --check-map-side."
         );
         write_problem(message);
         return 2;
@@ -5042,6 +5207,12 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     }
     const bool host = std::ranges::find(facts.command_words, "--host") != facts.command_words.end();
     const bool join = std::ranges::find(facts.command_words, "--join") != facts.command_words.end();
+    const bool check_map_side =
+        std::ranges::find(facts.command_words, "--check-map-side") != facts.command_words.end();
+    if (check_map_side && (host || join)) {
+        write_problem("Kingdoms takes --check-map-side on its own, not with --host or --join.");
+        return 2;
+    }
     if (host || join) {
         if (!facts.headless || host == join || (join && facts.join_address.empty()) ||
             facts.frame_limit || !facts.input_events.empty() || !facts.snapshot.empty() ||
@@ -5099,6 +5270,9 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         if (!facts.user_folder->empty())
             launch.user_folder = *facts.user_folder;
     }
+    launch.mod_folder = facts.mod_folder;
+    launch.mod_file = facts.mod_file;
+    launch.check_map_side = check_map_side;
     return run(launch);
 }
 

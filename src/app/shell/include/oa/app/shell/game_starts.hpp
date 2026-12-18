@@ -55,8 +55,9 @@ struct GameStartFacts {
     int match_height{};
     /// Recording named by `--play-demo`, empty when that option was not given.
     std::filesystem::path play_demo{};
-    /// The Kingdoms mod folder stored for the next Kingdoms start. Empty when
-    /// none is stored. The running game does not mount this folder yet.
+    /// The Kingdoms mod folder: `--mod-dir` when given, else the stored
+    /// preference. Empty when none. The running game mounts it over the game
+    /// data before units, maps and menus are read.
     std::filesystem::path mod_folder{};
     /// Mutators named by `--mutator`, in the order given, as the player wrote
     /// them. Empty plays none.
@@ -68,6 +69,9 @@ struct GameStartFacts {
     bool no_mutators{false};
     /// The folder `--user-folder` named. Empty uses the player's own folder.
     std::optional<std::filesystem::path> user_folder{};
+    /// The profile file `--mod` named for Kingdoms. Empty resolves the mod
+    /// folder's own oamod.yaml, or none.
+    std::filesystem::path mod_file{};
 };
 
 /// One game the build can start.

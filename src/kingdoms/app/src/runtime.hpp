@@ -39,6 +39,10 @@
 #include <utility>
 #include <vector>
 
+namespace oa::data::mod_profile {
+struct ModProfile;
+}
+
 namespace oa::kingdoms::app {
 
 struct MatchFinish;
@@ -101,6 +105,16 @@ struct Runtime {
     std::filesystem::path mutators_folder{};
     /// True when `--no-mutators` refused the list: a saved account is not applied.
     bool no_mutators{false};
+    /// The mod folder layered over the game data. Empty plays the installation.
+    std::filesystem::path mod_folder{};
+    /// The profile file `--mod` named. Empty resolves the folder's own file.
+    std::filesystem::path mod_file{};
+    /// The profile this run plays. Null plays the side the original game ships.
+    std::shared_ptr<const oa::data::mod_profile::ModProfile> profile{};
+    /// True when `--check-map-side` was given.
+    bool check_map_side{false};
+    /// The map side check's one line. Empty when that check did not run.
+    std::string map_side_report{};
     std::unique_ptr<PausedBattle> paused{};
     int32_t battle_x{};
     int32_t battle_y{};
@@ -244,6 +258,12 @@ struct Runtime {
 
     /// Binds the shell to this run, which must outlive the session.
     [[nodiscard]] oa::app::GameHooks game_hooks();
+
+    /// The side this run plays, or null for the side the original game ships.
+    ///
+    /// app.cpp passes it to every match, preview and map list that used to
+    /// play with no profile.
+    [[nodiscard]] const oa::data::limits::MapSide* played_side() const;
 };
 
 } // namespace oa::kingdoms::app

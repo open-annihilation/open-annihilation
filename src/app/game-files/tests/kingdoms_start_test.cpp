@@ -45,6 +45,10 @@ struct NamedStart {
     enum class Route { folder, demo };
     Route game_files_route{Route::folder};
     fs::path game_files_source{};
+    /// --mod-dir, empty when this start did not name one.
+    fs::path mod_dir{};
+    /// --mod, empty when this start did not name a profile file.
+    fs::path mod_file{};
 };
 
 /// The choices and observations shared by the two callbacks.
@@ -70,6 +74,9 @@ struct Run {
     int match_height{};
     fs::path events{};
     std::optional<std::size_t> frames{};
+    /// The mod folder and profile file the start handed to Kingdoms.
+    fs::path mod_folder{};
+    fs::path mod_file{};
 };
 
 Run run;
@@ -101,6 +108,8 @@ int play(const GameStartFacts& facts) {
     run.match_height = facts.match_height;
     run.events = facts.input_events;
     run.frames = facts.frame_limit;
+    run.mod_folder = facts.mod_folder;
+    run.mod_file = facts.mod_file;
     return 17;
 }
 
@@ -166,6 +175,41 @@ void explicit_start(const fs::path& root) {
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
     OA_CHECK(!run.asked && run.folder.empty());
     OA_CHECK(!run.preferences_file);
+    options.game = "kingdoms";
+    options.game_dir = root / "named";
+    options.unattended = false;
+    options.mod_dir = root / "layered";
+    options.mod_file = root / "layered" / "oamod.yaml";
+    options.preferences_file.reset();
+    run = {};
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(run.mod_folder == options.mod_dir);
+    OA_CHECK(run.mod_file == options.mod_file);
+    const auto stored = root / "stored-mod";
+    const auto file = root / "mods.conf";
+    prefs::Values values;
+    remember_kingdoms_mod_directory(values, stored);
+    prefs::save(file, values);
+    options.mod_dir.clear();
+    options.mod_file.clear();
+    options.preferences_file = file;
+    run = {};
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(run.mod_folder == fs::absolute(stored).lexically_normal());
+    OA_CHECK(run.mod_file.empty());
+    options.mod_dir = root / "layered";
+    run = {};
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(run.mod_folder == options.mod_dir);
+    OA_CHECK(run.mod_file.empty());
+    prefs::Values plain{{"keep", "1"}};
+    const auto plain_file = root / "plain.conf";
+    prefs::save(plain_file, plain);
+    options.mod_dir.clear();
+    options.preferences_file = plain_file;
+    run = {};
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(run.mod_folder.empty() && run.mod_file.empty());
 }
 
 /// A chosen desktop folder is saved and rechecked. A local copy takes priority.

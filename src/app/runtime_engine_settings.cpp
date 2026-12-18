@@ -1695,9 +1695,12 @@ void Runtime::load_profile_layers() {
     );
     if (!state.profile_source)
         return;
-    const auto shipped = profiles::resolve_profile(
-        state.profile_source->text, state.profile_source->name, state.profile_source->options
-    );
+    auto reading = state.profile_source->options;
+    const std::string& played_game = state.profile_source->game;
+    if (!played_game.empty())
+        reading.game = played_game;
+    const auto shipped =
+        profiles::resolve_profile(state.profile_source->text, state.profile_source->name, reading);
     if (shipped.resolution)
         state.profile_hacks = profiles::hack_states(shipped.resolution->effective);
     else
@@ -1750,6 +1753,9 @@ void Runtime::apply_hack_overrides() {
             refused.emplace_back("the profile cannot be read again; no override applies");
         } else {
             auto options = state.profile_source->options;
+            const std::string& played_game = state.profile_source->game;
+            if (!played_game.empty())
+                options.game = played_game;
             if (settings.developer_mode)
                 options.overrides = settings.hack_overrides;
             auto result = mode::resolve_profile(

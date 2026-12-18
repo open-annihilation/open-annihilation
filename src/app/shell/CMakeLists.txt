@@ -153,7 +153,7 @@ add_library(oa-app-shell-game src/game_session.cpp src/game_starts.cpp)
 add_library(oa::app::shell_game ALIAS oa-app-shell-game)
 target_include_directories(oa-app-shell-game PUBLIC include)
 target_compile_features(oa-app-shell-game PUBLIC cxx_std_20)
-target_link_libraries(oa-app-shell-game PRIVATE oa-options)
+target_link_libraries(oa-app-shell-game PUBLIC oa-app-mod-profile PRIVATE oa-options)
 
 # The kit's tone set for the game the shell is showing. No game is the
 # neutral set drawn before a game is chosen.
@@ -246,8 +246,8 @@ if(BUILD_TESTING)
   # they give; and what keeps a mod's games from starting, and the warning
   # that says so.
   add_executable(oa-app-user-folder-test tests/user_folder_test.cpp)
-  target_link_libraries(oa-app-user-folder-test PRIVATE oa-app-shell-user-folder oa-app-mod-profile
-    oa-test-support oa-options)
+  target_link_libraries(oa-app-user-folder-test PRIVATE oa-app-shell-user-folder oa-app-headers
+    oa-app-mod-profile oa-test-support oa-options)
   add_test(NAME app-user-folder COMMAND oa-app-user-folder-test)
 
   # The renderer records by table: the text of every key and value, values

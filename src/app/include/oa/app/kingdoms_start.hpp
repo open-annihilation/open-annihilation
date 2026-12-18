@@ -104,7 +104,14 @@ template <class Command, class Choose>
     // The shell sizes menu windows, including when switching games.
     const bool size_match = options.match_ticks && options.window_resolution;
     std::filesystem::path kingdoms_mod;
+    std::filesystem::path kingdoms_profile;
     if (chosen->id == "kingdoms") {
+        kingdoms_profile = options.mod_file;
+        // --mod-dir names this run's folder. Otherwise the stored preference does.
+        if (!options.mod_dir.empty())
+            kingdoms_mod = options.mod_dir;
+    }
+    if (chosen->id == "kingdoms" && options.mod_dir.empty()) {
         try {
             const auto file = options.preferences_file ? *options.preferences_file
                                                        : oa::platform::preferences::default_file();
@@ -138,6 +145,7 @@ template <class Command, class Choose>
         .mutator_versions = options.mutator_versions,
         .no_mutators = options.no_mutators,
         .user_folder = options.user_folder,
+        .mod_file = kingdoms_profile,
     });
 }
 

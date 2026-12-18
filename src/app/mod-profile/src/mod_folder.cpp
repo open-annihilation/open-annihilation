@@ -2,12 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A game folder's profile with the settings it binds, the mod folders a game
-// folder offers, and what a profile sets for the data layout, discovery and
-// the movies.
+// folder offers, and what a profile sets for the data layout and the movies.
 
-#include "oa/app/discovery_plan.hpp"
-#include "oa/app/mod_profile_loader.hpp"
-#include "oa/platform/preferences/identity.hpp"
+#include "oa/app/mod_profile.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -96,7 +93,9 @@ std::optional<fs::path> entry_named(const fs::path& folder, std::string_view nam
 std::optional<std::string> read_small_file(const fs::path& file) {
     std::error_code error;
     const auto size = fs::file_size(file, error);
-    if (error || size > mod_ini_most_bytes)
+    if (error)
+        return std::nullopt;
+    if (size > mod_ini_most_bytes)
         return std::nullopt;
     std::ifstream in{file, std::ios::binary};
     if (!in)
@@ -210,14 +209,15 @@ resolve_folder_profile(const std::vector<fs::path>& folders, const ModChoice& ch
     result.file = file;
     // The first pass names the settings file and registry root; the second
     // resolves with the settings they hold.
-    const auto first = load_mod_profile(file, choice.accept_unimplemented_hacks);
+    const auto first = load_mod_profile(file, choice.accept_unimplemented_hacks, {}, choice.game);
     if (!first.resolution) {
         add_lines(first.errors, result.errors);
         add_lines(first.warnings, result.warnings);
         return result;
     }
     const auto settings = mod_settings_of(first.resolution->profile, folders, choice.preferences);
-    const auto second = load_mod_profile(file, choice.accept_unimplemented_hacks, settings);
+    const auto second =
+        load_mod_profile(file, choice.accept_unimplemented_hacks, settings, choice.game);
     add_lines(second.errors, result.errors);
     add_lines(second.warnings, result.warnings);
     if (second.resolution)
@@ -243,9 +243,14 @@ folder_profile_source(const std::vector<fs::path>& folders, const ModChoice& cho
         return std::nullopt;
     source.name = utf8(file);
     source.options.accept_unimplemented_hacks = choice.accept_unimplemented_hacks;
+    source.game = choice.game;
     // The first pass names the settings file and registry root, as
-    // resolve_folder_profile's does.
-    const auto first = mod_profile::resolve_profile(source.text, source.name, source.options);
+    // resolve_folder_profile's does. The stored options keep the default
+    // game view; a later resolve reads source.game, which this source owns.
+    mod_profile::ResolveOptions reading = source.options;
+    if (!source.game.empty())
+        reading.game = source.game;
+    const auto first = mod_profile::resolve_profile(source.text, source.name, reading);
     if (!first.resolution)
         return std::nullopt;
     source.options.settings =
@@ -294,7 +299,9 @@ PickedFolderCheck check_picked_mod_folder(
         check.errors.push_back(error);
         return check;
     }
-    const ModChoice played{folder, {}, choice.accept_unimplemented_hacks, choice.preferences};
+    const ModChoice played{
+        folder, {}, choice.accept_unimplemented_hacks, choice.preferences, choice.game
+    };
     auto resolved = resolve_folder_profile({folder, game_folder}, played);
     if (!found) {
         // Played without a profile, by 3.1c's own rules, once the player
@@ -308,7 +315,8 @@ PickedFolderCheck check_picked_mod_folder(
         check.profile_id = folder_overrides_id(folder);
         return check;
     }
-    if (!resolved.errors.empty() || !resolved.profile) {
+    // A resolved profile and a list of errors do not occur together.
+    if (!resolved.profile) {
         check.refusal = "Its oamod.yaml cannot be played; the log says why.";
         check.errors = std::move(resolved.errors);
         return check;
@@ -385,63 +393,6 @@ bool seed_registry(const mod_profile::ModProfile& profile, platform::preferences
         written = true;
     }
     return written;
-}
-
-data::defs::DataLayout data_layout_of(const mod_profile::ModProfile* profile) {
-    data::defs::DataLayout layout{};
-    if (profile == nullptr)
-        return layout;
-    const auto& directories = profile->layout.directories;
-    using data::defs::DataDirectory;
-    const auto set = [&](DataDirectory directory, const std::string& name) {
-        layout.directories[static_cast<std::size_t>(directory)] = name;
-    };
-    set(DataDirectory::units, directories.units);
-    set(DataDirectory::weapons, directories.weapons);
-    set(DataDirectory::gamedata, directories.gamedata);
-    set(DataDirectory::ai, directories.ai);
-    set(DataDirectory::guis, directories.guis);
-    set(DataDirectory::unitpics, directories.unitpics);
-    set(DataDirectory::download, directories.download);
-    layout.unit_extension = profile->layout.file_extensions.unit_definition;
-    layout.map_units_section = profile->layout.map_units_section;
-    // The unit files' build version is the game's network version, held to
-    // the largest version a unit file's gate can compare.
-    const auto version_byte = [](int32_t value) {
-        return static_cast<int8_t>(std::clamp(value, 0, int32_t{INT8_MAX}));
-    };
-    layout.build_version = {
-        version_byte(profile->identity.network_version[0]),
-        version_byte(profile->identity.network_version[1])
-    };
-    layout.side_names = profile->identity.side_names;
-    layout.watcher_side_frame =
-        static_cast<uint8_t>(std::clamp(profile->identity.watcher_side_frame, 0, 63));
-    const auto side_bits = [](const auto& sides) {
-        uint32_t bits = 0;
-        for (uint16_t at = 0; at < sides.count; ++at)
-            if (sides.items[at] >= 0 && sides.items[at] < 32)
-                bits |= 1U << static_cast<uint32_t>(sides.items[at]);
-        return bits;
-    };
-    layout.skirmish_hidden_sides = side_bits(profile->identity.skirmish_hidden_sides);
-    layout.battle_room_hidden_sides = side_bits(profile->identity.battle_room_hidden_sides);
-    layout.computer_player_sides = side_bits(profile->identity.computer_player_sides);
-    return layout;
-}
-
-DiscoveryPlan discovery_plan_of(const mod_profile::ModProfile* profile) {
-    DiscoveryPlan plan = discovery_plan_from(oa::platform::game_in_play());
-    // An install without discs keeps the disc archives in its folders.
-    plan.folders_as_disc = true;
-    if (profile == nullptr)
-        return plan;
-    plan.revision_archive = profile->layout.revision_archive;
-    plan.installation_archives = profile->layout.installation_archives;
-    plan.ccx_pattern = profile->layout.archive_patterns.ccx;
-    plan.ufo_pattern = profile->layout.archive_patterns.ufo;
-    plan.hpi_pattern = profile->layout.archive_patterns.hpi;
-    return plan;
 }
 
 std::string_view movie_file_of(const mod_profile::ModProfile* profile, std::string_view movie) {

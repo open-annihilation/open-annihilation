@@ -29,6 +29,10 @@ class AssetStore;
 struct AssetData;
 } // namespace oa
 
+namespace oa::data::limits {
+struct MapSide;
+}
+
 namespace oa::sim::script_vm {
 class Vm;
 }
@@ -310,6 +314,7 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
 /// @param mutators the player's chosen mutators, top first; a resume replaces this
 /// @param mutators_folder the Mutators folder a saved loadout is resolved from
 /// @param no_mutators play none, including a loadout a resume would apply
+/// @param map_side the played profile's side, or null for the side the original game ships
 /// @return a data error, empty when setup was checked
 [[nodiscard]] std::string check_match(
     BattleKeyboard& keyboard,
@@ -342,7 +347,8 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
     const ui::screens_skirmish::Battle* battle = nullptr,
     const std::vector<oa::data::mutators::ResolvedMutator>& mutators = {},
     const std::filesystem::path& mutators_folder = {},
-    bool no_mutators = false
+    bool no_mutators = false,
+    const oa::data::limits::MapSide* map_side = nullptr
 );
 
 } // namespace oa::kingdoms::app

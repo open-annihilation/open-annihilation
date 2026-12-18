@@ -709,6 +709,10 @@ struct NamedStart {
     enum class Route { folder, demo };
     Route game_files_route{Route::folder};
     fs::path game_files_source{};
+    /// --mod-dir, empty when this start did not name one.
+    fs::path mod_dir{};
+    /// --mod, empty when this start did not name a profile file.
+    fs::path mod_file{};
 };
 
 /// The mod folder the last Kingdoms start was given.

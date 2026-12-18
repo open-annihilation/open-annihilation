@@ -140,6 +140,13 @@ struct Launch {
     MessageSource messages{};
     /// Recording named by `--play-demo`. Empty when this start is not watching one.
     std::filesystem::path play_demo{};
+    /// The mod folder layered over the game data before units, maps and menus
+    /// are read. Empty plays the installation alone.
+    std::filesystem::path mod_folder{};
+    /// The profile file `--mod` named. Empty resolves the folder's own file.
+    std::filesystem::path mod_file{};
+    /// True when `--check-map-side` was given.
+    bool check_map_side{false};
 };
 
 /// Starts Kingdoms, reaches the main menu, draws its background picture and
@@ -196,9 +203,13 @@ struct Launch {
 /// `--mute`, `--preferences-file`, `--headless-check`, `--frames`,
 /// `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`,
 /// `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--mutator`,
-/// `--no-mutators`, `--user-folder`, `--host` and `--join`. The last two select
-/// the headless network opening exchange. `--mutator` names a package in the
-/// run's Mutators folder. `--no-mutators` plays none.
+/// `--no-mutators`, `--user-folder`, `--host`, `--join`, `--mod`, `--mod-dir`
+/// and `--check-map-side`. `--host` and `--join` select the headless network
+/// opening exchange. `--mutator` names a package in the run's Mutators folder.
+/// `--no-mutators` plays none. `--mod` names a profile file and `--mod-dir`
+/// layers a folder over the game data. `--check-map-side` needs
+/// `--headless-check` and a mod folder, and reports whether the map picker
+/// keeps a map past 1280 cells.
 ///
 /// @return the options, valid for the process
 [[nodiscard]] std::span<const std::string_view> honoured_options() noexcept;
@@ -211,7 +222,8 @@ struct Launch {
 /// A headless host or join exchanges player setup over loopback and exits.
 /// Otherwise the folder, `--headless-check`, `--frames`, `--snapshot`,
 /// `--input-events`, `--terrain`, `--match-ticks`, `--seed`, `--trace-digest`,
-/// `--mutator`, `--no-mutators` and `--user-folder` go to run().
+/// `--mutator`, `--no-mutators`, `--user-folder`, the mod folder and `--mod`
+/// go to run(). `--check-map-side` goes there with `--headless-check`.
 ///
 /// @param facts the folder, the command words and the run's options
 /// @return 2 when an option was refused, else what run() returns

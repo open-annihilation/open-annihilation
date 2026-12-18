@@ -776,7 +776,9 @@ enum class DiscoveryScan : uint8_t {
     /// unless hpi_limit says otherwise. A version other than 2 is not
     /// mounted. When signature_key names a key whose word is not zero, an
     /// archive whose signature does not match is not mounted, and a loose
-    /// file does not hide an archive file. The file with the greater stamp
+    /// file in the game folder (the last root, or the only root) does not
+    /// hide an archive file. A loose file in a folder layered above that
+    /// root still provides its path. The file with the greater stamp
     /// provides a path; an equal stamp keeps the earlier mount. A disc
     /// archive provides a path only when no other mount does.
     kingdoms,
@@ -1208,8 +1210,9 @@ class AssetStore {
     /// archived; a mutator's loose file is not. Throws std::runtime_error
     /// for an invalid or traversing path, an ambiguous loose case collision,
     /// or a resource nothing provides. While a signature key is active, a
-    /// loose file is skipped unless loose is prefer_loose, which returns
-    /// that file and does not search archives.
+    /// loose file in the game folder is skipped unless loose is prefer_loose,
+    /// which returns that file and does not search archives. A loose file in
+    /// a folder layered above the game folder is still read.
     ///
     /// @param resource '\\'- or '/'-separated path, matched ignoring ASCII case
     /// @param loose prefer_loose tries a loose file first even when a key is active
@@ -1394,11 +1397,12 @@ class AssetStore {
     /// the first archive holding that path as a file, else the pack layer.
     ///
     /// A path the mutator layer hides returns nullptr. While a signature key
-    /// is active, a loose file is skipped unless loose is prefer_loose.
-    /// prefer_loose returns the loose file and does not search archives. A
-    /// handle on one of the layer's archive entries keeps the layer until
-    /// close(). Given bytes are read from memory. A loose host file is read
-    /// as a pack folder's file is.
+    /// is active, a loose file in the game folder is skipped unless loose is
+    /// prefer_loose. prefer_loose returns the loose file and does not search
+    /// archives. A loose file in a folder layered above the game folder is
+    /// still opened. A handle on one of the layer's archive entries keeps the
+    /// layer until close(). Given bytes are read from memory. A loose host
+    /// file is read as a pack folder's file is.
     ///
     /// @param resource '\\'- or '/'-separated path
     /// @param loose prefer_loose tries a loose file first even when a key is active
@@ -1499,6 +1503,26 @@ class AssetStore {
     /// @param resource '\\'- or '/'-separated path
     /// @return the host path, or nullopt when no loose file exists
     [[nodiscard]] std::optional<std::filesystem::path> loose_path(std::string_view resource) const;
+    /// Resolves a resource in the first `root_count` folders.
+    ///
+    /// `loose_path` asks for every folder. A keyed store asks for every folder
+    /// but the last, which is the game folder.
+    ///
+    /// @param resource '\\'- or '/'-separated path
+    /// @param root_count how many leading folders to search
+    /// @return the host path, or nullopt when those folders hold no such file
+    [[nodiscard]] std::optional<std::filesystem::path>
+    loose_in_roots(std::string_view resource, std::size_t root_count) const;
+    /// A loose file in a folder layered over the game folder, while a key
+    /// hides that folder's own loose files.
+    ///
+    /// Empty, and it looks at nothing, when the key is not active or the store
+    /// has one folder. The last root is the game folder.
+    ///
+    /// @param resource '\\'- or '/'-separated path
+    /// @return the host path, or nullopt when no layered folder holds it
+    [[nodiscard]] std::optional<std::filesystem::path>
+    layered_loose_path(std::string_view resource) const;
     /// Resolves a folded resource path to a loose file in one folder.
     ///
     /// @param root index of the folder in loose_roots_
@@ -1590,13 +1614,15 @@ class AssetStore {
     /// @param list_loose true to merge loose files over the archive rows
     /// @param mutator the mutator layer copied for this lookup, or null
     /// @param[in,out] hidden_noted hidden paths already reported for this lookup
+    /// @param loose_root_count how many leading folders supply loose names
     void append_kingdoms_rows(
         std::vector<FoundEntry>& found,
         std::string_view directory,
         std::string_view spec,
         bool list_loose,
         const MutatorLayer* mutator,
-        std::unordered_set<std::string>& hidden_noted
+        std::unordered_set<std::string>& hidden_noted,
+        std::size_t loose_root_count
     ) const;
     /// Continues an enumeration through the archive records of each mount,
     /// then the pack layer when the scope reaches it.
@@ -1637,8 +1663,9 @@ class AssetStore {
     std::vector<std::filesystem::path> mount_paths_;
     /// True after a kingdoms scan: the greater file stamp provides a path.
     bool greatest_stamp_{false};
-    /// True when a kingdoms key is active: loose files are not searched, and
-    /// they do not hide archive files.
+    /// True when a kingdoms key is active: a loose file in the game folder
+    /// does not hide an archive file. A loose file in a folder layered above
+    /// that folder still provides its path.
     bool archives_only_{false};
     // Folder listings kept by loose-file lookups; null in a moved-from store.
     struct LooseIndex;

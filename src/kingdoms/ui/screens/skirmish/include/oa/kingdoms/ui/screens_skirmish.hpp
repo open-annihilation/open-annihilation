@@ -17,16 +17,56 @@
 #include <string_view>
 #include <vector>
 
+namespace oa::data::limits {
+struct MapSide;
+}
+
 namespace oa::kingdoms::ui::screens_skirmish {
 
 struct Battle;
 struct PlayerProfiles;
 
 /// Lists the available maps by internal name.
+///
+/// A ground file whose header names a side past the one this game plays is
+/// left out. A missing, short or unrecognised header stays listed.
+///
 /// @param store mounted game files
 /// @param local include paired maps from packages and sort by name
+/// @param map_side the played profile's side, or null for the side the original game ships
 /// @return map names in list order
-[[nodiscard]] std::vector<std::string> map_names(const AssetStore& store, bool local);
+[[nodiscard]] std::vector<std::string>
+map_names(const AssetStore& store, bool local, const oa::data::limits::MapSide* map_side = nullptr);
+
+/// True when a loose ground file fits the side this game plays.
+///
+/// A missing, short or unrecognised header stays listed. Callers: app.cpp
+/// list_maps and setup.cpp map_names.
+///
+/// @param store mounted game files
+/// @param stem map name without an extension
+/// @param side the played profile's side, or null for the side the original game ships
+/// @return false when the header's width or height is past the played side
+[[nodiscard]] bool map_within_played_side(
+    const AssetStore& store, std::string_view stem, const oa::data::limits::MapSide* side
+);
+
+/// True when a package ground entry fits the side this game plays.
+///
+/// An entry larger than a header stays listed, so a shipped package map is
+/// not decoded. Callers: app.cpp list_maps and setup.cpp map_names.
+///
+/// @param archive the package
+/// @param path the ground file inside the package
+/// @param size the entry's decoded size
+/// @param side the played profile's side, or null for the side the original game ships
+/// @return false when a header-sized entry is past the played side
+[[nodiscard]] bool package_map_within_played_side(
+    const HpiArchive& archive,
+    std::string_view path,
+    uint32_t size,
+    const oa::data::limits::MapSide* side
+);
 
 /// Reads a map package without mounting its other files.
 /// @param store installed game roots
@@ -74,12 +114,14 @@ class Setup {
     /// @param[in,out] profiles the campaign's named users
     /// @param[in,out] options application settings, updated only on OK
     /// @param wrap desktop font service, empty for text with explicit breaks
+    /// @param map_side the played profile's side, or null for the side the original game ships
     Setup(
         const AssetStore& store,
         Battle& battle,
         PlayerProfiles& profiles,
         platform::Options& options,
-        Wrap wrap = {}
+        Wrap wrap = {},
+        const oa::data::limits::MapSide* map_side = nullptr
     );
     /// Releases the open screen and its pictures.
     ~Setup();

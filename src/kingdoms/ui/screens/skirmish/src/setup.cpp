@@ -229,13 +229,74 @@ struct Scroll {
 
 } // namespace
 
+namespace {
+
+/// One little-endian word of a ground header.
+uint32_t header_word(std::span<const uint8_t> bytes, std::size_t at) {
+    return static_cast<uint32_t>(bytes[at]) | (static_cast<uint32_t>(bytes[at + 1]) << 8U) |
+           (static_cast<uint32_t>(bytes[at + 2]) << 16U) |
+           (static_cast<uint32_t>(bytes[at + 3]) << 24U);
+}
+
+/// True when a header of at least 12 bytes fits the played side.
+/// An unrecognised version stays listed.
+bool header_within_played_side(
+    std::span<const uint8_t> bytes, const oa::data::limits::MapSide* side
+) {
+    if (bytes.size() < 12)
+        return true;
+    const uint32_t version = header_word(bytes, 0);
+    if (version != static_cast<uint32_t>(formats::tnt::Version::kingdoms) &&
+        version != static_cast<uint32_t>(formats::tnt::Version::total_annihilation) &&
+        version != static_cast<uint32_t>(formats::tnt::Version::legacy_1020))
+        return true;
+    const uint32_t limit = oa::data::limits::played_map_side(side);
+    return header_word(bytes, 4) <= limit && header_word(bytes, 8) <= limit;
+}
+
+} // namespace
+
+bool map_within_played_side(
+    const AssetStore& store, std::string_view stem, const oa::data::limits::MapSide* side
+) {
+    const std::string path = "maps/" + std::string(stem) + ".tnt";
+    ResourceFile* file = store.open(path);
+    if (file == nullptr)
+        return true;
+    std::array<uint8_t, 12> header{};
+    const auto read =
+        AssetStore::length(file) < header.size() ? int32_t{0} : AssetStore::read(file, header);
+    AssetStore::close(file);
+    if (read != static_cast<int32_t>(header.size()))
+        return true;
+    return header_within_played_side(header, side);
+}
+
+bool package_map_within_played_side(
+    const HpiArchive& archive,
+    std::string_view path,
+    uint32_t size,
+    const oa::data::limits::MapSide* side
+) {
+    // A shipped package map is far larger than its header. Leave it listed.
+    if (size < 12 || size > 64)
+        return true;
+    const auto data = archive.read(path);
+    if (!data.ok() || data.value->size() < 12)
+        return true;
+    return header_within_played_side({data.value->data(), data.value->size()}, side);
+}
+
 /// Network dialogs keep the mounted directory order. Local games also
 /// offer standalone packages by their internal map names.
-std::vector<std::string> map_names(const AssetStore& store, bool local) {
+std::vector<std::string>
+map_names(const AssetStore& store, bool local, const oa::data::limits::MapSide* map_side) {
     std::vector<std::string> result;
     for (const auto& file : store.find("maps\\*.ota")) {
         auto name = file.name.substr(0, file.name.rfind('.'));
         if (local && store.provider("maps/" + name + ".tnt").kind == ProviderKind::none)
+            continue;
+        if (!map_within_played_side(store, name, map_side))
             continue;
         for (auto i = name.find_first_not_of(' '); i != std::string::npos;) {
             const auto end = name.find(' ', i);
@@ -263,7 +324,13 @@ std::vector<std::string> map_names(const AssetStore& store, bool local) {
                     continue;
                 const auto name =
                     file.substr(folder.size(), file.size() - folder.size() - extension.size());
-                if (opened.value->lookup("kmap/" + name + ".tnt"))
+                const auto ground = "kmap/" + name + ".tnt";
+                const auto index = opened.value->lookup(ground);
+                if (!index)
+                    continue;
+                const auto& node = opened.value->nodes()[*index];
+                if (!node.directory() &&
+                    package_map_within_played_side(*opened.value, ground, node.size, map_side))
                     result.push_back(name);
             }
         }
@@ -318,6 +385,7 @@ struct Setup::State {
     Room room{};
     Dialogs dialogs;
     std::vector<std::string> maps{};
+    const oa::data::limits::MapSide* map_side{};
     int32_t selected{};
     Preview preview{};
     std::vector<Widget*> sources{};
@@ -327,10 +395,11 @@ struct Setup::State {
         Battle& current,
         PlayerProfiles& users,
         platform::Options& options,
-        Wrap measure
+        Wrap measure,
+        const oa::data::limits::MapSide* side
     )
         : store(files), match(current), live(options), wrap(std::move(measure)),
-          dialogs(&files, users) {}
+          dialogs(&files, users), map_side(side) {}
 
     /// A changed page or a new press ends keyboard routing to the previous slider.
     void clear_focus() {
@@ -363,7 +432,7 @@ struct Setup::State {
 
     void select(int32_t index) {
         selected = index;
-        preview.read(store, maps[index], nullptr);
+        preview.read(store, maps[index], map_side);
         if (auto* list = find(root(), "MapList"))
             list->selection = selected;
         if (auto* label = find(root(), "MapDescription"))
@@ -579,9 +648,10 @@ Setup::Setup(
     Battle& match,
     PlayerProfiles& profiles,
     platform::Options& options,
-    Wrap wrap
+    Wrap wrap,
+    const oa::data::limits::MapSide* map_side
 )
-    : state_(std::make_unique<State>(store, match, profiles, options, std::move(wrap))) {
+    : state_(std::make_unique<State>(store, match, profiles, options, std::move(wrap), map_side)) {
 }
 
 Setup::~Setup() = default;
@@ -624,7 +694,7 @@ bool Setup::open(Page page, std::string_view current) {
         if (!s.dialogs.open_players(s.dialog, current))
             return false;
     } else if (page == Page::room || page == Page::choose_map || page == Page::view_map) {
-        s.maps = map_names(s.store, page == Page::room);
+        s.maps = map_names(s.store, page == Page::room, s.map_side);
         if (s.maps.empty() || s.maps.size() > INT32_MAX)
             return false;
         auto selected = std::ranges::find_if(s.maps, [&](const auto& name) {

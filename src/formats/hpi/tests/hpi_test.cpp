@@ -2188,6 +2188,141 @@ void kingdoms_loose_startup_and_signed_listing() {
     check(loose_z < 0, "a loose name replaces the archive row");
 }
 
+/// A mod folder layered over a keyed Kingdoms folder supplies its loose files.
+/// The game folder's own loose files stay hidden behind the key.
+void kingdoms_mod_folder_layers_loose_files() {
+    TempDir dir;
+    const auto game = dir.path() / "game";
+    const auto mod = dir.path() / "mod";
+    fs::create_directories(game / "units");
+    fs::create_directories(mod / "units");
+    std::ofstream(game / "units" / "a.fbi") << "game-loose";
+    std::ofstream(game / "units" / "g.fbi") << "game-loose-hidden";
+    std::ofstream(mod / "units" / "a.fbi") << "modded";
+    std::ofstream(mod / "units" / "c.fbi") << "only-mod";
+    write_signed(dir, "game/a.hpi", "units/a.fbi", "archived", 5);
+    write_signed(dir, "game/b.hpi", "units/b.fbi", "base", 1);
+    write_signed(dir, "game/g.hpi", "units/g.fbi", "archived-g", 1);
+    dir.write("game/Kingdoms.key", Bytes(kTestKey, kTestKey + sizeof kTestKey));
+
+    oa::AssetStore keyed(game);
+    (void)keyed.discover(oa::kingdoms_discovery_plan());
+    const auto archived = keyed.read("units/a.fbi");
+    check(
+        archived.bytes == text("archived") && archived.archived,
+        "one folder with a key reads the archive"
+    );
+
+    oa::AssetStore layered(std::vector<fs::path>{mod, game});
+    (void)layered.discover(oa::kingdoms_discovery_plan());
+    const auto replaced = layered.read("units/a.fbi");
+    check(
+        replaced.bytes == text("modded") && !replaced.archived,
+        "a loose file in the mod folder replaces the archive"
+    );
+    check(
+        layered.provider("units/a.fbi").kind == oa::ProviderKind::loose,
+        "the mod folder's file is a loose file"
+    );
+    const auto kept = layered.read("units/b.fbi");
+    check(
+        kept.bytes == text("base") && kept.archived, "the game folder's archive still supplies b"
+    );
+    const auto extra = layered.read("units/c.fbi");
+    check(
+        extra.bytes == text("only-mod") && !extra.archived,
+        "a loose file only the mod folder has is read"
+    );
+    const auto hidden = layered.read("units/g.fbi");
+    check(
+        hidden.bytes == text("archived-g") && hidden.archived,
+        "a loose file only in the game folder stays behind the archive"
+    );
+    bool loose_a = false;
+    bool loose_b = false;
+    bool loose_c = false;
+    bool loose_g = false;
+    for (const auto& entry : layered.find("units\\*.fbi")) {
+        if (entry.name == "a.fbi" && entry.mount < 0)
+            loose_a = true;
+        if (entry.name == "b.fbi" && entry.mount < 0)
+            loose_b = true;
+        if (entry.name == "c.fbi" && entry.mount < 0)
+            loose_c = true;
+        if (entry.name == "g.fbi" && entry.mount < 0)
+            loose_g = true;
+    }
+    check(
+        loose_a && loose_c && !loose_b && !loose_g, "the listing keeps the mod folder's loose units"
+    );
+    std::ofstream(mod / "units" / "d.fbi") << "later";
+    layered.mark_loose_shadows();
+    const auto later = layered.read("units/d.fbi");
+    check(
+        later.bytes == text("later") && !later.archived,
+        "a loose file written after discovery is read"
+    );
+}
+
+struct LookupTally {
+    int count = 0;
+};
+
+void tally_lookup(void* context, std::string_view) {
+    ++static_cast<LookupTally*>(context)->count;
+}
+
+template <typename Call>
+void note_once(oa::AssetStore& store, const char* label, Call&& call) {
+    LookupTally tally;
+    store.observe_lookups({&tally, tally_lookup, nullptr});
+    call();
+    store.observe_lookups({});
+    check(tally.count == 1, label);
+}
+
+/// An archived name is noted once, with a mod folder over the game and with
+/// the game folder alone.
+void kingdoms_one_lookup() {
+    TempDir dir;
+    const auto game = dir.path() / "game";
+    fs::create_directories(game / "units");
+    write_signed(dir, "game/b.hpi", "units/b.fbi", "base", 1);
+    dir.write("game/Kingdoms.key", Bytes(kTestKey, kTestKey + sizeof kTestKey));
+
+    const auto mod = dir.path() / "mod";
+    fs::create_directories(mod / "units");
+    oa::AssetStore pair(std::vector<fs::path>{mod, game});
+    (void)pair.discover(oa::kingdoms_discovery_plan());
+    note_once(pair, "a mod folder over the game notes an archived read once", [&] {
+        (void)pair.read("units/b.fbi");
+    });
+    note_once(pair, "a mod folder over the game notes an archived provider once", [&] {
+        (void)pair.provider("units/b.fbi");
+    });
+    note_once(pair, "a mod folder over the game notes an archived archive once", [&] {
+        (void)pair.providing_archive("units/b.fbi");
+    });
+    note_once(pair, "a mod folder over the game notes an archived size once", [&] {
+        (void)pair.file_size("units/b.fbi");
+    });
+
+    oa::AssetStore alone(game);
+    (void)alone.discover(oa::kingdoms_discovery_plan());
+    note_once(alone, "one keyed folder notes an archived read once", [&] {
+        (void)alone.read("units/b.fbi");
+    });
+    note_once(alone, "one keyed folder notes an archived provider once", [&] {
+        (void)alone.provider("units/b.fbi");
+    });
+    note_once(alone, "one keyed folder notes an archived archive once", [&] {
+        (void)alone.providing_archive("units/b.fbi");
+    });
+    note_once(alone, "one keyed folder notes an archived size once", [&] {
+        (void)alone.file_size("units/b.fbi");
+    });
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2221,6 +2356,8 @@ int main(int argc, char** argv) {
         hpi_v2_refuses_malformed();
         kingdoms_discovery_stamps_and_key();
         kingdoms_loose_startup_and_signed_listing();
+        kingdoms_mod_folder_layers_loose_files();
+        kingdoms_one_lookup();
         hpi_header_key_ff_disables_decryption();
         hpi_lookup_last_duplicate_wins();
         hpi_intermediate_file_ends_lookup();

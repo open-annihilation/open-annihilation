@@ -4,7 +4,7 @@
 // The mod profile's files: finding a folder's oamod.yaml, reading it, and
 // the --print-profile and --mod options.
 
-#include "oa/app/mod_profile_loader.hpp"
+#include "oa/app/mod_profile.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -72,7 +72,10 @@ std::optional<fs::path> find_mod_profile(const fs::path& folder, std::string& er
 }
 
 mod_profile::ResolveResult load_mod_profile(
-    const fs::path& file, bool accept_unimplemented_hacks, const mod_profile::Settings& settings
+    const fs::path& file,
+    bool accept_unimplemented_hacks,
+    const mod_profile::Settings& settings,
+    std::string_view game
 ) {
     mod_profile::ResolveResult result{};
     std::ifstream in{file, std::ios::binary};
@@ -90,6 +93,9 @@ mod_profile::ResolveResult load_mod_profile(
     mod_profile::ResolveOptions options{};
     options.accept_unimplemented_hacks = accept_unimplemented_hacks;
     options.settings = settings;
+    // Empty keeps the default, which is Total Annihilation. The view lives for this call.
+    if (!game.empty())
+        options.game = game;
     return mod_profile::resolve_profile(bytes, path_text(file), options);
 }
 

@@ -256,7 +256,8 @@ std::string check_terrain(
             battle,
             mutators,
             mutators_folder,
-            no_mutators
+            no_mutators,
+            map_side
         );
         if (!problem.empty()) {
             // The caller prints this report when the match is refused. Leaving
