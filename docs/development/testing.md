@@ -227,8 +227,10 @@ the digests of the minimap and the far view, and compares those digests
 with the ones stored in `runtime_map_side_check.cpp`. The three renderers
 write the same pictures; the 1,280-cell run and the 2,040-cell run do not.
 The run stops when the peak passes that renderer's budget: the peak this
-check measured at 1,280 cells,
-plus those grids' growth, plus 8 MiB. `native-largest-map-baseline-software`,
+check measured at 1,280 cells, plus the growth of the grids the match still
+holds, plus 13 MiB. The match takes the loader's plot buffer and releases
+the prepared map's terrain values before the later grids, so the budget
+counts neither copy. `native-largest-map-baseline-software`,
 `native-largest-map-baseline-hardware-2d` and
 `native-largest-map-baseline-full-3d` are the same check with no profile, so
 the map is 1,280 cells. The 256 MiB floor is printed beside the peak.

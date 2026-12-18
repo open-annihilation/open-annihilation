@@ -10747,7 +10747,8 @@ class Runtime final : public menu::Host,
     /// and steps the view to Whole map. It prints the named renderer, the
     /// zoom, the process's peak resident memory and the digests of the
     /// minimap and of the battlefield, and writes those digests beside the
-    /// working directory. The peak must stay under 256 MiB.
+    /// working directory. The peak must stay under the budget printed beside
+    /// the 256 MiB floor.
     ///
     /// Throws std::runtime_error naming the first step that failed.
     void check_largest_map();
@@ -23964,6 +23965,9 @@ class Runtime final : public menu::Host,
     std::vector<oa::data::unit_definitions::RuntimeDefinitionMetadata> runtime_definition_metadata_;
     std::vector<oa::sim::match_runtime::RuntimeTypeFields> offline_type_fields_;
     std::optional<oa::sim::map_runtime::PreparedMap> prepared_map_;
+    // Bytes the skirmish start's own plot grid still held when its match was
+    // built: 0 when the match took the grid (runtime_skirmish_start.cpp).
+    uint64_t held_collision_plot_bytes_ = 0;
     std::vector<oa::sim::visibility_state::AltitudeCell> altitude_cells_;
     std::vector<oa::sim::visibility_state::AltitudeSightPattern> altitude_patterns_;
     oa::PaletteBytes match_palette_{};

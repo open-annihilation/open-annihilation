@@ -1101,16 +1101,20 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
     }
     if (match_)
         gaf_feature_anim_tick_ = match_->simulation().tick;
-    std::vector<uint8_t> terrain_heights;
-    terrain_heights.reserve(selected_tnt_->attributes.size());
-    for (const auto& attribute : selected_tnt_->attributes)
-        terrain_heights.push_back(attribute.height);
-    altitude_cells_ = oa::sim::visibility_state::build_altitude_cells(
-        terrain_heights,
-        static_cast<int32_t>(selected_tnt_->attribute_width),
-        static_cast<int32_t>(selected_tnt_->attribute_height),
-        static_cast<uint8_t>(selected_tnt_->sea_level)
-    );
+    {
+        // Released before the plot grid is built, so this copy of every
+        // cell's height is not part of the match's peak.
+        std::vector<uint8_t> terrain_heights;
+        terrain_heights.reserve(selected_tnt_->attributes.size());
+        for (const auto& attribute : selected_tnt_->attributes)
+            terrain_heights.push_back(attribute.height);
+        altitude_cells_ = oa::sim::visibility_state::build_altitude_cells(
+            terrain_heights,
+            static_cast<int32_t>(selected_tnt_->attribute_width),
+            static_cast<int32_t>(selected_tnt_->attribute_height),
+            static_cast<uint8_t>(selected_tnt_->sea_level)
+        );
+    }
 
     // The terrain load reads the line-of-sight ray tables.
     LosTables los_tables{altitude_patterns_, {}};
@@ -1121,9 +1125,9 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
             los_tables.error.empty() ? std::string("cannot load gamedata/los.tdf")
                                      : los_tables.error
         );
-    // The prepared map's collision plots are let go once copied here, and
-    // this copy once the match, which copies them while it is constructed,
-    // holds its own.
+    // The prepared map's collision plots are let go once copied here. The
+    // match takes this buffer as its own plot grid, so the two are never
+    // both allocated.
     std::vector<oa::sim::spatial_state::Plot> collision_plots(
         prepared_map_->collision_plots.size()
     );
@@ -1267,6 +1271,13 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
                                    uint32_t object,
                                    std::vector<oa::sim::effect_particles::PiecePrimitive>& out
                                ) { return loaded_match_primitives(model, object, out); };
+    inputs.hand_over_collision_plots = [&collision_plots](oa::sim::spatial_state::World& spatial) {
+        spatial.plots.swap(collision_plots);
+        std::vector<oa::sim::spatial_state::Plot>().swap(collision_plots);
+    };
+    inputs.release_terrain_values = [this] {
+        std::vector<oa::sim::visibility_state::TerrainCell>().swap(prepared_map_->terrain_values);
+    };
     // The session start loads FX.GAF before the mission places
     // the map's features, so a geothermal vent smokes from the first tick.
     if (match_fx_.sequences.empty())
@@ -1285,6 +1296,9 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
         if (const char* refused = oa::sim::match_runtime::Match::input_error(inputs))
             throw std::runtime_error(std::string("cannot start the match: ") + refused);
         match_ = std::make_unique<oa::sim::match_runtime::Match>(inputs, offline_services_);
+        // What is left of this start's plot grid once the match holds its
+        // own: none when the match took it (--check-largest-map reads it).
+        held_collision_plot_bytes_ = collision_plots.capacity() * sizeof(collision_plots[0]);
         // A next-game unit limit an extension set belongs to the next new
         // game: a match at the run's limit, or a multiplayer game, which a
         // joined one ends though it plays at its host's limit. A match that
@@ -1295,7 +1309,6 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
             unsaved_unit_limit_pending_ = false;
         game_speed_lock_.reset();
         raise_match_fault(*match_);
-        std::vector<oa::sim::spatial_state::Plot>().swap(collision_plots);
         bind_match_speech();
         match_->set_difficulty(static_cast<int32_t>(preferences_.difficulty));
         // The mission starts with the top bar's shown stores and the space-bar

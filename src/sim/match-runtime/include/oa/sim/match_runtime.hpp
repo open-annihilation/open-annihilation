@@ -50,6 +50,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace oa::sim::unit_movement {
 struct LocalFlowHead;
@@ -272,6 +273,17 @@ struct OfflineInputs {
     // The mutator digest of the match, folded into the state digest when
     // set. None when the match applied no mutator.
     std::optional<base::sha256::Digest> mutator_digest{};
+    // When set, moves the caller's plot grid, the buffer `collision_plots`
+    // views, into the match's spatial world and leaves the caller none. The
+    // match calls it once, before sight, coverage and movement, in place of
+    // copying the plots. Unset keeps the copy. The skirmish start sets it
+    // (runtime_skirmish_start.cpp).
+    std::function<void(sim::spatial_state::World&)> hand_over_collision_plots{};
+    // When set, releases the caller's terrain values, the buffer
+    // `terrain_values` views. The match calls it once `plot_metal_` holds its
+    // copy, before the sight, coverage and movement grids. Unset keeps the
+    // caller's grid. The same start sets it.
+    std::function<void()> release_terrain_values{};
 };
 
 /// Returns a canonical 16.16 point as the raw words the legacy views use.

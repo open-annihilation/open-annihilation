@@ -17,7 +17,10 @@
 // the process's peak memory, the bytes of the grids that grow with the side,
 // and the digests of the minimap and of the battlefield. The peak stays
 // under that renderer's budget: the peak measured at 1,280 cells plus the
-// growth of those grids. The 256 MiB floor is printed beside it.
+// growth of the grids the match still holds, plus 13 MiB. The 256 MiB floor
+// is printed beside it. The match takes the loader's plot buffer and
+// releases the prepared map's terrain values before the later grids, so
+// the budget counts neither copy.
 
 #include "oa/app/far_view.hpp"
 #include "full_terrain.hpp"
@@ -312,34 +315,35 @@ PlacedPixel minimap_pixel_inside(
 /// The map the largest-map check writes. Its header names the highest side.
 constexpr std::string_view kLargestStem = "largest";
 
-/// The resident memory the original game's machines were expected to stay
-/// under. This check prints it beside the peak. The process at 1,280 cells
-/// is already near it, and the simulation grids below carry the 2,040-cell
-/// map past it, so the asserted budget is the measured 1,280-cell peak of
-/// the renderer plus those grids' growth.
+/// The resident memory a 256 MiB machine can give the process. This check
+/// prints it beside the peak. The asserted budget is the measured 1,280-cell
+/// peak of the renderer plus the growth of the grids the match still holds,
+/// plus the slack below. The floor is not itself the budget: a peak over
+/// the floor still passes while it stays under the budget.
 constexpr uint64_t xp_floor_bytes = 256ull * 1024ull * 1024ull;
 
-/// Pages and the allocator, and the farm's run-to-run difference in the
-/// peak, after the grids below are counted. From 1,280 cells to 2,040 the
-/// software peak rose by about 193 MiB while those grids rose by
-/// 190,405,100 bytes. The same check's 1,280-cell peak varied by a few
-/// mebibytes between runs, Full's most of all.
-constexpr uint64_t grid_slack_bytes = 8ull * 1024ull * 1024ull;
+/// The allocator's extra growth from 1,280 cells to 2,040, and the farm's
+/// run-to-run difference. On the farm the software peak at 2,040 cells was
+/// 345,411,584 bytes and the grids below grew by 132,371,500; the same
+/// difference for hardware-2d was about 5 MB. 13 MiB puts the 2,040-cell
+/// budget about 8 MiB over those measured peaks.
+constexpr uint64_t grid_slack_bytes = 13ull * 1024ull * 1024ull;
 
-/// Highest peak resident memory of this check at base_map_side, measured
-/// on the farm. Full's figure counts Seven Islands' level-1 mosaic,
-/// 419,430,400 bytes, because the card's textures are in the process. A
-/// 2,040-cell map keeps the smaller level-2 picture, so its peak is under
-/// the same figure plus the simulation grids' growth.
+/// Peak resident memory of this check at base_map_side, measured on the
+/// farm after the match took the loader's plot buffer. Full's figure counts
+/// Seven Islands' level-1 mosaic, 419,430,400 bytes, because the card's
+/// textures are in the process. A 2,040-cell map keeps the smaller level-2
+/// picture, so its peak is under the same figure plus the simulation grids'
+/// growth.
 uint64_t baseline_peak_bytes(oa::ui::engine_settings::Renderer renderer) noexcept {
     using enum oa::ui::engine_settings::Renderer;
     switch (renderer) {
     case software:
-        return 230752256;
+        return 208351232;
     case hardware_2d:
-        return 230277120;
+        return 207745024;
     case full_3d:
-        return 1278357504;
+        return 1253957632;
     case legacy_3d:
         break;
     }
@@ -359,11 +363,13 @@ constexpr std::string_view far_view_digest_2040 =
 
 /// Bytes of the simulation grids that grow with the side, from the
 /// product's own sizes. MovementMap packs 16 cells into one word. The
-/// collision figure is the loader's second plot grid: it is still allocated
-/// when the match builds the others (runtime_skirmish_start.cpp copies it,
-/// then releases it only after Match returns), and the peak keeps that
-/// moment. The prepared map keeps its terrain values, and altitude sight
-/// keeps one cell for every half-side cell.
+/// match takes the loader's plot buffer (runtime_skirmish_start.cpp) instead
+/// of allocating a second one, and releases the prepared map's terrain
+/// values once the match's metal grid holds them, before sight, coverage
+/// and movement. Those two copies are zero here. Altitude sight keeps one
+/// cell for every half-side cell. Map plots stay one 13-byte record a cell:
+/// that record is the saved image, and every field is already the narrowest
+/// width its values use.
 struct SideGrids {
     uint64_t plots{};
     uint64_t buckets{};
@@ -403,8 +409,8 @@ SideGrids side_grids(uint32_t side, uint64_t movement_classes, uint64_t other_co
         cells * sizeof(oa::formats::tnt::Attribute),
         sight_cells * sizeof(uint16_t),
         cells * sizeof(oa::MapPlot),
-        cells * sizeof(oa::sim::spatial_state::Plot),
-        cells * sizeof(oa::sim::visibility_state::TerrainCell),
+        0,
+        0,
         sight_cells * sizeof(oa::sim::visibility_state::AltitudeCell),
     };
 }
@@ -715,7 +721,9 @@ void Runtime::check_largest_map() {
             ? 0
             : pictures::terrain_picture_budget;
     const uint64_t map_plot_bytes = cells * sizeof(oa::MapPlot);
-    const uint64_t collision_bytes = cells * sizeof(oa::sim::spatial_state::Plot);
+    // What the skirmish start's plot grid still held once the match was
+    // built: 0 when the match took it as its own.
+    const uint64_t collision_bytes = held_collision_plot_bytes_;
     const uint64_t terrain_value_bytes =
         prepared_map_
             ? prepared_map_->terrain_values.size() * sizeof(oa::sim::visibility_state::TerrainCell)
@@ -836,7 +844,11 @@ void Runtime::check_largest_map() {
     require(movement_bytes == played.movement, "movement is not whole class grids");
     require(attribute_bytes == played.attributes, "attributes are not one record a cell");
     require(index_bytes == played.tile_index, "the tile index is not one word a tile");
-    require(terrain_value_bytes == played.terrain_values, "terrain values are not one a cell");
+    require(collision_bytes == played.collision, "a second collision plot grid is still held");
+    require(
+        terrain_value_bytes == played.terrain_values,
+        "the prepared map still holds its terrain values"
+    );
     require(altitude_bytes == played.altitude, "altitude cells are not the half-side grid");
     require(marker_mini.x >= 0, "the minimap has no pixel of the far tiles");
     require(field_mini.x >= 0, "the minimap has no pixel of the first tile");

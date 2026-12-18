@@ -1076,7 +1076,8 @@ struct Options {
     // folder, starts a match on it and steps the view to Whole map. Prints
     // the renderer's name, that zoom, the process's peak resident memory
     // and the digests of the minimap and the far view. The peak must stay
-    // under 256 MiB. --renderer names software, hardware-2d or full-3d.
+    // under the budget printed beside the 256 MiB floor. --renderer names
+    // software, hardware-2d or full-3d.
     bool check_largest_map = false;
     // Switches to a made-up mod whose unit files are missing and to one
     // that plays whole, each a soft restart, and requires the first's

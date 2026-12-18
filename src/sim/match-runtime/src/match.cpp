@@ -699,35 +699,56 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
         if (!retarget_added)
             fault_.note("Enhanced strike retarget state could not be registered");
     }
-    spatial_.plots.resize(cells);
     spatial_.units = spatial_units_;
     spatial_.sea_level = state().game.sea_level;
-    collision_terrain_ = !input.collision_plots.empty();
-    // The plots are copied here; input_ keeps no reference to them.
-    input_.collision_plots = {};
-    if (collision_terrain_) {
-        for (std::size_t i = 0; i < cells; ++i) {
-            spatial_.plots[i].high_height = input.collision_plots[i].high_height;
-            spatial_.plots[i].low_height = input.collision_plots[i].low_height;
-            spatial_.plots[i].blocking_feature = input.collision_plots[i].blocking_feature;
-            spatial_.plots[i].metal_feature = input.collision_plots[i].metal_feature;
-            spatial_.plots[i].geo_feature = input.collision_plots[i].geo_feature;
-            spatial_.plots[i].indestructible_feature =
-                input.collision_plots[i].indestructible_feature;
-            spatial_.plots[i].metal = input.collision_plots[i].metal;
-            spatial_.plots[i].feature_word = input.collision_plots[i].feature_word;
-            spatial_.plots[i].feature_back_x = input.collision_plots[i].feature_back_x;
-            spatial_.plots[i].feature_back_z = input.collision_plots[i].feature_back_z;
-            spatial_.plots[i].feature_height = input.collision_plots[i].feature_height;
-            spatial_.plots[i].feature_footprint_x = input.collision_plots[i].feature_footprint_x;
-            spatial_.plots[i].feature_footprint_z = input.collision_plots[i].feature_footprint_z;
+    // Take the caller's plot buffer when it is the one the span views, so
+    // the match does not allocate a second grid before sight and movement.
+    // The hand-over is called at most once: input_ keeps none.
+    input_.hand_over_collision_plots = {};
+    const bool adopt_plots = input.hand_over_collision_plots && !input.collision_plots.empty();
+    if (adopt_plots) {
+        const auto* viewed = input.collision_plots.data();
+        input.hand_over_collision_plots(spatial_);
+        collision_terrain_ = true;
+        if (spatial_.plots.data() != viewed || spatial_.plots.size() != cells) {
+            fault_.note("collision terrain does not match map");
+            return;
+        }
+    } else {
+        spatial_.plots.resize(cells);
+        collision_terrain_ = !input.collision_plots.empty();
+        if (collision_terrain_) {
+            for (std::size_t i = 0; i < cells; ++i) {
+                spatial_.plots[i].high_height = input.collision_plots[i].high_height;
+                spatial_.plots[i].low_height = input.collision_plots[i].low_height;
+                spatial_.plots[i].blocking_feature = input.collision_plots[i].blocking_feature;
+                spatial_.plots[i].metal_feature = input.collision_plots[i].metal_feature;
+                spatial_.plots[i].geo_feature = input.collision_plots[i].geo_feature;
+                spatial_.plots[i].indestructible_feature =
+                    input.collision_plots[i].indestructible_feature;
+                spatial_.plots[i].metal = input.collision_plots[i].metal;
+                spatial_.plots[i].feature_word = input.collision_plots[i].feature_word;
+                spatial_.plots[i].feature_back_x = input.collision_plots[i].feature_back_x;
+                spatial_.plots[i].feature_back_z = input.collision_plots[i].feature_back_z;
+                spatial_.plots[i].feature_height = input.collision_plots[i].feature_height;
+                spatial_.plots[i].feature_footprint_x =
+                    input.collision_plots[i].feature_footprint_x;
+                spatial_.plots[i].feature_footprint_z =
+                    input.collision_plots[i].feature_footprint_z;
+            }
         }
     }
+    // input_ keeps no reference to the plots.
+    input_.collision_plots = {};
     // The plot metal is copied here too, for the features to paint; input_
-    // keeps no reference to it.
+    // keeps no reference to it. The caller's grid is released before the
+    // sight, coverage and movement grids, so the peak holds one copy.
     plot_metal_ = std::make_unique<sim::visibility_state::TerrainCell[]>(cells);
     std::copy(input.terrain_values.begin(), input.terrain_values.end(), plot_metal_.get());
     input_.terrain_values = {};
+    input_.release_terrain_values = {};
+    if (input.release_terrain_values)
+        input.release_terrain_values();
     sim::spatial_state::build_buckets(spatial_);
     sight_.width = input.sight_width;
     sight_.height = input.sight_height;
