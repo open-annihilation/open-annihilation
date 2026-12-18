@@ -239,6 +239,13 @@ match's grids, and the pictures add none of it. Full's budget is its
 1,280-cell peak, which already counts the level-1 mosaic. The hardware-2d
 and full-3d runs pass `--force-capable`.
 
+`native-kingdoms-castle-budget` runs Kingdoms on `castle.tnt` for 54,000
+ticks with software drawing of the last frame. It fills the local seat to
+500 units from an installation mobile unit, then times the ticks. It
+prints `Castle budget:` with the source commit, the peak resident bytes,
+the slowest tick pump and the decoded ground units, and fails against the
+Windows XP and Raspberry Pi 4 rows of the Kingdoms budgets.
+
 Every native check names its preferences file with `--preferences-file`, so
 that it never reads or writes the player's own, nor the renderer records
 the game keeps beside it, which with a named file live in memory for the

@@ -247,4 +247,20 @@ struct MatchSoftware {
     );
 };
 
+/// Uploads a ground section the camera is about to sample.
+///
+/// Drops the least recently used section when the machine's cache is full.
+///
+/// @param owner the match that owns the section list
+/// @param[in,out] tile section whose texture is zero until this call uploads it
+void retain_ground_section(void* owner, KingdomsTerrainTile& tile);
+
+/// Uploads every section the coming terrain pass will bind.
+///
+/// The desktop records those quads from the section handles. Sampling the
+/// picture later cannot fill a handle the pass already copied.
+///
+/// @param owner the match whose camera and section list are current
+void retain_visible_ground(void* owner);
+
 } // namespace oa::kingdoms::app

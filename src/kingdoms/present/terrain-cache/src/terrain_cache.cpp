@@ -8,10 +8,16 @@
 #include "oa/formats/jpeg.hpp"
 #include "oa/kingdoms/present/core/render_core_19.hpp"
 #include "oa/kingdoms/present/output.hpp"
+#include "oa/platform/machine.hpp"
 
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <string_view>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace oa::kingdoms::present::terrain_cache {
 namespace {
@@ -85,6 +91,96 @@ const Budget& budget_for(Platform platform) noexcept {
     if (index >= static_cast<uint32_t>(Platform::count))
         stop("terrain cache has no budget for that platform");
     return kBudgets[index];
+}
+
+namespace {
+
+/// The model text up to the first NUL.
+std::string_view model_text(std::string_view model) noexcept {
+    const auto end = model.find('\0');
+    return end == std::string_view::npos ? model : model.substr(0, end);
+}
+
+/// True when the model is one of the smaller boards.
+bool small_pi(std::string_view model) noexcept {
+    return model.find("Pi 2") != std::string_view::npos ||
+           model.find("Pi 3") != std::string_view::npos ||
+           model.find("Zero") != std::string_view::npos ||
+           model.find("Module 3") != std::string_view::npos ||
+           model.find("Pi 1") != std::string_view::npos;
+}
+
+} // namespace
+
+Platform platform_for_pi_model(std::string_view model) noexcept {
+    return small_pi(model_text(model)) ? Platform::raspberry_pi_2 : Platform::raspberry_pi_4;
+}
+
+Platform platform_for_linux(bool steam_deck, bool raspberry_pi, std::string_view model) noexcept {
+    if (steam_deck)
+        return Platform::steam_deck;
+    if (raspberry_pi)
+        return platform_for_pi_model(model);
+    return Platform::linux_x64;
+}
+
+namespace {
+
+Platform& test_platform() noexcept {
+    static Platform value = Platform::count;
+    return value;
+}
+
+bool& test_whole_map() noexcept {
+    static bool value = false;
+    return value;
+}
+
+} // namespace
+
+void force_host_platform_for_test(Platform platform) noexcept {
+    test_platform() = platform;
+}
+
+void upload_whole_map_for_test() noexcept {
+    test_whole_map() = true;
+}
+
+bool whole_map_upload_for_test() noexcept {
+    return test_whole_map();
+}
+
+Platform host_platform() noexcept {
+    if (static_cast<uint32_t>(test_platform()) < static_cast<uint32_t>(Platform::count))
+        return test_platform();
+#if defined(__APPLE__)
+#if TARGET_OS_IOS
+    return Platform::ios;
+#else
+    return Platform::macos;
+#endif
+#elif defined(_WIN32)
+    if (oa::platform::running_on_windows_before_vista())
+        return Platform::windows_xp;
+#if defined(_M_ARM64) || defined(__aarch64__)
+    return Platform::windows_arm64;
+#elif defined(_M_IX86) || defined(__i386__)
+    return Platform::windows_x86;
+#else
+    return Platform::windows_x64;
+#endif
+#else
+    return platform_for_linux(
+        oa::platform::running_steam_deck_model() != oa::platform::SteamDeckModel::none,
+        oa::platform::running_on_raspberry_pi(),
+        oa::platform::model_file_text(oa::platform::device_tree_model_path)
+    );
+#endif
+}
+
+uint32_t slots_for(uint32_t asked) noexcept {
+    const uint32_t cap = budget_for(host_platform()).cache_units;
+    return asked < cap ? asked : cap;
 }
 
 Cache::Cache(uint32_t capacity_units) {

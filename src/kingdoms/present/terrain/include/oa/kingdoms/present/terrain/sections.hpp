@@ -105,6 +105,55 @@ void render_load_terrain_section(
     oa_ref32 surface, core::ImageBuffers& images, const core::PictureAccess& access
 );
 
+/// One decoded ground picture kept while its sections are uploaded.
+struct GroundSheet {
+    uint32_t name{};  ///< texture name of the open picture, meaningful when open
+    oa_ref32 block{}; ///< indexed surface in the caller's image store, or zero
+    bool open{};      ///< a picture is held
+};
+
+/// Finds the section and the square inside it for one graphic cell.
+///
+/// Walks the sections from the newest to the oldest. A section whose period is 512 halves the
+/// opposite coordinate before the name is compared.
+///
+/// @param tiles sections already recorded, newest last
+/// @param cell graphic square to find
+/// @return the section index and the square inside it, or an empty texel when none matches
+[[nodiscard]] KingdomsTerrainTexel
+terrain_texel(std::span<const KingdomsTerrainTile> tiles, KingdomsGraphicCell cell);
+
+/// Uploads one 256-pixel section of a ground picture.
+///
+/// Decodes the picture named by the texture when `held` does not already have it, then uploads
+/// that one section and leaves the decoded picture in `held`.
+///
+/// @param assets mounted game files
+/// @param texture_name picture stem `terrain/%08x`
+/// @param palette kingdom colours for an indexed JPEG
+/// @param section_row section row inside the picture
+/// @param section_column section column inside the picture
+/// @param[in,out] images temporary indexed surface storage
+/// @param[in,out] held the picture kept between sections of the same texture
+/// @param access pixel references for those surfaces
+/// @param draw renderer holder, acquire, query and leave operations
+/// @param hooks device operations for the indexed picture
+/// @param palette_handle device palette stored with the texture
+/// @return the texture handle, or zero when the picture or the section is missing
+[[nodiscard]] oa_ref32 upload_ground_section(
+    const AssetStore& assets,
+    uint32_t texture_name,
+    const GroundPalette& palette,
+    uint16_t section_row,
+    uint16_t section_column,
+    core::ImageBuffers& images,
+    GroundSheet& held,
+    const core::PictureAccess& access,
+    const core::HandlerDrawHooks& draw,
+    const TerrainHooks& hooks,
+    oa_ref32 palette_handle
+);
+
 /// Lists the terrain routines that are not implemented.
 /// @return names in loading order
 [[nodiscard]] std::span<const std::string_view> sections_not_implemented() noexcept;

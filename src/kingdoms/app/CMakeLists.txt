@@ -67,6 +67,10 @@ if(OA_BUILD_PLATFORM)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
 target_compile_definitions(oa-kingdoms-app PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
+if(TARGET oa-app-engine-build)
+  add_dependencies(oa-kingdoms-app oa-app-engine-build)
+  target_include_directories(oa-kingdoms-app PRIVATE "${oa_engine_build_dir}")
+endif()
 oa_add_game_start(kingdoms LIBRARY oa-kingdoms-app
   START oa::kingdoms::app::start_from_command_line HEADER oa/kingdoms/app/start.hpp)
 
@@ -2089,6 +2093,34 @@ Ticks run: 1470 of 1470.
     endfunction()
     oa_kingdoms_terrain_check(castle Castle 544x544 67,31 416,0 aramon
       e7613ea08ed1549881e135a86446ea9f929bca907c509ee3a006267e874cd8b7)
+
+    # Thirty minutes of Castle. Every desktop pump draws. The view scrolls, and the
+    # cache row is Windows XP's 2,048 graphic units. The commit is the engine
+    # build stamp, printed for the log and not part of the pass line.
+    set(oa_castle_budget "${oa_kingdoms_checks}/castle-budget")
+    file(WRITE "${oa_castle_budget}.conf"
+      "open-annihilation-preferences 1\n"
+      "\"GameOptions\\\\FavoriteUnitsPerPlayer\" \"500\"\n")
+    # The command is the runner, not the game: a game command would gain
+    # --data-dir, which this start refuses.
+    oa_add_kingdoms_native_check(native-kingdoms-castle-budget ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_castle_budget.py" --
+      $<TARGET_FILE:oa-game>
+      --game kingdoms --skip-intro --mute --headless-check
+      --terrain Castle --match-ticks 54000 --seed 7
+      --snapshot "${oa_castle_budget}.ppm"
+      --preferences-file "${oa_castle_budget}.conf")
+    # A configure without the Kingdoms directory does not register the test.
+    if(TEST native-kingdoms-castle-budget)
+      set_property(TEST native-kingdoms-castle-budget APPEND PROPERTY ENVIRONMENT
+        "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy" "SDL_RENDER_DRIVER=software"
+        "OA_CASTLE_CHECK=1")
+      set_tests_properties(native-kingdoms-castle-budget PROPERTIES
+        TIMEOUT 1800
+        PASS_REGULAR_EXPRESSION
+          "Castle budget: peak [0-9]+ slowest [0-9]+ units [0-9]+ cache [0-9]+/2048 evict [1-9][0-9]* pool 500"
+        FAIL_REGULAR_EXPRESSION "Castle budget exceeded;Castle picture mismatch")
+    endif()
     oa_kingdoms_terrain_check(iapur "Iapur Narrows" 512x128 11,68 0,608 zhon
       96b43c4af3122cdc6c726c44c5045b637a18b8162b15f17e84d838bf606eafe4)
     oa_kingdoms_terrain_check(spine "Sea Dragon Spine" 320x320 149,22 1728,0 veruna

@@ -13,12 +13,16 @@
 
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace oa::kingdoms::present::terrain_cache {
 
 /// Pixels on a side of one graphic unit.
 inline constexpr uint32_t graphic_unit_pixels = 32;
+
+/// Graphic units in one 256-pixel ground section: eight along each edge.
+inline constexpr uint32_t graphic_units_per_section = 64;
 
 /// Samples stored for one graphic unit.
 inline constexpr uint32_t samples_per_unit = graphic_unit_pixels * graphic_unit_pixels;
@@ -115,6 +119,51 @@ struct Budget {
 /// @param platform the machine
 /// @return that machine's budget
 [[nodiscard]] const Budget& budget_for(Platform platform) noexcept;
+
+/// The budget row for the machine the game is running on.
+///
+/// Windows before Vista uses the Windows XP row. A Raspberry Pi 2, Pi 3 or Zero uses the
+/// small row; a later Pi uses the Raspberry Pi 4 row. An iPhone and an iPad both use the
+/// iOS row, whose numbers are the iPadOS row's.
+///
+/// @return that machine's platform
+[[nodiscard]] Platform host_platform() noexcept;
+
+/// Test-only. Later calls to host_platform report this row for the rest of the process.
+///
+/// @param platform a named budget row
+void force_host_platform_for_test(Platform platform) noexcept;
+
+/// Test-only. The next ground load uploads every section instead of the machine's row.
+void upload_whole_map_for_test() noexcept;
+
+/// @return whether upload_whole_map_for_test was called in this process
+[[nodiscard]] bool whole_map_upload_for_test() noexcept;
+
+/// Which Raspberry Pi row a board's model name uses.
+///
+/// @param model the model's text, as the board reports it; a NUL and whatever follows it are ignored
+/// @return the small row for a Pi 2, Pi 3, Zero, Pi 1 or Compute Module 3, otherwise the Pi 4 row
+[[nodiscard]] Platform platform_for_pi_model(std::string_view model) noexcept;
+
+/// The Linux budget row for a Steam Deck, a Raspberry Pi, or any other Linux machine.
+///
+/// A Steam Deck wins when both flags are set. A Raspberry Pi uses platform_for_pi_model.
+///
+/// @param steam_deck the machine is a Steam Deck
+/// @param raspberry_pi the board is a Raspberry Pi
+/// @param model the board's model text when raspberry_pi is set
+/// @return the row those facts select
+[[nodiscard]] Platform
+platform_for_linux(bool steam_deck, bool raspberry_pi, std::string_view model) noexcept;
+
+/// How many graphic units a view may keep on this machine.
+///
+/// A view that asks for more than the machine's cache is cut to that cache.
+///
+/// @param asked graphic units the view wants
+/// @return `asked`, or the machine's cache when `asked` is larger
+[[nodiscard]] uint32_t slots_for(uint32_t asked) noexcept;
 
 using GraphicCell = KingdomsGraphicCell;
 

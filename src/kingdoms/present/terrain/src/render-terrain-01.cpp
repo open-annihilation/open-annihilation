@@ -140,6 +140,27 @@ void append(SectionStorage storage, KingdomsTerrainTile tile) {
     ++set.count;
 }
 
+/// Copies one 256-pixel section out of an indexed picture.
+bool copy_section(
+    const core::PictureSurface& picture,
+    const uint8_t* pixels,
+    int32_t row,
+    int32_t column,
+    std::span<uint8_t> block
+) {
+    if (row < 0 || column < 0 || block.size() < section_pixels * section_pixels)
+        return false;
+    if ((row + 1) * section_pixels > picture.height ||
+        (column + 1) * section_pixels > picture.width)
+        return false;
+    const auto start = (static_cast<size_t>(row) * picture.pitch + column) * section_pixels;
+    for (size_t y = 0; y < section_pixels; ++y)
+        std::memcpy(
+            block.data() + y * section_pixels, pixels + start + y * picture.pitch, section_pixels
+        );
+    return true;
+}
+
 /// Sends each section as 256 consecutive rows without the source pitch.
 void split(
     SectionStorage storage,
@@ -153,13 +174,8 @@ void split(
     std::array<uint8_t, section_pixels * section_pixels> block;
     for (int32_t row = 0; row < picture.height / section_pixels; ++row) {
         for (int32_t column = 0; column < picture.width / section_pixels; ++column) {
-            const auto start = (static_cast<size_t>(row) * picture.pitch + column) * section_pixels;
-            for (size_t y = 0; y < section_pixels; ++y)
-                std::memcpy(
-                    block.data() + y * section_pixels,
-                    pixels + start + y * picture.pitch,
-                    section_pixels
-                );
+            if (!copy_section(picture, pixels, row, column, block))
+                fail("terrain section outside the picture");
             const auto texture = require(hooks.upload, "upload indexed terrain")(
                 hooks.context,
                 device,
@@ -320,6 +336,65 @@ void render_load_terrain_section(
         const auto progress = static_cast<int32_t>(static_cast<uint32_t>(i) * full_percent);
         game.terrain_load_percent = static_cast<uint8_t>(progress / count);
     }
+}
+
+KingdomsTerrainTexel
+terrain_texel(std::span<const KingdomsTerrainTile> tiles, KingdomsGraphicCell cell) {
+    return lookup(tiles, cell);
+}
+
+oa_ref32 upload_ground_section(
+    const AssetStore& assets,
+    uint32_t texture_name,
+    const GroundPalette& palette,
+    uint16_t section_row,
+    uint16_t section_column,
+    core::ImageBuffers& images,
+    GroundSheet& held,
+    const core::PictureAccess& access,
+    const core::HandlerDrawHooks& draw,
+    const TerrainHooks& hooks,
+    oa_ref32 palette_handle
+) {
+    if (!held.open || held.name != texture_name) {
+        if (held.block) {
+            images.release(held.block);
+            held.block = 0;
+        }
+        held.open = false;
+        char stem[sizeof("terrain/00000000")];
+        std::snprintf(stem, sizeof stem, "terrain/%08x", static_cast<unsigned>(texture_name));
+        const auto surface = load_picture(assets, stem, palette, images, access);
+        if (!surface)
+            return 0;
+        held.block = render_note_terrain_gap(surface, images, access);
+        held.name = texture_name;
+        held.open = true;
+    }
+    const RendererLock lock(draw);
+    const auto device = lock.device;
+    require(hooks.state, "set terrain state")(hooks.context, device, terrain_state, 0);
+    const auto picture = header(images, held.block);
+    const auto* pixels = require(access.resolve, "picture pixels")(access.context, picture.pixels);
+    std::array<uint8_t, section_pixels * section_pixels> block{};
+    if (!copy_section(
+            picture,
+            pixels,
+            static_cast<int32_t>(section_row),
+            static_cast<int32_t>(section_column),
+            block
+        ))
+        return 0;
+    return require(hooks.upload, "upload indexed terrain")(
+        hooks.context,
+        device,
+        indexed_format,
+        section_pixels,
+        section_pixels,
+        block,
+        0,
+        palette_handle
+    );
 }
 
 std::span<const std::string_view> sections_not_implemented() noexcept {

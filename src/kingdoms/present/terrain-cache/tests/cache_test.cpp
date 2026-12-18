@@ -5,17 +5,23 @@
 
 #include "oa/kingdoms/present/terrain_cache.hpp"
 
+#include "oa/platform/machine.hpp"
 #include "oa/test/check.hpp"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <span>
+#include <string>
 #include <vector>
 
 #ifndef _WIN32
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
 #endif
 
 namespace cache = oa::kingdoms::present::terrain_cache;
@@ -239,6 +245,42 @@ void platform_targets_and_slot_sizes() {
             store.reserved_bytes() == static_cast<uint64_t>(row.units) * cache::Cache::slot_bytes()
         );
     }
+}
+
+void the_view_stays_inside_the_machine_cache() {
+    const cache::Platform host = cache::host_platform();
+    const cache::Budget& budget = cache::budget_for(host);
+    OA_CHECK(cache::slots_for(1) == 1u);
+    OA_CHECK(cache::slots_for(budget.cache_units) == budget.cache_units);
+    OA_CHECK(cache::slots_for(budget.cache_units + 1u) == budget.cache_units);
+    OA_CHECK(
+        cache::platform_for_pi_model("Raspberry Pi 4 Model B Rev 1.4") ==
+        cache::Platform::raspberry_pi_4
+    );
+    OA_CHECK(
+        cache::platform_for_pi_model("Raspberry Pi 2 Model B Rev 1.1") ==
+        cache::Platform::raspberry_pi_2
+    );
+    OA_CHECK(cache::platform_for_linux(false, false, "") == cache::Platform::linux_x64);
+    OA_CHECK(
+        cache::platform_for_linux(false, true, "Raspberry Pi 4 Model B Rev 1.4") ==
+        cache::Platform::raspberry_pi_4
+    );
+    OA_CHECK(cache::platform_for_linux(true, false, "") == cache::Platform::steam_deck);
+#if defined(__linux__)
+    if (!oa::platform::running_on_raspberry_pi() &&
+        oa::platform::running_steam_deck_model() == oa::platform::SteamDeckModel::none)
+        OA_CHECK(host == cache::Platform::linux_x64);
+#elif defined(_WIN32)
+    if (oa::platform::running_on_windows_before_vista())
+        OA_CHECK(host == cache::Platform::windows_xp);
+#elif defined(__APPLE__)
+#if TARGET_OS_IOS
+    OA_CHECK(host == cache::Platform::ios);
+#else
+    OA_CHECK(host == cache::Platform::macos);
+#endif
+#endif
 }
 
 void black_white_and_grey() {
@@ -516,6 +558,7 @@ void ask_for_a_platform_the_table_does_not_name() {
 
 int main() {
     platform_targets_and_slot_sizes();
+    the_view_stays_inside_the_machine_cache();
     black_white_and_grey();
     a_second_request_does_not_decode();
     a_full_cache_drops_the_older_unit();

@@ -30,7 +30,10 @@ void read_tile(
     if (index >= view.texels.size() || view.texels[index].tile >= view.tiles.size())
         ui::hud::not_implemented("battle tile outside the map");
     const auto cell = view.texels[index];
-    const auto& texture = display.texture(view.tiles[cell.tile].texture);
+    auto& ground = const_cast<KingdomsTerrainTile&>(view.tiles[cell.tile]);
+    if (ground.texture == 0 && display.owner)
+        retain_ground_section(display.owner, ground);
+    const auto& texture = display.texture(ground.texture);
     const auto left = cell.u * edge, top = cell.v * edge;
     if (!texture.indices || !texture.palette || left + edge > texture.width ||
         top + edge > texture.height)

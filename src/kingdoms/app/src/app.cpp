@@ -1586,6 +1586,18 @@ bool create_game(void* context) {
     if (runtime.check_map_side)
         return run_map_side_check(runtime);
     if (!runtime.terrain_map.empty()) {
+        // The skirmish screen applies FavoriteUnitsPerPlayer from its own options
+        // section (menu_panels.cpp). A --terrain start is not that screen, so the
+        // ordinary path keeps the standard pool. The castle budget check is the
+        // one caller that asks for the heavy pool, through its preferences file.
+        const auto castle = oa::platform::environment_value("OA_CASTLE_CHECK");
+        if (castle && *castle == "1") {
+            const auto units = runtime.options.clamped_dword(
+                "GameOptions", "FavoriteUnitsPerPlayer", 20, 500, 150
+            );
+            runtime.skirmish_rules.unit_modulus = static_cast<int32_t>(units);
+            runtime.skirmish_rules.favorite_units = static_cast<int32_t>(units);
+        }
         if (runtime.script.random_start_locations)
             runtime.skirmish_rules.random_start_locations = *runtime.script.random_start_locations;
         runtime.problem = check_terrain(

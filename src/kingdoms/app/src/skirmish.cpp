@@ -146,8 +146,15 @@
 #include "oa/kingdoms/present/core/render_core_21.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/present/terrain.hpp"
+#include "oa/kingdoms/present/terrain/sections.hpp"
+#include "oa/kingdoms/present/terrain_cache.hpp"
+#include "oa/platform/memory_status.hpp"
+#include "oa/platform/system.hpp"
 #include "oa/base/text/variant_path.hpp"
 #include "oa/base/sha256.hpp"
+#if __has_include("oa_engine_build.hpp")
+#include "oa_engine_build.hpp"
+#endif
 #include "oa/base/text.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/app/shell/script_save.hpp"
@@ -179,10 +186,12 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <cstdint>
+#include <iostream>
 #include <fstream>
 #include <limits>
 #include <memory>
@@ -650,6 +659,37 @@ struct Setup {
     RendererQuery renderer_query{present::core::SoftwareBackend::query_value};
     MatchTerrain terrain{plots, sight_words};
     std::vector<KingdomsTerrainTile> sections{};
+    /// One stamp per section. Zero means the section's texture is not uploaded.
+    std::vector<uint32_t> section_used{};
+    uint32_t section_clock{1};
+    /// Sections stamped at or above this belong to the desktop pass being drawn.
+    /// Zero means that pass has not pinned any handle yet.
+    uint32_t ground_pin{};
+    /// Graphic units the machine's terrain row allows, and how many are uploaded.
+    uint32_t ground_unit_budget{};
+    uint32_t ground_units_live{};
+    /// Sections released to stay inside the row, and sections uploaded this match.
+    uint32_t ground_evictions{};
+    uint32_t ground_uploads{};
+    /// Sections are uploaded when the camera draws them, not all at load.
+    bool ground_on_demand{};
+    std::optional<present::terrain::GroundPalette> indexed_ground{};
+    present::core::ImageBuffers ground_sheets{};
+    present::terrain::GroundSheet held_sheet{};
+    /// Longest desktop pump whose terrain was already uploaded, in microseconds.
+    /// frame_microseconds is that kind of frame. A pump that decodes new sections
+    /// is timed in slowest_cold_us against the cold-view budget instead.
+    /// The recorded value is that slowest cached frame, not a percentile.
+    uint64_t slowest_tick_us{};
+    uint64_t slowest_cold_us{};
+    uint32_t cached_pumps{};
+    /// The castle budget check read OA_CASTLE_CHECK once at setup.
+    bool castle_check{};
+    /// The same check uploaded every ground section, for a picture digest.
+    bool castle_whole{};
+    /// Drawn-frame digests at two ticks, empty until that frame has been drawn.
+    std::array<uint32_t, 2> castle_picture_tick{};
+    std::array<std::array<char, sha::hex_size>, 2> castle_picture_hex{};
     TerrainLoadHooks terrain_hooks{};
     std::optional<AssetData> terrain_file{};
     sim::features::FeatureObjects feature_objects{game};
@@ -919,6 +959,8 @@ Setup::~Setup() {
         (battle_map->picture_surface || battle_map->mapped_surface || battle_map->final_surface ||
          battle_map->mapped_texture || battle_map->final_texture))
         ui::hud::release_radar_pictures(*battle_map, radar_images.setup());
+    if (held_sheet.block)
+        ground_sheets.release(held_sheet.block);
     for (int32_t i = 0; i < terrain.tile_set.count; ++i) {
         auto handle = sections[static_cast<std::size_t>(i)].texture;
         software->backend.release_surface(handle);
@@ -4084,7 +4126,62 @@ present::core::SoftwareBackend& display_backend(Setup& state, oa_ref32 device) {
     return state.software->backend;
 }
 
-/// Loads the complete map into the same software display that owns the radar.
+/// Device operations that upload one indexed ground section.
+present::terrain::TerrainHooks ground_texture_hooks(Setup& state) {
+    return {
+        .context = &state,
+        .state =
+            [](void* context, oa_ref32 device, int32_t selector, int32_t value) {
+                software_render_property(
+                    display_backend(*static_cast<Setup*>(context), device).record, selector, value
+                );
+            },
+        .upload =
+            [](void* context,
+               oa_ref32 device,
+               int32_t format,
+               int32_t width,
+               int32_t height,
+               std::span<const uint8_t> indices,
+               uint32_t flags,
+               oa_ref32 palette) {
+                auto& owner = *static_cast<Setup*>(context);
+                auto& backend = display_backend(owner, device);
+                const auto& access = backend.hooks.pixels;
+                if (!palette || palette != owner.terrain.tile_set.palette || !owner.ground.set.ramp)
+                    records::not_implemented("ground texture palette");
+                const auto source = access.refer(access.context, indices.data());
+                const auto colours = access.refer(access.context, owner.ground.set.ramp);
+                return backend.track_create(
+                    format, width, height, source, static_cast<int32_t>(flags), colours
+                );
+            }
+    };
+}
+
+/// One graphic section of a ground picture, in section coordinates.
+struct SectionKey {
+    uint32_t name{};
+    uint16_t row{};
+    uint16_t column{};
+
+    friend bool operator==(SectionKey left, SectionKey right) {
+        return left.name == right.name && left.row == right.row && left.column == right.column;
+    }
+
+    friend bool operator<(SectionKey left, SectionKey right) {
+        if (left.name != right.name)
+            return left.name < right.name;
+        if (left.row != right.row)
+            return left.row < right.row;
+        return left.column < right.column;
+    }
+};
+
+/// Loads the map's ground.
+///
+/// A map whose sections fit the machine is uploaded now. A larger map keeps a placeholder per
+/// referenced section and uploads it when the camera draws it.
 void load_sections(
     void* owner,
     const KingdomsTerrainLoad& load,
@@ -4097,49 +4194,85 @@ void load_sections(
     // The tile field of a terrain texel is a zero-based 16-bit index.
     constexpr std::size_t section_capacity = std::size_t{1} << 16;
     constexpr oa_ref32 section_base = 1;
-    active.sections.resize(section_capacity);
-    const present::terrain::TerrainHooks hooks{
-        .context = owner,
-        .state =
-            [](void* context, oa_ref32 device, int32_t selector, int32_t value) {
-                software_render_property(
-                    display_backend(match(context), device).record, selector, value
-                );
-            },
-        .upload =
-            [](void* context,
-               oa_ref32 device,
-               int32_t format,
-               int32_t width,
-               int32_t height,
-               std::span<const uint8_t> indices,
-               uint32_t flags,
-               oa_ref32 palette) {
-                auto& state = match(context);
-                auto& backend = display_backend(state, device);
-                const auto& access = backend.hooks.pixels;
-                if (!palette || palette != state.terrain.tile_set.palette || !state.ground.set.ramp)
-                    records::not_implemented("ground texture palette");
-                const auto source = access.refer(access.context, indices.data());
-                const auto colours = access.refer(access.context, state.ground.set.ramp);
-                return backend.track_create(
-                    format, width, height, source, static_cast<int32_t>(flags), colours
-                );
-            }
-    };
-    present::core::ImageBuffers pictures;
-    present::terrain::render_load_terrain_section(
-        active.game,
-        load,
-        active.selected,
-        {cells, tiles, active.sections, section_base, texels},
-        *active.catalogue.files,
-        pictures,
-        active.terrain_hooks.pictures,
-        active.radar_images.setup().draw,
-        hooks
+    constexpr int squares_per_section = static_cast<int>(
+        present::terrain::section_pixels / present::terrain_cache::graphic_unit_pixels
     );
-    active.sections.resize(static_cast<std::size_t>(tiles.count));
+    static_assert(squares_per_section == 8);
+    static_assert(present::terrain_cache::graphic_units_per_section == 64);
+    const auto cap = present::terrain_cache::slots_for(std::numeric_limits<uint32_t>::max());
+    const bool whole_map = present::terrain_cache::whole_map_upload_for_test();
+    std::vector<SectionKey> keys;
+    keys.reserve(cells.size());
+    for (const auto& cell : cells) {
+        keys.push_back(
+            {cell.texture_name,
+             static_cast<uint16_t>(cell.row / squares_per_section),
+             static_cast<uint16_t>(cell.column / squares_per_section)}
+        );
+    }
+    std::sort(keys.begin(), keys.end());
+    keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+    const auto asked =
+        static_cast<uint64_t>(keys.size()) * present::terrain_cache::graphic_units_per_section;
+    active.ground_unit_budget = cap;
+    if (whole_map || asked <= cap) {
+        active.sections.resize(section_capacity);
+        present::core::ImageBuffers pictures;
+        present::terrain::render_load_terrain_section(
+            active.game,
+            load,
+            active.selected,
+            {cells, tiles, active.sections, section_base, texels},
+            *active.catalogue.files,
+            pictures,
+            active.terrain_hooks.pictures,
+            active.radar_images.setup().draw,
+            ground_texture_hooks(active)
+        );
+        active.sections.resize(static_cast<std::size_t>(tiles.count));
+        active.ground_on_demand = false;
+        active.ground_units_live = static_cast<uint32_t>(active.sections.size()) *
+                                   present::terrain_cache::graphic_units_per_section;
+        if (whole_map)
+            active.ground_unit_budget = active.ground_units_live;
+        return;
+    }
+    if (keys.size() > section_capacity)
+        records::not_implemented("terrain sections");
+    const char* kingdom = scenario::mission_files::map_get_mission_name(active.selected);
+    if (!kingdom)
+        records::not_implemented("kingdom palette");
+    const auto colours_file =
+        active.catalogue.files->read_if_present(std::string("palettes/") + kingdom + ".pcx");
+    if (!colours_file)
+        records::not_implemented("kingdom palette");
+    const auto colours = present::terrain::ground_palette(colours_file->bytes);
+    if (!colours)
+        records::not_implemented("kingdom palette");
+    active.indexed_ground = *colours;
+    active.sections.resize(keys.size());
+    active.section_used.assign(keys.size(), 0);
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        active.sections[i] = {
+            keys[i].name,
+            keys[i].row,
+            keys[i].column,
+            static_cast<uint16_t>(present::terrain::section_pixels),
+            static_cast<uint16_t>(present::terrain::section_pixels),
+            0
+        };
+    }
+    tiles.sections = section_base;
+    tiles.count = static_cast<int32_t>(keys.size());
+    const auto placed = std::span<const KingdomsTerrainTile>(active.sections.data(), keys.size());
+    for (std::size_t i = 0; i < cells.size(); ++i) {
+        const auto texel = present::terrain::terrain_texel(placed, cells[i]);
+        if (texel.tile >= placed.size() || placed[texel.tile].texture_name != cells[i].texture_name)
+            records::not_implemented("terrain section");
+        texels[i] = texel;
+    }
+    active.ground_on_demand = true;
+    active.ground_units_live = 0;
 }
 
 /// Resolves the match from the current display.
@@ -11864,6 +11997,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         auto& active = match(owner);
         if (!active.software || !active.battle_map)
             records::not_implemented("battle display");
+        // The previous pass has finished with its handles. The next begin_scene pins anew.
+        active.ground_pin = 0;
         auto& view = active.battle;
         auto& env = active.env;
         active.software->bind_view(
@@ -12793,6 +12928,108 @@ void hash_pool(sha::Hasher& hash, const Setup& setup) {
 
 } // namespace
 
+void retain_ground_section(void* owner, KingdomsTerrainTile& tile) {
+    auto& active = match(owner);
+    if (!active.ground_on_demand || tile.texture != 0)
+        return;
+    if (!active.software || !active.indexed_ground)
+        records::not_implemented("ground section");
+    constexpr auto unit = present::terrain_cache::graphic_units_per_section;
+    if (active.ground_unit_budget < unit)
+        records::not_implemented("ground cache");
+    while (active.ground_units_live + unit > active.ground_unit_budget) {
+        uint32_t oldest = UINT32_MAX;
+        std::size_t which = active.sections.size();
+        for (std::size_t i = 0; i < active.sections.size(); ++i) {
+            if (active.sections[i].texture == 0)
+                continue;
+            // A handle pinned for this desktop pass is already in the draw, or
+            // about to be copied into it. Releasing it would leave that pass blank.
+            if (active.ground_pin != 0 && active.section_used[i] >= active.ground_pin)
+                continue;
+            if (active.section_used[i] < oldest) {
+                oldest = active.section_used[i];
+                which = i;
+            }
+        }
+        if (which == active.sections.size())
+            return;
+        active.software->backend.release_surface(active.sections[which].texture);
+        active.sections[which].texture = 0;
+        active.section_used[which] = 0;
+        active.ground_units_live -= unit;
+        ++active.ground_evictions;
+    }
+    const auto handle = present::terrain::upload_ground_section(
+        *active.catalogue.files,
+        tile.texture_name,
+        *active.indexed_ground,
+        tile.section_row,
+        tile.section_column,
+        active.ground_sheets,
+        active.held_sheet,
+        active.terrain_hooks.pictures,
+        active.radar_images.setup().draw,
+        ground_texture_hooks(active),
+        active.terrain.tile_set.palette
+    );
+    if (!handle)
+        records::not_implemented("ground section");
+    tile.texture = handle;
+    ++active.ground_uploads;
+    const auto index = static_cast<std::size_t>(&tile - active.sections.data());
+    if (index >= active.section_used.size())
+        records::not_implemented("ground section");
+    active.section_used[index] = active.section_clock++;
+    active.ground_units_live += unit;
+}
+
+namespace {
+
+/// Same window map_draw_terrain walks: one extra cell past the view edge.
+int32_t ground_cell(int32_t value) noexcept {
+    constexpr int32_t mask = 31;
+    constexpr int32_t shift = 5;
+    return (value + (value >> 31 & mask)) >> shift;
+}
+
+int32_t ground_view_pixels(float value) noexcept {
+    int32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof bits);
+    return bits;
+}
+
+} // namespace
+
+void retain_visible_ground(void* owner) {
+    if (!owner)
+        return;
+    auto& active = match(owner);
+    if (!active.ground_on_demand)
+        return;
+    if (active.ground_pin == 0)
+        active.ground_pin = active.section_clock;
+    const auto& game = active.game;
+    const int32_t column0 = ground_cell(game.view_x);
+    const int32_t column1 = ground_cell(ground_view_pixels(game.map_x) - 1 + game.view_x);
+    const int32_t row0 = ground_cell(game.view_y);
+    const int32_t row1 = ground_cell(ground_view_pixels(game.map_y) - 1 + game.view_y);
+    constexpr int32_t row_half = 2;
+    constexpr int32_t past_last = 1;
+    for (int32_t row = row0; row < row1 + past_last; ++row) {
+        const int32_t base = game.map_tiles_x * row / row_half + column0;
+        for (int32_t column = column0; column < column1 + past_last; ++column) {
+            const int32_t index = base + (column - column0);
+            if (index < 0 || static_cast<std::size_t>(index) >= active.terrain.texels.size())
+                records::not_implemented("texel");
+            const auto tile = active.terrain.texels[static_cast<std::size_t>(index)].tile;
+            if (static_cast<std::size_t>(tile) >= active.sections.size())
+                records::not_implemented("tile");
+            retain_ground_section(owner, active.sections[tile]);
+        }
+    }
+}
+
 uint8_t skirmish_map_sweep(const sim::scenario::ActiveMapScript& script) noexcept {
     if (script.kind != scenario::MapScriptKind::plain &&
         script.kind != scenario::MapScriptKind::cob)
@@ -13041,6 +13278,28 @@ static bool issue_replay_move(Setup& state, uint32_t slot, std::ostream& out) {
     return issue_ground_order(state, slot, destination, out);
 }
 
+/// Digests of the software frame after the pumps that first pass two ticks.
+void note_castle_picture(Setup& state) {
+    if (!state.castle_check || !state.software)
+        return;
+    constexpr uint32_t marks[] = {80, 360};
+    const auto& frame = state.software->frame;
+    if (frame.pixel_count() <= 0 || frame.pixels() == nullptr)
+        return;
+    const auto bytes = std::span<const uint8_t>(
+        reinterpret_cast<const uint8_t*>(frame.pixels()),
+        static_cast<std::size_t>(frame.pixel_count()) * sizeof(uint16_t)
+    );
+    for (std::size_t i = 0; i < 2; ++i) {
+        if (state.castle_picture_tick[i] != 0 || state.sampled < marks[i])
+            continue;
+        sha::Hasher hash;
+        sha::update(hash, bytes);
+        state.castle_picture_hex[i] = sha::to_hex(sha::finish(hash));
+        state.castle_picture_tick[i] = static_cast<uint32_t>(state.sampled);
+    }
+}
+
 /// The local result is latched by the match, even if more input is scheduled.
 static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput output) {
     const tick::TickRecords records{&state.env, &state.walk, &state.queue, &state.sight};
@@ -13050,6 +13309,8 @@ static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOu
         // One startup frame is two steps. The sight pass runs after the frame.
         const auto room = count - done;
         const auto batch = room < 2 ? room : static_cast<std::size_t>(2);
+        const auto uploads = state.ground_uploads;
+        const auto began = std::chrono::steady_clock::now();
         const auto ran = tick::pump_match_ticks(
             game,
             state.clock,
@@ -13063,6 +13324,23 @@ static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOu
         );
         if (ran == 0)
             break;
+        if (state.castle_check && output == tick::ReplayOutput::desktop) {
+            // This pump simulated its ticks and drew the software battle view.
+            // frame_microseconds is a frame whose terrain is already cached, so a
+            // pump that uploaded sections is the cold view, not that sample.
+            const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - began
+            );
+            const auto us = static_cast<uint64_t>(elapsed.count());
+            if (state.ground_uploads == uploads) {
+                ++state.cached_pumps;
+                if (us > state.slowest_tick_us)
+                    state.slowest_tick_us = us;
+            } else if (us > state.slowest_cold_us) {
+                state.slowest_cold_us = us;
+            }
+            note_castle_picture(state);
+        }
         done += ran;
     }
     return done;
@@ -14310,6 +14588,16 @@ std::string check_match(
     const oa::data::limits::MapSide* map_side
 ) {
     completed = false;
+    const auto castle_flag = oa::platform::environment_value("OA_CASTLE_CHECK");
+    const bool castle_check = castle_flag && *castle_flag == "1";
+    const auto whole_flag = oa::platform::environment_value("OA_CASTLE_WHOLE");
+    const bool castle_whole = castle_check && whole_flag && *whole_flag == "1";
+    if (castle_whole)
+        present::terrain_cache::upload_whole_map_for_test();
+    else if (castle_check)
+        present::terrain_cache::force_host_platform_for_test(
+            present::terrain_cache::Platform::windows_xp
+        );
     if (battle && (battle->rules.unit_modulus < OA_KINGDOMS_UNIT_MODULUS_MIN ||
                    battle->rules.unit_modulus > max_seat_units))
         return "Invalid unit limit.";
@@ -14319,6 +14607,8 @@ std::string check_match(
     auto setup = std::make_unique<Setup>(store, lan ? lan->state() : *state);
     setup->owned_state = std::move(state);
     setup->map_side = map_side;
+    setup->castle_check = castle_check;
+    setup->castle_whole = castle_whole;
     if (!story && !lan && solo_rules)
         setup->rules = *solo_rules;
     if (live) {
@@ -14719,6 +15009,9 @@ std::string check_match(
     setup->walk_state.bind(setup->walk);
     // A chapter runs the desktop every frame. Model redraw decisions use the
     // match's random stream even when no picture is being saved.
+    // The castle check was read once at setup. It uses the same desktop output
+    // as any other snapshot match, so every pump draws the software battle view.
+    const bool budget_run = setup->castle_check;
     const auto output =
         snapshot || story || live ? tick::ReplayOutput::desktop : tick::ReplayOutput::simulation;
     if (pending.empty() && (output == tick::ReplayOutput::desktop || game.movie_index > 0)) {
@@ -14732,6 +15025,79 @@ std::string check_match(
         setup->hooks.refresh_desktop(setup.get(), 1, 1);
     }
     if (ticks && pending.empty() && missing.empty()) {
+        // The frame budget is for a seat at its unit limit. Place a mobile unit from the
+        // installation on a grid until that seat is full, then time the ticks.
+        if (budget_run && setup->rules.unit_modulus > 0 && setup->env.defs) {
+            const int32_t want = setup->rules.unit_modulus;
+            uint32_t type = 0;
+            for (int32_t i = 1; i < setup->game.unit_def_count; ++i) {
+                const auto& def = setup->env.defs[i];
+                if (def.bmcode != 1 || (def.trait_flags & OA_KINGDOMS_TRAIT_ACCEPTED) == 0)
+                    continue;
+                const auto allowed = static_cast<int32_t>(def.total_allowed);
+                if (allowed != -1 && allowed < want)
+                    continue;
+                type = static_cast<uint32_t>(i);
+                break;
+            }
+            int32_t height = 0;
+            for (const auto& unit : setup->slots) {
+                if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0) {
+                    height = unit.pos_y;
+                    break;
+                }
+            }
+            if (type != 0 && setup->game.map_pixels_x > 1 && setup->game.map_pixels_y > 1) {
+                constexpr int32_t world = 1 << 16;
+                constexpr int32_t side = 23;
+                const int32_t step_x = setup->game.map_pixels_x / (side + 1);
+                const int32_t step_y = setup->game.map_pixels_y / (side + 1);
+                bool full = false;
+                for (int32_t row = 1; row <= side && !full; ++row) {
+                    for (int32_t col = 1; col <= side; ++col) {
+                        const int32_t x = col * step_x * world;
+                        const int32_t z = row * step_y * world;
+                        if (!units::sim_place_unit(
+                                setup->env,
+                                setup->game.local_seat,
+                                type,
+                                x,
+                                height,
+                                z,
+                                0,
+                                0,
+                                0,
+                                0,
+                                0
+                            )) {
+                            full = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if (budget_run && picture && picture->input.empty()) {
+            // The same arrow-key hold the campaign checks use. Each key moves one
+            // attribute cell. Right, then left, so the view crosses castle.tnt
+            // whichever edge it started on.
+            const auto hold = [&](int32_t key, std::size_t first, std::size_t last) {
+                for (std::size_t frame = first; frame <= last && frame <= ticks; ++frame) {
+                    MenuEvent event{};
+                    event.kind = MenuEvent::Kind::key;
+                    event.key = key;
+                    picture->input.emplace_back(frame, event);
+                }
+            };
+            hold(menu_keys::right, 1, 200);
+            if (ticks > 200) {
+                MenuEvent release{};
+                release.kind = MenuEvent::Kind::key_up;
+                release.key = menu_keys::right;
+                picture->input.emplace_back(201, release);
+            }
+            hold(menu_keys::left, 202, 400);
+        }
         if (picture && !picture->input.empty()) {
             if (auto problem = open_battle_desktop(*setup, store); !problem.empty())
                 return problem;
@@ -14880,6 +15246,83 @@ std::string check_match(
     out << '\n';
     if (!setup->mutator_loadout.empty())
         note_played_mutators(*setup, out, mutators_folder, live, !no_mutators && !mutators.empty());
+    if (budget_run && setup) {
+        namespace cache = present::terrain_cache;
+        const auto& xp = cache::budget_for(cache::Platform::windows_xp);
+        const auto& pi = cache::budget_for(cache::Platform::raspberry_pi_4);
+        auto peak_limit = std::min(xp.peak_bytes, pi.peak_bytes);
+        auto frame_limit =
+            static_cast<uint64_t>(std::min(xp.frame_microseconds, pi.frame_microseconds));
+        auto view_limit = static_cast<uint64_t>(
+            std::min(xp.view_decode_microseconds, pi.view_decode_microseconds)
+        );
+        const auto number = [](const char* name) -> std::optional<uint64_t> {
+            const auto text = oa::platform::environment_value(name);
+            if (!text || text->empty())
+                return std::nullopt;
+            uint64_t value = 0;
+            const auto* begin = text->data();
+            const auto parsed = std::from_chars(begin, begin + text->size(), value);
+            if (parsed.ec != std::errc{} || parsed.ptr != begin + text->size())
+                return std::nullopt;
+            return value;
+        };
+        if (const auto over = number("OA_CASTLE_PEAK_BYTES"))
+            peak_limit = *over;
+        if (const auto over = number("OA_CASTLE_FRAME_US"))
+            frame_limit = *over;
+        oa::platform::MemorySample sample{};
+        const bool sampled =
+            oa::platform::sample_process_memory(nullptr, &sample) && sample.peak_working_set != 0;
+        const uint64_t peak = sampled ? sample.peak_working_set : 0;
+        uint32_t live_units = 0;
+        for (const auto& unit : setup->slots)
+            if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0)
+                ++live_units;
+        std::ostringstream line;
+        line << "Castle budget: peak " << peak << " slowest " << setup->slowest_tick_us << " units "
+             << live_units << " cache " << setup->ground_units_live << '/'
+             << setup->ground_unit_budget << " evict " << setup->ground_evictions << " pool "
+             << setup->game.units_per_player << " cold " << setup->slowest_cold_us;
+        out << line.str() << '\n';
+        std::cout << line.str() << std::endl;
+        std::string commit_text = "unknown";
+#ifdef OA_ENGINE_BUILD
+        {
+            constexpr std::string_view build = OA_ENGINE_BUILD;
+            const auto plus = build.rfind('+');
+            if (plus != std::string_view::npos && plus + 1 < build.size())
+                commit_text.assign(build.substr(plus + 1));
+            else if (!build.empty())
+                commit_text.assign(build);
+        }
+#endif
+        std::cout << "Castle budget commit: " << commit_text << std::endl;
+        for (std::size_t i = 0; i < setup->castle_picture_tick.size(); ++i) {
+            if (setup->castle_picture_tick[i] == 0)
+                continue;
+            const auto hex = std::string_view(
+                setup->castle_picture_hex[i].data(), setup->castle_picture_hex[i].size()
+            );
+            std::ostringstream picture_line;
+            picture_line << "Castle picture " << setup->castle_picture_tick[i] << ' ' << hex;
+            out << picture_line.str() << '\n';
+            std::cout << picture_line.str() << std::endl;
+        }
+        const bool pictures =
+            setup->castle_picture_tick[0] != 0 && setup->castle_picture_tick[1] != 0;
+        const bool over_budget =
+            !setup->castle_whole &&
+            (!sampled || peak > peak_limit || setup->cached_pumps == 0 ||
+             setup->slowest_tick_us > frame_limit || setup->slowest_cold_us > view_limit ||
+             setup->ground_units_live == 0 ||
+             setup->ground_units_live > setup->ground_unit_budget || setup->ground_evictions == 0 ||
+             !pictures);
+        if (over_budget) {
+            std::cout << "Castle budget exceeded" << std::endl;
+            return "Castle budget exceeded";
+        }
+    }
     if (live && completed && !(story && story->victory)) {
         setup->report = &live->report;
         live->ground = picture;

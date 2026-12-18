@@ -539,6 +539,7 @@ void MatchSoftware::bind_view(
     ground.begin_scene = [](void* context) {
         auto& active = screen(context);
         active.terrain_holder = &active.holder;
+        retain_visible_ground(active.owner);
     };
     ground.device = [](void* context) -> void* {
         auto& active = screen(context);

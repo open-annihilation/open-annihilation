@@ -35,16 +35,26 @@ bool raspberry_pi_model(std::string_view model) noexcept {
     return text.starts_with(raspberry_pi_model_prefix);
 }
 
-bool model_file_names_raspberry_pi(const std::filesystem::path& model_file) {
+std::string model_file_text(const std::filesystem::path& model_file) {
     std::ifstream input(model_file, std::ios::binary);
     if (!input)
-        return false;
+        return {};
     std::string text(model_file_limit, '\0');
     input.read(text.data(), static_cast<std::streamsize>(text.size()));
     const std::streamsize length = input.gcount();
     if (length <= 0)
-        return false;
+        return {};
     text.resize(static_cast<std::size_t>(length));
+    const auto end = text.find('\0');
+    if (end != std::string::npos)
+        text.resize(end);
+    return text;
+}
+
+bool model_file_names_raspberry_pi(const std::filesystem::path& model_file) {
+    const std::string text = model_file_text(model_file);
+    if (text.empty())
+        return false;
     return raspberry_pi_model(text);
 }
 
