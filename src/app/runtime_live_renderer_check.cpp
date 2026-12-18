@@ -34,6 +34,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -97,6 +98,13 @@ struct GroundQueryObservations {
 } // namespace
 
 int Runtime::check_live_renderer() {
+    // OA_INSTALLED_FACE=1 runs the installed-picture match and returns before
+    // the ordinary live-renderer checks. Any other value leaves those checks.
+    if (const char* installed = std::getenv("OA_INSTALLED_FACE")) {
+        if (*installed == '1') {
+            return check_installed_face();
+        }
+    }
     const bool root_prefix_requested = options_.prototype_root_prefix;
 
     struct RestoreRootPrefix {

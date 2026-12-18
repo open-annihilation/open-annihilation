@@ -855,6 +855,7 @@ inline constexpr std::array<RendererInfo, 4> renderer_table{{
       .turned_view = true,
       .effects = true,
       .depth_buffers = true,
+      .programmable_materials = false,
       .heat_distortion = true},
      Renderer::hardware_2d},
     {Renderer::full_3d,
@@ -867,6 +868,7 @@ inline constexpr std::array<RendererInfo, 4> renderer_table{{
       .turned_on_card = true,
       .effects = true,
       .depth_buffers = true,
+      .programmable_materials = true,
       .heat_distortion = true},
      Renderer::legacy_3d},
 }};

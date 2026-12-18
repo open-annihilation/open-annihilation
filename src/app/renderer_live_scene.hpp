@@ -607,6 +607,10 @@ struct Scene {
     /// are sized for.
     uint64_t last_frame_material_area{};
     std::unordered_map<uint64_t, AtlasRect> materials{};
+    /// Installed truecolour faces, kept apart from palette materials so a
+    /// picture and a palette frame never share a rectangle. An empty
+    /// rectangle is a picture the rows could not hold.
+    std::unordered_map<uint64_t, AtlasRect> installed_faces{};
     std::unordered_map<uint64_t, TerrainMaterial> terrain_materials{};
     uint64_t terrain_passes{}; ///< the terrain passes drawn since the scene began
     /// The last terrain pass to drop the terrain materials neither it nor

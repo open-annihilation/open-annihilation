@@ -9,6 +9,9 @@
 #include "renderer_live_camera.hpp"
 #include "renderer_water_appearance.hpp"
 #include "root_prefix_geometry.hpp"
+#include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/present/materials.hpp"
+#include "oa/present/renderer.hpp"
 #include "oa/test/check.hpp"
 
 #include <SDL3/SDL.h>
@@ -6073,6 +6076,392 @@ int depth_cues() {
     return 0;
 }
 
+/// What the live picture claims while replacement_on_the_card is running.
+oa::present::renderer::Capabilities replacement_claims{};
+
+oa::present::renderer::Capabilities replacement_claims_of(void*) {
+    return replacement_claims;
+}
+
+/// True when `atlas` holds a solid width-by-height block of one opaque colour.
+bool atlas_holds(
+    std::span<const uint8_t> atlas,
+    uint32_t stride,
+    uint32_t block_width,
+    uint32_t block_height,
+    uint8_t red,
+    uint8_t green,
+    uint8_t blue
+) {
+    if (stride == 0 || block_width == 0 || block_height == 0 || atlas.size() < stride * channels)
+        return false;
+    const uint32_t rows = static_cast<uint32_t>(atlas.size() / (std::size_t{stride} * channels));
+    if (block_width > stride || block_height > rows)
+        return false;
+    for (uint32_t y = 0; y + block_height <= rows; ++y) {
+        for (uint32_t x = 0; x + block_width <= stride; ++x) {
+            bool matched = true;
+            for (uint32_t row = 0; matched && row < block_height; ++row) {
+                for (uint32_t column = 0; column < block_width; ++column) {
+                    const std::size_t at =
+                        (static_cast<std::size_t>(y + row) * stride + (x + column)) * channels;
+                    if (atlas[at] != red || atlas[at + 1] != green || atlas[at + 2] != blue ||
+                        atlas[at + 3] != full_channel) {
+                        matched = false;
+                        break;
+                    }
+                }
+            }
+            if (matched)
+                return true;
+        }
+    }
+    return false;
+}
+
+/// A 3 by 3 picture. The face is 32 pixels on a side, and the card reads a
+/// pixel centre while draw_unit_frame reads the left of that pixel. With
+/// three texels those two land in the same texel, and the first four still
+/// differ, so a turned or mirrored picture cannot match.
+constexpr uint32_t replacement_edge = 3;
+constexpr std::array<std::array<uint8_t, 3>, replacement_edge * replacement_edge>
+    replacement_texels{{
+        {9, 40, 180},
+        {220, 30, 30},
+        {15, 15, 80},
+        {30, 200, 40},
+        {240, 220, 20},
+        {80, 15, 15},
+        {15, 80, 15},
+        {80, 80, 15},
+        {40, 15, 80},
+    }};
+
+/// True when `atlas` holds that 3 by 3 picture, texel for texel.
+bool atlas_holds_quadrants(std::span<const uint8_t> atlas, uint32_t stride) {
+    if (stride < replacement_edge ||
+        atlas.size() < std::size_t{stride} * replacement_edge * channels)
+        return false;
+    const uint32_t rows = static_cast<uint32_t>(atlas.size() / (std::size_t{stride} * channels));
+    if (rows < replacement_edge)
+        return false;
+    for (uint32_t y = 0; y + replacement_edge <= rows; ++y) {
+        for (uint32_t x = 0; x + replacement_edge <= stride; ++x) {
+            bool matched = true;
+            for (uint32_t row = 0; matched && row < replacement_edge; ++row) {
+                for (uint32_t column = 0; column < replacement_edge; ++column) {
+                    const auto& color = replacement_texels[row * replacement_edge + column];
+                    const std::size_t at =
+                        (static_cast<std::size_t>(y + row) * stride + (x + column)) * channels;
+                    if (atlas[at] != color[0] || atlas[at + 1] != color[1] ||
+                        atlas[at + 2] != color[2] || atlas[at + 3] != full_channel) {
+                        matched = false;
+                        break;
+                    }
+                }
+            }
+            if (matched)
+                return true;
+        }
+    }
+    return false;
+}
+
+/// A Full 3D picture draws an installed replacement on a model's faces.
+///
+/// Nothing installed leaves the palette frame. Legacy 3D, and a live picture
+/// that is not registered, do not keep the lookup. The card's pixels are held
+/// to draw_unit_frame for the same posed unit.
+void replacement_on_the_card() {
+    namespace object = oa::formats::objects3d;
+    namespace drawing = oa::present::model;
+    namespace runtime = oa::sim::model_runtime;
+    namespace live_scene = oa::app::renderer_live_scene;
+    namespace gpu = oa::present::gpu_world;
+    namespace materials = oa::present::materials;
+    constexpr uint32_t edge = 128;
+    constexpr int32_t fixed = object::kThreeDoUnitsPerWorldUnit;
+    constexpr uint8_t palette_red = 1;
+    constexpr uint8_t palette_green = 2;
+    constexpr uint8_t palette_blue = 3;
+    // make_instance negates x and z once. These source corners land on
+    // screen x 16..48 and y 16..48 after that, two world units above the ground.
+    auto source = std::make_shared<object::Model>();
+    source->objects.resize(1);
+    auto& body = source->objects[0];
+    body.vertices = {
+        {-16 * fixed, 2 * fixed, 17 * fixed},
+        {-48 * fixed, 2 * fixed, 17 * fixed},
+        {-48 * fixed, 2 * fixed, 49 * fixed},
+        {-16 * fixed, 2 * fixed, 49 * fixed}
+    };
+    body.primitives.resize(1);
+    body.primitives[0].vertex_indices = {0, 1, 2, 3};
+    body.primitives[0].texture_name = "panel";
+    std::array<uint8_t, 4> indices{1, 1, 1, 1};
+    oa::Sprite palette_frame{};
+    palette_frame.width = 2;
+    palette_frame.height = 2;
+    palette_frame.encoding = OA_SPRITE_RAW;
+    palette_frame.data = indices.data();
+    drawing::PreparedModel prepared;
+    prepared.objects.resize(1);
+    drawing::PreparedPrimitive primitive;
+    primitive.source_index = 0;
+    primitive.frame = &palette_frame;
+    prepared.objects[0].primitives.push_back(primitive);
+    auto instance = runtime::make_instance(source);
+    instance.rebuild_transforms();
+    oa::formats::tnt::Map map;
+    map.attribute_width = map.attribute_height = edge / 16;
+    map.tile_width = map.tile_height = edge / 32;
+    map.tile_count = 1;
+    map.tile_indices.assign(map.tile_width * map.tile_height, 0);
+    map.attributes.resize(map.attribute_width * map.attribute_height);
+    map.tile_palette_indices.assign(32 * 32, 0);
+    oa::PaletteBytes palette{};
+    palette[oa::palette_entry_bytes + 0] = palette_red;
+    palette[oa::palette_entry_bytes + 1] = palette_green;
+    palette[oa::palette_entry_bytes + 2] = palette_blue;
+    oa::Unit unit{};
+    unit.id = 7;
+    oa::app::WorldDrawList draws;
+    draws.models.resize(1);
+    auto& draw = draws.models[0];
+    draw.model.unit = &unit;
+    draw.model.instance = &instance;
+    draw.model.prepared = &prepared;
+    draw.plan.linked.drawn = true;
+    live_scene::Inputs inputs;
+    inputs.map = &map;
+    inputs.palette = &palette;
+    inputs.draws = &draws;
+    inputs.right = inputs.bottom = edge;
+    inputs.clip_width = inputs.clip_height = edge;
+    inputs.clip_projection = classic_projection;
+    inputs.view_direction = {0, 1, 0};
+    inputs.sight.mapping = inputs.sight.line_of_sight = false;
+    inputs.models_on_card = true;
+    inputs.graphics_flags = 0;
+    const auto build = [&](live_scene::Scene& scene) {
+        std::string error;
+        const bool built = live_scene::build(inputs, scene, error);
+        OA_CHECK(built);
+        if (!built)
+            std::fprintf(stderr, "replacement scene: %s\n", error.c_str());
+        return built;
+    };
+    live_scene::Scene plain;
+    if (!build(plain))
+        return;
+    OA_CHECK(!plain.cards.instances.empty());
+    OA_CHECK(atlas_holds(
+        plain.texture_rgba, plain.texture_width, 2, 2, palette_red, palette_green, palette_blue
+    ));
+    OA_CHECK(!atlas_holds_quadrants(plain.texture_rgba, plain.texture_width));
+    Context context;
+    context.multisampling_allowed = false;
+    std::vector<uint8_t> plain_pixels;
+    std::string error;
+    const auto shown =
+        [&](live_scene::Scene& scene, std::vector<uint8_t>& pixels, uint64_t revision) {
+            const auto models = live_scene::card_draws(scene.card_types, scene.cards);
+            const auto result = render(
+                context,
+                scene.vertices,
+                scene.texture_rgba,
+                scene.texture_width,
+                scene.texture_height,
+                revision,
+                edge,
+                edge,
+                classic_projection,
+                pixels,
+                error,
+                1,
+                nullptr,
+                &inputs.water,
+                &scene.card_ground,
+                {},
+                nullptr,
+                &models
+            );
+            OA_CHECK(result == Result::success);
+            if (result != Result::success)
+                std::fprintf(stderr, "replacement card: %s\n", error.c_str());
+            return result == Result::success && pixels.size() == edge * edge * channels;
+        };
+    if (!shown(plain, plain_pixels, 1))
+        return;
+
+    struct ClaimsGuard {
+        ~ClaimsGuard() {
+            gpu::bind_drawing_replacements(nullptr);
+            oa::present::renderer::engine_session().remove(oa::present::renderer::Path::live);
+        }
+    } guard;
+
+    const auto admit = [](bool programmable) {
+        replacement_claims = {};
+        replacement_claims.uses_card = true;
+        replacement_claims.draws_on_card = true;
+        replacement_claims.turned_view = true;
+        replacement_claims.turned_on_card = programmable;
+        replacement_claims.programmable_materials = programmable;
+        oa::present::renderer::Hooks hooks;
+        hooks.capabilities = replacement_claims_of;
+        oa::present::renderer::engine_session().add(oa::present::renderer::Path::live, hooks);
+    };
+    admit(true);
+    std::vector<uint8_t> replacement_bytes(replacement_edge * replacement_edge * 4);
+    for (uint32_t y = 0; y < replacement_edge; ++y) {
+        for (uint32_t x = 0; x < replacement_edge; ++x) {
+            const auto& color = replacement_texels[y * replacement_edge + x];
+            const std::size_t at = (static_cast<std::size_t>(y) * replacement_edge + x) * 4;
+            replacement_bytes[at] = color[0];
+            replacement_bytes[at + 1] = color[1];
+            replacement_bytes[at + 2] = color[2];
+            replacement_bytes[at + 3] = full_channel;
+        }
+    }
+    materials::Lookup lookup;
+    materials::TextureAsset asset;
+    asset.name = "panel";
+    asset.picture.width = replacement_edge;
+    asset.picture.height = replacement_edge;
+    asset.picture.pixels = replacement_bytes;
+    OA_CHECK(lookup.install(asset).status == materials::InstallStatus::installed);
+    gpu::bind_drawing_replacements(&lookup);
+    OA_CHECK(gpu::card_face_picture("panel", false, 0).truecolour);
+    live_scene::Scene replaced;
+    if (!build(replaced))
+        return;
+    OA_CHECK(!replaced.cards.instances.empty());
+    OA_CHECK(atlas_holds_quadrants(replaced.texture_rgba, replaced.texture_width));
+    OA_CHECK(!atlas_holds(
+        replaced.texture_rgba,
+        replaced.texture_width,
+        2,
+        2,
+        palette_red,
+        palette_green,
+        palette_blue
+    ));
+    std::vector<uint8_t> card_pixels;
+    if (!shown(replaced, card_pixels, 2))
+        return;
+
+    gpu::ModelMesh mesh;
+    constexpr std::array<std::pair<float, float>, 4> corners{{{0, 0}, {1, 0}, {1, 1}, {0, 1}}};
+    mesh.source_vertex = {0, 1, 2, 3};
+    for (const auto [u, v] : corners) {
+        gpu::MeshVertex vertex;
+        vertex.u = u;
+        vertex.v = v;
+        vertex.red = vertex.green = vertex.blue = vertex.alpha = full_channel;
+        mesh.vertices.push_back(vertex);
+    }
+    gpu::MeshPrimitive run;
+    run.corner_count = 4;
+    run.texture = 0;
+    run.flags = gpu::primitive_flag_textured;
+    mesh.primitives.push_back(run);
+    gpu::MeshPiece piece;
+    piece.vertex_count = 4;
+    piece.primitive_count = 1;
+    mesh.pieces.push_back(piece);
+    gpu::MeshTexture texture;
+    texture.name = "panel";
+    texture.kind = gpu::TextureKind::fixed;
+    texture.readable = true;
+    texture.width = replacement_edge;
+    texture.height = replacement_edge;
+    mesh.textures.push_back(texture);
+    oa::Palette reference_palette{};
+    reference_palette.entries[1] = {palette_red, palette_green, palette_blue, 0};
+    const gpu::UnitFrame reference = gpu::draw_unit_frame(
+        mesh,
+        instance,
+        static_cast<int32_t>(edge),
+        static_cast<int32_t>(edge),
+        0,
+        0,
+        reference_palette,
+        1,
+        0,
+        0,
+        true,
+        &lookup
+    );
+    OA_CHECK(reference.pixels.size() == card_pixels.size());
+    if (reference.pixels.size() != card_pixels.size())
+        return;
+    std::size_t differ = 0;
+    std::size_t painted = 0;
+    // The four texels the 32-pixel face actually reads. Each must show, or a
+    // solid picture would pass this comparison with any texture coordinates.
+    constexpr std::array<std::size_t, 4> shown_texels{0, 1, 3, 4};
+    std::array<std::size_t, 4> seen{};
+    for (std::size_t pixel = 0; pixel < edge * edge; ++pixel) {
+        const std::size_t at = pixel * channels;
+        const bool written = reference.pixels[at + 3] != 0;
+        const uint8_t expect_red = written ? reference.pixels[at] : 0;
+        const uint8_t expect_green = written ? reference.pixels[at + 1] : 0;
+        const uint8_t expect_blue = written ? reference.pixels[at + 2] : 0;
+        for (std::size_t index = 0; index < shown_texels.size(); ++index) {
+            const auto& color = replacement_texels[shown_texels[index]];
+            if (reference.pixels[at] == color[0] && reference.pixels[at + 1] == color[1] &&
+                reference.pixels[at + 2] == color[2] && reference.pixels[at + 3] == full_channel)
+                ++seen[index];
+        }
+        const bool quadrant = [&] {
+            for (const auto& color : replacement_texels) {
+                if (card_pixels[at] == color[0] && card_pixels[at + 1] == color[1] &&
+                    card_pixels[at + 2] == color[2] && card_pixels[at + 3] == full_channel)
+                    return true;
+            }
+            return false;
+        }();
+        if (quadrant)
+            ++painted;
+        if (card_pixels[at] != expect_red || card_pixels[at + 1] != expect_green ||
+            card_pixels[at + 2] != expect_blue || card_pixels[at + 3] != full_channel)
+            ++differ;
+    }
+    std::printf(
+        "installed replacement on the card: %zu differing pixels of %u, %zu painted\n",
+        differ,
+        edge * edge,
+        painted
+    );
+    OA_CHECK(painted > 0);
+    for (const std::size_t count : seen)
+        OA_CHECK(count > 100);
+    OA_CHECK(differ * 10000 <= std::size_t{edge} * edge);
+
+    admit(false);
+    gpu::bind_drawing_replacements(&lookup);
+    OA_CHECK(!gpu::card_face_picture("panel", false, 0).truecolour);
+    live_scene::Scene legacy;
+    if (!build(legacy))
+        return;
+    OA_CHECK(!atlas_holds_quadrants(legacy.texture_rgba, legacy.texture_width));
+    oa::present::renderer::engine_session().remove(oa::present::renderer::Path::live);
+    gpu::bind_drawing_replacements(&lookup);
+    OA_CHECK(!gpu::card_face_picture("panel", false, 0).truecolour);
+    admit(true);
+    materials::Lookup empty;
+    gpu::bind_drawing_replacements(&empty);
+    OA_CHECK(!gpu::card_face_picture("panel", false, 0).truecolour);
+    live_scene::Scene unbound;
+    if (!build(unbound))
+        return;
+    std::vector<uint8_t> unbound_pixels;
+    if (!shown(unbound, unbound_pixels, 3))
+        return;
+    OA_CHECK(unbound_pixels == plain_pixels);
+}
+
 /// The samples a picture keeps. No device is opened: the fit is pure.
 void sampling_fits_the_asked_level() {
     const auto same = [](Sampling got, uint32_t supersample, uint32_t multisample) {
@@ -6136,6 +6525,7 @@ int main() {
         strategic_marker_bands_readback();
         compact_marker_readback();
         contained_ground_readback();
+        replacement_on_the_card();
         const int depth = depth_cues();
         if (depth != 0)
             return depth;

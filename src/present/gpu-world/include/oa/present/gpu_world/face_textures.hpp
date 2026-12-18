@@ -15,8 +15,10 @@
 #include "oa/sim/model_runtime/instance.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace oa::present::gpu_world {
@@ -70,6 +72,48 @@ struct FacePicture {
 /// @return the lookup, or null
 [[nodiscard]] std::unique_ptr<materials::Lookup>
 enhanced_lookup(const renderer::Capabilities& capabilities);
+
+/// Binds the lookup the picture that is drawing reads, or clears it.
+///
+/// The live picture's claim is read from the engine session. A null lookup,
+/// an empty one, or a live picture that does not claim programmable materials
+/// stores null, so a later draw does not ask the lookup. The pointer is not
+/// copied. It stays valid while the picture draws.
+///
+/// @param lookup the installed pictures, or null
+void bind_drawing_replacements(const materials::Lookup* lookup) noexcept;
+
+/// The truecolour picture a card face samples, or a palette picture.
+///
+/// The result is a palette picture, with no lookup asked, when no lookup is
+/// bound, when `name` is empty, or when `team` is set. A team face keeps the
+/// palette frame numbered by the owner's colour. Otherwise the bound lookup
+/// is asked for `name` at `animated_frame`. An exact frame wins. An unframed
+/// picture stands in when no exact frame is installed. The bytes stay the
+/// lookup's, at the picture's own size.
+///
+/// @param name the texture's name, as the model stores it
+/// @param team true when the face is coloured by the owner's team
+/// @param animated_frame the running frame of an animated texture; 0 for a
+///        fixed texture and for an animated texture's first frame
+/// @return the picture to pack; not truecolour when the palette frame shows
+[[nodiscard]] FacePicture
+card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
+
+/// Reads installed graphics packs into one lookup.
+///
+/// `graphics` is the player's Graphics folder, not a pack folder. Each
+/// subdirectory that holds `oagfx.yaml` is a pack. With the live picture
+/// not claiming programmable materials, the result is null and `graphics`
+/// is not opened. An empty folder, or a folder with no such pack, returns
+/// null and builds no lookup. A pack whose manifest cannot be read returns
+/// null. A lookup that holds no picture returns null.
+///
+/// @param graphics the player's Graphics folder
+/// @param playing_id the base game being played
+/// @return the lookup, or null
+[[nodiscard]] std::unique_ptr<materials::Lookup>
+load_installed_replacements(const std::filesystem::path& graphics, std::string_view playing_id);
 
 /// The picture a face samples.
 ///

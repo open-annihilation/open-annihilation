@@ -1,0 +1,69 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Binds installed face pictures before the live frame is built.
+#include "live_picture_replacements.hpp"
+
+#include "oa/app/package_install/oagfx.hpp"
+#include "oa/app/shell/renderer_picture.hpp"
+#include "oa/platform/preferences/identity.hpp"
+#include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/ui/engine_settings.hpp"
+
+#include <filesystem>
+#include <memory>
+
+namespace {
+
+oa::present::renderer::Capabilities claims_of_full_picture(void*) {
+    return oa::ui::engine_settings::renderer_info(oa::ui::engine_settings::Renderer::full_3d).can;
+}
+
+oa::present::renderer::Capabilities claims_of_legacy_picture(void*) {
+    return oa::ui::engine_settings::renderer_info(oa::ui::engine_settings::Renderer::legacy_3d).can;
+}
+
+} // namespace
+
+namespace oa::app {
+
+void bind_live_picture_replacements(bool legacy, const std::filesystem::path& user) {
+    const auto which = legacy ? oa::ui::engine_settings::Renderer::legacy_3d
+                              : oa::ui::engine_settings::Renderer::full_3d;
+    note_engine_picture(which);
+    namespace gpu = oa::present::gpu_world;
+    // `legacy` still decides after the note. Noting the same renderer again
+    // leaves claims a caller set in between, and Legacy 3D must not keep them.
+    // A classic frame clears the live picture without forgetting the note, so
+    // the renderer's claims are registered again before the lookup is bound.
+    auto& session = oa::present::renderer::engine_session();
+    if (!session.registered(oa::present::renderer::Path::live)) {
+        oa::present::renderer::Hooks hooks;
+        hooks.capabilities = which == oa::ui::engine_settings::Renderer::full_3d
+                                 ? claims_of_full_picture
+                                 : claims_of_legacy_picture;
+        session.add(oa::present::renderer::Path::live, hooks);
+    }
+    if (legacy || !gpu::replacements_apply(session.claims(oa::present::renderer::Path::live))) {
+        gpu::bind_drawing_replacements(nullptr);
+        return;
+    }
+
+    struct Held {
+        bool resolved{false};
+        std::filesystem::path graphics;
+        std::unique_ptr<oa::present::materials::Lookup> lookup;
+    };
+
+    static Held held;
+    const std::filesystem::path graphics =
+        user / std::filesystem::path(oa::app::package_install::oagfx::graphics_folder_name);
+    if (!held.resolved || held.graphics != graphics) {
+        held.lookup = gpu::load_installed_replacements(graphics, oa::platform::game_in_play().id);
+        held.graphics = graphics;
+        held.resolved = true;
+    }
+    gpu::bind_drawing_replacements(held.lookup.get());
+}
+
+} // namespace oa::app

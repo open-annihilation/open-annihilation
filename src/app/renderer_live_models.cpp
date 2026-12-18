@@ -160,6 +160,8 @@ bool fill_type(
             for (const uint16_t corner : corners)
                 if (corner >= object.vertices.size())
                     return false;
+            const std::string_view texture_name =
+                object.primitives[primitive.source_index].texture_name;
             int32_t first = 0;
             int32_t running = 0;
             if (colored) {
@@ -169,12 +171,28 @@ bool fill_type(
                     {nullptr, false, primitive.color}
                 );
             } else if ((primitive.flags & model::primitive_animated) == 0) {
-                first = running = slot(SlotKind::fixed, primitive.frame, {&primitive, true});
+                first = running = slot(
+                    SlotKind::fixed,
+                    primitive.frame,
+                    {.primitive = &primitive, .first_frame = true, .texture_name = texture_name}
+                );
             } else if ((primitive.flags & model::primitive_team) != 0) {
-                first = running = slot(SlotKind::team, primitive.texture, {&primitive, true});
+                first = running = slot(
+                    SlotKind::team,
+                    primitive.texture,
+                    {.primitive = &primitive, .first_frame = true, .texture_name = texture_name}
+                );
             } else {
-                first = slot(SlotKind::first, primitive.texture, {&primitive, true});
-                running = slot(SlotKind::running, &primitive, {&primitive, false});
+                first = slot(
+                    SlotKind::first,
+                    primitive.texture,
+                    {.primitive = &primitive, .first_frame = true, .texture_name = texture_name}
+                );
+                running = slot(
+                    SlotKind::running,
+                    &primitive,
+                    {.primitive = &primitive, .first_frame = false, .texture_name = texture_name}
+                );
             }
             if (first < 0 || running < 0)
                 return false;

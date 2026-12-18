@@ -11598,6 +11598,10 @@ class Runtime final : public menu::Host,
     /// Exercises live Skirmish rendering without opening a window.
     /// @return zero on success, 77 for an unavailable GPU backend
     int check_live_renderer();
+    /// One windowless match with a picture installed in the player's Graphics
+    /// folder. Full 3D draws that picture on a face; Legacy 3D draws the palette.
+    /// @return zero when the running frame bound the picture
+    int check_installed_face();
 
     /// Frees the Full tier's presentation.
     ///

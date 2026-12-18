@@ -17,7 +17,9 @@ they share: `texel_bytes`, the four bytes of an RGBA8 texel. Nothing in
 this module touches SDL or a graphics API. The Full tier
 (`src/app/runtime_full.cpp`) draws from the terrain atlas, the sprite pages
 and the model meshes; the standard tier is unchanged. The face frame is for
-a picture that takes a replacement; the classic model image does not call it.
+a picture that takes a replacement. Full 3D, when it claims programmable
+materials, packs an installed picture into the card's model pages. The
+classic model image does not call it.
 
 ## The terrain atlas
 

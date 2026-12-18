@@ -1033,6 +1033,148 @@ std::filesystem::path install_example_pack(const std::filesystem::path& scratch)
     return folder;
 }
 
+/// Claims the engine session's live picture reports.
+oa::present::renderer::Capabilities live_claims{};
+
+oa::present::renderer::Capabilities live_claims_of(void*) {
+    return live_claims;
+}
+
+/// Registers the live picture with `claims`. The capabilities hook reads
+/// live_claims, so a later change is seen without registering again.
+void set_live_claims(oa::present::renderer::Capabilities claims) {
+    live_claims = claims;
+    oa::present::renderer::Hooks hooks;
+    hooks.capabilities = live_claims_of;
+    oa::present::renderer::engine_session().add(oa::present::renderer::Path::live, hooks);
+}
+
+/// Drops the live picture and the bound lookup when the check returns.
+struct LiveClaimsGuard {
+    ~LiveClaimsGuard() {
+        bind_drawing_replacements(nullptr);
+        oa::present::renderer::engine_session().remove(oa::present::renderer::Path::live);
+    }
+};
+
+/// Nearest sampling, the byte cap, team faces and animated frames. The live
+/// picture's claim is what lets a lookup be bound. Software's picture is the
+/// classic one: with the live picture unregistered, a lookup is not bound.
+void check_replacement_policy() {
+    const LiveClaimsGuard guard;
+    OA_CHECK(load_installed_replacements("oa-no-such-graphics-folder", "totala") == nullptr);
+
+    oa::present::renderer::Capabilities full;
+    full.programmable_materials = true;
+    full.uses_card = true;
+    full.draws_on_card = true;
+    full.turned_view = true;
+    full.turned_on_card = true;
+    set_live_claims(full);
+    OA_CHECK(load_installed_replacements("oa-no-such-graphics-folder", "totala") == nullptr);
+
+    materials::Lookup empty;
+    bind_drawing_replacements(&empty);
+    OA_CHECK(!card_face_picture("body", false, 0).truecolour);
+
+    std::vector<uint8_t> unframed_bytes{1, 2, 3, 255};
+    std::vector<uint8_t> frame_one_bytes{9, 8, 7, 255};
+    materials::Lookup lookup;
+    materials::TextureAsset unframed;
+    unframed.name = "body";
+    unframed.picture.width = 1;
+    unframed.picture.height = 1;
+    unframed.picture.pixels = unframed_bytes;
+    unframed.frame = -1;
+    materials::TextureAsset exact = unframed;
+    exact.picture.pixels = frame_one_bytes;
+    exact.frame = 1;
+    std::vector<uint8_t> team_zero_bytes{4, 5, 6, 255};
+    std::vector<uint8_t> team_marked_bytes{7, 8, 9, 255};
+    materials::TextureAsset team_zero = unframed;
+    team_zero.picture.pixels = team_zero_bytes;
+    team_zero.team = 0;
+    materials::TextureAsset team_marked = unframed;
+    team_marked.picture.pixels = team_marked_bytes;
+    team_marked.team = -2;
+    OA_CHECK(lookup.install(unframed).status == materials::InstallStatus::installed);
+    OA_CHECK(lookup.install(exact).status == materials::InstallStatus::installed);
+    OA_CHECK(lookup.install(team_zero).status == materials::InstallStatus::installed);
+    OA_CHECK(lookup.install(team_marked).status == materials::InstallStatus::installed);
+    bind_drawing_replacements(&lookup);
+    const FacePicture framed = card_face_picture("body", false, 1);
+    OA_CHECK(picture_is(framed, frame_one_bytes));
+    OA_CHECK(framed.width == 1 && framed.height == 1);
+    // The card asks for no team. An unframed picture beats a team-0 picture
+    // and a picture stored for team -2.
+    const FacePicture asked = card_face_picture("body", false, 0);
+    OA_CHECK(picture_is(asked, unframed_bytes));
+    OA_CHECK(asked.width == 1 && asked.height == 1);
+    OA_CHECK(picture_is(card_face_picture("Body", false, 2), unframed_bytes));
+    OA_CHECK(!card_face_picture("body", true, 1).truecolour);
+    OA_CHECK(!card_face_picture({}, false, 0).truecolour);
+    // One byte a pixel is not the card's rgba picture. The palette frame stays.
+    std::vector<uint8_t> narrow{9};
+    materials::TextureAsset narrow_asset;
+    narrow_asset.name = "narrow";
+    narrow_asset.picture.width = 1;
+    narrow_asset.picture.height = 1;
+    narrow_asset.picture.format = oa::formats::graphics_pack::PixelFormat::r8;
+    narrow_asset.picture.pixels = narrow;
+    OA_CHECK(lookup.install(narrow_asset).status == materials::InstallStatus::installed);
+    OA_CHECK(!card_face_picture("narrow", false, 0).truecolour);
+
+    // A lookup that holds no picture drops the one bound above. The live
+    // picture still claims programmable materials, so this is not that refusal.
+    materials::Lookup none;
+    OA_CHECK(none.texture_count() == 0);
+    bind_drawing_replacements(&none);
+    OA_CHECK(!card_face_picture("body", false, 0).truecolour);
+    bind_drawing_replacements(&lookup);
+
+    const oa::Palette palette = gray_palette();
+    std::vector<uint8_t> nearest_bytes{200, 0, 0, 255, 0, 180, 0, 255};
+    FacePicture nearest;
+    nearest.truecolour = true;
+    nearest.width = 2;
+    nearest.height = 1;
+    nearest.pixels = nearest_bytes;
+    const FaceTexel held = sample_face(nearest, 0.49F, 0.0F, palette, gamma);
+    OA_CHECK(held.red == 200 && held.green == 0 && held.alpha == 255);
+    const FaceTexel far = sample_face(nearest, 1.0F, 0.0F, palette, gamma);
+    OA_CHECK(far.red == 0 && far.green == 180 && far.alpha == 255);
+
+    // Fifty unit types, eight pictures each, at 1024 square, is about 1.7 GB.
+    // The lookup's cap is 512 MB, so that set is refused. A second 1x1 picture
+    // past a four-byte cap is the same refusal, without allocating the 1.7 GB.
+    OA_CHECK(50ull * 8ull * 1024ull * 1024ull * 4ull > materials::max_installed_bytes);
+    materials::Lookup tight(4);
+    std::vector<uint8_t> texel{4, 5, 6, 7};
+    materials::TextureAsset first;
+    first.name = "one";
+    first.picture.width = 1;
+    first.picture.height = 1;
+    first.picture.pixels = texel;
+    OA_CHECK(tight.install(first).status == materials::InstallStatus::installed);
+    materials::TextureAsset second = first;
+    second.name = "two";
+    const materials::InstallResult refused = tight.install(second);
+    OA_CHECK(refused.status == materials::InstallStatus::refused);
+    OA_CHECK(refused.reason == materials::Refusal::byte_cap);
+
+    oa::present::renderer::Capabilities legacy;
+    legacy.uses_card = true;
+    legacy.draws_on_card = true;
+    legacy.turned_view = true;
+    set_live_claims(legacy);
+    bind_drawing_replacements(&lookup);
+    OA_CHECK(!card_face_picture("body", false, 1).truecolour);
+
+    oa::present::renderer::engine_session().remove(oa::present::renderer::Path::live);
+    bind_drawing_replacements(&lookup);
+    OA_CHECK(!card_face_picture("body", false, 1).truecolour);
+}
+
 /// The example pack, installed through the library, replaces one real face.
 ///
 /// The frame is a windowless software picture. A graphics card is not asked.
@@ -1134,6 +1276,32 @@ void test_an_installed_pack_changes_one_frame() {
     const FacePicture found = face_picture(*panel, 0, 0, true, lookup.get());
     OA_CHECK(picture_is(found, panel_file));
 
+    // The Graphics folder is not read while the live picture claims nothing.
+    // Once it claims programmable materials, the installed pack is the lookup
+    // the card asks, except on a team face.
+    const LiveClaimsGuard claims_guard;
+    OA_CHECK(load_installed_replacements(folder.parent_path(), "totala") == nullptr);
+    oa::present::renderer::Capabilities full;
+    full.programmable_materials = true;
+    set_live_claims(full);
+    const std::unique_ptr<materials::Lookup> installed =
+        load_installed_replacements(folder.parent_path(), "totala");
+    OA_CHECK(installed != nullptr && installed->texture_count() > 0);
+    if (installed) {
+        bind_drawing_replacements(installed.get());
+        OA_CHECK(picture_is(card_face_picture("armpanel3", false, 0), panel_file));
+        OA_CHECK(!card_face_picture("armpanel3", true, 0).truecolour);
+    }
+    oa::present::renderer::Capabilities legacy;
+    legacy.uses_card = true;
+    legacy.draws_on_card = true;
+    legacy.turned_view = true;
+    set_live_claims(legacy);
+    if (installed)
+        bind_drawing_replacements(installed.get());
+    OA_CHECK(!card_face_picture("armpanel3", false, 0).truecolour);
+    OA_CHECK(load_installed_replacements(folder.parent_path(), "totala") == nullptr);
+
     const ClassicImage classic = classic_image(scene.instance, *scene.prepared, team_colour);
     const ClassicImage other = classic_image(scene.instance, *scene.prepared, 0);
     OA_CHECK(!classic.pixels.empty());
@@ -1187,12 +1355,155 @@ void test_an_installed_pack_changes_one_frame() {
     OA_CHECK(with_hex == kFrameWithPack);
 }
 
+/// Writes `bytes` at `path`, creating the folders above it.
+void write_bytes(const std::filesystem::path& path, std::string_view bytes) {
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream out(path, std::ios::binary);
+    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    OA_CHECK(static_cast<bool>(out));
+}
+
+/// One installed texture, named `original`, of one texel.
+constexpr std::string_view one_texture_manifest = R"(oagfx: 1
+id: one-face
+name: One face
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+licence: Original work.
+assets:
+  - original: panel
+    file: panel.rgba
+    role: texture
+    format: rgba8
+    width: 1
+    height: 1
+)";
+
+/// The Graphics folder is read only for a picture that claims programmable
+/// materials. One installed texture is kept. A folder that is not a pack is
+/// left out, and a playing id that is not a base game installs nothing.
+void check_the_graphics_folder() {
+    namespace fs = std::filesystem;
+    const LiveClaimsGuard guard;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-graphics-folder-");
+
+    struct ScratchGuard {
+        fs::path path;
+
+        ~ScratchGuard() {
+            std::error_code ignored;
+            fs::remove_all(path, ignored);
+        }
+    } scratch_guard{scratch};
+
+    oa::present::renderer::Capabilities full;
+    full.programmable_materials = true;
+    set_live_claims(full);
+
+    const fs::path graphics = scratch / "Graphics";
+    write_bytes(graphics / "only" / "oagfx.yaml", one_texture_manifest);
+    write_bytes(graphics / "only" / "panel.rgba", std::string_view("\x08\x07\x06\x05", 4));
+    fs::create_directory(graphics / "loose");
+    write_bytes(graphics / "readme.txt", "not a pack");
+    const std::vector<uint8_t> panel{8, 7, 6, 5};
+    const std::unique_ptr<materials::Lookup> installed =
+        load_installed_replacements(graphics, "totala");
+    OA_CHECK(installed != nullptr && installed->texture_count() == 1);
+    if (installed) {
+        bind_drawing_replacements(installed.get());
+        const FacePicture picture = card_face_picture("panel", false, 0);
+        OA_CHECK(picture_is(picture, panel));
+        OA_CHECK(picture.width == 1 && picture.height == 1);
+    }
+
+    // A model and no texture is not a face picture.
+    constexpr std::string_view model_only = R"(oagfx: 1
+id: model-only
+name: Model only
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+licence: Original work.
+assets:
+  - original: objects3d/unit.3do
+    file: unit.bin
+    role: model
+)";
+    const fs::path models = scratch / "models";
+    write_bytes(models / "model-only" / "oagfx.yaml", model_only);
+    write_bytes(models / "model-only" / "unit.bin", "m");
+    OA_CHECK(load_installed_replacements(models, "totala") == nullptr);
+
+    // Two packs name one face. The pack whose path sorts later is the one kept.
+    constexpr std::string_view early_manifest = R"(oagfx: 1
+id: q-pack
+name: Q pack
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+licence: Original work.
+assets:
+  - original: panel
+    file: panel.rgba
+    role: texture
+    format: rgba8
+    width: 1
+    height: 1
+)";
+    constexpr std::string_view late_manifest = R"(oagfx: 1
+id: z-pack
+name: Z pack
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+licence: Original work.
+assets:
+  - original: panel
+    file: panel.rgba
+    role: texture
+    format: rgba8
+    width: 1
+    height: 1
+)";
+    const fs::path ordered = scratch / "ordered";
+    write_bytes(ordered / "z-pack" / "oagfx.yaml", late_manifest);
+    write_bytes(ordered / "z-pack" / "panel.rgba", std::string_view("\x09\x09\x09\xff", 4));
+    write_bytes(ordered / "q-pack" / "oagfx.yaml", early_manifest);
+    write_bytes(ordered / "q-pack" / "panel.rgba", std::string_view("\x01\x02\x03\xff", 4));
+    const std::unique_ptr<materials::Lookup> later = load_installed_replacements(ordered, "totala");
+    OA_CHECK(later != nullptr);
+    if (later) {
+        bind_drawing_replacements(later.get());
+        const std::vector<uint8_t> late{9, 9, 9, 255};
+        OA_CHECK(picture_is(card_face_picture("panel", false, 0), late));
+    }
+
+    write_bytes(graphics / "unknown" / "oagfx.yaml", "x");
+    OA_CHECK(load_installed_replacements(graphics, "nope") == nullptr);
+
+    // A manifest that is a directory is not a pack. The real pack is still read.
+    const fs::path mixed = scratch / "mixed";
+    write_bytes(mixed / "kept" / "oagfx.yaml", one_texture_manifest);
+    write_bytes(mixed / "kept" / "panel.rgba", std::string_view("\x08\x07\x06\x05", 4));
+    fs::create_directories(mixed / "skipped" / "oagfx.yaml");
+    const std::unique_ptr<materials::Lookup> kept_pack =
+        load_installed_replacements(mixed, "totala");
+    OA_CHECK(kept_pack != nullptr && kept_pack->texture_count() == 1);
+    if (kept_pack) {
+        bind_drawing_replacements(kept_pack.get());
+        OA_CHECK(picture_is(card_face_picture("panel", false, 0), panel));
+    }
+}
+
 } // namespace
 
 int main() {
     check_sampling();
     check_the_picture_that_is_drawing();
     check_a_unit_with_a_replacement();
+    check_replacement_policy();
     test_an_installed_pack_changes_one_frame();
+    check_the_graphics_folder();
     return oa::test::check_exit_status();
 }

@@ -279,7 +279,7 @@ void each_picture_enters_its_row() {
     OA_CHECK(!legacy.turned_on_card && full.turned_on_card);
     OA_CHECK(legacy.depth_buffers && full.depth_buffers);
     OA_CHECK(legacy.heat_distortion && full.heat_distortion);
-    OA_CHECK(!legacy.programmable_materials && !full.programmable_materials);
+    OA_CHECK(!legacy.programmable_materials && full.programmable_materials);
     OA_CHECK(!renderer_info(Renderer::software).can.depth_buffers);
     OA_CHECK(!renderer_info(Renderer::hardware_2d).can.heat_distortion);
 }

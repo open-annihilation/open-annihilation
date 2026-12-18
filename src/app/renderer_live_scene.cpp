@@ -18,6 +18,7 @@
 #include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/sim/visibility_state.hpp"
 #include "oa/present/rle.hpp"
+#include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/gpu_world/model_meshes.hpp"
 #include "oa/base/float_precision.hpp"
 
@@ -801,6 +802,85 @@ void write_material(
 
 std::optional<AtlasRect> material_square(Scene& scene, uint32_t width, uint32_t height);
 
+/// Places one picture in the material rows, or in a terrain square where a
+/// moving camera's frame finds the rows full (Scene::moving_packing).
+///
+/// The writer fills the rectangle. The refusal runs when the picture does
+/// not fit: too large for the atlas, or past the rows with no square. The
+/// place is then empty. Counters move before that, as a palette material's
+/// do when it throws.
+///
+/// @param[in,out] pass the pass that packs
+/// @param[in,out] kept the rectangles already placed, keyed by digest
+/// @param digest the picture's key in kept
+/// @param width the picture's width
+/// @param height its height
+/// @param kind which persistent material the timers count
+/// @param write fills the rectangle in the atlas
+/// @param refuse runs when the picture does not fit; oversize is true when
+///     it is larger than the atlas
+/// @return the rectangle, or none when refuse returned
+template <typename Write, typename Refuse>
+std::optional<AtlasRect> place_kept_material(
+    Pass& pass,
+    std::unordered_map<uint64_t, AtlasRect>& kept,
+    uint64_t digest,
+    uint32_t width,
+    uint32_t height,
+    bench_timers::MaterialKind kind,
+    Write write,
+    Refuse refuse
+) {
+    auto& scene = pass.scene;
+    ++pass.list.materials_packed;
+    pass.list.texels_packed += uint64_t{width} * height;
+    if (width > scene.texture_width || height > scene.texture_height) {
+        refuse(true);
+        return std::nullopt;
+    }
+    uint32_t row_x = scene.next_x;
+    uint32_t row_y = scene.next_y;
+    uint32_t row_height = scene.row_height;
+    const uint32_t rows_before = scene.next_y + scene.row_height;
+    if (row_x + width > scene.texture_width) {
+        row_x = 0;
+        row_y += row_height;
+        row_height = 0;
+    }
+    // Past the rows, a moving camera's material takes a terrain square.
+    std::optional<AtlasRect> square;
+    if (row_y + height > kept_rows(scene)) {
+        if (scene.moving_packing)
+            square = material_square(scene, width, height);
+        if (!square) {
+            refuse(false);
+            return std::nullopt;
+        }
+    }
+    const AtlasRect rect{square ? square->x : row_x, square ? square->y : row_y, width, height};
+    write(rect);
+    kept.emplace(digest, rect);
+    scene.packed_material_area += uint64_t{width} * height;
+    const uint32_t rows_after =
+        square ? scene.next_y + scene.row_height : row_y + std::max(row_height, height);
+    scene.packed_material_rows += rows_after - std::min(rows_before, rows_after);
+    bench_timers::count_persistent_material(
+        kind,
+        uint64_t{width} * height,
+        uint64_t{rows_after - std::min(rows_before, rows_after)} * scene.texture_width
+    );
+    ++scene.texture_revision;
+    if (square) {
+        scene.atlas_update.regions.push_back({rect.x, rect.y, rect.width, rect.height});
+        return rect;
+    }
+    scene.next_x = row_x + width;
+    scene.next_y = row_y;
+    scene.row_height = std::max(row_height, height);
+    note_rows(scene, scene.atlas_update.first_row, scene.atlas_update.end_row, rect);
+    return rect;
+}
+
 /// Packs palette pixels with coverage and fog, sharing identical materials
 /// (material_digest), in the rows, or in a terrain square where a moving
 /// camera's frame finds the rows full (Scene::moving_packing). A pass that
@@ -843,60 +923,34 @@ AtlasRect material(
         return found->second;
     if (!pass.packing)
         throw Unpacked();
-    ++pass.list.materials_packed;
-    pass.list.texels_packed += uint64_t{width} * height;
-    if (width > scene.texture_width || height > scene.texture_height)
-        throw std::runtime_error("experimental material is larger than its atlas");
-    uint32_t row_x = scene.next_x;
-    uint32_t row_y = scene.next_y;
-    uint32_t row_height = scene.row_height;
-    const uint32_t rows_before = scene.next_y + scene.row_height;
-    if (row_x + width > scene.texture_width) {
-        row_x = 0;
-        row_y += row_height;
-        row_height = 0;
-    }
-    // Past the rows, a moving camera's material takes a terrain square.
-    std::optional<AtlasRect> square;
-    if (row_y + height > kept_rows(scene)) {
-        if (scene.moving_packing)
-            square = material_square(scene, width, height);
-        if (!square)
-            throw AtlasFull(height);
-    }
-    const AtlasRect rect{square ? square->x : row_x, square ? square->y : row_y, width, height};
-    write_material(
-        scene,
-        rect,
-        palette,
-        pixels,
-        coverage,
-        transparent,
-        fog,
-        light_mask,
-        flash_strength,
-        alpha_coverage
-    );
-    scene.materials.emplace(digest, rect);
-    scene.packed_material_area += uint64_t{width} * height;
-    const uint32_t rows_after =
-        square ? scene.next_y + scene.row_height : row_y + std::max(row_height, height);
-    scene.packed_material_rows += rows_after - std::min(rows_before, rows_after);
-    bench_timers::count_persistent_material(
+    const auto placed = place_kept_material(
+        pass,
+        scene.materials,
+        digest,
+        width,
+        height,
         kind,
-        uint64_t{width} * height,
-        uint64_t{rows_after - std::min(rows_before, rows_after)} * scene.texture_width
+        [&](const AtlasRect& rect) {
+            write_material(
+                scene,
+                rect,
+                palette,
+                pixels,
+                coverage,
+                transparent,
+                fog,
+                light_mask,
+                flash_strength,
+                alpha_coverage
+            );
+        },
+        [&](bool oversize) {
+            if (oversize)
+                throw std::runtime_error("experimental material is larger than its atlas");
+            throw AtlasFull(height);
+        }
     );
-    ++scene.texture_revision;
-    if (square) {
-        scene.atlas_update.regions.push_back({rect.x, rect.y, rect.width, rect.height});
-        return rect;
-    }
-    scene.next_x = row_x + width;
-    scene.next_y = row_y;
-    scene.row_height = std::max(row_height, height);
-    note_rows(scene, scene.atlas_update.first_row, scene.atlas_update.end_row, rect);
-    return rect;
+    return placed.value();
 }
 
 /// The digest a frame's own material is found by: material_digest of a
@@ -7032,6 +7086,9 @@ void unit_marker(
 struct ModelMaterials {
     std::array<std::optional<AtlasRect>, 256>& colors;
     std::unordered_map<const Sprite*, AtlasRect>& textures;
+    /// A replacement packed earlier in this pass, by its bytes, so one
+    /// picture is placed once. The atlas keeps the rectangle by digest.
+    std::unordered_map<const uint8_t*, AtlasRect> replacements;
 };
 
 /// Returns where a type's textures for a team start in the frame's model
@@ -7055,10 +7112,68 @@ uint32_t card_table(ModelCards& cards, uint32_t type, std::size_t slots, uint8_t
     return first;
 }
 
+/// Packs a truecolour replacement at its own size, or finds one already packed.
+///
+/// The rectangle is kept apart from palette materials. A picture the rows
+/// cannot hold returns null, and the face keeps its palette frame. A pass
+/// that may not pack stops when the picture is not yet packed (Unpacked).
+/// The bytes are copied as stored.
+///
+/// @param[in,out] pass the models pass
+/// @param width the picture's width
+/// @param height its height
+/// @param pixels packed red, green, blue, alpha
+/// @return the rectangle, or null when the picture cannot be packed
+std::optional<AtlasRect>
+replacement_material(Pass& pass, uint32_t width, uint32_t height, std::span<const uint8_t> pixels) {
+    auto& scene = pass.scene;
+    if (width == 0)
+        return std::nullopt;
+    if (height == 0)
+        return std::nullopt;
+    if (height > (std::numeric_limits<std::size_t>::max() / channels) / width)
+        return std::nullopt;
+    const std::size_t bytes = static_cast<std::size_t>(width) * height * channels;
+    if (pixels.size() < bytes)
+        return std::nullopt;
+    uint64_t digest = mix_word(hash_start, width);
+    digest = mix_word(digest, height);
+    digest = mix_bytes(digest, pixels.first(bytes));
+    if (const auto found = scene.installed_faces.find(digest); found != scene.installed_faces.end())
+        return found->second.width == 0 ? std::nullopt : std::optional<AtlasRect>{found->second};
+    if (!pass.packing)
+        throw Unpacked();
+    // A picture that does not fit is remembered empty, so a pass that may
+    // not pack falls back to the palette frame instead of waiting for it.
+    return place_kept_material(
+        pass,
+        scene.installed_faces,
+        digest,
+        width,
+        height,
+        bench_timers::MaterialKind::surface,
+        [&](const AtlasRect& rect) {
+            for (uint32_t y = 0; y != height; ++y) {
+                const std::size_t source = static_cast<std::size_t>(y) * width * channels;
+                const std::size_t target =
+                    (static_cast<std::size_t>(rect.y + y) * scene.texture_width + rect.x) *
+                    channels;
+                std::copy_n(
+                    pixels.data() + source,
+                    static_cast<std::size_t>(width) * channels,
+                    scene.texture_rgba.data() + target
+                );
+            }
+        },
+        [&](bool) { scene.installed_faces.emplace(digest, AtlasRect{}); }
+    );
+}
+
 /// Finds a texture of a type in the atlas for a team, as the models pass
 /// finds a polygon's: its colour's material, or its frame's, which a frame
-/// that is not drawn leaves drawn nowhere. A pass that may not pack stops
-/// at a material not yet packed (Unpacked).
+/// that is not drawn leaves drawn nowhere. A truecolour replacement packed
+/// for the face's name takes the place of that frame. A pass that may not
+/// pack stops at a material not yet packed (Unpacked).
 ///
 /// @param in the frame
 /// @param[in,out] pass the models pass
@@ -7077,6 +7192,7 @@ void find_card_slot(
     auto& cards = pass.list.cards;
     const bool colored = slot.primitive == nullptr;
     AtlasRect rect{};
+    bool installed = false;
     if (colored) {
         auto& cached = materials.colors[slot.color];
         if (!cached) {
@@ -7085,39 +7201,69 @@ void find_card_slot(
         }
         rect = *cached;
     } else {
-        const auto* frame = model::primitive_texture(*slot.primitive, slot.first_frame, team);
-        if (frame == nullptr || frame->data == nullptr || frame->encoding != OA_SPRITE_RAW) {
-            cards.slot_states[at] = 2;
-            return;
+        const bool team_face = (slot.primitive->flags & model::primitive_team) != 0;
+        uint16_t animated_frame = 0;
+        if (!slot.first_frame && !team_face &&
+            (slot.primitive->flags & model::primitive_animated) == model::primitive_animated &&
+            slot.primitive->cursor.sequence != nullptr)
+            animated_frame = slot.primitive->cursor.frame_index;
+        const present::gpu_world::FacePicture picture =
+            present::gpu_world::card_face_picture(slot.texture_name, team_face, animated_frame);
+        std::optional<AtlasRect> replaced;
+        if (picture.truecolour) {
+            const auto cached = materials.replacements.find(picture.pixels.data());
+            if (cached != materials.replacements.end())
+                replaced = cached->second;
+            else {
+                replaced =
+                    replacement_material(pass, picture.width, picture.height, picture.pixels);
+                if (replaced)
+                    materials.replacements.emplace(picture.pixels.data(), *replaced);
+            }
         }
-        auto found = materials.textures.find(frame);
-        if (found == materials.textures.end())
-            found = materials.textures
-                        .emplace(
-                            frame,
-                            material(
-                                pass,
-                                *in.palette,
-                                frame->width,
-                                frame->height,
-                                {static_cast<const uint8_t*>(frame->data),
-                                 static_cast<std::size_t>(frame->width) * frame->height},
-                                {},
-                                -1,
-                                Fog::seen
+        if (replaced) {
+            rect = *replaced;
+            installed = true;
+        } else {
+            const auto* frame = model::primitive_texture(*slot.primitive, slot.first_frame, team);
+            if (frame == nullptr || frame->data == nullptr || frame->encoding != OA_SPRITE_RAW) {
+                cards.slot_states[at] = 2;
+                return;
+            }
+            auto found = materials.textures.find(frame);
+            if (found == materials.textures.end())
+                found = materials.textures
+                            .emplace(
+                                frame,
+                                material(
+                                    pass,
+                                    *in.palette,
+                                    frame->width,
+                                    frame->height,
+                                    {static_cast<const uint8_t*>(frame->data),
+                                     static_cast<std::size_t>(frame->width) * frame->height},
+                                    {},
+                                    -1,
+                                    Fog::seen
+                                )
                             )
-                        )
-                        .first;
-        rect = found->second;
+                            .first;
+            rect = found->second;
+        }
     }
     // A polygon's first and third corners' places, as the vertices take them.
+    // A palette face is addressed at a texel centre. An installed picture is
+    // addressed at the left of each texel, which is where draw_unit_frame's
+    // floor of u times one less than the edge reads that picture.
     constexpr std::array<float, 4> u{0, 1, 1, 0};
     constexpr std::array<float, 4> v{0, 0, 1, 1};
+    const float along = installed && rect.width > 1 ? 0.0F : 0.5F;
+    const float down = installed && rect.height > 1 ? 0.0F : 0.5F;
     float* place = cards.textures.data() + std::size_t{at} * 4;
     for (const std::size_t index : {std::size_t{0}, std::size_t{2}}) {
-        *place++ = (rect.x + 0.5F + (colored ? 0 : u[index] * (rect.width - 1))) /
+        *place++ = (rect.x + along + (colored ? 0 : u[index] * (rect.width - 1))) /
                    pass.scene.texture_width;
-        *place++ = (rect.y + 0.5F + (colored ? 0 : v[index] * (rect.height - 1))) /
+        *place++ = (rect.y + down + (colored ? 0 : v[index] * (rect.height - 1))) /
                    pass.scene.texture_height;
     }
     cards.slot_states[at] = 1;
@@ -7781,7 +7927,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
     std::size_t reflection_budget = reflection_vertex_allowance;
     std::array<std::optional<AtlasRect>, 256> colors;
     std::unordered_map<const Sprite*, AtlasRect> textures;
-    ModelMaterials materials{colors, textures};
+    ModelMaterials materials{colors, textures, {}};
 
     // A lit texture's rows: each frame's digest without its palette, taken
     // once, and the material of each row a face reads, by the frame and
@@ -11891,6 +12037,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                 update.end_row = update.frame_end_row = 0;
                 update.regions.clear();
                 scene.materials.clear();
+                scene.installed_faces.clear();
                 scene.terrain_materials.clear();
                 scene.frame.aircraft_shadows.clear();
                 for (auto& spare : scene.spare_terrain_squares)

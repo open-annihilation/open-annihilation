@@ -30,11 +30,15 @@
 #include "renderer_legacy_scene.hpp"
 #include "runtime_ground_query_check.hpp"
 #include "renderer_water_surface.hpp"
+#include "oa/app/shell/renderer_picture.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/job_pool.hpp"
 #include "oa/platform/render_probe.hpp"
-#include "oa/app/shell/renderer_picture.hpp"
+#include "live_picture_replacements.hpp"
+#include "oa/app/package_install/oagfx.hpp"
+#include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/present/model/model_library.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/renderer.hpp"
 #include "oa/present/photo/looks.hpp"
@@ -44,6 +48,8 @@
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
+#include <fstream>
 #include <bit>
 #include <cmath>
 #include <functional>
@@ -586,6 +592,9 @@ void Runtime::drop_live_team_frames() {
         parts.scene.materials.clear();
         ++parts.scene.texture_revision;
     });
+    // Full 3D's installed faces name rectangles in the atlas just cleared.
+    if (!live_renderer_->legacy)
+        live_renderer_->full.scene.installed_faces.clear();
 }
 
 void Runtime::destroy_live_renderer(LiveRenderer* renderer) noexcept {
@@ -1833,6 +1842,7 @@ bool Runtime::render_live_match_surface() {
             inputs.bottom = prepared.crop[3];
             Parts::begin_root_prefix_bounds(inputs, parts.scene);
             resolve_root_prefix_fallbacks(models, inputs);
+            bind_live_picture_replacements(Parts::legacy, user_folder());
             std::string error;
             Span building(Stage::scene_build);
             // A frame a check draws again on the card takes the scene drawn
@@ -3295,6 +3305,163 @@ void Runtime::draw_live_health_bars() {
             }
         }
     }
+}
+
+int Runtime::check_installed_face() {
+    namespace fs = std::filesystem;
+    namespace model = oa::present::model;
+    if (user_folder().empty())
+        throw std::runtime_error("installed face: the run has no player folder");
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+        throw std::runtime_error("installed face: could not initialize windowless video");
+    auto chosen = engine_settings();
+    chosen.allow_full_3d = true;
+    apply_engine_settings(chosen);
+    load(Screen::main_menu);
+    start_benchmark_skirmish();
+    if (match_ == nullptr)
+        throw std::runtime_error("installed face: the match did not start");
+    if (!selected_tnt_)
+        throw std::runtime_error("installed face: the match has no map");
+    select_local_commander();
+    if (selected_match_unit_ == 0)
+        throw std::runtime_error("installed face: the match has no commander");
+    match_layout_ = lay_out_match(640, 480);
+    if (match_layout_.width != 640)
+        throw std::runtime_error("installed face: the battlefield is not 640 across");
+    if (match_layout_.height != 480)
+        throw std::runtime_error("installed face: the battlefield is not 480 down");
+    match_zoom_ = match_zoom_target_ = 1.0F;
+    center_camera_on_unit(selected_match_unit_);
+    if (live_renderer_active())
+        throw std::runtime_error("installed face: the match did not start in the classic view");
+    render_match_surface();
+    if (live_renderer_active())
+        throw std::runtime_error("installed face: the classic frame turned the camera");
+
+    std::string face_name;
+    if (const MatchModels* models = drawn_match_models()) {
+        for (const ModelDraw& draw : models->draws.models) {
+            if (draw.model.instance == nullptr)
+                continue;
+            if (draw.model.prepared == nullptr)
+                continue;
+            const auto& source = draw.model.instance->model();
+            const auto& prepared = *draw.model.prepared;
+            const std::size_t objects = std::min(source.objects.size(), prepared.objects.size());
+            for (std::size_t object = 0; object != objects; ++object) {
+                if (!face_name.empty())
+                    break;
+                const auto& source_faces = source.objects[object].primitives;
+                for (const model::PreparedPrimitive& face : prepared.objects[object].primitives) {
+                    if ((face.flags & model::primitive_team) != 0)
+                        continue;
+                    if (face.frame == nullptr)
+                        continue;
+                    if (face.frame->encoding != OA_SPRITE_RAW)
+                        continue;
+                    if (face.frame->data == nullptr)
+                        continue;
+                    if (face.source_index >= source_faces.size())
+                        continue;
+                    const std::string& name = source_faces[face.source_index].texture_name;
+                    if (!name.empty()) {
+                        face_name = name;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if (face_name.empty())
+        throw std::runtime_error("installed face: the commander has no fixed face");
+
+    constexpr uint32_t edge = 4;
+    const fs::path pack = user_folder() /
+                          fs::path(std::string(package_install::oagfx::graphics_folder_name)) /
+                          "one-face";
+    fs::create_directories(pack);
+    {
+        std::ofstream manifest(pack / "oagfx.yaml", std::ios::binary);
+        manifest << "oagfx: 1\n"
+                    "id: one-face\n"
+                    "name: One face\n"
+                    "version: \"1.0\"\n"
+                    "author:\n"
+                    "  name: The Open Annihilation Authors\n"
+                    "licence: Original work.\n"
+                    "assets:\n"
+                    "  - original: "
+                 << face_name
+                 << "\n"
+                    "    file: face.rgba\n"
+                    "    role: texture\n"
+                    "    format: rgba8\n"
+                    "    width: 4\n"
+                    "    height: 4\n";
+        if (!manifest)
+            throw std::runtime_error("installed face: the pack manifest was not written");
+    }
+    {
+        std::ofstream picture(pack / "face.rgba", std::ios::binary);
+        const std::array<char, 4> texel{
+            static_cast<char>(255),
+            static_cast<char>(0),
+            static_cast<char>(180),
+            static_cast<char>(255),
+        };
+        for (uint32_t texel_index = 0; texel_index != edge * edge; ++texel_index)
+            picture.write(texel.data(), static_cast<std::streamsize>(texel.size()));
+        if (!picture)
+            throw std::runtime_error("installed face: the pack picture was not written");
+    }
+
+    const auto turn = [this] { return turn_live_camera(20.0F, -53.0F); };
+    if (!turn())
+        throw std::runtime_error("installed face: the camera did not turn");
+    const auto angles = live_camera_angles();
+    if (angles[0] != 20.0F)
+        throw std::runtime_error("installed face: the camera did not take the yaw");
+    if (angles[1] != -53.0F)
+        throw std::runtime_error("installed face: the camera did not take the pitch");
+    center_camera_on_unit(selected_match_unit_);
+
+    // The bind runs before the picture is drawn, so one turned frame is enough
+    // for the lookup, with or without a graphics device. The card test compares
+    // the pixels that frame puts on the card.
+    render_match_surface();
+    const auto bound = oa::present::gpu_world::card_face_picture(face_name, false, 0);
+    const std::size_t bytes = static_cast<std::size_t>(edge) * edge * 4;
+    if (!bound.truecolour)
+        throw std::runtime_error("installed face: the running frame did not bind the pack");
+    if (bound.width != edge)
+        throw std::runtime_error("installed face: the bound picture has the wrong width");
+    if (bound.height != edge)
+        throw std::runtime_error("installed face: the bound picture has the wrong height");
+    if (bound.pixels.size() != bytes)
+        throw std::runtime_error("installed face: the bound picture has the wrong size");
+    std::size_t checked = 0;
+    for (std::size_t index = 0; index != bytes; index += 4) {
+        const uint32_t got =
+            uint32_t{bound.pixels[index]} | (uint32_t{bound.pixels[index + 1]} << 8) |
+            (uint32_t{bound.pixels[index + 2]} << 16) | (uint32_t{bound.pixels[index + 3]} << 24);
+        if (got != 0xFFB400FFu)
+            throw std::runtime_error("installed face: the bound picture is not the pack");
+        ++checked;
+    }
+    if (checked != bytes / 4)
+        throw std::runtime_error("installed face: the bound picture was not read");
+
+    set_live_renderer_legacy(true);
+    // One turned frame binds Legacy 3D's empty lookup, with or without a device.
+    if (!live_renderer_active() && !turn())
+        throw std::runtime_error("installed face: Legacy 3D did not turn");
+    render_match_surface();
+    const auto legacy_picture = oa::present::gpu_world::card_face_picture(face_name, false, 0);
+    if (legacy_picture.truecolour)
+        throw std::runtime_error("installed face: Legacy 3D kept the replacement");
+    std::cout << "installed face: " << face_name << " bound\n";
+    return 0;
 }
 
 } // namespace oa::app

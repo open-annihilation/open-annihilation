@@ -6,6 +6,7 @@
 #include "oa/present/gpu_world/face_textures.hpp"
 
 #include "oa/present/gpu_world/texel.hpp"
+#include "oa/present/materials/installed_pack.hpp"
 #include "oa/present/palette_tables.hpp"
 
 #include <algorithm>
@@ -13,7 +14,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
+#include <string>
+#include <system_error>
 #include <vector>
 
 namespace oa::present::gpu_world {
@@ -24,6 +28,10 @@ constexpr int32_t fixed_ceiling = 0xffff;
 /// Texels the classic sampler reads from the start of a palette frame.
 constexpr uint32_t palette_sampler_window = 0x10000;
 constexpr uint8_t opaque = 255;
+
+/// The lookup bound for the picture that is drawing. Null leaves every face
+/// on its palette frame and asks nothing.
+const materials::Lookup* bound_replacements = nullptr;
 
 /// One corner of a face as the edge walk reads it.
 struct Corner {
@@ -351,6 +359,74 @@ bool replacements_apply(const renderer::Capabilities& capabilities) noexcept {
 
 std::unique_ptr<materials::Lookup> enhanced_lookup(const renderer::Capabilities& capabilities) {
     return materials::make_lookup(replacements_apply(capabilities));
+}
+
+void bind_drawing_replacements(const materials::Lookup* lookup) noexcept {
+    if (lookup == nullptr) {
+        bound_replacements = nullptr;
+        return;
+    }
+    if (lookup->texture_count() == 0) {
+        bound_replacements = nullptr;
+        return;
+    }
+    if (!replacements_apply(renderer::engine_session().claims(renderer::Path::live))) {
+        bound_replacements = nullptr;
+        return;
+    }
+    bound_replacements = lookup;
+}
+
+FacePicture card_face_picture(std::string_view name, bool team, uint16_t animated_frame) {
+    const materials::Lookup* lookup = bound_replacements;
+    if (lookup == nullptr)
+        return {};
+    if (team)
+        return {};
+    if (name.empty())
+        return {};
+    const materials::ResolvedTexture resolved =
+        lookup->texture(name, {}, static_cast<int32_t>(animated_frame));
+    if (!resolved.enhanced)
+        return {};
+    if (!picture_bytes(resolved.picture))
+        return {};
+    FacePicture picture;
+    picture.truecolour = true;
+    picture.width = resolved.picture.width;
+    picture.height = resolved.picture.height;
+    picture.pixels = resolved.picture.pixels;
+    return picture;
+}
+
+std::unique_ptr<materials::Lookup>
+load_installed_replacements(const std::filesystem::path& graphics, std::string_view playing_id) {
+    if (!replacements_apply(renderer::engine_session().claims(renderer::Path::live)))
+        return nullptr;
+    std::error_code failed;
+    std::vector<std::filesystem::path> folders;
+    std::filesystem::directory_iterator cursor(graphics, failed);
+    const std::filesystem::directory_iterator end;
+    for (; !failed && cursor != end; cursor.increment(failed)) {
+        std::error_code kind;
+        const std::filesystem::path manifest = cursor->path() / "oagfx.yaml";
+        // A plain file beside a pack has no manifest. A directory named as
+        // the manifest is not a file either, so both are left out here.
+        if (!std::filesystem::is_regular_file(manifest, kind) || kind)
+            continue;
+        folders.push_back(cursor->path());
+    }
+    if (folders.empty())
+        return nullptr;
+    std::sort(folders.begin(), folders.end());
+    std::string error;
+    std::unique_ptr<materials::Lookup> lookup =
+        materials::lookup_from_installed_folders(folders, true, playing_id, error);
+    if (lookup == nullptr)
+        return nullptr;
+    if (lookup->texture_count() == 0)
+        return nullptr;
+    return lookup;
 }
 
 FacePicture face_picture(

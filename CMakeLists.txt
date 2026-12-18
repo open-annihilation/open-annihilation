@@ -706,6 +706,35 @@ if(OA_BUILD_PLATFORM)
     # The overlay is held to the painters' own blends and text.
     target_link_libraries(oa-app-renderer-live-overlay-test PRIVATE oa-present
       oa-ui-frontend-renderer)
+    # The installed face a Full 3D frame packs into the card's model pages,
+    # and the picture bind that reads the player's Graphics folder. The game
+    # links the bind from oa_game_sources.
+    add_executable(oa-app-renderer-live-card-picture-test
+      src/app/renderer_live_card_picture_test.cpp)
+    target_link_libraries(oa-app-renderer-live-card-picture-test PRIVATE
+      oa-app-renderer-live oa-present-gpu-world oa-test-support oa-options)
+    add_test(NAME app-renderer-live-card-picture
+      COMMAND oa-app-renderer-live-card-picture-test)
+    set_tests_properties(app-renderer-live-card-picture PROPERTIES TIMEOUT 60)
+    add_executable(oa-app-live-picture-replacements-test
+      src/app/live_picture_replacements_test.cpp
+      src/app/live_picture_replacements.cpp)
+    target_link_libraries(oa-app-live-picture-replacements-test PRIVATE
+      oa-app-shell-render-policy oa-app-package-install oa-platform-preferences
+      oa-present-gpu-world oa-test-support oa-options)
+    add_test(NAME app-live-picture-replacements
+      COMMAND oa-app-live-picture-replacements-test)
+    set_tests_properties(app-live-picture-replacements PROPERTIES TIMEOUT 30)
+    # The running game, with one picture in a scratch Graphics folder. Full 3D
+    # binds it; Legacy 3D binds none. The game is built with this program.
+    if(OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
+      add_executable(oa-app-installed-face-test src/app/installed_face_test.cpp)
+      target_link_libraries(oa-app-installed-face-test PRIVATE oa-test-support oa-options)
+      add_test(NAME app-installed-face
+        COMMAND oa-app-installed-face-test $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
+      set_tests_properties(app-installed-face PROPERTIES TIMEOUT 300
+        ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy")
+    endif()
     # The bands of shade rows the Full tier and both turned views cut a lit
     # building's faces into (renderer_model_shading.hpp): their areas and
     # rows, the polygons refused, the cuts two bands and two faces share,
@@ -1415,6 +1444,7 @@ set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/t
   src/app/runtime_camera.cpp src/app/middle_pan.cpp src/app/camera_inversion.cpp
   src/app/runtime_campaign.cpp
   src/app/runtime_live_renderer.cpp
+  src/app/live_picture_replacements.cpp
   src/app/runtime_live_overlays.cpp
   src/app/runtime_live_unit_overlays.cpp
   src/app/runtime_effects.cpp
@@ -1790,6 +1820,9 @@ if(OA_BUILD_PLATFORM)
       oa-present-output oa-platform-game-installs oa-platform-locale oa-data-languages
       oa-formats-png oa-options)
   add_executable(oa-game ${oa_game_sources})
+  if(TARGET oa-app-installed-face-test)
+    add_dependencies(oa-app-installed-face-test oa-game)
+  endif()
   target_link_libraries(oa-game PRIVATE oa-app-startup-windows)
   # The window asks the output stage where a frame sits, so both games share one place.
   target_link_libraries(oa-game PRIVATE oa-present-output)

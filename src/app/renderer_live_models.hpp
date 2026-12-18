@@ -22,6 +22,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -36,6 +37,9 @@ struct CardSlot {
     const present::model::PreparedPrimitive* primitive{};
     bool first_frame{}; ///< the primitive's first frame, not its running one
     uint8_t color{};    ///< the palette colour, for a colour
+    /// The 3DO texture name, as stored. Empty for a colour. It addresses a
+    /// replacement; the view stays valid while the model the type keeps lives.
+    std::string_view texture_name{};
 };
 
 /// A polygon of a model type, as the models pass draws it: the piece and
