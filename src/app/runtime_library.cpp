@@ -165,21 +165,7 @@ std::string recording_below_recordings(const fs::path& user, const fs::path& rec
 std::optional<library::Kind> kind_of(const package_install::PackageKind* kind) {
     if (kind == nullptr)
         return std::nullopt;
-    if (kind->name == "oamod")
-        return library::Kind::mod;
-    if (kind->name == "oamap")
-        return library::Kind::map_pack;
-    if (kind->name == "oalang")
-        return library::Kind::language;
-    if (kind->name == "oamut")
-        return library::Kind::mutator;
-    if (kind->name == "oabrain")
-        return library::Kind::brain;
-    if (kind->name == "oakeys")
-        return library::Kind::key_layout;
-    if (kind->name == "oagfx")
-        return library::Kind::graphics_pack;
-    return std::nullopt;
+    return content::library_kind(kind->name);
 }
 
 /// Tells whether a queued download has ended: installed, failed or cancelled.
@@ -2989,24 +2975,19 @@ library::Inputs Runtime::library_inputs() {
         if (!kind)
             continue;
         library::Installed shown;
-        shown.kind = *kind;
         const bool listed = match.provenance != content::Provenance::own;
-        shown.key = listed ? match.key : package.key;
-        shown.folder = package.folder;
-        shown.name = package.name;
-        shown.version = package.version;
-        shown.revision = package.revision;
         // The manifest's author, unless it says nobody is known.
+        std::string author;
         if (package.author != kUnknownAuthor)
-            shown.author = package.author;
-        shown.description = package.description;
-        shown.supported_games = package.supported_games;
-        shown.required_expansions = package.required_expansions;
+            author = package.author;
+        const bool playing = *kind == library::Kind::mod && package.kind != nullptr &&
+                             package_target_in_use(*package.kind, package.folder);
+        content::copy_installed_row(
+            shown, *kind, listed ? match.key : package.key, package, std::move(author), playing
+        );
         shown.registry = listed ? match.registry : std::string{};
         shown.release = listed ? match.release : 0;
         shown.rules = package.rules;
-        shown.playing = *kind == library::Kind::mod && package.kind != nullptr &&
-                        package_target_in_use(*package.kind, package.folder);
         if (package.has_backup)
             shown.kept = library::Kept{package.backup_version, package.backup_revision};
         // The language pack the game shows its words from is never uninstalled.
@@ -3235,34 +3216,42 @@ library::Inputs Runtime::library_inputs() {
         const auto place = static_cast<std::size_t>(found - pack_folders.begin());
         if (found == pack_folders.end()) {
             pack_folders.push_back(map.folder);
-            library::InstalledMaps added;
-            added.name = map.pack_name;
-            added.supported_games = map.supported_games;
-            added.required_expansions = map.required_expansions;
+            inputs.map_packs.emplace_back();
+        }
+        library::InstalledMaps& pack = inputs.map_packs[place];
+        std::string key;
+        std::string registry;
+        if (pack.maps.empty() && pack.name.empty() && pack.key.empty()) {
             for (std::size_t matched = 0; matched < installed.size() && matched < matches.size();
                  ++matched) {
                 if (matches[matched].provenance == content::Provenance::own)
                     continue;
                 if (!same_folder(path_to_utf8(installed[matched].folder), path_to_utf8(map.folder)))
                     continue;
-                added.key = matches[matched].key;
-                added.registry = matches[matched].registry;
+                key = matches[matched].key;
+                registry = matches[matched].registry;
                 break;
             }
-            inputs.map_packs.push_back(std::move(added));
         }
-        library::MapLine line;
-        line.name = map.title.empty() ? map.stem : map.title;
-        line.players = map.players;
-        line.size = map.size;
-        line.description = map.description;
-        line.stem = map.stem;
-        if (host.previews != nullptr) {
+        content::append_library_map_pack(
+            pack,
+            map.pack_name,
+            std::move(key),
+            map.supported_games,
+            map.required_expansions,
+            map.title,
+            map.stem,
+            map.players,
+            map.size,
+            map.description
+        );
+        if (!registry.empty())
+            pack.registry = std::move(registry);
+        if (host.previews != nullptr && !pack.maps.empty()) {
             const auto decoded = host.previews->pictures.find(installed_picture_key(map));
             if (decoded != host.previews->pictures.end())
-                line.preview = decoded->second;
+                pack.maps.back().preview = decoded->second;
         }
-        inputs.map_packs[place].maps.push_back(std::move(line));
     }
     inputs.registries_notice = registry_edit_notice();
     // The stored choice, read for the Active tab. A pill does not write it

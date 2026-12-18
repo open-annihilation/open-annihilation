@@ -4,6 +4,7 @@
 #pragma once
 
 #include "net_options.hpp"
+#include "oa/app/game_directory.hpp"
 #include "oa/app/game_files_import.hpp"
 #include "oa/app/shell/game_starts.hpp"
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include <span>
 #include <stdexcept>
 #include <string_view>
+#include <system_error>
 
 namespace oa::app::game_files {
 
@@ -101,6 +103,18 @@ template <class Command, class Choose>
         return std::nullopt;
     // The shell sizes menu windows, including when switching games.
     const bool size_match = options.match_ticks && options.window_resolution;
+    std::filesystem::path kingdoms_mod;
+    if (chosen->id == "kingdoms") {
+        try {
+            const auto file = options.preferences_file ? *options.preferences_file
+                                                       : oa::platform::preferences::default_file();
+            std::error_code missing;
+            if (std::filesystem::exists(file, missing) && !missing)
+                kingdoms_mod = chosen_kingdoms_mod_directory(oa::platform::preferences::load(file));
+        } catch (const std::exception&) {
+            kingdoms_mod.clear();
+        }
+    }
     return chosen->start({
         .folder = options.game_dir,
         .preferences_file = options.preferences_file,
@@ -119,6 +133,7 @@ template <class Command, class Choose>
         .match_width = size_match ? options.match_width : 0,
         .match_height = size_match ? options.match_height : 0,
         .play_demo = net_options().play_demo,
+        .mod_folder = kingdoms_mod,
     });
 }
 

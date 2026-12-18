@@ -111,4 +111,13 @@ if(BUILD_TESTING)
   add_test(NAME ui-library-draw-data COMMAND oa-ui-library-draw-test --data)
   oa_game_data_tests(ui-library-draw-data)
   set_tests_properties(ui-library-draw-data PROPERTIES TIMEOUT 60)
+
+  # Kingdoms packages stay on the lists while Kingdoms is playing, and leave
+  # them when Total Annihilation is. The Active face and the panel follow.
+  add_executable(oa-ui-library-game-filter-test tests/game_filter_test.cpp)
+  target_link_libraries(oa-ui-library-game-filter-test PRIVATE oa-ui-library
+    oa-formats-content-needs oa-data-content-bundles oa-platform-preferences oa-ui-kit
+    oa-test-support oa-options)
+  add_test(NAME ui-library-game-filter COMMAND oa-ui-library-game-filter-test)
+  set_tests_properties(ui-library-game-filter PROPERTIES TIMEOUT 60)
 endif()

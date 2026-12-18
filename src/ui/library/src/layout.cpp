@@ -4612,10 +4612,10 @@ struct GameChoice {
 };
 
 constexpr std::array game_choices{
-    GameChoice{words::active_game_name, "totala", false},
-    GameChoice{words::game_totala_demo, "totala-demo", true},
-    GameChoice{words::game_kingdoms, "kingdoms", false},
-    GameChoice{words::game_kingdoms_demo, "kingdoms-demo", true},
+    GameChoice{words::active_game_name, slot_game_id(0), false},
+    GameChoice{words::game_totala_demo, slot_game_id(1), true},
+    GameChoice{words::game_kingdoms, slot_game_id(2), false},
+    GameChoice{words::game_kingdoms_demo, slot_game_id(3), true},
 };
 
 /// Returns the reason Games is locked, with the match taking precedence.
@@ -12819,6 +12819,13 @@ kit::DisplayList library_layout(
     const kit::Frame& frame,
     const kit::Fonts& fonts
 ) {
+    const std::string_view playing = library_game_id(library);
+    const bool kingdoms =
+        playing == slot_game_id(static_cast<std::size_t>(GameSlot::kingdoms)) ||
+        playing == slot_game_id(static_cast<std::size_t>(GameSlot::kingdoms_demo));
+    const kit::ToneSetGuard tone{
+        kingdoms ? kit::ToneSet::kingdoms : kit::ToneSet::total_annihilation
+    };
     if (frame.size_class == kit::SizeClass::compact && state.details_page && library.details_open &&
         selected_entry(library) != nullptr)
         return details_page_layout(library, state, frame, fonts);

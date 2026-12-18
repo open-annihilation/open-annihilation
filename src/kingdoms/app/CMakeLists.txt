@@ -490,6 +490,14 @@ if(BUILD_TESTING)
       --trace-digest "${oa_kingdoms_checks}/refused-match.trace")
     set(oa_kingdoms_menu_checks native-kingdoms-main-menu native-kingdoms-main-menu-folder
       native-kingdoms-refuses-match)
+    oa_add_kingdoms_native_check(native-kingdoms-library ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_library.py"
+      --home "${oa_kingdoms_checks}/library-home"
+      ${oa_kingdoms_window}
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --frames 8)
+    if(TEST native-kingdoms-library)
+      set_tests_properties(native-kingdoms-library PROPERTIES TIMEOUT 180)
+    endif()
 
     # Actual placement comes from the seeded pool and the filtered unit table.
     # A separate ground capture remains available before battle composition.

@@ -1,0 +1,348 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The lists follow the game that is playing. A Kingdoms package is on the
+// Mods, Maps, Mutators and Active lists while Kingdoms is playing, and off
+// them while Total Annihilation is, in the same process. A package that
+// names no game is Total Annihilation, except a brain or a key layout, which
+// stays on every game. The Active face uses Kingdoms' letters, name and
+// version, and the panel is Kingdoms' while that game is playing.
+
+#include "oa/data/content_bundles.hpp"
+#include "oa/formats/content_needs.hpp"
+#include "oa/formats/fnt.hpp"
+#include "oa/platform/preferences/identity.hpp"
+#include "oa/test/check.hpp"
+#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/layout.hpp"
+#include "oa/ui/kit/theme.hpp"
+#include "oa/ui/library/games.hpp"
+#include "oa/ui/library/library.hpp"
+#include "oa/ui/library/screen.hpp"
+#include "oa/ui/library/text.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+namespace bundles = oa::data::content_bundles;
+namespace kit = oa::ui::kit;
+namespace lib = oa::ui::library;
+namespace needs = oa::formats::content_needs;
+namespace renderer = oa::ui::frontend_renderer;
+
+/// The synthetic font the layout tests measure with.
+///
+/// @return the fonts
+kit::Fonts block_fonts() {
+    renderer::TextFont font;
+    font.font.nominal_height = 8;
+    constexpr uint8_t ink_index = 1;
+    for (int byte = 0; byte < 256; ++byte) {
+        const auto width = static_cast<uint16_t>(2 + byte % 4);
+        constexpr uint16_t height = 8;
+        const auto count = static_cast<std::size_t>(width) * height;
+        std::vector<uint8_t> pixels(count, ink_index);
+        std::vector<uint8_t> coverage(count, 1);
+        font.font.glyphs[static_cast<std::size_t>(byte)] =
+            oa::formats::fnt::Glyph{width, height, 0, 0, std::move(pixels), std::move(coverage)};
+    }
+    font.ink[ink_index] = static_cast<uint16_t>(renderer::blend_opaque);
+    return {font, font, {}, {}};
+}
+
+/// Tells whether the landed game check accepts a package for the playing game.
+///
+/// An empty list is Total Annihilation. This is the catalogue's own check.
+///
+/// @param games the package's games
+/// @param playing the game being shown
+/// @return true when that check accepts the package
+bool accepted(const std::vector<std::string>& games, std::string_view playing) {
+    return needs::package_game_refusal(games, playing).empty();
+}
+
+/// Tells whether a visible row has a key.
+///
+/// @param library the Library, on the tab to read
+/// @param key the package key
+/// @return true when that row is showing
+bool shows(const lib::Library& library, std::string_view key) {
+    for (const std::size_t index : library.visible) {
+        if (index < library.entries.size() && library.entries[index].id.key == key)
+            return true;
+    }
+    return false;
+}
+
+/// One installed package.
+///
+/// @param kind its kind
+/// @param key its id
+/// @param games the games it names; empty when the manifest omitted them
+/// @return the package
+lib::Installed package(lib::Kind kind, std::string key, std::vector<std::string> games) {
+    lib::Installed row;
+    row.kind = kind;
+    row.key = std::move(key);
+    row.name = row.key;
+    row.version = "1.0";
+    row.supported_games = std::move(games);
+    return row;
+}
+
+/// Marks one Games row as the game being played.
+///
+/// @param[in,out] inputs the Library's inputs
+/// @param kingdoms Kingdoms when true, Total Annihilation when false
+void play(lib::Inputs& inputs, bool kingdoms) {
+    auto& totala = inputs.games.rows[static_cast<std::size_t>(lib::GameSlot::totala)];
+    auto& tak = inputs.games.rows[static_cast<std::size_t>(lib::GameSlot::kingdoms)];
+    totala.playing = !kingdoms;
+    totala.installed = true;
+    totala.version = "3.1c";
+    tak.playing = kingdoms;
+    tak.installed = true;
+    tak.version = "v4.0BB";
+}
+
+/// Rebuilds the Library for one game and keeps the tab that was open.
+///
+/// @param[in,out] library the Library
+/// @param kingdoms Kingdoms when true, Total Annihilation when false
+void show_game(lib::Library& library, bool kingdoms) {
+    lib::Inputs inputs = library.inputs;
+    play(inputs, kingdoms);
+    const lib::Tab tab = library.tab;
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, tab);
+}
+
+/// The catalogue id of the game the test is showing.
+///
+/// @param kingdoms Kingdoms when true
+/// @return that id
+std::string_view playing_id(bool kingdoms) {
+    if (kingdoms)
+        return oa::platform::kingdoms().id;
+    return oa::platform::total_annihilation().id;
+}
+
+/// Checks one package against the catalogue's game check.
+///
+/// @param library the Library, on the package's tab
+/// @param key the package key
+/// @param games the games it names
+/// @param kingdoms the game being shown
+void expect_row(
+    const lib::Library& library,
+    std::string_view key,
+    const std::vector<std::string>& games,
+    bool kingdoms
+) {
+    OA_CHECK(shows(library, key) == accepted(games, playing_id(kingdoms)));
+}
+
+/// The lists, the Active face and the same lists after the game changes.
+void test_swap() {
+    const std::vector<std::string> kingdoms_games{std::string(oa::platform::kingdoms().id)};
+    const std::vector<std::string> totala_games{std::string(oa::platform::total_annihilation().id)};
+    const std::vector<std::string> omitted;
+
+    lib::Inputs inputs;
+    play(inputs, true);
+    inputs.installed.push_back(package(lib::Kind::mod, "tak-ridge", kingdoms_games));
+    inputs.installed.push_back(package(lib::Kind::mod, "ta-ridge", totala_games));
+    inputs.installed.push_back(package(lib::Kind::mod, "omitted-mod", omitted));
+    inputs.installed.push_back(package(lib::Kind::map_pack, "tak-ridge-maps", kingdoms_games));
+    inputs.installed.push_back(package(lib::Kind::mutator, "tak-rule", kingdoms_games));
+    inputs.installed.push_back(package(lib::Kind::language, "omitted-words", omitted));
+    inputs.installed.push_back(package(lib::Kind::brain, "open-brain", omitted));
+    inputs.installed.push_back(package(lib::Kind::key_layout, "plain-keys", omitted));
+
+    lib::InstalledMaps pack;
+    pack.name = "Tak Ridge Maps";
+    pack.key = "tak-ridge-maps";
+    pack.supported_games = kingdoms_games;
+    lib::MapLine map;
+    map.name = "Ridge";
+    map.players = 2;
+    map.size = "4x4";
+    map.stem = "ridge";
+    pack.maps.push_back(std::move(map));
+    inputs.map_packs.push_back(std::move(pack));
+
+    lib::Listing listed;
+    listed.kind = lib::Kind::mod;
+    listed.key = "tak-listed";
+    listed.name = "Tak Listed";
+    listed.supported_games = kingdoms_games;
+    inputs.listings.push_back(std::move(listed));
+    OA_CHECK(!oa::platform::kingdoms().expansions.empty());
+    if (!oa::platform::kingdoms().expansions.empty())
+        inputs.content.downloaded.push_back(std::string(oa::platform::kingdoms().expansions[0].id));
+    inputs.content.downloaded.push_back("not-a-bundle");
+
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+
+    const auto check_rows = [&](bool kingdoms) {
+        lib::set_tab(library, lib::Tab::mods);
+        expect_row(library, "tak-ridge", kingdoms_games, kingdoms);
+        expect_row(library, "ta-ridge", totala_games, kingdoms);
+        expect_row(library, "omitted-mod", omitted, kingdoms);
+        OA_CHECK(shows(library, std::string(lib::base_game_key)));
+        lib::set_tab(library, lib::Tab::maps);
+        expect_row(library, "tak-ridge-maps", kingdoms_games, kingdoms);
+        lib::set_tab(library, lib::Tab::mutators);
+        expect_row(library, "tak-rule", kingdoms_games, kingdoms);
+        lib::set_tab(library, lib::Tab::languages);
+        expect_row(library, "omitted-words", omitted, kingdoms);
+        OA_CHECK(shows(library, lib::built_in_language_id("en").key));
+        lib::set_tab(library, lib::Tab::brains);
+        OA_CHECK(shows(library, "open-brain"));
+        OA_CHECK(shows(library, std::string(lib::built_in_brain_key)));
+        lib::set_tab(library, lib::Tab::keys);
+        OA_CHECK(shows(library, "plain-keys"));
+        OA_CHECK(shows(library, std::string(lib::built_in_layout_key)));
+
+        bool ridge = false;
+        for (const lib::ActiveMap& tile : lib::active_setup(library).maps)
+            ridge = ridge || tile.name == "Ridge";
+        OA_CHECK(ridge == accepted(kingdoms_games, playing_id(kingdoms)));
+        lib::set_tab(library, lib::Tab::mods);
+        expect_row(library, "tak-listed", kingdoms_games, kingdoms);
+        // Two mods fit each game. A package for the other title is not counted.
+        OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 2);
+        OA_CHECK(lib::update_count(library) == 0);
+        // The three fitting packages, plus Iron Plague while Kingdoms is playing.
+        OA_CHECK(lib::added_package_count(library.inputs) == (kingdoms ? 4 : 3));
+    };
+
+    check_rows(true);
+    lib::set_tab(library, lib::Tab::mods);
+    // Kingdoms' own mod is on the Mods list while Kingdoms is playing.
+    OA_CHECK(shows(library, "tak-ridge") == true);
+
+    const lib::ActiveContent face = lib::active_content(library);
+    const bundles::Bundle* game = bundles::find_bundle(oa::platform::kingdoms().id);
+    OA_CHECK(game != nullptr);
+    if (game != nullptr)
+        OA_CHECK(face.name == game->english_name);
+    OA_CHECK(face.letters == oa::platform::kingdoms().letters);
+    OA_CHECK(face.version_line == "v4.0BB");
+    OA_CHECK(!oa::platform::kingdoms().expansions.empty());
+    if (!oa::platform::kingdoms().expansions.empty()) {
+        const std::string iron(oa::platform::kingdoms().expansions[0].id);
+        bool pill = false;
+        for (const lib::ExpansionPill& one : face.pills)
+            pill = pill || one.id == iron;
+        OA_CHECK(pill);
+    }
+    // An empty list is not Kingdoms. The brain stays anyway.
+    OA_CHECK(!accepted(omitted, oa::platform::kingdoms().id));
+
+    show_game(library, false);
+    check_rows(false);
+    const lib::ActiveContent totala = lib::active_content(library);
+    OA_CHECK(totala.letters == oa::platform::total_annihilation().letters);
+    OA_CHECK(totala.version_line == lib::words::active_version);
+
+    show_game(library, true);
+    check_rows(true);
+    OA_CHECK(lib::active_content(library).letters == oa::platform::kingdoms().letters);
+}
+
+/// Tells whether a laid-out screen has one control name.
+///
+/// @param list the display list
+/// @param name the control's name
+/// @return true when a control has that name
+bool has_control(const kit::DisplayList& list, std::string_view name) {
+    return std::any_of(
+        list.controls.begin(), list.controls.end(), [&](const kit::Control& control) {
+            return control.name == name;
+        }
+    );
+}
+
+/// The four Games rows take their ids from the game records, in slot order.
+void test_slot_ids() {
+    OA_CHECK(lib::slot_game_id(0) == oa::platform::total_annihilation().id);
+    OA_CHECK(lib::slot_game_id(1) == oa::platform::total_annihilation().demo_bundle_id);
+    OA_CHECK(lib::slot_game_id(2) == oa::platform::kingdoms().id);
+    OA_CHECK(lib::slot_game_id(3) == oa::platform::kingdoms().demo_bundle_id);
+    lib::Inputs idle;
+    OA_CHECK(lib::library_game_id(idle) == oa::platform::total_annihilation().id);
+    lib::Inputs inputs;
+    play(inputs, true);
+    OA_CHECK(lib::library_game_id(inputs) == oa::platform::kingdoms().id);
+    play(inputs, false);
+    OA_CHECK(lib::library_game_id(inputs) == oa::platform::total_annihilation().id);
+}
+
+/// Tells whether a laid-out screen paints one colour.
+///
+/// @param list the display list
+/// @param colour the colour
+/// @return true when an item is that colour
+bool paints(const kit::DisplayList& list, kit::Colour colour) {
+    return std::any_of(list.items.begin(), list.items.end(), [&](const kit::Item& item) {
+        return item.colour == colour;
+    });
+}
+
+/// The panel is the playing game's, and the tone set from before is restored.
+void test_tones() {
+    kit::set_active_tone_set(kit::ToneSet::neutral);
+    kit::Colour kingdoms_panel;
+    kit::Colour totala_panel;
+    {
+        const kit::ToneSetGuard guard(kit::ToneSet::kingdoms);
+        kingdoms_panel = kit::colour::panel;
+    }
+    {
+        const kit::ToneSetGuard guard(kit::ToneSet::total_annihilation);
+        totala_panel = kit::colour::panel;
+    }
+    OA_CHECK(kit::active_tone_set() == kit::ToneSet::neutral);
+    OA_CHECK((kingdoms_panel == kit::Colour{0xe6, 0xba, 0x6f}));
+    OA_CHECK((totala_panel == kit::Colour{0x1d, 0x21, 0x19}));
+
+    lib::Inputs inputs;
+    play(inputs, true);
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    kit::Viewport viewport;
+    viewport.width = 640;
+    viewport.height = 480;
+    viewport.scale_percent = 100;
+    const kit::Frame frame = kit::frame_of(viewport);
+    const kit::Fonts fonts = block_fonts();
+    const kit::DisplayList kingdoms = lib::library_layout(library, {}, frame, fonts);
+    OA_CHECK(paints(kingdoms, kingdoms_panel));
+    OA_CHECK(has_control(kingdoms, "library.games.totala.name"));
+    OA_CHECK(has_control(kingdoms, "library.games.totala-demo.name"));
+    OA_CHECK(has_control(kingdoms, "library.games.kingdoms.name"));
+    OA_CHECK(has_control(kingdoms, "library.games.kingdoms-demo.name"));
+    OA_CHECK(kit::active_tone_set() == kit::ToneSet::neutral);
+
+    show_game(library, false);
+    const kit::DisplayList totala = lib::library_layout(library, {}, frame, fonts);
+    OA_CHECK(paints(totala, totala_panel));
+    OA_CHECK(kit::active_tone_set() == kit::ToneSet::neutral);
+}
+
+} // namespace
+
+int main() {
+    test_swap();
+    test_slot_ids();
+    test_tones();
+    return oa::test::check_exit_status();
+}

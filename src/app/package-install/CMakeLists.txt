@@ -16,6 +16,7 @@ add_library(oa-app-package-install src/package.cpp src/names.cpp src/plan_oamod.
   src/plan_oabrain.cpp src/prompts_oabrain.cpp src/plan_oakeys.cpp src/prompts_oakeys.cpp
   src/plan_oagfx.cpp src/prompts_oagfx.cpp src/origin.cpp src/replay_release.cpp)
 add_library(oa::app::package_install ALIAS oa-app-package-install)
+target_sources(oa-app-package-install PRIVATE src/install_file.cpp)
 target_include_directories(oa-app-package-install PUBLIC include)
 target_compile_features(oa-app-package-install PUBLIC cxx_std_20)
 target_link_libraries(oa-app-package-install PUBLIC oa-formats-zip oa-formats-hpi oa-data-mod-profile

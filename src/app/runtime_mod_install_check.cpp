@@ -392,16 +392,6 @@ void write_ridge_pack(
     );
 }
 
-/// Returns a folder's path as the settings keep it: absolute, normal, in UTF-8.
-///
-/// @param folder the folder
-/// @return its path
-std::string kept_path(const fs::path& folder) {
-    std::error_code error;
-    const fs::path absolute = fs::absolute(folder, error);
-    return path_to_utf8((error ? folder : absolute).lexically_normal());
-}
-
 } // namespace
 
 void Runtime::check_mod_install() {

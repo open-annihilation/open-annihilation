@@ -20,6 +20,7 @@
 #include "oa/platform/files.hpp"
 #include "oa/platform/game_installs.hpp"
 #include "oa/platform/preferences.hpp"
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -27,6 +28,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 struct SDL_Window;
@@ -57,6 +59,42 @@ static_assert(
 using oa::platform::path_from_utf8;
 using oa::platform::path_to_generic_utf8;
 using oa::platform::path_to_utf8;
+
+/// Returns a folder's path as the settings keep it: absolute, normal, UTF-8.
+///
+/// @param folder the folder
+/// @return its path
+[[nodiscard]] inline std::string kept_path(const fs::path& folder) {
+    std::error_code error;
+    const fs::path absolute = fs::absolute(folder, error);
+    return path_to_utf8((error ? folder : absolute).lexically_normal());
+}
+
+/// Tells whether two kept paths name one folder: compared without case on
+/// the systems whose file systems fold it.
+///
+/// @param left one path
+/// @param right the other
+/// @return true when they match
+[[nodiscard]] inline bool same_folder(std::string_view left, std::string_view right) {
+#if defined(_WIN32) || defined(__APPLE__)
+    if (left.size() != right.size())
+        return false;
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        char a = left[index];
+        char b = right[index];
+        if (a >= 'A' && a <= 'Z')
+            a = static_cast<char>(a - 'A' + 'a');
+        if (b >= 'A' && b <= 'Z')
+            b = static_cast<char>(b - 'A' + 'a');
+        if (a != b)
+            return false;
+    }
+    return true;
+#else
+    return left == right;
+#endif
+}
 
 /// An archive the discovery found but could not mount, and why.
 struct SkippedArchive {
@@ -465,6 +503,27 @@ void remember_game_directory(
 /// @param folder the mod folder, stored absolute and normalised as UTF-8;
 ///        empty forgets the choice, for the base game
 void remember_mod_directory(oa::platform::preferences::Values& values, const fs::path& folder);
+
+/// The preference that stores the Kingdoms mod folder. It is not the Total
+/// Annihilation mod folder.
+inline constexpr std::string_view kingdoms_mod_directory_preference =
+    "open-annihilation.kingdoms.mod-directory";
+
+/// Returns the Kingdoms mod folder stored in the preferences.
+///
+/// @param values loaded preferences
+/// @return the folder; empty when none is stored
+[[nodiscard]] fs::path
+chosen_kingdoms_mod_directory(const oa::platform::preferences::Values& values);
+
+/// Stores the Kingdoms mod folder in the preferences.
+///
+/// @param[in,out] values preferences to update
+/// @param folder the mod folder, stored absolute and normalised as UTF-8;
+///        empty forgets the choice
+void remember_kingdoms_mod_directory(
+    oa::platform::preferences::Values& values, const fs::path& folder
+);
 
 /// Lists the base games and expansions wholly present in a folder.
 ///

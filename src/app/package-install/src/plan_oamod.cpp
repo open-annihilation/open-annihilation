@@ -133,6 +133,8 @@ bool read_manifest(
 ) {
     mod_profile::ResolveOptions resolve{};
     resolve.accept_unimplemented_hacks = context.options->accept_unimplemented_hacks;
+    if (!context.options->game.empty())
+        resolve.game = context.options->game;
     const auto first = mod_profile::resolve_profile(manifest, context.source, resolve);
     if (!first.resolution) {
         problem = problem_of(Refusal::manifest_errors);

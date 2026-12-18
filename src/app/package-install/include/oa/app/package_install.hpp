@@ -210,6 +210,10 @@ struct PackageOptions {
     /// (Runtime::package_options). Null for oamod. A map pack's points at
     /// oamap::FitHooks.
     void* context{};
+    /// The game a mod is resolved for, `ta-3.1c` or `tak-30bb`. Empty resolves
+    /// as Total Annihilation, which is what an install does when this is left unset.
+    /// The view must outlive open_package.
+    std::string_view game{};
 };
 
 /// A package read, or why not.
@@ -707,6 +711,108 @@ void rename_exclusively(
     std::string_view target,
     Change change,
     const ChangeOptions& options = {}
+);
+
+/// The folder and the change an install plan names.
+struct PlannedChange {
+    std::string folder{}; ///< the folder in the root; empty when the plan names none
+    Change change{Change::install};
+    /// What the target must still hold. Empty for a new install.
+    InstalledPackage expected{};
+};
+
+/// Chooses the folder and the change a plan asks for.
+///
+/// ask_install and ask_alongside use `alongside` when it is set, and the
+/// target otherwise. ask_reinstall, and a plan that is reinstalling, reinstall.
+/// ask_update, ask_version and a plan that is replacing replace. Every other
+/// plan installs. A replace or a reinstall expects what the target holds now.
+///
+/// @param plan the plan
+/// @return the folder, the change and what the target must hold
+[[nodiscard]] PlannedChange change_from_plan(const InstallPlan& plan);
+
+/// Tells whether a kind accepts the files unpacked into its staging folder.
+///
+/// A kind that checks nothing accepts them. A kind whose check refuses sets
+/// `problem` and returns false.
+///
+/// @param kind the kind
+/// @param staging the staging folder
+/// @param package the package
+/// @param options how its manifest was resolved
+/// @param[out] problem why it was refused, when this returns false
+/// @return true when the files may be put in place
+[[nodiscard]] bool accept_staged(
+    const PackageKind& kind,
+    const std::filesystem::path& staging,
+    const Package& package,
+    const PackageOptions& options,
+    Problem& problem
+);
+
+/// What checking staged files and putting them in place did.
+struct StagedCommit {
+    /// False when the kind refused the staged files. The change was not
+    /// started, and `result.changed` is false.
+    bool accepted{true};
+    ChangeResult result{}; ///< what the change did, when the files were accepted
+};
+
+/// Checks the staged files, then puts the change in place.
+///
+/// When the check refuses, nothing is renamed. `problem` then says why,
+/// including the manifest's lines. The caller still deletes what it must.
+///
+/// @param kind the kind
+/// @param package the package
+/// @param package_options how its manifest was resolved
+/// @param staging the staging folder
+/// @param root the kind's root folder
+/// @param target the folder in the root
+/// @param change what to do
+/// @param timing the waits and what the target must hold
+/// @param[out] problem why the check refused, when it did
+/// @return whether the files were accepted, and what the change did
+[[nodiscard]] StagedCommit commit_staged(
+    const PackageKind& kind,
+    const Package& package,
+    const PackageOptions& package_options,
+    const std::filesystem::path& staging,
+    const std::filesystem::path& root,
+    std::string_view target,
+    Change change,
+    const ChangeOptions& timing,
+    Problem& problem
+);
+
+/// What putting one package file into the player's folder did.
+struct PlacedPackage {
+    bool placed{};                    ///< the files are in the folder
+    std::string detail{};             ///< English, for the log, when they are not
+    std::vector<std::string> lines{}; ///< the manifest's lines
+    std::filesystem::path folder{};   ///< the folder the files were put in
+};
+
+/// Opens a package, plans it, unpacks it and puts it in place.
+///
+/// The folder and the change come from change_from_plan. The staged files
+/// are accepted and put in place by commit_staged. An empty installed date
+/// is written as 2000-01-01. The staging folder is discarded before this
+/// returns. Errors are values: this function does not throw.
+///
+/// @param file the package
+/// @param origin where it came from
+/// @param user_folder the player's folder
+/// @param options how its manifest is resolved; `game` must outlive this call
+/// @param timing the waits and hooks of the change that puts the files in place
+/// @return what it did
+[[nodiscard]] PlacedPackage install_package_file(
+    const std::filesystem::path& file,
+    Origin origin,
+    const std::filesystem::path& user_folder,
+    const PackageOptions& options,
+    const ChangeOptions& timing = {}
 );
 
 /// What an uninstall did.

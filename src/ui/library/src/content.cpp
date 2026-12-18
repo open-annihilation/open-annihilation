@@ -13,6 +13,7 @@
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/library/text.hpp"
 #include "screen_controls.hpp"
+#include "visible.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -813,12 +814,26 @@ ActiveContent active_content(const Library& library) {
     } else {
         const bundles::Bundle* game = bundles::find_bundle(pending.base);
         face.name = game != nullptr ? bundle_name(text, game->id) : pending.base;
+        if (const oa::platform::GameIdentity* identity = oa::platform::find_game(pending.base)) {
+            const bool demo_bundle =
+                !identity->demo_bundle_id.empty() && pending.base == identity->demo_bundle_id;
+            face.letters = std::string(demo_bundle ? identity->demo_letters : identity->letters);
+        }
     }
     std::string version;
     if (retail)
         version = std::string(shown(text, words::active_version));
     else if (demo)
         version = std::string(shown(text, words::active_version_demo));
+    else {
+        for (std::size_t index = 0; index < library.inputs.games.rows.size(); ++index) {
+            const GameRow& row = library.inputs.games.rows[index];
+            if (row.playing && slot_game_id(index) == pending.base && !row.version.empty()) {
+                version = row.version;
+                break;
+            }
+        }
+    }
     if (!version.empty() && !stored.source.empty())
         face.version_line = filled(
             text, words::active_version_source, {{"version", version}, {"source", stored.source}}

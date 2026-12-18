@@ -8,7 +8,7 @@
 # The game does not read a registry's download counts.
 add_library(oa-app-content src/service.cpp src/worker.cpp src/refresh.cpp src/cache.cpp
   src/updates.cpp src/registries_edit.cpp src/settings.cpp src/download_api.cpp
-  src/download.cpp src/demo_download.cpp src/library.cpp src/pictures.cpp)
+  src/download.cpp src/demo_download.cpp src/library.cpp src/library_packages.cpp src/pictures.cpp)
 add_library(oa::app::content ALIAS oa-app-content)
 target_include_directories(oa-app-content PUBLIC include)
 target_include_directories(oa-app-content PRIVATE src)
@@ -19,7 +19,8 @@ target_link_libraries(oa-app-content
     oa-app-package-install oa-platform-preferences oa-ui-engine-settings oa-app-mod-profile
     oa-app-game-directory oa-ui-game-files oa-ui-library
   PRIVATE oa-app-game-files oa-data-languages oa-formats-oamod oa-formats-json oa-platform-shims
-    oa-base-sha256 oa-base-threads oa-app-shell-user-folder oa-data-mod-profile oa-data-content-bundles oa-platform-random)
+    oa-base-sha256 oa-base-threads oa-app-shell-user-folder oa-data-mod-profile oa-data-content-bundles
+    oa-data-map-pack oa-platform-random)
 set_property(SOURCE src/updates.cpp src/download_api.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 
@@ -89,6 +90,18 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-content-library-test PRIVATE oa-app-content oa-test-support)
   add_test(NAME app-content-library COMMAND oa-app-content-library-test)
 
+  # A Kingdoms mod and a Kingdoms map pack installed, enabled, disabled and
+  # removed through the Library the shell fills, and the same packages on
+  # the menu's Library once that menu is showing Kingdoms.
+  add_executable(oa-app-content-library-packages-test tests/library_packages_test.cpp)
+  target_link_libraries(oa-app-content-library-packages-test
+    PRIVATE oa-app-content oa-app-package-install oa-formats-zip oa-data-map-pack
+      oa-ui-settings oa-ui-kit oa-platform-preferences oa-test-support ZLIB::ZLIB)
+  target_link_libraries(oa-app-content-library-packages-test
+    PRIVATE oa-app-kingdoms-files oa-app-netgame-options oa-app-game-options)
+  add_test(NAME app-content-library-packages COMMAND oa-app-content-library-packages-test)
+  set_tests_properties(app-content-library-packages PROPERTIES TIMEOUT 60)
+
   if(TARGET oa-app-startup-windows)
     add_executable(oa-app-content-demo-screens-test tests/demo_screens_test.cpp)
     target_link_libraries(oa-app-content-demo-screens-test PRIVATE oa-app-content
@@ -120,7 +133,8 @@ if(BUILD_TESTING)
     foreach(target oa-app-content-refresh-rules-test oa-app-content-settings-test
         oa-app-content-test oa-app-content-updates-test oa-app-content-registries-test
         oa-app-content-download-api-test oa-app-content-downloads-test
-        oa-app-content-demo-test oa-app-content-library-test oa-app-content-pictures-test)
+        oa-app-content-demo-test oa-app-content-library-test
+        oa-app-content-library-packages-test oa-app-content-pictures-test)
       add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} "-DDLLS=$<TARGET_RUNTIME_DLLS:${target}>"
           "-DDEST=$<TARGET_FILE_DIR:${target}>" -P "${PROJECT_SOURCE_DIR}/tools/copy_runtime.cmake")

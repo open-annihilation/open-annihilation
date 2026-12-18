@@ -617,8 +617,8 @@ void Runtime::tell_mod_installs() {
         // frame, once the prompt says so.
         if (kind.check_staged != nullptr) {
             install::Problem staged{};
-            if (!kind.check_staged(
-                    state.unpacking->staging(), *state.package, package_options(kind), staged
+            if (!install::accept_staged(
+                    kind, state.unpacking->staging(), *state.package, package_options(kind), staged
                 )) {
                 for (const auto& line : staged.lines)
                     log_line(state.package->file_name + ": " + line);
@@ -936,17 +936,15 @@ void Runtime::tell_mod_installs() {
         }
         state.plan = kind.plan(state.incoming, install::folder_hooks(kind, root));
         switch (state.plan.kind) {
-        case install::PlanKind::install:
-            state.target = state.plan.target;
-            state.change = state.plan.reinstalling ? install::Change::reinstall
-                           : state.plan.replacing  ? install::Change::replace
-                                                   : install::Change::install;
-            state.expected = state.plan.reinstalling || state.plan.replacing
-                                 ? state.plan.installed
-                                 : install::InstalledPackage{};
+        case install::PlanKind::install: {
+            const install::PlannedChange chosen = install::change_from_plan(state.plan);
+            state.target = chosen.folder;
+            state.change = chosen.change;
+            state.expected = chosen.expected;
             state.target_played = false;
             answer_mod_install_prompt(-1);
             return;
+        }
         case install::PlanKind::refuse: {
             install::Problem problem{};
             problem.refusal = state.plan.refusal;

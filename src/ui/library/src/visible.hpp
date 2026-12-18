@@ -5,8 +5,12 @@
 // each filter keeps, and the visible list in its order.
 #pragma once
 
+#include "oa/formats/content_needs.hpp"
+#include "oa/ui/library/games.hpp"
 #include "oa/ui/library/library.hpp"
 
+#include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,5 +50,78 @@ namespace oa::ui::library {
 ///
 /// @param[in,out] library the Library; only `visible` changes
 void update_visible(Library& library);
+
+/// Tells whether a package's games fit the game the Library is showing.
+///
+/// A brain or a key layout that names no game fits every game: those lists
+/// are left empty. Every other empty list means Total Annihilation. A
+/// package for another title is omitted, so the lists follow the game
+/// being played.
+///
+/// @param games the package's games
+/// @param playing the game being shown
+/// @param kind the package's kind
+/// @return true when the package stays on the lists
+[[nodiscard]] inline bool
+games_fit(std::span<const std::string> games, std::string_view playing, Kind kind) {
+    if (games.empty() && (kind == Kind::brain || kind == Kind::key_layout))
+        return true;
+    return oa::formats::content_needs::package_game_refusal(games, playing).empty();
+}
+
+/// The games an entry names. An installed list that names any wins, then a listing's.
+///
+/// @param entry the entry
+/// @return that list; empty when neither names one
+[[nodiscard]] inline const std::vector<std::string>& package_games(const Entry& entry) {
+    static const std::vector<std::string> none;
+    if (entry.installed != nullptr && !entry.installed->supported_games.empty())
+        return entry.installed->supported_games;
+    if (entry.listing != nullptr && !entry.listing->supported_games.empty())
+        return entry.listing->supported_games;
+    if (entry.installed != nullptr)
+        return entry.installed->supported_games;
+    if (entry.listing != nullptr)
+        return entry.listing->supported_games;
+    return none;
+}
+
+/// Tells whether an entry stays while `playing` is the game being shown.
+///
+/// The base game, a built-in language, the built-in computer player and OA
+/// default stay for every game.
+///
+/// @param entry the entry
+/// @param playing the game being shown
+/// @return true when it stays
+[[nodiscard]] inline bool entry_fits(const Entry& entry, std::string_view playing) {
+    if (is_base_game(entry.id) || is_built_in_language(entry.id) || is_built_in_brain(entry.id) ||
+        is_built_in_layout(entry.id))
+        return true;
+    return games_fit(package_games(entry), playing, entry.id.kind);
+}
+
+/// Tells whether an installed package stays while `playing` is the game being shown.
+///
+/// @param item the package
+/// @param playing the game being shown
+/// @return true when it stays
+[[nodiscard]] inline bool installed_fits(const Installed& item, std::string_view playing) {
+    if (is_base_game(EntryId{item.registry, item.kind, item.key}) ||
+        is_built_in_language(EntryId{item.registry, item.kind, item.key}) ||
+        is_built_in_brain(EntryId{item.registry, item.kind, item.key}) ||
+        is_built_in_layout(EntryId{item.registry, item.kind, item.key}))
+        return true;
+    return games_fit(item.supported_games, playing, item.kind);
+}
+
+/// Tells whether a map pack stays while `playing` is the game being shown.
+///
+/// @param pack the pack
+/// @param playing the game being shown
+/// @return true when it stays
+[[nodiscard]] inline bool map_pack_fits(const InstalledMaps& pack, std::string_view playing) {
+    return games_fit(pack.supported_games, playing, Kind::map_pack);
+}
 
 } // namespace oa::ui::library

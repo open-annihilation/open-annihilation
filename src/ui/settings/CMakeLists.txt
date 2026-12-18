@@ -10,7 +10,8 @@ target_compile_features(oa-ui-settings PUBLIC cxx_std_20)
 set_property(SOURCE src/settings_dialog.cpp APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 target_link_libraries(oa-ui-settings PUBLIC oa-ui-kit oa-ui-library oa-ui-game-picker
-  PRIVATE oa-platform-preferences oa-data-languages oa-ui-engine-settings oa-options)
+  PRIVATE oa-platform-shims oa-platform-preferences oa-data-languages
+    oa-ui-engine-settings oa-options)
 
 if(BUILD_TESTING)
   add_executable(oa-ui-settings-test tests/settings_test.cpp)

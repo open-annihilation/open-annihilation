@@ -33,6 +33,7 @@
 #include "oa/app/shell/game_starts.hpp"
 #include "oa/app/shell/game_picker.hpp"
 #include "oa/app/shell/tone_for_game.hpp"
+#include "oa/app/content/library.hpp"
 #include "oa/app/content_copy.hpp"
 #include "oa/app/long_work.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -2051,6 +2052,9 @@ struct GameLibrary {
     oa::ui::engine_settings::EngineSettings settings{};
     Options* active_options{};
     oa::ui::settings::GameOptions game_options{};
+    /// The Kingdoms mod this process is playing. It is not written as the
+    /// Total Annihilation mod folder.
+    fs::path played_mod{};
 
     static void bind_options(void* context, oa::ui::settings::GameOptions options) {
         auto& self = *static_cast<GameLibrary*>(context);
@@ -2181,6 +2185,57 @@ struct GameLibrary {
         }
         self.requested = slot;
         return true;
+    }
+
+    /// Copies the packages in the player's folder into the Library.
+    static void read_packages(void* context, library::Inputs& inputs) {
+        auto& self = *static_cast<GameLibrary*>(context);
+        if (self.active_options == nullptr)
+            return;
+        (void)content::fill_library_packages(
+            inputs, resolved_user_folder(*self.active_options), self.played_mod
+        );
+    }
+
+    /// Play now, Switch off and Uninstall for the Library the menu opened.
+    static oa::ui::settings::PackageActionResult act_on_package(
+        void* context,
+        library::Action action,
+        const library::Library& model,
+        const library::EntryId& entry
+    ) {
+        auto& self = *static_cast<GameLibrary*>(context);
+        oa::ui::settings::PackageActionResult result;
+        if (self.active_options == nullptr)
+            return result;
+        const bool remembers = action == library::Action::play_now ||
+                               action == library::Action::switch_off ||
+                               action == library::Action::uninstall;
+        content::LibraryActionResult done;
+        if (!remembers || self.settings_file.empty()) {
+            done = content::act_on_library_package(
+                resolved_user_folder(*self.active_options), self.played_mod, action, model, entry
+            );
+        } else {
+            namespace prefs = oa::platform::preferences;
+            auto values = prefs::load(self.settings_file);
+            done = content::act_on_library_package(
+                resolved_user_folder(*self.active_options),
+                self.played_mod,
+                action,
+                model,
+                entry,
+                &values
+            );
+            if (done.reload)
+                prefs::save(self.settings_file, values);
+        }
+        result.reload = done.reload;
+        if (done.removal) {
+            result.problem = done.removal->problem;
+            result.blocked = done.removal->blocked;
+        }
+        return result;
     }
 };
 
@@ -3672,6 +3727,8 @@ int main(int argc, char** argv) {
                 hooks.settings = &games.settings;
                 hooks.bind_options = GameLibrary::bind_options;
                 hooks.accept_settings = GameLibrary::accept_settings;
+                hooks.read_packages = GameLibrary::read_packages;
+                hooks.act_on_package = GameLibrary::act_on_package;
             }
             menus::set_switch_hooks(hooks);
             if (switched) {
@@ -3761,6 +3818,8 @@ int main(int argc, char** argv) {
                     hooks.settings = nullptr;
                     hooks.bind_options = nullptr;
                     hooks.accept_settings = nullptr;
+                    hooks.read_packages = nullptr;
+                    hooks.act_on_package = nullptr;
                     menus::set_switch_hooks(hooks);
                 }
                 if (switched || kingdoms) {

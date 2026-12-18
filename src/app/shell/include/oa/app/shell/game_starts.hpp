@@ -54,6 +54,9 @@ struct GameStartFacts {
     int match_height{};
     /// Recording named by `--play-demo`, empty when that option was not given.
     std::filesystem::path play_demo{};
+    /// The Kingdoms mod folder stored for the next Kingdoms start. Empty when
+    /// none is stored. The running game does not mount this folder yet.
+    std::filesystem::path mod_folder{};
 };
 
 /// One game the build can start.

@@ -1,0 +1,989 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A Kingdoms mod and a Kingdoms map pack, opened from the library: installed
+// into the player's folder, played, switched off, hidden while Total
+// Annihilation is the game, shown again when Kingdoms is, then removed.
+// The menu's Library lists the same sections. Nothing writes the Total
+// Annihilation mod folder.
+
+#include "oa/app/content/library.hpp"
+#include "oa/app/game_directory.hpp"
+#include "oa/app/kingdoms_start.hpp"
+#include "oa/app/package_install.hpp"
+#include "oa/app/package_install/inbox.hpp"
+#include "oa/data/map_pack/manifest.hpp"
+#include "oa/formats/zip.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
+#include "oa/ui/kit/layout.hpp"
+#include "oa/ui/library/library.hpp"
+#include "oa/ui/settings/settings.hpp"
+
+#include <cstdint>
+#include <cstdio>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+namespace {
+
+namespace content = oa::app::content;
+namespace fs = std::filesystem;
+namespace install = oa::app::package_install;
+namespace lib = oa::ui::library;
+namespace pack = oa::data::map_pack;
+namespace kit = oa::ui::kit;
+namespace settings = oa::ui::settings;
+namespace zip = oa::formats::zip;
+
+/// The mod's id, the one its manifest names.
+constexpr std::string_view kModId = "tak-ridge";
+/// The map pack's id.
+constexpr std::string_view kPackId = "tak-ridge-maps";
+/// The preference a Total Annihilation mod folder is stored under.
+constexpr std::string_view kModDirectory = "open-annihilation.mod-directory";
+
+/// A scratch folder removed when the test ends.
+class Scratch {
+  public:
+
+    Scratch() : path_(oa::test::make_scratch_directory("oa-library-packages-")) {}
+
+    ~Scratch() {
+        std::error_code ignored;
+        fs::remove_all(path_, ignored);
+    }
+
+    Scratch(const Scratch&) = delete;
+    Scratch& operator=(const Scratch&) = delete;
+
+    /// The folder.
+    ///
+    /// @return its path
+    [[nodiscard]] const fs::path& path() const { return path_; }
+
+  private:
+
+    fs::path path_;
+};
+
+/// Restores the process's working directory when it is destroyed.
+class WorkingDirectory {
+  public:
+
+    /// Changes the working directory.
+    ///
+    /// @param next the directory to use until this is destroyed
+    explicit WorkingDirectory(const fs::path& next) : previous_(fs::current_path()) {
+        fs::current_path(next);
+    }
+
+    ~WorkingDirectory() {
+        std::error_code ignored;
+        fs::current_path(previous_, ignored);
+    }
+
+    WorkingDirectory(const WorkingDirectory&) = delete;
+    WorkingDirectory& operator=(const WorkingDirectory&) = delete;
+
+  private:
+
+    fs::path previous_;
+};
+
+/// The player's folder and the mod this process is playing.
+struct Hold {
+    fs::path user{};
+    fs::path played{};
+};
+
+/// Copies the installed packages into the Library the menu opened.
+///
+/// @param context the hold
+/// @param[in,out] inputs the Library's inputs
+void read_packages(void* context, lib::Inputs& inputs) {
+    auto* hold = static_cast<Hold*>(context);
+    const std::string problems = content::fill_library_packages(inputs, hold->user, hold->played);
+    if (!problems.empty())
+        std::fprintf(stderr, "%s\n", problems.c_str());
+}
+
+/// Play now, Switch off or Uninstall, as the menu's Library asks.
+///
+/// @param context the hold
+/// @param action the action
+/// @param library the Library
+/// @param entry the entry
+/// @return whether the Library should be read again, and what Uninstall did
+oa::ui::settings::PackageActionResult act_on_package(
+    void* context, lib::Action action, const lib::Library& library, const lib::EntryId& entry
+) {
+    auto* hold = static_cast<Hold*>(context);
+    const content::LibraryActionResult done =
+        content::act_on_library_package(hold->user, hold->played, action, library, entry);
+    oa::ui::settings::PackageActionResult result;
+    result.reload = done.reload;
+    if (done.removal) {
+        result.problem = done.removal->problem;
+        result.blocked = done.removal->blocked;
+    }
+    return result;
+}
+
+/// Returns a text as bytes.
+///
+/// @param text the text
+/// @return its bytes
+std::vector<uint8_t> bytes_of(std::string_view text) {
+    return {text.begin(), text.end()};
+}
+
+/// Returns the text of a file.
+///
+/// @param file the file
+/// @return its text; empty when it cannot be read
+std::string text_of(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+/// Writes a stored archive.
+///
+/// @param file where it goes
+/// @param pieces its files, name then bytes
+void write_zip(
+    const fs::path& file, const std::vector<std::pair<std::string, std::vector<uint8_t>>>& pieces
+) {
+    std::vector<zip::NewEntry> entries;
+    entries.reserve(pieces.size());
+    for (const auto& piece : pieces)
+        entries.push_back({piece.first, piece.second});
+    std::vector<uint8_t> archive;
+    zip::ZipError error{};
+    OA_CHECK(zip::write_archive(entries, archive, error));
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    out.write(
+        reinterpret_cast<const char*>(archive.data()), static_cast<std::streamsize>(archive.size())
+    );
+    OA_CHECK(static_cast<bool>(out));
+}
+
+/// A Kingdoms mod at one version. The profile names tak-30bb and Kingdoms.
+///
+/// @param version the profile's version
+/// @return the profile's text
+std::string mod_text_at(std::string_view version) {
+    return "oamod: 1\n"
+           "id: tak-ridge\n"
+           "name: Tak Ridge\n"
+           "version: \"" +
+           std::string(version) +
+           "\"\n"
+           "description: A Kingdoms mod the library installs.\n"
+           "requires: {base: tak-30bb, catalogue: 1}\n"
+           "supportedGames: [\"kingdoms\"]\n"
+           "author: {name: unknown}\n"
+           "packaging: {revision: 1, date: 2026-10-04, packager: Open Annihilation}\n";
+}
+
+/// A Kingdoms mod whose profile names tak-30bb and Kingdoms.
+///
+/// @return the profile's text
+std::string mod_text() {
+    return mod_text_at("1.0");
+}
+
+/// A graphics pack the library lists beside the mods. The text is the small
+/// manifest the graphics-pack checks already accept.
+///
+/// @return the manifest's text
+std::string gfx_text() {
+    return "oagfx: 1\n"
+           "id: example-units\n"
+           "name: Example units\n"
+           "version: \"1.0\"\n"
+           "author:\n"
+           "  name: The Open Annihilation Authors\n"
+           "licence: Original work.\n";
+}
+
+/// A Total Annihilation mod. Resolved for Kingdoms, the profile refuses it.
+///
+/// @return the profile's text
+std::string ta_text() {
+    return "oamod: 1\n"
+           "id: ta-plain\n"
+           "name: Ta Plain\n"
+           "version: \"1.0\"\n"
+           "description: A Total Annihilation mod the library installs.\n"
+           "requires: {base: ta-3.1c, catalogue: 1}\n"
+           "supportedGames: [\"totala\"]\n"
+           "author: {name: unknown}\n"
+           "packaging: {revision: 1, date: 2026-10-04, packager: Open Annihilation}\n";
+}
+
+/// A Kingdoms map pack with one map.
+///
+/// @return the pack's manifest
+pack::Manifest map_manifest() {
+    pack::Manifest manifest;
+    manifest.format = pack::format_version;
+    manifest.id = std::string(kPackId);
+    manifest.name = "Tak Ridge Maps";
+    manifest.version = "1.0";
+    manifest.author = {"unknown", {}};
+    manifest.packaging = {1, "2026-10-04", "Open Annihilation"};
+    manifest.requires_base = "tak-30bb";
+    manifest.supported_games = {"kingdoms"};
+    if (!oa::platform::kingdoms().expansions.empty())
+        manifest.required_expansions = {std::string(oa::platform::kingdoms().expansions[0].id)};
+    pack::MapEntry map;
+    map.stem = "ridge";
+    map.title = "Ridge";
+    map.players = 2;
+    map.size = "4x4";
+    map.files = {"maps/ridge.ota", "maps/ridge.tnt"};
+    manifest.maps.push_back(std::move(map));
+    return manifest;
+}
+
+/// Marks Kingdoms or Total Annihilation as the game being played.
+///
+/// @param[in,out] inputs the Library's inputs
+/// @param kingdoms Kingdoms when true
+void play(lib::Inputs& inputs, bool kingdoms) {
+    auto& totala = inputs.games.rows[static_cast<std::size_t>(lib::GameSlot::totala)];
+    auto& tak = inputs.games.rows[static_cast<std::size_t>(lib::GameSlot::kingdoms)];
+    totala.playing = !kingdoms;
+    totala.installed = true;
+    totala.version = "3.1c";
+    tak.playing = kingdoms;
+    tak.installed = true;
+    tak.version = "v4.0BB";
+}
+
+/// Tells whether a visible row has a key.
+///
+/// @param library the Library
+/// @param key the package key
+/// @return true when that row is showing
+bool shows(const lib::Library& library, std::string_view key) {
+    for (const std::size_t index : library.visible)
+        if (index < library.entries.size() && library.entries[index].id.key == key)
+            return true;
+    return false;
+}
+
+/// Reads the player's folder again and shows one tab.
+///
+/// @param[in,out] library the Library
+/// @param hold the player's folder and the mod being played
+/// @param tab the tab
+/// @param kingdoms the game being played
+void reload(lib::Library& library, const Hold& hold, lib::Tab tab, bool kingdoms) {
+    lib::Inputs inputs = library.inputs;
+    play(inputs, kingdoms);
+    const std::string problems = content::fill_library_packages(inputs, hold.user, hold.played);
+    if (!problems.empty())
+        std::fprintf(stderr, "%s\n", problems.c_str());
+    OA_CHECK(problems.empty());
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, tab);
+}
+
+/// Tells whether a removed package left its discard folder behind.
+///
+/// @param root the player's folder
+/// @return true when a name contains discard
+bool mentions_discard(const fs::path& root) {
+    std::error_code error;
+    if (!fs::exists(root, error))
+        return false;
+    for (fs::recursive_directory_iterator at(root, error), end; !error && at != end;
+         at.increment(error)) {
+        if (at->path().filename().string().find("discard") != std::string::npos)
+            return true;
+    }
+    return false;
+}
+
+/// Tells whether any file under a folder holds the Total Annihilation mod key.
+///
+/// @param root the folder
+/// @return true when one does
+bool mentions_mod_directory(const fs::path& root) {
+    std::error_code error;
+    if (!fs::exists(root, error))
+        return false;
+    for (fs::recursive_directory_iterator at(root, error), end; !error && at != end;
+         at.increment(error)) {
+        if (!at->is_regular_file())
+            continue;
+        if (text_of(at->path()).find(kModDirectory) != std::string::npos)
+            return true;
+    }
+    return false;
+}
+
+/// The menu's Library names the package sections.
+///
+/// @param hold the player's folder
+void expect_menu_tabs(Hold& hold) {
+    settings::SwitchHooks hooks;
+    hooks.request.both_installed = true;
+    hooks.request.playing = settings::GameShown::kingdoms;
+    hooks.context = &hold;
+    hooks.read_packages = read_packages;
+    hooks.act_on_package = act_on_package;
+    settings::set_switch_hooks(hooks);
+    settings::Overlay overlay;
+    overlay.open_menu("mainmenu");
+    OA_CHECK(overlay.handle(settings::Action::open_library));
+    OA_CHECK(std::string_view(overlay.screen().id) == "oa_library");
+    const oa::ui::kit::DisplayList& list = overlay.controls();
+    for (const char* name :
+         {"library.tab.mods",
+          "library.tab.maps",
+          "library.tab.brains",
+          "library.tab.mutators",
+          "library.tab.languages"}) {
+        bool found = false;
+        for (const oa::ui::kit::Control& control : list.controls)
+            found = found || control.name == name;
+        if (!found) {
+            std::fprintf(stderr, "missing %s\n", name);
+            for (const oa::ui::kit::Control& control : list.controls)
+                std::fprintf(stderr, "  %s\n", control.name.c_str());
+        }
+        OA_CHECK(found);
+    }
+    hooks.request.playing = settings::GameShown::totala;
+    settings::set_switch_hooks(hooks);
+    OA_CHECK(overlay.update());
+    const kit::Colour totala_panel{0x1d, 0x21, 0x19};
+    bool painted = false;
+    for (const kit::Item& item : overlay.controls().items)
+        painted = painted || item.colour == totala_panel;
+    OA_CHECK(painted);
+
+    settings::set_switch_hooks({});
+    settings::Overlay bare;
+    bare.open_menu("mainmenu");
+    OA_CHECK(bare.handle(settings::Action::open_library));
+    bool mods_tab = false;
+    bool games_tab = false;
+    for (const kit::Control& control : bare.controls().controls) {
+        mods_tab = mods_tab || control.name == "library.tab.mods";
+        games_tab = games_tab || control.name == "library.tab.games";
+    }
+    if (mods_tab || !games_tab) {
+        for (const kit::Control& control : bare.controls().controls)
+            std::fprintf(stderr, "  %s\n", control.name.c_str());
+    }
+    OA_CHECK(!mods_tab);
+    OA_CHECK(games_tab);
+
+    // A pause menu is a match. The other game's card then carries the lock sentence.
+    hooks.request.playing = settings::GameShown::kingdoms;
+    hooks.context = &hold;
+    hooks.read_packages = read_packages;
+    settings::set_switch_hooks(hooks);
+    settings::Overlay locked;
+    locked.open_menu("f2menusingleplayer");
+    OA_CHECK(locked.handle(settings::Action::open_library));
+    bool match_lock = false;
+    for (const kit::Control& control : locked.controls().controls)
+        match_lock = match_lock || control.description == "Switch games from the main menu.";
+    OA_CHECK(match_lock);
+}
+
+/// Installs, plays, hides, restores and removes the two packages.
+void test_packages() {
+    Scratch scratch;
+    Hold hold;
+    hold.user = scratch.path();
+    const fs::path mod_file = scratch.path() / "tak-ridge.oamod";
+    const fs::path map_file = scratch.path() / "tak-ridge-maps.oamap";
+    write_zip(mod_file, {{"oamod.yaml", bytes_of(mod_text())}});
+    const pack::Manifest manifest = map_manifest();
+    write_zip(
+        map_file,
+        {{"oamap.yaml", bytes_of(pack::write_manifest(manifest))},
+         {"maps/ridge.ota", bytes_of("ota\n")},
+         {"maps/ridge.tnt", bytes_of("tnt\n")}}
+    );
+
+    install::Origin origin;
+    origin.installed = "2000-01-01";
+    install::post_package_file(mod_file, origin);
+    install::post_package_file(map_file, origin);
+
+    lib::Library library;
+    lib::Inputs inputs;
+    play(inputs, true);
+    const std::string problems = content::fill_library_packages(inputs, hold.user, hold.played);
+    if (!problems.empty())
+        std::fprintf(stderr, "%s\n", problems.c_str());
+    OA_CHECK(problems.empty());
+    if (!problems.empty())
+        return;
+    bool named = false;
+    for (const lib::Installed& row : inputs.installed) {
+        if (row.kind == lib::Kind::mod && row.key == kModId) {
+            named = true;
+            OA_CHECK(row.name == "Tak Ridge");
+            OA_CHECK(row.description == "A Kingdoms mod the library installs.");
+        }
+        if (row.kind == lib::Kind::map_pack && row.key == kPackId &&
+            !oa::platform::kingdoms().expansions.empty())
+            OA_CHECK(row.required_expansions.size() == 1);
+    }
+    OA_CHECK(named);
+    lib::refresh(library, std::move(inputs));
+
+    const install::PackageKind* mods = install::find_kind("oamod");
+    const install::PackageKind* maps = install::find_kind("oamap");
+    OA_CHECK(mods != nullptr && maps != nullptr);
+    if (mods == nullptr || maps == nullptr)
+        return;
+    const fs::path mod_folder = hold.user / std::string(mods->root_folder) / std::string(kModId);
+    const fs::path map_folder = hold.user / std::string(maps->root_folder) / std::string(kPackId);
+    OA_CHECK(fs::is_directory(mod_folder));
+    OA_CHECK(fs::is_directory(map_folder));
+    OA_CHECK(text_of(mod_folder / "oamod.yaml").find("kingdoms") != std::string::npos);
+    OA_CHECK(text_of(map_folder / "oamap.yaml").find("kingdoms") != std::string::npos);
+
+    // Another version of the same mod is a replacement. An install into the
+    // folder it already occupies would leave 1.0 where it is.
+    const fs::path gfx = hold.user / "Graphics" / "example-units";
+    fs::create_directories(gfx);
+    {
+        std::ofstream out(gfx / "oagfx.yaml");
+        out << gfx_text();
+        OA_CHECK(static_cast<bool>(out));
+    }
+    const fs::path next = scratch.path() / "tak-ridge-2.oamod";
+    write_zip(next, {{"oamod.yaml", bytes_of(mod_text_at("2.0"))}});
+    install::post_package_file(next, origin);
+    lib::Inputs updated;
+    play(updated, true);
+    const std::string replaced = content::fill_library_packages(updated, hold.user, hold.played);
+    if (!replaced.empty())
+        std::fprintf(stderr, "%s\n", replaced.c_str());
+    OA_CHECK(replaced.empty());
+    OA_CHECK(text_of(mod_folder / "oamod.yaml").find("version: \"2.0\"") != std::string::npos);
+    // The next replacement drops the kept 1.0 into a discard folder. That
+    // folder is removed before the call returns.
+    const fs::path third = scratch.path() / "tak-ridge-3.oamod";
+    write_zip(third, {{"oamod.yaml", bytes_of(mod_text_at("3.0"))}});
+    install::post_package_file(third, origin);
+    lib::Inputs replaced_again;
+    play(replaced_again, true);
+    const std::string third_install =
+        content::fill_library_packages(replaced_again, hold.user, hold.played);
+    if (!third_install.empty())
+        std::fprintf(stderr, "%s\n", third_install.c_str());
+    OA_CHECK(third_install.empty());
+    OA_CHECK(text_of(mod_folder / "oamod.yaml").find("version: \"3.0\"") != std::string::npos);
+    bool discard_left = false;
+    std::error_code listed;
+    for (fs::directory_iterator at(mod_folder.parent_path(), listed), end; !listed && at != end;
+         at.increment(listed)) {
+        const std::string name = at->path().filename().string();
+        discard_left = discard_left || name.find("discard-") != std::string::npos;
+    }
+    OA_CHECK(!discard_left);
+    bool gfx_listed = false;
+    for (const lib::Installed& row : updated.installed)
+        gfx_listed =
+            gfx_listed || (row.kind == lib::Kind::graphics_pack && row.key == "example-units");
+    OA_CHECK(gfx_listed);
+
+    lib::set_tab(library, lib::Tab::mods);
+    // The installed Kingdoms mod is on the Mods list.
+    OA_CHECK(shows(library, kModId) == true);
+    lib::set_tab(library, lib::Tab::maps);
+    OA_CHECK(shows(library, kPackId));
+    bool ridge = false;
+    bool sized = false;
+    for (const lib::ActiveMap& tile : lib::active_setup(library).maps) {
+        ridge = ridge || tile.name == "Ridge";
+        sized = sized || (tile.name == "Ridge" && tile.size == "4x4");
+    }
+    OA_CHECK(ridge);
+    OA_CHECK(sized);
+    OA_CHECK(!library.inputs.map_packs.empty());
+    if (!library.inputs.map_packs.empty() && !library.inputs.map_packs[0].maps.empty()) {
+        OA_CHECK(library.inputs.map_packs[0].maps[0].stem == "ridge");
+        OA_CHECK(library.inputs.map_packs[0].maps[0].players == 2);
+        if (!oa::platform::kingdoms().expansions.empty()) {
+            OA_CHECK(library.inputs.map_packs[0].required_expansions.size() == 1);
+            if (library.inputs.map_packs[0].required_expansions.size() == 1)
+                OA_CHECK(
+                    library.inputs.map_packs[0].required_expansions[0] ==
+                    oa::platform::kingdoms().expansions[0].id
+                );
+        }
+    }
+
+    const lib::EntryId mod_id{{}, lib::Kind::mod, std::string(kModId)};
+    const lib::EntryId pack_id{{}, lib::Kind::map_pack, std::string(kPackId)};
+    const lib::EntryId missing{{}, lib::Kind::mod, "missing-mod"};
+    OA_CHECK(!content::act_on_library_package(
+                  hold.user, hold.played, lib::Action::play_now, library, missing
+    )
+                  .reload);
+    OA_CHECK(
+        content::act_on_library_package(
+            hold.user, hold.played, lib::Action::play_now, library, mod_id
+        )
+            .reload
+    );
+    reload(library, hold, lib::Tab::mods, true);
+    const lib::Entry* playing = lib::find_entry(library, mod_id);
+    OA_CHECK(playing != nullptr && playing->state == lib::State::playing);
+
+    OA_CHECK(
+        content::act_on_library_package(
+            hold.user, hold.played, lib::Action::switch_off, library, mod_id
+        )
+            .reload
+    );
+    reload(library, hold, lib::Tab::mods, true);
+    const lib::Entry* off = lib::find_entry(library, mod_id);
+    OA_CHECK(off != nullptr && off->state == lib::State::installed);
+    OA_CHECK(hold.played.empty());
+
+    const fs::path ta_file = scratch.path() / "ta-plain.oamod";
+    write_zip(ta_file, {{"oamod.yaml", bytes_of(ta_text())}});
+    install::post_package_file(ta_file, origin);
+    reload(library, hold, lib::Tab::mods, false);
+    const fs::path ta_folder = hold.user / std::string(mods->root_folder) / "ta-plain";
+    OA_CHECK(fs::is_directory(ta_folder));
+
+    // Kingdoms is playing, so this Total Annihilation profile is refused. The
+    // resolver's line names ta-3.1c. An empty refusal would add its own sentence.
+    const fs::path broken = scratch.path() / "tak-refused.oamod";
+    write_zip(broken, {{"oamod.yaml", bytes_of(ta_text())}});
+    install::post_package_file(broken, origin);
+    lib::Inputs refused_inputs;
+    play(refused_inputs, true);
+    const std::string refused =
+        content::fill_library_packages(refused_inputs, hold.user, hold.played);
+    if (refused.find("ta-3.1c") == std::string::npos ||
+        refused.find("was not installed") != std::string::npos)
+        std::fprintf(stderr, "%s\n", refused.c_str());
+    OA_CHECK(refused.find("ta-3.1c") != std::string::npos);
+    OA_CHECK(refused.find('\n') != std::string::npos);
+    OA_CHECK(refused.find("was not installed") == std::string::npos);
+    OA_CHECK(!shows(library, kModId));
+    lib::set_tab(library, lib::Tab::maps);
+    OA_CHECK(!shows(library, kPackId));
+    bool hidden = false;
+    for (const lib::ActiveMap& tile : lib::active_setup(library).maps)
+        hidden = hidden || tile.name == "Ridge";
+    OA_CHECK(!hidden);
+    OA_CHECK(fs::is_directory(mod_folder));
+    OA_CHECK(fs::is_directory(map_folder));
+
+    reload(library, hold, lib::Tab::mods, true);
+    OA_CHECK(shows(library, kModId));
+    lib::set_tab(library, lib::Tab::maps);
+    OA_CHECK(shows(library, kPackId));
+
+    expect_menu_tabs(hold);
+
+    OA_CHECK(
+        content::act_on_library_package(
+            hold.user, hold.played, lib::Action::play_now, library, mod_id
+        )
+            .reload
+    );
+    OA_CHECK(!hold.played.empty());
+    OA_CHECK(
+        content::act_on_library_package(
+            hold.user, hold.played, lib::Action::uninstall, library, pack_id
+        )
+            .reload
+    );
+    OA_CHECK(!hold.played.empty());
+    OA_CHECK(!mentions_discard(hold.user));
+    // A name the filesystem will not resolve is not the mod's folder.
+    // Removing the mod still leaves that path as the one being played.
+    const fs::path bad = hold.user / std::string(5000, 'a');
+    hold.played = bad;
+    OA_CHECK(
+        content::act_on_library_package(
+            hold.user, hold.played, lib::Action::uninstall, library, mod_id
+        )
+            .reload
+    );
+    OA_CHECK(hold.played == bad);
+    OA_CHECK(!mentions_discard(hold.user));
+    reload(library, hold, lib::Tab::mods, true);
+    OA_CHECK(!shows(library, kModId));
+    lib::set_tab(library, lib::Tab::maps);
+    OA_CHECK(!shows(library, kPackId));
+    OA_CHECK(!fs::exists(mod_folder));
+    OA_CHECK(!fs::exists(map_folder));
+    OA_CHECK(!mentions_mod_directory(hold.user));
+}
+
+/// A folder outside the player's Mods folder is not removed.
+void test_outside_folder() {
+    Scratch scratch;
+    const fs::path player = scratch.path() / "player";
+    const fs::path elsewhere = scratch.path() / "elsewhere" / "not-here";
+    fs::create_directories(elsewhere);
+    const fs::path keep = elsewhere / "keep.txt";
+    {
+        std::ofstream out(keep);
+        out << "keep";
+        OA_CHECK(static_cast<bool>(out));
+    }
+    lib::Inputs inputs;
+    play(inputs, true);
+    lib::Installed row;
+    row.kind = lib::Kind::mod;
+    row.key = "outside-mod";
+    row.folder = elsewhere;
+    row.name = "Outside";
+    inputs.installed.push_back(std::move(row));
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    const lib::EntryId id{{}, lib::Kind::mod, "outside-mod"};
+    OA_CHECK(lib::find_entry(library, id) != nullptr);
+    fs::path played;
+    const content::LibraryActionResult outside =
+        content::act_on_library_package(player, played, lib::Action::uninstall, library, id);
+    OA_CHECK(!outside.reload);
+    OA_CHECK(
+        outside.removal.has_value() && outside.removal->problem == lib::UninstallProblem::outside
+    );
+    OA_CHECK(text_of(keep) == "keep");
+    const install::PackageKind* mods = install::find_kind("oamod");
+    OA_CHECK(mods != nullptr);
+    if (mods != nullptr) {
+        install::ChangeOptions timing{};
+        const content::LibraryRemoval removal =
+            content::remove_library_package(player, *mods, elsewhere, {}, false, false, timing);
+        OA_CHECK(!removal.removed);
+        OA_CHECK(removal.problem == lib::UninstallProblem::outside);
+        OA_CHECK(removal.detail == "the folder is not in the player's folder");
+    }
+}
+
+/// The command options a Kingdoms start reads. Every field the start touches is here.
+struct NamedStart {
+    std::string game{};
+    fs::path game_dir{};
+    std::vector<std::string> command_words{};
+    std::string join_address{};
+    bool headless_check{};
+    fs::path snapshot{};
+    std::string terrain_map{};
+    std::optional<std::size_t> match_ticks{};
+    std::optional<uint32_t> seed{};
+    fs::path trace_digest{};
+    bool give_orders{};
+    int match_width{};
+    int match_height{};
+    bool window_resolution{};
+    fs::path input_events{};
+    std::optional<std::size_t> frame_limit{};
+    std::optional<fs::path> preferences_file{};
+    std::optional<fs::path> user_folder{};
+    bool unattended{};
+    bool no_game_files_screen{};
+    bool check_game_files{};
+    enum class Route { folder, demo };
+    Route game_files_route{Route::folder};
+    fs::path game_files_source{};
+};
+
+/// The mod folder the last Kingdoms start was given.
+fs::path recorded_mod;
+
+/// Records the mod folder a Kingdoms start carries.
+///
+/// @param facts the start
+/// @return 3
+int record_start(const oa::app::GameStartFacts& facts) {
+    recorded_mod = facts.mod_folder;
+    return 3;
+}
+
+/// Play now stores the Kingdoms mod folder, and the next Kingdoms start carries it.
+/// Switch off clears it. The Total Annihilation key stays absent.
+void test_kingdoms_start_folder() {
+    Scratch scratch;
+    const fs::path mod = scratch.path() / "player" / "Mods" / "tak-ridge";
+    fs::create_directories(mod);
+    lib::Inputs inputs;
+    play(inputs, true);
+    lib::Installed row;
+    row.kind = lib::Kind::mod;
+    row.key = "tak-ridge";
+    row.folder = mod;
+    row.name = "Tak Ridge";
+    inputs.installed.push_back(std::move(row));
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    const lib::EntryId id{{}, lib::Kind::mod, "tak-ridge"};
+    fs::path played;
+    oa::platform::preferences::Values values;
+    OA_CHECK(
+        content::act_on_library_package(
+            scratch.path() / "player", played, lib::Action::play_now, library, id, &values
+        )
+            .reload
+    );
+    const fs::path expected = fs::absolute(played).lexically_normal();
+    OA_CHECK(played == mod);
+    OA_CHECK(values.find(std::string(kModDirectory)) == values.end());
+    OA_CHECK(values.contains(std::string(oa::app::kingdoms_mod_directory_preference)));
+    const fs::path prefs = scratch.path() / "prefs.conf";
+    oa::platform::preferences::save(prefs, values);
+
+    recorded_mod.clear();
+    NamedStart options;
+    options.game = "kingdoms";
+    options.game_dir = scratch.path() / "game";
+    options.preferences_file = prefs;
+    constexpr std::string_view kingdoms_ids[]{"kingdoms"};
+    const oa::app::GameStart starts[]{{"kingdoms", kingdoms_ids, record_start}};
+    const auto choose = [](const NamedStart&, const auto&, auto&) { return false; };
+    OA_CHECK(oa::app::game_files::start_named_game(options, starts, {}, {}, choose) == 3);
+    OA_CHECK(recorded_mod == expected);
+
+    OA_CHECK(
+        content::act_on_library_package(
+            scratch.path() / "player", played, lib::Action::switch_off, library, id, &values
+        )
+            .reload
+    );
+    OA_CHECK(played.empty());
+    OA_CHECK(!values.contains(std::string(oa::app::kingdoms_mod_directory_preference)));
+    OA_CHECK(values.find(std::string(kModDirectory)) == values.end());
+    oa::platform::preferences::save(prefs, values);
+    recorded_mod = "stale";
+    OA_CHECK(oa::app::game_files::start_named_game(options, starts, {}, {}, choose) == 3);
+    OA_CHECK(recorded_mod.empty());
+    OA_CHECK(oa::app::chosen_kingdoms_mod_directory({}).empty());
+}
+
+/// A second map does not replace the pack's name, and a head-only call does not either.
+void test_map_pack_head_stays() {
+    lib::InstalledMaps pack;
+    content::append_library_map_pack(
+        pack, "First", "key-a", {"kingdoms"}, {"exp"}, "Map", "map", 2, "4x4", "desc", true
+    );
+    content::append_library_map_pack(
+        pack, "Second", "", {"totala"}, {}, "Other", "other", 4, "8x8", "nope", true
+    );
+    OA_CHECK(pack.name == "First");
+    OA_CHECK(pack.key == "key-a");
+    OA_CHECK(pack.supported_games.size() == 1);
+    if (pack.supported_games.size() == 1)
+        OA_CHECK(pack.supported_games[0] == "kingdoms");
+    OA_CHECK(pack.maps.size() == 2);
+    if (pack.maps.size() == 2) {
+        OA_CHECK(pack.maps[0].players == 2);
+        OA_CHECK(pack.maps[1].name == "Other");
+        OA_CHECK(pack.maps[1].players == 4);
+    }
+
+    lib::InstalledMaps head;
+    content::append_library_map_pack(
+        head, "First", "key-a", {"kingdoms"}, {"exp"}, {}, {}, 0, {}, {}, false
+    );
+    content::append_library_map_pack(
+        head, "Second", "key-b", {"totala"}, {}, "T", "s", 3, "sz", "d", false
+    );
+    OA_CHECK(head.name == "First");
+    OA_CHECK(head.key == "key-a");
+    OA_CHECK(head.maps.empty());
+    OA_CHECK(head.required_expansions.size() == 1);
+
+    // A pack whose key is empty still keeps the name the first map set.
+    lib::InstalledMaps empty_key;
+    content::append_library_map_pack(
+        empty_key, "First", "", {"kingdoms"}, {"exp"}, "Map", "map", 2, "4x4", "desc", true
+    );
+    content::append_library_map_pack(
+        empty_key, "Second", "key-b", {"totala"}, {}, "Other", "other", 4, "8x8", "nope", true
+    );
+    OA_CHECK(empty_key.name == "First");
+    OA_CHECK(empty_key.key.empty());
+    OA_CHECK(empty_key.maps.size() == 2);
+}
+
+/// An empty player folder, or an empty package folder, is outside and is not removed.
+void test_uninstall_refuses_an_empty_root() {
+    Scratch scratch;
+    const fs::path mods = scratch.path() / "Mods";
+    const fs::path folder = mods / "loose";
+    fs::create_directories(folder);
+    const install::PackageKind* kind = install::find_kind("oamod");
+    OA_CHECK(kind != nullptr);
+    if (kind == nullptr)
+        return;
+    install::ChangeOptions timing{};
+    {
+        const WorkingDirectory here(scratch.path());
+        const content::LibraryRemoval removal =
+            content::remove_library_package({}, *kind, folder, {}, false, false, timing);
+        OA_CHECK(!removal.removed);
+        OA_CHECK(removal.problem == lib::UninstallProblem::outside);
+        OA_CHECK(removal.detail == "the folder is not in the player's folder");
+    }
+    OA_CHECK(fs::is_directory(folder));
+    {
+        const WorkingDirectory here(mods);
+        const content::LibraryRemoval removal =
+            content::remove_library_package(scratch.path(), *kind, {}, {}, false, false, timing);
+        OA_CHECK(!removal.removed);
+        OA_CHECK(removal.problem == lib::UninstallProblem::outside);
+        OA_CHECK(removal.detail == "the folder is not in the player's folder");
+    }
+    OA_CHECK(fs::is_directory(folder));
+}
+
+/// The mod folder being played is not removed, even when the row is not marked playing yet.
+void test_played_folder_blocks_uninstall() {
+    Scratch scratch;
+    const fs::path user = scratch.path() / "player";
+    const fs::path folder = user / "Mods" / "live-mod";
+    fs::create_directories(folder);
+    const fs::path keep = folder / "keep.txt";
+    {
+        std::ofstream out(folder / "oamod.yaml");
+        out << mod_text();
+        OA_CHECK(static_cast<bool>(out));
+        std::ofstream marker(keep);
+        marker << "keep";
+        OA_CHECK(static_cast<bool>(marker));
+    }
+    lib::Inputs inputs;
+    play(inputs, true);
+    lib::Installed row;
+    row.kind = lib::Kind::mod;
+    row.key = "live-mod";
+    row.folder = folder;
+    row.name = "Live";
+    inputs.installed.push_back(std::move(row));
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    const lib::EntryId id{{}, lib::Kind::mod, "live-mod"};
+    fs::path played = folder;
+    const content::LibraryActionResult blocked =
+        content::act_on_library_package(user, played, lib::Action::uninstall, library, id);
+    OA_CHECK(!blocked.reload);
+    OA_CHECK(
+        blocked.removal.has_value() &&
+        blocked.removal->blocked == lib::UninstallStep::switch_off_first
+    );
+    OA_CHECK(text_of(keep) == "keep");
+    OA_CHECK(fs::is_directory(folder));
+}
+
+/// A language pack that is not in use is removed. A mod's in-use flag does not block it.
+void test_idle_language_is_removed() {
+    Scratch scratch;
+    const fs::path user = scratch.path() / "player";
+    const fs::path folder = user / "Languages" / "en-xa";
+    fs::create_directories(folder);
+    {
+        std::ofstream out(folder / "language.yaml");
+        out << "oalang: 1\ntag: en-XA\nword: Pseudo\n";
+        OA_CHECK(static_cast<bool>(out));
+    }
+    lib::Inputs inputs;
+    play(inputs, true);
+    lib::Installed row;
+    row.kind = lib::Kind::language;
+    row.key = "en-xa";
+    row.folder = folder;
+    row.name = "Pseudo";
+    row.in_use = false;
+    inputs.installed.push_back(std::move(row));
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    const lib::EntryId id{{}, lib::Kind::language, "en-xa"};
+    fs::path played;
+    OA_CHECK(
+        content::act_on_library_package(user, played, lib::Action::uninstall, library, id).reload
+    );
+    OA_CHECK(!fs::exists(folder));
+}
+
+/// An empty played path is not the mod's folder, including when that folder is the working directory.
+void test_empty_played_is_not_playing() {
+    Scratch scratch;
+    const fs::path user = scratch.path() / "player";
+    const fs::path folder = user / "Mods" / "tak-ridge";
+    fs::create_directories(folder);
+    {
+        std::ofstream out(folder / "oamod.yaml");
+        out << mod_text();
+        OA_CHECK(static_cast<bool>(out));
+    }
+    const WorkingDirectory here(folder);
+    lib::Inputs inputs;
+    play(inputs, true);
+    fs::path played;
+    const std::string problems = content::fill_library_packages(inputs, user, played);
+    OA_CHECK(problems.empty());
+    bool playing = true;
+    bool found = false;
+    for (const lib::Installed& row : inputs.installed) {
+        if (row.kind != lib::Kind::mod || row.key != kModId)
+            continue;
+        found = true;
+        playing = row.playing;
+    }
+    OA_CHECK(found);
+    OA_CHECK(!playing);
+}
+
+/// A missing package file keeps the installer's reason.
+void test_unreadable_package_keeps_its_reason() {
+    Scratch scratch;
+    const fs::path missing = scratch.path() / "missing.oamod";
+    install::Origin origin;
+    origin.installed = "2000-01-01";
+    install::PackageOptions options{};
+    install::ChangeOptions timing{};
+    const install::PlacedPackage placed = install::install_package_file(
+        missing, std::move(origin), scratch.path() / "player", options, timing
+    );
+    OA_CHECK(!placed.placed);
+    OA_CHECK(placed.detail == "the file cannot be opened");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_packages();
+        test_outside_folder();
+        test_kingdoms_start_folder();
+        test_map_pack_head_stays();
+        test_uninstall_refuses_an_empty_root();
+        test_played_folder_blocks_uninstall();
+        test_idle_language_is_removed();
+        test_empty_played_is_not_playing();
+        test_unreadable_package_keeps_its_reason();
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "exception: %s\n", error.what());
+        ++oa::test::failed_checks();
+    }
+    return oa::test::check_exit_status();
+}

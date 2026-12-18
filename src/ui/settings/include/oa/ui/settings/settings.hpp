@@ -13,6 +13,7 @@
 #include "oa/ui/kit/components_more.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/library/screen.hpp"
+#include "oa/ui/library/uninstall.hpp"
 
 #include <array>
 
@@ -20,6 +21,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace oa::ui::engine_settings {
@@ -177,6 +179,16 @@ inline bool targets_fit(const Screen& screen) noexcept {
     return oa::ui::game_picker::shared::controls_fit(screen, minimum_target);
 }
 
+/// What a Library package action did for the menu.
+struct PackageActionResult {
+    /// True when the Library should be read again.
+    bool reload{false};
+    /// Set when Uninstall removed nothing, and why. Empty when it was not an uninstall.
+    std::optional<library::UninstallProblem> problem{};
+    /// Set when Uninstall was refused because the package is in use.
+    std::optional<library::UninstallStep> blocked{};
+};
+
 /// Game-owned options stored alongside the engine preferences.
 struct GameOptions {
     using Values = std::map<std::string, std::string>;
@@ -209,6 +221,14 @@ struct SwitchHooks {
     void (*bind_options)(void*, GameOptions){};
     /// True once the game has supplied its options.
     bool game_controls{};
+    /// Fills the Library's installed packages and map packs. Null keeps Games only.
+    void (*read_packages)(void*, library::Inputs&){};
+    /// Handles a package action. Play now and Switch off run at once.
+    /// Uninstall runs only after the question's Uninstall button: the menu
+    /// asks first. `reload` asks the Library to be read again.
+    PackageActionResult (*act_on_package)(
+        void*, library::Action, const library::Library&, const library::EntryId&
+    ){};
 };
 
 /// Binds the current menu to the shell. An empty table detaches it.
@@ -346,6 +366,21 @@ class Overlay {
     bool other_folder_{};
     std::string_view folder_name_{};
     bool notice_{};
+    /// The question or notice belongs to the Library, which stays open under it.
+    bool library_prompt_{};
+    /// The entry the Uninstall question is asking about.
+    std::optional<library::EntryId> pending_uninstall_{};
+    /// Shows a question or a notice over the Library.
+    void show_library_question(kit::Question asked, bool as_notice);
+    /// Asks before uninstall, or shows why the package is in use.
+    ///
+    /// @param entry the entry
+    /// @return true when a question or a notice is showing
+    bool begin_uninstall(const library::EntryId& entry);
+    /// Removes the package once the question's Uninstall button is pressed.
+    void apply_uninstall(const library::EntryId& entry);
+    /// Takes the answer to an uninstall question or its notice.
+    bool answer_library_prompt(kit::QuestionAnswer answer);
     /// Centres the active prompt and builds its controls.
     void place_prompt();
     kit::Fonts question_fonts_{};
@@ -368,6 +403,10 @@ class Overlay {
     kit::DisplayList list_{};
     /// Places the Library at the centre of the current canvas.
     void layout();
+    /// Reads the games, and the packages when the shell supplies them, then lays the Library out.
+    ///
+    /// @param focus_search true when the search field takes the focus
+    void load_packages(bool focus_search);
     /// Handles a Games action or a request to close the Library.
     bool take(const library::ScreenResult& result);
     /// Routes a pointer in canvas coordinates.

@@ -6,9 +6,13 @@
 #include "settings_dialog.hpp"
 
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
 
 #include <algorithm>
+#include <cstdlib>
+#include <iostream>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -53,6 +57,58 @@ GameShown other_game(GameShown game) noexcept {
 
 bool f2_menu(std::string_view menu) noexcept {
     return menu == "f2menusingleplayer" || menu == "f2menuskirmish" || menu == "f2menumultiplayer";
+}
+
+/// Tells whether the native library check asked for the Library's tab lines.
+///
+/// @return true when OA_NOTE_LIBRARY is set, non-empty and not 0
+bool library_notes_requested() noexcept {
+    const char* value = std::getenv("OA_NOTE_LIBRARY");
+    return value != nullptr && value[0] != '\0' && value[0] != '0';
+}
+
+/// Writes the Library's package tabs once the Mods or Maps tab is on the screen.
+///
+/// The native library check asks for these lines. A shipped run does not.
+///
+/// @param list the screen's controls
+/// @param model the Library
+void note_library_tabs(const kit::DisplayList& list, const library::Library& model) {
+    if (!library_notes_requested())
+        return;
+    bool packages = false;
+    for (const kit::Control& control : list.controls)
+        packages =
+            packages || control.name == "library.tab.mods" || control.name == "library.tab.maps";
+    if (!packages)
+        return;
+    std::string tabs;
+    for (const kit::Control& control : list.controls) {
+        if (!control.name.starts_with("library.tab."))
+            continue;
+        if (!tabs.empty())
+            tabs.push_back(' ');
+        tabs += control.name;
+    }
+    std::cout << "Library " << tabs << '\n';
+    std::string mods;
+    for (const library::Installed& row : model.inputs.installed) {
+        if (row.kind != library::Kind::mod)
+            continue;
+        if (!mods.empty())
+            mods.push_back(' ');
+        mods += row.key;
+    }
+    std::string maps;
+    for (const library::InstalledMaps& pack : model.inputs.map_packs) {
+        if (pack.key.empty())
+            continue;
+        if (!maps.empty())
+            maps.push_back(' ');
+        maps += pack.key;
+    }
+    std::cout << "Library mods " << mods << '\n';
+    std::cout << "Library maps " << maps << '\n';
 }
 
 } // namespace
@@ -209,6 +265,8 @@ void Overlay::show_menu() {
     settings_open_ = false;
     question_.reset();
     notice_ = false;
+    library_prompt_ = false;
+    pending_uninstall_.reset();
     list_ = {};
     screen_ = menu_;
     if (!screen_.kingdoms_main_menu)
@@ -306,8 +364,107 @@ bool Overlay::refresh_settings(bool close) {
     return true;
 }
 
+namespace {
+
+/// Names a package's folder in the Uninstall question.
+///
+/// @param installed the installed package
+/// @return the folder and its parent, as Mods/ridge; the folder alone when it
+///   has no parent; the package key when it has no folder
+std::string package_folder_label(const library::Installed& installed) {
+    const std::filesystem::path& folder = installed.folder;
+    const std::string name = oa::platform::path_to_utf8(folder.filename());
+    const std::string parent = oa::platform::path_to_utf8(folder.parent_path().filename());
+    if (!parent.empty() && !name.empty())
+        return parent + "/" + name;
+    if (!name.empty())
+        return name;
+    return installed.key;
+}
+
+} // namespace
+
+void Overlay::show_library_question(kit::Question asked, bool as_notice) {
+    library_prompt_ = true;
+    notice_ = as_notice;
+    question_ = std::make_unique<kit::Question>(std::move(asked));
+    place_prompt();
+}
+
+bool Overlay::begin_uninstall(const library::EntryId& entry) {
+    if (!model_)
+        return false;
+    const library::Entry* found = library::find_entry(*model_, entry);
+    if (found == nullptr || found->installed == nullptr)
+        return false;
+    const library::UninstallStep step = library::uninstall_step(*model_, *found);
+    if (step == library::UninstallStep::off)
+        return false;
+    if (step != library::UninstallStep::ask) {
+        show_library_question(library::uninstall_notice(*found, step, model_->text), true);
+        return true;
+    }
+    pending_uninstall_ = entry;
+    show_library_question(
+        library::uninstall_question(
+            *model_, *found, package_folder_label(*found->installed), model_->text
+        ),
+        false
+    );
+    return true;
+}
+
+void Overlay::apply_uninstall(const library::EntryId& entry) {
+    if (!model_ || !hooks.act_on_package) {
+        if (model_)
+            layout();
+        return;
+    }
+    const PackageActionResult done =
+        hooks.act_on_package(hooks.context, library::Action::uninstall, *model_, entry);
+    const library::Entry* still = library::find_entry(*model_, entry);
+    if (done.blocked && *done.blocked != library::UninstallStep::ask &&
+        *done.blocked != library::UninstallStep::off && still != nullptr) {
+        show_library_question(library::uninstall_notice(*still, *done.blocked, model_->text), true);
+        return;
+    }
+    if (!done.reload) {
+        const std::string name =
+            still != nullptr ? std::string(library::entry_name(*still)) : entry.key;
+        show_library_question(
+            library::uninstall_failed_notice(
+                name, done.problem.value_or(library::UninstallProblem::not_moved), model_->text
+            ),
+            true
+        );
+        return;
+    }
+    load_packages(false);
+}
+
+bool Overlay::answer_library_prompt(kit::QuestionAnswer answer) {
+    const bool notice = notice_;
+    const bool confirm = !notice && question_ && answer.button == question_->primary_button;
+    const library::EntryId entry = pending_uninstall_.value_or(library::EntryId{});
+    library_prompt_ = false;
+    notice_ = false;
+    question_.reset();
+    pending_uninstall_.reset();
+    if (notice || !confirm) {
+        if (model_)
+            layout();
+        else
+            show_menu();
+        return true;
+    }
+    apply_uninstall(entry);
+    return true;
+}
+
 bool Overlay::answer(kit::QuestionAnswer answer) {
     if (answer.action == kit::QuestionAction::answered) {
+        if (library_prompt_)
+            return answer_library_prompt(answer);
         if (notice_)
             folder_request_ = answer.button != question_->cancel_button;
         else if (answer.button == question_->primary_button)
@@ -415,18 +572,32 @@ bool Overlay::handle(Action action) {
     model_->text.shown = [](void*, std::string_view word) {
         return oa::data::languages::interface_text(word);
     };
-    model_->inputs.in_match = request_.during_match;
-    model_->inputs.games = current_games();
-    model_->inputs.games.only_section = true;
     state_ = {};
-    library::focus_tab_search(*model_, state_);
     screen_.id = "oa_library";
     if (request_.during_match)
         screen_.locked = "Switch games from the main menu.";
     else if (request_.command_line_chose)
         screen_.locked = "The command line chose this run's game.";
-    layout();
+    load_packages(true);
     return true;
+}
+
+void Overlay::load_packages(bool focus_search) {
+    library::Inputs inputs;
+    inputs.in_match = request_.during_match;
+    inputs.games = current_games();
+    if (hooks.read_packages) {
+        hooks.read_packages(hooks.context, inputs);
+        inputs.games.only_section = false;
+    } else {
+        inputs.games.only_section = true;
+    }
+    library::refresh(*model_, std::move(inputs));
+    if (focus_search)
+        library::focus_tab_search(*model_, state_);
+    layout();
+    if (model_)
+        note_library_tabs(list_, *model_);
 }
 
 void Overlay::layout() {
@@ -444,9 +615,14 @@ bool Overlay::update() {
     if (!model_)
         return false;
     auto games = current_games();
-    games.only_section = true;
+    if (!hooks.read_packages)
+        games.only_section = true;
     if (games == model_->inputs.games)
         return false;
+    if (hooks.read_packages) {
+        load_packages(false);
+        return true;
+    }
     model_->inputs.games = std::move(games);
     layout();
     return true;
@@ -459,7 +635,21 @@ bool Overlay::take(const library::ScreenResult& result) {
     }
     if (result.game)
         switching_ = press_game(*result.game, request_.during_match, model_->inputs.games);
-    if (result.redraw || result.game)
+    if (result.action == library::Action::uninstall) {
+        if (!begin_uninstall(result.entry) && result.redraw)
+            layout();
+        return true;
+    }
+    bool reloaded = false;
+    if (result.action && hooks.act_on_package && model_) {
+        const PackageActionResult done =
+            hooks.act_on_package(hooks.context, *result.action, *model_, result.entry);
+        if (done.reload) {
+            load_packages(false);
+            reloaded = true;
+        }
+    }
+    if (!reloaded && (result.redraw || result.game))
         layout();
     return true;
 }

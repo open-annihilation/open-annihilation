@@ -956,6 +956,24 @@ void remember_mod_directory(oa::platform::preferences::Values& values, const fs:
         path_to_utf8(fs::absolute(folder).lexically_normal());
 }
 
+fs::path chosen_kingdoms_mod_directory(const oa::platform::preferences::Values& values) {
+    const auto found = values.find(std::string(kingdoms_mod_directory_preference));
+    if (found == values.end() || found->second.empty())
+        return {};
+    return path_from_utf8(found->second);
+}
+
+void remember_kingdoms_mod_directory(
+    oa::platform::preferences::Values& values, const fs::path& folder
+) {
+    if (folder.empty()) {
+        values.erase(std::string(kingdoms_mod_directory_preference));
+        return;
+    }
+    values[std::string(kingdoms_mod_directory_preference)] =
+        path_to_utf8(fs::absolute(folder).lexically_normal());
+}
+
 uint64_t copied_content_bundles_walks() noexcept {
     return bundle_walks.load(std::memory_order_relaxed);
 }

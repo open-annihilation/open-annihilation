@@ -8,6 +8,7 @@
 #include "oa/ui/library/replays.hpp"
 
 #include "oa/data/content_bundles.hpp"
+#include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/mod_profile/registry.hpp"
@@ -1585,6 +1586,29 @@ PackageMaker entry_maker(const Entry& entry) noexcept {
     return package_maker(maker_author(entry));
 }
 
+namespace {
+
+/// Points the stored base at the game being played when the two are different titles.
+///
+/// An empty stored base is Total Annihilation. A demo and its full game share
+/// a title, so one is left as the other. The Active tab then names that base
+/// and its expansions.
+///
+/// @param[in,out] library the Library, after its inputs are in place
+void align_playing_base(Library& library) {
+    const std::string_view playing = library_game_id(library);
+    if (playing.empty())
+        return;
+    const std::string stored = library.inputs.content.base_id.empty()
+                                   ? std::string(data::content_bundles::default_base_game_id)
+                                   : library.inputs.content.base_id;
+    const std::vector<std::string> stored_games{stored};
+    if (!formats::content_needs::package_game_refusal(stored_games, playing).empty())
+        library.inputs.content.base_id = std::string(playing);
+}
+
+} // namespace
+
 void refresh(Library& library, Inputs inputs) {
     // An older catalogue may still offer these expansions under their previous names.
     for (QueueItem& item : inputs.queue) {
@@ -1649,6 +1673,7 @@ void refresh(Library& library, Inputs inputs) {
             break;
         }
     }
+    align_playing_base(library);
     note_content(library);
     adopt_downloaded_expansions(library);
     if (library.inputs.content.expansion_cleared)
@@ -1912,9 +1937,10 @@ std::string filter_caption(const Library& library, Filter filter) {
 }
 
 std::size_t update_count(const Library& library) {
+    const std::string_view playing = library_game_id(library);
     return static_cast<std::size_t>(
-        std::count_if(library.entries.begin(), library.entries.end(), [](const Entry& entry) {
-            return entry.state == State::update && entry.can_act;
+        std::count_if(library.entries.begin(), library.entries.end(), [&](const Entry& entry) {
+            return entry.state == State::update && entry.can_act && entry_fits(entry, playing);
         })
     );
 }
@@ -2015,7 +2041,10 @@ ActiveSetup active_setup(const Library& library) {
             filled(text, words::active_language_built_in, {{"language", setup.language_name}});
     }
 
+    const std::string_view shown_game = library_game_id(inputs);
     for (const InstalledMaps& pack : inputs.map_packs) {
+        if (!map_pack_fits(pack, shown_game))
+            continue;
         EntryId pack_id;
         if (!pack.key.empty()) {
             for (const Entry& entry : library.entries) {

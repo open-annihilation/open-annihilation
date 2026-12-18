@@ -102,42 +102,7 @@ int32_t button_named(const oa::ui::kit::Question& question, std::string_view id)
 /// @param kind the entry's kind
 /// @return the kind; null when the installer has none of that name
 const install::PackageKind* package_kind_of(library::Kind kind) {
-    switch (kind) {
-    case library::Kind::mod:
-        return install::find_kind("oamod");
-    case library::Kind::map_pack:
-        return install::find_kind("oamap");
-    case library::Kind::language:
-        return install::find_kind("oalang");
-    case library::Kind::mutator:
-        return install::find_kind("oamut");
-    case library::Kind::brain:
-        return install::find_kind("oabrain");
-    case library::Kind::key_layout:
-        return install::find_kind("oakeys");
-    case library::Kind::graphics_pack:
-        return install::find_kind("oagfx");
-    }
-    return nullptr;
-}
-
-/// Says why an uninstall removed nothing, as its notice says it.
-///
-/// @param refusal the installer's reason
-/// @return the notice's reason
-library::UninstallProblem uninstall_problem_of(install::Refusal refusal) {
-    switch (refusal) {
-    case install::Refusal::busy:
-        return library::UninstallProblem::busy;
-    case install::Refusal::changed:
-        return library::UninstallProblem::changed;
-    case install::Refusal::link:
-        return library::UninstallProblem::link;
-    case install::Refusal::unsafe_name:
-        return library::UninstallProblem::outside;
-    default:
-        return library::UninstallProblem::not_moved;
-    }
+    return install::find_kind(content::package_kind_name(kind));
 }
 
 /// Waits between an uninstall's tries while another program holds the
@@ -410,25 +375,30 @@ void Runtime::library_uninstall(const library::EntryId& entry) {
         }
         const std::string title(library::entry_name(*still));
         const fs::path at = still->installed->folder;
-        const fs::path root = user_folder_ / std::string(kind->root_folder);
-        std::optional<library::UninstallProblem> problem;
-        if (user_folder_.empty() || !same_folder(kept_path(at.parent_path()), kept_path(root))) {
-            library_log("UNINSTALL: " + path_to_utf8(at) + " is not in " + path_to_utf8(root));
-            problem = library::UninstallProblem::outside;
-        } else {
-            install::ChangeOptions options{};
-            options.expected = expected;
-            options.hooks.wait = wait_pumping_events;
-            const install::UninstallResult result =
-                install::uninstall_package(*kind, root, path_to_utf8(at.filename()), options);
-            mod_install_state().discarder.add(result.discards);
-            if (!result.removed) {
-                library_log("UNINSTALL: " + title + " not removed: " + result.detail);
-                problem = uninstall_problem_of(result.refusal);
-            }
+        const bool mod_in_use = still->id.kind == library::Kind::mod &&
+                                (still->installed->playing || package_target_in_use(*kind, at));
+        const bool language_in_use = still->id.kind == library::Kind::language &&
+                                     (still->installed->in_use || language_pack_in_use(at));
+        install::ChangeOptions options{};
+        options.expected = expected;
+        options.hooks.wait = wait_pumping_events;
+        const content::LibraryRemoval removal = content::remove_library_package(
+            user_folder_, *kind, at, expected, mod_in_use, language_in_use, options
+        );
+        mod_install_state().discarder.add(removal.discards);
+        if (removal.blocked) {
+            show_notice(library::uninstall_notice(*still, *removal.blocked, model.text));
+            return;
         }
-        if (problem) {
-            show_notice(library::uninstall_failed_notice(title, *problem, model.text));
+        if (!removal.removed) {
+            library_log("UNINSTALL: " + title + " not removed: " + removal.detail);
+            show_notice(
+                library::uninstall_failed_notice(
+                    title,
+                    removal.problem.value_or(library::UninstallProblem::not_moved),
+                    model.text
+                )
+            );
             return;
         }
         library_log("UNINSTALL: removed " + title + " from " + path_to_utf8(at));

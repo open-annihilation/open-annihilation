@@ -14,8 +14,10 @@
 #include "oa/ui/kit/theme.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <string>
 
@@ -419,6 +421,248 @@ void test_overlay() {
     OA_CHECK(switches == 2);
 }
 
+const oa::ui::kit::Control* named_control(const oa::ui::kit::DisplayList& list, const char* name) {
+    for (const oa::ui::kit::Control& control : list.controls)
+        if (control.name == name)
+            return &control;
+    return nullptr;
+}
+
+void write_controls(const oa::ui::kit::DisplayList& list) {
+    for (const oa::ui::kit::Control& control : list.controls) {
+        std::fprintf(
+            stderr,
+            "control %s at %d,%d %dx%d enabled %d\n",
+            control.name.c_str(),
+            static_cast<int>(control.rect.x),
+            static_cast<int>(control.rect.y),
+            static_cast<int>(control.rect.width),
+            static_cast<int>(control.rect.height),
+            control.enabled ? 1 : 0
+        );
+    }
+}
+
+oa::ui::kit::Rect reachable_rect(const oa::ui::kit::Control& control) {
+    const oa::ui::kit::Rect& rect = control.rect;
+    if (control.clip.width <= 0 || control.clip.height <= 0)
+        return rect;
+    const int32_t left = rect.x > control.clip.x ? rect.x : control.clip.x;
+    const int32_t top = rect.y > control.clip.y ? rect.y : control.clip.y;
+    const int32_t rect_right = rect.x + rect.width;
+    const int32_t clip_right = control.clip.x + control.clip.width;
+    const int32_t rect_bottom = rect.y + rect.height;
+    const int32_t clip_bottom = control.clip.y + control.clip.height;
+    const int32_t right = rect_right < clip_right ? rect_right : clip_right;
+    const int32_t bottom = rect_bottom < clip_bottom ? rect_bottom : clip_bottom;
+    return {left, top, right > left ? right - left : 0, bottom > top ? bottom - top : 0};
+}
+
+bool press_named(oa::ui::settings::Overlay& overlay, const char* name) {
+    const oa::ui::kit::Control* control = named_control(overlay.controls(), name);
+    if (control == nullptr || !control->enabled) {
+        std::fprintf(stderr, "missing %s\n", name);
+        write_controls(overlay.controls());
+        return false;
+    }
+    const oa::ui::kit::Rect hit = reachable_rect(*control);
+    if (hit.width <= 0 || hit.height <= 0) {
+        std::fprintf(stderr, "clipped %s\n", name);
+        write_controls(overlay.controls());
+        return false;
+    }
+    const auto frame = oa::ui::kit::frame_of({overlay.viewport().x, overlay.viewport().y});
+    const auto size = oa::ui::library::window_size(frame);
+    const int x = (overlay.viewport().x - size.x) / 2 + hit.x + hit.width / 2;
+    const int y = (overlay.viewport().y - size.y) / 2 + hit.y + hit.height / 2;
+    overlay.touch(x, y);
+    overlay.release(x, y);
+    return true;
+}
+
+std::string screen_words(const oa::ui::kit::DisplayList& list) {
+    std::string words;
+    const auto add = [&](const std::string& part) {
+        if (part.empty())
+            return;
+        if (!words.empty())
+            words.push_back(' ');
+        words += part;
+    };
+    for (const oa::ui::kit::Control& control : list.controls) {
+        add(control.text);
+        add(control.label);
+    }
+    for (const oa::ui::kit::Item& item : list.items) {
+        add(item.text);
+        for (const std::string& line : item.lines)
+            add(line);
+    }
+    return words;
+}
+
+struct LibraryProbe {
+    int reads{};
+    bool playing{};
+    bool refuse{};
+    int calls{};
+    oa::ui::library::Action action{oa::ui::library::Action::play_now};
+    std::string folder{"Mods/ridge"};
+};
+
+void read_one_mod(void* context, oa::ui::library::Inputs& inputs) {
+    auto& probe = *static_cast<LibraryProbe*>(context);
+    ++probe.reads;
+    inputs.games.only_section = true;
+    oa::ui::library::Installed mod;
+    mod.kind = oa::ui::library::Kind::mod;
+    mod.key = "ridge";
+    mod.name = "Ridge";
+    mod.folder = probe.folder;
+    mod.supported_games = {"kingdoms"};
+    mod.playing = probe.playing;
+    inputs.installed.clear();
+    inputs.installed.push_back(std::move(mod));
+}
+
+oa::ui::settings::PackageActionResult act_on_one(
+    void* context,
+    oa::ui::library::Action action,
+    const oa::ui::library::Library&,
+    const oa::ui::library::EntryId&
+) {
+    auto& probe = *static_cast<LibraryProbe*>(context);
+    ++probe.calls;
+    probe.action = action;
+    oa::ui::settings::PackageActionResult result;
+    if (probe.refuse) {
+        result.problem = oa::ui::library::UninstallProblem::outside;
+        return result;
+    }
+    result.reload = true;
+    return result;
+}
+
+oa::ui::settings::SwitchHooks probe_hooks(LibraryProbe& probe) {
+    oa::ui::settings::SwitchHooks hooks;
+    hooks.request.playing = GameShown::kingdoms;
+    hooks.context = &probe;
+    hooks.read_packages = read_one_mod;
+    hooks.act_on_package = act_on_one;
+    return hooks;
+}
+
+void open_ridge_details(oa::ui::settings::Overlay& overlay) {
+    overlay.open_menu("mainmenu");
+    OA_CHECK(overlay.handle(Action::open_library));
+    OA_CHECK(press_named(overlay, "library.tab.mods"));
+    OA_CHECK(press_named(overlay, "library.row.ridge"));
+}
+
+/// Clears an environment variable.
+///
+/// @param name the variable
+void clear_environment(const char* name) {
+#ifdef _WIN32
+    (void)_putenv_s(name, "");
+#else
+    (void)unsetenv(name);
+#endif
+}
+
+/// Opening the Library reads its packages once. Play now asks the hook and reads again.
+/// With no hooks the package tabs stay hidden, and a shipped run prints no Library lines.
+void test_library_hooks() {
+    using namespace oa::ui::settings;
+    clear_environment("OA_NOTE_LIBRARY");
+    LibraryProbe probe;
+    set_switch_hooks(probe_hooks(probe));
+    Overlay overlay;
+    overlay.open_menu("mainmenu");
+    std::ostringstream captured;
+    std::streambuf* previous = std::cout.rdbuf(captured.rdbuf());
+    const bool opened = overlay.handle(Action::open_library);
+    std::cout.rdbuf(previous);
+    OA_CHECK(opened);
+    OA_CHECK(probe.reads == 1);
+    OA_CHECK(captured.str().find("Library mods") == std::string::npos);
+    OA_CHECK(captured.str().find("Library library.tab") == std::string::npos);
+    OA_CHECK(named_control(overlay.controls(), "library.tab.mods") != nullptr);
+    OA_CHECK(press_named(overlay, "library.tab.mods"));
+    OA_CHECK(press_named(overlay, "library.row.ridge"));
+    OA_CHECK(press_named(overlay, "library.action.play-now"));
+    OA_CHECK(probe.calls == 1);
+    OA_CHECK(probe.action == oa::ui::library::Action::play_now);
+    OA_CHECK(probe.reads == 2);
+
+    set_switch_hooks({});
+    Overlay games_only;
+    games_only.open_menu("mainmenu");
+    OA_CHECK(games_only.handle(Action::open_library));
+    OA_CHECK(named_control(games_only.controls(), "library.tab.mods") == nullptr);
+    OA_CHECK(named_control(games_only.controls(), "library.tab.games") != nullptr);
+    set_switch_hooks({});
+}
+
+/// Uninstall asks first, and Cancel leaves the package in place. A mod being
+/// played shows a notice, and confirming that notice does not uninstall it.
+/// A removal that moves nothing says why. A folder with no parent is named
+/// on its own. The hook runs only for Uninstall.
+void test_library_uninstall() {
+    using namespace oa::ui::settings;
+    LibraryProbe playing;
+    playing.playing = true;
+    set_switch_hooks(probe_hooks(playing));
+    Overlay live;
+    open_ridge_details(live);
+    OA_CHECK(press_named(live, "library.action.uninstall"));
+    OA_CHECK(playing.calls == 0);
+    const std::string refused = screen_words(live.controls());
+    OA_CHECK(refused.find("Switch it off first") != std::string::npos);
+    OA_CHECK(named_control(live.controls(), "prompt.ok") != nullptr);
+    OA_CHECK(named_control(live.controls(), "prompt.uninstall") == nullptr);
+    OA_CHECK(live.key(Key::yes));
+    OA_CHECK(playing.calls == 0);
+
+    LibraryProbe idle;
+    idle.refuse = true;
+    set_switch_hooks(probe_hooks(idle));
+    Overlay asked;
+    open_ridge_details(asked);
+    OA_CHECK(press_named(asked, "library.action.uninstall"));
+    OA_CHECK(idle.calls == 0);
+    OA_CHECK(named_control(asked.controls(), "prompt.uninstall") != nullptr);
+    const std::string question = screen_words(asked.controls());
+    OA_CHECK(question.find("Its folder, Mods/ridge,") != std::string::npos);
+    OA_CHECK(asked.key(Key::yes));
+    OA_CHECK(idle.calls == 1);
+    OA_CHECK(idle.action == oa::ui::library::Action::uninstall);
+    const std::string failed = screen_words(asked.controls());
+    OA_CHECK(failed.find("was not uninstalled") != std::string::npos);
+    OA_CHECK(named_control(asked.controls(), "prompt.ok") != nullptr);
+
+    LibraryProbe cancelled;
+    set_switch_hooks(probe_hooks(cancelled));
+    Overlay cancel;
+    open_ridge_details(cancel);
+    OA_CHECK(press_named(cancel, "library.action.uninstall"));
+    OA_CHECK(cancelled.calls == 0);
+    OA_CHECK(cancel.key(Key::escape));
+    OA_CHECK(cancelled.calls == 0);
+    OA_CHECK(named_control(cancel.controls(), "library.action.uninstall") != nullptr);
+
+    LibraryProbe bare;
+    bare.folder = "ridge";
+    set_switch_hooks(probe_hooks(bare));
+    Overlay named;
+    open_ridge_details(named);
+    OA_CHECK(press_named(named, "library.action.uninstall"));
+    const std::string label = screen_words(named.controls());
+    OA_CHECK(label.find("Its folder, ridge,") != std::string::npos);
+    OA_CHECK(label.find("/ridge") == std::string::npos);
+    set_switch_hooks({});
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -433,5 +677,7 @@ int main(int argc, char** argv) {
     test_library_mark();
     test_refusals();
     test_overlay();
+    test_library_hooks();
+    test_library_uninstall();
     return oa::test::check_exit_status();
 }

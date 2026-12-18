@@ -854,16 +854,6 @@ void set_library_axis(LibraryPad& stand_in, SDL_GamepadAxis axis, float value) {
     );
 }
 
-/// Returns a folder as the settings keep it: absolute, normal, in UTF-8.
-///
-/// @param folder the folder
-/// @return its path
-std::string kept_path(const fs::path& folder) {
-    std::error_code error;
-    const fs::path absolute = fs::absolute(folder, error);
-    return path_to_utf8((error ? folder : absolute).lexically_normal());
-}
-
 /// Returns the path of one step's snapshot: <stem>-<step>.ppm beside --snapshot.
 ///
 /// @param snapshot the --snapshot path

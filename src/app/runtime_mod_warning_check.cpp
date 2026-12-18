@@ -155,16 +155,6 @@ void require(bool ok, std::string_view what) {
         throw std::runtime_error("mod warning check: " + std::string(what));
 }
 
-/// Returns a folder's path as the settings keep it: absolute, normal, in UTF-8.
-///
-/// @param folder the folder
-/// @return its path
-std::string kept_path(const fs::path& folder) {
-    std::error_code error;
-    const fs::path absolute = fs::absolute(folder, error);
-    return path_to_utf8((error ? folder : absolute).lexically_normal());
-}
-
 /// Returns SIDEDATA's text with the value of a key of SIDE1's section
 /// replaced: the first key of that name after the section's head, before
 /// any of its own sections.
