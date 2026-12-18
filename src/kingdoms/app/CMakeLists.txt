@@ -536,6 +536,19 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-campaign)
       set_tests_properties(native-kingdoms-campaign PROPERTIES TIMEOUT 180)
     endif()
+    # A live order around an obstacle. The picture and digest pins stay as they are.
+    oa_add_kingdoms_native_check(native-kingdoms-path-darien ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_path.py" darien
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+    oa_add_kingdoms_native_check(native-kingdoms-path-skirmish ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_path.py" skirmish
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+    if(TEST native-kingdoms-path-darien)
+      set_tests_properties(native-kingdoms-path-darien PROPERTIES TIMEOUT 600)
+    endif()
+    if(TEST native-kingdoms-path-skirmish)
+      set_tests_properties(native-kingdoms-path-skirmish PROPERTIES TIMEOUT 600)
+    endif()
 
     set(oa_setup_report ${oa_match_setup} ${oa_match_loading} ${oa_match_commanders})
     set(oa_setup_path "${oa_kingdoms_checks}/skirmish")

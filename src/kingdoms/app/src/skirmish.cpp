@@ -122,6 +122,7 @@
 #include "oa/sim/ai_shared.hpp"
 #include "oa/kingdoms/sim/economy/pool.hpp"
 #include "oa/kingdoms/sim/map/minimap.hpp"
+#include "oa/kingdoms/sim/map/path_heap.hpp"
 #include "oa/kingdoms/sim/map/paths.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
@@ -542,6 +543,11 @@ struct Setup {
     std::array<std::optional<sim::ai::knowledge::Knowledge>, OA_KINGDOMS_PLAYER_COUNT> knowledge{};
     std::vector<sim::map::SearchCell> search_cells{};
     std::vector<uint32_t> touched{};
+    std::vector<sim::map::SearchNode> search_nodes{};
+    std::vector<int32_t> search_heap{};
+    std::array<sim::movement::SeatWalk, sim::movement::path_search_seats> seat_walks{};
+    std::vector<sim::movement::PathWaypoint> search_probes{};
+    std::vector<sim::movement::Motion*> search_motions{};
     std::array<int32_t, OA_KINGDOMS_PLAYER_COUNT> active_paths{};
     features::FeatureFiles feature_files{};
     std::size_t feature_file_count{};
@@ -5715,6 +5721,18 @@ grade_route(void* owner, const KingdomsUnit& unit, int32_t cell, int32_t mode) {
     };
 }
 
+uint8_t open_motion_gate(void* context, oa_ref32 group) {
+    auto& active = match(context);
+    const auto& orders = active.order_tables.at(group - 1);
+    const sim::orders::ActivateReadiness ready{
+        active.extra_settings.corpse_allowed_frozen_bluefire_reloadtime,
+        active.console_settings.after_no_shake[0]
+    };
+    return sim::orders::sim_activate_gate(
+        orders, ready, active.ai_hooks.at(group - 1).orders.sites.links
+    );
+}
+
 void check_motion_route(void* owner, sim::movement::Motion& motion, KingdomsUnit& unit) {
     namespace movement = sim::movement;
     auto& state = match(owner);
@@ -5724,17 +5742,7 @@ void check_motion_route(void* owner, sim::movement::Motion& motion, KingdomsUnit
         state.motions,
         &state.walk.world.ground,
         grade_route,
-        [](void* context, oa_ref32 group) {
-            auto& active = match(context);
-            const auto& orders = active.order_tables.at(group - 1);
-            const sim::orders::ActivateReadiness ready{
-                active.extra_settings.corpse_allowed_frozen_bluefire_reloadtime,
-                active.console_settings.after_no_shake[0]
-            };
-            return sim::orders::sim_activate_gate(
-                orders, ready, active.ai_hooks.at(group - 1).orders.sites.links
-            );
-        }
+        open_motion_gate
     };
     const movement::RouteSurvey survey{
         &probe,
@@ -5766,6 +5774,265 @@ void check_motion_route(void* owner, sim::movement::Motion& motion, KingdomsUnit
         check(&state.remote_paths.at(motion.navigator - state.paths.size() - 1));
     else
         check(&ground_path(&state.paths.at(motion.navigator - 1)));
+}
+
+int32_t search_occupied_cell(
+    void* owner, const sim::orders::SearchProbe&, int32_t x, int32_t y, int32_t z
+) {
+    auto& state = match(owner);
+    if (!state.env.units || state.env.unit_count <= 0 || state.search.unit_slot == 0 ||
+        state.search.unit_slot >= static_cast<uint32_t>(state.env.unit_count))
+        records::not_implemented("search unit");
+    auto& unit = state.env.units[state.search.unit_slot];
+    const auto* seat = unit_owner(owner, unit);
+    if (!seat)
+        records::not_implemented("search seat");
+    const sim::movement::GroundProbe probe{
+        owner,
+        {state.env.units, static_cast<size_t>(state.env.unit_count)},
+        state.motions,
+        &state.walk.world.ground,
+        grade_route,
+        open_motion_gate
+    };
+    return sim::movement::movement_probe_occupied_cell(unit, *seat, {x, y, z}, probe);
+}
+
+int32_t
+search_terrain_class(void* owner, sim::map::PathSearch& search, int32_t x, int32_t y, int32_t) {
+    auto& state = match(owner);
+    if (!state.env.units || state.env.unit_count <= 0 || search.unit_slot == 0 ||
+        search.unit_slot >= static_cast<uint32_t>(state.env.unit_count))
+        records::not_implemented("search unit");
+    auto& unit = state.env.units[search.unit_slot];
+    if (unit.motion == 0 || unit.motion > state.motions.size())
+        records::not_implemented("search motion");
+    const auto* move = movement_class(state, state.motions[unit.motion - 1].movement_class);
+    if (!move)
+        records::not_implemented("search movement class");
+    const auto index = static_cast<size_t>(move - state.movement.classes);
+    sim::orders::SearchGrid grid{};
+    grid.span_x = move->footprint_x;
+    grid.span_z = move->footprint_z;
+    static_assert(
+        sizeof(move->kept) == sizeof(grid.width) + sizeof(grid.height) + sizeof(grid.classes)
+    );
+    std::memcpy(&grid.width, move->kept, sizeof(move->kept));
+    sim::orders::SearchProbe body{};
+    body.cell_x = unit.footprint_x;
+    body.cell_z = unit.footprint_z;
+    sim::orders::CellSearch cells{};
+    cells.origin_x = search.start_x;
+    cells.origin_z = search.start_y;
+    cells.probe = search.unit_slot == 0 ? 0 : 1;
+    cells.grid = search.footprint == 0 ? 0 : 1;
+    cells.seat = search.seat_cursor;
+    cells.depth = search.retry;
+    if (search.seat_cursor >= state.order_tables.size())
+        records::not_implemented("search seat");
+    const sim::orders::SearchViews views{
+        state.passability.grids[index].cells, state.plots, state.sight_words
+    };
+    sim::orders::NearbyHooks hooks{};
+    hooks.context = owner;
+    hooks.unit_definition = unit_definition;
+    hooks.occupied_cell = search_occupied_cell;
+    const sim::orders::ActivateGate squad{
+        &state.game.players[search.seat_cursor],
+        state.order_tables[search.seat_cursor].gate_fallback
+    };
+    const sim::orders::ActivateReadiness ready{
+        state.extra_settings.corpse_allowed_frozen_bluefire_reloadtime,
+        state.console_settings.after_no_shake[0]
+    };
+    return sim::orders::classify_search_cell(
+        cells,
+        grid,
+        body,
+        views,
+        x,
+        y,
+        0,
+        state.game,
+        squad,
+        ready,
+        state.env.units,
+        state.env.units + state.env.unit_count - 1,
+        hooks
+    );
+}
+
+uint32_t search_goal_distance(void* owner, void* held, uint32_t first, uint32_t second) {
+    namespace movement = sim::movement;
+    auto& state = match(owner);
+    auto& path = ground_path(held);
+    const auto x = static_cast<int32_t>(first);
+    const auto z = static_cast<int32_t>(second);
+    int32_t distance = 0;
+    switch (state.goal_owner(path.goal).kind) {
+    case Setup::rectangle_goal:
+        distance =
+            movement::path_rect_distance(state.read_goal<movement::RectGoal>(path.goal), x, z);
+        break;
+    case Setup::circle_goal:
+        distance =
+            movement::path_circle_distance(state.read_goal<movement::CircleGoal>(path.goal), x, z);
+        break;
+    case Setup::ring_goal:
+        distance =
+            movement::path_ring_distance(state.read_goal<movement::RingGoal>(path.goal), x, z);
+        break;
+    default:
+        records::not_implemented("search distance");
+    }
+    return static_cast<uint32_t>(distance);
+}
+
+void fill_search_probes(
+    Setup& state, const KingdomsUnit& unit, oa_ref32 token, sim::movement::SearchCaller& prepared
+) {
+    namespace movement = sim::movement;
+    movement::GoalCellList cells{};
+    const auto kind = state.goal_owner(token).kind;
+    if (kind == Setup::rectangle_goal) {
+        const auto goal = state.read_goal<movement::RectGoal>(token);
+        int64_t columns = 0;
+        if (goal.right >= goal.left)
+            columns = static_cast<int64_t>(goal.right) - goal.left + 1;
+        int64_t inner = 0;
+        if (static_cast<int64_t>(goal.top) > static_cast<int64_t>(goal.bottom) + 1)
+            inner = static_cast<int64_t>(goal.top) - goal.bottom - 1;
+        const auto need = (columns + inner) * 2;
+        if (need < 0)
+            records::not_implemented("search probes");
+        state.search_probes.resize(static_cast<size_t>(need));
+        cells.storage = state.search_probes;
+        movement::path_push_rect_edges(goal, cells);
+        prepared.start_blocked = movement::path_cell_on_rect(goal, unit.cell[0], unit.cell[1]);
+    } else if (kind == Setup::circle_goal) {
+        const auto goal = state.read_goal<movement::CircleGoal>(token);
+        state.search_probes.resize(1);
+        cells.storage = state.search_probes;
+        movement::path_push_circle_cell(goal, cells);
+        prepared.start_blocked = movement::path_cell_in_circle(goal, unit.cell[0], unit.cell[1]);
+    } else if (kind == Setup::ring_goal) {
+        const auto goal = state.read_goal<movement::RingGoal>(token);
+        // Four axis samples, then one sample for each stored heading.
+        state.search_probes.resize(4 + 12);
+        cells.storage = state.search_probes;
+        movement::path_push_ring_samples(goal, &unit, cells);
+        prepared.start_blocked = movement::path_cell_in_ring(goal, unit.cell[0], unit.cell[1]);
+    } else {
+        records::not_implemented("search probes");
+    }
+    if (cells.count < 0)
+        records::not_implemented("search probes");
+    prepared.probes = std::span<const movement::PathWaypoint>(
+        state.search_probes.data(), static_cast<size_t>(cells.count)
+    );
+}
+
+void prepare_seat_search(
+    void* owner,
+    KingdomsUnit& unit,
+    const sim::movement::SeatChoice& choice,
+    bool restamp,
+    sim::movement::SearchCaller& prepared
+) {
+    auto& state = match(owner);
+    if (!choice.footprint_class || !choice.class_grid || !choice.motion || !prepared.units.begin ||
+        prepared.units.end < prepared.units.begin)
+        records::not_implemented("search class window");
+    // Every search slides the class windows. The last retry also samples every moving unit.
+    const auto count = static_cast<size_t>(prepared.units.end - prepared.units.begin) + 1;
+    state.search_motions.assign(count, nullptr);
+    const std::span<KingdomsUnit> units{prepared.units.begin, count};
+    for (size_t index = 0; index < count; ++index) {
+        const auto named = units[index].motion;
+        if (named == 0 || named > state.motions.size())
+            continue;
+        state.search_motions[index] = &state.motions[named - 1];
+    }
+    sim::movement::sim_advance_class_windows(
+        *choice.footprint_class,
+        *choice.class_grid,
+        unit,
+        *choice.motion,
+        units,
+        state.search_motions,
+        state.game,
+        restamp ? 1 : 0,
+        prepared.units,
+        state.passability
+    );
+    fill_search_probes(state, unit, choice.navigator, prepared);
+}
+
+sim::movement::SeatChoice resolve_search_unit(void* owner, KingdomsUnit& unit) {
+    namespace movement = sim::movement;
+    auto& state = match(owner);
+    movement::SeatChoice choice{};
+    if (unit.motion == 0 || unit.motion > state.motions.size())
+        records::not_implemented("search motion");
+    choice.motion = &state.motions[unit.motion - 1];
+    const auto& motion = *choice.motion;
+    if (motion.movement_class == 0)
+        return choice;
+    if (state.env.motion.local_flyer(motion.navigator) || state.remote_flight(motion.navigator))
+        return choice;
+    if (motion.navigator == 0 || motion.navigator > state.paths.size())
+        return choice;
+    auto& path = state.paths[motion.navigator - 1];
+    if (path.kind != movement::navigator_kind_waypoint_path || path.goal == 0)
+        return choice;
+    if (!Setup::fixed_goal(state.goal_owner(path.goal).kind))
+        return choice;
+    auto* move = movement_class(state, motion.movement_class);
+    if (!move)
+        return choice;
+    const auto* definition = unit_definition(owner, unit);
+    const auto* seat = unit_owner(owner, unit);
+    if (!definition || !seat)
+        records::not_implemented("search unit");
+    choice.definition = definition;
+    choice.seat = seat;
+    choice.footprint_class = move;
+    choice.class_grid =
+        &state.passability.grids[static_cast<size_t>(move - state.movement.classes)];
+    // The search word names the path. The following word names its goal.
+    choice.goal = motion.navigator;
+    choice.navigator = path.goal;
+    choice.path = &path;
+    return choice;
+}
+
+void bind_seat_search(Setup& active) {
+    if (!active.env.units || active.env.unit_count <= 0)
+        records::not_implemented("search units");
+    active.search_nodes.resize(sim::map::PathNodes::limit);
+    active.search_heap.resize(sim::map::PathNodes::limit);
+    active.searches.nodes = active.search_nodes;
+    active.searches.heap = active.search_heap;
+    for (int32_t seat = 0; seat < sim::movement::path_search_seats; ++seat) {
+        const auto& player = active.game.players[seat];
+        active.seat_walks[static_cast<size_t>(seat)] = {player.units_begin, player.units_end, {}};
+    }
+    auto& caller = active.status.caller;
+    caller.units = {active.env.units, active.env.units + active.env.unit_count - 1};
+    caller.context = &active;
+    caller.resolve = resolve_search_unit;
+    caller.prepare = prepare_seat_search;
+    caller.path_hooks = active.goals;
+    caller.navigator_hooks = active.env.navigator_hooks;
+    caller.game = &active.game;
+    // A seat's shared budget grows once it holds twenty active paths.
+    caller.path_count_limit = 20;
+    caller.visit_modulus = active.rules.unit_modulus;
+    caller.walks = active.seat_walks;
+    caller.held_hooks.context = &active;
+    caller.held_hooks.held_call = search_goal_distance;
+    active.status.terrain.context = &active;
+    active.status.terrain.terrain_class = search_terrain_class;
 }
 
 /// Orders and speed limits use the formation scan from the start of this tick.
@@ -10963,6 +11230,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         sim::movement::sim_alloc_ai_search(
             active.game, &active.search, active.searches, active.active_paths
         );
+        bind_seat_search(active);
     };
     services.register_commands = [](void* owner) {
         auto& active = match(owner);
@@ -13721,6 +13989,11 @@ static void report_move(const Setup& state, std::ostream& out) {
         else
             out << " has not reached the goal";
         out << '\n';
+    }
+    if (state.search.worked_count > 0 || state.search.seed_count > 0 ||
+        state.search.expand_total > 0) {
+        out << "SEARCH worked " << state.search.worked_count << " seeds " << state.search.seed_count
+            << " expansions " << state.search.expand_total << '\n';
     }
 }
 

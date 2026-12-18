@@ -48,7 +48,8 @@ def darien_steps():
 
 
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
-          region=None, preferences=None, preferences_file=None, size=(640, 480), menu=None):
+          region=None, preferences=None, preferences_file=None, size=(640, 480), menu=None,
+          timeout=60):
     """Pin the entire native PPM and verify the matching report from this run."""
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
@@ -73,7 +74,7 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
             [*command, "--preferences-file", profile,
              "--frames", str(len(steps)), "--input-events", inputs, *capture],
             env=dict(os.environ, HOME=folder, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-            capture_output=True, timeout=60, check=False,
+            capture_output=True, timeout=timeout, check=False,
         )
         report = result.stdout.decode("cp1252", errors="replace")
         if result.returncode or result.stderr:
