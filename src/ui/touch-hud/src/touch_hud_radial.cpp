@@ -47,6 +47,23 @@ constexpr std::array<RadialItem, radial_slot_count> slot_items{
     RadialItem::guard,
 };
 
+/// Kingdoms' order ring, clockwise from the top. Special, heal and cloak take the slots the
+/// default game gives to the D-gun, capture and repair.
+constexpr std::array<RadialItem, radial_slot_count> kingdoms_slots{
+    RadialItem::move,
+    RadialItem::patrol,
+    RadialItem::attack,
+    RadialItem::special,
+    RadialItem::heal,
+    RadialItem::load,
+    RadialItem::stop,
+    RadialItem::info,
+    RadialItem::type,
+    RadialItem::unload,
+    RadialItem::cloak,
+    RadialItem::guard,
+};
+
 /// Returns a viewport's pixels per point, never below a sliver above 0.
 ///
 /// @param viewport the canvas
@@ -118,6 +135,10 @@ bool item_available(RadialItem item, const RadialAvailability& availability) noe
         return availability.info;
     if (item == RadialItem::type)
         return availability.type;
+    if (item == RadialItem::special)
+        return availability.special;
+    if (item == RadialItem::cloak)
+        return availability.cloak;
     const auto order = radial_order(item);
     return order.has_value() && availability.orders[static_cast<std::size_t>(*order)];
 }
@@ -151,6 +172,11 @@ std::optional<Order> radial_order(RadialItem item) noexcept {
         return Order::unload;
     case RadialItem::guard:
         return Order::guard;
+    case RadialItem::special:
+    case RadialItem::cloak:
+        return std::nullopt;
+    case RadialItem::heal:
+        return Order::heal;
     }
     return std::nullopt;
 }
@@ -172,8 +198,9 @@ Radial make_radial(
     for (std::size_t slot = 0; slot < radial_slot_count; ++slot) {
         const double angle = static_cast<double>(slot) * slot_degrees * pi / 180.0;
         RadialWedge& wedge = radial.wedges[slot];
-        wedge.item = slot_items[slot];
-        if (wedge.item == RadialItem::blast && !availability.blast_slot_shows_blast)
+        const bool kingdoms = viewport.game == Game::kingdoms;
+        wedge.item = (kingdoms ? kingdoms_slots : slot_items)[slot];
+        if (!kingdoms && wedge.item == RadialItem::blast && !availability.blast_slot_shows_blast)
             wedge.item = RadialItem::load;
         wedge.available = item_available(wedge.item, availability);
         wedge.default_item =

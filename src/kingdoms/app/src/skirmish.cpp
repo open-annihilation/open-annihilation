@@ -750,6 +750,8 @@ struct Setup {
     std::size_t snapshot_tick{};
     bool presenting{};
     std::optional<formats::gui::Widget> panel_root{};
+    /// The faction screen stem, such as araingame. Empty before the panels load.
+    std::string faction_screen{};
     std::unique_ptr<MenuInput> panel_layout{};
     static constexpr size_t normal_cursor = 19;
     std::array<oa_ref32, normal_cursor + 2> cursors{};
@@ -4054,6 +4056,7 @@ std::string load_battle_panels(Setup& setup) {
         return "Could not read the desktop in " + stem + ".";
     root.width = setup.window_width;
     root.height = setup.window_height;
+    setup.faction_screen = stem;
     setup.panel_layout = std::make_unique<MenuInput>(root);
     setup.panel_layout->align_battle(root);
     setup.panel_root = std::move(root);
@@ -13881,7 +13884,25 @@ struct BattleGesture {
                 *state.report << " target slot "
                               << state.pieces.hooks.unit_for_ref(&state, order->target)->slot_index;
             *state.report << '\n';
+            int queued = 0;
+            for (uint32_t ref = unit.node_list; ref != 0 && queued < 8;) {
+                const auto* node = state.formations.order(ref);
+                if (node == nullptr)
+                    break;
+                ++queued;
+                ref = node->next;
+            }
+            if (queued > 1)
+                *state.report << "Order queue count " << queued << '\n';
         });
+        // Shift while the order is given is the queue bit on the pointer.
+        // Control is FORCE: it is the other bit the same pointer carries.
+        constexpr uint32_t shift_bit = 4;
+        constexpr uint32_t control_bit = 8;
+        if (state.game.mouse_keys & shift_bit)
+            *state.report << "Order queue bit\n";
+        if (state.game.mouse_keys & control_bit)
+            *state.report << "Order force bit\n";
     }
 
     /// Sends the cursor code selected by the command picker to the input dispatcher.
@@ -14010,15 +14031,19 @@ static void apply_battle_input(Setup& state, const MenuEvent& event) {
             code = first + (code - 'a');
         }
         const auto binding = state.keys.find(code);
-        const auto action = binding.substr(0, binding.find_first_of(" \t"));
+        // The monarch key is "SelectUnits Monarch, TrackUnit". The selection is
+        // the first command. TrackUnit is the follow control and has no handler
+        // on this path, so a comma must not drop the selection.
+        const auto comma = binding.find(',');
+        const auto head = binding.substr(0, comma);
+        const auto action = head.substr(0, head.find_first_of(" \t"));
         const bool unit_key = same_name(action, "UnitCommand");
-        const bool filter_key =
-            binding.find(',') == std::string_view::npos &&
-            (same_name(action, "SelectUnits") || same_name(action, "SelectUnitsAdd") ||
-             same_name(action, "SelectUnitsOnScreen") ||
-             same_name(action, "SelectUnitsOnScreenAdd") ||
-             same_name(action, "SelectAllUnitsSelectedType") ||
-             same_name(action, "SelectUnitsOnScreenSelectedType"));
+        const bool filter_key = same_name(action, "SelectUnits") ||
+                                same_name(action, "SelectUnitsAdd") ||
+                                same_name(action, "SelectUnitsOnScreen") ||
+                                same_name(action, "SelectUnitsOnScreenAdd") ||
+                                same_name(action, "SelectAllUnitsSelectedType") ||
+                                same_name(action, "SelectUnitsOnScreenSelectedType");
         const bool numbered_key =
             same_name(action, "CreateSquad") || same_name(action, "RetrieveSquad") ||
             same_name(action, "RetrieveSquadAdd") || same_name(action, "MapBookmarkStore") ||
@@ -14028,9 +14053,17 @@ static void apply_battle_input(Setup& state, const MenuEvent& event) {
             same_name(binding, "ClearChat") || same_name(binding, "ToggleDamageBars") ||
             (state.panel_root && state.panel_selection.count && unit_key)) {
             BattleGesture input(state);
-            state.pending_key = code;
             state.commands.state.desktop = &input.desktop;
-            state.hooks.dispatch_keys(&state);
+            if (filter_key && comma != std::string_view::npos) {
+                char line[500];
+                const std::size_t count = std::min(head.size(), sizeof line - 1);
+                std::memcpy(line, head.data(), count);
+                line[count] = '\0';
+                (void)ui::console::console_exec_typed_line(state.commands.state, line, 0);
+            } else {
+                state.pending_key = code;
+                state.hooks.dispatch_keys(&state);
+            }
             state.commands.state.desktop = nullptr;
             if (unit_key)
                 *state.report << binding << " mode " << +game.order_mode << '\n';
@@ -14162,6 +14195,92 @@ static void apply_battle_input(Setup& state, const MenuEvent& event) {
     ui::hud::render_dispatch_view_input(
         input.desktop, video::video_scale_display_clock(state.display, clock), false, input.dragging
     );
+}
+
+int32_t installed_key_for_command(const LiveBattle& battle, const char* command) {
+    if (battle.state == nullptr || command == nullptr || command[0] == '\0')
+        return 0;
+    const auto want = std::string_view(command);
+    const auto& keys = battle.state->keys;
+    int32_t prefix = 0;
+    for (std::size_t i = 0; i < keys.count; ++i) {
+        const auto& row = keys.rows[i];
+        const auto stored = std::string_view(row.command);
+        if (stored == want)
+            return row.code;
+        if (prefix != 0 || stored.size() <= want.size() || !stored.starts_with(want))
+            continue;
+        const char next = stored[want.size()];
+        if (next == ' ' || next == ',' || next == ';' || next == '\t')
+            prefix = row.code;
+    }
+    return prefix;
+}
+
+void set_battle_modifiers(LiveBattle& battle, bool order_shift, bool select_shift, bool control) {
+    if (battle.state == nullptr || battle.state->walk_state.keyboard == nullptr)
+        return;
+    // 0 and 1 are no armed command. QUEUE shifts an order; ADD shifts a selection.
+    const int mode = battle.state->game.order_mode;
+    const bool armed = mode != 0 && mode != 1;
+    auto& keys = *battle.state->walk_state.keyboard;
+    keys.update(menu_keys::left_shift, armed ? order_shift : select_shift);
+    keys.update(menu_keys::left_ctrl, control);
+}
+
+oa::ui::touch_hud::RadialAvailability battle_order_availability(const LiveBattle& battle) {
+    oa::ui::touch_hud::RadialAvailability availability{};
+    if (battle.state == nullptr)
+        return availability;
+    const Setup& state = *battle.state;
+    bool any = false;
+    bool heal = true;
+    bool cloak = false;
+    visit_selected(const_cast<Setup&>(state), [&](const KingdomsUnit& unit) {
+        any = true;
+        const KingdomsUnitDef* definition = unit_definition(const_cast<Setup*>(&state), unit);
+        if (definition == nullptr) {
+            heal = false;
+            return;
+        }
+        const uint32_t caps = definition->capability_flags;
+        namespace hud = oa::ui::touch_hud;
+        auto allow = [&](hud::Order order, uint32_t flag) {
+            if (caps & flag)
+                availability.orders[static_cast<std::size_t>(order)] = true;
+        };
+        allow(hud::Order::move, OA_KINGDOMS_CAP_CAN_MOVE);
+        allow(hud::Order::attack, OA_KINGDOMS_CAP_WEAPON1);
+        allow(hud::Order::patrol, OA_KINGDOMS_CAP_CAN_PATROL);
+        allow(hud::Order::guard, OA_KINGDOMS_CAP_CAN_GUARD);
+        allow(hud::Order::stop, OA_KINGDOMS_CAP_CAN_STOP);
+        allow(hud::Order::blast, OA_KINGDOMS_CAP_CAN_DGUN);
+        allow(hud::Order::load, OA_KINGDOMS_CAP_CAN_TRANSPORT);
+        allow(hud::Order::unload, OA_KINGDOMS_CAP_CAN_TRANSPORT);
+        allow(hud::Order::capture, OA_KINGDOMS_CAP_CAN_CAPTURE);
+        allow(hud::Order::reclaim, OA_KINGDOMS_CAP_CAN_RECLAIM);
+        if (caps & OA_KINGDOMS_CAP_BUILDER)
+            availability.orders[static_cast<std::size_t>(hud::Order::repair)] = true;
+        else
+            heal = false;
+        if (caps & OA_KINGDOMS_CAP_CAN_DGUN)
+            availability.special = true;
+        if (definition->cloak_cost > 0.0f)
+            cloak = true;
+    });
+    if (!any)
+        heal = false;
+    availability.orders[static_cast<std::size_t>(oa::ui::touch_hud::Order::heal)] = heal;
+    availability.cloak = cloak;
+    availability.info = any;
+    availability.type = any;
+    return availability;
+}
+
+const char* battle_faction_screen(const LiveBattle& battle) {
+    if (battle.state == nullptr || battle.state->faction_screen.empty())
+        return "";
+    return battle.state->faction_screen.c_str();
 }
 
 BattleAction

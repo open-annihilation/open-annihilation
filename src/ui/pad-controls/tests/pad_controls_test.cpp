@@ -1508,6 +1508,32 @@ void library_buttons_in_the_menus() {
     }
 }
 
+/// SDL's button numbers and the grip keys reach the same physical buttons.
+void sdl_buttons_and_grip_keys() {
+    using pad::PadButton;
+    using pad::PadType;
+    OA_CHECK(pad::button_of(pad::gamepad_south, PadType::standard) == PadButton::a);
+    OA_CHECK(pad::button_of(pad::gamepad_right_paddle1, PadType::standard) == PadButton::r4);
+    OA_CHECK(pad::button_of(pad::gamepad_left_paddle1, PadType::standard) == PadButton::l4);
+    OA_CHECK(pad::button_of(pad::gamepad_right_paddle2, PadType::standard) == PadButton::r5);
+    OA_CHECK(pad::button_of(pad::gamepad_left_paddle2, PadType::standard) == PadButton::l5);
+    OA_CHECK(!pad::button_of(pad::gamepad_guide, PadType::standard).has_value());
+    OA_CHECK(!pad::button_of(pad::gamepad_misc1, PadType::standard).has_value());
+    OA_CHECK(!pad::button_of(pad::gamepad_misc2, PadType::standard).has_value());
+    OA_CHECK(pad::button_of(pad::gamepad_misc2, PadType::steam_deck) == PadButton::right_pad);
+    OA_CHECK(
+        pad::button_of(pad::gamepad_misc3, PadType::steam_deck) == PadButton::left_stick_touch
+    );
+    OA_CHECK(
+        pad::button_of(pad::gamepad_misc4, PadType::steam_deck) == PadButton::right_stick_touch
+    );
+    OA_CHECK(pad::grip_of_key(pad::grip_key_r4) == PadButton::r4);
+    OA_CHECK(pad::grip_of_key(pad::grip_key_r5) == PadButton::r5);
+    OA_CHECK(pad::grip_of_key(pad::grip_key_l4) == PadButton::l4);
+    OA_CHECK(pad::grip_of_key(pad::grip_key_l5) == PadButton::l5);
+    OA_CHECK(!pad::grip_of_key(0).has_value());
+}
+
 } // namespace
 
 /// Runs the checks.
@@ -1537,6 +1563,7 @@ int main() {
     mirror_swaps_the_sides();
     view_is_information_in_the_menus();
     library_buttons_in_the_menus();
+    sdl_buttons_and_grip_keys();
     layer_follows_what_is_held();
     chords_for_every_badge();
     effective_scheme_needs_a_pointer();

@@ -48,6 +48,8 @@ struct MenuEvent {
     bool double_click{};      ///< second click of a double click
     float notches{};          ///< vertical wheel travel, positive towards the top
     bool primary{};           ///< Control or Command was held for this key
+    bool finger{};            ///< the press, release or move came from a finger
+    bool released{};          ///< a gamepad button came up (kind stays pad)
 };
 
 } // namespace oa::kingdoms::app

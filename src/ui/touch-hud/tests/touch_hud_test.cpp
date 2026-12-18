@@ -339,6 +339,7 @@ void orders_have_their_panel_names() {
         "CAPTURE",
         "LOAD",
         "UNLOAD",
+        "HEAL",
     };
     for (std::size_t order = 0; order < hud::order_count; ++order) {
         OA_CHECK(hud::order_name(static_cast<hud::Order>(order)) == names[order]);

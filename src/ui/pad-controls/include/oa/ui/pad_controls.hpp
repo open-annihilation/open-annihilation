@@ -1042,4 +1042,56 @@ struct GlyphSpec {
 /// @return how its glyph is drawn
 [[nodiscard]] GlyphSpec glyph_spec(PadButton button, GlyphStyle style) noexcept;
 
+// ---- SDL's gamepad button numbers, without including SDL --------------------------
+
+/// SDL_GAMEPAD_BUTTON_SOUTH. The numbers below are SDL's, checked against SDL where it is used.
+inline constexpr uint8_t gamepad_south = 0;
+inline constexpr uint8_t gamepad_east = 1;
+inline constexpr uint8_t gamepad_west = 2;
+inline constexpr uint8_t gamepad_north = 3;
+inline constexpr uint8_t gamepad_back = 4;
+inline constexpr uint8_t gamepad_guide = 5;
+inline constexpr uint8_t gamepad_start = 6;
+inline constexpr uint8_t gamepad_left_stick = 7;
+inline constexpr uint8_t gamepad_right_stick = 8;
+inline constexpr uint8_t gamepad_left_shoulder = 9;
+inline constexpr uint8_t gamepad_right_shoulder = 10;
+inline constexpr uint8_t gamepad_dpad_up = 11;
+inline constexpr uint8_t gamepad_dpad_down = 12;
+inline constexpr uint8_t gamepad_dpad_left = 13;
+inline constexpr uint8_t gamepad_dpad_right = 14;
+inline constexpr uint8_t gamepad_misc1 = 15;
+inline constexpr uint8_t gamepad_right_paddle1 = 16;
+inline constexpr uint8_t gamepad_left_paddle1 = 17;
+inline constexpr uint8_t gamepad_right_paddle2 = 18;
+inline constexpr uint8_t gamepad_left_paddle2 = 19;
+inline constexpr uint8_t gamepad_touchpad = 20;
+inline constexpr uint8_t gamepad_misc2 = 21;
+inline constexpr uint8_t gamepad_misc3 = 22;
+inline constexpr uint8_t gamepad_misc4 = 23;
+/// The key Open Annihilation's Steam Input layout sends for R4 (SDLK_F13).
+inline constexpr int32_t grip_key_r4 = 0x40000068;
+/// The key the layout sends for R5 (SDLK_F14).
+inline constexpr int32_t grip_key_r5 = 0x40000069;
+/// The key the layout sends for L4 (SDLK_F15).
+inline constexpr int32_t grip_key_l4 = 0x4000006a;
+/// The key the layout sends for L5 (SDLK_F16).
+inline constexpr int32_t grip_key_l5 = 0x4000006b;
+
+/// Returns the physical button a gamepad button is. The Steam Deck's own controls report the
+/// left trackpad's press as the touchpad button, the right one's as MISC2 and the sticks'
+/// touches as MISC3 (left) and MISC4 (right). On other pads those buttons are left alone, as
+/// are Guide and MISC1.
+///
+/// @param button SDL's gamepad button number
+/// @param type the pad's type
+/// @return the physical button, or none for a button the controls do not read
+[[nodiscard]] std::optional<PadButton> button_of(uint8_t button, PadType type) noexcept;
+
+/// Returns the grip a key of Open Annihilation's Steam Input layout stands for.
+///
+/// @param key the key code (SDLK_F13 through SDLK_F16)
+/// @return R4 for F13, R5 for F14, L4 for F15, L5 for F16; none for another key
+[[nodiscard]] std::optional<PadButton> grip_of_key(int32_t key) noexcept;
+
 } // namespace oa::ui::pad_controls

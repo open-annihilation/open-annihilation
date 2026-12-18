@@ -27,6 +27,7 @@
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/kingdoms/ui/touch.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/settings/settings.hpp"
 
@@ -96,6 +97,22 @@ struct Runtime {
     GroundPicture ground{};
     bool match_completed{};
     bool showing_battle{};
+    /// A finger has landed during this battle, so the touch overlay stays up.
+    bool touch_finger{};
+    /// A gamepad button or a grip key has been used during this battle.
+    bool touch_pad{};
+    /// The overlay screen last reported, or null before the first one.
+    const char* touch_screen{};
+    /// The overlay scale last reported, in thousandths.
+    int32_t touch_scale{};
+    /// The shared overlay for this battle.
+    oa::kingdoms::ui::touch::Overlay touch{};
+    /// The overlay is holding Shift or Ctrl in the battle (a latch or FORCE).
+    bool touch_modifiers_held{};
+    /// The left-handed preferences have been read for this run.
+    bool touch_hand_read{};
+    bool touch_left{};
+    bool pad_left{};
     /// Recording this run is watching. Empty while the player is in the battle.
     std::filesystem::path play_demo{};
     /// F2 is showing the playback menu over the battle.

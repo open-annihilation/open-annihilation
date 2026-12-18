@@ -27,6 +27,12 @@ using oa::ui::display_layout::MatchLayout;
 using oa::ui::display_layout::Point;
 using oa::ui::display_layout::Rect;
 
+/// Which game's controls a viewport lays out. The default keeps the existing layout.
+enum class Game : uint8_t {
+    total_annihilation, ///< the controls beside the 3.1c HUD
+    kingdoms,           ///< the flow map's places on a Kingdoms battle
+};
+
 /// Window classes the controls are laid out for.
 enum class DeviceClass : uint8_t {
     tablet, ///< the 3.1c HUD with the thumb column, group bar and right rail beside it
@@ -57,10 +63,17 @@ struct Viewport {
     Insets safe{};                           ///< canvas pixels to keep clear on each side
     DeviceClass device{DeviceClass::tablet}; ///< the layout to use
     bool left_handed{};                      ///< mirror the controls left to right
+    Game game{Game::total_annihilation};     ///< which game's places to lay out
     /// The match layout the overlays go beside: on a tablet its chrome (left, top, bottom,
     /// hud_width, bottom_bar_y()); on a phone its battlefield is the whole canvas.
     MatchLayout chrome{};
 };
+
+/// Returns the Kingdoms scale in thousandths: the window over the 640 by 480 design, at most twice.
+///
+/// @param viewport the window, in canvas pixels
+/// @return the scale, at least 1 and at most 2000
+[[nodiscard]] int kingdoms_scale(const Viewport& viewport) noexcept;
 
 /// The latching modifiers.
 enum class Latch : uint8_t {
@@ -157,11 +170,12 @@ enum class Order : uint8_t {
     capture, ///< CAPTURE
     load,    ///< LOAD
     unload,  ///< UNLOAD
+    heal,    ///< HEAL (Kingdoms' order rail and order ring)
 };
 /// The number of orders.
-inline constexpr std::size_t order_count = 11;
+inline constexpr std::size_t order_count = 12;
 /// Returns the order panel name the engine's arm_match_command and order_command_available take:
-/// MOVE, ATTACK, PATROL, DEFEND, STOP, BLAST, RECLAIM, REPAIR, CAPTURE, LOAD, UNLOAD.
+/// MOVE, ATTACK, PATROL, DEFEND, STOP, BLAST, RECLAIM, REPAIR, CAPTURE, LOAD, UNLOAD, HEAL.
 ///
 /// @param order the order
 /// @return its order panel name
@@ -211,8 +225,12 @@ enum class RadialItem : uint8_t {
     repair,  ///< slot 9 (assist)
     unload,  ///< slot 10
     guard,   ///< slot 11
+    special, ///< Kingdoms' order ring, in place of the shared blast slot
+    heal,    ///< Kingdoms' order ring
+    cloak,   ///< Kingdoms' order ring
 };
-/// The number of wedges the radial has.
+/// The number of wedges the radial has. Kingdoms uses its own twelve when Viewport::game is
+/// kingdoms; the list above is the default game's, and blast and load still share its slot 3.
 inline constexpr std::size_t radial_slot_count = 12;
 /// Returns the order a radial item arms; none for info and type.
 ///
@@ -246,6 +264,8 @@ struct RadialAvailability {
     bool info{};                              ///< Info: a unit under the point or one selected
     bool type{};                              ///< Type: an own unit under the point
     bool blast_slot_shows_blast{};            ///< else the shared slot shows Load
+    bool special{};                           ///< Kingdoms' special wedge
+    bool cloak{};                             ///< Kingdoms' cloak wedge
     std::optional<RadialItem> default_item{}; ///< what a plain tap would give, ringed
 };
 
@@ -547,7 +567,8 @@ struct HudState {
     bool force_touch{}; ///< a finger holds the FORCE chip (the touch dispatcher writes it)
     /// An order is armed or a building waits to be placed: the pad's right button takes it back.
     bool armed_or_placing{};
-    bool right_click_interface{}; ///< the 3.1c right-click interface is chosen
+    bool right_click_interface{};        ///< the 3.1c right-click interface is chosen
+    Game game{Game::total_annihilation}; ///< which game's labels to draw (MONARCH for centre)
 };
 
 /// What the controls cover, and where the placed regions go on a phone.
@@ -573,6 +594,10 @@ struct Frame {
     /// The battlefield less the controls: where the message log, the chat line, the kill board
     /// and the other battlefield overlays go while touch controls are on.
     Rect clear{};
+    /// Kingdoms: the grown side panel, still on the right. Empty for the default game.
+    Rect side_panel{};
+    /// Kingdoms: the grown bottom bar. Empty for the default game. Not a control.
+    Rect bottom_bar{};
 };
 
 /// Returns how many phone rail slots fit the viewport, MORE included (at most

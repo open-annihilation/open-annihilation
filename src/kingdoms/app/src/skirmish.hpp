@@ -11,6 +11,7 @@
 #include "oa/kingdoms/app/finish.hpp"
 #include "oa/kingdoms/sim/scenario/mission_state.hpp"
 #include "oa/kingdoms/platform/options.hpp"
+#include "oa/ui/touch_hud.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -234,6 +235,36 @@ prepare_skirmish_resume(LiveBattle& battle, const char* path);
 /// @return a request from the active dialog, if any
 [[nodiscard]] BattleAction
 battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages);
+
+/// The installed key for a command. An exact command wins. Otherwise the first
+/// command that continues with a space, comma, semicolon or tab. Squad 1 does
+/// not match squad 10.
+///
+/// @param battle the match whose key table is loaded
+/// @param command the command text
+/// @return the key code, or zero when the table has no such command
+[[nodiscard]] int32_t installed_key_for_command(const LiveBattle& battle, const char* command);
+
+/// Holds or releases Shift and Ctrl for the battle's own key and pointer path.
+///
+/// @param[in,out] battle the match
+/// @param shift Shift is down
+/// @param control Ctrl is down
+void set_battle_modifiers(LiveBattle& battle, bool order_shift, bool select_shift, bool control);
+
+/// Fills the order ring from the live selection. An empty selection greys every wedge.
+/// Heal is offered only when every selected unit can build. Cloak needs a cloak cost.
+///
+/// @param battle the match
+/// @return the wedges the selection can use
+[[nodiscard]] oa::ui::touch_hud::RadialAvailability
+battle_order_availability(const LiveBattle& battle);
+
+/// The faction screen the battle loaded, such as `araingame`.
+///
+/// @param battle the match
+/// @return the screen stem, or an empty string before the panels load
+[[nodiscard]] const char* battle_faction_screen(const LiveBattle& battle);
 
 /// Reserves the session that receives the loaded match after Start.
 /// @param options active Kingdoms preferences

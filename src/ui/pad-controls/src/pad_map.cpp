@@ -7,6 +7,70 @@
 
 namespace oa::ui::pad_controls {
 
+std::optional<PadButton> button_of(uint8_t button, PadType type) noexcept {
+    const bool deck = type == PadType::steam_deck;
+    switch (button) {
+    case gamepad_south:
+        return PadButton::a;
+    case gamepad_east:
+        return PadButton::b;
+    case gamepad_west:
+        return PadButton::x;
+    case gamepad_north:
+        return PadButton::y;
+    case gamepad_back:
+        return PadButton::view;
+    case gamepad_start:
+        return PadButton::menu;
+    case gamepad_left_stick:
+        return PadButton::l3;
+    case gamepad_right_stick:
+        return PadButton::r3;
+    case gamepad_left_shoulder:
+        return PadButton::l1;
+    case gamepad_right_shoulder:
+        return PadButton::r1;
+    case gamepad_dpad_up:
+        return PadButton::dpad_up;
+    case gamepad_dpad_right:
+        return PadButton::dpad_right;
+    case gamepad_dpad_down:
+        return PadButton::dpad_down;
+    case gamepad_dpad_left:
+        return PadButton::dpad_left;
+    case gamepad_right_paddle1:
+        return PadButton::r4;
+    case gamepad_left_paddle1:
+        return PadButton::l4;
+    case gamepad_right_paddle2:
+        return PadButton::r5;
+    case gamepad_left_paddle2:
+        return PadButton::l5;
+    case gamepad_touchpad:
+        return PadButton::left_pad;
+    case gamepad_misc2:
+        return deck ? std::optional{PadButton::right_pad} : std::nullopt;
+    case gamepad_misc3:
+        return deck ? std::optional{PadButton::left_stick_touch} : std::nullopt;
+    case gamepad_misc4:
+        return deck ? std::optional{PadButton::right_stick_touch} : std::nullopt;
+    default:
+        return std::nullopt;
+    }
+}
+
+std::optional<PadButton> grip_of_key(int32_t key) noexcept {
+    if (key == grip_key_r4)
+        return PadButton::r4;
+    if (key == grip_key_r5)
+        return PadButton::r5;
+    if (key == grip_key_l4)
+        return PadButton::l4;
+    if (key == grip_key_l5)
+        return PadButton::l5;
+    return std::nullopt;
+}
+
 namespace {
 
 /// The minimum trackpads for the trackpads scheme: a pointer pad and a camera pad.

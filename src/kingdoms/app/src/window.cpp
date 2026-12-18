@@ -296,14 +296,18 @@ namespace {
 /// The menu's event for an SDL event already in the frame's coordinates;
 /// false for an event the menu does not take.
 [[nodiscard]] bool menu_event(const SDL_Event& event, MenuEvent& made) noexcept {
+    made.finger = false;
     switch (event.type) {
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
         made.kind = MenuEvent::Kind::pad;
+        made.released = event.type == SDL_EVENT_GAMEPAD_BUTTON_UP;
         made.key = event.gbutton.button;
         return true;
     case SDL_EVENT_FINGER_DOWN:
     case SDL_EVENT_FINGER_MOTION:
     case SDL_EVENT_FINGER_UP:
+        made.finger = true;
         made.kind = event.type == SDL_EVENT_FINGER_DOWN ? MenuEvent::Kind::press
                     : event.type == SDL_EVENT_FINGER_UP ? MenuEvent::Kind::release
                                                         : MenuEvent::Kind::move;

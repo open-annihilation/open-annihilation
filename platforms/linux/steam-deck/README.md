@@ -58,6 +58,10 @@ Annihilation: Kingdoms, and this folder adds no second program:
 The suite case `linux-amd64-headless-start` starts Total Annihilation only.
 It is not this start.
 
+In a Kingdoms battle the same grips are QUEUE (F13, R4), FORCE (F14, R5),
+ADD (F15, L4) and the group sheet (F16, L5). A gamepad shows the pad HUD
+until a finger lands, which adds the touch controls and keeps the pad badges.
+
 ## For developers
 
 `cmake --build <build folder> --target oa-steam-deck-files` makes the

@@ -93,81 +93,34 @@ pc::PadType reported_type(SDL_GamepadType type) noexcept {
     }
 }
 
-/// Returns the physical button a gamepad button is. The Steam Deck's own controls report the
-/// left trackpad's press as the touchpad button, the right one's as MISC2 and the sticks'
-/// touches as MISC3 (left) and MISC4 (right); on other pads those buttons mean other things and
-/// are left alone, as are Guide and MISC1 (the system's).
-///
-/// @param button SDL's gamepad button
-/// @param type the pad's type
-/// @return the physical button, or none for a button the controls do not read
-std::optional<pc::PadButton> button_of(uint8_t button, pc::PadType type) noexcept {
-    const bool deck = type == pc::PadType::steam_deck;
-    switch (static_cast<SDL_GamepadButton>(button)) {
-    case SDL_GAMEPAD_BUTTON_SOUTH:
-        return pc::PadButton::a;
-    case SDL_GAMEPAD_BUTTON_EAST:
-        return pc::PadButton::b;
-    case SDL_GAMEPAD_BUTTON_WEST:
-        return pc::PadButton::x;
-    case SDL_GAMEPAD_BUTTON_NORTH:
-        return pc::PadButton::y;
-    case SDL_GAMEPAD_BUTTON_BACK:
-        return pc::PadButton::view;
-    case SDL_GAMEPAD_BUTTON_START:
-        return pc::PadButton::menu;
-    case SDL_GAMEPAD_BUTTON_LEFT_STICK:
-        return pc::PadButton::l3;
-    case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
-        return pc::PadButton::r3;
-    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
-        return pc::PadButton::l1;
-    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
-        return pc::PadButton::r1;
-    case SDL_GAMEPAD_BUTTON_DPAD_UP:
-        return pc::PadButton::dpad_up;
-    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
-        return pc::PadButton::dpad_right;
-    case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
-        return pc::PadButton::dpad_down;
-    case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
-        return pc::PadButton::dpad_left;
-    case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1:
-        return pc::PadButton::r4;
-    case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1:
-        return pc::PadButton::l4;
-    case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2:
-        return pc::PadButton::r5;
-    case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2:
-        return pc::PadButton::l5;
-    case SDL_GAMEPAD_BUTTON_TOUCHPAD:
-        return pc::PadButton::left_pad;
-    case SDL_GAMEPAD_BUTTON_MISC2:
-        return deck ? std::optional{pc::PadButton::right_pad} : std::nullopt;
-    case SDL_GAMEPAD_BUTTON_MISC3:
-        return deck ? std::optional{pc::PadButton::left_stick_touch} : std::nullopt;
-    case SDL_GAMEPAD_BUTTON_MISC4:
-        return deck ? std::optional{pc::PadButton::right_stick_touch} : std::nullopt;
-    default:
-        return std::nullopt;
-    }
-}
-
-/// Returns the grip a key of Open Annihilation's Steam Input layout stands for.
-///
-/// @param key the key
-/// @return R4 for F13, R5 for F14, L4 for F15, L5 for F16; none for another key
-std::optional<pc::PadButton> grip_of_key(SDL_Keycode key) noexcept {
-    if (key == grip_key_r4)
-        return pc::PadButton::r4;
-    if (key == grip_key_r5)
-        return pc::PadButton::r5;
-    if (key == grip_key_l4)
-        return pc::PadButton::l4;
-    if (key == grip_key_l5)
-        return pc::PadButton::l5;
-    return std::nullopt;
-}
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_SOUTH) == pc::gamepad_south);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_EAST) == pc::gamepad_east);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_WEST) == pc::gamepad_west);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_NORTH) == pc::gamepad_north);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_BACK) == pc::gamepad_back);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_GUIDE) == pc::gamepad_guide);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_START) == pc::gamepad_start);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_LEFT_STICK) == pc::gamepad_left_stick);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_RIGHT_STICK) == pc::gamepad_right_stick);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) == pc::gamepad_left_shoulder);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) == pc::gamepad_right_shoulder);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_DPAD_UP) == pc::gamepad_dpad_up);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_DPAD_DOWN) == pc::gamepad_dpad_down);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_DPAD_LEFT) == pc::gamepad_dpad_left);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_DPAD_RIGHT) == pc::gamepad_dpad_right);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_MISC1) == pc::gamepad_misc1);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1) == pc::gamepad_right_paddle1);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_LEFT_PADDLE1) == pc::gamepad_left_paddle1);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2) == pc::gamepad_right_paddle2);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_LEFT_PADDLE2) == pc::gamepad_left_paddle2);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_TOUCHPAD) == pc::gamepad_touchpad);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_MISC2) == pc::gamepad_misc2);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_MISC3) == pc::gamepad_misc3);
+static_assert(static_cast<int>(SDL_GAMEPAD_BUTTON_MISC4) == pc::gamepad_misc4);
+static_assert(SDLK_F13 == pc::grip_key_r4);
+static_assert(SDLK_F14 == pc::grip_key_r5);
+static_assert(SDLK_F15 == pc::grip_key_l4);
+static_assert(SDLK_F16 == pc::grip_key_l5);
 
 /// Returns an axis reading as a fraction of full deflection.
 ///
@@ -248,7 +201,7 @@ bool Runtime::take_pad_event(SDL_Event& event, bool& running) {
         if (pad == nullptr && event.gbutton.which != 0)
             return true;
         const auto button =
-            button_of(event.gbutton.button, pad ? pad->traits.type : pc::PadType::standard);
+            pc::button_of(event.gbutton.button, pad ? pad->traits.type : pc::PadType::standard);
         if (!button)
             return true;
         const RunningScope scope(state.running, running);
@@ -338,7 +291,7 @@ bool Runtime::take_pad_event(SDL_Event& event, bool& running) {
         // with those keys is unchanged without one.
         if (!PadAccess::any_pad_open(*this))
             return false;
-        const auto grip = grip_of_key(event.key.key);
+        const auto grip = pc::grip_of_key(static_cast<int32_t>(event.key.key));
         if (!grip)
             return false;
         auto& state = pad_state();

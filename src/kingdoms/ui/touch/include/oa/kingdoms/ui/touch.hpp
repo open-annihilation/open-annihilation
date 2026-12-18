@@ -1,14 +1,169 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms controls for a touch screen. The library is registered. The behaviour is not in it yet.
+// Kingdoms' battle overlay: the flow map's places and orders on the shared
+// touch and pad controls, and the bridge to the commands the match installed.
 #pragma once
+
+#include "oa/ui/touch_gestures.hpp"
+#include "oa/ui/touch_hud.hpp"
+
+#include <cstdint>
 
 namespace oa::kingdoms::ui::touch {
 
-/// Reports that this library is linked into the program.
+/// The battle window the overlay is laid out on.
+struct View {
+    int width{};
+    int height{};
+    bool left_handed{};    ///< mirror the controls; the side panel stays on the right
+    bool finger{};         ///< a finger has landed in this battle
+    bool pad{};            ///< a gamepad is open; a grip key alone does not open it
+    const char* faction{}; ///< the battle's faction screen while no overlay shows
+};
+
+/// What one event asks the battle to do.
+enum class Effect : uint8_t {
+    none,    ///< the battle's own handling
+    consume, ///< the overlay took the event
+    key,     ///< rewrite the event as an installed command
+    click,   ///< rewrite the event as a pointer button
+};
+
+/// The overlay's answer for one event.
+struct Decision {
+    Effect effect{Effect::none};
+    const char* command{}; ///< installed command text when effect is key
+    bool shift{};          ///< QUEUE, ADD or x5 is held or latched
+    bool control{};        ///< FORCE is held
+    bool right{};          ///< the click is the secondary button
+    bool down{true};       ///< the click went down, rather than up
+};
+
+/// One painted rectangle. Tone 0 is a control, 1 the aimed wedge, 2 the chrome.
+struct Mark {
+    int32_t x{};
+    int32_t y{};
+    int32_t w{};
+    int32_t h{};
+    uint8_t tone{};
+};
+
+/// The overlay for one battle. The shared HUD keeps the latches and the open rings.
+struct Overlay {
+    oa::ui::touch_hud::HudState hud{};
+    oa::ui::touch_hud::Viewport viewport{};
+    oa::ui::touch_hud::Frame frame{};
+    oa::ui::touch_gestures::Recogniser gestures{};
+    const char* screen{};
+    int scale_milli{1};
+    bool active{};
+    bool grips_seen{};
+    bool groups_held{};
+    bool force_held{};
+    bool saw_pinch{};
+    bool pad_open{}; ///< a gamepad button has been used; grip keys count only then
+    oa::ui::touch_hud::RadialAvailability orders{}; ///< which order wedges the selection can use
+    int order_button{-1};
+    int build_button{-1};
+    uint64_t clock_ms{};
+};
+
+/// Lays the overlay out again. Keeps latches and any ring already open.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// @param[in,out] overlay the battle's overlay
+/// @param view the window and which inputs have been used
+void refresh(Overlay& overlay, const View& view) noexcept;
+
+/// The installed command for a control, or null when it is a latch or is left out.
+///
+/// @param control the shared control
+/// @param index the control's index (a group, a phone order, a radial item)
+/// @return the command text, or null
+[[nodiscard]] const char* command_for(oa::ui::touch_hud::Control control, uint8_t index) noexcept;
+
+/// A grip key code: F13 QUEUE, F14 FORCE, F15 ADD, F16 groups. The battle treats it as a grip
+/// only while a gamepad is open.
+///
+/// @param keycode the key the device reported
+/// @return whether it is one of those four
+[[nodiscard]] bool grip_key(int32_t keycode) noexcept;
+
+/// Records which order wedges the current selection can use. A wedge left false is grey and
+/// gives no command.
+///
+/// @param[in,out] overlay the battle's overlay
+/// @param orders the selection's orders
+void set_orders(Overlay& overlay, const oa::ui::touch_hud::RadialAvailability& orders) noexcept;
+
+/// A finger. `phase` is 0 for a move, 1 for a press and 2 for a release.
+///
+/// @param[in,out] overlay the battle's overlay
+/// @param phase 0 move, 1 down, 2 up
+/// @param finger which finger
+/// @param x the column, in window pixels
+/// @param y the row, in window pixels
+/// @return what the battle should do
+[[nodiscard]] Decision on_finger(Overlay& overlay, int phase, int finger, int x, int y) noexcept;
+
+/// A pointer that is not a finger. Moves aim an open ring.
+///
+/// @param[in,out] overlay the battle's overlay
+/// @param phase 0 move, 1 down, 2 up
+/// @param x the column
+/// @param y the row
+/// @return what the battle should do
+[[nodiscard]] Decision on_pointer(Overlay& overlay, int phase, int x, int y) noexcept;
+
+/// A gamepad button, by its SDL number. B and Start are left to the battle.
+///
+/// @param[in,out] overlay the battle's overlay
+/// @param sdl_button the SDL gamepad button
+/// @param down true when the button went down
+/// @param x the pointer column
+/// @param y the pointer row
+/// @return what the battle should do
+[[nodiscard]] Decision on_pad(Overlay& overlay, int sdl_button, bool down, int x, int y) noexcept;
+
+/// A key. Grip keys are the shared latches; any other key is the battle's.
+///
+/// @param[in,out] overlay the battle's overlay
+/// @param keycode the key
+/// @param down true on a press
+/// @return what the battle should do
+[[nodiscard]] Decision on_key(Overlay& overlay, int32_t keycode, bool down) noexcept;
+
+/// Fills `out` with the rectangles to paint. None when the overlay is off.
+///
+/// @param overlay the battle's overlay
+/// @param out the marks
+/// @param cap how many `out` can hold
+/// @return how many marks were written
+[[nodiscard]] int marks(const Overlay& overlay, Mark* out, int cap) noexcept;
+
+/// Paints the controls with the shared painter into a 5-5-5 frame, and into the
+/// snapshot picture when that picture is the same size. A pinch does not change the scale.
+///
+/// @param overlay the battle's overlay
+/// @param pixels the frame samples, bit 15 clear
+/// @param width the frame width
+/// @param height the frame height
+/// @param stride samples from one row to the next
+/// @param picture the snapshot, or null
+/// @param picture_count samples in the snapshot; ignored unless it is width times height
+void paint_frame(
+    const Overlay& overlay,
+    uint16_t* pixels,
+    int width,
+    int height,
+    int stride,
+    uint32_t* picture,
+    int picture_count
+) noexcept;
+
+/// A pinch never changes the battlefield's zoom.
+///
+/// @return false
+[[nodiscard]] bool pinch_zooms() noexcept;
 
 } // namespace oa::kingdoms::ui::touch

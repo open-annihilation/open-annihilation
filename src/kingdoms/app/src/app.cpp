@@ -12,6 +12,7 @@
 
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/screens_hud.hpp"
+#include "oa/kingdoms/ui/touch.hpp"
 
 #include "oa/app/mod_profile.hpp"
 #include "oa/data/limits.hpp"
@@ -60,6 +61,7 @@
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/ui/engine_settings.hpp"
 #include "oa/ui/settings/settings.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
@@ -1119,6 +1121,20 @@ void maybe_iron_plague_notice(Runtime& runtime) {
     }
 }
 
+/// A battle size that is a phone's: shorter than a tablet, 393 or more on its
+/// short side and at least twice as long as it is short. 852 by 393 is one;
+/// 800 by 479 is not.
+///
+/// @param width the battle width
+/// @param height the battle height
+/// @return true for a phone-sized battle
+bool phone_battle_size(int width, int height) noexcept {
+    const int short_side = std::min(width, height);
+    const int long_side = std::max(width, height);
+    return short_side < oa::ui::touch_hud::phone_short_side_points && short_side >= 393 &&
+           long_side >= short_side * 2;
+}
+
 bool open_main_menu(Runtime& runtime, bool earlier) {
     runtime.story.reset();
     runtime.battle.reset();
@@ -1191,10 +1207,16 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
     const auto viewport = runtime.overlay.viewport();
     const int limit = oa::app::GroundView::texture_limit;
     const int extent = std::max({limit, viewport.x, viewport.y});
-    runtime.ground.viewport.emplace(
-        std::max(runtime.screen.width, viewport.x * limit / extent),
-        std::max(runtime.screen.height, viewport.y * limit / extent)
-    );
+    int view_width = std::max(runtime.screen.width, viewport.x * limit / extent);
+    int view_height = std::max(runtime.screen.height, viewport.y * limit / extent);
+    // A phone battle is shorter than the menu. The shell's viewport is at least
+    // the menu height, so the requested size is the one the launch carried.
+    if (runtime.launch != nullptr &&
+        phone_battle_size(runtime.launch->match_width, runtime.launch->match_height)) {
+        view_width = runtime.launch->match_width;
+        view_height = runtime.launch->match_height;
+    }
+    runtime.ground.viewport.emplace(view_width, view_height);
     if (!runtime.demo) {
         const auto request = settings::current_request();
         runtime.hover.open(*runtime.store, runtime.root);
@@ -1734,6 +1756,8 @@ bool headless_event(
 ) {
     namespace automation = oa::app::automation;
     made.right = false;
+    made.finger = false;
+    made.released = false;
     if (event.has_point && event.space != automation::PointSpace::game) {
         fail(runtime, "A run without a window takes points in the game's space only.");
         return false;
@@ -1748,16 +1772,23 @@ bool headless_event(
         made.notches = static_cast<float>(event.wheel_y);
         return true;
     case automation::InputKind::pad_down:
+    case automation::InputKind::pad_up:
         made.kind = MenuEvent::Kind::pad;
+        made.released = event.kind == automation::InputKind::pad_up;
         made.key = static_cast<int32_t>(event.pad);
         return true;
     case automation::InputKind::finger_down:
         made.kind = MenuEvent::Kind::press;
+        made.finger = true;
         return true;
     case automation::InputKind::finger_up:
         made.kind = MenuEvent::Kind::release;
+        made.finger = true;
         return true;
     case automation::InputKind::finger_move:
+        made.kind = MenuEvent::Kind::move;
+        made.finger = true;
+        return true;
     case automation::InputKind::pointer_move:
         made.kind = MenuEvent::Kind::move;
         return true;
@@ -2522,6 +2553,9 @@ bool settings_event(settings::Overlay& overlay, const MenuEvent& event, BattleKe
     if (event.kind == MenuEvent::Kind::press)
         return overlay.touch(event.x, event.y);
     if (event.kind == MenuEvent::Kind::pad) {
+        // A release is not a second press. The battle overlay reads it itself.
+        if (event.released)
+            return false;
         switch (static_cast<Button>(event.key)) {
         case Button::a:
             return overlay.pad(PadButton::accept);
@@ -2826,6 +2860,15 @@ void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
     runtime.battle = std::move(battle);
     take_menu_pointer(runtime);
     runtime.showing_battle = true;
+    // The snapshot and the overlay use this frame. Only a phone battle leaves
+    // the menu's 640 by 480 canvas; a wider desktop keeps the frame it had.
+    if (!runtime.ground.viewport || !runtime.frame)
+        return;
+    const int width = runtime.ground.viewport->first;
+    const int height = runtime.ground.viewport->second;
+    if (phone_battle_size(width, height) &&
+        (runtime.frame->width() != width || runtime.frame->height() != height))
+        runtime.frame.emplace(width, height);
 }
 
 /// A scripted match spends no frame budget while waiting for the other process.
@@ -3498,9 +3541,9 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
         screen.arrow(false);
     else if (key)
         screen.key(event.key);
-    else if (pad && event.key == static_cast<int32_t>(Button::b))
+    else if (pad && !event.released && event.key == static_cast<int32_t>(Button::b))
         screen.finish(true);
-    else if (pad && event.key == static_cast<int32_t>(Button::a))
+    else if (pad && !event.released && event.key == static_cast<int32_t>(Button::a))
         screen.finish(false);
     if (screen.closed()) {
         if (screen.accepted()) {
@@ -3815,6 +3858,125 @@ bool walk_campaigns(Runtime& runtime) {
     return open_selected_book(runtime, true);
 }
 
+/// Reads the two left-handed preferences once. "1" is on.
+void read_touch_hands(Runtime& runtime) {
+    if (runtime.touch_hand_read)
+        return;
+    runtime.touch_hand_read = true;
+    if (!runtime.preferences_file)
+        return;
+    const oa::platform::preferences::Values values =
+        oa::platform::preferences::load(*runtime.preferences_file);
+    namespace key = oa::ui::engine_settings::key;
+    const auto on = [&](std::string_view name) {
+        const auto found = values.find(std::string(name));
+        return found != values.end() && found->second == "1";
+    };
+    runtime.touch_left = on(key::touch_left_handed);
+    runtime.pad_left = on(key::pad_left_handed);
+}
+
+/// Rewrites an event into an installed key. True when the overlay keeps it.
+bool issue_command(Runtime& runtime, MenuEvent& event, const char* command) {
+    if (command == nullptr || runtime.battle == nullptr)
+        return true;
+    const int32_t code = installed_key_for_command(*runtime.battle, command);
+    if (code == 0)
+        return true;
+    event.kind = MenuEvent::Kind::key;
+    event.key = code;
+    event.finger = false;
+    event.right = false;
+    event.primary = false;
+    event.released = false;
+    return false;
+}
+
+/// Shows the touch or pad overlay and rewrites a hit into the battle's input.
+/// @return true when the overlay consumed the event
+bool route_battle_touch(Runtime& runtime, MenuEvent& event) {
+    namespace touch = oa::kingdoms::ui::touch;
+    if (runtime.battle == nullptr || !runtime.frame)
+        return false;
+    const bool finger = event.finger;
+    const bool pad = event.kind == MenuEvent::Kind::pad;
+    if (finger)
+        runtime.touch_finger = true;
+    // A grip key does not open the pad HUD. F13–F16 are grips only once a pad is open.
+    if (pad)
+        runtime.touch_pad = true;
+    if (!runtime.touch_finger && !runtime.touch_pad)
+        return false;
+    read_touch_hands(runtime);
+    const bool left = runtime.touch_finger ? runtime.touch_left : runtime.pad_left;
+    const touch::View view{
+        runtime.frame->width(),
+        runtime.frame->height(),
+        left,
+        runtime.touch_finger,
+        runtime.touch_pad,
+        battle_faction_screen(*runtime.battle)
+    };
+    touch::refresh(runtime.touch, view);
+    touch::set_orders(runtime.touch, battle_order_availability(*runtime.battle));
+    touch::Decision decision{};
+    const int x = event.kind == MenuEvent::Kind::pad ? runtime.battle_x : event.x;
+    const int y = event.kind == MenuEvent::Kind::pad ? runtime.battle_y : event.y;
+    if (pad)
+        decision = touch::on_pad(runtime.touch, event.key, !event.released, x, y);
+    else if (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)
+        decision = touch::on_key(runtime.touch, event.key, event.kind == MenuEvent::Kind::key);
+    else if (
+        event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
+        event.kind == MenuEvent::Kind::release
+    ) {
+        const int phase = event.kind == MenuEvent::Kind::move    ? 0
+                          : event.kind == MenuEvent::Kind::press ? 1
+                                                                 : 2;
+        decision = finger ? touch::on_finger(runtime.touch, phase, 0, event.x, event.y)
+                          : touch::on_pointer(runtime.touch, phase, event.x, event.y);
+    }
+    touch::refresh(runtime.touch, view);
+    if (runtime.touch.screen != nullptr && runtime.touch.screen[0] == 'o' &&
+        (runtime.touch_screen != runtime.touch.screen ||
+         runtime.touch_scale != runtime.touch.scale_milli)) {
+        runtime.touch_screen = runtime.touch.screen;
+        runtime.touch_scale = runtime.touch.scale_milli;
+        runtime.pending.push_back(
+            std::string("OA screen ") + runtime.touch.screen + " scale " +
+            std::to_string(runtime.touch.scale_milli)
+        );
+        runtime.pending.push_back(
+            touch::pinch_zooms() ? "Touch pinch zoom on" : "Touch pinch zoom off"
+        );
+    }
+    const bool pass_modifiers = decision.effect != touch::Effect::key;
+    const auto& latches = runtime.touch.hud.latches;
+    namespace hud = oa::ui::touch_hud;
+    const bool queued = latches.active(hud::Latch::queue) || latches.active(hud::Latch::times_five);
+    const bool order_shift = pass_modifiers && queued;
+    const bool select_shift = pass_modifiers && latches.active(hud::Latch::add);
+    const bool control = pass_modifiers && decision.control;
+    // With no latch and no FORCE, Shift and Ctrl stay the keyboard's.
+    if (order_shift || select_shift || control || runtime.touch_modifiers_held) {
+        set_battle_modifiers(*runtime.battle, order_shift, select_shift, control);
+        runtime.touch_modifiers_held = order_shift || select_shift || control;
+    }
+    if (decision.effect == touch::Effect::consume)
+        return true;
+    if (decision.effect == touch::Effect::key)
+        return issue_command(runtime, event, decision.command);
+    if (decision.effect == touch::Effect::click) {
+        event.kind = decision.down ? MenuEvent::Kind::press : MenuEvent::Kind::release;
+        event.right = decision.right;
+        event.finger = false;
+        event.x = runtime.battle_x;
+        event.y = runtime.battle_y;
+        return false;
+    }
+    return false;
+}
+
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     if (event.kind == MenuEvent::Kind::wheel) {
@@ -3903,13 +4065,17 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (runtime.chooser)
         return !event.right && chooser_event(runtime, event);
-    const bool pad = event.kind == MenuEvent::Kind::pad;
+    const bool pad = event.kind == MenuEvent::Kind::pad && !event.released;
     const bool pause = (key && event.key == menu_keys::f2) ||
                        (pad && event.key == static_cast<int32_t>(Button::start));
     const bool shortcut =
         key && event.key == ',' &&
         (runtime.keyboard.held(0x199) || runtime.left_command || runtime.right_command);
     if (runtime.showing_battle) {
+        MenuEvent play = event;
+        if (runtime.battle && !battle_menu_open(*runtime.battle) &&
+            route_battle_touch(runtime, play))
+            return true;
         const bool held = runtime.battle && battle_menu_open(*runtime.battle);
         // F2 while a recording is open draws the playback menu.
         if (!runtime.play_demo.empty() && pause && !held)
@@ -3929,7 +4095,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return return_from_battle(runtime);
         if (runtime.battle) {
             // F2 and Start use the same installed command as F1.
-            auto routed = event;
+            auto routed = play;
             if (pause) {
                 routed.kind = MenuEvent::Kind::key;
                 routed.key = menu_keys::f1;
@@ -4628,10 +4794,37 @@ bool receive_input(void* context) {
     return open && !finished(runtime);
 }
 
+/// Paints the touch or pad overlay into the battle frame, and into the ground
+/// picture when that picture is what a headless snapshot writes.
+void paint_touch_overlay(Runtime& runtime) {
+    auto& frame = *runtime.frame;
+    auto& picture = runtime.ground.pixels;
+    const auto wide = static_cast<std::size_t>(frame.width());
+    const auto high = static_cast<std::size_t>(frame.height());
+    const bool same = picture.size() == wide * high;
+    oa::kingdoms::ui::touch::paint_frame(
+        runtime.touch,
+        frame.pixels(),
+        frame.width(),
+        frame.height(),
+        frame.stride(),
+        same ? picture.data() : nullptr,
+        same ? static_cast<int>(picture.size()) : 0
+    );
+}
+
 bool step_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     if (!runtime.showing_battle || !runtime.battle)
         return true;
+    // QUEUE, ADD and FORCE change the pointer for the events just handled.
+    // The battle picture reads Shift while it draws, and that path still has
+    // no order-mark hook, so the latch must be up before the picture runs.
+    // Only what the overlay held is let go: a Shift on the keyboard stays down.
+    if (runtime.touch_modifiers_held) {
+        set_battle_modifiers(*runtime.battle, false, false, false);
+        runtime.touch_modifiers_held = false;
+    }
     std::optional<bool> skirmish_result;
     auto& result = runtime.story ? runtime.story->victory : skirmish_result;
     auto problem = step_battle(
@@ -4646,6 +4839,9 @@ bool step_game(void* context) {
         return false;
     }
     if (problem.empty() && !result) {
+        if (runtime.battle && !battle_menu_open(*runtime.battle) &&
+            (runtime.touch_finger || runtime.touch_pad))
+            paint_touch_overlay(runtime);
         if (runtime.chooser) {
             if (!draw_chooser(runtime, *runtime.frame)) {
                 runtime.failed = true;
@@ -5015,9 +5211,17 @@ int started(const Launch& launch) {
         ui::hud::HudSize size{};
         ui::hud::reset_hud_size(size);
         constexpr int limit = oa::app::GroundView::texture_limit;
-        if (!launch.match_ticks || launch.match_width < static_cast<int>(size.width) ||
-            launch.match_height < static_cast<int>(size.height) || launch.match_width > limit ||
-            launch.match_height > limit) {
+        const int short_side = std::min(launch.match_width, launch.match_height);
+        const int long_side = std::max(launch.match_width, launch.match_height);
+        const bool phone = short_side < oa::ui::touch_hud::phone_short_side_points;
+        // A phone window may be shorter than the 640x480 tablet, as 852x393 is.
+        // A tablet stays at least 640 by 480. Both stay inside the texture limit.
+        const bool phone_ok =
+            phone_battle_size(launch.match_width, launch.match_height) && long_side <= limit;
+        const bool tablet_ok = !phone && launch.match_width >= static_cast<int>(size.width) &&
+                               launch.match_height >= static_cast<int>(size.height) &&
+                               launch.match_width <= limit && launch.match_height <= limit;
+        if (!launch.match_ticks || (!phone_ok && !tablet_ok)) {
             write_problem("A skirmish takes --resolution from 640x480 to 2048x2048.");
             return 2;
         }

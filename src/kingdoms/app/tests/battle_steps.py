@@ -47,9 +47,22 @@ def darien_steps():
     return [door, player, ok, start]
 
 
+def ppm_pixel(data, x, y):
+    """Returns one RGB triple from a binary PPM written by the battle snapshot."""
+    parts = data.split(b"\n", 3)
+    if len(parts) < 4 or parts[0] != b"P6":
+        raise SystemExit("snapshot is not a binary PPM")
+    width, height = (int(word) for word in parts[1].split())
+    if not (0 <= x < width and 0 <= y < height):
+        raise SystemExit(f"pixel {x},{y} is outside {width}x{height}")
+    index = (y * width + x) * 3
+    body = parts[3]
+    return tuple(body[index:index + 3])
+
+
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
           region=None, preferences=None, preferences_file=None, size=(640, 480), menu=None,
-          timeout=60):
+          timeout=60, pixel=None, without=(), extra=(), label_box=None):
     """Pin the entire native PPM and verify the matching report from this run."""
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
@@ -64,14 +77,16 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
         if moves:
             script["moves"] = [dict(tick=t, slot=slot, x=x, z=z) for t, slot, x, z in moves]
         inputs.write_text(json.dumps(script), encoding="utf-8")
-        capture = ["--snapshot", picture] if digest is not None or turned or snapshot or region else []
+        capture = ["--snapshot", picture] if (
+            digest is not None or turned or snapshot or region or pixel is not None or
+            label_box is not None) else []
         profile = native_offline.ensure(preferences_file or home / "preferences.conf")
         if preferences:
             with profile.open("a", encoding="utf-8") as file:
                 for option, value in preferences.items():
                     print(json.dumps(option), json.dumps(str(value)), file=file)
         result = subprocess.run(
-            [*command, "--preferences-file", profile,
+            [*command, *extra, "--preferences-file", profile,
              "--frames", str(len(steps)), "--input-events", inputs, *capture],
             env=dict(os.environ, HOME=folder, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
             capture_output=True, timeout=timeout, check=False,
@@ -82,6 +97,28 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
         for fact in facts:
             if fact not in report:
                 sys.exit(f"{name} missing {fact!r}\n{report}")
+        for fact in without:
+            if fact in report:
+                sys.exit(f"{name} unexpectedly has {fact!r}\n{report}")
+        if pixel is not None:
+            x, y, expected = pixel
+            actual = ppm_pixel(picture.read_bytes(), x, y)
+            if actual != tuple(expected):
+                sys.exit(f"{name} pixel {x},{y} is {actual}, expected {tuple(expected)}")
+        if label_box is not None:
+            box_x, box_y, box_w, box_h, gilt = label_box
+            data = picture.read_bytes()
+            filled = False
+            lettered = False
+            for y in range(box_y, box_y + box_h):
+                for x in range(box_x, box_x + box_w):
+                    sample = ppm_pixel(data, x, y)
+                    if sample == tuple(gilt):
+                        filled = True
+                    elif sum(sample) + 80 < sum(gilt):
+                        lettered = True
+            if not filled or not lettered:
+                sys.exit(f"{name} control {label_box[:4]} filled {filled} lettered {lettered}")
         if turned or snapshot or region:
             from check_native_start import ppm_size, region_digest
 

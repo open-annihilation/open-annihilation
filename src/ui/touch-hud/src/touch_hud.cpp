@@ -29,6 +29,7 @@ constexpr std::array<std::string_view, order_count> order_names{
     "CAPTURE",
     "LOAD",
     "UNLOAD",
+    "HEAL",
 };
 
 /// The drawn labels, by Order.
@@ -44,10 +45,11 @@ constexpr std::array<std::string_view, order_count> order_labels{
     "CAPTURE",
     "LOAD",
     "UNLOAD",
+    "HEAL",
 };
 
-/// The number of radial items (blast and load share a slot).
-constexpr std::size_t radial_item_count = 13;
+/// The number of radial items (blast and load share a slot; Kingdoms adds three more).
+constexpr std::size_t radial_item_count = 16;
 
 /// The radial items' labels, by RadialItem.
 constexpr std::array<std::string_view, radial_item_count> radial_labels{
@@ -64,6 +66,9 @@ constexpr std::array<std::string_view, radial_item_count> radial_labels{
     "REPAIR",
     "UNLOAD",
     "GUARD",
+    "SPECIAL",
+    "HEAL",
+    "CLOAK",
 };
 
 /// The radial items' help lines, by RadialItem.
@@ -81,6 +86,9 @@ constexpr std::array<std::string_view, radial_item_count> radial_help{
     "REPAIR: the selection repairs or helps build the unit at the held point.",
     "UNLOAD: the transport unloads at the held point.",
     "GUARD: the selection guards the unit at the held point.",
+    "SPECIAL: the selection's special order at the held point.",
+    "HEAL: the selection heals the unit at the held point.",
+    "CLOAK: turns cloaking on or off.",
 };
 
 /// A word a 3.1c order panel gadget's name holds, and the help line its long press shows.
@@ -91,7 +99,7 @@ struct GadgetHelp {
 
 /// The order panel gadgets' help lines, tried in order: a word that holds another comes
 /// first (MOVEORD before MOVE, UNLOAD before LOAD).
-constexpr std::array<GadgetHelp, 19> gadget_helps{{
+constexpr std::array<GadgetHelp, 20> gadget_helps{{
     {"FIREORD", "Fire orders: tap to step through Hold fire, Return fire and Fire at will."},
     {"MOVEORD", "Move orders: tap to step through Hold position, Maneuver and Roam."},
     {"ONOFF", "On/Off: tap to switch the selected units on or off."},
@@ -111,6 +119,7 @@ constexpr std::array<GadgetHelp, 19> gadget_helps{{
     {"CAPTURE", "CAPTURE: tap to arm it, then tap the unit to capture."},
     {"UNLOAD", "UNLOAD: tap to arm it, then tap where the transport unloads."},
     {"LOAD", "LOAD: tap to arm it, then tap the unit to load."},
+    {"HEAL", "HEAL: tap to arm it, then tap the unit to heal."},
 }};
 
 /// Returns whether a name holds a word, ignoring the name's case.
@@ -595,7 +604,7 @@ std::string_view control_label(Control control, uint8_t index, const HudState& s
     case Control::chat:
         return "CHAT";
     case Control::centre:
-        return "CENTRE";
+        return state.game == Game::kingdoms ? "MONARCH" : "CENTRE";
     case Control::follow:
         return "FOLLOW";
     case Control::next_unit:
@@ -611,6 +620,13 @@ std::string_view control_label(Control control, uint8_t index, const HudState& s
     case Control::zoom_in:
         return "+";
     case Control::order_slot:
+        if (state.game == Game::kingdoms) {
+            constexpr std::array<Order, 6> phone{
+                Order::move, Order::attack, Order::patrol, Order::guard, Order::stop, Order::heal
+            };
+            if (index < phone.size())
+                return order_label(phone[index]);
+        }
         if (index >= state.rail.size())
             return {};
         if (state.rail[index].more)
