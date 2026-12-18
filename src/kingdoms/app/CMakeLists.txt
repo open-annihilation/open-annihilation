@@ -176,7 +176,7 @@ if(BUILD_TESTING)
     oa-formats-gui oa-formats-hpi oa-formats-ota oa-formats-tnt oa-audio-output
     oa-app-automation-input oa-ui-key-bindings oa-ui-settings oa-platform-display-modes
     oa-platform-shims oa-platform-preferences oa-kingdoms-present-surface oa-base-bytes
-    oa-test-support oa-test-game-data oa-options)
+    oa-sim-trace-stream oa-test-support oa-test-game-data oa-options)
   add_test(NAME kingdoms-app-resume-match-data COMMAND oa-kingdoms-app-resume-match-test)
   oa_kingdoms_game_data_tests(kingdoms-app-resume-match-data)
   set_tests_properties(kingdoms-app-resume-match-data PROPERTIES TIMEOUT 900)

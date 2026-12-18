@@ -329,6 +329,16 @@ constexpr oa::sim::victory::AccountRow<Condition, Kind> victory_accounts[] = {
     {Kind::unit_type_passes_x, "VictoryCondition_UnitTypePassesX"},
     {Kind::unit_type_passes_z, "VictoryCondition_UnitTypePassesZ"},
     {Kind::victory_timer, "VictoryCondition_VictoryTimerRunsOut"},
+    {Kind::commander_killed, "DefeatCondition_CommanderKilled"},
+    {Kind::all_units_killed, "DefeatCondition_AllUnitsKilled"},
+    {Kind::all_units_killed_of_type, "DefeatCondition_AllUnitsKilledOfType"},
+    {Kind::unit_type_killed,
+     "DefeatCondition_UnitTypeKilled",
+     "NumLeftToKill",
+     &Condition::kills_left},
+    {Kind::death_timer, "DefeatCondition_DeathTimerRunsOut"},
+    {Kind::any_unit_passes_x, "DefeatCondition_AnyUnitPassesX"},
+    {Kind::any_unit_passes_z, "DefeatCondition_AnyUnitPassesZ"},
 };
 
 } // namespace

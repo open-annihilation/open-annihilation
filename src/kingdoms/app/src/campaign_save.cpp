@@ -138,23 +138,6 @@ struct Writer {
                 }
             }
         }
-        if (match.pools.empty())
-            return;
-        bank_open_account(&bank, "Summary");
-        if (match.map_path && match.map_path[0])
-            bank_set_text(&bank, "OpenMap", match.map_path);
-        persist::save_write_resume_state(
-            bank,
-            game,
-            match.generator,
-            match.runtime_seed,
-            match.impact_seed,
-            match.units,
-            match.pools,
-            match.shots
-        );
-        if (match.write_resume)
-            match.write_resume(match.context, bank);
     }
 };
 } // namespace

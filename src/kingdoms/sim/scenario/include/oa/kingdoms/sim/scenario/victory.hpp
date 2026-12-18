@@ -281,10 +281,10 @@ sim_test_unit_type_passes_z(Condition& condition, const KingdomsUnit& unit, cons
     const Hooks& hooks
 );
 
-/// Saves a victory condition in its own account.
+/// Saves a victory or defeat condition in its own account.
 ///
-/// KillUnitType saves the remaining kills before Satisfied and Celebrated.
-/// All other victory accounts hold only those two flags.
+/// KillUnitType and UnitTypeKilled save the remaining kills before Satisfied
+/// and Celebrated. Every other account holds only those two flags.
 ///
 /// @param condition victory condition to save
 /// @param[in,out] bank saved game with an account table, left on this condition's account

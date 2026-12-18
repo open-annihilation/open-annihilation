@@ -651,59 +651,6 @@ bool resume_layout_matches(sb::Bank& bank) {
     return alive <= unit_cap && expect == static_cast<uint64_t>(unit_blob);
 }
 
-void save_write_resume_state(
-    sb::Bank& bank,
-    const KingdomsGame& game,
-    uint32_t generator,
-    uint32_t runtime_seed,
-    uint32_t impact_seed,
-    std::span<const KingdomsUnit> units,
-    std::span<const KingdomsPlayerPool> pools,
-    std::span<const KingdomsShot> shots
-) {
-    sb::bank_open_account(&bank, "Resume");
-    sb::bank_set_int(&bank, "Version", resume_account_version);
-    sb::bank_set_int(&bank, "PlayerBytes", static_cast<int32_t>(sizeof(KingdomsPlayer)));
-    sb::bank_set_int(&bank, "PoolBytes", static_cast<int32_t>(sizeof(KingdomsPlayerPool)));
-    sb::bank_set_int(&bank, "ShotBytes", static_cast<int32_t>(sizeof(KingdomsShot)));
-    sb::bank_set_int(&bank, "UnitBytes", static_cast<int32_t>(sizeof(KingdomsUnit)));
-    sb::bank_set_int(&bank, "Generator", signed_word(generator));
-    sb::bank_set_int(&bank, "RuntimeSeed", signed_word(runtime_seed));
-    sb::bank_set_int(&bank, "ImpactSeed", signed_word(impact_seed));
-    sb::bank_set_int(&bank, "WindNext", signed_word(game.wind_next));
-    sb::bank_set_int(&bank, "WindX", game.wind_x);
-    sb::bank_set_int(&bank, "WindY", game.wind_y);
-    sb::bank_set_int(&bank, "WindSpeed", game.wind_speed);
-    sb::bank_set_int(&bank, "WindDir", game.wind_dir);
-    sb::bank_set_int(&bank, "WindChanged", game.wind_changed);
-    sb::bank_set_int(&bank, "ShotCount", static_cast<int32_t>(shots.size()));
-
-    sb::bank_open_blob_name(&bank, "Players");
-    sb::bank_blob_seek(&bank, 0);
-    sb::bank_blob_write(&bank, game.players, sizeof game.players);
-    sb::bank_open_blob_name(&bank, "Pools");
-    sb::bank_blob_seek(&bank, 0);
-    if (!pools.empty())
-        sb::bank_blob_write(&bank, pools.data(), static_cast<uint32_t>(pools.size_bytes()));
-    sb::bank_open_blob_name(&bank, "Shots");
-    sb::bank_blob_seek(&bank, 0);
-    if (!shots.empty())
-        sb::bank_blob_write(&bank, shots.data(), static_cast<uint32_t>(shots.size_bytes()));
-
-    uint32_t alive = 0;
-    for (const auto& unit : units)
-        alive += (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0;
-    sb::bank_open_blob_name(&bank, "Units");
-    sb::bank_blob_seek(&bank, 0);
-    sb::bank_blob_write(&bank, &alive, sizeof alive);
-    for (uint32_t slot = 0; slot < units.size(); ++slot) {
-        if ((units[slot].flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
-            continue;
-        sb::bank_blob_write(&bank, &slot, sizeof slot);
-        sb::bank_blob_write(&bank, &units[slot], sizeof(KingdomsUnit));
-    }
-}
-
 bool save_read_resume_state(
     sb::Bank& bank,
     KingdomsGame& game,

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A saved match and an unsaved match share every later tick digest.
+// A skirmish save uses the same accounts as a recorded skirmish, and Load
+// opens that file, including a side name written in another letter case.
 #include "campaign.hpp"
 #include "input_script.hpp"
 #include "match_keys.hpp"
@@ -11,10 +12,12 @@
 
 #include "oa/base/bytes.hpp"
 #include "oa/data/save_bank/bank.hpp"
+#include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/persist/save-01.hpp"
 #include "oa/kingdoms/data/persist/save-02.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/platform/preferences.hpp"
+#include "oa/sim/trace/stream.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -25,112 +28,22 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
 
 constexpr std::size_t saved_tick = 40;
-constexpr std::size_t later_ticks = 20;
+constexpr std::size_t later_ticks = 2;
 constexpr uint32_t match_seed = 7;
-
-struct TraceRecord {
-    std::array<uint32_t, 6> word{};
-};
-
-bool read_trace(const std::filesystem::path& path, std::vector<TraceRecord>& records) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
-        return false;
-    std::array<unsigned char, 16> header{};
-    in.read(reinterpret_cast<char*>(header.data()), header.size());
-    if (!in)
-        return false;
-    while (in) {
-        std::array<unsigned char, 24> bytes{};
-        in.read(reinterpret_cast<char*>(bytes.data()), bytes.size());
-        if (in.gcount() == 0)
-            break;
-        if (in.gcount() != static_cast<std::streamsize>(bytes.size()))
-            return false;
-        TraceRecord record{};
-        for (size_t i = 0; i < record.word.size(); ++i)
-            record.word[i] = oa::base::bytes::load_le32(bytes.data() + i * 4);
-        records.push_back(record);
-    }
-    return !records.empty();
-}
-
-bool same_continuation(
-    const std::filesystem::path& full,
-    const std::filesystem::path& resumed,
-    uint32_t after,
-    uint32_t until
-) {
-    std::vector<TraceRecord> played, loaded;
-    if (!read_trace(full, played) || !read_trace(resumed, loaded)) {
-        std::cerr << "missing tick trace\n";
-        return false;
-    }
-    std::size_t compared = 0;
-    for (const auto& record : played) {
-        if (record.word[1] <= after || record.word[1] > until)
-            continue;
-        ++compared;
-        const auto found =
-            std::find_if(loaded.begin(), loaded.end(), [&](const TraceRecord& other) {
-                return other.word == record.word;
-            });
-        if (found == loaded.end()) {
-            std::cerr << "tick " << record.word[1] << " kind " << record.word[0] << " section "
-                      << record.word[2] << " differs after save\n";
-            auto dump = [](const char* label, const TraceRecord& row) {
-                std::cerr << label;
-                for (uint32_t word : row.word)
-                    std::cerr << ' ' << std::hex << word;
-                std::cerr << std::dec << '\n';
-            };
-            dump("full", record);
-            for (const auto& other : loaded) {
-                if (other.word[1] == record.word[1] && other.word[0] == record.word[0])
-                    dump("resumed", other);
-            }
-            return false;
-        }
-    }
-    if (compared == 0)
-        std::cerr << "no ticks after the save\n";
-    return compared != 0;
-}
-
-bool same_records_at(
-    const std::filesystem::path& full, const std::filesystem::path& saved, uint32_t tick
-) {
-    std::vector<TraceRecord> played, loaded;
-    if (!read_trace(full, played) || !read_trace(saved, loaded)) {
-        std::cerr << "missing tick trace\n";
-        return false;
-    }
-    std::size_t compared = 0;
-    for (const auto& record : played) {
-        if (record.word[1] != tick)
-            continue;
-        ++compared;
-        const auto found =
-            std::find_if(loaded.begin(), loaded.end(), [&](const TraceRecord& other) {
-                return other.word == record.word;
-            });
-        if (found == loaded.end()) {
-            std::cerr << "save tick " << tick << " kind " << record.word[0] << " section "
-                      << record.word[2] << " differs\n";
-            return false;
-        }
-    }
-    if (compared == 0)
-        std::cerr << "no record at tick " << tick << '\n';
-    return compared != 0;
-}
+constexpr uint32_t resumed_seats = OA_KINGDOMS_PLAYER_COUNT;
+constexpr const char* recorded_skirmish = "skirmish-aramon.tak";
+constexpr const char* recorded_creon = "skirmish-creon.tak";
+constexpr const char* recorded_chapter = "campaign-darien-1.tak";
 
 struct Run {
     std::string problem{};
@@ -142,11 +55,11 @@ Run play(
     oa::AssetStore& store,
     const std::string& name,
     std::size_t ticks,
-    const std::filesystem::path& trace,
     oa::kingdoms::app::LiveBattle* battle,
-    oa::kingdoms::app::Campaign* story,
     const oa::kingdoms::KingdomsMatchSettings* rules,
-    const oa::kingdoms::app::SkirmishSides* sides = nullptr
+    const std::filesystem::path& trace = {},
+    const oa::kingdoms::app::SkirmishSides* sides = nullptr,
+    oa::kingdoms::app::Campaign* story = nullptr
 ) {
     using namespace oa::kingdoms;
     app::BattleKeyboard keyboard{};
@@ -182,41 +95,199 @@ void expect_run(const Run& run, const char* label) {
     OA_CHECK(run.completed);
 }
 
-void continue_skirmish(oa::AssetStore& store, const std::filesystem::path& root) {
-    using namespace oa::kingdoms;
-    auto rules = app::skirmish_settings();
-    rules.random_start_locations = 0;
-    const auto full = root / "skirmish-full.trace";
-    const auto saved_trace = root / "skirmish-saved.trace";
-    const auto resumed = root / "skirmish-resumed.trace";
-    const auto save = root / "skirmish.sav";
-    auto held = app::begin_battle();
-    expect_run(
-        play(
-            store, "Alkhest Quadrille", saved_tick + later_ticks, full, held.get(), nullptr, &rules
-        ),
-        "skirmish"
+bool folder_ready(const std::filesystem::path& folder) {
+    std::error_code error;
+    return !folder.empty() && std::filesystem::is_directory(folder, error);
+}
+
+/// The suite's kingdoms-saves resource, or an empty path when it is absent.
+std::filesystem::path recorded_saves() {
+    if (const auto resources = oa::test::directory_from_environment("OA_REGRESSION_RESOURCES");
+        folder_ready(resources / "kingdoms-saves"))
+        return resources / "kingdoms-saves";
+    std::error_code error;
+    if (const auto corpus = oa::test::kingdoms_corpus_directory(); !corpus.empty()) {
+        const auto resolved = std::filesystem::weakly_canonical(corpus, error);
+        const auto beside = (error ? corpus : resolved).parent_path() / "kingdoms-saves";
+        if (folder_ready(beside))
+            return beside;
+    }
+    auto home = oa::test::directory_from_environment("HOME");
+    if (home.empty())
+        home = oa::test::directory_from_environment("USERPROFILE");
+    const auto standard = home / "open-annihilation" / "regression-resources" / "kingdoms-saves";
+    if (folder_ready(standard))
+        return standard;
+    return {};
+}
+
+oa::kingdoms::data::persist::SavedGame open_save(const std::filesystem::path& path) {
+    return oa::kingdoms::data::persist::save_open_kingdoms_saved_game(
+        path.string().c_str(), oa::data::save_bank::stdio_file_source()
     );
-    auto battle = app::begin_battle();
-    expect_run(
-        play(store, "Alkhest Quadrille", saved_tick, saved_trace, battle.get(), nullptr, &rules),
-        "skirmish save"
-    );
-    OA_CHECK(app::save_match(*battle, save.string().c_str()));
-    OA_CHECK(same_records_at(full, saved_trace, static_cast<uint32_t>(saved_tick)));
-    auto next = app::begin_battle();
-    const auto opened = app::prepare_skirmish_resume(*next, save.string().c_str());
-    OA_CHECK(opened.has_value());
-    expect_run(
-        play(store, "Alkhest Quadrille", later_ticks, resumed, next.get(), nullptr, &rules),
-        "skirmish resume"
-    );
-    OA_CHECK(same_continuation(
-        full,
-        resumed,
-        static_cast<uint32_t>(saved_tick),
-        static_cast<uint32_t>(saved_tick + later_ticks)
-    ));
+}
+
+std::set<std::string> account_names(const oa::data::save_bank::Bank& bank) {
+    std::set<std::string> names;
+    const auto* table = bank.accounts;
+    if (table == nullptr)
+        return names;
+    for (int32_t i = 0; i < table->count; ++i) {
+        const char* name = table->items[i].name;
+        if (name != nullptr)
+            names.emplace(name);
+    }
+    return names;
+}
+
+/// Field names of Summary, apart from the build stamp. The stamp's key carries
+/// the program's own date, so two programs never share it.
+std::set<std::string> summary_fields(oa::data::save_bank::Bank& bank) {
+    std::set<std::string> names;
+    if (!oa::data::save_bank::bank_open_account(&bank, "Summary"))
+        return names;
+    const auto* table = bank.accounts;
+    if (table == nullptr || table->open < 0)
+        return names;
+    const auto& account = table->items[table->open];
+    for (int32_t i = 0; i < account.field_count; ++i) {
+        const char* name = account.fields[i].name;
+        if (name == nullptr || std::string_view(name).starts_with("BUILD "))
+            continue;
+        names.emplace(name);
+    }
+    return names;
+}
+
+int32_t radar_bytes(oa::data::save_bank::Bank& bank) {
+    if (!oa::data::save_bank::bank_open_account(&bank, "Summary"))
+        return -1;
+    const auto* table = bank.accounts;
+    if (table == nullptr || table->open < 0)
+        return -1;
+    const auto& account = table->items[table->open];
+    for (int32_t i = 0; i < account.blob_count; ++i) {
+        const char* name = account.blobs[i].name;
+        if (name != nullptr && std::string_view(name) == "Radar Image")
+            return account.blobs[i].size;
+    }
+    return -1;
+}
+
+std::set<std::string> summary_blobs(oa::data::save_bank::Bank& bank) {
+    std::set<std::string> names;
+    if (!oa::data::save_bank::bank_open_account(&bank, "Summary"))
+        return names;
+    const auto* table = bank.accounts;
+    if (table == nullptr || table->open < 0)
+        return names;
+    const auto& account = table->items[table->open];
+    for (int32_t i = 0; i < account.blob_count; ++i) {
+        const char* name = account.blobs[i].name;
+        if (name != nullptr)
+            names.emplace(name);
+    }
+    return names;
+}
+
+/// Trigger accounts are created as a chapter runs, so two saves of one mission
+/// need not name the same set. Every other account is part of the layout.
+std::set<std::string> without_triggers(const std::set<std::string>& names) {
+    std::set<std::string> kept;
+    for (const auto& name : names)
+        if (!name.starts_with("Trigger"))
+            kept.insert(name);
+    return kept;
+}
+
+void reject_engine_accounts(const std::set<std::string>& names) {
+    for (const char* extra : {"OpenMap", "Resume", "AiResume", "Paths"}) {
+        if (names.contains(extra))
+            std::cerr << "engine account " << extra << '\n';
+        OA_CHECK(!names.contains(extra));
+    }
+}
+
+void expect_same(
+    const std::set<std::string>& written, const std::set<std::string>& recorded, const char* label
+) {
+    if (written == recorded)
+        return;
+    std::cerr << label << " differ\n";
+    for (const auto& name : written)
+        if (!recorded.contains(name))
+            std::cerr << "  only in the saved game: " << name << '\n';
+    for (const auto& name : recorded)
+        if (!written.contains(name))
+            std::cerr << "  only in the recorded game: " << name << '\n';
+    OA_CHECK(written == recorded);
+}
+
+void compare_recorded(oa::data::save_bank::Bank& written, const std::filesystem::path& folder) {
+    const auto path = folder / recorded_skirmish;
+    auto recorded = open_save(path);
+    OA_CHECK(static_cast<bool>(recorded));
+    if (!recorded)
+        return;
+    expect_same(account_names(written), account_names(*recorded), "accounts");
+    expect_same(summary_fields(written), summary_fields(*recorded), "Summary fields");
+    const auto saved_radar = radar_bytes(written);
+    const auto recorded_radar = radar_bytes(*recorded);
+    if (saved_radar != recorded_radar)
+        std::cerr << "Radar Image " << saved_radar << " against " << recorded_radar << '\n';
+    OA_CHECK(saved_radar == recorded_radar);
+    OA_CHECK(saved_radar > 0);
+}
+
+struct TraceRecord {
+    std::array<uint32_t, 6> word{};
+};
+
+bool read_trace(const std::filesystem::path& path, std::vector<TraceRecord>& records) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        return false;
+    std::array<unsigned char, oa::sim::trace::header_size> header{};
+    in.read(reinterpret_cast<char*>(header.data()), header.size());
+    if (!in)
+        return false;
+    while (in) {
+        std::array<unsigned char, oa::sim::trace::record_size> bytes{};
+        in.read(reinterpret_cast<char*>(bytes.data()), bytes.size());
+        if (in.gcount() == 0)
+            break;
+        if (in.gcount() != static_cast<std::streamsize>(bytes.size()))
+            return false;
+        TraceRecord record{};
+        for (size_t i = 0; i < record.word.size(); ++i)
+            record.word[i] = oa::base::bytes::load_le32(bytes.data() + i * 4);
+        records.push_back(record);
+    }
+    return !records.empty();
+}
+
+/// The players section's last word is the number of occupied seats.
+bool players_hold(const std::filesystem::path& trace, uint32_t seats) {
+    std::vector<TraceRecord> records;
+    if (!read_trace(trace, records)) {
+        std::cerr << "missing tick trace\n";
+        return false;
+    }
+    std::size_t found = 0;
+    const auto kind = static_cast<uint32_t>(oa::sim::trace::RecordKind::section);
+    const auto section = static_cast<uint32_t>(oa::sim::trace::Section::players);
+    for (const auto& record : records) {
+        if (record.word[0] != kind || record.word[2] != section)
+            continue;
+        ++found;
+        if (record.word[5] != seats) {
+            std::cerr << "players section has " << record.word[5] << " items\n";
+            return false;
+        }
+    }
+    if (found == 0)
+        std::cerr << "no players section in the trace\n";
+    return found != 0;
 }
 
 std::string match_types_line(const std::string& report) {
@@ -227,117 +298,151 @@ std::string match_types_line(const std::string& report) {
     return report.substr(at, end == std::string::npos ? std::string::npos : end - at);
 }
 
-/// Saves a Veruna skirmish and loads it while the menu seats stay Aramon
-/// against Taros, which is what Load does when the player has not changed sides.
-void continue_other_side(oa::AssetStore& store, const std::filesystem::path& root) {
+void resume_file(
+    oa::AssetStore& store,
+    const std::filesystem::path& save,
+    const std::filesystem::path& trace,
+    const oa::kingdoms::KingdomsMatchSettings& rules,
+    const char* label
+) {
+    auto next = oa::kingdoms::app::begin_battle();
+    const auto opened = oa::kingdoms::app::prepare_skirmish_resume(*next, save.string().c_str());
+    OA_CHECK(opened.has_value());
+    if (!opened)
+        return;
+    expect_run(play(store, *opened, later_ticks, next.get(), &rules, trace), label);
+    OA_CHECK(players_hold(trace, resumed_seats));
+}
+
+void save_skirmish(oa::AssetStore& store, const std::filesystem::path& root) {
     using namespace oa::kingdoms;
     auto rules = app::skirmish_settings();
     rules.random_start_locations = 0;
-    const app::SkirmishSides sides{"Veruna", "Taros"};
-    const auto full = root / "veruna-full.trace";
-    const auto saved_trace = root / "veruna-saved.trace";
-    const auto resumed = root / "veruna-resumed.trace";
-    const auto save = root / "veruna.sav";
-    auto held = app::begin_battle();
-    expect_run(
-        play(
-            store,
-            "Alkhest Quadrille",
-            saved_tick + later_ticks,
-            full,
-            held.get(),
-            nullptr,
-            &rules,
-            &sides
-        ),
-        "veruna"
-    );
+    const auto save = root / "skirmish.tak";
     auto battle = app::begin_battle();
-    const auto written = play(
-        store, "Alkhest Quadrille", saved_tick, saved_trace, battle.get(), nullptr, &rules, &sides
-    );
-    expect_run(written, "veruna save");
-    OA_CHECK(written.report.find("Seat 0 (local, VER),") != std::string::npos);
+    expect_run(play(store, "Alkhest Quadrille", saved_tick, battle.get(), &rules), "skirmish save");
+    OA_CHECK(app::save_match(*battle, save.string().c_str()));
+    auto written = open_save(save);
+    OA_CHECK(static_cast<bool>(written));
+    if (!written)
+        return;
+    const auto folder = recorded_saves();
+    if (folder.empty())
+        std::cerr << "skipping recorded skirmish layout: kingdoms-saves is absent\n";
+    else
+        compare_recorded(*written, folder);
+    resume_file(store, save, root / "skirmish-resumed.trace", rules, "skirmish resume");
+}
+
+/// Load keeps the saved sides when the menu seats are different, and does not
+/// add a commander for a seat the save did not list. Zhon's name uses Z.
+/// @return the Match types line of that save, empty when the save did not start
+std::string resume_other_side(oa::AssetStore& store, const std::filesystem::path& root) {
+    using namespace oa::kingdoms;
+    auto rules = app::skirmish_settings();
+    rules.random_start_locations = 0;
+    const app::SkirmishSides sides{"Zhon", "Taros"};
+    const auto save = root / "zhon.tak";
+    auto battle = app::begin_battle();
+    const auto written =
+        play(store, "Alkhest Quadrille", saved_tick, battle.get(), &rules, {}, &sides);
+    expect_run(written, "zhon save");
     const auto types = match_types_line(written.report);
     OA_CHECK(!types.empty());
     OA_CHECK(app::save_match(*battle, save.string().c_str()));
-    OA_CHECK(same_records_at(full, saved_trace, static_cast<uint32_t>(saved_tick)));
     auto next = app::begin_battle();
     const auto opened = app::prepare_skirmish_resume(*next, save.string().c_str());
     OA_CHECK(opened.has_value());
+    if (!opened)
+        return {};
     auto menu = app::skirmish_settings();
     menu.random_start_locations = 0;
-    const auto loaded =
-        play(store, "Alkhest Quadrille", later_ticks, resumed, next.get(), nullptr, &menu);
-    expect_run(loaded, "veruna resume");
-    OA_CHECK(loaded.report.find(types) != std::string::npos);
-    OA_CHECK(same_continuation(
-        full,
-        resumed,
-        static_cast<uint32_t>(saved_tick),
-        static_cast<uint32_t>(saved_tick + later_ticks)
-    ));
+    const auto loaded = play(store, *opened, later_ticks, next.get(), &menu);
+    expect_run(loaded, "zhon resume");
+    OA_CHECK(match_types_line(loaded.report) == types);
+    return types;
 }
 
-void continue_campaign(oa::AssetStore& store, const std::filesystem::path& root) {
-    using namespace oa::kingdoms;
-    auto game = std::make_unique<KingdomsGame>();
-    app::Campaign story(store, *game);
-    ui::screens_campaign::Progress progress;
-    std::vector<std::string> reports;
-    OA_CHECK(story.open(store, reports, root / "profile", {.progress = &progress}).empty());
-    OA_CHECK(!story.books.empty());
-    if (story.books.empty())
+const char* summary_text(oa::data::save_bank::Bank& bank, const char* field) {
+    if (!oa::data::save_bank::bank_open_account(&bank, "Summary"))
+        return nullptr;
+    return oa::data::save_bank::bank_get_text(&bank, field, nullptr);
+}
+
+void resume_recorded(oa::AssetStore& store, const std::filesystem::path& root) {
+    const auto folder = recorded_saves();
+    if (folder.empty()) {
+        std::cerr << "skipping recorded skirmish load: kingdoms-saves is absent\n";
         return;
-    for (const char letter : {'W', 'a', 'l', 'k'})
-        story.journal.key(letter);
-    story.journal.click("OK");
-    story.journal.click("ChangeUser");
-    story.journal.click("BookOfDarien", true);
-    OA_CHECK(story.journal.problem.empty());
-    const auto full = root / "campaign-full.trace";
-    const auto saved_trace = root / "campaign-saved.trace";
-    const auto resumed = root / "campaign-resumed.trace";
-    const auto save = root / "campaign.sav";
-    const auto chapter = [&] {
-        story.victory.reset();
-        story.journal.resume_page("book of darien.tdf", 1);
-        OA_CHECK(story.journal.problem.empty());
-        OA_CHECK(story.read_orders(store).empty());
-    };
-    chapter();
-    auto held = app::begin_battle();
-    expect_run(
-        play(store, "chapter", saved_tick + later_ticks, full, held.get(), &story, nullptr),
-        "campaign"
-    );
-    chapter();
-    auto battle = app::begin_battle();
-    expect_run(
-        play(store, "chapter", saved_tick, saved_trace, battle.get(), &story, nullptr),
-        "campaign save"
-    );
-    OA_CHECK(app::save_match(*battle, save.string().c_str()));
-    OA_CHECK(same_records_at(full, saved_trace, static_cast<uint32_t>(saved_tick)));
-    chapter();
-    auto next = app::begin_battle();
-    const auto location = app::prepare_chapter_resume(*next, story, store, save.string().c_str());
-    OA_CHECK(location.has_value());
-    if (location) {
-        story.journal.resume_page(
-            story.books.at(static_cast<size_t>(location->book)).file, location->page
-        );
-        OA_CHECK(story.read_orders(store).empty());
     }
+    const auto path = folder / recorded_skirmish;
+    auto recorded = open_save(path);
+    OA_CHECK(static_cast<bool>(recorded));
+    if (!recorded)
+        return;
+    const char* map = summary_text(*recorded, "Map");
+    OA_CHECK(map != nullptr && map[0] != '\0');
+    if (map == nullptr || map[0] == '\0')
+        return;
+    const std::string expected(map);
+    recorded.reset();
+    auto rules = oa::kingdoms::app::skirmish_settings();
+    rules.random_start_locations = 0;
+    auto next = oa::kingdoms::app::begin_battle();
+    const auto opened = oa::kingdoms::app::prepare_skirmish_resume(*next, path.string().c_str());
+    OA_CHECK(opened.has_value());
+    if (!opened)
+        return;
+    OA_CHECK(*opened == expected);
     expect_run(
-        play(store, "chapter", later_ticks, resumed, next.get(), &story, nullptr), "campaign resume"
+        play(store, *opened, later_ticks, next.get(), &rules, root / "recorded-resumed.trace"),
+        "recorded skirmish"
     );
-    OA_CHECK(same_continuation(
-        full,
-        resumed,
-        static_cast<uint32_t>(saved_tick),
-        static_cast<uint32_t>(saved_tick + later_ticks)
-    ));
+    OA_CHECK(players_hold(root / "recorded-resumed.trace", resumed_seats));
+
+    // A blank Map uses the Mission text from the same file.
+    auto source = open_save(path);
+    OA_CHECK(static_cast<bool>(source));
+    if (!source)
+        return;
+    const char* mission = summary_text(*source, "Mission");
+    OA_CHECK(mission != nullptr && mission[0] != '\0');
+    if (mission == nullptr || mission[0] == '\0')
+        return;
+    const std::string mission_name(mission);
+    source.reset();
+    const auto blank = root / "blank-map.tak";
+    std::error_code error;
+    std::filesystem::copy_file(
+        path, blank, std::filesystem::copy_options::overwrite_existing, error
+    );
+    OA_CHECK(!error);
+    if (error)
+        return;
+    auto edited = open_save(blank);
+    OA_CHECK(static_cast<bool>(edited));
+    if (!edited || !oa::data::save_bank::bank_open_account(edited.get(), "Summary"))
+        return;
+    OA_CHECK(oa::data::save_bank::bank_set_text(edited.get(), "Map", ""));
+    const auto sink = oa::data::save_bank::stdio_file_sink();
+    OA_CHECK(
+        oa::data::save_bank::bank_write_file(
+            edited.get(),
+            blank.string().c_str(),
+            oa::kingdoms::data::persist::savegame_description,
+            true,
+            false,
+            &sink,
+            oa::kingdoms::data::persist::bank_layout
+        )
+    );
+    edited.reset();
+    auto named = oa::kingdoms::app::begin_battle();
+    const auto ground = oa::kingdoms::app::prepare_skirmish_resume(*named, blank.string().c_str());
+    OA_CHECK(ground.has_value());
+    if (!ground)
+        return;
+    OA_CHECK(*ground == mission_name);
 }
 
 struct SavedLeaf {
@@ -369,12 +474,11 @@ struct MenuPlay {
     oa::kingdoms::app::Runtime run{};
     oa::app::GameHooks hooks{};
 
-    explicit MenuPlay(const std::filesystem::path& trace) {
+    MenuPlay() {
         run.folder = oa::test::require_kingdoms_game_directory("resumed match");
         run.headless = run.skip_intro = run.cinema.muted = true;
         run.frame_limit = 10000;
         run.seed = match_seed;
-        run.trace_digest = trace;
         hooks = run.game_hooks();
     }
 
@@ -407,126 +511,252 @@ struct MenuPlay {
     }
 };
 
-void menu_resume(const std::filesystem::path& root) {
+/// Saves at the battle menu, loads that file at the same menu and plays on.
+/// @return true when the loaded match ran
+bool menu_save_and_load(SavedLeaf& leaf, const std::filesystem::path& resumed) {
     using oa::kingdoms::app::battle_menu_open;
     using oa::kingdoms::app::battle_menu_shift;
     namespace menu_keys = oa::kingdoms::app::menu_keys;
-    const auto full = root / "menu-full.trace";
-    const auto saved = root / "menu-saved.trace";
-    const auto resumed = root / "menu-resumed.trace";
-    {
-        MenuPlay play(full);
-        OA_CHECK(play.start());
-        play.steps(static_cast<int>(saved_tick + later_ticks));
-    }
-    SavedLeaf leaf;
-    {
-        MenuPlay play(saved);
-        OA_CHECK(play.start());
-        if (!play.run.showing_battle)
-            return;
-        play.steps(static_cast<int>(saved_tick));
-        play.key(menu_keys::f1);
-        OA_CHECK(play.run.battle && battle_menu_open(*play.run.battle));
-        if (!play.run.battle || !battle_menu_open(*play.run.battle))
-            return;
-        const auto [dx, dy] = battle_menu_shift(*play.run.battle);
-        play.click(442 + dx, 139 + dy);
-        play.key('r');
-        play.key(menu_keys::enter);
-        leaf.path = saved_battle_path(play.run);
-        OA_CHECK(!leaf.path.empty());
-        if (leaf.path.empty())
-            return;
-        if (battle_menu_open(*play.run.battle))
-            play.key(menu_keys::f1);
-        play.key(menu_keys::f1);
-        OA_CHECK(battle_menu_open(*play.run.battle));
-        if (!battle_menu_open(*play.run.battle))
-            return;
-        const auto [load_dx, load_dy] = battle_menu_shift(*play.run.battle);
-        play.click(358 + load_dx, 139 + load_dy);
-        OA_CHECK(play.run.chooser != nullptr);
-        if (!play.run.chooser)
-            return;
-        play.run.trace_digest = resumed;
-        play.run.pending.clear();
-        play.key(menu_keys::enter);
-        OA_CHECK(reported(play.run, "Ready for play."));
-        OA_CHECK(play.run.showing_battle);
-        play.steps(static_cast<int>(later_ticks));
-    }
-    OA_CHECK(same_records_at(full, saved, static_cast<uint32_t>(saved_tick)));
-    OA_CHECK(same_continuation(
-        full,
-        resumed,
-        static_cast<uint32_t>(saved_tick),
-        static_cast<uint32_t>(saved_tick + later_ticks)
-    ));
-}
-
-void menu_corrupt_resume() {
-    using oa::kingdoms::app::battle_menu_open;
-    using oa::kingdoms::app::battle_menu_shift;
-    namespace menu_keys = oa::kingdoms::app::menu_keys;
-    namespace bank = oa::data::save_bank;
-    namespace persist = oa::kingdoms::data::persist;
-    MenuPlay play({});
+    MenuPlay play;
     OA_CHECK(play.start());
     if (!play.run.showing_battle)
-        return;
-    play.steps(2);
+        return false;
+    play.steps(static_cast<int>(saved_tick));
     play.key(menu_keys::f1);
-    if (!play.run.battle || !battle_menu_open(*play.run.battle)) {
-        OA_CHECK(false);
-        return;
-    }
+    OA_CHECK(play.run.battle && battle_menu_open(*play.run.battle));
+    if (!play.run.battle || !battle_menu_open(*play.run.battle))
+        return false;
     const auto [dx, dy] = battle_menu_shift(*play.run.battle);
     play.click(442 + dx, 139 + dy);
-    play.key('c');
+    play.key('r');
     play.key(menu_keys::enter);
-    SavedLeaf leaf;
     leaf.path = saved_battle_path(play.run);
     OA_CHECK(!leaf.path.empty());
     if (leaf.path.empty())
-        return;
-    const auto source = bank::stdio_file_source();
-    auto opened = persist::save_open_kingdoms_saved_game(leaf.path.c_str(), source);
-    OA_CHECK(static_cast<bool>(opened));
-    if (!opened)
-        return;
-    OA_CHECK(bank::bank_open_account(opened.get(), "Resume"));
-    OA_CHECK(bank::bank_set_int(opened.get(), "Version", 99));
-    const auto sink = bank::stdio_file_sink();
-    OA_CHECK(
-        bank::bank_write_file(
-            opened.get(),
-            leaf.path.c_str(),
-            persist::savegame_description,
-            true,
-            false,
-            &sink,
-            persist::bank_layout
-        )
-    );
-    opened.reset();
-    auto check = persist::save_open_kingdoms_saved_game(leaf.path.c_str(), source);
-    OA_CHECK(static_cast<bool>(check));
-    if (check) {
-        OA_CHECK(bank::bank_open_account(check.get(), "Summary"));
-        OA_CHECK(bank::bank_get_int(check.get(), "Gametype", 0) == 2);
+        return false;
+    {
+        auto written = open_save(leaf.path);
+        OA_CHECK(static_cast<bool>(written));
+        if (written)
+            reject_engine_accounts(account_names(*written));
     }
-    OA_CHECK(!oa::kingdoms::app::resume_file_readable(leaf.path.c_str()));
     if (battle_menu_open(*play.run.battle))
         play.key(menu_keys::f1);
     play.key(menu_keys::f1);
+    OA_CHECK(battle_menu_open(*play.run.battle));
+    if (!battle_menu_open(*play.run.battle))
+        return false;
     const auto [load_dx, load_dy] = battle_menu_shift(*play.run.battle);
     play.click(358 + load_dx, 139 + load_dy);
+    OA_CHECK(play.run.chooser != nullptr);
+    if (!play.run.chooser)
+        return false;
+    play.run.trace_digest = resumed;
     play.run.pending.clear();
     play.key(menu_keys::enter);
-    OA_CHECK(reported(play.run, "SAVED_GAME_CURRUPT"));
+    OA_CHECK(reported(play.run, "Ready for play."));
     OA_CHECK(play.run.showing_battle);
-    OA_CHECK(!reported(play.run, "Ready for play."));
+    play.steps(static_cast<int>(later_ticks));
+    return play.run.showing_battle;
+}
+
+/// The battle menu's Save writes the recorded layout, and its Load opens that
+/// file and plays on with every seat named.
+void menu_round_trip(const std::filesystem::path& root) {
+    const auto resumed = root / "menu-resumed.trace";
+    SavedLeaf leaf;
+    // The trace is complete once the run closes.
+    if (!menu_save_and_load(leaf, resumed))
+        return;
+    OA_CHECK(players_hold(resumed, resumed_seats));
+}
+
+/// A recorded Creon skirmish loads with Creon's commander and every seat named.
+void resume_recorded_creon(oa::AssetStore& store, const std::filesystem::path& root) {
+    const auto folder = recorded_saves();
+    if (folder.empty()) {
+        std::cerr << "skipping recorded Creon load: kingdoms-saves is absent\n";
+        return;
+    }
+    const auto path = folder / recorded_creon;
+    auto rules = oa::kingdoms::app::skirmish_settings();
+    rules.random_start_locations = 0;
+    auto next = oa::kingdoms::app::begin_battle();
+    const auto opened = oa::kingdoms::app::prepare_skirmish_resume(*next, path.string().c_str());
+    OA_CHECK(opened.has_value());
+    if (!opened)
+        return;
+    const auto trace = root / "creon-resumed.trace";
+    const auto loaded = play(store, *opened, later_ticks, next.get(), &rules, trace);
+    expect_run(loaded, "recorded Creon");
+    // The menu seats are reported before the save is bound; the unit table
+    // names the commander of the side the save recorded.
+    const auto types = match_types_line(loaded.report);
+    if (types.find("CRESAGE") == std::string::npos)
+        std::cerr << "recorded Creon types: " << types << '\n';
+    OA_CHECK(types.find("CRESAGE") != std::string::npos);
+    OA_CHECK(players_hold(trace, resumed_seats));
+}
+
+enum class FoldedSide { written, plain, failed };
+
+/// Rewrites Player0's side in lower case. A side with no capital letter is
+/// plain, so the caller skips that case. A copy or write error fails the test.
+FoldedSide
+write_folded_side(const std::filesystem::path& source, const std::filesystem::path& dest) {
+    std::error_code error;
+    std::filesystem::copy_file(
+        source, dest, std::filesystem::copy_options::overwrite_existing, error
+    );
+    if (error) {
+        std::cerr << "folded side copy: " << error.message() << '\n';
+        return FoldedSide::failed;
+    }
+    auto bank = open_save(dest);
+    if (!bank || !oa::data::save_bank::bank_open_account(bank.get(), "Player0")) {
+        std::cerr << "folded side has no Player0 account\n";
+        return FoldedSide::failed;
+    }
+    const char* side = oa::data::save_bank::bank_get_text(bank.get(), "Side", nullptr);
+    if (side == nullptr || side[0] == '\0') {
+        std::cerr << "folded side has no Player0 Side\n";
+        return FoldedSide::failed;
+    }
+    std::string lower;
+    bool capital = false;
+    for (unsigned char letter : std::string_view(side)) {
+        if (letter >= 'A' && letter <= 'Z') {
+            capital = true;
+            lower.push_back(static_cast<char>(letter - 'A' + 'a'));
+        } else {
+            lower.push_back(static_cast<char>(letter));
+        }
+    }
+    if (!capital)
+        return FoldedSide::plain;
+    if (!oa::data::save_bank::bank_set_text(bank.get(), "Side", lower.c_str())) {
+        std::cerr << "folded side could not store Side\n";
+        return FoldedSide::failed;
+    }
+    const auto sink = oa::data::save_bank::stdio_file_sink();
+    if (!oa::data::save_bank::bank_write_file(
+            bank.get(),
+            dest.string().c_str(),
+            oa::kingdoms::data::persist::savegame_description,
+            true,
+            false,
+            &sink,
+            oa::kingdoms::data::persist::bank_layout
+        )) {
+        std::cerr << "folded side could not be written\n";
+        return FoldedSide::failed;
+    }
+    return FoldedSide::written;
+}
+
+/// A side stored in another letter case still selects that side's commander.
+void resume_folded_side(
+    oa::AssetStore& store, const std::filesystem::path& root, const std::string& types
+) {
+    if (types.empty())
+        return;
+    const auto folded = root / "folded-side.tak";
+    const auto wrote = write_folded_side(root / "zhon.tak", folded);
+    if (wrote == FoldedSide::plain) {
+        std::cerr << "skipping folded side: Player0 Side has no capital letter\n";
+        return;
+    }
+    OA_CHECK(wrote == FoldedSide::written);
+    if (wrote != FoldedSide::written)
+        return;
+    auto menu = oa::kingdoms::app::skirmish_settings();
+    menu.random_start_locations = 0;
+    auto next = oa::kingdoms::app::begin_battle();
+    const auto opened = oa::kingdoms::app::prepare_skirmish_resume(*next, folded.string().c_str());
+    OA_CHECK(opened.has_value());
+    if (!opened)
+        return;
+    const auto loaded = play(store, *opened, later_ticks, next.get(), &menu);
+    expect_run(loaded, "folded side");
+    OA_CHECK(match_types_line(loaded.report) == types);
+}
+
+void compare_chapter(oa::data::save_bank::Bank& written, const std::filesystem::path& folder) {
+    auto recorded = open_save(folder / recorded_chapter);
+    OA_CHECK(static_cast<bool>(recorded));
+    if (!recorded)
+        return;
+    expect_same(
+        without_triggers(account_names(written)),
+        without_triggers(account_names(*recorded)),
+        "chapter accounts"
+    );
+    expect_same(summary_fields(written), summary_fields(*recorded), "chapter Summary fields");
+    expect_same(summary_blobs(written), summary_blobs(*recorded), "chapter Summary blobs");
+    const auto saved_radar = radar_bytes(written);
+    const auto recorded_radar = radar_bytes(*recorded);
+    if (saved_radar != recorded_radar)
+        std::cerr << "Radar Image " << saved_radar << " against " << recorded_radar << '\n';
+    OA_CHECK(saved_radar == recorded_radar);
+    OA_CHECK(saved_radar > 0);
+}
+
+/// One chapter save uses the recorded chapter's accounts, and Load opens that file.
+void save_chapter(oa::AssetStore& store, const std::filesystem::path& root) {
+    using namespace oa::kingdoms;
+    auto game = std::make_unique<KingdomsGame>();
+    app::Campaign story(store, *game);
+    ui::screens_campaign::Progress progress;
+    std::vector<std::string> reports;
+    OA_CHECK(story.open(store, reports, root / "profile", {.progress = &progress}).empty());
+    OA_CHECK(!story.books.empty());
+    if (story.books.empty())
+        return;
+    for (const char letter : {'W', 'a', 'l', 'k'})
+        story.journal.key(letter);
+    story.journal.click("OK");
+    story.journal.click("ChangeUser");
+    story.journal.click("BookOfDarien", true);
+    OA_CHECK(story.journal.problem.empty());
+    const auto open_page = [&] {
+        story.victory.reset();
+        story.journal.resume_page("book of darien.tdf", 1);
+        OA_CHECK(story.journal.problem.empty());
+        OA_CHECK(story.read_orders(store).empty());
+    };
+    open_page();
+    const auto save = root / "chapter.tak";
+    auto battle = app::begin_battle();
+    expect_run(
+        play(store, "chapter", saved_tick, battle.get(), nullptr, {}, nullptr, &story),
+        "chapter save"
+    );
+    OA_CHECK(app::save_match(*battle, save.string().c_str()));
+    auto written = open_save(save);
+    OA_CHECK(static_cast<bool>(written));
+    if (!written)
+        return;
+    const auto names = account_names(*written);
+    reject_engine_accounts(names);
+    const auto folder = recorded_saves();
+    if (folder.empty())
+        std::cerr << "skipping recorded chapter layout: kingdoms-saves is absent\n";
+    else
+        compare_chapter(*written, folder);
+    open_page();
+    auto next = app::begin_battle();
+    const auto location = app::prepare_chapter_resume(*next, story, store, save.string().c_str());
+    OA_CHECK(location.has_value());
+    if (!location)
+        return;
+    story.journal.resume_page(
+        story.books.at(static_cast<size_t>(location->book)).file, location->page
+    );
+    OA_CHECK(story.read_orders(store).empty());
+    expect_run(
+        play(store, "chapter", later_ticks, next.get(), nullptr, {}, nullptr, &story),
+        "chapter resume"
+    );
 }
 
 } // namespace
@@ -541,11 +771,13 @@ int main() {
     prefs::use_location_roots(
         prefs::LocationLayout::linux, {.config_home = root / "config", .home = root}
     );
-    continue_skirmish(store, root);
-    continue_other_side(store, root);
-    continue_campaign(store, root);
-    menu_resume(root);
-    menu_corrupt_resume();
+    save_skirmish(store, root);
+    const auto types = resume_other_side(store, root);
+    resume_folded_side(store, root, types);
+    resume_recorded(store, root);
+    resume_recorded_creon(store, root);
+    save_chapter(store, root);
+    menu_round_trip(root);
     prefs::use_location_roots(prefs::LocationLayout::host);
     return oa::test::check_exit_status();
 }

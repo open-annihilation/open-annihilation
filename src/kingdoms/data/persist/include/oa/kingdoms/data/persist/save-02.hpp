@@ -447,32 +447,7 @@ void save_write_units(
 /// @return false when Resume is present and does not match
 bool resume_layout_matches(oa::data::save_bank::Bank& bank);
 
-/// Writes the generator, wind and live records a resumed match must keep.
-///
-/// The account is separate from the sections a saved game already carries.
-/// It records Version and the four record sizes beside the generator.
-/// A reader that does not know it leaves the account unread.
-///
-/// @param[in,out] bank saved game receiving the Resume account
-/// @param game match supplying seats and wind
-/// @param generator shared generator after the saved tick
-/// @param runtime_seed runtime generator after the saved tick
-/// @param impact_seed copy of the runtime generator taken when the match loaded
-/// @param units live units, including empty slots in the walked range
-/// @param pools resource pools indexed with the seats
-/// @param shots projectiles in use, which may be empty
-void save_write_resume_state(
-    oa::data::save_bank::Bank& bank,
-    const KingdomsGame& game,
-    uint32_t generator,
-    uint32_t runtime_seed,
-    uint32_t impact_seed,
-    std::span<const KingdomsUnit> units,
-    std::span<const KingdomsPlayerPool> pools,
-    std::span<const KingdomsShot> shots
-);
-
-/// Reads a Resume account written by save_write_resume_state.
+/// Reads the Resume account of a file an earlier engine build wrote.
 ///
 /// Instance links on a unit (its script, motion and orders) stay as the
 /// caller placed them. Scalar words are replaced from the account.
