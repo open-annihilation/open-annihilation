@@ -17,6 +17,9 @@
 
 #include "oa/app/brain_match.hpp"
 #include "oa/app/mod_profile.hpp"
+#include "oa/kingdoms/data/mods/archive_mount.hpp"
+#include "oa/kingdoms/data/mods.hpp"
+#include "oa/ui/settings/settings.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mod_profile/games.hpp"
@@ -1761,13 +1764,22 @@ bool create_game(void* context) {
         plan.hpi_pattern = game.demo_archive.file_name;
         plan.ufo_pattern.clear();
         plan.signature_key = "demo.key";
-    } else {
-        // Keep a neighbouring demo out of the full game's wildcard scan.
-        plan.installation_archives.emplace_back(game.demo_archive.file_name);
     }
-    for (const auto& archive : runtime.store->discover(plan))
-        if (archive.mounted)
-            ++runtime.archives_mounted;
+    // The full game leaves a neighbouring demo archive out of *.HPI. A profile's
+    // installation archives are mounted in their slot. A missing one stops the start.
+    oa::kingdoms::data::mods::KingdomsArchiveMount mount{
+        .demo = runtime.demo,
+        .demo_archive = game.demo_archive.file_name,
+        .profile = runtime.profile.get(),
+        .profile_file = runtime.profile_file,
+        .store = runtime.store.get(),
+        .archives_mounted = &runtime.archives_mounted,
+        .reject = [](void* context,
+                     const std::string& text) { fail(*static_cast<Runtime*>(context), text); },
+        .reject_context = &runtime,
+    };
+    if (!oa::kingdoms::data::mods::take_kingdoms_archives(plan, mount))
+        return false;
     if (runtime.demo && runtime.archives_mounted == 0) {
         fail(runtime, "This folder does not hold a Kingdoms installation.");
         return false;
@@ -5516,10 +5528,17 @@ void write_game_options(
     values = options.preference_entries();
 }
 
+// The same text as oa::app::kingdoms_mod_directory_preference. Settings and
+// the start both use this preference; this file does not include that header.
+static_assert(
+    oa::kingdoms::data::mods::folder_preference == "open-annihilation.kingdoms.mod-directory"
+);
+
 /// Resolves the mod profile for this Kingdoms run, as the shared start does.
 ///
-/// Called from started on a full installation. Nothing is read when the run
-/// names neither a mod folder nor a profile file.
+/// Called from started on a full installation. The folder is the one
+/// --mod-dir named, or the folder the stored preference names. Nothing here
+/// writes a profile file.
 void bind_played_profile(Runtime& runtime) {
     if (runtime.mod_folder.empty() && runtime.mod_file.empty())
         return;
@@ -5551,6 +5570,7 @@ void bind_played_profile(Runtime& runtime) {
     if (resolved.profile) {
         oa::app::report_mod_profile(*resolved.profile, resolved.warnings, std::cout);
         runtime.profile = resolved.profile;
+        runtime.profile_file = resolved.file;
     } else if (!runtime.mod_folder.empty()) {
         std::cout << "Kingdoms: the mod folder " << oa::platform::path_to_utf8(runtime.mod_folder)
                   << " holds no oamod.yaml; its files are layered over the game folder.\n";
@@ -5866,6 +5886,11 @@ int started(const Launch& launch) {
     } else {
         // Active for this run. An empty registration leaves the printed report unchanged.
         [[maybe_unused]] const RunningExtensions online;
+        const auto placed = oa::app::list_mods_in(folder / "Mods");
+        const auto installed = oa::kingdoms::data::mods::publish_installed(placed);
+        oa::ui::settings::set_kingdoms_mod_choices(
+            {installed.ids, installed.names, installed.details, installed.folders}
+        );
         bind_played_profile(runtime);
         drive_game(runtime);
     }

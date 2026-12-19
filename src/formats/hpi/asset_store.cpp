@@ -2070,11 +2070,15 @@ std::vector<DiscoveredArchive> AssetStore::discover(
         archives_only_ = key.state == hpi_detail::KeyState::active;
     }
     std::vector<DiscoveredArchive> report;
-    // A listed name is pulled out of every group and mounted later, in the
-    // list's order. An empty list pulls nothing, so the groups scan as before.
-    const bool pulling = !plan.installation_archives.empty();
+    // A listed name is pulled out of every group. An installation archive is
+    // mounted later, in the list's order. An excluded name is not mounted.
+    // An empty list pulls nothing, so the groups scan as before.
+    const bool pulling = !plan.installation_archives.empty() || !plan.excluded_archives.empty();
     const auto named = [&](std::string_view name) {
         for (const auto& archive : plan.installation_archives)
+            if (same_archive_file_name(name, archive))
+                return true;
+        for (const auto& archive : plan.excluded_archives)
             if (same_archive_file_name(name, archive))
                 return true;
         return false;
@@ -2163,7 +2167,43 @@ std::vector<DiscoveredArchive> AssetStore::discover(
     disc_listings.reserve(removable_roots.size());
     for (const auto& root : removable_roots)
         disc_listings.push_back(loose_listing(root));
+    // A named installation archive mounts in its slot and is not also mounted
+    // with its group. One the folders do not hold is reported missing. One
+    // that cannot be opened is reported with that reason. An excluded name
+    // is only left out of the groups.
+    const auto mount_named = [&]() {
+        for (const auto& archive : plan.installation_archives) {
+            const LooseItem* found = find_named(folders, archive);
+            for (std::size_t index = 0; found == nullptr && index < disc_listings.size(); ++index)
+                found = find_named(disc_listings[index], archive);
+            if (found == nullptr) {
+                // The game folder is the last root. The name is what the report
+                // and the skip line show; the file is not there to open.
+                std::filesystem::path path{std::u8string(archive.begin(), archive.end())};
+                if (!loose_roots_.empty())
+                    path = loose_roots_.back() / path;
+                report.push_back(
+                    DiscoveredArchive{
+                        std::move(path),
+                        false,
+                        "installation archive '" + archive + "' is missing",
+                        false,
+                        false
+                    }
+                );
+                continue;
+            }
+            // A named archive is opened even when empty: the profile asks for it.
+            // A kingdoms scan still refuses a version other than 2, or a
+            // signature the key refuses, and that reason is the outcome.
+            DiscoveredArchive outcome{found->path, false, {}, is_mounted(found->path), false};
+            if (!outcome.already_mounted && accept(*found, outcome.error))
+                outcome.mounted = try_mount(found->path, &outcome.error);
+            report.push_back(std::move(outcome));
+        }
+    };
     if (kingdoms_scan) {
+        mount_named();
         scan(folders, plan.hpi_pattern, plan.hpi_limit, false);
         scan(folders, plan.ufo_pattern, -1, false);
         for (const auto& listing : disc_listings)
@@ -2176,33 +2216,7 @@ std::vector<DiscoveredArchive> AssetStore::discover(
     scan(folders, plan.revision_archive, -1, false);
     scan(folders, plan.ccx_pattern, -1, false);
     scan(folders, plan.ufo_pattern, -1, false);
-    for (const auto& archive : plan.installation_archives) {
-        const LooseItem* found = find_named(folders, archive);
-        for (std::size_t index = 0; found == nullptr && index < disc_listings.size(); ++index)
-            found = find_named(disc_listings[index], archive);
-        if (found == nullptr) {
-            // The game folder is the last root. The name is what the report
-            // and the skip line show; the file is not there to open.
-            std::filesystem::path path{std::u8string(archive.begin(), archive.end())};
-            if (!loose_roots_.empty())
-                path = loose_roots_.back() / path;
-            report.push_back(
-                DiscoveredArchive{
-                    std::move(path),
-                    false,
-                    "installation archive '" + archive + "' is missing",
-                    false,
-                    false
-                }
-            );
-            continue;
-        }
-        // A named archive is opened even when empty: the profile asks for it.
-        DiscoveredArchive outcome{found->path, false, {}, is_mounted(found->path), false};
-        if (!outcome.already_mounted)
-            outcome.mounted = try_mount(found->path, &outcome.error);
-        report.push_back(std::move(outcome));
-    }
+    mount_named();
     scan(folders, plan.hpi_pattern, plan.hpi_limit, false);
     for (const auto& listing : disc_listings)
         scan(listing, plan.disc_pattern, -1, false);

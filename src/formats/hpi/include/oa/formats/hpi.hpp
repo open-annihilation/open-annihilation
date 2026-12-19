@@ -772,10 +772,11 @@ enum class DiscoveryScan : uint8_t {
     /// Revision archive, ccx, ufo, named archives, hpi, then the disc.
     /// The earliest mount that holds a path provides it.
     total_annihilation,
-    /// `*.HPI`, then `*.UFO`, then the disc's `*.hpi`, with no count limit
-    /// unless hpi_limit says otherwise. A version other than 2 is not
-    /// mounted. When signature_key names a key whose word is not zero, an
-    /// archive whose signature does not match is not mounted, and a loose
+    /// Named installation archives, then `*.HPI`, then `*.UFO`, then the
+    /// disc's `*.hpi`, with no count limit unless hpi_limit says otherwise.
+    /// A version other than 2 is not mounted. When signature_key names a key
+    /// whose word is not zero, an archive whose signature does not match is
+    /// not mounted, and a loose
     /// file in the game folder (the last root, or the only root) does not
     /// hide an archive file. A loose file in a folder layered above that
     /// root still provides its path. The file with the greater stamp
@@ -787,9 +788,9 @@ enum class DiscoveryScan : uint8_t {
 /// The archive groups discovery mounts, in mount order: the revision archive,
 /// then the ccx and ufo groups, each in Windows NTFS name order, then the
 /// installation archives in the order written, then the hpi group in NTFS
-/// name order, then the disc. A kingdoms scan mounts the hpi group, then the
-/// ufo group, then the disc, and does not use the revision archive, the ccx
-/// group or the named installation archives. A group's pattern names the
+/// name order, then the disc. A kingdoms scan mounts the named installation
+/// archives, then the hpi group, then the ufo group, then the disc, and does
+/// not use the revision archive or the ccx group. A group's pattern names the
 /// archives it mounts, matched without case; a pattern that matches nothing
 /// mounts nothing. An empty installation-archive list mounts nothing in that
 /// slot, which is the order of a plan that does not name any.
@@ -805,8 +806,14 @@ struct DiscoveryPlan {
     /// same_archive_file_name matches them. Each is sought in the folders,
     /// then on the removable roots. A listed name is left out of every group,
     /// including the revision slot when the revision archive is listed and the
-    /// disc scan. Empty mounts nothing extra.
+    /// disc scan. Empty mounts nothing extra. A kingdoms scan mounts this list
+    /// before its hpi group. A name that is not there, or that cannot be
+    /// opened, is reported and is not mounted.
     std::vector<std::string> installation_archives{};
+    /// File names left out of every group and not mounted. A missing name is
+    /// not an error: the list only keeps a neighbouring archive out of the
+    /// wildcard scan. Empty excludes nothing.
+    std::vector<std::string> excluded_archives{};
     /// Pattern of the main group, of which at most hpi_limit mount. Empty mounts none.
     std::string hpi_pattern{};
     /// Most archives of the hpi group mounted; a candidate that fails to open

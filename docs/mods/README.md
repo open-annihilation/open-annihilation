@@ -13,6 +13,8 @@ written, in 3.1c either, each matched by the file's SHA-256.
 
 - [The OAMOD standard](oamod-standard.md) is the full description of the
   profile format and its rules.
+- [Kingdoms mods](kingdoms.md) is the Mods list Kingdoms shows: No Mod,
+  and each profile placed in the Mods folder.
 - [The graphics pack standard](graphics-pack-standard.md) is the manifest a
   pack uses to replace pictures and models. A pack does not change the
   simulation or what network play compares.

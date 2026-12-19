@@ -190,6 +190,8 @@ Every document in the repository, by what you want to do.
   format of a mod profile (`oamod.yaml`) and its rules: parameters,
   presets, settings, limits, script extensions, data keys, hashes and
   network compatibility.
+- [mods/kingdoms.md](mods/kingdoms.md): the Mods list Kingdoms shows. It
+  lists the profiles in the Mods folder. No Mod plays 4.0BB.
 - [keys/oakeys-standard.md](keys/oakeys-standard.md): the OAKeys standard,
   the format of a key layout (`.oakeys`) and its rules: the manifest,
   chords, action ids (including `select.tag-`), helpers and the text form.

@@ -21,7 +21,8 @@ using oa::data::languages::interface_text;
 
 namespace {
 KingdomsLanguageHooks g_language_hooks{};
-}
+KingdomsModChoices g_mod_choices{};
+} // namespace
 
 void set_kingdoms_language_hooks(KingdomsLanguageHooks hooks) {
     g_language_hooks = hooks;
@@ -29,6 +30,20 @@ void set_kingdoms_language_hooks(KingdomsLanguageHooks hooks) {
 
 KingdomsLanguageHooks kingdoms_language_hooks() {
     return g_language_hooks;
+}
+
+void set_kingdoms_mod_choices(KingdomsModChoices choices) {
+    if (choices.ids.size() != choices.names.size())
+        choices = {};
+    else if (choices.ids.size() != choices.details.size())
+        choices = {};
+    else if (choices.ids.size() != choices.folders.size())
+        choices = {};
+    g_mod_choices = choices;
+}
+
+KingdomsModChoices kingdoms_mod_choices() {
+    return g_mod_choices;
 }
 
 namespace {

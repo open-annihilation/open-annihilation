@@ -2222,6 +2222,37 @@ void test_kingdoms_profile() {
         annotated.resolution && annotated.resolution->profile.sim_hash == profile.sim_hash &&
         annotated.resolution->profile.full_hash != profile.full_hash
     );
+
+    // The Kingdoms installation-archive list: empty and 16 names of 64
+    // characters resolve; 17 names, and a 65-character name, do not.
+    const auto empty_archives = resolve(text + "layout:\n  installation-archives: []\n", options);
+    OA_CHECK(empty_archives.resolution && empty_archives.errors.empty());
+    if (empty_archives.resolution)
+        OA_CHECK(empty_archives.resolution->profile.layout.installation_archives.empty());
+    std::string sixteen = "layout:\n  installation-archives: [";
+    for (int index = 0; index < 16; ++index) {
+        if (index != 0)
+            sixteen += ", ";
+        sixteen += "n" + std::to_string(index) + ".hpi";
+    }
+    sixteen += "]\n";
+    const auto full_list = resolve(text + sixteen, options);
+    OA_CHECK(full_list.resolution && full_list.errors.empty());
+    if (full_list.resolution)
+        OA_CHECK(full_list.resolution->profile.layout.installation_archives.size() == 16);
+    std::string seventeen = sixteen;
+    const auto bracket = seventeen.rfind(']');
+    if (bracket != std::string::npos)
+        seventeen.insert(bracket, ", extra.hpi");
+    OA_CHECK(!resolve(text + seventeen, options).resolution);
+    const std::string wide(64, 'b');
+    const auto wide_ok =
+        resolve(text + "layout:\n  installation-archives: [" + wide + "]\n", options);
+    OA_CHECK(wide_ok.resolution && wide_ok.errors.empty());
+    const std::string wider(65, 'c');
+    OA_CHECK(
+        !resolve(text + "layout:\n  installation-archives: [" + wider + "]\n", options).resolution
+    );
 }
 
 /// Checks both directions of registry isolation, including overrides and host choices.

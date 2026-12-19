@@ -125,6 +125,7 @@ constexpr uint16_t standard = 7;
 constexpr uint16_t crusades = 8;
 constexpr uint16_t map_cells = 9;
 constexpr uint16_t map_raised = 10;
+constexpr uint16_t archives = 11;
 
 const Literal values[]{
     {.kind = LiteralKind::string, .text = "units"},
@@ -140,6 +141,7 @@ const Literal values[]{
      .number = number_from_integer(static_cast<int64_t>(limits::base_map_side))},
     {.kind = LiteralKind::number,
      .number = number_from_integer(static_cast<int64_t>(limits::highest_map_side))},
+    {.kind = LiteralKind::list},
 };
 
 constexpr std::string_view sets[]{"standard", "crusades"};
@@ -250,6 +252,25 @@ constexpr Entry meanings[]{
     directory("layout.directories.units", "directories.units", units),
     directory("layout.directories.unitscb", "directories.unitscb", unitscb),
     directory("layout.directories.canbuild", "directories.canbuild", canbuild),
+    {.id = "layout.installation-archives",
+     .kind = EntryKind::layout,
+     .scope = Scope::sim,
+     .key = "installation-archives",
+     .value =
+         {.type = ValueType::string_list,
+          .scope = Scope::sim,
+          .has_length = true,
+          .length_minimum = 0,
+          .length_maximum = 16,
+          .distinct = true,
+          .max_length = 64,
+          .pattern = R"(^(?!\.\.?$)[^/\\:]+$)",
+          .baseline = archives,
+          .base_id = kingdoms_base_game_id},
+     .summary = "Archives mounted with the installation. A name here is not also mounted with its "
+                "group. An empty list mounts nothing and stays out of the sim hash.",
+     .area = "paths",
+     .base_id = kingdoms_base_game_id},
     {.id = "limits.units-per-player",
      .kind = EntryKind::limit,
      .first_parameter = preferred,

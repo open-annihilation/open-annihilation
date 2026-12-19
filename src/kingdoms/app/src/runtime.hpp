@@ -140,6 +140,8 @@ struct Runtime {
     std::filesystem::path mod_file{};
     /// The profile this run plays. Null plays the side the original game ships.
     std::shared_ptr<const oa::data::mod_profile::ModProfile> profile{};
+    /// The profile file the diagnostics name. Empty when this run has no profile.
+    std::filesystem::path profile_file{};
     /// True when `--check-map-side` was given.
     bool check_map_side{false};
     /// The map side check's one line. Empty when that check did not run.

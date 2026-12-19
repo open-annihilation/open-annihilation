@@ -136,6 +136,9 @@ void fill_records(const Value& effective, ModProfile& profile) {
         filler.data_key("weapons.mana-per-shot", game.mana_per_shot);
         filler.parameter("setup.unit-set", "set", game.unit_set);
         game.unit_directory = game.unit_set == "crusades" ? game.unitscb : game.units;
+        // The shared layout stays the Total Annihilation record, except the
+        // installation archives: Kingdoms mounts that list in its own slot.
+        filler.value("layout.installation-archives", profile.layout.installation_archives);
         return;
     }
     visit_bindings(filler, profile);

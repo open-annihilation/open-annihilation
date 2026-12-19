@@ -22,7 +22,9 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 
 namespace oa::ui::engine_settings {
 enum class MenuScaling : uint8_t;
@@ -59,6 +61,22 @@ void set_kingdoms_language_hooks(KingdomsLanguageHooks hooks);
 
 /// The hooks Kingdoms registered, or empty.
 [[nodiscard]] KingdomsLanguageHooks kingdoms_language_hooks();
+
+/// The Mods rows Kingdoms publishes. Empty leaves the screen on No Mod alone.
+/// The ids are the row's choices. OK stores folders[i] in the mod-folder
+/// preference; it does not store the id.
+struct KingdomsModChoices {
+    std::span<const std::string_view> ids{};     ///< choice ids, No Mod first
+    std::span<const std::string_view> names{};   ///< the names the rows show
+    std::span<const std::string_view> details{}; ///< the line under each name
+    std::span<const std::string_view> folders{}; ///< absolute folder; empty for No Mod
+};
+
+/// Remembers the Mods rows. Spans of different lengths are ignored.
+void set_kingdoms_mod_choices(KingdomsModChoices choices);
+
+/// The Mods rows Kingdoms published, or empty.
+[[nodiscard]] KingdomsModChoices kingdoms_mod_choices();
 
 class SettingsDialog;
 

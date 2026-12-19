@@ -10,6 +10,9 @@
 #include <array>
 #include <charconv>
 #include <cstring>
+#include <span>
+#include <string>
+#include <string_view>
 
 namespace oa::ui::settings {
 namespace {
@@ -23,6 +26,38 @@ constexpr char kVolume[] = "session.volume";
 constexpr char kMusic[] = "session.music";
 constexpr char kLeftOrders[] = "session.left-click-orders";
 constexpr char kSpeech[] = "session.speech";
+// The Mods row. It is not saved: OK writes the chosen folder under
+// kModFolder and drops this key. kNoMod and kModFolder are the same text as
+// oa::kingdoms::data::mods::none_id and folder_preference. This screen is
+// shared, so it does not include that Kingdoms header.
+constexpr char kModRow[] = "kingdoms.mods.row";
+constexpr char kNoMod[] = "none";
+constexpr char kModFolder[] = "open-annihilation.kingdoms.mod-directory";
+
+template <class Match>
+std::size_t mod_index(const KingdomsModChoices& choices, Match match) {
+    std::size_t index = 0;
+    const std::size_t end = choices.ids.size();
+    while (index != end) {
+        if (match(index))
+            return index;
+        ++index;
+    }
+    return end;
+}
+
+std::string mod_detail(const kit::PreferenceModel& model) {
+    const KingdomsModChoices choices = kingdoms_mod_choices();
+    std::string_view id = kNoMod;
+    const auto found = model.values.find(kModRow);
+    if (found != model.values.end())
+        id = found->second;
+    const std::size_t index =
+        mod_index(choices, [&](std::size_t at) { return choices.ids[at] == id; });
+    if (index == choices.ids.size())
+        return {};
+    return std::string(choices.details[index]);
+}
 
 struct KingdomsLanguageRows {
     std::array<std::array<char, 16>, 5> tags{};
@@ -182,11 +217,11 @@ void SettingsDialog::open(
     static constexpr std::array sizes{"Window"sv, "Desktop"sv};
     static constexpr std::array stock{"none"sv};
     static constexpr std::array no_mod{"No Mod"sv};
-    static const std::array mod_rows{
+    static const std::array stock_rows{
         kit::preference_choice(
             "profile",
             "Rules",
-            "kingdoms.mods.profile",
+            kModRow,
             "none",
             stock,
             no_mod,
@@ -194,6 +229,20 @@ void SettingsDialog::open(
         ),
         kit::link<Model>("open", "Open Mods folder", mods)
     };
+    const KingdomsModChoices published = kingdoms_mod_choices();
+    const bool listed = !published.ids.empty();
+    std::span<const Row> mod_rows = stock_rows;
+    if (listed) {
+        // Replace the rows. A second open of the same dialog must not keep the previous list.
+        mods_ = {
+            kit::preference_choice(
+                "profile", "Rules", kModRow, "none", published.ids, published.names
+            ),
+            kit::text<Model>("about", "About", mod_detail),
+            kit::link<Model>("open", "Open Mods folder", mods),
+        };
+        mod_rows = mods_;
+    }
     static const std::array controls{
         kit::preference_toggle(
             "escape", "Escape opens the game menu", "kingdoms.controls.escape", "0"
@@ -359,6 +408,17 @@ void SettingsDialog::open(
     values[kMusic] = current_.music_enabled ? "1" : "0";
     values[kLeftOrders] = current_.left_click_orders ? "1" : "0";
     values[kSpeech] = current_.unit_speech ? "1" : "0";
+    const KingdomsModChoices chosen_mods = kingdoms_mod_choices();
+    std::string selected{kNoMod};
+    const auto stored = saved_.find(kModFolder);
+    if (stored != saved_.end()) {
+        const std::size_t index = mod_index(chosen_mods, [&](std::size_t at) {
+            return !chosen_mods.folders[at].empty() && chosen_mods.folders[at] == stored->second;
+        });
+        if (index != chosen_mods.ids.size())
+            selected = std::string(chosen_mods.ids[index]);
+    }
+    values[kModRow] = std::move(selected);
     engine_settings::set_registered_pages(dialog_, pages, values);
     dialog_.registered_only = true;
     dialog_.page = engine_settings::Page::registered;
@@ -398,6 +458,26 @@ bool SettingsDialog::finish(engine_settings::DialogAction action) {
             for (const auto& write : writes) {
                 if (write.key.starts_with("session.")) {
                     apply_choice(dialog_.chosen, write);
+                    continue;
+                }
+                if (write.key == kModRow) {
+                    save = true;
+                    saved_.erase(std::string(kModRow));
+                    const auto key = std::string(kModFolder);
+                    const KingdomsModChoices choices = kingdoms_mod_choices();
+                    if (write.value == kNoMod) {
+                        saved_.erase(key);
+                        continue;
+                    }
+                    const std::size_t index = mod_index(choices, [&](std::size_t at) {
+                        return choices.ids[at] == write.value;
+                    });
+                    if (index != choices.ids.size()) {
+                        if (choices.folders[index].empty())
+                            saved_.erase(key);
+                        else
+                            saved_[key] = std::string(choices.folders[index]);
+                    }
                     continue;
                 }
                 save = true;

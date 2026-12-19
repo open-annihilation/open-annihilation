@@ -128,6 +128,7 @@ class SettingsDialog {
     std::filesystem::path profile_{};
     oa::platform::preferences::Values saved_{};
     std::vector<kit::PreferenceRow> games_{};
+    std::vector<kit::PreferenceRow> mods_{};
     bool options_pending_{};
     const SwitchHooks* hooks_{};
     kit::Point origin_{};
