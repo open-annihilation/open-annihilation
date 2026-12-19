@@ -150,12 +150,13 @@ add_subdirectory(match)
 # cases, which skip when the recordings directory is absent.
 if(BUILD_TESTING)
   add_executable(oa-netgame-transport-parameters-test tests/kingdoms_transport_test.cpp)
-  target_link_libraries(oa-netgame-transport-parameters-test PRIVATE oa-netgame-match oa-base-zstd
-    oa-test-game-data oa-test-support)
+  target_link_libraries(oa-netgame-transport-parameters-test PRIVATE oa-netgame-match
+    oa-kingdoms-session-recording oa-base-zstd oa-test-game-data oa-test-support)
   add_test(NAME kingdoms-transport COMMAND oa-netgame-transport-parameters-test)
   set_tests_properties(kingdoms-transport PROPERTIES TIMEOUT 60)
   add_test(NAME kingdoms-transport-data COMMAND oa-netgame-transport-parameters-test --corpus)
-  set_tests_properties(kingdoms-transport-data PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+  set_tests_properties(kingdoms-transport-data PROPERTIES TIMEOUT 120)
+  oa_kingdoms_corpus_tests(kingdoms-transport-data)
 endif()
 
 add_subdirectory(frontend)

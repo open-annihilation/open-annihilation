@@ -24,6 +24,7 @@
 #include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/netgame/records/unit_records.hpp"
+#include "oa/kingdoms/session/recording/recording_walk.hpp"
 #include "oa/kingdoms/sim/core/remote.hpp"
 #include "oa/kingdoms/sim/core/session.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
@@ -34,10 +35,8 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/netgame/transport/bitstream.hpp"
-#include "oa/test/cgr1.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
-#include "oa/test/pcap_records.hpp"
 
 #include <algorithm>
 #include <array>
@@ -64,6 +63,7 @@ namespace session = oa::kingdoms::sim::core::session;
 namespace remote = oa::kingdoms::sim::core::remote;
 namespace movement = oa::kingdoms::sim::movement;
 namespace units = oa::kingdoms::data::defs_units;
+namespace recording = oa::kingdoms::session::recording;
 using oa::kingdoms::KingdomsUnit;
 using oa::netgame::WireError;
 
@@ -158,11 +158,20 @@ Stream read_capture(const std::filesystem::path& path) {
     const auto bytes = read_file(path);
     OA_CHECK(!bytes.empty());
     const auto layout = records::kingdoms_record_layout();
-    oa::test::CaptureCounts counts{};
-    OA_CHECK(oa::test::read_pcap_records(bytes, &layout, counts, [&](std::span<const uint8_t> r) {
-        stream.records.emplace_back(r.begin(), r.end());
-        return true;
-    }));
+    recording::CaptureCounts counts{};
+    recording::Frames frames;
+    OA_CHECK(
+        recording::read_pcap_records(
+            bytes,
+            &layout,
+            counts,
+            [&](std::span<const uint8_t> r) {
+                stream.records.emplace_back(r.begin(), r.end());
+                return true;
+            },
+            frames
+        )
+    );
     return stream;
 }
 
@@ -170,20 +179,22 @@ Stream read_relay(const std::filesystem::path& path) {
     Stream stream{path.filename().string(), {}};
     const auto bytes = read_file(path);
     std::vector<uint8_t> blob;
-    std::vector<oa::test::Cgr1Record> timed;
-    OA_CHECK(oa::test::inflate_recording(bytes, blob) && oa::test::parse_cgr1(blob, timed));
+    std::vector<recording::Cgr1Record> timed;
+    OA_CHECK(recording::inflate_recording(bytes, blob) && recording::parse_cgr1(blob, timed));
     const auto layout = records::kingdoms_record_layout();
-    oa::test::CaptureCounts counts{};
+    recording::CaptureCounts counts{};
+    recording::Frames frames;
     for (const auto& one : timed)
-        (void)oa::test::split_capture_payload(
+        (void)recording::split_capture_payload(
             one.payload,
             &layout,
             counts,
-            oa::test::CaptureFraming::relay,
+            recording::CaptureFraming::relay,
             [&](std::span<const uint8_t> r) {
                 stream.records.emplace_back(r.begin(), r.end());
                 return true;
-            }
+            },
+            frames
         );
     return stream;
 }

@@ -33,10 +33,9 @@
 #include "oa/kingdoms/sim/orders/placement.hpp"
 #include "oa/netgame/match_records/shaped.hpp"
 #include "oa/netgame/transport/bitstream.hpp"
-#include "oa/test/cgr1.hpp"
+#include "oa/kingdoms/session/recording/recording_walk.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
-#include "oa/test/pcap_records.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1803,12 +1802,18 @@ void read_capture(
     const auto bytes = read_file(path);
     OA_CHECK(!bytes.empty());
     const auto layout = records::kingdoms_record_layout();
-    oa::test::CaptureCounts counts{};
-    const auto complete =
-        oa::test::read_pcap_records(bytes, &layout, counts, [&](std::span<const uint8_t> record) {
+    oa::kingdoms::session::recording::CaptureCounts counts{};
+    oa::kingdoms::session::recording::Frames frames;
+    const auto complete = oa::kingdoms::session::recording::read_pcap_records(
+        bytes,
+        &layout,
+        counts,
+        [&](std::span<const uint8_t> record) {
             accept_record(record, seen, world, strict, limit_block);
             return true;
-        });
+        },
+        frames
+    );
     OA_CHECK(complete);
     OA_CHECK(counts.rejected == 0);
     OA_CHECK(counts.records > 0);
@@ -1869,9 +1874,13 @@ uint32_t catalogue_count(
     const auto bytes = read_file(path);
     OA_CHECK(!bytes.empty());
     const auto layout = records::kingdoms_record_layout();
-    oa::test::CaptureCounts counts{};
-    const auto complete =
-        oa::test::read_pcap_records(bytes, &layout, counts, [&](std::span<const uint8_t> record) {
+    oa::kingdoms::session::recording::CaptureCounts counts{};
+    oa::kingdoms::session::recording::Frames frames;
+    const auto complete = oa::kingdoms::session::recording::read_pcap_records(
+        bytes,
+        &layout,
+        counts,
+        [&](std::span<const uint8_t> record) {
             if (!record.empty() && record[0] == kUnitNames) {
                 const auto ok = records::net_accept_unit_name_list(exchange, record, kNameSeat);
                 OA_CHECK(ok);
@@ -1879,7 +1888,9 @@ uint32_t catalogue_count(
                     ++accepted;
             }
             return true;
-        });
+        },
+        frames
+    );
     OA_CHECK(complete);
     const auto count = records::net_checksum_unit_names(exchange, kNameSeat) & 0xffffu;
     names = stored_names(exchange);
@@ -2440,23 +2451,25 @@ bool load_relay_records(
     const auto bytes = read_file(path);
     OA_CHECK(!bytes.empty());
     std::vector<uint8_t> inflated;
-    OA_CHECK(oa::test::inflate_recording(bytes, inflated));
-    std::vector<oa::test::Cgr1Record> timed;
-    OA_CHECK(oa::test::parse_cgr1(inflated, timed));
+    OA_CHECK(oa::kingdoms::session::recording::inflate_recording(bytes, inflated));
+    std::vector<oa::kingdoms::session::recording::Cgr1Record> timed;
+    OA_CHECK(oa::kingdoms::session::recording::parse_cgr1(inflated, timed));
     if (oa::test::failed_checks() != 0)
         return false;
     const auto layout = records::kingdoms_record_layout();
-    oa::test::CaptureCounts counts{};
+    oa::kingdoms::session::recording::CaptureCounts counts{};
+    oa::kingdoms::session::recording::Frames frames;
     for (const auto& item : timed) {
-        const auto split = oa::test::split_capture_payload(
+        const auto split = oa::kingdoms::session::recording::split_capture_payload(
             item.payload,
             &layout,
             counts,
-            oa::test::CaptureFraming::relay,
+            oa::kingdoms::session::recording::CaptureFraming::relay,
             [&](std::span<const uint8_t> record) {
                 records.emplace_back(record.begin(), record.end());
                 return true;
-            }
+            },
+            frames
         );
         if (!split)
             std::fprintf(stderr, "relay payload failed in %s\n", path.filename().string().c_str());

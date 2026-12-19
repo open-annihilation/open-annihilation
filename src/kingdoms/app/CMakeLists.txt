@@ -56,7 +56,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-media-video oa-kingdoms-sim-map oa-kingdoms-sim-scenario oa-kingdoms-sim-economy
   oa-kingdoms-netgame-lobby oa-kingdoms-netgame-records oa-kingdoms-netgame-launch oa-kingdoms-netgame-match-status
   oa-kingdoms-netgame-session
-  oa-netgame-socket oa-kingdoms-netgame-transport oa-kingdoms-core-net oa-kingdoms-sim-ai
+  oa-netgame-socket oa-kingdoms-netgame-transport oa-kingdoms-session-recording
+  oa-kingdoms-core-net oa-kingdoms-sim-ai
   oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
   oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility
   oa-data-limits
@@ -180,7 +181,7 @@ if(BUILD_TESTING)
   target_include_directories(oa-kingdoms-app-capture-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-capture-test PRIVATE
     oa-kingdoms-app oa-kingdoms-media-video oa-kingdoms-netgame-lobby oa-netgame
-    oa-test-game-data oa-test-support oa-options)
+    oa-kingdoms-session-recording oa-test-game-data oa-test-support oa-options)
   add_test(NAME kingdoms-ui-multiplayer-capture COMMAND oa-kingdoms-app-capture-test)
   oa_kingdoms_corpus_tests(kingdoms-ui-multiplayer-capture)
   add_executable(oa-kingdoms-app-lan-room-test tests/lan_room_test.cpp)

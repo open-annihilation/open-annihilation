@@ -75,6 +75,7 @@
 #include "oa/kingdoms/media/video/player.hpp"
 #include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
+#include "oa/kingdoms/session/recording.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/platform/preferences.hpp"
@@ -1778,8 +1779,17 @@ bool create_game(void* context) {
         );
         return false;
     }
-    if (!runtime.play_demo.empty())
+    if (!runtime.play_demo.empty()) {
+        const auto read = oa::kingdoms::session::recording::each_record(
+            runtime.play_demo, [](const oa::kingdoms::session::recording::Record&) { return true; }
+        );
+        const auto choice = oa::kingdoms::session::recording::play_choice(read);
+        if (choice.stop)
+            return (fail(runtime, choice.problem), false);
+        if (!choice.line.empty())
+            std::cout << choice.line << '\n';
         runtime.pending.emplace_back("The recording is not played yet: this battle runs live.");
+    }
     runtime.sound = std::make_unique<GameSound>();
     runtime.cinema.sound_device = runtime.sound.get();
     const bool play_sound =
@@ -5625,6 +5635,22 @@ int started(const Launch& launch) {
     // This directory holds Keys.tdf alone, so a loose root here cannot shadow a save.
     runtime.custom_keys = folder / "keys" / "Keys.tdf";
     runtime.session.folder = oa::app::recordings_folder(folder, launch.mod_id);
+    if (runtime.session.describe == nullptr) {
+        runtime.session.describe = [](oa::kingdoms::ui::screens_multiplayer::Recording& item) {
+            const auto read = oa::kingdoms::session::recording::read_file(item.file);
+            oa::kingdoms::session::recording::describe_recording(
+                read, item.players, item.length, item.refusal
+            );
+            item.relay = read.sent_only;
+        };
+    }
+    if (runtime.session.watch == nullptr) {
+        runtime.session.watch = [](void*, const std::filesystem::path& path) {
+            return oa::kingdoms::session::recording::watch_refusal(
+                oa::kingdoms::session::recording::read_file(path)
+            );
+        };
+    }
     CommandMutators command_mutators = resolve_command_mutators(launch, folder);
     if (!command_mutators.error.empty()) {
         write_problem(command_mutators.error);

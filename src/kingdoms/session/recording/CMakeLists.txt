@@ -1,15 +1,20 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Playback of a recorded Kingdoms game. Registered empty; the behaviour is not here yet.
+# Playback of a recorded Kingdoms game. Reads a relay log or a rig capture.
 add_library(oa-kingdoms-session-recording src/recording.cpp)
 add_library(oa::kingdoms::session::recording ALIAS oa-kingdoms-session-recording)
 target_include_directories(oa-kingdoms-session-recording PUBLIC include)
-target_link_libraries(oa-kingdoms-session-recording PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-session-recording
+  PUBLIC oa-kingdoms-netgame-transport oa-kingdoms-netgame-records oa-base-zstd
+  PRIVATE oa-options)
 target_compile_features(oa-kingdoms-session-recording PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
-  add_executable(oa-kingdoms-session-recording-test tests/module_test.cpp)
-  target_link_libraries(oa-kingdoms-session-recording-test PRIVATE oa-kingdoms-session-recording oa-test-support oa-options)
+  add_executable(oa-kingdoms-session-recording-test tests/recording_test.cpp)
+  target_link_libraries(oa-kingdoms-session-recording-test
+    PRIVATE oa-kingdoms-session-recording oa-base-sha256 oa-test-game-data oa-test-support oa-options)
   add_test(NAME kingdoms-session-recording COMMAND oa-kingdoms-session-recording-test)
+  oa_kingdoms_corpus_tests(kingdoms-session-recording)
+  set_tests_properties(kingdoms-session-recording PROPERTIES TIMEOUT 180)
 endif()

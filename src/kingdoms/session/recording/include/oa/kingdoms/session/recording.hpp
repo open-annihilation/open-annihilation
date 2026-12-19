@@ -1,14 +1,163 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Playback of a recorded Kingdoms game. The library is registered. The behaviour is not in it yet.
+// Reads a captured Kingdoms game and sends its datagrams again.
 #pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <span>
+#include <string>
 
 namespace oa::kingdoms::session::recording {
 
-/// Reports that this library is linked into the program.
+/// Which captured file a read recognised.
+enum class Kind {
+    unrecognized, ///< not a relay log or a packet capture
+    relay,        ///< a relay log, including one stored compressed
+    capture       ///< a packet capture
+};
+
+/// One record, in the order the file holds it. The bytes view lasts for the callback only.
+struct Record {
+    /// Gap, in the relay log's own units, since the previous payload. Zero in a capture.
+    uint32_t delta{};
+    /// Packet time in a capture. Zero in a relay log.
+    uint32_t time_sec{};
+    uint32_t time_usec{};
+    /// Relay logs store the log's own direction byte. A capture uses 0 for the first
+    /// IPv4 source and 1 for the other, so both directions stay distinct.
+    uint8_t direction{};
+    /// DirectPlay id that sent the datagram.
+    uint32_t sender{};
+    uint32_t target{};
+    /// Seat the roster gives this sender, or -1 until a roster names the id.
+    int seat{-1};
+    /// Sequence at the start of the opened frame.
+    uint32_t sequence{};
+    /// Tick carried by this unit-state record, or the sender's latest such tick.
+    uint32_t tick{};
+    /// True when this record itself carries the tick.
+    bool states_tick{};
+    std::span<const uint8_t> bytes{};
+    /// Offset and size of the sealed datagram in the opened bytes (the capture, or the
+    /// relay log after decompression).
+    uint64_t frame_at{};
+    uint32_t frame_size{};
+};
+
+/// One slot per type byte.
+inline constexpr std::size_t type_slots = 0x2f;
+
+/// What a read of one captured file found.
+struct Read {
+    Kind kind{Kind::unrecognized};
+    /// True for a relay log: the file is that player's sent stream. A rig capture is not.
+    bool sent_only{};
+    /// Player named by a relay log. Empty for a packet capture.
+    std::string player;
+    /// Length a player can read: the last unit-state tick, or the record count.
+    std::string length;
+    /// Why the file cannot be read. Empty when it can.
+    std::string problem;
+    int records{};
+    int unknown{};
+    int tails{};
+    int open_failures{};
+    int datagrams{};
+    int stored{};
+    int compressed{};
+    int identical{};
+    int clear_tails{};
+    int datagram_failures{};
+    /// Field-bodied records whose rewritten bytes matched the capture.
+    int rewritten{};
+    /// Records whose writer does not exist yet, or cannot emit the captured bytes.
+    int owed{};
+    /// Field-bodied records that did not write back to the captured bytes.
+    int mismatches{};
+    int by_type[type_slots]{};
+    int rewritten_type[type_slots]{};
+    int owed_type[type_slots]{};
+
+    /// Reports whether the file opened, every record had a length, and every datagram
+    /// sent again matched the capture (a compressed datagram may differ in the unused
+    /// byte after its end marker).
+    ///
+    /// @return true when the file is a relay log or a capture with none of those failures
+    [[nodiscard]] bool acceptable() const noexcept {
+        return kind != Kind::unrecognized && problem.empty() && unknown == 0 && tails == 0 &&
+               open_failures == 0 && datagram_failures == 0 && mismatches == 0;
+    }
+};
+
+/// What starting a battle does with one named recording.
+struct PlayChoice {
+    bool stop{false};
+    /// Shown when the battle does not start. Empty when it does.
+    std::string problem;
+    /// Printed when the file can be read. Empty otherwise.
+    std::string line;
+};
+
+/// Decides whether a named recording stops the battle before it starts.
+[[nodiscard]] inline PlayChoice play_choice(const Read& read) {
+    PlayChoice choice;
+    if (read.kind != Kind::unrecognized && !read.acceptable()) {
+        choice.stop = true;
+        choice.problem =
+            read.problem.empty() ? std::string("The recording could not be read.") : read.problem;
+        return choice;
+    }
+    if (read.acceptable())
+        choice.line = "Recording " + std::to_string(read.records) + " records, " + read.length;
+    return choice;
+}
+
+/// Fills the recording list from a read. An unrecognised file is left as it was.
+inline void describe_recording(
+    const Read& read, std::string& players, std::string& length, std::string& refusal
+) {
+    if (read.kind == Kind::unrecognized)
+        return;
+    if (!read.player.empty())
+        players = read.player;
+    if (!read.length.empty())
+        length = read.length;
+    if (!read.acceptable())
+        refusal = read.problem;
+}
+
+/// The reason watching refuses, or the notice that playback is not available yet.
+[[nodiscard]] inline std::string watch_refusal(const Read& read) {
+    if (!read.acceptable() && (read.kind != Kind::unrecognized || !read.problem.empty()))
+        return read.problem.empty() ? std::string("The recording could not be read.")
+                                    : read.problem;
+    return "Playback is unavailable.";
+}
+
+/// Why a record of this type is not written again, or null when the field visitor writes it.
+[[nodiscard]] const char* owed_reason(uint8_t type) noexcept;
+
+/// Reads a relay log or a packet capture, and calls `fn` with each record in order.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// `fn` returns false to stop. A relay log is one player's sent stream. A rig capture
+/// is the link, and `direction` separates its IPv4 sources. Watching the match is not
+/// implemented.
+///
+/// @param path file to read
+/// @param fn called with each record; the record's bytes last for that call only
+/// @return what the file holds
+template <class F>
+[[nodiscard]] Read each_record(const std::filesystem::path& path, F&& fn);
+
+/// Reads a relay log or a packet capture from disk.
+///
+/// @param path file to read
+/// @return what the file holds; an unrecognised file has kind `unrecognized`
+[[nodiscard]] Read read_file(const std::filesystem::path& path);
 
 } // namespace oa::kingdoms::session::recording
+
+#include "oa/kingdoms/session/recording/recording_each.hpp"

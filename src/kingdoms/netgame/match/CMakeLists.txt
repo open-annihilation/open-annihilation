@@ -18,7 +18,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-netgame-match-streams-test
     PRIVATE oa-kingdoms-netgame-records oa-kingdoms-netgame-match-status
       oa-kingdoms-data-defs-units oa-kingdoms-ui-screens-skirmish oa-formats-tnt oa-formats-hpi oa-netgame oa-base-zstd
-      oa-test-game-data oa-test-support oa-options)
+      oa-kingdoms-session-recording oa-test-game-data oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-match-streams-data COMMAND oa-kingdoms-netgame-match-streams-test)
   oa_kingdoms_corpus_tests(kingdoms-netgame-match-streams-data)
   oa_kingdoms_game_data_tests(kingdoms-netgame-match-streams-data)

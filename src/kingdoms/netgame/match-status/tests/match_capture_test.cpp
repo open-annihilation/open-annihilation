@@ -8,15 +8,14 @@
 // directory has them.
 #include "oa/kingdoms/netgame/match_status.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/session/recording/recording_walk.hpp"
 #include "oa/kingdoms/sim/core/commands.hpp"
 #include "oa/kingdoms/sim/core/session.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/scenario/victory.hpp"
-#include "oa/test/cgr1.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
-#include "oa/test/pcap_records.hpp"
 
 #include <algorithm>
 #include <array>
@@ -33,6 +32,7 @@
 namespace {
 
 namespace records = oa::kingdoms::netgame::records;
+namespace recording = oa::kingdoms::session::recording;
 namespace status = oa::kingdoms::netgame::match_status;
 using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsNetSession;
@@ -179,10 +179,14 @@ void read_capture(
     const auto bytes = read_file(path);
     OA_CHECK(!bytes.empty());
     const auto layout = records::kingdoms_record_layout();
-    oa::test::CaptureCounts counts{};
+    recording::CaptureCounts counts{};
+    recording::Frames frames;
     IdleUnit idle{};
-    const auto complete =
-        oa::test::read_pcap_records(bytes, &layout, counts, [&](std::span<const uint8_t> record) {
+    const auto complete = recording::read_pcap_records(
+        bytes,
+        &layout,
+        counts,
+        [&](std::span<const uint8_t> record) {
             OA_CHECK(!record.empty());
             if (record.empty())
                 return true;
@@ -198,7 +202,9 @@ void read_capture(
             else if (type == kPlacementReply)
                 ++seen.reply;
             return true;
-        });
+        },
+        frames
+    );
     OA_CHECK(complete);
     seen.rejected += counts.rejected;
 }
@@ -331,16 +337,22 @@ void check_file(const std::filesystem::path& path) {
     const auto bytes = read_file(path);
     OA_CHECK(!bytes.empty());
     const auto layout = records::kingdoms_record_layout();
-    oa::test::CaptureCounts counts{};
-    const auto complete =
-        oa::test::read_pcap_records(bytes, &layout, counts, [&](std::span<const uint8_t> record) {
+    recording::CaptureCounts counts{};
+    recording::Frames frames;
+    const auto complete = recording::read_pcap_records(
+        bytes,
+        &layout,
+        counts,
+        [&](std::span<const uint8_t> record) {
             OA_CHECK(!record.empty());
             if (record.empty())
                 return true;
             if (record[0] == kPlacement)
                 round_trip_placement(session, record);
             return true;
-        });
+        },
+        frames
+    );
     OA_CHECK(complete);
     read_capture(path, seen, delivery);
     check_players(seen);
@@ -519,11 +531,11 @@ bool idle_record(std::span<const uint8_t> record) {
 void round_trip_relay(const std::filesystem::path& path, bool expect_speed) {
     const auto compressed = read_file(path);
     std::vector<uint8_t> blob;
-    OA_CHECK(oa::test::inflate_recording(compressed, blob));
+    OA_CHECK(recording::inflate_recording(compressed, blob));
     if (blob.empty())
         return;
-    std::vector<oa::test::Cgr1Record> frames;
-    OA_CHECK(oa::test::parse_cgr1(blob, frames));
+    std::vector<recording::Cgr1Record> payloads;
+    OA_CHECK(recording::parse_cgr1(blob, payloads));
     RelayPlay play;
     IdleUnit idle;
     int replies = 0;
@@ -531,14 +543,15 @@ void round_trip_relay(const std::filesystem::path& path, bool expect_speed) {
     int idles = 0;
     int moving = 0;
     const auto layout = records::kingdoms_record_layout();
+    recording::Frames pipe;
     bool complete = true;
-    for (const auto& frame : frames) {
-        oa::test::CaptureCounts counts{};
-        if (!oa::test::split_capture_payload(
+    for (const auto& frame : payloads) {
+        recording::CaptureCounts counts{};
+        if (!recording::split_capture_payload(
                 frame.payload,
                 &layout,
                 counts,
-                oa::test::CaptureFraming::relay,
+                recording::CaptureFraming::relay,
                 [&](std::span<const uint8_t> record) {
                     if (record.empty())
                         return true;
@@ -563,7 +576,8 @@ void round_trip_relay(const std::filesystem::path& path, bool expect_speed) {
                         }
                     }
                     return true;
-                }
+                },
+                pipe
             )) {
             complete = false;
             break;

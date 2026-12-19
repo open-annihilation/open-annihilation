@@ -54,8 +54,8 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-netgame-transport-corpus-test tests/transport_corpus_test.cpp)
   target_link_libraries(oa-kingdoms-netgame-transport-corpus-test
-    PRIVATE oa-kingdoms-netgame-transport oa-netgame oa-base-zstd oa-base-sha256
-      oa-test-game-data oa-test-support oa-options)
+    PRIVATE oa-kingdoms-netgame-transport oa-kingdoms-session-recording oa-netgame
+      oa-base-zstd oa-base-sha256 oa-test-game-data oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-transport-corpus
     COMMAND oa-kingdoms-netgame-transport-corpus-test)
   oa_kingdoms_corpus_tests(kingdoms-netgame-transport-corpus)

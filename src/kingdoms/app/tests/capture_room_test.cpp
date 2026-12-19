@@ -14,7 +14,7 @@
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
-#include "oa/test/pcap_records.hpp"
+#include "oa/kingdoms/session/recording/recording_walk.hpp"
 
 #include <algorithm>
 #include <array>
@@ -160,14 +160,21 @@ void read_packet(std::span<const uint8_t> packet, OnRecord&& on_record) {
         return;
     const auto destination = network_word(data, 2);
     const std::array<uint8_t, 4> source{ip[12], ip[13], ip[14], ip[15]};
-    oa::test::CaptureCounts counts;
+    oa::kingdoms::session::recording::CaptureCounts counts;
+    oa::kingdoms::session::recording::Frames frames;
     const auto layout = records::kingdoms_record_layout();
-    auto deliver = [&](std::span<const uint8_t> payload, oa::test::CaptureFraming framing) {
-        oa::test::split_capture_payload(
-            payload, &layout, counts, framing, [&](std::span<const uint8_t> record) {
+    auto deliver = [&](std::span<const uint8_t> payload,
+                       oa::kingdoms::session::recording::CaptureFraming framing) {
+        oa::kingdoms::session::recording::split_capture_payload(
+            payload,
+            &layout,
+            counts,
+            framing,
+            [&](std::span<const uint8_t> record) {
                 on_record(source, record);
                 return true;
-            }
+            },
+            frames
         );
     };
     if (ip[9] == udp) {
@@ -176,14 +183,16 @@ void read_packet(std::span<const uint8_t> packet, OnRecord&& on_record) {
         const auto size = network_word(data, 4);
         if (size < 8 || size > data.size())
             return;
-        deliver(data.subspan(8, size - 8), oa::test::CaptureFraming::datagram);
+        deliver(
+            data.subspan(8, size - 8), oa::kingdoms::session::recording::CaptureFraming::datagram
+        );
         return;
     }
     const std::size_t start = (data[12] >> 4) * 4u;
     if (start < 20 || start > data.size() || destination < dplay::stream_port_first ||
         destination > dplay::stream_port_last)
         return;
-    deliver(data.subspan(start), oa::test::CaptureFraming::stream);
+    deliver(data.subspan(start), oa::kingdoms::session::recording::CaptureFraming::stream);
 }
 
 bool read_capture(const std::filesystem::path& path, Filed& filed) {
@@ -193,7 +202,8 @@ bool read_capture(const std::filesystem::path& path, Filed& filed) {
     const std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(in), {}};
     constexpr std::size_t file_header = 24;
     constexpr std::size_t packet_header = 16;
-    if (bytes.size() < file_header || oa::netgame::load_u32(bytes.data()) != oa::test::kPcapMagic)
+    if (bytes.size() < file_header ||
+        oa::netgame::load_u32(bytes.data()) != oa::kingdoms::session::recording::kPcapMagic)
         return false;
     auto rest = std::span<const uint8_t>(bytes).subspan(file_header);
     std::vector<std::pair<std::array<uint8_t, 4>, std::vector<uint8_t>>> records;

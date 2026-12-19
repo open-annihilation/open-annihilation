@@ -14,11 +14,10 @@
 #include "oa/netgame/network.hpp"
 #include "oa/netgame/socket_host.hpp"
 #include "oa/netgame/wire_rules.hpp"
+#include "oa/kingdoms/session/recording/recording_walk.hpp"
 #include "oa/platform/files.hpp"
-#include "oa/test/cgr1.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
-#include "oa/test/pcap_records.hpp"
 #include "oa/ui/frontend_multiplayer/lobby_net.hpp"
 
 #include <cstdint>
@@ -138,7 +137,7 @@ bool split_frame(
     int* total = nullptr,
     bool relay = false
 ) {
-    return oa::test::walk_frame(
+    return oa::kingdoms::session::recording::walk_frame(
         frame, size, layout, sequence, total, relay, [](std::span<const uint8_t>) { return true; }
     );
 }
@@ -465,17 +464,19 @@ void session_publishes_ten_seat() {
     );
 }
 
-using CaptureCounts = oa::test::CaptureCounts;
-using Cgr1Record = oa::test::Cgr1Record;
-using Framing = oa::test::CaptureFraming;
+namespace recording = oa::kingdoms::session::recording;
+using CaptureCounts = recording::CaptureCounts;
+using Cgr1Record = recording::Cgr1Record;
+using Framing = recording::CaptureFraming;
 using Bytes = std::span<const uint8_t>;
-constexpr uint32_t kPcapMagic = oa::test::kPcapMagic;
+constexpr uint32_t kPcapMagic = recording::kPcapMagic;
 
 bool split_payload(
     Bytes payload, const RecordLayout* layout, CaptureCounts& counts, Framing framing
 ) {
-    return oa::test::split_capture_payload(
-        payload, layout, counts, framing, [](std::span<const uint8_t>) { return true; }
+    recording::Frames frames;
+    return recording::split_capture_payload(
+        payload, layout, counts, framing, [](std::span<const uint8_t>) { return true; }, frames
     );
 }
 
@@ -508,7 +509,7 @@ void synthetic_capture_splits() {
     std::memcpy(blob.data() + at + 8, datagram.data(), datagram.size());
 
     std::vector<Cgr1Record> records;
-    CHECK(oa::test::parse_cgr1(blob, records));
+    CHECK(recording::parse_cgr1(blob, records));
     CHECK(records.size() == 1 && records[0].delta == 5 && records[0].direction == 1);
     CaptureCounts counts;
     CHECK(
@@ -518,13 +519,14 @@ void synthetic_capture_splits() {
     CHECK(counts.records == 8);
     CHECK(split_payload(as_stream(sealed), &rules.records, counts, Framing::relay));
     CHECK(counts.records == 16);
-    CHECK(!oa::test::parse_cgr1(std::span<const uint8_t>(blob.data(), 4), records));
+    CHECK(!recording::parse_cgr1(std::span<const uint8_t>(blob.data(), 4), records));
 }
 
 bool read_pcap(Bytes bytes, const RecordLayout* layout, CaptureCounts& counts) {
-    return oa::test::read_pcap_records(bytes, layout, counts, [](std::span<const uint8_t>) {
-        return true;
-    });
+    recording::Frames frames;
+    return recording::read_pcap_records(
+        bytes, layout, counts, [](std::span<const uint8_t>) { return true; }, frames
+    );
 }
 
 void synthetic_pcap() {
@@ -609,7 +611,7 @@ int run_corpus() {
         if (bytes.size() >= 4 && bytes[0] == 0x28 && bytes[1] == 0xb5 && bytes[2] == 0x2f &&
             bytes[3] == 0xfd) {
             std::vector<uint8_t> inflated;
-            if (!oa::test::inflate_recording(bytes, inflated))
+            if (!recording::inflate_recording(bytes, inflated))
                 return 1;
             bytes = std::move(inflated);
         }
@@ -638,7 +640,7 @@ int run_corpus() {
             continue;
         }
         std::vector<Cgr1Record> captured;
-        if (!oa::test::parse_cgr1(bytes, captured))
+        if (!recording::parse_cgr1(bytes, captured))
             continue;
         for (const auto& record : captured) {
             if (!split_payload(record.payload, &rules.records, counts, Framing::relay)) {

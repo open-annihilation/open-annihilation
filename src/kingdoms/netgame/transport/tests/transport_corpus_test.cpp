@@ -19,11 +19,10 @@
 #include "oa/netgame/transport/dplay/engine.hpp"
 #include "oa/netgame/transport/dplay/protocol.hpp"
 #include "oa/netgame/transport/frame.hpp"
+#include "oa/kingdoms/session/recording/recording_walk.hpp"
 #include "oa/platform/files.hpp"
-#include "oa/test/cgr1.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
-#include "oa/test/pcap_records.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -381,7 +380,8 @@ bool read_packet(Pipe& pipe, std::span<const uint8_t> packet, Totals& totals, Sc
 bool read_capture(Pipe& pipe, std::span<const uint8_t> bytes, Totals& totals, Scenario* scenario) {
     constexpr std::size_t file_header = 24;
     constexpr std::size_t packet_header = 16;
-    if (bytes.size() < file_header || net::load_u32(bytes.data()) != oa::test::kPcapMagic ||
+    if (bytes.size() < file_header ||
+        net::load_u32(bytes.data()) != oa::kingdoms::session::recording::kPcapMagic ||
         net::load_u16(bytes.data() + 4) != 2 || net::load_u16(bytes.data() + 6) != 4 ||
         net::load_u32(bytes.data() + 20) != 1) {
         fail("capture is not a classic ethernet recording");
@@ -498,8 +498,9 @@ bool read_relay(Pipe& pipe, const std::filesystem::path& root) {
             return false;
         }
         std::vector<uint8_t> blob;
-        std::vector<oa::test::Cgr1Record> records;
-        if (!oa::test::inflate_recording(bytes, blob) || !oa::test::parse_cgr1(blob, records)) {
+        std::vector<oa::kingdoms::session::recording::Cgr1Record> records;
+        if (!oa::kingdoms::session::recording::inflate_recording(bytes, blob) ||
+            !oa::kingdoms::session::recording::parse_cgr1(blob, records)) {
             fail("relay stream did not open");
             return false;
         }
