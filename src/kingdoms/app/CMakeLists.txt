@@ -142,6 +142,16 @@ if(BUILD_TESTING)
     oa-test-support oa-options)
   add_test(NAME kingdoms-app-brain-play COMMAND oa-kingdoms-app-brain-play-test)
 
+  # The publish helpers are header-only. This test compiles them; the played
+  # brain test stays in the shared module and does not include a game header.
+  add_executable(oa-kingdoms-app-brain-publish-test tests/brain_publish_test.cpp)
+  target_include_directories(oa-kingdoms-app-brain-publish-test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(oa-kingdoms-app-brain-publish-test PRIVATE oa-sim-brains
+    oa-kingdoms-core-game oa-kingdoms-core-unit oa-kingdoms-core-combat
+    oa-test-support oa-options)
+  add_test(NAME kingdoms-app-brain-publish COMMAND oa-kingdoms-app-brain-publish-test)
+
   add_executable(oa-kingdoms-app-campaign-restore-test tests/campaign_restore_test.cpp)
   target_include_directories(oa-kingdoms-app-campaign-restore-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-campaign-restore-test PRIVATE oa-kingdoms-app

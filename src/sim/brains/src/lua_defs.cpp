@@ -155,7 +155,15 @@ bool read_box(
 ) noexcept {
     Seat* seat = seat_of(lua);
     const oa::World* world = world_of(lua);
-    if (seat == nullptr || world == nullptr)
+    if (seat == nullptr)
+        return false;
+    if (box.kind == static_cast<uint8_t>(Kind::unit) && world == nullptr) {
+        if (seat->plain_definitions == nullptr || seat->plain_definition_count == 0 ||
+            static_cast<std::size_t>(box.index) > seat->plain_definition_count - 1)
+            return false;
+        return read_plain_field(seat->plain_definitions[box.index], key, out);
+    }
+    if (world == nullptr)
         return false;
     if (box.kind == static_cast<uint8_t>(Kind::unit)) {
         if (world->unit_defs == nullptr || box.index >= world->unit_def_count)
@@ -423,9 +431,21 @@ bool lookup_name(
     return found;
 }
 
+bool plain_unit_at(lua_State* lua, lua_Integer number, uint16_t* index) noexcept {
+    Seat* seat = seat_of(lua);
+    if (seat == nullptr || seat->plain_definitions == nullptr || index == nullptr)
+        return false;
+    if (number < 1 || static_cast<std::size_t>(number) >= seat->plain_definition_count)
+        return false;
+    *index = static_cast<uint16_t>(number);
+    return true;
+}
+
 bool record_at(lua_State* lua, uint8_t kind, lua_Integer number, uint16_t* index) noexcept {
     const oa::World* world = world_of(lua);
-    if (world == nullptr || index == nullptr)
+    if (world == nullptr)
+        return kind == static_cast<uint8_t>(Kind::unit) && plain_unit_at(lua, number, index);
+    if (index == nullptr)
         return false;
     if (kind == static_cast<uint8_t>(Kind::unit)) {
         if (world->unit_defs == nullptr || number < 1 ||
@@ -483,8 +503,14 @@ int collection_each(lua_State* lua);
 
 lua_Integer collection_length(lua_State* lua, uint8_t kind) noexcept {
     const oa::World* world = world_of(lua);
-    if (world == nullptr)
-        return 0;
+    if (world == nullptr) {
+        if (kind != static_cast<uint8_t>(Kind::unit))
+            return 0;
+        Seat* seat = seat_of(lua);
+        if (seat == nullptr || seat->plain_definition_count == 0)
+            return 0;
+        return static_cast<lua_Integer>(seat->plain_definition_count - 1);
+    }
     if (kind == static_cast<uint8_t>(Kind::unit)) {
         if (world->unit_defs == nullptr || world->unit_def_count == 0)
             return 0;
@@ -648,6 +674,13 @@ void build_names(lua_State* lua, Seat& seat) {
     lua_newtable(lua);
     lua_newtable(lua);
     const oa::World* world = seat.match == nullptr ? nullptr : &seat.match->state();
+    if (world == nullptr && seat.plain_definitions != nullptr) {
+        for (std::size_t type = 1; type < seat.plain_definition_count; ++type) {
+            remember_name(
+                lua, -3, seat.plain_definitions[type].unit_name, static_cast<lua_Integer>(type)
+            );
+        }
+    }
     if (world != nullptr && world->unit_defs != nullptr) {
         for (uint32_t type = 1; type < world->unit_def_count; ++type) {
             remember_name(
@@ -699,8 +732,11 @@ bool unit_record(lua_State* lua, int index, uint16_t* type) noexcept {
 
 bool type_in_table(lua_State* lua, uint16_t type) noexcept {
     const oa::World* world = world_of(lua);
-    return world != nullptr && world->unit_defs != nullptr && type >= 1 &&
-           type < world->unit_def_count;
+    if (world != nullptr)
+        return world->unit_defs != nullptr && type >= 1 && type < world->unit_def_count;
+    Seat* seat = seat_of(lua);
+    return seat != nullptr && seat->plain_definitions != nullptr && type >= 1 &&
+           static_cast<std::size_t>(type) < seat->plain_definition_count;
 }
 
 int getter_type(lua_State* lua) {
@@ -708,7 +744,20 @@ int getter_type(lua_State* lua) {
     if (check_unit(lua, 1, "type", &ref) != 0)
         return 0;
     Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->match == nullptr || !unit_current(*seat->match, ref))
+    if (seat == nullptr)
+        return 0;
+    if (seat->match == nullptr) {
+        if (!unit_current_for_seat(*seat, ref))
+            return 0;
+        ListedUnit listed{};
+        if (!read_listed(*seat, ref.slot, &listed) || listed.type_index == 0)
+            return 0;
+        if (!type_in_table(lua, listed.type_index))
+            return 0;
+        push_record(lua, static_cast<uint8_t>(Kind::unit), listed.type_index);
+        return 1;
+    }
+    if (!unit_current(*seat->match, ref))
         return 0;
     const oa::Unit* unit = oa::world_unit_at(&seat->match->state(), ref.slot);
     if (unit == nullptr || unit->type_index == 0)

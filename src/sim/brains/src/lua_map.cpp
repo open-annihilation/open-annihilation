@@ -27,6 +27,7 @@
 
 #include "lua.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -548,6 +549,21 @@ const char* field_text(lua_State* lua, int index, std::size_t* length) {
     return lua_tolstring(lua, index, length);
 }
 
+bool map_published(const Seat& seat) noexcept {
+    const oa::sim::ai::ComputerHost& host = seat.calls.host;
+    return host.map_cells_x > 0 || host.map_cells_z > 0 || host.map_world_x > 0 ||
+           host.map_world_z > 0;
+}
+
+int32_t published_world(int32_t named, int32_t cells) noexcept {
+    if (named != 0)
+        return named;
+    if (cells < 1)
+        return 0;
+    const int64_t shifted = static_cast<int64_t>(cells) << 4;
+    return static_cast<int32_t>(std::min(shifted, static_cast<int64_t>(INT32_MAX)));
+}
+
 int map_name(lua_State* lua, const Seat& seat) {
     if (seat.facts == nullptr) {
         lua_pushstring(lua, "");
@@ -595,7 +611,7 @@ static int method_height(lua_State* lua) {
         Seat* seat = seat_of(lua);
         if (seat == nullptr)
             return 0;
-        if (seat->calls.host.world != nullptr) {
+        if (seat->calls.host.world != nullptr || (seat->match == nullptr && map_published(*seat))) {
             lua_pushinteger(lua, static_cast<lua_Integer>(seat->calls.host.map_cells_z));
             return 1;
         }
@@ -1130,7 +1146,7 @@ static int map_index(lua_State* lua) {
         game = &seat->match->state().game;
     else if (seat->calls.host.world != nullptr)
         game = &seat->calls.host.world->game;
-    if (game == nullptr) {
+    if (game == nullptr && !map_published(*seat)) {
         lua_pushnil(lua);
         return 1;
     }
@@ -1145,17 +1161,30 @@ static int map_index(lua_State* lua) {
         return 1;
     }
     if (same_text(key, length, "width")) {
-        const int32_t cells =
-            seat->calls.host.world != nullptr ? seat->calls.host.map_cells_x : game->map_width;
+        const int32_t cells = game == nullptr                     ? seat->calls.host.map_cells_x
+                              : seat->calls.host.world != nullptr ? seat->calls.host.map_cells_x
+                                                                  : game->map_width;
         lua_pushinteger(lua, static_cast<lua_Integer>(cells));
         return 1;
     }
     if (same_text(key, length, "world_width")) {
-        lua_pushinteger(lua, static_cast<lua_Integer>(game->map_width_world));
+        const int32_t extent =
+            game == nullptr
+                ? published_world(seat->calls.host.map_world_x, seat->calls.host.map_cells_x)
+                : game->map_width_world;
+        lua_pushinteger(lua, static_cast<lua_Integer>(extent));
         return 1;
     }
     if (same_text(key, length, "world_height")) {
-        lua_pushinteger(lua, static_cast<lua_Integer>(game->map_height_world));
+        const int32_t extent =
+            game == nullptr
+                ? published_world(seat->calls.host.map_world_z, seat->calls.host.map_cells_z)
+                : game->map_height_world;
+        lua_pushinteger(lua, static_cast<lua_Integer>(extent));
+        return 1;
+    }
+    if (game == nullptr) {
+        lua_pushnil(lua);
         return 1;
     }
     if (same_text(key, length, "sea_level")) {
@@ -1246,7 +1275,7 @@ void ensure_meta(lua_State* lua) {
 } // namespace
 
 void install_map(lua_State* lua, Seat& seat) {
-    if (seat.match == nullptr && seat.calls.host.world == nullptr) {
+    if (seat.match == nullptr && seat.calls.host.world == nullptr && !map_published(seat)) {
         lua_pushnil(lua);
         set_game_field(lua, seat, "map");
         return;

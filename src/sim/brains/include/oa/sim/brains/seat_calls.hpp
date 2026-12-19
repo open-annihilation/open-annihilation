@@ -312,6 +312,12 @@ struct SeatCalls {
     /// Entries a builder's list keeps, including the one the download menus add.
     /// 0 selects the match's own limit, or the longest list when `build_runs` is set.
     uint32_t build_kept{};
+    /// Build-menu runs for a seat that has no match: a count, then that many
+    /// type ids, from type 0. Null when the match holds the menu. Unlike a
+    /// build list, a menu entry does not require the builder flag.
+    const uint16_t* build_menu_runs{};
+    /// The number of `uint16_t` values in `build_menu_runs`.
+    uint32_t build_menu_run_length{};
 };
 
 /// The call table of a match: `match_computer_host` and the calls beside it.

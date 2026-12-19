@@ -21,6 +21,7 @@
 
 #include "lua.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
@@ -410,8 +411,44 @@ int game_build_list(lua_State* state) {
 // noexcept boundary taken into this callback ends the program there.
 int game_build_menu(lua_State* state) {
     Seat* seat = seat_of(state);
-    if (seat == nullptr || seat->match == nullptr) {
+    if (seat == nullptr) {
         lua_pushnil(state);
+        return 1;
+    }
+    if (seat->match == nullptr) {
+        if (seat->calls.build_menu_runs == nullptr) {
+            lua_pushnil(state);
+            return 1;
+        }
+        uint16_t unit_type = 0;
+        if (!resolve_unit_type(state, 1, "build_menu", &unit_type))
+            return 0;
+        lua_getglobal(state, "units");
+        const int units = lua_gettop(state);
+        lua_createtable(state, 0, 0);
+        const int list = lua_gettop(state);
+        uint32_t kept = 0;
+        const auto type_count = static_cast<uint32_t>(seat->plain_definition_count);
+        {
+            const uint16_t* run = seat->calls.build_menu_runs;
+            const uint16_t* const end = run + seat->calls.build_menu_run_length;
+            for (uint32_t type_index = 0; type_index < type_count && run < end; ++type_index) {
+                const uint32_t count = *run++;
+                const auto present = static_cast<uint32_t>(end - run);
+                const uint32_t length = std::min(count, present);
+                if (type_index == unit_type) {
+                    for (uint32_t index = 0; index < length; ++index) {
+                        if (run[index] == 0 || run[index] >= type_count)
+                            continue;
+                        lua_geti(state, units, static_cast<lua_Integer>(run[index]));
+                        lua_rawseti(state, list, static_cast<lua_Integer>(++kept));
+                    }
+                    break;
+                }
+                run += length;
+            }
+        }
+        lua_remove(state, units);
         return 1;
     }
     sim::ai::ComputerPlayers* players = sim::ai::match_computer_players(*seat->match);
@@ -581,7 +618,9 @@ void install_profile(lua_State* state, Seat& seat) {
         lua_pop(state, 1);
         lua_newtable(state);
     }
-    if (seat.match == nullptr && seat.calls.build_runs == nullptr) {
+    const bool list_here = seat.match != nullptr || seat.calls.build_runs != nullptr;
+    const bool menu_here = seat.match != nullptr || seat.calls.build_menu_runs != nullptr;
+    if (!list_here && !menu_here) {
         lua_pushnil(state);
         set_game_field(state, seat, "build_list");
         lua_pushnil(state);
@@ -599,9 +638,12 @@ void install_profile(lua_State* state, Seat& seat) {
         return;
     }
 
-    lua_pushcfunction(state, game_build_list);
+    if (list_here)
+        lua_pushcfunction(state, game_build_list);
+    else
+        lua_pushnil(state);
     set_game_field(state, seat, "build_list");
-    if (seat.match != nullptr)
+    if (menu_here)
         lua_pushcfunction(state, game_build_menu);
     else
         lua_pushnil(state);

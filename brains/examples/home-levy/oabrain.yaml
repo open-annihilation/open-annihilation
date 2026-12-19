@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+oabrain: 1
+id: home-levy
+name: Home Levy
+version: "1.0"
+author:
+  name: Ridge Workshop
+description: "The monarch stays home. It builds income and yards from its own menu, and keeps sending that yard's fighters at whatever the seat can see."
+tags:
+  - rush
+  - teaching
+works-with:
+  - "*"
+levels:
+  - id: levy
+    name: Levy
+    difficulty: easy
+entry: brain.lua

@@ -23,6 +23,7 @@
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/kingdoms/app/brain_play.hpp"
+#include "oa/kingdoms/app/brain_publish.hpp"
 #include "oa/app/brain_match.hpp"
 #include "match_keys.hpp"
 #include "match_motion.hpp"
@@ -2120,6 +2121,16 @@ int32_t unit_in_sight(void* context, const KingdomsPlayer& viewer, const Kingdom
     return sim::visibility::ui_hud_format_unit_number(
         state.game, viewer.index, unit, *def, state.rules, state.sight.buffers
     );
+}
+
+/// Whether `viewer` sees the unit in `slot` through that seat's own sight.
+bool brain_sees_unit(void* context, uint8_t viewer, uint16_t slot) {
+    auto& state = match(context);
+    if (state.env.units == nullptr || viewer >= OA_KINGDOMS_PLAYER_COUNT)
+        return false;
+    if (slot >= static_cast<uint32_t>(state.env.unit_count))
+        return false;
+    return unit_in_sight(context, state.game.players[viewer], state.env.units[slot]) != 0;
 }
 
 void bind_builder_orders(Setup& setup, sim::orders::BuildSiteHooks& sites) {
@@ -16043,6 +16054,13 @@ std::string check_match(
         brains.battle = battle;
         brains.brain_match = brain_match;
         brains.brain_levels = brain_levels;
+        bind_brain_sight(
+            brains,
+            brain_sees_unit,
+            setup.get(),
+            setup->weapons.data(),
+            static_cast<int>(setup->weapons.size())
+        );
         std::string brain_error;
         setup->brain_match = open_brain_match(brains, out, brain_error);
         if (!brain_error.empty())

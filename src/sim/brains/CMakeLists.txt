@@ -304,6 +304,8 @@ if(BUILD_TESTING)
 
   # Orders a game plays itself, and the unit fields a seat reads with no match.
   add_executable(oa-sim-brains-played-test tests/played_test.cpp)
+  target_include_directories(
+    oa-sim-brains-played-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
   target_link_libraries(oa-sim-brains-played-test PRIVATE oa-sim-brains oa-test-support oa-options)
   add_test(NAME sim-brains-played COMMAND oa-sim-brains-played-test)
   set_tests_properties(sim-brains-played PROPERTIES TIMEOUT 60)

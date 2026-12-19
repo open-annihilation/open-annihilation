@@ -47,14 +47,25 @@ brain plays as the built-in computer player.
   `brain.order_counts`,
   `brain.site` and `brain.place` follow. It has to work when the seat has no
   match: `game.in_match` is false, `game.map` is nil when the host has no
-  world, `me` still carries the
+  world and names no map size, `me` still carries the
   player, level, difficulty and options copied from the spec, `units`,
-  `weapons` and `features` exist and are empty, `brain.say` answers that
+  `weapons` and `features` exist, `weapons` and `features` are empty, and
+  `units` is empty unless the seat was given plain definitions, `brain.say` answers that
   chat is not connected, `brain.place` returns nil, `brain.site` returns nil
   unless the seat has full awareness and the host provides that check, and
-  `brain.order_counts` is all zeros. With no match, `me.seen` and `me.radar`
-  are empty, `me:sees` and `me:sees_unit` are false, and `me.sight` and
-  `me.explored` are nil. Networks, grids and `brain.unit_set` are installed
+  `brain.order_counts` is all zeros. With no match, `me.radar` is empty.
+  `me.seen` lists the slots `host.sightings` returns, and a seen unit's
+  fields read through `read_unit`; a null call leaves `me.seen` empty.
+  `me:sees_unit` is true for a slot on that list, or one `host.unit_visible`
+  accepts. `me.sight` and `me.explored` are nil. When the host sets
+  `map_cells_x` or `map_world_x`, `game.map.width`, `game.map:height()`,
+  `game.map.world_width` and `game.map.world_height` report that size. A
+  world extent of 0 is the cell count shifted left by 4. `game.build_menu`
+  walks `build_menu_runs` when the seat has no match and that pointer is
+  set. A plain definition's `metalmake` is that type's resource income.
+  Its `maxvelocity` is that type's top speed, and its `range` is its longest
+  weapon range in world units. A type with no weapon leaves `range` unset.
+  Networks, grids and `brain.unit_set` are installed
   after the orders, then `brain.record`, then `me:unit_count_of` and
   `game.unit_limit`. `brain.network` and `brain.tensor` still work when the
   seat has no match. `brain.grid` and `brain.unit_set` return nil then,

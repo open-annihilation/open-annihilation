@@ -9,7 +9,9 @@
 #include "oa/base/sha256.hpp"
 #include "oa/data/brain_facts.hpp"
 #include "oa/data/script_host/script_host.hpp"
+#include "oa/data/unit_definitions.hpp"
 #include "oa/sim/brains/seat_calls.hpp"
+#include "oa/sim/detection.hpp"
 
 #include <array>
 #include <cstddef>
@@ -20,10 +22,6 @@
 #include <string_view>
 
 struct lua_State;
-
-namespace oa::data::unit_definitions {
-struct UnitDefinition;
-}
 
 namespace oa::sim::match_runtime {
 class Match;

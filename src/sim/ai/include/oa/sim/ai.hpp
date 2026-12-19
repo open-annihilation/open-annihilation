@@ -250,6 +250,12 @@ struct ComputerHost {
     /// @param source global source-unit slot
     /// @return live canonical target slot, or zero for an unsupported or missing head
     uint16_t (*owned_attack_target)(void* context, uint8_t player, uint16_t source){};
+    /// World width in the same units as a unit's whole position, when this host
+    /// has no world. 0 leaves that width as the cell count shifted left by 4.
+    int32_t map_world_x{};
+    /// World height in those units. 0 leaves that height as the cell count
+    /// shifted left by 4.
+    int32_t map_world_z{};
 };
 
 /// The squad sort. A task's section is its squad index, 1 to 9.

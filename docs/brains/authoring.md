@@ -14,6 +14,7 @@ that computer player. It is not a replacement.
 ## Contents
 
 - [1. A first brain](#1-a-first-brain)
+- [A Kingdoms brain](#a-kingdoms-brain)
 - [2. Reading the game](#2-reading-the-game)
 - [3. Giving orders](#3-giving-orders)
 - [4. Events and timers](#4-events-and-timers)
@@ -502,6 +503,88 @@ Each combat unit that finishes joins the squad. Eight make a squad on
 `queue` is `unit:queue`. How to read a report is
 [11. Testing](#11-testing). The words on each line are
 [the command line](../command-line.md#--brain-match).
+
+## A Kingdoms brain
+
+Home Levy, in `brains/examples/home-levy/`, is the Kingdoms example. The
+package id is `home-levy`, the level is `levy`, and `works-with` is
+`"*"`. `fits` returns true. The script names no side and stores no
+start. On the first tick it reads the monarch's build menu and picks a
+land income building, the one whose `metalmake` is highest, and a land
+yard. The yard's soldier is its cheapest land fighter, and on a tie the
+one with the longest `range`. The monarch stays home and builds two of
+those yards, then the income building. An order the game accepts but
+never turns into a building is stopped, and the next offset is tried. A
+finished yard keeps replacing that soldier as they die. A fighter walks
+toward a monarch in `me.seen`, or else the nearest other enemy there, and
+fires on that ground inside its own weapon range. With nothing in sight
+it walks toward the point opposite this monarch.
+
+`game.build_menu` is the menu. `metalmake`, `buildcostmetal` and `range`
+are the fields the choice uses. `game.map.world_width` and
+`game.map.world_height` place the opposite point: the map's width minus
+the monarch's x, and its height minus the monarch's z. `me.seen` is the
+enemies in this seat's sight. `unit:build`, `unit:queue`, `unit:move`,
+`unit:attack`, `unit:attack_ground` and `unit:stop` are the orders.
+
+The package is a starting point for those calls. On Alkhest Quadrille,
+seeds 1 to 4, it does not beat the built-in player: four losses with the
+example on seat 1, side 0, and on seat 2, side 2, two losses and two
+matches that reach the tick limit. The two pairings below are seed 1.
+Each was run twice, and the digest was the same both times.
+
+This match puts the example on seat 1, side 0, against the built-in
+player on side 1. Alkhest Quadrille, seed 1:
+
+```sh
+open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
+  --skip-intro --mute --headless-check \
+  --brain-match brains/examples/home-levy,builtin \
+  --brain-sides 0,1 \
+  --brain-map "Alkhest Quadrille" --seed 1 --match-ticks 54000
+```
+
+It exits 0. The built-in player is last standing:
+
+```text
+brain match: map Alkhest Quadrille seed 1 ticks 54000
+brain match: seat 1 home-levy 1.0 level levy side 0
+brain match: seat 2 built-in level hard side 1
+brain match: end tick 53156 winner seat 2 reason last-standing
+brain match: seat 1 units 0 built 0 lost 0 kills 0 metal 1 energy 0 metal-produced 0 energy-produced 0 instructions 3114946 status playing
+brain match: seat 2 units 55 built 0 lost 0 kills 0 metal 0 energy 0 metal-produced 0 energy-produced 0 instructions - status built-in
+brain match: digest 702c8f8b58b74beb
+```
+
+The same folder on seat 2, side 2, against the built-in player on side
+1. Seed 1:
+
+```sh
+open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
+  --skip-intro --mute --headless-check \
+  --brain-match builtin,brains/examples/home-levy \
+  --brain-sides 1,2 \
+  --brain-map "Alkhest Quadrille" --seed 1 --match-ticks 54000
+```
+
+It exits 0. The tick limit arrives with both monarchs alive:
+
+```text
+brain match: map Alkhest Quadrille seed 1 ticks 54000
+brain match: seat 1 built-in level hard side 1
+brain match: seat 2 home-levy 1.0 level levy side 2
+brain match: end tick 54000 winner none reason time
+brain match: seat 1 units 52 built 0 lost 0 kills 0 metal 0 energy 0 metal-produced 0 energy-produced 0 instructions - status built-in
+brain match: seat 2 units 1 built 0 lost 0 kills 0 metal 1118 energy 0 metal-produced 0 energy-produced 0 instructions 3807758 status playing
+brain match: digest 65f1806d1c79736b
+```
+
+`status playing` means the script stayed inside its budget
+([5.2 Budgets](oabrain-standard.md#52-budgets)). The built-in seat's
+instructions are `-`. A monarch's death is that seat's loss. The level
+word on the built-in line is `hard`, and Kingdoms' built-in player has
+one profile, so the word does not change how it plays. How to read a
+report is [11. Testing](#11-testing).
 
 ## 2. Reading the game
 

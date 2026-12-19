@@ -149,11 +149,31 @@ const sim::detection::Sightings* seen_list(const Seat& seat) noexcept {
     }
 }
 
+bool listed_on_sightings(const Seat& seat, uint16_t slot) noexcept {
+    const sim::detection::Sightings* sight = seen_list(seat);
+    if (sight == nullptr || sight->seen == nullptr)
+        return false;
+    for (uint32_t index = 0; index < sight->seen_count; ++index) {
+        if (sight->seen[index] == slot)
+            return true;
+    }
+    return false;
+}
+
 bool seat_sees(const Seat& seat, UnitRef ref) noexcept {
     if (seat.full_awareness)
         return true;
-    if (seat.match == nullptr)
-        return false;
+    if (seat.match == nullptr) {
+        if (seat.calls.host.unit_visible != nullptr) {
+            try {
+                if (seat.calls.host.unit_visible(seat.calls.host.context, seat.player, ref.slot))
+                    return true;
+            } catch (...) {
+                return false;
+            }
+        }
+        return listed_on_sightings(seat, ref.slot);
+    }
     try {
         return seat.match->seat_sees_unit(seat.player, ref.slot);
     } catch (...) {
@@ -524,7 +544,7 @@ int getter_seen(lua_State* lua) {
     uint32_t count = 0;
     if (seat != nullptr) {
         const sim::detection::Sightings* sight = seen_list(*seat);
-        if (sight != nullptr && sight->seen != nullptr) {
+        if (sight != nullptr) {
             slots = sight->seen;
             count = sight->seen_count;
         }
@@ -532,11 +552,13 @@ int getter_seen(lua_State* lua) {
     charge_sequence(lua, count);
     const int hint = count > 1000000u ? 0 : static_cast<int>(count);
     lua_createtable(lua, hint, 0);
-    if (slots == nullptr || seat == nullptr || seat->match == nullptr || count == 0)
+    if (slots == nullptr || count == 0)
         return 1;
     const int sequence = lua_gettop(lua);
     for (uint32_t index = 0; index < count; ++index) {
-        push_unit(lua, *seat, unit_ref(*seat->match, slots[index]));
+        const UnitRef ref = seat->match != nullptr ? unit_ref(*seat->match, slots[index])
+                                                   : seat_unit_ref(*seat, slots[index]);
+        push_unit(lua, *seat, ref);
         lua_rawseti(lua, sequence, static_cast<lua_Integer>(index + 1));
     }
     return 1;
@@ -637,6 +659,16 @@ int method_sees_unit(lua_State* lua) {
     script_host::charge_work(lua, geometry_charge);
     const Seat* seat = seat_of(lua);
     bool visible = false;
+    if (seat != nullptr && seat->match == nullptr && unit_current_for_seat(*seat, ref)) {
+        try {
+            visible = true;
+            if (seat->calls.host.unit_visible == nullptr ||
+                !seat->calls.host.unit_visible(seat->calls.host.context, seat->player, ref.slot))
+                visible = listed_on_sightings(*seat, ref.slot);
+        } catch (...) {
+            visible = false;
+        }
+    }
     if (seat != nullptr && seat->match != nullptr && unit_current(*seat->match, ref)) {
         try {
             if (seat->calls.host.unit_visible != nullptr) {

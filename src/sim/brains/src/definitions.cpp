@@ -670,6 +670,88 @@ bool read_feature_key(
 
 } // namespace
 
+bool read_plain_field(
+    const data::unit_definitions::UnitDefinition& definition, std::string_view key, FieldValue& out
+) noexcept {
+    char folded[64];
+    if (key.size() + 1 > sizeof folded)
+        return false;
+    for (std::size_t index = 0; index < key.size(); ++index) {
+        const auto letter = static_cast<unsigned char>(key[index]);
+        const auto lower = letter >= 'A' && letter <= 'Z' ? letter - 'A' + 'a' : letter;
+        folded[index] = static_cast<char>(lower);
+    }
+    folded[key.size()] = '\0';
+    auto whole = [](FieldValue& dest, int64_t value) noexcept {
+        dest = {};
+        dest.kind = FieldValue::Kind::integer;
+        dest.integer = value;
+        return true;
+    };
+    auto flag = [](FieldValue& dest, bool value) noexcept {
+        dest = {};
+        dest.kind = FieldValue::Kind::boolean;
+        dest.boolean = value;
+        return true;
+    };
+    auto text = [](FieldValue& dest, std::string_view value) noexcept {
+        dest = {};
+        dest.kind = FieldValue::Kind::text;
+        dest.text = value;
+        return true;
+    };
+    if (std::strcmp(folded, "bmcode") == 0)
+        return whole(out, definition.bm_code);
+    if (std::strcmp(folded, "buildcostmetal") == 0)
+        return whole(out, definition.build_cost_metal);
+    if (std::strcmp(folded, "buildtime") == 0)
+        return whole(out, definition.build_time);
+    if (std::strcmp(folded, "builder") == 0)
+        return flag(out, definition.builder);
+    if (std::strcmp(folded, "canattack") == 0)
+        return flag(out, definition.can_attack);
+    if (std::strcmp(folded, "canfly") == 0)
+        return flag(out, definition.can_fly);
+    if (std::strcmp(folded, "canmove") == 0)
+        return flag(out, definition.can_move);
+    if (std::strcmp(folded, "category") == 0) {
+        out = {};
+        out.kind = FieldValue::Kind::list;
+        out.listed = &definition;
+        return true;
+    }
+    if (std::strcmp(folded, "commander") == 0)
+        return flag(out, definition.commander);
+    if (std::strcmp(folded, "footprintx") == 0)
+        return whole(out, definition.footprint_x);
+    if (std::strcmp(folded, "footprintz") == 0)
+        return whole(out, definition.footprint_z);
+    if (std::strcmp(folded, "maxvelocity") == 0) {
+        out = {};
+        out.kind = FieldValue::Kind::fixed;
+        out.integer = definition.max_velocity_fixed;
+        return true;
+    }
+    if (std::strcmp(folded, "metalmake") == 0) {
+        out = {};
+        out.kind = FieldValue::Kind::real;
+        out.real = definition.metal_make;
+        return true;
+    }
+    if (std::strcmp(folded, "minwaterdepth") == 0)
+        return whole(out, definition.min_water_depth);
+    if (std::strcmp(folded, "name") == 0)
+        return text(out, definition.display_name);
+    if (std::strcmp(folded, "range") == 0) {
+        if (definition.weapon_range <= 0)
+            return false;
+        return whole(out, definition.weapon_range);
+    }
+    if (std::strcmp(folded, "unitname") == 0)
+        return text(out, definition.unit_name);
+    return false;
+}
+
 bool read_unit_field(
     const oa::UnitDef& unit,
     const data::unit_definitions::UnitDefinition* definition,

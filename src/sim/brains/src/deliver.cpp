@@ -38,21 +38,22 @@ constexpr uint8_t cancelled_kind = static_cast<uint8_t>(match_runtime::DeathKind
 void fill_seen(Seat& seat, uint64_t* bits) {
     for (int word = 0; word < seen_words; ++word)
         bits[word] = 0;
-    if (seat.match == nullptr)
-        return;
+    const sim::detection::Sightings* sight = nullptr;
     try {
-        const sim::detection::Sightings& sight = seat.match->sightings(seat.player);
-        const uint16_t* slots = sight.seen;
-        const uint32_t count = sight.seen_count;
-        if (slots == nullptr)
-            return;
-        for (uint32_t index = 0; index < count; ++index) {
-            const uint16_t slot = slots[index];
-            bits[slot >> 6] |= uint64_t{1} << (slot & 63);
-        }
+        if (seat.match != nullptr)
+            sight = &seat.match->sightings(seat.player);
+        else if (seat.calls.host.sightings != nullptr)
+            sight = seat.calls.host.sightings(seat.calls.host.context, seat.player);
     } catch (...) {
-        for (int word = 0; word < seen_words; ++word)
-            bits[word] = 0;
+        return;
+    }
+    if (sight == nullptr || sight->seen == nullptr)
+        return;
+    const uint16_t* slots = sight->seen;
+    const uint32_t count = sight->seen_count;
+    for (uint32_t index = 0; index < count; ++index) {
+        const uint16_t slot = slots[index];
+        bits[slot >> 6] |= uint64_t{1} << (slot & 63);
     }
 }
 

@@ -25,6 +25,10 @@ namespace oa::kingdoms::ui::screens_skirmish {
 struct Battle;
 }
 
+namespace oa::kingdoms {
+struct KingdomsWeapon;
+}
+
 namespace oa::kingdoms::app {
 
 struct BrainMatch;
@@ -64,6 +68,15 @@ struct BrainMatchSources {
     /// One level for each seat of `brain_match`. Empty selects each brain's
     /// first level, and hard for a built-in seat.
     std::string_view brain_levels{};
+    /// Whether `viewer` sees the unit in `slot` through that seat's own sight.
+    /// Null sights nothing. The brain's seen list keeps enemies only.
+    bool (*sees_unit)(void* context, uint8_t viewer, uint16_t slot){};
+    /// Passed to `sees_unit`. Null when `sees_unit` is null.
+    void* sees_context{};
+    /// Weapon records, with an unused entry at index zero. Null leaves each
+    /// type's weapon range unset.
+    const oa::kingdoms::KingdomsWeapon* weapons{};
+    int weapon_count{};
 };
 
 /// Seats the brains `sources` names.

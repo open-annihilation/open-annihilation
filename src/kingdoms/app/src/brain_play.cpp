@@ -4,8 +4,10 @@
 // Seats Kingdoms brains through the shared host. Mana, the order queue, the
 // sides and the monarchs are the calls this match supplies.
 #include "oa/kingdoms/app/brain_play.hpp"
+#include "oa/kingdoms/app/brain_publish.hpp"
 
 #include "oa/kingdoms/app/brain_order.hpp"
+#include "oa/kingdoms/core/combat.h"
 #include "oa/kingdoms/sim/brains.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
@@ -90,6 +92,18 @@ struct BrainMatch {
     oa::app::BrainMatchEnd reason{oa::app::BrainMatchEnd::going};
     std::vector<std::string> listed_names{};
     std::string read_name{};
+    std::vector<uint16_t> menu_runs{};
+    std::vector<oa::data::unit_definitions::UnitDefinition> definitions{};
+    std::array<std::vector<uint16_t>, OA_KINGDOMS_PLAYER_COUNT> seen_slots{};
+    std::array<oa::sim::detection::Sightings, OA_KINGDOMS_PLAYER_COUNT> sightings{};
+    bool (*sees_unit)(void* context, uint8_t viewer, uint16_t slot){};
+    void* sees_context{};
+    int32_t map_cells_x{};
+    int32_t map_cells_z{};
+    int32_t map_world_x{};
+    int32_t map_world_z{};
+    const KingdomsWeapon* weapons{};
+    int weapon_count{};
 };
 
 namespace {
@@ -250,6 +264,22 @@ bool monarch_of(const BrainMatch& match, const KingdomsUnit& unit) {
     const std::string unit_name = packed_text(def.unitname, 0x20);
     const std::string shown = packed_text(def.name, 0x20);
     return same_text(unit_name, commander) || same_text(shown, commander);
+}
+
+int prepare_types(BrainMatch& match) {
+    return publish_types(
+        match.definitions,
+        match.menu_runs,
+        match.defs,
+        match.weapons,
+        match.products,
+        match.def_count,
+        match.weapon_count
+    );
+}
+
+const oa::sim::detection::Sightings* sightings_of(void* context, uint8_t player) {
+    return publish_sightings(static_cast<BrainMatch*>(context), player);
 }
 
 std::string type_name_of(const BrainMatch& match, const KingdomsUnit& unit) {
@@ -620,9 +650,22 @@ std::string seat_package(
     spec.calls.list_units = list_units_of;
     spec.calls.read_unit = read_unit_of;
     spec.calls.play_order = play_order_of;
+    const uint16_t* runs = match.menu_runs.empty() ? nullptr : match.menu_runs.data();
+    bind_seat_view(
+        spec.calls.host,
+        spec.calls,
+        match.map_cells_x,
+        match.map_cells_z,
+        match.map_world_x,
+        match.map_world_z,
+        sightings_of,
+        runs,
+        static_cast<uint32_t>(match.menu_runs.size())
+    );
     spec.facts = facts;
-    spec.definitions = nullptr;
-    spec.definition_count = 0;
+    const oa::data::unit_definitions::UnitDefinition* defs =
+        match.definitions.empty() ? nullptr : match.definitions.data();
+    bind_definitions(spec, defs, match.definitions.size());
 
     oa::data::script_host::ScriptError error;
     std::optional<oa::sim::brains::ToolSeat> opened = oa::sim::brains::ToolSeat::open(spec, error);
@@ -807,6 +850,8 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
     match->seed = sources.seed;
     match->ticks = sources.ticks;
     match->map_name = sources.map_name;
+    copy_match_view(*match, sources);
+    prepare_types(*match);
     const oa::data::brain_facts::GameFacts facts = facts_of(*match);
 
     if (!sources.brain_match.empty()) {

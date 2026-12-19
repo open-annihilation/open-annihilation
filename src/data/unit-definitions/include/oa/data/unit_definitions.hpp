@@ -50,6 +50,8 @@ struct UnitDefinition {
 
     int32_t build_cost_energy = 0, build_cost_metal = 0, build_time = 0;
     int32_t max_damage = 0;
+    /// Longest weapon range in world units. Zero when the type has no weapon.
+    int32_t weapon_range = 0;
     int32_t max_velocity_fixed = 0, brake_rate_fixed = 0, acceleration_fixed = 0;
     int32_t bank_scale_fixed = 65536, pitch_scale_fixed = 0;
     int32_t damage_modifier_fixed = 65536, move_rate1_fixed = 0, move_rate2_fixed = 0;

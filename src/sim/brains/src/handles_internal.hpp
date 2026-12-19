@@ -178,6 +178,18 @@ void push_text(lua_State* state, const char* text, std::size_t room);
 /// @return the handle
 [[nodiscard]] UnitRef seat_unit_ref(const Seat& seat, uint16_t slot) noexcept;
 
+struct ListedUnit;
+
+/// Reads one unit through the seat's `read_unit` call.
+///
+/// A null call, and a call that fails, returns false.
+///
+/// @param seat the seat
+/// @param slot unit slot
+/// @param out receives the unit when the function returns true
+/// @return true when `out` was written
+[[nodiscard]] bool read_listed(const Seat& seat, uint16_t slot, ListedUnit* out) noexcept;
+
 /// Whether `ref` names a unit that is still in this seat's world.
 ///
 /// A match seat uses the match's generation. A tool seat treats a filled

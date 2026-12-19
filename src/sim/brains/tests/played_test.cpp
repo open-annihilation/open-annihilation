@@ -7,12 +7,15 @@
 #include "oa/core/unit_def.h"
 #include "oa/core/world.h"
 #include "oa/data/script_host/script_host.hpp"
+#include "oa/data/unit_definitions.hpp"
 #include "oa/sim/brains/handles.hpp"
+#include "oa/sim/detection.hpp"
 #include "oa/test/check.hpp"
 
 #include "lua.hpp"
 
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -67,7 +70,31 @@ struct Deck {
     bool alive{true};
     int32_t x{};
     std::vector<Heard> heard;
+    int32_t cells_x{};
+    int32_t cells_z{};
+    int32_t world_x{};
+    int32_t world_z{};
+    std::string map_name{};
+    std::vector<uint16_t> menu{};
+    std::vector<oa::data::unit_definitions::UnitDefinition> definitions{};
+    std::vector<uint16_t> seen{};
+    oa::sim::detection::Sightings sight{};
+    bool use_sight{false};
+    uint16_t type_index{0};
 };
+
+const oa::sim::detection::Sightings* deck_sightings(void* context, uint8_t) {
+    return &static_cast<Deck*>(context)->sight;
+}
+
+void bind_sight(Deck& deck, uint32_t tick) {
+    deck.use_sight = true;
+    deck.sight = {};
+    deck.sight.seen = deck.seen.empty() ? nullptr : deck.seen.data();
+    deck.sight.seen_count = static_cast<uint32_t>(deck.seen.size());
+    deck.sight.capacity = deck.sight.seen_count;
+    deck.sight.refreshed_tick = tick;
+}
 
 int32_t list_units(void* context, uint8_t, ListedUnit* out, int32_t capacity) {
     auto* host = static_cast<oa::sim::ai::ComputerHost*>(context);
@@ -93,6 +120,7 @@ bool read_unit(void* context, uint16_t slot, ListedUnit* out) {
         out->owner = deck->owner;
         out->alive = deck->alive;
         out->x = deck->x;
+        out->type_index = deck->type_index;
         out->type_name = deck->name.c_str();
         return !deck->refuse_read;
     }
@@ -198,6 +226,11 @@ const char* world_script() {
            "  brain.interface(2)\n"
            "end\n"
            "function hooks.onTick()\n"
+           "  if units[1] == nil or units[1].unitname ~= \"WORLD\" then error(\"type1\") end\n"
+           "  local past = pcall(function() game.build_menu(4) end)\n"
+           "  if past then error(\"past\") end\n"
+           "  local one = pcall(function() game.build_menu(1) end)\n"
+           "  if not one then error(\"menu type\") end\n"
            "  local units = me:units()\n"
            "  if #units ~= 1 then error(\"units\") end\n"
            "  if me:unit_count() ~= 1 then error(\"count\") end\n"
@@ -210,6 +243,7 @@ const char* world_script() {
            "  if not unit:build(1, {x = 1, y = 2, z = 3}, 0) then error(\"build\") end\n"
            "  if not unit:queue(2, 4) then error(\"queue\") end\n"
            "  if not unit:requeue(2, 5) then error(\"requeue\") end\n"
+           "  if unit.type == nil or unit.type.unitname ~= \"WORLD\" then error(\"live\") end\n"
            "end\n"
            "return hooks\n";
 }
@@ -236,6 +270,22 @@ std::optional<ToolSeat> open_deck(
     spec.spec.files = std::span<const oa::sim::brains::PackageFile>(&file, 1);
     spec.calls.host.context = &deck;
     spec.calls.host.world = world;
+    spec.calls.host.map_cells_x = deck.cells_x;
+    spec.calls.host.map_cells_z = deck.cells_z;
+    spec.calls.host.map_world_x = deck.world_x;
+    spec.calls.host.map_world_z = deck.world_z;
+    if (deck.use_sight)
+        spec.calls.host.sightings = deck_sightings;
+    if (!deck.menu.empty()) {
+        spec.calls.build_menu_runs = deck.menu.data();
+        spec.calls.build_menu_run_length = static_cast<uint32_t>(deck.menu.size());
+    }
+    if (!deck.map_name.empty())
+        spec.facts.map_name = deck.map_name;
+    if (!deck.definitions.empty()) {
+        spec.definitions = deck.definitions.data();
+        spec.definition_count = deck.definitions.size();
+    }
     if (list)
         spec.calls.list_units = list_units;
     if (read)
@@ -398,6 +448,11 @@ void world_orders() {
         unit->owner_index = 0;
     }
     world->unit_defs[1].flags = OA_UNIT_DEF_FLAG_BUILDER;
+    // Four definitions: types 1, 2 and 3 are real, so a queued type 2 is known
+    // and type 4, one past the table, is not.
+    world->unit_def_count = 4;
+    const char world_name[] = "WORLD";
+    std::memcpy(world->unit_defs[1].unit_name, world_name, sizeof world_name);
     world->game.players[0].first_unit = 5;
     world->game.players[0].last_unit = 5;
 
@@ -406,6 +461,13 @@ void world_orders() {
     deck.owner = 99;
     deck.alive = false;
     deck.x = 123;
+    deck.type_index = 1;
+    deck.menu = {0};
+    oa::data::unit_definitions::UnitDefinition unused{};
+    oa::data::unit_definitions::UnitDefinition plain{};
+    plain.unit_name = "PLAIN";
+    plain.display_name = "PLAIN";
+    deck.definitions = {unused, plain};
     oa::data::script_host::ScriptError error;
     auto seat = open_deck(deck, world_script(), false, true, true, world, error);
     OA_CHECK(seat.has_value());
@@ -466,6 +528,146 @@ void a_failed_read_keeps_the_type_name_nil() {
     OA_CHECK(poke.nil);
 }
 
+oa::data::unit_definitions::UnitDefinition named_type(const char* name) {
+    oa::data::unit_definitions::UnitDefinition made;
+    made.unit_name = name;
+    made.display_name = name;
+    return made;
+}
+
+const char* published_script() {
+    return "local hooks = {}\n"
+           "function hooks.start()\n"
+           "  brain.interface(2)\n"
+           "end\n"
+           "function hooks.onTick()\n"
+           "  if #units ~= 3 then error(\"type count\") end\n"
+           "  if units[1] == nil or units[1].unitname ~= \"KING\" then error(\"king\") end\n"
+           "  if game.map == nil then error(\"map\") end\n"
+           "  if game.map.name ~= \"Quadrille\" then error(\"name\") end\n"
+           "  if game.map.width ~= 16 or game.map:height() ~= 8 then error(\"cells\") end\n"
+           "  if game.map.world_width ~= 300 or game.map.world_height ~= 180 then error(\"world\") "
+           "end\n"
+           "  local mine = me:units()\n"
+           "  local king, foe\n"
+           "  for i = 1, #mine do\n"
+           "    local unit = mine[i]\n"
+           "    if unit.slot == 4 then king = unit end\n"
+           "    if unit.slot == 6 then foe = unit end\n"
+           "  end\n"
+           "  if king == nil or foe == nil then error(\"roster\") end\n"
+           "  if king.monarch ~= true then error(\"monarch\") end\n"
+           "  if #me.seen ~= 1 or me.seen[1].slot ~= 6 then error(\"seen\") end\n"
+           "  if me.seen_tick ~= 44 then error(\"seen tick\") end\n"
+           "  if not me:sees_unit(foe) then error(\"sees foe\") end\n"
+           "  if foe.type_name ~= \"FOE\" or foe.type.unitname ~= \"SWORD\" then error(\"foe\") "
+           "end\n"
+           "  if king.type == nil or king.type.unitname ~= \"KING\" then error(\"king type\") end\n"
+           "  local menu = game.build_menu(king.type)\n"
+           "  if menu == nil or #menu ~= 1 or menu[1].unitname ~= \"KEEP\" then error(\"menu\") "
+           "end\n"
+           "  local keep = menu[1]\n"
+           "  if keep.bmcode ~= 0 or keep.builder ~= true then error(\"keep\") end\n"
+           "  local income = keep.metalmake\n"
+           "  if type(income) == \"userdata\" then income = income:tonumber() end\n"
+           "  if income ~= 3 then error(\"income\") end\n"
+           "  local made = game.build_menu(keep)\n"
+           "  if made == nil or #made ~= 1 or made[1].unitname ~= \"SWORD\" then error(\"yard\") "
+           "end\n"
+           "  local sword = made[1]\n"
+           "  if sword.bmcode ~= 1 or sword.canmove ~= true or sword.canattack ~= true then "
+           "error(\"arms\") end\n"
+           "  if sword.builder ~= false or sword.canfly ~= false then error(\"kind\") end\n"
+           "  if sword.minwaterdepth ~= 0 or sword.buildcostmetal ~= 50 then error(\"cost\") end\n"
+           "  local pace = sword.maxvelocity\n"
+           "  if type(pace) == \"userdata\" then pace = pace:tonumber() end\n"
+           "  if pace ~= 2 or sword.range ~= 80 then error(\"pace\") end\n"
+           "  if keep.range ~= nil then error(\"keep range\") end\n"
+           "end\n"
+           "return hooks\n";
+}
+
+const char* quiet_script() {
+    return "local hooks = {}\n"
+           "function hooks.start()\n"
+           "  brain.interface(2)\n"
+           "end\n"
+           "function hooks.onTick()\n"
+           "  if game.map ~= nil then error(\"map\") end\n"
+           "  if game.build_menu ~= nil then error(\"menu\") end\n"
+           "  if #me.seen ~= 0 then error(\"seen\") end\n"
+           "  local mine = me:units()\n"
+           "  if mine[1] == nil then error(\"unit\") end\n"
+           "  if me:sees_unit(mine[1]) then error(\"sees\") end\n"
+           "end\n"
+           "return hooks\n";
+}
+
+void a_seat_reads_the_map_the_menu_and_what_it_sees() {
+    Deck deck;
+    deck.map_name = "Quadrille";
+    deck.cells_x = 16;
+    deck.cells_z = 8;
+    deck.world_x = 300;
+    deck.world_z = 180;
+    // One keep on the king's menu, and one sword on the keep's menu.
+    deck.menu = {0, 1, 2, 1, 3, 0};
+    oa::data::unit_definitions::UnitDefinition unused{};
+    oa::data::unit_definitions::UnitDefinition king = named_type("KING");
+    king.commander = true;
+    oa::data::unit_definitions::UnitDefinition keep = named_type("KEEP");
+    keep.builder = true;
+    keep.bm_code = 0;
+    keep.metal_make = 3;
+    oa::data::unit_definitions::UnitDefinition sword = named_type("SWORD");
+    sword.bm_code = 1;
+    sword.can_move = true;
+    sword.can_attack = true;
+    sword.can_fly = false;
+    sword.builder = false;
+    sword.min_water_depth = 0;
+    sword.build_cost_metal = 50;
+    sword.max_velocity_fixed = 2 * 65536;
+    sword.weapon_range = 80;
+    deck.definitions = {unused, king, keep, sword};
+    ListedUnit monarch{};
+    monarch.slot = 4;
+    monarch.owner = 0;
+    monarch.alive = true;
+    monarch.monarch = true;
+    monarch.type_index = 1;
+    monarch.type_name = "KING";
+    ListedUnit foe{};
+    foe.slot = 6;
+    foe.owner = 2;
+    foe.alive = true;
+    foe.type_index = 3;
+    foe.type_name = "FOE";
+    deck.units = {monarch, foe};
+    deck.seen = {6};
+    bind_sight(deck, 44);
+    oa::data::script_host::ScriptError error;
+    auto seat = open_deck(deck, published_script(), true, true, false, nullptr, error);
+    OA_CHECK(seat.has_value());
+    if (seat)
+        OA_CHECK(tick_of(*seat, "published"));
+}
+
+void a_seat_with_no_sight_callback_sees_nothing() {
+    Deck deck;
+    ListedUnit foe{};
+    foe.slot = 6;
+    foe.owner = 2;
+    foe.alive = true;
+    foe.type_name = "FOE";
+    deck.units = {foe};
+    oa::data::script_host::ScriptError error;
+    auto seat = open_deck(deck, quiet_script(), true, true, false, nullptr, error);
+    OA_CHECK(seat.has_value());
+    if (seat)
+        OA_CHECK(tick_of(*seat, "quiet"));
+}
+
 } // namespace
 
 int main() {
@@ -473,5 +675,7 @@ int main() {
     listed_orders();
     world_orders();
     a_failed_read_keeps_the_type_name_nil();
+    a_seat_reads_the_map_the_menu_and_what_it_sees();
+    a_seat_with_no_sight_callback_sees_nothing();
     return oa::test::check_exit_status();
 }

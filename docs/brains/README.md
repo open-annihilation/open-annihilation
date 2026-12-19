@@ -29,6 +29,12 @@ A Kingdoms brain is a package from the brain library, seated through the
 shared host. `builtin` is the original computer player. `--brain-match`
 names two seats the way Total Annihilation does: `builtin`, an installed
 id, or a folder. `--brain-map` names the map when `--terrain` was not given.
+The example is [Home Levy](../../brains/examples/home-levy/README.md).
+It plays the side its seat is given: the monarch stays home, builds yards
+and an income building from that monarch's own menu, and those fighters
+engage whatever the seat can see. The measured matches against `builtin`
+are in [A Kingdoms brain](authoring.md#a-kingdoms-brain). They are a
+starting point, and the built-in player is not beaten there.
 
 `brain.interface(2)` is required. Mana is `me.resources`, one row named
 Mana: stored, storage, produced, requested and surplus. Spent is absent.

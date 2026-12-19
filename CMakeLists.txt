@@ -1990,6 +1990,13 @@ if(OA_BUILD_PLATFORM)
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_kingdoms_brain_match.py"
           --native $<TARGET_FILE:oa-game> --game kingdoms)
         set_tests_properties(native-kingdoms-brain-match PROPERTIES TIMEOUT 600)
+        # Home Levy, the Kingdoms example, measured against the built-in player.
+        oa_add_kingdoms_native_check(native-kingdoms-example-brain ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_kingdoms_example_brain.py"
+          --native $<TARGET_FILE:oa-game>
+          --brain "${CMAKE_CURRENT_SOURCE_DIR}/brains/examples/home-levy"
+          --game kingdoms)
+        set_tests_properties(native-kingdoms-example-brain PROPERTIES TIMEOUT 900)
       endif()
     endif()
     if(IS_DIRECTORY "${OA_GAME_DIR}")

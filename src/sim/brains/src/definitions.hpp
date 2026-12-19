@@ -62,6 +62,19 @@ struct FieldValue {
     FieldValue& out
 ) noexcept;
 
+/// Reads one classifier field from a typed definition that has no unit record.
+///
+/// Used when a seat has no world. A key this reader does not keep returns
+/// false, which the script sees as nil. `text` points at `definition`.
+///
+/// @param definition the typed definition
+/// @param key field name, ignoring ASCII case
+/// @param out receives the value when the function returns true
+/// @return true when this reader keeps the key
+[[nodiscard]] bool read_plain_field(
+    const data::unit_definitions::UnitDefinition& definition, std::string_view key, FieldValue& out
+) noexcept;
+
 /// Reads one weapon field from the loaded record.
 ///
 /// Sound and art names are not on this record. A key the record does not keep
