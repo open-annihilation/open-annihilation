@@ -326,12 +326,13 @@ std::optional<std::array<int32_t, 2>> TickHost::GroundMissions::kickout_spot(
                 const auto cell_z = z / kickout::world_units_per_cell;
                 if (cell_x <= 0 || cell_x + 1 >= width || cell_z <= 0 || cell_z + 1 >= height)
                     continue;
-                const auto& plot = spatial.plots
-                                       [static_cast<std::size_t>(cell_z) * width +
-                                        static_cast<std::size_t>(cell_x)];
-                if (plot.ground != 0 || plot.feature_height != 0)
+                const auto index =
+                    static_cast<std::size_t>(cell_z) * width + static_cast<std::size_t>(cell_x);
+                if (spatial.plots[index].ground != 0 ||
+                    sim::spatial_state::plot_feature_height(spatial, index) != 0)
                     continue;
-                if (static_cast<int32_t>(plot.high_height) - static_cast<int32_t>(plot.low_height) <
+                if (static_cast<int32_t>(sim::spatial_state::plot_high_height(spatial, index)) -
+                        static_cast<int32_t>(sim::spatial_state::plot_low_height(spatial, index)) <
                     static_cast<int32_t>(type.max_slope))
                     return std::array<int32_t, 2>{x, z};
             }

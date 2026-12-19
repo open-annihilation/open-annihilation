@@ -338,7 +338,7 @@ void TickHost::movement_tick(oa::Unit& record) {
                                 const auto index = size_t(cell[1] + z) * m.spatial_.terrain_width +
                                                    size_t(cell[0] + x);
                                 if (index >= m.spatial_.plots.size() ||
-                                    m.spatial_.plots[index].blocking_feature)
+                                    sim::spatial_state::plot_feature_blocks(m.spatial_, index))
                                     return LocalFlowBlocker{LocalFlowObstacle::stationary};
                                 const auto occupant = m.spatial_.plots[index].ground;
                                 if (occupant == sim::spatial_state::no_unit ||

@@ -48,7 +48,7 @@ void Runtime::begin_reclaim_check() {
     int64_t best_distance = 0;
     const oa::FeatureDef* best_def = nullptr;
     for (std::size_t index = 0; index < spatial.plots.size(); ++index) {
-        const auto word = spatial.plots[index].feature_word;
+        const auto word = oa::sim::spatial_state::plot_feature_word(spatial, index);
         if (word >= first_reserved_feature_word)
             continue;
         const auto* def = oa::world_feature_def(&world, oa::oa_ref_from_index(word));
@@ -116,7 +116,7 @@ void Runtime::finish_reclaim_check() {
     const auto& check = *reclaim_check_;
     const auto& spatial = match_->spatial();
     const auto& player = match_->state().game.players[match_local_player_];
-    const auto word_now = spatial.plots[check.plot].feature_word;
+    const auto word_now = oa::sim::spatial_state::plot_feature_word(spatial, check.plot);
     const bool cleared = word_now != check.feature_word;
     std::printf(
         "reclaim check: feature word at cell %d,%d %u -> %u (%s); metal produced %.1f -> %.1f, "

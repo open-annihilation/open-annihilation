@@ -129,7 +129,7 @@ void loader_records_become_the_world_table() {
     records[1].gui_page_count = 2;
     records[1].damage_modifier = 21845;
     records[1].primary_bad_target_category = 99;
-    std::vector<sim::spatial_state::Plot> collision_plots(256);
+    std::vector<sim::map_runtime::PlotHeights> collision_plots(256);
     sim::combat_state::WeaponRegistry weapons;
     Services services;
     Scenario scenario;
@@ -188,6 +188,82 @@ void loader_records_become_the_world_table() {
     CHECK(mismatched.fault() != nullptr);
 }
 
+// The match reads the loader's grids into its canonical plots: each cell's
+// heights and metal at once, the feature words as it places the features,
+// and it releases each grid once read. The spatial state views the
+// canonical plots and repeats none of their fields.
+void loader_grids_fill_the_canonical_plots() {
+    formats::tnt::Map map;
+    map.attribute_width = map.attribute_height = 16;
+    map.attributes.resize(256);
+    map.attributes[3 * 16 + 4].height = 33;
+    std::vector<sim::visibility_state::TerrainCell> terrain_values(256);
+    terrain_values[5].movement_cost = 41;
+    sim::visibility_state::SightMask mask;
+    mask.width = mask.height = 1;
+    mask.pixels = {1};
+    const std::array masks{mask};
+    std::array<sim::unit_spawn::LoadedType, 2> loaded;
+    std::array<sim::unit_spawn::Type, 2> types;
+    data::unit_definitions::UnitTargetCategoryMasks target_masks;
+    std::array<sim::match_runtime::RuntimeTypeFields, 2> fields{};
+    fields[1].target_masks = &target_masks;
+    std::vector<sim::map_runtime::PlotHeights> heights(256);
+    heights[2 * 16 + 6] = {44, 12};
+    // A 2 by 1 blocking feature at (6, 6), its continuation at (7, 6), and a
+    // word the table does not name, which keeps the loader's footprint.
+    std::vector<sim::map_runtime::FeaturePlot> words(256);
+    words[6 * 16 + 6].feature_word = 0;
+    words[6 * 16 + 7] = {sim::spatial_state::feature_continuation, 1, 0};
+    words[9 * 16 + 9].feature_word = 5;
+    std::array<FeatureDef, 1> features{};
+    features[0].footprint_x = 2;
+    features[0].footprint_z = 1;
+    features[0].flags = OA_FEATURE_FLAG_BLOCKING | OA_FEATURE_FLAG_SPRITE;
+    features[0].dead_feature = features[0].burnt_feature = features[0].reclamate_feature =
+        sim::feature_runtime::no_feature;
+    sim::combat_state::WeaponRegistry weapons;
+    Services services;
+    Scenario scenario;
+    sim::match_runtime::OfflineInputs input{
+        map, loaded, types, fields,    weapons, terrain_values, masks, 8, 8, 2,    2,
+        0,   30,     1,     &scenario, {},      heights,        {},    0, 0, 0.0F, features
+    };
+    input.feature_plots = words;
+    int heights_released = 0, metal_released = 0, words_released = 0;
+    input.release_plot_heights = [&] { ++heights_released; };
+    input.release_terrain_values = [&] { ++metal_released; };
+    input.release_feature_plots = [&] { ++words_released; };
+    sim::match_runtime::Match match(input, services);
+    CHECK(match.fault() == nullptr);
+    CHECK(heights_released == 1 && metal_released == 1 && words_released == 1);
+    const auto& world = match.state();
+    const auto& spatial = match.spatial();
+    CHECK(spatial.plots.size() == 256 && spatial.map_plots.size() == 256);
+    CHECK(spatial.map_plots.data() == world.plots);
+    CHECK(spatial.feature_defs.data() == world.feature_defs);
+    CHECK(world.plots[2 * 16 + 6].high_height == 44 && world.plots[2 * 16 + 6].low_height == 12);
+    CHECK(world.plots[3 * 16 + 4].height == 33 && world.plots[5].metal == 41);
+    CHECK(world.plots[6 * 16 + 6].feature == 0);
+    CHECK(world.plots[6 * 16 + 7].feature == sim::spatial_state::feature_continuation);
+    CHECK(world.plots[9 * 16 + 9].feature == 5);
+    CHECK(sim::spatial_state::plot_feature_blocks(spatial, 6 * 16 + 7));
+    const auto foot = sim::spatial_state::plot_feature_footprint(spatial, 6 * 16 + 7);
+    CHECK(foot[0] == 2 && foot[1] == 1);
+    // A word past the table blocks; an empty plot above the hidden bottom
+    // rows is clear.
+    CHECK(sim::spatial_state::plot_feature_blocks(spatial, 9 * 16 + 9));
+    CHECK(!sim::spatial_state::plot_feature_blocks(spatial, 5 * 16 + 9));
+    // A table the save extends is the one the spatial state reads.
+    std::array<FeatureDef, 6> extended{};
+    extended[0] = features[0];
+    extended[5].flags = OA_FEATURE_FLAG_GEOTHERMAL;
+    match.adopt_feature_defs(extended);
+    CHECK(spatial.feature_defs.size() == 6 && spatial.feature_defs.data() == world.feature_defs);
+    CHECK(sim::spatial_state::plot_geo_feature(spatial, 9 * 16 + 9));
+    CHECK(!sim::spatial_state::plot_feature_blocks(spatial, 9 * 16 + 9));
+}
+
 /// Builds a match over `weapons` and returns it. The registry must outlive the match.
 std::unique_ptr<sim::match_runtime::Match>
 match_over(const sim::combat_state::WeaponRegistry& weapons) {
@@ -205,7 +281,7 @@ match_over(const sim::combat_state::WeaponRegistry& weapons) {
     std::array<UnitDef, 2> records{};
     oa::base::text::copy_terminated(records[1].unit_name, "ARMSOLAR");
     records[1].type_id = 1;
-    std::vector<sim::spatial_state::Plot> collision_plots(256);
+    std::vector<sim::map_runtime::PlotHeights> collision_plots(256);
     Services services;
     Scenario scenario;
     sim::match_runtime::OfflineInputs input{
@@ -277,7 +353,7 @@ void limits_size_the_match() {
     std::array<sim::unit_spawn::LoadedType, 2> loaded;
     std::array<sim::unit_spawn::Type, 2> types;
     std::array<sim::match_runtime::RuntimeTypeFields, 2> fields{};
-    std::vector<sim::spatial_state::Plot> collision_plots(256);
+    std::vector<sim::map_runtime::PlotHeights> collision_plots(256);
     sim::combat_state::WeaponRegistry weapons;
     Services services;
     Scenario scenario;
@@ -340,6 +416,7 @@ void limits_size_the_match() {
 
 int main() {
     loader_records_become_the_world_table();
+    loader_grids_fill_the_canonical_plots();
     weapon_records_past_255_fill_the_extra_table();
     limits_size_the_match();
     formats::tnt::Map map;
@@ -403,7 +480,7 @@ int main() {
     def.metal_storage = 1000.0F;
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
-    std::vector<sim::spatial_state::Plot> collision_plots(256);
+    std::vector<sim::map_runtime::PlotHeights> collision_plots(256);
     std::array<sim::match_runtime::RuntimeTypeFields, 2> fields{};
     fields[1].definition = &def;
     const std::array<uint8_t, 1> yard{4};

@@ -345,7 +345,7 @@ struct Machine {
     data::unit_definitions::UnitDefinition cargo_def;
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
-    std::vector<sim::spatial_state::Plot> collision_plots;
+    std::vector<sim::map_runtime::PlotHeights> collision_plots;
     std::vector<sim::match_runtime::RuntimeTypeFields> fields;
     std::array<uint8_t, 1> yard{4};
     // The rules a mod's profile sets, and each unit type's own; 3.1c's

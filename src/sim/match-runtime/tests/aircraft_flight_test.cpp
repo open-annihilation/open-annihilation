@@ -62,7 +62,7 @@ struct Fixture {
     std::array<data::unit_definitions::UnitDefinition, type_count> defs{};
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     std::array<data::unit_definitions::RuntimeDefinitionMetadata, type_count> metadata{};
-    std::vector<sim::spatial_state::Plot> collision_plots;
+    std::vector<sim::map_runtime::PlotHeights> collision_plots;
     std::array<sim::match_runtime::RuntimeTypeFields, type_count> fields{};
     std::array<uint8_t, 9> yard{4, 4, 4, 4, 4, 4, 4, 4, 4};
     sim::combat_state::WeaponRegistry weapons;
@@ -290,8 +290,12 @@ void land_if_can_circles_when_blocked() {
     Fixture f;
     auto& copter = f.spawn_airborne(copter_type, 256, 256, 60);
     f.match->stop_orders(copter.unit_index);
-    for (auto& plot : f.match->spatial().plots)
-        plot.flags |= sim::spatial_state::plot_claimed;
+    // Every plot carries a yard's claim mark.
+    auto& world = f.match->state();
+    const auto cells = static_cast<std::size_t>(world.game.map_width) * world.game.map_height;
+    for (std::size_t index = 0; index < cells; ++index)
+        world.plots[index].flags =
+            static_cast<uint8_t>(world.plots[index].flags | sim::spatial_state::plot_claimed);
     // Heading 0 points the circle's leg along -Z.
     auto& land = f.match->insert_ground_order(
         copter.unit_index, sim::ground_orders::vtol_land_if_can_kind, point(256, 7, 256), 0

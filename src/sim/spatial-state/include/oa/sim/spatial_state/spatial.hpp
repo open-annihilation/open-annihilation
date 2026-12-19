@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "oa/core/feature_def.h"
+#include "oa/core/map_plot.h"
 #include "oa/core/unit.h"
 
 #include <array>
@@ -30,25 +32,17 @@ inline constexpr uint16_t first_reserved_feature = 0xfffb;
 // MapPlot.flags bit set under a placed building's claiming yard cell.
 inline constexpr uint8_t plot_claimed = 0x02;
 
+/// The spatial layer's own words of one map cell: the units standing on it.
+///
+/// The cell's heights, metal, feature word and claim mark are its canonical
+/// MapPlot's (World::map_plots), which the accessors below read; nothing of
+/// the MapPlot is repeated here, so a copy of a Plot is a whole copy of these
+/// words and nothing else. The match copies the words to the MapPlot after
+/// the players' tick (Match::project_plot_occupants), which is when the
+/// feature tick and the saved image read them.
 struct Plot {
-    UnitId ground{};                    // MapPlot.ground_unit, occupancy kind 1
-    UnitId air{};                       // MapPlot.air_unit, occupancy kind 2
-    uint8_t flags{};                    // MapPlot.flags; masked-footprint branch remains separate
-    uint8_t high_height{};              // MapPlot.high_height
-    uint8_t low_height{};               // MapPlot.low_height
-    bool blocking_feature{};            // the feature blocking test for this plot
-    bool metal_feature{};               // TDF metal != 0
-    bool geo_feature{};                 // TDF geothermal (OA_FEATURE_FLAG_GEOTHERMAL)
-    bool indestructible_feature{};      // TDF indestructible (OA_FEATURE_FLAG_INDESTRUCTIBLE)
-    uint8_t metal{};                    // MapPlot.metal
-    uint16_t feature_word = no_feature; // MapPlot.feature
-    // Columns and rows from a continuation cell back to its feature's origin:
-    // the high and low bytes of MapPlot.feature_record.
-    uint8_t feature_back_x{};
-    uint8_t feature_back_z{};
-    uint8_t feature_height{};        // FeatureDef.height of the resolved feature
-    int16_t feature_footprint_x = 1; // FeatureDef.footprint_x
-    int16_t feature_footprint_z = 1; // FeatureDef.footprint_z
+    UnitId ground{}; // occupancy kind 1, MapPlot.ground_unit
+    UnitId air{};    // occupancy kind 2, MapPlot.air_unit
 };
 
 /// Resolves a plot's feature word to a feature-table index.
@@ -119,12 +113,12 @@ struct Plot {
 ///
 /// @param cell_x cell column
 /// @param cell_z cell row
-/// @param plots the map's plots, row-major
+/// @param plots the map's canonical plots, row-major
 /// @param width map width in plots
 /// @param height map height in plots
 /// @return the plot index, or nullopt off the map or past the end of `plots`
 [[nodiscard]] inline std::optional<std::size_t> plot_index_at(
-    int32_t cell_x, int32_t cell_z, std::span<const Plot> plots, int32_t width, int32_t height
+    int32_t cell_x, int32_t cell_z, std::span<const MapPlot> plots, int32_t width, int32_t height
 ) noexcept {
     if (cell_x < 0 || cell_x >= width || cell_z < 0 || cell_z >= height)
         return std::nullopt;
@@ -159,16 +153,17 @@ plot_index_to_cell(int32_t slot, int32_t width) noexcept {
 ///
 /// Uses the same signed 16.16 cell shift as position_to_cell. Word 0xfffe is a
 /// footprint continuation, so the origin at (cell_x - back_x, cell_z - back_z) is
-/// returned; any other word stays on this cell. The walk is one step.
+/// returned, back_x being the high byte of MapPlot.feature_record and back_z
+/// its low byte; any other word stays on this cell. The walk is one step.
 ///
 /// @param x signed 16.16 world X
 /// @param z signed 16.16 world Z
-/// @param plots the map's plots, row-major
+/// @param plots the map's canonical plots, row-major
 /// @param width map width in plots
 /// @param height map height in plots
 /// @return the origin's plot index, or nullopt when the cell or the origin is off the map
 [[nodiscard]] inline std::optional<std::size_t> feature_origin_plot_at(
-    int32_t x, int32_t z, std::span<const Plot> plots, int32_t width, int32_t height
+    int32_t x, int32_t z, std::span<const MapPlot> plots, int32_t width, int32_t height
 ) noexcept {
     const auto cell_x = x >> 20;
     const auto cell_z = z >> 20;
@@ -178,10 +173,11 @@ plot_index_to_cell(int32_t slot, int32_t width) noexcept {
                        static_cast<std::size_t>(cell_x);
     if (index >= plots.size())
         return std::nullopt;
-    if (plots[index].feature_word != feature_continuation)
+    if (plots[index].feature != feature_continuation)
         return index;
-    const auto origin_x = cell_x - static_cast<int32_t>(plots[index].feature_back_x);
-    const auto origin_z = cell_z - static_cast<int32_t>(plots[index].feature_back_z);
+    const uint16_t record = plots[index].feature_record;
+    const auto origin_x = cell_x - static_cast<int32_t>(record >> 8);
+    const auto origin_z = cell_z - static_cast<int32_t>(record & 0xffu);
     if (origin_x < 0 || origin_x >= width || origin_z < 0 || origin_z >= height)
         return std::nullopt;
     const auto origin = static_cast<std::size_t>(origin_z) * static_cast<std::size_t>(width) +
@@ -200,12 +196,12 @@ plot_index_to_cell(int32_t slot, int32_t width) noexcept {
 ///
 /// @param x signed 16.16 world X
 /// @param z signed 16.16 world Z
-/// @param plots the map's plots, row-major
+/// @param plots the map's canonical plots, row-major
 /// @param width map width in plots
 /// @param height map height in plots
 /// @return (low_height + high_height) >> 1, or -1 when there is no plot
 [[nodiscard]] inline int32_t plot_mean_height_at(
-    int32_t x, int32_t z, std::span<const Plot> plots, int32_t width, int32_t height
+    int32_t x, int32_t z, std::span<const MapPlot> plots, int32_t width, int32_t height
 ) noexcept {
     const auto world = [](int32_t fixed) noexcept {
         return static_cast<int32_t>(
@@ -273,7 +269,16 @@ inline constexpr std::size_t written_occupant_capacity = 4096;
 
 struct World {
     uint32_t terrain_width{}, terrain_height{}; // Game.map_width, Game.map_height
+    // The spatial words of each plot, row-major. The world owns them.
     std::vector<Plot> plots;
+    // The canonical plot of each entry of `plots`, row-major: its heights,
+    // metal and feature word, which the plot accessors read, and the claim
+    // mark (plot_claimed), which the yard walks write. The match's canonical
+    // world owns them; this is a view of them.
+    std::span<MapPlot> map_plots;
+    // The FeatureDef table the feature words of `map_plots` index. The
+    // match's canonical world owns it.
+    std::span<const FeatureDef> feature_defs;
     // The index in `plots` of each plot whose ground or air word was written
     // since the list was last emptied, in the order written, the first
     // written_occupant_count of them; a plot written twice is listed twice.
@@ -300,7 +305,221 @@ struct World {
     // The entry the current round filled last; the round's entries chain back
     // through Unit.previous_filled.
     UnitId last_filled{};
+
+    /// Returns the canonical plot at a row-major index, whose heights the
+    /// shared placement tests read.
+    ///
+    /// @param index plot index; must be below map_plots.size()
+    /// @return the plot
+    [[nodiscard]] const MapPlot& terrain(std::size_t index) const noexcept {
+        return map_plots[index];
+    }
 };
+
+/// Returns whether a world's plot tables cover its map: one spatial plot and
+/// one canonical plot for each cell.
+///
+/// @param world world to test
+/// @return true when both tables hold terrain_width * terrain_height plots
+[[nodiscard]] inline bool plots_cover_map(const World& world) noexcept {
+    const auto cells = static_cast<uint64_t>(world.terrain_width) * world.terrain_height;
+    return world.plots.size() == cells && world.map_plots.size() == cells;
+}
+
+/// Returns a plot's highest height, MapPlot.high_height.
+///
+/// @param world world holding the canonical plots
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return the height
+[[nodiscard]] inline uint8_t plot_high_height(const World& world, std::size_t index) noexcept {
+    return world.map_plots[index].high_height;
+}
+
+/// Returns a plot's lowest height, MapPlot.low_height.
+///
+/// @param world world holding the canonical plots
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return the height
+[[nodiscard]] inline uint8_t plot_low_height(const World& world, std::size_t index) noexcept {
+    return world.map_plots[index].low_height;
+}
+
+/// Tells whether a placed building's yard claims a plot: MapPlot.flags bit
+/// plot_claimed.
+///
+/// @param world world holding the canonical plots
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return true for a claimed plot
+[[nodiscard]] inline bool plot_claimed_by_yard(const World& world, std::size_t index) noexcept {
+    return (world.map_plots[index].flags & plot_claimed) != 0;
+}
+
+/// Returns a plot's metal, MapPlot.metal.
+///
+/// @param world world holding the canonical plots
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return the metal byte
+[[nodiscard]] inline uint8_t plot_metal(const World& world, std::size_t index) noexcept {
+    return world.map_plots[index].metal;
+}
+
+/// Returns a plot's feature word, MapPlot.feature.
+///
+/// @param world world holding the canonical plots
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return the word: a FeatureDef index, or a word from first_reserved_feature up
+[[nodiscard]] inline uint16_t plot_feature_word(const World& world, std::size_t index) noexcept {
+    return world.map_plots[index].feature;
+}
+
+/// Returns the columns from a continuation plot back to its feature's
+/// origin: the high byte of MapPlot.feature_record. Any other plot has none.
+///
+/// @param world world holding the canonical plots
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return the columns, or 0 for a plot that is not a continuation
+[[nodiscard]] inline uint8_t plot_feature_back_x(const World& world, std::size_t index) noexcept {
+    const auto& plot = world.map_plots[index];
+    return plot.feature == feature_continuation ? static_cast<uint8_t>(plot.feature_record >> 8)
+                                                : uint8_t{0};
+}
+
+/// Returns the rows from a continuation plot back to its feature's origin:
+/// the low byte of MapPlot.feature_record. Any other plot has none.
+///
+/// @param world world holding the canonical plots
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return the rows, or 0 for a plot that is not a continuation
+[[nodiscard]] inline uint8_t plot_feature_back_z(const World& world, std::size_t index) noexcept {
+    const auto& plot = world.map_plots[index];
+    return plot.feature == feature_continuation ? static_cast<uint8_t>(plot.feature_record & 0xffu)
+                                                : uint8_t{0};
+}
+
+/// Returns the feature word of the origin of the footprint covering a plot.
+///
+/// A 0xfffe continuation reads the word of the plot its back offsets lead
+/// to, or no_feature when that lies before the first plot; any other word
+/// is the plot's own.
+///
+/// @param world world holding the canonical plots
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return the origin's word
+[[nodiscard]] inline uint16_t plot_origin_word(const World& world, std::size_t index) noexcept {
+    const auto& plot = world.map_plots[index];
+    if (plot.feature != feature_continuation)
+        return plot.feature;
+    const uint16_t record = plot.feature_record;
+    const auto back = static_cast<std::size_t>(record & 0xffu) * world.terrain_width +
+                      static_cast<std::size_t>(record >> 8);
+    return back <= index ? world.map_plots[index - back].feature : no_feature;
+}
+
+/// Returns the FeatureDef a feature word names: a word below
+/// first_reserved_feature that indexes the table.
+///
+/// @param world world holding the FeatureDef table
+/// @param word feature word
+/// @return the definition, or null for a reserved word or one past the table
+[[nodiscard]] inline const FeatureDef* feature_def_of(const World& world, uint16_t word) noexcept {
+    return word < first_reserved_feature && word < world.feature_defs.size()
+               ? &world.feature_defs[word]
+               : nullptr;
+}
+
+/// Returns the FeatureDef of the feature whose footprint covers a plot: the
+/// definition of plot_origin_word.
+///
+/// @param world world holding the canonical plots and the FeatureDef table
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return the definition, or null when no feature of the table covers the plot
+[[nodiscard]] inline const FeatureDef*
+plot_feature_def(const World& world, std::size_t index) noexcept {
+    return feature_def_of(world, plot_origin_word(world, index));
+}
+
+/// Tells whether a plot's feature stops movement.
+///
+/// An empty plot never does. A word below first_reserved_feature does when
+/// it is past the table or its FeatureDef is blocking. A continuation does
+/// when its origin's FeatureDef is blocking; one whose origin is reserved,
+/// empty or past the table does not. Any other reserved word always does.
+///
+/// @param world world holding the canonical plots and the FeatureDef table
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return true when the plot blocks movement
+[[nodiscard]] inline bool plot_feature_blocks(const World& world, std::size_t index) noexcept {
+    const uint16_t word = world.map_plots[index].feature;
+    if (word == no_feature)
+        return false;
+    if (word < first_reserved_feature) {
+        const auto* def = feature_def_of(world, word);
+        return def == nullptr || (def->flags & OA_FEATURE_FLAG_BLOCKING) != 0;
+    }
+    if (word != feature_continuation)
+        return true;
+    const auto* def = plot_feature_def(world, index);
+    return def != nullptr && (def->flags & OA_FEATURE_FLAG_BLOCKING) != 0;
+}
+
+/// Returns the height of the feature covering a plot, FeatureDef.height.
+///
+/// @param world world holding the canonical plots and the FeatureDef table
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return the height as a byte, or 0 when no feature of the table covers the plot
+[[nodiscard]] inline uint8_t plot_feature_height(const World& world, std::size_t index) noexcept {
+    const auto* def = plot_feature_def(world, index);
+    return def != nullptr ? static_cast<uint8_t>(def->height) : uint8_t{0};
+}
+
+/// Returns the footprint of the feature covering a plot,
+/// FeatureDef.footprint_x and footprint_z.
+///
+/// @param world world holding the canonical plots and the FeatureDef table
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return {x, z}, or {1, 1} when no feature of the table covers the plot
+[[nodiscard]] inline std::array<int16_t, 2>
+plot_feature_footprint(const World& world, std::size_t index) noexcept {
+    const auto* def = plot_feature_def(world, index);
+    if (def == nullptr)
+        return {1, 1};
+    return {def->footprint_x, def->footprint_z};
+}
+
+/// Tells whether the feature covering a plot holds metal (FeatureDef.metal
+/// is not zero).
+///
+/// @param world world holding the canonical plots and the FeatureDef table
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return true for a metal feature
+[[nodiscard]] inline bool plot_metal_feature(const World& world, std::size_t index) noexcept {
+    const auto* def = plot_feature_def(world, index);
+    return def != nullptr && def->metal != 0.0F;
+}
+
+/// Tells whether the feature covering a plot is a geothermal vent
+/// (OA_FEATURE_FLAG_GEOTHERMAL).
+///
+/// @param world world holding the canonical plots and the FeatureDef table
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return true for a geothermal feature
+[[nodiscard]] inline bool plot_geo_feature(const World& world, std::size_t index) noexcept {
+    const auto* def = plot_feature_def(world, index);
+    return def != nullptr && (def->flags & OA_FEATURE_FLAG_GEOTHERMAL) != 0;
+}
+
+/// Tells whether the feature covering a plot is indestructible
+/// (OA_FEATURE_FLAG_INDESTRUCTIBLE).
+///
+/// @param world world holding the canonical plots and the FeatureDef table
+/// @param index row-major plot index; must be below world.map_plots.size()
+/// @return true for an indestructible feature
+[[nodiscard]] inline bool
+plot_indestructible_feature(const World& world, std::size_t index) noexcept {
+    const auto* def = plot_feature_def(world, index);
+    return def != nullptr && (def->flags & OA_FEATURE_FLAG_INDESTRUCTIBLE) != 0;
+}
+
 enum class Error {
     none,
     malformed_world,

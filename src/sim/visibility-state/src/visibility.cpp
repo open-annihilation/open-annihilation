@@ -312,10 +312,15 @@ project_with_masks(const SightStamp& stamp, std::span<const SightMask> masks) no
 constexpr uint16_t coverage_added = 1;
 constexpr uint16_t coverage_removed = 0xffff;
 
-// Counts the stamp in its owner's coverage.
+// Counts the stamp in its owner's coverage, asking the context for the
+// owner's grid the first time a stamp is counted for that owner.
 void count_area_coverage(const SightStamp& stamp, SightContext& context, uint16_t step) noexcept {
     auto& grid = *context.grid;
-    if (stamp.owner >= OA_PLAYER_COUNT || context.coverage[stamp.owner].empty())
+    if (stamp.owner >= OA_PLAYER_COUNT)
+        return;
+    if (context.coverage[stamp.owner].empty() && context.coverage_for != nullptr)
+        context.coverage[stamp.owner] = context.coverage_for(context.coverage_owner, stamp.owner);
+    if (context.coverage[stamp.owner].empty())
         return;
     const auto coverage = context.coverage[stamp.owner];
     const auto count = [&](std::size_t cell) {

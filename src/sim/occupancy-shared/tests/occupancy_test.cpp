@@ -40,6 +40,9 @@ struct Board {
     std::array<Block, 12> buckets{};
     Block outside_bucket{};
     int writes{}, ticks{};
+
+    /// Returns the plot whose heights the placement tests read.
+    const Tile& terrain(std::size_t index) const { return plots[index]; }
 };
 
 enum class Result {
@@ -137,7 +140,8 @@ struct Rules {
 
     static void note(Board& b, const Tile&) { ++b.writes; }
 
-    static void mark(Board&, Tile& tile, const Piece&, uint8_t mask, Change change) {
+    static void mark(Board& b, std::size_t index, const Piece&, uint8_t mask, Change change) {
+        auto& tile = b.plots[index];
         if (change == Change::remove)
             tile.marks = 0;
         else if (change == Change::insert)
@@ -583,6 +587,8 @@ void foundation_heights() {
             uint32_t terrain_width{}, terrain_height{};
             uint8_t sea_level{};
             std::span<const Tile> plots{};
+
+            const Tile& terrain(std::size_t index) const { return plots[index]; }
         };
 
         const Terrain map{
@@ -1219,14 +1225,18 @@ inline constexpr YardSiteCase yard_site_cases[] = {
 };
 // End of reference cases zzhphpgzhr.
 
+/// Reads a board's plots by index, as the placement tests hand them.
 struct Features {
-    bool claimed(const Tile& p) const { return (p.marks & 16) != 0; }
+    const Board& board;
 
-    bool blocking(const Tile& p) const { return (p.terrain & 32) != 0; }
+    bool claimed(std::size_t index) const { return (board.plots[index].marks & 16) != 0; }
 
-    bool indestructible(const Tile& p) const { return (p.terrain & 256) != 0; }
+    bool blocking(std::size_t index) const { return (board.plots[index].terrain & 32) != 0; }
 
-    std::optional<int32_t> site_area(const Tile& p) const {
+    bool indestructible(std::size_t index) const { return (board.plots[index].terrain & 256) != 0; }
+
+    std::optional<int32_t> site_area(std::size_t index) const {
+        const auto& p = board.plots[index];
         if (!p.area)
             return std::nullopt;
         return p.area;
@@ -1263,8 +1273,8 @@ void sites() {
         };
         const shared::SiteLimits limits{s.kind_slope, s.kind_deep, s.kind_shallow, s.kind_line, 0};
         const auto result = shared::building_site(
-            b, rect, masks, limits, true, Features{}, [](const Tile& p, bool visible) {
-                return visible && p.owner != 0;
+            b, rect, masks, limits, true, Features{b}, [&b](std::size_t index, bool visible) {
+                return visible && b.plots[index].owner != 0;
             }
         );
         OA_CHECK(result.has_value() == (s.result != 0));
@@ -1284,12 +1294,14 @@ void mobile_and_hidden() {
     p.owner = 2;
     const shared::Footprint area{1, 1, 1, 1};
     const shared::SiteLimits limits{3, 3, 0, 1, 15};
-    const auto occupied = [](const Tile& t, bool visible) { return visible && t.owner != 0; };
-    OA_CHECK(!shared::building_site(b, area, {}, limits, true, Features{}, occupied));
-    OA_CHECK(shared::building_site(b, area, {}, limits, false, Features{}, occupied) == 17);
+    const auto occupied = [&b](std::size_t index, bool visible) {
+        return visible && b.plots[index].owner != 0;
+    };
+    OA_CHECK(!shared::building_site(b, area, {}, limits, true, Features{b}, occupied));
+    OA_CHECK(shared::building_site(b, area, {}, limits, false, Features{b}, occupied) == 17);
     p.marks = 16;
     p.owner = 0;
-    OA_CHECK(shared::building_site(b, area, {}, limits, false, Features{}, occupied) == 17);
+    OA_CHECK(shared::building_site(b, area, {}, limits, false, Features{b}, occupied) == 17);
     p.owner = 2;
     const auto move = [&](int32_t mode, bool mobile, bool allow_moving, int32_t x = 1) {
         return shared::can_occupy(
@@ -1298,8 +1310,8 @@ void mobile_and_hidden() {
             limits,
             mobile,
             mode,
-            [&](const Tile& t) {
-                return Features{}.blocking(t) || (t.owner != 0 && !allow_moving);
+            [&](std::size_t index) {
+                return Features{b}.blocking(index) || (b.plots[index].owner != 0 && !allow_moving);
             },
             [](const auto& type, bool underwater) { return underwater ? type.max_slope : 1; }
         );

@@ -116,8 +116,8 @@ struct Fixture {
     std::array<uint8_t, 4> yard{4, 4, 4, 4};
     // Open-yard cells, free for a product once the yard opens.
     std::array<uint8_t, 4> factory_yard{0x35, 0x35, 0x35, 0x35};
-    std::vector<sim::spatial_state::Plot> plots =
-        std::vector<sim::spatial_state::Plot>(map_cells * map_cells);
+    std::vector<sim::map_runtime::PlotHeights> plots =
+        std::vector<sim::map_runtime::PlotHeights>(map_cells * map_cells);
     sim::combat_state::WeaponRegistry weapons;
     Services services;
     Scenario scenario;

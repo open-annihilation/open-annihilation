@@ -287,50 +287,60 @@ void name_class(Fixture& fixture) {
     fixture.match->state().unit_defs[vehicle].move_class = 1;
 }
 
+/// Returns a cell's canonical plot, which holds its heights, metal and feature word.
+oa::MapPlot& canonical(Fixture& fixture, std::size_t index) {
+    return fixture.match->state().plots[index];
+}
+
 void shape_land(Fixture& fixture) {
     auto& spatial = fixture.match->spatial();
     const uint32_t width = spatial.terrain_width;
     CHECK(width == static_cast<uint32_t>(map_cells));
     for (uint32_t row = 0; row < spatial.terrain_height; ++row) {
-        auto& wall = spatial.plots[row * width + static_cast<uint32_t>(wall_column)];
+        auto& wall = canonical(fixture, row * width + static_cast<uint32_t>(wall_column));
         wall.low_height = 40;
         wall.high_height = 80;
-        auto& water = spatial.plots[row * width + static_cast<uint32_t>(water_column)];
+        auto& water = canonical(fixture, row * width + static_cast<uint32_t>(water_column));
         water.low_height = 0;
         water.high_height = 0;
     }
     for (int32_t row = 0; row < 2; ++row) {
         for (int32_t column = 0; column < 2; ++column) {
-            auto& plot = spatial.plots
-                             [static_cast<uint32_t>(rough_cell + row) * width +
-                              static_cast<uint32_t>(rough_cell + column)];
+            auto& plot = canonical(
+                fixture,
+                static_cast<uint32_t>(rough_cell + row) * width +
+                    static_cast<uint32_t>(rough_cell + column)
+            );
             plot.low_height = 40;
             plot.high_height = 55;
         }
     }
-    auto& sample = spatial.plots[2 * width + 1];
+    auto& sample = canonical(fixture, 2 * width + 1);
     sample.low_height = 11;
     sample.high_height = 19;
     fixture.match->refresh_movement_maps({0, 0}, {map_cells, map_cells});
 
-    spatial.plots[0].metal = 4;
-    spatial.plots[0].metal_feature = false;
+    // Feature 1 is an indestructible metal patch and feature 2 a vent.
+    std::array<oa::FeatureDef, 3> features{};
+    for (auto& feature : features)
+        feature.footprint_x = feature.footprint_z = 1;
+    features[1].metal = 9.0F;
+    features[1].flags = OA_FEATURE_FLAG_INDESTRUCTIBLE;
+    features[2].flags = OA_FEATURE_FLAG_GEOTHERMAL;
+    fixture.match->adopt_feature_defs(features);
+    canonical(fixture, 0).metal = 4;
     const int32_t metal_cells[][2] = {{3, 5}, {4, 5}, {3, 6}};
     for (const auto& cell : metal_cells) {
-        auto& plot =
-            spatial.plots[static_cast<uint32_t>(cell[1]) * width + static_cast<uint32_t>(cell[0])];
+        auto& plot = canonical(
+            fixture, static_cast<uint32_t>(cell[1]) * width + static_cast<uint32_t>(cell[0])
+        );
         plot.metal = 9;
-        plot.metal_feature = true;
-        plot.indestructible_feature = true;
-        plot.feature_word = 1;
+        plot.feature = 1;
     }
     const int32_t geo_cells[][2] = {{6, 2}, {1, 7}};
-    for (const auto& cell : geo_cells) {
-        auto& plot =
-            spatial.plots[static_cast<uint32_t>(cell[1]) * width + static_cast<uint32_t>(cell[0])];
-        plot.geo_feature = true;
-        plot.feature_word = 2;
-    }
+    for (const auto& cell : geo_cells)
+        canonical(fixture, static_cast<uint32_t>(cell[1]) * width + static_cast<uint32_t>(cell[0]))
+            .feature = 2;
     oa::MapPlot* corner = oa::world_plot(&fixture.match->state(), 1, 2);
     CHECK(corner != nullptr);
     corner->height = 77;
@@ -346,7 +356,7 @@ void open_gap(Fixture& fixture) {
     constexpr uint32_t gap_row = 8;
     for (uint32_t row = gap_row; row < gap_row + 2; ++row) {
         auto& plot =
-            spatial.plots[row * spatial.terrain_width + static_cast<uint32_t>(wall_column)];
+            canonical(fixture, row * spatial.terrain_width + static_cast<uint32_t>(wall_column));
         plot.low_height = 40;
         plot.high_height = 40;
     }
@@ -931,7 +941,7 @@ void open_rows(Fixture& fixture, int32_t row) {
     for (uint32_t line = static_cast<uint32_t>(row); line < static_cast<uint32_t>(row) + 2u;
          ++line) {
         auto& plot =
-            spatial.plots[line * spatial.terrain_width + static_cast<uint32_t>(wall_column)];
+            canonical(fixture, line * spatial.terrain_width + static_cast<uint32_t>(wall_column));
         plot.low_height = 40;
         plot.high_height = 40;
     }
@@ -943,7 +953,8 @@ void open_rows(Fixture& fixture, int32_t row) {
 void slow_column(Fixture& fixture, int32_t column) {
     auto& spatial = fixture.match->spatial();
     for (uint32_t row = 0; row < spatial.terrain_height; ++row) {
-        auto& plot = spatial.plots[row * spatial.terrain_width + static_cast<uint32_t>(column)];
+        auto& plot =
+            canonical(fixture, row * spatial.terrain_width + static_cast<uint32_t>(column));
         plot.low_height = 40;
         plot.high_height = 55;
     }

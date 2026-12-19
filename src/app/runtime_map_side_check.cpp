@@ -16,11 +16,11 @@
 // names a renderer (--renderer=software, hardware-2d or full-3d). It prints
 // the process's peak memory, the bytes of the grids that grow with the side,
 // and the digests of the minimap and of the battlefield. The peak stays
-// under that renderer's budget: the peak measured at 1,280 cells plus the
-// growth of the grids the match still holds, plus 13 MiB. The 256 MiB floor
-// is printed beside it. The match takes the loader's plot buffer and
-// releases the prepared map's terrain values before the later grids, so
-// the budget counts neither copy.
+// under that renderer's ceiling for the side (peak_ceiling_bytes); at 2,040
+// cells software and hardware-2d stay under the 256 MiB floor. The match
+// reads the prepared map's heights, metal and feature words into its
+// canonical plots and releases each grid once read, so no copy of them is
+// held once the match stands.
 
 #include "oa/app/far_view.hpp"
 #include "full_terrain.hpp"
@@ -316,38 +316,59 @@ PlacedPixel minimap_pixel_inside(
 constexpr std::string_view kLargestStem = "largest";
 
 /// The resident memory a 256 MiB machine can give the process. This check
-/// prints it beside the peak. The asserted budget is the measured 1,280-cell
-/// peak of the renderer plus the growth of the grids the match still holds,
-/// plus the slack below. The floor is not itself the budget: a peak over
-/// the floor still passes while it stays under the budget.
+/// prints it beside the peak.
 constexpr uint64_t xp_floor_bytes = 256ull * 1024ull * 1024ull;
 
-/// The allocator's extra growth from 1,280 cells to 2,040, and the farm's
-/// run-to-run difference. On the farm the software peak at 2,040 cells was
-/// 345,411,584 bytes and the grids below grew by 132,371,500; the same
-/// difference for hardware-2d was about 5 MB. 13 MiB puts the 2,040-cell
-/// budget about 8 MiB over those measured peaks.
-constexpr uint64_t grid_slack_bytes = 13ull * 1024ull * 1024ull;
+/// The farm's run-to-run difference the ceilings allow over the highest
+/// measured peak: the 30 runs at 2,040 cells spread over at most 2.3 MB.
+constexpr uint64_t peak_ceiling_slack_bytes = 4ull * 1024ull * 1024ull;
 
-/// Peak resident memory of this check at base_map_side, measured on the
-/// farm after the match took the loader's plot buffer. Full's figure counts
-/// Seven Islands' level-1 mosaic, 419,430,400 bytes, because the card's
-/// textures are in the process. A 2,040-cell map keeps the smaller level-2
-/// picture, so its peak is under the same figure plus the simulation grids'
-/// growth.
-uint64_t baseline_peak_bytes(oa::ui::engine_settings::Renderer renderer) noexcept {
+/// The peak resident memory this check may reach, by renderer and side.
+///
+/// Each is the highest peak the farm measured in 30 runs of the check at
+/// 2,040 cells, or 10 at 1,280 cells, plus peak_ceiling_slack_bytes.
+/// Software and hardware-2d at 2,040 cells stay under the floor: they peaked
+/// at 254,955,520 and 255,139,840 bytes. Full's figures count the card's
+/// textures, which hold Seven Islands' level-1 mosaic at 1,280 cells and the
+/// level-2 picture at 2,040, and are above the floor at both sides.
+///
+/// @param renderer the renderer the run asked for
+/// @param side the map side, in cells
+/// @return the ceiling, or 0 for a renderer the check does not measure
+uint64_t peak_ceiling_bytes(oa::ui::engine_settings::Renderer renderer, uint32_t side) noexcept {
     using enum oa::ui::engine_settings::Renderer;
+    const bool base_side = side == limits::base_map_side;
+    uint64_t measured = 0;
     switch (renderer) {
     case software:
-        return 208351232;
-    case hardware_2d:
-        return 207745024;
-    case full_3d:
-        return 1253957632;
-    case legacy_3d:
+        measured = base_side ? 171933696 : 254955520;
         break;
+    case hardware_2d:
+        measured = base_side ? 172019712 : 255139840;
+        break;
+    case full_3d:
+        measured = base_side ? 1217441792 : 787038208;
+        break;
+    case legacy_3d:
+        return 0;
     }
-    return 0;
+    return measured + peak_ceiling_slack_bytes;
+}
+
+/// Tells whether this build runs under the address sanitizer, whose shadow
+/// memory raises the resident peak; the check then asserts no ceiling.
+constexpr bool address_sanitizer_build() noexcept {
+#if defined(__SANITIZE_ADDRESS__)
+    return true;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+    return true;
+#else
+    return false;
+#endif
+#else
+    return false;
+#endif
 }
 
 /// The minimap and the far view, as this check draws them. The three
@@ -362,16 +383,16 @@ constexpr std::string_view far_view_digest_2040 =
     "8040cc1310bc05fd089253a9ad08865dbf0c5d6f54409e63287da6b81e721f29";
 
 /// Bytes of the simulation grids that grow with the side, from the
-/// product's own sizes. MovementMap packs 16 cells into one word. The
-/// match takes the loader's plot buffer (runtime_skirmish_start.cpp) instead
-/// of allocating a second one, and releases the prepared map's terrain
-/// values once the match's metal grid holds them, before sight, coverage
-/// and movement. Those two copies are zero here. Altitude sight keeps one
-/// cell for every half-side cell. Map plots stay one 13-byte record a cell:
-/// that record is the saved image, and every field is already the narrowest
-/// width its values use.
+/// product's own sizes. MovementMap packs 16 cells into one word. Each map
+/// cell has one spatial plot (the spatial layer's occupant words) and one
+/// canonical plot, the 13-byte saved image that holds the cell's heights,
+/// metal and feature word; nothing of the canonical plot is repeated in the
+/// spatial one. The prepared map's terrain values, height ranges and feature
+/// plots are released once the match has read them, so `loader` is zero.
+/// Altitude sight keeps one cell for every half-side cell.
 struct SideGrids {
     uint64_t plots{};
+    uint64_t map_plots{};
     uint64_t buckets{};
     uint64_t sight{};
     uint64_t coverage{};
@@ -379,14 +400,12 @@ struct SideGrids {
     uint64_t movement{};
     uint64_t attributes{};
     uint64_t tile_index{};
-    uint64_t map_plots{};
-    uint64_t collision{};
-    uint64_t terrain_values{};
     uint64_t altitude{};
+    uint64_t loader{};
 
     [[nodiscard]] uint64_t total() const noexcept {
-        return plots + buckets + sight + coverage + metal + movement + attributes + tile_index +
-               map_plots + collision + terrain_values + altitude;
+        return plots + map_plots + buckets + sight + coverage + metal + movement + attributes +
+               tile_index + altitude + loader;
     }
 };
 
@@ -401,6 +420,7 @@ SideGrids side_grids(uint32_t side, uint64_t movement_classes, uint64_t other_co
     const uint64_t word_rows = (uint64_t{side} + cells_per_word - 1U) / cells_per_word;
     return {
         cells * sizeof(oa::sim::spatial_state::Plot),
+        cells * sizeof(oa::MapPlot),
         uint64_t{buckets} * buckets * sizeof(oa::sim::spatial_state::Bucket),
         sight_cells * 2U * sizeof(uint16_t),
         other_coverages * sight_cells * sizeof(uint16_t),
@@ -408,10 +428,8 @@ SideGrids side_grids(uint32_t side, uint64_t movement_classes, uint64_t other_co
         movement_classes * uint64_t{side} * word_rows * sizeof(uint32_t),
         cells * sizeof(oa::formats::tnt::Attribute),
         sight_cells * sizeof(uint16_t),
-        cells * sizeof(oa::MapPlot),
-        0,
-        0,
         sight_cells * sizeof(oa::sim::visibility_state::AltitudeCell),
+        0,
     };
 }
 
@@ -696,14 +714,13 @@ void Runtime::check_largest_map() {
     const auto& spatial = match_->spatial();
     const auto cells = spatial.plots.size();
     const uint64_t plot_bytes = cells * sizeof(oa::sim::spatial_state::Plot);
+    const uint64_t map_plot_bytes = spatial.map_plots.size() * sizeof(oa::MapPlot);
     const uint64_t bucket_bytes = spatial.buckets.size() * sizeof(oa::sim::spatial_state::Bucket);
     const auto& sight = match_->sight();
     const uint64_t sight_bytes =
         sight.coverage.size() * sizeof(uint16_t) + sight.player_bits.size() * sizeof(uint16_t);
-    uint64_t coverage_bytes = 0;
-    for (uint8_t player = 0; player < 10; ++player)
-        if (player != sight.viewpoint_player)
-            coverage_bytes += match_->player_coverage(player).size() * sizeof(uint16_t);
+    // The other players' grids made so far, and the zero grid the rest read.
+    const uint64_t coverage_bytes = match_->coverage_grid_bytes();
     const uint64_t metal_bytes = cells * sizeof(oa::sim::visibility_state::TerrainCell);
     const uint64_t movement_bytes = match_->movement_grid_bytes();
     const uint64_t attribute_bytes =
@@ -720,13 +737,14 @@ void Runtime::check_largest_map() {
                 pictures::kept_covering_scale(tiles, tiles, pictures::max_texels_per_map_pixel) == 0
             ? 0
             : pictures::terrain_picture_budget;
-    const uint64_t map_plot_bytes = cells * sizeof(oa::MapPlot);
-    // What the skirmish start's plot grid still held once the match was
-    // built: 0 when the match took it as its own.
-    const uint64_t collision_bytes = held_collision_plot_bytes_;
-    const uint64_t terrain_value_bytes =
+    // What the prepared map still holds of the grids the match has read:
+    // none, once each is released.
+    const uint64_t loader_bytes =
         prepared_map_
-            ? prepared_map_->terrain_values.size() * sizeof(oa::sim::visibility_state::TerrainCell)
+            ? prepared_map_->terrain_values.size() *
+                      sizeof(oa::sim::visibility_state::TerrainCell) +
+                  prepared_map_->plot_heights.size() * sizeof(oa::sim::map_runtime::PlotHeights) +
+                  prepared_map_->feature_plots.size() * sizeof(oa::sim::map_runtime::FeaturePlot)
             : 0;
     const uint64_t altitude_bytes =
         altitude_cells_.size() * sizeof(oa::sim::visibility_state::AltitudeCell);
@@ -744,8 +762,7 @@ void Runtime::check_largest_map() {
         sight_grid == 0 || coverage_bytes % sight_grid != 0 ? 0 : coverage_bytes / sight_grid;
     const SideGrids played = side_grids(side, movement_classes, other_coverages);
     const SideGrids origin = side_grids(limits::base_map_side, movement_classes, other_coverages);
-    const uint64_t growth = played.total() - origin.total();
-    const uint64_t budget = baseline_peak_bytes(asked) + growth + grid_slack_bytes;
+    const uint64_t ceiling = peak_ceiling_bytes(asked, side);
 
     const auto scaling = world_scaling();
     const auto [camera_x, camera_y] = view_camera();
@@ -817,21 +834,24 @@ void Runtime::check_largest_map() {
               << "largest map: attributes " << attribute_bytes << " bytes\n"
               << "largest map: tile index " << index_bytes << " bytes\n"
               << "largest map: map plots " << map_plot_bytes << " bytes\n"
-              << "largest map: collision plots " << collision_bytes << " bytes\n"
-              << "largest map: terrain values " << terrain_value_bytes << " bytes\n"
+              << "largest map: loader grids " << loader_bytes << " bytes\n"
               << "largest map: altitude " << altitude_bytes << " bytes\n"
               << "largest map: pyramid " << pyramid_bytes << " bytes\n"
               << "largest map: radar " << radar_bytes << " bytes\n"
               << "largest map: mosaic level 1 " << mosaic_level_1 << " bytes\n"
               << "largest map: mosaic level 2 " << mosaic_level_2 << " bytes\n"
               << "largest map: covering " << covering << " bytes\n"
-              << "largest map: budget " << budget << " bytes\n"
+              << "largest map: grids " << played.total() << " bytes, "
+              << played.total() - origin.total() << " more than at " << limits::base_map_side
+              << " cells\n"
+              << "largest map: ceiling " << ceiling << " bytes\n"
               << "largest map: minimap " << minimap_hex << "\n"
               << "largest map: far view " << far_hex << "\n"
               << std::flush;
     require(peak != 0, "peak memory was not reported");
     require(played.total() >= origin.total(), "the played side's grids are under the baseline");
     require(plot_bytes == played.plots, "plots are not one spatial plot a cell");
+    require(map_plot_bytes == played.map_plots, "map plots are not one canonical plot a cell");
     require(
         bucket_bytes == played.buckets &&
             spatial.buckets.size() == static_cast<std::size_t>(spatial.bucket_width) *
@@ -840,15 +860,14 @@ void Runtime::check_largest_map() {
     );
     require(sight_bytes == played.sight, "sight is not the two half-side grids");
     require(coverage_bytes == played.coverage, "coverage is not whole half-side grids");
+    // The match's two players: the other player's grid and the zero grid,
+    // not one for each of the ten player slots.
+    require(other_coverages == 2, "coverage holds a grid for a player with no stamp");
     require(metal_bytes == played.metal, "metal is not one terrain cell a cell");
     require(movement_bytes == played.movement, "movement is not whole class grids");
     require(attribute_bytes == played.attributes, "attributes are not one record a cell");
     require(index_bytes == played.tile_index, "the tile index is not one word a tile");
-    require(collision_bytes == played.collision, "a second collision plot grid is still held");
-    require(
-        terrain_value_bytes == played.terrain_values,
-        "the prepared map still holds its terrain values"
-    );
+    require(loader_bytes == played.loader, "the prepared map still holds a grid the match read");
     require(altitude_bytes == played.altitude, "altitude cells are not the half-side grid");
     require(marker_mini.x >= 0, "the minimap has no pixel of the far tiles");
     require(field_mini.x >= 0, "the minimap has no pixel of the first tile");
@@ -903,10 +922,20 @@ void Runtime::check_largest_map() {
     const std::string_view expect_far = base_side ? far_view_digest_1280 : far_view_digest_2040;
     require(minimap_hex == expect_minimap, "the minimap digest is " + minimap_hex);
     require(far_hex == expect_far, "the far-view digest is " + far_hex);
+    // The sanitizer's shadow memory raises the resident peak, so a
+    // sanitizer build reports the peak and asserts no ceiling.
+    if (address_sanitizer_build()) {
+        std::cout << "largest map: ceiling not asserted under the sanitizer\n" << std::flush;
+        return;
+    }
+    require(ceiling != 0, "the renderer has no ceiling");
     require(
-        peak < budget,
-        "peak memory " + std::to_string(peak) + " bytes passed the budget " + std::to_string(budget)
+        peak < ceiling,
+        "peak memory " + std::to_string(peak) + " bytes passed the ceiling " +
+            std::to_string(ceiling)
     );
+    if (asked != settings::Renderer::full_3d && !base_side)
+        require(peak < xp_floor_bytes, "peak memory passed the 256 MiB floor");
 }
 
 } // namespace oa::app

@@ -925,12 +925,13 @@ class TickHost::GroundMissions {
     /// @param index plot index, row-major
     /// @return the origin plot's index; the plot itself when it is no continuation
     size_t feature_origin(size_t index) {
-        const auto& plots = host.match.spatial_.plots;
-        if (plots[index].feature_word != ground::feature_continuation)
+        const auto& spatial = host.match.spatial_;
+        if (sim::spatial_state::plot_feature_word(spatial, index) != ground::feature_continuation)
             return index;
         const auto back =
-            static_cast<size_t>(plots[index].feature_back_z) * host.match.spatial_.terrain_width +
-            plots[index].feature_back_x;
+            static_cast<size_t>(sim::spatial_state::plot_feature_back_z(spatial, index)) *
+                spatial.terrain_width +
+            sim::spatial_state::plot_feature_back_x(spatial, index);
         return back <= index ? index - back : index;
     }
 
@@ -950,12 +951,13 @@ class TickHost::GroundMissions {
     /// @param index Plot index (row-major).
     /// @return The FeatureDef index, or sim::spatial_state::no_feature.
     uint16_t origin_feature_word(size_t index) {
-        const auto word = host.match.spatial_.plots[index].feature_word;
+        const auto& spatial = host.match.spatial_;
+        const auto word = sim::spatial_state::plot_feature_word(spatial, index);
         if (word < ground::first_reserved_feature)
             return word;
         if (word != ground::feature_continuation)
             return sim::spatial_state::no_feature;
-        return host.match.spatial_.plots[feature_origin(index)].feature_word;
+        return sim::spatial_state::plot_feature_word(spatial, feature_origin(index));
     }
 
     /// Finds the feature under a point with its origin cell and footprint.
@@ -969,24 +971,25 @@ class TickHost::GroundMissions {
         auto index = plot_index(cell_x, cell_z);
         if (!index)
             return std::nullopt;
-        const auto& plots = host.match.spatial_.plots;
-        if (plots[*index].feature_word == ground::feature_continuation) {
-            cell_z = static_cast<int16_t>(cell_z - plots[*index].feature_back_z);
-            cell_x = static_cast<int16_t>(cell_x - plots[*index].feature_back_x);
+        const auto& spatial = host.match.spatial_;
+        if (sim::spatial_state::plot_feature_word(spatial, *index) ==
+            ground::feature_continuation) {
+            cell_z = static_cast<int16_t>(
+                cell_z - sim::spatial_state::plot_feature_back_z(spatial, *index)
+            );
+            cell_x = static_cast<int16_t>(
+                cell_x - sim::spatial_state::plot_feature_back_x(spatial, *index)
+            );
             index = plot_index(cell_x, cell_z);
             if (!index)
                 return std::nullopt;
         }
-        const auto word = plots[*index].feature_word;
+        const auto word = sim::spatial_state::plot_feature_word(spatial, *index);
         if (word >= ground::first_reserved_feature)
             return std::nullopt;
+        const auto footprint = sim::spatial_state::plot_feature_footprint(spatial, *index);
         ground::FeatureSite site{
-            word,
-            cell_x,
-            cell_z,
-            plots[*index].feature_footprint_x,
-            plots[*index].feature_footprint_z,
-            feature_def(word)
+            word, cell_x, cell_z, footprint[0], footprint[1], feature_def(word)
         };
         if (site.def) {
             site.footprint_x = site.def->footprint_x;

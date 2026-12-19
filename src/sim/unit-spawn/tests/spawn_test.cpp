@@ -488,7 +488,7 @@ int main() {
         CHECK(attached_child_count(*linked, l[0]) == 65535);
     }
     {
-        std::vector<oa::sim::spatial_state::Plot> plots(4);
+        std::vector<oa::MapPlot> plots(4);
         plots[0].high_height = 10;
         plots[0].low_height = 4;
         plots[1].high_height = 5;
@@ -521,7 +521,7 @@ int main() {
         plots[0].high_height = 0;
         plots[0].low_height = 0;
         CHECK(average_plot_height(at(0, 0), plots, 2, 2) == 0);
-        std::vector<oa::sim::spatial_state::Plot> short_map(1);
+        std::vector<oa::MapPlot> short_map(1);
         short_map[0].high_height = 8;
         short_map[0].low_height = 8;
         CHECK(average_plot_height(at(16, 0), short_map, 2, 2) == -1);

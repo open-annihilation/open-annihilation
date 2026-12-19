@@ -51,26 +51,26 @@ struct PlacedFeature {
     bool animating{};
 };
 
-struct CollisionPlot {
+/// A cell's height range as the map loader resolves it: the highest and
+/// lowest map height over its corners, MapPlot.high_height and low_height.
+struct PlotHeights {
     uint8_t high_height{}, low_height{};
-    bool blocking_feature{};
-    bool metal_feature{};           // TDF metal != 0
-    bool geo_feature{};             // TDF geothermal= (building yard test 0x80)
-    bool indestructible_feature{};  // TDF indestructible= (building yard test 0x40)
-    uint8_t metal{};                // MapPlot.metal, the metal overlay
+};
+
+/// The feature word the map's placement leaves on a cell, before the match
+/// places the features on its canonical plots.
+struct FeaturePlot {
     uint16_t feature_word = 0xffff; // MapPlot.feature
     // Columns and rows from a continuation cell back to its feature's origin:
     // the high and low bytes of MapPlot.feature_record.
     uint8_t feature_back_x{};
     uint8_t feature_back_z{};
-    uint8_t feature_height{}; // FeatureDef.height of the resolved feature
-    int16_t feature_footprint_x = 1;
-    int16_t feature_footprint_z = 1;
 };
 
 struct PreparedMap {
-    std::vector<sim::visibility_state::TerrainCell> terrain_values;
-    std::vector<CollisionPlot> collision_plots;
+    std::vector<sim::visibility_state::TerrainCell> terrain_values; // MapPlot.metal of each cell
+    std::vector<PlotHeights> plot_heights;                          // one a cell, row-major
+    std::vector<FeaturePlot> feature_plots;                         // one a cell, row-major
     std::vector<sim::visibility_state::SightMask> sight_masks;
     int32_t sight_width{}, sight_height{};
     std::vector<PlacedFeature> placed_features;
@@ -221,14 +221,13 @@ load_feature_catalog(std::span<const formats::tdf::OwnedDocument> documents);
 /// continuation, which returns the word (z * width + x) plots toward the origin;
 /// prepare stores z in feature_back_z and x in feature_back_x.
 ///
-/// @param plots the map's collision plots, row-major
+/// @param plots the map's feature plots, row-major
 /// @param index row-major plot index
 /// @param map_width map width in plots (Game.map_width)
 /// @return the feature word, or 0xffff for an index or origin outside `plots`
 /// @quirk A redirected word is not tested against 0xfffb.
-[[nodiscard]] uint16_t feature_word_at(
-    std::span<const CollisionPlot> plots, std::size_t index, uint32_t map_width
-) noexcept;
+[[nodiscard]] uint16_t
+feature_word_at(std::span<const FeaturePlot> plots, std::size_t index, uint32_t map_width) noexcept;
 
 /// Resolves the feature under a signed 16.16 world position.
 ///
@@ -241,7 +240,7 @@ load_feature_catalog(std::span<const formats::tdf::OwnedDocument> documents);
 ///
 /// @param world_x signed 16.16 world X
 /// @param world_z signed 16.16 world Z
-/// @param plots the map's collision plots, row-major
+/// @param plots the map's feature plots, row-major
 /// @param map_width map width in plots
 /// @param map_height map height in plots
 /// @param features resolved feature terrain indexed by feature word
@@ -254,7 +253,7 @@ load_feature_catalog(std::span<const formats::tdf::OwnedDocument> documents);
 [[nodiscard]] uint16_t feature_at_position(
     int32_t world_x,
     int32_t world_z,
-    std::span<const CollisionPlot> plots,
+    std::span<const FeaturePlot> plots,
     int32_t map_width,
     int32_t map_height,
     std::span<const FeatureTerrain> features,

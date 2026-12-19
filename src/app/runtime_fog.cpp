@@ -228,12 +228,12 @@ bool Runtime::feature_hidden_by_fog(uint16_t feature_index, int32_t cell_x, int3
         const auto map_plot = static_cast<std::size_t>(cell_z) * selected_tnt_->attribute_width +
                               static_cast<std::size_t>(cell_x);
         const bool placed_by_map =
-            rule.enabled && prepared_map_ && map_plot < prepared_map_->collision_plots.size() &&
-            prepared_map_->collision_plots[map_plot].feature_word == feature_index;
-        if (plot < spatial.plots.size() &&
+            rule.enabled && prepared_map_ && map_plot < prepared_map_->feature_plots.size() &&
+            prepared_map_->feature_plots[map_plot].feature_word == feature_index;
+        if (plot < spatial.map_plots.size() &&
             oa::present::world_renderer::feature_drawn_without_sight(
                 static_cast<uint8_t>(
-                    (spatial.plots[plot].flags & OA_PLOT_FLAG_PLAYER_FEATURE_MASK) >>
+                    (spatial.map_plots[plot].flags & OA_PLOT_FLAG_PLAYER_FEATURE_MASK) >>
                     oa::sim::feature_runtime::plot_player_shift
                 ),
                 placed_by_map,

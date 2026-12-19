@@ -119,7 +119,7 @@ int main() {
     fields[pad_type].movement_class.reset();
     for (std::size_t i = 1; i < type_count; ++i)
         loaded[i].type = types[i];
-    std::vector<sim::spatial_state::Plot> collision_plots(32 * 32);
+    std::vector<sim::map_runtime::PlotHeights> collision_plots(32 * 32);
     sim::combat_state::WeaponRegistry weapons;
     (void)sim::combat_state::install_weapon_text(
         weapons,

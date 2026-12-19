@@ -224,8 +224,10 @@ uint32_t features_on_map(const oa::World& world) noexcept {
     return count;
 }
 
-bool geothermal_spot(const sim::spatial_state::Plot& plot) noexcept {
-    return plot.geo_feature && plot.feature_word < sim::spatial_state::first_reserved_feature;
+bool geothermal_spot(const sim::spatial_state::World& spatial, std::size_t index) noexcept {
+    return sim::spatial_state::plot_geo_feature(spatial, index) &&
+           sim::spatial_state::plot_feature_word(spatial, index) <
+               sim::spatial_state::first_reserved_feature;
 }
 
 bool passable_prefix(const char* name, const char** class_name) noexcept {
@@ -530,7 +532,7 @@ void walk_vents(const GridSource& source, GridScratch* scratch) {
         for (int32_t plot_x = 0; plot_x < source.plot_w; ++plot_x) {
             const auto index =
                 static_cast<std::size_t>(plot_z) * stride + static_cast<std::size_t>(plot_x);
-            if (index >= spatial.plots.size() || !geothermal_spot(spatial.plots[index]))
+            if (index >= spatial.map_plots.size() || !geothermal_spot(spatial, index))
                 continue;
             const uint32_t centre_x = static_cast<uint32_t>(plot_x) * plot_step + plot_step / 2;
             const uint32_t centre_z = static_cast<uint32_t>(plot_z) * plot_step + plot_step / 2;

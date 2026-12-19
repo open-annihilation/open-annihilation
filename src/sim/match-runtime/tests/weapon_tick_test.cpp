@@ -109,7 +109,7 @@ int main() {
     def.weapon1 = "TESTGUN";
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
-    std::vector<sim::spatial_state::Plot> collision_plots(256);
+    std::vector<sim::map_runtime::PlotHeights> collision_plots(256);
     std::array<sim::match_runtime::RuntimeTypeFields, 2> fields{};
     fields[1].definition = &def;
     const std::array<uint8_t, 1> yard{4};

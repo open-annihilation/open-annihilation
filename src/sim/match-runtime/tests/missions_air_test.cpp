@@ -58,7 +58,7 @@ struct Fixture {
     std::array<data::unit_definitions::UnitDefinition, type_count> defs{};
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
-    std::vector<sim::spatial_state::Plot> collision_plots;
+    std::vector<sim::map_runtime::PlotHeights> collision_plots;
     std::array<sim::match_runtime::RuntimeTypeFields, type_count> fields{};
     std::array<uint8_t, 1> yard{4};
     sim::combat_state::WeaponRegistry weapons;

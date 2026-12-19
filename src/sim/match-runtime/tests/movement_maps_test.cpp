@@ -68,8 +68,11 @@ struct Fixture {
     std::array<data::unit_definitions::UnitDefinition, type_count> defs;
     std::array<data::unit_definitions::RuntimeDefinitionMetadata, type_count> metadata;
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
-    std::vector<sim::spatial_state::Plot> plots =
-        std::vector<sim::spatial_state::Plot>(map_cells * map_cells);
+    std::vector<sim::map_runtime::PlotHeights> plots =
+        std::vector<sim::map_runtime::PlotHeights>(map_cells * map_cells);
+    // The loader's feature words: a blocking marker on each wall cell.
+    std::vector<sim::map_runtime::FeaturePlot> feature_plots =
+        std::vector<sim::map_runtime::FeaturePlot>(map_cells * map_cells);
     std::array<sim::match_runtime::RuntimeTypeFields, type_count> fields{};
     std::array<FeatureDef, 2> features{};
     std::vector<uint8_t> building_yard = std::vector<uint8_t>(9, 0x2f);
@@ -96,8 +99,8 @@ struct Fixture {
         for (auto& plot : plots)
             plot.low_height = plot.high_height = ground_height;
         for (const auto& [x, z] : wall)
-            plots[static_cast<std::size_t>(z) * map_cells + static_cast<std::size_t>(x)]
-                .blocking_feature = true;
+            feature_plots[static_cast<std::size_t>(z) * map_cells + static_cast<std::size_t>(x)]
+                .feature_word = sim::feature_runtime::feature_marker;
         masks[0].width = masks[0].height = 1;
         masks[0].pixels = {1};
         model->objects.resize(1);
@@ -165,6 +168,7 @@ struct Fixture {
             {}
         };
         input.feature_defs = features;
+        input.feature_plots = feature_plots;
         const auto played = prepared_features.value_or(enhanced_features);
         oa::data::enhanced_mode::store_choice(
             input.rules.setup.enhanced_mode,
@@ -308,12 +312,12 @@ void features_refresh_every_class() {
     const auto changes = f.services.footprint_changes;
     f.place(rock, 6, 6);
     CHECK(f.services.footprint_changes == changes + 1);
-    CHECK(f.match->spatial().plots[Fixture::plot(7, 7)].blocking_feature);
+    CHECK(sim::spatial_state::plot_feature_blocks(f.match->spatial(), Fixture::plot(7, 7)));
     check_block(f.class_map(tank_class), 6, 2, 2, 3, 11);
     check_block(f.class_map(kbot_class), 6, 2, 1, 3, 11);
     f.clear(7, 7);
     CHECK(f.services.footprint_changes == changes + 2);
-    CHECK(!f.match->spatial().plots[Fixture::plot(7, 7)].blocking_feature);
+    CHECK(!sim::spatial_state::plot_feature_blocks(f.match->spatial(), Fixture::plot(7, 7)));
     check_clear(f.class_map(tank_class), 3, 11);
     check_clear(f.class_map(kbot_class), 3, 11);
 }
@@ -978,9 +982,15 @@ void check_physical_bodies(Fixture& f, const std::array<uint16_t, 2>& ids) {
                 const auto at = Fixture::plot(px, pz);
                 CHECK(!claimed[at]);
                 claimed[at] = id;
-                const auto& plot = f.match->spatial().plots[at];
-                CHECK(plot.ground == id && !plot.blocking_feature);
-                CHECK(plot.low_height == ground_height && plot.high_height == ground_height);
+                const auto& spatial = f.match->spatial();
+                CHECK(
+                    spatial.plots[at].ground == id &&
+                    !sim::spatial_state::plot_feature_blocks(spatial, at)
+                );
+                CHECK(
+                    sim::spatial_state::plot_low_height(spatial, at) == ground_height &&
+                    sim::spatial_state::plot_high_height(spatial, at) == ground_height
+                );
             }
     }
 }
@@ -1057,9 +1067,10 @@ PatrolResult patrol_keeps_its_far_goal_after_the_gate_leaves(const enhanced::Fea
               << (initial_head ? initial_head->points[1][1] : 0)
               << ", pose=" << body.geometry.position[0] << ',' << body.geometry.position[2]
               << ", northwall="
-              << bool(f.match->spatial().plots[Fixture::plot(3, 7)].blocking_feature)
+              << sim::spatial_state::plot_feature_blocks(f.match->spatial(), Fixture::plot(3, 7))
               << ", westwall="
-              << bool(f.match->spatial().plots[Fixture::plot(2, 8)].blocking_feature) << '\n';
+              << sim::spatial_state::plot_feature_blocks(f.match->spatial(), Fixture::plot(2, 8))
+              << '\n';
     CHECK(initial_head && !initial_head->active && initial_head->count == 0);
     // The controlled checkpoint ages the gate and places the owned patrol
     // at its next cell boundary. No retry timestamp or event is suppressed.

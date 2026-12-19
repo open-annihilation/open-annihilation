@@ -207,6 +207,12 @@ struct SightContext {
     // of grid->game stand. Off, or without a game, a stamp counts for its
     // owner alone.
     bool allied_vision{};
+    // Gives the coverage counts of a player whose `coverage` entry is
+    // empty, when a stamp is first counted for that player: the grid's
+    // owner makes it then, zeroed, and the entry views it from then on.
+    // Null, or an empty answer, leaves the player's stamps uncounted.
+    std::span<uint16_t> (*coverage_for)(void* owner, uint8_t player){};
+    void* coverage_owner{};
 };
 
 /// Checks that stamps can go through a context.

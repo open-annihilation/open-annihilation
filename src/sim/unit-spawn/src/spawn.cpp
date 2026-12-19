@@ -633,7 +633,7 @@ int32_t attached_child_count(const oa::World& w, const oa::Unit& unit) {
 
 int32_t average_plot_height(
     std::span<const uint32_t, 3> position,
-    std::span<const sim::spatial_state::Plot> plots,
+    std::span<const oa::MapPlot> plots,
     int32_t map_width,
     int32_t map_height
 ) {

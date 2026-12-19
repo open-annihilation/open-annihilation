@@ -203,12 +203,15 @@ void reclaimed_rock_plays_its_sequence() {
     f.run(sequence_ticks - 1);
     CHECK(
         world.plots[plot(4, 4)].feature == rock &&
-        f.match->spatial().plots[plot(4, 4)].blocking_feature
+        sim::spatial_state::plot_feature_blocks(f.match->spatial(), plot(4, 4))
     );
     f.run(1);
     CHECK(world.plots[plot(4, 4)].feature == features::no_feature);
-    CHECK(f.match->spatial().plots[plot(4, 4)].feature_word == sim::spatial_state::no_feature);
-    CHECK(!f.match->spatial().plots[plot(4, 4)].blocking_feature);
+    CHECK(
+        sim::spatial_state::plot_feature_word(f.match->spatial(), plot(4, 4)) ==
+        sim::spatial_state::no_feature
+    );
+    CHECK(!sim::spatial_state::plot_feature_blocks(f.match->spatial(), plot(4, 4)));
     std::cout << "reclaimed rock plays its sequence passed\n";
 }
 
@@ -362,12 +365,15 @@ void mission_features_follow_the_map() {
     };
     Fixture f(options);
     const auto& world = f.match->state();
-    const auto& spatial = f.match->spatial().plots;
+    const auto& spatial = f.match->spatial();
+    const auto blocks = [&spatial](std::size_t index) {
+        return sim::spatial_state::plot_feature_blocks(spatial, index);
+    };
     CHECK(world.plots[plot(4, 4)].feature == rock);
-    CHECK(world.plots[plot(6, 6)].feature == rock && spatial[plot(6, 6)].blocking_feature);
+    CHECK(world.plots[plot(6, 6)].feature == rock && blocks(plot(6, 6)));
     CHECK(world.plots[plot(10, 4)].feature == wall && record_at(f, 10, 4) != nullptr);
     CHECK(world.plots[plot(11, 5)].feature == features::feature_continuation);
-    CHECK(spatial[plot(11, 5)].blocking_feature && spatial[plot(10, 5)].blocking_feature);
+    CHECK(blocks(plot(11, 5)) && blocks(plot(10, 5)));
     CHECK(
         world.plots[plot(11, 5)].feature != wall &&
         world.plots[plot(12, 6)].feature == features::no_feature
@@ -375,17 +381,14 @@ void mission_features_follow_the_map() {
     CHECK(world.plots[plot(2, 2)].feature == features::no_feature);
     CHECK(world.plots[plot(1, 1)].feature == features::no_feature);
     CHECK(world.plots[plot(6, 10)].feature == wall && record_at(f, 6, 10) != nullptr);
-    CHECK(
-        world.plots[plot(7, 11)].feature == features::hidden_edge &&
-        spatial[plot(7, 11)].blocking_feature
-    );
+    CHECK(world.plots[plot(7, 11)].feature == features::hidden_edge && blocks(plot(7, 11)));
     CHECK(world.plots[plot(6, 12)].feature == features::hidden_edge);
     std::cout << "mission features follow the map passed\n";
 }
 
 // Once every feature is placed, the schema's as well as the map's, each
 // indestructible feature with metal paints the low byte of that metal over
-// its footprint. The match plots hold it too, and a new extractor's rate is
+// its footprint. The spatial state reads it there, and a new extractor's rate is
 // its type's rate times the sum of each footprint plot's metal plus one. A
 // saved game's restored metal takes the place of the painted metal.
 void schema_metal_features_paint_their_metal() {
@@ -405,11 +408,14 @@ void schema_metal_features_paint_their_metal() {
     options.mission_features = {entry};
     Fixture f(options);
     const auto& world = f.match->state();
-    const auto& spatial = f.match->spatial().plots;
+    const auto& spatial = f.match->spatial();
+    const auto metal = [&spatial](std::size_t index) {
+        return sim::spatial_state::plot_metal(spatial, index);
+    };
     CHECK(world.plots[plot(9, 9)].feature == ore);
     for (const auto cell : {plot(9, 9), plot(11, 11)})
-        CHECK(world.plots[cell].metal == 223 && spatial[cell].metal == 223);
-    CHECK(world.plots[plot(12, 11)].metal == 0 && spatial[plot(12, 11)].metal == 0);
+        CHECK(world.plots[cell].metal == 223 && metal(cell) == 223);
+    CHECK(world.plots[plot(12, 11)].metal == 0 && metal(plot(12, 11)) == 0);
     // The rock's metal is reclaimed, not painted: it is not indestructible.
     CHECK(world.plots[plot(4, 4)].metal == 0);
     f.def.extracts_metal = 0.5F;
@@ -417,7 +423,7 @@ void schema_metal_features_paint_their_metal() {
     CHECK(f.spawn(0, 2 * 16 + 8, 2 * 16 + 8).record.extracted_metal == 0.5F);
     f.match->state().plots[plot(2, 3)].metal = 40;
     f.match->adopt_plot_metal();
-    CHECK(spatial[plot(2, 3)].metal == 40 && spatial[plot(10, 10)].metal == 223);
+    CHECK(metal(plot(2, 3)) == 40 && metal(plot(10, 10)) == 223);
     CHECK(f.spawn(1, 2 * 16 + 8, 3 * 16 + 8).record.extracted_metal == 0.5F * 41);
     std::cout << "schema metal features paint their metal passed\n";
 }
@@ -519,9 +525,12 @@ void edge_hits_leave_a_wreck_whole() {
         world, f.match->feature_host(), plot(wreck_x, wreck_z), wreck, &stood, orientation, 1
     );
     CHECK(placed != nullptr && record_at(f, wreck_x, wreck_z) == placed);
-    const auto& spatial = f.match->spatial().plots;
-    CHECK(spatial[plot(wreck_x, wreck_z)].feature_height == 20);
-    CHECK(spatial[plot(wreck_x + 1, wreck_z)].feature_word == features::feature_continuation);
+    const auto& spatial = f.match->spatial();
+    CHECK(sim::spatial_state::plot_feature_height(spatial, plot(wreck_x, wreck_z)) == 20);
+    CHECK(
+        sim::spatial_state::plot_feature_word(spatial, plot(wreck_x + 1, wreck_z)) ==
+        features::feature_continuation
+    );
     arm_gun(f, 16, 100, false);
     const auto west = fly_level_shot(f, wreck_x * 16 - 6, wreck_z * 16 + 8, 4);
     CHECK(west.x == (wreck_x * 16 + 2) << 16 && west.z == (wreck_z * 16 + 8) << 16);

@@ -116,18 +116,18 @@ uint8_t host_cell_metal(void* context, int32_t x, int32_t z) {
         return 0;
     const auto index =
         static_cast<std::size_t>(z) * spatial.terrain_width + static_cast<std::size_t>(x);
-    return index < spatial.plots.size() ? spatial.plots[index].metal : 0;
+    return index < spatial.map_plots.size() ? sim::spatial_state::plot_metal(spatial, index) : 0;
 }
 
 bool host_metal_feature(void* context, int32_t x, int32_t z) {
     const auto& spatial = match_of(context).spatial();
     const auto index =
         static_cast<std::size_t>(z) * spatial.terrain_width + static_cast<std::size_t>(x);
-    if (index >= spatial.plots.size())
+    if (index >= spatial.map_plots.size())
         return false;
-    const auto& plot = spatial.plots[index];
-    return plot.feature_word < OA_PLOT_FEATURE_RESERVED && plot.metal_feature &&
-           plot.indestructible_feature;
+    return sim::spatial_state::plot_feature_word(spatial, index) < OA_PLOT_FEATURE_RESERVED &&
+           sim::spatial_state::plot_metal_feature(spatial, index) &&
+           sim::spatial_state::plot_indestructible_feature(spatial, index);
 }
 
 bool host_order_move(void* context, uint16_t unit, const oa::FixedVec3* to, bool queue) {
@@ -227,9 +227,10 @@ bool host_order_attack_point(void* context, uint16_t unit, const oa::FixedVec3* 
 /// SurfaceMetal seeds every plot's metal before feature overlays replace it;
 /// the first plot without a metal feature still holds it.
 int32_t surface_metal_of(const Match& match) noexcept {
-    for (const auto& plot : match.spatial().plots)
-        if (!plot.metal_feature)
-            return plot.metal;
+    const auto& spatial = match.spatial();
+    for (std::size_t index = 0; index < spatial.map_plots.size(); ++index)
+        if (!sim::spatial_state::plot_metal_feature(spatial, index))
+            return sim::spatial_state::plot_metal(spatial, index);
     return 0;
 }
 

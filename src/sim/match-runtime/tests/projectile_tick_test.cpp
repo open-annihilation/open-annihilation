@@ -164,11 +164,10 @@ size_t plot(int32_t x, int32_t z) {
     return static_cast<size_t>(z * map_cells + x);
 }
 
-// Flat ground above the sea, a sea floor east of the shore, one raised cell,
-// a rock on land and one in the sea. The land rock's plot also carries the
-// height the map loader resolves; the sea rock's is only in the feature table.
-std::vector<sim::spatial_state::Plot> terrain_plots() {
-    std::vector<sim::spatial_state::Plot> plots(map_cells * map_cells);
+// Flat ground above the sea, a sea floor east of the shore and one raised
+// cell.
+std::vector<sim::map_runtime::PlotHeights> terrain_plots() {
+    std::vector<sim::map_runtime::PlotHeights> plots(map_cells * map_cells);
     for (int32_t z = 0; z < map_cells; ++z)
         for (int32_t x = 0; x < map_cells; ++x) {
             auto& cell = plots[plot(x, z)];
@@ -176,12 +175,14 @@ std::vector<sim::spatial_state::Plot> terrain_plots() {
         }
     plots[plot(cliff_x, cliff_z)].high_height = plots[plot(cliff_x, cliff_z)].low_height =
         cliff_height;
-    auto& rock = plots[plot(rock_x, rock_z)];
-    rock.feature_word = 0;
-    rock.feature_height = static_cast<uint8_t>(rock_height);
-    rock.blocking_feature = true;
-    auto& sea_rock = plots[plot(sea_rock_x, sea_rock_z)];
-    sea_rock.feature_word = 1;
+    return plots;
+}
+
+// A rock on land and one in the sea; their heights are the feature table's.
+std::vector<sim::map_runtime::FeaturePlot> rock_plots() {
+    std::vector<sim::map_runtime::FeaturePlot> plots(map_cells * map_cells);
+    plots[plot(rock_x, rock_z)].feature_word = 0;
+    plots[plot(sea_rock_x, sea_rock_z)].feature_word = 1;
     return plots;
 }
 
@@ -409,10 +410,9 @@ void feature_contact(sim::match_runtime::Match& match) {
     sim::weapon_execution::retire_projectile(match.state(), match.state().projectiles[0]);
     sim::weapon_execution::compact_projectiles(match.state());
 
-    // A plot word past the feature table is no feature, whatever height the
-    // plot carries: the low shot flies on.
-    auto& contact_plot = match.spatial().plots[plot(rock_x, rock_z)];
-    contact_plot.feature_word = 2;
+    // A plot word past the feature table is no feature: the low shot flies on.
+    auto& contact_plot = match.state().plots[plot(rock_x, rock_z)];
+    contact_plot.feature = 2;
     auto& untabled = launch(
         match,
         laser_weapon,
@@ -430,7 +430,7 @@ void feature_contact(sim::match_runtime::Match& match) {
     CHECK(cell_of(match.projectiles()[0].position.x) > rock_x);
     sim::weapon_execution::retire_projectile(match.state(), match.state().projectiles[0]);
     sim::weapon_execution::compact_projectiles(match.state());
-    contact_plot.feature_word = 0;
+    contact_plot.feature = 0;
     std::cout << "blocking feature contact passed\n";
 }
 
@@ -905,6 +905,7 @@ int main() {
     CHECK(sim::combat_state::install_weapon_text(weapons, weapon_tdf) == 8);
     CHECK(weapons.find("AMD_ROCKET")->coverage == 2000);
     const auto collision_plots = terrain_plots();
+    const auto rocks = rock_plots();
     // Sprite rocks keep their damage in the plot's record word.
     std::array<FeatureDef, 2> feature_defs{};
     for (auto& def : feature_defs) {
@@ -921,6 +922,7 @@ int main() {
         map, loaded, types, fields,    weapons, terrain_values,  masks, 16, 16, 4,    2,
         0,   30,     1,     &scenario, {},      collision_plots, {},    0,  0,  0.0F, feature_defs
     };
+    input.feature_plots = rocks;
     input.effect_sequence = [](std::string_view archive, std::string_view entry) {
         return art.find(archive, entry);
     };

@@ -286,7 +286,7 @@ struct InstalledUnits {
 struct Seascape {
     formats::tnt::Map map;
     std::vector<sim::visibility_state::TerrainCell> terrain_values;
-    std::vector<sim::spatial_state::Plot> plots;
+    std::vector<sim::map_runtime::PlotHeights> plots;
     std::array<sim::visibility_state::SightMask, 1> masks{};
 
     /// Builds the map.

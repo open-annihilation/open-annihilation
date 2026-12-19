@@ -226,18 +226,30 @@ peak resident memory, the bytes of the grids that grow with the side, and
 the digests of the minimap and the far view, and compares those digests
 with the ones stored in `runtime_map_side_check.cpp`. The three renderers
 write the same pictures; the 1,280-cell run and the 2,040-cell run do not.
-The run stops when the peak passes that renderer's budget: the peak this
-check measured at 1,280 cells, plus the growth of the grids the match still
-holds, plus 13 MiB. The match takes the loader's plot buffer and releases
-the prepared map's terrain values before the later grids, so the budget
-counts neither copy. `native-largest-map-baseline-software`,
+The run stops when the peak passes that renderer's ceiling for the side
+(`peak_ceiling_bytes`): the highest peak measured on the farm in 30 runs at
+2,040 cells, or 10 at 1,280 cells, plus 4 MiB. Software and hardware-2d at
+2,040 cells must also stay under the 256 MiB floor, which is printed beside
+the peak; they peak near 255 MB. The check prints and checks the account of
+every grid that grows with the side: each cell has one 13-byte canonical
+plot (the saved image, with its heights, metal, feature word and yard claim
+mark) and one 4-byte spatial plot (its ground and air occupants); the
+prepared map's height ranges, metal and feature words are released once the
+match has read them; and the other players' coverage holds a grid only for
+a player a stamp has counted for, besides the one grid of zero counts the
+others read. `native-largest-map-baseline-software`,
 `native-largest-map-baseline-hardware-2d` and
 `native-largest-map-baseline-full-3d` are the same check with no profile, so
-the map is 1,280 cells. The 256 MiB floor is printed beside the peak.
-Software and hardware-2d at 2,040 cells are over it: the growth is the
-match's grids, and the pictures add none of it. Full's budget is its
-1,280-cell peak, which already counts the level-1 mosaic. The hardware-2d
-and full-3d runs pass `--force-capable`.
+the map is 1,280 cells. Full's ceilings count the card's textures, which
+hold the level-1 mosaic at 1,280 cells and are above the floor at both
+sides. Under the address sanitizer the check prints the peak and asserts no
+ceiling, since the sanitizer's shadow memory raises it. The hardware-2d and
+full-3d runs pass `--force-capable`.
+
+`native-largest-map-brain-match` plays the built-in computer player against
+itself for 36,000 ticks on the 2,040-cell map the software check writes;
+both seats build, extract and fight, and the match's world digest must be
+the one stored with the test.
 
 `native-kingdoms-castle-budget` runs Kingdoms on `castle.tnt` for 54,000
 ticks with software drawing of the last frame. It fills the local seat to

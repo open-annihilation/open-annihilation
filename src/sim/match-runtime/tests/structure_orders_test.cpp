@@ -54,7 +54,8 @@ struct Fixture {
     std::vector<sim::visibility_state::TerrainCell> terrain =
         std::vector<sim::visibility_state::TerrainCell>(256);
     std::array<sim::visibility_state::SightMask, 1> masks{};
-    std::vector<sim::spatial_state::Plot> plots = std::vector<sim::spatial_state::Plot>(256);
+    std::vector<sim::map_runtime::PlotHeights> plots =
+        std::vector<sim::map_runtime::PlotHeights>(256);
     std::shared_ptr<formats::objects3d::Model> model =
         std::make_shared<formats::objects3d::Model>();
     std::shared_ptr<formats::cob::CobProgram> script = std::make_shared<formats::cob::CobProgram>();

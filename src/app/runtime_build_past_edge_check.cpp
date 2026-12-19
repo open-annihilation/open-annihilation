@@ -73,9 +73,11 @@ void Runtime::check_build_past_edge() {
     const auto& spatial = match_->spatial();
     const auto width = static_cast<int32_t>(spatial.terrain_width);
     const auto height = static_cast<int32_t>(spatial.terrain_height);
-    const auto plot = [&](int32_t x, int32_t z) -> const oa::sim::spatial_state::Plot& {
-        return spatial.plots
-            [static_cast<std::size_t>(z) * spatial.terrain_width + static_cast<std::size_t>(x)];
+    const auto geothermal = [&](int32_t x, int32_t z) {
+        return oa::sim::spatial_state::plot_geo_feature(
+            spatial,
+            static_cast<std::size_t>(z) * spatial.terrain_width + static_cast<std::size_t>(x)
+        );
     };
     const auto primary_count = [&] {
         std::size_t count = 0;
@@ -150,7 +152,7 @@ void Runtime::check_build_past_edge() {
     std::vector<std::pair<int32_t, int32_t>> vents;
     for (int32_t z = shown_height / OA_MAP_CELL_PIXELS; z < height; ++z)
         for (int32_t x = 0; x < width; ++x)
-            if (plot(x, z).geo_feature)
+            if (geothermal(x, z))
                 vents.emplace_back(x, z);
     if (vents.empty())
         fail("the map has no geothermal vent past its bottom edge");
@@ -245,7 +247,7 @@ void Runtime::check_build_past_edge() {
     std::optional<std::pair<int32_t, int32_t>> inside;
     for (int32_t z = 0; z < height && !inside; ++z)
         for (int32_t x = 0; x < width && !inside; ++x) {
-            if (!plot(x, z).geo_feature)
+            if (!geothermal(x, z))
                 continue;
             for (int32_t cell_z = z - geo_z + 1; cell_z <= z && !inside; ++cell_z)
                 for (int32_t cell_x = x - geo_x + 1; cell_x <= x && !inside; ++cell_x) {

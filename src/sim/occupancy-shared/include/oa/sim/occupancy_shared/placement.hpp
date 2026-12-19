@@ -48,7 +48,7 @@ struct Foundation {
     uint8_t low{255}, high{};
 
     /// Extends the height range with one level cell.
-    /// @param plot cell under the yard
+    /// @param plot heights of the cell under the yard
     template <class Plot>
     void include(const Plot& plot) {
         const uint8_t bottom = plot.low_height, top = plot.high_height;
@@ -66,6 +66,10 @@ struct Foundation {
 };
 
 /// Measures the lowest level cell, skipping cells past a short yard.
+///
+/// A cell's heights are read through world.terrain(index), its row-major
+/// plot index.
+///
 /// @param area footprint on the map
 /// @param yard mask in row order
 /// @param waterline distance below the surface
@@ -83,7 +87,7 @@ uint8_t footprint_build_height(
     for (int32_t row = 0; row < area.depth; ++row)
         for (int32_t column = 0; column < area.width; ++column, ++cell)
             if (cell < yard.size() && (yard[cell] & level) != 0)
-                base.include(world.plots[area.index(world.terrain_width, column, row)]);
+                base.include(world.terrain(area.index(world.terrain_width, column, row)));
     return base.height(world.sea_level, waterline);
 }
 
@@ -96,6 +100,10 @@ struct SiteLimits {
 };
 
 /// Checks a yard against terrain, occupants and features.
+///
+/// A cell's heights are read through world.terrain(index); `features` and
+/// `blocked` are handed the cell's row-major plot index.
+///
 /// @param world map and sea level
 /// @param area oriented footprint
 /// @param yard mask in row order
@@ -123,7 +131,8 @@ std::optional<uint8_t> building_site(
     std::size_t cell = 0;
     for (int32_t row = 0; row < area.depth; ++row)
         for (int32_t column = 0; column < area.width; ++column, ++cell) {
-            const auto& plot = world.plots[area.index(world.terrain_width, column, row)];
+            const auto index = area.index(world.terrain_width, column, row);
+            const auto& plot = world.terrain(index);
             const uint8_t mask = cell < yard.size() ? yard[cell] : limits.missing_cell;
             if ((mask & level) != 0)
                 base.include(plot);
@@ -131,17 +140,17 @@ std::optional<uint8_t> building_site(
                 const uint8_t top = plot.high_height;
                 submerged_high = std::max(submerged_high, top);
             }
-            if ((mask & claim) != 0 && in_sight && features.claimed(plot))
+            if ((mask & claim) != 0 && in_sight && features.claimed(index))
                 return std::nullopt;
-            if ((mask & (open | closed)) != 0 && blocked(plot, in_sight))
+            if ((mask & (open | closed)) != 0 && blocked(index, in_sight))
                 return std::nullopt;
-            if ((mask & refuse_features) != 0 && features.blocking(plot))
+            if ((mask & refuse_features) != 0 && features.blocking(index))
                 return std::nullopt;
-            if ((mask & refuse_indestructible) != 0 && features.indestructible(plot))
+            if ((mask & refuse_indestructible) != 0 && features.indestructible(index))
                 return std::nullopt;
             if ((mask & special_site) != 0) {
                 needs_site = true;
-                if (const auto count = features.site_area(plot)) {
+                if (const auto count = features.site_area(index)) {
                     required = *count;
                     ++covered;
                 }
@@ -164,6 +173,10 @@ std::optional<uint8_t> building_site(
 }
 
 /// Tests a moving footprint, leaving buildings to the yard test.
+///
+/// A cell's heights are read through world.terrain(index); `blocked` is
+/// handed the cell's row-major plot index.
+///
 /// @param world terrain and sea level
 /// @param area footprint on the map
 /// @param type water depths and slope limits
@@ -191,8 +204,9 @@ std::optional<bool> can_occupy(
     const int32_t sea = world.sea_level;
     for (int32_t row = 0; row < area.depth; ++row)
         for (int32_t column = 0; column < area.width; ++column) {
-            const auto& plot = world.plots[area.index(world.terrain_width, column, row)];
-            if (blocked(plot) || plot.low_height < sea - type.max_water_depth ||
+            const auto index = area.index(world.terrain_width, column, row);
+            const auto& plot = world.terrain(index);
+            if (blocked(index) || plot.low_height < sea - type.max_water_depth ||
                 plot.high_height > sea - type.min_water_depth)
                 return false;
             if (plot.high_height - plot.low_height > slope(type, plot.low_height < sea))

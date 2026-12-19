@@ -209,7 +209,7 @@ void Runtime::check_console_display_commands(const std::function<void(const char
         shadowed != oa::sim::map_runtime::no_feature_index, "the map has no feature with a shadow"
     );
     const auto& shadowed_def = feature_table_.defs[shadowed];
-    const auto& plots = match_->spatial().plots;
+    const auto plots = match_->spatial().map_plots;
     const auto width = static_cast<int32_t>(selected_tnt_->attribute_width);
     const auto clear = [&](int32_t x, int32_t z) {
         for (int32_t row = 0; row < std::max<int16_t>(1, shadowed_def.footprint_z); ++row)
@@ -217,7 +217,7 @@ void Runtime::check_console_display_commands(const std::function<void(const char
                  ++column) {
                 const auto index = static_cast<std::size_t>(z + row) * width + (x + column);
                 if (x < 0 || z < 0 || x + column >= width || index >= plots.size() ||
-                    plots[index].feature_word != oa::sim::spatial_state::no_feature)
+                    plots[index].feature != oa::sim::spatial_state::no_feature)
                     return false;
             }
         return true;

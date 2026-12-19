@@ -258,8 +258,10 @@ const char* Match::input_error(const OfflineInputs& input) noexcept {
         return "sight grid dimensions exceed bounds";
     if (!input.scenario_definitions)
         return "offline match requires actual scenario definitions";
-    if (!input.collision_plots.empty() && input.collision_plots.size() != cells)
+    if (!input.plot_heights.empty() && input.plot_heights.size() != cells)
         return "collision terrain does not match map";
+    if (!input.feature_plots.empty() && input.feature_plots.size() != cells)
+        return "map features do not match map";
     if (!input.unit_type_rules.empty() && input.unit_type_rules.size() != input.types.size())
         return "unit type rules do not match the type table";
     return nullptr;
@@ -701,45 +703,27 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     }
     spatial_.units = spatial_units_;
     spatial_.sea_level = state().game.sea_level;
-    // Take the caller's plot buffer when it is the one the span views, so
-    // the match does not allocate a second grid before sight and movement.
-    // The hand-over is called at most once: input_ keeps none.
-    input_.hand_over_collision_plots = {};
-    const bool adopt_plots = input.hand_over_collision_plots && !input.collision_plots.empty();
-    if (adopt_plots) {
-        const auto* viewed = input.collision_plots.data();
-        input.hand_over_collision_plots(spatial_);
-        collision_terrain_ = true;
-        if (spatial_.plots.data() != viewed || spatial_.plots.size() != cells) {
-            fault_.note("collision terrain does not match map");
-            return;
-        }
-    } else {
-        spatial_.plots.resize(cells);
-        collision_terrain_ = !input.collision_plots.empty();
+    // The spatial words of each plot, and the view of the canonical plots
+    // whose heights, metal and feature words the spatial state reads.
+    spatial_.plots.resize(cells);
+    spatial_.map_plots = {state_.plots.get(), cells};
+    spatial_.feature_defs = state_.feature_defs;
+    // Each canonical plot starts with its height range and its metal; the
+    // feature words are placed with the map's features.
+    collision_terrain_ = !input.plot_heights.empty();
+    for (std::size_t i = 0; i < cells; ++i) {
+        auto& plot = state_.plots[i];
         if (collision_terrain_) {
-            for (std::size_t i = 0; i < cells; ++i) {
-                spatial_.plots[i].high_height = input.collision_plots[i].high_height;
-                spatial_.plots[i].low_height = input.collision_plots[i].low_height;
-                spatial_.plots[i].blocking_feature = input.collision_plots[i].blocking_feature;
-                spatial_.plots[i].metal_feature = input.collision_plots[i].metal_feature;
-                spatial_.plots[i].geo_feature = input.collision_plots[i].geo_feature;
-                spatial_.plots[i].indestructible_feature =
-                    input.collision_plots[i].indestructible_feature;
-                spatial_.plots[i].metal = input.collision_plots[i].metal;
-                spatial_.plots[i].feature_word = input.collision_plots[i].feature_word;
-                spatial_.plots[i].feature_back_x = input.collision_plots[i].feature_back_x;
-                spatial_.plots[i].feature_back_z = input.collision_plots[i].feature_back_z;
-                spatial_.plots[i].feature_height = input.collision_plots[i].feature_height;
-                spatial_.plots[i].feature_footprint_x =
-                    input.collision_plots[i].feature_footprint_x;
-                spatial_.plots[i].feature_footprint_z =
-                    input.collision_plots[i].feature_footprint_z;
-            }
+            plot.high_height = input.plot_heights[i].high_height;
+            plot.low_height = input.plot_heights[i].low_height;
         }
+        plot.metal = input.terrain_values[i].movement_cost;
+        plot.feature = sim::spatial_state::no_feature;
     }
-    // input_ keeps no reference to the plots.
-    input_.collision_plots = {};
+    input_.plot_heights = {};
+    input_.release_plot_heights = {};
+    if (input.release_plot_heights)
+        input.release_plot_heights();
     // The plot metal is copied here too, for the features to paint; input_
     // keeps no reference to it. The caller's grid is released before the
     // sight, coverage and movement grids, so the peak holds one copy.
@@ -758,9 +742,9 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
         static_cast<std::size_t>(sight_.width) * static_cast<std::size_t>(sight_.height);
     sight_.coverage.resize(sight_cells);
     sight_.player_bits.resize(sight_cells);
-    for (std::size_t i = 0; i < other_player_coverage_.size(); ++i)
-        if (i != input.viewpoint_player)
-            other_player_coverage_[i].resize(sight_cells);
+    // The other players' coverage is made as stamps are first counted for
+    // them (counted_coverage); until then each reads this grid of zeros.
+    uncounted_coverage_.resize(sight_cells);
     // Each player's coverage grid is sight_width by sight_height cells.
     for (auto& player : state().game.players) {
         player.sight_width = static_cast<uint32_t>(sight_.width);
@@ -1628,9 +1612,28 @@ std::span<const uint16_t> Match::player_coverage(uint8_t owner) const {
         fault_.note("coverage owner outside player table");
         return {};
     }
-    return owner == input_.viewpoint_player
-               ? std::span<const uint16_t>(sight_.coverage)
-               : std::span<const uint16_t>(other_player_coverage_[owner]);
+    if (owner == input_.viewpoint_player)
+        return sight_.coverage;
+    if (other_player_coverage_[owner].empty())
+        return uncounted_coverage_;
+    return other_player_coverage_[owner];
+}
+
+uint64_t Match::coverage_grid_bytes() const noexcept {
+    uint64_t bytes = uncounted_coverage_.size() * sizeof(uint16_t);
+    for (const auto& grid : other_player_coverage_)
+        bytes += grid.size() * sizeof(uint16_t);
+    return bytes;
+}
+
+std::span<uint16_t> Match::counted_coverage(void* match, uint8_t player) {
+    auto& self = *static_cast<Match*>(match);
+    if (player >= self.other_player_coverage_.size() || player == self.input_.viewpoint_player)
+        return {};
+    auto& grid = self.other_player_coverage_[player];
+    if (grid.empty())
+        grid.resize(self.uncounted_coverage_.size());
+    return grid;
 }
 
 bool Match::unit_visible(uint8_t player, uint16_t index) const {
@@ -1816,6 +1819,8 @@ sim::visibility_state::SightContext Match::sight_context() {
     context.visibility_flags = state().game.visibility_flags;
     context.minimum_height_cell = simulation_.sea_level;
     context.allied_vision = rules().intel.allied_los_sharing.enabled;
+    context.coverage_for = counted_coverage;
+    context.coverage_owner = this;
     return context;
 }
 
@@ -1866,6 +1871,9 @@ void Match::reset_sight_buffers(bool refill_mapped) {
         [&](std::size_t index, const oa::Player& player) -> std::span<uint16_t> {
             if (!sim::simulation_state::player_slot_active(static_cast<uint8_t>(index), player))
                 return {};
+            // An active player's grid is made to be filled.
+            if (context.coverage[index].empty())
+                return counted_coverage(this, static_cast<uint8_t>(index));
             return context.coverage[index];
         },
         std::span{state().units, state().unit_slot_count},
@@ -1915,6 +1923,9 @@ void Match::update_watch_sight(uint8_t player) {
     context.grid = &followed.sight;
     for (auto& counts : context.coverage)
         counts = {};
+    // Only the followed player's counts are kept: no other grid is made.
+    context.coverage_for = nullptr;
+    context.coverage_owner = nullptr;
     context.coverage[player] = std::span<uint16_t>(followed.sight.coverage);
     context.visibility_flags = followed.rules;
     context.allied_vision = false;

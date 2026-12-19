@@ -344,14 +344,13 @@ void Runtime::check_click_snap() {
     const auto map_width = static_cast<int32_t>(spatial.terrain_width);
     const auto map_height = static_cast<int32_t>(spatial.terrain_height);
     const auto rich = [&](int32_t x, int32_t z) {
-        return x >= 0 && z >= 0 && x < map_width &&
-               z<map_height&& static_cast<int32_t>(spatial
-                                                       .plots
-                                                           [static_cast<std::size_t>(z) *
-                                                                spatial.terrain_width +
-                                                            static_cast<std::size_t>(x)]
-                                                       .metal)>
-                   configured_map_metal_;
+        if (x < 0 || z < 0 || x >= map_width || z >= map_height)
+            return false;
+        const auto metal = oa::sim::spatial_state::plot_metal(
+            spatial,
+            static_cast<std::size_t>(z) * spatial.terrain_width + static_cast<std::size_t>(x)
+        );
+        return static_cast<int32_t>(metal) > configured_map_metal_;
     };
     const auto fx = static_cast<int32_t>(spawn_types_[mex].footprint_x);
     const auto fz = static_cast<int32_t>(spawn_types_[mex].footprint_z);

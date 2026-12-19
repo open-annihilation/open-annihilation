@@ -13,6 +13,7 @@
 #include <limits>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 namespace {
 namespace runtime = oa::sim::match_runtime;
@@ -23,6 +24,7 @@ struct Fixture {
         std::make_unique<runtime::StaticPassabilityMemo>()
     };
     spatial::World world{};
+    std::vector<oa::MapPlot> cells; // the canonical plots `world` views
     std::array<spatial::CellClassifier, 2> classes{};
     std::array<bool, 2> known{true, true};
     uint64_t physical_calls{};
@@ -31,9 +33,12 @@ struct Fixture {
         world.terrain_width = width;
         world.terrain_height = height;
         world.plots.resize(size_t(width) * height);
+        oa::MapPlot level{};
+        level.feature = spatial::no_feature;
+        level.low_height = level.high_height = 20;
+        cells.assign(size_t(width) * height, level);
+        world.map_plots = cells;
         world.sea_level = 20;
-        for (auto& plot : world.plots)
-            plot.low_height = plot.high_height = 20;
         classes[0] = {1, 1, 10, -10, 6, 3, 8, 4, 0};
         classes[1] = {2, 2, 10, -10, 6, 3, 8, 4, 0};
     }
@@ -54,6 +59,11 @@ struct Fixture {
         }
         return value;
     }
+
+    /// Blocks a plot with a blocking marker word, or clears it.
+    void block(std::size_t index, bool blocked) {
+        cells[index].feature = blocked ? 0xfffc : spatial::no_feature;
+    }
 };
 
 void repeated_checks_keep_both_physical_results_and_complete_keys() {
@@ -64,7 +74,7 @@ void repeated_checks_keep_both_physical_results_and_complete_keys() {
     fixture.memo->remember(0, 0, 0, 1);
     OA_CHECK(!fixture.memo->find(0, 0, 0, unchanged));
     fixture.memo->begin_pass();
-    fixture.world.plots[3 * 16 + 4].blocking_feature = 1;
+    fixture.block(3 * 16 + 4, true);
     for (unsigned repeat = 0; repeat < 100; ++repeat) {
         OA_CHECK(fixture.sample(0, 0, 3, 3) == 1);
         OA_CHECK(fixture.sample(1, 0, 3, 3) == 0);
@@ -86,9 +96,9 @@ void same_tick_new_invocations_recheck_new_barriers() {
         return fixture.sample(1, 0, 3, 3);
     };
     OA_CHECK(pass(game_tick) == 1);
-    fixture.world.plots[3 * 16 + 4].blocking_feature = 1;
+    fixture.block(3 * 16 + 4, true);
     OA_CHECK(pass(game_tick) == 0);
-    fixture.world.plots[3 * 16 + 4].blocking_feature = 0;
+    fixture.block(3 * 16 + 4, false);
     OA_CHECK(pass(game_tick) == 1);
     OA_CHECK(fixture.physical_calls == 3);
 }
@@ -97,7 +107,7 @@ void fog_is_checked_before_every_shared_physical_lookup() {
     Fixture fixture;
     fixture.memo->begin_pass();
     fixture.known[0] = false;
-    fixture.world.plots[3 * 16 + 4].blocking_feature = 1;
+    fixture.block(3 * 16 + 4, true);
     OA_CHECK(fixture.sample(1, 0, 3, 3) == 2);
     OA_CHECK(fixture.physical_calls == 0);
     OA_CHECK(fixture.sample(1, 1, 3, 3) == 0);

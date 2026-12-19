@@ -30,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <cstring>
 
 namespace oa::sim::brains {
@@ -130,17 +131,17 @@ bool read_cell(lua_State* lua, int index, const char* method, int32_t* out) {
     return true;
 }
 
-const sim::spatial_state::Plot*
+std::optional<std::size_t>
 plot_at(const match_runtime::Match& match, int32_t x, int32_t z) noexcept {
     const auto& spatial = match.spatial();
     if (x < 0 || z < 0 || static_cast<uint32_t>(x) >= spatial.terrain_width ||
         static_cast<uint32_t>(z) >= spatial.terrain_height)
-        return nullptr;
+        return std::nullopt;
     const auto index =
         static_cast<std::size_t>(z) * spatial.terrain_width + static_cast<std::size_t>(x);
-    if (index >= spatial.plots.size())
-        return nullptr;
-    return &spatial.plots[index];
+    if (index >= spatial.plots.size() || index >= spatial.map_plots.size())
+        return std::nullopt;
+    return index;
 }
 
 void remember_type_name(
@@ -330,16 +331,19 @@ bool read_fixed_arg(lua_State* lua, int index, const char* method, const char* a
     return false;
 }
 
-bool metal_spot(const sim::spatial_state::Plot& plot) noexcept {
-    return plot.feature_word < OA_PLOT_FEATURE_RESERVED && plot.metal_feature &&
-           plot.indestructible_feature;
+bool metal_spot(const sim::spatial_state::World& spatial, std::size_t index) noexcept {
+    return sim::spatial_state::plot_feature_word(spatial, index) < OA_PLOT_FEATURE_RESERVED &&
+           sim::spatial_state::plot_metal_feature(spatial, index) &&
+           sim::spatial_state::plot_indestructible_feature(spatial, index);
 }
 
-bool geo_spot(const sim::spatial_state::Plot& plot) noexcept {
-    return plot.geo_feature && plot.feature_word < sim::spatial_state::first_reserved_feature;
+bool geo_spot(const sim::spatial_state::World& spatial, std::size_t index) noexcept {
+    return sim::spatial_state::plot_geo_feature(spatial, index) &&
+           sim::spatial_state::plot_feature_word(spatial, index) <
+               sim::spatial_state::first_reserved_feature;
 }
 
-using SpotTest = bool (*)(const sim::spatial_state::Plot& plot);
+using SpotTest = bool (*)(const sim::spatial_state::World& spatial, std::size_t index);
 
 int push_spots(lua_State* lua, const match_runtime::Match& match, SpotTest test) {
     const auto& spatial = match.spatial();
@@ -351,9 +355,8 @@ int push_spots(lua_State* lua, const match_runtime::Match& match, SpotTest test)
         for (uint32_t z = 0; z < spatial.terrain_height; ++z) {
             for (uint32_t x = 0; x < spatial.terrain_width; ++x) {
                 ++scanned;
-                const sim::spatial_state::Plot* plot =
-                    plot_at(match, static_cast<int32_t>(x), static_cast<int32_t>(z));
-                if (plot == nullptr || !test(*plot))
+                const auto plot = plot_at(match, static_cast<int32_t>(x), static_cast<int32_t>(z));
+                if (!plot || !test(spatial, *plot))
                     continue;
                 lua_createtable(lua, 0, 2);
                 lua_pushinteger(lua, static_cast<lua_Integer>(x));
@@ -370,9 +373,10 @@ int push_spots(lua_State* lua, const match_runtime::Match& match, SpotTest test)
 }
 
 int32_t surface_metal(const match_runtime::Match& match) noexcept {
-    for (const sim::spatial_state::Plot& plot : match.spatial().plots) {
-        if (!plot.metal_feature)
-            return plot.metal;
+    const auto& spatial = match.spatial();
+    for (std::size_t index = 0; index < spatial.map_plots.size(); ++index) {
+        if (!sim::spatial_state::plot_metal_feature(spatial, index))
+            return sim::spatial_state::plot_metal(spatial, index);
     }
     return 0;
 }
@@ -626,13 +630,18 @@ static int method_heights(lua_State* lua) {
     Seat* seat = live_seat(lua);
     if (seat == nullptr)
         return 0;
-    const sim::spatial_state::Plot* plot = plot_at(*seat->match, x, z);
-    if (plot == nullptr) {
+    const auto plot = plot_at(*seat->match, x, z);
+    if (!plot) {
         lua_pushnil(lua);
         return 1;
     }
-    lua_pushinteger(lua, static_cast<lua_Integer>(plot->low_height));
-    lua_pushinteger(lua, static_cast<lua_Integer>(plot->high_height));
+    const auto& spatial = seat->match->spatial();
+    lua_pushinteger(
+        lua, static_cast<lua_Integer>(sim::spatial_state::plot_low_height(spatial, *plot))
+    );
+    lua_pushinteger(
+        lua, static_cast<lua_Integer>(sim::spatial_state::plot_high_height(spatial, *plot))
+    );
     return 2;
 }
 
@@ -674,8 +683,14 @@ static int method_metal(lua_State* lua) {
     }
     if (seat->match == nullptr)
         return 0;
-    const sim::spatial_state::Plot* plot = plot_at(*seat->match, x, z);
-    lua_pushinteger(lua, plot == nullptr ? lua_Integer{0} : static_cast<lua_Integer>(plot->metal));
+    const auto plot = plot_at(*seat->match, x, z);
+    lua_pushinteger(
+        lua,
+        !plot ? lua_Integer{0}
+              : static_cast<lua_Integer>(
+                    sim::spatial_state::plot_metal(seat->match->spatial(), *plot)
+                )
+    );
     return 1;
 }
 
@@ -699,8 +714,8 @@ static int method_metal_feature(lua_State* lua) {
         lua_pushboolean(lua, feature ? 1 : 0);
         return 1;
     }
-    const sim::spatial_state::Plot* plot = plot_at(*seat->match, x, z);
-    lua_pushboolean(lua, plot != nullptr && metal_spot(*plot) ? 1 : 0);
+    const auto plot = plot_at(*seat->match, x, z);
+    lua_pushboolean(lua, plot && metal_spot(seat->match->spatial(), *plot) ? 1 : 0);
     return 1;
 }
 

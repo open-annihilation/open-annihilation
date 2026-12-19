@@ -6,7 +6,18 @@
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 namespace spatial = oa::sim::spatial_state;
+
+/// Canonical plots with no feature and no height, as a test world's view.
+///
+/// @param count plots
+/// @return the plots
+std::vector<oa::MapPlot> blank_cells(std::size_t count) {
+    oa::MapPlot blank{};
+    blank.feature = spatial::no_feature;
+    return std::vector<oa::MapPlot>(count, blank);
+}
 
 void check(bool value, std::string_view message) {
     if (!value)
@@ -30,11 +41,13 @@ struct Host final : spatial::Host {
     void notify_object_footprint_removed(spatial::Unit&, uint32_t) override { ++object_removed; }
 };
 
-spatial::World world(std::vector<spatial::Unit>& units) {
+spatial::World world(std::vector<spatial::Unit>& units, std::vector<oa::MapPlot>& cells) {
     spatial::World w;
     w.terrain_width = 8;
     w.terrain_height = 8;
     w.plots.resize(64);
+    cells = blank_cells(64);
+    w.map_plots = cells;
     w.bucket_width = 2;
     w.bucket_height = 2;
     w.buckets.resize(4);
@@ -59,7 +72,8 @@ void overlap_walk() {
     std::vector<spatial::Unit> units(5);
     for (std::size_t i = 1; i < units.size(); ++i)
         units[i].id = static_cast<spatial::UnitId>(i);
-    auto w = world(units);
+    std::vector<oa::MapPlot> cells;
+    auto w = world(units, cells);
     // Bucket 0 chains units 1 and 2; unit 3 rides on unit 2; unit 4 is in no bucket.
     units[1].cell = {1, 1};
     units[1].footprint = {2, 2};
@@ -112,7 +126,8 @@ void overlap_walk() {
     // occupied and the closed-only cell is let go.
     std::vector<spatial::Unit> yard_units(2);
     yard_units[1].id = 1;
-    auto yw = world(yard_units);
+    std::vector<oa::MapPlot> yard_cells;
+    auto yw = world(yard_units, yard_cells);
     Host host;
     const std::array<uint8_t, 2> mask{6, 4};
     auto& yard = yard_units[1];
@@ -151,10 +166,12 @@ void bucket_grid() {
     w.terrain_width = 20;
     w.terrain_height = 17;
     w.plots.resize(20 * 17);
+    auto cells = blank_cells(20 * 17);
+    w.map_plots = cells;
     w.units = units;
     w.sea_level = 20;
     const auto set = [&](std::size_t x, std::size_t z, uint8_t height) {
-        w.plots[z * 20 + x].high_height = height;
+        cells[z * 20 + x].high_height = height;
     };
     set(3, 2, 40);
     set(12, 5, 90);
@@ -184,6 +201,8 @@ void bucket_grid() {
     w.terrain_width = 16;
     w.terrain_height = 8;
     w.plots.assign(16 * 8, {});
+    cells = blank_cells(16 * 8);
+    w.map_plots = cells;
     w.sea_level = 3;
     spatial::build_buckets(w);
     check(
@@ -200,7 +219,8 @@ void bucket_chain() {
     std::vector<spatial::Unit> units(4);
     for (std::size_t i = 1; i < units.size(); ++i)
         units[i].id = static_cast<spatial::UnitId>(i);
-    auto w = world(units);
+    std::vector<oa::MapPlot> cells;
+    auto w = world(units, cells);
     spatial::Bucket chain;
     spatial::bucket_push_front(chain, units[1]);
     spatial::bucket_push_front(chain, units[2]);
@@ -234,7 +254,8 @@ void fill_rounds() {
     std::vector<spatial::Unit> units(4);
     for (std::size_t i = 1; i < units.size(); ++i)
         units[i].id = static_cast<spatial::UnitId>(i);
-    auto w = world(units);
+    std::vector<oa::MapPlot> cells;
+    auto w = world(units, cells);
     auto& left = w.plots[3 * 8 + 2];
     auto& right = w.plots[3 * 8 + 3];
     left.ground = 2;
@@ -304,7 +325,8 @@ int main() {
         std::vector<spatial::Unit> units(6);
         for (std::size_t i = 1; i < units.size(); ++i)
             units[i].id = static_cast<spatial::UnitId>(i);
-        auto w = world(units);
+        std::vector<oa::MapPlot> cells;
+        auto w = world(units, cells);
         Host host;
         auto& ground = units[1];
         ground.cell = {2, 3};
@@ -390,7 +412,7 @@ int main() {
         masked.yard_mask = mask;
         check(
             spatial::register_unit(masked, w, host) == spatial::Error::none &&
-                w.plots[9].ground == 4 && (w.plots[9].flags & 2) && host.masked == 1 &&
+                w.plots[9].ground == 4 && spatial::plot_claimed_by_yard(w, 9) && host.masked == 1 &&
                 host.changed == 1,
             "masked footprint registration"
         );
@@ -432,7 +454,8 @@ int main() {
         std::vector<spatial::Unit> moving_units(4);
         for (std::size_t i = 1; i < moving_units.size(); ++i)
             moving_units[i].id = static_cast<spatial::UnitId>(i);
-        auto movement = world(moving_units);
+        std::vector<oa::MapPlot> movement_cells;
+        auto movement = world(moving_units, movement_cells);
         movement.sea_level = 20;
         auto& mover = moving_units[1];
         mover.footprint = {1, 1};
@@ -441,8 +464,8 @@ int main() {
         mover.max_water_slope = 8;
         mover.max_water_depth = 10;
         mover.min_water_depth = -10;
-        movement.plots[2 * 8 + 2].low_height = 18;
-        movement.plots[2 * 8 + 2].high_height = 21;
+        movement_cells[2 * 8 + 2].low_height = 18;
+        movement_cells[2 * 8 + 2].high_height = 21;
         check(
             spatial::can_occupy(mover, 0, {2, 2}, 1, movement) == true,
             "mobile occupancy rejected valid terrain"
@@ -455,18 +478,23 @@ int main() {
             spatial::can_unload_at(mover, 0x200000, 0x200000, false, false, movement),
             "can_unload_at accepts a pad the player does not see"
         );
-        movement.plots[2 * 8 + 2].blocking_feature = true;
+        // A reserved marker word blocks.
+        movement_cells[2 * 8 + 2].feature = 0xfffc;
         check(
             !spatial::can_unload_at(mover, 0x200000, 0x200000, true, false, movement),
             "can_unload_at rejected a blocking feature"
         );
-        movement.plots[2 * 8 + 2].blocking_feature = false;
+        movement_cells[2 * 8 + 2].feature = spatial::no_feature;
         // A seaplane (amphibious, 255 deep) may set down on water 12 deep; an
         // aircraft that is not amphibious may not, whatever its depths.
         {
+            // A copy of the world views the same canonical plots; each of
+            // these views its own.
+            auto sea_cells = movement_cells;
             auto sea = movement;
-            sea.plots[2 * 8 + 2].low_height = 8;
-            sea.plots[2 * 8 + 2].high_height = 9;
+            sea.map_plots = sea_cells;
+            sea_cells[2 * 8 + 2].low_height = 8;
+            sea_cells[2 * 8 + 2].high_height = 9;
             auto seaplane = mover;
             seaplane.max_water_depth = 255;
             check(
@@ -477,15 +505,17 @@ int main() {
                 !spatial::can_unload_at(seaplane, 0x200000, 0x200000, true, true, sea),
                 "can_unload_at let an aircraft that is not amphibious set down on water"
             );
+            auto land_cells = movement_cells;
             auto land = movement;
-            land.plots[2 * 8 + 2].low_height = 22;
-            land.plots[2 * 8 + 2].high_height = 23;
+            land.map_plots = land_cells;
+            land_cells[2 * 8 + 2].low_height = 22;
+            land_cells[2 * 8 + 2].high_height = 23;
             check(
                 spatial::can_unload_at(mover, 0x200000, 0x200000, true, true, land),
                 "can_unload_at refused an aircraft that is not amphibious on dry land"
             );
         }
-        movement.plots[2 * 8 + 2].blocking_feature = true;
+        movement_cells[2 * 8 + 2].feature = 0xfffc;
         check(
             spatial::can_occupy(mover, 0, {2, 2}, 1, movement) == false, "blocking feature ignored"
         );
@@ -555,7 +585,8 @@ int main() {
             unit.footprint = {1, 1};
             unit.flags = 1;
         }
-        auto dying = world(dying_units);
+        std::vector<oa::MapPlot> dying_cells;
+        auto dying = world(dying_units, dying_cells);
         dying_units[4].spatial_link_locked = true;
         for (std::size_t i = 1; i < dying_units.size(); ++i)
             check(
@@ -601,21 +632,22 @@ int main() {
         check(
             !spatial::position_to_cell(-1, 0, 16, 16, cell_x, cell_z), "position_to_cell off map"
         );
-        spatial::Plot placed[8]{};
-        placed[0].feature_word = 9;
-        placed[1].feature_word = 0xfffe;
-        placed[1].feature_back_x = 1;
-        placed[2].feature_word = 4;
-        placed[3].feature_word = 0xfffd;
-        placed[3].feature_back_x = 3;
-        placed[4].feature_word = 0xfffe;
-        placed[4].feature_back_z = 1;
-        placed[5].feature_word = 0xffff;
-        placed[6].feature_word = 0xfffe;
-        placed[6].feature_back_x = 2;
-        placed[6].feature_back_z = 1;
-        placed[7].feature_word = 0xfffe;
-        placed[7].feature_back_z = 2;
+        // A continuation's back offsets are the high (x) and low (z) bytes
+        // of MapPlot.feature_record; any other word's record is not read.
+        oa::MapPlot placed[8]{};
+        placed[0].feature = 9;
+        placed[1].feature = 0xfffe;
+        placed[1].feature_record = 0x0100;
+        placed[2].feature = 4;
+        placed[3].feature = 0xfffd;
+        placed[3].feature_record = 0x0300;
+        placed[4].feature = 0xfffe;
+        placed[4].feature_record = 0x0001;
+        placed[5].feature = 0xffff;
+        placed[6].feature = 0xfffe;
+        placed[6].feature_record = 0x0201;
+        placed[7].feature = 0xfffe;
+        placed[7].feature_record = 0x0002;
         check(spatial::plot_index_at(0, 0, placed, 4, 2) == 0, "plot_index_at origin");
         check(spatial::plot_index_at(3, 1, placed, 4, 2) == 7, "plot_index_at corner");
         check(spatial::plot_index_at(1, 0, placed, 4, 2) == 1, "plot_index_at keeps fffe");
@@ -667,22 +699,22 @@ int main() {
             !spatial::feature_origin_plot_at(0x300000, 0x100000, placed, 4, 2),
             "feature_origin_plot_at origin off map"
         );
-        spatial::Plot chain[2]{};
-        chain[0].feature_word = 0xfffe;
-        chain[0].feature_back_x = 1;
-        chain[1].feature_word = 0xfffe;
-        chain[1].feature_back_x = 1;
+        oa::MapPlot chain[2]{};
+        chain[0].feature = 0xfffe;
+        chain[0].feature_record = 0x0100;
+        chain[1].feature = 0xfffe;
+        chain[1].feature_record = 0x0100;
         check(
             spatial::feature_origin_plot_at(0x100000, 0, chain, 2, 1) == 0,
             "feature_origin_plot_at one step"
         );
-        spatial::Plot same[1]{};
-        same[0].feature_word = 0xfffe;
+        oa::MapPlot same[1]{};
+        same[0].feature = 0xfffe;
         check(
             spatial::feature_origin_plot_at(0, 0, same, 1, 1) == 0,
             "feature_origin_plot_at zero back"
         );
-        spatial::Plot heights[4]{};
+        oa::MapPlot heights[4]{};
         heights[0].high_height = 10;
         heights[0].low_height = 4;
         heights[1].high_height = 5;
@@ -778,12 +810,14 @@ int main() {
         spatial::World site;
         site.terrain_width = site.terrain_height = 6;
         site.plots.resize(36);
+        auto site_cells = blank_cells(36);
+        site.map_plots = site_cells;
         site.sea_level = 100;
-        for (auto& plot : site.plots) {
+        for (auto& plot : site_cells) {
             plot.low_height = 40;
             plot.high_height = 44;
         }
-        site.plots[2 * 6 + 3].low_height = 30;
+        site_cells[2 * 6 + 3].low_height = 30;
         const std::array<uint8_t, 4> level{8, 8, 8, 8}, water{0x35, 0x35, 0x35, 0x35};
         check(
             spatial::footprint_build_height(2, 2, level, 1, 2, 2, site) == 30,

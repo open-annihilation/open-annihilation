@@ -1030,12 +1030,11 @@ void place_feature(Fixture& fixture, int32_t x, int32_t z, uint16_t def, bool ve
     oa::MapPlot* plot = oa::world_plot(&fixture.match->state(), x, z);
     CHECK(plot != nullptr);
     plot->feature = def;
-    auto& spatial = fixture.match->spatial();
+    // The spatial state reads the word and its definition's flags.
+    const auto& spatial = fixture.match->spatial();
     const auto index =
         static_cast<std::size_t>(z) * spatial.terrain_width + static_cast<std::size_t>(x);
-    CHECK(index < spatial.plots.size());
-    spatial.plots[index].feature_word = def;
-    spatial.plots[index].geo_feature = vent;
+    CHECK(oa::sim::spatial_state::plot_geo_feature(spatial, index) == vent);
 }
 
 void shape_ground(Fixture& fixture) {
@@ -1045,13 +1044,13 @@ void shape_ground(Fixture& fixture) {
     // 10, within the maximum of 20). The wall column is past that maximum.
     for (uint32_t row = 0; row < 2; ++row) {
         for (uint32_t column = 0; column < 2; ++column) {
-            auto& plot = spatial.plots[(20u + row) * width + (20u + column)];
+            auto& plot = fixture.match->state().plots[(20u + row) * width + (20u + column)];
             plot.low_height = 40;
             plot.high_height = 55;
         }
     }
     for (uint32_t row = 0; row < spatial.terrain_height; ++row) {
-        auto& wall = spatial.plots[row * width + 32];
+        auto& wall = fixture.match->state().plots[row * width + 32];
         wall.low_height = 40;
         wall.high_height = 80;
     }

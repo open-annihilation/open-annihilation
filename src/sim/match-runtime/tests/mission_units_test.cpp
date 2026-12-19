@@ -91,7 +91,8 @@ struct Fixture {
     std::array<data::unit_definitions::UnitDefinition, type_count> defs;
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
-    std::vector<sim::spatial_state::Plot> plots = std::vector<sim::spatial_state::Plot>(cells);
+    std::vector<sim::map_runtime::PlotHeights> plots =
+        std::vector<sim::map_runtime::PlotHeights>(cells);
     std::array<sim::match_runtime::RuntimeTypeFields, type_count> fields{};
     // Every structure cell is a level (0x08) cell of a closed yard (0x04).
     std::array<uint8_t, 16> yard{};

@@ -772,23 +772,11 @@ void Runtime::SaveLoadState::stage_sight(Runtime& runtime, SaveLoadState& state)
             store_le16(state.mapping.data() + i * kSightWordBytes, sight.player_bits[i]);
 }
 
-// Takes the metal and placing-player bits a load restored into the canonical
-// plots, and the restored sight words, into the match.
+// Takes the metal a load restored into the canonical plots, and the restored
+// sight words, into the match. The placing-player bits the load restored stay
+// in the canonical plots, where the match reads them.
 void Runtime::SaveLoadState::apply_plots(Runtime& runtime, const SaveLoadState& state) {
     runtime.match_->adopt_plot_metal();
-    const oa::World& world = runtime.match_->state();
-    auto& plots = runtime.match_->spatial().plots;
-    const int32_t map_width = world.game.map_width;
-    const int32_t map_height = world.game.map_height;
-    const auto cells = static_cast<std::size_t>(std::max(map_width, 0)) *
-                       static_cast<std::size_t>(std::max(map_height, 0));
-    for (std::size_t i = 0; i < cells && i < plots.size(); ++i) {
-        const oa::MapPlot& plot = world.plots[i];
-        plots[i].flags = static_cast<uint8_t>(
-            (plots[i].flags & ~persist::plot_flags_player_features) |
-            (plot.flags & persist::plot_flags_player_features)
-        );
-    }
     if (!state.mapping_valid)
         return;
     auto& sight = runtime.match_->sight_mutable();

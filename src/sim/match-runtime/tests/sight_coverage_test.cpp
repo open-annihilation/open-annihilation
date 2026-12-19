@@ -59,10 +59,39 @@ void check_overlapping_stamps() {
     OA_CHECK(memory.count == 0);
 }
 
+// Another player's coverage is made the first time a stamp counts for that
+// player, or a refill fills an active player's grid; until then the player
+// reads zero counts, and a player that never plays has no grid.
+void check_coverage_made_when_counted() {
+    combat_fixture::Fixture f;
+    auto& game = f.match->state().game;
+    game.visibility_flags = 2;
+    const auto cells = f.match->sight().coverage.size();
+    const auto grid_bytes = cells * sizeof(uint16_t);
+    // Only the zero grid the players without a grid read.
+    OA_CHECK(f.match->coverage_grid_bytes() == grid_bytes);
+    const auto unmade = f.match->player_coverage(1);
+    OA_CHECK(unmade.size() == cells);
+    bool zero = true;
+    for (const auto count : unmade)
+        zero = zero && count == 0;
+    OA_CHECK(zero);
+    f.spawn(0, 64, 64);
+    f.spawn(1, 192, 192);
+    f.match->reset_sight_buffers(true);
+    OA_CHECK(f.match->coverage_grid_bytes() == 2 * grid_bytes);
+    OA_CHECK(f.match->player_coverage(1)[54] == 1);
+    OA_CHECK(f.match->player_coverage(1).data() != f.match->player_coverage(9).data());
+    OA_CHECK(f.match->player_coverage(9)[54] == 0);
+    // The viewpoint's counts are the sight grid's own.
+    OA_CHECK(f.match->player_coverage(0).data() == f.match->sight().coverage.data());
+}
+
 } // namespace
 
 int main() {
     check_rule_change();
     check_overlapping_stamps();
+    check_coverage_made_when_counted();
     return oa::test::check_exit_status();
 }

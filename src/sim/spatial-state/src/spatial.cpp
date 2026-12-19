@@ -21,9 +21,8 @@ using shared::Layer;
 
 /// Checks the sizes used in plot and bucket indexing.
 bool valid(const World& w) {
-    const auto plots = static_cast<uint64_t>(w.terrain_width) * w.terrain_height;
     const auto buckets = static_cast<uint64_t>(w.bucket_width) * w.bucket_height;
-    return plots == w.plots.size() && buckets == w.buckets.size() && !w.units.empty();
+    return plots_cover_map(w) && buckets == w.buckets.size() && !w.units.empty();
 }
 
 int32_t signed_word(uint32_t bits) {
@@ -135,11 +134,14 @@ struct Access {
 
     static void note(World& world, const Plot& plot) { note_written_occupant(world, plot); }
 
-    static void mark(World&, Plot& plot, const Unit&, uint8_t, Change change) {
+    // The claim mark lives in the canonical plot's flags.
+    static void mark(World& world, std::size_t index, const Unit&, uint8_t, Change change) {
+        auto& plot = world.map_plots[index];
+        const uint8_t flags = plot.flags;
         if (change == Change::insert)
-            plot.flags |= plot_claimed;
+            plot.flags = static_cast<uint8_t>(flags | plot_claimed);
         else if (change == Change::remove)
-            plot.flags &= static_cast<uint8_t>(~plot_claimed);
+            plot.flags = static_cast<uint8_t>(flags & ~plot_claimed);
     }
 
     static void stamp_tick(Unit& unit, const World& world) {
@@ -246,21 +248,22 @@ bool can_unload_at(
         static_cast<int32_t>(world.sea_level) - static_cast<int32_t>(unit.min_water_depth);
     for (int32_t row = 0; row < footprint_z; ++row)
         for (int32_t column = 0; column < footprint_x; ++column) {
-            const auto& plot = world.plots
-                                   [static_cast<std::size_t>(cell_z + row) * world.terrain_width +
-                                    static_cast<std::size_t>(cell_x + column)];
-            if (plot.blocking_feature || (plot.flags & plot_claimed) != 0)
+            const auto index = static_cast<std::size_t>(cell_z + row) * world.terrain_width +
+                               static_cast<std::size_t>(cell_x + column);
+            const auto& plot = world.plots[index];
+            if (plot_feature_blocks(world, index) || plot_claimed_by_yard(world, index))
                 return false;
             if (plot.ground != no_unit && plot.ground != unit.id)
                 return false;
             if (plot.air != no_unit && plot.air != unit.id)
                 return false;
-            if (static_cast<int32_t>(plot.low_height) < floor)
+            const auto low = static_cast<int32_t>(plot_low_height(world, index));
+            const auto high = static_cast<int32_t>(plot_high_height(world, index));
+            if (low < floor)
                 return false;
-            if (ceiling < static_cast<int32_t>(plot.high_height))
+            if (ceiling < high)
                 return false;
-            if (static_cast<int32_t>(unit.max_slope) <
-                static_cast<int32_t>(plot.high_height) - static_cast<int32_t>(plot.low_height))
+            if (static_cast<int32_t>(unit.max_slope) < high - low)
                 return false;
         }
     return true;
@@ -277,8 +280,10 @@ std::optional<bool> can_occupy(
         unit,
         unit.bm_code != 0,
         mode,
-        [ignored](const Plot& plot) {
-            return plot.blocking_feature || (plot.ground != no_unit && plot.ground != ignored);
+        [ignored, &world](std::size_t index) {
+            const auto occupant = world.plots[index].ground;
+            return plot_feature_blocks(world, index) ||
+                   (occupant != no_unit && occupant != ignored);
         },
         [](const Unit& type, bool underwater) {
             return underwater ? std::max(type.max_slope, type.max_water_slope) : type.max_slope;
@@ -328,6 +333,8 @@ uint8_t footprint_build_height(
     int32_t cell_z,
     const World& world
 ) {
+    if (!plots_cover_map(world))
+        return 0;
     return shared::footprint_build_height(
         {cell_x, cell_z, footprint_x, footprint_z}, yard_mask, waterline, world
     );
@@ -362,7 +369,7 @@ void build_buckets(World& world) {
         std::span{world.buckets},
         width,
         height,
-        std::span<const Plot>{world.plots},
+        std::span<const MapPlot>{world.map_plots},
         world.terrain_width,
         world.terrain_height,
         world.sea_level

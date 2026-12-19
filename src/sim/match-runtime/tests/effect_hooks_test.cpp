@@ -305,7 +305,7 @@ int main() {
     map.attribute_width = map.attribute_height = map_cells;
     map.attributes.resize(map_cells * map_cells);
     map.sea_level = sea_level;
-    std::vector<sim::spatial_state::Plot> plots(map_cells * map_cells);
+    std::vector<sim::map_runtime::PlotHeights> plots(map_cells * map_cells);
     for (int32_t z = 0; z < map_cells; ++z)
         for (int32_t x = 0; x < map_cells; ++x) {
             const auto height = x < land_edge ? land_height : uint8_t{0};

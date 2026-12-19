@@ -17,6 +17,7 @@
 #include "oa/sim/spatial_state/cell_classifier.hpp"
 #include "oa/core/move_class.h"
 #include "oa/sim/ground_orders/movement_map.hpp"
+#include "oa/sim/map_runtime.hpp"
 #include "oa/sim/spatial_state/spatial.hpp"
 #include "oa/sim/unit_movement/terrain.hpp"
 #include "oa/sim/visibility_state.hpp"
@@ -200,9 +201,11 @@ struct OfflineInputs {
         scenario_definitions{}; // required selected OTA GlobalHeader, used during construction
     std::function<uint32_t()>
         uptime_milliseconds; // platform uptime in milliseconds, for the floating ground fit
-    // Resolved map extrema and features, required for moving collision. The
-    // match copies them while it is constructed and keeps no reference to them.
-    std::span<const sim::spatial_state::Plot> collision_plots;
+    // Each cell's resolved height range, one a cell, required for moving
+    // collision. The match copies them into its canonical plots as it is
+    // built, before sight, coverage and movement, and keeps no reference to
+    // them.
+    std::span<const sim::map_runtime::PlotHeights> plot_heights;
     std::optional<sim::visibility_state::AltitudeSightData>
         altitude_sight; // real LOS terrain and ray patterns
     int32_t minimum_wind{};
@@ -273,17 +276,26 @@ struct OfflineInputs {
     // The mutator digest of the match, folded into the state digest when
     // set. None when the match applied no mutator.
     std::optional<base::sha256::Digest> mutator_digest{};
-    // When set, moves the caller's plot grid, the buffer `collision_plots`
-    // views, into the match's spatial world and leaves the caller none. The
-    // match calls it once, before sight, coverage and movement, in place of
-    // copying the plots. Unset keeps the copy. The skirmish start sets it
-    // (runtime_skirmish_start.cpp).
-    std::function<void(sim::spatial_state::World&)> hand_over_collision_plots{};
+    // The feature word the map's placement leaves on each cell, one a cell,
+    // or none for a map without the loader's features. The match reads them
+    // once, as it places the map's features while it is built, and keeps no
+    // reference to them.
+    std::span<const sim::map_runtime::FeaturePlot> feature_plots{};
     // When set, releases the caller's terrain values, the buffer
     // `terrain_values` views. The match calls it once `plot_metal_` holds its
     // copy, before the sight, coverage and movement grids. Unset keeps the
-    // caller's grid. The same start sets it.
+    // caller's grid. The skirmish start sets it (runtime_skirmish_start.cpp).
     std::function<void()> release_terrain_values{};
+    // When set, releases the caller's height ranges, the buffer
+    // `plot_heights` views. The match calls it once its canonical plots hold
+    // them, before the sight, coverage and movement grids. Unset keeps the
+    // caller's grid. The same start sets it.
+    std::function<void()> release_plot_heights{};
+    // When set, releases the caller's feature plots, the buffer
+    // `feature_plots` views. The match calls it once it has placed the map's
+    // features, before the movement grids. Unset keeps the caller's grid.
+    // The same start sets it.
+    std::function<void()> release_feature_plots{};
 };
 
 /// Returns a canonical 16.16 point as the raw words the legacy views use.
@@ -1316,6 +1328,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     movement_map(sim::unit_spawn::AssetHandle movement_class) const;
     /// Bytes of every movement-class grid built for this match.
     [[nodiscard]] uint64_t movement_grid_bytes() const noexcept;
+    /// Bytes of the other players' coverage grids made so far, and of the
+    /// zero grid the players without one read.
+    [[nodiscard]] uint64_t coverage_grid_bytes() const noexcept;
     /// Returns Game.player_count, or the live player slots while setup
     /// leaves it zero.
     uint16_t participant_count() const noexcept;
@@ -2790,8 +2805,7 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     const sim::spatial_state::World& spatial() const noexcept { return spatial_; }
 
     /// Takes the metal of every canonical plot, as a saved game's Metal
-    /// section restored it, into the match plots and into the metal a new
-    /// extractor's rate reads.
+    /// section restored it, into the metal a new extractor's rate reads.
     void adopt_plot_metal();
 
     /// Returns the integer terrain height at a map position.
@@ -3031,6 +3045,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     }
 
     /// Returns a player's sight coverage grid.
+    ///
+    /// A player no stamp has been counted for, and whose grid no refill has
+    /// filled, reads a grid of zero counts.
     ///
     /// @param owner Player index 0..9; another is noted and has no grid.
     /// @return One count per sight cell of the stamps seeing it, read
@@ -3671,32 +3688,25 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     friend class KeyframeAccess;
 
     /// Places the map's features on the canonical plots, from the loader's
-    /// resolved plots in row-major order (markers first, then FeatureDefs),
+    /// feature plots in row-major order (markers first, then FeatureDefs),
     /// then the mission schema's placements, and paints the metal of the
-    /// features standing; hides the map edges and projects the result onto
-    /// the match plots. While a savegame resumes only the markers are
-    /// placed, but each plot's metal still starts from the loader's, which
-    /// holds the metal of the map's indestructible features. The save's
-    /// Metal section then replaces it; a save whose Metal section is missing
-    /// or not one byte per cell keeps that metal, where the game keeps the
-    /// map's metal without it.
+    /// features standing; hides the map edges. The loader's feature plots
+    /// are released once read (OfflineInputs::release_feature_plots). While
+    /// a savegame resumes only the markers are placed, but each plot's metal
+    /// still starts from the loader's, which holds the metal of the map's
+    /// indestructible features. The save's Metal section then replaces it; a
+    /// save whose Metal section is missing or not one byte per cell keeps
+    /// that metal, where the game keeps the map's metal without it.
     ///
     /// A placed-feature pool smaller than the game's is noted and places
     /// nothing.
     void place_map_features();
     /// Paints, in plot order, the metal of each indestructible feature
     /// standing on the canonical plots over its footprint: the low byte of
-    /// the metal truncated to a whole number goes to the canonical plots, the
-    /// match plots and the metal a new extractor's rate reads. A feature
-    /// whose metal is zero or not a number paints nothing, and cells off the
-    /// map are skipped.
+    /// the metal truncated to a whole number goes to the canonical plots and
+    /// the metal a new extractor's rate reads. A feature whose metal is zero
+    /// or not a number paints nothing, and cells off the map are skipped.
     void paint_feature_metal();
-    /// Rewrites the match plots' feature fields over a rectangle from the
-    /// canonical plots and FeatureDef table.
-    ///
-    /// @param cell Top-left cell (x, z); cells off the map are skipped.
-    /// @param footprint Size in cells (x, z).
-    void project_feature_plots(std::array<int16_t, 2> cell, std::array<int16_t, 2> footprint);
     /// Copies the ground and air occupant words of the match plots to the
     /// canonical plots, so that every canonical plot holds its match plot's.
     ///
@@ -3726,12 +3736,12 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         const sim::combat_state::WeaponDefinition& definition,
         const oa::WeaponDef& weapon
     );
-    /// Returns the match plot under a world point.
+    /// Returns the row-major index of the plot under a world point.
     ///
     /// @param x Signed 16.16 x.
     /// @param z Signed 16.16 z.
-    /// @return The plot, or null off the map.
-    const sim::spatial_state::Plot* plot_at(int32_t x, int32_t z) const;
+    /// @return The index, or nullopt off the map.
+    std::optional<std::size_t> plot_index_under(int32_t x, int32_t z) const;
     /// Runs the contact test on the plot under a moved shot and acts on its
     /// outcome: retire it off the map, or detonate it on a unit, feature,
     /// ground or water.
@@ -4205,13 +4215,19 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // Each plot's metal (MapPlot.metal) as a new extractor's rate reads it,
     // one per plot of the map; none while the inputs are refused.
     std::unique_ptr<sim::visibility_state::TerrainCell[]> plot_metal_;
-    // Whether the inputs held the map's collision plots, which moving
+    // Whether the inputs held the map's height ranges, which moving
     // collision requires.
     bool collision_terrain_{};
     // Whether project_plot_occupants has copied every plot once.
     bool occupants_projected_{};
     sim::visibility_state::PlayerSightGrid sight_;
+    // Each other player's coverage counts, one per sight cell, made the
+    // first time a stamp is counted for the player or a refill fills its
+    // grid; empty until then. Most matches have far fewer players than ten.
     std::array<std::vector<uint16_t>, 10> other_player_coverage_;
+    // Zero counts, one per sight cell: what player_coverage reads for a
+    // player whose grid is not made yet.
+    std::vector<uint16_t> uncounted_coverage_;
     sim::scenario::Controller scenario_;
     int32_t scenario_gravity_{}; // OTA GlobalHeader gravity, as the scenario holds it
     int32_t lava_world_{};       // OTA GlobalHeader lavaworld, as the scenario holds it
@@ -4327,7 +4343,18 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // here and leaves Game.remembered_sight zero.
     sim::visibility_state::EyeballMemory remembered_sight_{};
     /// Returns the rules, tables and grids of this match's sight stamps.
+    ///
+    /// The coverage of another player than the viewpoint is made the first
+    /// time a stamp is counted for that player (counted_coverage).
     sim::visibility_state::SightContext sight_context();
+    /// Returns another player's coverage counts, making them, zeroed, the
+    /// first time they are asked for.
+    ///
+    /// @param match The match (SightContext::coverage_owner).
+    /// @param player Player index 0..9.
+    /// @return The player's grid; none for the viewpoint, whose counts are
+    ///     sight_.coverage, or for an index past the players.
+    static std::span<uint16_t> counted_coverage(void* match, uint8_t player);
     sim::unit_movement::Terrain terrain_;
     std::array<std::map<uint32_t, std::vector<uint16_t>>, 10> groups_;
     SharedRandom random_;

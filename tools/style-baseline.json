@@ -383,7 +383,7 @@
    "tier-heap-container": 1
   },
   "src/sim/map-runtime/include/oa/sim/map_runtime.hpp": {
-   "tier-heap-container": 18,
+   "tier-heap-container": 19,
    "tier-virtual": 3
   },
   "src/sim/map-runtime/include/oa/sim/map_runtime/feature_defs.hpp": {
@@ -396,7 +396,7 @@
    "tier-heap-container": 11
   },
   "src/sim/match-runtime/include/oa/sim/match_runtime.hpp": {
-   "tier-heap-container": 26,
+   "tier-heap-container": 27,
    "tier-virtual": 4
   },
   "src/sim/match-runtime/include/oa/sim/match_runtime/attack_orders.hpp": {
@@ -432,9 +432,6 @@
   },
   "src/sim/match-runtime/src/tick_missions_vtol_build.cpp": {
    "tier-heap-container": 4
-  },
-  "src/sim/match-runtime/src/tick_projectiles.cpp": {
-   "tier-heap-container": 1
   },
   "src/sim/match-runtime/src/unit.cpp": {
    "tier-heap-container": 1

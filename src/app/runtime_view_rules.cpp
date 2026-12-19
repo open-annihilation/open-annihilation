@@ -152,10 +152,12 @@ std::optional<Runtime::PendingBuildSite> Runtime::snapped_build_site(float x, fl
                 const auto cell_z = centre_z + dz;
                 if (cell_x < 0 || cell_z < 0 || cell_x >= map_width || cell_z >= map_height)
                     continue;
-                const auto& plot = spatial.plots
-                                       [static_cast<std::size_t>(cell_z) * spatial.terrain_width +
-                                        static_cast<std::size_t>(cell_x)];
-                if (static_cast<int32_t>(plot.metal) > configured_map_metal_)
+                const auto metal = oa::sim::spatial_state::plot_metal(
+                    spatial,
+                    static_cast<std::size_t>(cell_z) * spatial.terrain_width +
+                        static_cast<std::size_t>(cell_x)
+                );
+                if (static_cast<int32_t>(metal) > configured_map_metal_)
                     ++count;
             }
         return count;

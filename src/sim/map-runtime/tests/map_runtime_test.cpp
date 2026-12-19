@@ -143,23 +143,23 @@ int main() {
     const auto& prepared = *result.value;
     require(prepared.terrain_values.size() == 12, "terrain cell count");
     require(
-        prepared.collision_plots.size() == 12 && prepared.collision_plots[5].low_height == 0 &&
-            prepared.collision_plots[5].high_height == 20,
+        prepared.plot_heights.size() == 12 && prepared.plot_heights[5].low_height == 0 &&
+            prepared.plot_heights[5].high_height == 20,
         "plot four-corner height extrema"
     );
+    // The feature's footprint: its origin word and three continuations; the
+    // match reads what the feature blocks and holds from the FeatureDef.
     require(
-        prepared.collision_plots[5].blocking_feature &&
-            prepared.collision_plots[10].blocking_feature,
-        "blocking feature footprint projection"
+        prepared.feature_plots.size() == 12 && prepared.feature_plots[5].feature_word == 1 &&
+            prepared.feature_plots[6].feature_word == 0xfffe &&
+            prepared.feature_plots[9].feature_word == 0xfffe &&
+            prepared.feature_plots[10].feature_word == 0xfffe &&
+            prepared.feature_plots[0].feature_word == 0xffff,
+        "feature footprint placement"
     );
     require(
-        prepared.collision_plots[5].metal_feature &&
-            prepared.collision_plots[5].indestructible_feature &&
-            !prepared.collision_plots[5].geo_feature,
-        "metal overlay feature flags from TDF metal/indestructible"
-    );
-    require(
-        prepared.collision_plots[0].metal == 7 && prepared.collision_plots[5].metal == 19,
+        prepared.terrain_values[0].movement_cost == 7 &&
+            prepared.terrain_values[5].movement_cost == 19,
         "plot metal starts at SurfaceMetal and feature overlay replaces it"
     );
     for (std::size_t i = 0; i < prepared.terrain_values.size(); ++i) {
@@ -282,8 +282,8 @@ int main() {
     sentinel.attributes[3].feature = 0xfffcU;
     const auto sentinel_result = sim::map_runtime::prepare(sentinel, 0, definitions, archive);
     require(
-        sentinel_result.ok() && sentinel_result.value->collision_plots[3].blocking_feature,
-        "current-format runtime 0xfffc marker blocks occupancy"
+        sentinel_result.ok() && sentinel_result.value->feature_plots[3].feature_word == 0xfffc,
+        "current-format runtime 0xfffc marker is placed"
     );
     auto ordered = current_map();
     ordered.attributes[0].feature = 1;
@@ -291,42 +291,41 @@ int main() {
     const auto ordered_result = sim::map_runtime::prepare(ordered, 4, definitions, archive);
     require(
         ordered_result.ok() && ordered_result.value->terrain_values[0].movement_cost == 4 &&
-            ordered_result.value->collision_plots[1].blocking_feature,
+            ordered_result.value->feature_plots[1].feature_word == 0xfffc &&
+            ordered_result.value->feature_plots[0].feature_word == 0xffff,
         "special-marker first pass rejects an overlapping ordinary feature"
     );
 
-    require(prepared.collision_plots[5].feature_word == 1, "feature_word_at origin word");
+    require(prepared.feature_plots[5].feature_word == 1, "feature_word_at origin word");
     require(
-        prepared.collision_plots[10].feature_word == 0xfffe &&
-            prepared.collision_plots[10].feature_back_x == 1 &&
-            prepared.collision_plots[10].feature_back_z == 1,
+        prepared.feature_plots[10].feature_word == 0xfffe &&
+            prepared.feature_plots[10].feature_back_x == 1 &&
+            prepared.feature_plots[10].feature_back_z == 1,
         "feature_word_at continuation stores the footprint offset"
     );
     require(
-        sim::map_runtime::feature_word_at(prepared.collision_plots, 5, map.attribute_width) == 1,
+        sim::map_runtime::feature_word_at(prepared.feature_plots, 5, map.attribute_width) == 1,
         "feature_word_at returns a word at or below 0xfffa"
     );
     require(
-        sim::map_runtime::feature_word_at(prepared.collision_plots, 6, map.attribute_width) == 1 &&
-            sim::map_runtime::feature_word_at(prepared.collision_plots, 9, map.attribute_width) ==
+        sim::map_runtime::feature_word_at(prepared.feature_plots, 6, map.attribute_width) == 1 &&
+            sim::map_runtime::feature_word_at(prepared.feature_plots, 9, map.attribute_width) ==
                 1 &&
-            sim::map_runtime::feature_word_at(prepared.collision_plots, 10, map.attribute_width) ==
-                1,
+            sim::map_runtime::feature_word_at(prepared.feature_plots, 10, map.attribute_width) == 1,
         "feature_word_at follows one 0xfffe backlink by z * width + x"
     );
     require(
-        sim::map_runtime::feature_word_at(prepared.collision_plots, 0, map.attribute_width) ==
-            0xffff,
+        sim::map_runtime::feature_word_at(prepared.feature_plots, 0, map.attribute_width) == 0xffff,
         "feature_word_at empty plot stays 0xffff"
     );
     require(
         sim::map_runtime::feature_word_at(
-            sentinel_result.value->collision_plots, 3, sentinel.attribute_width
+            sentinel_result.value->feature_plots, 3, sentinel.attribute_width
         ) == 0xffff,
         "feature_word_at turns a non-continuation sentinel into 0xffff"
     );
 
-    sim::map_runtime::CollisionPlot linked[8]{};
+    sim::map_runtime::FeaturePlot linked[8]{};
     linked[0].feature_word = 42;
     linked[1].feature_word = 0xfffe;
     linked[2].feature_word = 0xfffa;
@@ -387,7 +386,7 @@ int main() {
         sim::map_runtime::feature_at_position(
             2 << 20,
             2 << 20,
-            prepared.collision_plots,
+            prepared.feature_plots,
             static_cast<int32_t>(map.attribute_width),
             static_cast<int32_t>(map.attribute_height),
             definitions,
@@ -407,7 +406,7 @@ int main() {
         sim::map_runtime::feature_at_position(
             (1 << 20) + 0xfffff,
             (1 << 20) + 0xfffff,
-            prepared.collision_plots,
+            prepared.feature_plots,
             static_cast<int32_t>(map.attribute_width),
             static_cast<int32_t>(map.attribute_height),
             definitions,
@@ -420,9 +419,8 @@ int main() {
         "feature_at_position keeps the cell for a 16.16 position still inside it"
     );
 
-    sim::map_runtime::CollisionPlot grid[8]{};
+    sim::map_runtime::FeaturePlot grid[8]{};
     grid[0].feature_word = 5;
-    grid[0].feature_footprint_x = 1;
     grid[1].feature_word = 0xfffe;
     grid[1].feature_back_x = 1;
     grid[2].feature_word = 3;

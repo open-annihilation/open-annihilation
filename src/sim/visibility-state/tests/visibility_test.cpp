@@ -202,6 +202,46 @@ void standard_stamps() {
     CHECK(banded.coverage[0] == 1);
 }
 
+// A player whose coverage entry is empty gets its grid from the context's
+// owner the first time a stamp counts for it; without an owner its stamps
+// are not counted.
+void coverage_made_when_counted() {
+    const SightMask masks[1]{{1, 1, 0, 0, 0, {1}}};
+    const auto game = std::make_unique<oa::Game>();
+    auto grid = make_grid(4, 3, 2);
+    grid.game = game.get();
+    std::vector<std::vector<uint16_t>> others;
+    auto context = make_context(grid, others, masks, update_sight_grid);
+    context.coverage[5] = {};
+
+    struct Owner {
+        std::vector<uint16_t> made;
+        int asked{};
+    } owner;
+
+    SightStamp stamp{5, 1, 1, 32, 0, 0, 0x200000, 65536, 0x200000};
+    add_area_coverage(stamp, context);
+    CHECK(owner.asked == 0 && others[5] == std::vector<uint16_t>(12));
+    context.coverage_owner = &owner;
+    context.coverage_for = [](void* holder, uint8_t player) -> std::span<uint16_t> {
+        auto& made = *static_cast<Owner*>(holder);
+        ++made.asked;
+        CHECK(player == 5);
+        made.made.assign(12, 0);
+        return made.made;
+    };
+    add_area_coverage(stamp, context);
+    CHECK(owner.asked == 1 && owner.made[1 * 4 + 1] == 1);
+    // The entry views the made grid from then on.
+    add_area_coverage(stamp, context);
+    CHECK(owner.asked == 1 && owner.made[1 * 4 + 1] == 2);
+    CHECK(context.coverage[5].data() == owner.made.data());
+    // A player whose entry holds a grid is never asked for.
+    stamp.owner = 3;
+    add_area_coverage(stamp, context);
+    CHECK(owner.asked == 1 && others[3][1 * 4 + 1] == 1);
+}
+
 void moving_stamps() {
     const SightMask masks[1]{{1, 1, 0, 0, 0, {1}}};
     auto grid = make_grid(4, 3, 0);
@@ -858,6 +898,7 @@ int main() {
     CHECK(!initialize_terrain_speed(stopped, terrain, &h).updated);
     shared_maps();
     standard_stamps();
+    coverage_made_when_counted();
     moving_stamps();
     altitude_stamps();
     crowded_altitude_sight();

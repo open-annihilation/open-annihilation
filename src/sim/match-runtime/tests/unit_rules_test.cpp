@@ -90,7 +90,7 @@ struct Fixture {
     std::vector<uint8_t> numbered_yard{1, 2, 3, 4, 5, 6};
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     sim::combat_state::WeaponRegistry weapons;
-    std::vector<sim::spatial_state::Plot> plots;
+    std::vector<sim::map_runtime::PlotHeights> plots;
     Services services;
     Scenario scenario;
     std::unique_ptr<runtime::Match> match;

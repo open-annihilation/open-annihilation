@@ -92,8 +92,8 @@ struct Fixture {
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
     std::array<sim::match_runtime::RuntimeTypeFields, type_count> fields{};
     std::array<uint8_t, 1> yard{4};
-    std::vector<sim::spatial_state::Plot> plots =
-        std::vector<sim::spatial_state::Plot>(map_cells * map_cells);
+    std::vector<sim::map_runtime::PlotHeights> plots =
+        std::vector<sim::map_runtime::PlotHeights>(map_cells * map_cells);
     sim::combat_state::WeaponRegistry weapons;
     Services services;
     Scenario scenario;

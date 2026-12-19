@@ -39,42 +39,42 @@ bool spawner_keeps_aim(const oa::World& world, const oa::Projectile& shot, uint3
 /// a direct feature word only within the FeatureDef table, a continuation
 /// through its footprint origin's word without that check.
 ///
-/// The height is FeatureDef.height; a match given no table reads the height
-/// the map loader resolved into the origin plot.
+/// The height is FeatureDef.height; a match given no table reads the origin
+/// plot's (plot_feature_height), which names no feature and so is zero.
 ///
 /// @param world World whose FeatureDef table names the features.
-/// @param plots The match's plots.
+/// @param spatial The match's spatial state, whose canonical plots hold the words.
 /// @param index Plot to test.
-/// @param width Map width in plots, for the continuation's walk back.
 /// @param[out] height The feature's height, set only on success.
 /// @return True when the plot holds a feature with a height.
 bool plot_feature_height(
     const oa::World& world,
-    const std::vector<sim::spatial_state::Plot>& plots,
+    const sim::spatial_state::World& spatial,
     std::size_t index,
-    uint32_t width,
     uint8_t& height
 ) {
     const bool table = world.feature_defs != nullptr;
     auto origin = index;
-    auto word = plots[index].feature_word;
+    auto word = sim::spatial_state::plot_feature_word(spatial, index);
     if (word < sim::spatial_state::first_reserved_feature) {
         if (table && static_cast<int32_t>(word) >= world.game.feature_def_count)
             return false;
     } else {
         if (word != sim::spatial_state::feature_continuation)
             return false;
-        const auto back = static_cast<std::size_t>(plots[index].feature_back_z) * width +
-                          plots[index].feature_back_x;
+        const auto back =
+            static_cast<std::size_t>(sim::spatial_state::plot_feature_back_z(spatial, index)) *
+                spatial.terrain_width +
+            sim::spatial_state::plot_feature_back_x(spatial, index);
         if (back > index)
             return false;
         origin = index - back;
-        word = plots[origin].feature_word;
+        word = sim::spatial_state::plot_feature_word(spatial, origin);
         if (word >= sim::spatial_state::first_reserved_feature)
             return false;
     }
     if (!table) {
-        height = plots[origin].feature_height;
+        height = sim::spatial_state::plot_feature_height(spatial, origin);
         return true;
     }
     // A continuation's word outside the table names no feature.
@@ -445,34 +445,31 @@ void Match::detonate_area(
         record_shot_reaction(*source, enemy, friendly);
 }
 
-const sim::spatial_state::Plot* Match::plot_at(int32_t x, int32_t z) const {
+std::optional<std::size_t> Match::plot_index_under(int32_t x, int32_t z) const {
     const auto width = static_cast<int32_t>(spatial_.terrain_width);
     int32_t cell_x = 0, cell_z = 0;
     if (!sim::spatial_state::position_to_cell(
             x, z, width, static_cast<int32_t>(spatial_.terrain_height), cell_x, cell_z
         ))
-        return nullptr;
+        return std::nullopt;
     const auto index = static_cast<std::size_t>(cell_z) * static_cast<std::size_t>(width) +
                        static_cast<std::size_t>(cell_x);
-    return index < spatial_.plots.size() ? &spatial_.plots[index] : nullptr;
+    if (index >= spatial_.plots.size() || index >= spatial_.map_plots.size())
+        return std::nullopt;
+    return index;
 }
 
 void Match::resolve_projectile_contact(oa::Projectile& shot) {
     auto& world = state();
     sim::weapon_execution::ContactPlot cell;
     const sim::weapon_execution::ContactPlot* under = nullptr;
-    if (const auto* plot = plot_at(shot.position.x, shot.position.z)) {
-        cell.ground_unit = plot->ground;
-        cell.air_unit = plot->air;
-        cell.high_height = plot->high_height;
-        cell.low_height = plot->low_height;
-        cell.has_feature = plot_feature_height(
-            world,
-            spatial_.plots,
-            static_cast<std::size_t>(plot - spatial_.plots.data()),
-            spatial_.terrain_width,
-            cell.feature_height
-        );
+    if (const auto index = plot_index_under(shot.position.x, shot.position.z)) {
+        const auto& plot = spatial_.plots[*index];
+        cell.ground_unit = plot.ground;
+        cell.air_unit = plot.air;
+        cell.high_height = sim::spatial_state::plot_high_height(spatial_, *index);
+        cell.low_height = sim::spatial_state::plot_low_height(spatial_, *index);
+        cell.has_feature = plot_feature_height(world, spatial_, *index, cell.feature_height);
         under = &cell;
     }
     const auto contact = sim::weapon_execution::projectile_plot_contact(world, shot, under, false);

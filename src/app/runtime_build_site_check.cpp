@@ -67,15 +67,16 @@ SiteFault site_fault(
     bool occupied = false;
     for (int32_t row = 0; row < footprint_z; ++row)
         for (int32_t column = 0; column < footprint_x; ++column) {
-            const auto& plot = spatial.plots
-                                   [static_cast<std::size_t>(z + row) * spatial.terrain_width +
-                                    static_cast<std::size_t>(x + column)];
-            if (plot.blocking_feature)
+            const auto index = static_cast<std::size_t>(z + row) * spatial.terrain_width +
+                               static_cast<std::size_t>(x + column);
+            const auto& plot = spatial.plots[index];
+            if (oa::sim::spatial_state::plot_feature_blocks(spatial, index))
                 return SiteFault::several;
-            low = std::min<int32_t>(low, plot.low_height);
-            high = std::max<int32_t>(high, plot.high_height);
+            low = std::min<int32_t>(low, oa::sim::spatial_state::plot_low_height(spatial, index));
+            high =
+                std::max<int32_t>(high, oa::sim::spatial_state::plot_high_height(spatial, index));
             occupied = occupied || plot.ground != oa::sim::spatial_state::no_unit ||
-                       (plot.flags & oa::sim::spatial_state::plot_claimed) != 0;
+                       oa::sim::spatial_state::plot_claimed_by_yard(spatial, index);
         }
     const auto sea = static_cast<int32_t>(spatial.sea_level);
     const std::array<std::pair<SiteFault, bool>, 4> faults{{
@@ -107,11 +108,11 @@ int32_t metal_under(
     int32_t metal = 0;
     for (int32_t row = 0; row < footprint_z; ++row)
         for (int32_t column = 0; column < footprint_x; ++column)
-            metal += spatial
-                         .plots
-                             [static_cast<std::size_t>(z + row) * spatial.terrain_width +
-                              static_cast<std::size_t>(x + column)]
-                         .metal;
+            metal += oa::sim::spatial_state::plot_metal(
+                spatial,
+                static_cast<std::size_t>(z + row) * spatial.terrain_width +
+                    static_cast<std::size_t>(x + column)
+            );
     return metal;
 }
 

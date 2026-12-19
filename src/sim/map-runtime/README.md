@@ -27,10 +27,10 @@ without digits reads 0. It reads signed `footprintx` and `footprintz`, stores
 `metal` as `(atoi(value) & 0xffff)` converted to float, and sets
 `OA_FEATURE_FLAG_INDESTRUCTIBLE`, the metal-overlay bit, from
 `(indestructible & 1)` and `OA_FEATURE_FLAG_BLOCKING` from `(blocking & 1)`.
-Each collision plot's `high_height`/`low_height` comes from the four
-adjacent TNT height vertices, and feature footprints project the blocking
-result the movement tests read. Before projecting those fields, features are placed in row-major
-order: out-of-map footprints are rejected, removable overlaps are cleared
+Each cell's `PlotHeights` (`high_height`/`low_height`) come from the four
+adjacent TNT height vertices, and its `FeaturePlot` holds the feature word the
+placement leaves; the match reads what a feature blocks and holds from its
+FeatureDef. Features are placed in row-major order: out-of-map footprints are rejected, removable overlaps are cleared
 across the old footprint, indestructible overlaps reject the new placement,
 and non-origin cells receive `0xFFFE` backlinks. `prepare` installs every
 current-format `0xFFFC` marker in its first pass, before placing ordinary
@@ -43,8 +43,8 @@ markers remain blocking. A missing definition is an explicit load error, as
 `feature_word_at` reads `MapPlot.feature`. A word above `0xFFFA` becomes
 `0xFFFF` unless it is the `0xFFFE` footprint continuation. That case returns
 the word `z * width + x` plots toward the origin and does not test the result
-again. `prepare` stores the z offset in `feature_back_z` and the x offset in
-`feature_back_x`, which mirror the low and high bytes of
+again. `prepare` stores the z offset in `FeaturePlot::feature_back_z` and the
+x offset in `feature_back_x`, which mirror the low and high bytes of
 `MapPlot.feature_record`. An origin outside the supplied plot span has no
 readable word and yields `0xFFFF`.
 

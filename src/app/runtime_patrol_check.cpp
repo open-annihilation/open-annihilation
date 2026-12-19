@@ -67,7 +67,7 @@ void Runtime::check_patrol_reclaim() {
     if (width == 0 || spatial.plots.empty())
         fail("needs the map plots");
     const auto feature_at = [&](std::size_t index) -> const oa::FeatureDef* {
-        const auto word = spatial.plots[index].feature_word;
+        const auto word = oa::sim::spatial_state::plot_feature_word(spatial, index);
         if (word >= OA_PLOT_FEATURE_RESERVED)
             return nullptr;
         return oa::world_feature_def(&world, oa::oa_ref_from_index(word));
@@ -274,11 +274,12 @@ void Runtime::check_patrol_reclaim() {
                 fail("sent the Reclaim off the map");
             auto index = static_cast<std::size_t>(z) * static_cast<std::size_t>(width) +
                          static_cast<std::size_t>(x);
-            const auto& plot = spatial.plots[index];
-            if (plot.feature_word == oa::sim::spatial_state::feature_continuation)
-                index -= static_cast<std::size_t>(plot.feature_back_z) *
-                             static_cast<std::size_t>(width) +
-                         plot.feature_back_x;
+            if (oa::sim::spatial_state::plot_feature_word(spatial, index) ==
+                oa::sim::spatial_state::feature_continuation)
+                index -= static_cast<std::size_t>(
+                             oa::sim::spatial_state::plot_feature_back_z(spatial, index)
+                         ) * static_cast<std::size_t>(width) +
+                         oa::sim::spatial_state::plot_feature_back_x(spatial, index);
             const auto* def = feature_at(index);
             if (def == nullptr || !auto_reclaimable(*def))
                 fail("sent the Reclaim to no auto-reclaimable feature");
@@ -287,7 +288,9 @@ void Runtime::check_patrol_reclaim() {
                 behind = behind || queue[i].kind == orders::repair_patrol_kind;
             if (!behind)
                 fail("dropped its RepairPatrol for the Reclaim");
-            reclaimed = Reclaimed{index, spatial.plots[index].feature_word, def, tick};
+            reclaimed = Reclaimed{
+                index, oa::sim::spatial_state::plot_feature_word(spatial, index), def, tick
+            };
             std::printf(
                 "patrol reclaim check: tick %d: Reclaim of '%.*s' (metal %.0f, energy %.0f) at "
                 "cell %d,%d pushed ahead of the patrol\n",
@@ -309,7 +312,9 @@ void Runtime::check_patrol_reclaim() {
                                             metal_gain >= reclaimed->def->metal * 0.5);
         credited_energy = credited_energy || (reclaimed->def->energy != 0.0F &&
                                               energy_gain >= reclaimed->def->energy * 0.5);
-        cleared = cleared || spatial.plots[reclaimed->origin].feature_word != reclaimed->word;
+        cleared =
+            cleared || oa::sim::spatial_state::plot_feature_word(spatial, reclaimed->origin) !=
+                           reclaimed->word;
         const bool credited = (reclaimed->def->metal == 0.0F || credited_metal) &&
                               (reclaimed->def->energy == 0.0F || credited_energy);
         patrolling_on = cleared && credited && !queue.empty() &&

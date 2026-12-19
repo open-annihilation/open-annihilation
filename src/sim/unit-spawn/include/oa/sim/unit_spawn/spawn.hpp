@@ -498,13 +498,13 @@ int32_t attached_child_count(const oa::World& world, const oa::Unit& unit);
 /// Y is unread.
 ///
 /// @param position 16.16 x/y/z bit patterns
-/// @param plots the map's plot table
+/// @param plots the map's canonical plots
 /// @param map_width map width in plots
 /// @param map_height map height in plots
 /// @return the mean height, or -1 when the cell has no plot
 int32_t average_plot_height(
     std::span<const uint32_t, 3> position,
-    std::span<const sim::spatial_state::Plot> plots,
+    std::span<const oa::MapPlot> plots,
     int32_t map_width,
     int32_t map_height
 );

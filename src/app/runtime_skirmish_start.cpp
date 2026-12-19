@@ -1028,8 +1028,8 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
             const auto plot =
                 static_cast<std::size_t>(placed.cell_z) * selected_tnt_->attribute_width +
                 static_cast<std::size_t>(placed.cell_x);
-            if (plot < prepared_map_->collision_plots.size())
-                feature_word = prepared_map_->collision_plots[plot].feature_word;
+            if (plot < prepared_map_->feature_plots.size())
+                feature_word = prepared_map_->feature_plots[plot].feature_word;
         }
         if (!placed.object.empty()) {
             try {
@@ -1125,29 +1125,6 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
             los_tables.error.empty() ? std::string("cannot load gamedata/los.tdf")
                                      : los_tables.error
         );
-    // The prepared map's collision plots are let go once copied here. The
-    // match takes this buffer as its own plot grid, so the two are never
-    // both allocated.
-    std::vector<oa::sim::spatial_state::Plot> collision_plots(
-        prepared_map_->collision_plots.size()
-    );
-    for (std::size_t index = 0; index < collision_plots.size(); ++index) {
-        const auto& source = prepared_map_->collision_plots[index];
-        collision_plots[index].high_height = source.high_height;
-        collision_plots[index].low_height = source.low_height;
-        collision_plots[index].blocking_feature = source.blocking_feature;
-        collision_plots[index].metal_feature = source.metal_feature;
-        collision_plots[index].geo_feature = source.geo_feature;
-        collision_plots[index].indestructible_feature = source.indestructible_feature;
-        collision_plots[index].metal = source.metal;
-        collision_plots[index].feature_word = source.feature_word;
-        collision_plots[index].feature_back_x = source.feature_back_x;
-        collision_plots[index].feature_back_z = source.feature_back_z;
-        collision_plots[index].feature_height = source.feature_height;
-        collision_plots[index].feature_footprint_x = source.feature_footprint_x;
-        collision_plots[index].feature_footprint_z = source.feature_footprint_z;
-    }
-    std::vector<oa::sim::map_runtime::CollisionPlot>().swap(prepared_map_->collision_plots);
     const auto counter =
         static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
     // A Brain Lab setup's seed wins over --seed for the match it starts.
@@ -1213,7 +1190,7 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
         random_seed,
         this,
         [this] { return clock_milliseconds(); },
-        collision_plots,
+        prepared_map_->plot_heights,
         oa::sim::visibility_state::AltitudeSightData{
             prepared_map_->sight_width,
             prepared_map_->sight_height,
@@ -1271,12 +1248,19 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
                                    uint32_t object,
                                    std::vector<oa::sim::effect_particles::PiecePrimitive>& out
                                ) { return loaded_match_primitives(model, object, out); };
-    inputs.hand_over_collision_plots = [&collision_plots](oa::sim::spatial_state::World& spatial) {
-        spatial.plots.swap(collision_plots);
-        std::vector<oa::sim::spatial_state::Plot>().swap(collision_plots);
-    };
+    // The match copies the prepared map's heights and metal into its
+    // canonical plots and reads its feature words as it places the map's
+    // features; each grid is let go once read, so none is part of the
+    // match's peak.
+    inputs.feature_plots = prepared_map_->feature_plots;
     inputs.release_terrain_values = [this] {
         std::vector<oa::sim::visibility_state::TerrainCell>().swap(prepared_map_->terrain_values);
+    };
+    inputs.release_plot_heights = [this] {
+        std::vector<oa::sim::map_runtime::PlotHeights>().swap(prepared_map_->plot_heights);
+    };
+    inputs.release_feature_plots = [this] {
+        std::vector<oa::sim::map_runtime::FeaturePlot>().swap(prepared_map_->feature_plots);
     };
     // The session start loads FX.GAF before the mission places
     // the map's features, so a geothermal vent smokes from the first tick.
@@ -1296,9 +1280,6 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
         if (const char* refused = oa::sim::match_runtime::Match::input_error(inputs))
             throw std::runtime_error(std::string("cannot start the match: ") + refused);
         match_ = std::make_unique<oa::sim::match_runtime::Match>(inputs, offline_services_);
-        // What is left of this start's plot grid once the match holds its
-        // own: none when the match took it (--check-largest-map reads it).
-        held_collision_plot_bytes_ = collision_plots.capacity() * sizeof(collision_plots[0]);
         // A next-game unit limit an extension set belongs to the next new
         // game: a match at the run's limit, or a multiplayer game, which a
         // joined one ends though it plays at its host's limit. A match that

@@ -310,7 +310,7 @@ struct Fixture {
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
     std::array<uint8_t, 1> yard{4};
-    std::vector<sim::spatial_state::Plot> collision_plots;
+    std::vector<sim::map_runtime::PlotHeights> collision_plots;
     sim::combat_state::WeaponRegistry weapons;
     Services services;
     Scenario scenario;

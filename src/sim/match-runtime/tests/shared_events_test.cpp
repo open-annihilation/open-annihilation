@@ -398,8 +398,10 @@ struct Fixture {
     std::array<uint8_t, 4> yard{4, 4, 4, 4};
     // Open-yard cells, free for a product once the yard opens.
     std::array<uint8_t, 4> factory_yard{0x35, 0x35, 0x35, 0x35};
-    std::vector<sim::spatial_state::Plot> plots =
-        std::vector<sim::spatial_state::Plot>(map_cells * map_cells);
+    std::vector<sim::map_runtime::PlotHeights> plots =
+        std::vector<sim::map_runtime::PlotHeights>(map_cells * map_cells);
+    std::vector<sim::map_runtime::FeaturePlot> feature_plots =
+        std::vector<sim::map_runtime::FeaturePlot>(map_cells * map_cells);
     std::vector<FeatureDef> features = std::vector<FeatureDef>(2);
     sim::combat_state::WeaponRegistry weapons;
     Services services;
@@ -517,16 +519,14 @@ struct Fixture {
         }
         for (int32_t z = wreck_z; z < wreck_z + 2; ++z)
             for (int32_t x = wreck_x; x < wreck_x + 2; ++x) {
-                auto& cell = plots[static_cast<size_t>(z * map_cells + x)];
+                auto& cell = feature_plots[static_cast<size_t>(z * map_cells + x)];
                 const bool origin = x == wreck_x && z == wreck_z;
                 cell.feature_word =
                     origin ? wreck_feature : sim::spatial_state::feature_continuation;
                 cell.feature_back_x = static_cast<uint8_t>(x - wreck_x);
                 cell.feature_back_z = static_cast<uint8_t>(z - wreck_z);
-                cell.feature_footprint_x = cell.feature_footprint_z = 2;
-                cell.blocking_feature = true;
             }
-        plots[static_cast<size_t>(small_wreck_z * map_cells + small_wreck_x)].feature_word =
+        feature_plots[static_cast<size_t>(small_wreck_z * map_cells + small_wreck_x)].feature_word =
             small_wreck_feature;
         sim::match_runtime::OfflineInputs input{
             map,
@@ -549,6 +549,7 @@ struct Fixture {
             {}
         };
         input.feature_defs = features;
+        input.feature_plots = feature_plots;
         match = std::make_unique<sim::match_runtime::Match>(input, services);
         match->configure_strategic_environment({0, 0.5F, 0});
         for (uint8_t p = 0; p < 2; ++p) {
@@ -848,9 +849,11 @@ void resurrection_is_shared() {
     CHECK(shared[0].first == static_cast<uint32_t>(FeatureChange::resurrected));
     CHECK(shared[0].second == static_cast<uint32_t>(wreck_x) && shared[0].third == wreck_z);
     CHECK(shared[0].fourth == id);
-    const auto& origin =
-        f.match->spatial().plots[static_cast<size_t>(wreck_z * map_cells + wreck_x)];
-    CHECK(origin.feature_word == sim::spatial_state::no_feature);
+    CHECK(
+        sim::spatial_state::plot_feature_word(
+            f.match->spatial(), static_cast<size_t>(wreck_z * map_cells + wreck_x)
+        ) == sim::spatial_state::no_feature
+    );
     f.match->stop_orders(id);
 
     // A resurrecting unit simulated elsewhere shares nothing.

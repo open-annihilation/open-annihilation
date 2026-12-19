@@ -52,3 +52,18 @@ runs `update_occupancy` for intersecting units. Object-backed removal
 advances the object tick and requires the host to invalidate the
 32-record movement-map cache; objectless removal uses the plain footprint
 refresh callback.
+
+## Plots and the canonical plots
+
+A `Plot` holds the spatial layer's own words of a cell, its ground and air
+occupants, and nothing else. Every other fact of the cell is its canonical
+`MapPlot`'s, which `World::map_plots` views (the match's canonical world owns
+the array): the heights, the metal, the feature word with its back offsets
+for a continuation, and the yard claim mark, `MapPlot.flags` bit
+`plot_claimed`, which the yard walks write. `World::feature_defs` views the
+FeatureDef table the feature words index. The accessors (`plot_high_height`,
+`plot_feature_blocks`, `plot_feature_footprint`, `plot_metal_feature`,
+`plot_geo_feature`, `plot_indestructible_feature`, `plot_claimed_by_yard` and
+the rest) read a cell by its row-major index; what a feature blocks, its
+height and its footprint come from the definition of its origin's word. A
+copy of a `World` views the same canonical plots.

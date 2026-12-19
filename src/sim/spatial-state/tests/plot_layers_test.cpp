@@ -41,7 +41,7 @@ void layers() {
     map.sea_level = 20;
     map.attributes.resize(512);
     std::vector<sim::visibility_state::TerrainCell> terrain(512);
-    std::vector<spatial::Plot> plots(512);
+    std::vector<sim::map_runtime::PlotHeights> plots(512);
     std::array<sim::visibility_state::SightMask, 1> masks{};
     masks[0].width = masks[0].height = 1;
     masks[0].pixels = {1};
@@ -102,13 +102,23 @@ void layers() {
     sim::match_runtime::Match match(input, services);
     auto& w = match.spatial();
     Host host;
+    // The plot's occupants, and its canonical plot: heights, feature word
+    // and the claim mark.
     auto& tile = w.plots[49];
-    tile.low_height = tile.high_height = 30;
-    w.plots[50].low_height = w.plots[50].high_height = 30;
+    auto& cell = match.state().plots[49];
+    cell.low_height = cell.high_height = 30;
+    match.state().plots[50].low_height = match.state().plots[50].high_height = 30;
     const auto site = [&](uint16_t skip = 0) { return match.building_site(1, 1, 3, skip); };
     OA_CHECK(!site());
-    tile.geo_feature = true;
-    tile.flags = 128;
+    // A geothermal vent under the special-site cell, with another flag bit
+    // the claim mark keeps.
+    std::array<oa::FeatureDef, 1> vent{};
+    vent[0].footprint_x = vent[0].footprint_z = 1;
+    vent[0].flags = OA_FEATURE_FLAG_GEOTHERMAL;
+    match.adopt_feature_defs(vent);
+    cell.feature = 0;
+    cell.flags = 128;
+    OA_CHECK(spatial::plot_geo_feature(w, 49) && !spatial::plot_feature_blocks(w, 49));
     OA_CHECK(site() == 30);
     auto& air = w.units[1];
     air.id = 1;
@@ -135,12 +145,12 @@ void layers() {
     OA_CHECK(tile.ground == 2 && tile.air == 1 && !site() && site(2) == 30);
     OA_CHECK(spatial::can_occupy(unit, 0, {1, 3}, 1, w) == false);
     OA_CHECK(spatial::can_occupy(unit, 2, {1, 3}, 1, w) == true);
-    tile.low_height = 15;
-    tile.high_height = 20;
+    cell.low_height = 15;
+    cell.high_height = 20;
     OA_CHECK(spatial::can_occupy(unit, 2, {1, 3}, 1, w) == true);
-    tile.high_height = 21;
+    cell.high_height = 21;
     OA_CHECK(spatial::can_occupy(unit, 2, {1, 3}, 1, w) == false);
-    tile.low_height = tile.high_height = 30;
+    cell.low_height = cell.high_height = 30;
     OA_CHECK(spatial::remove_unit(unit, w, host) == Error::none);
     OA_CHECK(host.origin == unit.cell && host.extent == unit.footprint && site() == 30);
     w.tick = 29;
@@ -159,12 +169,13 @@ void layers() {
     unit.yard_mask = gate;
     unit.flags = 0x20000001u;
     OA_CHECK(spatial::register_unit(unit, w, host) == Error::none);
-    OA_CHECK(tile.flags == 130 && !site(2));
+    OA_CHECK(cell.flags == 130 && spatial::plot_claimed_by_yard(w, 49) && !site(2));
     tile.ground = 1;
     OA_CHECK(!spatial::can_change_yard(unit, 0, w));
     OA_CHECK(spatial::can_change_yard(unit, 1, w));
     OA_CHECK(spatial::remove_unit(unit, w, host) == Error::none);
-    OA_CHECK(tile.flags == 128 && tile.ground == 1 && site(1) == 30);
+    OA_CHECK(cell.flags == 128 && !spatial::plot_claimed_by_yard(w, 49) && tile.ground == 1);
+    OA_CHECK(site(1) == 30);
     air.owner_object_present = true;
     air.owner_status = 2;
     OA_CHECK(spatial::occupy(tile, false, unit, w) == Error::none);

@@ -3446,9 +3446,38 @@ if(OA_BUILD_PLATFORM)
           WORKING_DIRECTORY "${oa_largest_dir}"
           ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
           FIXTURES_REQUIRED largest-map-${oa_largest_renderer}-clean
+          FIXTURES_SETUP largest-map-${oa_largest_renderer}-files
           PASS_REGULAR_EXPRESSION "largest map: side 2040"
           FAIL_REGULAR_EXPRESSION "map side check:")
       endforeach()
+      # The built-in computer player against itself for 36,000 ticks on the
+      # 2,040-cell map the software check writes: both seats build, extract
+      # and fight, and the match's world digest is the one stored here, so a
+      # change that moves any simulation result on the largest map fails.
+      set(oa_largest_brain_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/largest-map-brain")
+      set(oa_largest_mod "${CMAKE_CURRENT_BINARY_DIR}/native-checks/largest-map-software/mod")
+      file(MAKE_DIRECTORY "${oa_largest_brain_dir}")
+      add_test(NAME largest-map-brain-clean COMMAND ${CMAKE_COMMAND} -E rm -rf
+        "${oa_largest_brain_dir}/Open Annihilation" "${oa_largest_brain_dir}/data"
+        "${oa_largest_brain_dir}/largest-map-brain.conf")
+      set_tests_properties(largest-map-brain-clean PROPERTIES
+        FIXTURES_SETUP largest-map-brain-clean)
+      add_test(NAME native-largest-map-brain-match COMMAND oa-game
+        --game-dir "${OA_GAME_DIR}"
+        --mod "${oa_largest_mod}/oamod.yaml"
+        --mod-dir "${oa_largest_mod}"
+        --skip-intro --mute --headless-check
+        --brain-match builtin,builtin --brain-map largest
+        --seed 4242 --match-ticks 36000
+        --preferences-file "${oa_largest_brain_dir}/largest-map-brain.conf"
+        --user-folder "${oa_largest_brain_dir}/Open Annihilation"
+        --data-dir "${oa_largest_brain_dir}/data")
+      set_tests_properties(native-largest-map-brain-match PROPERTIES
+        TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_largest_brain_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy"
+        FIXTURES_REQUIRED "largest-map-brain-clean;largest-map-software-files"
+        PASS_REGULAR_EXPRESSION "brain match: digest 0aeddfee73ec9077")
       # The same check on the original side, with no raised limit, so the
       # cost of 2,040 cells is separate from the engine's fixed cost.
       foreach(oa_base_renderer software hardware-2d full-3d)

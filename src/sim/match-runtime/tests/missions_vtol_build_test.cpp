@@ -116,9 +116,10 @@ int main() {
         loaded[i].type = types[i];
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
-    std::vector<sim::spatial_state::Plot> collision_plots(256);
+    std::vector<sim::map_runtime::PlotHeights> collision_plots(256);
+    std::vector<sim::map_runtime::FeaturePlot> feature_plots(256);
     constexpr size_t feature_plot = 5 * 16 + 5;
-    collision_plots[feature_plot].feature_word = 0;
+    feature_plots[feature_plot].feature_word = 0;
     std::array<FeatureDef, 1> feature_defs{};
     feature_defs[0].footprint_x = feature_defs[0].footprint_z = 1;
     feature_defs[0].energy = 20.0F;
@@ -144,6 +145,7 @@ int main() {
         map, loaded, types, fields,    weapons, terrain_values,  masks, 8, 8, 2,    2,
         0,   30,     1,     &scenario, {},      collision_plots, {},    0, 0, 0.0F, feature_defs
     };
+    input.feature_plots = feature_plots;
     sim::match_runtime::Match match(input, services);
     match.set_speech_hooks({&services, &Services::speak});
     match.reload_unit_defs();
@@ -322,7 +324,10 @@ int main() {
     CHECK(bites == 29 && salvage->phase == 4);
     CHECK(builder->record.decloak_until_tick == match.state().game.tick + 300);
     CHECK(step(match, *builder, *salvage, 0) == 5);
-    CHECK(match.spatial().plots[feature_plot].feature_word == sim::spatial_state::no_feature);
+    CHECK(
+        sim::spatial_state::plot_feature_word(match.spatial(), feature_plot) ==
+        sim::spatial_state::no_feature
+    );
 
     // A frame destroyed before it is finished wakes its VTOL_MobileBuild
     // with the target-lost event, and the order ends without touching the

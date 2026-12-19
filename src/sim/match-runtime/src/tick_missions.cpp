@@ -365,7 +365,7 @@ bool Match::respawn_site_clear(uint16_t type, const std::array<uint32_t, 3>& sit
     if (lava_world_ == 0)
         return true;
     return sim::unit_spawn::average_plot_height(
-               site, spatial_.plots, game.map_width, game.map_height
+               site, spatial_.map_plots, game.map_width, game.map_height
            ) > static_cast<int32_t>(game.sea_level);
 }
 

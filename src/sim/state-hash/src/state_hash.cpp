@@ -171,8 +171,10 @@ uint64_t match_state_hash(
             mix_value(hash, ground->save_mobility());
         match.visit_saved_orders(unit.id, mix_saved_order, &hash);
     }
-    for (const auto& plot : match.spatial().plots) {
-        mix_value(hash, plot.metal);
+    // Each cell's metal and placing player, from its canonical plot.
+    for (const oa::MapPlot& plot : match.spatial().map_plots) {
+        const uint8_t metal = plot.metal;
+        mix_value(hash, metal);
         const uint8_t placer = plot.flags & persist::plot_flags_player_features;
         mix_value(hash, placer);
     }

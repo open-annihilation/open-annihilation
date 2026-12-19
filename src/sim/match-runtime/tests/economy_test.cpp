@@ -140,7 +140,7 @@ int main() {
     defs[7].tidal_generator = 5.0F;
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
-    std::vector<sim::spatial_state::Plot> collision_plots(256);
+    std::vector<sim::map_runtime::PlotHeights> collision_plots(256);
     std::array<sim::match_runtime::RuntimeTypeFields, type_count> fields{};
     const std::array<uint8_t, 1> yard{4};
     for (std::size_t i = 1; i < type_count; ++i) {

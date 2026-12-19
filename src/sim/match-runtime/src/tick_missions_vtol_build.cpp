@@ -232,16 +232,12 @@ class TickHost::VtolBuildMissions {
     /// @return The FeatureDef index, or sim::spatial_state::no_feature.
     uint16_t plot_feature(size_t index) {
         const auto& grid = match.spatial();
-        const auto word = grid.plots[index].feature_word;
+        const auto word = sim::spatial_state::plot_feature_word(grid, index);
         if (word < sim::spatial_state::first_reserved_feature)
             return word;
         if (word != sim::spatial_state::feature_continuation)
             return sim::spatial_state::no_feature;
-        const auto back =
-            static_cast<size_t>(grid.plots[index].feature_back_z) * grid.terrain_width +
-            grid.plots[index].feature_back_x;
-        return back <= index ? grid.plots[index - back].feature_word
-                             : sim::spatial_state::no_feature;
+        return sim::spatial_state::plot_origin_word(grid, index);
     }
 
     const FeatureDef* feature_def(uint16_t word) {

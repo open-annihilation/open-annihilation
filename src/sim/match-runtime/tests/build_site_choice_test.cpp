@@ -102,8 +102,8 @@ struct Fixture {
     std::vector<uint8_t> yard = std::vector<uint8_t>(footprint * footprint, 4);
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     sim::combat_state::WeaponRegistry weapons;
-    std::vector<sim::spatial_state::Plot> plots =
-        std::vector<sim::spatial_state::Plot>(map_cells * map_cells);
+    std::vector<sim::map_runtime::PlotHeights> plots =
+        std::vector<sim::map_runtime::PlotHeights>(map_cells * map_cells);
     Services services;
     Scenario scenario;
     std::unique_ptr<sim::match_runtime::Match> match;

@@ -121,8 +121,8 @@ void Runtime::check_dgun_order() {
         }
         return nullptr;
     };
-    // The match plot under a 16.16 point, or null off the map.
-    const auto plot_under = [&](int32_t x, int32_t z) -> const oa::sim::spatial_state::Plot* {
+    // The canonical plot under a 16.16 point, or null off the map.
+    const auto plot_under = [&](int32_t x, int32_t z) -> const oa::MapPlot* {
         const auto& spatial = match_->spatial();
         int32_t cell_x = 0;
         int32_t cell_z = 0;
@@ -137,7 +137,7 @@ void Runtime::check_dgun_order() {
             return nullptr;
         const auto index = static_cast<std::size_t>(cell_z) * spatial.terrain_width +
                            static_cast<std::size_t>(cell_x);
-        return index < spatial.plots.size() ? &spatial.plots[index] : nullptr;
+        return index < spatial.map_plots.size() ? &spatial.map_plots[index] : nullptr;
     };
     // Whether a blast went off at exactly `at`, where the ball is this tick.
     const auto blast_at = [&](const oa::FixedVec3& at) {

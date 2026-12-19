@@ -82,15 +82,15 @@ size_t plot(int32_t x, int32_t z) {
 
 // A 2x2 feature at (8, 8) and a 1x1 wreck at (20, 20); the tree (2) is
 // placed later.
-void place_features(std::vector<sim::spatial_state::Plot>& plots) {
+// The match places the loader's words, and reads the footprint and the
+// blocking of each from the feature table.
+void place_features(std::vector<sim::map_runtime::FeaturePlot>& plots) {
     for (int32_t z = 8; z < 10; ++z)
         for (int32_t x = 8; x < 10; ++x) {
             auto& cell = plots[plot(x, z)];
             cell.feature_word = (x == 8 && z == 8) ? 0 : sim::spatial_state::feature_continuation;
             cell.feature_back_x = static_cast<uint8_t>(x - 8);
             cell.feature_back_z = static_cast<uint8_t>(z - 8);
-            cell.feature_footprint_x = cell.feature_footprint_z = 2;
-            cell.blocking_feature = true;
         }
     plots[plot(20, 20)].feature_word = 1;
 }
@@ -161,7 +161,7 @@ void unreachable_goals_are_reported() {
     std::vector<sim::visibility_state::TerrainCell> terrain(
         static_cast<std::size_t>(cells * cells)
     );
-    std::vector<sim::spatial_state::Plot> plots(static_cast<std::size_t>(cells * cells));
+    std::vector<sim::map_runtime::PlotHeights> plots(static_cast<std::size_t>(cells * cells));
     for (auto& cell : plots)
         cell.low_height = cell.high_height = ground_height;
     sim::visibility_state::SightMask mask;
@@ -358,8 +358,9 @@ int main() {
     (void)sim::combat_state::install_weapon_text(
         weapons, "[NUKE]{id=1; reloadtime=0.4; energypershot=120; metalpershot=60;}"
     );
-    std::vector<sim::spatial_state::Plot> collision_plots(map_cells * map_cells);
-    place_features(collision_plots);
+    std::vector<sim::map_runtime::PlotHeights> collision_plots(map_cells * map_cells);
+    std::vector<sim::map_runtime::FeaturePlot> feature_plots(map_cells * map_cells);
+    place_features(feature_plots);
     const auto features = feature_table();
     Services services;
     Scenario scenario;
@@ -367,6 +368,7 @@ int main() {
         map, loaded, types, fields,    weapons, terrain_values,  masks, 16, 16, 5,    2,
         0,   30,     1,     &scenario, {},      collision_plots, {},    0,  0,  0.0F, features
     };
+    input.feature_plots = feature_plots;
     sim::match_runtime::Match match(input, services);
     match.set_speech_hooks({&services, &Services::speak});
     match.state().unit_defs[1].abilities =
@@ -424,7 +426,8 @@ int main() {
         for (int32_t z = 8; z < 10; ++z)
             for (int32_t x = 8; x < 10; ++x)
                 CHECK(
-                    match.spatial().plots[plot(x, z)].feature_word == sim::spatial_state::no_feature
+                    sim::spatial_state::plot_feature_word(match.spatial(), plot(x, z)) ==
+                    sim::spatial_state::no_feature
                 );
         CHECK(services.footprint_changes == changes + 1);
         // The rock is gone: the order reports the failure and ends.
@@ -449,7 +452,10 @@ int main() {
             ++steps;
         CHECK(steps == 15 && order.phase == 5);
         CHECK(step(match, *builder, order) == 1);
-        CHECK(match.spatial().plots[plot(20, 20)].feature_word == sim::spatial_state::no_feature);
+        CHECK(
+            sim::spatial_state::plot_feature_word(match.spatial(), plot(20, 20)) ==
+            sim::spatial_state::no_feature
+        );
         sim::unit_spawn::Slot* raised = nullptr;
         for (auto& slot : match.world().slots)
             if (slot.unit && slot.record.type_index == 3)
@@ -505,7 +511,7 @@ int main() {
             sim::feature_runtime::no_player
         );
         CHECK(
-            match.spatial().plots[plot(8, 8)].feature_word ==
+            sim::spatial_state::plot_feature_word(match.spatial(), plot(8, 8)) ==
             sim::spatial_state::feature_continuation
         );
         auto& player = match.state().game.players[0];
@@ -706,7 +712,9 @@ int main() {
         const auto trees_left = [&] {
             uint32_t left = 0;
             for (const auto z : tree_rows)
-                left += match.spatial().plots[plot(23, z)].feature_word == 2 ? 1 : 0;
+                left += sim::spatial_state::plot_feature_word(match.spatial(), plot(23, z)) == 2
+                            ? 1
+                            : 0;
             return left;
         };
         auto* patroller = match.create({0, 1, {(424u << 16), 0, (56u << 16)}, true, 1, 0});
@@ -755,9 +763,9 @@ int main() {
     // Display rules that say "working" once: stage 3 speaks and moves to
     // stage 4, which reclaims silently and reaches stage 5 one step sooner.
     {
-        std::vector<sim::spatial_state::Plot> quiet_plots(map_cells * map_cells);
+        std::vector<sim::map_runtime::FeaturePlot> quiet_plots(map_cells * map_cells);
         place_features(quiet_plots);
-        input.collision_plots = quiet_plots;
+        input.feature_plots = quiet_plots;
         input.display.reclaim_voice_once = true;
         Services quiet_services;
         sim::match_runtime::Match quiet(input, quiet_services);

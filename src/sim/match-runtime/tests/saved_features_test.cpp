@@ -241,11 +241,11 @@ void resuming_match_places_only_markers() {
     CHECK(placed_count(fresh) == 12);
     CHECK(placed_count(resumed) == 0);
     CHECK(fresh.match->state().plots[plot(5, 4)].feature == rock);
-    CHECK(fresh.match->spatial().plots[plot(5, 4)].blocking_feature);
+    CHECK(sim::spatial_state::plot_feature_blocks(fresh.match->spatial(), plot(5, 4)));
     CHECK(resumed.match->state().plots[plot(5, 4)].feature == features::no_feature);
-    CHECK(!resumed.match->spatial().plots[plot(5, 4)].blocking_feature);
+    CHECK(!sim::spatial_state::plot_feature_blocks(resumed.match->spatial(), plot(5, 4)));
     CHECK(resumed.match->state().plots[plot(13, 7)].feature == features::feature_marker);
-    CHECK(resumed.match->spatial().plots[plot(13, 7)].blocking_feature);
+    CHECK(sim::spatial_state::plot_feature_blocks(resumed.match->spatial(), plot(13, 7)));
     // The load hides the right-hand columns the fresh map's tree keeps.
     CHECK(fresh.match->state().plots[plot(14, 3)].feature == tree);
     CHECK(resumed.match->state().plots[plot(14, 3)].feature == features::hidden_edge);
@@ -363,7 +363,7 @@ void features_round_trip() {
     CHECK(restored.plots[plot(14, 3)].feature == features::hidden_edge);
     CHECK(restored.plots[plot(13, 7)].feature == features::feature_marker);
     CHECK(restored.plots[plot(5, 4)].feature == rock && record_at(b, 5, 4) == nullptr);
-    CHECK(b.match->spatial().plots[plot(5, 4)].blocking_feature);
+    CHECK(sim::spatial_state::plot_feature_blocks(b.match->spatial(), plot(5, 4)));
     CHECK(placed_count(b) == placed_count(a) - 1);
 
     // Saved again: the same section, less the fire under the hidden edge.
@@ -465,7 +465,7 @@ void hand_built_section_loads() {
     CHECK(std::memcmp(wreck_record->orientation, turn, sizeof turn) == 0);
     for (const auto cell : {plot(11, 4), plot(10, 5), plot(11, 5)})
         CHECK(world.plots[cell].feature == features::feature_continuation);
-    CHECK(f.match->spatial().plots[plot(11, 5)].blocking_feature);
+    CHECK(sim::spatial_state::plot_feature_blocks(f.match->spatial(), plot(11, 5)));
     CHECK(placed_count(f) == 5);
     std::cout << "hand-built section loads passed\n";
 }

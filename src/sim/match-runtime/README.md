@@ -443,10 +443,14 @@ sight, in the game loop's order. `tick(Host&)` runs the unit sweep with an
 external host instead. A gameplay branch the engine does not support, or a
 broken invariant, is noted in the match's fault record (`Match::fault`) and
 stops the operation that met it, leaving what it had done; moving collision and occupancy removal need the resolved type metadata and
-collision plots and refuse movement without them. The match copies the
-inputs' collision plots while it is constructed and keeps no reference to
-them. Each tick starts by copying the units' ground and air words into the
-`MapPlot` table: every plot on the first tick, then the plots the spatial
+the map's height ranges and refuse movement without them. The match copies
+the inputs' height ranges and metal into its canonical `MapPlot` table while
+it is constructed, reads the loader's feature words as it places the map's
+features, and keeps no reference to any of them; each grid is released
+through its release hook once read. The spatial state holds only each
+plot's ground and air words and views the canonical plots for the rest
+(`spatial_state::World::map_plots`). After the players' tick the match
+copies the units' ground and air words into the `MapPlot` table: every plot on the first tick, then the plots the spatial
 state lists as written since (`written_occupants`), or every plot again when
 they come to an eighth of the map or the list lost some.
 

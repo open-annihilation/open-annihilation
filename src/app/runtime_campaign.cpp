@@ -207,8 +207,15 @@ CampaignRuntime& campaign_runtime() {
 }
 
 int32_t asset_size(void* context, const char* path) {
+    // The size comes from the open resource, without reading its bytes: a
+    // map's file is tens of megabytes at the largest side.
     try {
-        return static_cast<int32_t>(static_cast<oa::AssetStore*>(context)->read(path).bytes.size());
+        const std::unique_ptr<oa::ResourceFile, void (*)(oa::ResourceFile*) noexcept> file(
+            static_cast<oa::AssetStore*>(context)->open(path), oa::AssetStore::close
+        );
+        if (!file)
+            return -1;
+        return static_cast<int32_t>(oa::AssetStore::length(file.get()));
     } catch (const std::exception&) {
         return -1;
     }

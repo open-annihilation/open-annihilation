@@ -2418,7 +2418,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   a feature sequence's pixels are decoded from its file when a feature first
   draws it, and the map's sprite features' sequences once each, as the first
   of them is placed. A 3DO model the map's features share is loaded once.
-  The collision plots go once the match holds its own copy. The weapons'
+  The match reads the prepared map's height ranges, metal and feature words
+  into its canonical plots and releases each grid once read. The weapons'
   explosion files are read and checked the same way before the match
   starts (`load_explosion_gaf`); a sequence is decoded whole the first time
   an explosion asks for it (`explosion_sequence`), and one that cannot be

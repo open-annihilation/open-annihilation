@@ -89,7 +89,8 @@ struct Occupancy {
         std::size_t index = 0;
         for (int32_t row = 0; row < area.depth; ++row)
             for (int32_t column = 0; column < area.width; ++column, ++index) {
-                auto& plot = world.plots[area.index(world.terrain_width, column, row)];
+                const auto plot_index = area.index(world.terrain_width, column, row);
+                auto& plot = world.plots[plot_index];
                 const uint8_t mask = masked ? yard[index] : 0;
                 if (change != Change::remove &&
                     (!masked || (mask & (Access::is_open(unit) ? open : closed)) != 0)) {
@@ -102,7 +103,7 @@ struct Occupancy {
                     Access::note(world, plot);
                 }
                 if (masked && (change == Change::update || (mask & claim) != 0))
-                    Access::mark(world, plot, unit, mask, change);
+                    Access::mark(world, plot_index, unit, mask, change);
             }
         return Error::none;
     }

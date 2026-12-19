@@ -123,9 +123,13 @@ bool ordered_static_flow_passable(
 
 void static_sampler_matches_full_classifier_passability() {
     namespace spatial = oa::sim::spatial_state;
+    // A blocking marker word (a reserved word other than a continuation).
+    constexpr uint16_t blocking = 0xfffc;
     spatial::World world;
     world.terrain_width = world.terrain_height = 16;
     world.plots.resize(256);
+    std::vector<oa::MapPlot> cells(256);
+    world.map_plots = cells;
     std::array<spatial::Unit, 3> units{};
     world.units = units;
     world.sea_level = 20;
@@ -136,10 +140,12 @@ void static_sampler_matches_full_classifier_passability() {
     for (uint32_t variant = 0; variant < 5; ++variant) {
         for (uint32_t i = 0; i < world.plots.size(); ++i) {
             auto& plot = world.plots[i];
+            auto& cell = cells[i];
             plot = {};
-            plot.low_height = static_cast<uint8_t>(variant == 2 ? 8 + i % 25 : 20);
-            plot.high_height = static_cast<uint8_t>(plot.low_height + (variant == 2 ? i % 10 : 0));
-            plot.blocking_feature = variant == 1 && i % 17 == 0;
+            cell = {};
+            cell.low_height = static_cast<uint8_t>(variant == 2 ? 8 + i % 25 : 20);
+            cell.high_height = static_cast<uint8_t>(cell.low_height + (variant == 2 ? i % 10 : 0));
+            cell.feature = variant == 1 && i % 17 == 0 ? blocking : spatial::no_feature;
             plot.ground = variant == 3 && i % 19 == 0 ? 1 : variant == 4 && i % 23 == 0 ? 2 : 0;
         }
         for (int16_t width = 1; width <= 8; ++width)
@@ -160,15 +166,18 @@ void static_sampler_matches_full_classifier_passability() {
             }
     }
     // A slow first plot (class1) must not hide a later blocked plot (class0).
-    for (auto& plot : world.plots) {
+    for (auto& plot : world.plots)
         plot = {};
-        plot.low_height = plot.high_height = 20;
+    for (auto& cell : cells) {
+        cell = {};
+        cell.feature = spatial::no_feature;
+        cell.low_height = cell.high_height = 20;
     }
     movement.footprint_x = movement.footprint_z = 2;
-    world.plots[2 * 16 + 2].high_height = 24;
+    cells[2 * 16 + 2].high_height = 24;
     CHECK(spatial::classify_movement_plot(movement, 2, 2, world) == 1);
     CHECK(static_flow_passable(movement, 2, 2, world));
-    world.plots[2 * 16 + 3].blocking_feature = true;
+    cells[2 * 16 + 3].feature = blocking;
     CHECK(!ordered_static_flow_passable(movement, 2, 2, world));
     CHECK(!static_flow_passable(movement, 2, 2, world));
 }
@@ -177,6 +186,7 @@ void static_sampler_matches_full_classifier_passability() {
 /// the match sampler, recording each externally visible sampler call in order.
 struct SpatialFlowSampler {
     oa::sim::spatial_state::World world;
+    std::vector<oa::MapPlot> cells; // the canonical plots `world` views
     std::array<oa::sim::spatial_state::Unit, 3> units{};
     oa::sim::spatial_state::CellClassifier movement;
     std::array<uint16_t, 32 * 32> sight{};
@@ -190,15 +200,19 @@ struct SpatialFlowSampler {
         world.sea_level = 20;
         world.units = units;
         world.plots.resize(64 * 64);
+        cells.resize(64 * 64);
+        world.map_plots = cells;
         units[1].object_present = true;
         units[2].object_present = false;
         sight.fill(1);
         for (uint32_t z = 0; z < 64; ++z)
             for (uint32_t x = 0; x < 64; ++x) {
                 auto& plot = world.plots[z * 64 + x];
-                plot.low_height = 20;
-                plot.high_height = static_cast<uint8_t>(20 + ((x + z) % 17 == 0 ? 4 : 0));
-                plot.blocking_feature = x == 32 && (z < 20 || z > 42);
+                auto& cell = cells[z * 64 + x];
+                cell.low_height = 20;
+                cell.high_height = static_cast<uint8_t>(20 + ((x + z) % 17 == 0 ? 4 : 0));
+                // A blocking marker word, or no feature.
+                cell.feature = x == 32 && (z < 20 || z > 42) ? 0xfffc : 0xffff;
                 if (x == 20 && z == 20)
                     plot.ground = 1; // A mobile remains passable at static tick0.
                 if (x == 30 && z == 10)
@@ -207,7 +221,7 @@ struct SpatialFlowSampler {
         for (uint32_t z = 0; z < 8; ++z)
             for (uint32_t x = 0; x < 8; ++x)
                 sight[z * 32 + x] = 0;
-        world.plots[4 * 64 + 4].blocking_feature = true; // Hidden, never queried.
+        cells[4 * 64 + 4].feature = 0xfffc; // Hidden, never queried.
     }
 
     FlowSampler sampler() {

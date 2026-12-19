@@ -254,7 +254,7 @@ struct Corpses {
 struct FlatMap {
     formats::tnt::Map map;
     std::vector<sim::visibility_state::TerrainCell> terrain;
-    std::vector<sim::spatial_state::Plot> plots;
+    std::vector<sim::map_runtime::PlotHeights> plots;
     std::array<sim::visibility_state::SightMask, 1> masks{};
 
     /// Builds the map.
@@ -1026,7 +1026,7 @@ std::optional<BrainCheckReport> check_seated(
         .random_seed = 1,
         .scenario_definitions = &scenario,
         .uptime_milliseconds = [] { return 1000u; },
-        .collision_plots = flat.plots,
+        .plot_heights = flat.plots,
         .altitude_sight = std::nullopt,
         .minimum_wind = 0,
         .maximum_wind = 0,

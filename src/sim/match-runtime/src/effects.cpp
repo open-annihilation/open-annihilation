@@ -129,7 +129,7 @@ int32_t Match::effect_ground_height(void* match, const FixedVec3& position) {
     return sim::spatial_state::plot_mean_height_at(
         position.x,
         position.z,
-        spatial.plots,
+        spatial.map_plots,
         static_cast<int32_t>(spatial.terrain_width),
         static_cast<int32_t>(spatial.terrain_height)
     );
@@ -279,8 +279,8 @@ void Match::projectile_trail_effects(oa::Projectile& shot, int16_t previous_heig
     const auto height = static_cast<int16_t>(static_cast<uint32_t>(shot.position.y) >> 16);
     if (!(sea < previous_height && height <= sea))
         return;
-    const auto* plot = plot_at(shot.position.x, shot.position.z);
-    if (plot == nullptr || plot->high_height >= world.game.sea_level ||
+    const auto plot = plot_index_under(shot.position.x, shot.position.z);
+    if (!plot || sim::spatial_state::plot_high_height(spatial_, *plot) >= world.game.sea_level ||
         effects_->no_sea_level_trigger)
         return;
     sim::effect_particles::log_explosion(
@@ -300,8 +300,9 @@ bool Match::spawn_weapon_explosion(
     const auto& art = input_.weapons.definition(oa::oa_weapon_def_id(&weapon));
     const auto point = fixed_point(position);
     // MapPlot.high_height below sea level under the burst.
-    const auto* plot = plot_at(point.x, point.z);
-    const bool underwater = plot != nullptr && plot->high_height < state().game.sea_level;
+    const auto plot = plot_index_under(point.x, point.z);
+    const bool underwater =
+        plot && sim::spatial_state::plot_high_height(spatial_, *plot) < state().game.sea_level;
     // A nosealeveltrigger map drops a shot that goes off in the water without
     // striking a unit.
     if (effects_->no_sea_level_trigger && underwater && !struck_unit)

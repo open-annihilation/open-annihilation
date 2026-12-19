@@ -405,7 +405,7 @@ struct Machine {
     std::vector<data::unit_definitions::UnitDefinition> defs;
     std::vector<data::unit_definitions::RuntimeDefinitionMetadata> metas;
     std::vector<sim::match_runtime::RuntimeTypeFields> fields;
-    std::vector<sim::spatial_state::Plot> collision_plots;
+    std::vector<sim::map_runtime::PlotHeights> collision_plots;
     std::vector<FeatureDef> feature_defs;
     Services services;
     Scenario scenario;

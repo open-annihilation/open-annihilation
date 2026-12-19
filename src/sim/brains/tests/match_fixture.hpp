@@ -113,7 +113,7 @@ struct Fixture {
     std::array<uint8_t, 4> blocking_yard{0x2f, 0x2f, 0x2f, 0x2f};
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     sim::combat_state::WeaponRegistry weapons;
-    std::vector<sim::spatial_state::Plot> plots;
+    std::vector<sim::map_runtime::PlotHeights> plots;
     Services services;
     Scenario scenario;
     std::unique_ptr<sim::match_runtime::Match> match;

@@ -13,25 +13,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 
 namespace oa::sim::match_runtime {
 namespace {
 
 namespace features = sim::feature_runtime;
-
-// MapPlot.flags bits the feature code owns: the record bit and the placing
-// player.
-constexpr uint8_t feature_plot_flags =
-    OA_PLOT_FLAG_ANIMATING_FEATURE | OA_PLOT_FLAG_PLAYER_FEATURE_MASK;
-
-// A continuation cell keeps z back in the low byte of the record word and x in the high byte.
-uint8_t back_x(const MapPlot& plot) noexcept {
-    return static_cast<uint8_t>(plot.feature_record >> 8);
-}
-
-uint8_t back_z(const MapPlot& plot) noexcept {
-    return static_cast<uint8_t>(plot.feature_record & 0xffu);
-}
 
 const FeatureDef* table_def(const World& world, uint16_t word) noexcept {
     return word < world.feature_def_count ? &world.feature_defs[word] : nullptr;
@@ -46,42 +33,6 @@ uint8_t metal_byte(float metal) noexcept {
     if (!(value >= -signed_64_limit && value < signed_64_limit))
         return 0;
     return static_cast<uint8_t>(static_cast<int64_t>(value));
-}
-
-// The origin word of the footprint covering a plot; a continuation whose
-// origin lies before the map start has none.
-uint16_t origin_word(const World& world, std::size_t index) noexcept {
-    const auto& plot = world.plots[index];
-    if (plot.feature != features::feature_continuation)
-        return plot.feature;
-    const auto back =
-        static_cast<std::size_t>(back_z(plot)) * static_cast<std::size_t>(world.game.map_width) +
-        back_x(plot);
-    return back <= index ? world.plots[index - back].feature : features::no_feature;
-}
-
-/// Tells whether a plot's feature stops movement: an empty plot or a
-/// continuation to nothing never does, a word past the table or a marker
-/// always does, and a FeatureDef does when it is blocking.
-///
-/// @param world Canonical world with its plots and FeatureDef table.
-/// @param index Plot index (row-major).
-/// @return True when the plot blocks movement.
-bool plot_blocks(const World& world, std::size_t index) noexcept {
-    const auto word = world.plots[index].feature;
-    if (word == features::no_feature)
-        return false;
-    if (word < OA_PLOT_FEATURE_RESERVED) {
-        const auto* def = table_def(world, word);
-        return def == nullptr || (def->flags & OA_FEATURE_FLAG_BLOCKING) != 0;
-    }
-    if (word != features::feature_continuation)
-        return true;
-    const auto origin = origin_word(world, index);
-    if (origin >= OA_PLOT_FEATURE_RESERVED)
-        return false;
-    const auto* def = table_def(world, origin);
-    return def != nullptr && (def->flags & OA_FEATURE_FLAG_BLOCKING) != 0;
 }
 
 } // namespace
@@ -130,9 +81,9 @@ features::FeatureHost Match::feature_host() noexcept {
     // The footprint goes to the map listeners.
     host.footprint_changed =
         [](void* context, int16_t cell_x, int16_t cell_z, int16_t width, int16_t height) {
-            auto& m = feature_match(context);
-            m.project_feature_plots({cell_x, cell_z}, {width, height});
-            m.map_listeners_.notify_footprint_changed({cell_x, cell_z}, {width, height});
+            feature_match(context).map_listeners_.notify_footprint_changed(
+                {cell_x, cell_z}, {width, height}
+            );
         };
     host.emit_feature_fx = [](void* context, const FixedVec3* position, uint32_t layer) {
         auto& m = feature_match(context);
@@ -243,6 +194,7 @@ void Match::adopt_feature_defs(std::span<const oa::FeatureDef> defs) {
     world.feature_def_count = static_cast<uint32_t>(state_.feature_defs.size());
     world.game.feature_def_count = static_cast<int32_t>(state_.feature_defs.size());
     input_.feature_defs = state_.feature_defs;
+    spatial_.feature_defs = state_.feature_defs;
 }
 
 void Match::place_map_features() {
@@ -251,13 +203,15 @@ void Match::place_map_features() {
     const auto cells =
         static_cast<std::size_t>(width) * static_cast<std::size_t>(world.game.map_height);
     const auto& attributes = input_.map.attributes;
+    // The loader's word of each plot; a map without the loader's features
+    // places none.
+    const auto loaded = input_.feature_plots;
+    const auto loaded_word = [&loaded](std::size_t index) {
+        return index < loaded.size() ? loaded[index].feature_word : features::no_feature;
+    };
     for (std::size_t index = 0; index < cells; ++index) {
         auto& plot = world.plots[index];
-        const auto& resolved = spatial_.plots[index];
         plot.height = index < attributes.size() ? attributes[index].height : 0;
-        plot.high_height = resolved.high_height;
-        plot.low_height = resolved.low_height;
-        plot.metal = resolved.metal;
         plot.feature = features::no_feature;
         plot.flags = static_cast<uint8_t>(features::no_player << features::plot_player_shift);
     }
@@ -266,11 +220,11 @@ void Match::place_map_features() {
         return;
     }
     // The movement maps are built after the placement, so it dispatches
-    // nothing; the whole map is projected onto the match plots once it is done.
+    // nothing.
     auto host = feature_host();
     host.footprint_changed = nullptr;
     for (std::size_t index = 0; index < cells; ++index) {
-        const auto word = spatial_.plots[index].feature_word;
+        const auto word = loaded_word(index);
         if (word >= OA_PLOT_FEATURE_RESERVED && word != features::feature_continuation &&
             word != features::no_feature)
             (void)features::place_feature(
@@ -280,7 +234,7 @@ void Match::place_map_features() {
     // A resuming savegame places its own features once the match stands.
     if (!input_.resuming_saved_game) {
         for (std::size_t index = 0; index < cells; ++index) {
-            const auto word = spatial_.plots[index].feature_word;
+            const auto word = loaded_word(index);
             if (word < OA_PLOT_FEATURE_RESERVED && table_def(world, word) != nullptr)
                 (void)features::place_feature(
                     world, host, index, word, nullptr, nullptr, features::no_player
@@ -288,16 +242,25 @@ void Match::place_map_features() {
         }
         // Words the FeatureDef table does not name keep the loader's footprint.
         for (std::size_t index = 0; index < cells; ++index) {
-            const auto& resolved = spatial_.plots[index];
+            const auto word = loaded_word(index);
             auto& plot = world.plots[index];
-            if (plot.feature != features::no_feature ||
-                resolved.feature_word == features::no_feature)
+            if (plot.feature != features::no_feature || word == features::no_feature)
                 continue;
-            plot.feature = resolved.feature_word;
-            if (resolved.feature_word == features::feature_continuation)
-                plot.feature_record =
-                    static_cast<uint16_t>((resolved.feature_back_x << 8) | resolved.feature_back_z);
+            plot.feature = word;
+            if (word == features::feature_continuation)
+                plot.feature_record = static_cast<uint16_t>(
+                    (loaded[index].feature_back_x << 8) | loaded[index].feature_back_z
+                );
         }
+    }
+    // The loader's words are placed; its grid goes before the movement maps.
+    input_.feature_plots = {};
+    if (input_.release_feature_plots) {
+        const auto release = std::move(input_.release_feature_plots);
+        input_.release_feature_plots = {};
+        release();
+    }
+    if (!input_.resuming_saved_game) {
         // Then the mission schema's features are placed, and every feature
         // standing paints its metal.
         features::apply_feature_placements(
@@ -311,9 +274,6 @@ void Match::place_map_features() {
     }
     // The map edges are hidden once every feature is placed.
     features::void_hidden_edges(world, lava_world_ != 0);
-    project_feature_plots(
-        {0, 0}, {static_cast<int16_t>(width), static_cast<int16_t>(world.game.map_height)}
-    );
 }
 
 void Match::paint_feature_metal() {
@@ -338,7 +298,6 @@ void Match::paint_feature_metal() {
                 const auto cell = static_cast<std::size_t>(z) * static_cast<std::size_t>(width) +
                                   static_cast<std::size_t>(x);
                 world.plots[cell].metal = metal;
-                spatial_.plots[cell].metal = metal;
                 if (plot_metal_)
                     plot_metal_[cell].movement_cost = metal;
             }
@@ -349,49 +308,10 @@ void Match::adopt_plot_metal() {
     const auto& world = state();
     const auto cells = static_cast<std::size_t>(std::max(world.game.map_width, 0)) *
                        static_cast<std::size_t>(std::max(world.game.map_height, 0));
-    for (std::size_t index = 0; index < cells; ++index) {
-        const auto metal = world.plots[index].metal;
-        if (index < spatial_.plots.size())
-            spatial_.plots[index].metal = metal;
-        if (plot_metal_)
-            plot_metal_[index].movement_cost = metal;
-    }
-}
-
-void Match::project_feature_plots(std::array<int16_t, 2> cell, std::array<int16_t, 2> footprint) {
-    const auto& world = state();
-    const auto width = world.game.map_width;
-    const auto height = world.game.map_height;
-    for (int32_t row = 0; row < footprint[1]; ++row) {
-        for (int32_t column = 0; column < footprint[0]; ++column) {
-            const auto x = cell[0] + column;
-            const auto z = cell[1] + row;
-            if (x < 0 || z < 0 || x >= width || z >= height)
-                continue;
-            const auto index = static_cast<std::size_t>(z) * static_cast<std::size_t>(width) +
-                               static_cast<std::size_t>(x);
-            const auto& from = world.plots[index];
-            auto& to = spatial_.plots[index];
-            to.flags = static_cast<uint8_t>(
-                (to.flags & ~feature_plot_flags) | (from.flags & feature_plot_flags)
-            );
-            to.feature_word = from.feature;
-            const bool continuation = from.feature == features::feature_continuation;
-            to.feature_back_x = continuation ? back_x(from) : uint8_t{0};
-            to.feature_back_z = continuation ? back_z(from) : uint8_t{0};
-            to.blocking_feature = plot_blocks(world, index);
-            const auto origin = origin_word(world, index);
-            const auto* def =
-                origin < OA_PLOT_FEATURE_RESERVED ? table_def(world, origin) : nullptr;
-            to.feature_height = def != nullptr ? static_cast<uint8_t>(def->height) : uint8_t{0};
-            to.feature_footprint_x = def != nullptr ? def->footprint_x : int16_t{1};
-            to.feature_footprint_z = def != nullptr ? def->footprint_z : int16_t{1};
-            to.metal_feature = def != nullptr && def->metal != 0.0F;
-            to.geo_feature = def != nullptr && (def->flags & OA_FEATURE_FLAG_GEOTHERMAL) != 0;
-            to.indestructible_feature =
-                def != nullptr && (def->flags & OA_FEATURE_FLAG_INDESTRUCTIBLE) != 0;
-        }
-    }
+    if (!plot_metal_)
+        return;
+    for (std::size_t index = 0; index < cells; ++index)
+        plot_metal_[index].movement_cost = world.plots[index].metal;
 }
 
 void Match::project_plot_occupants() {

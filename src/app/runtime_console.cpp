@@ -91,19 +91,20 @@ std::string resource_path(const char* path) {
 /// distances the two bytes of its MapPlot.feature_record hold (feature_back_z,
 /// feature_back_x).
 ///
-/// @param plots the match's plots
+/// @param plots the match's canonical plots
 /// @param index plot to resolve
 /// @param width map width in plots
 /// @return the index of the plot that holds the feature's origin, or index
 ///         when the plot is not a footprint cell or the step back would pass
 ///         the first plot
-std::size_t feature_origin(
-    std::span<const oa::sim::spatial_state::Plot> plots, std::size_t index, std::size_t width
-) noexcept {
+std::size_t
+feature_origin(std::span<const oa::MapPlot> plots, std::size_t index, std::size_t width) noexcept {
     const auto& plot = plots[index];
-    if (plot.feature_word != oa::sim::spatial_state::feature_continuation)
+    if (plot.feature != oa::sim::spatial_state::feature_continuation)
         return index;
-    const auto back = static_cast<std::size_t>(plot.feature_back_z) * width + plot.feature_back_x;
+    const uint16_t record = plot.feature_record;
+    const auto back =
+        static_cast<std::size_t>(record & 0xffu) * width + static_cast<std::size_t>(record >> 8);
     return back <= index ? index - back : index;
 }
 
@@ -650,14 +651,14 @@ void Runtime::store_cursor_cell(const oa::sim::ground_orders::Point& ground) {
     game.cursor_cell_x = cell_x;
     game.cursor_cell_z = cell_z;
     uint16_t word = oa::sim::spatial_state::no_feature;
-    const auto& plots = match_->spatial().plots;
+    const auto plots = match_->spatial().map_plots;
     const auto width = static_cast<std::size_t>(selected_tnt_ ? selected_tnt_->attribute_width : 0);
     const auto index = static_cast<std::size_t>(cell_z) * width + static_cast<std::size_t>(cell_x);
     if (cell_x >= 0 && cell_z >= 0 && static_cast<std::size_t>(cell_x) < width &&
         index < plots.size()) {
-        word = plots[index].feature_word;
+        word = plots[index].feature;
         if (word == oa::sim::spatial_state::feature_continuation)
-            word = plots[feature_origin(plots, index, width)].feature_word;
+            word = plots[feature_origin(plots, index, width)].feature;
         else if (word >= oa::sim::spatial_state::first_reserved_feature)
             word = oa::sim::spatial_state::no_feature;
     }
@@ -1188,7 +1189,7 @@ void Runtime::check_console_cursor_commands(const std::function<void(const char*
         throw std::runtime_error("console check: the map's first feature has no definition");
     // A cell left of the commander whose footprint holds no feature.
     constexpr int32_t kCellUnits = 1 << kCellShift;
-    const auto& plots = match_->spatial().plots;
+    const auto plots = match_->spatial().map_plots;
     const auto width = static_cast<int32_t>(selected_tnt_->attribute_width);
     const auto clear = [&](int32_t x, int32_t z) {
         for (int32_t row = 0; row < std::max<int16_t>(1, feature->terrain.footprint_z); ++row)
@@ -1196,7 +1197,7 @@ void Runtime::check_console_cursor_commands(const std::function<void(const char*
                  ++column) {
                 const auto index = static_cast<std::size_t>(z + row) * width + (x + column);
                 if (x < 0 || x + column >= width || index >= plots.size() ||
-                    plots[index].feature_word != oa::sim::spatial_state::no_feature)
+                    plots[index].feature != oa::sim::spatial_state::no_feature)
                     return false;
             }
         return true;
@@ -1254,12 +1255,12 @@ void Runtime::check_console_cursor_commands(const std::function<void(const char*
     const auto origin = static_cast<std::size_t>(cell_z) * width + cell_x;
     std::snprintf(line, sizeof line, "+feature %s", selected_tnt_->features.front().name.c_str());
     enter_line(line);
-    if (plots[origin].feature_word != 0 ||
+    if (plots[origin].feature != 0 ||
         (plots[origin].flags & oa::data::persist::plot_flags_player_features) == 0)
         throw std::runtime_error("console check: +feature did not place at the cursor cell");
     store_cursor_cell(ground);
     enter_line("+burnone");
-    if (plots[origin].feature_word != oa::sim::spatial_state::no_feature)
+    if (plots[origin].feature != oa::sim::spatial_state::no_feature)
         throw std::runtime_error("console check: +burnone left the feature at the cursor");
 }
 

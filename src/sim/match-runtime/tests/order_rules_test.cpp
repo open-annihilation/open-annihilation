@@ -127,8 +127,8 @@ struct Ground {
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
     std::array<sim::match_runtime::RuntimeTypeFields, type_count> fields{};
     std::array<uint8_t, 16> yard{4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
-    std::vector<sim::spatial_state::Plot> plots =
-        std::vector<sim::spatial_state::Plot>(map_cells * map_cells);
+    std::vector<sim::map_runtime::PlotHeights> plots =
+        std::vector<sim::map_runtime::PlotHeights>(map_cells * map_cells);
     std::vector<FeatureDef> features = std::vector<FeatureDef>(1);
     sim::combat_state::WeaponRegistry weapons;
     Services services;
@@ -842,7 +842,8 @@ struct Air {
     std::array<data::unit_definitions::UnitDefinition, type_count> defs{};
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
-    std::vector<sim::spatial_state::Plot> plots = std::vector<sim::spatial_state::Plot>(64 * 64);
+    std::vector<sim::map_runtime::PlotHeights> plots =
+        std::vector<sim::map_runtime::PlotHeights>(64 * 64);
     std::array<sim::match_runtime::RuntimeTypeFields, type_count> fields{};
     std::array<uint8_t, 1> yard{4};
     sim::combat_state::WeaponRegistry weapons;

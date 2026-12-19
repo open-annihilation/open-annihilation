@@ -391,15 +391,16 @@ void Runtime::check_enhanced_mode() {
                 int32_t width{};
                 ~RestoreWidth() { game.map_pixel_width = width; }
             } restore_width{world.game, world.game.map_pixel_width};
-            auto& plot =
-                match_->spatial().plots
-                    [static_cast<size_t>(right_goal.cell[1]) * match_->spatial().terrain_width +
-                     static_cast<size_t>(right_goal.cell[0] + definition.footprint_x - 1)];
+            // The static fixture blocks one cell with the map's blocking
+            // marker word on its canonical plot, and puts the word back.
+            const auto blocked_index =
+                static_cast<size_t>(right_goal.cell[1]) * match_->spatial().terrain_width +
+                static_cast<size_t>(right_goal.cell[0] + definition.footprint_x - 1);
             struct RestorePlot {
-                sim::spatial_state::Plot& plot;
-                bool blocked{};
-                ~RestorePlot() { plot.blocking_feature = blocked; }
-            } restore_plot{plot, plot.blocking_feature};
+                oa::MapPlot& plot;
+                uint16_t word{};
+                ~RestorePlot() { plot.feature = word; }
+            } restore_plot{world.plots[blocked_index], world.plots[blocked_index].feature};
             if (scenario == 1) {
                 world.game.map_pixel_width = (click_goal.cell[0] + definition.footprint_x) * 16;
                 require(
@@ -410,8 +411,11 @@ void Runtime::check_enhanced_mode() {
                     "entrypoint bounds fixture did not isolate the right formation"
                 );
             } else if (scenario == 2) {
-                require(!plot.blocking_feature, "entrypoint static fixture was not clear");
-                plot.blocking_feature = true;
+                require(
+                    !sim::spatial_state::plot_feature_blocks(match_->spatial(), blocked_index),
+                    "entrypoint static fixture was not clear"
+                );
+                world.plots[blocked_index].feature = sim::feature_runtime::feature_marker;
             }
             // Every unit keeps its place in the group around the click, as
             // with Enhanced Mode off, even when that place is outside the

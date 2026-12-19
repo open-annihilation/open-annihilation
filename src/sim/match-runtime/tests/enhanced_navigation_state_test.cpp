@@ -897,7 +897,8 @@ void static_barrier_keeps_shared_route_access() {
         if (std::none_of(bridge_rows.begin(), bridge_rows.end(), [z](int32_t row) {
                 return z >= row && z < row + 4;
             }))
-            match.spatial().plots[size_t(z) * width + wall_x].blocking_feature = true;
+            match.state().plots[size_t(z) * width + wall_x].feature =
+                sim::feature_runtime::feature_marker;
     auto& unit = fixture.spawn(0, 72, 136);
     CHECK(!match.order_refused(
         match.issue_ground_move(unit.unit_index, {200 << 16, 0, 136 << 16}, false)
@@ -917,7 +918,11 @@ void static_barrier_keeps_shared_route_access() {
             auto& current = *static_cast<runtime::Match*>(context);
             if (x < 0 || z < 0 || x >= width || z >= height)
                 return 0;
-            return current.spatial().plots[size_t(z) * width + size_t(x)].blocking_feature ? 0 : 1;
+            return sim::spatial_state::plot_feature_blocks(
+                       current.spatial(), size_t(z) * width + size_t(x)
+                   )
+                       ? 0
+                       : 1;
         }
     };
     const routes::FlowContext context{0, 0, 0, 0, 1, 1};
@@ -1019,7 +1024,8 @@ void far_terrain_detour_releases_a_mature_queue() {
         if (std::none_of(bridge_rows.begin(), bridge_rows.end(), [z](int32_t row) {
                 return int32_t(z) >= row && int32_t(z) < row + bridge_depth;
             }))
-            match.spatial().plots[size_t(z) * width + wall_x].blocking_feature = true;
+            match.state().plots[size_t(z) * width + wall_x].feature =
+                sim::feature_runtime::feature_marker;
     auto& unit = fixture.spawn(0, 95, 136);
     auto& blocker = fixture.spawn(0, 104, 136);
     // Start immediately before contact so neither unit has a newer progress
@@ -1057,8 +1063,11 @@ void far_terrain_detour_releases_a_mature_queue() {
             if (x < 0 || z < 0 || uint32_t(x) >= world.terrain_width ||
                 uint32_t(z) >= world.terrain_height)
                 return 0;
-            return world.plots[size_t(z) * world.terrain_width + size_t(x)].blocking_feature ? 0
-                                                                                             : 1;
+            return sim::spatial_state::plot_feature_blocks(
+                       world, size_t(z) * world.terrain_width + size_t(x)
+                   )
+                       ? 0
+                       : 1;
         }
     };
     const routes::FlowContext context{0, 0, 0, 0, 1, 1};
@@ -1132,7 +1141,8 @@ void equivalent_shared_guides_preserve_passing_heads() {
         auto& match = *fixture.match;
         for (int32_t z = 0; z < height; ++z)
             if (!(z >= 4 && z < 8) && !(z >= 12 && z < 16))
-                match.spatial().plots[size_t(z) * width + wall_x].blocking_feature = true;
+                match.state().plots[size_t(z) * width + wall_x].feature =
+                    sim::feature_runtime::feature_marker;
         std::fill(
             match.sight_mutable().player_bits.begin(),
             match.sight_mutable().player_bits.end(),
@@ -1159,7 +1169,9 @@ void equivalent_shared_guides_preserve_passing_heads() {
                 const auto& world = static_cast<runtime::Match*>(context)->spatial();
                 if (x < 0 || z < 0 || x >= width || z >= height)
                     return 0;
-                return world.plots[size_t(z) * width + size_t(x)].blocking_feature ? 0 : 1;
+                return sim::spatial_state::plot_feature_blocks(world, size_t(z) * width + size_t(x))
+                           ? 0
+                           : 1;
             }
         };
         const routes::FlowContext context{0, 0, 0, 0, 1, 1};

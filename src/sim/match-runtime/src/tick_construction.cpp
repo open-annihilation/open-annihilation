@@ -10,21 +10,27 @@ namespace oa::sim::match_runtime {
 
 namespace {
 namespace placement = oa::sim::occupancy_shared;
-using SitePlot = sim::spatial_state::Plot;
 
-/// Reads the resolved feature flags of a building site.
+/// Reads the claim marks and the features of a building site's plots, each
+/// by its row-major index.
 struct SiteFeatures {
-    bool claimed(const SitePlot& plot) const {
-        return (plot.flags & sim::spatial_state::plot_claimed) != 0;
+    const sim::spatial_state::World& spatial;
+
+    bool claimed(std::size_t index) const {
+        return sim::spatial_state::plot_claimed_by_yard(spatial, index);
     }
 
-    bool blocking(const SitePlot& plot) const { return plot.blocking_feature; }
+    bool blocking(std::size_t index) const {
+        return sim::spatial_state::plot_feature_blocks(spatial, index);
+    }
 
-    bool indestructible(const SitePlot& plot) const { return plot.indestructible_feature; }
+    bool indestructible(std::size_t index) const {
+        return sim::spatial_state::plot_indestructible_feature(spatial, index);
+    }
 
     /// One geothermal cell is enough for the whole yard.
-    std::optional<int32_t> site_area(const SitePlot& plot) const {
-        if (plot.geo_feature)
+    std::optional<int32_t> site_area(std::size_t index) const {
+        if (sim::spatial_state::plot_geo_feature(spatial, index))
             return 1;
         return std::nullopt;
     }
@@ -109,8 +115,8 @@ std::optional<uint8_t> Match::building_site(
             waterline = definition->waterline;
     }
     // A mobile unit of the placer can move off even when hidden or skipped.
-    const auto blocked = [&](const SitePlot& plot, bool visible) {
-        const auto slot = plot.ground;
+    const auto blocked = [&](std::size_t index, bool visible) {
+        const auto slot = spatial_.plots[index].ground;
         if (slot == sim::spatial_state::no_unit || own_mobile_unit(slot, options.own_units_player))
             return false;
         if (own_units_pass && placer_moves_off(slot)) {
@@ -126,7 +132,7 @@ std::optional<uint8_t> Match::building_site(
         yard,
         {max_slope, max_water_depth, min_water_depth, waterline, yard_default_cell},
         in_sight,
-        SiteFeatures{},
+        SiteFeatures{spatial_},
         blocked
     );
 }
@@ -180,14 +186,13 @@ void Match::snap_to_build_grid(uint16_t type, FixedVec3& position) const {
 uint16_t Match::feature_word_under(
     const sim::ground_orders::Point& point, int16_t* origin_x, int16_t* origin_z
 ) const {
-    const auto& plots = spatial_.plots;
     const auto plot_index = [&](int32_t cell_x, int32_t cell_z) -> std::optional<std::size_t> {
         if (cell_x < 0 || cell_z < 0 || static_cast<uint32_t>(cell_x) >= spatial_.terrain_width ||
             static_cast<uint32_t>(cell_z) >= spatial_.terrain_height)
             return std::nullopt;
         const auto index = static_cast<std::size_t>(cell_z) * spatial_.terrain_width +
                            static_cast<std::size_t>(cell_x);
-        if (index >= plots.size())
+        if (index >= spatial_.map_plots.size())
             return std::nullopt;
         return index;
     };
@@ -196,14 +201,19 @@ uint16_t Match::feature_word_under(
     auto index = plot_index(cell_x, cell_z);
     if (!index)
         return sim::spatial_state::no_feature;
-    if (plots[*index].feature_word == sim::spatial_state::feature_continuation) {
-        cell_x = static_cast<int16_t>(cell_x - plots[*index].feature_back_x);
-        cell_z = static_cast<int16_t>(cell_z - plots[*index].feature_back_z);
+    if (sim::spatial_state::plot_feature_word(spatial_, *index) ==
+        sim::spatial_state::feature_continuation) {
+        cell_x = static_cast<int16_t>(
+            cell_x - sim::spatial_state::plot_feature_back_x(spatial_, *index)
+        );
+        cell_z = static_cast<int16_t>(
+            cell_z - sim::spatial_state::plot_feature_back_z(spatial_, *index)
+        );
         index = plot_index(cell_x, cell_z);
         if (!index)
             return sim::spatial_state::no_feature;
     }
-    const auto word = plots[*index].feature_word;
+    const auto word = sim::spatial_state::plot_feature_word(spatial_, *index);
     if (word >= sim::spatial_state::first_reserved_feature)
         return sim::spatial_state::no_feature;
     if (origin_x != nullptr)
@@ -254,16 +264,17 @@ bool Match::site_clear_for(
     const auto sea = static_cast<int32_t>(spatial_.sea_level);
     for (int32_t row = 0; row < fz; ++row) {
         for (int32_t column = 0; column < fx; ++column) {
-            const auto& plot =
-                spatial_.plots
-                    [static_cast<std::size_t>(cell_z + row) * spatial_.terrain_width +
-                     static_cast<std::size_t>(cell_x + column)];
-            if (plot.blocking_feature)
+            const auto index = static_cast<std::size_t>(cell_z + row) * spatial_.terrain_width +
+                               static_cast<std::size_t>(cell_x + column);
+            if (sim::spatial_state::plot_feature_blocks(spatial_, index))
                 return false;
-            if (plot.ground != sim::spatial_state::no_unit && plot.ground != skip_unit)
+            const auto ground = spatial_.plots[index].ground;
+            if (ground != sim::spatial_state::no_unit && ground != skip_unit)
                 return false;
-            const auto low = static_cast<int32_t>(plot.low_height);
-            const auto high = static_cast<int32_t>(plot.high_height);
+            const auto low =
+                static_cast<int32_t>(sim::spatial_state::plot_low_height(spatial_, index));
+            const auto high =
+                static_cast<int32_t>(sim::spatial_state::plot_high_height(spatial_, index));
             if (low < sea - static_cast<int32_t>(max_water_depth))
                 return false;
             if (sea - static_cast<int32_t>(min_water_depth) < high)

@@ -36,26 +36,28 @@ uint8_t classify_rectangle(
     uint8_t result = 3;
     for (int32_t row = 0; row < height; ++row)
         for (int32_t column = 0; column < width; ++column) {
-            const auto& plot = world.plots
-                                   [static_cast<std::size_t>(z + row) * world.terrain_width +
-                                    static_cast<std::size_t>(x + column)];
-            if (plot.blocking_feature)
+            const auto index = static_cast<std::size_t>(z + row) * world.terrain_width +
+                               static_cast<std::size_t>(x + column);
+            if (plot_feature_blocks(world, index))
                 return 0;
-            if (plot.ground != no_unit) {
-                if (plot.ground >= world.units.size())
+            const auto ground = world.plots[index].ground;
+            if (ground != no_unit) {
+                if (ground >= world.units.size())
                     return 0;
-                const auto& occupant = world.units[plot.ground];
+                const auto& occupant = world.units[ground];
                 if (!occupant.object_present ||
                     occupant.object_tick < movement.occupancy_before_tick)
                     return 0;
             }
-            if (static_cast<int32_t>(plot.low_height) <
+            const auto low = plot_low_height(world, index);
+            const auto high = plot_high_height(world, index);
+            if (static_cast<int32_t>(low) <
                     static_cast<int32_t>(world.sea_level) - movement.max_water_depth ||
-                static_cast<int32_t>(plot.high_height) >
+                static_cast<int32_t>(high) >
                     static_cast<int32_t>(world.sea_level) - movement.min_water_depth)
                 return 0;
-            const auto slope = static_cast<uint8_t>(plot.high_height - plot.low_height);
-            if (plot.low_height < world.sea_level) {
+            const auto slope = static_cast<uint8_t>(high - low);
+            if (low < world.sea_level) {
                 if (slope > movement.bad_water_slope) {
                     if (slope > movement.max_water_slope)
                         return 0;
@@ -82,14 +84,14 @@ uint8_t classify_movement_footprint(
             world.terrain_width ||
         uint64_t{static_cast<uint32_t>(z)} + static_cast<uint32_t>(movement.footprint_z) >=
             world.terrain_height ||
-        uint64_t{world.terrain_width} * world.terrain_height != world.plots.size())
+        !plots_cover_map(world))
         return 0;
     return classify_rectangle(movement, x, z, movement.footprint_x, movement.footprint_z, world);
 }
 
 uint8_t
 classify_movement_cell(const CellClassifier& movement, int32_t x, int32_t z, const World& world) {
-    if (static_cast<uint64_t>(world.terrain_width) * world.terrain_height != world.plots.size())
+    if (!plots_cover_map(world))
         return 0;
     auto result =
         classify_rectangle(movement, x, z, movement.footprint_x, movement.footprint_z, world);
@@ -132,27 +134,28 @@ classify_movement_cell(const CellClassifier& movement, int32_t x, int32_t z, con
 uint8_t
 classify_movement_plot(const CellClassifier& movement, int32_t x, int32_t z, const World& world) {
     if (x < 0 || z < 0 || x >= static_cast<int32_t>(world.terrain_width) ||
-        z >= static_cast<int32_t>(world.terrain_height) ||
-        static_cast<uint64_t>(world.terrain_width) * world.terrain_height != world.plots.size())
+        z >= static_cast<int32_t>(world.terrain_height) || !plots_cover_map(world))
         return 0;
-    const auto& plot =
-        world
-            .plots[static_cast<std::size_t>(z) * world.terrain_width + static_cast<std::size_t>(x)];
-    if (plot.blocking_feature)
+    const auto index =
+        static_cast<std::size_t>(z) * world.terrain_width + static_cast<std::size_t>(x);
+    if (plot_feature_blocks(world, index))
         return 0;
-    if (plot.ground != no_unit) {
-        if (plot.ground >= world.units.size())
+    const auto ground = world.plots[index].ground;
+    if (ground != no_unit) {
+        if (ground >= world.units.size())
             return 0;
-        const auto& occupant = world.units[plot.ground];
+        const auto& occupant = world.units[ground];
         if (!occupant.object_present || occupant.object_tick < movement.occupancy_before_tick)
             return 0;
     }
     const auto sea = static_cast<int32_t>(world.sea_level);
-    if (static_cast<int32_t>(plot.low_height) < sea - movement.max_water_depth ||
-        static_cast<int32_t>(plot.high_height) > sea - movement.min_water_depth)
+    const auto low = plot_low_height(world, index);
+    const auto high = plot_high_height(world, index);
+    if (static_cast<int32_t>(low) < sea - movement.max_water_depth ||
+        static_cast<int32_t>(high) > sea - movement.min_water_depth)
         return 0;
-    const auto slope = static_cast<uint8_t>(plot.high_height - plot.low_height);
-    if (plot.low_height < world.sea_level) {
+    const auto slope = static_cast<uint8_t>(high - low);
+    if (low < world.sea_level) {
         if (slope <= movement.bad_water_slope)
             return 3;
         return slope <= movement.max_water_slope ? 1 : 0;

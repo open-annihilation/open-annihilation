@@ -567,14 +567,15 @@ class StagedObserver {
             read_step_units(match, step_before_);
         else
             std::swap(step_before_, step_now_);
-        const auto& plots = match.spatial().plots;
-        plots_before_.resize(plots.size());
-        for (std::size_t plot_index = 0; plot_index < plots.size(); ++plot_index) {
-            const auto& plot = plots[plot_index];
+        const auto& spatial = match.spatial();
+        plots_before_.resize(spatial.plots.size());
+        for (std::size_t plot_index = 0; plot_index < spatial.plots.size(); ++plot_index)
             plots_before_[plot_index] = {
-                plot.ground, plot.high_height, plot.low_height, plot.blocking_feature
+                spatial.plots[plot_index].ground,
+                sim::spatial_state::plot_high_height(spatial, plot_index),
+                sim::spatial_state::plot_low_height(spatial, plot_index),
+                sim::spatial_state::plot_feature_blocks(spatial, plot_index)
             };
-        }
     }
 
     /// Tells whether a cell's heights refuse a unit, as the ground movement
@@ -614,14 +615,19 @@ class StagedObserver {
                 const auto plot_index =
                     static_cast<std::size_t>(origin[1] + row) * world.terrain_width +
                     static_cast<std::size_t>(origin[0] + column);
-                const auto& after = world.plots[plot_index];
                 const auto& before = (*view.plots_before)[plot_index];
-                if (after.blocking_feature && before.blocking_feature)
+                if (sim::spatial_state::plot_feature_blocks(world, plot_index) &&
+                    before.blocking_feature)
                     return OriginBlock::ground;
-                if (ground_refuses(*view.unit, sea_level, after.high_height, after.low_height) &&
+                if (ground_refuses(
+                        *view.unit,
+                        sea_level,
+                        sim::spatial_state::plot_high_height(world, plot_index),
+                        sim::spatial_state::plot_low_height(world, plot_index)
+                    ) &&
                     ground_refuses(*view.unit, sea_level, before.high_height, before.low_height))
                     return OriginBlock::ground;
-                const auto occupant = after.ground;
+                const auto occupant = world.plots[plot_index].ground;
                 if (occupant == sim::spatial_state::no_unit || occupant == view.id ||
                     occupant != before.ground || occupant >= view.units_now->size())
                     continue;

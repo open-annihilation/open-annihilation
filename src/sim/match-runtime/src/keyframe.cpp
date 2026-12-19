@@ -594,12 +594,17 @@ const char* KeyframeAccess::write(const Match& match, keyframe::Writer* out) {
     put_all(out, "match.spatial_buckets", match.spatial_.buckets);
     put_all(out, "match.sight_coverage", match.sight_.coverage);
     put_all(out, "match.sight_players", match.sight_.player_bits);
+    // Every other player's counts at one size, so that the keyframe's fixed
+    // sections keep their length: a player whose grid is not made yet writes
+    // the zero counts it reads. The viewpoint's counts are sight_coverage.
     for (std::size_t player = 0; player < match.other_player_coverage_.size(); ++player) {
         const std::array<char, 2> digit{static_cast<char>('0' + player), '\0'};
+        const auto& grid = match.other_player_coverage_[player];
+        const bool unmade = grid.empty() && player != match.input_.viewpoint_player;
         put_all(
             out,
             section_name("match.sight_other_", digit.data()).data(),
-            match.other_player_coverage_[player]
+            unmade ? match.uncounted_coverage_ : grid
         );
     }
     const auto cells = static_cast<std::size_t>(world.game.map_width) *
@@ -846,14 +851,18 @@ bool KeyframeAccess::read(Match& match, keyframe::Reader* in) {
         !get_all(in, "match.sight_coverage", &match.sight_.coverage) ||
         !get_all(in, "match.sight_players", &match.sight_.player_bits))
         return false;
+    // Each other player's counts go into its grid, made for the read; a grid
+    // the keyframe holds no count in is let go again, as it was not made.
     for (std::size_t player = 0; player < match.other_player_coverage_.size(); ++player) {
         const std::array<char, 2> digit{static_cast<char>('0' + player), '\0'};
-        if (!get_all(
-                in,
-                section_name("match.sight_other_", digit.data()).data(),
-                &match.other_player_coverage_[player]
-            ))
+        auto& grid = match.other_player_coverage_[player];
+        (void)Match::counted_coverage(&match, static_cast<uint8_t>(player));
+        if (!get_all(in, section_name("match.sight_other_", digit.data()).data(), &grid))
             return false;
+        if (std::all_of(grid.begin(), grid.end(), [](uint16_t count) { return count == 0; })) {
+            grid.clear();
+            grid.shrink_to_fit();
+        }
     }
     const auto cells = static_cast<std::size_t>(world.game.map_width) *
                        static_cast<std::size_t>(world.game.map_height);

@@ -96,15 +96,15 @@ FeatureTerrain feature_terrain(const formats::tdf::Block* section, std::string_v
 /// Walks the plots row by row; the metal is truncated to a byte and footprint
 /// cells off the map are skipped.
 ///
-/// @param[in,out] out prepared map whose terrain values and collision plots are painted
+/// @param[in,out] out prepared map whose terrain values are painted, under its feature plots
 /// @param map parsed TNT giving the attribute dimensions
 /// @param features resolved feature terrain indexed by feature word
 /// @quirk NaN metal is skipped, as in 3.1c.
 void paint_feature_metal(
     PreparedMap& out, const formats::tnt::Map& map, std::span<const FeatureTerrain> features
 ) {
-    for (std::size_t index = 0; index < out.collision_plots.size(); ++index) {
-        const auto feature_index = out.collision_plots[index].feature_word;
+    for (std::size_t index = 0; index < out.feature_plots.size(); ++index) {
+        const auto feature_index = out.feature_plots[index].feature_word;
         if (feature_index >= formats::tnt::value::current_feature_sentinel_floor ||
             feature_index >= features.size())
             continue;
@@ -123,8 +123,6 @@ void paint_feature_metal(
                 const auto cell = static_cast<std::size_t>(pz) * map.attribute_width +
                                   static_cast<std::size_t>(px);
                 out.terrain_values[cell].movement_cost = value;
-                if (cell < out.collision_plots.size())
-                    out.collision_plots[cell].metal = value;
             }
     }
 }
@@ -224,10 +222,10 @@ Result prepare(
         );
     PreparedMap out;
     out.terrain_values.resize(cells);
-    out.collision_plots.resize(cells);
+    out.plot_heights.resize(cells);
     occupancy_shared::plot_extrema(
         std::span{map.attributes},
-        std::span{out.collision_plots},
+        std::span{out.plot_heights},
         map.attribute_width,
         map.attribute_height,
         occupancy_shared::Boundary::include
@@ -342,30 +340,12 @@ Result prepare(
                     };
                 }
     }
+    out.feature_plots.resize(cells);
     for (std::size_t at = 0; at < cells; ++at) {
         const auto record = runtime_features[at];
-        out.collision_plots[at].feature_word = record.feature;
-        out.collision_plots[at].feature_back_x = record.back_x;
-        out.collision_plots[at].feature_back_z = record.back_z;
-        if (record.feature == 0xffffU)
-            continue;
-        if (record.feature >= 0xfffbU && record.feature != 0xfffeU) {
-            out.collision_plots[at].blocking_feature = true;
-            continue;
-        }
-        auto origin = at;
-        if (record.feature == 0xfffeU)
-            origin -= static_cast<std::size_t>(record.back_z) * map.attribute_width + record.back_x;
-        const auto feature = runtime_features[origin].feature;
-        if (feature < features.size()) {
-            out.collision_plots[at].feature_height = features[feature].height;
-            out.collision_plots[at].feature_footprint_x = features[feature].footprint_x;
-            out.collision_plots[at].feature_footprint_z = features[feature].footprint_z;
-            out.collision_plots[at].blocking_feature = features[feature].blocking;
-            out.collision_plots[at].metal_feature = features[feature].metal != 0.0F;
-            out.collision_plots[at].geo_feature = features[feature].geothermal;
-            out.collision_plots[at].indestructible_feature = features[feature].metal_overlay;
-        }
+        out.feature_plots[at].feature_word = record.feature;
+        out.feature_plots[at].feature_back_x = record.back_x;
+        out.feature_plots[at].feature_back_z = record.back_z;
     }
     // The configured map metal (scenario SurfaceMetal) applies only to the
     // current 0x2000 format and only when nonnegative. A legacy map starts each
@@ -375,12 +355,10 @@ Result prepare(
             ? static_cast<uint8_t>(configured_map_metal)
             : uint8_t{};
     for (std::size_t index = 0; index < cells; ++index) {
+        // The plot's metal overlay starts here; features paint over it next.
         out.terrain_values[index].movement_cost = map.version == formats::tnt::Version::legacy_1020
                                                       ? map.attributes[index].legacy_metal
                                                       : base;
-        // The plot's metal overlay starts there; features paint over it next.
-        if (index < out.collision_plots.size())
-            out.collision_plots[index].metal = out.terrain_values[index].movement_cost;
     }
     paint_feature_metal(out, map, features);
     out.sight_width = static_cast<int32_t>(map.attribute_width / 2U);
@@ -419,7 +397,7 @@ Result prepare(
 }
 
 uint16_t feature_word_at(
-    std::span<const CollisionPlot> plots, std::size_t index, uint32_t map_width
+    std::span<const FeaturePlot> plots, std::size_t index, uint32_t map_width
 ) noexcept {
     constexpr uint16_t empty = 0xffffU;
     constexpr uint16_t continuation = 0xfffeU;
@@ -440,7 +418,7 @@ uint16_t feature_word_at(
 uint16_t feature_at_position(
     int32_t world_x,
     int32_t world_z,
-    std::span<const CollisionPlot> plots,
+    std::span<const FeaturePlot> plots,
     int32_t map_width,
     int32_t map_height,
     std::span<const FeatureTerrain> features,

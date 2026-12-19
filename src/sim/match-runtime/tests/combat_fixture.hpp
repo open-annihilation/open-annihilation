@@ -240,8 +240,10 @@ struct Fixture {
     data::unit_definitions::UnitDefinition def;
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
-    std::vector<sim::spatial_state::Plot> collision_plots =
-        std::vector<sim::spatial_state::Plot>(256);
+    std::vector<sim::map_runtime::PlotHeights> collision_plots =
+        std::vector<sim::map_runtime::PlotHeights>(256);
+    // The loader's feature word of each plot (Options::feature_words).
+    std::vector<sim::map_runtime::FeaturePlot> feature_plots;
     std::array<sim::match_runtime::RuntimeTypeFields, 2> fields{};
     std::array<uint8_t, 1> yard{4};
     sim::combat_state::WeaponRegistry weapons;
@@ -442,8 +444,10 @@ struct Fixture {
         };
         input.effect_sequence = options.effect_sequence;
         features = options.features;
+        feature_plots.assign(collision_plots.size(), {});
         for (const auto& [plot, word] : options.feature_words)
-            collision_plots[plot].feature_word = word;
+            feature_plots[plot].feature_word = word;
+        input.feature_plots = feature_plots;
         input.feature_defs = features;
         input.feature_sequence_frame = options.feature_sequence_frame;
         mission_features = options.mission_features;

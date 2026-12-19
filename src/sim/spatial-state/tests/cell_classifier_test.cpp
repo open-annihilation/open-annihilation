@@ -45,11 +45,34 @@ uint8_t ordered_footprint(
     return result;
 }
 
+/// A reserved feature word other than a continuation: it always blocks.
+constexpr uint16_t blocking_marker = 0xfffc;
+
+/// A test world and the canonical plots it views.
+struct Board {
+    spatial::World world;
+    std::vector<oa::MapPlot> cells;
+
+    /// Gives the world `count` empty plots and canonical plots with no feature.
+    ///
+    /// @param count plots
+    void resize(std::size_t count) {
+        world.plots.assign(count, {});
+        oa::MapPlot blank{};
+        blank.feature = spatial::no_feature;
+        cells.assign(count, blank);
+        world.map_plots = cells;
+    }
+};
+
 /// Restores clear level plots without changing the world's dimensions or units.
-void clear_plots(spatial::World& world, uint8_t height = 20) {
-    for (auto& plot : world.plots) {
+void clear_plots(Board& board, uint8_t height = 20) {
+    for (auto& plot : board.world.plots)
         plot = {};
-        plot.low_height = plot.high_height = height;
+    for (auto& cell : board.cells) {
+        cell = {};
+        cell.feature = spatial::no_feature;
+        cell.low_height = cell.high_height = height;
     }
 }
 
@@ -65,14 +88,15 @@ void compare_footprint(
 
 /// Keeps scanning after a slow plot so a later blocked plot still wins.
 void test_footprint_order_and_perimeter() {
-    spatial::World world;
+    Board board;
+    auto& world = board.world;
     world.terrain_width = world.terrain_height = 8;
-    world.plots.resize(64);
+    board.resize(64);
     world.sea_level = 20;
-    clear_plots(world);
+    clear_plots(board);
     spatial::CellClassifier movement{2, 2, 10, -10, 6, 3, 8, 4, 70};
-    world.plots[2 * 8 + 2].high_height = 24;
-    world.plots[3 * 8 + 3].blocking_feature = true;
+    board.cells[2 * 8 + 2].high_height = 24;
+    board.cells[3 * 8 + 3].feature = blocking_marker;
     require(
         spatial::classify_movement_plot(movement, 2, 2, world) == 1,
         "the first footprint plot is slow"
@@ -82,13 +106,13 @@ void test_footprint_order_and_perimeter() {
         "a later blocked plot overrides the first slow plot"
     );
     compare_footprint(movement, 2, 2, world);
-    world.plots[3 * 8 + 3].blocking_feature = false;
+    board.cells[3 * 8 + 3].feature = spatial::no_feature;
     require(
         spatial::classify_movement_footprint(movement, 2, 2, world) == 1,
         "a wholly passable footprint retains its slow class"
     );
-    clear_plots(world);
-    world.plots[1 * 8 + 2].blocking_feature = true;
+    clear_plots(board);
+    board.cells[1 * 8 + 2].feature = blocking_marker;
     require(
         spatial::classify_movement_footprint(movement, 2, 2, world) == 3,
         "a perimeter obstacle does not enter the footprint class"
@@ -101,7 +125,7 @@ void test_footprint_order_and_perimeter() {
         spatial::classify_movement_footprint(movement, 0, 2, world) == 3,
         "a missing perimeter does not slow the actual footprint"
     );
-    clear_plots(world);
+    clear_plots(board);
     require(
         spatial::classify_movement_footprint(movement, 5, 5, world) == 3,
         "a footprint before the last row and column is clear"
@@ -115,11 +139,12 @@ void test_footprint_order_and_perimeter() {
 
 /// Preserves object-age, missing-object and invalid-occupant rules.
 void test_footprint_occupants() {
-    spatial::World world;
+    Board board;
+    auto& world = board.world;
     world.terrain_width = world.terrain_height = 8;
-    world.plots.resize(64);
+    board.resize(64);
     world.sea_level = 20;
-    clear_plots(world);
+    clear_plots(board);
     std::array<spatial::Unit, 3> units{};
     world.units = units;
     auto& plot = world.plots[3 * 8 + 3];
@@ -172,9 +197,10 @@ void test_footprint_occupants() {
 
 /// Exercises exact depth and slope thresholds, including wrapped height differences.
 void test_footprint_terrain_thresholds() {
-    spatial::World world;
+    Board board;
+    auto& world = board.world;
     world.terrain_width = world.terrain_height = 8;
-    world.plots.resize(64);
+    board.resize(64);
     world.sea_level = 20;
     spatial::CellClassifier movement{1, 1, 10, -10, 6, 3, 8, 4, 70};
 
@@ -197,8 +223,8 @@ void test_footprint_terrain_thresholds() {
              TerrainCase{30, 31, 0},
              TerrainCase{20, 19, 0},
          }) {
-        clear_plots(world);
-        auto& plot = world.plots[2 * 8 + 2];
+        clear_plots(board);
+        auto& plot = board.cells[2 * 8 + 2];
         plot.low_height = terrain.low;
         plot.high_height = terrain.high;
         compare_footprint(movement, 2, 2, world);
@@ -218,7 +244,7 @@ void test_footprint_terrain_thresholds() {
             movement.max_water_depth = depth;
             movement.min_water_depth = static_cast<int16_t>(-int32_t(depth) - 1);
             for (const uint8_t low : {uint8_t{0}, uint8_t{19}, uint8_t{20}, uint8_t{255}}) {
-                clear_plots(world, low);
+                clear_plots(board, low);
                 compare_footprint(movement, 2, 2, world);
             }
         }
@@ -227,11 +253,12 @@ void test_footprint_terrain_thresholds() {
 
 /// Rejects invalid shape, size and coordinate inputs before touching plots.
 void test_footprint_malformed_bounds() {
-    spatial::World world;
+    Board board;
+    auto& world = board.world;
     world.terrain_width = world.terrain_height = 8;
-    world.plots.resize(64);
+    board.resize(64);
     world.sea_level = 20;
-    clear_plots(world);
+    clear_plots(board);
     spatial::CellClassifier movement{1, 1, 10, -10, 6, 3, 8, 4, 70};
     for (const auto coordinate :
          {std::numeric_limits<int32_t>::min(), -1, 7, 8, std::numeric_limits<int32_t>::max()}) {
@@ -263,6 +290,8 @@ void test_footprint_malformed_bounds() {
         );
         movement.footprint_z = 1;
     }
+    // The spatial plots alone change size: the two tables no longer cover
+    // the map.
     for (const size_t count : {size_t{0}, size_t{63}, size_t{65}}) {
         world.plots.resize(count);
         compare_footprint(movement, 2, 2, world);
@@ -304,23 +333,27 @@ void test_footprint_differential_patterns() {
     units[2].object_tick = 69;
     units[3].object_tick = 70;
     units[4].object_tick = 71;
-    spatial::World world;
+    Board board;
+    auto& world = board.world;
     world.terrain_width = 18;
     world.terrain_height = 17;
-    world.plots.resize(18 * 17);
+    board.resize(18 * 17);
     world.units = units;
     world.tick = 12'345;
     uint32_t pattern = 0x7c3142a9;
     for (uint32_t variant = 0; variant < 8; ++variant) {
         world.sea_level = variant < 3 ? 20 : static_cast<uint8_t>(next_pattern(pattern));
-        for (auto& plot : world.plots) {
+        for (std::size_t index = 0; index < world.plots.size(); ++index) {
+            auto& plot = world.plots[index];
+            auto& cell = board.cells[index];
             plot = {};
+            cell = {};
             const auto bits = next_pattern(pattern);
-            plot.blocking_feature = variant >= 3 && bits % 97 == 0;
+            cell.feature = variant >= 3 && bits % 97 == 0 ? blocking_marker : spatial::no_feature;
             plot.ground = variant >= 3 && bits % 31 == 0 ? (bits >> 8) % 7 : spatial::no_unit;
-            plot.low_height = variant < 3 ? world.sea_level : static_cast<uint8_t>(bits >> 16);
+            cell.low_height = variant < 3 ? world.sea_level : static_cast<uint8_t>(bits >> 16);
             const auto slope = variant == 0 ? 0 : variant == 1 ? 4 : bits % (variant == 2 ? 7 : 11);
-            plot.high_height = static_cast<uint8_t>(plot.low_height + slope);
+            cell.high_height = static_cast<uint8_t>(cell.low_height + slope);
         }
         spatial::CellClassifier movement{
             1,
@@ -357,32 +390,33 @@ int main() {
         std::vector<spatial::Unit> units(3);
         units[1].id = 1;
         units[2].id = 2;
-        spatial::World world;
+        Board board;
+        auto& world = board.world;
         world.terrain_width = 8;
         world.terrain_height = 8;
-        world.plots.resize(64);
+        board.resize(64);
         world.units = units;
         world.sea_level = 20;
-        for (auto& plot : world.plots) {
-            plot.low_height = 20;
-            plot.high_height = 20;
+        for (auto& cell : board.cells) {
+            cell.low_height = 20;
+            cell.high_height = 20;
         }
         spatial::CellClassifier movement{2, 2, 10, -10, 6, 3, 8, 4, 70};
         require(
             spatial::classify_movement_cell(movement, 2, 2, world) == 3, "clear footprint/perimeter"
         );
-        world.plots[2 * 8 + 2].high_height = 24;
+        board.cells[2 * 8 + 2].high_height = 24;
         require(
             spatial::classify_movement_cell(movement, 2, 2, world) == 1, "preferred land slope band"
         );
-        world.plots[2 * 8 + 2].high_height = 27;
+        board.cells[2 * 8 + 2].high_height = 27;
         require(spatial::classify_movement_cell(movement, 2, 2, world) == 0, "maximum land slope");
-        world.plots[2 * 8 + 2].high_height = 20;
-        world.plots[1 * 8 + 2].high_height = 24;
+        board.cells[2 * 8 + 2].high_height = 20;
+        board.cells[1 * 8 + 2].high_height = 24;
         require(
             spatial::classify_movement_cell(movement, 2, 2, world) == 1, "perimeter degradation"
         );
-        world.plots[1 * 8 + 2].high_height = 20;
+        board.cells[1 * 8 + 2].high_height = 20;
         world.plots[2 * 8 + 2].ground = 1;
         units[1].object_present = true;
         units[1].object_tick = 69;
@@ -398,9 +432,9 @@ int main() {
             "occupant without object blocks"
         );
         world.plots[2 * 8 + 2].ground = 0;
-        world.plots[2 * 8 + 2].blocking_feature = true;
+        board.cells[2 * 8 + 2].feature = blocking_marker;
         require(spatial::classify_movement_cell(movement, 2, 2, world) == 0, "blocking feature");
-        world.plots[2 * 8 + 2].blocking_feature = false;
+        board.cells[2 * 8 + 2].feature = spatial::no_feature;
         require(
             spatial::classify_movement_cell(movement, 0, 2, world) == 1,
             "missing perimeter is class one"
@@ -408,19 +442,20 @@ int main() {
         require(
             spatial::classify_movement_cell(movement, 7, 2, world) == 0, "footprint outside map"
         );
-        world.plots[2 * 8 + 2].low_height = 19;
-        world.plots[2 * 8 + 2].high_height = 24;
+        board.cells[2 * 8 + 2].low_height = 19;
+        board.cells[2 * 8 + 2].high_height = 24;
         require(
             spatial::classify_movement_cell(movement, 2, 2, world) == 1,
             "preferred underwater slope band"
         );
-        world.plots[2 * 8 + 2].high_height = 28;
+        board.cells[2 * 8 + 2].high_height = 28;
         require(
             spatial::classify_movement_cell(movement, 2, 2, world) == 0, "maximum underwater slope"
         );
 
         // Single-plot class used by the whole-map build.
-        auto& plot = world.plots[2 * 8 + 2];
+        auto& plot = board.cells[2 * 8 + 2];
+        auto& occupant = world.plots[2 * 8 + 2];
         require(
             spatial::classify_movement_plot(movement, 2, 2, world) == 0,
             "plot: maximum underwater slope"
@@ -452,7 +487,7 @@ int main() {
         plot.high_height = 31;
         require(spatial::classify_movement_plot(movement, 2, 2, world) == 0, "plot: too shallow");
         plot.high_height = 20;
-        plot.ground = 1;
+        occupant.ground = 1;
         units[1].object_present = true;
         units[1].object_tick = 69;
         require(
@@ -463,17 +498,17 @@ int main() {
             spatial::classify_movement_plot(movement, 2, 2, world) == 3,
             "plot: recent occupant is ignored"
         );
-        plot.ground = 2;
+        occupant.ground = 2;
         require(
             spatial::classify_movement_plot(movement, 2, 2, world) == 0,
             "plot: occupant without object blocks"
         );
-        plot.ground = 0;
-        plot.blocking_feature = true;
+        occupant.ground = 0;
+        plot.feature = blocking_marker;
         require(
             spatial::classify_movement_plot(movement, 2, 2, world) == 0, "plot: blocking feature"
         );
-        plot.blocking_feature = false;
+        plot.feature = spatial::no_feature;
         require(spatial::classify_movement_plot(movement, 8, 2, world) == 0, "plot: outside map");
         require(
             spatial::classify_movement_plot(movement, -1, 2, world) == 0, "plot: negative cell"
