@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,9 +63,13 @@ def ppm_pixel(data, x, y):
 
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
           region=None, preferences=None, preferences_file=None, size=(640, 480), menu=None,
-          timeout=60, pixel=None, without=(), extra=(), label_box=None):
-    """Pin the entire native PPM and verify the matching report from this run."""
-    with tempfile.TemporaryDirectory() as folder:
+          timeout=60, pixel=None, without=(), extra=(), label_box=None, profile_home=None):
+    """Pin the entire native PPM and verify the matching report from this run.
+
+    profile_home reuses one directory. The caller removes it.
+    """
+    folder = tempfile.mkdtemp() if profile_home is None else os.fspath(profile_home)
+    try:
         home = Path(folder)
         picture = home / "frame.ppm"
         inputs = home / "events.json"
@@ -137,3 +142,6 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
             sys.exit(f"{name} frame {actual} differs from {digest}\n{report}")
         print(name, actual)
         return report
+    finally:
+        if profile_home is None:
+            shutil.rmtree(folder, ignore_errors=True)

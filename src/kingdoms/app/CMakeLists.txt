@@ -911,6 +911,9 @@ Ticks run: 3000 of 3000.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-keys ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --keys
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-custom-key ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --custom-key
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-key-families ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)

@@ -52,6 +52,7 @@ struct MenuEvent {
     bool primary{};           ///< Control or Command was held for this key
     bool finger{};            ///< the press, release or move came from a finger
     bool released{};          ///< a gamepad button came up (kind stays pad)
+    bool shift{};             ///< Shift was held for this key
 };
 
 } // namespace oa::kingdoms::app

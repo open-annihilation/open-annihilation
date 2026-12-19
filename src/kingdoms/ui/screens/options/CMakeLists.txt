@@ -6,7 +6,7 @@ add_library(oa::kingdoms::ui::screens_options ALIAS oa-kingdoms-ui-screens-optio
 target_include_directories(oa-kingdoms-ui-screens-options PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-screens-options
   PUBLIC oa-formats-hpi oa-formats-gui oa-kingdoms-platform oa-platform-display-modes
-  PRIVATE oa-kingdoms-data-defs-misc oa-kingdoms-data-languages oa-kingdoms-ui-text
+  PRIVATE oa-platform-shims oa-kingdoms-data-defs-misc oa-kingdoms-data-languages oa-kingdoms-ui-text
     oa-kingdoms-ui-gui oa-kingdoms-ui-frontend oa-options)
 target_compile_features(oa-kingdoms-ui-screens-options PUBLIC cxx_std_20)
 

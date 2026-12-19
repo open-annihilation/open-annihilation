@@ -61,6 +61,8 @@ struct Runtime {
     ~Runtime();
 
     std::filesystem::path folder{};
+    /// The player's Keys.tdf. Its directory holds that file alone.
+    std::filesystem::path custom_keys{};
     /// Preferences selected for this run, or the player's own file when absent.
     std::optional<std::filesystem::path> preferences_file{};
     /// Bare language word from the command line. Empty when the command named none.

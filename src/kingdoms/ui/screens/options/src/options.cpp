@@ -5,6 +5,7 @@
 #include "control_pool.hpp"
 #include "defaults.hpp"
 #include "oa/kingdoms/data/defs_misc.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/text/captions.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
@@ -23,7 +24,11 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <fstream>
+#include <iterator>
+#include <span>
 #include <stdexcept>
+#include <system_error>
 #include <utility>
 
 namespace oa::kingdoms::ui::screens_options {
@@ -97,6 +102,40 @@ bool contains(const Window& w, int x, int y) {
 
 } // namespace
 
+int32_t battle_binding_code(int32_t key, bool shift, bool control, bool alt) noexcept {
+    constexpr int32_t pause = 0x40000048;
+    constexpr int32_t pause_binding = 407;
+    constexpr int32_t first_function = 256;
+    constexpr int32_t shifted_function = 268;
+    constexpr int32_t controlled_function = 281;
+    constexpr int32_t combined_function = 293;
+    constexpr int32_t first_control = 305;
+    constexpr int32_t first_both = 331;
+    constexpr int32_t ctrl_digit = 357;
+    constexpr int32_t ctrl_shift_digit = 367;
+    constexpr int32_t alt_digit = 377;
+    constexpr int32_t alt_shift_digit = 387;
+    if (key == pause)
+        return pause_binding;
+    if (key >= function_key_1 && key < function_key_1 + 12) {
+        const int32_t first = control ? (shift ? combined_function : controlled_function)
+                                      : (shift ? shifted_function : first_function);
+        return first + (key - function_key_1);
+    }
+    if (key >= '0' && key <= '9') {
+        if (alt)
+            return (shift ? alt_shift_digit : alt_digit) + (key - '0');
+        if (control)
+            return (shift ? ctrl_shift_digit : ctrl_digit) + (key - '0');
+        return key;
+    }
+    if (key >= 'a' && key <= 'z') {
+        const int32_t first = control ? (shift ? first_both : first_control) : (shift ? 'A' : 'a');
+        return first + (key - 'a');
+    }
+    return key;
+}
+
 std::optional<Size> saved_size(const platform::Options& preferences) {
     constexpr uint32_t longest = 8192;
     const auto width = preferences.stored_dword("VisualOptions", "InGameScreenWidth");
@@ -139,34 +178,333 @@ void bind_music(frontend::MusicMenu& page, Ref options, const screens::ScreenHoo
 }
 
 namespace {
+
+/// One schema key and the command text the file gave it.
+struct CustomKey {
+    int32_t code{};
+    std::string name;
+    std::string command;
+    bool changed{};
+};
+
+std::string key_text_from(const oa::AssetData& file) {
+    return {reinterpret_cast<const char*>(file.bytes.data()), file.bytes.size()};
+}
+
+/// The installed keys file. An empty result means the installation has none.
+/// A loose player file is preferred, which is what a battle reads.
+std::string installed_key_text(const AssetStore& store) {
+    auto file = store.read_if_present("Keys.tdf", oa::LoosePolicy::prefer_loose);
+    if (!file || file->bytes.empty())
+        file = store.read_if_present("gamedata/keys.tdf");
+    if (!file || file->bytes.empty())
+        return {};
+    return key_text_from(*file);
+}
+
+/// The installation's key file, ignoring a loose player file of the same name.
+std::string archived_key_text(const AssetStore& store) {
+    auto file = store.read_if_present("gamedata/keys.tdf");
+    if (!file || file->bytes.empty())
+        return {};
+    return key_text_from(*file);
+}
+
+/// Every byte of a file, or empty when it cannot be read or holds nothing.
+std::string file_bytes(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input)
+        return {};
+    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+
+char fold_key(unsigned char byte) {
+    if (byte >= 'A' && byte <= 'Z')
+        return static_cast<char>(byte - 'A' + 'a');
+    return static_cast<char>(byte);
+}
+
+bool key_name_char(unsigned char byte) {
+    return (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') ||
+           (byte >= '0' && byte <= '9') || byte == '_';
+}
+
+bool same_key_name(std::string_view text, size_t begin, size_t end, std::string_view name) {
+    if (end - begin != name.size())
+        return false;
+    for (size_t i = 0; i < name.size(); ++i)
+        if (fold_key(static_cast<unsigned char>(text[begin + i])) !=
+            fold_key(static_cast<unsigned char>(name[i])))
+            return false;
+    return true;
+}
+
+/// Skips a line or block comment when `text[index]` starts one.
+/// @return the index after the comment mark, or `index` when there is none
+size_t skip_key_comment(std::string_view text, size_t index, bool& line, bool& block) {
+    if (line || block || index + 1 >= text.size() || text[index] != '/')
+        return index;
+    if (text[index + 1] == '/') {
+        line = true;
+        return index + 2;
+    }
+    if (text[index + 1] == '*') {
+        block = true;
+        return index + 2;
+    }
+    return index;
+}
+
+/// Replaces one key's value inside `[CUSTOMKEYS]`, or inserts the key before the
+/// block's closing brace. Every other byte, including comments, stays.
+/// @return false when the file has no custom-keys block to edit
+bool edit_custom_key(std::string& text, std::string_view name, std::string_view value) {
+    const size_t count = text.size();
+    bool line = false;
+    bool block = false;
+    size_t header = std::string::npos;
+    for (size_t i = 0; i < count; ++i) {
+        const char byte = text[i];
+        if (line) {
+            if (byte == '\n')
+                line = false;
+            continue;
+        }
+        if (block) {
+            if (byte == '*' && i + 1 < count && text[i + 1] == '/') {
+                block = false;
+                ++i;
+            }
+            continue;
+        }
+        const size_t next = skip_key_comment(text, i, line, block);
+        if (next != i) {
+            i = next - 1;
+            continue;
+        }
+        if (byte != '[')
+            continue;
+        size_t end = i + 1;
+        while (end < count && text[end] != ']' && text[end] != '\n')
+            ++end;
+        if (end >= count || text[end] != ']')
+            continue;
+        std::string_view section(text.data() + i + 1, end - (i + 1));
+        while (!section.empty() && (section.front() == ' ' || section.front() == '\t'))
+            section.remove_prefix(1);
+        while (!section.empty() && (section.back() == ' ' || section.back() == '\t'))
+            section.remove_suffix(1);
+        static constexpr char kSection[] = "customkeys";
+        bool match = section.size() == sizeof(kSection) - 1;
+        for (size_t s = 0; match && s < section.size(); ++s)
+            match = fold_key(static_cast<unsigned char>(section[s])) == kSection[s];
+        if (match) {
+            header = end + 1;
+            break;
+        }
+        i = end;
+    }
+    if (header == std::string::npos)
+        return false;
+
+    line = false;
+    block = false;
+    size_t open = std::string::npos;
+    for (size_t i = header; i < count; ++i) {
+        const char byte = text[i];
+        if (line) {
+            if (byte == '\n')
+                line = false;
+            continue;
+        }
+        if (block) {
+            if (byte == '*' && i + 1 < count && text[i + 1] == '/') {
+                block = false;
+                ++i;
+            }
+            continue;
+        }
+        const size_t next = skip_key_comment(text, i, line, block);
+        if (next != i) {
+            i = next - 1;
+            continue;
+        }
+        if (byte == '{') {
+            open = i;
+            break;
+        }
+    }
+    if (open == std::string::npos)
+        return false;
+
+    line = false;
+    block = false;
+    int depth = 1;
+    size_t close = std::string::npos;
+    size_t equals = std::string::npos;
+    size_t semicolon = std::string::npos;
+    for (size_t i = open + 1; i < count && close == std::string::npos;) {
+        const char byte = text[i];
+        if (line) {
+            if (byte == '\n')
+                line = false;
+            ++i;
+            continue;
+        }
+        if (block) {
+            if (byte == '*' && i + 1 < count && text[i + 1] == '/') {
+                block = false;
+                i += 2;
+                continue;
+            }
+            ++i;
+            continue;
+        }
+        const size_t next = skip_key_comment(text, i, line, block);
+        if (next != i) {
+            i = next;
+            continue;
+        }
+        if (byte == '{') {
+            ++depth;
+            ++i;
+            continue;
+        }
+        if (byte == '}') {
+            --depth;
+            if (depth == 0)
+                close = i;
+            else
+                ++i;
+            continue;
+        }
+        if (depth == 1 && key_name_char(static_cast<unsigned char>(byte))) {
+            const size_t begin = i;
+            while (i < count && key_name_char(static_cast<unsigned char>(text[i])))
+                ++i;
+            const size_t end = i;
+            while (i < count && (text[i] == ' ' || text[i] == '\t'))
+                ++i;
+            if (i >= count || text[i] != '=')
+                continue;
+            const size_t mark = i;
+            ++i;
+            bool value_line = false;
+            bool value_block = false;
+            size_t stop = std::string::npos;
+            while (i < count) {
+                const char value_byte = text[i];
+                if (value_line) {
+                    if (value_byte == '\n')
+                        break;
+                    ++i;
+                    continue;
+                }
+                if (value_block) {
+                    if (value_byte == '*' && i + 1 < count && text[i + 1] == '/') {
+                        value_block = false;
+                        i += 2;
+                        continue;
+                    }
+                    ++i;
+                    continue;
+                }
+                const size_t value_next = skip_key_comment(text, i, value_line, value_block);
+                if (value_next != i) {
+                    i = value_next;
+                    continue;
+                }
+                if (value_byte == ';') {
+                    stop = i;
+                    break;
+                }
+                if (value_byte == '\n')
+                    break;
+                ++i;
+            }
+            if (stop != std::string::npos && same_key_name(text, begin, end, name)) {
+                equals = mark;
+                semicolon = stop;
+            }
+            if (stop != std::string::npos)
+                i = stop + 1;
+            continue;
+        }
+        ++i;
+    }
+    if (close == std::string::npos)
+        return false;
+    if (equals != std::string::npos) {
+        text.replace(equals + 1, semicolon - (equals + 1), std::string(" ") + std::string(value));
+        return true;
+    }
+    const std::string inserted = "\n\t" + std::string(name) + " = " + std::string(value) + ";";
+    text.insert(close, inserted);
+    return true;
+}
+
 /// Owns the key descriptions for one information dialog.
 struct Information {
     AssetStore& assets;
-    frontend::GameInformation& dialog;
+    frontend::GameInformation* dialog{};
     std::vector<Row> bindings{};
+    std::vector<CustomKey> custom{};
     std::string phrase;
     Ref pattern{};
     Row line{};
     alignas(fonts::FontHandlerWords) KingdomsFontHandler font{};
     fonts::FontHostStore metrics{};
 
-    Information(AssetStore& store, frontend::GameInformation& shell)
+    Information(AssetStore& store, frontend::GameInformation* shell)
         : assets(store), dialog(shell) {}
 
+    /// Set when the player's file is present and is not a key file. The page
+    /// then shows the installed bindings and must not replace the file.
+    bool blocked{};
+    std::string problem{};
+
     /// The list walks key codes below the table count, skipping unassigned codes.
-    /// The player's file takes precedence over the installation's default file.
-    void read_bindings(const languages::TranslationTable& captions) {
-        auto file = assets.read_if_present("Keys.tdf", oa::LoosePolicy::prefer_loose);
-        if (!file)
-            file = assets.read_if_present("gamedata/keys.tdf");
+    /// A readable player file takes precedence. A player file that is not a key
+    /// file leaves `blocked` set and shows the installed bindings instead.
+    void read_bindings(
+        const languages::TranslationTable& captions, const std::filesystem::path& player
+    ) {
+        problem.clear();
+        blocked = false;
+        std::string text;
+        if (!player.empty()) {
+            std::error_code error;
+            if (std::filesystem::is_regular_file(player, error)) {
+                std::string loaded = file_bytes(player);
+                if (!loaded.empty()) {
+                    data::defs_misc::KeyCommands probe;
+                    if (!data::defs_misc::read_key_commands(loaded, &probe) ||
+                        !probe.section_present) {
+                        problem = "Could not read the key file.";
+                        blocked = true;
+                    } else
+                        text = std::move(loaded);
+                }
+            }
+        }
         data::defs_misc::KeyCommands commands;
-        if (!file || file->bytes.empty() ||
-            !data::defs_misc::read_key_commands(
-                {reinterpret_cast<const char*>(file->bytes.data()), file->bytes.size()}, &commands
-            ))
+        if (text.empty()) {
+            // A bad player file is also the first loose Keys.tdf. Read the
+            // installation's copy from its own path instead of that file.
+            text = blocked ? archived_key_text(assets) : installed_key_text(assets);
+            if (text.empty() || !data::defs_misc::read_key_commands(text, &commands))
+                throw std::runtime_error("Invalid Kingdoms key commands.");
+        } else if (!data::defs_misc::read_key_commands(text, &commands))
             throw std::runtime_error("Invalid Kingdoms key commands.");
+        custom.clear();
+        custom.reserve(commands.bindings.size());
         bindings.assign(commands.bindings.size(), Row{});
         for (const auto& key : commands.bindings) {
+            custom.push_back(
+                CustomKey{
+                    key.code, std::string(key.name), key.command_set ? key.command : std::string{}
+                }
+            );
             auto index = static_cast<size_t>(key.code);
             if (key.command_set && index < bindings.size())
                 bindings[index] = {
@@ -208,6 +546,23 @@ struct Screen::Impl {
     const char* lookup(const char* id) const { return languages::translate(&captions, id); }
 
     platform::Options* preferences{};
+    /// The player's Keys.tdf. Empty on the information preview, which does not save.
+    std::filesystem::path player_keys{};
+    /// The key bindings page built for Settings. Zero on the installed dialogs.
+    Ref keys_host{};
+    /// Status line on the key bindings page.
+    Ref status_id{};
+    /// Help line for the key page. The help scan reads 127 bytes, and this page
+    /// is not an options control with an installed help caption.
+    std::array<char, screens::k_help_chars + 1> help_words{};
+    /// The player's key file is present and is not a key file, so Confirm must not write.
+    bool keys_blocked{};
+    /// Command copied from the first key, waiting for the key that should run it.
+    std::string armed_command{};
+    std::string note{};
+    bool keys_dirty{};
+    /// A write replaced the player's key file during this page.
+    bool keys_written{};
     ControlPool pool{};
     gui::DesktopRecords desk{};
     frontend::OptionsHooks hooks{};
@@ -303,6 +658,13 @@ struct Screen::Impl {
     void state(Ref id, int value) { ops::window_set_state(&win(id), value, access()); }
 
     void label(Ref id, const std::string& text) { caption(widget(id), text); }
+
+    /// Shows one line on the key page and records it for the host's report.
+    void set_status(const std::string& text) {
+        note = text;
+        if (status_id)
+            label(status_id, text);
+    }
 
     std::string shown_line(const char* id) const {
         const char* word = id == nullptr ? "" : lookup(id);
@@ -569,12 +931,190 @@ struct Screen::Impl {
     }
 
     void open_panel(Window& w, Widget item) {
-        const auto guide =
-            information ? require(information->dialog.window, "PanelPlacementGuide", "GroupBox")
-                        : require(dialog.window, "PlaceHolderForOptionPages", "GroupBox");
+        Window& host = keys_host                            ? win(keys_host)
+                       : information && information->dialog ? information->dialog->window
+                                                            : dialog.window;
+        const char* guide_name = keys_host || (information && information->dialog)
+                                     ? "PanelPlacementGuide"
+                                     : "PlaceHolderForOptionPages";
+        const auto guide = require(host, guide_name, "GroupBox");
         const int dx = win(guide).left - item.x;
         const int dy = win(guide).top - item.y;
         add(std::move(item), guide, dx, dy, pool.ref(&w));
+    }
+
+    /// The player's file when it already holds keys, otherwise the installation's.
+    std::string source_key_text() const {
+        if (!player_keys.empty()) {
+            std::error_code error;
+            if (std::filesystem::is_regular_file(player_keys, error)) {
+                std::string loaded = file_bytes(player_keys);
+                if (!loaded.empty())
+                    return loaded;
+            }
+        }
+        return installed_key_text(store);
+    }
+
+    /// The words the key page shows for a command.
+    std::string caption_of(const std::string& command) {
+        if (command.empty())
+            return {};
+        char* expanded = screens::expand_key_phrase(command.c_str(), menu, panels);
+        const std::string shown = expanded == nullptr ? command : std::string(expanded);
+        if (expanded != nullptr)
+            panels.release_phrase(this, expanded);
+        return shown;
+    }
+
+    /// Brings one list row to the bottom of the visible page. Later rows fill the
+    /// view, so a row with nothing after it stays the last line that fits.
+    void scroll_binding(int32_t index) {
+        if (!dialog.current)
+            return;
+        auto& page = pool.get<screens::KeyBindingsPage>(dialog.current);
+        Window* list_window = find(page.help.window, "KeyMapList", "ListBox");
+        if (list_window == nullptr)
+            return;
+        auto& list = pool.get<KingdomsListBox>(pool.ref(list_window));
+        access().set_list_top(&list, index);
+        ops::list_layout(&list, access());
+    }
+
+    /// Adds one binding the page skipped because the key was empty, and shows it.
+    std::string append_binding_row(const std::string& label, const std::string& command) {
+        auto& page = pool.get<screens::KeyBindingsPage>(dialog.current);
+        char* expanded = screens::expand_key_phrase(command.c_str(), menu, panels);
+        const std::string shown = expanded == nullptr ? command : std::string(expanded);
+        const auto before = static_cast<int32_t>(rows.size());
+        screens::ui_fill_key_binding_row(
+            page, label.empty() ? nullptr : label.c_str(), expanded, panels
+        );
+        if (expanded != nullptr)
+            panels.release_phrase(this, expanded);
+        Window* list_window = find(page.help.window, "KeyMapList", "ListBox");
+        if (list_window == nullptr || !information)
+            return shown;
+        auto& list = pool.get<KingdomsListBox>(pool.ref(list_window));
+        auto& pattern = win(information->pattern);
+        const auto added = static_cast<int32_t>(rows.size()) - before;
+        for (int32_t extra = 0; extra < added; ++extra) {
+            auto& row = win(pool.make<Window>());
+            row.parent = pool.ref(&list.window);
+            row.name = pattern.name;
+            row.width = pattern.width;
+            row.height = pattern.height;
+            access().add_child(&list.window, &row);
+        }
+        const int32_t index = list.item_count > 0 ? list.item_count - 1 : 0;
+        access().set_list_top(&list, index);
+        ops::list_layout(&list, access());
+        return shown;
+    }
+
+    /// Writes changed keys into the player's file. A failure leaves that file
+    /// untouched and keeps the page open. Nothing is called saved unless the
+    /// file was replaced. A command still waiting for a key is cleared.
+    /// @return false when the page must stay open
+    bool confirm_keys() {
+        if (keys_blocked) {
+            if (information && !information->problem.empty())
+                set_status(information->problem);
+            else
+                set_status("Could not read the key file.");
+            return false;
+        }
+        if (!keys_dirty || !information) {
+            if (!armed_command.empty()) {
+                armed_command.clear();
+                set_status("Press a key, then the key that should do the same");
+            }
+            return true;
+        }
+        if (player_keys.empty()) {
+            set_status("Could not save the key file.");
+            return false;
+        }
+        std::string text = source_key_text();
+        if (text.empty()) {
+            set_status("Could not save the key file.");
+            return false;
+        }
+        for (const auto& key : information->custom) {
+            if (!key.changed)
+                continue;
+            if (!edit_custom_key(text, key.name, key.command)) {
+                set_status("Could not save the key file.");
+                return false;
+            }
+        }
+        const auto bytes =
+            std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size());
+        std::string error;
+        if (!oa::platform::replace_file(player_keys, bytes, &error)) {
+            set_status("Could not save the key file.");
+            return false;
+        }
+        keys_dirty = false;
+        keys_written = true;
+        armed_command.clear();
+        for (auto& key : information->custom)
+            key.changed = false;
+        set_status("Keys saved");
+        return true;
+    }
+
+    /// The first key that holds a command is waiting. The next key is given it.
+    /// A custom key replaces only that key's own binding.
+    bool offer_binding(int32_t code) {
+        if (!keys_host || page_name != "keybindings" || !information)
+            return false;
+        CustomKey* row = nullptr;
+        for (auto& key : information->custom)
+            if (key.code == code)
+                row = &key;
+        if (row == nullptr)
+            return false;
+        if (armed_command.empty()) {
+            if (!row->command.empty()) {
+                armed_command = row->command;
+                set_status("Press a key for " + caption_of(row->command));
+            }
+            return true;
+        }
+        if (row->command == armed_command) {
+            armed_command.clear();
+            return true;
+        }
+        row->command = armed_command;
+        row->changed = true;
+        keys_dirty = true;
+        const auto index = static_cast<size_t>(row->code);
+        bool existed = false;
+        size_t shown_at = 0;
+        if (index < information->bindings.size() && !information->bindings[index].right.empty()) {
+            existed = true;
+            for (size_t earlier = 0; earlier < index; ++earlier)
+                if (!information->bindings[earlier].right.empty())
+                    ++shown_at;
+        }
+        const char* words = lookup(row->name.c_str());
+        const std::string label = words == nullptr ? row->name : std::string(words);
+        if (index < information->bindings.size())
+            information->bindings[index] = {label, row->command};
+        std::string shown;
+        if (existed) {
+            shown = caption_of(row->command);
+            if (shown_at < rows.size()) {
+                rows[shown_at].left = label;
+                rows[shown_at].right = shown;
+            }
+            scroll_binding(static_cast<int32_t>(shown_at));
+        } else
+            shown = append_binding_row(label, row->command);
+        set_status("Key " + row->name + " is " + shown);
+        armed_command.clear();
+        return true;
     }
 
     void music_open_options(frontend::MusicMenu& page, Ref options) {
@@ -660,6 +1200,9 @@ struct Screen::Impl {
         h.text_release = [](void*, Ref) {};
         h.help_caption = [](void* c, Ref, Ref, int32_t*) {
             auto& s = owner(c);
+            const char* line = s.help_words.data();
+            if (s.keys_host)
+                return line;
             return s.widget(s.question ? s.question : s.dialog.current).help.text.text.c_str();
         };
         h.release_caption = [](void*, const char*) {};
@@ -861,6 +1404,8 @@ struct Screen::Impl {
             );
         };
         h.save_options = [](frontend::OptionsRoot&) {
+            // Key files are written from the key bindings page. A failure there
+            // must not skip the other options, and this dialog does not write keys.
             active->preferences_io(true);
             active->saved = true;
         };
@@ -974,6 +1519,80 @@ struct Screen::Impl {
         };
     }
 
+    /// Hosts the key bindings page. The guide sits where the installed page expects
+    /// its parent, so the Function column keeps the file's coordinates.
+    void open_keys(const std::filesystem::path& path, const std::string& language) {
+        Dispatch dispatch(*this);
+        player_keys = path;
+        load_captions(language);
+        auto named = [](Kind kind,
+                        const char* name,
+                        int x,
+                        int y,
+                        int width,
+                        int height,
+                        int state,
+                        int states,
+                        bool hittable) {
+            Widget item;
+            const auto length = static_cast<int32_t>(std::strlen(name));
+            item.kind = kind;
+            item.name = {length, name};
+            item.x = x;
+            item.y = y;
+            item.width = width;
+            item.height = height;
+            item.enabled = 1;
+            item.hittable = hittable ? 1 : 0;
+            item.active = 1;
+            item.state = state;
+            item.state_count = states;
+            static constexpr char kFont[] = "times new roman (100)";
+            item.font.name = {static_cast<int32_t>(sizeof(kFont) - 1), kFont};
+            if (states > 0) {
+                item.texts.resize(static_cast<size_t>(states));
+                for (auto& line : item.texts)
+                    line.text = {length, name};
+            }
+            return item;
+        };
+        Widget host =
+            named(Kind::group_box, "KeyBindingsHost", 0, 0, menu_width, menu_height, 0, 1, true);
+        host.texts.clear();
+        host.children.push_back(
+            named(Kind::group_box, "PanelPlacementGuide", 75, 80, 315, 123, 0, 1, false)
+        );
+        host.children.back().texts.clear();
+        host.children.push_back(
+            named(Kind::static_widget, "Status", 75, 214, 480, 22, 0, 1, false)
+        );
+        host.children.back().texts[0].text = {0, {}};
+        host.children.push_back(named(Kind::button, "Ok", 520, 440, 90, 24, raised, 3, true));
+        host.children.push_back(named(Kind::button, "Cancel", 410, 440, 90, 24, raised, 3, true));
+        keys_host = add(std::move(host), 0, 0, 0);
+        status_id = require(win(keys_host), "Status", "Static");
+        connect_panels();
+        connect_rows();
+        // The font loader fills a cache. The screen does not own the store.
+        information = std::make_unique<Information>(const_cast<AssetStore&>(store), nullptr);
+        // The options dialog binds its allocator when it opens. This page is
+        // reached from Settings, so the record comes from this screen's pool.
+        // The installed HelpText stays; a second hover label is not built.
+        panels.make_static = [](void*, uint32_t) -> Window* { return nullptr; };
+        const Ref id = pool.make<screens::KeyBindingsPage>();
+        dialog.current = id;
+        page_name = "keybindings";
+        screens::build_key_bindings(
+            pool.get<screens::KeyBindingsPage>(id), win(keys_host), menu, panels
+        );
+        if (!keys_blocked)
+            set_status("Press a key, then the key that should do the same");
+        if (information->pattern) {
+            const Ref function = require(win(information->pattern), "Function", "Static");
+            widget(status_id).font = widget(function).font;
+        }
+    }
+
     void open(platform::Options& prefs, const Display& report, Size resized) {
         Dispatch dispatch(*this);
         preferences = &prefs;
@@ -1012,7 +1631,11 @@ struct Screen::Impl {
             return owner(c).pool.get<KingdomsListBox>(id);
         };
         h.install_key_stream = [](void* c, screens::KeyBindingsPage&) -> uint8_t {
-            owner(c).information->read_bindings(owner(c).captions);
+            auto& s = owner(c);
+            s.information->read_bindings(s.captions, s.player_keys);
+            s.keys_blocked = s.information->blocked;
+            if (!s.information->problem.empty())
+                s.set_status(s.information->problem);
             return 0;
         };
         h.write_template = [](void* c, screens::KeyBindingsPage&, Window* row) {
@@ -1097,7 +1720,7 @@ struct Screen::Impl {
         connect_dialog();
         connect_rows();
         auto& info = pool.get<frontend::GameInformation>(pool.make<frontend::GameInformation>());
-        information = std::make_unique<Information>(assets, info);
+        information = std::make_unique<Information>(assets, &info);
         load_captions(language);
         add(load(store, "GameInformation.gui"), 0, 0, 0, pool.ref(&info));
         shell_count = controls.size();
@@ -1132,11 +1755,12 @@ struct Screen::Impl {
         dialog.current = pool.ref(&page);
         page_name = bindings ? "keybindings" : "gamesettings";
         state(
-            require(info.dialog.window, bindings ? "KeyBindings" : "GameSettings", "RadioButton"), 1
+            require(info.dialog->window, bindings ? "KeyBindings" : "GameSettings", "RadioButton"),
+            1
         );
         if (bindings) {
             auto& keys = pool.get<screens::KeyBindingsPage>(dialog.current);
-            screens::build_key_bindings(keys, info.dialog.window, menu, panels);
+            screens::build_key_bindings(keys, info.dialog->window, menu, panels);
         } else {
             screens::build_panel_from_file(page.panel, "GameSettings.gui", 1, menu, panels);
             auto& root = page.panel.window;
@@ -1152,7 +1776,11 @@ struct Screen::Impl {
     }
 
     /// Returns the shell currently receiving input.
-    Window& shell() { return information ? information->dialog.window : dialog.window; }
+    Window& shell() {
+        if (keys_host)
+            return win(keys_host);
+        return information && information->dialog ? information->dialog->window : dialog.window;
+    }
 
     void dismiss(frontend::KingdomsMesgBox& box) {
         frontend::ui_close_message_box(box, game, clicks);
@@ -1181,9 +1809,17 @@ struct Screen::Impl {
         }
         auto& item = widget(id);
         const messages::ControlClick event{rules::activated_code, id};
-        if (information) {
+        if (keys_host && page_name == "keybindings") {
+            if (item.name.text == "Ok") {
+                if (confirm_keys())
+                    win(keys_host).close = 1;
+            } else if (item.name.text == "Cancel")
+                win(keys_host).close = 1;
+            return;
+        }
+        if (information && information->dialog) {
             replacing = item.kind == Kind::radio_button;
-            frontend::ui_switch_game_information_page(information->dialog, event, clicks);
+            frontend::ui_switch_game_information_page(*information->dialog, event, clicks);
             return;
         }
         const Ref page = dialog.current;
@@ -1360,15 +1996,27 @@ struct Screen::Impl {
 };
 
 Screen::Screen(
-    const AssetStore& store, platform::Options& preferences, const Display& display, Size resized
+    const AssetStore& store,
+    platform::Options& preferences,
+    const Display& display,
+    Size resized,
+    std::filesystem::path player_keys
 )
     : impl_(std::make_unique<Impl>(store)) {
+    impl_->player_keys = std::move(player_keys);
     impl_->open(preferences, display, resized);
 }
 
 Screen::Screen(AssetStore& store, std::span<const Row> rows, const std::string& language)
     : impl_(std::make_unique<Impl>(store)) {
     impl_->open_list(store, rows, language);
+}
+
+Screen::Screen(
+    const AssetStore& store, std::filesystem::path player_keys, const std::string& language
+)
+    : impl_(std::make_unique<Impl>(store)) {
+    impl_->open_keys(std::move(player_keys), language);
 }
 
 Screen::~Screen() = default;
@@ -1413,7 +2061,7 @@ void Screen::arrow(bool increase) {
     );
 }
 
-void Screen::key(int32_t code) {
+void Screen::key(int32_t code, bool shift, bool control, bool alt) {
     auto& s = *impl_;
     if (s.question) {
         Impl::Dispatch dispatch(s);
@@ -1428,11 +2076,25 @@ void Screen::key(int32_t code) {
             s.dismiss(box);
         return;
     }
+    if (s.keys_host && s.page_name == "keybindings") {
+        constexpr auto keys = rules::keys();
+        if (code == keys.enter)
+            (void)s.confirm_keys();
+        else if (code == keys.escape)
+            s.win(s.keys_host).close = 1;
+        else
+            s.offer_binding(battle_binding_code(code, shift, control, alt));
+        return;
+    }
     constexpr auto keys = rules::keys();
     if (code == keys.enter || code == keys.escape)
         s.activate(
             s.require(s.shell(), !s.list_slider && code == keys.escape ? "Cancel" : "Ok", "Button")
         );
+}
+
+std::string Screen::take_note() {
+    return std::exchange(impl_->note, {});
 }
 
 void Screen::finish(bool escape) {
@@ -1446,6 +2108,10 @@ bool Screen::closed() const {
 
 bool Screen::accepted() const {
     return impl_->saved;
+}
+
+bool Screen::wrote_keys() const {
+    return impl_->keys_written;
 }
 
 Size Screen::size() const {

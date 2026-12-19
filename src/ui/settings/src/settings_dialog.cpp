@@ -209,7 +209,8 @@ void SettingsDialog::open(
             kLeftOrders,
             "1",
             {"Turn off to give orders with a right-click."}
-        )
+        ),
+        kit::link<Model>("key-bindings", "Key bindings", key_bindings)
     };
     static const std::array common{
         kit::link<Model>("saves", "Saves", saves),

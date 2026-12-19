@@ -6,6 +6,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -796,6 +797,216 @@ def key_families(command):
           "Restored chapter at tick ")
 
 
+def installed_key_bytes():
+    """The installation's key file, comments and line endings included."""
+    root = Path(os.environ["OA_KINGDOMS_GAME_DIR"])
+    for name in ("Keys.TDF", "Keys.tdf", "keys.tdf"):
+        path = root / name
+        if path.is_file():
+            return path.read_bytes()
+    sys.exit("The installed key file is missing")
+
+
+def one_changed_line(saved, source):
+    """The saved file matches the source except the LOWER_B value."""
+    before = source.splitlines(keepends=True)
+    after = saved.splitlines(keepends=True)
+    if len(before) != len(after):
+        sys.exit(f"The key file changed length {len(before)} -> {len(after)}")
+    diffs = [i for i, (left, right) in enumerate(zip(before, after)) if left != right]
+    if len(diffs) != 1 or source.count(b"//") != saved.count(b"//") or not saved.startswith(b"//"):
+        sample = after[diffs[0]] if diffs else b""
+        sys.exit(
+            f"The key file changed {len(diffs)} lines; comments "
+            f"{source.count(b'//')} -> {saved.count(b'//')}\n{sample!r}"
+        )
+    line = after[diffs[0]]
+    if b"LOWER_B" not in line or b"UnitCommand Move" not in line:
+        sys.exit(f"The changed line is not LOWER_B\n{line!r}")
+
+
+def expect_rebound(saved, source):
+    """b and Ctrl+J carry the scorecard, and F6 carries Move. Nothing else moves."""
+    before = source.splitlines(keepends=True)
+    after = saved.splitlines(keepends=True)
+    if (len(before) != len(after) or source.count(b"//") != saved.count(b"//") or
+            not saved.startswith(b"//")):
+        sys.exit(
+            f"The key file changed length {len(before)} -> {len(after)}; comments "
+            f"{source.count(b'//')} -> {saved.count(b'//')}"
+        )
+    names = []
+    for left, right in zip(before, after):
+        if left == right:
+            continue
+        head = right.split(b"=", 1)[0].strip().upper()
+        names.append(head)
+        if head == b"LOWER_B" and b"NetScorecard" not in right:
+            sys.exit(f"LOWER_B was not given the scorecard\n{right!r}")
+        elif head == b"CTRL_J" and b"NetScorecard" not in right:
+            sys.exit(f"CTRL_J was not given the scorecard\n{right!r}")
+        elif head == b"F6" and b"UnitCommand Move" not in right:
+            sys.exit(f"F6 was not given Move\n{right!r}")
+        elif head not in (b"LOWER_B", b"CTRL_J", b"F6"):
+            sys.exit(f"An unexpected key line changed\n{right!r}")
+    if sorted(names) != [b"CTRL_J", b"F6", b"LOWER_B"]:
+        sys.exit(f"The changed keys were {names}")
+
+
+def held_key(modifier, pressed):
+    """Hold a modifier around one key press."""
+    return [modifier[0]] + pressed + [modifier[1]]
+
+
+# Filled once the page's Function column has been seen. Empty asks the run to report it.
+BINDING_DIGEST = "ead980002449974f81d140d7d30345b799f0a154c3f4522f6eb66d915aec9468"
+BINDING_CAPTION = "Key LOWER_B is "
+
+
+def binding_picture(folder, report):
+    """The visible LOWER_B row, scrolled to the last line of the list."""
+    from check_native_start import region_digest
+
+    data = (Path(folder) / "frame.ppm").read_bytes()
+    box = (201, 182, 161, 20)
+    digest = region_digest(data, 640, *box)
+    caption = next((line for line in report.splitlines() if line.startswith("Key LOWER_B is ")), "")
+    if not BINDING_DIGEST or not caption.startswith(BINDING_CAPTION) or digest != BINDING_DIGEST:
+        pixels = data.split(b"\n", 3)[-1]
+        stride = 640 * 3
+        variety = []
+        for top in range(82, 203, 20):
+            colours = set()
+            for y in range(top, top + 20):
+                start = y * stride + 201 * 3
+                row = pixels[start:start + 161 * 3]
+                colours.update(row[i:i + 3] for i in range(0, len(row), 3))
+            variety.append(f"{top}:{len(colours)}")
+        sys.exit(f"binding row {caption!r} digest {digest} colours {', '.join(variety)}")
+
+
+def custom_key(command):
+    """Change keys from Settings, then use them in battle."""
+    source = installed_key_bytes()
+    tab = key(9, 43)
+    space = key(32, 44)
+    enter = key(13, 40)
+    escape = key(27, 41)
+    move = key(109, 16)
+    bind = key(98, 5)
+    # Gear, then Controls, then eight tabs to the new row, then Space.
+    open_entry = click(135, 178) + tab * 8 + space
+    change = [None, click(612, 82), open_entry, move, bind, enter, None]
+    with tempfile.TemporaryDirectory() as folder:
+        player = Path(folder) / "player"
+        player.mkdir()
+        extra = ("--user-folder", str(player))
+        report = check(command, "save a custom key", change, None, "OA screen oa_settings",
+                       "Options page keybindings", "Press a key for ", "Keys saved",
+                       snapshot=True, extra=extra, profile_home=folder)
+        saved_path = player / "keys" / "Keys.tdf"
+        one_changed_line(saved_path.read_bytes(), source)
+        used = check(command, "use the custom key",
+                     fixed_start() + [click(256, 185), None, None, move, bind],
+                     None, extra=extra, profile_home=folder)
+        if used.count("UnitCommand Move mode ") != 2:
+            sys.exit(f"The restarted battle did not take both move keys\n{used}")
+
+        keys = player / "keys"
+        refused = change[:-1] + [escape]
+        held = source
+        (keys / "Keys.tdf").write_bytes(held)
+        keys.chmod(0o555)
+        try:
+            blocked = check(command, "read-only key folder", refused, None,
+                            "Could not save the key file.", "Options cancelled",
+                            without=("Kingdoms could not start",), extra=extra, profile_home=folder)
+            if blocked.find("Could not save the key file.") > blocked.find("Options cancelled"):
+                sys.exit(f"The save failure was not reported before the page closed\n{blocked}")
+            if (keys / "Keys.tdf").read_bytes() != held:
+                sys.exit("A read-only key folder was modified")
+        finally:
+            keys.chmod(0o755)
+
+        malformed = b"this is not a key file\n"
+        (keys / "Keys.tdf").write_bytes(malformed)
+        broken = check(command, "malformed key file", refused, None,
+                       "Could not read the key file.", "Options page keybindings",
+                       "Options cancelled", without=("Kingdoms could not start",),
+                       extra=extra, profile_home=folder)
+        if broken.find("Could not read the key file.") > broken.find("Options cancelled"):
+            sys.exit(f"The read failure was not reported before the page closed\n{broken}")
+        if (keys / "Keys.tdf").read_bytes() != malformed:
+            sys.exit("A malformed key file was replaced")
+        binding_picture(folder, report)
+
+    hint = "Press a key, then the key that should do the same"
+    ok = click(565, 452)
+    with tempfile.TemporaryDirectory() as folder:
+        player = Path(folder) / "player"
+        player.mkdir()
+        extra = ("--user-folder", str(player))
+        # Enter with nothing written, including a command still waiting, stays quiet.
+        # OK then closes the page.
+        idle = check(command, "key page without a change",
+                     [None, click(612, 82), open_entry, enter, move, enter, ok, None],
+                     None, hint, "Press a key for UnitCommand Move", "Options page keybindings",
+                     "Options cancelled", without=("Keys saved",), extra=extra, profile_home=folder)
+        if idle.count(hint) < 2 or (player / "keys" / "Keys.tdf").exists():
+            sys.exit(f"A key page that changed nothing wrote a file or dropped the hint\n{idle}")
+
+    with tempfile.TemporaryDirectory() as folder:
+        player = Path(folder) / "player"
+        player.mkdir()
+        extra = ("--user-folder", str(player))
+        # The player's keys folder does not exist until OK writes it.
+        same = check(command, "use the first save in the same battle",
+                     [None, click(612, 82), open_entry, move, bind, ok, None] + fixed_start() +
+                     [click(256, 185), None, None, bind],
+                     None, "Keys saved", hint, "Options cancelled", "UnitCommand Move mode ",
+                     extra=extra, profile_home=folder, timeout=120)
+        if same.count("UnitCommand Move mode ") != 1 or same.count("Keys saved") != 1:
+            sys.exit(f"The first save did not reach the same battle\n{same}")
+        if same.find("Keys saved") > same.find("UnitCommand Move mode "):
+            sys.exit(f"The battle ran before the key file was saved\n{same}")
+        one_changed_line((player / "keys" / "Keys.tdf").read_bytes(), source)
+
+    ctrl = key(1073742048, 224)
+    f3 = key(1073741884, 60)
+    f4 = key(1073741885, 61)
+    f6 = key(1073741887, 63)
+    f10 = key(1073741891, 67)
+    ctrl_c = held_key(ctrl, key(99, 6))
+    ctrl_d = held_key(ctrl, key(100, 7))
+    ctrl_j = held_key(ctrl, key(106, 13))
+    arms = []
+    for press in (f3, f4, f10, ctrl_c, ctrl_d):
+        arms += [press, enter]
+    with tempfile.TemporaryDirectory() as folder:
+        player = Path(folder) / "player"
+        player.mkdir()
+        extra = ("--user-folder", str(player))
+        # Arm each family, clear it, then give b the scorecard, Ctrl+J the scorecard and F6 Move.
+        rebound = check(command, "rebind a function key and a control key",
+                        [None, click(612, 82), open_entry] + arms +
+                        [f4, bind, f4, ctrl_j, move, f6, enter, escape, None],
+                        None, "Press a key for MoveToLastReport", "Press a key for NetScorecard",
+                        "Press a key for DebugCycleMode", "Press a key for CopyUnitToClipboard",
+                        "Press a key for SelfDestruct", "Keys saved", hint,
+                        without=("Press a key for UnitCommand Clear",),
+                        extra=extra, profile_home=folder)
+        if rebound.count("Keys saved") != 1:
+            sys.exit(f"The key page reported a save more than once\n{rebound}")
+        expect_rebound((player / "keys" / "Keys.tdf").read_bytes(), source)
+        used = check(command, "use the rebound function and control keys",
+                     fixed_start() + [click(256, 185), None, None, bind, ctrl_j, f6],
+                     None, "Scorecard on at tick ", "Scorecard off", "UnitCommand Move mode ",
+                     extra=extra, profile_home=folder, timeout=120)
+        if (used.count("Scorecard on at tick ") != 1 or used.count("Scorecard off") != 1 or
+                used.count("UnitCommand Move mode ") != 1):
+            sys.exit(f"The restarted battle did not take the rebound keys\n{used}")
+
+
 def check_arrival(report):
     """Check both the queued destination and the commander's final position."""
     king = re.search(r"^LIVE slot (\d+) ARAKING ", report, re.MULTILINE)
@@ -816,6 +1027,8 @@ def check_arrival(report):
 if __name__ == "__main__":
     if sys.argv[1] == "--keys":
         key_families(sys.argv[2:])
+    elif sys.argv[1] == "--custom-key":
+        custom_key(sys.argv[2:])
     elif sys.argv[1] == "--controls":
         controls(sys.argv[2:])
     elif sys.argv[1] == "--build":

@@ -19,6 +19,12 @@ display modes and any size chosen by dragging a window edge.
   the interface language. It has no active match, map title or briefing.
   The battle menu supplies live match settings. The campaign supplies the
   current mission briefing.
+- Settings, on its Controls page, opens an editable key bindings page.
+  OK writes each changed key into the player's Keys.tdf, leaves every other
+  line of that file, and closes the page. Enter writes only when a key
+  changed. Cancel closes without writing. The page shows how to change a
+  key, the command that is waiting, and the new binding. Function keys and
+  Shift, Control and Alt combinations use the same binding codes as a battle.
 - The installed Game Information shell has Briefing, Game Settings and OK.
   It has no Key Bindings selector. A shell that supplies the KeyBindings
   radio opens a read-only list. It uses the installed key file, language

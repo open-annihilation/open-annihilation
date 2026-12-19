@@ -8,6 +8,7 @@
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/platform/display_modes.hpp"
 
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <span>
@@ -21,6 +22,15 @@ using Display = oa::platform::display_modes::DisplayReport;
 
 /// Returns a saved window size, including Desktop, if both dimensions are valid.
 [[nodiscard]] std::optional<Size> saved_size(const platform::Options& preferences);
+
+/// Device code of F1. The next eleven function keys follow it.
+inline constexpr int32_t function_key_1 = 0x4000003a;
+
+/// The binding code a battle and the key page search for one device key.
+///
+/// Letters, digits and the first twelve function keys fold in Shift, Control
+/// and Alt. Pause uses its own binding. Every other key is unchanged.
+[[nodiscard]] int32_t battle_binding_code(int32_t key, bool shift, bool control, bool alt) noexcept;
 
 /// Reads the Visual page's show-blood choice as a battle plays it: the saved
 /// choice, or on by default except in German.
@@ -42,16 +52,25 @@ class Screen {
     /// Loads Options on Interface, keeping edits private until OK.
     /// The store and preferences must outlive the screen.
     /// A window resized by hand supplies its new dimensions in resized.
+    /// `player_keys` is the player's Keys.tdf path. This dialog does not write it.
     Screen(
         const AssetStore& store,
         platform::Options& preferences,
         const Display& display,
-        Size resized = {}
+        Size resized = {},
+        std::filesystem::path player_keys = {}
     );
 
     /// Opens the Game Information preview on Game Settings. The installed
     /// shell determines which pages the player can select.
     Screen(AssetStore& store, std::span<const Row> rows, const std::string& language = {});
+
+    /// Opens the key bindings page from Settings. OK writes each changed key
+    /// into `player_keys`, leaves every other byte of that file, and closes
+    /// the page. Enter writes only when a key changed, and leaves the page
+    /// open. Cancel closes without writing. A player file that cannot be read
+    /// shows the installed bindings, says so, and is left untouched.
+    Screen(const AssetStore& store, std::filesystem::path player_keys, const std::string& language);
     /// Releases the screen and any edits still pending.
     ~Screen();
 
@@ -72,13 +91,18 @@ class Screen {
     /// @param increase true for right and up, false for left and down
     void arrow(bool increase);
     /// Routes a key to the active dialog, including localized confirmation shortcuts.
-    void key(int32_t code);
+    /// On the key page, Shift, Control and Alt select the binding the battle uses.
+    void key(int32_t code, bool shift = false, bool control = false, bool alt = false);
+    /// One line about a binding the player just chose, then clears it.
+    [[nodiscard]] std::string take_note();
     /// Sends Enter or Escape. The cursor confirmation inhibits Enter.
     void finish(bool escape);
     /// True once the owner should uncover the previous screen.
     [[nodiscard]] bool closed() const;
     /// True if the player saved the edits.
     [[nodiscard]] bool accepted() const;
+    /// True after the key page has replaced the player's key file.
+    [[nodiscard]] bool wrote_keys() const;
     /// The requested window size. Zero by zero means Desktop.
     [[nodiscard]] Size size() const;
     /// Whether the system should draw the game's cursor.

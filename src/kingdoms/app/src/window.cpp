@@ -345,6 +345,7 @@ namespace {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
         made.system = (event.key.mod & SDL_KMOD_ALT) != 0;
+        made.shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
         made.key = static_cast<int32_t>(event.key.key);
         made.settings_shortcut =
             event.key.key == SDLK_COMMA && (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI));

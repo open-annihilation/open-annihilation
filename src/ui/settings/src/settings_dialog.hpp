@@ -33,7 +33,8 @@ class SettingsDialog {
         change,
         change_ta,
         language_changed,
-        atlas
+        atlas,
+        key_bindings
     };
 
     /// Consumes the latest action that needs the surrounding menu.

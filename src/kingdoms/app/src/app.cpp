@@ -1727,12 +1727,20 @@ void show_interface_language(Runtime& runtime) {
 
 bool create_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
-    if (runtime.mod_folder.empty())
+    // The keys folder is a root even before Keys.tdf exists, so the first save
+    // is what the next battle in this session reads.
+    const bool custom = !runtime.custom_keys.empty();
+    if (runtime.mod_folder.empty() && !custom)
         runtime.store = std::make_unique<oa::AssetStore>(runtime.folder);
-    else
-        runtime.store = std::make_unique<oa::AssetStore>(
-            std::vector<std::filesystem::path>{runtime.mod_folder, runtime.folder}
-        );
+    else {
+        std::vector<std::filesystem::path> roots;
+        if (custom)
+            roots.push_back(runtime.custom_keys.parent_path());
+        if (!runtime.mod_folder.empty())
+            roots.push_back(runtime.mod_folder);
+        roots.push_back(runtime.folder);
+        runtime.store = std::make_unique<oa::AssetStore>(std::move(roots));
+    }
     auto plan = oa::kingdoms_discovery_plan();
     const auto& game = oa::platform::kingdoms();
     if (runtime.demo) {
@@ -1952,10 +1960,11 @@ bool headless_event(
         runtime.held_keys.at(event.scancode) = made.kind == MenuEvent::Kind::key;
         // Left and right Control, Alt and Command in the input file's SDL scancodes.
         constexpr uint32_t left_ctrl = 224, right_ctrl = 228, left_gui = 227, right_gui = 231;
-        constexpr uint32_t left_alt = 226, right_alt = 230;
+        constexpr uint32_t left_alt = 226, right_alt = 230, left_shift = 225, right_shift = 229;
         const auto& keys = runtime.held_keys;
         made.system = keys[left_alt] || keys[right_alt];
         made.primary = keys[left_ctrl] || keys[right_ctrl] || keys[left_gui] || keys[right_gui];
+        made.shift = keys[left_shift] || keys[right_shift];
         return true;
     }
     default:
@@ -3733,9 +3742,21 @@ void open_installed_options(Runtime& runtime) {
         runtime.options,
         runtime.window ? runtime.window->display() : options::Display{},
         runtime.window && runtime.window->size() != runtime.opened_size ? runtime.window->size()
-                                                                        : options::Size{}
+                                                                        : options::Size{},
+        runtime.custom_keys
     );
     runtime.pending.push_back("Options page " + std::string(runtime.options_dialog->page()));
+}
+
+/// Opens the key bindings page requested from Settings. The read failure, if
+/// any, is reported here because Settings already consumed the click.
+void open_key_bindings(Runtime& runtime) {
+    runtime.options_dialog = std::make_unique<options::Screen>(
+        *runtime.store, runtime.custom_keys, runtime.options.language()
+    );
+    runtime.pending.push_back("Options page " + std::string(runtime.options_dialog->page()));
+    if (auto note = runtime.options_dialog->take_note(); !note.empty())
+        runtime.pending.push_back(std::move(note));
 }
 
 /// Routes one event to the open options dialog and closes it on OK or Cancel.
@@ -3759,12 +3780,18 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
     else if (key && (event.key == menu_keys::left || event.key == menu_keys::down))
         screen.arrow(false);
     else if (key)
-        screen.key(event.key);
+        screen.key(event.key, event.shift, event.primary, event.system);
     else if (pad && !event.released && event.key == static_cast<int32_t>(Button::b))
         screen.finish(true);
     else if (pad && !event.released && event.key == static_cast<int32_t>(Button::a))
         screen.finish(false);
+    if (auto note = screen.take_note(); !note.empty())
+        runtime.pending.push_back(std::move(note));
     if (screen.closed()) {
+        // A file written while this store was already built is invisible until
+        // the loose listings are dropped. The keys folder was a root from the start.
+        if (screen.wrote_keys() && runtime.store)
+            runtime.store->mark_loose_shadows();
         if (screen.accepted()) {
             if (runtime.preferences_file) {
                 auto entries = prefs::load(*runtime.preferences_file);
@@ -4107,6 +4134,7 @@ bool issue_command(Runtime& runtime, MenuEvent& event, const char* command) {
     event.finger = false;
     event.right = false;
     event.primary = false;
+    event.shift = false;
     event.released = false;
     return false;
 }
@@ -4931,6 +4959,8 @@ bool receive_input(void* context) {
             runtime.failed = true;
             return false;
         }
+        if (runtime.overlay.take_key_bindings_request() && !runtime.options_dialog)
+            open_key_bindings(runtime);
         if (runtime.overlay.take_atlas_request())
             open_darien_atlas(runtime);
         if (runtime.overlay.take_folder_request() && runtime.window) {
@@ -5418,6 +5448,8 @@ int started(const Launch& launch) {
     const auto folder = launch.user_folder.empty()
                             ? oa::platform::preferences::default_user_folder() / "Kingdoms"
                             : launch.user_folder;
+    // This directory holds Keys.tdf alone, so a loose root here cannot shadow a save.
+    runtime.custom_keys = folder / "keys" / "Keys.tdf";
     runtime.session.folder = oa::app::recordings_folder(folder, launch.mod_id);
     CommandMutators command_mutators = resolve_command_mutators(launch, folder);
     if (!command_mutators.error.empty()) {
