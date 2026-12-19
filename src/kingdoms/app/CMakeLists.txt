@@ -183,6 +183,13 @@ if(BUILD_TESTING)
     oa-test-game-data oa-test-support oa-options)
   add_test(NAME kingdoms-ui-multiplayer-capture COMMAND oa-kingdoms-app-capture-test)
   oa_kingdoms_corpus_tests(kingdoms-ui-multiplayer-capture)
+  add_executable(oa-kingdoms-app-lan-room-test tests/lan_room_test.cpp)
+  target_include_directories(oa-kingdoms-app-lan-room-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-lan-room-test PRIVATE oa-kingdoms-app oa-kingdoms-media-video
+    oa-test-support oa-options)
+  # Four rooms on four loopback addresses settle one battle room.
+  add_test(NAME kingdoms-app-lan-room COMMAND oa-kingdoms-app-lan-room-test)
+  set_tests_properties(kingdoms-app-lan-room PROPERTIES TIMEOUT 180)
   add_executable(oa-kingdoms-app-match-radar-test tests/match_radar_test.cpp)
   target_include_directories(oa-kingdoms-app-match-radar-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-match-radar-test PRIVATE oa-kingdoms-app
@@ -605,6 +612,17 @@ if(BUILD_TESTING)
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
     if(TEST native-kingdoms-join)
       set_tests_properties(native-kingdoms-join PROPERTIES TIMEOUT 180)
+    endif()
+    # A host and a guest, each a program of its own, enter one battle room
+    # through the menus and play 2400 ticks with --give-orders: both place
+    # every player at the start the host drew, each sends its monarch
+    # against the other's, and the two monarchs meet and hurt each other.
+    oa_add_kingdoms_native_check(native-kingdoms-lan-match ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_lan_match.py"
+      --scratch "${oa_kingdoms_checks}/lan-match" --ticks 2400 --fight
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check)
+    if(TEST native-kingdoms-lan-match)
+      set_tests_properties(native-kingdoms-lan-match PROPERTIES TIMEOUT 600)
     endif()
 
     # Actual placement comes from the seeded pool and the filtered unit table.

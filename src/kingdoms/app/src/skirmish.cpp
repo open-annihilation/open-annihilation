@@ -13283,6 +13283,89 @@ static bool issue_replay_move(Setup& state, uint32_t slot, std::ostream& out) {
     return issue_ground_order(state, slot, destination, out);
 }
 
+/// The tick at which --give-orders sends each monarch of a network match
+/// against another player's monarch, after its opening move.
+constexpr uint32_t network_attack_tick = 60;
+
+/// Orders the local monarch of a network match to attack the monarch of the
+/// next player in the room's id order, the first player after the last.
+/// Every machine chooses alike, so each player's monarch goes after another's.
+static bool issue_network_attack(Setup& state, uint32_t slot, std::ostream& out) {
+    const auto& game = state.game;
+    const auto& own = game.players[game.local_seat];
+    const KingdomsPlayer* next = nullptr;
+    const KingdomsPlayer* lowest = nullptr;
+    for (const auto& seat : game.players) {
+        if (!seat.occupied || &seat == &own || seat.index >= OA_KINGDOMS_PLAYER_COUNT)
+            continue;
+        if (!lowest || seat.directplay_id < lowest->directplay_id)
+            lowest = &seat;
+        if (seat.directplay_id > own.directplay_id &&
+            (!next || seat.directplay_id < next->directplay_id))
+            next = &seat;
+    }
+    if (!next)
+        next = lowest;
+    if (!next || !next->units_begin || next->units_begin > next->units_end ||
+        next->units_end >= state.slots.size())
+        return false;
+    const auto& script = state.load.script_hooks.owner;
+    const auto* info = script.player_info(script.context, *next);
+    if (!info || info->side >= game.side_count)
+        return false;
+    const auto type = script.type_id(script.context, game.sides[info->side].commander);
+    // A remote unit's health comes from its owner's state stream, so only
+    // the unit's presence is checked here.
+    for (uint32_t i = next->units_begin; i <= next->units_end; ++i) {
+        auto& target = state.slots[i];
+        if ((target.flags & OA_KINGDOMS_UNIT_ALIVE) && !(target.flags & OA_KINGDOMS_UNIT_DYING) &&
+            target.slot_index == i && target.seat_byte == next->index && target.type_index == type)
+            return issue_ground_order(
+                state,
+                slot,
+                {target.pos_x, target.pos_y, target.pos_z},
+                out,
+                {},
+                false,
+                attack_mode,
+                &target
+            );
+    }
+    return false;
+}
+
+/// What the report says of a network player before the starts are assigned.
+struct NetworkSeat {
+    uint8_t index{};
+    std::string side;
+    std::string definition;
+    uint16_t type{};
+    uint32_t max_health{};
+};
+
+/// Reports where each network player starts: the start the host assigned
+/// to that player, which every machine received while the match loaded.
+/// The map's starts are in the marker table, one for each start number.
+static std::string
+report_network_starts(Setup& setup, std::span<const NetworkSeat> seats, std::ostream& out) {
+    constexpr int32_t fixed_scale = 65536;
+    for (const auto& row : seats) {
+        const auto& player = setup.game.players[row.index];
+        const int32_t number = player.roster_flag;
+        sim::map::CellPoint point{};
+        if (!scenario::sim_marker_point(setup.markers, point, number))
+            return "Missing or invalid StartPos" + std::to_string(number + 1) + ".";
+        out << "Seat " << +player.index << " ("
+            << (player.status == tick::seat_mode_local ? "local" : "remote") << ", " << row.side
+            << "), slots " << player.units_begin << '-' << player.units_end << ": StartPos"
+            << number + 1 << " " << point.x / fixed_scale / scale << ','
+            << point.z / fixed_scale / scale << " cells, raw XZ " << point.x << ',' << point.z
+            << ", definition " << row.definition << " #" << row.type << ", max health "
+            << row.max_health << '\n';
+    }
+    return {};
+}
+
 /// Digests of the software frame after the pumps that first pass two ticks.
 void note_castle_picture(Setup& state) {
     if (!state.castle_check || !state.software)
@@ -15086,6 +15169,7 @@ std::string check_match(
         out << ", movie picture " << loading.picture.index + 1 << " of "
             << loading.screen.movie_frames;
     out << '\n';
+    std::vector<NetworkSeat> lan_seats;
     if (!story) {
         sha::Hasher hash;
         word(hash, static_cast<uint32_t>(game.map_tiles_x));
@@ -15158,6 +15242,17 @@ std::string check_match(
             word(hash, definition.movement_class);
             const std::string_view name(key);
             sha::update(hash, {reinterpret_cast<const uint8_t*>(name.data()), name.size()});
+            if (lan) {
+                // The host assigns the starts while the match loads.
+                lan_seats.push_back(
+                    {player.index,
+                     side.nameprefix,
+                     std::string(name),
+                     definition.id,
+                     definition.max_damage}
+                );
+                continue;
+            }
             out << "Seat " << +player.index << " ("
                 << (player.status == tick::seat_mode_local ? "local"
                                                            : (lan ? "remote" : "computer"))
@@ -15207,6 +15302,8 @@ std::string check_match(
     if (lan) {
         if (!pending.empty() || lan->stage() != LanStage::loaded)
             return "The network match did not finish loading." + pending;
+        if (auto error = report_network_starts(*setup, lan_seats, out); !error.empty())
+            return error;
         const auto& script = setup->load.script_hooks.owner;
         const auto& remote = game.players[game.local_seat == 0 ? 1 : 0];
         const auto side = script.player_info(script.context, remote)->side;
@@ -15484,6 +15581,14 @@ std::string check_match(
                            std::to_string(move.slot) + " after tick " + std::to_string(move.tick) +
                            ".";
             }
+        }
+        if (give_orders && lan && advanced < network_attack_tick && ticks > network_attack_tick) {
+            advanced += advance(network_attack_tick - advanced);
+            if (!panel_error.empty())
+                return panel_error;
+            if (advanced == network_attack_tick && game.finish_clock < 0 &&
+                setup->load_failure.empty() && !issue_network_attack(*setup, local_slot, out))
+                return "Could not order the local monarch to attack.";
         }
         advanced += advance(ticks - advanced);
         if (!panel_error.empty())

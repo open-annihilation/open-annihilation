@@ -2935,6 +2935,11 @@ bool connect_room(Runtime& runtime, MenuAction action, std::string_view address 
         (runtime.opponents && action == MenuAction::refresh)) {
         runtime.lan.reset();
         runtime.lan = std::make_unique<LanRoom>(hosting, std::cout);
+        const auto& command = runtime.session.command;
+        if (!runtime.lan->name(
+                command.player_set ? command.player : "", command.game_set ? command.game : ""
+            ))
+            return connection_error(runtime, "The player's name is longer than 12 characters.");
         runtime.lan->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
         const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
         const auto host = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS");
@@ -2948,7 +2953,9 @@ bool connect_room(Runtime& runtime, MenuAction action, std::string_view address 
             std::cout << "Kingdoms join " << (target.empty() ? "local" : target) << '\n';
         }
         const auto local = bind.value_or(hosting || entered || host ? "" : "127.0.0.1");
-        if (!runtime.lan->addresses(local, entered.value_or(host.value_or("127.0.0.1"))))
+        const auto advertised = oa::platform::environment_value("OA_KINGDOMS_ADVERTISE_ADDRESS");
+        if (!runtime.lan->addresses(local, entered.value_or(host.value_or("127.0.0.1"))) ||
+            !runtime.lan->advertise(advertised.value_or("")))
             return connection_error(runtime, "Could not resolve the local or host address.");
     }
     auto& lan = *runtime.lan;
@@ -5814,8 +5821,15 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
             return 1;
         }
         const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
-        const auto error =
-            exchange_lan_setup(host, std::cout, bind.value_or("127.0.0.1"), facts.join_address);
+        const auto error = exchange_lan_setup(
+            host,
+            std::cout,
+            bind.value_or("127.0.0.1"),
+            facts.join_address,
+            facts.player_name,
+            facts.game_name,
+            oa::platform::environment_value("OA_KINGDOMS_ADVERTISE_ADDRESS").value_or("")
+        );
         if (!error.empty()) {
             write_problem(error);
             return 1;

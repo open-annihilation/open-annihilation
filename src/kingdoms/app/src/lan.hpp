@@ -8,6 +8,8 @@
 #include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 
+#include <array>
+#include <cstdint>
 #include <filesystem>
 #include <iosfwd>
 #include <memory>
@@ -43,7 +45,7 @@ namespace oa::kingdoms::app {
 
 struct MatchState;
 
-/// Progress of a single two-player network room.
+/// Progress of a single network room.
 enum class LanStage {
     idle,
     listed,
@@ -72,6 +74,13 @@ class LanRoom {
     /// Closes the room and releases both network endpoints.
     ~LanRoom();
 
+    /// Names this machine's player and, for a host, the game, before opening a room.
+    /// A joiner given a game name joins only that game.
+    /// @param player the player's name, empty for the default
+    /// @param game the game's name, empty for the default
+    /// @return false once the room is open, or for a name too long to carry
+    ///         the mark that tells another Open Annihilation machine (12 characters at most)
+    [[nodiscard]] bool name(std::string_view player, std::string_view game);
     /// Sets what this machine plays, which an Open Annihilation peer must agree with.
     ///
     /// The host sends its mod, mod profile and mutators to a guest that is an
@@ -98,6 +107,12 @@ class LanRoom {
     /// @param target host address, empty for a subnet search, unused by a host
     /// @return false if the socket is open or an address is unavailable
     [[nodiscard]] bool addresses(const std::string& local, const std::string& target);
+    /// Sets the address this machine gives the other players in its messages,
+    /// for a machine whose own address they cannot reach, such as one inside a
+    /// container behind a forwarded port. Call before opening the room.
+    /// @param address the reachable IPv4 address, empty for this machine's own
+    /// @return false if the socket is open or the address is unavailable
+    [[nodiscard]] bool advertise(const std::string& address);
     /// Refreshes the list of compatible games on the selected network.
     /// @return an error or an empty string after a successful search
     [[nodiscard]] std::string search();
@@ -188,7 +203,7 @@ class LanRoom {
     [[nodiscard]] LanStage stage() const;
     /// @return the current compatible row, or null if there is no selection
     [[nodiscard]] const ui::frontend::messages::ListedGame* selection() const;
-    /// @return the two playing seats and the remaining vacant seats
+    /// @return the playing seats, this machine's first, and the remaining vacant seats
     [[nodiscard]] const KingdomsGame& game() const;
     /// @return the settings published by the host on either machine
     [[nodiscard]] const KingdomsPlayerInfo& host_info() const;
@@ -239,16 +254,29 @@ class LoadProbe {
     [[nodiscard]] static netgame::records::StartRoster& roster(LanRoom& room);
     /// Marks the mission selected and leaves start positions in seat order.
     static void prepare_mission(LanRoom& room);
+    /// @return the IPv4 address of a seated player's machine: for this machine's
+    /// player, the address its messages carry (zeros: found per destination);
+    /// for another, the one the room reaches it at; zeros for an unknown player
+    [[nodiscard]] static std::array<uint8_t, 4> player_address(LanRoom& room, uint32_t id);
 };
 
-/// Hosts or joins a two-player game through guest readiness.
+/// Hosts or joins a game through guest readiness.
 /// @param hosting true to advertise, false to search for the host
 /// @param[out] output session progress and wire bytes
 /// @param local address of the local interface
 /// @param target address to search when joining
+/// @param player this machine's player name, empty for the default
+/// @param game the game's name, empty for the default
+/// @param advertised the address the other players reach this machine at, empty for its own
 /// @return empty on success or the reason the connection stopped
 [[nodiscard]] std::string exchange_lan_setup(
-    bool hosting, std::ostream& output, const std::string& local, const std::string& target
+    bool hosting,
+    std::ostream& output,
+    const std::string& local,
+    const std::string& target,
+    const std::string& player,
+    const std::string& game,
+    const std::string& advertised
 );
 
 } // namespace oa::kingdoms::app

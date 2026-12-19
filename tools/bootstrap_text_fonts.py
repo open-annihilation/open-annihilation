@@ -407,12 +407,27 @@ def build_harfbuzz(deps, jobs, freetype_install):
     return install
 
 
+def runs(python):
+    """Whether the interpreter starts and can import fontTools."""
+    try:
+        result = subprocess.run([str(python), "-c", "import fontTools"], stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, check=False, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
 def fonttools_python(deps):
     """The Python of the virtual environment that holds the pinned fontTools, made on first use."""
     environment = deps / "fonttools-venv"
     names = (pathlib.Path("bin") / "python", pathlib.Path("Scripts") / "python.exe")
     python = next((environment / name for name in names if (environment / name).is_file()), None)
     stamp = environment / "requirements.txt"
+    if python is not None and not runs(python):
+        # The environment's Python links an interpreter that has since been
+        # removed or replaced: make the environment again.
+        print(f"The Python of {environment} no longer runs", flush=True)
+        python = None
     if python is None or not stamp.is_file() or stamp.read_bytes() != FONTTOOLS_REQUIREMENTS.read_bytes():
         print(f"Installing the pinned fontTools into {environment}", flush=True)
         venv.EnvBuilder(with_pip=True, clear=True).create(environment)

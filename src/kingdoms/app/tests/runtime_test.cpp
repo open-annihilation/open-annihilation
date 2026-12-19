@@ -65,7 +65,13 @@
 
 namespace oa::kingdoms::app {
 std::string exchange_lan_setup(
-    bool hosting, std::ostream& output, const std::string& local, const std::string& target
+    bool hosting,
+    std::ostream& output,
+    const std::string& local,
+    const std::string& target,
+    const std::string& player,
+    const std::string& game,
+    const std::string& advertised
 );
 }
 
@@ -2791,14 +2797,16 @@ void two_players_finish_the_opening() {
     std::string guest_log;
     std::thread host([&] {
         std::ostringstream recorded;
-        host_error = oa::kingdoms::app::exchange_lan_setup(true, recorded, host_address, "");
+        host_error =
+            oa::kingdoms::app::exchange_lan_setup(true, recorded, host_address, "", "", "", "");
         host_log = recorded.str();
     });
     std::this_thread::sleep_for(std::chrono::seconds(1));
     std::thread guest([&] {
         std::ostringstream recorded;
-        guest_error =
-            oa::kingdoms::app::exchange_lan_setup(false, recorded, guest_address, host_address);
+        guest_error = oa::kingdoms::app::exchange_lan_setup(
+            false, recorded, guest_address, host_address, "", "", ""
+        );
         guest_log = recorded.str();
     });
     host.join();

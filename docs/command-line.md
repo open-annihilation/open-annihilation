@@ -670,7 +670,7 @@ one, for the engine's developers.
 | `--save-after TICK` | Saves the headless run once it reaches that tick. |
 | `--save-file PATH.sav` | Where `--save-after` saves. |
 | `--load PATH.sav` | Starts the headless run from a saved game. |
-| `--give-orders` | Gives the units orders in a headless run. With `--mcp` it also gives those orders when a skirmish starts. |
+| `--give-orders` | Gives the units orders in a headless run. With `--mcp` it also gives those orders when a skirmish starts. In a Kingdoms network match, each machine's monarch also attacks the monarch of the next player in the room at tick 60. |
 | `--seed N` | Starts the random numbers from `N`, so two runs play alike. Kingdoms requires `--match-ticks` and takes the seed for both match generators. |
 | `--brain-match A,B` | Plays a two-seat headless skirmish. Each seat is an installed brain id, a brain folder, or `builtin`. It needs `--headless-check`, `--match-ticks` and `--brain-map`. [Below](#--brain-match). |
 | `--brain-levels L1,L2` | The level of each `--brain-match` seat. A built-in level is `easy`, `medium` or `hard`, the difficulties 0, 1 and 2 whatever names the mod gives them, and `hard` when the word is left out. A brain's level is a level id from its manifest, and its first level when the word is left out. It plays the difficulty its manifest names, read by the mod's names: under a mod whose menus call difficulty 0 Hard, a level that declares `hard` plays difficulty 0 and earns its income ([3.2 Levels](brains/oabrain-standard.md#32-levels)). |
