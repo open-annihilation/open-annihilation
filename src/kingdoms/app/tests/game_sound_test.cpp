@@ -508,6 +508,8 @@ void play(
         // The yard of the dungeon the Taros monarch is raising reaches the gate's
         // first row, and a gate ordered then is refused as blocked. This walk draws
         // him off to fight, and his unfinished dungeon is gone by tick 3400.
+        // The king stays at the gate until tick 4050: left at tick 3950,
+        // with 14965 of its 16145 health built, it is gone by tick 4200.
         {2810, 54, 151, 36},
         {3450,
          54,
@@ -515,7 +517,7 @@ void play(
          static_cast<int32_t>(cell[1].offset),
          "ARANGATE"},
         // With the king gone from his side, he turns his fire on the gate.
-        {3950, 54, 133, 36}
+        {4050, 54, 133, 36}
     };
     app::GroundPicture picture{};
     picture.moves = gate;

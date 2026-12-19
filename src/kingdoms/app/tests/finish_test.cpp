@@ -110,7 +110,7 @@ void finish_battle(bool win) {
         *run.store,
         "Inner Circle",
         false,
-        win ? 5369 : 5159,
+        win ? 5369 : 5189,
         run.frame,
         report,
         run.match_completed,
@@ -138,7 +138,7 @@ void finish_battle(bool win) {
             return line.find(text) != std::string::npos;
         });
     };
-    OA_CHECK(saw(win ? "Victory at tick 5370." : "Defeat at tick 5160."));
+    OA_CHECK(saw(win ? "Victory at tick 5370." : "Defeat at tick 5190."));
     const auto* pixels = run.frame->pixels();
     const std::vector<uint16_t> banner(pixels, pixels + run.frame->pixel_count());
     for (int i = 0; i < 90; ++i)

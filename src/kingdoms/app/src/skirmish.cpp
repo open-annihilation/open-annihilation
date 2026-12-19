@@ -508,8 +508,10 @@ struct Setup {
     int32_t attack_deadline{};
     audio::sound::PlaybackState playback{};
     audio::sound::PlaybackHooks audio_hooks{};
-    // Impact samples are local to the listener. Map events and order replies share the
-    // existing match stream with their callers, even when muted.
+    // Impacts, map events and order replies all choose their sample on the
+    // tick's stream, even when muted. Nothing draws from this word: it is
+    // only read back from the Resume account of a file an earlier engine
+    // build wrote.
     uint32_t impact_seed{1};
     std::vector<float> sound_weights{};
     data::defs_effects::AnimationCache animations{};
@@ -720,6 +722,9 @@ struct Setup {
     /// facing and the slots of a mission's own units. It starts at the match
     /// seed and is separate from the tick's stream, which starts there too.
     uint32_t load_seed{1};
+    /// Stream of the per-frame redraw rolls. It starts where the tick's stream
+    /// stands when the match is ready.
+    uint32_t picture_seed{1};
     // Each model owns a list head. Construction particles share the following slots.
     std::vector<effects::EnergyNode> sparks{};
     effects::EnergyStore energy{{}, 0, {}, runtime_seed, {}};
@@ -2972,7 +2977,11 @@ void draw_bolt(Setup& state, const defs::WeaponAssets& assets, KingdomsShot& sho
     if (!caster)
         records::not_implemented("lightning caster");
     const auto& frame = state.software->frame;
-    effects::LightningDraw bolt{state.shot_env};
+    // A bolt's jagged line, and the target an area bolt is drawn to, are
+    // rolled once per drawn frame, so they use the picture's stream.
+    auto drawn = state.shot_env;
+    drawn.random_state = &state.picture_seed;
+    effects::LightningDraw bolt{drawn};
     bolt.clip = {frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom()};
     bolt.width = frame.width();
     bolt.height = frame.height();
@@ -3856,14 +3865,7 @@ void play_category(
         );
     };
     audio::sound::audio_play_weighted_category_sound(
-        state.sounds,
-        category,
-        name,
-        mode,
-        volume,
-        position ? state.impact_seed : state.runtime_seed,
-        state.sound_weights,
-        sound
+        state.sounds, category, name, mode, volume, state.runtime_seed, state.sound_weights, sound
     );
 }
 
@@ -4468,8 +4470,10 @@ struct MatchPainter : present::model::IndexedLayers {
         display.capture_layer(first, pose, at, layers.unit.pos_y >> 16, ramp, layers.lit(), cached);
     }
 
-    /// Uses the match's runtime stream for the redraw decision.
-    int32_t random() const { return oa::base::rand15::rand15_step(&active.runtime_seed); }
+    /// Rolls the redraw decision on the picture's own stream. How many models
+    /// a frame draws follows the view and the frame rate, so these rolls leave
+    /// the tick's stream where the simulation put it.
+    int32_t random() const { return oa::base::rand15::rand15_step(&active.picture_seed); }
 
     /// Samples ground at the unit, independent of its current flight height.
     int32_t height(const KingdomsUnit& unit) const {
@@ -12434,6 +12438,7 @@ std::string ui_start_match_loading(Setup& setup, std::ostream& out) {
     if (!pending.empty())
         return pending;
     setup.impact_seed = setup.runtime_seed;
+    setup.picture_seed = setup.runtime_seed;
     if (setup.resume_loaded)
         setup.script.holder.loaded = 1;
     setup.sound_device->battle(setup.player);

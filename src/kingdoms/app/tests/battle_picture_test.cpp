@@ -159,21 +159,21 @@ void inspect_effects(
     }
     // A shot crosses the shore toward the ship. Its half-blended shadow at
     // ground height must stay in the terrain page, below both flight layers.
-    // The shot is over the cage on the south shore, and the second layer
-    // is the fire of an earlier hit on the ship's deck.
+    // The shot is over the south shore, beside the cage, and the second
+    // layer is the fire of an earlier hit on the ship's deck.
     if constexpr (scene == Encounter::shore) {
-        check_colours(pixels, "d6cd5642b25a5ec7857cd1a3b7755ea7d4befae47c52fd00c038c019cdb37080");
-        check_colours(page, "77116b90f5be795cac4a6cf891ea5d7e7595320f94ca15f54aa14e692988c719");
+        check_colours(pixels, "0868d38c2673cb57b46e0f43e96442e10ad02bb6dfddb88e483c38bee2eb6efb");
+        check_colours(page, "b5d9ba53e92dccd322c12acb900b66ea25e70c6372e178f7b79cf85e7725581a");
         OA_CHECK(labels.size() == 2);
         if (labels.size() == 2) {
-            OA_CHECK(labels[0].x == 2355 && labels[0].elevation == 87 && labels[0].z == 3697);
-            OA_CHECK(labels[1].x == 2431 && labels[1].elevation == 76 && labels[1].z == 3577);
+            OA_CHECK(labels[0].x == 2394 && labels[0].elevation == 80 && labels[0].z == 3717);
+            OA_CHECK(labels[1].x == 2439 && labels[1].elevation == 75 && labels[1].z == 3575);
         }
         return;
     }
     constexpr bool burning = scene == Encounter::fire;
     // The shot and its glow, or the four flames of the burning gate, then
-    // the king's plate and the gate's.
+    // the gate's plate and the king's.
     constexpr size_t layers = burning ? 6 : 4;
     OA_CHECK(labels.size() == layers);
     if (labels.size() != layers)
@@ -203,22 +203,22 @@ void inspect_effects(
     // then the sight-shaded pictures in submission order. Equal coverage
     // alone would miss a flame blended twice or a damaged bar still green.
     constexpr std::string_view flight[]{
-        "ada3fda2831a42074d12a02ebe440eac26612fd5187a8ebeed1f5c2319d858b1",
-        "6f4bddd6eb7fead976a253018c33e80628588ce99519985565ffd6652da247da",
-        "b60dd53e2a6855af0cff999c8e36be0f4f857f87aa3fd91c577d3379ea93eda8",
+        "3dbf408d8577b83e48daa4cc372717ae606445a8b0d73495df26adce5b5e21c9",
+        "eb5153a135b869a11d393c64416878d377d8323b8618eae2d8617a464207d16a",
+        "c0f9686bf95218946ad78ed8cc7123572044a7b7f9643afcef30ad3dc6cdf12d",
         "cc7861fdfa20d12c14e20d7efc92b2f5b15d66d5c3ae23749e1bf6e7dd116326",
-        "7e7208d3baea2a85637c12be27f6e1788cad475fcab4b15c340bb3349944810d",
-        "e609e84b7fc55216146be07cb05faa46893de4cd279e8b06fc2e0bd2e2918761"
+        "18515304e4e7ef90cb02d7892e7021b50b41c012a6520d1b9147d1fd7c274a90",
+        "ee264243d79fa26c180251ff5fd62487a4906c369bc0cc5297f95e7401fed8bb"
     };
     constexpr std::string_view fire[]{
-        "d47de4392afc8e4124b0accc7d40c06dc532b914cc9e411a1944234e5856594a",
-        "312e912c02a4bbe2e2c348c2869020866a1faedb3a8c74669e64665038ebdee2",
-        "217693116b31c80fffbc603e4000c0d85b60c3aaad1f88c1e4662f712346b37f",
-        "a7bd591d3cc7f03d1cb5571d42ccee3cc3b7214deae2136eaffad442d8d84f7e",
-        "a7bd591d3cc7f03d1cb5571d42ccee3cc3b7214deae2136eaffad442d8d84f7e",
-        "a7bd591d3cc7f03d1cb5571d42ccee3cc3b7214deae2136eaffad442d8d84f7e",
-        "18515304e4e7ef90cb02d7892e7021b50b41c012a6520d1b9147d1fd7c274a90",
-        "7fd16c0e44e3bd6b40dd8d62353812f804170b386917a02cf59d0d0f878cb592"
+        "8a8ff1d1c5960b6ab3e6545ebe0afeb84f0fe2d1548280a9dce62fba00f4ce1f",
+        "8ddb6ee7a16d9b26f510848cec168370dd3f2cb33d251b01679f4c046f78ee58",
+        "5fb71b56c4f5c5949fb3fdd22479082d25bc87579bfcc55d8d3018cf66b88da6",
+        "5fb71b56c4f5c5949fb3fdd22479082d25bc87579bfcc55d8d3018cf66b88da6",
+        "5fb71b56c4f5c5949fb3fdd22479082d25bc87579bfcc55d8d3018cf66b88da6",
+        "5fb71b56c4f5c5949fb3fdd22479082d25bc87579bfcc55d8d3018cf66b88da6",
+        "7fd16c0e44e3bd6b40dd8d62353812f804170b386917a02cf59d0d0f878cb592",
+        "21a00000bbe36e44a567c840a1007eefe894f765e65ced0174a66e404b0ecc3b"
     };
     const std::span<const std::string_view> colours =
         burning ? std::span<const std::string_view>(fire)
@@ -228,22 +228,22 @@ void inspect_effects(
     for (size_t i = 0; i < labels.size(); ++i)
         check_colours(labels[i].picture.pixels, colours[i + 2]);
     if constexpr (burning) {
-        // Each tower has a separate half-blended flame, and two more burn
-        // along the wall between them.
-        check_layer(0, 2148, 163, 585, 138, 132, 21, 49, 545, 128);
-        check_layer(1, 2211, 138, 571, 209, 143, 9, 33, 165, 128);
-        check_layer(2, 2299, 138, 571, 297, 143, 9, 33, 165, 128);
-        check_layer(3, 2336, 161, 553, 334, 114, 9, 33, 165, 128);
+        // Four separate half-blended flames, two on each tower.
+        check_layer(0, 2163, 161, 558, 161, 119, 8, 33, 176, 128);
+        check_layer(1, 2178, 100, 601, 176, 192, 8, 33, 176, 128);
+        check_layer(2, 2325, 161, 588, 323, 149, 8, 33, 176, 128);
+        check_layer(3, 2354, 184, 570, 352, 119, 8, 33, 176, 128);
         // The king has stepped west of the gate.
-        check_layer(4, 2121, 63, 572, 105, 221, 32, 5, 160);
-        check_layer(5, 2256, 63, 576, 240, 225, 32, 5, 160);
+        check_layer(4, 2256, 63, 576, 240, 225, 32, 5, 160);
+        check_layer(5, 2128, 63, 568, 112, 217, 32, 5, 160);
     } else {
-        // The flight picture and glow share a world point.
-        check_layer(0, 2265, 92, 508, 248, 115, 37, 38, 250);
-        check_layer(1, 2265, 92, 508, 255, 113, 21, 30, 318);
-        // The king is passing north of the gate.
-        check_layer(2, 2256, 63, 507, 240, 156, 32, 5, 160);
-        check_layer(3, 2256, 63, 576, 240, 225, 32, 5, 160);
+        // The flight picture and glow share a world point, east of the
+        // gate on the way from the enemy monarch.
+        check_layer(0, 2354, 85, 603, 336, 214, 37, 38, 251);
+        check_layer(1, 2354, 85, 603, 344, 212, 21, 30, 318);
+        // The king has stepped west of the gate.
+        check_layer(2, 2256, 63, 576, 240, 225, 32, 5, 160);
+        check_layer(3, 2128, 63, 568, 112, 217, 32, 5, 160);
     }
 }
 
@@ -342,20 +342,22 @@ int main() {
         // The yard of the dungeon the Taros monarch is raising reaches the
         // gate's first row, and a gate ordered then is refused as blocked.
         // This walk draws him off to fight, and his unfinished dungeon is
-        // gone by tick 3400. The king raises the gate on the freed site and
-        // steps away to the west, and the monarch turns his fire on the gate.
+        // gone by tick 3400. The king raises the gate on the freed site. A
+        // gate left at tick 3950, with 14965 of its 16145 health built, is
+        // gone by tick 4200. He stays until tick 4050, then steps away to
+        // the west, and the monarch turns his fire on the gate.
         {2810, 54, 151, 36},
         {3450, 54, 141, 36, "ARANGATE"},
-        {3950, 54, 133, 36}
+        {4050, 54, 133, 36}
     };
     const app::MatchMove shore[]{
-        {1, 127, 108, 169, "VERASY"}, {2040, 78, 115, 185, "VERMAN"}, {3900, 34, 152, 222}
+        {1, 127, 108, 169, "VERASY"}, {2040, 131, 115, 185, "VERMAN"}, {3900, 65, 152, 222}
     };
     const app::SkirmishSides sides{"Veruna", "Taros"};
     const auto replay = [&](size_t tick, auto draw, std::optional<size_t> navy = {}) {
         picture.moves =
             navy ? std::span<const app::MatchMove>(shore) : std::span<const app::MatchMove>(gate);
-        picture.view_unit = navy.value_or(75);
+        picture.view_unit = navy.value_or(27);
         picture.show_damage = !navy;
         inspected = completed = false;
         picture.presenter.draw = draw;
@@ -385,26 +387,30 @@ int main() {
         OA_CHECK(failure.empty());
         OA_CHECK(completed && inspected);
     };
-    replay(4140, inspect_effects<Encounter::flight>);
+    // The gate is slot 27. A shot is in flight toward it from tick 4317
+    // to 4319, and by tick 5500 both its towers are burning.
+    replay(4318, inspect_effects<Encounter::flight>);
     OA_CHECK(
-        report.find("FINAL slot 75 ARANGATE #18 XYZ 147849216,4128768,37748736 ") !=
+        report.find("FINAL slot 27 ARANGATE #18 XYZ 147849216,4128768,37748736 ") !=
         std::string::npos
     );
-    replay(5560, inspect_effects<Encounter::fire>);
+    replay(5500, inspect_effects<Encounter::fire>);
     OA_CHECK(
-        report.find("FINAL slot 75 ARANGATE #18 XYZ 147849216,4128768,37748736 ") !=
+        report.find("FINAL slot 27 ARANGATE #18 XYZ 147849216,4128768,37748736 ") !=
         std::string::npos
     );
-    // The yard is slot 78 and the ship it launches slot 34. The ship sails
+    // The yard is slot 131 and the ship it launches slot 65. The ship sails
     // to the water off the Taros shore, where it is fired on from the land.
-    // Only the camera following the product announces its completion.
-    replay(4440, inspect_effects<Encounter::shore>, 34);
-    OA_CHECK(report.find("Factory slot 78 completed slot 34.\n") != std::string::npos);
-    OA_CHECK(report.find("Model slot 34 at 256,216 ") != std::string::npos);
-    replay(4440, inspect_effects<Encounter::yard>, 78);
+    // It arrives at tick 4369, and at tick 4600 it has been hit and another
+    // shot is on its way. Only the camera following the product announces
+    // its completion.
+    replay(4600, inspect_effects<Encounter::shore>, 65);
+    OA_CHECK(report.find("Factory slot 131 completed slot 65.\n") != std::string::npos);
+    OA_CHECK(report.find("Model slot 65 at 256,216 ") != std::string::npos);
+    replay(4600, inspect_effects<Encounter::yard>, 131);
     OA_CHECK(report.find("Factory slot ") == std::string::npos);
-    OA_CHECK(report.find("Model slot 78 at 256,217 ") != std::string::npos);
-    OA_CHECK(report.find("FINAL slot 34 VERMAN ") != std::string::npos);
+    OA_CHECK(report.find("Model slot 131 at 256,217 ") != std::string::npos);
+    OA_CHECK(report.find("FINAL slot 65 VERMAN ") != std::string::npos);
 
     // Follow the fixed-start factory orders without a camera attached.
     completed = false;

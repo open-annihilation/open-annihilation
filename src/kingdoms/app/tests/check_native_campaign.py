@@ -31,12 +31,12 @@ def intercept_steps():
     # A transport that was not sunk at its first halt sails west for the
     # lighthouse. The ship is still selected: follow along that course, to
     # cell (82, 124), and sink it on the way.
-    steps.extend([None] * (3300 - len(steps)))
+    steps.extend([None] * (3200 - len(steps)))
     steps.append(scroll(80, 139) + scroll(81, 40) + key(109, 16) + click(240, 200))
     # The leading transport is past that course by then. It rounds the south
-    # shore and turns north along the west edge. The ship reaches (82, 124)
-    # near tick 4750: send it on to cell (18, 88), across that last leg.
-    steps.extend([None] * (4750 - len(steps)))
+    # shore and turns north along the west edge. At tick 4650 the ship is
+    # sent on to cell (18, 88), across that last leg.
+    steps.extend([None] * (4650 - len(steps)))
     steps.append(scroll(80, 64) + scroll(82, 45) + key(109, 16) + click(240, 338))
     steps.extend([None] * (6500 - len(steps)))
     # The result panel stays up. Proceed returns to the book, then Play opens the next chapter.
@@ -340,8 +340,8 @@ def main(command):
             sys.exit("Saving a picture changed the unescorted mission trace")
 
     # The same order through the desktop, one frame apart. Both walks reach
-    # the rocks and both are lost there afterwards: this one at tick 900, the
-    # one a frame later at tick 960.
+    # the rocks and both are lost there afterwards: this one at tick 870, the
+    # one a frame later at tick 1080.
     opening = darien + [start, key(13, 40)]
     move = [click(192, 216), key(1073741906, 82) * 50, click(320, 104)]
     early = opening + move
@@ -349,26 +349,26 @@ def main(command):
     lost = lost_after_arrival("unescorted arrival",
                               check([*command, "--seed", "7"], "unescorted arrival",
                                     early + [None] * (1100 - len(early)), None, *ordered))
-    if lost != 900:
-        sys.exit(f"unescorted arrival: expected the defeat at tick 900, not {lost}")
+    if lost != 870:
+        sys.exit(f"unescorted arrival: expected the defeat at tick 870, not {lost}")
     north = opening + [None] + move
-    # The banner is still up 1055 frames from the menu, and the result panel
-    # opens on frame 1056. It stays up until Proceed: the chapter is not left early.
-    for frames in (1055, 1056):
+    # The banner is still up 1175 frames from the menu, and the result panel
+    # opens on frame 1176. It stays up until Proceed: the chapter is not left early.
+    for frames in (1175, 1176):
         report = check([*command, "--seed", "7"], f"live defeat frame {frames}",
                        north + [None] * (frames - len(north)), None, *ordered,
                        'text "Defeat": its text is drawn.')
         lost = lost_after_arrival(f"live defeat frame {frames}", report)
         if (report.count("Book of Darien, chapter 1: All Hell Broken Loose") != 1 or
                 report.count("Ready for play.") != 1 or "\nProceed\n" in report or
-                lost != 960 or "Campaign battle at tick 960," not in report):
+                lost != 1080 or "Campaign battle at tick 1080," not in report):
             sys.exit(f"The defeat left the chapter before Proceed on frame {frames}\n{report}")
     # Proceed on the next frame plays the chapter again, without the book.
     # Defeat Proceed is 534,407 36x51, so its centre is 552,432.
-    restart = north + [None] * (1056 - len(north)) + [click(552, 432)]
+    restart = north + [None] * (1176 - len(north)) + [click(552, 432)]
     report = check([*command, "--seed", "7"], "live defeat restart",
                    restart, None, *ordered,
-                   "Campaign battle at tick 960,", 'text "Defeat": its text is drawn.',
+                   "Campaign battle at tick 1080,", 'text "Defeat": its text is drawn.',
                    "\nProceed\n")
     lost = lost_after_arrival("live defeat restart", report)
     after = report.split("\nProceed\n", 1)[-1]
@@ -377,7 +377,7 @@ def main(command):
             "Ready for play." not in after or
             "OA screen bod" in after or
             "Campaign movie Movies\\ARAMON.bik" not in after or
-            lost != 960):
+            lost != 1080):
         sys.exit(f"Defeat did not replay the chapter\n{report}")
 
     # Let the victory banner expire, press Proceed, then start the newly unlocked chapter.
@@ -400,7 +400,7 @@ def main(command):
                 "Selected slot 65", "MOVE slot 65 Move_Ground target XYZ 22020096,5242880,173539328")
     # The split-leg walk won at 3510 and the next order arrived at 68.
     # One order, after the eight escorts have left, reaches the well at tick
-    # 1252 and the chapter is won at 1260. The chapter-2
+    # 1255 and the chapter is won at 1260. The chapter-2
     # order then arrives at tick 54.
     results = re.findall(r"^(Victory|Defeat) at tick (\d+)\.", won, re.MULTILINE)
     arrival = re.search(r"^MOVE slot 65 final XYZ .* arrived at tick (\d+)$", won, re.MULTILINE)
