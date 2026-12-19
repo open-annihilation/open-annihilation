@@ -139,6 +139,11 @@ struct PausedBattle {
         runtime.in_multiplayer = room;
         runtime.in_setup = setup;
         runtime.showing_battle = true;
+        // The options dialog may have changed show blood while the match was paused.
+        if (runtime.battle)
+            set_battle_blood(
+                *runtime.battle, oa::kingdoms::ui::screens_options::show_blood(runtime.options)
+            );
     }
 };
 
@@ -1822,7 +1827,8 @@ bool create_game(void* context) {
             runtime.user_folder,
             runtime.terrain_map,
             runtime.launch != nullptr ? std::string_view{runtime.launch->brain_levels}
-                                      : std::string_view{}
+                                      : std::string_view{},
+            options::show_blood(runtime.options)
         );
         if (!runtime.problem.empty())
             return false;
@@ -3066,7 +3072,12 @@ bool poll_room(Runtime& runtime) {
             runtime.mutators_folder,
             // The room's list is what both machines play: a guest started
             // with --no-mutators plays the host's list, which the host checked.
-            false
+            false,
+            {},
+            {},
+            {},
+            {},
+            options::show_blood(runtime.options)
         );
         if (!problem.empty())
             return connection_error(runtime, problem);
@@ -3282,7 +3293,12 @@ bool resume_skirmish(Runtime& runtime, const char* path) {
         runtime.profile.get(),
         runtime.mutators,
         runtime.mutators_folder,
-        runtime.no_mutators
+        runtime.no_mutators,
+        {},
+        {},
+        {},
+        {},
+        options::show_blood(runtime.options)
     );
     if (!problem.empty()) {
         runtime.pending.push_back(problem);
@@ -3328,7 +3344,9 @@ bool start_skirmish(Runtime& runtime) {
         runtime.no_mutators,
         {},
         runtime.user_folder,
-        edited ? edited->map : runtime.maps.at(runtime.map_list.selection)
+        edited ? edited->map : runtime.maps.at(runtime.map_list.selection),
+        {},
+        options::show_blood(runtime.options)
     );
     if (!problem.empty()) {
         runtime.pending.push_back(problem);
@@ -3422,7 +3440,12 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         runtime.profile.get(),
         runtime.mutators,
         runtime.mutators_folder,
-        runtime.no_mutators
+        runtime.no_mutators,
+        {},
+        {},
+        {},
+        {},
+        options::show_blood(runtime.options)
     );
     runtime.showing_battle = error.empty() && runtime.match_completed && runtime.match_ticks &&
                              !runtime.snapshot.empty();

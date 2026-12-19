@@ -22,6 +22,12 @@ using Display = oa::platform::display_modes::DisplayReport;
 /// Returns a saved window size, including Desktop, if both dimensions are valid.
 [[nodiscard]] std::optional<Size> saved_size(const platform::Options& preferences);
 
+/// Reads the Visual page's show-blood choice as a battle plays it: the saved
+/// choice, or on by default except in German.
+/// @param preferences the player's saved options and interface language
+/// @return one to draw blood, zero to draw none
+[[nodiscard]] uint8_t show_blood(const platform::Options& preferences);
+
 /// Two columns of a read-only information list, in display order.
 struct Row {
     std::string left;

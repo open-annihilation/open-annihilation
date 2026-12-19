@@ -164,9 +164,12 @@ struct BattleFrameDisplay {
     int32_t message_limit{};
     bool show_all_messages{};
     bool bars{};
-    bool sky{};
-    bool sky_enabled{};
-    oa_ref32 sky_node{};
+    /// The player's show-blood option.
+    bool blood{};
+    /// Whether the ground spots left by blood are drawn at all.
+    bool blood_spots{};
+    /// The emitter holding the ground spots, or zero when there is none.
+    oa_ref32 spots_node{};
     oa_ref32 overlay{};
     uint32_t stats{};
     uint32_t builder{};

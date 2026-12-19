@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -5082,6 +5083,209 @@ void check_points(const Case& c, const Calls& calls, const Changes& changes) {
 }
 
 /// Draws a ring filled by the spray emitter without rebuilding its links or colours.
+// The step's result for each drop comes from its height: a drop above the
+// ground keeps falling and one on the ground lands. The sea sits above every
+// drop, so a landing leaves no spot.
+// clang-format off
+// Reference cases, generated: set wyspzqmtgv, 5 cases. Do not edit by hand.
+enum SprayWalkBuffer : int8_t { spray_walk_em, spray_walk_nodes };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SprayWalkRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SprayWalkCase {
+    SprayWalkRef em_ref{};
+    SprayWalkRef em_head{};
+    uint32_t em_count{};
+    SprayWalkRef nodes_links0[2]{};
+    SprayWalkRef nodes_links1[2]{};
+    SprayWalkRef nodes_links2[2]{};
+    SprayWalkRef nodes_links3[2]{};
+    uint32_t free_head{};
+    uint8_t result{};
+    bool free_head_written{};
+    uint32_t free_head_after{};
+    /// Index into spray_walk_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into spray_walk_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SprayWalkCase spray_walk_cases[] = {
+    {{spray_walk_em, 0}, {spray_walk_nodes, 0}, 0u, {{spray_walk_nodes, 0}, {spray_walk_nodes, 0}}, {{-1, 0}, {-1, 0}}, {{-1, 0}, {-1, 0}}, {{-1, 0}, {-1, 0}}, 99u, 0u, false, 0, 0, 0, 0, 0},
+    {{spray_walk_em, 0}, {spray_walk_nodes, 0}, 3u, {{spray_walk_nodes, 48}, {spray_walk_nodes, 144}}, {{spray_walk_nodes, 96}, {spray_walk_nodes, 0}}, {{spray_walk_nodes, 144}, {spray_walk_nodes, 48}}, {{spray_walk_nodes, 0}, {spray_walk_nodes, 96}}, 99u, 1u, false, 0, 0, 0, 0, 3},
+    {{spray_walk_em, 0}, {spray_walk_nodes, 0}, 3u, {{spray_walk_nodes, 48}, {spray_walk_nodes, 144}}, {{spray_walk_nodes, 96}, {spray_walk_nodes, 0}}, {{spray_walk_nodes, 144}, {spray_walk_nodes, 48}}, {{spray_walk_nodes, 0}, {spray_walk_nodes, 96}}, 99u, 0u, true, 939528592u, 0, 10, 3, 3},
+    {{spray_walk_em, 0}, {spray_walk_nodes, 0}, 3u, {{spray_walk_nodes, 48}, {spray_walk_nodes, 144}}, {{spray_walk_nodes, 96}, {spray_walk_nodes, 0}}, {{spray_walk_nodes, 144}, {spray_walk_nodes, 48}}, {{spray_walk_nodes, 0}, {spray_walk_nodes, 96}}, 99u, 1u, true, 939528592u, 10, 9, 6, 3},
+    {{spray_walk_em, 0}, {spray_walk_nodes, 0}, 3u, {{spray_walk_nodes, 48}, {spray_walk_nodes, 144}}, {{spray_walk_nodes, 96}, {spray_walk_nodes, 0}}, {{spray_walk_nodes, 144}, {spray_walk_nodes, 48}}, {{spray_walk_nodes, 0}, {spray_walk_nodes, 96}}, 99u, 1u, true, 939528544u, 19, 6, 9, 3},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SprayWalkChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SprayWalkChange spray_walk_changes[] = {
+    {spray_walk_em, 12, 0x00},
+    {spray_walk_nodes, 0, 0x00},
+    {spray_walk_nodes, 4, 0x00},
+    {spray_walk_nodes, 48, 0x63},
+    {spray_walk_nodes, 49, 0x00},
+    {spray_walk_nodes, 51, 0x00},
+    {spray_walk_nodes, 96, 0x30},
+    {spray_walk_nodes, 100, 0x00},
+    {spray_walk_nodes, 144, 0x60},
+    {spray_walk_nodes, 148, 0x00},
+    {spray_walk_em, 12, 0x01},
+    {spray_walk_nodes, 0, 0x60},
+    {spray_walk_nodes, 4, 0x60},
+    {spray_walk_nodes, 48, 0x63},
+    {spray_walk_nodes, 49, 0x00},
+    {spray_walk_nodes, 51, 0x00},
+    {spray_walk_nodes, 96, 0x00},
+    {spray_walk_nodes, 100, 0x00},
+    {spray_walk_nodes, 144, 0x30},
+    {spray_walk_em, 12, 0x02},
+    {spray_walk_nodes, 48, 0x90},
+    {spray_walk_nodes, 96, 0x63},
+    {spray_walk_nodes, 97, 0x00},
+    {spray_walk_nodes, 99, 0x00},
+    {spray_walk_nodes, 148, 0x30},
+};
+enum SprayWalkCalled : uint8_t { spray_walk_calls_step };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SprayWalkCall {
+    SprayWalkCalled called{};
+    uint8_t argument_count{};
+    SprayWalkRef arguments[1]{};
+    SprayWalkRef result{};
+};
+inline constexpr SprayWalkCall spray_walk_calls[] = {
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 56}}, {-1, 1}},
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 104}}, {-1, 1}},
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 152}}, {-1, 1}},
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 56}}, {-1, 0}},
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 104}}, {-1, 0}},
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 152}}, {-1, 0}},
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 56}}, {-1, 0}},
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 104}}, {-1, 1}},
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 152}}, {-1, 256}},
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 56}}, {-1, 257}},
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 104}}, {-1, 256}},
+    {spray_walk_calls_step, 1, {{spray_walk_nodes, 152}}, {-1, 1}},
+};
+// End of reference cases wyspzqmtgv.
+// clang-format on
+
+/// Reads the word a case's node buffer holds at the offset after the call.
+/// The recorder places the node buffer on a 256-byte boundary, so the low byte
+/// of a link names the node's offset; a word whose upper bytes became zero is a
+/// plain number.
+uint32_t walked_word(const SprayWalkCase& c, uint32_t offset, uint32_t before) {
+    uint32_t word = before;
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const auto& change = spray_walk_changes[c.first_change + i];
+        if (change.buffer != spray_walk_nodes || change.offset / 4 != offset / 4)
+            continue;
+        const auto shift = 8 * (change.offset % 4);
+        word = (word & ~(0xffu << shift)) | (uint32_t(change.value) << shift);
+    }
+    return word;
+}
+
+void check_spray_walk(const SprayWalkCase& c) {
+    constexpr uint32_t node_bytes = sizeof(ParticleNode<SprayParticle>);
+    constexpr oa_ref32 outside = 0;
+    constexpr int32_t falling = 100 << 16;
+    constexpr uint32_t pointer_mark = 0x100;
+    OA_CHECK(node_bytes == 48);
+    std::array<ParticleNode<SprayParticle>, 4> nodes{};
+    std::array<ParticleVertex, 3> buffer{};
+    std::array<uint32_t, 3> palette{};
+    SprayStore store{{nodes}, buffer, palette};
+    SprayEmitter emitter{};
+    const auto slot = [](const SprayWalkRef& ref) {
+        return static_cast<oa_ref32>(ref.offset / node_bytes + 1);
+    };
+    emitter.list.sentinel = slot(c.em_head);
+    emitter.list.count = c.em_count;
+    emitter.list.cap = 3;
+    const SprayWalkRef* links[] = {c.nodes_links0, c.nodes_links1, c.nodes_links2, c.nodes_links3};
+    for (uint32_t i = 0; i < nodes.size(); ++i) {
+        if (links[i][0].buffer == spray_walk_nodes) {
+            nodes[i].next = slot(links[i][0]);
+            nodes[i].previous = slot(links[i][1]);
+        }
+    }
+    OA_CHECK(c.free_head == 99);
+    store.drops.free_head = outside;
+    for (uint32_t i = 0; i < c.call_count; ++i) {
+        const auto& call = spray_walk_calls[c.first_call + i];
+        OA_CHECK(
+            call.called == spray_walk_calls_step && call.arguments[0].buffer == spray_walk_nodes
+        );
+        const auto index = static_cast<uint32_t>(call.arguments[0].offset / node_bytes);
+        OA_CHECK(
+            static_cast<size_t>(call.arguments[0].offset % node_bytes) ==
+            offsetof(ParticleNode<SprayParticle>, particle)
+        );
+        nodes[index].particle.position.y = (call.result.offset & 0xff) ? falling : 0;
+    }
+    KingdomsGame game{};
+    game.map_tiles_x = 2;
+    game.map_tiles_y = 2;
+    game.gravity = 1;
+    game.sea_level = 255;
+    oa::kingdoms::sim::map::MapPlot plots[4]{};
+    for (auto& plot : plots)
+        plot.height = 9;
+    ParticleNode<SplashParticle> spot_nodes[2]{};
+    ParticleStore<SplashParticle> spots{spot_nodes};
+    ParticleChain splashes{};
+    splashes.cap = 1;
+    spot_nodes[0].next = spot_nodes[0].previous = 1;
+    const auto before = nodes;
+    const bool live = render_step_spray_freelist(emitter, store, game, plots, splashes, spots);
+    OA_CHECK(live == (c.result != 0));
+    OA_CHECK(splashes.count == 0);
+    uint32_t count = c.em_count;
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const auto& change = spray_walk_changes[c.first_change + i];
+        if (change.buffer == spray_walk_em) {
+            OA_CHECK(change.offset == offsetof(ParticleChain, count));
+            count = change.value;
+        }
+    }
+    OA_CHECK(emitter.list.count == count);
+    // Every drop was stepped once: the drop's fall speed grew by the gravity.
+    for (uint32_t i = 0; i < c.call_count; ++i) {
+        const auto index = static_cast<size_t>(
+            spray_walk_calls[c.first_call + i].arguments[0].offset / node_bytes
+        );
+        OA_CHECK(nodes[index].particle.velocity.y == before[index].particle.velocity.y - 1);
+    }
+    const auto expected = [&](uint32_t offset, oa_ref32 initial) {
+        const uint32_t word = walked_word(c, offset, pointer_mark | (initial - 1) * node_bytes);
+        if (word & ~0xffu)
+            return static_cast<oa_ref32>((word & 0xff) / node_bytes + 1);
+        OA_CHECK(word == c.free_head);
+        return outside;
+    };
+    for (uint32_t i = 0; i < nodes.size(); ++i) {
+        if (!before[i].next)
+            continue;
+        OA_CHECK(nodes[i].next == expected(i * node_bytes, before[i].next));
+        OA_CHECK(nodes[i].previous == expected(i * node_bytes + 4, before[i].previous));
+    }
+    const oa_ref32 head = c.free_head_written
+                              ? static_cast<oa_ref32>((c.free_head_after & 0xff) / node_bytes + 1)
+                              : outside;
+    OA_CHECK(store.drops.free_head == head);
+}
+
 void check_spawned_spray() {
     std::array<ParticleNode<SprayParticle>, 4> nodes{};
     std::array<ParticleVertex, 3> buffer{};
@@ -5636,10 +5840,7 @@ void check_bad_keys() {
 } // namespace
 
 int main() {
-    const auto pending = not_implemented_render_effects_06();
-    OA_CHECK(pending.size() == 1);
-    if (pending.size() == 1)
-        OA_CHECK(pending[0] == "render_step_spray_freelist");
+    OA_CHECK(not_implemented_render_effects_06().empty());
     check_bad_keys();
 #ifndef _WIN32
     check_limits();
@@ -5653,6 +5854,8 @@ int main() {
     for (const auto& c : splash_cases)
         check_points<SplashParticle>(c, splash_calls, splash_changes);
     check_spawned_spray();
+    for (const auto& c : spray_walk_cases)
+        check_spray_walk(c);
     check_palette();
     check_creation();
     check_copy();

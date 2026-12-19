@@ -3072,7 +3072,7 @@ void settings(Fixture& f, const Case& c) {
     d.details = c.settings_details;
     d.hide_sight = c.settings_fog;
     d.bars = c.settings_bars;
-    d.sky = c.settings_sky;
+    d.blood = c.settings_sky;
     d.time = c.settings_time;
     f.game.phase_timer.phase_marks = c.game_marks;
     f.game.phase_timer.sampling = 1;
@@ -3140,8 +3140,8 @@ void test_depth_order() {
         f.squads[10].formation = 5;
         v.display.bar_scale = std::bit_cast<float>(c.game_scale);
         v.display.bar_texture = c.game_texture;
-        v.display.sky_enabled = c.sky_enabled;
-        v.display.sky_node = 33;
+        v.display.blood_spots = c.sky_enabled;
+        v.display.spots_node = 33;
         v.display.overlay = 33;
         v.hot_ids = ids;
         v.plots = f.plots;

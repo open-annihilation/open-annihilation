@@ -293,6 +293,11 @@ begin_battle(const platform::Options& options = {}, bool external_saves = false)
 /// @param left true for left-click orders and false for right-click orders
 void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
 
+/// Applies the Visual page's show-blood choice to a running match from its next hit on.
+/// @param[in,out] battle match receiving the choice
+/// @param show one to spray and draw blood, zero for none
+void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept;
+
 /// Reads an earned result even when the player dismisses its banner early.
 /// @param battle running match
 /// @return victory, defeat or no result while play is still in progress
@@ -393,7 +398,8 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
     const std::filesystem::path& user_folder = {},
     std::string_view map_name = {},
     std::string_view brain_levels = {},
-    const oa::data::mod_profile::ModProfile* played_profile = nullptr
+    const oa::data::mod_profile::ModProfile* played_profile = nullptr,
+    uint8_t show_blood = 0
 );
 
 } // namespace oa::kingdoms::app

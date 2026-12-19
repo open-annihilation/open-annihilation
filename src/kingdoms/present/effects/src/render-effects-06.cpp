@@ -6,6 +6,7 @@
 
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
+#include "oa/sim/particles_shared/pool.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -15,8 +16,7 @@
 namespace oa::kingdoms::present::effects {
 
 std::span<const std::string_view> not_implemented_render_effects_06() noexcept {
-    static constexpr std::string_view pending[] = {"render_step_spray_freelist"};
-    return pending;
+    return {};
 }
 
 namespace {
@@ -291,6 +291,21 @@ void render_fill_emitter_to_cap(
         --count;
         ++emitter.count;
     }
+}
+
+bool render_step_spray_freelist(
+    SprayEmitter& emitter,
+    SprayStore& store,
+    const KingdomsGame& game,
+    std::span<const sim::map::MapPlot> plots,
+    ParticleChain& splashes,
+    ParticleStore<SplashParticle>& spots
+) {
+    return oa::sim::particles_shared::step_particles(
+        store.drops, emitter.list, [&](SprayParticle& particle) {
+            return render_step_falling_particle(game, plots, particle, splashes, spots);
+        }
+    );
 }
 
 void render_draw_spray_particles(

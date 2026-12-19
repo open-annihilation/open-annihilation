@@ -412,8 +412,8 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
     const auto device = acquire(h);
     need(h.pass, "selection pass")(h.context, device, scene_pass);
     need(h.state, "selection state")(h.context, device, scene_state);
-    if (d.sky && d.sky_enabled && d.sky_node)
-        need(h.node, "sky node")(h.context, d.sky_node);
+    if (d.blood && d.blood_spots && d.spots_node)
+        need(h.node, "ground spots")(h.context, d.spots_node);
     phase(v, 6);
     const uint8_t viewer = g.periodic_seat;
     const int32_t camera = g.view_y / cell_size;

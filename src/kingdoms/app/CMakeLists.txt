@@ -1761,10 +1761,11 @@ FINAL slot 264 tarlode #54 XYZ 134217728,4128768,38797312 facing 32768 health 56
 FINAL slot 277 TARNECRO #59 XYZ 147120401,4128768,37064228 facing 40698 health 16000
 FINAL slot 278 TARDUNG #44 XYZ 152043520,4128768,29360128 facing 29249 health 9772
 MOVE slot 54 final XYZ 153084159,4128768,40786369 has not reached the goal
-SEARCH worked 21 seeds 7 expansions 104
+SEARCH worked 21 seeds 7 expansions 105
 Panel BottomBar at 0,431 size 512x49 state 1
 Panel UnitMenu at 512,128 size 128x352 state 0
 Battle view: 640x480 at 2079,374 pixels, visible units: 3.
+Blood drawn: 1 drops, 0 ground spots.
 Mixed shroud cells: 59.
 Renderer: software (software)
 Renderer ladder: software, 0 differing pixels.
@@ -1774,8 +1775,8 @@ Renderer ladder: full-3d, 0 differing pixels.
 Ticks run: 3148 of 3148.
 ]==])
     oa_skirmish_frame_check("Inner Circle" hit 3148
-      68fd10a3d8e43f7ffe86910d7c1974fb3b6f7a5b20eb3ed447a2dd76a069a469
-      eba8881bda270472fc36e8a2f3d521bebbe702cee6691c2894a8ff8aac98dbe7
+      8815e3a1b1061df12395d7a33c53d6e22d514f12d5ca751c913597a4a8be6c94
+      9b0bf2e5d8ee1ecd384d7374afd9c2e76024f6d2e547258333db00fb65d8ffb1
       hit --input-events "${oa_setup_path}-flight.json")
 
     file(WRITE "${oa_setup_path}-wall.json" [=[{"random_start_locations":false,"steps": [], "moves": [{"tick": 1, "x": 34, "z": 164, "slot": 54, "build": "ARAWALL"}], "view_unit": 54}]=])
@@ -1966,25 +1967,26 @@ Ticks run: 1470 of 1470.
       "Order after tick 2810: MOVE slot 54 Move_Ground target XYZ 158334976,4128768,37748736\n"
       "Tick 2900: state 318bccc8, units 4, players 2, projectiles 0\n"
       "Order after tick 2960: BUILD ARANGATE slot 54 MobileBuild target XYZ 147849216,4128768,37748736\n"
-      "Tick 3000: state e810b860, units 4, players 2, projectiles 0\n"
-      "Tick 3100: state a981b9ae, units 4, players 2, projectiles 0\n"
-      "Tick 3200: state be8582ee, units 4, players 2, projectiles 1\n"
+      "Tick 3000: state bf7bee93, units 4, players 2, projectiles 0\n"
+      "Tick 3100: state adb86cad, units 4, players 2, projectiles 0\n"
+      "Tick 3200: state b7fb0571, units 4, players 2, projectiles 1\n"
       "Viewing seat 0, slot 54, build remaining 0.\n"
       "Model slot 278 at 185,64 layers 77,-22..270,222 empty shadow projected\n"
       "Model slot 54 at 256,216 layers 230,154..281,241 empty shadow projected\n"
-      "Model slot 277 at 191,233 layers 159,201..222,264 empty shadow projected\n"
-      "FINAL slot 54 ARAKING #14 XYZ 156700465,4128768,39383247 facing 4537 health 13424\n"
+      "Model slot 277 at 197,219 layers 167,169..236,248 empty shadow projected\n"
+      "FINAL slot 54 ARAKING #14 XYZ 156700465,4128768,39383247 facing 4537 health 13760\n"
       "FINAL slot 264 tarlode #54 XYZ 134217728,4128768,38797312 facing 32768 health 5680\n"
-      "FINAL slot 277 TARNECRO #59 XYZ 152455286,4128768,40476561 facing 24642 health 16000\n"
-      "FINAL slot 278 TARDUNG #44 XYZ 152043520,4128768,29360128 facing 29249 health 4260\n"
-      "SEARCH worked 23 seeds 7 expansions 64\n"
+      "FINAL slot 277 TARNECRO #59 XYZ 152889820,4128768,39577952 facing 60756 health 16000\n"
+      "FINAL slot 278 TARDUNG #44 XYZ 152043520,4128768,29360128 facing 29249 health 4584\n"
+      "SEARCH worked 22 seeds 7 expansions 66\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 2135,353 pixels, visible units: 3.\n"
+      "Blood drawn: 3 drops, 4 ground spots.\n"
       "Mixed shroud cells: 55.\n"
       ${oa_frame_ladder} "Ticks run: 3200 of 3200.\n")
     oa_skirmish_frame_check("Inner Circle" fire 3200
-      dc3308841f1c89edf3aed40ff8de216e9137f66b11d860821486ef178a4e32a8
-      b56d2b42f020738a613621bda7955b0dabb73bfd047486d39429d9a93e812611
+      982640f4d0dfba5c33979955f4b5ab17177ce0a660a7b856709662088f47cbdf
+      6ddd6fa4e3585a7bcfd8b63f7d9b7dbb30928eda937bc65805c1617e2987d279
       fire --input-events "${oa_setup_path}-fire.json")
 
     # The monarch raises a gate south of the computer's start and walks back
@@ -2341,6 +2343,17 @@ Ticks run: 1470 of 1470.
           ${scene} "${oa_setup_path}" ${renderer} ${check} ${backends} --
           $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
       endforeach()
+      # Blood drawn and landed through the same encounter, and none with the
+      # option off. One renderer carries them: every renderer draws the
+      # points the shots scene pins.
+      if(mode STREQUAL "software")
+        foreach(scene IN ITEMS darien-blood darien-shots-off)
+          oa_add_kingdoms_battle_snapshot(native-kingdoms-${scene}-${mode} ${Python3_EXECUTABLE}
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle.py"
+            ${scene} "${oa_setup_path}" ${renderer} ${check} ${backends} --
+            $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+        endforeach()
+      endif()
       oa_add_kingdoms_native_check(native-kingdoms-renderer-${mode} ${oa_kingdoms_start_check}
         --status 0 ${outputs} --home "${path}-home" ${oa_kingdoms_window}
         --picture "${path}.ppm" --size 1280x960 ${digest}

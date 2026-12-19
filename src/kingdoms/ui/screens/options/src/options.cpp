@@ -107,6 +107,18 @@ std::optional<Size> saved_size(const platform::Options& preferences) {
     return Size{static_cast<int32_t>(*width), static_cast<int32_t>(*height)};
 }
 
+uint8_t show_blood(const platform::Options& preferences) {
+    messages::VisualSettings visual{};
+    const auto language = preferences.language();
+    defs_init_language_defaults(visual, language == "german" || language == "German");
+    for (const auto& rule : platform::option_rules)
+        if (rule.section == "VisualOptions" && rule.name == "PixelSamplingRate")
+            return static_cast<uint8_t>(
+                platform::option_value(preferences, rule, visual.pixel_sampling)
+            );
+    throw std::runtime_error("Unknown Kingdoms preference.");
+}
+
 void bind_music(frontend::MusicMenu& page, Ref options, const screens::ScreenHooks& panels) {
     constexpr float full_volume = 127;
     auto control = [&](const char* name, const char* kind) {

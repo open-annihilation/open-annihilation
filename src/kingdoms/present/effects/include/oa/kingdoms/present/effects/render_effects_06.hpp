@@ -276,6 +276,24 @@ void render_fill_emitter_to_cap(
     ParticleSequence sequence
 );
 
+/// Advances every drop of a spray in list order and returns each landed drop
+/// to the front of the free chain.
+/// @param[in,out] emitter live drops and their count
+/// @param[in,out] store drop slots and their free chain
+/// @param game gravity, sea level and plot dimensions
+/// @param plots terrain in row order
+/// @param[in,out] splashes ground spot list receiving drops that land above the sea
+/// @param[in,out] spots slots for the ground spots
+/// @return whether any drop is still falling
+[[nodiscard]] bool render_step_spray_freelist(
+    SprayEmitter& emitter,
+    SprayStore& store,
+    const KingdomsGame& game,
+    std::span<const sim::map::MapPlot> plots,
+    ParticleChain& splashes,
+    ParticleStore<SplashParticle>& spots
+);
+
 /// Draws falling spray as points in list order.
 /// @param emitter capped list
 /// @param[in,out] store particles receiving screen coordinates

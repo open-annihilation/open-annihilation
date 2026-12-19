@@ -30,7 +30,7 @@ CIRCLE = {
     # The close victory camera sits on the king at (149, 47). The tower that
     # stands beside him, slot 114, is the second unit in that view.
     "victory-close": (2134, 511, 2, 41, 0, 489),
-    "defeat-close": (2065, 374, 1, 50, 1, 264),
+    "defeat-close": (2073, 374, 1, 50, 1, 264),
 }
 
 
@@ -56,8 +56,8 @@ def circle_frame(scene, setup, facts):
         display = dict(moves=[*orders, retreat])
         if scene.endswith("-close"):
             display.update(view_unit=54 if won else 277)
-            frame = ("18c3c76eede65eaa3c5626f93830257b3ba6c1fe122dc5fe849aac09a6d92ae4" if won else
-                     "c9a14608da076ef7e883884fd2487bc62c6ce7b3f301f4c0711dfc4d50c85bdb")
+            frame = ("6cc9cfe6b18b1a660d49d33f6949a2470e6453dd54f3dc3468ebe18403ccf1e0" if won else
+                     "1d22d237462bb2716d67fb428d796c5dd22827ede5ff12ded69a628510fb93af")
         # The result is after the old yard. Keep the retreat inside the
         # requested match so the stop is the monarch's death, not the clock.
         return ticks, 8000, display, frame, trace
@@ -104,6 +104,8 @@ def main(scene, setup, renderer, comparison, *args):
     turned = comparison == "--check-live-renderer"
     display = {}
     moves = ()
+    preferences = None
+    without = ()
     facts = [f"Renderer ladder: {renderer}, 0 differing pixels."]
     ticks = 100
     region = None
@@ -156,10 +158,34 @@ def main(scene, setup, renderer, comparison, *args):
             # flight at tick 205. Sent on to the rocks he outruns it and it
             # lives. Told to stop where it meets him, at cell (81, 156), he
             # arrives at tick 204 and stands inside the archers' range: the
-            # zombie's health is gone by tick 229, its corpse is the feature
-            # from 247, and the scenes are ticks 250 and 280.
+            # zombie falls and its corpse is the feature before tick 250, and
+            # the scenes are ticks 250 and 280. At tick 205 the arrows that
+            # have struck the zombie leave 28 drops of its blood in the air.
             facts += ["Viewing seat 0, slot 72, build remaining 0.", "Model slot 72 at 256,216"]
             if scene == "darien-shots":
+                ticks = 205
+                frame = "2d8c6b96dd0c3a80033e2b4c277cc4ab2833661c561e4451d2171d94ff3e9fac"
+                trace = "607d67e77def36a84ce23adca1e438337080213763572ad1d35d9b758ecacd93"
+                facts += ["Tick 100: state 9cfa4f68, units 62, players 3, projectiles 0",
+                          "Tick 200: state 924b19f9, units 62, players 3, projectiles 7",
+                          "Model slot 265 at 232,214", "health 472 seat 1 orders Attack_Melee",
+                          "Linked shot pictures: 4.", "Blood drawn: 28 drops, 0 ground spots."]
+                view, mixed, standing, triangles = "1039,2245 pixels, visible units: 5", 43, 10, 566
+            elif scene == "darien-blood":
+                # The same encounter later: every drop has landed by tick 260,
+                # and the zombie's blood lies on the ground as 49 spots.
+                ticks = 260
+                frame = "bd7fe2c9be4a5f0d333b9ce3a1669a40acb9dc34f765e66e78cd5bf1e448e0db"
+                trace = "fb8d08ed339060e2ef978064f09c296a71c4928290d43612842f15dda20846a5"
+                facts += ["Tick 200: state 924b19f9, units 62, players 3, projectiles 7",
+                          "Blood drawn: 0 drops, 49 ground spots."]
+                view, mixed, standing, triangles = "1039,2158 pixels, visible units: 3", 50, 0, 0
+            elif scene == "darien-shots-off":
+                # With show blood off no hit asks for the blood piece, sprays
+                # or draws anything: the match plays as the original plays it
+                # with the option off, and nothing of blood is drawn.
+                preferences = {r"VisualOptions\PixelSamplingRate": 0}
+                without = ("Blood drawn:",)
                 ticks = 205
                 frame = "fd7b1a501a75ccfda4d721c1403aaf111aeb778f5d1fadc8f8cfe6afa3c7c898"
                 trace = "ce64d799428cc527cceb97e89026af7297e6412d4cfb7080e104124f8de2bf0b"
@@ -171,8 +197,8 @@ def main(scene, setup, renderer, comparison, *args):
             elif scene == "darien-death":
                 moves = [(1, 72, 81, 156)]
                 ticks = 250
-                frame = "81b3b00ee9a5701394911f4ef1f9c0aa832080bb5368907ba59c3108f700a609"
-                trace = "74bfc6f8911e9020546e5ad8a6aa58dea941a74626689a3abed6a7bc494917cb"
+                frame = "0c54d16f7facdb6348d9ba24e574dab011731495ec8b0af688055d98c5b7fac5"
+                trace = "c11fefaca3d4b709eec2d6fcac6d04a9ff82905418676ff53c69f26541f8470d"
                 facts += ["Tick 200: state f2996ea9, units 62, players 3, projectiles 7",
                           "Feature model 63 at 232,213 layers 182,188..246,227 empty shadow none",
                           "MOVE slot 72 final XYZ 84912341,5242880,164004622 arrived at tick 204"]
@@ -180,8 +206,8 @@ def main(scene, setup, renderer, comparison, *args):
             elif scene == "darien-wreck":
                 moves = [(1, 72, 81, 156)]
                 ticks = 280
-                frame = "1bde1f5b590be6ece466bd4e69812061bdd2a858bad0f28b6b117a6ad6b3e09c"
-                trace = "564e77cfd8236fd41d0945c3b1c99d763abd06cfdd955105cf111708afcce5bf"
+                frame = "3a393b2ff241917e10d7d0d96d27d0a622bd683a6f299a206f414f4f6d3213f5"
+                trace = "5e24e66fe46b195a190dcb5c8c32a8590bb07373cf406100a387acb559eb8d76"
                 facts += ["Tick 200: state f2996ea9, units 62, players 3, projectiles 7",
                           "Feature model 63 at 232,213 layers 182,188..246,227 empty shadow none",
                           "MOVE slot 72 final XYZ 84912341,5242880,164004622 arrived at tick 204"]
@@ -201,7 +227,8 @@ def main(scene, setup, renderer, comparison, *args):
         path = Path(folder) / "battle.oat"
         command += ["--match-ticks", str(requested), "--trace-digest", path]
         report = check(command, scene, steps, None if turned else frame, *facts,
-                       moves=moves, display=display, turned=turned, region=region)
+                       moves=moves, display=display, turned=turned, region=region,
+                       preferences=preferences, without=without)
         if turned and not triangles and "Posed triangles:" in report:
             sys.exit(f"Unexpected models in {scene}\n{report}")
         if not any(f"Renderer: {renderer} ({backend})" in report.splitlines() for backend in backends):

@@ -386,6 +386,40 @@ struct ModelSmoke {
     }
 };
 
+/// Blood sprayed by a wounded unit (fifty drops) or by a flying piece of one
+/// (a hundred): its drops after the sentinel in slot one and the unit's three
+/// blood colours. The store holds views of the storage beside it and of the
+/// match's point buffer, so a spray never moves.
+struct ModelSpray {
+    static constexpr uint32_t wound_capacity = 50;
+    static constexpr uint32_t piece_capacity = 100;
+    static constexpr uint32_t colour_count = 3;
+    std::unique_ptr<effects::ParticleNode<effects::SprayParticle>[]> nodes{};
+    std::array<uint32_t, colour_count> colours{};
+    effects::SprayStore store{};
+    effects::SprayEmitter emitter{};
+
+    ModelSpray(const ModelSpray&) = delete;
+    ModelSpray& operator=(const ModelSpray&) = delete;
+
+    /// Starts an empty spray in the unit's blood colours.
+    /// @param capacity most drops in the air at once
+    /// @param definition the bleeding unit's type
+    /// @param vertices the match's projected points, one for each drop
+    ModelSpray(
+        uint32_t capacity,
+        const KingdomsUnitDef& definition,
+        std::span<effects::ParticleVertex> vertices
+    )
+        : nodes(std::make_unique<effects::ParticleNode<effects::SprayParticle>[]>(capacity + 1)),
+          store{{{nodes.get(), capacity + 1}}, vertices, colours} {
+        const uint32_t blood[colour_count] = {
+            definition.blood_1, definition.blood_2, definition.blood_3
+        };
+        emitter.construct(store, capacity, blood);
+    }
+};
+
 /// Keeps each instance's private points paired with its type's shared geometry.
 struct MatchModel {
     std::unique_ptr<ModelWake> wake{};
@@ -802,6 +836,22 @@ struct Setup {
     KingdomsSide feature_colours{};
     std::array<MatchModel, model_count> models{};
     std::array<std::optional<ModelSmoke>, OA_KINGDOMS_FEATURE_ANIM_COUNT> feature_smoke{};
+    // A model keeps one spray for its life and a flying piece one for its
+    // flight, so the sprays never outnumber the models and pieces together.
+    static constexpr auto spray_count =
+        model_count + static_cast<size_t>(sim::script::calls::flying_capacity);
+    std::array<std::unique_ptr<ModelSpray>, spray_count> sprays{};
+    // Every spray's drawn points. Sprays are drawn one at a time.
+    std::array<effects::ParticleVertex, ModelSpray::piece_capacity> spray_vertices{};
+    std::array<sim::map::TerrainVertex, ModelSpray::piece_capacity> spray_points{};
+    // Blood drops and ground spots drawn in the latest picture, and the count
+    // the point draw under way adds to.
+    uint32_t drops_drawn{};
+    uint32_t spots_drawn{};
+    uint32_t* points_drawn{};
+    // The model whose pieces a blood query refreshed last. The piece's vertex
+    // reference it reads next belongs to that model.
+    MatchModel* posed{};
 
     struct ScriptSound {
         Setup* match{};
@@ -2728,6 +2778,78 @@ void spawn_attached_smoke(
     );
 }
 
+/// Spray references follow the feature smoke slots.
+constexpr oa_ref32 spray_base = feature_smoke_base + OA_KINGDOMS_FEATURE_ANIM_COUNT;
+
+ModelSpray& model_spray(Setup& state, oa_ref32 link) {
+    if (link <= spray_base || link - spray_base > state.sprays.size() ||
+        !state.sprays[link - spray_base - 1])
+        records::not_implemented("model spray");
+    return *state.sprays[link - spray_base - 1];
+}
+
+/// Starts a spray in the unit's blood colours in the first free slot.
+oa_ref32
+make_spray(void* owner, uint32_t capacity, const KingdomsUnitDef& definition, uint32_t colours) {
+    auto& state = match(owner);
+    auto& sprays = state.sprays;
+    if ((capacity != ModelSpray::wound_capacity && capacity != ModelSpray::piece_capacity) ||
+        colours != ModelSpray::colour_count)
+        records::not_implemented("spray emitter size");
+    const auto free = std::find(sprays.begin(), sprays.end(), nullptr);
+    if (free == sprays.end())
+        records::not_implemented("spray emitter storage");
+    *free = std::make_unique<ModelSpray>(capacity, definition, state.spray_vertices);
+    return spray_base + static_cast<oa_ref32>(free - sprays.begin() + 1);
+}
+
+/// A wound sprays along the blood piece's direction, five draws a drop on the tick's stream.
+void emit_spray(
+    void* owner,
+    oa_ref32 link,
+    int32_t count,
+    const sim::map::CellPoint& point,
+    const sim::map::CellPoint& direction
+) {
+    auto& state = match(owner);
+    auto& spray = model_spray(state, link);
+    effects::render_emit_scaled_heading(
+        spray.emitter,
+        spray.store,
+        state.runtime_seed,
+        static_cast<uint32_t>(count),
+        point,
+        direction
+    );
+}
+
+/// A flying piece sprays on random headings, four draws a drop on the tick's stream.
+void place_spray(void* owner, oa_ref32 link, uint32_t count, const sim::map::CellPoint& position) {
+    auto& state = match(owner);
+    auto& spray = model_spray(state, link);
+    effects::render_emit_on_random_heading(
+        spray.emitter, spray.store, state.runtime_seed, count, position
+    );
+}
+
+/// Drops fall under the match's gravity and leave spots where they land above the sea.
+uint8_t step_spray(Setup& state, oa_ref32 link) {
+    auto& spray = model_spray(state, link);
+    return effects::render_step_spray_freelist(
+        spray.emitter, spray.store, state.game, state.plots, state.splash.list, state.emitters.spots
+    );
+}
+
+/// Destroys the spray with its drops.
+void release_spray(Setup& state, oa_ref32 link) {
+    auto& spray = model_spray(state, link);
+    spray.emitter.destroy(spray.store);
+    state.sprays[link - spray_base - 1].reset();
+}
+
+/// Point draws of the spray and the ground spots on the battle's renderer.
+present::core::PictureHooks point_picture_hooks(Setup& state, uint32_t& drawn);
+
 bool advance_smoke(Setup& state, effects::MatchEmitters& emitters) {
     return effects::render_cull_dead_effects(
         emitters, state.game, &state.runtime_seed, [](void* source) {
@@ -3358,6 +3480,10 @@ void bind_model_effects(Setup& setup) {
     setup.walk_state.construction = setup.build_slots;
     setup.walk.step_emitter = [](void* context, oa_ref32 link) {
         auto& state = *static_cast<MatchWalk*>(context);
+        if (link > spray_base) {
+            (void)step_spray(match(state.env.calls.context), link);
+            return;
+        }
         if (link > smoke_base) {
             auto& active = match(state.env.calls.context);
             (void)advance_smoke(active, attached_smoke(active, link).emitters);
@@ -3405,6 +3531,10 @@ present::model::BuildSlot& reserve_emitter(Setup& setup, oa_ref32 slot) {
 /// Reclaim live particles before returning the model's embedded list head.
 oa_ref32 release_model_emitter(void* owner, oa_ref32 link, uint8_t flags) {
     auto& state = match(owner);
+    if (link > spray_base) {
+        release_spray(state, link);
+        return link;
+    }
     if (link > smoke_base) {
         state.models.at(link - smoke_base - 1).smoke.reset();
         return link;
@@ -3639,6 +3769,10 @@ void launch_script_piece(void* owner, const sim::combat::SpreadBurst& burst) {
     request.carried = static_cast<uint32_t>(burst.primary);
     request.flags = burst.marks;
     auto& cache = storage->cache;
+    sim::script::calls::FlyingHooks spray{};
+    spray.context = owner;
+    spray.make_emitter = make_spray;
+    spray.place_emitter = place_spray;
     sim::combat::sim_forward_unit_blood(
         {storage->pool, {reinterpret_cast<uint8_t*>(&cache), sizeof(cache)}},
         request,
@@ -3649,7 +3783,7 @@ void launch_script_piece(void* owner, const sim::combat::SpreadBurst& burst) {
         state.visual.pixel_sampling,
         table.links,
         state.announcements.scripts,
-        {}
+        spray
     );
 }
 
@@ -4160,6 +4294,24 @@ present::core::SoftwareBackend& display_backend(Setup& state, oa_ref32 device) {
     return state.software->backend;
 }
 
+present::core::PictureHooks point_picture_hooks(Setup& state, uint32_t& drawn) {
+    state.points_drawn = &drawn;
+    auto pictures = model_picture_hooks(&state);
+    // The software device draws points directly, without a texture stage.
+    pictures.state = [](void* owner, int32_t, int32_t) {
+        auto& active = match(owner);
+        (void)display_backend(active, active.software->holder.backend);
+    };
+    pictures.fan =
+        [](void* owner, int32_t primitive, std::span<const present::core::MarkerVertex> vertices) {
+            auto& active = match(owner);
+            display_backend(active, active.software->holder.backend)
+                .draw_batch(primitive, vertices, static_cast<int32_t>(vertices.size()));
+            *active.points_drawn += static_cast<uint32_t>(vertices.size());
+        };
+    return pictures;
+}
+
 /// Device operations that upload one indexed ground section.
 present::terrain::TerrainHooks ground_texture_hooks(Setup& state) {
     return {
@@ -4581,6 +4733,19 @@ struct MatchPainter : present::model::IndexedLayers {
     void emitter(oa_ref32 link) const { draw_attached(active, link); }
 
     static void draw_attached(Setup& active, oa_ref32 link) {
+        if (link > spray_base) {
+            auto& spray = model_spray(active, link);
+            const auto& box = active.play_area;
+            effects::render_draw_spray_particles(
+                spray.emitter.list,
+                spray.store.drops,
+                active.spray_points,
+                active.game,
+                {box.x1, box.y1, box.x2, box.y2},
+                point_picture_hooks(active, active.drops_drawn)
+            );
+            return;
+        }
         if (link <= fire_base)
             records::not_implemented("unit particle emitter draw");
         if (link > smoke_base) {
@@ -9153,6 +9318,21 @@ void bind_death(Setup& setup) {
             records::not_implemented("unit script query");
         return status == oa::sim::unit_script::ScriptCallStatus::started;
     };
+    announcements.scripts.refresh_piece_transforms = [](void* owner, KingdomsUnit* unit) {
+        auto& state = match(owner);
+        auto& model = match_model(owner, unit->script_machine);
+        if (!model.state || !model.geometry)
+            records::not_implemented("blood model");
+        present::model::render_build_object_rotation(*model.state, *unit, model.geometry->pieces());
+        state.posed = &model;
+    };
+    announcements.scripts.resolve_vertices = [](void* owner, oa_ref32 ref) {
+        auto* model = match(owner).posed;
+        if (!model)
+            records::not_implemented("blood piece vertices");
+        const auto links = model->table().links;
+        return links.vertices(links.context, ref);
+    };
     announcements.calls.pieces = [](void* owner, const KingdomsUnit& unit) {
         auto& model = match(owner).models.at(unit.script_machine - 1);
         if (!model.state || !model.geometry)
@@ -9389,7 +9569,10 @@ void bind_death(Setup& setup) {
         auto& reactions = state.builders.at(seat).squad;
         sim::combat::HitEnv hit_env{state.order_queue, reactions, state.announcements.scripts};
         hit_env.blood = state.visual.pixel_sampling;
+        hit_env.effects.context = owner;
+        hit_env.effects.make_emitter = make_spray;
         hit_env.calls.context = owner;
+        hit_env.calls.emit = emit_spray;
         hit_env.calls.model = [](void* context, oa_ref32 link) -> sim::combat::HitModel {
             auto& model = match(context).models.at(link - 1).state;
             if (!model)
@@ -11412,6 +11595,13 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         auto& cache = state.world_effects.manager->cache;
         sim::script::calls::FlyingHooks flight{};
         flight.context = owner;
+        flight.step_emitter = [](void* context, oa_ref32 emitter) {
+            return step_spray(match(context), emitter);
+        };
+        flight.drop_emitter = [](void* context, oa_ref32 emitter, uint8_t) {
+            release_spray(match(context), emitter);
+            return emitter;
+        };
         flight.effect = [](void* context,
                            effects::EffectPool&,
                            const sim::map::CellPoint& point,
@@ -11680,6 +11870,18 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     };
     battle.node = [](void* context, oa_ref32 link) {
         auto& active = display_match(context);
+        if (link && link == active.spray.splash) {
+            const auto& box = active.play_area;
+            effects::render_draw_visible_particles(
+                active.splash.list,
+                active.emitters.spots,
+                active.splash_vertices,
+                active.game,
+                {box.x1, box.y1, box.x2, box.y2},
+                point_picture_hooks(active, active.spots_drawn)
+            );
+            return;
+        }
         auto& wake = model_wake(active, link);
         auto& slot = wake.storage.slot;
         const auto& head = wake.nodes.at(slot.emitter.list.sentinel);
@@ -11736,6 +11938,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             records::not_implemented("battle display");
         // The previous pass has finished with its handles. The next begin_scene pins anew.
         active.ground_pin = 0;
+        active.drops_drawn = 0;
+        active.spots_drawn = 0;
         auto& view = active.battle;
         auto& env = active.env;
         active.software->bind_view(
@@ -11751,6 +11955,9 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         view.display.message_limit = active.options.max_text_lines;
         view.display.show_all_messages = active.options.chat_level != 0;
         view.display.bars = active.visual.damage_bars != 0;
+        view.display.blood = active.visual.pixel_sampling != 0;
+        view.display.blood_spots = true;
+        view.display.spots_node = active.spray.splash;
         if (view.display.bars)
             active.software->bind_health(view.display);
         view.sight.settings = &active.rules;
@@ -13365,6 +13572,13 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept {
         battle.state->options.use_left_click = left;
 }
 
+void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept {
+    if (!battle.state)
+        return;
+    battle.state->visual.pixel_sampling = show;
+    battle.state->shot_env.spread_extra = show;
+}
+
 ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& launch) {
     auto& state = *battle.state;
     const auto kind = state.hooks.session_kind(&state, state.game.mission);
@@ -14534,7 +14748,8 @@ std::string check_match(
     const std::filesystem::path& user_folder,
     std::string_view map_name,
     std::string_view brain_levels,
-    const oa::data::mod_profile::ModProfile* played_profile
+    const oa::data::mod_profile::ModProfile* played_profile,
+    uint8_t show_blood
 ) {
     completed = false;
     const auto castle_flag = oa::platform::environment_value("OA_CASTLE_CHECK");
@@ -14556,6 +14771,7 @@ std::string check_match(
     auto setup = std::make_unique<Setup>(store, lan ? lan->state() : *state);
     setup->owned_state = std::move(state);
     setup->map_side = map_side;
+    setup->visual.pixel_sampling = show_blood;
     setup->castle_check = castle_check;
     setup->castle_whole = castle_whole;
     if (!story && !lan && solo_rules)
@@ -15226,6 +15442,9 @@ std::string check_match(
             << ',' << game.view_y << " pixels, visible units: " << game.hot_index << ".\n";
         if (setup->next_layer)
             out << "Linked shot pictures: " << setup->next_layer << ".\n";
+        if (setup->drops_drawn || setup->spots_drawn)
+            out << "Blood drawn: " << setup->drops_drawn << " drops, " << setup->spots_drawn
+                << " ground spots.\n";
         if (setup->picture)
             setup->software->present(*setup->picture, setup->battle, map, out);
         snapshot->emplace(std::move(frame));

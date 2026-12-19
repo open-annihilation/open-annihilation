@@ -4,7 +4,7 @@ Target `oa-kingdoms-present-effects`, header `oa/kingdoms/present/effects.hpp`, 
 
 Kingdoms draws battle effects over the world: texture emitters, the world-effect list and explosion sequences, effect pieces drawn on a unit, wake pixels, flame and smoke puffs, spray, hail, circle particles and damage flames, the effect grid, and lightning.
 
-4 routines are named and have no body yet. Routines that are not named yet are not registered. `not_implemented` prints `not implemented:` and the name, then ends the program.
+2 routines are named and have no body yet. Routines that are not named yet are not registered. `not_implemented` prints `not implemented:` and the name, then ends the program.
 
 The moving effects of six classes, the teleport trail, the nano spray, flame, wake, smoke and feature smoke, and the ten-layer queue and pool that hold them, are drawn by the engine's particle code, which this library does not link yet. The cloak circle and the kamikaze blast are the range-ring call; Kingdoms cannot make that call until the range-ring layout takes a direct colour.
 
@@ -19,7 +19,7 @@ Each unit has a header, a source and a test. A unit whose routines are all the e
 | Texture emitters: building one by name, copying a spray or a line of lightning, and the effect picture's colours. | `render_effects_03.hpp` | `src/render-effects-03.cpp` | 0 |
 | The world-effect list, explosion sequences, effect pieces drawn on a unit, and the shared build-energy and damage-flame list walk. | `render_effects_04.hpp` | `src/render-effects-04.cpp` | 2 |
 | Wake pixels, flame and smoke puffs, falling spray, spell rings and damage flames. | `render_effects_05.hpp` | `src/render-effects-05.cpp` | 0 |
-| Hail and circle particles, the spray and visible-particle draws, the effect grid, and effect copies. | `render_effects_06.hpp` | `src/render-effects-06.cpp` | 1 |
+| Hail and circle particles, the spray step and draw, the visible-particle draw, the effect grid, and effect copies. | `render_effects_06.hpp` | `src/render-effects-06.cpp` | 0 |
 | Damage flame attachment, wake and smoke on a unit, the piece-effect dispatch, lightning subdivision, the flame, hail and circle draws, and the steam puff draw. | `render_effects_07.hpp` | `src/render-effects-07.cpp` | 1 |
 | The effect queue and the emitter pool: the engine's particle code. | `render_effects_08.hpp` | `src/render-effects-08.cpp` | 0 |
 | Feature smoke and steam: the engine's particle code. | `render_effects_09.hpp` | `src/render-effects-09.cpp` | 0 |
@@ -29,7 +29,7 @@ Unit 07 starts a model's wake and smoke emitters, draws circular particle lists 
 
 The battle room, the leaderboard, the campaign open and the radar are not in this library.
 
-`kingdoms-present-effects` prints the 6 names and checks that a call ends the program and names the routine. The tests for units 04 to 09 check each unit's names.
+`kingdoms-present-effects` prints the 2 names and checks that a call ends the program and names the routine. The tests for units 04 to 09 check each unit's names.
 
 `render_make_texture_emitter` takes one packed record from the owning effect's storage. A fresh emitter gets its operation table and, for line lightning, its owner. Copies keep the settings and restart the update countdown. The definitions loader and renderer share `pack_colours`. `render_expand_effect_picture` reads consecutive indices and writes 16-bit pixels at the surface stride. The picture references are byte offsets into the supplied storage.
 
@@ -59,7 +59,7 @@ of two, with its end after the last live entry. Refills use the copied line and 
 settings. The owner supplies the countdown and burst operations. Lightning receives
 the resolved effect and byte plane, with endpoints inside the grid. Hail and circle particles
 move in 16.16 world units. The point draws use the view's projection and the active renderer.
-Build energy uses the shared particle walk for both expiration and model release. The spray list step remains open.
+Build energy uses the shared particle walk for both expiration and model release. The spray step walks its drops with the shared ring walk, in list order, and returns landed drops to the front of its store's free chain.
 
 `kingdoms-present-effects-06` checks the particle records, clipping, point order, smoke,
 damage-flame picture disposal, palette edits, texture lifetime, emitter copies, lightning and diffusion.

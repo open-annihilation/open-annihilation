@@ -189,7 +189,8 @@ std::string check_terrain(
     std::string_view brain_match,
     const std::filesystem::path& user_folder,
     std::string_view map_name,
-    std::string_view brain_levels
+    std::string_view brain_levels,
+    uint8_t show_blood
 ) {
     match_completed = false;
     const oa::data::limits::MapSide* map_side = played_side_of(profile);
@@ -284,7 +285,8 @@ std::string check_terrain(
             user_folder,
             shown,
             brain_levels,
-            profile
+            profile,
+            show_blood
         );
         if (!problem.empty()) {
             // The caller prints this report when the match is refused. Leaving

@@ -175,7 +175,8 @@ played_side_of(const oa::data::mod_profile::ModProfile* profile);
     std::string_view brain_match = {},
     const std::filesystem::path& user_folder = {},
     std::string_view map_name = {},
-    std::string_view brain_levels = {}
+    std::string_view brain_levels = {},
+    uint8_t show_blood = 0
 );
 
 } // namespace oa::kingdoms::app
