@@ -1391,6 +1391,15 @@ bool open_caller(Runtime& runtime, std::string_view name, bool viewer) {
     return compose_menu(runtime);
 }
 
+/// The folder the player's saved games are kept in: Saves in the folder `--user-folder` named,
+/// else Saves in the game's own folder inside the player's Open Annihilation folder.
+std::filesystem::path player_saves_folder(const Runtime& runtime, std::string_view game_id) {
+    const std::filesystem::path saves{std::string(oa::platform::application().saves_folder)};
+    if (runtime.launch != nullptr && !runtime.launch->user_folder.empty())
+        return runtime.launch->user_folder / saves;
+    return oa::platform::preferences::default_user_folder() / std::string(game_id) / saves;
+}
+
 /// Copies `--brain-match` library specs onto the room's seats. Empty pieces are skipped.
 void seat_launch_brains(Runtime& runtime) {
     if (runtime.launch == nullptr || runtime.launch->brain_match.empty() || !runtime.setup_battle)
@@ -1420,9 +1429,7 @@ bool open_setup(Runtime& runtime, std::string_view name) {
                       : name == "viewmap"        ? setup::Page::view_map
                       : name == "playerdialogue" ? setup::Page::players
                                                  : setup::Page::room;
-    runtime.player_profiles.folder = oa::platform::preferences::default_user_folder() /
-                                     oa::platform::kingdoms().id /
-                                     oa::platform::application().saves_folder;
+    runtime.player_profiles.folder = player_saves_folder(runtime, oa::platform::kingdoms().id);
     if (page != setup::Page::room && !runtime.caller &&
         !open_caller(
             runtime,
@@ -2809,9 +2816,12 @@ void open_chooser(Runtime& runtime, std::string_view button) {
         session.mode = runtime.pause_mode;
     } else {
         const auto& game = oa::platform::kingdoms();
-        session.folder = oa::platform::preferences::default_user_folder() /
-                         (runtime.demo ? game.demo_bundle_id : game.id) /
-                         oa::platform::application().saves_folder;
+        // The demo counts its saves in its own folder (demo.cpp), so `--user-folder` moves only
+        // the full game's.
+        session.folder = runtime.demo
+                             ? oa::platform::preferences::default_user_folder() /
+                                   game.demo_bundle_id / oa::platform::application().saves_folder
+                             : player_saves_folder(runtime, game.id);
         session.mode = runtime.pause_mode;
         if (runtime.in_room) {
             runtime.pending.emplace_back("This battle has no handler for " + std::string(button));

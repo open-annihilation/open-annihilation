@@ -33,10 +33,14 @@ def steps(scene):
     return [dict(frame=i, events=step) for i, step in enumerate(events, 2)]
 
 
-def run(game, scene, confirm, extra=(), second_save=False, pair=()):
+def run(game, scene, confirm, extra=(), second_save=False, pair=(), user_folder=False):
     with tempfile.TemporaryDirectory() as directory:
         home = Path(directory)
         saves = home / "Documents" / "Open Annihilation" / "kingdoms" / "Saves"
+        # --user-folder names the folder whose Saves the choosers list and write.
+        user = ["--user-folder", str(home / "Chosen")] if user_folder else []
+        if user_folder:
+            saves = home / "Chosen" / "Saves"
         saves.mkdir(parents=True)
         if pair:
             for index, leaf in enumerate(pair):
@@ -61,7 +65,8 @@ def run(game, scene, confirm, extra=(), second_save=False, pair=()):
         preferences = native_offline.ensure(home / "preferences.conf")
         result = subprocess.run(
             [game, "--game", "kingdoms", "--skip-intro", "--mute", "--headless-check",
-             "--preferences-file", preferences, "--frames", str(len(journey) + 2), "--input-events", script, "--snapshot", picture],
+             "--preferences-file", preferences, "--frames", str(len(journey) + 2), "--input-events", script, "--snapshot", picture,
+             *user],
             env=dict(os.environ, HOME=directory, XDG_CONFIG_HOME=directory,
                      SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
             text=True, stdout=subprocess.PIPE, check=True, timeout=90,
@@ -123,3 +128,7 @@ if __name__ == "__main__":
     run(game, "savegame", True, [key(4, ord("a")), left, key(76, 127)])
     for pair in (("first.tak", "second.tak"), ("Fleet.tak", "fleet.tak")):
         run(game, "loadgame", False, [down, click(221, 342)], pair=pair)
+    # With --user-folder both choosers use its Saves: the damaged file is found there and the new
+    # save is written there.
+    run(game, "loadgame", True, user_folder=True)
+    run(game, "savegame", True, user_folder=True)
