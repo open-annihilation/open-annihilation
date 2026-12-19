@@ -3,6 +3,7 @@
 
 #include "oa/netgame/unit_state.hpp"
 #include "oa/netgame/match_records/unit_stream.hpp"
+#include "oa/sim/match_records.hpp"
 #include "oa/base/game_math.hpp"
 
 #include <cstdint>
@@ -13,7 +14,6 @@ using base::game_math::truncate_to_int64;
 namespace {
 
 constexpr float build_fraction_encode_scale = -254.0f;
-constexpr float build_fraction_decode_scale = 0.0039215689f; // 1/255 as a float
 
 bool valid_def_bits(unsigned bits) noexcept {
     return bits >= 1 && bits <= unit_state_max_def_index_bits;
@@ -32,14 +32,13 @@ uint8_t unit_state_build_byte(float fraction) noexcept {
 }
 
 float unit_state_build_fraction(uint8_t wire) noexcept {
-    return static_cast<float>(
-        static_cast<double>(wire) * static_cast<double>(build_fraction_decode_scale)
-    );
+    return sim::match_records::build_fraction(wire);
 }
 
 bool unit_state_build_fraction_differs(uint8_t wire, float current) noexcept {
-    return static_cast<double>(wire) * static_cast<double>(build_fraction_decode_scale) !=
-           static_cast<double>(current);
+    return sim::match_records::build_fraction_differs(
+        wire, current, sim::match_records::StoredNan::replaced
+    );
 }
 
 int32_t unit_state_full_record_slot(uint32_t sender_tick, uint16_t units_per_player) noexcept {

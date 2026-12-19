@@ -454,8 +454,7 @@ void apply_type(KingdomsUnit& unit, uint32_t type, int type_bits, bool skip, con
 
 void check_names() {
     const auto names = oa::kingdoms::sim::core::session::not_implemented_routines();
-    OA_CHECK(names.size() == 1u);
-    OA_CHECK(names[0] == "unit_state_build_fraction");
+    OA_CHECK(names.empty());
 }
 
 void check_clock() {
@@ -956,8 +955,9 @@ void check_place() {
     OA_CHECK(g_apply.notice_n == 2);
     OA_CHECK(g_apply.notices[0] == 0xbd);
     OA_CHECK(g_apply.notices[1] == 0x3c);
-    OA_CHECK(word_bit(unit.flags, 0x800u) == 0u);
-    OA_CHECK(float_bits(unit.build_remaining) == 0x3f800000u);
+    // A zero build byte against a stored 1.0, as fraction_cases records it.
+    OA_CHECK(word_bit(unit.flags, 0x800u) != 0u);
+    OA_CHECK(float_bits(unit.build_remaining) == 0x00000000u);
 }
 
 void check_speed_and_level() {
@@ -1005,26 +1005,48 @@ void check_speed_and_level() {
     OA_CHECK(hold.units[3].experience == 3);
 }
 
+// The program's results, from the reader run with its seven called routines
+// stubbed: a received byte against a stored fraction (bits), the fraction it
+// leaves (bits) and whether it marks the unit with 0x800.
+struct FractionCase {
+    uint32_t byte{};
+    uint32_t stored{};
+    uint32_t left{};
+    bool marked{};
+};
+
+constexpr FractionCase fraction_cases[] = {
+    {0u, 0x00000000u, 0x00000000u, false},
+    {0u, 0x3f800000u, 0x00000000u, true},
+    {0u, 0x3f008081u, 0x00000000u, true},
+    {0u, 0x7fc00000u, 0x7fc00000u, false},
+    {1u, 0x00000000u, 0x3b808081u, true},
+    {1u, 0x3f800000u, 0x3b808081u, true},
+    {1u, 0x3f008081u, 0x3b808081u, true},
+    {1u, 0x7fc00000u, 0x7fc00000u, false},
+    {128u, 0x00000000u, 0x3f008081u, true},
+    {128u, 0x3f800000u, 0x3f008081u, true},
+    {128u, 0x3f008081u, 0x3f008081u, false},
+    {128u, 0x7fc00000u, 0x7fc00000u, false},
+    {255u, 0x00000000u, 0x3f800000u, true},
+    {255u, 0x3f800000u, 0x3f800000u, true},
+    {255u, 0x3f008081u, 0x3f800000u, true},
+    {255u, 0x7fc00000u, 0x7fc00000u, false},
+};
+
 void check_fraction() {
-    const uint32_t samples[] = {0u, 128u, 255u};
-    for (uint32_t sample : samples) {
+    for (const auto& c : fraction_cases) {
         wipe();
         prepare_live(hold.units[3]);
+        hold.units[3].build_remaining = bits_float(c.stored);
         Body body;
-        body.fraction = sample;
+        body.fraction = c.byte;
         apply_type(hold.units[3], 1, 16, false, body);
-        OA_CHECK(float_bits(hold.units[3].build_remaining) == 0x3f800000u);
-        OA_CHECK(word_bit(hold.units[3].flags, 0x800u) == 0u);
+        OA_CHECK(float_bits(hold.units[3].build_remaining) == c.left);
+        OA_CHECK((word_bit(hold.units[3].flags, 0x800u) != 0u) == c.marked);
         OA_CHECK(hold.units[3].experience == 5);
         OA_CHECK(g_apply.reads == 12);
     }
-    wipe();
-    prepare_live(hold.units[3]);
-    hold.units[3].build_remaining = bits_float(0x7fc00000u);
-    apply_type(hold.units[3], 1, 16, false, Body{});
-    OA_CHECK(float_bits(hold.units[3].build_remaining) == 0x7fc00000u);
-    OA_CHECK(word_bit(hold.units[3].flags, 0x800u) == 0u);
-    OA_CHECK(hold.units[3].experience == 5);
 }
 
 void playing(int seat) {

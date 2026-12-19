@@ -37,17 +37,11 @@ struct Motion;
 
 namespace oa::kingdoms::sim::core::session {
 
-/// The build fraction is consumed but its store is not implemented. A stored
-/// value that is not a number must be left unchanged.
-inline constexpr std::array<std::string_view, 1> session_not_implemented = {
-    "unit_state_build_fraction",
-};
-
 /// Names the session routines that have no body yet.
 ///
-/// @return the build-fraction store; the eight routines of this group have bodies
+/// @return an empty list: the eight routines of this group have bodies
 [[nodiscard]] inline std::span<const std::string_view> not_implemented_routines() noexcept {
-    return session_not_implemented;
+    return {};
 }
 
 /// Message kind and activity modes used to apply a complete unit update.
@@ -421,8 +415,10 @@ struct PumpHooks {
 /// slot of zero, or a carrier that is missing or not alive, returns before
 /// the unit is placed. A unit whose type or life does not match is spawned
 /// from a message; a null spawn returns. Health, one build-fraction byte,
-/// the activity byte and the veteran level follow. The fraction byte is not
-/// stored. The script machine's second word is cleared. A unit with no motion
+/// the activity byte and the veteran level follow. The fraction byte times the
+/// float 1/255, compared in double precision with the stored fraction, replaces
+/// a different one and marks the unit (flag 0x800); a stored fraction that is
+/// not a number stays. The script machine's second word is cleared. A unit with no motion
 /// returns before the motion words.
 ///
 /// @param env units, definitions, and the calls a spawn or a removal reaches

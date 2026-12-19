@@ -111,4 +111,38 @@ host_seat_index(std::span<const Seat> seats, uint8_t host_mask, InfoOf info_of) 
     return seats.size();
 }
 
+/// The float 1/255 a full update's build byte is multiplied by.
+inline constexpr float build_fraction_scale = 0.0039215689f;
+
+/// What a full update does to a stored build fraction that is not a number.
+enum class StoredNan {
+    replaced, ///< the received fraction replaces it (Total Annihilation)
+    kept      ///< the compare finds it equal, so it stays (Kingdoms)
+};
+
+/// Decodes a full update's build byte.
+/// @param wire received byte
+/// @return the byte times the float 1/255, rounded once to float
+[[nodiscard]] inline float build_fraction(uint8_t wire) noexcept {
+    return static_cast<float>(
+        static_cast<double>(wire) * static_cast<double>(build_fraction_scale)
+    );
+}
+
+/// Tells whether a received build byte changes the stored fraction. The
+/// product is compared in double precision, so a byte whose product a float
+/// cannot hold always differs, even from the fraction it stored before.
+/// @param wire received byte
+/// @param current the unit's build fraction
+/// @param nan what a stored fraction that is not a number does
+/// @return true when the receiver stores build_fraction(wire) and marks the unit
+[[nodiscard]] inline bool
+build_fraction_differs(uint8_t wire, float current, StoredNan nan) noexcept {
+    const double product = static_cast<double>(wire) * static_cast<double>(build_fraction_scale);
+    const auto stored = static_cast<double>(current);
+    if (nan == StoredNan::kept)
+        return product < stored || product > stored;
+    return product != stored;
+}
+
 } // namespace oa::sim::match_records

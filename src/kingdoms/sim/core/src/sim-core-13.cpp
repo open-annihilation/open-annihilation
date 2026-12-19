@@ -10,6 +10,7 @@
 #include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/map/paths.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/sim/match_records.hpp"
 
 #include <bit>
 #include <cstdint>
@@ -34,6 +35,8 @@ constexpr uint32_t carrier_slot_bits = 15;
 constexpr int32_t piece_bits = 8;
 constexpr uint32_t health_bits = 16;
 constexpr uint32_t fraction_bits = 8;
+/// Set on a unit whose build fraction an owner record changed.
+constexpr uint32_t build_changed = 0x800u;
 constexpr uint32_t activity_bits = 8;
 constexpr uint32_t motion_bits = 32;
 constexpr int motion_low_shift = 11;
@@ -345,7 +348,14 @@ void sim_apply_full_unit_state(
 
     current->health =
         static_cast<int16_t>(static_cast<uint16_t>(read_bits(hooks, cursor, health_bits)));
-    (void)read_bits(hooks, cursor, fraction_bits);
+    const auto fraction = static_cast<uint8_t>(read_bits(hooks, cursor, fraction_bits));
+    namespace shared = oa::sim::match_records;
+    if (shared::build_fraction_differs(
+            fraction, current->build_remaining, shared::StoredNan::kept
+        )) {
+        current->build_remaining = shared::build_fraction(fraction);
+        current->flags |= build_changed;
+    }
 
     const uint32_t activity = read_bits(hooks, cursor, activity_bits);
     orders::net_send_unit_activity(*current, activity, activity_or_mode, hooks.activity);
