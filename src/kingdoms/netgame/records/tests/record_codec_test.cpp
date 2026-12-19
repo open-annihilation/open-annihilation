@@ -435,7 +435,7 @@ void note_delta(std::span<const uint8_t> record, Seen& seen, uint32_t width, boo
     ++seen.state_delta;
 }
 
-// The full-unit reader discards an 8-bit build fraction after health. Count a
+// The full-unit reader stores an 8-bit build fraction after health. Count a
 // nonzero value when the field widths match the reader. A walk that does not
 // match is skipped.
 void note_fraction(ReadLog& log) {
@@ -545,8 +545,8 @@ void note_speed(
         ++seen.speed_missed;
 }
 
-// Equal bytes pass. Anything else is one named cause: the dying tail, the build
-// fraction the reader discards, the speed byte that does not survive the
+// Equal bytes pass. Anything else is one named cause: the dying tail, a build
+// fraction that does not write back, the speed byte that does not survive the
 // velocity scale, both of those, a body the definition does not frame, or some
 // other field.
 void classify_plain(
@@ -632,7 +632,7 @@ void classify_plain(
         }
         if (captured[i].value == backed[i].value)
             continue;
-        if (captured[i].kind == 'b' && backed[i].value == 0)
+        if (captured[i].kind == 'b')
             build = true;
         else if (captured[i].kind == 's')
             speed = true;
@@ -2092,9 +2092,10 @@ void report_gaps(const Seen& seen) {
         seen.speed_missed
     );
     std::printf(
-        "finding build-fraction: the reader discards the 8-bit fraction after health and "
-        "leaves build_remaining at 0, so the writer emits 0. Classified build-only %d, "
-        "build-and-speed %d. Nonzero walked %d of %d.\n",
+        "finding build-fraction: the reader stores the 8-bit fraction after health as "
+        "byte * 1/255 in build_remaining, and the writer emits 1 - trunc(fraction * -254), "
+        "the same byte. Does not write back: build-only %d, build-and-speed %d. "
+        "Nonzero walked %d of %d.\n",
         seen.class_build,
         seen.class_both,
         seen.fraction_nonzero,
@@ -2174,8 +2175,8 @@ void report_gaps(const Seen& seen) {
         seen.speed_missed
     );
     std::printf(
-        "build fraction: the reader discards the byte and leaves build_remaining at 0, "
-        "so the writer emits 0. A nonzero fraction is the build class above, not a silent miss.\n"
+        "build fraction: the reader stores byte * 1/255 and the writer emits the same byte, "
+        "so a nonzero fraction writes back. One that does not is the build class above.\n"
     );
     std::printf(
         "motion words and two flag bits: present only when the loaded definition has motion. "
@@ -2548,8 +2549,9 @@ void check_relay() {
     OA_CHECK(accounted(relay) == relay.state_plain);
     OA_CHECK(relay.class_other == 0);
     OA_CHECK(relay.class_shape == 0);
-    OA_CHECK(relay.class_equal == 29846);
-    OA_CHECK(relay.class_build == 137);
+    // The 137 bodies with a nonzero build fraction write back byte for byte.
+    OA_CHECK(relay.class_equal == 29983);
+    OA_CHECK(relay.class_build == 0);
     OA_CHECK(relay.class_tail == 0);
     OA_CHECK(relay.class_dying == 0);
     OA_CHECK(relay.class_speed == 0);

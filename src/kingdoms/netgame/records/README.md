@@ -29,8 +29,8 @@ with `net_apply_unit_state`. The full unit is read with
 stop inside the last byte. The four motion words and the two flag bits are
 written back with `net_write_unit_full_state`. The speed byte is the eight
 bits after the angles; these captures consume it, and the spread-scale
-velocity writes that byte back. The reader discards the build fraction, so
-that byte is not written back. A record that begins with a navigator delta
+velocity writes that byte back. The reader stores the build fraction as the
+byte times 1/255, and the writer emits the same byte. A record that begins with a navigator delta
 has its index and type read. The coordinate width is not known, so the rest
 of the delta is not applied.
 
