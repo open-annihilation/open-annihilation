@@ -3709,10 +3709,10 @@ void check_dialogs() {
         Fixture f;
         auto& board = f.leaders;
         board.root = 12;
-        board.count = c.object_count;
+        board.leader = c.object_count;
         const auto expected = after(board, changes(c, leaders_changes));
         OA_CHECK(&ui_open_leaderboard(board, f.menus) == &board);
-        OA_CHECK(board.count == expected.count && board.root == 25);
+        OA_CHECK(board.leader == expected.leader && board.root == 25);
         OA_CHECK(f.widget_stream == 73);
         OA_CHECK((f.events == std::vector<std::string>{"widget", "finish"}));
         OA_CHECK(
@@ -3724,12 +3724,12 @@ void check_dialogs() {
         Fixture f;
         auto& board = f.leaders;
         board.root = c.object_root;
-        board.count = c.object_count;
+        board.leader = c.object_count;
         const auto expected = after(board, changes(c, empty_leaders_changes));
         const auto sequence = calls(c, empty_leaders_calls);
         f.leader_widget = static_cast<oa_ref32>(sequence[1].result.offset);
         OA_CHECK(&ui_open_leaderboard(board, f.menus) == &board);
-        OA_CHECK(board.root == expected.root && board.count == expected.count);
+        OA_CHECK(board.root == expected.root && board.leader == expected.leader);
         OA_CHECK(f.paths == std::vector<std::string>{"guis\\LeaderBoard.gui"});
         OA_CHECK(f.widget_stream == sequence[1].arguments[0].offset);
         OA_CHECK((f.events == std::vector<std::string>{"widget", "finish"}));

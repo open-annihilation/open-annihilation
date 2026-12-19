@@ -196,7 +196,7 @@ LeaderBoard& ui_open_leaderboard(LeaderBoard& board, const Menus& m) {
     oa_ref32 root{};
     screens::open_widget_file(root, "LeaderBoard.gui", m.screen);
     board.root = root;
-    board.count = 0;
+    board.leader = 0;
     return board;
 }
 

@@ -19,7 +19,9 @@ enum class BattleAction : uint8_t {
     cancel,
     main_menu,
     quit,
-    restart
+    restart,
+    /// The briefing key opens the mission's game information.
+    information
 };
 
 /// One pointer or key event, in the menu's 640x480 coordinates.

@@ -652,6 +652,15 @@ struct Journey {
         );
     }
 
+    /// F1, the installed battle menu key: F2 is the briefing key in a battle.
+    void battle_menu(int x, std::string id) {
+        step(
+            R"({"kind":"pointer_move")" + point(x, 300) +
+                R"(,{"kind":"key_down","scancode":58,"keycode":1073741882})",
+            id
+        );
+    }
+
     void click(int x, int y, std::string id = {}) {
         const auto at = point(x, y);
         step(
@@ -1305,7 +1314,7 @@ void live_pause(bool story, bool native) {
             R"({"kind":"key_down","scancode":9,"keycode":102},{"kind":"key_down","scancode":40,"keycode":13})"
         );
         j.click(436, 278, previous);
-        j.open(518, pause);
+        j.battle_menu(518, pause);
         j.shortcuts(pause);
         const std::string exit = "singleplayerexitmenu";
         j.click(256, 204, exit);
@@ -1316,7 +1325,7 @@ void live_pause(bool story, bool native) {
         j.escape(exit);
         j.click(175, 264, pause);
         j.escape(previous);
-        j.open(518, pause);
+        j.battle_menu(518, pause);
         j.click(256, 204, exit);
         j.click(187, 200, "yesno");
         j.click(455, 202);
@@ -1340,7 +1349,7 @@ void live_pause(bool story, bool native) {
         OA_CHECK(closed > report.rfind("Exit menu at ") && closed < ended);
         return;
     }
-    j.open(518, pause);
+    j.battle_menu(518, pause);
     j.click(416, 226, "oa_settings");
     j.escape(pause);
     j.click(454, 212, previous);
@@ -1348,7 +1357,7 @@ void live_pause(bool story, bool native) {
         // Resume also restores the arrow keys to the battle camera.
         j.step(R"({"kind":"key_down","scancode":79,"keycode":1073741903})");
     }
-    j.open(518, pause);
+    j.battle_menu(518, pause);
     j.escape(previous);
     std::string returned;
     const auto rest = R"({"kind":"pointer_move","x":15,"y":15})";
@@ -1366,7 +1375,7 @@ void live_pause(bool story, bool native) {
         OA_CHECK(returned == original);
         return;
     }
-    j.open(518, pause);
+    j.battle_menu(518, pause);
     const auto report = j.run(nullptr, &returned);
     {
         // The snapshot must include the mark above the held battle picture.
@@ -1390,7 +1399,7 @@ void return_to_preview() {
     const auto rest = R"({"kind":"pointer_move","x":15,"y":15})";
     j.click(121, 298, "battlemenusingle");
     j.click(563, 432);
-    j.open(518, "f2menuskirmish");
+    j.battle_menu(518, "f2menuskirmish");
     j.escape("battlemenusingle");
     j.escape({});
     std::string returned;

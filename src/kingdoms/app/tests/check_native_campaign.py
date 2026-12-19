@@ -219,6 +219,12 @@ def main(command):
             for name in ("software", "hardware-2d", "legacy-3d", "full-3d")))
     chapter = darien_steps() + [key(13, 40), click(192, 216), click(260, 180)]
     pause = key(1073741882, 58)
+    # F2, the installed briefing key, covers the battle with the chapter's game
+    # information on its briefing page. Escape returns to the same battle,
+    # where F1 opens the battle menu.
+    briefing = darien_steps() + [key(13, 40), key(1073741883, 59), None, key(27, 41), None, pause, None]
+    check(command, "briefing key in a chapter", briefing, None,
+          "Briefing at tick 1.", "GameInformation", "Game information closed", "F2Menu at ")
     save_button = click(424, 204)
     save = [pause, save_button, key(102, 9), key(13, 40), key(27, 41)]
     resume = [None, None, pause, click(340, 204), key(13, 40)]

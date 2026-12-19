@@ -122,6 +122,8 @@ struct Campaign {
     std::optional<bool> victory{};
     /// Last dialog picture, retained while a briefing covers the loaded chapter.
     std::optional<present::surface::Frame> loading_picture{};
+    /// The battle picture under the game information the briefing key opens.
+    std::optional<present::surface::Frame> battle_picture{};
     /// Present each stage during synchronous setup. Empty in a headless run.
     std::function<void(const present::surface::Frame&)> present_loading{};
     std::string chapter_label{};

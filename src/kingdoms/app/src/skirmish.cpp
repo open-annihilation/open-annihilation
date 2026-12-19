@@ -15,6 +15,7 @@
 #include "loading.hpp"
 #include "match_state.hpp"
 #include "lan.hpp"
+#include "leader_board.hpp"
 #include "match_display.hpp"
 #include "menu_controls.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
@@ -884,6 +885,8 @@ struct Setup {
     };
     ui::console::UnitKeys keys{};
     int32_t pending_key{};
+    /// A screen a key asked the application to open. Taken after each key.
+    BattleAction requested{};
     present::core::CursorDisplay pointer{};
     bool pointer_seen{};
     bool pointer_focused{};
@@ -894,6 +897,8 @@ struct Setup {
     std::pair<int32_t, int32_t> pause_shift{};
     std::unique_ptr<MenuInput> exit_menu{};
     formats::gui::Widget exit_root{};
+    /// The leader board the scorecard key shows.
+    LeaderBoardScreen leader_board{};
     tick::MissionSetup load{
         selected,
         schema,
@@ -5239,6 +5244,37 @@ std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui:
     return {};
 }
 
+/// The match's players, translations and message list for the leader board.
+/// A row names its seat's player as the seat number plus one.
+ui::ingame_menus::LeaderBoardHooks leader_board_hooks(Setup& setup) {
+    ui::ingame_menus::LeaderBoardHooks hooks{};
+    hooks.context = &setup;
+    hooks.player_reference = [](void*, uint8_t seat) { return static_cast<oa_ref32>(seat + 1u); };
+    hooks.player = [](void* owner, oa_ref32 row) -> const KingdomsPlayer& {
+        if (row == 0 || row > OA_KINGDOMS_PLAYER_COUNT)
+            records::not_implemented("leader board row outside the seats");
+        return match(owner).game.players[row - 1];
+    };
+    hooks.info = [](void* owner, oa_ref32 ref) -> const KingdomsPlayerInfo& {
+        return *player_info(owner, ref);
+    };
+    hooks.mission_kind = [](void* owner, oa_ref32 mission) {
+        return match(owner).hooks.session_kind(owner, mission);
+    };
+    hooks.lookup = [](void* owner, const char* key) -> const char* {
+        auto& pieces = match(owner).pieces.hooks;
+        return pieces.lookup_text(pieces.context, key);
+    };
+    hooks.announce = [](void* owner, const char* line) {
+        // The game's own announcement: the message list's system kind, no sender code.
+        constexpr uint32_t system = 2, no_code = 0;
+        constexpr uint8_t everyone = 10;
+        auto& pieces = match(owner).pieces.hooks;
+        pieces.post_text(pieces.context, line, system, no_code, everyone);
+    };
+    return hooks;
+}
+
 /// Paints the side's panels and active controls over the last battle frame.
 std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPicture* picture) {
     formats::gui::Widget root{};
@@ -5316,6 +5352,17 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             return drawn.problem;
     }
     setup.battle_controls->draw_cards(frame);
+    if (auto problem = draw_leader_board(
+            setup.leader_board,
+            game,
+            setup.options.display_clock != 0,
+            leader_board_hooks(setup),
+            store,
+            frame,
+            cache
+        );
+        !problem.empty())
+        return problem;
     if (game.finish_clock >= 0) {
         const bool cleared = (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0;
         const std::string_view file = cleared ? ui::hud::victory_file : ui::hud::defeat_file;
@@ -10398,6 +10445,21 @@ void bind_profile(Setup& setup) {
                        << ((active.game.link_flags & scorecard_shown) ? "on" : "off") << " at tick "
                        << active.game.sim_tick << ".\n";
     };
+    constexpr size_t briefing = 23;
+    setup.commands.handlers[briefing] = [](console::CommandContext& command,
+                                           const console::CommandLine&) {
+        // A mission with a briefing shows its game information, in a network
+        // game only while map scripts are switched off.
+        constexpr int32_t network = 3;
+        auto& active = match(command.hooks.context);
+        if (!active.selected.briefing)
+            return;
+        if (active.hooks.session_kind(&active, active.game.mission) == network &&
+            !active.rules.disable_map_script)
+            return;
+        active.requested = BattleAction::information;
+        *active.report << "Briefing at tick " << active.game.sim_tick << ".\n";
+    };
     setup.commands.handlers[faster] = [](console::CommandContext& command,
                                          const console::CommandLine&) {
         battle_step_speed(command, 1);
@@ -14062,6 +14124,7 @@ static void apply_battle_input(Setup& state, const MenuEvent& event, BattleActio
             same_name(action, "SelfDestruct") || same_name(action, "IncreaseSpeed") ||
             same_name(action, "DecreaseSpeed") || same_name(action, "NetScorecard") ||
             same_name(action, "MoveToNextUnit") || same_name(action, "MoveToLastReport") ||
+            same_name(action, "Briefing") ||
             (action.size() > 5 && same_name(action.substr(0, 5), "Debug")) ||
             same_name(action, "CopyUnitToClipboard") || same_name(action, "CutUnitToClipboard") ||
             same_name(action, "PasteUnitFromClipboard");
@@ -14083,6 +14146,8 @@ static void apply_battle_input(Setup& state, const MenuEvent& event, BattleActio
             state.pending_key = code;
             state.hooks.dispatch_keys(&state);
             state.commands.state.desktop = nullptr;
+            if (state.requested != BattleAction::none)
+                chosen = std::exchange(state.requested, BattleAction::none);
             if (unit_key)
                 *state.report << binding << " mode " << +game.order_mode << '\n';
             return;
@@ -14482,6 +14547,8 @@ std::string step_battle(
         messages.push_back(battle.report.str());
     if (auto problem = draw_battle_panels(state, store, state.picture); !problem.empty())
         return problem;
+    if (!state.leader_board.news.empty())
+        messages.push_back(std::exchange(state.leader_board.news, {}));
     if (output) {
         state.software->present(*output, state.battle, battle.terrain, battle.report);
         // Live snapshots use the final window frame, including its colour expansion.
@@ -15437,6 +15504,8 @@ std::string check_match(
             return "The requested unit is not live at the snapshot tick.";
         if (auto problem = draw_battle_panels(*setup, store, picture); !problem.empty())
             return problem;
+        if (!setup->leader_board.news.empty())
+            out << std::exchange(setup->leader_board.news, {}) << '\n';
         auto& frame = setup->software->frame;
         out << "Battle view: " << frame.width() << 'x' << frame.height() << " at " << game.view_x
             << ',' << game.view_y << " pixels, visible units: " << game.hot_index << ".\n";

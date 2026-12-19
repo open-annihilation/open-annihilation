@@ -487,7 +487,8 @@ bool compose_adventure(Runtime& runtime) {
         runtime.composed = *runtime.story->loading_picture;
         return true;
     }
-    runtime.composed = *runtime.background_frame;
+    const auto& battle = runtime.story->battle_picture;
+    runtime.composed = runtime.battle_briefing && battle ? *battle : *runtime.background_frame;
     auto& frame = *runtime.composed;
     if (adventure.screen == Screen::movie) {
         const auto& picture = adventure.picture();
@@ -3617,6 +3618,15 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
             state.click(clicked);
         }
     }
+    if (runtime.battle_briefing && before == Screen::information &&
+        state.screen == Screen::loading) {
+        // Closing the game information returns to the same battle.
+        runtime.battle_briefing = false;
+        story.battle_picture.reset();
+        runtime.showing_battle = true;
+        runtime.pending.emplace_back("Game information closed");
+        return true;
+    }
     if (before != state.screen || mission != state.mission()) {
         runtime.last_row.clear();
         if (state.screen == Screen::book) {
@@ -3636,6 +3646,34 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
     }
     bind_adventure(runtime);
     return true;
+}
+
+/// Covers the battle with the chapter's game information, open on its briefing.
+/// The battle is not stepped until the information closes.
+bool open_battle_briefing(Runtime& runtime) {
+    if (!runtime.story) {
+        runtime.pending.emplace_back("Game information is shown only for a campaign chapter.");
+        return true;
+    }
+    auto& story = *runtime.story;
+    story.battle_picture = *runtime.frame;
+    runtime.battle_briefing = true;
+    runtime.showing_battle = false;
+    story.journal.brief(
+        true,
+        [](void* context, const auto& label, std::string& text) {
+            auto& game = *static_cast<Runtime*>(context);
+            wrap_briefing(*game.store, *game.composed, game.pictures, label, text);
+        },
+        &runtime
+    );
+    if (!story.journal.problem.empty()) {
+        fail(runtime, story.journal.problem);
+        return false;
+    }
+    runtime.pending.push_back(story.journal.root.name.text);
+    bind_adventure(runtime);
+    return compose_menu(runtime) && draw_pointer(runtime);
 }
 
 void main_menu(Runtime& runtime) {
@@ -4251,11 +4289,14 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             route_battle_touch(runtime, play))
             return true;
         const bool held = runtime.battle && battle_menu_open(*runtime.battle);
-        // F2 while a recording is open draws the playback menu.
-        if (!runtime.play_demo.empty() && pause && !held)
+        // F1, the installed battle menu key, and Start open the menus. F2 is
+        // the installed briefing key.
+        const bool start = pad && event.key == static_cast<int32_t>(Button::start);
+        const bool menu_key = start || (key && event.key == menu_keys::f1);
+        // The battle menu key while a recording is open draws the playback menu.
+        if (!runtime.play_demo.empty() && menu_key && !held)
             return open_playback_menu(runtime);
-        if (!held && runtime.battle && runtime.launch && runtime.launch->live_menus &&
-            (pause || (key && event.key == menu_keys::f1)))
+        if (!held && runtime.battle && runtime.launch && runtime.launch->live_menus && menu_key)
             return open_pause(runtime);
         if (held) {
             if (shortcut)
@@ -4268,13 +4309,17 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (key && event.key == menu_keys::escape && !held)
             return return_from_battle(runtime);
         if (runtime.battle) {
-            // F2 and Start use the same installed command as F1.
+            // Start runs the installed battle menu command and closes the open menu as F1 does.
             auto routed = play;
-            if (pause) {
+            if (start && held) {
                 routed.kind = MenuEvent::Kind::key;
                 routed.key = menu_keys::f1;
+            } else if (start) {
+                (void)issue_command(runtime, routed, "F2Menu");
             }
             const auto action = battle_input(*runtime.battle, routed, runtime.pending);
+            if (action == BattleAction::information)
+                return open_battle_briefing(runtime);
             if (action == BattleAction::save || action == BattleAction::load) {
                 open_chooser(runtime, action == BattleAction::save ? "SaveGame" : "LoadGame");
                 return true;
@@ -5509,8 +5554,8 @@ int started(const Launch& launch) {
                                          event.kind == InputKind::button_up ||
                                          event.kind == InputKind::pointer_move;
                     if (typed) {
-                        if (!headless_event(runtime, event, point) || point.key != menu_keys::f2) {
-                            write_problem("A playback picture takes F2 to open the playback menu.");
+                        if (!headless_event(runtime, event, point) || point.key != menu_keys::f1) {
+                            write_problem("A playback picture takes F1 to open the playback menu.");
                             return 2;
                         }
                         continue;
@@ -5518,7 +5563,7 @@ int started(const Launch& launch) {
                     if (!pointed || !event.has_point || !headless_event(runtime, event, point) ||
                         point.right || point.x < 0 || point.y < 0 ||
                         point.x >= runtime.frame->width() || point.y >= runtime.frame->height()) {
-                        write_problem("A playback picture takes F2 and clicks inside the picture.");
+                        write_problem("A playback picture takes F1 and clicks inside the picture.");
                         return 2;
                     }
                     continue;

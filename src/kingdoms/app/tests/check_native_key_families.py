@@ -17,7 +17,7 @@ def held(modifier, pressed):
 
 
 def main(command):
-    """Speed, scorecard, next unit, last report and developer keys, then self-destruct."""
+    """Speed, scorecard, next unit, last report and developer keys, the leader board, then self-destruct."""
     start = fixed_start()
     ctrl = key(1073742048, 224)
     faster = key(61, 46)       # '=' is IncreaseSpeed
@@ -43,6 +43,15 @@ def main(command):
     for absent in ("Report unit slot ", "Selected slot ", "Scorecard off"):
         if absent in pressed:
             sys.exit(f"Unexpected {absent!r} after the report and developer keys\n{pressed}")
+
+    # F4 shows the leader board over the battle, 128 pixels in from the right
+    # of the 640-pixel display: both seats by name with their kills, losses and
+    # score. F2 is the installed briefing key; a skirmish has no briefing.
+    briefing = key(1073741883, 59)
+    check(command, "scorecard", start + [scorecard, None, briefing, None], None,
+          "Scorecard on at tick ", "Leader board at 250,0: [Player 0 0 0] [AI Matt 0 0 0]",
+          region=(250, 0, 262, 177,
+                  "7ee8d6e955e9670d0cbe097204430d0a63211d17a161a24fcca0db8bf146466d"), without=("Briefing at tick ",))
 
     # Ctrl+D starts the commander's countdown; losing him ends the battle.
     destruct = start + [click(256, 185), None, held(ctrl, key(100, 7))] + [None] * 400

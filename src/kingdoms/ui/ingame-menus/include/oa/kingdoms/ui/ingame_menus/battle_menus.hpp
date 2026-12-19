@@ -35,14 +35,37 @@ struct ActionHooks;
 /// Player rows follow the root of the leader board.
 struct LeaderBoard {
     oa_ref32 root{};
+    /// The listed players, highest score first, then zero.
     oa_ref32 rows[10]{};
-    uint32_t count{};
+    /// The player listed first at the previous fill, zero before the first.
+    oa_ref32 leader{};
 };
 
 OA_ASSERT_SIZE(LeaderBoard, 0x30);
 OA_ASSERT_OFFSET(LeaderBoard, root, 0);
 OA_ASSERT_OFFSET(LeaderBoard, rows, 4);
-OA_ASSERT_OFFSET(LeaderBoard, count, 0x2c);
+OA_ASSERT_OFFSET(LeaderBoard, leader, 0x2c);
+
+/// The match services the leader board reads. Each one reached must be bound.
+struct LeaderBoardHooks {
+    void* context{};
+    /// Returns the reference a row stores for this seat's player.
+    oa_ref32 (*player_reference)(void*, uint8_t seat){};
+    /// Returns the player a nonzero row reference names.
+    const KingdomsPlayer& (*player)(void*, oa_ref32 row){};
+    /// Returns the setup block a player's information reference names.
+    const KingdomsPlayerInfo& (*info)(void*, oa_ref32 player_info){};
+    /// Reads the game mode of a mission: 1 single player, 2 skirmish, 3 network.
+    int32_t (*mission_kind)(void*, oa_ref32 mission){};
+    /// Returns the translated text for a word of the language table.
+    const char* (*lookup)(void*, const char* key){};
+    /// Loads one frame of a picture file as the window's picture.
+    void (*load_frame)(
+        void*, KingdomsWindow&, const char* file, const char* sequence, int32_t frame, int32_t flags
+    ){};
+    /// Posts a line to the message list as the game's own announcement.
+    void (*announce)(void*, const char* line){};
+};
 
 /// Diplomacy keeps the last group name it looked up.
 struct Diplomacy {
@@ -216,6 +239,48 @@ KingdomsStatic& ui_open_paused_banner(KingdomsStatic& banner, const Menus& menus
 /// @param menus screen services
 /// @return the loaded board
 LeaderBoard& ui_open_leaderboard(LeaderBoard& board, const Menus& menus);
+
+/// Lists the players still in the match by score and announces a new leader.
+///
+/// A seat is listed when it is occupied, playing (status 1, 2 or 3) with an
+/// index other than 10 and either a unit limit or no built count, or when it
+/// has a built count and no unit limit even if unoccupied. An occupied seat
+/// whose setup is marked open is never listed. Rows are ordered by score,
+/// highest first; ties keep their seat order only as far as the exchange
+/// order allows. When the first row differs from the previous leader and
+/// there was one, the new leader's name and HAS_TAKEN_THE_LEAD are posted.
+///
+/// @param[in,out] board rows and the previous leader
+/// @param game seats in seat order
+/// @param hooks player references, translations and the message list
+void ui_announce_score_leader(
+    LeaderBoard& board, const KingdomsGame& game, const LeaderBoardHooks& hooks
+);
+
+/// Shows the leader board while the scorecard is on outside single player,
+/// otherwise hides it.
+///
+/// The board sits 128 pixels in from the right edge of the display, below the
+/// game clock when the clock is shown. The headers take their translated
+/// captions, the rows are listed with ui_announce_score_leader, and each row
+/// group shows the player's side logo in the player's colour, the name, kills,
+/// losses and score. A player who has left, is out, or is not in play has the
+/// name in brackets. Groups past the listed players are hidden.
+///
+/// @param[in,out] board loaded board and its rows
+/// @param game scorecard switch, mission, sides and seats
+/// @param display_width width of the display in pixels
+/// @param clock_shown whether the game clock is displayed at the top
+/// @param records the desktop's windows
+/// @param hooks player references, translations, pictures and the message list
+void ui_fill_leaderboard(
+    LeaderBoard& board,
+    const KingdomsGame& game,
+    int32_t display_width,
+    bool clock_shown,
+    const gui::DesktopRecords& records,
+    const LeaderBoardHooks& hooks
+);
 
 /// Opens the appropriate battle menu and suspends the active command.
 ///

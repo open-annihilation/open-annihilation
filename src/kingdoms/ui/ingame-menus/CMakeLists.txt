@@ -26,7 +26,7 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-ui-ingame-menus COMMAND oa-kingdoms-ui-ingame-menus-test)
 endif()
 
-target_sources(oa-kingdoms-ui-ingame-menus PRIVATE src/ui-ingame-menus-02.cpp)
+target_sources(oa-kingdoms-ui-ingame-menus PRIVATE src/ui-ingame-menus-02.cpp src/leaderboard.cpp)
 target_link_libraries(oa-kingdoms-ui-ingame-menus
   PUBLIC oa-kingdoms-ui-gui oa-kingdoms-ui-frontend oa-kingdoms-ui-console oa-kingdoms-netgame-records)
 
@@ -35,4 +35,12 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-ingame-menus-02-test
     PRIVATE oa-kingdoms-ui-ingame-menus oa-test-support oa-options)
   add_test(NAME kingdoms-ui-ingame-menus-02 COMMAND oa-kingdoms-ui-ingame-menus-02-test)
+endif()
+
+if(BUILD_TESTING)
+  add_executable(oa-kingdoms-ui-ingame-menus-leaderboard-test tests/leaderboard_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-ingame-menus-leaderboard-test
+    PRIVATE oa-kingdoms-ui-ingame-menus oa-test-support)
+  add_test(NAME kingdoms-ui-ingame-menus-leaderboard
+    COMMAND oa-kingdoms-ui-ingame-menus-leaderboard-test)
 endif()

@@ -16,7 +16,7 @@ else()
 endif()
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
-  src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
+  src/leader_board.cpp src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp
   src/brain_order.cpp src/brain_play.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
@@ -1063,10 +1063,10 @@ Ticks run: 100 of 100.
       e58d233cb0b2e64d0f8c9609a3df4d6eb1b06710bd7f89507edd36b58ee4a9a4
       ${oa_frame_digest} 100 --give-orders --input-events "${oa_setup_path}-pointer.json")
 
-    # F2 while --play-demo is set draws the playback menu over the same battle.
+    # F1, the battle menu key, while --play-demo is set draws the playback menu over the same battle.
     file(WRITE "${oa_setup_path}-playback.txt" "playback\n")
     file(WRITE "${oa_setup_path}-playback.json"
-      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F2","scancode":59,"keycode":1073741883}]}]}]=])
+      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882}]}]}]=])
     file(WRITE "${oa_setup_path}-playback-out.txt" ${oa_frame_setup}
       "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
       ${oa_frame_panels} "Mixed shroud cells: 0.\n"
@@ -1086,9 +1086,9 @@ Ticks run: 100 of 100.
       --play-demo "${oa_setup_path}-playback.txt"
       --input-events "${oa_setup_path}-playback.json")
 
-    # The same F2, then Resume, Stop watching, or the OA square.
+    # The same F1, then Resume, Stop watching, or the OA square.
     file(WRITE "${oa_setup_path}-playback-resume.json"
-      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F2","scancode":59,"keycode":1073741883},{"kind":"button_down","x":454,"y":212,"button":"left"},{"kind":"button_up","x":454,"y":212,"button":"left"}]}]}]=])
+      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":454,"y":212,"button":"left"},{"kind":"button_up","x":454,"y":212,"button":"left"}]}]}]=])
     file(WRITE "${oa_setup_path}-playback-resume-out.txt" ${oa_frame_setup}
       "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
       ${oa_frame_panels} "Mixed shroud cells: 0.\n"
@@ -1108,7 +1108,7 @@ Ticks run: 100 of 100.
       --play-demo "${oa_setup_path}-playback.txt"
       --input-events "${oa_setup_path}-playback-resume.json")
     file(WRITE "${oa_setup_path}-playback-stop.json"
-      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F2","scancode":59,"keycode":1073741883},{"kind":"button_down","x":274,"y":139,"button":"left"},{"kind":"button_up","x":274,"y":139,"button":"left"}]}]}]=])
+      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":274,"y":139,"button":"left"},{"kind":"button_up","x":274,"y":139,"button":"left"}]}]}]=])
     file(WRITE "${oa_setup_path}-playback-stop-out.txt" ${oa_frame_setup}
       "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
       ${oa_frame_panels} "Mixed shroud cells: 0.\n"
@@ -1127,7 +1127,7 @@ Ticks run: 100 of 100.
       --play-demo "${oa_setup_path}-playback.txt"
       --input-events "${oa_setup_path}-playback-stop.json")
     file(WRITE "${oa_setup_path}-playback-oa.json"
-      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F2","scancode":59,"keycode":1073741883},{"kind":"button_down","x":416,"y":226,"button":"left"},{"kind":"button_up","x":416,"y":226,"button":"left"}]}]}]=])
+      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":416,"y":226,"button":"left"},{"kind":"button_up","x":416,"y":226,"button":"left"}]}]}]=])
     file(WRITE "${oa_setup_path}-playback-oa-out.txt" ${oa_frame_setup}
       "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
       ${oa_frame_panels} "Mixed shroud cells: 0.\n"

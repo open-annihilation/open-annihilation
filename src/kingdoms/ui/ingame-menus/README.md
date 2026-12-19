@@ -15,6 +15,17 @@ mission with a briefing starts on that page in single player or in multiplayer
 with map scripts enabled. The settings page builds each row from the same
 hidden template. Single player omits monarch and starting position rules.
 
+`ui_fill_leaderboard` shows the leader board while the scorecard switch is on
+outside single player and hides it otherwise. It places the board 128 pixels in
+from the right edge, below the game clock when the clock is shown, captions the
+headers, and fills one row group per listed player: side logo in the player's
+colour, name (bracketed for a player out of play), kills, losses and score.
+`ui_announce_score_leader` lists the players by score, highest first, and
+announces a new leader with HAS_TAKEN_THE_LEAD. `LeaderBoardHooks` supplies the
+players, translations, pictures and the message list.
+`kingdoms-ui-ingame-menus-leaderboard` checks the listing and the announcement
+against cases recorded from the game.
+
 `ui_prepare_save_load_list` uses a campaign subdirectory in single player.
 `ui_refresh_save_load_list` fills the list, labels and radar in order. An
 empty list clears the labels and hides the radar. Selection zero is the first

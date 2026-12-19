@@ -33,7 +33,8 @@ The small OA mark next to Resume opens Settings. Ctrl+comma or Command+comma
 opens Settings on any F2 or exit panel. Match restrictions stay in effect
 and multiplayer keeps running. Closing Settings returns to the same panel.
 
-The native desktop opens the installed F2 panel with F1, F2 or Start.
+The native desktop opens the installed F2 panel with F1 or Start. F2 follows
+the installed key table, which binds it to the briefing.
 It centres the panel in the play area and the Settings mark moves with
 Resume. The HUD keeps its selection and restores the previous pause state.
 Exit opens the installed exit panel. The native desktop defers the system
