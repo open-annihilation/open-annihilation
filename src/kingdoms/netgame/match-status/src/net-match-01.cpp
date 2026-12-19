@@ -283,7 +283,7 @@ void net_tick_player_status(
             (player.status != local && player.status != computer && player.status != remote) ||
             player.index == OA_KINGDOMS_PLAYER_COUNT)
             continue;
-        if (player.unit_limit || !player.pos_d)
+        if (player.unit_limit || !player.units_built)
             player.pos_tick = static_cast<int32_t>(game.sim_tick);
         sample(game, seat_phase, state);
         if (player.squad_group) {

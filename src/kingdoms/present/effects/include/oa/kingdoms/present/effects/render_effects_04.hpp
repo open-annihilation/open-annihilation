@@ -449,6 +449,10 @@ struct PieceHooks {
     void* context{};
     /// Clears temporary definition storage before loading a model.
     void (*prepare)(void*){};
+    /// The definition's object name, empty for none. When set, a match that
+    /// keeps its object names with its unit types gives them here and the
+    /// scene's name store is not read.
+    const char* (*object_name)(void*, const KingdomsUnitDef&){};
     /// Loads the named model and returns its token.
     oa_ref32 (*load)(void*, const char*){};
     /// Returns the largest piece extent of the loaded model.
@@ -522,4 +526,5 @@ void render_draw_effect_pieces(
     uint32_t style,
     int32_t extra
 );
+
 } // namespace oa::kingdoms::present::effects

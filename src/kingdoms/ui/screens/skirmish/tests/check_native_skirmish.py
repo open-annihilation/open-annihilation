@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,7 +41,9 @@ def run(folder, menu, steps, lines, size=(640, 480)):
         env=dict(os.environ, HOME=str(folder)), capture_output=True, text=True, check=False,
     )
     print(menu, result.stdout.split("networking are unavailable.")[-1], result.stderr, flush=True)
-    if result.returncode or result.stderr:
+    errors = re.sub(r"^open-annihilation: device budget: [^\n]*\n", "", result.stderr,
+                    count=1, flags=re.M)
+    if result.returncode or errors:
         raise RuntimeError(f"{menu} failed with status {result.returncode}")
     if not steps and "OA button oa.library" in result.stdout:
         raise RuntimeError(f"{menu} reported the main menu overlay")

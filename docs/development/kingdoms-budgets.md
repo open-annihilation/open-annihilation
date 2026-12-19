@@ -41,7 +41,7 @@ Every tick pump uses the desktop output a snapshot match uses without the check,
 Castle budget: peak <bytes> slowest <microseconds> units <live> cache <resident>/2048 evict <count> pool 500 cold <microseconds>
 ```
 
-`peak` is the process peak working set in bytes. `cache` is graphic units still uploaded, over the forced row. `evict` is sections released to stay inside that row. `cold` is the slowest drawn pump that uploaded terrain. The commit is printed on the next line, `Castle budget commit:`, from the engine build stamp, and is not part of the pass line. The check fails when the peak exceeds the smaller of the Windows XP and Raspberry Pi 4 rows (167,772,160 and 402,653,184 bytes), when `slowest` exceeds their frame budget (33,333 microseconds), when `cold` exceeds their cold-view budget, when no section was evicted, or when the resident units exceed 2,048. It also draws the frame at two ticks and requires those pictures to match a second run of the same seed, population and camera that uploaded the whole map. Set `OA_CASTLE_PEAK_BYTES` or `OA_CASTLE_FRAME_US` to `1` to fail that one ceiling.
+`peak` is the process peak working set in bytes. `cache` is graphic units still uploaded, over the forced row. `evict` is sections released to stay inside that row. `cold` is the slowest drawn pump that uploaded terrain. The commit is printed on the next line, `Castle budget commit:`, from the engine build stamp, and is not part of the pass line. The check fails when the peak exceeds the smaller of the Windows XP and Raspberry Pi 4 rows (268,435,456 and 402,653,184 bytes), when `slowest` exceeds their frame budget (33,333 microseconds), when `cold` exceeds their cold-view budget, when no section was evicted, or when the resident units exceed 2,048. It also draws the frame at two ticks and requires those pictures to match a second run of the same seed, population and camera that uploaded the whole map. Set `OA_CASTLE_PEAK_BYTES` or `OA_CASTLE_FRAME_US` to `1` to fail that one ceiling.
 
 On Linux x86-64 the check printed:
 
@@ -51,13 +51,17 @@ Castle budget: peak 145154048 slowest 20859 units 481 cache 2048/2048 evict 168 
 
 `slowest` is under 33,333 microseconds and `cold` is under 2,000,000. The pictures at the two sampled ticks matched the whole-map upload. Resident units stayed at 2,048, and 168 sections were released.
 
-The same check with every section uploaded, same seed, 54,000 ticks, pool of 500 and the same drawing, peaked at 178,937,856 bytes. Its slowest cached pump was 20,920 microseconds. The peak is 11,165,696 bytes over 167,772,160, so the unreduced match fails the Windows XP row. The cached peak above is under it. Keeping only the visible sections is what makes this load pass.
+The same check with every section uploaded, same seed, 54,000 ticks, pool of 500 and the same drawing, peaked at 178,937,856 bytes. Its slowest cached pump was 20,920 microseconds. That was 11,165,696 bytes over the Windows XP row of the time, 167,772,160 bytes. Kingdoms' ceiling on Windows XP is now 256 MiB (268,435,456 bytes), the period machine's whole memory, which both peaks are under; keeping only the visible sections still saves about 34 MB.
 
-A build from `kingdoms-support` (`3f190681d`) of the same seed and tick count draws each snapshot frame, keeps the standard pool of 150, and does not scroll. Its process peak was 168,656,896 bytes, also over the Windows XP ceiling, with 58 live units. That run is not the same population.
+A build from `kingdoms-support` (`3f190681d`) of the same seed and tick count draws each snapshot frame, keeps the standard pool of 150, and does not scroll. Its process peak was 168,656,896 bytes, over the Windows XP row of the time, with 58 live units. That run is not the same population.
+
+## Opening a chapter from the menu
+
+`native-kingdoms-campaign-memory` (Linux 64-bit builds without the sanitizers) opens the first chapter of the Book of Darien and a skirmish on Abnar's Terrace from the main menu, as a player does, plays 300 ticks of each and reads each run's peak resident memory. It fails when the chapter passes 129,760 KiB or the skirmish 122,760 KiB: the highest of five farm runs plus 8 MiB. These are regression ceilings, far under the 256 MiB a Kingdoms battle may use on the period Windows XP machine; before the feature pictures were decoded on first use and the menu's clips and pictures were released, the chapter peaked at about 240,000 KiB and the skirmish at about 145,000 KiB on the same build.
 
 ## Platform targets
 
-The entries below are the terrain cache's budget table. The frame goal is 30 frames per second. The castle check above is the Linux x86-64 run, with the cache row forced to the Windows XP size. A Raspberry Pi 4 run and an oldest-iPad run of that check are still owed. The Windows XP run is the same check in the period virtual machine (one core without SSE2, 256 MB). That case needs a Windows x86 engine package, which the farm does not build, so that run is still owed too.
+The entries below are the terrain cache's budget table. The frame goal is 30 frames per second. The castle check above is the Linux x86-64 run, with the cache row forced to the Windows XP size. A Raspberry Pi 4 run and an oldest-iPad run of that check are still owed. The Windows XP run is the same check in the period virtual machine (one core without SSE2, 256 MB); Kingdoms' battle peak ceiling there is the machine's 256 MiB, while Total Annihilation keeps its own Windows XP target. That case needs a Windows x86 engine package, which the farm does not build, so that run is still owed too.
 
 | Platform | Battle peak | Whole steady frame | Cold view | Terrain cache | Source and status |
 |---|---:|---:|---:|---:|---|
@@ -71,4 +75,4 @@ The entries below are the terrain cache's budget table. The frame goal is 30 fra
 | Windows 32-bit | 536,870,912 bytes | 33.333 ms | 2,000 ms | 4,096 units, at most 8,519,680 bytes | Target only, unmeasured |
 | Raspberry Pi 4 | 402,653,184 bytes | 33.333 ms | 2,000 ms | 4,096 units, at most 8,519,680 bytes | Target only, unmeasured |
 | Raspberry Pi 2 and Pi 3 | 201,326,592 bytes | 33.333 ms | 4,000 ms | 2,048 units, at most 4,259,840 bytes | Target only, unmeasured |
-| Windows XP | 167,772,160 bytes | 33.333 ms | 4,000 ms | 2,048 units, at most 4,259,840 bytes | Target only, unmeasured |
+| Windows XP | 268,435,456 bytes | 33.333 ms | 4,000 ms | 2,048 units, at most 4,259,840 bytes | Target only, unmeasured |

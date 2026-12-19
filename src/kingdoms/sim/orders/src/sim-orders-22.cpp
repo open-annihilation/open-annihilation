@@ -159,6 +159,8 @@ definition_of(const KingdomsUnit& unit, const IssueTables& tables) {
 }
 
 [[nodiscard]] ScriptMachineMarks& machine_of(const KingdomsUnit& unit, const IssueTables& tables) {
+    if (tables.machine)
+        return tables.machine(tables.machine_context, unit.script_machine);
     if (tables.machines == nullptr || unit.script_machine >= tables.machine_count)
         not_implemented("script machine");
     return tables.machines[unit.script_machine];

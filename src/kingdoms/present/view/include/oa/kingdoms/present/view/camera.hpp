@@ -299,6 +299,15 @@ struct OutlineHooks {
     ){};
 };
 
+/// Returns which edges of the screen a pixel lies beyond.
+/// @param x pixel column
+/// @param y pixel row
+/// @param right inclusive right edge
+/// @param bottom inclusive bottom edge
+/// @return 1 left of column 0, else 2 right of `right`; plus 4 above row 0, else 8 below `bottom`
+[[nodiscard]] uint32_t
+render_screen_outcode(int32_t x, int32_t y, int32_t right, int32_t bottom) noexcept;
+
 /// Draws the visible edges of an order rectangle with a one-pixel inset.
 /// @param frame pixel origin for the projected corners
 /// @param order bound unit and two fixed-point endpoints

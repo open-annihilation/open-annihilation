@@ -4138,11 +4138,11 @@ struct Fixture {
         auto& first = game.players[0];
         first.occupied = c.game_used;
         first.send_block = c.game_blocked;
-        first.pos_a = c.game_x;
-        first.pos_b = c.game_y;
-        first.pos_c = c.game_c;
+        first.kills = c.game_x;
+        first.losses = c.game_y;
+        first.score = c.game_c;
         first.pos_tick = c.game_tick;
-        first.pos_d = c.game_d;
+        first.units_built = c.game_d;
         game.players[9].send_block = c.game_other_blocked;
     }
 
@@ -4152,7 +4152,7 @@ struct Fixture {
         game.players[10].status = c.game_spare_status;
         auto& last = game.players[9];
         last.occupied = c.game_other_used;
-        last.pos_d = c.game_other_d;
+        last.units_built = c.game_other_d;
         last.index = c.game_index;
         auto& first = game.players[0];
         first.sync_flag[9] = c.game_flag;
@@ -4165,7 +4165,7 @@ struct Fixture {
         middle.directplay_id = c.game_middle_id;
         middle.occupied = c.game_middle_used;
         middle.status = c.game_middle_status;
-        middle.pos_d = c.game_middle_d;
+        middle.units_built = c.game_middle_d;
         middle.send_block = c.game_middle_blocked;
         middle.index = c.game_middle_index;
         middle.sync_flag[9] = c.game_middle_flag;
@@ -4305,7 +4305,7 @@ void handshake() {
         f.info[0] = f.info[1] = std::bit_cast<KingdomsPlayerInfo>(setup);
         setup.role = c.setup_role;
         f.info[9] = std::bit_cast<KingdomsPlayerInfo>(setup);
-        f.game.players[10].pos_d = c.game_spare_d;
+        f.game.players[10].units_built = c.game_spare_d;
         const auto before = f.game;
         OA_CHECK(net_send_status_handshake(f.session) == c.result);
         f.check(c, handshake_calls, handshake_payloads, {Operation::direct, Operation::delay});

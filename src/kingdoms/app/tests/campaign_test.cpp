@@ -2033,7 +2033,7 @@ void check_well() {
                 std::byte{change.value};
         }
         KingdomsGame game{};
-        game.players[0].pos_d = row.game_active;
+        game.players[0].units_built = row.game_active;
         game.unit_grid_x = row.game_width;
         game.unit_grid_y = row.game_height;
         sim::map::GridCell cell{};
@@ -2262,7 +2262,7 @@ inline constexpr DarienDefeatCall darien_defeat_calls[] = {
 void check_defeat() {
     for (const auto& row : darien_defeat_cases) {
         KingdomsGame game{};
-        game.players[0].pos_d = row.game_active;
+        game.players[0].units_built = row.game_active;
         KingdomsUnit unit{};
         unit.flags = row.unit_flags;
         outcome::MissionHeader mission{row.mission_kind};

@@ -188,9 +188,18 @@ void draw_in_play(const Pass& pass) {
     const uint32_t cloak_distance =
         read_field(pass.definition, pass.definition_size, layout.min_cloak);
     if (cloak_distance != 0 && (cloak & layout.cloaked_mask) != 0) {
-        const uint32_t color = palette_at(pass.palette, pass.palette_count, layout.palette_cloak);
+        const uint32_t color =
+            layout.direct_in_play
+                ? layout.direct_cloak
+                : palette_at(pass.palette, pass.palette_count, layout.palette_cloak);
         emit_circle(
-            pass, radius_of(cloak_distance, layout.min_cloak.width), color, false, nullptr, 0, false
+            pass,
+            radius_of(cloak_distance, layout.min_cloak.width),
+            color,
+            layout.direct_in_play,
+            nullptr,
+            0,
+            false
         );
     }
     const uint32_t flags =
@@ -203,12 +212,15 @@ void draw_in_play(const Pass& pass) {
     const uint32_t area = read_field(blast.data, blast.size, layout.weapon_area);
     const uint32_t half = radius_of(area, layout.weapon_area.width) >> 1;
     const uint32_t pulse = pulsing(pass.tick, half, layout.pulse_period, layout.pulse_minimum);
-    const uint32_t color = palette_at(pass.palette, pass.palette_count, layout.palette_range);
-    emit_circle(pass, pulse, color, false, nullptr, 0, false);
+    const bool direct = layout.direct_in_play;
+    const uint32_t color = direct
+                               ? layout.direct_range
+                               : palette_at(pass.palette, pass.palette_count, layout.palette_range);
+    emit_circle(pass, pulse, color, direct, nullptr, 0, false);
     const uint32_t movement = read_field(pass.unit, pass.unit_size, layout.movement);
     const Field reach_field = movement == 0 ? layout.sight : layout.kamikaze;
     const uint32_t reach = read_field(pass.definition, pass.definition_size, reach_field);
-    emit_circle(pass, radius_of(reach, reach_field.width), color, false, nullptr, 0, false);
+    emit_circle(pass, radius_of(reach, reach_field.width), color, direct, nullptr, 0, false);
 }
 
 uint32_t ring_color(const Pass& pass, const Ring& ring, bool& direct) {

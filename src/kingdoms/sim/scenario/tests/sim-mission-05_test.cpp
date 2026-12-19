@@ -5025,7 +5025,7 @@ void queries(const Cases& cases, const Calls& calls, bool victory) {
     for (const auto& c : cases) {
         World w;
         w.game.local_seat = c.game_seat;
-        w.game.players[c.game_seat].pos_d = c.game_present;
+        w.game.players[c.game_seat].units_built = c.game_present;
         auto state = registered(c);
         const auto before = state.lists;
         Events event;
@@ -5047,7 +5047,7 @@ void queries(const Cases& cases, const Calls& calls, bool victory) {
 void defaults() {
     for (const auto& c : default_loss_cases) {
         World w;
-        w.game.players[0].pos_d = c.game_present;
+        w.game.players[0].units_built = c.game_present;
         w.game.players[0].units_begin = c.game_first;
         w.game.players[0].units_end = c.game_last;
         EndState state{};
@@ -5096,7 +5096,7 @@ void polling() {
     for (const auto& c : poll_cases) {
         World w;
         w.game.sim_tick = c.game_tick;
-        w.game.players[0].pos_d = c.game_present;
+        w.game.players[0].units_built = c.game_present;
         w.game.players[0].unit_limit = c.game_limit;
         MissionHeader mission{c.mission_kind};
         w.env.mission = &mission;

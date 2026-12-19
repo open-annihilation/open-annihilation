@@ -1496,7 +1496,7 @@ void check_fill_and_place() {
     OA_CHECK(self.units[1].sight.pos_copy[1] == 20);
     OA_CHECK(self.units[1].sight.pos_copy[2] == 30);
     OA_CHECK(self.game.players[0].unit_limit == 1);
-    OA_CHECK(self.game.players[0].pos_d == 1);
+    OA_CHECK(self.game.players[0].units_built == 1);
     OA_CHECK(
         std::strcmp(
             self.log, "c0 r0 c1 r1 c2 r2 asg0 bind script tick foot spawn nplace mplace "
@@ -1674,7 +1674,7 @@ void check_fill_and_place() {
     self.units[1].credit_state = 4;
     placed = place(self, 1, 0, 0, 0);
     OA_CHECK(placed != nullptr);
-    OA_CHECK(self.game.players[0].pos_d == 0);
+    OA_CHECK(self.game.players[0].units_built == 0);
     OA_CHECK(self.units[1].credit_state == 4);
     const uint32_t quiet = self.units[1].flags;
     OA_CHECK((quiet & 0x1000u) == 0);
@@ -1685,7 +1685,7 @@ void check_fill_and_place() {
     OA_CHECK(self.units[1].credit_state == 9);
     const uint32_t held = self.units[1].flags;
     OA_CHECK((held & 0x1000u) != 0);
-    OA_CHECK(self.game.players[0].pos_d == 0);
+    OA_CHECK(self.game.players[0].units_built == 0);
     OA_CHECK(std::strstr(self.log, "complete ") != nullptr);
     OA_CHECK(std::strstr(self.log, "actsend 1 1 ") != nullptr);
 
@@ -1717,9 +1717,9 @@ void arm_remove(Box& self, uint8_t step) {
     self.game.players[0].index = 0;
     self.game.players[0].unit_limit = 4;
     self.game.players[0].apply_block[0] = 0;
-    self.game.players[0].pos_b = 0;
-    self.game.players[2].pos_a = 0;
-    self.game.players[2].pos_c = 0;
+    self.game.players[0].losses = 0;
+    self.game.players[2].kills = 0;
+    self.game.players[2].score = 0;
     self.game.players[2].float_object = 1;
     self.game.send_enable = 0;
     self.defs[1].experience = 17;
@@ -3477,7 +3477,7 @@ void check_spawn() {
     message.speed = 123456;
     message.flag_bits = 0xffffff02u;
     self.game.players[0].unit_limit = 4;
-    self.game.players[0].pos_d = 6;
+    self.game.players[0].units_built = 6;
     KingdomsUnit* spawned = units::net_handle_unit_spawn(self.env, 0, message);
     OA_CHECK(spawned == &self.units[1]);
     OA_CHECK(self.spawn_count == 0);
@@ -3486,7 +3486,7 @@ void check_spawn() {
     OA_CHECK((self.units[1].flags & 3u) == 2u);
     OA_CHECK(self.units[1].heading != 0x1111);
     OA_CHECK(self.game.players[0].unit_limit == 5);
-    OA_CHECK(self.game.players[0].pos_d == 7);
+    OA_CHECK(self.game.players[0].units_built == 7);
     OA_CHECK(std::strstr(self.log, "spawn ") == nullptr);
     OA_CHECK(std::strstr(self.log, "nplace ") == nullptr);
     OA_CHECK(std::strstr(self.log, "mplace ") != nullptr);

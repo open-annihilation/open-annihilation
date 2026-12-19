@@ -377,6 +377,15 @@ pointer: move it onto one with the right trackpad or the stick cursor and
 press R2. The D-pad and the left stick move the focus among the menu's own
 buttons only.
 
+**Kingdoms' menus.** The D-pad and the bumpers walk every button, check
+box, slider, list and text line of the screen in the order its screen file
+lists them, then the Library and Settings buttons over the main menu; the
+pointer moves onto the focused control, so its help line and picture show.
+A presses it (with none focused, A focuses the first), B is Escape, and
+Menu is Enter, which starts the battle on the skirmish setup. On a list Up
+and Down step its rows, and on a slider Left and Right step it. The left
+stick, the right trackpad's pointer and holding to repeat are not there yet.
+
 **Text.** A chat line, a save's name, the player's name or a marker's text
 opens Steam's on-screen keyboard in Game Mode, placed clear of the field
 being typed in; Enter on it sends, and B cancels the line. STEAM and X open

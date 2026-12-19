@@ -200,27 +200,34 @@ MenuFigures::MenuFigures() = default;
 MenuFigures::~MenuFigures() = default;
 
 void MenuFigures::open(const AssetStore& store, const formats::gui::Widget& root) {
-    struct Button {
+    struct Named {
         const char* name;
         const char* prefix;
     };
 
-    constexpr Button buttons[] = {
+    constexpr Named buttons[] = {
         {"PlayStory", "Movies\\gui\\girl"},
         {"PlayPlayer", "Movies\\gui\\knight"},
         {"PlayComputer", "Movies\\gui\\machine"},
         {"Credits", "Movies\\gui\\snort"},
     };
-    reset();
-    figures_.clear();
+    release();
+    store_ = &store;
+    buttons_.clear();
     for (const auto& button : buttons) {
         const auto child =
             std::find_if(root.children.begin(), root.children.end(), [&](const auto& c) {
                 return same_name(c.name.text, button.name);
             });
         if (child != root.children.end())
-            figures_.push_back(std::make_unique<Figure>(store, *child, button.prefix));
+            buttons_.push_back({*child, button.prefix});
     }
+    build();
+}
+
+void MenuFigures::build() {
+    for (const auto& button : buttons_)
+        figures_.push_back(std::make_unique<Figure>(*store_, button.control, button.prefix));
 }
 
 void MenuFigures::reset() noexcept {
@@ -228,11 +235,18 @@ void MenuFigures::reset() noexcept {
     held_ = false;
 }
 
+void MenuFigures::release() noexcept {
+    reset();
+    figures_.clear();
+}
+
 bool MenuFigures::active() const noexcept {
     return current_ && (slot_ == enter || current_->button.clips[slot_].bink);
 }
 
 void MenuFigures::draw(present::surface::Frame& target, std::string_view name, uint32_t now) {
+    if (figures_.empty() && !buttons_.empty())
+        build();
     Figure* hovered = nullptr;
     for (const auto& figure : figures_)
         if (same_name(figure->name, name))

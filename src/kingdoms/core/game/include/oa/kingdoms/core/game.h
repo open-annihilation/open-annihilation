@@ -298,10 +298,10 @@ typedef struct KingdomsPlayer {
         schedule_tick; /* ? while this is at or before the simulation step, it advances by OA_KINGDOMS_SCHEDULE_STEP */
     /* WinLoseTime, initially the match tick */
     uint32_t win_lose_tick;
-    uint16_t pos_a; /* first placement word; a reader widens it as signed, so a value above
-                       32767 is negative */
-    uint16_t pos_b; /* second placement word; widened the same way */
-    uint32_t pos_c; /* third placement word */
+    uint16_t kills;  /* enemy units this player destroyed; read as signed, so a value above
+                        32767 is negative */
+    uint16_t losses; /* this player's units destroyed; read as signed the same way */
+    uint32_t score;  /* the experience of the enemy units this player destroyed */
     int32_t
         pos_tick; /* simulation step stored for a seat that is placing, or that has no placement word */
     uint8_t allied
@@ -311,8 +311,8 @@ typedef struct KingdomsPlayer {
     uint8_t sync_flag[OA_KINGDOMS_PLAYER_RECORD_COUNT];   /* the sender requested a reply */
     uint8_t apply_block[OA_KINGDOMS_PLAYER_RECORD_COUNT]; /* hold the sender's placement */
     uint8_t sync_ack[OA_KINGDOMS_PLAYER_RECORD_COUNT];    /* both acknowledgement bytes were set */
-    uint8_t units_live; /* ? set when the seat is filled; placement then walks the unit range */
-    uint32_t pos_d;     /* tested against zero */
+    uint8_t units_live;   /* ? set when the seat is filled; placement then walks the unit range */
+    uint32_t units_built; /* units placed for this player, features left out; tested against zero */
     /* Compared signed with zero. A walk widens it and uses (value + 5) / 6
      * as a count. */
     uint16_t unit_limit;
@@ -754,9 +754,9 @@ OA_ASSERT_OFFSET(KingdomsPlayer, los_rows, 0x90);
 OA_ASSERT_OFFSET(KingdomsPlayer, los_size, 0x94);
 OA_ASSERT_OFFSET(KingdomsPlayer, schedule_tick, 0x98);
 OA_ASSERT_OFFSET(KingdomsPlayer, win_lose_tick, 0x9c);
-OA_ASSERT_OFFSET(KingdomsPlayer, pos_a, 0xa0);
-OA_ASSERT_OFFSET(KingdomsPlayer, pos_b, 0xa2);
-OA_ASSERT_OFFSET(KingdomsPlayer, pos_c, 0xa4);
+OA_ASSERT_OFFSET(KingdomsPlayer, kills, 0xa0);
+OA_ASSERT_OFFSET(KingdomsPlayer, losses, 0xa2);
+OA_ASSERT_OFFSET(KingdomsPlayer, score, 0xa4);
 OA_ASSERT_OFFSET(KingdomsPlayer, pos_tick, 0xa8);
 OA_ASSERT_OFFSET(KingdomsPlayer, allied, 0xac);
 OA_ASSERT_OFFSET(KingdomsPlayer, block_after_allied, 0xb7);
@@ -764,7 +764,7 @@ OA_ASSERT_OFFSET(KingdomsPlayer, sync_flag, 0xc2);
 OA_ASSERT_OFFSET(KingdomsPlayer, apply_block, 0xcd);
 OA_ASSERT_OFFSET(KingdomsPlayer, sync_ack, 0xd8);
 OA_ASSERT_OFFSET(KingdomsPlayer, units_live, 0xe3);
-OA_ASSERT_OFFSET(KingdomsPlayer, pos_d, 0xe4);
+OA_ASSERT_OFFSET(KingdomsPlayer, units_built, 0xe4);
 OA_ASSERT_OFFSET(KingdomsPlayer, unit_limit, 0xe8);
 OA_ASSERT_OFFSET(KingdomsPlayer, status, 0xea);
 OA_ASSERT_OFFSET(KingdomsPlayer, index, 0xeb);

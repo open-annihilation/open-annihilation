@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/ui/hud/order_overlays.hpp"
+#include "oa/ui/order_marks.hpp"
 #include "oa/ui/range_rings.hpp"
 
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <cmath>
 #include <cstddef>
@@ -17,32 +19,18 @@
 namespace oa::ui::hud {
 namespace {
 
-constexpr double kTwoPi = 6.28318530717958;
-/// Circle segments per pixel of circumference.
-constexpr double kSegmentsPerPixel = 0.125;
-/// Vertical squash of the target ring.
-constexpr double kRingSquash = 0.89;
+namespace marks = oa::ui::order_marks;
+
 constexpr int32_t kRingDefaultRadius = 0x20;
-constexpr uint16_t kRingStep = 0x1000;
 /// Build sites close in over this many ticks.
 constexpr uint32_t kSiteAnimationTicks = 10;
 /// Kamikaze blast circle pulse period and minimum radius.
 constexpr uint32_t kPulseTicks = 60;
 constexpr uint32_t kPulseMinimum = 8;
-/// Path pips: one every 48 pixels, sliding forward over 30 ticks.
-constexpr int32_t kPipSpacing = 0x300000;
-constexpr int32_t kPipCycleTicks = 30;
 constexpr int32_t kOneUnit = 0x10000;
 
 int16_t high16(int32_t value) noexcept {
     return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
-
-/// Truncated length of a 16.16 vector, as the engine's vector length.
-int32_t vector_length(const int32_t v[3]) noexcept {
-    const double sum = static_cast<double>(v[0]) * v[0] + static_cast<double>(v[1]) * v[1] +
-                       static_cast<double>(v[2]) * v[2];
-    return static_cast<int32_t>(std::sqrt(sum));
 }
 
 uint8_t ui_color(const OverlayContext& context, UiColor slot) noexcept {
@@ -363,8 +351,7 @@ void draw_range_circle(
 ) {
     if (radius == 0)
         return;
-    const auto segments =
-        static_cast<int32_t>(static_cast<int32_t>(radius) * kTwoPi * kSegmentsPerPixel);
+    const auto segments = marks::circle_segments(static_cast<int32_t>(radius));
     int32_t label_x = 0;
     int32_t label_y = 0;
     int32_t end_x = static_cast<int32_t>(radius);
@@ -375,22 +362,16 @@ void draw_range_circle(
         const int32_t step = kOneUnit / segments;
         const auto magnitude = static_cast<int32_t>(radius << 16);
         const auto on_terrain = [&](int32_t angle) {
-            const auto a = static_cast<uint16_t>(angle);
-            FixedVec3 p{
-                center.x + sim::unit_movement::sine_scaled(a, magnitude),
-                center.y,
-                center.z + sim::unit_movement::cosine_scaled(a, magnitude),
+            const auto ground = [&](const marks::Point& at) {
+                const FixedVec3 p{at.x, at.y, at.z};
+                return context.sink.ground_height != nullptr
+                           ? context.sink.ground_height(context.sink.user, p)
+                           : 0;
             };
-            const int32_t floor = high16(center.y);
-            const int32_t ground = context.sink.ground_height != nullptr
-                                       ? context.sink.ground_height(context.sink.user, p)
-                                       : 0;
-            const auto height = static_cast<int16_t>(floor > ground ? floor : ground);
-            p.y = static_cast<int32_t>(
-                (static_cast<uint32_t>(static_cast<uint16_t>(height)) << 16) |
-                (static_cast<uint32_t>(p.y) & 0xffffu)
+            const auto p = marks::circle_point(
+                {center.x, center.y, center.z}, static_cast<uint16_t>(angle), magnitude, ground
             );
-            return overlay_project(context.view, p);
+            return overlay_project(context.view, {p.x, p.y, p.z});
         };
         int32_t angle = 0;
         for (int32_t index = 0; index <= segments; ++index) {
@@ -555,18 +536,17 @@ void draw_order_target(const OverlayContext& context, OrderOverlay& order, Fixed
         const Player* viewer = unit != nullptr ? world_unit_owner(context.world, unit) : nullptr;
         const bool visible = context.sink.can_see != nullptr &&
                              context.sink.can_see(context.sink.user, viewer, victim);
-        if (!visible && (order.flags & kOrderTargetSeen) != 0) {
-            target = {
-                static_cast<int32_t>(order.seen_x) << 16,
-                victim.position.y,
-                static_cast<int32_t>(order.seen_z) << 16
-            };
-        } else {
-            target = shown_place(context, victim);
+        marks::SeenTarget seen{(order.flags & kOrderTargetSeen) != 0, order.seen_x, order.seen_z};
+        const FixedVec3 shown = shown_place(context, victim);
+        const auto& place = victim.position;
+        const auto at = marks::target_point(
+            {shown.x, shown.y, shown.z}, {place.x, place.y, place.z}, visible, seen
+        );
+        target = {at.x, at.y, at.z};
+        if (seen.latched)
             order.flags |= kOrderTargetSeen;
-            order.seen_x = high16(victim.position.x);
-            order.seen_z = high16(victim.position.z);
-        }
+        order.seen_x = seen.x;
+        order.seen_z = seen.z;
     }
     const auto indicator = mission_of(context, order).indicator;
     if (indicator != 0) {
@@ -574,52 +554,34 @@ void draw_order_target(const OverlayContext& context, OrderOverlay& order, Fixed
         if (context.show_ranges && unit != nullptr && (indicator == 1 || indicator == 2)) {
             const auto color =
                 ui_color(context, (game.tick & 1u) == 0 ? kUiColorRange : kUiColorRangeBlink);
-            char label[64];
-            for (std::size_t index = 0; index < 3; ++index) {
-                if (!weapon_enabled(*unit, index))
-                    continue;
-                const auto* weapon = weapon_of(context, *unit, index);
+            std::array<marks::TargetWeapon, 3> slots{};
+            for (std::size_t index = 0; index < slots.size(); ++index) {
+                const auto* weapon =
+                    weapon_enabled(*unit, index) ? weapon_of(context, *unit, index) : nullptr;
                 if (weapon == nullptr)
                     continue;
-                if (weapon->area_of_effect != 0) {
-                    std::snprintf(
-                        label, sizeof label, "weapon %d - area of effect", static_cast<int>(index)
-                    );
-                    draw_range_circle(
-                        context,
-                        target,
-                        static_cast<uint16_t>(weapon->area_of_effect),
-                        color,
-                        label,
-                        0
-                    );
-                }
-                if (weapon->coverage != 0) {
-                    std::snprintf(
-                        label, sizeof label, "weapon %d - coverage", static_cast<int>(index)
-                    );
-                    draw_range_circle(
-                        context, target, static_cast<uint32_t>(weapon->coverage), color, label, 1
-                    );
-                }
+                slots[index] = {
+                    true,
+                    static_cast<uint32_t>(weapon->area_of_effect),
+                    static_cast<uint16_t>(weapon->area_of_effect),
+                    static_cast<uint32_t>(weapon->coverage)
+                };
             }
             const auto* def = world_unit_def_of(context.world, unit);
-            if (def != nullptr && def->attack_run_length != 0)
-                draw_range_circle(
-                    context,
-                    target,
-                    static_cast<uint16_t>(def->attack_run_length),
-                    color,
-                    "attack length",
-                    2
-                );
+            const uint32_t attack =
+                def != nullptr ? static_cast<uint16_t>(def->attack_run_length) : 0u;
+            marks::target_circles(
+                slots, attack, [&](uint32_t radius, const char* label, int32_t place) {
+                    draw_range_circle(context, target, radius, color, label, place);
+                }
+            );
         }
         if (context.indicators != nullptr && context.sink.sprite != nullptr) {
             const auto& sequence = context.indicators[indicator];
             const uint32_t period = static_cast<uint32_t>(sequence.rate) * 2u;
             if (period != 0 && sequence.frame_count != 0) {
                 const auto frame =
-                    static_cast<uint16_t>((game.tick / period) % sequence.frame_count);
+                    marks::target_frame(game.tick, {sequence.frame_count, sequence.rate});
                 const auto at = overlay_project(context.view, target);
                 context.sink.sprite(
                     context.sink.user, OverlaySprite::indicator, indicator, frame, at.x, at.y
@@ -638,36 +600,29 @@ void draw_order_path(
     if (!animate)
         return;
     const auto age = static_cast<int32_t>(order_age(context, order));
-    const int32_t delta[3] = {point.x - from.x, point.y - from.y, point.z - from.z};
-    const auto length = vector_length(delta);
-    if (length < kOneUnit)
-        return;
     const auto& pips = context.path_pips;
-    if (pips.frame_count == 0 || context.sink.sprite == nullptr)
+    if (context.sink.sprite == nullptr)
         return;
-    int32_t offset = ((age % kPipCycleTicks) * 3 << 20) / kPipCycleTicks;
-    const int32_t rate = pips.rate != 0 ? pips.rate : 1;
-    auto frame = static_cast<int32_t>((age / rate) % pips.frame_count);
-    while (offset < length) {
-        const auto fraction = static_cast<int32_t>((static_cast<int64_t>(offset) << 16) / length);
-        const auto scaled = [&](int32_t v) {
-            return static_cast<int32_t>((static_cast<int64_t>(v) * fraction) >> 16);
-        };
-        const FixedVec3 at{
-            scaled(delta[0]) + from.x, scaled(delta[1]) + from.y, scaled(delta[2]) + from.z
-        };
-        const auto screen = overlay_project(context.view, at);
-        context.sink.sprite(
-            context.sink.user,
-            OverlaySprite::path_pip,
-            0,
-            static_cast<uint16_t>(frame),
-            screen.x,
-            screen.y
-        );
-        frame = (frame + 1) % pips.frame_count;
-        offset += kPipSpacing;
-    }
+    // Every pip is drawn, so each advances the frame.
+    marks::walk_path_pips(
+        {from.x, from.y, from.z},
+        {point.x, point.y, point.z},
+        age,
+        {pips.frame_count, pips.rate},
+        marks::SumOrder::x_first,
+        [&](const marks::Point& at, int32_t frame) {
+            const auto screen = overlay_project(context.view, {at.x, at.y, at.z});
+            context.sink.sprite(
+                context.sink.user,
+                OverlaySprite::path_pip,
+                0,
+                static_cast<uint16_t>(frame),
+                screen.x,
+                screen.y
+            );
+            return true;
+        }
+    );
 }
 
 void draw_target_ring(const OverlayContext& context, const OrderOverlay& order, FixedVec3& point) {
@@ -692,21 +647,14 @@ void draw_target_ring(const OverlayContext& context, const OrderOverlay& order, 
         point = center;
         return;
     }
-    const auto squashed = static_cast<int32_t>(radius * kRingSquash);
     const auto origin = overlay_project(context.view, center);
     const auto color = ui_color(context, kUiColorRange);
-    int32_t last_x = radius + origin.x;
-    int32_t last_y = origin.y;
-    int32_t segment = 0;
-    for (uint32_t angle = kRingStep; angle <= 0x10000u; angle += kRingStep) {
-        const auto a = static_cast<uint16_t>(angle);
-        const auto x = sim::unit_movement::cosine_scaled(a, radius) + origin.x;
-        const auto y = sim::unit_movement::sine_scaled(a, squashed) + origin.y;
+    const auto points = marks::target_ring({origin.x, origin.y}, radius);
+    for (std::size_t segment = 0; segment + 1 < points.size(); ++segment) {
+        const auto& from = points[segment];
+        const auto& to = points[segment + 1];
         if (!dashed || (segment % 2) == 0)
-            line(context, last_x, last_y, x, y, color);
-        last_x = x;
-        last_y = y;
-        ++segment;
+            line(context, from.x, from.y, to.x, to.y, color);
     }
     point = center;
 }

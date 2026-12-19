@@ -119,3 +119,19 @@ The battle map uses one packed panel for the camera, sight refresh and
 blinking marker. Moving the view projects its origin through both margins.
 A marked update samples the viewer's half-resolution map and coverage,
 leaves the outside margins intact and submits only the mapped texture.
+
+## The marks of queued orders
+
+`order_marks.hpp` draws the marks of a unit's queued orders while Shift is
+held, over the shared order marks (`oa/ui/order_marks.hpp`) and range rings
+(`oa/ui/range_rings.hpp`) and a `MarkView` of the match's services.
+`render_draw_weapon_overlay` marks an order's target with its kind's
+cursor, keeping where a target unit was last seen; `render_draw_cursor_path`
+adds the pips sliding towards it, skipping a pip outside the view without
+advancing the frame; `render_draw_target_ring` draws a red flattened ring;
+`render_draw_range_ring` draws a circle lifted onto the ground, segment
+pairs with either end on the battlefield, and its label.
+`render_draw_range_rings` draws a unit's cloak circle and pulsing blast and
+`sim_load_unit_ranges` its labelled ranges, in the original's 32-bit
+colours. `kingdoms-ui-hud-order-marks` checks each against cases recorded
+from the program.

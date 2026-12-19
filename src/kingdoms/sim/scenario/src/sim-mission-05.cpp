@@ -222,7 +222,7 @@ void sim_load_end_lists(
 
 uint32_t
 sim_end_list_all_pass(const EndLists& lists, const KingdomsGame& game, const EndHooks& hooks) {
-    if (lists.victory_count == 0 || game.players[game.local_seat].pos_d == 0)
+    if (lists.victory_count == 0 || game.players[game.local_seat].units_built == 0)
         return 0;
     for (int32_t i = 0; i < lists.victory_count; ++i)
         if (require(hooks.query, "query")(hooks.context, lists.victory[i]) == 0)
@@ -238,7 +238,7 @@ uint32_t sim_ensure_all_killed(EndState& state, const UnitEnv& env, const EndHoo
         lists.defeat_count = 1;
     }
     const auto& game = *require(env.game, "match");
-    if (game.players[game.local_seat].pos_d != 0) {
+    if (game.players[game.local_seat].units_built != 0) {
         for (int32_t i = 0; i < lists.defeat_count; ++i) {
             const auto id = lists.defeat[i];
             const uint32_t result = id == default_check

@@ -2577,9 +2577,9 @@ struct ScoreState {
         std::memcpy(player.allied, data.game_allied, sizeof data.game_allied);
         player.schedule_tick = data.game_update;
         player.win_lose_tick = data.game_outcome;
-        player.pos_a = data.game_kills;
-        player.pos_b = data.game_losses;
-        player.pos_c = data.game_score;
+        player.kills = data.game_kills;
+        player.losses = data.game_losses;
+        player.score = data.game_score;
         info.side = data.info_side;
         info.colour = data.info_colour;
         pool.level = std::bit_cast<float>(data.pool_level);

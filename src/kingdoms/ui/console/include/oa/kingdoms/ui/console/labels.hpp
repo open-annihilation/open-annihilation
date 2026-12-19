@@ -63,6 +63,14 @@ struct StatusTable {
     [[nodiscard]] const sim::orders::ScriptKind* script_at(uint8_t index) const noexcept;
 };
 
+/// Returns an order kind's registered label: its drawing bits in `options`
+/// and its cursor in the script's `code`.
+///
+/// @param table registered status labels in script order
+/// @param kind the order's kind
+/// @return the label; a kind past the registered labels ends the program
+[[nodiscard]] const StatusLabel& sim_named_record_at(const StatusTable& table, uint8_t kind);
+
 /// Looks up the action shown on a unit card in the current language.
 ///
 /// @param unit inspected unit or null

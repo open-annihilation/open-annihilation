@@ -483,6 +483,20 @@ void render_save_camera_presets(const KingdomsGame& game, bank::Bank& saved) {
     }
 }
 
+uint32_t render_screen_outcode(int32_t x, int32_t y, int32_t right, int32_t bottom) noexcept {
+    constexpr uint32_t left_of = 1, right_of = 2, above = 4, below = 8;
+    uint32_t code = 0;
+    if (x < 0)
+        code = left_of;
+    else if (right < x)
+        code = right_of;
+    if (y < 0)
+        return code | above;
+    if (bottom < y)
+        code |= below;
+    return code;
+}
+
 void render_draw_clipped_beam(
     const OrderFrame& frame,
     const sim::orders::KingdomsOrder& order,
@@ -571,11 +585,6 @@ std::span<const std::string_view> camera_not_implemented() noexcept {
     static constexpr std::string_view names[] = {
         "render_begin_mouse_look",
         "render_drag_mouse_look",
-        "render_screen_outcode",
-        "render_draw_cursor_path",
-        "render_draw_weapon_overlay",
-        "render_draw_range_ring",
-        "render_draw_target_ring",
     };
     return names;
 }

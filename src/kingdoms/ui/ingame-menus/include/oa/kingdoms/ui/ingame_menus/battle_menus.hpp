@@ -72,7 +72,8 @@ struct Diplomacy {
     frontend::screens::HelpDialog dialog{};
     char group[10]{};
     uint8_t team_victory{};
-    uint8_t after_victory[4]{};
+    /// How many players the dialog could list when it was filled.
+    int32_t listed{};
     oa_ref32 held{};
 
     /// Restores the battle display and closes this dialog.
@@ -84,7 +85,7 @@ OA_ASSERT_SIZE(Diplomacy, 0xb4);
 OA_ASSERT_OFFSET(Diplomacy, dialog, 0);
 OA_ASSERT_OFFSET(Diplomacy, group, 0xa1);
 OA_ASSERT_OFFSET(Diplomacy, team_victory, 0xab);
-OA_ASSERT_OFFSET(Diplomacy, after_victory, 0xac);
+OA_ASSERT_OFFSET(Diplomacy, listed, 0xac);
 OA_ASSERT_OFFSET(Diplomacy, held, 0xb0);
 
 /// The watcher row follows the ordinary dialog.

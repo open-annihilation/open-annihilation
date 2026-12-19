@@ -809,7 +809,7 @@ void options_profile(const std::filesystem::path& folder) {
     // Move off the panel before comparing the open pages.
     const std::string parked = R"({"frame":4,"events":[{"kind":"pointer_move","x":1,"y":1}]})";
     const std::string preview =
-        R"({"frame":1,"events":[{"kind":"pad_down","button":"start"}]},)"
+        R"({"frame":1,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883},{"kind":"key_up","scancode":59,"keycode":1073741883}]},)"
         R"({"frame":2,"events":[{"kind":"button_down","x":188,"y":137},{"kind":"button_up"}]},)";
     const std::string preview_report = "Game information preview page gamesettings\n";
     auto bytes = [&] {
@@ -852,7 +852,8 @@ void options_profile(const std::filesystem::path& folder) {
     restored["GameOptions\\FavoriteUnitsPerPlayer"] = "20";
     prefs::save(file, restored);
     const std::string skirmish =
-        R"({"frame":1,"events":[{"kind":"pointer_move","x":121,"y":298},{"kind":"pad_down","button":"start"}]},)"
+        R"({"frame":1,"events":[{"kind":"pointer_move","x":121,"y":298},)"
+        R"({"kind":"key_down","scancode":59,"keycode":1073741883},{"kind":"key_up","scancode":59,"keycode":1073741883}]},)"
         R"({"frame":2,"events":[{"kind":"button_down","x":188,"y":137},{"kind":"button_up"}]},)";
     const auto fixed = picture(skirmish);
     OA_CHECK(fixed != minimum);
@@ -919,7 +920,7 @@ void options_profile(const std::filesystem::path& folder) {
             auto expected = page + visit + visit;
             if (headless) {
                 script += info ? R"(,{"frame":10,"events":[{"kind":"pad_down","button":"b"}]})"
-                               : R"(,{"frame":10,"events":[{"kind":"pad_down","button":"a"}]})";
+                               : R"(,{"frame":10,"events":[{"kind":"pad_down","button":"start"}]})";
                 expected += info ? "Game information closed\n" : "Options saved\n";
             }
             const auto result = play(script, 10, headless);

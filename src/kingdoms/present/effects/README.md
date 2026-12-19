@@ -48,7 +48,7 @@ three damage-flame lists, including repeated and missing sequences.
 
 World pictures from script pieces use a separate ring. The match reuses slots returned by finished pictures and grows the ring when all slots are live. A missing sequence produces no picture.
 
-The world effects use a 300-node pool and last until both the sprite and the light have finished. The match supplies the animation lists, explosion classes, build-energy particle storage and random stream. Build energy stops on the tick after it crosses its limit. Unit orders draw their effects in mask order, carrying the final position from one order to the next. The effects-04 test checks these walks, the model preview, the smoke draw and the projected sprite rings. Smoke removal and direct-colour range rings are pending.
+The world effects use a 300-node pool and last until both the sprite and the light have finished. The match supplies the animation lists, explosion classes, build-energy particle storage and random stream. Build energy stops on the tick after it crosses its limit. Unit orders draw their effects in mask order, carrying the final position from one order to the next. A match that keeps its object names with its unit types gives the model preview its names through `object_name`. The battle display (`oa/kingdoms/ui/hud/order_marks.hpp`) draws the paths, targets and range circles the walk asks for. The effects-04 test checks these walks, the model preview, the smoke draw and the projected sprite rings. Smoke removal is pending.
 
 The effect grid advances particles in 24.8 units and diffuses in place from the bottom up.
 `render_diffuse_particle_grid` visits each emitter at most once, beginning at the saved cursor.

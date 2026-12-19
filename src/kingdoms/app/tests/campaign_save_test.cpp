@@ -717,7 +717,7 @@ struct Save {
         };
         OA_CHECK(app::campaign_load_session_state(bank, load) == 1);
         OA_CHECK(rules.unit_modulus == 437);
-        OA_CHECK(destination->sim_tick == 900 && destination->players[0].pos_c == 126);
+        OA_CHECK(destination->sim_tick == 900 && destination->players[0].score == 126);
         OA_CHECK(pool.level == 15.5f);
         OA_CHECK(destination->view_x == 108 && destination->view_y == 209);
         OA_CHECK(grid[0] == 0x87 && plots[0].metal == 5 && plots[1].metal == 9);
@@ -958,7 +958,7 @@ struct Save {
             original = std::make_unique<ChapterUnits>(game, unit_script.program);
             game.view_x = 108;
             game.view_y = 209;
-            game.players[0].pos_c = 126;
+            game.players[0].score = 126;
             pool.level = 15.5f;
             plots[0].metal = 5;
             plots[1].metal = 9;

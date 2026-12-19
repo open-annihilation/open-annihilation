@@ -714,8 +714,12 @@ void render_spawn_unit_effect(PieceScene& scene, KingdomsOrder& order, CellPoint
         if (!order.link_pad) {
             if (!row.model) {
                 require(hooks.prepare, "prepare model load")(hooks.context);
-                row.model =
-                    require(hooks.load, "load model")(hooks.context, model_name(row, scene.names));
+                const char* name = row.unitname;
+                if (!hooks.object_name)
+                    name = model_name(row, scene.names);
+                else if (row.object_name && *hooks.object_name(hooks.context, row))
+                    name = hooks.object_name(hooks.context, row);
+                row.model = require(hooks.load, "load model")(hooks.context, name);
                 row.extent_or_model =
                     require(hooks.extent, "render_max_piece_extent")(hooks.context, row.model);
             }

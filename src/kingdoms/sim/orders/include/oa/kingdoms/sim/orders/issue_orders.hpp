@@ -137,6 +137,10 @@ struct IssueTables {
     ScriptMachineMarks* machines{};
     uint32_t machine_count{};
     bool seat_slots{};
+    /// When set, resolves a unit's script machine for owners whose machines
+    /// are not one array; `machines` is not read then.
+    ScriptMachineMarks& (*machine)(void* context, oa_ref32 ref){};
+    void* machine_context{};
 };
 
 namespace seat_selection {

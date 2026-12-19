@@ -167,6 +167,50 @@ BattleDesktop& ui_build_ingame_menu(
 /// @param[in,out] hooks screen and widget owners
 void ui_cycle_panel(const char* file, KingdomsGame& game, ActionHooks& hooks);
 
+/// The match services the diplomacy rows read. Each one reached must be bound.
+struct AllianceHooks {
+    void* context{};
+    /// Returns the setup block a player's information reference names.
+    const KingdomsPlayerInfo& (*info)(void*, oa_ref32 player_info){};
+    /// Returns the picture handle of one frame of a picture file, or -1.
+    int32_t (*frame_id)(
+        void*, const char* file, const char* sequence, int32_t frame, int32_t flags
+    ){};
+};
+
+/// Counts the players in play: occupied, status 1, 2 or 3, an index other than
+/// 10, a unit limit or no built count, and a setup not marked open.
+/// @param game seats in seat order
+/// @param hooks player information
+/// @return the count
+[[nodiscard]] int32_t ui_count_listed_players(const KingdomsGame& game, const AllianceHooks& hooks);
+
+/// Fills the diplomacy rows, one numbered group per other player in play.
+///
+/// Rows follow seat order and skip the local player, players not in play and
+/// setups marked open; at most eight rows are filled, and groups 0 to 6 past the
+/// filled rows are hidden. Each row shows the side logo in the player's
+/// colour, the name, the Chat box (from the console's recipients), the team,
+/// and the AutoShareMana and ShareMapAndLOS boxes (from the local player's
+/// share and sight rows). Chat is greyed for a watching player. The sharing
+/// boxes are greyed for a watching player, for an ally the local player does
+/// not have, and while either setup is marked open, which also greys
+/// ShareUnits.
+/// @param[in,out] dialog loaded dialog; its group name and listed count change
+/// @param game seats, sides and the local player
+/// @param console chat recipients
+/// @param records the dialog's windows
+/// @param screen text lock and caption services
+/// @param hooks player information and pictures
+void ui_bind_alliance_toggles(
+    Diplomacy& dialog,
+    const KingdomsGame& game,
+    const console::ConsoleDialog& console,
+    const gui::DesktopRecords& records,
+    const frontend::screens::ScreenHooks& screen,
+    const AllianceHooks& hooks
+);
+
 /// Handles a diplomacy button and commits the displayed choices on Ok.
 /// @param[in,out] menu dialog receiving the click
 /// @param note notification with the sending control

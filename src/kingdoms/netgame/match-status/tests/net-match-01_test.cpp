@@ -2889,7 +2889,7 @@ struct Tick : Match {
         player.status = c.game_status;
         player.index = c.game_index;
         player.unit_limit = c.game_limit;
-        player.pos_d = c.game_pos;
+        player.units_built = c.game_pos;
         player.pos_tick = c.game_stamp;
         player.schedule_tick = c.game_due;
         player.squad_group = c.game_squad;

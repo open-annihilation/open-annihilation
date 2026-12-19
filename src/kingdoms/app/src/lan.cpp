@@ -72,7 +72,7 @@ constexpr uint8_t seat_status = 0x24;
 constexpr uint8_t unit_position = 0x29, owner_state = 0x2c;
 constexpr uint8_t placement = 0x06, hit = 0x08, death = 0x09, projectile = 0x0b;
 constexpr uint8_t script_call = 0x0e, aim = 0x0f, fire = 0x10, activity = 0x11, completion = 0x12;
-constexpr uint8_t loaded = 0x14, positions = 0x1c, positions_ack = 0x1d;
+constexpr uint8_t loaded = 0x14, team = 0x15, positions = 0x1c, positions_ack = 0x1d;
 constexpr uint8_t load_state = 0x26, unit_names = 0x2d;
 constexpr int32_t network_mission = 3;
 // Scaled display ticks between load samples. The scale is the display's rate.
@@ -836,6 +836,8 @@ struct LanRoom::Room : MatchState {
             const auto parent = base::bytes::load_le16(link.parent);
             return remote_slot(base::bytes::load_le16(link.child)) &&
                    (!parent || remote_slot(parent));
+        } else if (type == team) {
+            return events && bytes.size() == sizeof(records::wire::DirectedMessage);
         } else if (type == completion) {
             return events || (stage == LanStage::loaded && construction && commander_slot);
         } else if (
@@ -1691,6 +1693,11 @@ bool LanRoom::dispatch(
         }
         const auto& calls = peer.events->hooks;
         calls.script(calls.context, script, function, callback, immediate, count, arguments);
+    };
+    // A shared or withheld sight reaches the battle that owns the units.
+    r.match.hooks.team = [](void* owner, KingdomsPlayer& receiver, uint8_t sender, uint8_t value) {
+        const auto& calls = static_cast<Room*>(owner)->events->hooks;
+        calls.team(calls.context, receiver, sender, value);
     };
     r.result = &victory;
     r.match.hooks.placement =

@@ -15,7 +15,8 @@ is dashed.
 `draw_in_play` is a separate request. It draws the cloak distance while a
 cloak flag is on, and, when the definition says the unit is a kamikaze, a
 blast circle that pulses up to half the explosion's area plus the unit's
-reach. A ring list is not consulted.
+reach. A ring list is not consulted. Its circles take the layout's two
+palette slots, or its two 32-bit colours when `direct_in_play` is set.
 
 No ring list is built into this module. Drawing the circle stays with the
 caller: this module only chooses the centre, the radius, the colour, the

@@ -218,9 +218,9 @@ void sim_init_seat_grids(
 
     seat.schedule_tick = game.sim_tick;
     seat.win_lose_tick = game.sim_tick;
-    seat.pos_a = 0;
-    seat.pos_b = 0;
-    seat.pos_c = 0;
+    seat.kills = 0;
+    seat.losses = 0;
+    seat.score = 0;
     seat.los_pitch = static_cast<uint32_t>(game.map_tiles_x / tiles_per_cell);
     seat.los_rows = static_cast<uint32_t>(game.map_tiles_y / tiles_per_cell);
     const uint32_t size = (seat.los_pitch * seat.los_rows + grid_mask) & ~grid_mask;

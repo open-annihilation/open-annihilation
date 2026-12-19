@@ -3,7 +3,9 @@
 `oa::formats::tdf` reads the game's TDF, FBI, GUI and OTA text, can change a
 parsed document, and writes it back. One number formatter spells every finite
 value the same way on every machine. A document's storage is one bounded
-arena (`max_arena_bytes`); nothing an edit stores lives outside it.
+arena (`max_arena_bytes`); nothing an edit stores lives outside it. The arena
+grows in chunks as large as what it already holds, from 4 KiB up to 64 KiB, so
+a small file's document takes a few KiB.
 
 ## Who reads it
 

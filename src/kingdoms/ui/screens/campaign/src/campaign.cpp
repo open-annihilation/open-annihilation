@@ -831,6 +831,11 @@ void Adventure::play() {
 
 void Adventure::load() {
     auto& s = *state_;
+    // The chapter movie has ended or been skipped; it is not played again from
+    // here. The reader borrows the movie's bytes, so it goes first. Its last
+    // picture stays.
+    s.reader = {};
+    s.movie.reset();
     root = panel(s.store, "guis/loadscreen.gui", problem);
     if (!problem.empty())
         return;

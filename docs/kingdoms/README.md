@@ -37,8 +37,9 @@ Spanish ([Languages](../languages.md)). Graphics can be Software, Hardware
   original game is not available. Once a network match has started, it
   does not yet run as the original's does. Players in one room are not
   yet made to agree on the mod, profile and mutators.
-- The shared touch and controller layer is not in Kingdoms' menus. Those
-  menus use the pointer and the keyboard. There is no touch section in
+- In Kingdoms' menus a gamepad moves the focus with the D-pad and presses
+  with A ([Controllers](../controllers.md#menus)), but the left stick and
+  the pad's pointer do nothing there. There is no touch section in
   Kingdoms' settings.
 - Play has not been shown on a Steam Deck pad, an iPhone, an iPad, a
   Raspberry Pi, or the oldest Windows. Hardware 2D and Full 3D have not

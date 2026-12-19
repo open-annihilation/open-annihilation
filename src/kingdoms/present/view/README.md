@@ -74,6 +74,8 @@ side has an inset line. Drawing needs the screen bounds, point visibility,
 unit lookup, edge codes and renderer operations. Missing operations stop
 the program when reached.
 
+`render_screen_outcode` gives the edge codes the order rectangles clip with.
+
 `kingdoms-present-view` prints the combined list of pending routines,
 including camera movement and order overlays. The unit tests cover the
 starting view, cursor calls and drawing, the camera step limit, reset

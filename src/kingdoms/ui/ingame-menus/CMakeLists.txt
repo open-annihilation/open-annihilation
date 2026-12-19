@@ -26,7 +26,8 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-ui-ingame-menus COMMAND oa-kingdoms-ui-ingame-menus-test)
 endif()
 
-target_sources(oa-kingdoms-ui-ingame-menus PRIVATE src/ui-ingame-menus-02.cpp src/leaderboard.cpp)
+target_sources(oa-kingdoms-ui-ingame-menus PRIVATE src/ui-ingame-menus-02.cpp src/leaderboard.cpp
+  src/alliances.cpp)
 target_link_libraries(oa-kingdoms-ui-ingame-menus
   PUBLIC oa-kingdoms-ui-gui oa-kingdoms-ui-frontend oa-kingdoms-ui-console oa-kingdoms-netgame-records)
 

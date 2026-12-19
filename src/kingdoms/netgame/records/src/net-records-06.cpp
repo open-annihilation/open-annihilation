@@ -115,7 +115,7 @@ uint32_t net_send_status_handshake(StatusSession& s) {
     uint32_t complete = 1;
     const auto players = seats(s.delivery);
     for (const auto& sender : players) {
-        if (!local(sender) || !sender.pos_d || sender.send_block)
+        if (!local(sender) || !sender.units_built || sender.send_block)
             continue;
         // A seat can still carry its creation index, the first slot beyond the walk.
         for (const auto& target : players) {
@@ -147,11 +147,11 @@ void net_send_player_status(
     auto& record = s.outgoing;
     record.type = placement;
     record.request = request;
-    store_u32(record.pos_a, static_cast<uint32_t>(static_cast<int16_t>(sender.pos_a)));
-    store_u32(record.pos_b, static_cast<uint32_t>(static_cast<int16_t>(sender.pos_b)));
-    store_u32(record.pos_c, sender.pos_c);
+    store_u32(record.kills, static_cast<uint32_t>(static_cast<int16_t>(sender.kills)));
+    store_u32(record.losses, static_cast<uint32_t>(static_cast<int16_t>(sender.losses)));
+    store_u32(record.score, sender.score);
     store_u32(record.tick, static_cast<uint32_t>(sender.pos_tick));
-    store_u32(record.pos_d, sender.pos_d);
+    store_u32(record.units_built, sender.units_built);
     const auto bytes = std::bit_cast<std::array<uint8_t, sizeof record>>(record);
     if (!target)
         net_broadcast_record(s.delivery, sender.directplay_id, bytes);
@@ -173,11 +173,11 @@ void net_handle_player_status(
         if (local(seat) && seat.apply_block[sender->index])
             held = true;
     if (!held) {
-        sender->pos_a = oa::netgame::load_u16(record.pos_a);
-        sender->pos_b = oa::netgame::load_u16(record.pos_b);
-        sender->pos_c = load_u32(record.pos_c);
+        sender->kills = oa::netgame::load_u16(record.kills);
+        sender->losses = oa::netgame::load_u16(record.losses);
+        sender->score = load_u32(record.score);
         sender->pos_tick = static_cast<int32_t>(load_u32(record.tick));
-        sender->pos_d = load_u32(record.pos_d);
+        sender->units_built = load_u32(record.units_built);
     }
     if (!record.request)
         return;

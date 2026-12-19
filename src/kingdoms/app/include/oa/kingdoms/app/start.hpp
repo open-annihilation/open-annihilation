@@ -261,6 +261,15 @@ struct Launch {
 /// @return 2 when an option was refused, else what run() returns
 [[nodiscard]] int start_from_command_line(const oa::app::GameStartFacts& facts);
 
+/// The start the program's table of games calls for `--game kingdoms`. It
+/// writes one line to standard error naming the machine's row of budgets,
+/// `open-annihilation: device budget: <row> (terrain cache <units> units)`,
+/// then returns what start_from_command_line returns.
+///
+/// @param facts the folder, the command words and the run's options
+/// @return what start_from_command_line returns
+[[nodiscard]] int start_program(const oa::app::GameStartFacts& facts);
+
 /// Mutators named on the command line, resolved once against a user folder.
 struct CommandMutators {
     /// The packages to play, in the order given. Empty plays none.

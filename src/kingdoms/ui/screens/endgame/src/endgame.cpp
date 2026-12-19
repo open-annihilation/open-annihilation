@@ -120,9 +120,9 @@ void show_row(
     auto number = [&](const char* name, int32_t value) {
         access.static_set_caption(field(name), std::to_string(value).c_str(), 0);
     };
-    number("UnitsBuilt", static_cast<int32_t>(seat.pos_d));
-    number("Kills", static_cast<int16_t>(seat.pos_a));
-    number("Losses", static_cast<int16_t>(seat.pos_b));
+    number("UnitsBuilt", static_cast<int32_t>(seat.units_built));
+    number("Kills", static_cast<int16_t>(seat.kills));
+    number("Losses", static_cast<int16_t>(seat.losses));
     const uint32_t ticks = static_cast<uint32_t>(seat.pos_tick);
     const uint32_t within_hour = ticks % ticks_per_hour;
     char time[32]{};
@@ -135,7 +135,7 @@ void show_row(
         (within_hour % ticks_per_minute) / ticks_per_second
     );
     access.static_set_caption(field("Time"), time, 0);
-    number("Score", static_cast<int32_t>(seat.pos_c));
+    number("Score", static_cast<int32_t>(seat.score));
 }
 
 /// Selects the help line shown over Proceed and hides MainMenu for a launcher.
@@ -254,7 +254,7 @@ void ui_fill_replay_score(ResultPanel& result, Results& state) {
             &result.panel.window, std::to_string(row).c_str(), "GroupBox", access
         );
         const auto& seat = state.game.players[index];
-        if (seat.pos_d != 0 &&
+        if (seat.units_built != 0 &&
             (state.mission.header.kind != campaign || index == state.game.local_seat)) {
             show_row(*need(group, "score row"), seat, state, access);
             ++row;

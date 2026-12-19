@@ -109,6 +109,8 @@ struct PictureFile {
     gaf::Archive archive;
     oa::formats::palette_sets::Palette colours{};
     bool coloured{false};
+    /// Read as a font: its glyphs point into it while the cache lives.
+    bool font{false};
 };
 
 /// One of the font handler's picture ids, with its signed hotspot and palette.
@@ -219,6 +221,7 @@ picture_file(AssetStore& store, Cache& cache, const std::string& file, bool font
     }
     auto loaded = std::make_unique<PictureFile>();
     loaded->archive = std::move(*parsed.archive);
+    loaded->font = font;
     if (const auto colours = fnt::picture_palette(store, file)) {
         loaded->colours = *colours;
         loaded->coloured = true;
@@ -626,6 +629,21 @@ PictureCache::PictureCache() : parts(std::make_unique<Parts>()) {
 }
 
 PictureCache::~PictureCache() = default;
+
+void PictureCache::release_pictures() noexcept {
+    auto& pictures = parts->pictures;
+    for (auto at = pictures.begin(); at != pictures.end();) {
+        const auto* file = at->second.get();
+        const bool glyph =
+            std::any_of(parts->glyphs.begin(), parts->glyphs.end(), [&](const auto& picture) {
+                return picture.file == file;
+            });
+        if (file && (file->font || glyph))
+            ++at;
+        else
+            at = pictures.erase(at);
+    }
+}
 
 void wrap_caption(
     AssetStore& store, Frame& frame, PictureCache& cache, const gui::Widget& line, std::string& text

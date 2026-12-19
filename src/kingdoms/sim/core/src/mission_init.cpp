@@ -174,7 +174,7 @@ void core_init_mission_state(
     if (!run(services.register_startup, "core_register_startup_hooks"))
         return;
     for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat)
-        game.players[seat].pos_d = 0;
+        game.players[seat].units_built = 0;
     game.restart = 0;
     game.link_flags &= static_cast<uint16_t>(~link_restart_mask);
     game.startup_done = startup_complete;

@@ -334,7 +334,7 @@ namespace {
 void check_end() {
     for (const auto& sample : end_check_cases) {
         KingdomsGame game{};
-        game.players[0].pos_d = sample.game_position;
+        game.players[0].units_built = sample.game_position;
         game.sim_tick = sample.game_tick;
         ks::core::units::MissionHeader mission{sample.mission_kind};
         v::Controller controller{};

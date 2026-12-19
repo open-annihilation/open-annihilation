@@ -1,0 +1,152 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The diplomacy dialog's rows: one per other player in play.
+#include "oa/kingdoms/ui/ingame_menus.hpp"
+
+#include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/gui/window_record.hpp"
+
+#include <cstdio>
+
+namespace oa::kingdoms::ui::ingame_menus {
+namespace {
+constexpr uint8_t local_status = 1;
+constexpr uint8_t no_index = 10;
+constexpr uint8_t watching_role = 2;
+constexpr uint8_t allied = 1;
+/// A check box's states: 0 greyed, 3 clear, 4 ticked; a stored byte adds 3.
+constexpr int32_t greyed = 0;
+constexpr int32_t box_base = 3;
+constexpr int32_t logo_state = 1;
+constexpr int32_t logo_frame_base = 2;
+constexpr int32_t logo_flags = 0x12;
+constexpr int32_t name_style = 1;
+constexpr int max_rows = 8;
+constexpr int hidden_rows = 7;
+constexpr size_t sequence_bytes = 32;
+constexpr char group_class[] = "GroupBox";
+constexpr char static_class[] = "Static";
+constexpr char box_class[] = "CheckBox";
+
+template <class T>
+T need(T fn, const char* name) {
+    if (!fn)
+        not_implemented(name);
+    return fn;
+}
+
+bool playing(const KingdomsPlayer& p) {
+    return p.status == 1 || p.status == 2 || p.status == 3;
+}
+
+const KingdomsPlayerInfo& info_of(const KingdomsPlayer& p, const AllianceHooks& hooks) {
+    return need(hooks.info, "player information")(hooks.context, p.player_info);
+}
+
+bool open_setup(const KingdomsPlayer& p, const AllianceHooks& hooks) {
+    return (info_of(p, hooks).flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0;
+}
+
+/// The seat's player is in play: occupied, playing, a real index, units or none built.
+bool in_play(const KingdomsPlayer& p, const AllianceHooks& hooks) {
+    return p.occupied && playing(p) && p.index != no_index &&
+           (p.unit_limit != 0 || p.units_built == 0) && !open_setup(p, hooks);
+}
+
+bool watching(const KingdomsPlayer& p, const AllianceHooks& hooks) {
+    return p.occupied && info_of(p, hooks).lobby_role == watching_role;
+}
+
+/// Looks up a numbered group, keeping its decimal name in the dialog.
+KingdomsWindow* row_group(Diplomacy& d, int row, const gui::DesktopRecords& records) {
+    std::snprintf(d.group, sizeof d.group, "%d", row);
+    return gui::window_named(records, d.dialog.help.window, d.group, group_class);
+}
+
+void set_state(KingdomsWindow* w, int32_t state, const gui::ToolkitAccess& access) {
+    gui::toolkit_ops::window_set_state(w, state, access);
+}
+} // namespace
+
+int32_t ui_count_listed_players(const KingdomsGame& game, const AllianceHooks& hooks) {
+    int32_t count = 0;
+    for (const auto& p : game.players) {
+        if (&p - game.players >= OA_KINGDOMS_PLAYER_COUNT)
+            break;
+        if (in_play(p, hooks))
+            ++count;
+    }
+    return count;
+}
+
+void ui_bind_alliance_toggles(
+    Diplomacy& d,
+    const KingdomsGame& game,
+    const console::ConsoleDialog& console,
+    const gui::DesktopRecords& records,
+    const frontend::screens::ScreenHooks& screen,
+    const AllianceHooks& hooks
+) {
+    const gui::ToolkitAccess access(records.store, records.hooks, records.desktop);
+    d.listed = ui_count_listed_players(game, hooks);
+    const auto lock = need(screen.text_lock, "text lock")(screen.context);
+    need(screen.text_acquire, "text acquire")(screen.context, lock);
+    const auto& local = game.players[game.local_seat];
+    int row = 0;
+    for (uint8_t seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+        const auto& p = game.players[seat];
+        if (!p.occupied || p.status == local_status || !in_play(p, hooks))
+            continue;
+        if (row >= max_rows)
+            break;
+        auto* group = row_group(d, row, records);
+        if (!group)
+            break;
+        group->enabled = 1;
+        const auto& info = info_of(p, hooks);
+        char sequence[sequence_bytes]{};
+        std::snprintf(sequence, sizeof sequence, "%steam", game.sides[info.side].nameprefix);
+        auto* logo = gui::window_named(records, *group, "Logo", static_class);
+        const auto picture = need(hooks.frame_id, "frame id")(
+            hooks.context, "teamlogos.gaf", sequence, info.colour + logo_frame_base, logo_flags
+        );
+        gui::toolkit_ops::window_set_state_image(logo, logo_state, picture, access);
+        auto* name =
+            need(gui::window_named(records, *group, "PlayerName", static_class), "PlayerName");
+        need(screen.set_caption, "set caption")(screen.context, *name, p.name, name_style);
+
+        auto* chat = gui::window_named(records, *group, "Chat", box_class);
+        set_state(chat, console.chat_recipients[seat] + box_base, access);
+        if (watching(p, hooks))
+            set_state(chat, greyed, access);
+        if (auto* team = gui::window_named(records, *group, "Team", static_class)) {
+            auto marked = info;
+            set_state(team, sim::core::phases::info_alliance_mark(marked).mark, access);
+        }
+
+        const bool blocked =
+            (p.occupied && open_setup(p, hooks)) || (local.occupied && open_setup(local, hooks));
+        const bool sharing_closed = watching(p, hooks) || blocked || local.allied[seat] != allied;
+        auto* mana = gui::window_named(records, *group, "AutoShareMana", box_class);
+        set_state(mana, local.share_with[seat] + box_base, access);
+        if (sharing_closed)
+            set_state(mana, greyed, access);
+        auto* units = gui::window_named(records, *group, "ShareUnits", box_class);
+        if (blocked)
+            set_state(units, greyed, access);
+        auto* sight = gui::window_named(records, *group, "ShareMapAndLOS", box_class);
+        set_state(sight, local.team_follow[seat] + box_base, access);
+        if (sharing_closed)
+            set_state(sight, greyed, access);
+        ++row;
+    }
+    for (int hidden = row; hidden < hidden_rows; ++hidden) {
+        if (auto* group = row_group(d, hidden, records))
+            group->enabled = 0;
+    }
+    need(screen.text_release, "text release")(screen.context, lock);
+}
+
+} // namespace oa::kingdoms::ui::ingame_menus

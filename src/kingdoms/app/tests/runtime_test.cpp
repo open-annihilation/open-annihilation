@@ -1452,7 +1452,8 @@ void pause_uses_its_own_panel() {
     const auto pause = root / "guis" / "f2menusingleplayer.gui";
     const auto shot = root / "paused.ppm";
     write_bytes(
-        input, R"({"steps":[{"frame":1,"events":[{"kind":"pad_down","button":"start"}]}]})"
+        input,
+        R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]}]})"
     );
     std::string out;
     std::string err;
@@ -1488,7 +1489,7 @@ void pause_uses_its_own_panel() {
     write_bytes(pause, covered);
     write_bytes(
         input,
-        R"({"steps":[{"frame":1,"events":[{"kind":"pad_down","button":"start"}]},)"
+        R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},)"
         R"({"frame":2,"events":[{"kind":"pointer_move","x":159,"y":107},{"kind":"button_down"}]}]})"
     );
     OA_CHECK(run_input(root, true, 2, shot, input, out, err) == 0);
@@ -1519,7 +1520,7 @@ void pause_uses_its_own_panel() {
             button_control("ExitToWindows", 20, 8, 3, 2, "Knobs.gaf", "Knob")
     );
     write_bytes(input, R"({"steps":[{"frame":1,"events":[
-        {"kind":"pad_down","button":"start"},
+        {"kind":"key_down","scancode":59,"keycode":1073741883},
         {"kind":"pointer_move","x":5,"y":9},
         {"kind":"finger_down","x":5,"y":9},{"kind":"finger_up","x":5,"y":9},
         {"kind":"pointer_move","x":21,"y":9},
@@ -1885,7 +1886,7 @@ void startup_and_hover() {
     );
     write_bytes(
         script,
-        R"({"steps":[{"frame":1,"events":[{"kind":"pad_down","button":"start"}]},)"
+        R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},)"
         R"({"frame":2,"events":[{"kind":"pointer_move","x":320,"y":300}]}]})"
     );
     (void)play(3);
@@ -2099,7 +2100,7 @@ void the_menu_switches_only_after_confirmation() {
     write_bytes(
         input,
         R"({"menu":"mainmenu","steps":[)"
-        R"({"frame":2,"events":[{"kind":"pad_down","button":"start"}]},)"
+        R"({"frame":2,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},)"
         R"({"frame":3,"events":[{"kind":"finger_down","x":410,"y":224},)"
         R"({"kind":"finger_up","x":410,"y":224}]},)"
         R"({"frame":4,"events":[{"kind":"pad_down","button":"a"},{"kind":"pad_down","button":"b"}]},)"

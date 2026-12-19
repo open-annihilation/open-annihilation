@@ -551,7 +551,7 @@ void check_leaves() {
     for (const auto& c : enemy_cases) {
         wipe();
         auto& local = hold.game.players[0];
-        local.pos_d = c.game_placed;
+        local.units_built = c.game_placed;
         local.unit_limit = c.game_limit;
         local.allied[9] = c.game_allied;
         hold.game.players[9].unit_limit = c.game_last;
@@ -560,21 +560,21 @@ void check_leaves() {
     }
     for (const auto& c : empty_seat_cases) {
         wipe();
-        hold.game.players[0].pos_d = c.game_placed;
+        hold.game.players[0].units_built = c.game_placed;
         hold.game.players[0].unit_limit = c.game_limit;
         OA_CHECK(sim_local_unit_limit_zero(hold.game) == c.result);
     }
     for (const auto& c : warm_cases) {
         wipe();
         hold.game.sim_tick = c.game_tick;
-        hold.game.players[0].pos_d = c.game_placed;
+        hold.game.players[0].units_built = c.game_placed;
         hold.game.players[0].unit_limit = c.game_limit;
         OA_CHECK(sim_local_unit_limit_zero_after_warmup(hold.game) == c.result);
     }
     wipe();
     KingdomsGame& game = hold.game;
     game.local_seat = 0;
-    game.players[0].pos_d = 1;
+    game.players[0].units_built = 1;
     game.players[0].unit_limit = 50;
     for (int seat = 1; seat < 10; ++seat)
         game.players[seat].unit_limit = 0;
@@ -587,20 +587,20 @@ void check_leaves() {
     game.players[3].unit_limit = 4;
     game.players[0].allied[3] = 1;
     OA_CHECK(sim_local_has_no_enemy(game) == 1u);
-    game.players[0].pos_d = 0;
+    game.players[0].units_built = 0;
     OA_CHECK(sim_local_has_no_enemy(game) == 0u);
 
     for (int seat = 0; seat < 11; ++seat)
         game.players[seat].unit_limit = 0;
     game.local_seat = 3;
-    game.players[3].pos_d = 1;
+    game.players[3].units_built = 1;
     game.players[3].unit_limit = 8;
     OA_CHECK(sim_local_has_no_enemy(game) == 1u);
 
     game = {};
     game.local_seat = 1;
     OA_CHECK(sim_local_unit_limit_zero(game) == 0u);
-    game.players[1].pos_d = 1;
+    game.players[1].units_built = 1;
     game.players[1].unit_limit = 0;
     OA_CHECK(sim_local_unit_limit_zero(game) == 1u);
     game.players[1].unit_limit = 4;
@@ -614,13 +614,13 @@ void check_leaves() {
     game.sim_tick = 0xffffffffu;
     OA_CHECK(sim_local_unit_limit_zero_after_warmup(game) == 1u);
     game.sim_tick = 900;
-    game.players[1].pos_d = 0;
+    game.players[1].units_built = 0;
     OA_CHECK(sim_local_unit_limit_zero_after_warmup(game) == 0u);
 
     game = {};
     game.local_seat = 0;
     game.sim_tick = 900;
-    game.players[0].pos_d = 1;
+    game.players[0].units_built = 1;
     game.players[0].unit_limit = 4;
     OA_CHECK(sim_local_unit_limit_zero_after_warmup(game) == 0u);
     OA_CHECK(sim_local_has_no_enemy(game) == 1u);
@@ -646,7 +646,7 @@ uint32_t active_enemy(
     uint8_t status,
     uint8_t index,
     uint8_t flags_hi,
-    uint32_t pos_d,
+    uint32_t units_built,
     uint16_t limit,
     uint8_t allied
 ) {
@@ -658,7 +658,7 @@ uint32_t active_enemy(
     game.players[seat].status = status;
     game.players[seat].index = index;
     hold.infos[seat].flags_hi = flags_hi;
-    game.players[seat].pos_d = pos_d;
+    game.players[seat].units_built = units_built;
     game.players[seat].unit_limit = limit;
     game.players[0].allied[seat] = allied;
     return sim_no_active_enemy_after_warmup(game, seat_hooks());
@@ -1055,7 +1055,7 @@ void check_spawn_and_carrier() {
     OA_CHECK(hold.scripts[2].cleared == 0u);
     OA_CHECK(hold.scripts[0].cleared == 7u);
     OA_CHECK(hold.game.players[2].unit_limit == 1u);
-    OA_CHECK(hold.game.players[2].pos_d == 1u);
+    OA_CHECK(hold.game.players[2].units_built == 1u);
 
     wipe();
     playing(2);
@@ -2713,7 +2713,7 @@ void check_host_drop() {
     game.players[1].status = 2;
     game.players[1].index = 4;
     game.players[1].unit_limit = 3;
-    game.players[1].pos_d = 0;
+    game.players[1].units_built = 0;
     sim_pump_match_frame(game, clock, frame_step(), seat_hooks(), pump_hooks());
     OA_CHECK(g_pump.drop_n == 1);
     OA_CHECK(g_pump.reject_n == 0);
@@ -2748,22 +2748,22 @@ void check_host_drop() {
     game.players[0].status = 2;
     game.players[0].index = 4;
     game.players[0].unit_limit = 0;
-    game.players[0].pos_d = 0;
+    game.players[0].units_built = 0;
     game.players[1].occupied = 1;
     game.players[1].status = 2;
     game.players[1].index = 5;
     game.players[1].unit_limit = 0;
-    game.players[1].pos_d = 1;
+    game.players[1].units_built = 1;
     game.players[2].occupied = 1;
     game.players[2].status = 2;
     game.players[2].index = 6;
     game.players[2].unit_limit = 3;
-    game.players[2].pos_d = 1;
+    game.players[2].units_built = 1;
     game.players[3].occupied = 1;
     game.players[3].status = 1;
     game.players[3].index = 7;
     game.players[3].unit_limit = 0;
-    game.players[3].pos_d = 0;
+    game.players[3].units_built = 0;
     game.players[4].occupied = 0;
     game.players[4].status = 2;
     game.players[4].index = 8;
@@ -2771,7 +2771,7 @@ void check_host_drop() {
     game.players[5].status = 2;
     game.players[5].index = 10;
     game.players[5].unit_limit = 0;
-    game.players[5].pos_d = 0;
+    game.players[5].units_built = 0;
     sim_pump_match_frame(game, clock, frame_step(), seat_hooks(), pump_hooks());
     OA_CHECK(g_pump.drop_n == 0);
     OA_CHECK(g_pump.reject_n == 2);

@@ -446,6 +446,13 @@ const sim::orders::ScriptKind* StatusTable::script_at(uint8_t index) const noexc
     return row ? &row->script : nullptr;
 }
 
+const StatusLabel& sim_named_record_at(const StatusTable& table, uint8_t kind) {
+    const auto* row = oa::ui::label_table::labels_entry(table.labels.data(), table.count, kind);
+    if (!row)
+        not_implemented("order kind");
+    return *row;
+}
+
 const char* text_lookup_indexed_string(
     const KingdomsUnit* unit,
     const sim::orders::OrderQueueEnv& queue,
@@ -540,7 +547,13 @@ ConsoleDialog& console_construct_dialog(
         hooks.context, *access.resolve<KingdomsSingleEdit>(console.edit), line_limit
     );
     access.resolve<KingdomsSingleEdit>(console.edit)->scrolls = 1;
+    console_choose_recipients(console, game, hooks);
+    return console;
+}
 
+void console_choose_recipients(
+    ConsoleDialog& dialog, const KingdomsGame& game, const ConsoleOpenHooks& hooks
+) {
     for (int i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
         const auto& seat = game.players[i];
         bool recipient = false;
@@ -551,12 +564,11 @@ ConsoleDialog& console_construct_dialog(
             recipient = setup.role == OA_KINGDOMS_NET_ROLE_NAMES &&
                         (seat.status == playing || seat.status == watching) &&
                         seat.index != OA_KINGDOMS_PLAYER_COUNT &&
-                        (seat.unit_limit != 0 || seat.pos_d == 0);
+                        (seat.unit_limit != 0 || seat.units_built == 0);
         }
-        console.chat_recipients[i] = recipient;
-        console.command_recipients[i] = recipient;
+        dialog.chat_recipients[i] = recipient;
+        dialog.command_recipients[i] = recipient;
     }
-    return console;
 }
 
 std::span<const std::string_view> not_implemented_routines() noexcept {

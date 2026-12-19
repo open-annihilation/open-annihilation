@@ -412,7 +412,7 @@ void finish_counts(
 ) noexcept {
     seat_player.unit_limit = static_cast<uint16_t>(seat_player.unit_limit + 1u);
     if ((def.trait_flags & OA_KINGDOMS_TRAIT_FEATURE) == 0)
-        ++seat_player.pos_d;
+        ++seat_player.units_built;
     require_call(env.calls.notify_placed, "notify_placed")(env.calls.context, unit);
     require_call(env.calls.mission_placed, "mission_placed")(env.calls.context, *env.game, unit);
     write_placement_log(env, seat_index, def);
@@ -452,7 +452,7 @@ void credit_loss(UnitEnv&, KingdomsGame& game, KingdomsUnit&, KingdomsPlayer& ow
     if (owner.index >= OA_KINGDOMS_PLAYER_COUNT)
         not_implemented("unit seat");
     if (local.apply_block[owner.index] == 0)
-        owner.pos_b = static_cast<uint16_t>(owner.pos_b + 1u);
+        owner.losses = static_cast<uint16_t>(owner.losses + 1u);
 }
 
 void credit_kill(
@@ -466,10 +466,10 @@ void credit_kill(
         if (unit.credit_seat > OA_KINGDOMS_PLAYER_COUNT)
             not_implemented("credit seat");
         KingdomsPlayer& credited = game.players[unit.credit_seat];
-        credited.pos_a = static_cast<uint16_t>(credited.pos_a + 1u);
+        credited.kills = static_cast<uint16_t>(credited.kills + 1u);
         const KingdomsUnitDef& def = definition_at(env, unit.def);
         if ((game.send_enable & withhold_experience) == 0) {
-            credited.pos_c = static_cast<uint32_t>(credited.pos_c + def.experience);
+            credited.score = static_cast<uint32_t>(credited.score + def.experience);
         }
         add_pool_term(def.mogrium_bounty, pool_at(env, credited), false);
     }
@@ -964,7 +964,7 @@ KingdomsUnit* net_handle_unit_spawn(UnitEnv& env, uint8_t seat, const UnitSpawnM
     settle_and_link(env, unit, placed);
     player.unit_limit = static_cast<uint16_t>(player.unit_limit + 1u);
     if ((placed.trait_flags & OA_KINGDOMS_TRAIT_FEATURE) == 0)
-        ++player.pos_d;
+        ++player.units_built;
     require_call(env.calls.mission_placed, "mission_placed")(env.calls.context, game, unit);
     write_placement_log(env, seat, placed);
     return &unit;

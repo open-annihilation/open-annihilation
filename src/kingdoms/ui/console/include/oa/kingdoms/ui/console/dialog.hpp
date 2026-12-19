@@ -166,7 +166,7 @@ struct ConsoleOpenHooks {
 /// @param desktop window store and class checks
 /// @param hooks console method table, player setup and edit limit
 /// @return the same dialog with both recipient lists filled
-/// @quirk A zero unit limit excludes a seat only when pos_d is nonzero.
+/// @quirk A zero unit limit excludes a seat only when its built count is nonzero.
 ConsoleDialog& console_construct_dialog(
     ConsoleDialog& dialog,
     KingdomsGame& game,
@@ -174,6 +174,18 @@ ConsoleDialog& console_construct_dialog(
     const frontend::screens::ScreenHooks& screens,
     const gui::DesktopRecords& desktop,
     const ConsoleOpenHooks& hooks
+);
+
+/// Chooses the console's first recipients for commands and chat, as building
+/// the console does: each occupied seat whose setup names a player, with status
+/// 2 or 3, an index other than 10, and a unit limit or no built count.
+///
+/// @param[in,out] dialog console whose two recipient lists are filled
+/// @param game player seats
+/// @param hooks player setup, reached for each occupied seat
+/// @quirk A zero unit limit excludes a seat only when its built count is nonzero.
+void console_choose_recipients(
+    ConsoleDialog& dialog, const KingdomsGame& game, const ConsoleOpenHooks& hooks
 );
 
 /// Opens the console when the game slot is empty. Stores the constructed reference

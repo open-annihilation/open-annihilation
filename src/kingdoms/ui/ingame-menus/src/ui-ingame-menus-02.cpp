@@ -96,7 +96,7 @@ void close(screens::HelpDialog& dialog, oa_ref32 hold, ActionHooks& hooks) {
 /// Checks the seat fields shared by the diplomacy and control lists.
 bool occupied(const KingdomsPlayer& p) {
     return p.occupied && p.status >= first_status && p.status <= last_status &&
-           p.index != OA_KINGDOMS_PLAYER_COUNT && (p.unit_limit || !p.pos_d);
+           p.index != OA_KINGDOMS_PLAYER_COUNT && (p.unit_limit || !p.units_built);
 }
 
 /// Looks up a numbered group, keeping the last decimal name in the supplied buffer.

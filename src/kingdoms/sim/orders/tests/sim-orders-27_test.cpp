@@ -2150,7 +2150,7 @@ void load_seat(
     seat.los_rows = rows;
     seat.los_size = size;
     seat.schedule_tick = tick;
-    seat.pos_a = pos;
+    seat.kills = pos;
     seat.index = index;
     seat.float_object = floating;
 }

@@ -3393,11 +3393,6 @@ int main() {
     constexpr std::string_view expected[] = {
         "render_begin_mouse_look",
         "render_drag_mouse_look",
-        "render_screen_outcode",
-        "render_draw_cursor_path",
-        "render_draw_weapon_overlay",
-        "render_draw_range_ring",
-        "render_draw_target_ring",
     };
     OA_CHECK(std::ranges::equal(view::camera_not_implemented(), expected));
     OA_CHECK(OA_KINGDOMS_VIEW_LIMIT == 320);

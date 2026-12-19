@@ -6,6 +6,7 @@
 #include "oa/formats/gaf.hpp"
 #include "oa/kingdoms/core/combat.h"
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -27,6 +28,12 @@ defs_find_animation(const formats::gaf::Archive& archive, oa_ref32 first, const 
 
 /// Match pictures. A file and its sequences keep their one-based slots
 /// until the match ends. The first palette bound to a file stays in use.
+///
+/// A paletted file keeps its bytes and each sequence's frame records; a
+/// sequence's pixels are decoded the first time `sequence` hands it out and
+/// kept from then on. A map's feature files hold many pictures, most of them
+/// for collapses and burning that are never drawn, so a match keeps only the
+/// pictures it uses. Truecolour files are decoded whole when they are opened.
 class AnimationCache {
   public:
 
@@ -65,9 +72,15 @@ class AnimationCache {
     [[nodiscard]] oa_ref32 find(oa_ref32 archive, const char* name) const;
 
     /// Looks up the cached animation, including all its decoded frames.
+    /// A paletted sequence's pixels are decoded here the first time.
     /// @param ref sequence slot
     /// @return the sequence, or null for an invalid slot
     [[nodiscard]] formats::gaf::Sequence* sequence(oa_ref32 ref);
+
+    /// Looks up an animation's repeat flags without decoding its pixels.
+    /// @param ref sequence slot
+    /// @return the sequence's flags, or null for an invalid slot
+    [[nodiscard]] uint16_t* repeat_flags(oa_ref32 ref);
 
   private:
 
@@ -75,7 +88,17 @@ class AnimationCache {
         std::string name;
         formats::gaf::Archive archive;
         oa_ref32 first{};
+        /// The file as read, while a sequence's pixels are still to decode.
+        std::vector<uint8_t> bytes{};
+        /// Which sequences already hold their pixels, in file order. Empty
+        /// once every sequence does.
+        std::vector<bool> decoded{};
     };
+
+    /// Finds the file that holds a sequence slot.
+    /// @param ref a valid sequence slot
+    /// @return the file
+    [[nodiscard]] File& file_of(oa_ref32 ref);
 
     /// Opens an animation or reuses its previous slot.
     /// @param store mounted game data

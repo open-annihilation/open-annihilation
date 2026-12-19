@@ -2136,19 +2136,19 @@ void check_scores() {
         f.state.launch_text = custom;
         f.state.launch_flags = c.game_launch;
         f.result.final_win = c.panel_final_win;
-        f.game.players[0].pos_d = static_cast<uint32_t>(c.game_early);
+        f.game.players[0].units_built = static_cast<uint32_t>(c.game_early);
         f.game.players[0].player_info = 81;
         auto& seat = f.game.players[7];
-        seat.pos_d = static_cast<uint32_t>(c.game_units);
-        seat.pos_a = static_cast<uint16_t>(c.game_kills);
-        seat.pos_b = static_cast<uint16_t>(c.game_losses);
-        seat.pos_c = static_cast<uint32_t>(c.game_score);
+        seat.units_built = static_cast<uint32_t>(c.game_units);
+        seat.kills = static_cast<uint16_t>(c.game_kills);
+        seat.losses = static_cast<uint16_t>(c.game_losses);
+        seat.score = static_cast<uint32_t>(c.game_score);
         seat.pos_tick = static_cast<int32_t>(c.game_ticks);
         seat.player_info = 81;
         copy_literal(seat.name, "Captain");
         f.info.side = c.info_side;
         f.info.colour = c.info_colour;
-        f.game.players[8].pos_d = static_cast<uint32_t>(c.game_skip);
+        f.game.players[8].units_built = static_cast<uint32_t>(c.game_skip);
         size_t finds = 0;
         for (const auto& call : std::span(score_calls).subspan(c.first_call, c.call_count)) {
             if (call.called == score_calls_mode)
@@ -2507,7 +2507,7 @@ void check_navigation(const Widget& root, const char* side) {
     for (int seat = 0; seat < 8; ++seat) {
         auto& player = f.game.players[seat];
         player.player_info = 81;
-        player.pos_d = static_cast<uint32_t>(seat + 1);
+        player.units_built = static_cast<uint32_t>(seat + 1);
         std::snprintf(player.name, sizeof player.name, "Player %d", seat);
     }
     tdf_load_campaign_outcome(f.result, f.state);
@@ -2765,7 +2765,7 @@ void check_presentation(oa::AssetStore& store) {
     player.player_info = 71;
     player.unit_limit = 1;
     player.pos_tick = 1204;
-    player.pos_d = 1;
+    player.units_built = 1;
     std::memcpy(player.name, "Host", sizeof("Host"));
     game->sim_tick = 1204;
     present::surface::Frame field(640, 480);

@@ -3627,9 +3627,9 @@ void check_type_capture_shake() {
     argv[1] = 5;
     occupy(game.players[5], 3, 0, 0);
     game.players[5].unit_limit = 0;
-    game.players[5].pos_d = 1;
+    game.players[5].units_built = 1;
     OA_CHECK(run_command(rig, map, game, units, "Capture", argc, argv) == 0);
-    game.players[5].pos_d = 0;
+    game.players[5].units_built = 0;
     rig.info[5].flags_hi = 1;
     OA_CHECK(run_command(rig, map, game, units, "Capture", argc, argv) == 0);
     OA_CHECK(rig.convert_calls == 0);
@@ -3906,7 +3906,7 @@ void check_mission_values() {
         game.map_tiles_x = c.game_width;
         game.map_tiles_y = c.game_height;
         game.players[1].unit_limit = c.game_limit;
-        game.players[1].pos_c = c.game_word;
+        game.players[1].score = c.game_word;
         game.players[1].player_info = 1;
         settings.los_on = c.settings_los;
         settings.mapping_on = c.settings_mapping;
@@ -4059,7 +4059,7 @@ void check_mission_writes() {
     for (const auto& c : mission_set_cases) {
         Rig rig;
         auto& game = fresh(rig);
-        game.players[0].pos_c = c.game_word;
+        game.players[0].score = c.game_word;
         game.send_enable = c.game_send;
         game.mission_end = 1;
         KingdomsMatchSettings settings{};

@@ -60,8 +60,10 @@ def play(game, menu, device, locked):
 
     # The touch points include the margins of the 44-point hit areas,
     # outside the smaller pictures. Settings must return to the same F2 menu.
-    for kind, x, y in (("singleplayer", 320, 300), ("skirmish", 121, 298),
-                       ("multiplayer", 518, 300)):
+    # Start on a pad presses the default button, as on Total Annihilation's
+    # menus, so only F2 opens these.
+    pauses = (("singleplayer", 320, 300), ("skirmish", 121, 298), ("multiplayer", 518, 300))
+    for kind, x, y in pauses if device != "pad" else ():
         pause = "f2menu" + kind
         step([dict(kind="pointer_move", x=x, y=y)] + tap(device, "pause"), pause)
         step(choose(device, "right", (392, 204) if kind == "skirmish" else (435, 247)), PAUSED)
@@ -69,12 +71,18 @@ def play(game, menu, device, locked):
         step(tap(device, "cancel", (450, 212)), menu)
 
     # With no switch the books come first. Otherwise move past the arrows.
-    if not locked and device != "touch":
+    # The pad's focus walks the menu's own controls, then the marks, so from
+    # none the last mark is one step back and the Library two.
+    if device == "pad":
+        step(tap(device, "left"))
+        step(choose(device, "left", None), LOCKED if locked else GAMES)
+    elif not locked and device != "touch":
         step(tap(device, "tab" if device == "key" else "right"))
     if device == "touch":
         for point in [(6, y) for y in range(380, 384)] + [(x, 82) for x in range(586, 590)]:
             step(tap(device, "accept", point))
-    step(choose(device, "right", (542, 60)), LOCKED if locked else GAMES)
+    if device != "pad":
+        step(choose(device, "right", (542, 60)), LOCKED if locked else GAMES)
     if locked:
         step(choose(device, None, (505, 150)))
     step(tap(device, "cancel", (520, 382)), menu)

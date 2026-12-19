@@ -4,7 +4,7 @@
 file(GLOB oa_ui_hud_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
 add_library(oa-ui-hud ${oa_ui_hud_sources})
 add_library(oa::ui::hud ALIAS oa-ui-hud)
-target_link_libraries(oa-ui-hud PRIVATE oa-base-game-math oa-ui-range-rings)
+target_link_libraries(oa-ui-hud PRIVATE oa-base-game-math oa-ui-order-marks oa-ui-range-rings)
 target_include_directories(oa-ui-hud PUBLIC include)
 target_link_libraries(oa-ui-hud PUBLIC oa-base-geometry oa-core-types oa-data-campaign oa-data-persist oa-present
   oa-platform-job-pool

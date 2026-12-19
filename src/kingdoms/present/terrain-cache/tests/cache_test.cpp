@@ -191,7 +191,7 @@ void platform_targets_and_slot_sizes() {
          34078720ull},
         {cache::Platform::windows_xp,
          "Windows XP",
-         167772160ull,
+         268435456ull,
          33333u,
          4000000u,
          2048u,

@@ -22,15 +22,16 @@ inline constexpr std::array<std::string_view, 1> status_not_implemented = {
 namespace wire {
 #pragma pack(push, 1)
 
-/// Placement coordinates are sign-extended on send. Each word is little-endian.
+/// A player's kills, losses, score, tick and built count. The two 16-bit counts are
+/// sign-extended on send. Each word is little-endian.
 struct PlayerStatus {
     uint8_t type{};
     uint8_t request{};
-    uint8_t pos_a[4]{};
-    uint8_t pos_b[4]{};
-    uint8_t pos_c[4]{};
+    uint8_t kills[4]{};
+    uint8_t losses[4]{};
+    uint8_t score[4]{};
     uint8_t tick[4]{};
-    uint8_t pos_d[4]{};
+    uint8_t units_built[4]{};
     uint8_t reserved[4]{}; ///< carried unchanged by the sender
 };
 
@@ -44,11 +45,11 @@ struct SharedCounter {
 OA_ASSERT_SIZE(PlayerStatus, 26);
 OA_ASSERT_OFFSET(PlayerStatus, type, 0);
 OA_ASSERT_OFFSET(PlayerStatus, request, 1);
-OA_ASSERT_OFFSET(PlayerStatus, pos_a, 2);
-OA_ASSERT_OFFSET(PlayerStatus, pos_b, 6);
-OA_ASSERT_OFFSET(PlayerStatus, pos_c, 10);
+OA_ASSERT_OFFSET(PlayerStatus, kills, 2);
+OA_ASSERT_OFFSET(PlayerStatus, losses, 6);
+OA_ASSERT_OFFSET(PlayerStatus, score, 10);
 OA_ASSERT_OFFSET(PlayerStatus, tick, 14);
-OA_ASSERT_OFFSET(PlayerStatus, pos_d, 18);
+OA_ASSERT_OFFSET(PlayerStatus, units_built, 18);
 OA_ASSERT_OFFSET(PlayerStatus, reserved, 22);
 OA_ASSERT_SIZE(SharedCounter, 5);
 OA_ASSERT_OFFSET(SharedCounter, type, 0);

@@ -251,6 +251,7 @@ src/ui/library shared
 src/ui/map-browser shared
 src/ui/map-previews shared
 src/ui/mutator-picker shared
+src/ui/order-marks shared
 src/ui/pad-controls shared
 src/ui/paint shared
 src/ui/photo-panel shared

@@ -14,6 +14,7 @@ add_library(oa-kingdoms-ui-hud
   src/desktop.cpp
   src/battle_widgets.cpp
   src/messages.cpp
+  src/order_marks.cpp
   src/playfield.cpp
   src/radar.cpp
   src/radar_preview.cpp
@@ -28,11 +29,17 @@ target_link_libraries(oa-kingdoms-ui-hud
     oa-kingdoms-media-video oa-kingdoms-present-core oa-kingdoms-sim-orders oa-kingdoms-ui-text
     oa-kingdoms-sim-ai oa-kingdoms-sim-movement oa-kingdoms-sim-combat oa-kingdoms-sim-visibility
     oa-kingdoms-ui-ingame-menus oa-kingdoms-ui-frontend oa-kingdoms-sim-core oa-data-save-bank
-  PRIVATE oa-kingdoms-sim-construction oa-options oa-sim-selection-shared oa-base-game-math oa-base-text oa-base-bytes oa-base-rand15
+    oa-kingdoms-present-view
+  PRIVATE oa-ui-order-marks oa-ui-range-rings oa-kingdoms-sim-construction oa-options oa-sim-selection-shared oa-base-game-math oa-base-text oa-base-bytes oa-base-rand15
     oa-kingdoms-sim-economy)
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-ui-hud-order-marks-test tests/order_marks_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-order-marks-test
+    PRIVATE oa-kingdoms-ui-hud oa-ui-order-marks oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-order-marks COMMAND oa-kingdoms-ui-hud-order-marks-test)
+
   add_executable(oa-kingdoms-ui-hud-radar-preview-test tests/radar_preview_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-radar-preview-test PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud-radar-preview COMMAND oa-kingdoms-ui-hud-radar-preview-test)

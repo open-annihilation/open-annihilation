@@ -28,6 +28,9 @@ The logo leads straight to the menu. A character key skips the movie. Each movie
 button opens slots four through seven with the shared video service.
 The first move shows the help line. The next frames play the enter,
 hover and leave clips over the button, skipping unavailable clips.
+Opening the campaign book or starting a battle closes every clip
+(`MenuFigures::release`); the next drawing of the uncovered menu opens
+them again from the same files.
 
 The menu session keeps the campaign mark and the played flag across visits.
 It reserves a panel before dispatching its constructor. The app binds the

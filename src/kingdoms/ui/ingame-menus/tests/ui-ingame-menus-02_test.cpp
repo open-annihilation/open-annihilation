@@ -3141,10 +3141,10 @@ struct Fixture {
             p[2].status = 0;
             p[3].status = 4;
             p[4].index = 10;
-            p[5].pos_d = 1;
+            p[5].units_built = 1;
             info[6].flags_hi = 1;
             info[6].host = 1;
-            p[7].pos_d = 1;
+            p[7].units_built = 1;
             p[7].unit_limit = 1;
             info[8].flags_hi = 2;
         }

@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -30,7 +31,9 @@ def menu(command, home, click):
         [*command, "--preferences-file", preferences, "--frames", "2", "--input-events", script, "--snapshot", picture],
         env=dict(os.environ, HOME=str(home)), capture_output=True, text=True, timeout=50, check=False,
     )
-    if result.returncode or result.stderr:
+    errors = re.sub(r"^open-annihilation: device budget: [^\n]*\n", "", result.stderr,
+                    count=1, flags=re.M)
+    if result.returncode or errors:
         sys.exit(f"demo exited {result.returncode}: {result.stderr}")
     if not result.stdout.startswith("Total Annihilation: Kingdoms demo\nArchives mounted: 1\nmain menu\n"):
         sys.exit(result.stdout)

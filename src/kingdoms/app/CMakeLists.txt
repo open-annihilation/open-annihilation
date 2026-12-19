@@ -16,9 +16,9 @@ else()
 endif()
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
-  src/leader_board.cpp src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
+  src/leader_board.cpp src/widget_desk.cpp src/diplomacy.cpp src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp
-  src/brain_order.cpp src/brain_play.cpp)
+  src/brain_order.cpp src/brain_play.cpp src/pad_menus.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-brains
@@ -28,7 +28,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   PRIVATE oa-formats-tsf oa-formats-jpeg oa-formats-flash3 oa-platform-shims oa-platform-preferences
   oa-options oa-ui-key-bindings oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
-  oa-kingdoms-ui-screens-ingame-menus
+  oa-kingdoms-ui-screens-ingame-menus oa-ui-pad-controls
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui
   oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer oa-app-shell-user-folder
   oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
@@ -77,7 +77,7 @@ if(TARGET oa-app-engine-build)
   target_include_directories(oa-kingdoms-app PRIVATE "${oa_engine_build_dir}")
 endif()
 oa_add_game_start(kingdoms LIBRARY oa-kingdoms-app
-  START oa::kingdoms::app::start_from_command_line HEADER oa/kingdoms/app/start.hpp)
+  START oa::kingdoms::app::start_program HEADER oa/kingdoms/app/start.hpp)
 
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-map-side-test tests/map_side_test.cpp)
@@ -499,12 +499,15 @@ if(BUILD_TESTING)
   # is read and writes no trace.
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
-    foreach(order crossing formation outpost scenery alternate escape ambush fleet special)
+    foreach(order crossing formation outpost scenery alternate escape ambush fleet special death-squads
+            jungle-towers roiling-oceans alliance city-gate unseen-hands)
       oa_add_kingdoms_game_data_test(kingdoms-app-campaign-${order}-data
         ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_campaign_orders.py"
         $<TARGET_FILE:oa-kingdoms-app-data-test> ${order})
       set_tests_properties(kingdoms-app-campaign-${order}-data PROPERTIES TIMEOUT 180)
     endforeach()
+    # Thirty minutes of play take longer than the other chapters.
+    set_tests_properties(kingdoms-app-campaign-roiling-oceans-data PROPERTIES TIMEOUT 600)
   endif()
   if(TARGET oa-game AND Python3_Interpreter_FOUND)
     set(oa_kingdoms_checks "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
@@ -661,6 +664,14 @@ if(BUILD_TESTING)
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
     if(TEST native-kingdoms-campaign)
       set_tests_properties(native-kingdoms-campaign PROPERTIES TIMEOUT 300)
+    endif()
+    # The first Darien chapter and a skirmish, each opened from the main menu,
+    # under the peak resident memory measured for them on a 64-bit Linux build
+    # plus 8 MiB (KiB). Other builds lay memory out differently.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT OA_SANITIZERS)
+      oa_add_kingdoms_native_check(native-kingdoms-campaign-memory ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_campaign_memory.py" 129760 122760
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
     endif()
     # A live order around an obstacle. The picture and digest pins stay as they are.
     oa_add_kingdoms_native_check(native-kingdoms-path-darien ${Python3_EXECUTABLE}
@@ -917,6 +928,9 @@ Ticks run: 3000 of 3000.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-key-families ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-order-marks ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_order_marks.py"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-build ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --build
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
@@ -929,6 +943,9 @@ Ticks run: 3000 of 3000.
     if(TEST native-kingdoms-touch-overlays)
       set_tests_properties(native-kingdoms-touch-overlays PROPERTIES TIMEOUT 600)
     endif()
+    # Main menu to a started skirmish, and back out of the setup, with pad buttons alone.
+    oa_add_kingdoms_native_check(native-kingdoms-pad-menus ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pad_menus.py" $<TARGET_FILE:oa-game>)
     foreach(route IN ITEMS mind-control conversion)
       set(name native-kingdoms-skirmish-${route})
       oa_add_kingdoms_native_check(${name} ${Python3_EXECUTABLE}
@@ -2508,7 +2525,7 @@ Ticks run: 1470 of 1470.
       "Game information closed\nOptions page interfaceoptions\nOptions cancelled\n"
       "OA screen mainmenu1\n"
       STEPS
-      "{\"frame\":2,\"events\":[{\"kind\":\"pad_down\",\"button\":\"start\"}]}, "
+      "{\"frame\":2,\"events\":[{\"kind\":\"key_down\",\"scancode\":59,\"keycode\":1073741883}]}, "
       "{\"frame\":3,\"events\":[{\"kind\":\"button_down\",\"x\":188,\"y\":137},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":4,\"events\":[{\"kind\":\"button_down\",\"x\":334,\"y\":119},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":5,\"events\":[{\"kind\":\"button_down\",\"x\":476,\"y\":350},{\"kind\":\"button_up\"}]}, "

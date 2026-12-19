@@ -1949,6 +1949,18 @@ void the_input_file_is_read_step_by_step() {
     const auto remove =
         read_input_script(R"({"steps":[],"moves":[{"tick":50,"slot":8,"self_destruct":true}]})");
     OA_CHECK(remove.problem.empty() && remove.moves.size() == 1 && remove.moves[0].self_destruct);
+    const auto unit_orders = read_input_script(
+        R"({"steps":[],"moves":[{"tick":2,"slot":8,"activate":true},{"tick":3,"slot":8,"cloak":true},)"
+        R"({"tick":4,"slot":9,"target":31},{"tick":5,"slot":10,"x":6,"z":7,"unload":true}]})"
+    );
+    OA_CHECK(unit_orders.problem.empty() && unit_orders.moves.size() == 4);
+    if (unit_orders.moves.size() == 4) {
+        const auto& order = unit_orders.moves;
+        OA_CHECK(order[0].activate && !order[0].cloak && order[0].target == 0);
+        OA_CHECK(order[1].cloak && !order[1].activate);
+        OA_CHECK(order[2].target == 31 && order[2].slot == 9 && !order[2].unload);
+        OA_CHECK(order[3].unload && order[3].x == 6 && order[3].z == 7 && order[3].target == 0);
+    }
     const auto moves = read_input_script(
         R"({"steps":[],"moves":[{"tick":1,"slot":5,"x":42,"z":18},{"tick":29,"slot":7,"x":0,"z":4,"build":"ARAWALL"}]})"
     );
@@ -1969,7 +1981,14 @@ void the_input_file_is_read_step_by_step() {
           R"([{"tick":2,"slot":1,"x":2,"z":3},{"tick":1,"slot":1,"x":2,"z":3}])",
           R"([{"tick":1,"slot":1,"x":-1,"z":3}])",
           R"([{"tick":1,"slot":1,"x":4}])",
-          R"([{"tick":4294967296,"slot":1,"x":4,"z":3}])"})
+          R"([{"tick":4294967296,"slot":1,"x":4,"z":3}])",
+          R"([{"tick":1,"slot":1,"activate":true,"x":4,"z":3}])",
+          R"([{"tick":1,"slot":1,"activate":true,"cloak":true}])",
+          R"([{"tick":1,"slot":1,"cloak":false}])",
+          R"([{"tick":1,"slot":1,"target":0}])",
+          R"([{"tick":1,"slot":1,"target":5,"x":4,"z":3}])",
+          R"([{"tick":1,"slot":1,"unload":true}])",
+          R"([{"tick":1,"slot":1,"x":4,"z":3,"unload":true,"build":"VERAT"}])"})
         OA_CHECK(
             !read_input_script(std::string(R"({"steps":[],"moves":)") + bad + "}").problem.empty()
         );

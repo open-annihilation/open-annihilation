@@ -518,7 +518,7 @@ void apply_share(Session& s, uint8_t from, uint8_t to, Bytes bytes) {
     const auto hops = r.hops;
     double amount = std::bit_cast<float>(load_u32(r.amount));
     const auto& p = s.game.players[to];
-    if ((p.unit_limit || !p.pos_d) && !(s.info[to].flags_hi & OA_KINGDOMS_INFO_HI_OPEN)) {
+    if ((p.unit_limit || !p.units_built) && !(s.info[to].flags_hi & OA_KINGDOMS_INFO_HI_OPEN)) {
         if (!s.world.pools || to >= s.world.pool_count)
             not_implemented("player pool");
         auto& pool = s.world.pools[to];

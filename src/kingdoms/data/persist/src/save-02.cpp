@@ -239,9 +239,9 @@ void save_read_player_scores(KingdomsGame& game, sb::Bank& bank, const PlayerSco
             player.status = 0;
             continue;
         }
-        player.pos_a = static_cast<uint16_t>(sb::bank_get_int(&bank, "Kills", 0));
-        player.pos_b = static_cast<uint16_t>(sb::bank_get_int(&bank, "Losses", 0));
-        player.pos_c = static_cast<uint32_t>(sb::bank_get_int(&bank, "Score", 0));
+        player.kills = static_cast<uint16_t>(sb::bank_get_int(&bank, "Kills", 0));
+        player.losses = static_cast<uint16_t>(sb::bank_get_int(&bank, "Losses", 0));
+        player.score = static_cast<uint32_t>(sb::bank_get_int(&bank, "Score", 0));
         player.schedule_tick = static_cast<uint32_t>(sb::bank_get_int(&bank, "UpdateTime", 0));
         player.win_lose_tick = static_cast<uint32_t>(sb::bank_get_int(&bank, "WinLoseTime", 0));
         const char* side = sb::bank_get_text(&bank, "Side", nullptr);
@@ -292,9 +292,9 @@ void save_write_player_scores(
         if (!player.status)
             continue;
         open_player_account(bank, seat);
-        sb::bank_set_int(&bank, "Kills", static_cast<int16_t>(player.pos_a));
-        sb::bank_set_int(&bank, "Losses", static_cast<int16_t>(player.pos_b));
-        sb::bank_set_int(&bank, "Score", static_cast<int32_t>(player.pos_c));
+        sb::bank_set_int(&bank, "Kills", static_cast<int16_t>(player.kills));
+        sb::bank_set_int(&bank, "Losses", static_cast<int16_t>(player.losses));
+        sb::bank_set_int(&bank, "Score", static_cast<int32_t>(player.score));
         sb::bank_set_int(&bank, "UpdateTime", static_cast<int32_t>(player.schedule_tick));
         sb::bank_set_int(&bank, "WinLoseTime", static_cast<int32_t>(player.win_lose_tick));
         sb::bank_set_int(&bank, "Controller", player.status);

@@ -12,6 +12,7 @@
 #include <cstring>
 #include <iterator>
 #include <utility>
+#include <vector>
 
 namespace oa::kingdoms::data::defs_effects {
 namespace {
@@ -37,6 +38,31 @@ void keep_alternate_frames(gaf::Sequence& sequence) {
         ++kept;
     }
     frames.resize(kept);
+}
+
+/// Whether two parses of one sequence laid out the same frames and layers.
+bool same_frames(const std::vector<gaf::Frame>& kept, const std::vector<gaf::Frame>& decoded) {
+    if (kept.size() != decoded.size())
+        return false;
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+        const auto& left = kept[i];
+        const auto& right = decoded[i];
+        if (left.width != right.width || left.height != right.height ||
+            left.pixel_data_offset != right.pixel_data_offset ||
+            !same_frames(left.layers, right.layers))
+            return false;
+    }
+    return true;
+}
+
+/// Moves a decoded sequence's pixels and coverage into the frames already handed
+/// out, leaving every other field of those frames as it is.
+void take_pixels(std::vector<gaf::Frame>& kept, std::vector<gaf::Frame>& decoded) {
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+        kept[i].pixels = std::move(decoded[i].pixels);
+        kept[i].coverage = std::move(decoded[i].coverage);
+        take_pixels(kept[i].layers, decoded[i].layers);
+    }
 }
 
 /// Reserves the next distinct byte slot, including after an empty list.
@@ -124,7 +150,10 @@ AnimationCache::open(const AssetStore& store, std::string file, bool truecolour,
     const auto data = store.read_if_present(file);
     if (!data)
         return 0;
-    auto parsed = gaf::parse(data->bytes, gaf::PixelData::decoded, UINT16_MAX, gaf::Game::kingdoms);
+    // A paletted file's pixels wait until a sequence is used; the parse still
+    // checks every frame, so a damaged file is refused here as before.
+    const auto pixels = truecolour ? gaf::PixelData::decoded : gaf::PixelData::checked;
+    auto parsed = gaf::parse(data->bytes, pixels, UINT16_MAX, gaf::Game::kingdoms);
     if (!parsed.ok())
         return 0;
     auto& archive = *parsed.archive;
@@ -138,7 +167,12 @@ AnimationCache::open(const AssetStore& store, std::string file, bool truecolour,
         keep_alternate_frames(archive.sequences.front());
     const auto first = count_ + 1;
     count_ += static_cast<oa_ref32>(archive.sequences.size());
-    files_.push_back({std::move(file), std::move(archive), first});
+    File opened{std::move(file), std::move(archive), first};
+    if (!truecolour) {
+        opened.decoded.assign(opened.archive.sequences.size(), false);
+        opened.bytes = std::move(data->bytes);
+    }
+    files_.push_back(std::move(opened));
     if (truecolour && upload_)
         upload_(display_, files_.back().archive.sequences.front(), argb4444_);
     return static_cast<oa_ref32>(files_.size());
@@ -160,15 +194,39 @@ oa_ref32 defs_find_animation(const gaf::Archive& archive, oa_ref32 first, const 
     return 0;
 }
 
-gaf::Sequence* AnimationCache::sequence(oa_ref32 ref) {
-    if (!ref || ref > count_)
-        return nullptr;
+AnimationCache::File& AnimationCache::file_of(oa_ref32 ref) {
     const auto after =
         std::upper_bound(files_.begin(), files_.end(), ref, [](oa_ref32 slot, const File& file) {
             return slot < file.first;
         });
-    auto& file = *std::prev(after);
-    return &file.archive.sequences[ref - file.first];
+    return *std::prev(after);
+}
+
+gaf::Sequence* AnimationCache::sequence(oa_ref32 ref) {
+    if (!ref || ref > count_)
+        return nullptr;
+    auto& file = file_of(ref);
+    const auto index = static_cast<std::size_t>(ref - file.first);
+    auto& sequence = file.archive.sequences[index];
+    if (file.decoded.empty() || file.decoded[index])
+        return &sequence;
+    auto parsed = gaf::parse_sequence(file.bytes, index, gaf::Game::kingdoms);
+    if (!parsed.ok() || !same_frames(sequence.frames, parsed.sequence->frames))
+        fail("Unreadable animation", file.name.c_str());
+    take_pixels(sequence.frames, parsed.sequence->frames);
+    file.decoded[index] = true;
+    if (std::all_of(file.decoded.begin(), file.decoded.end(), [](bool done) { return done; })) {
+        file.decoded = {};
+        file.bytes = {};
+    }
+    return &sequence;
+}
+
+uint16_t* AnimationCache::repeat_flags(oa_ref32 ref) {
+    if (!ref || ref > count_)
+        return nullptr;
+    auto& file = file_of(ref);
+    return &file.archive.sequences[ref - file.first].repeat_flags;
 }
 
 uint32_t

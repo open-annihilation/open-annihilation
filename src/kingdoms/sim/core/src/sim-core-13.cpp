@@ -377,7 +377,7 @@ void sim_apply_full_unit_state(
 
 uint32_t sim_local_has_no_enemy(const KingdomsGame& game) noexcept {
     const KingdomsPlayer& local = game.players[game.local_seat];
-    if (local.pos_d == 0)
+    if (local.units_built == 0)
         return 0;
     for (int seat = 0; seat < seat_count; ++seat) {
         if (static_cast<uint8_t>(seat) == game.local_seat)
@@ -392,7 +392,7 @@ uint32_t sim_local_has_no_enemy(const KingdomsGame& game) noexcept {
 
 uint32_t sim_local_unit_limit_zero(const KingdomsGame& game) noexcept {
     const KingdomsPlayer& local = game.players[game.local_seat];
-    if (local.pos_d == 0)
+    if (local.units_built == 0)
         return 0;
     return local.unit_limit == 0 ? 1u : 0u;
 }
@@ -416,7 +416,7 @@ sim_no_active_enemy_after_warmup(const KingdomsGame& game, const SeatInfoHooks& 
         const KingdomsPlayerInfo& block = info_at(info, player);
         if ((block.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0)
             continue;
-        if (player.pos_d == 0)
+        if (player.units_built == 0)
             return 0;
         if (player.unit_limit == 0)
             continue;
@@ -545,7 +545,7 @@ void sim_pump_match_frame(
                         continue;
                     if (player.index == absent_index)
                         continue;
-                    if (player.unit_limit != 0 || player.pos_d == 0) {
+                    if (player.unit_limit != 0 || player.units_built == 0) {
                         const uint32_t id =
                             require_hook(hooks.seat_id, "seat_id")(hooks.context, player.index);
                         require_hook(hooks.reject_seat, "reject_seat")(

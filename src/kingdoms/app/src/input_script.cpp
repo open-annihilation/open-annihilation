@@ -161,8 +161,28 @@ InputScript read_input_script(std::string_view text) {
             if (destroy && (!destroy->boolean().value_or(false) || move.find("build") ||
                             move.find("x") || move.find("z")))
                 return refused("A self-destruct order takes a tick and a local slot.");
-            const auto x = destroy ? 0 : field("x");
-            const auto z = destroy ? 0 : field("z");
+            const auto* activate =
+                move.type() == JsonType::object ? move.find("activate") : nullptr;
+            const auto* cloak = move.type() == JsonType::object ? move.find("cloak") : nullptr;
+            if (cloak && activate)
+                return refused("A unit order is one of activate and cloak.");
+            if (cloak)
+                activate = cloak;
+            if (activate && (!activate->boolean().value_or(false) || destroy ||
+                             move.find("build") || move.find("x") || move.find("z")))
+                return refused("An activate or cloak order takes a tick and a local slot.");
+            const auto* attack = move.type() == JsonType::object ? move.find("target") : nullptr;
+            const auto target = attack ? attack->integer().value_or(-1) : int64_t{0};
+            if (attack && (target <= 0 || target > UINT16_MAX || destroy || activate ||
+                           move.find("build") || move.find("x") || move.find("z")))
+                return refused("An attack order takes a tick, a local slot and a target slot.");
+            const auto* unload = move.type() == JsonType::object ? move.find("unload") : nullptr;
+            if (unload && (!unload->boolean().value_or(false) || destroy || activate || attack ||
+                           move.find("build") || !move.find("x") || !move.find("z")))
+                return refused("An unload order takes a tick, a local slot and a map cell.");
+            const bool unit_only = destroy || activate || attack;
+            const auto x = unit_only ? 0 : field("x");
+            const auto z = unit_only ? 0 : field("z");
             if (tick < 0 || tick > UINT32_MAX ||
                 (!script.moves.empty() && tick < script.moves.back().tick) || slot <= 0 ||
                 slot > UINT16_MAX || x < 0 || x > INT32_MAX || z < 0 || z > INT32_MAX)
@@ -174,12 +194,34 @@ InputScript read_input_script(std::string_view text) {
                  static_cast<int32_t>(z)}
             );
             script.moves.back().self_destruct = destroy != nullptr;
+            script.moves.back().activate = activate != nullptr && !cloak;
+            script.moves.back().cloak = cloak != nullptr;
+            script.moves.back().target = static_cast<uint32_t>(target);
+            script.moves.back().unload = unload != nullptr;
             if (const auto* product = move.find("build")) {
                 const auto* name = product->string();
                 if (!name || name->empty() || name->find('\0') != std::string::npos)
                     return refused("A build order needs a unit name.");
                 script.moves.back().build = *name;
             }
+        }
+    }
+    if (const auto* battle = parsed->find("battle")) {
+        if (battle->type() != JsonType::array ||
+            battle->elements().size() > automation::max_input_events)
+            return refused("Expected a list of battle steps within the input event limit.");
+        std::size_t tick = 0;
+        for (const Json& each : battle->elements()) {
+            const Json* at = each.type() == JsonType::object ? each.find("tick") : nullptr;
+            const std::optional<int64_t> number = at != nullptr ? at->integer() : std::nullopt;
+            if (!number || *number < 1 || static_cast<uint64_t>(*number) <= tick)
+                return refused("Battle steps need ticks from 1, each after the step before it.");
+            automation::InputError wrong;
+            auto events = automation::decode_input_events(each.find("events"), wrong);
+            if (!events)
+                return refused("A battle step of the input file: " + wrong.message + ".");
+            tick = static_cast<std::size_t>(*number);
+            script.battle.push_back(InputStep{tick, std::move(*events)});
         }
     }
     std::size_t last = 0;

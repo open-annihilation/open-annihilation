@@ -27,7 +27,7 @@ constexpr Budget kBudgets[] = {
     {Platform::windows_x64, "Windows 64-bit", 1610612736ull, 33333u, 500000u, 16384u, 34078720ull},
     {Platform::windows_x86, "Windows 32-bit", 536870912ull, 33333u, 2000000u, 4096u, 8519680ull},
     {Platform::windows_arm64, "Windows ARM", 1610612736ull, 33333u, 500000u, 16384u, 34078720ull},
-    {Platform::windows_xp, "Windows XP", 167772160ull, 33333u, 4000000u, 2048u, 4259840ull},
+    {Platform::windows_xp, "Windows XP", 268435456ull, 33333u, 4000000u, 2048u, 4259840ull},
     {Platform::linux_x64, "Linux 64-bit", 1610612736ull, 33333u, 500000u, 16384u, 34078720ull},
     {Platform::raspberry_pi_4, "Raspberry Pi 4", 402653184ull, 33333u, 2000000u, 4096u, 8519680ull},
     {Platform::raspberry_pi_2,

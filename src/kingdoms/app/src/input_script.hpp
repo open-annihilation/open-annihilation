@@ -60,6 +60,14 @@ struct MatchMove {
     /// A product name requests mobile construction at the point instead of a move.
     std::string build{};
     bool self_destruct{};
+    /// Turns the unit on, as its Active button does: a gate opens.
+    bool activate{};
+    /// Cloaks the unit, as its Cloak button does.
+    bool cloak{};
+    /// A unit slot the order attacks instead of moving to the cell.
+    uint32_t target{};
+    /// A transport unloads what it carries at the cell instead of moving there.
+    bool unload{};
 };
 
 /// Names from the installed side table, in seat order.
@@ -94,6 +102,9 @@ struct InputScript {
     std::vector<InputStep> steps{};
     /// Optional match orders in tick order, independent of menu frame numbers.
     std::vector<MatchMove> moves{};
+    /// Optional pointer and key events for a match the menus start, each step at
+    /// a match tick rather than a menu frame.
+    std::vector<InputStep> battle{};
     /// Empty when the file was read; otherwise what is wrong with it.
     std::string problem{};
 };
@@ -104,7 +115,9 @@ struct InputScript {
 /// each with `frame`, a whole number from 1, larger than the frame before
 /// it, and `events`, a list of an input request's events
 /// (oa::app::automation::decode_input_events). A `menu` of `mainmenu` opens
-/// the earlier screen instead of the usual `mainmenu1`.
+/// the earlier screen instead of the usual `mainmenu1`. An optional `battle`
+/// list holds steps like `steps` with a `tick` in place of the frame: the
+/// events reach a match the menus start with `--match-ticks`, at that tick.
 ///
 /// @param text the file's text
 /// @return the steps, or the reason they cannot be read

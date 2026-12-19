@@ -26,6 +26,15 @@ players, translations, pictures and the message list.
 `kingdoms-ui-ingame-menus-leaderboard` checks the listing and the announcement
 against cases recorded from the game.
 
+`ui_bind_alliance_toggles` fills the diplomacy rows, one numbered group per
+other player in play (at most eight; groups up to 6 past them are hidden): the
+side logo, the name, Chat from the console's recipients, the team, and the
+AutoShareMana and ShareMapAndLOS boxes from the local player's share and sight
+rows. Chat is greyed for a watcher; the sharing boxes are greyed for a watcher,
+a player the local player is not allied with, or while either setup is marked
+open, which also greys ShareUnits. `ui_count_listed_players` gives the count
+the dialog keeps. `AllianceHooks` supplies player information and pictures.
+
 `ui_prepare_save_load_list` uses a campaign subdirectory in single player.
 `ui_refresh_save_load_list` fills the list, labels and radar in order. An
 empty list clears the labels and hides the radar. Selection zero is the first

@@ -10,6 +10,7 @@
 #include "match_keys.hpp"
 #include "menu_controls.hpp"
 #include "menu_panels.hpp"
+#include "pad_menus.hpp"
 #include "oa/kingdoms/ui/screens_mainmenu/menu_movie.hpp"
 #include "terrain.hpp"
 
@@ -211,6 +212,8 @@ struct Runtime {
     KingdomsListBox map_list{};
     /// The unspent part of a wheel turn over the open map or campaign list.
     oa::ui::kit::WheelCarry list_wheel{};
+    /// The menu control the gamepad's focus rests on, or none.
+    std::optional<pad_menus::Stop> pad_focus{};
     /// The room or game list behind its map or address dialog.
     std::optional<present::surface::Frame> lan_background{};
 

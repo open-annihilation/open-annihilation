@@ -54,7 +54,7 @@ const KingdomsPlayer& row_player(const LeaderBoardHooks& hooks, oa_ref32 row) {
 }
 
 int32_t score(const KingdomsPlayer& p) {
-    return static_cast<int32_t>(p.pos_c);
+    return static_cast<int32_t>(p.score);
 }
 
 /// Sets the caption the window shows in its normal state.
@@ -71,9 +71,9 @@ void ui_announce_score_leader(
     int count = 0;
     for (uint8_t seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
         const auto& p = game.players[seat];
-        const bool in_play =
-            p.occupied && playing(p) && p.index != no_index && (p.unit_limit != 0 || p.pos_d == 0);
-        const bool built_only = p.unit_limit == 0 && p.pos_d != 0;
+        const bool in_play = p.occupied && playing(p) && p.index != no_index &&
+                             (p.unit_limit != 0 || p.units_built == 0);
+        const bool built_only = p.unit_limit == 0 && p.units_built != 0;
         if ((in_play || built_only) && (!p.occupied || !open_setup(p, hooks)))
             board.rows[count++] =
                 need(hooks.player_reference, "player reference")(hooks.context, seat);
@@ -151,15 +151,15 @@ void ui_fill_leaderboard(
         );
         gui::toolkit_ops::window_set_state(logo, logo_state, access);
         const bool listed = p.occupied && playing(p) && p.index != no_index &&
-                            !(p.unit_limit == 0 && p.pos_d != 0) &&
+                            !(p.unit_limit == 0 && p.units_built != 0) &&
                             (info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) == 0;
         char bracketed[bracket_bytes]{};
         if (!listed)
             std::snprintf(bracketed, sizeof bracketed, "(%s)", p.name);
         caption(records, *player, listed ? p.name : bracketed, name_style);
         for (const auto& [window, value] : {
-                 std::pair{kills, static_cast<int32_t>(static_cast<int16_t>(p.pos_a))},
-                 std::pair{losses, static_cast<int32_t>(static_cast<int16_t>(p.pos_b))},
+                 std::pair{kills, static_cast<int32_t>(static_cast<int16_t>(p.kills))},
+                 std::pair{losses, static_cast<int32_t>(static_cast<int16_t>(p.losses))},
                  std::pair{points, score(p)},
              }) {
             char number[group_bytes]{};

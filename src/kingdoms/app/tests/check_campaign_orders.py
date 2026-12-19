@@ -201,17 +201,26 @@ def scenery(program):
         sys.exit(f"Expected the starting army to attack the scenery in Black Peace\n{report}")
 
 
-def win(program, book, chapter, ticks, moves):
-    """Play a chapter for a number of ticks with timed move orders and return its report.
+def order(tick, slot, x=None, z=None, **kind):
+    """One timed order: a move to a cell, or a build, attack, unload, activate or cloak order."""
+    move = dict(tick=tick, slot=slot, **kind)
+    if x is not None:
+        move.update(x=x, z=z)
+    return move
 
-    The orders go through the same order routine a click on the ground uses.
+
+def win(program, book, chapter, ticks, moves):
+    """Play a chapter for a number of ticks with timed orders and return its report.
+
+    A move is (tick, slot, x, z) or an order() record. The orders go through the
+    same order routines a click on the ground or a unit's command button uses.
     """
     door, player, ok, start = darien_steps()
     if book != "book of darien.tdf":
         player = player + click(368, 236)
     steps = [door, player, ok, start]
     script = dict(steps=[dict(frame=i, events=step) for i, step in enumerate(steps, 1)],
-                  moves=[dict(tick=t, slot=slot, x=x, z=z) for t, slot, x, z in moves])
+                  moves=[m if isinstance(m, dict) else order(*m) for m in moves])
     with tempfile.TemporaryDirectory() as home:
         inputs = Path(home) / "orders.json"
         inputs.write_text(json.dumps(script), encoding="utf-8")
@@ -310,6 +319,124 @@ def fleet(program):
         sys.exit(f"Dark Hulls did not play to its last input\n{report}")
 
 
+def local_slots(report, unit, seat=0):
+    """Slots of a unit type at the start of a chapter, in slot order."""
+    return [int(slot) for slot in re.findall(rf"^LIVE slot (\d+) {unit} .* seat {seat}\b", report, re.MULTILINE)]
+
+
+def final_cell(report, slot):
+    """Cell (x, z) of a unit at the end of a run, or None when it is gone."""
+    found = re.search(rf"^FINAL slot {slot} \S+ #\d+ XYZ (-?\d+),-?\d+,(-?\d+) ", report, re.MULTILINE)
+    return (int(found[1]) >> 20, int(found[2]) >> 20) if found else None
+
+
+def won(report, page, title):
+    """Whether the report shows a victory that opened the next page."""
+    return ("Victory at tick " in report and f"{title}" in report and
+            f"Playable through chapter {page}." in report)
+
+
+def death_squads(program):
+    """Death Squads: two demons hunt down each of the eight guards patrolling the walls."""
+    opening = win(program, "book of darien.tdf", 30, 1, [])
+    demons = local_slots(opening, "TARDEMON")
+    guards = local_slots(opening, "ARASWORD", 1) + local_slots(opening, "ARABOW", 1) + \
+        local_slots(opening, "ARAARCH", 1)
+    # The guards in the order the demons meet them on their patrols.
+    hunt = [298, 362, 386, 231, 333, 279, 263, 282, 263, 282, 279]
+    if len(demons) != 2 or sorted(guards) != sorted(set(hunt)):
+        sys.exit(f"Death Squads does not start with two demons and eight guards\n{opening}")
+    ticks = [30, 600] + [1500 + 600 * i for i in range(len(hunt) - 2)]
+    moves = [order(t, demon, target=guard) for t, guard in zip(ticks, hunt) for demon in demons]
+    report = win(program, "book of darien.tdf", 30, 12000, moves)
+    if not won(report, 31, "Book of Darien, chapter 30: Death Squads"):
+        sys.exit(f"The demons did not clear the guards in Death Squads\n{report}")
+
+
+def jungle_towers(program):
+    """Jungle Screams: land on the beach and have the Priestesses raise four guard towers there."""
+    opening = win(program, "book of darien.tdf", 6, 1, [])
+    ship, = local_slots(opening, "VERTRANS")
+    flagship, = local_slots(opening, "VERFLAG")
+    scouts = local_slots(opening, "VERSCOUT")
+    priestesses = local_slots(opening, "VERLIEGE")
+    army = local_slots(opening, "VERSWORD") + local_slots(opening, "VERARCH")
+    if len(scouts) != 2 or len(priestesses) != 2 or len(army) != 20:
+        sys.exit(f"Jungle Screams does not start with its landing force\n{opening}")
+    # The fleet sails down the river and round the bend into the inlet by the beach.
+    moves = [(30, ship, 248, 185), (30, flagship, 240, 195), (30, scouts[0], 245, 200),
+             (30, scouts[1], 245, 180)]
+    # All three ships unload on the beach. The mission counts guard towers
+    # in the rectangle (147, 119)-(269, 210).
+    moves += [order(3200, ship, 232, 178, unload=True), order(3200, scouts[0], 226, 176, unload=True),
+              order(3200, scouts[1], 228, 170, unload=True)]
+    moves += [(3400, soldier, 205, 145) for soldier in army]
+    towers = [(4300, 200, 160), (4300, 194, 170), (7000, 207, 168), (7000, 188, 160)]
+    moves += [order(t, priestesses[i % 2], x, z, build="VERAT") for i, (t, x, z) in enumerate(towers)]
+    report = win(program, "book of darien.tdf", 6, 14000, sorted(moves, key=lambda m: m["tick"]
+                                                                  if isinstance(m, dict) else m[0]))
+    if not won(report, 7, "Book of Darien, chapter 6: Jungle Screams") or \
+            len(re.findall(r"^FINAL slot \d+ VERAT .* seat 0\b", report, re.MULTILINE)) < 4:
+        sys.exit(f"Four guard towers on the beach did not win Jungle Screams\n{report}")
+
+
+def roiling_oceans(program):
+    """Roiling Oceans: floating towers around the flagship hold out for the thirty minutes."""
+    opening = win(program, "book of darien.tdf", 15, 1, [])
+    flagship, = local_slots(opening, "VERFLAG")
+    towers = [(190, 325), (190, 337), (182, 318), (197, 345), (180, 332), (198, 312), (175, 342)]
+    moves = [order(30 + 2500 * i, flagship, x, z, build="VERFLTWR") for i, (x, z) in enumerate(towers)]
+    moves.append((17500, flagship, 186, 327))
+    report = win(program, "book of darien.tdf", 15, 56000, moves)
+    if not won(report, 16, "Book of Darien, chapter 15: Roiling Oceans") or \
+            "Victory at tick 54000." not in report:
+        sys.exit(f"The towers did not hold Roiling Oceans for thirty minutes\n{report}")
+
+
+def alliance(program):
+    """Alliance: Heligrin walks round the spider towers to Thirsha in the jungle."""
+    opening = win(program, "the iron plague.tdf", 15, 1, [])
+    heligrin, = local_slots(opening, "TARHEL")
+    # Started any sooner, the second leg meets the defenders and Heligrin dies.
+    route = [(30, 130, 200), (1100, 125, 105), (2100, 55, 100), (2900, 30, 60), (3450, 26, 45)]
+    report = win(program, "the iron plague.tdf", 15, 8000, [(t, heligrin, x, z) for t, x, z in route])
+    if not won(report, 16, "The Iron Plague, chapter 15: Alliance"):
+        sys.exit(f"Heligrin did not reach Thirsha in Alliance\n{report}")
+
+
+def unseen_hands(program):
+    """Unseen Hands: Heket strikes the Head Alchemist from dagger range and slips out to the east."""
+    opening = win(program, "book of darien.tdf", 9, 1, [])
+    heket, = local_slots(opening, "NPCHEKET")
+    alchemist, = local_slots(opening, "NPCALCH", 1)
+    # The alchemist rests at (29, 66) from tick 4800, between two watch towers
+    # (range 500). The dagger reaches 500 too: from (30, 96) he is in reach and
+    # both towers are not. The way out at (100, 95) passes no tower.
+    moves = [order(3700, heket, cloak=True), (3710, heket, 30, 96), order(4900, heket, target=alchemist),
+             order(5500, heket, cloak=True), (5510, heket, 100, 95), (6500, heket, 144, 44)]
+    report = win(program, "book of darien.tdf", 9, 9000, moves)
+    if not won(report, 10, "Book of Darien, chapter 9: Unseen Hands") or \
+            final_cell(report, alchemist) is not None:
+        sys.exit(f"Heket did not kill the Head Alchemist and escape in Unseen Hands\n{report}")
+
+
+def city_gate(program):
+    """Precious Cargo: the city gate stays shut to the wagon until the player opens it."""
+    opening = win(program, "book of darien.tdf", 43, 1, [])
+    wagon, = local_slots(opening, "NPCWAGON")
+    gates = local_slots(opening, "TARNGATE")
+    if len(gates) != 2:
+        sys.exit(f"Precious Cargo does not start with the two city gates\n{opening}")
+    # The gates stand in the south wall, on the cells from z 120 to 123.
+    shut = win(program, "book of darien.tdf", 43, 3000, [(600, wagon, 110, 140)])
+    opened = win(program, "book of darien.tdf", 43, 3000,
+                 [order(30, gate, activate=True) for gate in gates] + [(600, wagon, 110, 140)])
+    stopped, passed = final_cell(shut, wagon), final_cell(opened, wagon)
+    if not stopped or stopped[1] >= 120 or not passed or passed[1] < 126:
+        sys.exit(f"The wagon should stop at the shut gate and pass the opened one: {stopped} {passed}\n"
+                 f"{opened}")
+
+
 def special(program):
     """Collapse: Ctrl+F3 readies Thirsha's special weapon, and an attack order uses it."""
     ctrl_down, ctrl_up = key(1073742048, 224)
@@ -359,5 +486,7 @@ def alternate(program):
 if __name__ == "__main__":
     scenarios = {"crossing": crossing, "formation": formation, "outpost": outpost, "scenery": scenery,
                  "alternate": alternate, "escape": escape,
-                 "ambush": ambush, "fleet": fleet, "special": special}
+                 "ambush": ambush, "fleet": fleet, "special": special, "death-squads": death_squads,
+                 "jungle-towers": jungle_towers, "roiling-oceans": roiling_oceans, "alliance": alliance,
+                 "city-gate": city_gate, "unseen-hands": unseen_hands}
     scenarios[sys.argv[2]](sys.argv[1])

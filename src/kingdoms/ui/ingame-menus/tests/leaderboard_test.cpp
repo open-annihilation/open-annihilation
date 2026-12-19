@@ -1159,8 +1159,8 @@ void seat(
     auto& p = m.game.players[i];
     p.occupied = occupied;
     p.player_info = static_cast<oa_ref32>(i + 1);
-    p.pos_c = static_cast<uint32_t>(score);
-    p.pos_d = built;
+    p.score = static_cast<uint32_t>(score);
+    p.units_built = built;
     p.unit_limit = limit;
     p.status = status;
     p.index = index;

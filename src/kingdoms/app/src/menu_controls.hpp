@@ -88,6 +88,12 @@ struct PictureCache {
     PictureCache(const PictureCache&) = delete;
     PictureCache& operator=(const PictureCache&) = delete;
 
+    /// Lets go of every picture file except fonts. A later drawing reads a
+    /// released file again, so what is drawn does not change; a screen that
+    /// is not coming back soon, such as the menu under a battle, gives its
+    /// pictures up this way.
+    void release_pictures() noexcept;
+
     /// @return the handler whose slots the cache owns
     [[nodiscard]] KingdomsFontHandler& font_handler();
 

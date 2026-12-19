@@ -467,7 +467,11 @@ def attack(flight, command):
     # is on the part of one picture the other does not cover. The king is
     # the one unit left in that view.
     right, up = key(1073741903, 79), key(1073741906, 82)
-    steps = [{"frame": 2848, "events": right * 130 + up * 134},
+    # F4 turns the scorecard on before the fight; the leader board drawn at the
+    # end counts the monarch the king killed.
+    scorecard = key(1073741885, 61)
+    steps = [{"frame": 2847, "events": scorecard},
+             {"frame": 2848, "events": right * 130 + up * 134},
              {"frame": 2850, "events": click(340, 275)},
              {"frame": 2851, "events": click(268, 280)}]
     report = check([*command, "--terrain", "Inner Circle", "--seed", "7",
@@ -477,6 +481,7 @@ def attack(flight, command):
                    "Victory at tick 4470.", "Ticks run: 4470 of 8000.",
                    "FINAL slot 54 ARAKING #14 XYZ 166340554,4128768,41464410 ",
                    "Battle view: 640x480 at 2272,264 pixels, visible units: 1.",
+                   "Leader board at 250,0: [Player 1 0 151] [(AI Matt) 0 1 0]",
                    display={"steps": steps, "moves": moves, "random_start_locations": False}, snapshot=True)
     if "FINAL slot 277 " in report:
         sys.exit(f"The attacked monarch is still in the field\n{report}")

@@ -117,6 +117,13 @@ struct Layout {
     uint8_t palette_range{};
     /// Palette slot of the cloak circle.
     uint8_t palette_cloak{};
+    /// When set, the in-play circles are drawn in the two 32-bit colours
+    /// below instead of the palette slots above.
+    bool direct_in_play{};
+    /// 32-bit colour of the pulsing blast and its reach circle.
+    uint32_t direct_range{};
+    /// 32-bit colour of the cloak circle.
+    uint32_t direct_cloak{};
     /// Blast circle pulse, in ticks, and the smallest radius it holds before
     /// the half-area cap. `draw_in_play` uses these; a ring list does not.
     uint32_t pulse_period{60};

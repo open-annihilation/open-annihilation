@@ -1109,6 +1109,17 @@ void check_action_text() {
     }
 }
 
+/// An order kind's record is its registered label, found at the kind's index.
+void check_kind_records() {
+    StatusTable table{};
+    table.register_orders();
+    const auto& move = sim_named_record_at(table, table.find("Move_Ground"));
+    OA_CHECK(std::strcmp(move.name, "Move_Ground") == 0);
+    OA_CHECK(move.options == 18 && move.script.code == 14);
+    const auto& reclaim = sim_named_record_at(table, table.find("ReclaimArea"));
+    OA_CHECK(reclaim.options == 34 && reclaim.script.code == 11);
+}
+
 void check_registered_labels() {
     struct Expected {
         const char* name{};
@@ -1401,7 +1412,7 @@ void check_console() {
             seat.player_info = occupied[i] ? i + 1 : 0;
             seat.status = statuses[i];
             seat.index = indices[i];
-            seat.pos_d = positions[i];
+            seat.units_built = positions[i];
             seat.unit_limit = limits[i];
             f.setup[i].role = roles[i];
         }
@@ -1562,6 +1573,7 @@ int main() {
     check_directives();
     check_registered_labels();
     check_action_text();
+    check_kind_records();
     check_console();
     check_dialog_starts_without_edit_line();
 #ifndef _WIN32
@@ -1584,6 +1596,14 @@ int main() {
             console_insert_status_labels(table, ready_labels);
         },
         "status label table full"
+    );
+    check_ends_the_program(
+        [] {
+            StatusTable table{};
+            table.register_orders();
+            (void)sim_named_record_at(table, static_cast<uint8_t>(table.count));
+        },
+        "not implemented: order kind"
     );
 #endif
     return oa::test::check_exit_status();

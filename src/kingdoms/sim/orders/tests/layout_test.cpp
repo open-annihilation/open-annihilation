@@ -24,7 +24,6 @@ namespace {
 constexpr std::string_view k_expected[] = {
     "text_match_resting_cursor",
     "sim_find_named_index",
-    "sim_named_record_at",
 };
 
 void check_names() {

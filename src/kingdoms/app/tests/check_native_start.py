@@ -16,6 +16,7 @@ PPM picture of --size, whose SHA-256 is --sha256.
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -117,7 +118,9 @@ def main(argv=None):
         environment[name] = value
     run = subprocess.run(command, capture_output=True, env=environment, timeout=110, check=False)
     out = run.stdout.decode("utf-8", "replace")
-    err = run.stderr.decode("utf-8", "replace")
+    # The line naming the machine's budgets comes on every start.
+    err = re.sub(r"^open-annihilation: device budget: [^\n]*\n", "",
+                 run.stderr.decode("utf-8", "replace"), count=1, flags=re.M)
 
     failures = []
     if run.returncode != args.status:

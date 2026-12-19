@@ -575,7 +575,7 @@ struct CommandIn {
     KingdomsPlayer& seat = in.game.players[owner];
     if (!skirmish_seat(seat))
         return 0;
-    if (seat.unit_limit == 0 && seat.pos_d != 0)
+    if (seat.unit_limit == 0 && seat.units_built != 0)
         return 0;
     const KingdomsPlayerInfo& info = info_of(in.hooks, seat);
     if ((info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0)
@@ -866,7 +866,7 @@ void cob_set_mission_value(
         refresh_map_sight(game, settings, hooks);
         break;
     case 40:
-        game.players[0].pos_c = static_cast<uint32_t>(value);
+        game.players[0].score = static_cast<uint32_t>(value);
         game.send_enable |= custom_scoring;
         break;
     }
@@ -921,7 +921,7 @@ uint32_t cob_get_mission_value(
         return static_cast<uint32_t>(unit->cell[selector == 35 ? 0 : 1]);
     }
     case 40:
-        return seat_at(game, first).pos_c;
+        return seat_at(game, first).score;
     case 41:
         return info_of(hooks, seat_at(game, first)).side;
     default:
