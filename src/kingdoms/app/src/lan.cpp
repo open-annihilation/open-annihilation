@@ -1827,6 +1827,9 @@ void LoadProbe::arm(LanRoom& room, uint32_t local, uint32_t remote) {
     r.local_id = local;
     r.remote_id = remote;
     r.hold_wire = true;
+    // Opening the room starts the wait. The probe does not open a socket, so
+    // the same clock starts here. A dispatch otherwise treats the room as expired.
+    r.began = sock::host_now_ms(&r.socket);
     // The socket open installs this identity. The probe does not open a socket.
     oa::netgame::WireRules rules{};
     if (netgame::session::fill_wire_rules(rules))
@@ -1949,6 +1952,33 @@ std::array<uint8_t, 4> LoadProbe::player_address(LanRoom& room, uint32_t id) {
     else if (player)
         std::memcpy(address.data(), player->info.stream.ip, address.size());
     return address;
+}
+
+bool LoadProbe::dispatch(LanRoom& room) {
+    auto& r = *room.room;
+    if (r.inbox.empty())
+        return !r.failed && !r.match.malformed;
+    records::net_dispatch_records(r.match);
+    return !r.failed && !r.match.malformed && r.inbox.empty();
+}
+
+void LoadProbe::publish_setup(LanRoom& room) {
+    records::net_send_player_setup(room.room->match);
+    room.room->flush();
+}
+
+void LoadProbe::say(LanRoom& room, std::string_view text) {
+    auto& r = *room.room;
+    records::net_send_chat(r.match, r.game.players[r.remote], text);
+    r.flush();
+}
+
+void LoadProbe::note_engine_peer(LanRoom& room, bool announced) {
+    room.room->peer_engine = announced;
+}
+
+void LoadProbe::continue_after_refusal(LanRoom& room) {
+    room.room->failed = false;
 }
 
 } // namespace oa::kingdoms::app

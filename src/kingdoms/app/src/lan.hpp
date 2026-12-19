@@ -258,6 +258,20 @@ class LoadProbe {
     /// player, the address its messages carry (zeros: found per destination);
     /// for another, the one the room reaches it at; zeros for an unknown player
     [[nodiscard]] static std::array<uint8_t, 4> player_address(LanRoom& room, uint32_t id);
+    /// Dispatches records queued for the room and lets it answer them.
+    /// @return false when the room rejects a record or stops sending
+    [[nodiscard]] static bool dispatch(LanRoom& room);
+    /// Sends this machine's current settings the way a change in the room does.
+    static void publish_setup(LanRoom& room);
+    /// Writes a chat line through the record sender. The room has no battle-room
+    /// chat send; only this probe writes one.
+    static void say(LanRoom& room, std::string_view text);
+    /// Records whether the other machine has announced itself as this engine.
+    /// The room reads the flag when it sends, so set it before the seats are armed.
+    static void note_engine_peer(LanRoom& room, bool announced);
+    /// Clears the stop a refused record sets, so a later record can still be read.
+    /// The refusal itself is unchanged.
+    static void continue_after_refusal(LanRoom& room);
 };
 
 /// Hosts or joins a game through guest readiness.

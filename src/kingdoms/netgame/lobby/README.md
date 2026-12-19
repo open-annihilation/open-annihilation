@@ -95,3 +95,23 @@ or computer seat changes colour and replies to a remote seat with its
 assignment. Guests send their request to the host or broadcast while the
 host is unknown. `kingdoms-netgame-lobby-colours` covers the search, release,
 ownership changes and messages.
+
+`kingdoms-ui-multiplayer-capture` drives the battle room through each
+recorded game. The room reads and writes the player settings (`0x1e`) and the
+machine group reply (`0x20`). Those bytes are the recording's, in order, apart
+from retransmission counts the test pins. A copy of a settings block into a
+record and back is not a check. The room seats eight and, with two players in
+it, still sends the two-player recording. The engine record that two copies of
+this game exchange is not in any recording.
+
+Sending battle-room chat is a room gap: the room has no send, and the probe
+writes the line. A team change is a room gap: the room has no control, and
+the test writes the team byte. A password is a room gap: the room cannot host
+a locked game, so it sends an unlocked game's settings (`00 00 08`) where the
+capture has `3b 1c 0c`. The room refuses battle-room chat from an original
+peer. That refusal is a fault the room owes. The capture shows each client
+accepting the other's battle-room chat and playing on.
+
+A rejection, three machines arguing over a colour, a machine group of more
+than two, a seat past the second, an alliance offer, and chat during play are
+still owed: no recording here contains them.
