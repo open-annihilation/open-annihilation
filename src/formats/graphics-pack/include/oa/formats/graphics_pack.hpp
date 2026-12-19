@@ -62,6 +62,9 @@ inline constexpr std::size_t most_materials = 4096;
 /// The most map suns one pack names.
 inline constexpr std::size_t most_suns = 4096;
 
+/// The most shader folders one pack lists.
+inline constexpr std::size_t most_shaders = 16;
+
 /// The lowest priority a pack may declare.
 inline constexpr int32_t min_priority = -1000;
 
@@ -182,7 +185,9 @@ struct Manifest {
     std::vector<MaterialDecl> materials{}; ///< the surfaces, in the order written
     std::vector<SunDecl> suns{};           ///< one sun per map, in the order written
     std::vector<EffectDecl> effects{};     ///< whole-picture effects, in the order written
-    std::string shader{}; ///< the surface shader's package path; empty when unwritten
+    /// The folders of the pack's shaders, package paths, each holding an
+    /// `oashader.yaml`, in the order written; empty when unwritten.
+    std::vector<std::string> shaders{};
 };
 
 /// One broken rule, where it is written. The same record a mutator uses.
@@ -195,7 +200,7 @@ using Problem = oamut::Problem;
 /// follow the shared package-key rules, and tags are then limited to four.
 /// `supportedGames` left out means `totala`. `requiredExpansions` left out
 /// means none. `iron-plague` is an expansion, not a base game. `licence` is required.
-/// A `file` or `shader` path that contains a colon is refused. An `original`
+/// A `file` or `shaders` path that contains a colon is refused. An `original`
 /// must already be the stored form from canonical_archive_name. The manifest
 /// is left unchanged when any rule is broken. This function does not open
 /// files and does not build a lookup.

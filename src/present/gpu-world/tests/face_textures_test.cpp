@@ -968,8 +968,13 @@ std::filesystem::path install_example_pack(const std::filesystem::path& scratch)
     held.push_back({"oagfx.yaml", yaml});
     for (const manifest::Asset& asset : document.assets)
         held.push_back({asset.file, file_bytes(root / asset.file)});
-    if (!document.shader.empty())
-        held.push_back({document.shader, file_bytes(root / document.shader)});
+    // Each shader folder's manifest and source go into the package too.
+    for (const std::string& folder : document.shaders)
+        for (const auto& entry : fs::directory_iterator(root / folder)) {
+            const std::u8string leaf = entry.path().filename().u8string();
+            const std::string name = folder + "/" + std::string(leaf.begin(), leaf.end());
+            held.push_back({name, file_bytes(entry.path())});
+        }
     std::vector<zip::NewEntry> entries;
     entries.reserve(held.size());
     for (const Held& piece : held)

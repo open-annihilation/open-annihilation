@@ -407,12 +407,15 @@ named:
   all.
 - An id that starts `own-` is kept for the player's own changes.
 - The id can name a folder on Windows.
-- Every file is the manifest, an asset `file` or the shader. A file outside
-  that list is refused. A named file that the archive does not hold is
-  refused.
+- Every file is the manifest, an asset `file`, or in a folder `shaders`
+  lists its `oashader.yaml` or a `.glsl` file directly inside it. A file
+  outside that list is refused. A named asset file that the archive does not
+  hold is refused; a shader folder's files are not required, since a shader
+  that cannot be read is passed over alone when the pack is drawn.
 - When the package reader can open an entry, a texture is exactly
   width times height times the bytes of its format, a model is not empty
-  and at most 256 MiB, and the shader is not empty and at most 256 KiB.
+  and at most 256 MiB, and each file of a shader folder is not empty and at
+  most 256 KiB.
   Archive paths match with ASCII case and `\` against `/` folded.
 - `requires.engine`, when the manifest writes one, is met by this build.
   The sentence names the range and this build's version.

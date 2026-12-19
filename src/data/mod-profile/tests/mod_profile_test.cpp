@@ -1842,6 +1842,74 @@ void test_package_keys() {
     OA_CHECK(met.resolution && met.resolution->profile.requires_engine == ">= 0.0.1");
 }
 
+/// bundledPackages: kept in order, out of both hashes for either game, and
+/// refused as the other kinds refuse a package path.
+void test_bundled_packages() {
+    const std::string line = "bundledPackages: [graphics/faces, Shaders/Tint]\n";
+    const ResolveResult held = resolve(profile_text("carried", line));
+    const ResolveResult plain = resolve(profile_text("carried"));
+    OA_CHECK(held.resolution.has_value() && plain.resolution.has_value());
+    if (held.resolution && plain.resolution) {
+        const ModProfile& profile = held.resolution->profile;
+        OA_CHECK(
+            profile.bundled_packages == std::vector<std::string>({"graphics/faces", "Shaders/Tint"})
+        );
+        OA_CHECK(plain.resolution->profile.bundled_packages.empty());
+        OA_CHECK(profile.sim_hash == plain.resolution->profile.sim_hash);
+        OA_CHECK(profile.full_hash == plain.resolution->profile.full_hash);
+        OA_CHECK(held.resolution->canonical.find("bundled") == std::string::npos);
+    }
+    // Kingdoms: the room compares the sim hash, which the key leaves alone.
+    ResolveOptions kingdoms{};
+    kingdoms.game = "tak-30bb";
+    const std::string base = with_requires("carried", "requires: {base: tak-30bb, catalogue: 1}\n");
+    const ResolveResult kingdoms_held = resolve(base + line, kingdoms);
+    const ResolveResult kingdoms_plain = resolve(base, kingdoms);
+    OA_CHECK(kingdoms_held.resolution && kingdoms_plain.resolution);
+    if (kingdoms_held.resolution && kingdoms_plain.resolution) {
+        OA_CHECK(kingdoms_held.resolution->profile.bundled_packages.size() == 2);
+        OA_CHECK(
+            kingdoms_held.resolution->profile.sim_hash ==
+            kingdoms_plain.resolution->profile.sim_hash
+        );
+        OA_CHECK(
+            kingdoms_held.resolution->profile.full_hash ==
+            kingdoms_plain.resolution->profile.full_hash
+        );
+    }
+
+    OA_CHECK(refused_with(
+        profile_text("scalar", "bundledPackages: graphics\n"),
+        "bundledPackages must be a list of 1 to 16 package paths"
+    ));
+    OA_CHECK(refused_with(profile_text("empty", "bundledPackages: []\n"), "leave the key out"));
+    std::string seventeen = "bundledPackages: [";
+    for (int index = 0; index < 17; ++index)
+        seventeen += (index == 0 ? "p" : ", p") + std::to_string(index);
+    OA_CHECK(refused_with(
+        profile_text("many", seventeen + "]\n"), "bundledPackages lists 17 packages; at most 16"
+    ));
+    OA_CHECK(refused_with(
+        profile_text("up", "bundledPackages: [../outside]\n"),
+        "bundledPackages[0] must be a package path of 1 to 256 bytes"
+    ));
+    OA_CHECK(refused_with(
+        profile_text("root", "bundledPackages: [/graphics]\n"), "must be a package path"
+    ));
+    OA_CHECK(refused_with(
+        profile_text("drive", "bundledPackages: [\"C:/graphics\"]\n"),
+        "bundledPackages[0] must not contain a colon"
+    ));
+    OA_CHECK(refused_with(
+        profile_text("long", "bundledPackages: [" + std::string(257, 'a') + "]\n"),
+        "must be a package path of 1 to 256 bytes"
+    ));
+    OA_CHECK(refused_with(
+        profile_text("twice", "bundledPackages: [graphics/faces, Graphics/Faces]\n"),
+        "bundledPackages[1] repeats Graphics/Faces"
+    ));
+}
+
 /// Base games: an existing profile is unchanged, a Kingdoms base parses, and
 /// a profile that names the other game is refused by name.
 void test_base_games() {
@@ -2603,6 +2671,7 @@ int main(int argc, char** argv) {
     test_retired_hack();
     test_description();
     test_package_keys();
+    test_bundled_packages();
     test_content_needs();
     test_base_games();
     test_kingdoms_mana_keys();

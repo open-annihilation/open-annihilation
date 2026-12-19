@@ -4,10 +4,12 @@
 #include "bench_timers.hpp"
 #include "card_transform_gpu.hpp"
 #include "renderer_live_lights.hpp"
+#include "renderer_live_pack_shaders.hpp"
 #include "renderer_sun_mask.hpp"
 #include "renderer_water_appearance.hpp"
 #include "root_prefix_geometry.hpp"
 #include "oa/platform/render_probe/graphics_cards.hpp"
+#include "oa/present/shader_packs/compile.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/present/gpu_world/card_rotation.hpp"
 #include "oa/present/photo/photo_tiles.hpp"
@@ -1619,16 +1621,31 @@ void draw_frame_and_models(
     SDL_GPUGraphicsPipeline* marker_pipeline,
     std::span<const MarkerRun> marker_runs,
     const std::function<void()>& shadows = {},
-    std::size_t shadow_vertex = 0
+    std::size_t shadow_vertex = 0,
+    std::span<const std::array<std::size_t, 2>> skipped = {}
 ) {
     const SDL_GPUBufferBinding binding{frame_vertices, 0};
     std::size_t drawn = 0;
+    // The frame's vertices up to `end`, but those a graphics pack's shader
+    // draws after the scene: each skipped span is a first vertex and a
+    // count, in the frame's order.
     const auto draw_vertices = [&](std::size_t end) {
         if (end <= drawn)
             return;
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
         SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
-        SDL_DrawGPUPrimitives(pass, uint32_t(end - drawn), 1, uint32_t(drawn), 0);
+        std::size_t from = drawn;
+        for (const auto& span : skipped) {
+            if (span[0] + span[1] <= from)
+                continue;
+            if (span[0] >= end)
+                break;
+            if (span[0] > from)
+                SDL_DrawGPUPrimitives(pass, uint32_t(span[0] - from), 1, uint32_t(from), 0);
+            from = std::max(from, span[0] + span[1]);
+        }
+        if (end > from)
+            SDL_DrawGPUPrimitives(pass, uint32_t(end - from), 1, uint32_t(from), 0);
         drawn = end;
     };
     // The shadows are laid before the vertex they are given, ahead of any
@@ -2235,6 +2252,8 @@ struct Context::State {
     CardTransformPass placement;
     bool placement_tried{};
     std::vector<CardPlacement> placement_list{};
+    /// Graphics packs' shaders, released before the device in resources.
+    PackShaderResources pack;
 };
 
 Context::Context() : state(std::make_unique<State>()) {
@@ -2853,6 +2872,7 @@ Result render(
         if (!resources.pipeline)
             return fail("Create live GPU pipeline");
         state.pipeline_samples = samples;
+        describe_scene_pipeline(state.pack, resources.device, pipeline_info);
         make_light_surface_pipeline(state.lights, resources.device, pipeline_info);
         if (!make_model_pipelines(
                 state.models, resources.device, pipeline_info, state.lights.surface_shader
@@ -3305,6 +3325,43 @@ Result render(
     // ground where the shadows lie among its vertices.
     if (shadowed && !cast_shadows(models_held, *models, resources.command))
         return fail("Begin live GPU shadows");
+
+    // The units graphics packs' shaders draw: compiled for this device on
+    // first use, then left out of the scene's pass and drawn after it, over
+    // the picture it finished, which they read.
+    struct ShadedDraw {
+        SDL_GPUGraphicsPipeline* pipeline{};
+        const PackShadedRange* range{};
+    };
+
+    std::vector<ShadedDraw> shaded_draws;
+    std::vector<std::array<std::size_t, 2>> shaded_spans;
+    if (context.pack_shading) {
+        prepare_pack_shaders(state.pack, resources.device, *context.pack_shading);
+        for (const PackShadedRange& range : context.pack_shaded) {
+            const bool fits =
+                range.first_vertex >= ground_count && range.vertex_count <= vertices.size() &&
+                range.first_vertex <= vertices.size() - range.vertex_count &&
+                range.vertex_count % vertices_per_triangle == 0 &&
+                (shaded_spans.empty() || range.first_vertex - ground_count >=
+                                             shaded_spans.back()[0] + shaded_spans.back()[1]);
+            if (!fits || context.pack_shading->state(range.shader) !=
+                             present::shader_packs::ShaderState::ready)
+                continue;
+            SDL_GPUGraphicsPipeline* const shaded_pipeline =
+                pack_pipeline(state.pack, range.shader);
+            if (!shaded_pipeline)
+                continue;
+            shaded_draws.push_back({shaded_pipeline, &range});
+            shaded_spans.push_back({range.first_vertex - ground_count, range.vertex_count});
+        }
+    }
+    SDL_GPUTexture* const behind =
+        shaded_draws.empty() ? nullptr : behind_picture(state.pack, render_width, render_height);
+    if (!behind) {
+        shaded_draws.clear();
+        shaded_spans.clear();
+    }
     SDL_GPUColorTargetInfo colour_target{};
     colour_target.texture = resources.colour;
     colour_target.clear_color.a = 1;
@@ -3324,6 +3381,18 @@ Result render(
     depth_target.store_op = SDL_GPU_STOREOP_DONT_CARE;
     depth_target.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
     depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    // With shaded units the scene's pass keeps its colour and depth for the
+    // pass that draws them, and its picture so far goes to `behind`.
+    const SDL_GPUColorTargetInfo finished_colour = colour_target;
+    if (behind) {
+        depth_target.store_op = SDL_GPU_STOREOP_STORE;
+        if (samples > 1) {
+            colour_target.store_op = SDL_GPU_STOREOP_RESOLVE_AND_STORE;
+            colour_target.resolve_texture = behind;
+        } else {
+            colour_target.store_op = SDL_GPU_STOREOP_STORE;
+        }
+    }
     std::array<float, 56> camera{};
     namespace appearance = renderer_water_appearance;
     const std::array coefficients{
@@ -3459,9 +3528,83 @@ Result render(
         models_held.marker_pipeline,
         marker_runs,
         lay,
-        shadowed ? models->shadow_vertex : 0
+        shadowed ? models->shadow_vertex : 0,
+        shaded_spans
     );
     SDL_EndGPURenderPass(pass);
+    if (behind) {
+        if (samples <= 1) {
+            SDL_GPUCopyPass* const behind_copy = SDL_BeginGPUCopyPass(resources.command);
+            if (!behind_copy)
+                return fail("Begin live GPU copy behind pack shaders");
+            SDL_GPUTextureLocation from{};
+            from.texture = resources.colour;
+            SDL_GPUTextureLocation to{};
+            to.texture = behind;
+            SDL_CopyGPUTextureToTexture(
+                behind_copy, &from, &to, render_width, render_height, 1, false
+            );
+            SDL_EndGPUCopyPass(behind_copy);
+        }
+        SDL_GPUColorTargetInfo shaded_colour = finished_colour;
+        shaded_colour.load_op = SDL_GPU_LOADOP_LOAD;
+        SDL_GPUDepthStencilTargetInfo shaded_depth = depth_target;
+        shaded_depth.load_op = SDL_GPU_LOADOP_LOAD;
+        shaded_depth.store_op = SDL_GPU_STOREOP_DONT_CARE;
+        if (!shadowed) {
+            // The shaders' stage declares the shadows' block before its own.
+            const std::array<float, 8> no_shadows{};
+            SDL_PushGPUFragmentUniformData(
+                resources.command, 1, no_shadows.data(), sizeof(no_shadows)
+            );
+        }
+        pass = SDL_BeginGPURenderPass(resources.command, &shaded_colour, 1, &shaded_depth);
+        if (!pass)
+            return fail("Begin live GPU pack shaders");
+        if (tile_window && !shift_tile) {
+            const float scale = float(supersample);
+            const SDL_GPUViewport viewport{
+                -float(context.tile_origin_x) * scale,
+                -float(context.tile_origin_y) * scale,
+                placed_width * scale,
+                placed_height * scale,
+                0.0F,
+                1.0F
+            };
+            SDL_SetGPUViewport(pass, &viewport);
+        }
+        const SDL_GPUBufferBinding shaded_vertices{resources.vertices, 0};
+        // The standard stage's samplers, the frame's sun mask among them,
+        // then the picture behind the units for `oa_scene`.
+        const std::array<SDL_GPUTextureSamplerBinding, present::shader_packs::stage_samplers>
+            shaded_samplers{
+                {{resources.atlas, resources.sampler},
+                 {resources.atlas, resources.linear_sampler},
+                 {resources.sun_bound, resources.sampler},
+                 {behind, resources.linear_sampler}}
+        };
+        for (const ShadedDraw& draw : shaded_draws) {
+            SDL_BindGPUGraphicsPipeline(pass, draw.pipeline);
+            SDL_BindGPUVertexBuffers(pass, 0, &shaded_vertices, 1);
+            SDL_BindGPUFragmentSamplers(
+                pass, 0, shaded_samplers.data(), uint32_t(shaded_samplers.size())
+            );
+            SDL_PushGPUFragmentUniformData(
+                resources.command,
+                present::shader_packs::unit_block_binding,
+                draw.range->block.data(),
+                uint32_t(sizeof(draw.range->block))
+            );
+            SDL_DrawGPUPrimitives(
+                pass,
+                uint32_t(draw.range->vertex_count),
+                1,
+                uint32_t(draw.range->first_vertex - ground_count),
+                0
+            );
+        }
+        SDL_EndGPURenderPass(pass);
+    }
     // The surface the lights reach, from the same vertices. A depth cue with
     // no lights still draws it: the cue reads the depth the lights would.
     if ((lit || depth_ready) &&

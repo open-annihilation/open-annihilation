@@ -25,6 +25,7 @@
 #include "oa/data/defs/unit_header.hpp"
 #include "oa/data/defs/unit_records.hpp"
 #include "oa/formats/tdf.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_state/app_modes.hpp"
 
@@ -177,6 +178,18 @@ fs::path Runtime::played_mod_folder() const {
     std::error_code error;
     const fs::path absolute = fs::absolute(folder, error);
     return (error ? folder : absolute).lexically_normal();
+}
+
+std::vector<fs::path> Runtime::played_mod_graphics_packs() const {
+    std::vector<fs::path> folders;
+    // The profile this start was given: a profile Enhanced Mode or Developer
+    // Mode lays over a game without a mod carries no pack.
+    if (options_.mod_profile == nullptr || options_.mod_profile->bundled_packages.empty())
+        return folders;
+    const fs::path mod = played_mod_folder();
+    for (const std::string& pack : options_.mod_profile->bundled_packages)
+        folders.push_back(mod / oa::platform::path_from_utf8(pack));
+    return folders;
 }
 
 bool Runtime::plays_mod() const noexcept {

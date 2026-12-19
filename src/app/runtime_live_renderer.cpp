@@ -37,6 +37,7 @@
 #include "oa/platform/job_pool.hpp"
 #include "oa/platform/render_probe.hpp"
 #include "live_picture_replacements.hpp"
+#include "live_unit_shading.hpp"
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/formats/graphics_pack/names.hpp"
 
@@ -104,6 +105,10 @@ uint64_t ground_query_frame_digest(const Parts& parts, const Live& live) noexcep
     range(scene.translucent_vertices);
     range(scene.unit_ranges);
     range(scene.translucent_ranges);
+    // A frame no pack's shader draws keeps the digest it had before shaders.
+    if constexpr (requires { scene.shaded_ranges; })
+        if (!scene.shaded_ranges.empty())
+            range(scene.shaded_ranges);
     range(scene.texture_rgba);
     word(scene.texture_width);
     word(scene.texture_height);
@@ -1860,7 +1865,20 @@ bool Runtime::render_live_match_surface() {
             inputs.bottom = prepared.crop[3];
             Parts::begin_root_prefix_bounds(inputs, parts.scene);
             resolve_root_prefix_fallbacks(models, inputs);
-            bind_live_picture_replacements(Parts::legacy, user_folder(), played_map_name());
+            bind_live_picture_replacements(
+                Parts::legacy, user_folder(), played_map_name(), played_mod_graphics_packs()
+            );
+            // Full 3D draws the units the installed packs' shaders choose;
+            // Legacy 3D draws none.
+            if constexpr (Parts::legacy)
+                unbind_live_unit_shading();
+            else
+                inputs.unit_shading = bind_live_unit_shading(
+                    oa::present::gpu_world::bound_drawing_replacements(),
+                    match_->state(),
+                    unit_table_.tables.categories,
+                    match_->rules_view()
+                );
             const bool light_machine =
                 engine_settings_ != nullptr && engine_settings_->light_machine;
             const auto picture_caps =
@@ -2166,6 +2184,10 @@ bool Runtime::render_live_match_surface() {
                 frame.lights = &card_lights;
                 frame.models = &model_draws;
                 frame.depth = depth_ptr;
+                if constexpr (!Parts::legacy) {
+                    parts.gpu.pack_shaded = parts.scene.shaded_ranges;
+                    parts.gpu.pack_shading = oa::present::shader_packs::bound_unit_shading();
+                }
                 typename Parts::Result drawn = Parts::Result::failed;
                 frame.result = &drawn;
                 oa::present::renderer::Hooks hooks;
@@ -4323,7 +4345,9 @@ int Runtime::check_installed_face() {
         switch_accelerated_presentation(true, saved_rung);
         set_full_presentation(true);
         reset_live_renderer();
-        bind_live_picture_replacements(false, user_folder(), played_map_name());
+        bind_live_picture_replacements(
+            false, user_folder(), played_map_name(), played_mod_graphics_packs()
+        );
         render_match_surface();
         if (!full_frame_drawn() || !present_full_match_layers(false)) {
             throw std::runtime_error(

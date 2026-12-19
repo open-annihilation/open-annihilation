@@ -33,7 +33,8 @@ Total Annihilation's standard hacks are listed in the
     [4.4 Saves and settings](#44-saves-and-settings) ·
     [4.5 The badge](#45-the-badge) ·
     [4.6 The .oamod package](#46-the-oamod-package) ·
-    [4.7 Catalogue releases](#47-catalogue-releases)
+    [4.7 Catalogue releases](#47-catalogue-releases) ·
+    [4.8 Packages a mod carries](#48-packages-a-mod-carries)
 - [5. Parameters, defaults and presets](#5-parameters-defaults-and-presets)
   - [5.1 What the registry declares](#51-what-the-registry-declares) ·
     [5.2 Ways to write a limit or hack](#52-ways-to-write-a-limit-or-hack) ·
@@ -162,6 +163,7 @@ optional.
 | `tags` | One to eight tags the Library files the mod under. Each is 1 to 32 bytes of lower-case words of `a`-`z` and `0`-`9` joined by single hyphens, and none is repeated. An empty list is refused: leave the key out instead. | `tags: [balance, ai]` |
 | `supportedGames` | The base games the mod runs with: `totala`, `totala-demo`, `kingdoms` and `kingdoms-demo`, in the order written. Leaving the key out means `[totala]`, or `[kingdoms]` when `requires.base` is `tak-30bb`. An empty list is refused. At most 16 ids, none repeated. A list that is only the other title is refused, and the message names both. | `supportedGames: [totala, totala-demo]` |
 | `requiredExpansions` | Expansions that must be on, such as `core-contingency`, in the order written. Leaving the key out, or writing `[]`, means none. Each one must extend a game in `supportedGames`. At most 16 ids, none repeated. | `requiredExpansions: [core-contingency]` |
+| `bundledPackages` | One to 16 folders inside the mod's folder, each holding one package the mod carries, as package paths in the order written ([4.8](#48-packages-a-mod-carries)). An empty list is refused: leave the key out instead. | `bundledPackages: [graphics/units]` |
 | `requires` | The base game, the registry catalogue and the Open Annihilation the profile runs on. `base` is `ta-3.1c` or `tak-30bb` ([3.7](#37-two-base-games)); leaving it out means `ta-3.1c`. `catalogue` must be `1`. `engine` is a requirement such as `">= 0.8.0"`, quoted. | `requires: {base: ta-3.1c, catalogue: 1, engine: ">= 0.8.0"}` |
 | `author` | Who made the mod: `name`, and optionally `email` | `author: {name: A. Modder}` |
 | `packaging` | Who packaged the profile and the mod's files, when, and how often since: `revision`, `date` and `packager` | `packaging: {revision: 1, date: 2026-10-04, packager: P. Packer}` |
@@ -326,6 +328,10 @@ on:
   ids, is empty when it is `supportedGames`, holds more than 16 ids, repeats
   an id, names an id that is not a base game or an expansion, or names an
   expansion that extends none of the supported games;
+- a `bundledPackages` value that is not a list, is empty, holds more than
+  16 paths, holds a path that is not a package path of 1 to 256 bytes or
+  that contains a colon, or names one folder twice, compared without case
+  ([4.8](#48-packages-a-mod-carries));
 - a missing `author` or `packaging` block, a missing `author.name`,
   `packaging.revision`, `packaging.date` or `packaging.packager`, a
   malformed e-mail address, or a date that is not a calendar day;
@@ -703,6 +709,50 @@ with different bytes: the content-library publish script refuses it.
 A mod whose engine requirement is not met, or whose hacks this Open
 Annihilation does not implement, is listed and cannot be installed. The
 Library shows the mod's homepage and files the mod under its tags.
+
+### 4.8 Packages a mod carries
+
+A mod can carry graphics packs in sub-folders of its own folder.
+`bundledPackages` names each sub-folder by its package path from the mod's
+folder: the folder that holds `oamod.yaml`, which with `--mod FILE` is the
+folder `--mod-dir` names, or else the file's own folder.
+
+```yaml
+bundledPackages: [graphics/units, graphics/terrain]
+```
+
+A package path uses `/` between parts, has no empty, `.` or `..` part, no
+leading slash, no backslash and no colon, and is at most 256 bytes, so a
+path never leaves the mod's folder. The same rules apply to a graphics
+pack's own `file` paths and the folders its `shaders` lists. Two paths
+that differ only in the case of their ASCII letters name the same folder
+and are refused.
+
+Each sub-folder is a graphics pack as the
+[graphics pack standard](graphics-pack-standard.md) describes it, with its
+own `oagfx.yaml`, files and shader folders. A pack's shaders are read
+from their folders in its sub-folder, by the same reader as the shaders of
+a pack in the player's Graphics folder. Nothing is downloaded or installed
+for it.
+
+- **While the mod plays.** The game reads the mod's packs with the packs of
+  the player's Graphics folder. Another mod, or no mod, reads none of them.
+- **Which pack wins a name.** The mod's packs keep their own `priority`. A
+  higher priority wins. At equal priority a pack in the player's Graphics
+  folder wins over the mod's, and a pack the list names later wins over one
+  it names earlier. A player can always override a mod's picture by
+  installing a pack at the same or a higher priority.
+- **A pack that cannot be used.** A folder that holds no readable
+  `oagfx.yaml`, a pack for another game, and a picture, model or shader that
+  cannot be read are passed over alone, with the line the graphics pack
+  standard gives. The mod still plays.
+- **Hashes.** `bundledPackages` is not part of the effective profile. It
+  changes neither the sim hash nor the full hash, so a save, a recording and
+  a network game compare the same with a mod's packs or without them.
+- **Installing and removing.** The packs are files of the mod's folder. A
+  `.oamod` package, or a folder, brings them with the mod, and removing the
+  mod removes them. The Library's details of a mod that carries packs show
+  how many under **Graphics**.
 
 ## 5. Parameters, defaults and presets
 
@@ -1340,6 +1390,8 @@ change it, so two profiles that mean the same thing hash the same.
   `requires`, `author`, `packaging`, the settings block,
   strings, media, the visual
   hacks and every view value.
+
+`bundledPackages` is in neither form, so neither hash reads it.
 
 The sim hash identifies the base game separately from the catalogue.
 Kingdoms includes `"base":"tak-30bb"` at the top level of the sim input.

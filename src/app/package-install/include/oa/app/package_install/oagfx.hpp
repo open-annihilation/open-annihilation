@@ -26,7 +26,8 @@ inline constexpr std::string_view graphics_folder_name = "Graphics";
 /// The most bytes of one model file. A larger file is refused.
 inline constexpr uint64_t most_model_bytes = uint64_t{256} << 20;
 
-/// The most bytes of the surface shader. A larger file is refused.
+/// The most bytes of a file in a shader folder: its manifest or a source.
+/// A larger file is refused.
 inline constexpr uint64_t most_shader_bytes = uint64_t{256} << 10;
 
 /// Reads an oagfx package's manifest, checks the files it may hold, that a

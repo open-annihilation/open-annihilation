@@ -2283,6 +2283,110 @@ void model_key_walls_and_cloak() {
     OA_CHECK(std::abs(fixture.scene.vertices[range_of(8).first_vertex].opacity - 0.5F) < tolerance);
 }
 
+/// A unit a graphics pack's shader draws is held back with the translucent
+/// units and listed with its range and the inputs its shader reads: one
+/// cloaked unit taken by a cloak shader, one hit unit by a flash shader.
+/// Until the renderer has compiled them, neither is listed and the hit unit
+/// is drawn where it was.
+void model_pack_shading() {
+    Fixture fixture;
+    namespace models = oa::formats::objects3d;
+    namespace drawing = oa::present::model;
+    namespace shaders = oa::present::shader_packs;
+    auto source = std::make_shared<models::Model>();
+    source->objects.resize(1);
+    constexpr int32_t fixed = models::kThreeDoUnitsPerWorldUnit;
+    source->objects[0].vertices = {{0, 0, 0}, {fixed, 0, 0}, {0, fixed, 0}};
+    source->objects[0].primitives.resize(1);
+    source->objects[0].primitives[0].vertex_indices = {0, 1, 2};
+    auto instance = oa::sim::model_runtime::make_instance(source);
+    instance.rebuild_transforms();
+    drawing::PreparedModel solid{};
+    solid.objects.resize(1);
+    solid.objects[0].primitives.resize(1);
+    solid.objects[0].primitives[0].flags = drawing::primitive_colored;
+    solid.objects[0].primitives[0].color = alternate_index;
+    drawing::ModelState state{};
+    state.image = oa::present::create_sprite(8, 8);
+    oa::Unit cloaked{};
+    cloaked.position = {8 * fixed, 0, 8 * fixed};
+    cloaked.id = 7;
+    cloaked.type_index = 1;
+    cloaked.health = 300;
+    cloaked.owner_index = 2;
+    cloaked.state_flags = OA_UNIT_STATE_CLOAKED;
+    oa::Unit hit = cloaked;
+    hit.id = 8;
+    hit.state_flags = 0;
+    hit.damage_countdown = 0x3c;
+    hit.position.x += 2 * fixed;
+    fixture.draws.models.resize(2);
+    for (std::size_t index = 0; index < 2; ++index) {
+        auto& draw = fixture.draws.models[index];
+        draw.model.instance = &instance;
+        draw.model.prepared = &solid;
+        draw.model.state = &state;
+        draw.plan.linked.drawn = true;
+    }
+    fixture.draws.models[0].model.unit = &hit;
+    fixture.draws.models[1].model.unit = &cloaked;
+    fixture.inputs.owner_colors[2] = {255, 0, 51};
+    fixture.inputs.tick = 60;
+
+    shaders::UnitShading shading;
+    std::vector<shaders::InstalledShader> installed(2);
+    installed[0].priority = 1;
+    installed[0].shader.manifest.draws = shaders::Draws::cloaked;
+    installed[1].shader.manifest.draws = shaders::Draws::damaged;
+    shading.set_shaders(std::move(installed));
+    std::vector<shaders::TypeFacts> facts(2);
+    facts[1] = {shaders::name_number("arm"), shaders::name_number("armpw"), 600};
+    shading.set_types(std::move(facts), {}, nullptr, nullptr);
+    fixture.inputs.unit_shading = &shading;
+
+    const auto range_of = [&](uint16_t id) {
+        for (const auto& range : fixture.scene.unit_ranges)
+            if (range.unit_id == id)
+                return range;
+        return live::UnitRange{};
+    };
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    OA_CHECK(fixture.scene.shaded_ranges.empty());
+    OA_CHECK(range_of(8).first_vertex < range_of(7).first_vertex);
+
+    shading.set_state(0, shaders::ShaderState::ready);
+    shading.set_state(1, shaders::ShaderState::ready);
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    const auto& shaded = fixture.scene.shaded_ranges;
+    OA_CHECK(shaded.size() == 2);
+    if (shaded.size() != 2)
+        return;
+    // Both held back, in the plan's order, after the opaque scene.
+    OA_CHECK(shaded[0].first_vertex == range_of(8).first_vertex);
+    OA_CHECK(shaded[0].vertex_count == 3);
+    OA_CHECK(shaded[0].shader == 1);
+    OA_CHECK(shaded[1].first_vertex == range_of(7).first_vertex);
+    OA_CHECK(shaded[1].shader == 0);
+    OA_CHECK(shaded[1].first_vertex == shaded[0].first_vertex + 3);
+    OA_CHECK(fixture.scene.vertices[shaded[0].first_vertex].opacity == 1);
+    OA_CHECK(std::abs(fixture.scene.vertices[shaded[1].first_vertex].opacity - 0.5F) < tolerance);
+    // The block: team colour, health 300 of 600, finished, the hit a
+    // quarter of its countdown ago, two seconds in, then cloaked, side and
+    // name.
+    const auto& hit_block = shaded[0].block;
+    OA_CHECK(hit_block[0] == std::bit_cast<uint32_t>(1.0F));
+    OA_CHECK(hit_block[2] == std::bit_cast<uint32_t>(0.2F));
+    OA_CHECK(hit_block[4] == std::bit_cast<uint32_t>(0.5F));
+    OA_CHECK(hit_block[5] == std::bit_cast<uint32_t>(1.0F));
+    OA_CHECK(hit_block[6] == std::bit_cast<uint32_t>(0.25F));
+    OA_CHECK(hit_block[7] == std::bit_cast<uint32_t>(2.0F));
+    OA_CHECK(hit_block[8] == 0);
+    OA_CHECK(hit_block[10] == shaders::name_number("ARM"));
+    OA_CHECK(hit_block[11] == shaders::name_number("ARMPW"));
+    OA_CHECK(shaded[1].block[8] == 1);
+    OA_CHECK(shaded[1].block[6] == 0);
+}
+
 /// Team textures share only matching frames, and the next build observes edits.
 void model_material_lifetime() {
     Fixture fixture;
@@ -12498,6 +12602,7 @@ int main() {
     directional_preview_scan();
     preview_sweep_hides_far_faces();
     model_key_walls_and_cloak();
+    model_pack_shading();
     model_material_lifetime();
     animated_frames_follow_classic_tiers();
     terrain_decals();

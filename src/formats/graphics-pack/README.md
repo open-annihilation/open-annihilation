@@ -16,7 +16,9 @@ library `oa-formats-graphics-pack`.
   does not name is refused. `supportedGames` and `requiredExpansions` are read
   by the shared content-needs reader. `supportedGames` left out means `totala`.
   `requiredExpansions` left out means none. A file
-  or shader path that contains a colon is refused. An `original` must already
+  or shader folder path that contains a colon is refused. `shaders` lists at
+  most 16 folders, each an OAShader with its `oashader.yaml`, which
+  `oa::present::shader_packs` reads. An `original` must already
   be the stored name the picture asks for. A `suns` entry is the played map's
   stored name and a direction of three whole numbers from 0 to 255, 128 at
   zero. The example pack names no sun. An `effects` list names at most five
@@ -40,7 +42,9 @@ not build a lookup.
 
 `examples/example-units` is one pack for the base game. `make_example.py`
 beside it draws five 64×64 face textures and one glTF binary whose nodes
-carry the commander's piece names. The shader text is stored and is not run.
+carry the commander's piece names. `shaders/predator-cloak` and
+`shaders/damage-flash` are the two reference OAShaders, Predator Cloak and
+Damage Flash, each with its manifest.
 
 ## Tests
 

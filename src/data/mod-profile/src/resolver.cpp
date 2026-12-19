@@ -13,6 +13,8 @@
 #include "oa/data/content_bundles/content_needs.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
+#include "oa/formats/graphics_pack/names.hpp"
+#include "oa/formats/oamut/shared.hpp"
 
 #ifndef OA_ENGINE_VERSION
 #error                                                                                             \
@@ -89,7 +91,7 @@ using registry::ValueSpec;
 using registry::ValueType;
 
 /// The top-level keys a profile may hold.
-constexpr std::array<std::string_view, 21> top_keys{
+constexpr std::array<std::string_view, 22> top_keys{
     "oamod",
     "id",
     "name",
@@ -111,6 +113,7 @@ constexpr std::array<std::string_view, 21> top_keys{
     "settings",
     "supportedGames",
     "requiredExpansions",
+    "bundledPackages",
 };
 /// The top-level keys whose values the effective profile carries as written.
 /// None of them enters the sim hash except oamod. supportedGames and
@@ -561,6 +564,7 @@ class Resolver {
             return;
         check_package_keys(root);
         check_content_needs(root);
+        check_bundled_packages(root);
         check_author(root);
         check_packaging(root);
         for (const Node& entry : root.children) {
@@ -764,6 +768,82 @@ class Resolver {
             const Node* games = formats::oamod::find_entry(root, "supportedGames");
             error(games != nullptr ? games->position : TextPosition{}, "supportedGames", refusal);
         }
+    }
+
+    /// Checks bundledPackages, when the profile has it: a list of 1 to
+    /// max_bundled_packages package paths of folders inside the mod's folder,
+    /// each at most as long as a graphics pack's own file path, with no colon,
+    /// and none naming the same folder as an earlier one under the fold a
+    /// pack's file paths use. The list is kept for the profile; it is not part of the
+    /// effective profile, so neither hash reads it.
+    ///
+    /// @param root the profile's top-level mapping
+    void check_bundled_packages(const Node& root) {
+        const Node* packs = formats::oamod::find_entry(root, "bundledPackages");
+        if (packs == nullptr)
+            return;
+        const std::string most = std::to_string(max_bundled_packages);
+        if (packs->kind != NodeKind::sequence) {
+            error(
+                packs->position,
+                "bundledPackages",
+                "bundledPackages must be a list of 1 to " + most + " package paths"
+            );
+            return;
+        }
+        if (packs->children.empty()) {
+            error(
+                packs->position,
+                "bundledPackages",
+                "bundledPackages must list 1 to " + most + " packages; leave the key out instead"
+            );
+            return;
+        }
+        if (packs->children.size() > max_bundled_packages) {
+            error(
+                packs->position,
+                "bundledPackages",
+                "bundledPackages lists " + std::to_string(packs->children.size()) +
+                    " packages; at most " + most
+            );
+            return;
+        }
+        namespace names = formats::graphics_pack;
+        const std::string longest = std::to_string(names::max_archive_name_bytes);
+        std::vector<std::string> read;
+        bool passed = true;
+        for (size_t index = 0; index < packs->children.size(); ++index) {
+            const Node& item = packs->children[index];
+            const std::string path = "bundledPackages[" + std::to_string(index) + "]";
+            if (item.kind == NodeKind::string && item.text.find(':') != std::string::npos) {
+                // A colon is refused before the path is joined onto a folder.
+                error(item.position, path, path + " must not contain a colon");
+                passed = false;
+                continue;
+            }
+            if (item.kind != NodeKind::string || !formats::oamut::shared::package_path(item.text) ||
+                item.text.size() > names::max_archive_name_bytes) {
+                error(
+                    item.position,
+                    path,
+                    path + " must be a package path of 1 to " + longest + " bytes"
+                );
+                passed = false;
+                continue;
+            }
+            const bool repeated =
+                std::any_of(read.begin(), read.end(), [&item](const std::string& earlier) {
+                    return names::archive_names_equal(earlier, item.text);
+                });
+            if (repeated) {
+                error(item.position, path, path + " repeats " + item.text);
+                passed = false;
+                continue;
+            }
+            read.push_back(item.text);
+        }
+        if (passed)
+            bundled_packages_ = std::move(read);
     }
 
     /// Checks that a block is a mapping of known keys, and reports each other key.
@@ -2236,6 +2316,7 @@ class Resolver {
         }
         resolution.profile.supported_games = content_needs_.supported_games;
         resolution.profile.required_expansions = content_needs_.required_expansions;
+        resolution.profile.bundled_packages = bundled_packages_;
         resolution.profile.registry_seeds = seeds_;
         fill_records(effective, resolution.profile);
         if (!resolution.profile.kingdoms) {
@@ -2483,6 +2564,8 @@ class Resolver {
 
     Value meta_{make_map()};
     oa::data::content_bundles::ContentNeeds content_needs_{};
+    /// The profile's bundledPackages, when the whole list passed.
+    std::vector<std::string> bundled_packages_{};
     std::array<std::vector<std::pair<std::string, Value>>, 8> given_values_{};
     std::vector<WrittenEntry> written_limits_{};
     std::vector<WrittenEntry> written_hacks_{};

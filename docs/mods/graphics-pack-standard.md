@@ -3,7 +3,9 @@
 A graphics pack replaces pictures and models the game draws. It does not
 change the simulation, a saved game, or what network play compares. The
 manifest is `oagfx.yaml`. The package kind is `oagfx`, the file extension is
-`.oagfx`, and an installed pack lives in the Graphics folder.
+`.oagfx`, and an installed pack lives in the Graphics folder. A mod can
+also carry packs in sub-folders of its own
+([A pack inside a mod](#a-pack-inside-a-mod)).
 
 The file is the same strict YAML a mod profile uses, but longer: UTF-8, at
 most 8 MiB and 524288 values (scalars, mappings and lists), one document, no anchors, aliases, tags, merge keys or block scalars. A `#`
@@ -32,7 +34,7 @@ The reader refuses a key this standard does not name. There is no `game` key.
 | `materials` | no | a list of at most 4096 materials |
 | `suns` | no | a list of at most 4096 suns |
 | `effects` | no | a list of at most 5 whole-picture effects |
-| `shader` | no | one package path ending in `.glsl` |
+| `shaders` | no | a list of at most 16 folders, each holding one [shader](#shaders) |
 
 `supportedGames` names `totala`, `totala-demo`, `kingdoms` and
 `kingdoms-demo`, in the order written. An empty list is refused. At most 16
@@ -202,12 +204,12 @@ the byte budget but does not divide 4, so the store keeps scale 2.
 
 ## A file path
 
-A `file` or `shader` path is a package path: `/` separates parts, no part is
-empty, `.` or `..`, no leading slash and no `\`, and the path is at most 256
-bytes. A colon is refused. `C:/x` is not a package path, and it is refused
-before any install joins the path onto a folder. `shader` ends in `.glsl`.
-File paths are unique under the same folding as a stored name, and the
-shader path is unique against them.
+A `file` path, or a folder `shaders` lists, is a package path: `/`
+separates parts, no part is empty, `.` or `..`, no leading slash and no
+`\`, and the path is at most 256 bytes. A colon is refused. `C:/x` is not a
+package path, and it is refused before any install joins the path onto a
+folder. File paths are unique under the same folding as a stored name, and
+each shader folder is unique against them and against the other folders.
 
 ## Picture bytes
 
@@ -305,12 +307,185 @@ vertices of one primitive, 262144 vertices in the file, 786432 indices,
 1048576 elements in one accessor, a JSON chunk of 4 MiB and 262144 JSON
 values. A JSON number is rounded to the nearest step, ties to even.
 
-## The shader
+## Shaders
 
-`shader` is reserved. The text is stored and is not run. This build does
-not compile it. It is given no stage, no shading-language version, and no
-names it may use. The path still has to be a package path ending in `.glsl`,
-and the file is at most 256 KiB. An author may leave the key out.
+A shader changes how Full 3D colours a unit, fragment by fragment, on the
+graphics card. It is an OAShader: a folder holding a manifest,
+`oashader.yaml`, and one GLSL source file beside it. A pack lists its
+shader folders under `shaders`, in the order it prefers them. The folder is
+the whole shader: the same folder, unchanged, is what a mod carries in a
+sub-folder of its own, and what a standalone `.oashader` package will hold.
+The engine finds a shader by its folder and its manifest, whoever holds the
+folder.
+
+### The manifest
+
+`oashader.yaml` is the same strict YAML as `oagfx.yaml`, at most 64 KiB and
+256 values. A key this table does not name is refused.
+
+| Key | Required | What it holds |
+| --- | --- | --- |
+| `oashader` | yes | `1` |
+| `id` | yes | lower-case kebab-case, 1 to 64 bytes |
+| `name` | yes | 1 to 64 bytes on one line |
+| `version` | yes | a version in quotes, such as `"1.0"` |
+| `author` | yes | a mapping; `name` is required and `email` is optional |
+| `licence` | yes | 1 to 2000 bytes; a line feed is allowed |
+| `description` | no | 1 to 2000 bytes; a line feed is allowed |
+| `stage` | yes | `unit`, the only stage this standard defines |
+| `draws` | no | which units it draws: `all`, `cloaked`, `damaged` or `unfinished`; the default is `all` |
+| `source` | yes | the source's file name beside the manifest: lower case, `a`-`z`, `0`-`9`, `-`, `_` and `.`, ending in `.glsl`, at most 64 bytes |
+| `inputs` | no | the [inputs](#inputs) the source reads, each named once; leave the key out for none |
+
+`draws` picks the units: `cloaked` a unit drawn cloaked, `damaged` a unit
+hit within the last eight seconds (while `oa_damage` is above 0),
+`unfinished` a unit still being built, and `all` every unit.
+
+### The unit stage
+
+The source is GLSL 4.50, core profile, as Vulkan takes it. It is the body of
+a fragment stage: the engine writes the version line, every input and
+output, and `main`. The source defines one function, which is its entry
+point:
+
+```glsl
+vec4 oa_unit_colour(vec4 standard);
+```
+
+It runs once for each fragment of a unit the shader draws. `standard` is the
+colour the game's own look gives that fragment, lit, tinted under water and
+faded by fog as the scene draws it, with straight alpha: the picture's
+coverage times the unit's opacity, which is 0.5 for a cloaked unit. The
+function returns the fragment's colour, red, green, blue and alpha from 0
+to 1, straight alpha, blended over the picture as the scene blends: the
+colour times alpha, plus the picture times one minus alpha. A fragment the
+standard look leaves clear is never handed to the function. `discard` draws
+nothing at that fragment.
+
+The source may also declare its own functions, constants and `#define`s.
+Each of these is refused, with the file and line named:
+
+- a byte that is not printable ASCII, tab, line feed or carriage return,
+  in a comment too;
+- a directive other than `#define`, `#undef`, `#if`, `#ifdef`, `#ifndef`,
+  `#elif`, `#else` and `#endif`;
+- the qualifiers `layout`, `uniform`, `buffer`, `shared`, `attribute` and
+  `varying`, and `in`, `out` or `inout` outside a function's parameters;
+- a `gl_` name other than `gl_FragCoord` and `gl_FrontFacing`;
+- a name beginning `oa_` or `OA_` that this section does not define, and an
+  input that `inputs` does not list;
+- more than 32 tags in `OA_TAG`;
+- a source with no `oa_unit_colour`, a source larger than 256 KiB, and an
+  empty one.
+
+The source is then compiled twice. First against the names below alone, so
+that a name this standard does not define is refused at the source's own
+line. Then inside the game's own unit stage, where a name that the game's
+stage already uses, such as a function of its own, is refused at the line
+that declares it.
+
+### Inputs
+
+Each input is a name the source reads. It is read from the unit as the
+picture draws it, and nothing a shader does is written back.
+
+| Input (`inputs`) | Name | Type | What it holds |
+| --- | --- | --- | --- |
+| `health` | `oa_health` | `float` | health over the unit type's maximum, 0 to 1 |
+| `build` | `oa_build` | `float` | build progress, 0 to 1; 1 once finished |
+| `cloaked` | `oa_cloaked` | `bool` | the unit is drawn cloaked |
+| `veterancy` | `oa_veterancy` | `uint` | the veterancy level under the match's veterancy rule; with 3.1c's, a level per 5 kills |
+| `team-colour` | `oa_team_colour` | `vec3` | the owner's colour, red, green and blue, 0 to 1, as the radar draws the owner |
+| `side` | `oa_side` | `uint` | the number of the unit type's side (`OA_SIDE`) |
+| `unit-name` | `oa_unit_name` | `uint` | the number of the unit type's name, as its unit file names it (`OA_NAME`) |
+| `tags` | `oa_tags` | `uint` | bit n is set when the unit type holds the source's tag n (`OA_TAG`) |
+| `damage` | `oa_damage` | `float` | 1 at a hit, falling to 0 over eight seconds of match time |
+| `time` | `oa_time` | `float` | seconds of match time; still while the game is paused |
+| `world` | `oa_world` | `vec3` | the fragment's place in the world, in map pixels: x east, height, z |
+| `screen` | `oa_screen`, `oa_texel` | `vec2` | the fragment's place in the picture, 0 to 1 from the top left, and one picture pixel in those units |
+| `scene` | `oa_scene` | `sampler2D` | the picture as drawn before the units shaders draw, read at `oa_screen` for what lies behind the unit |
+
+A string cannot reach GLSL, so a side, a unit name and a tag reach it as
+numbers. `OA_NAME(name)` and `OA_SIDE(name)` are written in the source as
+the number of that name: 32-bit FNV-1a over its bytes, with ASCII letters
+folded to lower case, which `oa_unit_name` and `oa_side` hold for the unit.
+`OA_NAME(armcom)` matches the Arm commander, `OA_SIDE(core)` a Core unit.
+`OA_TAG(name)` is written as the bit of that tag. The tags are the
+categories a unit type's file lists (`KBOT`, `SHIP`, `LEVEL1` and the
+rest), matched without regard to case; the first tag the source names is
+bit 0, the next new one bit 1, up to 32. A name in a macro is letters,
+digits, `_` and `-`, 1 to 64 bytes.
+
+```glsl
+bool commander_kbot() {
+    return oa_unit_name == OA_NAME(armcom) || (oa_tags & OA_TAG(kbot)) != 0u;
+}
+```
+
+A shader is handed only units the picture draws, as the player sees them:
+a unit the fog or the player's sight hides is not drawn and not shaded, and
+an enemy's cloaked unit that the player cannot see is not drawn at all.
+
+### How a unit is drawn with a shader
+
+A unit a shader draws leaves the graphics card's model path and is drawn
+from the frame's vertices, held back with the translucent units. After the
+rest of the scene, the picture so far is copied to `oa_scene`, and then each
+shaded unit is drawn over it, its depth tested against the scene. A unit no
+ready shader draws is drawn exactly as with no pack installed.
+
+### Several shaders
+
+One shader draws a unit. It is the first, in the order below, that has
+compiled and whose `draws` takes the unit:
+
+1. the pack with the higher `priority` first;
+2. equal priorities, the pack installed later first;
+3. within one pack, the shader listed first under `shaders` first.
+
+The others are not run on that unit. A shader that does not take a unit
+leaves it to the next: with Predator Cloak (`draws: cloaked`) above Damage
+Flash (`draws: damaged`), a cloaked unit shimmers and a damaged visible unit
+flashes.
+
+Why one: a shader replaces a unit's colour, and two in a row would each need
+to know what the other leaves, which the standard cannot promise. One winner
+is the rule pictures, models, suns and effects already follow between packs,
+so an author can tell which shader a player sees, and a unit costs one
+extra draw at most.
+
+### Where shaders run
+
+Full 3D compiles each shader on the machine that runs it, the first time it
+draws, for the graphics interface it draws with: SPIR-V for Vulkan, and
+Metal shading language 2.1 for Metal. Software, Hardware 2D and Legacy 3D
+never run a shader and draw as they do without one, and a machine that never
+reaches Full 3D never compiles one. Kingdoms' Full 3D does not yet draw
+units on the graphics card, so a Kingdoms pack's shaders are read and
+checked but not run. A build made without the shader compiler refuses every
+shader with one line in the log.
+
+A shader that cannot be read or checked when the pack is read, or that does
+not compile, is passed over alone with a line in the game's log, `graphics
+pack PACK: PART: WHY`, where PART is the shader's folder or id and WHY names
+the file and line. Its units keep the game's own look, including the
+standard cloak, and every other shader, picture and model of the pack still
+draws.
+
+A shader changes no simulation result, saved game, or what network play
+compares: it reads what the picture draws and writes only the picture.
+
+### The reference shaders
+
+The example pack carries the first two OAShaders, for authors to start
+from:
+
+- `shaders/predator-cloak`, Predator Cloak (`draws: cloaked`): a cloaked
+  unit is drawn as a shimmer that bends the picture behind it, so that it is
+  nearly invisible, in place of the standard cloak.
+- `shaders/damage-flash`, Damage Flash (`draws: damaged`): a unit throbs a
+  little brighter, toward warm white, as it takes damage, and is back to its
+  own look within about two seconds.
 
 ## Assets
 
@@ -433,10 +608,33 @@ matches of the same kind, priority and then install order decide.
 A picture that claims programmable materials is what reads an installed pack
 into a lookup. With that claim off, resolving a name allocates nothing.
 
+## A pack inside a mod
+
+A mod profile's `bundledPackages` names sub-folders of the mod's folder by
+package path, the same kind of path as a pack's `file` paths and the
+folders its `shaders` lists
+([the OAMOD standard](oamod-standard.md#48-packages-a-mod-carries)). Each
+sub-folder is a pack under this standard: its own `oagfx.yaml`, its files
+and its shader folders, read from that sub-folder. Every rule above holds
+for it, including what a pack may not carry.
+
+The game reads a mod's packs only while that mod plays, with the packs of
+the player's Graphics folder. The mod's packs are read first, in the order
+the profile names them, and the Graphics folder's after them. So a higher
+priority wins a name; at equal priority a pack in the Graphics folder wins
+over the mod's, and a pack the mod names later wins over one it names
+earlier. A pack's shaders are read from their folders as an installed
+pack's are, and the rule for [several shaders](#several-shaders) chooses
+among them.
+
+A sub-folder with no readable `oagfx.yaml` is passed over with the line in
+[When a pack cannot be read](#when-a-pack-cannot-be-read), naming the
+sub-folder, and the mod's other packs still draw.
+
 ## Network play
 
 A graphics pack is not part of presence, the simulation hash, or the unit
-table. A catalogue entry of kind `oagfx` carries neither `sim_hash` nor `hacks`.
+table. A pack a mod carries is not part of the mod's sim hash or full hash. A catalogue entry of kind `oagfx` carries neither `sim_hash` nor `hacks`.
 
 ## The example
 
@@ -445,5 +643,5 @@ This tree ships one pack at
 it draws five 64×64 pictures and one glTF binary. The pictures replace
 `armpanel3`, `corve01b`, `armpanel2`, `armpanel1` and `graynoise3`. The model
 replaces `objects3d/armcom.3do`, and its nodes carry the commander's piece
-names. The shader file is stored and is not run. The bytes are original work
+names. Its two shader folders are the [reference shaders](#the-reference-shaders). The bytes are original work
 under the same licence as the engine. The script does not read a game's files.

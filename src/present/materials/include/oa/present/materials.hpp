@@ -13,6 +13,7 @@
 #pragma once
 
 #include "oa/formats/graphics_pack/names.hpp"
+#include "oa/present/shader_packs/unit_shading.hpp"
 
 #include <array>
 #include <cstddef>
@@ -598,6 +599,28 @@ class Lookup {
     /// @return the sun, or a record with `present` false
     [[nodiscard]] SunRecord sun(std::string_view map) const;
 
+    /// Installs one pack's shaders, read and checked, in the order the pack
+    /// lists them.
+    ///
+    /// The list replaces that pack's earlier list; an empty list drops it.
+    /// Every pack's list is kept:
+    /// which shader draws a unit is UnitShading's rule. Shaders add no
+    /// picture bytes. A pack id longer than 64 bytes is refused.
+    ///
+    /// @param shaders the pack's shaders, first listed first
+    /// @param source which pack they belong to
+    /// @return whether the list was installed, replaced an earlier one, or refused
+    [[nodiscard]] InstallResult
+    install_shaders(std::vector<shader_packs::Shader> shaders, AssetSource source = {});
+
+    /// Every installed shader with its pack's priority and install order:
+    /// a pack installed later has a larger order, and within a pack the
+    /// shader listed first has the larger order, so that it comes first
+    /// among equals.
+    ///
+    /// @return the shaders, in install order
+    [[nodiscard]] std::vector<shader_packs::InstalledShader> installed_shaders() const;
+
     /// The whole-picture effects the winning pack installed.
     ///
     /// With no list installed, this returns before it walks the packs.
@@ -778,6 +801,8 @@ class Lookup {
         surfaces_{};
     std::unordered_map<std::string, std::vector<SunSource>, ArchiveHash, ArchiveEqual> suns_{};
     std::vector<EffectSource> effects_{};
+    /// Each pack's shaders, with their order (installed_shaders).
+    std::vector<shader_packs::InstalledShader> shaders_{};
 };
 
 /// A lookup when the picture that is drawing can use one, and otherwise nothing.

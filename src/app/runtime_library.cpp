@@ -3086,6 +3086,7 @@ library::Inputs Runtime::library_inputs() {
                 if (read.kind == package_install::FolderKind::package) {
                     shown.supported_games = read.supported_games;
                     shown.required_expansions = read.required_expansions;
+                    shown.bundled_packages = read.bundled_packages;
                 }
             }
             shown.playing = package_target_in_use(package_install::mod_kind(), path);

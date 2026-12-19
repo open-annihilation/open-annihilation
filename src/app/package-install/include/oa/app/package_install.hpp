@@ -285,6 +285,9 @@ struct InstalledPackage {
     std::vector<std::string> supported_games{};
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
+    /// How many packages a mod's bundledPackages lists, each a graphics pack
+    /// inside its folder; 0 for every other kind and when it lists none.
+    std::size_t bundled_packages{};
 };
 
 /// Tells whether two reads of a folder found the same: kind, id, version

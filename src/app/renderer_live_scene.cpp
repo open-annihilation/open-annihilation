@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "renderer_live_scene.hpp"
+#include "pack_unit_state.hpp"
 #include "ground_index.hpp"
 #include "bench_timers.hpp"
 #include "renderer_live_camera.hpp"
@@ -6685,6 +6686,7 @@ bool plan_unit_details(
         if (draw.on_map || draw.stand_in >= 0 || unit->id == 0 ||
             (unit->flags & OA_UNIT_FLAG_BUILDING) != 0 || unit->build_remaining != 0 ||
             (unit->state_flags & model::unit_state_cloaked) != 0 || in.translucent_units ||
+            (in.unit_shading != nullptr && in.unit_shading->draws(pack_unit_state(*unit))) ||
             unit->attach_parent != 0 || unit->attach_first_child != 0 || reflecting ||
             shadow.digger || fog != Fog::seen ||
             (origin[1] < in.sea_level && water_depth(in, origin[0], origin[2]) > 0))
@@ -8376,6 +8378,17 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         constexpr float translucent_opacity = 0.5F;
         const bool translucent =
             in.translucent_units || (unit->state_flags & model::unit_state_cloaked) != 0;
+        // A unit a graphics pack's shader draws is held back with the
+        // translucent ones and drawn from its vertices, never on the card.
+        const auto shading =
+            in.unit_shading != nullptr && !draw.on_map && draw.stand_in < 0 && unit->id != 0
+                ? in.unit_shading->choose(
+                      pack_unit_state(*unit),
+                      in.owner_colors[unit->owner_index % in.owner_colors.size()],
+                      in.tick
+                  )
+                : std::nullopt;
+        const bool held_back = translucent || shading.has_value();
         const auto position = draw.shown_position.value_or(unit->position);
         const float x = position.x / fixed_scale;
         const float h = position.y / fixed_scale;
@@ -8506,7 +8519,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         const float brightness = brightness_at(in.sight, x, z - h * height_lift);
         // The card draws a model whose vertices would all be drawn whole,
         // unlit by its build and unshaded, from its type's model.
-        if (in.models_on_card && !translucent && !reflects &&
+        if (in.models_on_card && !held_back && !reflects &&
             std::clamp(unit->build_remaining, 0.0F, 1.0F) == 0) {
             const bool image = uses_model_image(draw);
             const bool shaded = shade_ready && image &&
@@ -8824,7 +8837,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             }
         }
         ++list.drawn;
-        if (translucent && list.vertices.size() > first_vertex) {
+        if (held_back && list.vertices.size() > first_vertex) {
             // Held back, to be drawn over the opaque scene.
             const std::size_t held = list.translucent_vertices.size();
             const auto begin = list.vertices.begin() + static_cast<std::ptrdiff_t>(first_vertex);
@@ -8835,6 +8848,10 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             if (!draw.on_map && unit->id != 0)
                 list.translucent_ranges.push_back(
                     {unit->id, held, list.translucent_vertices.size() - held}
+                );
+            if (shading)
+                list.shaded_ranges.push_back(
+                    {held, list.translucent_vertices.size() - held, shading->shader, shading->block}
                 );
         } else if (!draw.on_map && unit->id != 0 && list.vertices.size() > first_vertex)
             list.unit_ranges.push_back(
@@ -10213,6 +10230,7 @@ void clear_list(PassList& list, std::size_t end) {
     list.unit_ranges.clear();
     list.translucent_vertices.clear();
     list.translucent_ranges.clear();
+    list.shaded_ranges.clear();
     list.cut_vertices.clear();
     list.cut_from = 0;
     list.cut = false;
@@ -10669,7 +10687,9 @@ bool parallel_model_candidate(const Inputs& in, const Scene& scene, std::size_t 
            index < scene.card_types.draw_types.size() && scene.card_types.draw_types[index] >= 0 &&
            geometry_shadow_metadata_candidate(draw, in.sea_level) &&
            !draw.model.state->image_unfinished &&
-           (draw.model.unit->state_flags & model::unit_state_cloaked) == 0;
+           (draw.model.unit->state_flags & model::unit_state_cloaked) == 0 &&
+           (in.unit_shading == nullptr ||
+            !in.unit_shading->draws(pack_unit_state(*draw.model.unit)));
 }
 
 /// Prepares substantial unit intervals while the pool is free, with at most
@@ -10837,9 +10857,9 @@ ParallelModelRange prepare_parallel_models(const Inputs& in, Scene& scene, bool 
         const auto& list = storage->lists[band];
         if (list.failure || list.stopped != result.spans[band].last || !list.vertices.empty() ||
             !list.translucent_vertices.empty() || !list.unit_ranges.empty() ||
-            !list.translucent_ranges.empty() || !list.cards.markers.empty() ||
-            !list.cards.marker_runs.empty() || list.materials_packed != 0 ||
-            list.texels_packed != 0) {
+            !list.translucent_ranges.empty() || !list.shaded_ranges.empty() ||
+            !list.cards.markers.empty() || !list.cards.marker_runs.empty() ||
+            list.materials_packed != 0 || list.texels_packed != 0) {
             // A partial worker allocation must not consume the memory
             // the ordinary serial retry needs.
             for (auto& temporary : storage->lists)
@@ -11659,6 +11679,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     std::swap(scene.cards, on_card);
     std::swap(scene.translucent_vertices, passes.models.translucent_vertices);
     std::swap(scene.translucent_ranges, passes.models.translucent_ranges);
+    std::swap(scene.shaded_ranges, passes.models.shaded_ranges);
     join(passes.projectiles.vertices);
     uint32_t standing_cards{};
     for (std::size_t band = 0; band < card_bands; ++band) {
@@ -11842,8 +11863,9 @@ bool root_prefix_supported(
         handle.owner_before(recipe.geometry->model) ||
         recipe.geometry->objects.size() != ref.instance->pieces().size() ||
         recipe.geometry->objects.size() > root_prefix_piece_limit ||
-        (unit.state_flags & present::model::unit_state_cloaked) != 0 || ref.state->finer ||
-        ref.state->build_bands || ref.state->image_unfinished ||
+        (unit.state_flags & present::model::unit_state_cloaked) != 0 ||
+        (in.unit_shading != nullptr && in.unit_shading->draws(pack_unit_state(unit))) ||
+        ref.state->finer || ref.state->build_bands || ref.state->image_unfinished ||
         !std::all_of(in.clip_projection.begin(), in.clip_projection.end(), [](float value) {
             return std::isfinite(value);
         }))
@@ -12050,6 +12072,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
             scene.unit_ranges.clear();
             scene.translucent_vertices.clear();
             scene.translucent_ranges.clear();
+            scene.shaded_ranges.clear();
             clear_cards(scene.cards);
             scene.shadow_count = 0;
             scene.model_count = 0;
@@ -12105,6 +12128,8 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                     range.first_vertex += scene.vertices.size();
                     scene.unit_ranges.push_back(range);
                 }
+                for (auto& range : scene.shaded_ranges)
+                    range.first_vertex += scene.vertices.size();
                 scene.vertices.insert(
                     scene.vertices.end(),
                     scene.translucent_vertices.begin(),

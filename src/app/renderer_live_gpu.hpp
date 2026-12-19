@@ -8,6 +8,7 @@
 #include "renderer_water.hpp"
 
 #include "oa/formats/objects3d.hpp"
+#include "oa/present/shader_packs/unit_shading.hpp"
 
 #include <array>
 #include <cstddef>
@@ -52,6 +53,18 @@ struct Vertex {
 };
 
 using Result = renderer_proof_gpu::Result;
+
+/// A unit a graphics pack's shader draws: its vertices among the frame's,
+/// counted from the frame's first vertex (the kept ground's first, when the
+/// frame keeps one), the shader that draws them, and the inputs it reads.
+/// render() draws such vertices after the rest of the scene, over the
+/// picture finished so far, which the shader reads as `oa_scene`.
+struct PackShadedRange {
+    std::size_t first_vertex{};
+    std::size_t vertex_count{};
+    uint32_t shader{}; ///< index in the bound UnitShading's shaders
+    present::shader_packs::UnitBlock block{};
+};
 
 /// The lights and heat render() adds to its picture on the card, as
 /// renderer_effects::compose() adds them to a picture on the processor: in
@@ -165,6 +178,13 @@ struct Context {
     /// that is not a tile of a larger picture.
     bool tile_shifted{false};
     uint32_t tile_viewport_side{};
+    /// The units graphics packs' shaders draw this frame, in the order of
+    /// their vertices, and the set those shaders belong to; render()
+    /// compiles each shader of the set the first time it draws with this
+    /// context's device. Empty, or a set that is not bound, draws every
+    /// vertex as the frame gives it.
+    std::span<const PackShadedRange> pack_shaded{};
+    present::shader_packs::UnitShading* pack_shading{};
     /// Allocate the state without opening a device or window.
     Context();
     /// Release pending commands and GPU resources before the device.

@@ -116,7 +116,8 @@ materials:
       roughness: colour
       emissive: data
       team-colour: data
-shader: shaders/surface.glsl
+shaders:
+  - shaders/glow
 )";
 
 /// `textures\Logo.PCX` is the stored path `textures/logo.pcx`. The extension stays.
@@ -197,7 +198,7 @@ void test_every_field() {
     OA_CHECK(manifest.requires_engine == ">= 0.0.0");
     OA_CHECK(manifest.homepage == "https://example.com/pack");
     OA_CHECK(manifest.tags.size() == 1);
-    OA_CHECK(manifest.shader == "shaders/surface.glsl");
+    OA_CHECK(manifest.shaders == std::vector<std::string>{"shaders/glow"});
     OA_CHECK(manifest.assets.size() == 2);
     if (manifest.assets.size() == 2) {
         OA_CHECK(manifest.assets[0].role == pack::AssetRole::texture);
@@ -240,7 +241,7 @@ void test_every_field() {
     }
 }
 
-/// The example pack is five pictures, one model and one shader.
+/// The example pack is five pictures, one model and two shader folders.
 void test_the_example_pack() {
     const std::string root = OA_GRAPHICS_PACK_EXAMPLES;
     std::vector<uint8_t> bytes;
@@ -259,7 +260,10 @@ void test_the_example_pack() {
     OA_CHECK(manifest.materials.size() == 1);
     OA_CHECK(manifest.suns.empty());
     OA_CHECK(manifest.effects.empty());
-    OA_CHECK(manifest.shader == "shaders/surface.glsl");
+    OA_CHECK(
+        (manifest.shaders ==
+         std::vector<std::string>{"shaders/predator-cloak", "shaders/damage-flash"})
+    );
     int textures = 0;
     int models = 0;
     for (const pack::Asset& asset : manifest.assets) {
@@ -288,10 +292,10 @@ void test_the_example_pack() {
         OA_CHECK(manifest.materials[0].team_count == 16);
         OA_CHECK(manifest.materials[0].frames == 1);
     }
-    std::vector<uint8_t> shader;
-    OA_CHECK(read_file(root + "/shaders/surface.glsl", shader));
-    const std::string shader_text{shader.begin(), shader.end()};
-    OA_CHECK(shader_text.find("not run") != std::string::npos);
+    for (const std::string& folder : manifest.shaders) {
+        std::vector<uint8_t> shader;
+        OA_CHECK(read_file(root + "/" + folder + "/oashader.yaml", shader));
+    }
 }
 
 /// Leaving supportedGames out means the base game. A bad list is refused.
@@ -592,7 +596,7 @@ void test_a_long_manifest() {
     );
 }
 
-/// A colon in a file or shader path is refused, and the manifest is unchanged.
+/// A colon in a file or shader folder path is refused, and the manifest is unchanged.
 void test_a_colon_in_a_path_is_refused() {
     const std::string file = std::string{kSmall} + "assets:\n"
                                                    "  - original: armpanel3\n"
@@ -612,7 +616,7 @@ void test_a_colon_in_a_path_is_refused() {
     }
     OA_CHECK(saw_colon);
 
-    const std::string shader = std::string{kSmall} + "shader: C:/x.glsl\n";
+    const std::string shader = std::string{kSmall} + "shaders: [C:/x]\n";
     problems.clear();
     OA_CHECK(!pack::read_manifest(as_bytes(shader), manifest, problems));
     OA_CHECK(manifest.id == "keep");

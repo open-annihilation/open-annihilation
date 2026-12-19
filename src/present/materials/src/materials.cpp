@@ -7,6 +7,9 @@
 
 #include "oa/present/materials.hpp"
 
+#include "oa/formats/graphics_pack.hpp"
+
+#include <algorithm>
 #include <utility>
 
 namespace oa::present::materials {
@@ -345,7 +348,47 @@ bool Lookup::remove_pack(std::string_view pack_id) {
     }
     if (remove_picture_effects(pack_id))
         removed = true;
+    const auto first_shader = std::remove_if(
+        shaders_.begin(), shaders_.end(), [&](const shader_packs::InstalledShader& shader) {
+            return shader.pack_id == pack_id;
+        }
+    );
+    if (first_shader != shaders_.end()) {
+        shaders_.erase(first_shader, shaders_.end());
+        removed = true;
+    }
     return removed;
+}
+
+InstallResult
+Lookup::install_shaders(std::vector<shader_packs::Shader> shaders, AssetSource source) {
+    if (source.pack_id.size() > max_pack_id_bytes)
+        return refused(Refusal::bad_name);
+    const auto first_shader = std::remove_if(
+        shaders_.begin(), shaders_.end(), [&](const shader_packs::InstalledShader& shader) {
+            return shader.pack_id == source.pack_id;
+        }
+    );
+    const bool replaced = first_shader != shaders_.end();
+    shaders_.erase(first_shader, shaders_.end());
+    // A pack's place among packs, then its list's order within the pack,
+    // first listed highest.
+    const uint64_t pack_order = next_order_++;
+    for (std::size_t index = 0; index < shaders.size(); ++index) {
+        shader_packs::InstalledShader installed;
+        installed.pack_id = std::string{source.pack_id};
+        installed.priority = source.priority;
+        installed.order = static_cast<uint32_t>(
+            pack_order * formats::graphics_pack::most_shaders + (shaders.size() - index)
+        );
+        installed.shader = std::move(shaders[index]);
+        shaders_.push_back(std::move(installed));
+    }
+    return accepted(replaced ? InstallStatus::replaced : InstallStatus::installed);
+}
+
+std::vector<shader_packs::InstalledShader> Lookup::installed_shaders() const {
+    return shaders_;
 }
 
 bool Lookup::remove_picture_effects(std::string_view pack_id) {
@@ -368,6 +411,7 @@ void Lookup::clear() noexcept {
     surfaces_.clear();
     suns_.clear();
     effects_.clear();
+    shaders_.clear();
     installed_bytes_ = 0;
 }
 

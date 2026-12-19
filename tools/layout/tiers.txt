@@ -163,6 +163,7 @@ src/present/model-binding shared
 src/present/output shared
 src/present/photo shared
 src/present/renderer shared
+src/present/shader-packs shared
 src/present/unit-playout shared
 src/present/world-renderer totala
 src/session/demo totala

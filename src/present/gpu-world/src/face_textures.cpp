@@ -443,13 +443,14 @@ FacePicture card_face_picture(std::string_view name, bool team, uint16_t animate
 std::unique_ptr<materials::Lookup> load_installed_replacements(
     const std::filesystem::path& graphics,
     std::string_view playing_id,
-    std::vector<std::string>* notes
+    std::vector<std::string>* notes,
+    std::span<const std::filesystem::path> carried
 ) {
     const renderer::Capabilities claims = renderer::engine_session().claims(renderer::Path::live);
     if (!sun_shadow_reads_pack(replacements_apply(claims), claims.uses_card))
         return nullptr;
     std::error_code failed;
-    std::vector<std::filesystem::path> folders;
+    std::vector<std::filesystem::path> installed;
     std::filesystem::directory_iterator cursor(graphics, failed);
     const std::filesystem::directory_iterator end;
     for (; !failed && cursor != end; cursor.increment(failed)) {
@@ -459,11 +460,16 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
         // the manifest is not a file either, so both are left out here.
         if (!std::filesystem::is_regular_file(manifest, kind) || kind)
             continue;
-        folders.push_back(cursor->path());
+        installed.push_back(cursor->path());
     }
+    std::sort(installed.begin(), installed.end());
+    // The mod's packs go first, so at equal priority the player's own win.
+    // A carried folder is passed even without a manifest, so its line is
+    // written.
+    std::vector<std::filesystem::path> folders(carried.begin(), carried.end());
+    folders.insert(folders.end(), installed.begin(), installed.end());
     if (folders.empty())
         return nullptr;
-    std::sort(folders.begin(), folders.end());
     std::string error;
     std::unique_ptr<materials::Lookup> lookup =
         materials::lookup_from_installed_folders(folders, true, playing_id, error, notes);

@@ -118,10 +118,38 @@ const PackagedFile* packaged_named(const Package& package, std::string_view want
     return nullptr;
 }
 
+/// Finds the shader folder a packaged file belongs to: its `oashader.yaml`,
+/// or a `.glsl` file directly inside it.
+///
+/// @param manifest the manifest
+/// @param name the packaged name
+/// @return the folder, or null when the file is in none
+const std::string* shader_file(const packs::Manifest& manifest, std::string_view name) {
+    const std::size_t slash = name.rfind('/');
+    if (slash == std::string_view::npos)
+        return nullptr;
+    const std::string_view folder = name.substr(0, slash);
+    const std::string_view leaf = name.substr(slash + 1);
+    constexpr std::string_view source_extension = ".glsl";
+    const bool shader_leaf =
+        packs::archive_names_equal(leaf, "oashader.yaml") ||
+        (leaf.size() > source_extension.size() &&
+         packs::archive_names_equal(
+             leaf.substr(leaf.size() - source_extension.size()), source_extension
+         ));
+    if (!shader_leaf)
+        return nullptr;
+    for (const std::string& listed : manifest.shaders)
+        if (packs::archive_names_equal(folder, listed))
+            return &listed;
+    return nullptr;
+}
+
 /// Tells whether a packaged file is one the manifest names.
 ///
-/// The manifest itself, each asset file and the shader are allowed. A note
-/// or any other file is not.
+/// The manifest itself, each asset file, and in each shader folder its
+/// `oashader.yaml` and `.glsl` files beside it are allowed. A note or any
+/// other file is not.
 ///
 /// @param manifest the manifest
 /// @param name the packaged name
@@ -129,7 +157,7 @@ const PackagedFile* packaged_named(const Package& package, std::string_view want
 bool allowed_file(const packs::Manifest& manifest, std::string_view name) {
     if (packs::archive_names_equal(name, packs::manifest_file))
         return true;
-    if (!manifest.shader.empty() && packs::archive_names_equal(name, manifest.shader))
+    if (shader_file(manifest, name) != nullptr)
         return true;
     for (const packs::Asset& asset : manifest.assets)
         if (packs::archive_names_equal(name, asset.file))
@@ -256,16 +284,17 @@ bool check_files(
             return false;
         }
     }
-    if (manifest.shader.empty())
-        return true;
-    const PackagedFile* shader = packaged_named(package, manifest.shader);
-    if (shader == nullptr) {
-        problem = missing_named(manifest.shader, "missing");
-        return false;
-    }
+    // A shader folder's files are bounded here; a missing or broken shader
+    // is passed over alone when the pack is drawn, with a line in the log.
     if (context.read_entry == nullptr)
         return true;
-    return bounded_file(context, *shader, manifest.shader, most_shader_bytes, problem);
+    for (const PackagedFile& file : package.files) {
+        if (shader_file(manifest, file.name) == nullptr)
+            continue;
+        if (!bounded_file(context, file, file.name, most_shader_bytes, problem))
+            return false;
+    }
+    return true;
 }
 
 /// Reads a folder's oagfx.yaml.

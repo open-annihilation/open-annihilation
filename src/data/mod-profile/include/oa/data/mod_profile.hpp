@@ -59,6 +59,9 @@ using match_rules::FixedText;
 /// one line of plain text, with no line break or other control character.
 inline constexpr size_t max_description_characters = 120;
 
+/// The most packages a profile's bundledPackages list names.
+inline constexpr size_t max_bundled_packages = 16;
+
 /// A registry value a profile seeds for a fresh install, as the game would
 /// find it in its registry.
 struct RegistrySeed {
@@ -116,6 +119,11 @@ struct ModProfile {
     std::vector<std::string> supported_games{"totala"};
     /// Expansions that must be on. Empty when the profile names none.
     std::vector<std::string> required_expansions{};
+    /// The packages the mod carries, each a folder inside the mod's folder
+    /// that holds one package's manifest, as package paths in the order
+    /// written; empty when the profile names none. A folder holding
+    /// oagfx.yaml is a graphics pack. They enter neither hash.
+    std::vector<std::string> bundled_packages{};
     Author author{};
     Packaging packaging{};
     /// Set only for Kingdoms. The records from identity through media below

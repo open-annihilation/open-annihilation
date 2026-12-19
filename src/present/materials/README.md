@@ -36,6 +36,13 @@ library `oa-present-materials`.
   bytes do not match its size, an empty or over-large model, a full
   catalogue, or more than the lookup's byte cap) changes nothing. `clear`
   drops every asset.
+- `install_shaders` keeps one pack's OAShaders, read and checked from the
+  folders its `shaders` lists; an empty list drops them. Every pack's list is
+  kept, and `installed_shaders` returns them with their pack's priority and
+  install order: which one draws a unit is `UnitShading`'s rule
+  (`src/present/shader-packs`). A shader folder that cannot be read or
+  checked is passed over alone with a `graphics pack PACK: PART: WHY` note;
+  the pack's pictures, models and other shaders still install.
 - `make_lookup(false)` returns null and allocates nothing. `make_lookup(true)`
   returns an empty lookup. With nothing installed, resolving a name of any
   length allocates nothing.

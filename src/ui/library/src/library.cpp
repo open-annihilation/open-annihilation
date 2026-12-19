@@ -2579,6 +2579,16 @@ std::vector<Fact> facts(const Library& library, const Entry& entry) {
                 list.push_back(fact_of(shown(text, words::fact_rules), hash, hash, Mark::none));
             }
         }
+        // A mod that carries graphics packs says how many.
+        if (entry.installed != nullptr && entry.installed->bundled_packages > 0) {
+            const std::size_t carried = entry.installed->bundled_packages;
+            const std::string packs = filled(
+                text,
+                carried == 1 ? words::graphics_pack_count_one : words::graphics_pack_count,
+                {{"count", std::to_string(carried)}}
+            );
+            list.push_back(fact_of(shown(text, words::fact_graphics), packs, packs, Mark::none));
+        }
     }
 
     if (listing != nullptr && listing->kind == Kind::map_pack) {

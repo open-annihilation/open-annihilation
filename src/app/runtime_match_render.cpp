@@ -4,6 +4,7 @@
 // Composition of the match battlefield frame, and the groups of text it
 // lays over the backings painted with them (BackedText).
 #include "oa/app/runtime.hpp"
+#include "pack_unit_state.hpp"
 #include "build_preview_bands.hpp"
 #include "runtime_classic_overlay_check.hpp"
 #include "bench_timers.hpp"
@@ -875,7 +876,8 @@ bool copy_supplies_model_draw(
         (model.unit->flags & OA_UNIT_FLAG_SELECTED) != 0 ||
         (shown.unit->flags & OA_UNIT_FLAG_SELECTED) != 0 ||
         (model.unit->state_flags & model_render::unit_state_cloaked) != 0 ||
-        (shown.unit->state_flags & model_render::unit_state_cloaked) != 0)
+        (shown.unit->state_flags & model_render::unit_state_cloaked) != 0 ||
+        oa::app::drawn_by_pack_shader(*shown.unit))
         return false;
     ModelDraw original, copy;
     original.model = model;
@@ -1403,7 +1405,8 @@ void plan_unit_model(
             shown.instance->owner_token() != plan.preplanning_owner || shown.state->finer ||
             shown.state->build_bands || shown.state->image_unfinished ||
             copied != (shown.instance != model.instance) ||
-            (shown.unit->state_flags & model_render::unit_state_cloaked) != 0)
+            (shown.unit->state_flags & model_render::unit_state_cloaked) != 0 ||
+            oa::app::drawn_by_pack_shader(*shown.unit))
             return false;
         ModelDraw candidate;
         candidate.model = shown;

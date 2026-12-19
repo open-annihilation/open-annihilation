@@ -124,23 +124,32 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// Reads installed graphics packs into one lookup.
 ///
 /// `graphics` is the player's Graphics folder, not a pack folder. Each
-/// subdirectory that holds `oagfx.yaml` is a pack. A picture that neither
-/// claims programmable materials nor draws on a card returns null, and
-/// `graphics` is not opened. An empty folder, or a folder with no such pack, returns
-/// null and builds no lookup. A pack whose manifest cannot be read is passed
-/// over, and so is a picture or model of a pack that cannot be read or
-/// stored, each with a line in `notes` naming the pack, the part and why
-/// (lookup_from_installed_folders). A lookup that holds no picture, no model
-/// and no whole-picture effect returns null.
+/// subdirectory that holds `oagfx.yaml` is a pack. `carried` are the pack
+/// folders the mod being played carries, in the order its profile names
+/// them. They are installed first and the Graphics folder's packs after
+/// them, in name order, so a higher priority wins a shared name and, at
+/// equal priority, a pack of the player's Graphics folder wins over the
+/// mod's, and a pack the mod names later over one it names earlier. A
+/// carried folder is read as a Graphics folder's pack is, shader included;
+/// one with no readable manifest is passed over with a line in `notes`
+/// naming the folder. A picture that neither claims programmable materials
+/// nor draws on a card returns null, and no folder is opened. No carried folder
+/// and no pack in `graphics` returns null and builds no lookup. A pack whose
+/// manifest cannot be read is passed over, and so is a picture or model of
+/// a pack that cannot be read or stored, each with a line in `notes` naming
+/// the pack, the part and why (lookup_from_installed_folders). A lookup that
+/// holds no picture, no model and no whole-picture effect returns null.
 ///
 /// @param graphics the player's Graphics folder
 /// @param playing_id the base game being played
 /// @param[out] notes where each pack or part passed over is noted; null keeps none
+/// @param carried the pack folders the mod being played carries
 /// @return the lookup, or null
 [[nodiscard]] std::unique_ptr<materials::Lookup> load_installed_replacements(
     const std::filesystem::path& graphics,
     std::string_view playing_id,
-    std::vector<std::string>* notes = nullptr
+    std::vector<std::string>* notes = nullptr,
+    std::span<const std::filesystem::path> carried = {}
 );
 
 /// The picture a face samples.

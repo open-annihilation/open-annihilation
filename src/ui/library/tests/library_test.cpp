@@ -1406,6 +1406,46 @@ void test_facts() {
         OA_CHECK(from->mark == Mark::none);
     }
 
+    // A mod that carries graphics packs says how many, after its rules.
+    for (lib::Installed& held : inputs.installed)
+        if (held.kind == Kind::mod && held.key == "fixture-mod")
+            held.bundled_packages = 2;
+    lib::refresh(library, inputs);
+    list = facts_now();
+    labels.clear();
+    for (const lib::Fact& item : list)
+        labels.push_back(item.long_label);
+    OA_CHECK(
+        labels == std::vector<std::string>(
+                      {"Installed",
+                       "Latest",
+                       "Author",
+                       "Size",
+                       "Base",
+                       "Needs",
+                       "Hacks",
+                       "Rules",
+                       "Graphics",
+                       "From"}
+                  )
+    );
+    if (const lib::Fact* graphics = fact(list, "Graphics"))
+        OA_CHECK_TEXT(graphics->long_value, "2 graphics packs");
+    for (lib::Installed& held : inputs.installed)
+        if (held.kind == Kind::mod && held.key == "fixture-mod")
+            held.bundled_packages = 1;
+    lib::refresh(library, inputs);
+    list = facts_now();
+    if (const lib::Fact* graphics = fact(list, "Graphics"))
+        OA_CHECK_TEXT(graphics->long_value, "1 graphics pack");
+    OA_CHECK(fact(list, "Graphics") != nullptr);
+    for (lib::Installed& held : inputs.installed)
+        if (held.kind == Kind::mod && held.key == "fixture-mod")
+            held.bundled_packages = 0;
+    lib::refresh(library, inputs);
+    list = facts_now();
+    OA_CHECK(fact(list, "Graphics") == nullptr);
+
     // An update that changes the rules says so, and which saved games stop loading.
     inputs.updates[0].to_rules = new_rules;
     inputs.updates[0].rules = lib::UpdateNote::Rules::changes;

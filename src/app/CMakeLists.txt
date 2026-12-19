@@ -48,4 +48,15 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
     COMMAND oa-app-pack-limits-test "${OA_GAME_DIR}" $<TARGET_FILE:oa-game>)
   set_tests_properties(app-pack-limits PROPERTIES TIMEOUT 300
     ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy")
+  # The running game with mods that carry graphics packs in sub-folders: a
+  # pack and its shader drawn while its mod plays, none for another mod or
+  # none, a pack that cannot be read passed over alone, and the key in
+  # neither of the profile's hashes.
+  add_executable(oa-app-mod-packs-test mod_packs_test.cpp)
+  target_link_libraries(oa-app-mod-packs-test PRIVATE oa-test-support oa-options)
+  add_test(NAME app-mod-packs
+    COMMAND oa-app-mod-packs-test "${OA_GAME_DIR}" $<TARGET_FILE:oa-game>
+      "${PROJECT_SOURCE_DIR}/src/formats/graphics-pack/examples/example-units/shaders/predator-cloak")
+  set_tests_properties(app-mod-packs PROPERTIES TIMEOUT 600
+    ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy")
 endif()

@@ -42,6 +42,7 @@
 #include "renderer_aircraft_shadow.hpp"
 #include "body_lod_geometry.hpp"
 
+#include "pack_unit_state.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/base/game_math.hpp"
 
@@ -3223,7 +3224,7 @@ const gw::ModelMesh& Emitter::body_mesh(
     const auto& unit = *model.unit;
     if (!impl_.body_lod_enabled || drawn.on_map || drawn.stand_in >= 0 || is_building(unit) ||
         unit.build_remaining != 0 || (unit.state_flags & draw::unit_state_cloaked) != 0 ||
-        in_.world->game.debug_overlay != 0 ||
+        oa::app::drawn_by_pack_shader(unit) || in_.world->game.debug_overlay != 0 ||
         (def_flags(model) & (OA_UNIT_DEF_FLAG_CAN_FLY | OA_UNIT_DEF_FLAG_FLOATER |
                              OA_UNIT_DEF_FLAG_CAN_HOVER | OA_UNIT_DEF_FLAG_DIGGER)) != 0 ||
         !drawn.plan.model.carried.empty() || in_.vertex_heights != nullptr ||
@@ -3412,7 +3413,8 @@ bool Emitter::body_image(
     const auto& unit = *model.unit;
     // These guards precede reuse of a shadow pass's distance choice too.
     if (drawn.on_map || drawn.stand_in >= 0 || is_building(unit) || unit.build_remaining != 0 ||
-        (unit.state_flags & draw::unit_state_cloaked) != 0 || in_.world->game.debug_overlay != 0 ||
+        (unit.state_flags & draw::unit_state_cloaked) != 0 || oa::app::drawn_by_pack_shader(unit) ||
+        in_.world->game.debug_overlay != 0 ||
         (def_flags(model) & (OA_UNIT_DEF_FLAG_CAN_FLY | OA_UNIT_DEF_FLAG_FLOATER |
                              OA_UNIT_DEF_FLAG_CAN_HOVER | OA_UNIT_DEF_FLAG_DIGGER)) != 0 ||
         !drawn.plan.model.carried.empty() || in_.vertex_heights != nullptr ||

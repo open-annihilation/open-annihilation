@@ -250,7 +250,9 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     played. It does not seat the brain. Use by default writes
     `open-annihilation.brain.default`, or erases it for the built-in player;
   - the facts Installed, Latest, Author, Size, Base, Games, Needs, Hacks, Rules,
-    Maps, Coverage and From, in a long and a short form. Installed and
+    Graphics, Maps, Coverage and From, in a long and a short form. Graphics
+    shows for a mod that carries graphics packs, with how many ("2 graphics
+    packs", `Installed::bundled_packages`). Installed and
     Latest are the installed copy's and the listing's version and revision
     (`release_text`: "4.8 (rev 3)", "1.0" for a revision of 0, "rev 3"
     without a version), and Author is the listing's author, else its

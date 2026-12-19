@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Five face textures and one model, drawn by make_example.py beside this
-# file. supportedGames is left out, which means the base game. The shader
-# text is stored and is not run.
+# file, and the two reference shaders, Predator Cloak and Damage Flash, each
+# in a folder of its own with its manifest. supportedGames is left out,
+# which means the base game.
 oagfx: 1
 id: example-units
 name: Example units
@@ -59,4 +60,6 @@ materials:
       count: 16
     map-role:
       base: colour
-shader: shaders/surface.glsl
+shaders:
+  - shaders/predator-cloak
+  - shaders/damage-flash

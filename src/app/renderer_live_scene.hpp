@@ -459,6 +459,9 @@ struct PassList {
     /// their ranges counted from the first of them.
     std::vector<renderer_live_gpu::Vertex> translucent_vertices{};
     std::vector<UnitRange> translucent_ranges{};
+    /// The held-back units a graphics pack's shader draws, counted from the
+    /// first of the translucent vertices.
+    std::vector<renderer_live_gpu::PackShadedRange> shaded_ranges{};
     /// The list with the structures' plots cut into it, for what lies on
     /// the ground, cut as far as cut_from.
     std::vector<renderer_live_gpu::Vertex> cut_vertices{};
@@ -748,6 +751,10 @@ struct Scene {
     /// their ranges count from the start of this buffer until then.
     std::vector<renderer_live_gpu::Vertex> translucent_vertices{};
     std::vector<UnitRange> translucent_ranges{};
+    /// The units graphics packs' shaders draw, held back with the
+    /// translucent ones; once the frame is built, counted from its first
+    /// vertex, for renderer_live_gpu::Context::pack_shaded.
+    std::vector<renderer_live_gpu::PackShadedRange> shaded_ranges{};
     /// The lists of the passes after the terrain.
     PassLists passes{};
     /// The model types the card keeps (Inputs::models_on_card), and the
@@ -836,6 +843,11 @@ struct Inputs {
     /// Every unit drawn half transparent, as the debug overlay draws them;
     /// a cloaked unit is drawn so whatever this says.
     bool translucent_units{};
+    /// The graphics packs' unit shaders the frame may draw with; null for
+    /// none. A unit a ready shader chooses is drawn from the vertices, held
+    /// back with the translucent units, and listed in Scene::shaded_ranges
+    /// with its inputs; it never goes to the card.
+    const present::shader_packs::UnitShading* unit_shading{};
     /// An aircraft's shadow has a soft edge and lies on the water under it
     /// (New unit shadows); false lays the game's silhouette where the game
     /// does, on the ground or the sea bed, as every other unit's.

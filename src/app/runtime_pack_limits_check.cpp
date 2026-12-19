@@ -3,7 +3,8 @@
 
 // One windowless match with graphics packs past the old limits: a manifest
 // longer than 256 KiB beside a pack that cannot be read, a glTF model for
-// the commander, and a glTF model too large for the card.
+// the commander, and a glTF model too large for the card. And one match of a
+// mod that carries a graphics pack, or of a game whose mod carries none.
 #include "oa/app/runtime.hpp"
 
 #include "live_picture_replacements.hpp"
@@ -11,7 +12,10 @@
 #include "renderer_live_models.hpp"
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/formats/graphics_pack/names.hpp"
+#include "oa/platform/files.hpp"
+#include "oa/platform/system.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/present/materials.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -173,6 +177,36 @@ void write_manifest(const fs::path& folder, const std::string& text) {
     require(static_cast<bool>(manifest), "a manifest was not written");
 }
 
+/// The names of a drawn unit's fixed faces: every face that is not a team
+/// face and shows one raw frame, whose texture name is in stored form, once
+/// each, in the order the model holds them.
+///
+/// @param draw the unit's draw
+/// @return the names
+std::vector<std::string> fixed_face_names(const ModelDraw& draw) {
+    namespace model = oa::present::model;
+    std::vector<std::string> faces;
+    const auto& shipped = draw.model.instance->model();
+    const auto& prepared = *draw.model.prepared;
+    const std::size_t objects = std::min(shipped.objects.size(), prepared.objects.size());
+    for (std::size_t object = 0; object < objects; ++object) {
+        const auto& source_faces = shipped.objects[object].primitives;
+        for (const model::PreparedPrimitive& face : prepared.objects[object].primitives) {
+            if ((face.flags & model::primitive_team) != 0 || face.frame == nullptr ||
+                face.frame->encoding != OA_SPRITE_RAW || face.frame->data == nullptr ||
+                face.source_index >= source_faces.size())
+                continue;
+            const std::string& name = source_faces[face.source_index].texture_name;
+            std::string stored;
+            if (!oa::formats::graphics_pack::canonical_archive_name(name, stored) || stored != name)
+                continue;
+            if (std::find(faces.begin(), faces.end(), name) == faces.end())
+                faces.push_back(name);
+        }
+    }
+    return faces;
+}
+
 } // namespace
 
 int Runtime::check_pack_limits() {
@@ -251,22 +285,7 @@ int Runtime::check_pack_limits() {
     std::vector<std::string> pieces;
     for (const auto& object : shipped.objects)
         pieces.push_back(object.name);
-    std::vector<std::string> faces;
-    for (std::size_t object = 0; object < shipped.objects.size(); ++object) {
-        for (const model::PreparedPrimitive& face :
-             first->model.prepared->objects[object].primitives) {
-            if ((face.flags & model::primitive_team) != 0 || face.frame == nullptr ||
-                face.frame->encoding != OA_SPRITE_RAW || face.frame->data == nullptr)
-                continue;
-            const std::string& name =
-                shipped.objects[object].primitives[face.source_index].texture_name;
-            std::string stored;
-            if (!oa::formats::graphics_pack::canonical_archive_name(name, stored) || stored != name)
-                continue;
-            if (std::find(faces.begin(), faces.end(), name) == faces.end())
-                faces.push_back(name);
-        }
-    }
+    const std::vector<std::string> faces = fixed_face_names(*first);
     require(!faces.empty(), "the commander has no fixed face");
     const char* object_name = first->model.def->object_name;
     std::string model_name;
@@ -391,6 +410,178 @@ int Runtime::check_pack_limits() {
         clear_packs();
     }
 
+    installed_face_check_ = false;
+    return 0;
+}
+
+int Runtime::check_mod_packs() {
+    const auto need = [](bool condition, const char* message) {
+        if (!condition)
+            throw std::runtime_error(std::string("mod packs: ") + message);
+    };
+    installed_face_check_ = true;
+    // OA_MOD_PACKS=draws: the mod played carries packs, and the last of them
+    // is written here with a picture for each of the commander's faces, and
+    // lists the shader folders its sub-folder holds.
+    // OA_MOD_PACKS=none: no pack is drawn, whatever another mod's folder holds.
+    const auto mode = oa::platform::environment_value("OA_MOD_PACKS");
+    const bool draws = mode.has_value() && *mode == "draws";
+    need(!user_folder().empty(), "the run has no player folder");
+    need(SDL_InitSubSystem(SDL_INIT_VIDEO), "could not initialize windowless video");
+    auto chosen = engine_settings();
+    chosen.allow_full_3d = true;
+    apply_engine_settings(chosen);
+    load(Screen::main_menu);
+    start_benchmark_skirmish();
+    need(match_ != nullptr, "the mod's match did not start");
+    select_local_commander();
+    need(selected_match_unit_ != 0, "the mod's match has no commander");
+    match_layout_ = lay_out_match(640, 480);
+    match_zoom_ = match_zoom_target_ = 1.0F;
+    center_camera_on_unit(selected_match_unit_);
+    render_match_surface();
+    auto settings = engine_settings();
+    settings.allow_full_3d = true;
+    settings.set_renderer(oa::ui::engine_settings::Renderer::full_3d);
+    apply_engine_settings(settings);
+    set_live_renderer_legacy(false);
+    auto render_turned = [this, &need] {
+        need(turn_live_camera(20.0F, -53.0F), "the camera did not turn");
+        center_camera_on_unit(selected_match_unit_);
+        render_match_surface();
+    };
+    auto count_texel = [this](uint8_t red, uint8_t green, uint8_t blue) {
+        const std::size_t bytes = installed_face_atlas_width_ * installed_face_atlas_height_ * 4;
+        if (installed_face_atlas_.size() < bytes)
+            return std::size_t{0};
+        std::size_t count = 0;
+        for (std::size_t index = 0; index + 3 < bytes; index += 4)
+            if (installed_face_atlas_[index] == red && installed_face_atlas_[index + 1] == green &&
+                installed_face_atlas_[index + 2] == blue && installed_face_atlas_[index + 3] == 255)
+                ++count;
+        return count;
+    };
+    render_turned();
+    const ModelDraw* first = nullptr;
+    if (const MatchModels* models = drawn_match_models())
+        for (const ModelDraw& draw : models->draws.models)
+            if (draw.stand_in < 0 && draw.model.unit != nullptr &&
+                draw.model.unit->id == selected_match_unit_ && draw.model.instance != nullptr &&
+                draw.model.prepared != nullptr) {
+                first = &draw;
+                break;
+            }
+    need(first != nullptr, "the mod's commander was not drawn");
+    const std::vector<std::string> faces = fixed_face_names(*first);
+    need(!faces.empty(), "the mod's commander has no fixed face");
+    const std::vector<fs::path> carried = played_mod_graphics_packs();
+    // The first texel of the picture bound for the commander's first face.
+    // The atlas keeps faces packed earlier, so the bound picture says which
+    // pack won.
+    auto bound_red = [&faces]() -> int {
+        const oa::present::gpu_world::FacePicture picture =
+            oa::present::gpu_world::card_face_picture(faces.front(), false, 0);
+        if (!picture.truecolour || picture.pixels.size() < 4)
+            return -1;
+        return picture.pixels[0];
+    };
+
+    if (!draws) {
+        need(carried.empty(), "a mod with no pack named one");
+        for (const std::string& face : faces)
+            need(
+                !oa::present::gpu_world::card_face_picture(face, false, 0).truecolour,
+                "a pack no mod played carries was drawn"
+            );
+        std::cout << "mod packs: no pack drawn\n";
+        installed_face_check_ = false;
+        return 0;
+    }
+
+    need(!carried.empty(), "the mod names no pack");
+    // The mod's pack, written as its author would ship it.
+    auto write_mod_pack = [&](int priority) {
+        const fs::path& pack = carried.back();
+        fs::create_directories(pack);
+        std::string text = manifest_head("mod-faces");
+        if (priority != 0)
+            text.insert(text.find("assets:\n"), "priority: " + std::to_string(priority) + "\n");
+        // Each shader folder the mod ships in the pack's sub-folder is
+        // listed, so it reaches the lookup as an installed pack's does.
+        std::vector<std::string> shader_folders;
+        std::error_code missing;
+        fs::directory_iterator entry(pack / "shaders", missing);
+        for (; !missing && entry != fs::directory_iterator(); entry.increment(missing)) {
+            std::error_code unreadable;
+            if (fs::is_regular_file(entry->path() / "oashader.yaml", unreadable))
+                shader_folders.push_back(
+                    "shaders/" + oa::platform::path_to_utf8(entry->path().filename())
+                );
+        }
+        std::sort(shader_folders.begin(), shader_folders.end());
+        if (!shader_folders.empty()) {
+            std::string listed = "shaders:\n";
+            for (const std::string& folder : shader_folders)
+                listed += "  - " + folder + "\n";
+            text.insert(text.find("assets:\n"), listed);
+        }
+        for (std::size_t index = 0; index < faces.size(); ++index) {
+            const std::string file = "face" + std::to_string(index) + ".rgba";
+            write_rgba(pack / file, 4, 1, 2, 250);
+            text += texture_asset(faces[index], file, 4);
+        }
+        write_manifest(pack, text);
+    };
+    write_mod_pack(0);
+    forget_live_picture_replacements();
+    render_turned();
+    need(bound_red() == 1, "the mod's pack was not bound");
+    // The shader folder in the mod's pack was read and checked into the
+    // lookup the drawing uses.
+    if (fs::is_directory(carried.back() / "shaders")) {
+        const oa::present::materials::Lookup* bound =
+            oa::present::gpu_world::bound_drawing_replacements();
+        need(
+            bound != nullptr && !bound->installed_shaders().empty() &&
+                bound->installed_shaders().front().pack_id == "mod-faces",
+            "the mod's shader was not installed"
+        );
+    }
+    need(count_texel(1, 2, 250) >= 16, "the mod's picture was not drawn");
+    std::cout << "mod packs: the mod's pack drew its picture\n";
+
+    // A pack of the player's own at the same priority wins over the mod's.
+    const fs::path graphics =
+        user_folder() / fs::path(std::string(package_install::oagfx::graphics_folder_name));
+    {
+        const fs::path pack = graphics / "own-faces";
+        fs::create_directories(pack);
+        std::string text = manifest_head("own-faces");
+        for (std::size_t index = 0; index < faces.size(); ++index) {
+            const std::string file = "face" + std::to_string(index) + ".rgba";
+            write_rgba(pack / file, 4, 250, 3, 4);
+            text += texture_asset(faces[index], file, 4);
+        }
+        write_manifest(pack, text);
+    }
+    forget_live_picture_replacements();
+    render_turned();
+    need(bound_red() == 250, "the player's own pack did not win at equal priority");
+    need(count_texel(250, 3, 4) >= 16, "the player's own picture was not drawn");
+    std::cout << "mod packs: the player's own pack wins at equal priority\n";
+
+    // The mod's pack at a higher priority wins over the player's.
+    write_mod_pack(1);
+    forget_live_picture_replacements();
+    render_turned();
+    need(bound_red() == 1, "the mod's pack did not win at a higher priority");
+    std::cout << "mod packs: the mod's pack wins at a higher priority\n";
+
+    std::error_code ignored;
+    fs::remove_all(graphics, ignored);
+    // The mod's pack is left as written, at priority 0, for the next run.
+    write_mod_pack(0);
+    forget_live_picture_replacements();
     installed_face_check_ = false;
     return 0;
 }

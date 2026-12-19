@@ -211,6 +211,7 @@ void copy_installed_row(
     shown.description = package.description;
     shown.supported_games = package.supported_games;
     shown.required_expansions = package.required_expansions;
+    shown.bundled_packages = package.bundled_packages;
     shown.playing = playing;
 }
 

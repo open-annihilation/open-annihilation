@@ -2674,7 +2674,9 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // The turned view binds a pack for its own faces. A classic Full
         // frame is not that view, so it binds the installed list here before
         // it reads it.
-        bind_live_picture_replacements(false, user_folder(), played_map_name());
+        bind_live_picture_replacements(
+            false, user_folder(), played_map_name(), played_mod_graphics_packs()
+        );
         const bool want_match = effects_fault || match_effects_enabled();
         const bool pack_effects = !effects_fault && oa::present::materials::bound_picture_effects();
         const bool distort = (want_match || pack_effects) && match_effects_distort();

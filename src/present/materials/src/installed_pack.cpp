@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Reads one installed graphics pack into a lookup. The shader text is read
-// so a missing file is noticed, and then discarded: it is not run.
+// Reads one installed graphics pack into a lookup, its shaders included:
+// each is read from its folder and checked, and one that cannot be is
+// passed over alone. Full 3D compiles them when it draws.
 
 #include "oa/present/materials/installed_pack.hpp"
 
 #include "oa/formats/content_needs.hpp"
 #include "oa/formats/graphics_pack.hpp"
+#include "oa/present/shader_packs.hpp"
 
 #include <algorithm>
 #include <array>
@@ -28,9 +30,6 @@ namespace packs = oa::formats::graphics_pack;
 
 /// The most bytes of one picture or model this loader will read.
 constexpr std::size_t most_asset_bytes = 256u * 1024u * 1024u;
-
-/// The most bytes of a shader file. The text is not run.
-constexpr std::size_t most_shader_bytes = 256u * 1024u;
 
 /// Reads a file, stopping once it passes `most` bytes.
 ///
@@ -329,6 +328,45 @@ bool read_manifest_file(const fs::path& folder, packs::Manifest& manifest, std::
     return true;
 }
 
+/// Reads a pack's shaders from their folders into a lookup. A shader that
+/// cannot be read or checked is passed over alone, noted when `notes` is
+/// given; the pack's other shaders, pictures and models still install.
+///
+/// @param folder the pack folder
+/// @param manifest the manifest
+/// @param source the pack id and priority
+/// @param lookup the lookup
+/// @param notes where a shader passed over is noted; may be null
+void install_pack_shaders(
+    const fs::path& folder,
+    const packs::Manifest& manifest,
+    const AssetSource& source,
+    Lookup& lookup,
+    std::vector<std::string>* notes
+) {
+    std::vector<shader_packs::Shader> shaders;
+    for (const std::string& relative : manifest.shaders) {
+        fs::path shader_folder;
+        std::string error;
+        shader_packs::Shader shader;
+        if (join_pack_file(folder, relative, shader_folder, error) &&
+            shader_packs::load_shader_folder(shader_folder, shader, error)) {
+            shaders.push_back(std::move(shader));
+            continue;
+        }
+        if (notes != nullptr)
+            notes->push_back(
+                pack_note(manifest.id, relative, error + "; the shader is passed over")
+            );
+    }
+    // An empty list drops what an earlier install of the pack held.
+    const InstallResult result = lookup.install_shaders(std::move(shaders), source);
+    if (result.status == InstallStatus::refused && notes != nullptr)
+        notes->push_back(
+            pack_note(manifest.id, "shaders", "the pack's shaders were not installed")
+        );
+}
+
 /// Installs one manifest's assets into a lookup.
 ///
 /// With `notes`, an asset, surface or sun that cannot be installed is noted
@@ -364,21 +402,7 @@ bool install_manifest(
     }
     if (!install_surfaces(manifest, source, lookup, error, notes))
         return false;
-    if (manifest.shader.empty())
-        return true;
-    fs::path shader_path;
-    std::vector<uint8_t> shader;
-    bool read = join_pack_file(folder, manifest.shader, shader_path, error) &&
-                read_capped(shader_path, most_shader_bytes, shader, error);
-    if (read && shader.empty()) {
-        error = "the pack's shader is empty";
-        read = false;
-    }
-    if (read)
-        return true;
-    if (notes == nullptr)
-        return false;
-    notes->push_back(pack_note(manifest.id, manifest.shader, error));
+    install_pack_shaders(folder, manifest, source, lookup, notes);
     return true;
 }
 

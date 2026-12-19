@@ -682,15 +682,28 @@ if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-app-full-effects-test PRIVATE oa-app-renderer-effects oa-test-support oa-options)
     add_test(NAME app-full-effects COMMAND oa-app-full-effects-test)
   endif()
+  # The scene's fragment stage as text, which a graphics pack's unit shader
+  # is compiled inside (renderer_live_pack_shaders.hpp).
+  set(oa_standard_unit_stage "${CMAKE_CURRENT_BINARY_DIR}/generated/standard_unit_stage.cpp")
+  add_custom_command(OUTPUT "${oa_standard_unit_stage}"
+    COMMAND ${CMAKE_COMMAND} "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/src/app/shaders/live_scene_fragment.glsl"
+      "-DOUTPUT=${oa_standard_unit_stage}" "-DFUNCTION=standard_unit_stage"
+      "-DNAMESPACE=oa::app::renderer_live_gpu"
+      "-DHEADER=${CMAKE_CURRENT_SOURCE_DIR}/src/app/renderer_live_pack_shaders.hpp"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedText.cmake"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/app/shaders/live_scene_fragment.glsl"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedText.cmake"
+    VERBATIM)
   add_library(oa-app-renderer-live src/app/renderer_live_camera.cpp
     src/app/renderer_live_gpu.cpp src/app/renderer_live_lights.cpp src/app/renderer_live_models.cpp
-    src/app/renderer_live_overlay.cpp
-    src/app/renderer_live_scene.cpp)
+    src/app/renderer_live_overlay.cpp src/app/renderer_live_pack_shaders.cpp
+    src/app/renderer_live_scene.cpp "${oa_standard_unit_stage}")
   add_library(oa::app::renderer_live ALIAS oa-app-renderer-live)
   target_include_directories(oa-app-renderer-live PUBLIC src/app)
   target_link_libraries(oa-app-renderer-live PUBLIC SDL3::SDL3 oa-app-headers
     oa-app-full-models oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
     oa-app-renderer-effects
+    oa-present-shader-packs
     PRIVATE oa-app-card-transform oa-present oa-present-photo oa-sim-visibility-state
     oa-base-float-precision oa-platform-render-probe oa-ui-hud oa-options)
   if(BUILD_TESTING)
@@ -724,6 +737,18 @@ if(OA_BUILD_PLATFORM)
     add_test(NAME app-renderer-live-card-picture
       COMMAND oa-app-renderer-live-card-picture-test)
     set_tests_properties(app-renderer-live-card-picture PROPERTIES TIMEOUT 60)
+    # The reference pack shaders run by the live renderer on a graphics
+    # card and read back; skipped where SDL opens no device.
+    add_executable(oa-app-renderer-live-pack-shaders-test
+      src/app/renderer_live_pack_shaders_test.cpp)
+    target_link_libraries(oa-app-renderer-live-pack-shaders-test PRIVATE
+      oa-app-renderer-live oa-present-shader-packs oa-test-support oa-options)
+    target_compile_definitions(oa-app-renderer-live-pack-shaders-test PRIVATE
+      "OA_EXAMPLE_SHADERS=\"${CMAKE_CURRENT_SOURCE_DIR}/src/formats/graphics-pack/examples/example-units/shaders\"")
+    add_test(NAME app-renderer-live-pack-shaders
+      COMMAND oa-app-renderer-live-pack-shaders-test)
+    set_tests_properties(app-renderer-live-pack-shaders PROPERTIES TIMEOUT 60
+      SKIP_RETURN_CODE 77)
     add_executable(oa-app-live-picture-replacements-test
       src/app/live_picture_replacements_test.cpp
       src/app/live_picture_replacements.cpp)
@@ -879,8 +904,8 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-app-full-models PUBLIC oa-app-card-executor
     oa-present-gpu-world oa-present-model
     oa-present oa-present-world-renderer oa-formats-gaf oa-sim-effect-particles
-    oa-sim-model-runtime oa-core-types PRIVATE oa-base-game-math oa-base-float-precision
-    oa-platform-job-pool oa-options)
+    oa-sim-model-runtime oa-core-types oa-present-shader-packs PRIVATE oa-base-game-math
+    oa-base-float-precision oa-platform-job-pool oa-options)
   if(BUILD_TESTING)
     # The model stage on SDL's software renderer over a transparent target,
     # read back against the processor's raster of the same list drawn
@@ -1226,7 +1251,7 @@ if(BUILD_TESTING)
     src/app/preplanning_visibility_bounds_test.cpp src/app/presentation_interpolation.cpp)
   target_link_libraries(oa-app-preplanning-visibility-bounds-test PRIVATE oa-app-headers
     oa-present-model oa-present-world-renderer oa-sim-model-runtime oa-base-float-precision
-    oa-test-support oa-options)
+    oa-present-shader-packs oa-test-support oa-options)
   add_test(NAME app-preplanning-visibility-bounds
     COMMAND oa-app-preplanning-visibility-bounds-test)
   set_tests_properties(app-preplanning-visibility-bounds PROPERTIES TIMEOUT 120)
@@ -1442,6 +1467,7 @@ set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/t
   src/app/runtime_campaign.cpp
   src/app/runtime_live_renderer.cpp
   src/app/live_picture_replacements.cpp
+  src/app/live_unit_shading.cpp
   src/app/runtime_pack_limits_check.cpp
   src/app/runtime_live_overlays.cpp
   src/app/runtime_live_unit_overlays.cpp
@@ -1830,6 +1856,9 @@ if(OA_BUILD_PLATFORM)
   endif()
   if(TARGET oa-app-pack-limits-test)
     add_dependencies(oa-app-pack-limits-test oa-game)
+  endif()
+  if(TARGET oa-app-mod-packs-test)
+    add_dependencies(oa-app-mod-packs-test oa-game)
   endif()
   target_link_libraries(oa-game PRIVATE oa-app-startup-windows)
   # The window asks the output stage where a frame sits, so both games share one place.

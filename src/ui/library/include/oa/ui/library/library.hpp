@@ -411,6 +411,9 @@ struct Installed {
     std::vector<std::string> supported_games{};
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
+    /// How many graphics packs a mod carries in its folder; 0 for every
+    /// other kind. A mod that carries any says so in its details.
+    std::size_t bundled_packages{};
     /// A mutator's facts, from the installed manifest. Names may be empty
     /// until the host resolves them. When set, these win over the listing's
     /// for works-with, prerequisites, conflicts, layers and options.

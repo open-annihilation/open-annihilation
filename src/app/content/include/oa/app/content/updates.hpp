@@ -53,6 +53,8 @@ struct InstalledPackage {
     std::vector<std::string> supported_games{};
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
+    /// How many graphics packs a mod carries in its folder; 0 for every other kind.
+    std::size_t bundled_packages{};
 };
 
 /// How an installed package relates to the catalogues in effect.

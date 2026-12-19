@@ -113,6 +113,10 @@ int Runtime::check_live_renderer() {
     const auto limits = oa::platform::environment_value("OA_PACK_LIMITS");
     if (limits.has_value() && !limits->empty() && limits->front() == '1')
         return check_pack_limits();
+    // OA_MOD_PACKS=draws or none runs the mod's graphics packs match.
+    const auto mod_packs = oa::platform::environment_value("OA_MOD_PACKS");
+    if (mod_packs.has_value() && !mod_packs->empty())
+        return check_mod_packs();
     const bool root_prefix_requested = options_.prototype_root_prefix;
 
     struct RestoreRootPrefix {

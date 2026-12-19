@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <new>
 #include <span>
 #include <string>
@@ -565,6 +566,62 @@ void test_an_unknown_game_installs_nothing() {
     }
 }
 
+/// A pack's shaders install from their folders; a shader that is refused
+/// or missing is passed over alone with a note, and the pack's pictures and
+/// other shaders still install.
+void test_a_bad_shader_is_passed_over_alone() {
+    namespace fs = std::filesystem;
+    const fs::path scratch = fs::temp_directory_path() / "oa-materials-pack-shaders";
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+    const fs::path pack = scratch / "example-units";
+    fs::create_directories(pack);
+    fs::copy(OA_GRAPHICS_PACK_EXAMPLES, pack, fs::copy_options::recursive);
+    {
+        std::ofstream manifest(pack / "oagfx.yaml", std::ios::app);
+        manifest << "  - shaders/broken\n  - shaders/missing\n";
+        fs::create_directories(pack / "shaders" / "broken");
+        std::ofstream(pack / "shaders" / "broken" / "oashader.yaml")
+            << "oashader: 1\nid: broken\nname: Broken\nversion: \"1.0\"\n"
+               "author:\n  name: Someone\nlicence: Mine.\nstage: unit\nsource: broken.glsl\n";
+        std::ofstream(pack / "shaders" / "broken" / "broken.glsl")
+            << "// a\n// b\nlayout(location = 1) out vec4 extra;\n"
+               "vec4 oa_unit_colour(vec4 standard) { return standard; }\n";
+    }
+    const fs::path folders[]{pack};
+    std::string error;
+    std::vector<std::string> notes;
+    const std::unique_ptr<materials::Lookup> lookup =
+        materials::lookup_from_installed_folders(folders, true, "totala", error, &notes);
+    OA_CHECK(lookup != nullptr);
+    OA_CHECK(error.empty());
+    const auto noted = [&](const std::string& line) {
+        return std::find(notes.begin(), notes.end(), line) != notes.end();
+    };
+    OA_CHECK(noted(
+        "graphics pack example-units: shaders/broken: broken.glsl:3: 'layout' is not allowed: "
+        "the engine declares every input and output; the shader is passed over"
+    ));
+    OA_CHECK(noted(
+        "graphics pack example-units: shaders/missing: oashader.yaml: the file is missing; the "
+        "shader is passed over"
+    ));
+    if (lookup != nullptr) {
+        OA_CHECK(lookup->has_texture("armpanel3"));
+        const auto shaders = lookup->installed_shaders();
+        OA_CHECK(shaders.size() == 2);
+        if (shaders.size() == 2) {
+            OA_CHECK(shaders[0].shader.manifest.id == "predator-cloak");
+            OA_CHECK(shaders[1].shader.manifest.id == "damage-flash");
+            OA_CHECK(shaders[0].pack_id == "example-units");
+            OA_CHECK(shaders[0].priority == 10);
+            // The shader listed first comes first among the pack's own.
+            OA_CHECK(shaders[0].order > shaders[1].order);
+        }
+    }
+    fs::remove_all(scratch, ignored);
+}
+
 } // namespace
 
 int main() {
@@ -583,5 +640,6 @@ int main() {
     test_the_byte_cap_and_a_moved_model();
     test_an_empty_resolve_allocates_nothing();
     test_an_unknown_game_installs_nothing();
+    test_a_bad_shader_is_passed_over_alone();
     return oa::test::check_exit_status();
 }

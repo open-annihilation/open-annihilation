@@ -4,6 +4,7 @@
 #pragma once
 
 #include "model_shadow_metadata.hpp"
+#include "pack_unit_state.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/base/game_math.hpp"
 
@@ -597,6 +598,7 @@ struct RejectionCamera {
     candidate.model = shown;
     if (!geometry_shadow_metadata_candidate(candidate, gate.sea_level) ||
         (shown.unit->state_flags & oa::present::model::unit_state_cloaked) != 0 ||
+        oa::app::drawn_by_pack_shader(*shown.unit) ||
         (shown.unit->flags & OA_UNIT_FLAG_SELECTED) != 0 || gate.owner_token == 0 ||
         shown.instance->owner_token() != gate.owner_token)
         return std::nullopt;

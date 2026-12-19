@@ -47,7 +47,7 @@ constexpr std::string_view manifest_keys[]{
     "materials",
     "suns",
     "effects",
-    "shader",
+    "shaders",
 };
 
 /// The only key a requires block may hold.
@@ -1466,32 +1466,39 @@ void read_document_manifest(
         }
     }
 
-    if (const oamod::Node* shader = oamod::find_entry(root, "shader")) {
-        std::string shader_path;
-        const bool path_ok = read_package_file(*shader, "shader", shader_path, problems);
-        const bool glsl =
-            shader_path.size() >= 5 && shader_path.compare(shader_path.size() - 5, 5, ".glsl") == 0;
-        if (!path_ok || !glsl) {
-            const bool colon = shader->kind == oamod::NodeKind::string &&
-                               shader->text.find(':') != std::string::npos;
-            if (!colon && shader->kind == oamod::NodeKind::string &&
-                shared::package_path(shader->text) &&
-                shader->text.size() <= max_archive_name_bytes &&
-                (shader->text.size() < 5 ||
-                 shader->text.compare(shader->text.size() - 5, 5, ".glsl") != 0)) {
-                shared::add_problem(
-                    problems,
-                    shader->position,
-                    "shader",
-                    "shader must be a package path ending in .glsl"
-                );
-            }
-        } else if (file_used(used, shader_path)) {
+    if (const oamod::Node* shaders = oamod::find_entry(root, "shaders")) {
+        if (shaders->kind != oamod::NodeKind::sequence || shaders->children.empty()) {
             shared::add_problem(
-                problems, shader->position, "shader", "shader names a path an asset already uses"
+                problems,
+                shaders->position,
+                "shaders",
+                "shaders must be a list of shader folders; leave the key out for none"
+            );
+        } else if (shaders->children.size() > most_shaders) {
+            shared::add_problem(
+                problems,
+                shaders->position,
+                "shaders",
+                "shaders lists " + std::to_string(shaders->children.size()) + " folders; at most " +
+                    std::to_string(most_shaders)
             );
         } else {
-            manifest.shader = std::move(shader_path);
+            UsedNames folders;
+            for (std::size_t index = 0; index < shaders->children.size(); ++index) {
+                const oamod::Node& item = shaders->children[index];
+                const std::string path = index_path("shaders", index);
+                std::string folder;
+                if (!read_package_file(item, path, folder, problems))
+                    continue;
+                if (file_used(used, folder) || file_used(folders, folder)) {
+                    shared::add_problem(
+                        problems, item.position, path, path + " names a path the pack already uses"
+                    );
+                    continue;
+                }
+                folders.files.insert(folder);
+                manifest.shaders.push_back(std::move(folder));
+            }
         }
     }
 }

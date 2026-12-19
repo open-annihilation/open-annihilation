@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Binds installed face pictures before the live frame is built.
+// Binds installed face pictures, and the mod's own packs, before the live
+// frame is built.
 #include "live_picture_replacements.hpp"
 
 #include "oa/app/package_install/oagfx.hpp"
@@ -11,6 +12,7 @@
 #include "oa/present/gpu_world/sun_shadows.hpp"
 #include "oa/ui/engine_settings.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -36,6 +38,8 @@ namespace {
 struct Held {
     bool resolved{false};
     std::filesystem::path graphics{};
+    /// The mod's packs the lookup was read with.
+    std::vector<std::filesystem::path> carried{};
     std::unique_ptr<oa::present::materials::Lookup> lookup{};
 };
 
@@ -53,7 +57,10 @@ void forget_live_picture_replacements() {
 }
 
 void bind_live_picture_replacements(
-    bool legacy, const std::filesystem::path& user, std::string_view played_map
+    bool legacy,
+    const std::filesystem::path& user,
+    std::string_view played_map,
+    std::span<const std::filesystem::path> carried
 ) {
     const auto which = legacy ? oa::ui::engine_settings::Renderer::legacy_3d
                               : oa::ui::engine_settings::Renderer::full_3d;
@@ -83,15 +90,19 @@ void bind_live_picture_replacements(
     Held& held = held_replacements();
     const std::filesystem::path graphics =
         user / std::filesystem::path(oa::app::package_install::oagfx::graphics_folder_name);
-    if (!held.resolved || held.graphics != graphics) {
+    const bool same_carried =
+        std::equal(held.carried.begin(), held.carried.end(), carried.begin(), carried.end());
+    if (!held.resolved || held.graphics != graphics || !same_carried) {
         std::vector<std::string> notes;
-        held.lookup =
-            gpu::load_installed_replacements(graphics, oa::platform::game_in_play().id, &notes);
+        held.lookup = gpu::load_installed_replacements(
+            graphics, oa::platform::game_in_play().id, &notes, carried
+        );
         // Each pack or part passed over is said once a read, so a player can
         // tell why a picture shows the game's own.
         for (const std::string& note : notes)
             std::cerr << "open-annihilation: " << note << '\n';
         held.graphics = graphics;
+        held.carried.assign(carried.begin(), carried.end());
         held.resolved = true;
     }
     gpu::bind_drawing_replacements(held.lookup.get(), played_map);

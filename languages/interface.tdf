@@ -16997,6 +16997,22 @@
 	it={count} mappa;
 	}
 
+[{count} graphics pack]
+	{
+	de={count} Grafikpaket;
+	fr={count} pack graphique;
+	es={count} paquete gráfico;
+	it={count} pacchetto grafico;
+	}
+
+[{count} graphics packs]
+	{
+	de={count} Grafikpakete;
+	fr={count} packs graphiques;
+	es={count} paquetes gráficos;
+	it={count} pacchetti grafici;
+	}
+
 [{count} maps]
 	{
 	de={count} Karten;

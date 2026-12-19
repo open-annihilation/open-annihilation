@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The picture bind reads the player's Graphics folder once, and Legacy 3D
-// binds none.
+// The picture bind reads the player's Graphics folder and the mod's own
+// packs once, and Legacy 3D binds none.
 #include "live_picture_replacements.hpp"
 
 #include "oa/app/shell/renderer_picture.hpp"
@@ -108,6 +108,17 @@ void check_the_bind() {
     oa::app::bind_live_picture_replacements(false, first);
     OA_CHECK(panel_bound());
     oa::app::bind_live_picture_replacements(true, first);
+    OA_CHECK(!panel_bound());
+
+    // A mod's own pack, in a sub-folder of the mod, binds with an empty
+    // Graphics folder; the list of another mod, or none, reads again.
+    const fs::path mod_pack = scratch / "mod" / "graphics" / "faces";
+    write_bytes(mod_pack / "oagfx.yaml", kManifest);
+    write_bytes(mod_pack / "panel.rgba", std::string_view("\x0b\x16\x21\xff", 4));
+    const std::vector<fs::path> carried{mod_pack};
+    oa::app::bind_live_picture_replacements(false, second, {}, carried);
+    OA_CHECK(panel_bound());
+    oa::app::bind_live_picture_replacements(false, second);
     OA_CHECK(!panel_bound());
 
     // Legacy 3D binds nothing even when the live picture already claims

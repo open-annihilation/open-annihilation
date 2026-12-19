@@ -7713,6 +7713,14 @@ class Runtime final : public menu::Host,
     /// @return the folder
     [[nodiscard]] fs::path played_mod_folder() const;
 
+    /// Returns the folders of the packages the mod played carries, which the
+    /// graphics lookup reads as graphics packs: each package path its
+    /// profile's bundledPackages names, under played_mod_folder, in the order
+    /// written. Empty when no mod profile plays or it names none.
+    ///
+    /// @return the folders
+    [[nodiscard]] std::vector<fs::path> played_mod_graphics_packs() const;
+
     /// Tells whether a mod plays: a mod profile, or a mod folder this start
     /// layered, including one without a profile. An expansion bundle does
     /// not count, nor do the rules Enhanced Mode or Developer Mode lay over a
@@ -11694,6 +11702,13 @@ class Runtime final : public menu::Host,
     /// installed pictures.
     /// @return zero when each pack drew as it should
     int check_pack_limits();
+    /// One windowless match of the mod played. With OA_MOD_PACKS=draws the
+    /// mod carries graphics packs: the last one, written with a picture for
+    /// each of the commander's faces, is drawn; a pack of the player's own at
+    /// equal priority wins over it; at a higher priority the mod's wins.
+    /// Otherwise no pack is drawn, whatever another mod's folder holds.
+    /// @return zero when each pack drew as it should
+    int check_mod_packs();
 
     /// Frees the Full tier's presentation.
     ///

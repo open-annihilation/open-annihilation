@@ -302,6 +302,10 @@ inline constexpr std::string_view change_old_copy_short = "old";
 inline constexpr std::string_view change_new_copy_short = "new";
 inline constexpr std::string_view map_count_one = "{count} map";
 inline constexpr std::string_view map_count = "{count} maps";
+/// A mod's Graphics fact: the graphics packs it carries.
+inline constexpr std::string_view fact_graphics = "Graphics";
+inline constexpr std::string_view graphics_pack_count_one = "{count} graphics pack";
+inline constexpr std::string_view graphics_pack_count = "{count} graphics packs";
 // What a compatible verdict changed, one collection at a time. A count of
 // one uses the singular, as the other counted words do.
 inline constexpr std::string_view changes_units_one = "changes {count} unit";
