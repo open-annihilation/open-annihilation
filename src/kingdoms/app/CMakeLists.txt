@@ -1600,6 +1600,12 @@ SEARCH worked 5 seeds 5 expansions 131
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --${route}
         $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
     endforeach()
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-click-orders ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_click_orders.py" "${oa_setup_path}-flight.json"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    if(TEST native-kingdoms-skirmish-click-orders)
+      set_tests_properties(native-kingdoms-skirmish-click-orders PROPERTIES TIMEOUT 600)
+    endif()
     foreach(outcome IN ITEMS attack defeat victory)
       oa_add_kingdoms_native_check(native-kingdoms-skirmish-${outcome} ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --${outcome} "${oa_setup_path}-flight.json"

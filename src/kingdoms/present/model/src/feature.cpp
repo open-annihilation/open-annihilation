@@ -78,8 +78,29 @@ void render_draw_map_feature(
         }
         if (!hooks.current || !hooks.draw)
             not_implemented("live feature pictures");
-        if (live->state)
-            not_implemented("feature death texture");
+        if (live->state) {
+            if (!hooks.first || !hooks.whitened)
+                not_implemented("cleared feature picture");
+            const auto* picture = type.flags & OA_KINGDOMS_FEATURE_ANIMATING
+                                      ? hooks.current(ctx, type.animation_cursor)
+                                      : hooks.first(ctx, type.seq_name);
+            if (!picture)
+                not_implemented("cleared feature picture");
+            constexpr double opaque = 255.0;
+            const auto opacity = static_cast<int32_t>(static_cast<double>(live->scale) * opaque);
+            constexpr int32_t vertex_opacity = 1;
+            hooks.draw(
+                ctx,
+                hooks.whitened(ctx, picture),
+                left,
+                top,
+                0,
+                vertex_opacity,
+                static_cast<uint32_t>(opacity)
+            );
+            hooks.release(ctx);
+            return;
+        }
         if ((live->allow & has_shadow) && hooks.shadows)
             shade = hooks.current(ctx, picture_cursor(*live, offsetof(FeatureAnimation, pos_z)));
         if (live->back_flame.sequence)
@@ -122,6 +143,26 @@ void render_draw_map_feature(
         hooks.release(ctx);
     }
     hooks.release(ctx);
+}
+
+formats::gaf::Frame whitened_frame(const formats::gaf::Frame& frame) {
+    using formats::gaf::PixelFormat;
+    constexpr uint8_t white = 0xff;
+    const bool paletted = frame.pixel_format == PixelFormat::index8 ||
+                          frame.pixel_format == PixelFormat::index8_rows ||
+                          frame.pixel_format == PixelFormat::index8_runs;
+    const auto size = static_cast<std::size_t>(frame.width) * frame.height;
+    if (!frame.layers.empty() || !paletted || frame.pixels.size() != size ||
+        frame.coverage.size() != size)
+        not_implemented("cleared feature frame");
+    formats::gaf::Frame copy = frame;
+    const uint8_t key = frame.transparency_index;
+    for (std::size_t i = 0; i < size; ++i) {
+        const bool drawn = frame.coverage[i] != 0 && frame.pixels[i] != key;
+        copy.pixels[i] = drawn ? white : key;
+        copy.coverage[i] = drawn ? 1 : 0;
+    }
+    return copy;
 }
 
 } // namespace oa::kingdoms::present::model

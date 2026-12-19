@@ -202,6 +202,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <ostream>
@@ -740,6 +741,8 @@ struct Setup {
     bool castle_check{};
     /// The same check uploaded every ground section, for a picture digest.
     bool castle_whole{};
+    /// OA_KINGDOMS_POINTER_CURSOR was 1 at setup: each pointer event names the cursor.
+    bool pointer_cursor_report{};
     /// Drawn-frame digests at two ticks, empty until that frame has been drawn.
     std::array<uint32_t, 2> castle_picture_tick{};
     std::array<std::array<char, sha::hex_size>, 2> castle_picture_hex{};
@@ -881,6 +884,8 @@ struct Setup {
     uint32_t cleanup{};
     sim::features::FeatureTable features{game};
     MapFeatures map_features{feature_files, scenery, {}, features, feature_objects};
+    /// White pictures of cleared features, by the frame each was made from.
+    std::map<const formats::gaf::Frame*, formats::gaf::Frame> whitened_features{};
     std::array<sim::movement::PathShoreSample, sim::movement::path_start_count> start_samples{};
     std::vector<sim::movement::PathShoreSample> site_samples{};
     sim::movement::PathShoreList starts{};
@@ -902,6 +907,8 @@ struct Setup {
     present::core::CursorDisplay pointer{};
     bool pointer_seen{};
     bool pointer_focused{};
+    /// The last pointer event reached the field's command picker, not a panel.
+    bool pointer_on_field{};
     std::unique_ptr<MenuInput> battle_controls{};
     bool external_saves{};
     std::unique_ptr<MenuInput> pause_menu{};
@@ -5890,6 +5897,13 @@ void draw_feature(void* context, sim::map::MapPlot& plot, int32_t x, int32_t z) 
             cursor.sequence = match(owner).animations.sequence(picture.sequence);
         return oa::sim::sprite_animation::current_frame(cursor);
     };
+    draw.whitened = [](void* owner, const formats::gaf::Frame* frame) {
+        auto& pictures = match(owner).whitened_features;
+        auto found = pictures.find(frame);
+        if (found == pictures.end())
+            found = pictures.emplace(frame, present::model::whitened_frame(*frame)).first;
+        return static_cast<const formats::gaf::Frame*>(&found->second);
+    };
     const auto offset = static_cast<size_t>(&plot - view.plots.data());
     present::model::render_draw_map_feature(
         active.game,
@@ -9068,6 +9082,78 @@ int32_t ground_order(
     records::not_implemented("ground order");
 }
 
+/// The three words of an order's point.
+sim::map::CellPoint order_cell_point(const int32_t* point) {
+    sim::map::CellPoint where{};
+    std::memcpy(static_cast<void*>(&where), point, sizeof where);
+    return where;
+}
+
+/// Clears a feature: the unit turns to it, works it down and takes it off the map.
+int32_t
+reclaim_order(Setup& state, KingdomsUnit& unit, sim::orders::KingdomsOrder& order, uint32_t flags) {
+    namespace orders = sim::orders;
+    const auto& objects = state.feature_objects;
+    orders::ReclaimEnv env{};
+    env.random_state = state.env.draw_state;
+    env.queue = &state.order_queue;
+    env.features = objects.definitions.data();
+    env.feature_count = static_cast<uint32_t>(objects.definitions.size());
+    env.feature_anims = objects.animations.data();
+    env.feature_anim_count = static_cast<uint32_t>(objects.animations.size());
+    auto& hooks = env.hooks;
+    hooks.context = &state;
+    hooks.feature_at = [](void* owner, const int32_t* point, uint32_t* cell, uint32_t* footprint) {
+        const auto& active = match(owner).feature_objects;
+        return sim::features::sim_feature_at_point(
+            active.game, active.plots, active.definitions, order_cell_point(point), cell, footprint
+        );
+    };
+    hooks.plot_at = [](void* owner, const int32_t* point) {
+        const auto& active = match(owner).feature_objects;
+        return sim::map::map_plot_cell_at_world(active.game, active.plots, order_cell_point(point));
+    };
+    hooks.feature_ready = [](void* owner, const sim::map::MapPlot* plot) {
+        const auto& active = match(owner).feature_objects;
+        return static_cast<uint8_t>(orders::feature_low_byte_mark(
+            plot, active.game, active.definitions.data(), active.animations.data()
+        ));
+    };
+    hooks.ground_height = [](void* owner, const int32_t* point) {
+        const auto& active = match(owner).feature_objects;
+        return sim::map::map_ground_height(active.game, active.plots, order_cell_point(point));
+    };
+    hooks.start_script =
+        [](void* owner, uint32_t script, const char* name, int32_t callback, int32_t immediate) {
+            auto& calls = match(owner).activity;
+            calls.start_script(calls.context, script, name, callback, immediate);
+        };
+    hooks.unit_chatter = unit_chatter;
+    hooks.gate_order = [](void*, KingdomsUnit& actor, orders::KingdomsOrder& piece, uint32_t bits) {
+        return orders::sim_mark_unless_script_bit(actor, piece, bits);
+    };
+    hooks.clear_weapon_busy = [](void* owner, KingdomsUnit& actor, uint8_t slot) {
+        sim::combat::sim_clear_weapon_busy(actor, slot, {owner, clear_target});
+    };
+    hooks.motion_word = [](void* owner, uint32_t ref) {
+        return match(owner).motions.at(ref - 1).flags;
+    };
+    hooks.emit_burst = [](void* owner, uint32_t machine, int32_t direction, int32_t sequence) {
+        emit_build_effect(owner, machine, direction, sequence);
+    };
+    hooks.store_decompose_time = [](void*, sim::features::FeatureAnimation& anim, uint32_t time) {
+        anim.decompose_time = time;
+    };
+    hooks.send_feature = [](void* owner, KingdomsUnit& actor, const int32_t* point) {
+        (void)sim::features::net_send_map_tile_followup(
+            match(owner).feature_events, actor, order_cell_point(point)
+        );
+    };
+    return orders::sim_order_resurrect(
+        env, state.game, unit, *unit_definition(&state, unit), order, flags
+    );
+}
+
 int32_t order_handler(
     void* owner,
     uint32_t handler,
@@ -9224,6 +9310,8 @@ int32_t order_handler(
         return sim::combat::sim_order_weapon_wait(*unit, order, flags, state.shot_env);
     if (handles("BuildingBuild"))
         return construction_order(state, *unit, order, flags, ConstructionKind::building);
+    if (handles("Reclaim"))
+        return reclaim_order(state, *unit, order, flags);
     records::not_implemented(state.labels.labels.at(order.kind).name);
 }
 
@@ -14098,11 +14186,15 @@ std::pair<int32_t, int32_t> battle_menu_shift(const LiveBattle& battle) {
     return battle.state->pause_shift;
 }
 
-std::string_view battle_cursor(LiveBattle& battle) {
-    auto& state = *battle.state;
+/// The animation the battle draws at the pointer.
+static std::string_view shown_cursor(Setup& state) {
     return state.active_cursor
                ? std::string_view(state.animations.sequence(state.active_cursor)->name)
                : cursor_sequence;
+}
+
+std::string_view battle_cursor(LiveBattle& battle) {
+    return shown_cursor(*battle.state);
 }
 
 int32_t battle_cursor_frame(LiveBattle& battle) {
@@ -14574,6 +14666,35 @@ void track_menu_pointer(LiveBattle& battle, int32_t x, int32_t y, bool focused) 
     sample_battle_pointer(*battle.state, x, y, focused);
 }
 
+/// Picks the ground point and the command cursor under the pointer on the field.
+static void pick_field_cursor(Setup& state, BattleGesture& input) {
+    state.pointer_on_field = true;
+    pick_battle_point(state);
+    const video::ClockHooks clock{.seconds = elapsed};
+    input.dragging = ui::hud::hud_drag_active(state.game, state.display, clock);
+    input.pick();
+}
+
+/// Picks the point and the command cursor under a resting pointer, as each
+/// display frame of the battle does.
+///
+/// The cursor follows an order mode chosen by key and whatever moves under
+/// the pointer, not only the pointer's own motion. Buttons stay with the
+/// pointer events.
+static void pick_resting_cursor(Setup& state) {
+    constexpr uint32_t radar_drag = 0x20;
+    if (!state.pointer_on_field || state.pause_menu || state.exit_menu ||
+        state.battle_map->expanded || (state.game.command_flags & radar_drag))
+        return;
+    const oa_ref32 shown = state.active_cursor;
+    BattleGesture input(state);
+    state.active_cursor = state.cursors[Setup::normal_cursor];
+    pick_field_cursor(state, input);
+    if (state.pointer_cursor_report && state.active_cursor != shown)
+        *state.report << "Pointer cursor " << shown_cursor(state) << " at " << state.game.mouse_x
+                      << ',' << state.game.mouse_y << '\n';
+}
+
 /// Applies a device event to the last displayed battle frame.
 ///
 /// Save and Load are returned to the caller, which opens the matching screen.
@@ -14669,7 +14790,21 @@ static void apply_battle_input(Setup& state, const MenuEvent& event, BattleActio
     using Kind = MenuEvent::Kind;
     if (event.kind != Kind::move && event.kind != Kind::press && event.kind != Kind::release)
         return;
+
+    // Names the cursor the event leaves on the battle, on every return below.
+    struct PointerCursorReport {
+        Setup& state;
+        const MenuEvent& event;
+
+        ~PointerCursorReport() {
+            if (state.pointer_cursor_report)
+                *state.report << "Pointer cursor " << shown_cursor(state) << " at " << event.x
+                              << ',' << event.y << '\n';
+        }
+    } pointer_cursor{state, event};
+
     sample_battle_pointer(state, event.x, event.y, event.focused);
+    state.pointer_on_field = false;
     const auto& area = state.play_area;
     constexpr uint32_t captured = 8, radar_drag = 0x20;
     const bool inside =
@@ -14741,10 +14876,8 @@ static void apply_battle_input(Setup& state, const MenuEvent& event, BattleActio
                        )))
             return;
     }
-    pick_battle_point(state);
+    pick_field_cursor(state, input);
     const video::ClockHooks clock{.seconds = elapsed};
-    input.dragging = ui::hud::hud_drag_active(game, state.display, clock);
-    input.pick();
     constexpr uint32_t build_pressed = 0x200, active = 4;
     const bool alternate = state.options.use_left_click != 0;
     if (game.mouse_msg == right_down && (game.command_flags & active)) {
@@ -15050,6 +15183,7 @@ std::string step_battle(
         if (auto problem = open_battle_desktop(state, store); !problem.empty())
             return problem;
     }
+    pick_resting_cursor(state);
     const bool paused = (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0;
     if (fixed && paused && !state.room) {
         state.hooks.list_units(&state);
@@ -15381,12 +15515,16 @@ std::string check_match(
     setup->visual.pixel_sampling = show_blood;
     setup->castle_check = castle_check;
     setup->castle_whole = castle_whole;
+    const auto pointer_flag = oa::platform::environment_value("OA_KINGDOMS_POINTER_CURSOR");
+    setup->pointer_cursor_report = pointer_flag && *pointer_flag == "1";
     if (!story && !lan && solo_rules)
         setup->rules = *solo_rules;
     if (live) {
         setup->external_saves = live->external_saves;
         setup->options.use_left_click = live->use_left_click;
         setup->speed = std::bit_cast<sim::core::commands::GameSpeed>(setup->options);
+    } else if (picture && picture->left_click_orders) {
+        setup->options.use_left_click = *picture->left_click_orders;
     }
     if (!sound_device) {
         setup->silent_device = std::make_unique<GameSound>();

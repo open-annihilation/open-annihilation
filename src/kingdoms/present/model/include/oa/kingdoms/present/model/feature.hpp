@@ -35,9 +35,20 @@ struct FeatureDraw {
     void (*draw)(void*, const formats::gaf::Frame*, int32_t, int32_t, uint8_t, int32_t, uint32_t){};
     /// Draws a live feature's attached emitter after its picture layers.
     void (*effect)(void*, oa_ref32){};
+    /// The white picture of a frame (see `whitened_frame`), kept as long as the frame.
+    const formats::gaf::Frame* (*whitened)(void*, const formats::gaf::Frame*){};
 };
 
+/// The white picture a cleared feature fades out as. Each texel the frame
+/// draws, other than its transparency index, takes palette index 255. Every
+/// other texel is the transparency index and is not drawn.
+/// @param frame a paletted frame without layers
+/// @return the copy, with the frame's size, origin and palette
+[[nodiscard]] formats::gaf::Frame whitened_frame(const formats::gaf::Frame& frame);
+
 /// Projects a feature using its four terrain corners and draws its pictures in depth order.
+/// A cleared picture feature fades out as the white picture of its type's body,
+/// at the opacity its shrinking scale gives.
 /// @param game viewport and terrain stride
 /// @param cells terrain starting at the feature anchor
 /// @param type feature definition from the anchor

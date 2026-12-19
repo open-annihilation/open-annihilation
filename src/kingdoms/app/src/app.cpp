@@ -1817,6 +1817,9 @@ bool create_game(void* context) {
             runtime.skirmish_rules.random_start_locations = *runtime.script.random_start_locations;
         if (!seat_brain_sides(runtime))
             return false;
+        // The menu's battle reads the order button from the same preference.
+        runtime.ground.left_click_orders =
+            runtime.options.flag("InterfaceOptions", "UseLeftClickIface", true);
         runtime.problem = check_terrain(
             runtime.keyboard,
             *runtime.store,
