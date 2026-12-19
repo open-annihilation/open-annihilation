@@ -534,10 +534,13 @@ void settings_sections_on_both_menus() {
         OA_CHECK(overlay.open_settings());
         press("settings.games.open");
         OA_CHECK(overlay.take_folder_request() && !overlay.other_folder());
+        press("settings.games.atlas");
+        OA_CHECK(overlay.take_atlas_request());
+        OA_CHECK(!overlay.take_folder_request());
         // On the smaller canvas these links are below the fold. Tab
         // brings each one into view in the same order as the two games.
         press("settings.nav.games");
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < 4; ++i)
             OA_CHECK(overlay.key(Key::tab));
         OA_CHECK(overlay.key(Key::enter));
         OA_CHECK(overlay.take_folder_request() && overlay.other_folder());
@@ -592,7 +595,7 @@ void settings_sections_on_both_menus() {
                 OA_CHECK(overlay.key(Key::tab));
             OA_CHECK(overlay.key(Key::enter));
         };
-        activate(3);
+        activate(4);
         OA_CHECK(overlay.modal() && overlay.details.other.empty());
         OA_CHECK(host.choices.size() == 2);
         if (host.choices.size() == 2) {
@@ -601,7 +604,7 @@ void settings_sections_on_both_menus() {
         }
         OA_CHECK(prefs::load(profile) == changed);
         host.error = "Not a game";
-        activate(3);
+        activate(4);
         OA_CHECK(std::string_view(overlay.screen().id) == "oa_box_folder_error");
         OA_CHECK(overlay.key(Key::enter));
         OA_CHECK(!overlay.modal() && overlay.details.other.empty());
@@ -609,18 +612,18 @@ void settings_sections_on_both_menus() {
         host.error.clear();
         host.picked = "Found TA";
         OA_CHECK(overlay.open_settings());
-        activate(3);
+        activate(4);
         OA_CHECK(!overlay.modal() && !overlay.switching());
         OA_CHECK(overlay.details.other == "Found TA");
         OA_CHECK(overlay.screen().control_count == 3);
         OA_CHECK(overlay.open_settings());
         host.picked = "Other TA";
-        activate(5);
+        activate(6);
         OA_CHECK(!host.choices.empty() && host.choices.back() == settings::GameShown::totala);
         OA_CHECK(overlay.details.other == "Other TA" && !overlay.switching());
         OA_CHECK(overlay.open_settings());
         host.picked = "Other Kingdoms";
-        activate(2);
+        activate(3);
         OA_CHECK(!host.choices.empty() && host.choices.back() == settings::GameShown::kingdoms);
         OA_CHECK(overlay.switching());
         settings::set_switch_hooks({});
@@ -1264,6 +1267,7 @@ inline constexpr StartRuleChange start_rule_changes[] = {
     {start_rule_rules, 20, 0x00},
     {start_rule_rules, 20, 0x01},
 };
+
 // End of reference cases zysmpnzrkz.
 
 void start_locations_change_only_on_release_over_the_box() {

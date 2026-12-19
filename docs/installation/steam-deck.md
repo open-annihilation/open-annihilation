@@ -411,3 +411,8 @@ update it. To publish it from a Deck:
 
 Publish an updated layout the same way whenever the template in the
 Steam Deck package's `steam-deck` folder changes.
+
+## Kingdoms
+
+[Kingdoms](../kingdoms/README.md) says what plays today.
+[The Atlas](../kingdoms/atlas.md) is opened from Settings › Games.

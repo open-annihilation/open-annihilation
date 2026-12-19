@@ -274,6 +274,7 @@ src/boneyards/reporter totala
 src/formats/bink shared
 src/formats/content-needs shared
 src/formats/crt shared
+src/formats/flash3 shared
 src/formats/gltf shared
 src/formats/graphics-pack shared
 src/formats/jpeg shared

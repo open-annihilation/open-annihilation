@@ -8,6 +8,18 @@ Chinese. English is the game data's own language. Every language beyond
 the five 3.1c's data holds is a pack, which the game downloads from a
 registry when you choose it ([language packs](#language-packs)).
 
+Kingdoms ships the same five languages. Its translate files hold a wording
+for English, French, German, Italian and Spanish on each string. A shared
+choice Kingdoms has a wording for is the language it shows, including the
+operating system's language when the choice is System default. A choice
+Kingdoms has no wording for, such as Simplified Chinese or a language
+pack, leaves the language Kingdoms had stored. A blank wording keeps a
+wording an earlier translate file gave that string. A string with no
+wording shows its own id. The Atlas of Darien is the install's own pages,
+in the language they were written in
+([the Atlas](kingdoms/atlas.md)). [Kingdoms](kingdoms/README.md) says what
+plays today.
+
 ## How the language is chosen
 
 The first of these that says decides, once at start and again each time

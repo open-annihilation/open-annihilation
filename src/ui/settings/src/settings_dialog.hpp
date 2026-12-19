@@ -32,7 +32,8 @@ class SettingsDialog {
         recordings,
         change,
         change_ta,
-        language_changed
+        language_changed,
+        atlas
     };
 
     /// Consumes the latest action that needs the surrounding menu.

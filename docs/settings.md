@@ -125,11 +125,14 @@ Solo play stays paused until you resume. Multiplayer keeps running while
 you change settings.
 
 Kingdoms opens **Games** first and remembers the last section for the
-session. Open a game folder, **Change** it or **Locate** Total Annihilation
-if its folder is missing. Cancelling the picker leaves both games as they
-were. Choosing a usable folder updates the Library immediately. Changing
-the running Kingdoms installation restarts its menu. A match or a game
-chosen with `--game` locks the folder and switch actions.
+session. Open a game folder, choose **Atlas of Darien** to open the
+converted atlas ([the Atlas](kingdoms/atlas.md)), **Change** the folder or
+**Locate** Total Annihilation if its folder is missing. Cancelling the
+picker leaves both games as they were. Choosing a usable folder updates
+the Library immediately. Changing the running Kingdoms installation
+restarts its menu. A match or a game chosen with `--game` locks the
+folder and switch actions. What plays today is
+[Kingdoms](kingdoms/README.md).
 
 **Mods** shows the stock rules and opens the Mods folder. **Controls**
 can make Escape open the game menu, show shortcut keys on buttons,

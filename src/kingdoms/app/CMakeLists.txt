@@ -25,7 +25,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-data-mutators oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
   oa-kingdoms-ui-text oa-kingdoms-ui-touch
-  PRIVATE oa-formats-tsf oa-formats-jpeg oa-platform-shims oa-platform-preferences
+  PRIVATE oa-formats-tsf oa-formats-jpeg oa-formats-flash3 oa-platform-shims oa-platform-preferences
   oa-options oa-ui-key-bindings oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
   oa-kingdoms-ui-screens-ingame-menus

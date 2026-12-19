@@ -21,7 +21,11 @@
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/data/mutators/pipeline.hpp"
 #include "oa/formats/oamut/manifest.hpp"
+#include "oa/formats/flash3/atlas.hpp"
 #include "oa/formats/tnt.hpp"
+#include "oa/platform/files.hpp"
+#include "oa/platform/machine.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 
 #include "campaign.hpp"
 #include "cinema.hpp"
@@ -150,6 +154,54 @@ using ui::screens_loadsave::SaveMode;
 using ui::screens_loadsave::SaveRequest;
 using ui::screens_loadsave::SaveSession;
 namespace settings = oa::ui::settings;
+
+/// Converts the install's Atlas and opens it, or says why it cannot.
+///
+/// @param runtime the running session; its install is only read
+void open_darien_atlas(Runtime& runtime) {
+    const auto request = settings::current_request();
+    // The application's data folder, not the Open Annihilation folder. That
+    // folder is Total Annihilation's files, and Kingdoms' copy is inside it.
+    const auto destination =
+        oa::formats::atlas::pages_folder(oa::platform::preferences::data_directory());
+    const oa::formats::atlas::Prepared prepared =
+        oa::formats::atlas::prepare(runtime.folder / "atlas", destination);
+    if (!prepared.ok) {
+        runtime.overlay.notice(
+            "oa_box_atlas",
+            "Atlas of Darien",
+            prepared.problem.empty() ? "The Atlas could not be prepared." : prepared.problem
+        );
+        return;
+    }
+    const auto kind =
+        oa::formats::atlas::open_kind(request.phone, oa::platform::running_in_steam_game_mode());
+    const std::string folder = oa::platform::path_to_utf8(destination);
+    if (kind == oa::formats::atlas::OpenKind::game_mode_notice) {
+        runtime.overlay.notice(
+            "oa_box_atlas",
+            "Atlas of Darien",
+            "Steam's Game Mode has no browser for these pages. They are in " + folder + "."
+        );
+        return;
+    }
+    if (kind == oa::formats::atlas::OpenKind::web_view) {
+        const oa::app::PlatformHooks& hooks = oa::app::platform_hooks();
+        std::string why;
+        const std::string index = oa::platform::path_to_utf8(prepared.index);
+        if (hooks.show_html_page != nullptr &&
+            hooks.show_html_page(hooks.context, index.c_str(), &why))
+            return;
+        runtime.overlay.notice(
+            "oa_box_atlas",
+            "Atlas of Darien",
+            why.empty() ? "The Atlas pages are in " + folder + "." : why
+        );
+        return;
+    }
+    if (runtime.window != nullptr)
+        runtime.window->show_folder(prepared.index, runtime.opener);
+}
 namespace setup = oa::kingdoms::ui::screens_skirmish;
 namespace menus = oa::kingdoms::ui::screens_ingame_menus;
 namespace battle_screens = oa::kingdoms::ui::screens_hud;
@@ -4735,6 +4787,8 @@ bool receive_input(void* context) {
             runtime.failed = true;
             return false;
         }
+        if (runtime.overlay.take_atlas_request())
+            open_darien_atlas(runtime);
         if (runtime.overlay.take_folder_request() && runtime.window) {
             const auto name = runtime.overlay.folder_name();
             const auto request = settings::current_request();

@@ -4,9 +4,10 @@
 // What the platform the game runs on provides beyond SDL: haptics, a default
 // game folder, the advice shown without one and the label of its look-again
 // button, word that the window is open, its own way of showing a folder in
-// its file manager, and the files the system opened in the game, such as a
-// mod package, brought where the game can read them. A platform's extension
-// init fills the hooks; the desktop leaves them null.
+// its file manager, a converted Atlas page shown in the game, and the files
+// the system opened in the game, such as a mod package, brought where the
+// game can read them. A platform's extension init fills the hooks; the
+// desktop leaves them null.
 #pragma once
 
 #include <stdint.h>
@@ -60,6 +61,11 @@ struct PlatformHooks {
     /// refused or cancelled; absolute, UTF-8): the platform removes its own copy, with the
     /// folder it made for it, and leaves any other file alone. Null does nothing.
     void (*release_opened_file)(void* context, const char* path){};
+    /// Shows a converted Atlas page (absolute, UTF-8, an existing file) inside
+    /// the game and returns true once it is on screen. False, writing why into
+    /// `why`, when the page cannot be shown. Null on the desktop, which opens
+    /// the page in the system browser instead.
+    bool (*show_html_page)(void* context, const char* file, std::string* why){};
 };
 
 /// Installs the platform's hooks (a copy is kept).

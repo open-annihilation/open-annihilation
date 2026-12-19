@@ -323,3 +323,9 @@ App**; that also removes the game files copied into its folder.
 build in more detail, including running it in the iOS simulator and testing
 the Game files screen there. [Game files](../game-files.md) describes the
 screen itself.
+
+## Kingdoms
+
+[Kingdoms](../kingdoms/README.md) says what plays today.
+[The Atlas of Darien](../kingdoms/atlas.md) is not available on iPhone and
+iPad yet.

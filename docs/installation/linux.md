@@ -280,3 +280,8 @@ command, still takes the screenshots and films.
   under `~/.local/share/icons/hicolor/256x256`, and the hidden empty
   `.net.coreprime.open-annihilation.updated` files in the `mime`,
   `applications` and `icons/hicolor` folders there.
+
+## Kingdoms
+
+[Kingdoms](../kingdoms/README.md) says what plays today.
+[The Atlas](../kingdoms/atlas.md) is opened from Settings › Games.

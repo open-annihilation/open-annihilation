@@ -330,3 +330,8 @@ command, still takes the screenshots and films.
   `HKEY_CURRENT_USER\Software\Classes\OpenAnnihilation.Registry`,
   `HKEY_CURRENT_USER\Software\Classes\.oalaunch` and
   `HKEY_CURRENT_USER\Software\Classes\OpenAnnihilation.Launch`.
+
+## Kingdoms
+
+[Kingdoms](../kingdoms/README.md) says what plays today.
+[The Atlas](../kingdoms/atlas.md) is opened from Settings › Games.

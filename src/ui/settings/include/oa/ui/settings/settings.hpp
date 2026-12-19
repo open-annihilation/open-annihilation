@@ -297,6 +297,9 @@ class Overlay {
     /// Consumes a request from the folder button of a notice.
     [[nodiscard]] bool take_folder_request() noexcept;
 
+    /// Consumes a request to open the Atlas of Darien.
+    [[nodiscard]] bool take_atlas_request() noexcept;
+
     /// Whether Games asked for the other game's installation.
     bool other_folder() const noexcept { return other_folder_; }
 
@@ -392,6 +395,7 @@ class Overlay {
     std::unique_ptr<kit::Question> question_{};
     int question_height_{};
     bool folder_request_{};
+    bool atlas_request_{};
     bool other_folder_{};
     std::string_view folder_name_{};
     bool notice_{};

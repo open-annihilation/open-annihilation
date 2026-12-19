@@ -160,7 +160,7 @@ set_source_files_properties(src/ios_platform.mm src/ios_game_files.mm
   PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_link_libraries(oa-ios-platform PRIVATE oa::extension::sdk oa::app::shell_input SDL3::SDL3
   oa-options "-framework UIKit" "-framework Foundation" "-framework UniformTypeIdentifiers"
-  "-framework FileProvider")
+  "-framework FileProvider" "-framework WebKit")
 if(OA_IOS_BUNDLED_GAME_DIR)
   get_filename_component(oa_ios_bundled_game "${OA_IOS_BUNDLED_GAME_DIR}" ABSOLUTE)
   if(NOT IS_DIRECTORY "${oa_ios_bundled_game}")

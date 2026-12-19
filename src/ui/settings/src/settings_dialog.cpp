@@ -281,6 +281,8 @@ void SettingsDialog::open(
         ),
         kit::link<Model>("open", "Open game folder", installed)
     };
+    if (!details.folder.empty())
+        games_.push_back(kit::link<Model>("atlas", "Atlas of Darien", atlas));
     const auto line = [&](const char* id, std::string_view label) {
         games_.push_back(kit::text<Model>(id, label, [](const Model&) { return std::string{}; }));
     };

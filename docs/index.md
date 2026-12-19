@@ -20,6 +20,8 @@ Every document in the repository, by what you want to do.
     non-Steam game, the Steam Input layouts and artwork installed by hand,
     the controls, the first start, the Deck's settings and the logs
   - [iPhone and iPad](installation/ios.md), built on your own Mac
+- [Kingdoms](kingdoms/README.md): what plays today.
+  [The Atlas of Darien](kingdoms/atlas.md) is opened from Settings › Games
 - [Command Line and Game Launching](command-line.md): every option the
   game takes, by group (information; game data, folders and files; mods;
   display and sound; network play; launch; status; recordings and video;

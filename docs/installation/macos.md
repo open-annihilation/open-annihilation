@@ -195,3 +195,8 @@ show you the app in Finder.
   settings and logs too, delete the Application Support folder above; your
   saved games, screenshots, films, recordings and mods are in the Open
   Annihilation folder in Documents.
+
+## Kingdoms
+
+[Kingdoms](../kingdoms/README.md) says what plays today.
+[The Atlas](../kingdoms/atlas.md) is opened from Settings › Games.

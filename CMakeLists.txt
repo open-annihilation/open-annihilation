@@ -7040,6 +7040,7 @@ target_link_libraries(oa-netgame-test-launch PUBLIC oa-app-netgame-launch PRIVAT
 # same way. The Kingdoms online client is registered with the online client.
 add_subdirectory(src/formats/bink)
 add_subdirectory(src/formats/crt)
+add_subdirectory(src/formats/flash3)
 add_subdirectory(src/formats/gltf)
 add_subdirectory(src/formats/content-needs)
 add_subdirectory(src/formats/graphics-pack)

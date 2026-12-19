@@ -257,6 +257,7 @@ void Overlay::open_menu(const char* name, kit::Point size, kit::Point shift) {
         display_ = display_choices(oa::platform::preferences::load(*request_.profile));
     switching_ = false;
     folder_request_ = false;
+    atlas_request_ = false;
     other_folder_ = false;
     folder_name_ = {};
     menu_ = settings::open_menu(name, request_);
@@ -348,6 +349,8 @@ bool Overlay::refresh_settings(bool close) {
     } else if (command == Dialog::language_changed) {
         if (hooks.apply_language)
             hooks.apply_language(hooks.context);
+    } else if (command == Dialog::atlas) {
+        atlas_request_ = true;
     } else if (command != Dialog::none) {
         folder_request_ = true;
         other_folder_ = command == Dialog::other;
@@ -519,6 +522,10 @@ void Overlay::notice(const char* id, std::string title, std::string body, bool o
 
 bool Overlay::take_folder_request() noexcept {
     return std::exchange(folder_request_, false);
+}
+
+bool Overlay::take_atlas_request() noexcept {
+    return std::exchange(atlas_request_, false);
 }
 
 bool Overlay::escape_opens_menu() const {

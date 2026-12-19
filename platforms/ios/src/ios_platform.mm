@@ -17,6 +17,7 @@
 // throw into the game.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <WebKit/WebKit.h>
 #import <objc/runtime.h>
 
 #include <SDL3/SDL.h>
@@ -319,6 +320,70 @@ void take_requested_landscape(UIWindow* window) {
     }
 }
 
+/// The game's view controller, kept weakly so a page can be shown over it once the window
+/// exists. Cleared by UIKit when the controller goes away.
+__weak UIViewController* g_atlas_root = nil;
+
+/// The Atlas page currently covering the game, or nil.
+UIView* g_atlas_page = nil;
+
+/// The page hook: covers the game with the converted Atlas and a Close button. The page is a
+/// file in the converted folder, and the view may read the rest of that folder so its pictures
+/// and links open.
+///
+/// @param file the index page, absolute, UTF-8
+/// @param why receives why the page cannot be shown
+/// @return true once the page is on screen
+bool show_html_page(void*, const char* file, std::string* why) noexcept {
+    @try {
+        @autoreleasepool {
+            UIViewController* root = g_atlas_root;
+            if (root == nil || root.view == nil || file == nullptr) {
+                if (why != nullptr)
+                    *why = "the Atlas page opens once the game's window is up";
+                return false;
+            }
+            NSString* path =
+                [NSFileManager.defaultManager stringWithFileSystemRepresentation:file
+                                                                          length:std::strlen(file)];
+            NSURL* url = path != nil ? [NSURL fileURLWithPath:path isDirectory:NO] : nil;
+            if (url == nil) {
+                if (why != nullptr)
+                    *why = "no page was named";
+                return false;
+            }
+            if (g_atlas_page != nil)
+                [g_atlas_page removeFromSuperview];
+            UIView* page = [[UIView alloc] initWithFrame:root.view.bounds];
+            page.autoresizingMask =
+                UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            page.backgroundColor = UIColor.blackColor;
+            WKWebView* web = [[WKWebView alloc] initWithFrame:page.bounds];
+            web.autoresizingMask =
+                UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            NSURL* folder = [url URLByDeletingLastPathComponent];
+            [web loadFileURL:url allowingReadAccessToURL:folder];
+            [page addSubview:web];
+            UIButton* close = [UIButton buttonWithType:UIButtonTypeSystem];
+            [close setTitle:@"Close" forState:UIControlStateNormal];
+            close.frame = CGRectMake(8, 8, 88, 36);
+            close.autoresizingMask =
+                UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
+            [close addTarget:page
+                          action:@selector(removeFromSuperview)
+                forControlEvents:UIControlEventTouchUpInside];
+            [page addSubview:close];
+            [root.view addSubview:page];
+            g_atlas_page = page;
+            return true;
+        }
+    } @catch (...) {
+        if (why != nullptr)
+            *why = "the Atlas page could not be shown";
+        return false;
+    }
+}
+
 /// The window hook: hands the window to the Game files screen's picker, turns the system's
 /// three-finger editing gestures off for the game's window, on its root view controller, that
 /// controller's view and the window itself, and turns the window to the landscape orientation
@@ -338,6 +403,7 @@ void window_ready(void*, void* window) noexcept {
             return;
         UIWindow* ui_window = (__bridge UIWindow*)pointer;
         UIViewController* root = ui_window.rootViewController;
+        g_atlas_root = root;
         refuse_editing_gestures(root);
         refuse_editing_gestures(root.view);
         // The renderer may give the controller another view later; the controller and the
@@ -877,6 +943,7 @@ void oa_extension_init_ios_platform(oa::app::Extension* table) {
     hooks.window_ready = window_ready;
     hooks.game_folder_check_again = game_folder_check_again;
     hooks.show_folder = show_folder;
+    hooks.show_html_page = show_html_page;
     hooks.take_opened_file = take_opened_file;
     hooks.release_opened_file = release_opened_file;
     oa::app::set_platform_hooks(hooks);
