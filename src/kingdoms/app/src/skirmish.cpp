@@ -14001,35 +14001,54 @@ void track_menu_pointer(LiveBattle& battle, int32_t x, int32_t y, bool focused) 
     sample_battle_pointer(*battle.state, x, y, focused);
 }
 
+/// The binding code a battle searches for a device key.
+///
+/// Letters, digits and the first twelve function keys fold in Shift, Control
+/// and Alt. Pause uses its own binding. Every other key is unchanged.
+/// `installed_key_for_command` is the other direction: a command's installed key.
+static int32_t battle_binding_code(int32_t key, bool shift, bool control, bool alt) noexcept {
+    constexpr int32_t pause = 0x40000048;
+    constexpr int32_t pause_binding = 407;
+    constexpr int32_t first_function = 256;
+    constexpr int32_t shifted_function = 268;
+    constexpr int32_t controlled_function = 281;
+    constexpr int32_t combined_function = 293;
+    constexpr int32_t first_control = 305;
+    constexpr int32_t first_both = 331;
+    constexpr int32_t ctrl_digit = 357;
+    constexpr int32_t ctrl_shift_digit = 367;
+    constexpr int32_t alt_digit = 377;
+    constexpr int32_t alt_shift_digit = 387;
+    if (key == pause)
+        return pause_binding;
+    if (key >= menu_keys::f1 && key < menu_keys::f1 + 12) {
+        const int32_t first = control ? (shift ? combined_function : controlled_function)
+                                      : (shift ? shifted_function : first_function);
+        return first + (key - menu_keys::f1);
+    }
+    if (key >= '0' && key <= '9') {
+        if (alt)
+            return (shift ? alt_shift_digit : alt_digit) + (key - '0');
+        if (control)
+            return (shift ? ctrl_shift_digit : ctrl_digit) + (key - '0');
+        return key;
+    }
+    if (key >= 'a' && key <= 'z') {
+        const int32_t first = control ? (shift ? first_both : first_control) : (shift ? 'A' : 'a');
+        return first + (key - 'a');
+    }
+    return key;
+}
+
 /// Applies a device event to the last displayed battle frame.
 static void apply_battle_input(Setup& state, const MenuEvent& event) {
     auto& game = state.game;
     if (event.kind == MenuEvent::Kind::key) {
-        constexpr int32_t pause = 0x40000048, pause_binding = 407, first_function = 256,
-                          first_control = 305, first_both = 331, control_key = 0x199,
-                          shift_key = 0x198;
+        constexpr int32_t control_key = 0x199, shift_key = 0x198;
         const bool shift = state.walk_state.keyboard->held(shift_key);
         const bool control = state.walk_state.keyboard->held(control_key);
-        int32_t code = event.key;
-        if (code == pause)
-            code = pause_binding;
-        else if (code >= menu_keys::f1 && code < menu_keys::f1 + 12) {
-            constexpr int32_t shifted = 268, controlled = 281, combined = 293;
-            const int32_t first =
-                control ? (shift ? combined : controlled) : (shift ? shifted : first_function);
-            code = first + (code - menu_keys::f1);
-        } else if (code >= '0' && code <= '9') {
-            constexpr int32_t ctrl_digit = 357, ctrl_shift_digit = 367, alt_digit = 377,
-                              alt_shift_digit = 387;
-            if (event.system || state.walk_state.keyboard->alt_down())
-                code = (shift ? alt_shift_digit : alt_digit) + (code - '0');
-            else if (control)
-                code = (shift ? ctrl_shift_digit : ctrl_digit) + (code - '0');
-        } else if (code >= 'a' && code <= 'z') {
-            const int32_t first =
-                control ? (shift ? first_both : first_control) : (shift ? 'A' : 'a');
-            code = first + (code - 'a');
-        }
+        const bool alt = event.system || state.walk_state.keyboard->alt_down();
+        const int32_t code = battle_binding_code(event.key, shift, control, alt);
         const auto binding = state.keys.find(code);
         // The monarch key is "SelectUnits Monarch, TrackUnit". The selection is
         // the first command. TrackUnit is the follow control and has no handler
