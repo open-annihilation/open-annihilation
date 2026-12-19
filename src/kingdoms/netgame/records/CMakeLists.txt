@@ -98,8 +98,9 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-netgame-records-codec-test tests/record_codec_test.cpp)
   target_link_libraries(oa-kingdoms-netgame-records-codec-test
     PRIVATE oa-kingdoms-netgame-records oa-kingdoms-netgame-match-status oa-netgame
-      oa-test-game-data oa-test-support oa-options)
+      oa::base::zstd oa::kingdoms::data::defs_units oa-test-game-data oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-records-codec
     COMMAND oa-kingdoms-netgame-records-codec-test)
   oa_kingdoms_corpus_tests(kingdoms-netgame-records-codec)
+  oa_kingdoms_game_data_tests(kingdoms-netgame-records-codec)
 endif()
