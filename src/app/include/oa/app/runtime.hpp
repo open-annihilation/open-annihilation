@@ -11684,6 +11684,10 @@ class Runtime final : public menu::Host,
     /// folder. Full 3D draws that picture on a face; Legacy 3D draws the palette.
     /// @return zero when the running frame bound the picture
     int check_installed_face();
+    /// One windowless match with a pack that stores a sun. Full 3D and Legacy
+    /// 3D each publish a mask when a card is open. No card prints and returns.
+    /// @return zero when the frames that could draw did publish a mask
+    int check_sun_shadows();
     /// One windowless match with graphics packs past the old limits: a
     /// manifest over 256 KiB beside a pack that cannot be read, a glTF model
     /// for the commander, and one too large for the card, which keeps its

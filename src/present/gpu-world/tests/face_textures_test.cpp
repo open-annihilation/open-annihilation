@@ -6,6 +6,7 @@
 // frame. The classic model image does not read the replacement.
 
 #include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/present/gpu_world/sun_shadows.hpp"
 
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oagfx.hpp"
@@ -1317,7 +1318,7 @@ void test_an_installed_pack_changes_one_frame() {
     if (installed)
         bind_drawing_replacements(installed.get());
     OA_CHECK(!card_face_picture("armpanel3", false, 0).truecolour);
-    OA_CHECK(load_installed_replacements(folder.parent_path(), "totala") == nullptr);
+    OA_CHECK(load_installed_replacements(folder.parent_path(), "totala") != nullptr);
 
     const ClassicImage classic = classic_image(scene.instance, *scene.prepared, team_colour);
     const ClassicImage other = classic_image(scene.instance, *scene.prepared, 0);
@@ -1558,6 +1559,22 @@ void check_the_played_map_sun() {
         OA_CHECK(lit[2] == 0);
         OA_CHECK(lit[3] == 255);
     }
+
+    // Legacy still takes this sun and does not keep the face, even while the
+    // picture claims programmable materials. The note applies to one bind.
+    sun_shadow_note_faces(false);
+    bind_drawing_replacements(&lookup, "dry");
+    const materials::MapLight legacy_sun = materials::draw_light();
+    OA_CHECK(legacy_sun.enabled);
+    OA_CHECK(legacy_sun.sun_x == 255);
+    OA_CHECK(legacy_sun.sun_y == 128);
+    OA_CHECK(legacy_sun.sun_z == 128);
+    OA_CHECK(!card_face_picture("panel", false, 0).truecolour);
+    OA_CHECK(materials::card_lookup() == nullptr);
+    bind_drawing_replacements(&lookup, "dry");
+    OA_CHECK(card_face_picture("panel", false, 0).truecolour);
+    OA_CHECK(materials::draw_light().enabled);
+    OA_CHECK(materials::draw_light().sun_x == 255);
 
     bind_drawing_replacements(&lookup, "sea");
     OA_CHECK(!materials::draw_light().enabled);

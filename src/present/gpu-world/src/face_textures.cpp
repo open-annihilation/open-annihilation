@@ -5,6 +5,7 @@
 // classic model image would show.
 #include "oa/present/gpu_world/face_textures.hpp"
 
+#include "oa/present/gpu_world/sun_shadows.hpp"
 #include "oa/present/gpu_world/texel.hpp"
 #include "oa/present/materials/installed_pack.hpp"
 #include "oa/present/palette_tables.hpp"
@@ -351,6 +352,10 @@ Corner place_corner(
     return corner;
 }
 
+// The next bind keeps face pictures unless Legacy noted otherwise.
+// One drawing thread. The bind clears it.
+bool keep_drawn_faces = true;
+
 } // namespace
 
 bool replacements_apply(const renderer::Capabilities& capabilities) noexcept {
@@ -361,21 +366,31 @@ std::unique_ptr<materials::Lookup> enhanced_lookup(const renderer::Capabilities&
     return materials::make_lookup(replacements_apply(capabilities));
 }
 
+void sun_shadow_note_faces(bool keep) noexcept {
+    keep_drawn_faces = keep;
+}
+
 void bind_drawing_replacements(
     const materials::Lookup* lookup, std::string_view played_map
 ) noexcept {
     const materials::Lookup* bound = lookup;
     // A pack that only names whole-picture effects still binds: the battlefield
-    // reads that list. A sun with no picture and no effect does not.
+    // reads that list. The sun is read from the lookup below even when the
+    // faces are not kept. A folder with no texture, model or effect is not
+    // loaded.
     const bool holds_draw =
         bound != nullptr && (bound->texture_count() != 0 || bound->model_count() != 0 ||
                              bound->picture_effects().present);
+    // Legacy noted that the faces stay off. The sun below is still read.
+    if (!keep_drawn_faces)
+        bound = nullptr;
+    keep_drawn_faces = true;
     if (!holds_draw || !replacements_apply(renderer::engine_session().claims(renderer::Path::live)))
         bound = nullptr;
     bound_replacements = bound;
     materials::MapLight light{};
-    if (bound != nullptr) {
-        const materials::SunRecord sun = bound->sun(played_map);
+    if (lookup) {
+        const materials::SunRecord sun = lookup->sun(played_map);
         if (sun.present) {
             light.enabled = true;
             light.sun_x = sun.x;
@@ -430,7 +445,8 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
     std::string_view playing_id,
     std::vector<std::string>* notes
 ) {
-    if (!replacements_apply(renderer::engine_session().claims(renderer::Path::live)))
+    const renderer::Capabilities claims = renderer::engine_session().claims(renderer::Path::live);
+    if (!sun_shadow_reads_pack(replacements_apply(claims), claims.uses_card))
         return nullptr;
     std::error_code failed;
     std::vector<std::filesystem::path> folders;

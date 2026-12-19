@@ -39,7 +39,8 @@ Result draw_depth(
     const Frame& frame,
     const renderer_live_camera::Matrix* camera,
     std::vector<uint8_t>& pixels,
-    std::string& error
+    std::string& error,
+    std::span<const float> brightness
 ) {
     pixels.clear();
     error.clear();
@@ -129,6 +130,15 @@ Result draw_depth(
                 if (!frame.texture[source + 3])
                     continue;
                 std::copy_n(frame.texture.data() + source, channels, pixels.data() + at * channels);
+                if (brightness.size() == frame.vertices.size()) {
+                    const double scale =
+                        a * brightness[i] + b * brightness[i + 1] + c * brightness[i + 2];
+                    for (int channel = 0; channel < 3; ++channel) {
+                        const double scaled = pixels[at * channels + channel] * scale;
+                        pixels[at * channels + channel] =
+                            static_cast<uint8_t>(std::clamp(scaled, 0.0, 255.0));
+                    }
+                }
                 depths[at] = depth;
             }
         }

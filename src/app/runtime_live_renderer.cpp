@@ -33,6 +33,7 @@
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/platform/job_pool.hpp"
 #include "oa/platform/render_probe.hpp"
 #include "live_picture_replacements.hpp"
@@ -40,6 +41,8 @@
 #include "oa/formats/graphics_pack/names.hpp"
 
 #include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/present/gpu_world/sun_shadows.hpp"
+#include "sun_shadow_check.hpp"
 #include "oa/present/materials/lighting.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
@@ -51,6 +54,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <bit>
@@ -1781,12 +1785,15 @@ bool Runtime::render_live_match_surface() {
             // surfaces among the frame's own triangles.
             inputs.models_on_card = live_models_on_card();
             // A headless frame has no device, so the card would pack no unit.
-            // This check still packs the commander's face into the atlas; the
-            // device draw is unchanged and, with no device, falls back.
+            // The face check still packs the commander's face. The sun-shadow
+            // check still packs the posed bodies it samples. The device draw
+            // is unchanged and, with no device, falls back.
             if constexpr (!Parts::legacy) {
                 if (installed_face_check_)
                     inputs.models_on_card = true;
             }
+            if (sun_shadow_check_on())
+                inputs.models_on_card = true;
             if constexpr (Parts::legacy) {
                 // Legacy 3D's shadow index encodings, which 0.9.3 took wherever
                 // it took the bodies' detail.
@@ -1854,6 +1861,41 @@ bool Runtime::render_live_match_surface() {
             Parts::begin_root_prefix_bounds(inputs, parts.scene);
             resolve_root_prefix_fallbacks(models, inputs);
             bind_live_picture_replacements(Parts::legacy, user_folder(), played_map_name());
+            const bool light_machine =
+                engine_settings_ != nullptr && engine_settings_->light_machine;
+            const auto picture_caps =
+                oa::ui::engine_settings::renderer_info(engine_settings().renderer).can;
+            const bool stored_shadows = engine_settings().sun_shadows;
+            const bool checking_shadows = sun_shadow_check_on();
+            const bool shadows_enabled = oa::present::renderer::sun_shadows_for_frame(
+                                             stored_shadows, light_machine, picture_caps
+                                         ) ||
+                                         (checking_shadows && stored_shadows && !light_machine);
+            const auto bound_sun = oa::present::materials::draw_light();
+            const int sun_height = static_cast<int>(bound_sun.sun_y) - 128;
+            const bool sun_casts = bound_sun.enabled && sun_height > 0 &&
+                                   inputs.right > inputs.left && inputs.bottom > inputs.top;
+            const bool scene_was_built = live.scene_built;
+            const bool reuse_scene =
+                (tiling && photo_tile_hold_scene_ && scene_was_built) || turned_overlay_checked_;
+            int shadows_before = 0;
+            for (const auto& sprite : models.draws.sprites) {
+                if (sprite.shadow)
+                    ++shadows_before;
+            }
+            // While this frame publishes a mask, a feature keeps the sun
+            // shadow and not its own drawn shadow as well.
+            if (shadows_enabled && sun_casts && !reuse_scene) {
+                std::erase_if(models.draws.sprites, [](const auto& sprite) {
+                    return sprite.shadow;
+                });
+                models.draws.shadow_level = 0;
+            }
+            int shadows_after = 0;
+            for (const auto& sprite : models.draws.sprites) {
+                if (sprite.shadow)
+                    ++shadows_after;
+            }
             std::string error;
             Span building(Stage::scene_build);
             // A frame a check draws again on the card takes the scene drawn
@@ -1872,6 +1914,56 @@ bool Runtime::render_live_match_surface() {
                              : (turned_overlay_checked_ ? live.scene_built
                                                         : Parts::build(inputs, parts.scene, error));
             live.scene_built = built;
+            // Both pictures take this path. A held scene was darkened when
+            // it was built, so a later tile does not darken it again.
+            const bool lay_now = oa::present::gpu_world::sun_shadow_on_built_frame(
+                built, tiling, photo_tile_hold_scene_, scene_was_built, turned_overlay_checked_
+            );
+            oa::present::gpu_world::SunShadowLaid laid;
+            long long lay_us = 0;
+            if (lay_now) {
+                std::vector<oa::present::gpu_world::SunCaster> casters;
+                std::vector<uint8_t> heights;
+                const auto field = sun_shadow_ta_field(
+                    parts.scene,
+                    &models.draws,
+                    inputs.map,
+                    inputs.left,
+                    inputs.top,
+                    inputs.right,
+                    inputs.bottom,
+                    casters,
+                    heights
+                );
+                const auto started = std::chrono::steady_clock::now();
+                laid = oa::present::gpu_world::lay_sun_shadows(
+                    parts.scene, field, shadows_enabled && sun_casts
+                );
+                lay_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                             std::chrono::steady_clock::now() - started
+                )
+                             .count();
+            }
+            if (checking_shadows && lay_now) {
+                sun_shadow_report_frame(
+                    Parts::legacy ? "legacy" : "full",
+                    static_cast<int>(inputs.clip_width),
+                    static_cast<int>(inputs.clip_height),
+                    match_layout_.width,
+                    match_layout_.height,
+                    parts.scene,
+                    &models.draws,
+                    inputs.map,
+                    laid,
+                    shadows_before,
+                    shadows_after,
+                    lay_us
+                );
+                // The check asked this frame for a mask. Publishing nothing
+                // is a failed frame, including where the picture is not on a card.
+                if (shadows_enabled && sun_casts && !laid.draw)
+                    throw std::runtime_error("sun shadow: the frame published no mask");
+            }
             if (built && installed_face_check_) {
                 installed_face_atlas_ = parts.scene.texture_rgba;
                 installed_face_atlas_width_ = parts.scene.texture_width;
@@ -3324,6 +3416,153 @@ void Runtime::draw_live_health_bars() {
             }
         }
     }
+}
+
+int Runtime::check_sun_shadows() {
+    if (user_folder().empty())
+        throw std::runtime_error("sun shadow: the run has no player folder");
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+        throw std::runtime_error("sun shadow: could not initialize windowless video");
+    auto chosen = engine_settings();
+    chosen.allow_full_3d = true;
+    apply_engine_settings(chosen);
+    load(Screen::main_menu);
+    start_benchmark_skirmish();
+    if (match_ == nullptr)
+        throw std::runtime_error("sun shadow: the match did not start");
+    match_layout_ = lay_out_match(sun_shadow_check_width, sun_shadow_check_height);
+    if (match_layout_.width != sun_shadow_check_width)
+        throw std::runtime_error("sun shadow: the battlefield is not the check width");
+    if (match_layout_.height != sun_shadow_check_height)
+        throw std::runtime_error("sun shadow: the battlefield is not the check height");
+    std::string map_name;
+    if (!oa::formats::graphics_pack::canonical_archive_name(played_map_name(), map_name))
+        throw std::runtime_error("sun shadow: the played map has no stored name");
+    if (!sun_shadow_write_pack(sun_shadow_pack_folder(user_folder()), map_name))
+        throw std::runtime_error("sun shadow: the pack was not written");
+    forget_live_picture_replacements();
+    spawn_combat_armies(8);
+    uint16_t focus = 0;
+    int32_t focus_x = 0;
+    int32_t focus_z = 0;
+    for (std::size_t index = 1; index < match_->world().slots.size(); ++index) {
+        const auto& slot = match_->world().slots[index];
+        if (slot.unit == nullptr || slot.record.owner_index != match_local_player_)
+            continue;
+        focus = static_cast<uint16_t>(index);
+        focus_x = static_cast<int32_t>(slot.unit->position[0] >> 16);
+        focus_z = static_cast<int32_t>(slot.unit->position[2] >> 16);
+        break;
+    }
+    if (focus == 0)
+        throw std::runtime_error("sun shadow: the army has no local unit");
+    const auto laboratory = oa::sim::unit_spawn::find_type_index(spawn_type_names_, "ARMLAB");
+    if (laboratory == 0 || laboratory >= spawn_types_.size() || !selected_tnt_)
+        throw std::runtime_error("sun shadow: the game has no laboratory");
+    // A legal yard beside the army. Flat ground when the map has a site.
+    const auto& yard = spawn_types_[laboratory];
+    const int32_t anchor_x = focus_x >> 4;
+    const int32_t anchor_z = focus_z >> 4;
+    std::optional<std::pair<int32_t, int32_t>> flat_site;
+    std::optional<std::pair<int32_t, int32_t>> any_site;
+    for (int32_t ring = 2; ring < 48 && !flat_site; ++ring) {
+        for (int32_t dz = -ring; dz <= ring && !flat_site; dz += 2) {
+            for (int32_t dx = -ring; dx <= ring && !flat_site; dx += 2) {
+                if (dx != -ring && dx != ring && dz != -ring && dz != ring)
+                    continue;
+                const int32_t site_x = anchor_x + dx;
+                const int32_t site_z = anchor_z + dz;
+                if (!match_->building_site(laboratory, site_x, site_z, 0))
+                    continue;
+                const int32_t pixel_x = (site_x * 2 + yard.footprint_x) * 8;
+                const int32_t pixel_z = (site_z * 2 + yard.footprint_z) * 8;
+                if (!any_site)
+                    any_site = std::pair{site_x, site_z};
+                if (!detail::sloped(&*selected_tnt_, pixel_x, pixel_z))
+                    flat_site = std::pair{site_x, site_z};
+            }
+        }
+    }
+    const auto site = flat_site ? flat_site : any_site;
+    if (!site)
+        throw std::runtime_error("sun shadow: the laboratory was not placed");
+    const int32_t lab_x = (site->first * 2 + yard.footprint_x) * 8;
+    const int32_t lab_z = (site->second * 2 + yard.footprint_z) * 8;
+    oa::sim::unit_spawn::Request request;
+    request.player = match_local_player_;
+    request.type = laboratory;
+    request.finished = true;
+    request.state = kGroundOccupancyState;
+    const auto floor =
+        match_->map_height(static_cast<uint32_t>(lab_x) << 16, static_cast<uint32_t>(lab_z) << 16);
+    request.position = {
+        static_cast<uint32_t>(lab_x) << 16,
+        static_cast<uint32_t>(floor) << 16,
+        static_cast<uint32_t>(lab_z) << 16
+    };
+    const oa::sim::unit_spawn::Slot* placed = match_->create(request);
+    if (placed == nullptr || placed->unit == nullptr)
+        throw std::runtime_error("sun shadow: the laboratory was not placed");
+    // The building script shows its pieces over the first ticks.
+    for (int step = 0; step < 30; ++step)
+        step_match_simulation();
+    // A laboratory outside the starting sight is left out of the frame.
+    // A world shot draws every unit, which is this check's frame.
+    whole_world_drawn_ = true;
+    auto draw_turned = [this, focus](oa::ui::engine_settings::Renderer renderer, float zoom) {
+        auto settings = engine_settings();
+        settings.allow_full_3d = true;
+        settings.set_renderer(renderer);
+        const bool light_machine = engine_settings_ != nullptr && engine_settings_->light_machine;
+        settings.sun_shadows = oa::present::renderer::sun_shadows_default(
+            light_machine, oa::ui::engine_settings::renderer_info(renderer).can
+        );
+        apply_engine_settings(settings);
+        forget_live_picture_replacements();
+        match_zoom_ = match_zoom_target_ = zoom;
+        if (!turn_live_camera(sun_shadow_check_yaw, sun_shadow_check_pitch))
+            throw std::runtime_error("sun shadow: the camera did not turn");
+        center_camera_on_unit(focus);
+        render_match_surface();
+    };
+    draw_turned(oa::ui::engine_settings::Renderer::full_3d, 1.0F);
+    if (turned_view_device() == nullptr || match_world_cpu_.rgb.size() < 3) {
+        std::cout << "sun shadow readback: no device\n";
+    } else {
+        const auto sample = [this]() -> unsigned {
+            const auto& frame = match_world_cpu_;
+            if (frame.width == 0 || frame.height == 0)
+                return 0;
+            const std::size_t x = frame.width / 2;
+            const std::size_t y = frame.height / 2;
+            const std::size_t at = (y * frame.width + x) * 3;
+            if (at + 2 >= frame.rgb.size())
+                return 0;
+            return static_cast<unsigned>(frame.rgb[at]) + frame.rgb[at + 1] + frame.rgb[at + 2];
+        };
+        unsigned still = sample();
+        unsigned moved = still;
+        unsigned panned = still;
+        for (auto& slot : match_->world().slots) {
+            if (slot.unit == nullptr)
+                continue;
+            const uint32_t before = slot.unit->position[0];
+            slot.unit->position[0] = before + (64u << 16);
+            render_match_surface();
+            moved = sample();
+            match_camera_x_ += 256;
+            render_match_surface();
+            panned = sample();
+            slot.unit->position[0] = before;
+            break;
+        }
+        std::cout << "sun shadow readback: moved " << still << ' ' << moved << " pan " << panned
+                  << '\n';
+    }
+    draw_turned(oa::ui::engine_settings::Renderer::legacy_3d, 1.0F);
+    match_layout_ = lay_out_match(sun_shadow_timed_width, sun_shadow_timed_height);
+    draw_turned(oa::ui::engine_settings::Renderer::full_3d, 1.0F);
+    return 0;
 }
 
 int Runtime::check_installed_face() {

@@ -57,6 +57,35 @@ constexpr bool operator==(const Capabilities& left, const Capabilities& right) n
            left.heat_distortion == right.heat_distortion;
 }
 
+/// Whether sun shadows start on for this machine and picture.
+///
+/// A light machine starts off. A picture that does not draw the battlefield
+/// on the card, or that keeps no depth buffer, starts off. Legacy 3D and
+/// Full 3D on any other machine start on.
+///
+/// @param light_machine the machine has one processor, no SSE2, or under 512 MiB
+/// @param picture what the picture claims
+/// @return true when the shadows start on
+constexpr bool sun_shadows_default(bool light_machine, const Capabilities& picture) noexcept {
+    return !light_machine && picture.draws_on_card && picture.depth_buffers;
+}
+
+/// Whether this frame draws sun shadows.
+///
+/// A stored 0 is off. A light machine is off. A picture that does not draw
+/// the battlefield on the card, or that keeps no depth buffer, is off.
+/// Legacy 3D and Full 3D claim both, so they draw when the stored value is
+/// on, including when no device opened.
+///
+/// @param stored the preferences value, true when the key is on
+/// @param light_machine the machine has one processor, no SSE2, or under 512 MiB
+/// @param picture what the picture claims
+/// @return true when the frame lays a mask
+constexpr bool
+sun_shadows_for_frame(bool stored, bool light_machine, const Capabilities& picture) noexcept {
+    return stored && sun_shadows_default(light_machine, picture);
+}
+
 /// A setting a picture is asked to honour. `none` asks only to draw the
 /// picture, which every registered renderer can do.
 enum class Setting : uint8_t {

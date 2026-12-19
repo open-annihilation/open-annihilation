@@ -124,9 +124,9 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// Reads installed graphics packs into one lookup.
 ///
 /// `graphics` is the player's Graphics folder, not a pack folder. Each
-/// subdirectory that holds `oagfx.yaml` is a pack. With the live picture
-/// not claiming programmable materials, the result is null and `graphics`
-/// is not opened. An empty folder, or a folder with no such pack, returns
+/// subdirectory that holds `oagfx.yaml` is a pack. A picture that neither
+/// claims programmable materials nor draws on a card returns null, and
+/// `graphics` is not opened. An empty folder, or a folder with no such pack, returns
 /// null and builds no lookup. A pack whose manifest cannot be read is passed
 /// over, and so is a picture or model of a pack that cannot be read or
 /// stored, each with a line in `notes` naming the pack, the part and why

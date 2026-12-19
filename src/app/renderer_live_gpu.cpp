@@ -4,6 +4,7 @@
 #include "bench_timers.hpp"
 #include "card_transform_gpu.hpp"
 #include "renderer_live_lights.hpp"
+#include "renderer_sun_mask.hpp"
 #include "renderer_water_appearance.hpp"
 #include "root_prefix_geometry.hpp"
 #include "oa/platform/render_probe/graphics_cards.hpp"
@@ -77,6 +78,17 @@ struct Resources {
     SDL_GPUGraphicsPipeline* pipeline{};
     SDL_GPUCommandBuffer* command{};
     SDL_GPUFence* fence{};
+    /// The frame's sun mask, one white texel when that mask is not drawn, and
+    /// the upload that fills them. The bound texture is the one the ground
+    /// pass samples.
+    SDL_GPUTexture* sun_mask{};
+    SDL_GPUTexture* sun_white{};
+    SDL_GPUTexture* sun_bound{};
+    SDL_GPUTransferBuffer* sun_upload{};
+    uint32_t sun_mask_width{};
+    uint32_t sun_mask_height{};
+    uint32_t sun_upload_bytes{};
+    bool sun_white_ready{};
 
     /// Release GPU handles before destroying their device.
     ~Resources() {
@@ -122,6 +134,12 @@ struct Resources {
             SDL_ReleaseGPUTexture(device, colour);
         if (depth)
             SDL_ReleaseGPUTexture(device, depth);
+        if (sun_mask)
+            SDL_ReleaseGPUTexture(device, sun_mask);
+        if (sun_white)
+            SDL_ReleaseGPUTexture(device, sun_white);
+        if (sun_upload)
+            SDL_ReleaseGPUTransferBuffer(device, sun_upload);
         if (!device_shared)
             SDL_DestroyGPUDevice(device);
     }
@@ -193,7 +211,8 @@ SDL_GPUShader* create_shader(SDL_GPUDevice* device, bool vertex, bool resolve = 
     // The scene's stages each read the camera's block; the resolve's
     // fragment stage reads its factor.
     info.num_uniform_buffers = resolve && vertex ? 0 : 1;
-    info.num_samplers = vertex ? 0 : (resolve ? 1 : 2);
+    if (!vertex)
+        info.num_samplers = oa::present::gpu_world::sun_shadow_scene_samplers(vertex, resolve);
     return SDL_CreateGPUShader(device, &info);
 }
 
@@ -3263,6 +3282,20 @@ Result render(
         upload_models(models_held, *models, copy);
     if (placing)
         state.placement.upload(copy);
+    if (copy)
+        upload_sun_shadow_mask(
+            resources, copy, [](SDL_GPUDevice* device, uint32_t width, uint32_t height) {
+                return create_texture(
+                    device,
+                    width,
+                    height,
+                    SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+                    SDL_GPU_TEXTUREUSAGE_SAMPLER
+                );
+            }
+        );
+    if (!resources.sun_bound)
+        return fail("Create live GPU sun mask");
     SDL_EndGPUCopyPass(copy);
     // The card places the model draws' vertices after the draws it was
     // given, before the shadows and the scene read them.
@@ -3373,8 +3406,12 @@ Result render(
     if (!pass)
         return fail("Begin live GPU render pass");
     SDL_BindGPUGraphicsPipeline(pass, resources.pipeline);
-    const std::array<SDL_GPUTextureSamplerBinding, 2> sampler_bindings{
-        {{resources.atlas, resources.sampler}, {resources.atlas, resources.linear_sampler}}
+    const std::
+        array<SDL_GPUTextureSamplerBinding, oa::present::gpu_world::sun_shadow_bound_samplers>
+            sampler_bindings{
+                {{resources.atlas, resources.sampler},
+                 {resources.atlas, resources.linear_sampler},
+                 {resources.sun_bound, resources.sampler}}
     };
     SDL_BindGPUFragmentSamplers(
         pass, 0, sampler_bindings.data(), static_cast<Uint32>(sampler_bindings.size())

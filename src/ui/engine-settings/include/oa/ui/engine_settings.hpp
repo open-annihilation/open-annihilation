@@ -192,6 +192,8 @@ inline constexpr std::string_view fog_of_war = "open-annihilation.fog-of-war";
 inline constexpr std::string_view lighter_far_units = "open-annihilation.lighter-far-units";
 /// 1 or 0 (EngineSettings::new_unit_shadows).
 inline constexpr std::string_view new_unit_shadows = "open-annihilation.new-unit-shadows";
+/// 1 or 0 (EngineSettings::sun_shadows). Absent keeps the picture's default.
+inline constexpr std::string_view sun_shadows = "open-annihilation.sun-shadows";
 /// "rendered" or "dots" (EngineSettings::zoomed_out_units).
 inline constexpr std::string_view zoomed_out_units = "open-annihilation.zoomed-out-units";
 /// Where Zoomed out units applies: "unit-size", or a share of normal size:
@@ -1858,6 +1860,11 @@ struct EngineSettings {
     /// Off draws each as the game does, with its unit, as the processor
     /// always draws them. It changes only what the frames show.
     bool new_unit_shadows{true};
+    /// Shadows from the map's sun on the ground and across other units and
+    /// features, where the picture draws the battlefield on the card and
+    /// keeps a depth buffer. Off on a light machine, and off when the
+    /// picture does not. A stored 0 or 1 wins. It changes only the frame.
+    bool sun_shadows{false};
     /// How units are drawn farther out than zoomed_out_after: as at any
     /// zoom, or as dots. Never icons, which the dialog shows but does not
     /// offer yet.
@@ -2120,6 +2127,9 @@ void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ce
 /// maximum frame rate is light_machine_frame_rate, enhanced anti-aliasing is
 /// off and the screen size is light_machine_screen_size, or
 /// small_desktop_screen_size on a known desktop narrower or shorter than it.
+/// Sun shadows start on only when the machine is not a light machine and the
+/// picture draws the battlefield on the card and keeps a depth buffer.
+/// A named file starts on Software, so they start off.
 /// The renderer is Full 3D with the player's own file, on every machine,
 /// and Software with a named one; whether the graphics card is used is
 /// decided apart from the setting. The graphics card is Automatic. Look is Modern with the player's own

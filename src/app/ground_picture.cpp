@@ -8,6 +8,15 @@
 #include "renderer_live_gpu.hpp"
 #include "renderer_proof_backend.hpp"
 #include "renderer_proof_scene.hpp"
+#include "screen_size.hpp"
+#include "sun_shadow_check.hpp"
+#include "oa/formats/graphics_pack/names.hpp"
+#include "oa/platform/preferences/identity.hpp"
+#include "oa/present/gpu_world/sun_shadows.hpp"
+#include "oa/present/materials/installed_pack.hpp"
+#include "oa/present/materials/lighting.hpp"
+#include <filesystem>
+#include <iostream>
 #endif
 #include "oa/app/app.hpp"
 #include "oa/app/card/executor.hpp"
@@ -27,6 +36,7 @@ namespace oa::app {
 namespace {
 
 namespace seam = oa::present::renderer;
+const Options* sun_shadow_options = nullptr;
 namespace graphics = oa::ui::engine_settings;
 using graphics::Renderer;
 constexpr uint32_t edge = oa::present::gpu_world::tile_edge;
@@ -260,13 +270,19 @@ Result submit_live(
     const camera::Matrix& matrix,
     Render render,
     std::vector<uint8_t>& pixels,
-    std::string& error
+    std::string& error,
+    std::span<const float> brightness
 ) {
     Context device;
     std::vector<Vertex> vertices;
     vertices.reserve(frame.vertices.size());
-    for (const auto& v : frame.vertices)
-        vertices.push_back({v.x, v.height, v.z, v.u, v.v});
+    for (std::size_t index = 0; index < frame.vertices.size(); ++index) {
+        const auto& v = frame.vertices[index];
+        Vertex vertex{v.x, v.height, v.z, v.u, v.v};
+        if (index < brightness.size())
+            vertex.brightness = brightness[index];
+        vertices.push_back(vertex);
+    }
     return render(
         device,
         vertices,
@@ -376,12 +392,21 @@ void live(void* context, const seam::Scene& scene) {
     renderer_proof_scene::append_ground(
         vertices, ground.width, ground.height, cell, ground.width, atlas_height, elevation
     );
+
+    struct CutoutSpan {
+        std::size_t begin{};
+        std::size_t end{};
+        bool standing{};
+    };
+
+    std::vector<CutoutSpan> cutout_spans;
     for (std::size_t i = 0; i < cutouts.size(); ++i) {
         const auto& sprite = cutouts[i];
         const auto rect = materials[i];
         write_sprite(
             sprite, atlas.data() + (rect.y * ground.width + rect.x) * channels, ground.width
         );
+        const std::size_t began = vertices.size();
         if (!sprite.triangles.empty()) {
             if (sprite.triangles.size() % 3)
                 throw std::runtime_error("Incomplete model face.");
@@ -394,6 +419,7 @@ void live(void* context, const seam::Scene& scene) {
                      (point.v + static_cast<float>(rect.y)) / static_cast<float>(atlas_height)}
                 );
             picture.live.triangles += sprite.triangles.size() / 3;
+            cutout_spans.push_back({began, vertices.size(), false});
             continue;
         }
         ++picture.live.standing;
@@ -407,7 +433,161 @@ void live(void* context, const seam::Scene& scene) {
             ground.width,
             atlas_height
         );
+        cutout_spans.push_back({began, vertices.size(), true});
     }
+    namespace gpu = oa::present::gpu_world;
+    namespace materials_pack = oa::present::materials;
+    std::vector<float> brightness(vertices.size(), 1.0F);
+    gpu::SunShadowLaid laid;
+    const bool checking_shadows = sun_shadow_check_on();
+    const Options* options = sun_shadow_options;
+    std::string map_key;
+    const bool named =
+        options != nullptr &&
+        oa::formats::graphics_pack::canonical_archive_name(options->terrain_map, map_key);
+    if (checking_shadows && named && options->user_folder)
+        sun_shadow_write_pack(sun_shadow_pack_folder(*options->user_folder), map_key);
+    std::unique_ptr<materials_pack::Lookup> lookup;
+    if (options != nullptr && options->user_folder) {
+        const auto graphics =
+            *options->user_folder /
+            std::filesystem::path(std::string(package_install::oagfx::graphics_folder_name));
+        std::vector<std::filesystem::path> folders;
+        std::error_code failed;
+        auto cursor = std::filesystem::directory_iterator(graphics, failed);
+        const std::filesystem::directory_iterator end;
+        for (; !failed && cursor != end; cursor.increment(failed)) {
+            std::error_code kind;
+            const auto manifest = cursor->path() / "oagfx.yaml";
+            if (!std::filesystem::is_regular_file(manifest, kind) || kind)
+                continue;
+            folders.push_back(cursor->path());
+        }
+        std::sort(folders.begin(), folders.end());
+        if (!folders.empty()) {
+            std::string error;
+            lookup = materials_pack::lookup_from_installed_folders(
+                folders, true, oa::platform::game_in_play().id, error
+            );
+        }
+    }
+    materials_pack::MapLight light{};
+    bool asked = false;
+    if (lookup != nullptr && named) {
+        const auto sun = lookup->sun(map_key);
+        if (sun.present) {
+            light.enabled = true;
+            light.sun_x = sun.x;
+            light.sun_y = sun.y;
+            light.sun_z = sun.z;
+        }
+    }
+    if (!light.enabled) {
+        materials_pack::clear_draw_light();
+        gpu::release_sun_shadow_card();
+    } else {
+        materials_pack::bind_draw_light(light);
+        const auto desktop = desktop_size(*options);
+        const auto start = start_inputs(*options, desktop);
+        const auto settings = start_settings(*options, desktop);
+        const auto caps = graphics::renderer_info(picture.mode).can;
+        const bool enabled =
+            seam::sun_shadows_for_frame(settings.sun_shadows, start.light_machine, caps) ||
+            (checking_shadows && settings.sun_shadows && !start.light_machine);
+        asked = enabled;
+        std::vector<gpu::SunCaster> casters;
+        for (const auto& span : cutout_spans) {
+            if (span.end <= span.begin)
+                continue;
+            if (static_cast<int32_t>(casters.size()) >= gpu::sun_shadow_caster_limit)
+                break;
+            float min_x = vertices[span.begin].x;
+            float min_y = vertices[span.begin].height;
+            float min_z = vertices[span.begin].z;
+            float max_x = min_x;
+            float max_y = min_y;
+            float max_z = min_z;
+            for (std::size_t index = span.begin; index < span.end; ++index) {
+                min_x = std::min(min_x, vertices[index].x);
+                min_y = std::min(min_y, vertices[index].height);
+                min_z = std::min(min_z, vertices[index].z);
+                max_x = std::max(max_x, vertices[index].x);
+                max_y = std::max(max_y, vertices[index].height);
+                max_z = std::max(max_z, vertices[index].z);
+            }
+            gpu::SunCaster box;
+            box.x0 = static_cast<int32_t>(std::floor(min_x));
+            box.y0 = static_cast<int32_t>(std::floor(min_y));
+            box.z0 = static_cast<int32_t>(std::floor(min_z));
+            box.x1 = static_cast<int32_t>(std::floor(max_x)) + 1;
+            box.y1 = static_cast<int32_t>(std::floor(max_y)) + 1;
+            box.z1 = static_cast<int32_t>(std::floor(max_z)) + 1;
+            casters.push_back(box);
+        }
+        gpu::SunShadowField field;
+        field.left = 0;
+        field.top = 0;
+        field.right = static_cast<int32_t>(ground.width);
+        field.bottom = static_cast<int32_t>(ground.height);
+        field.cell = static_cast<int32_t>(cell);
+        field.height_origin_x = -static_cast<int32_t>(ground.left);
+        field.height_origin_z = -static_cast<int32_t>(ground.top);
+        field.height_columns = static_cast<int32_t>(ground.columns);
+        field.height_rows = static_cast<int32_t>(rows);
+        field.heights = ground.heights;
+        field.casters = casters;
+        if (enabled)
+            laid = gpu::lay_sun_shadows(field, true);
+        else
+            gpu::release_sun_shadow_card();
+        if (laid.draw) {
+            for (std::size_t index = 0; index < vertices.size(); ++index) {
+                const auto& vertex = vertices[index];
+                const auto covered = gpu::sun_shadow_receiver(
+                    light,
+                    laid.casters,
+                    laid.grid,
+                    laid.mask,
+                    static_cast<int32_t>(std::lround(vertex.x)),
+                    static_cast<int32_t>(std::lround(vertex.height)),
+                    static_cast<int32_t>(std::lround(vertex.z))
+                );
+                brightness[index] = gpu::brightness_in_sun_shadow(1.0F, covered, true);
+            }
+        }
+    }
+    if (checking_shadows) {
+        int model_brightness = 255;
+        int sprite_brightness = 255;
+        bool saw_model = false;
+        bool saw_sprite = false;
+        for (const auto& span : cutout_spans) {
+            if (span.end <= span.begin)
+                continue;
+            const int byte = sun_shadow_brightness_byte(brightness[span.begin]);
+            if (span.standing && !saw_sprite) {
+                sprite_brightness = byte;
+                saw_sprite = true;
+            }
+            if (!span.standing && !saw_model) {
+                model_brightness = byte;
+                saw_model = true;
+            }
+        }
+        int mask = 255;
+        for (const auto byte : laid.mask) {
+            if (byte < mask)
+                mask = byte;
+        }
+        std::cout << "sun shadow kingdoms: draw " << (laid.draw ? 1 : 0) << " cell "
+                  << laid.grid.cell << " columns " << laid.grid.columns << " rows "
+                  << laid.grid.rows << " casters " << laid.casters.size() << " mask " << mask
+                  << " brightness " << model_brightness << " sprite " << sprite_brightness << '\n';
+        if (asked && !laid.draw)
+            throw std::runtime_error("sun shadow: the kingdoms frame published no mask");
+    }
+    const std::span<const float> shaded =
+        laid.draw ? std::span<const float>{brightness} : std::span<const float>{};
     const proof::Frame frame{
         vertices,
         atlas,
@@ -445,15 +625,15 @@ void live(void* context, const seam::Scene& scene) {
     if (video.ready) {
         if (picture.mode == Renderer::full_3d)
             result = submit_live<renderer_live_gpu::Context, renderer_live_gpu::Vertex>(
-                frame, matrix, renderer_live_gpu::render, rgba, error
+                frame, matrix, renderer_live_gpu::render, rgba, error, shaded
             );
         else
             result = submit_live<renderer_legacy_gpu::Context, renderer_legacy_gpu::Vertex>(
-                frame, matrix, renderer_legacy_gpu::render, rgba, error
+                frame, matrix, renderer_legacy_gpu::render, rgba, error, shaded
             );
     }
     if (result == Result::unavailable) {
-        result = proof::draw_depth(frame, &matrix, rgba, error);
+        result = proof::draw_depth(frame, &matrix, rgba, error, shaded);
         picture.path = "CPU depth fallback";
     } else {
         picture.path = "live GPU";
@@ -570,6 +750,15 @@ void present_ground(
             w->overlay.size() != pixels.size())
             throw std::runtime_error("Invalid battlefield viewport.");
     }
+    const Options* previous_sun = sun_shadow_options;
+    sun_shadow_options = &options;
+
+    struct RestoreSunOptions {
+        const Options* previous;
+
+        ~RestoreSunOptions() { sun_shadow_options = previous; }
+    } restore_sun{previous_sun};
+
     const bool turned = options.check_live_renderer;
     const auto mode = options.renderer.value_or(turned ? Renderer::full_3d : Renderer::software);
     LiveCounts counts{};

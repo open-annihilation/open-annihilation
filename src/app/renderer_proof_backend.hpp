@@ -5,6 +5,8 @@
 #include "renderer_proof_gpu.hpp"
 #include "renderer_live_camera.hpp"
 
+#include <span>
+
 namespace oa::app::renderer_proof {
 
 /// Prepared proof geometry and material; these are draw inputs, not game records.
@@ -27,7 +29,8 @@ renderer_proof_gpu::Result draw_depth(
     const Frame& frame,
     const renderer_live_camera::Matrix* camera,
     std::vector<uint8_t>& pixels,
-    std::string& error
+    std::string& error,
+    std::span<const float> brightness = {}
 );
 
 /// The narrow proof seam; the production world renderer contract remains provisional.

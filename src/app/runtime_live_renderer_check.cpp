@@ -4,6 +4,8 @@
 // Windowless Skirmish coverage of the live camera, rendered world, command
 // picking and orders, camera reset, render target resizing and advancing simulation.
 #include "oa/app/runtime.hpp"
+#include "sun_shadow_check.hpp"
+#include "oa/present/gpu_world/sun_shadows.hpp"
 #include "bench_timers.hpp"
 #include "oa/app/shell/frame_pacing.hpp"
 #include "engine_settings_state.hpp"
@@ -98,6 +100,10 @@ struct GroundQueryObservations {
 } // namespace
 
 int Runtime::check_live_renderer() {
+    // OA_SUN_SHADOWS=1 runs the sun-shadow match and returns before the
+    // ordinary live-renderer checks. Any other value leaves those checks.
+    if (sun_shadow_check_on())
+        return check_sun_shadows();
     // OA_INSTALLED_FACE=1 runs the installed-picture match and returns before
     // the ordinary live-renderer checks. Any other value leaves those checks.
     const auto installed = oa::platform::environment_value("OA_INSTALLED_FACE");

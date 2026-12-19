@@ -6,7 +6,8 @@
 # test, so that a part lands and is tested alone. A unit frame can be drawn
 # here when a truecolour picture stands in for a palette frame.
 add_library(oa-present-gpu-world src/terrain_atlas.cpp src/terrain_pictures.cpp src/sprite_pages.cpp
-  src/sprite_pictures.cpp src/model_meshes.cpp src/face_textures.cpp src/card_rotation.cpp)
+  src/sprite_pictures.cpp src/model_meshes.cpp src/face_textures.cpp src/card_rotation.cpp
+  src/sun_shadows.cpp)
 add_library(oa::present::gpu_world ALIAS oa-present-gpu-world)
 target_include_directories(oa-present-gpu-world PUBLIC include)
 # The terrain atlas reads a parsed TNT map and the palette bytes; the sprite
@@ -100,6 +101,14 @@ if(BUILD_TESTING)
     oa-test-support)
   add_test(NAME present-gpu-world-terrain-pictures COMMAND oa-present-gpu-world-terrain-pictures-test)
   set_tests_properties(present-gpu-world-terrain-pictures PROPERTIES TIMEOUT 60)
+
+  # Sun shadows: a stored frame of two volumes on a height grid, the same
+  # brightness bytes for both pictures, and a wide crop that grows its cell.
+  add_executable(oa-present-gpu-world-sun-shadows-test tests/sun_shadows_test.cpp)
+  target_link_libraries(oa-present-gpu-world-sun-shadows-test PRIVATE oa-present-gpu-world
+    oa-test-support)
+  add_test(NAME present-gpu-world-sun-shadows COMMAND oa-present-gpu-world-sun-shadows-test)
+  set_tests_properties(present-gpu-world-sun-shadows PROPERTIES TIMEOUT 60)
 
   # The card rotation: the angle table against the game's sines and cosines,
   # the pair turn against rotate_pair and llrint for every angle word and for

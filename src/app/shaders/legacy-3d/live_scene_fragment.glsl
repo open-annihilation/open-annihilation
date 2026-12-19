@@ -29,6 +29,9 @@ layout(location = 8) centroid in float in_water_art;
 // The atlas, read by its nearest texel and filtered.
 layout(set = 2, binding = 0) uniform sampler2D atlas_nearest;
 layout(set = 2, binding = 1) uniform sampler2D atlas_linear;
+// One byte a ground cell for this frame's sun, plus a header row. A picture
+// that is not drawing shadows binds a single white texel and the factor is 1.
+layout(set = 2, binding = 2) uniform sampler2D sun_mask;
 
 // The vertex stage's block, as renderer_legacy_gpu.cpp fills it.
 layout(set = 3, binding = 0, std140) uniform Camera {
@@ -96,6 +99,32 @@ vec4 terrain_texels(vec2 origin, vec2 art, vec2 art_x, vec2 art_y, float base_si
 // A sprite's, model's, effect's or map feature's colour at a place in the
 // atlas, and at its grey image's place for a feature, straight rather than
 // premultiplied, with its coverage in alpha.
+// Header texels are little-endian int32: origin x, origin z, cell, then a flag.
+int sun_shadow_i32(ivec2 coord) {
+    const vec4 texel = texelFetch(sun_mask, coord, 0);
+    const uint bits = uint(round(texel.r * 255.0)) | (uint(round(texel.g * 255.0)) << 8u) |
+                      (uint(round(texel.b * 255.0)) << 16u) | (uint(round(texel.a * 255.0)) << 24u);
+    return int(bits);
+}
+
+// The share (128 + mask / 2) / 255. Lit is 1. Fully shadowed keeps 128/255.
+float sun_shadow_factor() {
+    const ivec2 size = textureSize(sun_mask, 0);
+    if (size.x < 4 || size.y < 2)
+        return 1.0;
+    const int cell = sun_shadow_i32(ivec2(2, 0));
+    if (cell < 1)
+        return 1.0;
+    const int origin_x = sun_shadow_i32(ivec2(0, 0));
+    const int origin_z = sun_shadow_i32(ivec2(1, 0));
+    const int column = int(floor((in_world.x - float(origin_x)) / float(cell)));
+    const int row = int(floor((in_world.z - float(origin_z)) / float(cell)));
+    if (column < 0 || row < 0 || column >= size.x || row + 1 >= size.y)
+        return 1.0;
+    const float mask = round(texelFetch(sun_mask, ivec2(column, row + 1), 0).r * 255.0);
+    return (128.0 + floor(mask / 2.0)) / 255.0;
+}
+
 vec4 atlas_colour(vec2 uv, vec2 grey_uv) {
     vec4 colour;
     if (in_terrain.z == -6.0 || in_terrain.z == -7.0) {
@@ -358,5 +387,9 @@ void main() {
     if (colour.a == 0.0)
         discard;
     gl_SampleMask[0] = coverage;
+    // Terrain and map features take the frame's sun here. Models and sprites
+    // were darkened with the same mask before they were uploaded.
+    if (in_terrain.z > 0.0 || in_terrain.z == -6.0 || in_terrain.z == -7.0)
+        colour.rgb *= sun_shadow_factor();
     out_colour = colour;
 }

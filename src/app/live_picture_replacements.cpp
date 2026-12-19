@@ -8,6 +8,7 @@
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/present/gpu_world/sun_shadows.hpp"
 #include "oa/ui/engine_settings.hpp"
 
 #include <filesystem>
@@ -70,7 +71,11 @@ void bind_live_picture_replacements(
                                  : claims_of_legacy_picture;
         session.add(oa::present::renderer::Path::live, hooks);
     }
-    if (legacy || !gpu::replacements_apply(session.claims(oa::present::renderer::Path::live))) {
+    const bool legacy_picture = legacy;
+    const bool materials =
+        gpu::replacements_apply(session.claims(oa::present::renderer::Path::live));
+    gpu::sun_shadow_note_faces(!legacy_picture);
+    if (!legacy_picture && !materials) {
         gpu::bind_drawing_replacements(nullptr, played_map);
         return;
     }

@@ -6,11 +6,38 @@
 # stay on the classic picture. The game is built with this program.
 if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
   add_executable(oa-app-installed-face-test installed_face_test.cpp)
-  target_link_libraries(oa-app-installed-face-test PRIVATE oa-test-support oa-options)
+  target_link_libraries(oa-app-installed-face-test PRIVATE oa-test-support oa-options
+    oa-platform-shims)
   add_test(NAME app-installed-face
     COMMAND oa-app-installed-face-test "${OA_GAME_DIR}" $<TARGET_FILE:oa-game>)
   set_tests_properties(app-installed-face PROPERTIES TIMEOUT 300
     ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy")
+  # The running game, with a pack that stores a sun. The check reads the
+  # mask and the darkened brightness the game printed, including where no
+  # card opened. It is not registered on Windows: the launch uses posix_spawn.
+  # The game is the second word, so the launch carries a private data folder
+  # and preferences that leave the online checks off.
+  if(NOT WIN32)
+    set(oa_sun_shadow_offline "${CMAKE_BINARY_DIR}/offline-preferences/app-sun-shadow-frame")
+    file(MAKE_DIRECTORY "${oa_sun_shadow_offline}/data")
+    oa_ensure_offline_preferences("${oa_sun_shadow_offline}/preferences.conf" FALSE "never")
+    add_executable(oa-app-sun-shadow-frame-test sun_shadow_frame_test.cpp)
+    target_link_libraries(oa-app-sun-shadow-frame-test PRIVATE oa-test-support oa-options
+      oa-platform-shims)
+    add_test(NAME games-sun-shadow-frame
+      COMMAND oa-app-sun-shadow-frame-test $<TARGET_FILE:oa-game> "${OA_GAME_DIR}"
+        --data-dir "${oa_sun_shadow_offline}/data"
+        --preferences-file "${oa_sun_shadow_offline}/preferences.conf")
+    # Both installs are set here. The Total Annihilation folder is also an
+    # argument; the checker reads the environment, not that argument.
+    set(oa_sun_shadow_env
+      "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;OA_GAME_DIR=${OA_GAME_DIR}")
+    if(IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}")
+      string(APPEND oa_sun_shadow_env ";OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+    endif()
+    set_tests_properties(games-sun-shadow-frame PROPERTIES TIMEOUT 600
+      ENVIRONMENT "${oa_sun_shadow_env}")
+  endif()
   # The running game with graphics packs past the old limits: a long
   # manifest beside an unreadable pack, a glTF commander and one too large
   # for the card, which the card refuses naming its limit. The log names the

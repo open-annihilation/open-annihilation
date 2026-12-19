@@ -485,10 +485,12 @@ void a_light_machine_starts_at_800x600_and_60_frames_without_anti_aliasing() {
     CHECK(defaults.anti_aliasing == settings::AntiAliasing::off);
     CHECK(defaults.screen_size == settings::light_machine_screen_size);
     CHECK((defaults.screen_size == settings::ScreenSize{800, 600}));
-    // Every other default is as on any other machine.
+    // Every other default is as on any other machine. Sun shadows are one
+    // of the machine's own defaults: off here, on for the player's picture.
     auto others = defaults;
     others.max_frame_rate = settings::highest_frame_rate;
     others.screen_size = settings::desktop_screen_size;
+    others.sun_shadows = true;
     CHECK(others == settings::default_settings(players_own_on_linux));
     // A desktop narrower or shorter than 800x600 starts at 640x480; an
     // unknown one at 800x600.
@@ -986,6 +988,9 @@ void restore_defaults_erases_the_keys_of_settings_at_their_defaults() {
 void the_round_trip_keeps_every_value() {
     for (const auto level : settings::anti_aliasing_levels) {
         auto chosen = changed_settings();
+        // The player's own file reads an absent key as on. The opened
+        // picture has it off, so this on is written and reads back.
+        chosen.sun_shadows = true;
         chosen.anti_aliasing = level;
         chosen.unit_limit = settings::lowest_unit_limit;
         chosen.max_frame_rate = settings::lowest_frame_rate;
@@ -1014,6 +1019,7 @@ void the_round_trip_keeps_every_value() {
     // seconds, and each is read back.
     for (const auto span : settings::frame_graph_spans) {
         auto chosen = changed_settings();
+        chosen.sun_shadows = true;
         chosen.frame_graph = span;
         Values values;
         settings::write_settings(values, {}, chosen, {}, false);
@@ -4145,6 +4151,77 @@ void the_access_rows_read_and_round_trip() {
     CHECK(values.at("other") == "kept");
 }
 
+/// Sun shadows: off for a named file, which starts on Software, and off on
+/// a light machine even when that machine starts on Full 3D. On for the
+/// player's own file. A stored 0 wins on a capable machine, a text that is
+/// not a number keeps the default, and Restore defaults erases the key.
+void the_sun_shadows_default_follows_the_picture_and_the_machine() {
+    namespace picture = oa::present::renderer;
+    CHECK(settings::key::sun_shadows == "open-annihilation.sun-shadows");
+    const auto named = settings::default_settings({});
+    CHECK(named.renderer == settings::Renderer::software);
+    CHECK(!named.sun_shadows);
+    const auto own = settings::default_settings(players_own_on_linux);
+    CHECK(own.renderer == settings::Renderer::full_3d);
+    CHECK(own.sun_shadows);
+    settings::Inputs light = players_own_on_linux;
+    light.light_machine = true;
+    const auto light_defaults = settings::default_settings(light);
+    CHECK(light_defaults.renderer == settings::Renderer::full_3d);
+    CHECK(!light_defaults.sun_shadows);
+    CHECK(settings::read_settings({}, {}, false) == named);
+    CHECK(settings::read_settings({}, players_own_on_linux, false) == own);
+    CHECK(settings::read_settings({}, light, false) == light_defaults);
+    const auto software = settings::renderer_info(settings::Renderer::software).can;
+    const auto hardware = settings::renderer_info(settings::Renderer::hardware_2d).can;
+    const auto legacy = settings::renderer_info(settings::Renderer::legacy_3d).can;
+    const auto full = settings::renderer_info(settings::Renderer::full_3d).can;
+    CHECK(!picture::sun_shadows_default(false, software));
+    CHECK(!picture::sun_shadows_default(false, hardware));
+    CHECK(picture::sun_shadows_default(false, legacy));
+    CHECK(picture::sun_shadows_default(false, full));
+    CHECK(!picture::sun_shadows_default(true, full));
+    picture::Capabilities draws_only{};
+    draws_only.draws_on_card = true;
+    picture::Capabilities depth_only{};
+    depth_only.depth_buffers = true;
+    picture::Capabilities card_and_depth{};
+    card_and_depth.draws_on_card = true;
+    card_and_depth.depth_buffers = true;
+    CHECK(!picture::sun_shadows_default(false, draws_only));
+    CHECK(!picture::sun_shadows_default(false, depth_only));
+    CHECK(picture::sun_shadows_default(false, card_and_depth));
+    CHECK(!picture::sun_shadows_default(true, card_and_depth));
+    CHECK(!picture::sun_shadows_for_frame(false, false, card_and_depth));
+    CHECK(picture::sun_shadows_for_frame(true, false, card_and_depth));
+    CHECK(picture::sun_shadows_for_frame(true, false, full));
+    CHECK(picture::sun_shadows_for_frame(true, false, legacy));
+    CHECK(!picture::sun_shadows_for_frame(true, false, software));
+    CHECK(!picture::sun_shadows_for_frame(true, false, hardware));
+    CHECK(!picture::sun_shadows_for_frame(true, true, full));
+    CHECK(!picture::sun_shadows_for_frame(true, true, card_and_depth));
+    CHECK(!picture::sun_shadows_for_frame(false, false, full));
+
+    CHECK(read_one(settings::key::sun_shadows, "1").sun_shadows);
+    CHECK(!read_one(settings::key::sun_shadows, "0").sun_shadows);
+    Values text;
+    text[std::string{settings::key::sun_shadows}] = "off";
+    CHECK(settings::read_settings(text, players_own_on_linux, false).sun_shadows);
+    Values off_key;
+    off_key[std::string{settings::key::sun_shadows}] = "0";
+    CHECK(!settings::read_settings(off_key, players_own_on_linux, false).sun_shadows);
+
+    Values alone;
+    auto chosen = own;
+    chosen.sun_shadows = false;
+    settings::write_settings(alone, own, chosen, own, false);
+    CHECK(alone.size() == 1);
+    CHECK(alone.at(std::string{settings::key::sun_shadows}) == "0");
+    CHECK(!settings::read_settings(alone, players_own_on_linux, false).sun_shadows);
+    settings::write_settings(alone, chosen, own, own, true);
+    CHECK(alone.empty());
+}
+
 int main() {
     the_renderer_reads_its_words_and_the_earlier_acceleration();
     the_graphics_card_reads_and_writes_its_words();
@@ -4220,6 +4297,7 @@ int main() {
     the_smooth_motion_default_read_and_round_trip();
     the_lighter_far_units_default_read_and_round_trip();
     the_new_unit_shadows_default_read_and_round_trip();
+    the_sun_shadows_default_follows_the_picture_and_the_machine();
     visual_effect_switches_round_trip();
     water_effects_round_trip();
     the_interface_size_default_read_and_round_trip();

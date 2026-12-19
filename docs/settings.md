@@ -767,6 +767,20 @@ How units, wrecks and their shadows are drawn.
   original game's shadows whatever it says. It changes only what your
   screen shows, never the game, and takes effect at once, in a multiplayer
   game or a replay too.
+- **Sun shadows**. Drawn for Legacy 3D and Full 3D, which keep a depth
+  buffer, and not on a light computer. A stored 0 turns them off. A stored
+  1 draws them for those two pictures. A picture the processor draws
+  (Software or Hardware 2D) does not draw them, whatever the stored value.
+  While they are drawn, a unit the sun casts does not also draw its
+  original shadow quad, and a feature does not also draw its own shadow
+  sprite. Those quads are not darkened again by the sun. With no pack, or
+  when the frame is not drawn this way, the original shadow quads and the
+  frame's brightness stay as they were. Units, buildings and features cast
+  the map's sun at their own size onto the ground and across each other. A
+  shadowed surface keeps about half its brightness. The preferences key is
+  `open-annihilation.sun-shadows`, 1 or 0. The Graphics page does not list
+  it yet. With no sun stored for the map the frame is unchanged. It changes
+  only what your screen shows, never the game, and takes effect at once.
 
 ### Effects
 

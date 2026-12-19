@@ -16,6 +16,7 @@
 #include "oa/present/gpu_world/model_meshes.hpp"
 #include "oa/present/gpu_world/sprite_pages.hpp"
 #include "oa/present/gpu_world/sprite_pictures.hpp"
+#include "oa/present/gpu_world/sun_shadows.hpp"
 #include "oa/present/gpu_world/terrain_atlas.hpp"
 #include "oa/present/gpu_world/terrain_pictures.hpp"
 #include "oa/present/gpu_world/texel.hpp"

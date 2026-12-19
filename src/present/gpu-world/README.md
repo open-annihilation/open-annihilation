@@ -559,3 +559,44 @@ lookup, so installing a picture leaves that image as it was.
 compares the frame with bytes stored in the check, checks the two team
 colours still differ on the team texture, and checks the classic image is
 unchanged.
+
+## Sun shadows
+
+`include/oa/present/gpu_world/sun_shadows.hpp` projects each caster's box
+onto the ground once, along the map's sun. The sun's bytes are signed
+around 128. A cell is 0 in shadow and 255 in light. A caster does not
+shadow a sample that starts inside it. At most 256 casters are kept. The
+caller supplies the crop, the source height grid and the caster list.
+Total Annihilation and Kingdoms both call `lay_sun_shadows`. A crop wider
+than 128 cells doubles the shadow cell until the mask fits, and each
+shadow cell takes the source height under its centre. The cell stops at
+1 shifted 30; a crop that still does not fit is left lit. A model casts
+the box of its posed positions. A building the card draws as vertices
+casts that same box from the vertices the frame posed. A feature casts
+its sprite frame's width and height. Kingdoms builds the same boxes from
+the posed triangles and the standing pictures of that frame. A shadowed
+brightness keeps the share (128 + mask / 2) / 255.
+
+The ground on the card multiplies by a mask sent with the frame, one byte
+a cell. The kept ground and the ground sent ahead are left as the frame
+built them. Model and sprite brightness is darkened before the upload.
+Feature vertices, terrain size -6 and -7, are left for that ground pass,
+so they are not darkened twice. While the mask is published, units do not
+also draw their original shadow quads. Full 3D clears those quads with
+their types, depths, groups and corners. Legacy 3D clears them with their
+indices, runs, depths and shadow stream. Feature shadow
+sprites are dropped from the frame's draw list for the same reason.
+Kingdoms standing pictures are not those sprites; the mask is the only
+shadow they take. With no pack the frame is unchanged. A stored 0, a light
+computer, or a picture that does not draw on a card with a depth buffer
+leaves the frame unchanged. Software and Hardware 2D never draw them.
+
+The whole lay, casters and grid and receivers included, is timed in the
+running game. The window is 1920 by 1080 and that frame poses a skirmish
+army. The figure is the `lay` time on the `sun shadow full` line that also
+says `window 1920x1080`, from `games-sun-shadow-frame`.
+
+`present-gpu-world-sun-shadows` holds the stored frames of a 4 by 4 grid,
+a unit, a building and a tree on flat ground and on a slope, a crop that
+grows its cell, and the choice to drop the original shadow quads only
+while the mask is published.

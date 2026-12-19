@@ -470,6 +470,9 @@ EngineSettings default_settings(const Inputs& inputs) {
     // graphics card is used is decided apart, so the default never moves
     // with it.
     settings.set_renderer(inputs.players_own_profile ? Renderer::full_3d : Renderer::software);
+    settings.sun_shadows = oa::present::renderer::sun_shadows_default(
+        inputs.light_machine, renderer_info(settings.renderer).can
+    );
     for (const EffectSlider& slider : effect_sliders)
         settings.*slider.percent =
             default_effect_intensity(slider.percent, settings.hardware_acceleration);
@@ -856,6 +859,8 @@ EngineSettings read_settings(
         settings.lighter_far_units = *number > 0;
     if (const auto number = stored_number(values, key::new_unit_shadows))
         settings.new_unit_shadows = *number > 0;
+    if (const auto number = stored_number(values, key::sun_shadows))
+        settings.sun_shadows = *number > 0;
     // An effect with no stored percent follows the stored acceleration.
     const auto unset_effect = [&](uint32_t EngineSettings::* percent) {
         return default_effect_intensity(percent, settings.hardware_acceleration);
@@ -1393,6 +1398,14 @@ void write_settings(
         switch_text(chosen.new_unit_shadows),
         chosen.new_unit_shadows != opened.new_unit_shadows,
         chosen.new_unit_shadows == defaults.new_unit_shadows,
+        restored
+    );
+    store(
+        values,
+        key::sun_shadows,
+        switch_text(chosen.sun_shadows),
+        chosen.sun_shadows != opened.sun_shadows,
+        chosen.sun_shadows == defaults.sun_shadows,
         restored
     );
     // Coloured weapon lighting, Nanolathe glow, Wreck glow and Heat
