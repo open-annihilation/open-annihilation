@@ -91,7 +91,9 @@ void translation_table_free(TranslationTable* table) noexcept;
 /// The directory is listed in case-insensitive name order. A subdirectory is
 /// read at the place its name falls, and a file whose name ends in ".tdf",
 /// ignoring ASCII case, is a translation file. A null or empty setting loads
-/// english. Asking again for the language already loaded leaves the table.
+/// english. A file-word hook can name a different installation word, so a
+/// language the installation does not ship still shows that word's text.
+/// Asking again for the language already loaded leaves the table.
 ///
 /// @param[in,out] table table to fill
 /// @param store archives and loose files the directory is read from
@@ -100,10 +102,33 @@ void translation_table_free(TranslationTable* table) noexcept;
 [[nodiscard]] bool
 load_translation_table(TranslationTable* table, const oa::AssetStore& store, const char* setting);
 
+/// A pack's wording for one string id.
+///
+/// @param id the string id
+/// @return the pack's wording, or null when the table is used
+using PackText = const char* (*)(const char* id) noexcept;
+
+/// The installation word whose files fill a table.
+///
+/// @param word the word that was asked
+/// @return the installation's word, or null to use `word`
+using FileWord = const char* (*)(const char* word) noexcept;
+
+/// Remembers how a pack joins the catalogue.
+///
+/// `pack_text` is asked before the table. `file_word` chooses which
+/// installation files `load_translation_table` reads. A null hook leaves
+/// the table on its own.
+///
+/// @param pack_text pack wording, or null
+/// @param file_word installation word, or null
+void set_catalogue_hooks(PackText pack_text, FileWord file_word) noexcept;
+
 /// Returns the wording shown for a string id.
 ///
-/// The match is case-sensitive. The returned text stays valid until the table
-/// is loaded again or freed.
+/// A pack hook is asked first. Otherwise the match is case-sensitive. The
+/// returned text stays valid until the table is loaded again or freed, or
+/// until the pack hook's storage changes.
 ///
 /// @param table loaded table
 /// @param source string id; may be null

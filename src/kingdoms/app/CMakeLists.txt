@@ -36,6 +36,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
   oa-kingdoms-data-mods
   oa-kingdoms-ui-language
+  oa-data-languages
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
   oa-data-mutator-library
   oa-app-shell-script-save
@@ -494,6 +495,31 @@ if(BUILD_TESTING)
     oa-platform-preferences oa-data-languages
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   oa_add_kingdoms_game_data_test(kingdoms-app-language-data oa-kingdoms-app-language-test)
+
+  # A Kingdoms pack replaces one string and the speech line. The start
+  # offers that pack and leaves a Total Annihilation pack out.
+  add_executable(oa-kingdoms-app-language-packs-test tests/language_packs_test.cpp)
+  target_include_directories(oa-kingdoms-app-language-packs-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-language-packs-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-ui-language oa-kingdoms-ui-hud oa-kingdoms-ui-screens-movies
+    oa-kingdoms-data-languages oa-formats-gui oa-formats-hpi oa-formats-tdf oa-formats-fnt
+    oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-campaign oa-kingdoms-platform
+    oa-kingdoms-data-campaign oa-data-campaign-file oa-kingdoms-sim-scenario
+    oa-kingdoms-present-surface
+    oa-platform-preferences oa-data-languages
+    oa-app-automation-input oa-audio-output oa-ui-key-bindings oa-ui-settings oa-ui-kit
+    oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-screens-loadsave
+    oa-kingdoms-ui-screens-dialogs oa-kingdoms-ui-screens-ingame-menus
+    oa-kingdoms-ui-shell
+    oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
+  add_test(NAME kingdoms-app-language-packs COMMAND oa-kingdoms-app-language-packs-test)
+  # The campaign briefing case reads the installation. The mutation copies
+  # configure from this cache and do not otherwise put the folder in the
+  # environment, so the case would pass without ever reading the book.
+  if(OA_KINGDOMS_GAME_DIR)
+    set_property(TEST kingdoms-app-language-packs APPEND PROPERTY
+      ENVIRONMENT "OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+  endif()
   oa_add_kingdoms_game_data_test(kingdoms-app-demo-data oa-kingdoms-app-demo-test --data)
   set_tests_properties(kingdoms-app-demo-data PROPERTIES TIMEOUT 120
     ENVIRONMENT "OA_KINGDOMS_DEMO_DIR=${oa_kingdoms_demo}")
@@ -627,6 +653,14 @@ if(BUILD_TESTING)
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
     if(TEST native-kingdoms-join)
       set_tests_properties(native-kingdoms-join PROPERTIES TIMEOUT 180)
+    endif()
+    oa_add_kingdoms_native_check(native-kingdoms-language-pack ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_language_pack.py"
+      --home "${oa_kingdoms_checks}/language-pack-home"
+      ${oa_kingdoms_window}
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check)
+    if(TEST native-kingdoms-language-pack)
+      set_tests_properties(native-kingdoms-language-pack PROPERTIES TIMEOUT 180)
     endif()
     # A host and a guest, each a program of its own, enter one battle room
     # through the menus and play 2400 ticks with --give-orders: both place

@@ -283,6 +283,8 @@ struct Runtime {
     bool changed{true};
     bool reported{false};
     bool failed{false};
+    /// The pack help line already written, so a later frame does not write it again.
+    std::string reported_help{};
 
     /// Only an uncovered menu publishes its controls to the player.
     [[nodiscard]] bool main_menu_visible() const {
@@ -298,5 +300,13 @@ struct Runtime {
     /// play with no profile.
     [[nodiscard]] const oa::data::limits::MapSide* played_side() const;
 };
+
+/// Offers the language packs this game can use. A pack that names only
+/// Total Annihilation is left out. A mod's pack is offered before the
+/// player's, so its wording wins.
+void offer_language_packs(const Runtime& runtime);
+
+/// Binds the interface word, then the packs this run offers.
+void show_interface_language(Runtime& runtime);
 
 } // namespace oa::kingdoms::app

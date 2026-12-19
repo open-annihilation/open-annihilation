@@ -150,8 +150,10 @@ the interface.
   `translate.tdf` (by 3.1c's English
   text), `units.tdf` (by UnitName, each text with the English it
   translates in a `-from` key, skipped when the game data's English
-  differs), `missions.tdf` (by mission file) and `pictures.tdf`
-  (`PictureCaptions`, captions drawn over the player's pictures); a pack's
+  differs), `missions.tdf` (by mission file), `pictures.tdf`
+  (`PictureCaptions`, captions drawn over the player's pictures),
+  `text.tdf` (a Kingdoms string id, which replaces the installation's
+  wording) and `speech.tdf` (the Speech row for that language); a pack's
   `interface.tdf` is read by the interface catalogue. A `PackLayer` lists,
   for one game-data word, the packs tried before the game data (a mod's)
   and after it (the player's, then the engine's): `layered_translation()`,

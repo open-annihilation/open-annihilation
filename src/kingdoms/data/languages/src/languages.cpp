@@ -18,6 +18,9 @@ namespace {
 constexpr uint32_t max_entries = 65536;
 constexpr const char* translate_directory = "translate";
 
+PackText g_pack_text = nullptr;
+FileWord g_file_word = nullptr;
+
 char* duplicate_limited(const char* text, std::size_t limit) noexcept {
     std::size_t length = 0;
     while (length < limit && text[length] != '\0')
@@ -232,8 +235,16 @@ bool translation_table_load(
     return true;
 }
 
+void set_catalogue_hooks(PackText pack_text, FileWord file_word) noexcept {
+    g_pack_text = pack_text;
+    g_file_word = file_word;
+}
+
 bool load_translation_table(TranslationTable* table, const AssetStore& store, const char* setting) {
     const char* language = interface_language(setting);
+    if (g_file_word != nullptr)
+        if (const char* mapped = g_file_word(language))
+            language = mapped;
     if (already_loaded(table, language))
         return true;
     adopt_language(table, language);
@@ -243,6 +254,9 @@ bool load_translation_table(TranslationTable* table, const AssetStore& store, co
 const char* translate(const TranslationTable* table, const char* source) noexcept {
     if (source == nullptr)
         return nullptr;
+    if (g_pack_text != nullptr)
+        if (const char* packed = g_pack_text(source))
+            return packed;
     const uint32_t position = lower_bound_source(table, source);
     if (position != table->count && std::strcmp(table->entries[position].source, source) == 0)
         return table->entries[position].translation;

@@ -10,7 +10,7 @@ target_link_libraries(oa-kingdoms-ui-screens-campaign
     oa-kingdoms-core-game oa-kingdoms-core-ui
     oa-kingdoms-ui-gui
   PRIVATE oa-kingdoms-sim-core oa-kingdoms-ui-hud oa-kingdoms-ui-ingame-menus oa-kingdoms-data-campaign-runtime
-    oa-kingdoms-data-languages oa-formats-gaf oa-formats-ota oa-kingdoms-data-campaign oa-data-campaign-file oa-platform-shims oa-options)
+    oa-kingdoms-data-languages oa-kingdoms-ui-language oa-formats-gaf oa-formats-ota oa-kingdoms-data-campaign oa-data-campaign-file oa-platform-shims oa-options)
 target_compile_features(oa-kingdoms-ui-screens-campaign PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

@@ -6,6 +6,7 @@
 #include "oa/data/campaign_file.hpp"
 #include "oa/data/mission_table.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -469,8 +470,16 @@ std::string Campaign::read_orders(const AssetStore& store) {
         };
     } reader{&store};
 
-    const auto* message =
-        files::load_briefing_text(text, &reader, instructions, files::BriefingRead::refresh);
+    const char* briefing_path = text.paths[instructions];
+    const char* packed =
+        briefing_path == nullptr ? nullptr : ui::language::file_text(briefing_path);
+    const auto* message = files::load_briefing_text(
+        text,
+        &reader,
+        instructions,
+        files::BriefingRead::refresh,
+        packed == nullptr ? std::string_view{} : std::string_view(packed)
+    );
     mission.briefing = message ? 1 : 0;
     orders = message ? message : "";
     std::erase(orders, '\r');

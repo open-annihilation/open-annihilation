@@ -25,6 +25,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::ui::engine_settings {
 enum class MenuScaling : uint8_t;
@@ -61,6 +62,21 @@ void set_kingdoms_language_hooks(KingdomsLanguageHooks hooks);
 
 /// The hooks Kingdoms registered, or empty.
 [[nodiscard]] KingdomsLanguageHooks kingdoms_language_hooks();
+
+/// One language the Kingdoms options screen can offer.
+struct KingdomsInterfaceLanguage {
+    std::string tag{};     ///< the shared setting's tag
+    std::string endonym{}; ///< the name in itself, in UTF-8
+};
+
+/// Languages Kingdoms can show on the options screen.
+///
+/// Built-in game-font languages, and an installed pack whose letters are in
+/// the code page. A pack that needs modern fonts is not listed. The order is
+/// the shared registry's order.
+///
+/// @return the languages, without the system choice
+[[nodiscard]] std::vector<KingdomsInterfaceLanguage> kingdoms_interface_languages();
 
 /// The Mods rows Kingdoms publishes. Empty leaves the screen on No Mod alone.
 /// The ids are the row's choices. OK stores folders[i] in the mod-folder

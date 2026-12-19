@@ -11,6 +11,7 @@
 #include "oa/kingdoms/data/campaign.hpp"
 #include "oa/kingdoms/data/campaign_runtime.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
 #include "oa/kingdoms/ui/screens_campaign/briefing.hpp"
@@ -68,35 +69,6 @@ Widget panel(const AssetStore& store, const char* file, std::string& problem) {
     }
     problem = std::string("Cannot open ") + file;
     return Widget{};
-}
-
-/// Uses the shared campaign reader with the mission's briefing path.
-std::string read_briefing(const AssetStore& store, const std::string& path) {
-    struct Source {
-        const char* paths[1]{};
-        char* briefing_text{};
-
-        ~Source() { std::free(briefing_text); }
-    } source{{path.c_str()}};
-
-    struct Services {
-        const AssetStore* context{};
-        int32_t (*size)(const AssetStore*, const char*){};
-        int32_t (*read)(const AssetStore*, const char*, char*, uint32_t){};
-    } services{&store};
-
-    services.size = [](const AssetStore* assets, const char* name) {
-        const auto length = assets->file_size(name);
-        return length > oa::formats::tdf::max_input_bytes ? 0 : static_cast<int32_t>(length);
-    };
-    services.read = [](const AssetStore* assets, const char* name, char* text, uint32_t length) {
-        return assets->read_chunk(name, 0, {reinterpret_cast<uint8_t*>(text), length})
-                   ? static_cast<int32_t>(length)
-                   : 0;
-    };
-    const char* text =
-        files::load_briefing_text(source, &services, 0, files::BriefingRead::refresh);
-    return text ? text : "";
 }
 
 /// Counts the pictures in the named sequence, independently of the GUI's initial states.
@@ -162,6 +134,43 @@ bool multiple_books(const AssetStore& store, bool suppressed) {
 }
 
 } // namespace
+
+/// Uses the shared campaign reader with the mission's briefing path.
+std::string read_briefing(const AssetStore& store, const std::string& path) {
+    namespace files = oa::data::campaign_file;
+
+    struct Source {
+        const char* paths[1]{};
+        char* briefing_text{};
+
+        ~Source() { std::free(briefing_text); }
+    } source{{path.c_str()}};
+
+    struct Services {
+        const AssetStore* context{};
+        int32_t (*size)(const AssetStore*, const char*){};
+        int32_t (*read)(const AssetStore*, const char*, char*, uint32_t){};
+    } services{&store};
+
+    services.size = [](const AssetStore* assets, const char* name) {
+        const auto length = assets->file_size(name);
+        return length > oa::formats::tdf::max_input_bytes ? 0 : static_cast<int32_t>(length);
+    };
+    services.read = [](const AssetStore* assets, const char* name, char* text, uint32_t length) {
+        return assets->read_chunk(name, 0, {reinterpret_cast<uint8_t*>(text), length})
+                   ? static_cast<int32_t>(length)
+                   : 0;
+    };
+    const char* packed = oa::kingdoms::ui::language::file_text(path);
+    const char* text = files::load_briefing_text(
+        source,
+        &services,
+        0,
+        files::BriefingRead::refresh,
+        packed == nullptr ? std::string_view{} : std::string_view(packed)
+    );
+    return text ? text : "";
+}
 
 bool expansion_installed(const AssetStore& store, bool suppressed) {
     return installed(store, suppressed);

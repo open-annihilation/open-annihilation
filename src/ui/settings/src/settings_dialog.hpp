@@ -3,7 +3,9 @@
 
 #pragma once
 
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/library/screen.hpp"
@@ -125,6 +127,12 @@ class SettingsDialog {
 
     Command command_{};
     std::size_t last_page_{};
+    /// Choice ids and captions for the language page. The rows keep views of them.
+    std::vector<std::string> language_ids_{};
+    std::vector<std::string> language_names_{};
+    std::vector<std::string_view> language_id_views_{};
+    std::vector<std::string_view> language_name_views_{};
+    std::vector<kit::PreferenceRow> language_rows_{};
     std::filesystem::path profile_{};
     oa::platform::preferences::Values saved_{};
     std::vector<kit::PreferenceRow> games_{};

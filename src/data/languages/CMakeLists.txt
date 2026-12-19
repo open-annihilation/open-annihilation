@@ -11,7 +11,7 @@ add_library(oa::data::languages ALIAS oa-data-languages)
 target_include_directories(oa-data-languages PUBLIC include)
 target_compile_features(oa-data-languages PUBLIC cxx_std_20)
 target_link_libraries(oa-data-languages PUBLIC oa-core-types oa-data-defs oa-platform-preferences
-  PRIVATE oa-formats-oamod
+  PRIVATE oa-formats-oamod oa-platform-shims
   oa-data-content-bundles oa-formats-tdf oa-options)
 
 if(BUILD_TESTING)

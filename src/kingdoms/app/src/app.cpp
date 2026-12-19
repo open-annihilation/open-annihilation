@@ -77,6 +77,7 @@
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/kingdoms/media/video/player.hpp"
 #include "oa/kingdoms/ui/language.hpp"
+#include "oa/data/languages/language_pack.hpp"
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
 #include "oa/kingdoms/session/recording.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
@@ -1704,6 +1705,10 @@ bool run_map_side_check(Runtime& runtime) {
 // next start, so the line does not follow the dropdown.
 const char* speech_for(const char* /*choice*/) {
     const char* word = ui::language::active_word();
+    // A pack's own speech line is what the row shows, including a language
+    // the installation did not ship, which has no speech-folder row.
+    if (ui::language::pack_active())
+        return ui::language::speech_line(word);
     if (!ui::language::speech_present(word))
         return ui::language::speech_line("english");
     return ui::language::speech_line(word);
@@ -1711,33 +1716,6 @@ const char* speech_for(const char* /*choice*/) {
 
 void register_language_hooks() {
     settings::set_kingdoms_language_hooks({speech_for});
-}
-
-/// The command line wins, then a shared choice this game shows, then the
-/// stored interface word. The shared choice is not rewritten.
-void show_interface_language(Runtime& runtime) {
-    register_language_hooks();
-    std::string shared_store;
-    const char* shared = nullptr;
-    const auto loaded = runtime.options.preference_entries();
-    const auto found = loaded.find("open-annihilation.language");
-    if (found != loaded.end()) {
-        shared_store = found->second;
-        shared = shared_store.c_str();
-    }
-    if (shared != nullptr && !ui::language::destination_keeps(shared, true))
-        shared = nullptr;
-    const auto stored = runtime.options.text("InterfaceOptions", "Language");
-    const char* word = ui::language::resolve_run(
-        runtime.interface_language.c_str(), shared, stored ? stored->c_str() : nullptr
-    );
-    if (runtime.options.language() != word)
-        runtime.options.set_text("InterfaceOptions", "Language", word);
-    ui::language::bind_word(word);
-    if (runtime.store) {
-        ui::language::scan_speech(*runtime.store);
-        ui::language::bind_files(runtime.store.get());
-    }
 }
 
 bool create_game(void* context) {
@@ -5391,12 +5369,26 @@ void write_pending(Runtime& runtime) {
     runtime.pending.clear();
 }
 
+/// Writes the help line a pack replaced, once, after the menu report.
+///
+/// A run with no pack writes nothing, so its report stays as it was.
+void note_pack_help(Runtime& runtime) {
+    if (!runtime.menu || !ui::language::pack_active())
+        return;
+    const std::string& help = runtime.menu->help_text();
+    if (help.empty() || help == runtime.reported_help)
+        return;
+    runtime.reported_help = help;
+    std::cout << "Help line: " << help << '\n' << std::flush;
+}
+
 void produce_frame(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     if (!runtime.reported) {
         write_report(runtime);
         runtime.reported = true;
     }
+    note_pack_help(runtime);
     write_pending(runtime);
     ++runtime.frames_drawn;
     if (runtime.window) {
@@ -5473,6 +5465,69 @@ void write_problem(const std::string& problem) {
 }
 
 } // namespace
+
+/// Offers the language packs this game can use. A pack that names only
+/// Total Annihilation is left out. A pack whose letters are not in the
+/// code page is reported and left out. A mod's pack is offered before the
+/// player's, so its wording wins. Each accepted manifest becomes a language
+/// this run can choose.
+void offer_language_packs(const Runtime& runtime) {
+    std::vector<oa::data::languages::OfferedLanguagePack> packs;
+    if (!runtime.mod_folder.empty()) {
+        oa::data::languages::read_offered_packs(
+            runtime.mod_folder / std::string(oa::data::languages::mod_languages_folder),
+            packs,
+            oa::platform::kingdoms().id
+        );
+    }
+    const auto player = oa::platform::preferences::default_user_folder() /
+                        std::string(oa::data::languages::player_languages_folder);
+    oa::data::languages::read_offered_packs(player, packs, oa::platform::kingdoms().id);
+    std::vector<oa::data::languages::LanguageEntry> entries;
+    std::vector<const oa::data::languages::LanguagePack*> bound;
+    std::vector<std::string> folders;
+    for (const auto& loaded : packs) {
+        const std::string refusal = ui::language::pack_refusal(loaded.pack);
+        if (!refusal.empty()) {
+            std::cerr << "open-annihilation: the language pack "
+                      << oa::platform::path_to_utf8(loaded.folder) << " was not read: " << refusal
+                      << '\n';
+            continue;
+        }
+        entries.push_back(oa::data::languages::entry_of(loaded.pack.manifest()));
+        bound.push_back(&loaded.pack);
+        folders.push_back(oa::platform::path_to_utf8(loaded.folder));
+    }
+    oa::data::languages::set_pack_languages(entries, {});
+    ui::language::bind_packs(bound, folders);
+}
+
+/// The command line wins, then a shared choice this game shows, then the
+/// stored interface word. Packs are read first, so a pack can add a language
+/// the installation did not ship. The shared choice is not rewritten.
+void show_interface_language(Runtime& runtime) {
+    register_language_hooks();
+    offer_language_packs(runtime);
+    std::string shared_store;
+    const char* shared = nullptr;
+    const auto loaded = runtime.options.preference_entries();
+    const auto found = loaded.find("open-annihilation.language");
+    if (found != loaded.end()) {
+        shared_store = found->second;
+        shared = shared_store.c_str();
+    }
+    const auto stored = runtime.options.text("InterfaceOptions", "Language");
+    const char* word = ui::language::resolve_run(
+        runtime.interface_language.c_str(), shared, stored ? stored->c_str() : nullptr
+    );
+    if (runtime.options.language() != word)
+        runtime.options.set_text("InterfaceOptions", "Language", word);
+    ui::language::bind_word(word);
+    if (runtime.store) {
+        ui::language::scan_speech(*runtime.store);
+        ui::language::bind_files(runtime.store.get());
+    }
+}
 
 Runtime::Runtime() : skirmish_rules(skirmish_settings()) {
 }
@@ -5971,7 +6026,7 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 31> kHonouredOptions{
+constexpr std::array<std::string_view, 32> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -6003,6 +6058,7 @@ constexpr std::array<std::string_view, 31> kHonouredOptions{
     "--brain-levels",
     "--brain-sides",
     "--brain-map",
+    "--language",
 };
 
 } // namespace
@@ -6014,7 +6070,18 @@ std::span<const std::string_view> honoured_options() noexcept {
 int start_from_command_line(const oa::app::GameStartFacts& facts) {
     std::string interface_language;
     std::string_view refused;
-    for (const std::string& word : facts.command_words) {
+    for (std::size_t index = 0; index < facts.command_words.size(); ++index) {
+        const std::string& word = facts.command_words[index];
+        // The word is kept as given. Packs are read later, so a language the
+        // installation did not ship can still be chosen here.
+        if (word == "--language") {
+            if (index + 1 >= facts.command_words.size() || facts.command_words[index + 1].empty()) {
+                write_problem("Kingdoms takes --language with the language's word.");
+                return 2;
+            }
+            interface_language = facts.command_words[++index];
+            continue;
+        }
         if (const char* language = ui::language::command_word(word)) {
             interface_language = language;
             continue;
@@ -6040,7 +6107,8 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
             "--terrain, --match-ticks, --seed, --trace-digest, --give-orders, --resolution, "
             "--play-demo, --mutator, --no-mutators, --user-folder, --host, --join, "
             "--player-name, --game-name, --game-password, --mod, --mod-dir, "
-            "--check-map-side, --brain-match, --brain-levels, --brain-sides and --brain-map."
+            "--check-map-side, --brain-match, --brain-levels, --brain-sides, "
+            "--brain-map and --language."
         );
         write_problem(message);
         return 2;

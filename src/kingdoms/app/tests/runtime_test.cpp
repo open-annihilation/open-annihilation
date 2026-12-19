@@ -2984,7 +2984,7 @@ int main(int argc, char** argv) {
         "--match-ticks, --seed, --trace-digest, --give-orders, --resolution, --play-demo, "
         "--mutator, --no-mutators, --user-folder, --host, --join, --player-name, --game-name, "
         "--game-password, --mod, --mod-dir, --check-map-side, --brain-match, --brain-levels, "
-        "--brain-sides and --brain-map.";
+        "--brain-sides, --brain-map and --language.";
     // World shots draw through Total Annihilation's renderer, which a Kingdoms
     // match does not have.
     for (const char* word : {"--content", "--record", "--trace-units", "--world-shots"}) {
@@ -3103,8 +3103,20 @@ int main(int argc, char** argv) {
     listed_options.push_back("--brain-levels");
     listed_options.push_back("--brain-sides");
     listed_options.push_back("--brain-map");
+    listed_options.push_back("--language");
     const auto listed = oa::kingdoms::app::honoured_options();
     OA_CHECK(std::vector<std::string>(listed.begin(), listed.end()) == listed_options);
+
+    const int missing_language = run_options(empty.path(), {"--language"}, out, err);
+    expect_refused(
+        missing_language, out, err, "Kingdoms takes --language with the language's word.", 2
+    );
+    const int empty_language = run_options(empty.path(), {"--language", ""}, out, err);
+    expect_refused(
+        empty_language, out, err, "Kingdoms takes --language with the language's word.", 2
+    );
+    const int named_language = run_options(empty.path(), {"--language", "Pseudo"}, out, err);
+    expect_refused(named_language, out, err, "This folder does not hold a Kingdoms installation.");
 
     const int bare = run_options(empty.path(), {"--check-map-side"}, out, err);
     expect_refused(

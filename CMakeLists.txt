@@ -758,9 +758,6 @@ if(OA_BUILD_PLATFORM)
     add_test(NAME app-live-picture-replacements
       COMMAND oa-app-live-picture-replacements-test)
     set_tests_properties(app-live-picture-replacements PROPERTIES TIMEOUT 30)
-    # The running game draws an installed face. The program lives with the
-    # application sources so the check is part of that module.
-    add_subdirectory(src/app)
     # The bands of shade rows the Full tier and both turned views cut a lit
     # building's faces into (renderer_model_shading.hpp): their areas and
     # rows, the polygons refused, the cuts two bands and two faces share,
@@ -1800,6 +1797,17 @@ target_link_libraries(oa-app-extensions PUBLIC oa-app-headers
   PRIVATE oa-app-command-line oa-ui-console oa-ui-hud oa-sim-messages oa-options)
 # The shell chooses and activates one game at a time.
 add_subdirectory(src/app/game-switch)
+# Language packs read from their folders. Total Annihilation links this
+# reader. Kingdoms offers packs through the shared language module.
+add_library(oa-app-language-packs STATIC src/app/language_packs.cpp)
+add_library(oa::app::language_packs ALIAS oa-app-language-packs)
+target_include_directories(oa-app-language-packs PUBLIC src/app)
+target_link_libraries(oa-app-language-packs PUBLIC oa-data-languages oa-platform-text-font
+  PRIVATE oa-formats-oamod oa-formats-tdf oa-platform-shims)
+# The installed-face program and the pack reader test live with the
+# application sources, so each check is part of that module. The library
+# above exists first: the pack test links it.
+add_subdirectory(src/app)
 if(BUILD_TESTING)
   # Each rule by which it combines two extensions' hooks.
   add_executable(oa-app-extension-list-test src/app/extension_list_test.cpp)
@@ -1812,14 +1820,6 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-hook-call-test PRIVATE oa-app-extensions oa-app-command-line
     oa-test-support oa-options)
   add_test(NAME app-hook-call COMMAND oa-app-hook-call-test)
-  # The files a language pack answers for the game data's language folders:
-  # a briefing under camps/briefs-<word> of its own word, and no other path.
-  add_executable(oa-app-language-packs-test src/app/language_packs_test.cpp
-    src/app/language_packs.cpp)
-  target_link_libraries(oa-app-language-packs-test PRIVATE oa-app-headers oa-data-languages
-    oa-formats-oamod oa-formats-tdf oa-platform-text-font oa-test-support oa-options)
-  add_test(NAME app-language-packs COMMAND oa-app-language-packs-test
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/data/languages/tests)
   # The player's skirmish rows through a campaign mission's options save.
   add_executable(oa-campaign-skirmish-slots-test src/app/runtime_campaign_test.cpp)
   target_link_libraries(oa-campaign-skirmish-slots-test PRIVATE oa-ui-frontend-state)
@@ -1837,13 +1837,13 @@ if(OA_BUILD_PLATFORM)
   # The game and the local registry check run the same startup windows.
   add_library(oa-app-startup-windows STATIC src/app/game_files_screen.cpp
     src/app/game_files_paint.cpp src/app/game_files_dialog.cpp src/app/setup_before_game.cpp
-    src/app/language_packs.cpp src/app/window_pixels.cpp src/app/window_surface.cpp)
+    src/app/window_pixels.cpp src/app/window_surface.cpp)
   add_library(oa::app::startup_windows ALIAS oa-app-startup-windows)
   target_include_directories(oa-app-startup-windows PUBLIC src/app)
   target_link_libraries(oa-app-startup-windows
     PUBLIC oa-app-kingdoms-files oa-ui-first-run oa-ui-paint SDL3::SDL3
       oa-app-command-line oa-ui-frontend-state oa-sim-scenario
-    PRIVATE oa-app-content
+    PRIVATE oa-app-content oa-app-language-packs
       oa-app-shell-render-host oa-app-render-pattern oa-app-shell-window-icon oa-app-shell-input
       oa-present-output oa-platform-game-installs oa-platform-locale oa-data-languages
       oa-formats-png oa-options)

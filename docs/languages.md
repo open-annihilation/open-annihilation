@@ -210,8 +210,11 @@ pack keys it.
 ## Language packs
 
 A language pack is a folder of texts for one language, named by its tag.
-It never replaces the game data's translations; it adds to them, entry by
-entry:
+For Total Annihilation it adds to the game data's texts entry by entry and
+does not replace them. For Kingdoms, a wording in `text.tdf` is what the
+game shows for that string id, and the `line` of `speech.tdf` is what the
+Speech row shows. A pack that names only Total Annihilation is not offered
+when Kingdoms is the game being played:
 
 ```
 zh-Hans/
@@ -221,6 +224,8 @@ zh-Hans/
   missions.tdf    missions' names, descriptions and hints, by mission file
   interface.tdf   the engine's own words, as the interface catalogue reads them
   pictures.tdf    captions drawn over the player's own pictures
+  text.tdf        Kingdoms string ids, in the installation's text-table shape
+  speech.tdf      the Speech row, under the section `line`
   files/          whole files in the game data's language folders
   fonts/          font files the manifest's fonts key names
   warmup.txt      characters drawn ahead, when the manifest names it

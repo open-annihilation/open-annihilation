@@ -12,15 +12,21 @@
 
 #include "language_packs.hpp"
 
+#include "oa/data/languages.hpp"
+#include "oa/data/languages/interface_text.hpp"
+#include "oa/data/languages/language_pack.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/test/check.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -53,7 +59,7 @@ void own_briefing_is_read() {
     const fs::path briefing = oa::app::language_pack_file(*pack, "camps/briefs-Pseudo/brief.TXT");
     OA_CHECK(!briefing.empty());
     std::string failure;
-    const auto bytes = oa::app::read_pack_file(briefing, failure);
+    const auto bytes = oa::app::read_pack_file(pack->folder, briefing, failure);
     OA_CHECK(bytes.has_value() && !bytes->empty() && failure.empty());
     OA_CHECK(!oa::app::language_pack_file(*pack, "CAMPS\\BRIEFS-PSEUDO\\BRIEF.TXT").empty());
 }
@@ -192,6 +198,298 @@ void a_staging_folder_is_not_read() {
     fs::remove_all(root, error);
 }
 
+/// Writes one file of a pack folder.
+void write_file(const fs::path& file, std::string_view text) {
+    std::ofstream output(file, std::ios::binary);
+    output << text;
+}
+
+/// A pack that names only Total Annihilation is not in the list Kingdoms
+/// offers, and a Kingdoms pack is not in the list Total Annihilation offers.
+void a_pack_for_the_other_game_is_left_out() {
+    const fs::path root =
+        fs::temp_directory_path() /
+        ("oa-tak-packs-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code error;
+    const fs::path kingdoms = root / "fr-xa";
+    const fs::path annihilation = root / "ta-only";
+    fs::create_directories(kingdoms, error);
+    fs::create_directories(annihilation, error);
+    constexpr std::string_view replacement = "Question du paquet";
+    constexpr std::string_view speech = "Voix du paquet";
+    write_file(
+        kingdoms / "language.yaml",
+        "oalang: 1\ntag: fr-XA\nword: french\nsupportedGames: [\"kingdoms\"]\n"
+    );
+    write_file(
+        kingdoms / "text.tdf",
+        "[SURRENDER_BATTLE_TO_WINDOWS]\n{\nfrench=" + std::string(replacement) + ";\n}\n"
+    );
+    write_file(kingdoms / "speech.tdf", "[line]\n{\nfrench=" + std::string(speech) + ";\n}\n");
+    write_file(
+        annihilation / "language.yaml",
+        "oalang: 1\ntag: en-XA\nword: Pseudo\nsupportedGames: [\"totala\"]\n"
+    );
+    write_file(
+        annihilation / "text.tdf", "[SURRENDER_BATTLE_TO_WINDOWS]\n{\nPseudo=Should not show;\n}\n"
+    );
+
+    std::vector<std::unique_ptr<LoadedLanguagePack>> offered;
+    oa::app::read_language_packs_for(root, offered, nullptr, "kingdoms");
+    OA_CHECK(offered.size() == 1);
+    if (offered.size() == 1) {
+        OA_CHECK(offered.front()->pack.manifest().tag == "fr-XA");
+        OA_CHECK(offered.front()->pack.manifest().word == "french");
+    }
+    bool saw_annihilation = false;
+    for (const auto& pack : offered) {
+        if (pack != nullptr && pack->pack.manifest().tag == "en-XA")
+            saw_annihilation = true;
+    }
+    OA_CHECK(!saw_annihilation);
+
+    std::vector<std::unique_ptr<LoadedLanguagePack>> for_annihilation;
+    oa::app::read_language_packs_for(root, for_annihilation, nullptr, "totala");
+    OA_CHECK(for_annihilation.size() == 1);
+    if (for_annihilation.size() == 1)
+        OA_CHECK(for_annihilation.front()->pack.manifest().tag == "en-XA");
+    fs::remove_all(root, error);
+}
+
+/// The text a check reads from the error stream while `body` runs.
+template <typename Body>
+std::string logged_errors(Body body) {
+    std::ostringstream caught;
+    const auto previous = std::cerr.rdbuf(caught.rdbuf());
+    body();
+    std::cerr.rdbuf(previous);
+    return caught.str();
+}
+
+/// Writes `bytes` bytes, `head` first and spaces after it.
+void write_bytes(const fs::path& file, std::string_view head, std::size_t bytes) {
+    std::ofstream output(file, std::ios::binary);
+    const std::size_t head_bytes = head.size() < bytes ? head.size() : bytes;
+    output.write(head.data(), static_cast<std::streamsize>(head_bytes));
+    std::size_t left = bytes - head_bytes;
+    const std::string spaces(4096, ' ');
+    while (left != 0) {
+        const std::size_t chunk = spaces.size() < left ? spaces.size() : left;
+        output.write(spaces.data(), static_cast<std::streamsize>(chunk));
+        left -= chunk;
+    }
+}
+
+/// A Kingdoms pack folder with one manifest and, when `table` is set, that text.tdf.
+void write_kingdoms_pack(const fs::path& folder, std::string_view table) {
+    fs::create_directories(folder);
+    write_file(
+        folder / "language.yaml",
+        "oalang: 1\ntag: fr-XA\nword: french\nsupportedGames: [\"kingdoms\"]\n"
+    );
+    if (!table.empty())
+        write_file(folder / "text.tdf", table);
+}
+
+/// The tables a pack is read for: translate, units, missions, pictures, text, speech.
+void the_pack_lists_six_tables() {
+    OA_CHECK(oa::data::languages::pack_tables.size() == 6);
+}
+
+/// A text.tdf of the largest size still read keeps its string. One byte more is
+/// left out, and the reason says the file is larger than that size.
+void a_table_at_the_size_limit_is_read() {
+    constexpr std::string_view replacement = "Question du paquet";
+    const std::string head =
+        "[SURRENDER_BATTLE_TO_WINDOWS]\n{\nfrench=" + std::string(replacement) + ";\n}\n";
+    const std::size_t limit = oa::data::languages::most_pack_table_bytes;
+    const fs::path root =
+        fs::temp_directory_path() /
+        ("oa-tak-limit-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code error;
+    const fs::path folder = root / "fr-xa";
+    write_kingdoms_pack(folder, "");
+    write_bytes(folder / "text.tdf", head, limit);
+
+    std::vector<std::unique_ptr<LoadedLanguagePack>> read;
+    oa::app::read_language_packs_for(root, read, nullptr, "kingdoms");
+    OA_CHECK(read.size() == 1);
+    if (read.size() == 1) {
+        const auto& texts = read.front()->pack.kingdoms_texts();
+        const auto found = texts.find("SURRENDER_BATTLE_TO_WINDOWS");
+        OA_CHECK(found != texts.end() && found->second == replacement);
+    }
+
+    write_bytes(folder / "text.tdf", "A", limit + 1);
+    std::vector<std::unique_ptr<LoadedLanguagePack>> refused;
+    const std::string reason = logged_errors([&] {
+        oa::app::read_language_packs_for(root, refused, nullptr, "kingdoms");
+    });
+    OA_CHECK(refused.empty());
+    OA_CHECK(reason.find("it is larger than") != std::string::npos);
+    fs::remove_all(root, error);
+}
+
+/// A text.tdf that is there and cannot be opened is left out, and the reason
+/// says it does not read.
+void a_table_that_cannot_be_opened_is_left_out() {
+    const fs::path root =
+        fs::temp_directory_path() /
+        ("oa-tak-unreadable-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code error;
+    const fs::path folder = root / "fr-xa";
+    write_kingdoms_pack(
+        folder, "[SURRENDER_BATTLE_TO_WINDOWS]\n{\nfrench=Question du paquet;\n}\n"
+    );
+    const fs::path table = folder / "text.tdf";
+    fs::permissions(table, fs::perms::none, error);
+    std::ifstream probe(table, std::ios::binary);
+    const bool opened = static_cast<bool>(probe);
+    probe.close();
+    OA_CHECK(!opened);
+    if (!opened) {
+        std::vector<std::unique_ptr<LoadedLanguagePack>> refused;
+        const std::string reason = logged_errors([&] {
+            oa::app::read_language_packs_for(root, refused, nullptr, "kingdoms");
+        });
+        OA_CHECK(refused.empty());
+        OA_CHECK(reason.find("it does not read") != std::string::npos);
+    }
+    fs::permissions(table, fs::perms::owner_all, error);
+    fs::remove_all(root, error);
+}
+
+/// A text.tdf that is there and does not parse is left out, and the reason
+/// names that file.
+void a_broken_table_names_its_file() {
+    const fs::path root =
+        fs::temp_directory_path() /
+        ("oa-tak-broken-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code error;
+    write_kingdoms_pack(root / "fr-xa", "[\n");
+    std::vector<std::unique_ptr<LoadedLanguagePack>> refused;
+    const std::string reason = logged_errors([&] {
+        oa::app::read_language_packs_for(root, refused, nullptr, "kingdoms");
+    });
+    OA_CHECK(refused.empty());
+    OA_CHECK(reason.find("text.tdf") != std::string::npos);
+    fs::remove_all(root, error);
+}
+
+/// Folders are offered in name order. This disk lists m-pack before c-pack;
+/// the reader still offers c-pack first.
+void packs_are_offered_in_name_order() {
+    const fs::path root =
+        fs::temp_directory_path() /
+        ("oa-tak-order-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code error;
+    write_kingdoms_pack(root / "m-pack", "");
+    write_kingdoms_pack(root / "c-pack", "");
+    std::vector<std::unique_ptr<LoadedLanguagePack>> offered;
+    oa::app::read_language_packs_for(root, offered, nullptr, "kingdoms");
+    OA_CHECK(offered.size() == 2);
+    if (offered.size() == 2) {
+        OA_CHECK(offered[0]->folder.filename() == "c-pack");
+        OA_CHECK(offered[1]->folder.filename() == "m-pack");
+    }
+    fs::remove_all(root, error);
+}
+
+/// interface.tdf is added to the catalogue the game shows.
+void the_interface_catalogue_is_read() {
+    constexpr std::string_view replacement = "Question du paquet";
+    const fs::path root =
+        fs::temp_directory_path() /
+        ("oa-tak-interface-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code error;
+    const fs::path folder = root / "fr-xa";
+    fs::create_directories(folder, error);
+    write_file(
+        folder / "language.yaml",
+        "oalang: 1\ntag: fr-XA\nword: french\nsupportedGames: [\"totala\"]\n"
+    );
+    write_file(
+        folder / "interface.tdf", "[Play the Machine]\n{\nfr=" + std::string(replacement) + ";\n}\n"
+    );
+    oa::data::languages::InterfaceText catalogue;
+    std::vector<std::unique_ptr<LoadedLanguagePack>> offered;
+    oa::app::read_language_packs_for(root, offered, &catalogue, "totala");
+    OA_CHECK(offered.size() == 1);
+    const oa::data::languages::Language* french = oa::data::languages::find_by_tag("fr");
+    OA_CHECK(french != nullptr);
+    if (french != nullptr)
+        OA_CHECK(catalogue.text("Play the Machine", *french) == replacement);
+    fs::remove_all(root, error);
+}
+
+/// A font link that stays in the pack is followed. One that leaves is refused,
+/// and the refusal names the font and the link.
+void a_font_link_stays_inside_the_pack() {
+    TemporaryPack pack;
+    pack.write("fonts:\n  - {file: Ridge.otf, role: letters}\n");
+    const fs::path fonts = pack.root / "en-XA" / "fonts";
+    fs::create_directories(fonts);
+    write_file(fonts / "body.otf", "not a font\n");
+    std::error_code error;
+    fs::create_symlink("body.otf", fonts / "Ridge.otf", error);
+    OA_CHECK(!error);
+    std::vector<std::unique_ptr<LoadedLanguagePack>> present;
+    oa::app::read_language_packs(pack.root, present, nullptr);
+    OA_CHECK(present.size() == 1);
+
+    TemporaryPack leaving;
+    leaving.write("fonts:\n  - {file: Ridge.otf, role: letters}\n");
+    const fs::path leaving_fonts = leaving.root / "en-XA" / "fonts";
+    fs::create_directories(leaving_fonts);
+    const fs::path outside = leaving.root / "outside.otf";
+    write_file(outside, "outside font\n");
+    fs::create_symlink(outside, leaving_fonts / "Ridge.otf", error);
+    OA_CHECK(!error);
+    std::vector<std::unique_ptr<LoadedLanguagePack>> refused;
+    const std::string reason =
+        logged_errors([&] { oa::app::read_language_packs(leaving.root, refused, nullptr); });
+    OA_CHECK(refused.empty());
+    OA_CHECK(reason.find("its font") != std::string::npos);
+    OA_CHECK(reason.find("it is a link that leaves the pack") != std::string::npos);
+}
+
+/// interface.tdf is read through the bounded reader. A link out of the pack
+/// is refused, and the file it names is not the catalogue.
+void an_interface_link_stays_inside_the_pack() {
+    const fs::path root =
+        fs::temp_directory_path() /
+        ("oa-tak-interface-link-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code error;
+    const fs::path folder = root / "fr-xa";
+    fs::create_directories(folder, error);
+    write_file(
+        folder / "language.yaml",
+        "oalang: 1\ntag: fr-XA\nword: french\nsupportedGames: [\"totala\"]\n"
+    );
+    const fs::path outside = root / "outside.tdf";
+    write_file(outside, "[Play the Machine]\n{\nfr=Outside caption;\n}\n");
+    fs::create_symlink(outside, folder / "interface.tdf", error);
+    OA_CHECK(!error);
+    oa::data::languages::InterfaceText catalogue;
+    std::vector<std::unique_ptr<LoadedLanguagePack>> offered;
+    const std::string reason = logged_errors([&] {
+        oa::app::read_language_packs_for(root, offered, &catalogue, "totala");
+    });
+    OA_CHECK(reason.find("it is a link that leaves the pack") != std::string::npos);
+    const oa::data::languages::Language* french = oa::data::languages::find_by_tag("fr");
+    OA_CHECK(french != nullptr);
+    if (french != nullptr)
+        OA_CHECK(catalogue.text("Play the Machine", *french) != "Outside caption");
+    fs::remove_all(root, error);
+}
+
 /// The pseudo pack's manifest is the registry entry of an installed language.
 void the_pseudo_pack_adds_its_language() {
     std::vector<std::unique_ptr<LoadedLanguagePack>> packs;
@@ -217,9 +515,18 @@ int main(int argc, char** argv) {
     other_paths_are_not_answered();
     the_pseudo_pack_reads_its_warmup();
     a_missing_font_leaves_the_pack_out();
+    a_font_link_stays_inside_the_pack();
+    an_interface_link_stays_inside_the_pack();
     a_long_warm_up_is_refused();
     a_warm_up_that_is_not_utf8_is_refused();
     a_staging_folder_is_not_read();
     the_pseudo_pack_adds_its_language();
+    a_pack_for_the_other_game_is_left_out();
+    the_pack_lists_six_tables();
+    a_table_at_the_size_limit_is_read();
+    a_table_that_cannot_be_opened_is_left_out();
+    a_broken_table_names_its_file();
+    packs_are_offered_in_name_order();
+    the_interface_catalogue_is_read();
     return oa::test::check_exit_status();
 }

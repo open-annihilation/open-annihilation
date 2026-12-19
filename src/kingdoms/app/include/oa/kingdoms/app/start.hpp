@@ -228,13 +228,16 @@ struct Launch {
 /// `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--mutator`,
 /// `--no-mutators`, `--user-folder`, `--host`, `--join`, `--player-name`,
 /// `--game-name`, `--game-password`, `--mod`, `--mod-dir`, `--check-map-side`,
-/// `--brain-match`, `--brain-levels` and `--brain-map`. `--host` and `--join` select the headless
+/// `--brain-match`, `--brain-levels`, `--brain-sides`, `--brain-map` and
+/// `--language`. `--host` and `--join` select the headless
 /// network opening exchange. `--player-name`, `--game-name` and `--game-password`
 /// fill the host form on a start that opens the menu. `--mutator` names a
 /// package in the run's Mutators folder. `--no-mutators` plays none. `--mod`
 /// names a profile file and `--mod-dir` layers a folder over the game data.
 /// `--check-map-side` needs `--headless-check` and a mod folder, and reports
-/// whether the map picker keeps a map past 1280 cells.
+/// whether the map picker keeps a map past 1280 cells. `--language WORD`
+/// chooses a language this game can show, including one a pack adds. The word
+/// is kept as given until the packs have been read.
 ///
 /// @return the options, valid for the process
 [[nodiscard]] std::span<const std::string_view> honoured_options() noexcept;
@@ -255,7 +258,8 @@ struct Launch {
 /// or `builtin`. `--brain-levels` names one level for each of those seats.
 /// A brain's level is a level id; empty uses its first. A built-in level is
 /// `easy`, `medium` or `hard`, and empty is `hard`. When `--terrain` is empty,
-/// `--brain-map` is the map.
+/// `--brain-map` is the map. `--language` without a word is refused. Its word
+/// goes to run() as given.
 ///
 /// @param facts the folder, the command words and the run's options
 /// @return 2 when an option was refused, else what run() returns

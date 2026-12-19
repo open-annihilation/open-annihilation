@@ -3,13 +3,12 @@
 
 #include "language_packs.hpp"
 
-#include "oa/app/game_directory.hpp"
-#include "oa/formats/oamod.hpp"
 #include "oa/formats/tdf.hpp"
+#include "oa/platform/files.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/text_font.hpp"
 
 #include <algorithm>
-#include <cstdint>
 #include <fstream>
 #include <initializer_list>
 #include <iostream>
@@ -22,7 +21,10 @@ namespace oa::app {
 
 namespace {
 
+namespace fs = std::filesystem;
 namespace languages = oa::data::languages;
+using oa::platform::path_from_utf8;
+using oa::platform::path_to_utf8;
 
 /// Lowers the ASCII letters of a text.
 ///
@@ -38,12 +40,19 @@ std::string lowered(std::string_view text) {
 
 /// Reads a file of at most a number of bytes.
 ///
+/// A file that leaves_pack places outside `root` is not read.
+///
+/// @param root the pack folder the file must stay inside
 /// @param file the file
 /// @param most_bytes the most bytes read
 /// @param[out] failure why it was not read, when it is there
-/// @return its bytes; nothing when it is not there, is larger or does not read
-std::optional<std::string>
-read_bounded(const fs::path& file, std::size_t most_bytes, std::string& failure) {
+/// @return its bytes; nothing when it is not there, is larger, leaves the
+///     pack or does not read
+std::optional<std::string> read_bounded(
+    const fs::path& root, const fs::path& file, std::size_t most_bytes, std::string& failure
+) {
+    if (languages::leaves_pack(file, root, failure))
+        return std::nullopt;
     std::error_code error;
     if (!fs::is_regular_file(file, error))
         return std::nullopt;
@@ -61,47 +70,23 @@ read_bounded(const fs::path& file, std::size_t most_bytes, std::string& failure)
     return text;
 }
 
-/// Reads one pack's folder.
+/// Finishes a pack whose manifest and tables are already read: its
+/// interface text, its font files and its warm-up text.
 ///
-/// @param folder the pack's folder
+/// @param offered the pack and its folder
 /// @param[out] interface_text its interface.tdf; empty without one
 /// @param[out] failure why the pack was left out
 /// @return the pack; null when it is left out
-std::unique_ptr<LoadedLanguagePack>
-read_pack(const fs::path& folder, std::string& interface_text, std::string& failure) {
-    const auto manifest_text = read_bounded(
-        folder / path_from_utf8(languages::pack_manifest_file),
-        oa::formats::oamod::max_input_bytes,
-        failure
-    );
-    if (!manifest_text) {
-        if (failure.empty())
-            failure = "its manifest is missing";
-        return nullptr;
-    }
-    languages::PackManifest manifest;
-    if (!languages::read_manifest(
-            {reinterpret_cast<const uint8_t*>(manifest_text->data()), manifest_text->size()},
-            manifest,
-            &failure
-        ))
-        return nullptr;
+std::unique_ptr<LoadedLanguagePack> finish_pack(
+    languages::OfferedLanguagePack offered, std::string& interface_text, std::string& failure
+) {
     auto loaded = std::make_unique<LoadedLanguagePack>(
-        LoadedLanguagePack{languages::LanguagePack(std::move(manifest)), folder}
+        LoadedLanguagePack{std::move(offered.pack), std::move(offered.folder)}
     );
-    for (const languages::PackTable table : languages::pack_tables) {
-        const fs::path file = folder / path_from_utf8(languages::pack_table_file(table));
-        std::string table_failure;
-        const auto text = read_bounded(file, languages::most_pack_table_bytes, table_failure);
-        if (!text && table_failure.empty())
-            continue;
-        if (!text || !loaded->pack.add(table, *text, &table_failure)) {
-            failure = std::string(languages::pack_table_file(table)) + ": " + table_failure;
-            return nullptr;
-        }
-    }
+    const fs::path& folder = loaded->folder;
     std::string interface_failure;
     if (const auto text = read_bounded(
+            folder,
             folder / path_from_utf8(languages::pack_interface_file),
             languages::most_catalogue_bytes,
             interface_failure
@@ -114,6 +99,11 @@ read_pack(const fs::path& folder, std::string& interface_text, std::string& fail
     for (const languages::PackFont& font : loaded->pack.manifest().fonts) {
         const fs::path file =
             folder / path_from_utf8(languages::pack_fonts_folder) / path_from_utf8(font.file);
+        std::string link_failure;
+        if (languages::leaves_pack(file, folder, link_failure)) {
+            failure = "its font " + font.file + " " + link_failure;
+            return nullptr;
+        }
         std::error_code missing;
         if (!fs::is_regular_file(file, missing)) {
             failure = "its font " + font.file + " is not a file";
@@ -123,7 +113,7 @@ read_pack(const fs::path& folder, std::string& interface_text, std::string& fail
     if (!loaded->pack.manifest().warmup.empty()) {
         const fs::path file = folder / path_from_utf8(loaded->pack.manifest().warmup);
         std::string warmup_failure;
-        const auto text = read_bounded(file, languages::most_warmup_bytes, warmup_failure);
+        const auto text = read_bounded(folder, file, languages::most_warmup_bytes, warmup_failure);
         if (!text) {
             failure = warmup_failure.empty() ? "its warm-up file is missing"
                                              : "its warm-up file " + warmup_failure;
@@ -164,30 +154,22 @@ void read_language_packs(
     std::vector<std::unique_ptr<LoadedLanguagePack>>& packs,
     languages::InterfaceText* catalogue
 ) {
-    std::error_code error;
-    if (!fs::is_directory(root, error))
-        return;
-    std::vector<fs::path> folders;
-    for (fs::directory_iterator entry(root, error), end; !error && entry != end;
-         entry.increment(error)) {
-        if (!entry->is_directory(error))
-            continue;
-        // The installer's own folders (.oalang-staging-…, .oalang-discard-…)
-        // can hold a language.yaml while a pack is put in place. They are
-        // not packs.
-        const std::string name = path_to_utf8(entry->path().filename());
-        if (!name.empty() && name.front() == '.')
-            continue;
-        folders.push_back(entry->path());
-    }
-    std::sort(folders.begin(), folders.end());
-    for (const fs::path& folder : folders) {
-        std::error_code missing;
-        if (!fs::exists(folder / path_from_utf8(languages::pack_manifest_file), missing))
-            continue;
+    read_language_packs_for(root, packs, catalogue, oa::platform::game_in_play().id);
+}
+
+void read_language_packs_for(
+    const fs::path& root,
+    std::vector<std::unique_ptr<LoadedLanguagePack>>& packs,
+    languages::InterfaceText* catalogue,
+    std::string_view game_id
+) {
+    std::vector<languages::OfferedLanguagePack> offered;
+    languages::read_offered_packs(root, offered, game_id);
+    for (languages::OfferedLanguagePack& item : offered) {
+        const fs::path folder = item.folder;
         std::string interface_text;
         std::string failure;
-        auto pack = read_pack(folder, interface_text, failure);
+        auto pack = finish_pack(std::move(item), interface_text, failure);
         // A catalogue that is not there still has to refuse a file it would
         // not read, so a bad interface.tdf leaves the pack out either way.
         if (pack != nullptr && !interface_text.empty()) {
@@ -228,6 +210,7 @@ void add_pack_interface_texts(
             continue;
         std::string failure;
         const auto text = read_bounded(
+            loaded->folder,
             loaded->folder / path_from_utf8(languages::pack_interface_file),
             languages::most_catalogue_bytes,
             failure
@@ -246,8 +229,9 @@ void add_pack_interface_texts(
     }
 }
 
-std::optional<std::string> read_pack_file(const fs::path& file, std::string& failure) {
-    auto bytes = read_bounded(file, oa::formats::tdf::max_input_bytes, failure);
+std::optional<std::string>
+read_pack_file(const fs::path& pack_root, const fs::path& file, std::string& failure) {
+    auto bytes = read_bounded(pack_root, file, oa::formats::tdf::max_input_bytes, failure);
     if (!bytes && failure.empty())
         failure = "it is not there";
     return bytes;

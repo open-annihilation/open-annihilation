@@ -29,7 +29,8 @@ namespace oa::app {
 inline constexpr std::string_view engine_languages_folder = "languages";
 
 /// The folder of the player's own folder that holds their language packs.
-inline constexpr std::string_view player_languages_folder = "Languages";
+inline constexpr std::string_view player_languages_folder =
+    oa::data::languages::player_languages_folder;
 
 /// A language pack read from its folder.
 struct LoadedLanguagePack {
@@ -76,6 +77,26 @@ void read_language_packs(
     oa::data::languages::InterfaceText* catalogue
 );
 
+/// Reads every language pack in a folder that is for one base game.
+///
+/// The rules are read_language_packs'. A pack whose games are only the
+/// other title is left out and is not reported: it is not offered for
+/// `game_id`. read_language_packs asks this for the game in play.
+///
+/// @param root the folder that holds the packs' folders
+/// @param[in,out] packs the packs read are added at the end, in the order
+///     of their folders' names
+/// @param[in,out] catalogue each pack's interface.tdf is added to it; null
+///     checks that the file is one the catalogue reads and adds nothing
+/// @param game_id the base game the packs are being offered to, as
+///     "kingdoms" or "totala"
+void read_language_packs_for(
+    const std::filesystem::path& root,
+    std::vector<std::unique_ptr<LoadedLanguagePack>>& packs,
+    oa::data::languages::InterfaceText* catalogue,
+    std::string_view game_id
+);
+
 /// Returns the registry entries of the packs, in the order of the groups
 /// and of the packs in each group.
 ///
@@ -101,11 +122,16 @@ void add_pack_interface_texts(
 /// Reads a file of a pack's files folder, of at most the bytes the TDF
 /// reader takes.
 ///
+/// A symbolic link is read only when its target stays inside the pack folder.
+///
+/// @param pack_root the pack folder the file must stay inside
 /// @param file the file
 /// @param[out] failure why it was not read
-/// @return its bytes; nothing when it is not there, is larger or does not read
-[[nodiscard]] std::optional<std::string>
-read_pack_file(const std::filesystem::path& file, std::string& failure);
+/// @return its bytes; nothing when it is not there, is larger, leaves the
+///     pack or does not read
+[[nodiscard]] std::optional<std::string> read_pack_file(
+    const std::filesystem::path& pack_root, const std::filesystem::path& file, std::string& failure
+);
 
 /// Finds a file of the game data's language folders in a pack's files
 /// folder, matching each name without regard to case.

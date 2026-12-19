@@ -41,7 +41,13 @@ struct BookOptions {
 /// @param store mounted game files
 /// @param suppressed whether the player's options hide the expansion
 /// @return true when the expansion can be offered
-[[nodiscard]] bool expansion_installed(const AssetStore& store, bool suppressed);
+[[nodiscard]] bool expansion_installed(const oa::AssetStore& store, bool suppressed);
+
+/// Reads one mission briefing. A language pack's copy of the file wins.
+/// @param store mounted game files
+/// @param path the briefing's path in the installation
+/// @return the text, empty when there is none
+[[nodiscard]] std::string read_briefing(const oa::AssetStore& store, const std::string& path);
 
 /// Selects the illustration for a chapter.
 /// @param file campaign file name

@@ -8,7 +8,13 @@
 
 #include "oa/kingdoms/data/languages.hpp"
 
+#include <span>
+#include <string>
 #include <string_view>
+
+namespace oa::data::languages {
+class LanguagePack;
+}
 
 namespace oa {
 class AssetStore;
@@ -18,8 +24,9 @@ namespace oa::kingdoms::ui::language {
 
 /// Returns the interface word a bare command-line word names.
 ///
-/// The match ignores ASCII case. A tag, a switch, or any other word is not
-/// one of these.
+/// The match ignores ASCII case. A built-in game-font language is one of
+/// these, and so is an installed pack whose letters are in the code page.
+/// A tag, a switch, or any other word is not.
 ///
 /// @param word the command word, or empty
 /// @return the word Kingdoms stores, or null when `word` is not one
@@ -53,10 +60,12 @@ resolve_run(const char* command, const char* shared, const char* stored) noexcep
 
 /// Returns the speech line for an interface word after scan_speech.
 ///
-/// English when none of that language's files play. The language's own name
-/// when every voice plays from sounds-<word>\\. Otherwise the language's own
-/// name and that the rest is English. Before a scan, only English has been
-/// found. English speech is the base sounds folder.
+/// A pack bound for that word replaces this line with the speech line it
+/// names. Otherwise: English when none of that language's files play. The
+/// language's own name when every voice plays from sounds-<word>\\.
+/// Otherwise the language's own name and that the rest is English. Before a
+/// scan, only English has been found. English speech is the base sounds
+/// folder. The returned text stays valid until the next bind_packs.
 ///
 /// @param interface_word the language the screens show
 /// @return the line; never null
@@ -84,8 +93,10 @@ void scan_speech(const oa::AssetStore& store);
 
 /// Returns the wording a screen shows for a string id.
 ///
-/// A table with entries is used. Otherwise the table bind_files loaded for
-/// this run is used. With neither, the id itself is returned.
+/// A pack bound for the word bind_word remembered replaces the wording of
+/// an id it names. Otherwise a table with entries is used, then the table
+/// bind_files loaded for this run. With neither, the id itself is returned.
+/// A pack's wording stays valid until the next bind_packs.
 ///
 /// @param table the screen's wording, or null
 /// @param source the string id
@@ -110,5 +121,48 @@ void bind_word(const char* interface_word) noexcept;
 ///
 /// @return the word; never null
 [[nodiscard]] const char* active_word() noexcept;
+
+/// Installs the language packs this run offers.
+///
+/// A pack's text replaces the shipped wording of the string ids it names,
+/// for its own word, in the game's code page. A letter with no code-page
+/// form, and a pack that needs modern fonts, is left out. A pack's speech
+/// line replaces the Speech row for that word. An earlier pack wins when
+/// two name the same id. An empty list clears them, so the installation's
+/// own wording and speech line show. `folders` are the pack folders, in
+/// the same order, so a briefing can be read from files/.
+///
+/// @param packs the packs, in the order a mod's come before the player's
+/// @param folders each pack's folder; empty when there is none
+void bind_packs(
+    std::span<const oa::data::languages::LanguagePack*> packs,
+    std::span<const std::string> folders = {}
+);
+
+/// Why Kingdoms will not show a pack.
+///
+/// Empty when the pack's letters are in the code page. Otherwise the
+/// reason: the pack needs modern fonts, a letter has no code-page form,
+/// or the text is not UTF-8.
+///
+/// @param pack the pack
+/// @return the reason, or empty when the pack can be shown
+[[nodiscard]] std::string pack_refusal(const oa::data::languages::LanguagePack& pack);
+
+/// Returns a file the active pack replaces, in the game's code page.
+///
+/// The path is the one the installation uses, such as missions/hello.txt,
+/// and the bytes come from that pack's files/ folder. A letter with no
+/// code-page form leaves the installation's own file. The text stays valid
+/// until the next bind_packs.
+///
+/// @param path the file's path in the game data
+/// @return the bytes, or null when this run's pack has none
+[[nodiscard]] const char* file_text(std::string_view path);
+
+/// Returns whether a pack is bound for the word this run shows.
+///
+/// @return true when bind_packs kept a pack for active_word()
+[[nodiscard]] bool pack_active() noexcept;
 
 } // namespace oa::kingdoms::ui::language

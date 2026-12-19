@@ -7,13 +7,26 @@
 #include "oa/kingdoms/ui/language.hpp"
 
 #include "oa/data/languages.hpp"
+#include "oa/data/languages/language_pack.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/platform/locale.hpp"
 
+#include <algorithm>
+#include <cstdint>
 #include <cstring>
+#include <deque>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace oa::kingdoms::ui::language {
 namespace {
@@ -32,6 +45,69 @@ std::size_t g_count = 0;
 bool g_ready = false;
 char g_word[64] = "english";
 oa::kingdoms::data::languages::TranslationTable g_shared{};
+
+/// One bound pack's Kingdoms texts and speech line, copied so the pack's
+/// own storage can go away after bind_packs. Text is the game's code page.
+struct BoundPack {
+    std::string word;
+    std::string folder;
+    std::map<std::string, std::string, std::less<>> texts;
+    std::string speech;
+    std::map<std::string, std::string, std::less<>> files;
+};
+
+std::vector<BoundPack> g_bound;
+/// Lowered pack words. A deque keeps each c_str stable when another is added.
+std::deque<std::string> g_pack_words;
+
+/// The campaign reader keeps a briefing only up to this many bytes.
+constexpr std::size_t most_file_bytes = 16u * 1024u * 1024u;
+
+/// The code page the game fonts draw, at bytes 0x80-0x9F. The five undefined
+/// slots stay the control character of the same value.
+constexpr char32_t code_page_marks[32] = {
+    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
+    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
+};
+
+char folded(char letter) noexcept;
+
+/// The pack's word. A different type from the asked word, so the two cannot
+/// be exchanged.
+struct PackWord {
+    std::string_view text;
+};
+
+bool same_word(PackWord left, std::string_view right) noexcept {
+    if (left.text.size() != right.size())
+        return false;
+    for (std::size_t index = 0; index != left.text.size(); ++index) {
+        if (folded(left.text[index]) != folded(right[index]))
+            return false;
+    }
+    return true;
+}
+
+const char* pack_wording(std::string_view word, std::string_view id) noexcept {
+    for (const BoundPack& pack : g_bound) {
+        if (!same_word(PackWord{pack.word}, word))
+            continue;
+        const auto found = pack.texts.find(id);
+        if (found != pack.texts.end())
+            return found->second.c_str();
+    }
+    return nullptr;
+}
+
+const char* pack_speech(std::string_view word) noexcept {
+    for (const BoundPack& pack : g_bound) {
+        if (!same_word(PackWord{pack.word}, word) || pack.speech.empty())
+            continue;
+        return pack.speech.c_str();
+    }
+    return nullptr;
+}
 
 char folded(char letter) noexcept {
     if (letter >= 'A' && letter <= 'Z')
@@ -95,11 +171,15 @@ void ensure() noexcept {
     }
 }
 
+bool can_show(const oa::data::languages::Language& language) noexcept;
+const char* shown_word(const oa::data::languages::Language& language) noexcept;
+
 const char* system_word() noexcept {
     const auto& system =
         oa::data::languages::preferred_language(oa::platform::locale::preferred_locales());
-    if (const Row* row = row_for(&system))
-        return row->word;
+    if (can_show(system))
+        if (const char* word = shown_word(system))
+            return word;
     if (const oa::data::languages::Language* english =
             oa::data::languages::find_by_game_name("english")) {
         if (const Row* row = row_for(english))
@@ -145,17 +225,222 @@ std::set<std::string> wavs(const oa::AssetStore& store, const std::string& patte
     return names;
 }
 
+bool can_show(const oa::data::languages::Language& language) noexcept {
+    return language.needs == oa::data::languages::TextNeeds::game_fonts &&
+           oa::data::languages::playable(language);
+}
+
+const char* remember_word(std::string_view word) noexcept {
+    try {
+        std::string lowered(word);
+        for (char& letter : lowered)
+            letter = folded(letter);
+        for (const std::string& stored : g_pack_words)
+            if (stored == lowered)
+                return stored.c_str();
+        g_pack_words.push_back(std::move(lowered));
+        return g_pack_words.back().c_str();
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+const char* shown_word(const oa::data::languages::Language& language) noexcept {
+    if (const Row* row = row_for(&language))
+        return row->word;
+    return remember_word(language.game_name);
+}
+
+std::optional<unsigned char> code_page_byte(char32_t character) noexcept {
+    if (character < 0x80 || (character >= 0xA0 && character <= 0xFF))
+        return static_cast<unsigned char>(character);
+    for (std::size_t index = 0; index < 32; ++index)
+        if (code_page_marks[index] == character)
+            return static_cast<unsigned char>(0x80 + index);
+    return std::nullopt;
+}
+
+/// Reads one UTF-8 sequence. Zero when the bytes are not well-formed UTF-8.
+std::size_t utf8_character(std::string_view text, char32_t& character) noexcept {
+    if (text.empty())
+        return 0;
+    const auto lead = static_cast<unsigned char>(text[0]);
+    std::size_t length = 0;
+    char32_t value = 0;
+    char32_t smallest = 0;
+    if ((lead & 0xE0U) == 0xC0U) {
+        length = 2;
+        value = lead & 0x1FU;
+        smallest = 0x80;
+    } else if ((lead & 0xF0U) == 0xE0U) {
+        length = 3;
+        value = lead & 0x0FU;
+        smallest = 0x800;
+    } else if ((lead & 0xF8U) == 0xF0U) {
+        length = 4;
+        value = lead & 0x07U;
+        smallest = 0x10000;
+    } else
+        return 0;
+    if (text.size() < length)
+        return 0;
+    for (std::size_t index = 1; index < length; ++index) {
+        const auto byte = static_cast<unsigned char>(text[index]);
+        if ((byte & 0xC0U) != 0x80U)
+            return 0;
+        value = (value << 6) | (byte & 0x3FU);
+    }
+    if (value < smallest || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF))
+        return 0;
+    character = value;
+    return length;
+}
+
+std::string code_point_name(char32_t character) {
+    const int digits = character > 0xFFFF ? 6 : 4;
+    std::string name = "U+";
+    for (int shift = (digits - 1) * 4; shift >= 0; shift -= 4) {
+        const unsigned part = (static_cast<unsigned>(character) >> shift) & 0xFU;
+        name.push_back(static_cast<char>(part < 10 ? '0' + part : 'A' + part - 10));
+    }
+    return name;
+}
+
+bool to_code_page(std::string_view text, std::string& bytes, std::string& failure) {
+    bytes.clear();
+    bytes.reserve(text.size());
+    for (std::size_t at = 0; at < text.size();) {
+        const auto lead = static_cast<unsigned char>(text[at]);
+        if (lead < 0x80) {
+            bytes.push_back(static_cast<char>(lead));
+            ++at;
+            continue;
+        }
+        char32_t character;
+        const std::size_t length = utf8_character(text.substr(at), character);
+        if (length == 0) {
+            failure = "it is not UTF-8";
+            return false;
+        }
+        const auto byte = code_page_byte(character);
+        if (!byte) {
+            failure = code_point_name(character) + " has no code-page form";
+            return false;
+        }
+        bytes.push_back(static_cast<char>(*byte));
+        at += length;
+    }
+    return true;
+}
+
+bool relative_path(std::string_view path, std::filesystem::path& relative) {
+    if (path.empty() || path.front() == '/' || path.front() == '\\')
+        return false;
+    relative.clear();
+    std::size_t start = 0;
+    while (start <= path.size()) {
+        const std::size_t end = std::min(path.find_first_of("/\\", start), path.size());
+        const std::string_view part = path.substr(start, end - start);
+        // "." and ".." stay out. An empty part is a doubled or trailing separator.
+        if (part.empty() || part == "." || part == "..")
+            return false;
+        relative /= std::string(part);
+        if (end == path.size())
+            break;
+        start = end + 1;
+    }
+    return !relative.empty();
+}
+
+std::string read_replaced_file(const std::string& folder, std::string_view path) {
+    namespace fs = std::filesystem;
+    fs::path relative;
+    if (folder.empty() || !relative_path(path, relative))
+        return {};
+    const fs::path root = oa::platform::path_from_utf8(folder);
+    const fs::path file =
+        root / oa::platform::path_from_utf8(std::string(oa::data::languages::pack_files_folder)) /
+        relative;
+    std::string failure;
+    if (oa::data::languages::leaves_pack(file, root, failure)) {
+        std::cerr << "open-annihilation: the language pack " << folder
+                  << " was not read: " << failure << '\n';
+        return {};
+    }
+    std::error_code error;
+    if (!fs::is_regular_file(file, error) || error)
+        return {};
+    const auto size = fs::file_size(file, error);
+    if (error || size > most_file_bytes)
+        return {};
+    std::ifstream input(file, std::ios::binary);
+    std::string bytes{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    if (!input && !input.eof())
+        return {};
+    std::string coded;
+    if (!to_code_page(bytes, coded, failure))
+        return {};
+    return coded;
+}
+
+std::optional<BoundPack> make_bound(
+    const oa::data::languages::LanguagePack& pack, const std::string& folder, std::string& failure
+) {
+    if (pack.manifest().needs != oa::data::languages::TextNeeds::game_fonts) {
+        failure = "Kingdoms draws with its own fonts, which hold only the code page, so a pack "
+                  "that needs modern fonts is not shown";
+        return std::nullopt;
+    }
+    BoundPack bound;
+    bound.word = pack.manifest().word;
+    bound.folder = folder;
+    for (const auto& [id, text] : pack.kingdoms_texts()) {
+        std::string coded;
+        if (!to_code_page(text, coded, failure))
+            return std::nullopt;
+        bound.texts.emplace(id, std::move(coded));
+    }
+    if (const std::string* line = pack.speech_line()) {
+        if (!to_code_page(*line, bound.speech, failure))
+            return std::nullopt;
+    }
+    return bound;
+}
+
+const char* pack_text_hook(const char* id) noexcept {
+    if (id == nullptr)
+        return nullptr;
+    return pack_wording(g_word, id);
+}
+
+const char* installation_file_word(const char* word) noexcept {
+    if (word == nullptr || word[0] == '\0')
+        return nullptr;
+    const oa::data::languages::Language* language = oa::data::languages::find_by_game_name(word);
+    if (language == nullptr || oa::data::languages::game_font_language(*language))
+        return nullptr;
+    const auto chain = oa::data::languages::fallback_chain(*language);
+    for (const oa::data::languages::Language* fallback : chain.view()) {
+        if (fallback != nullptr && fallback != language &&
+            oa::data::languages::game_font_language(*fallback))
+            return remember_word(fallback->game_name);
+    }
+    return nullptr;
+}
+
+void arm_catalogue() noexcept {
+    oa::kingdoms::data::languages::set_catalogue_hooks(pack_text_hook, installation_file_word);
+}
+
 } // namespace
 
 const char* command_word(std::string_view word) noexcept {
     if (word.empty())
         return nullptr;
     const oa::data::languages::Language* language = oa::data::languages::find_by_game_name(word);
-    if (language == nullptr || !oa::data::languages::game_font_language(*language))
+    if (language == nullptr || !can_show(*language))
         return nullptr;
-    if (const Row* row = row_for(language))
-        return row->word;
-    return nullptr;
+    return shown_word(*language);
 }
 
 bool destination_keeps(const char* choice, bool kingdoms) noexcept {
@@ -166,7 +451,7 @@ bool destination_keeps(const char* choice, bool kingdoms) noexcept {
     if (command_word(choice) != nullptr)
         return true;
     const oa::data::languages::Language* language = oa::data::languages::find_by_tag(choice);
-    return language != nullptr && oa::data::languages::game_font_language(*language);
+    return language != nullptr && can_show(*language);
 }
 
 const char* resolve_run(const char* command, const char* shared, const char* stored) noexcept {
@@ -179,8 +464,9 @@ const char* resolve_run(const char* command, const char* shared, const char* sto
             return word;
         if (const oa::data::languages::Language* language =
                 oa::data::languages::find_by_tag(shared)) {
-            if (const Row* row = row_for(language))
-                return row->word;
+            if (can_show(*language))
+                if (const char* word = shown_word(*language))
+                    return word;
         }
     }
     if (const char* word = command_word(stored == nullptr ? std::string_view{} : stored))
@@ -194,9 +480,10 @@ const char* resolve_run(const char* command, const char* shared, const char* sto
 }
 
 const char* speech_line(const char* interface_word) noexcept {
-    const oa::data::languages::Language* language = oa::data::languages::find_by_game_name(
-        interface_word == nullptr ? std::string_view{} : interface_word
-    );
+    const std::string_view asked = interface_word == nullptr ? std::string_view{} : interface_word;
+    if (const char* packed = pack_speech(asked))
+        return packed;
+    const oa::data::languages::Language* language = oa::data::languages::find_by_game_name(asked);
     const Row* shown = row_for(language);
     if (shown == nullptr || shown->line[0] == '\0')
         return "English";
@@ -260,6 +547,8 @@ const char*
 wording(const oa::kingdoms::data::languages::TranslationTable* table, const char* source) noexcept {
     if (source == nullptr)
         return nullptr;
+    if (const char* packed = pack_wording(g_word, source))
+        return packed;
     const oa::kingdoms::data::languages::TranslationTable* used = nullptr;
     if (table != nullptr && table->count > 0)
         used = table;
@@ -296,10 +585,55 @@ void bind_word(const char* interface_word) noexcept {
         ++length;
     }
     g_word[length] = '\0';
+    arm_catalogue();
 }
 
 const char* active_word() noexcept {
     return g_word;
+}
+
+std::string pack_refusal(const oa::data::languages::LanguagePack& pack) {
+    std::string failure;
+    if (!make_bound(pack, {}, failure))
+        return failure;
+    return {};
+}
+
+void bind_packs(
+    std::span<const oa::data::languages::LanguagePack*> packs, std::span<const std::string> folders
+) {
+    g_bound.clear();
+    for (std::size_t index = 0; index < packs.size(); ++index) {
+        const oa::data::languages::LanguagePack* pack = packs[index];
+        if (pack == nullptr)
+            continue;
+        const std::string folder = index < folders.size() ? folders[index] : std::string{};
+        std::string failure;
+        if (std::optional<BoundPack> bound = make_bound(*pack, folder, failure))
+            g_bound.push_back(std::move(*bound));
+    }
+    arm_catalogue();
+}
+
+const char* file_text(std::string_view path) {
+    for (BoundPack& pack : g_bound) {
+        if (!same_word(PackWord{pack.word}, g_word) || pack.folder.empty())
+            continue;
+        const auto found = pack.files.find(path);
+        if (found != pack.files.end())
+            return found->second.empty() ? nullptr : found->second.c_str();
+        std::string bytes = read_replaced_file(pack.folder, path);
+        const auto stored = pack.files.emplace(std::string(path), std::move(bytes));
+        return stored.first->second.empty() ? nullptr : stored.first->second.c_str();
+    }
+    return nullptr;
+}
+
+bool pack_active() noexcept {
+    for (const BoundPack& pack : g_bound)
+        if (same_word(PackWord{pack.word}, g_word))
+            return true;
+    return false;
 }
 
 } // namespace oa::kingdoms::ui::language

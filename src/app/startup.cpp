@@ -1517,6 +1517,14 @@ take_frame_option(std::string_view argument, ArgumentCursor& cursor, Options& op
         options.benchmark_crossings.push_back(text);
         return true;
     }
+    if (argument == "--language") {
+        // The word stays beside the option. Kingdoms reads both after its
+        // packs exist, so a language the installation did not ship can be
+        // named. The engine does not choose a language from this option.
+        const std::string_view word = option_value(cursor);
+        options.command_words.emplace_back(word);
+        return true;
+    }
     if (argument == "--frames") {
         options.frame_limit = parse_count(option_value(cursor));
         return true;
@@ -2333,7 +2341,8 @@ void write_startup_line(std::string_view text) {
                      "[--keys ID|PATH] [--keys-reset] "
                      "[--content GAME[:EXPANSION,...]] [--print-profile] "
                      "[--accept-unimplemented-hacks] "
-                     "[--skip-intro] [--first-run] [--frames N] [--headless-check] "
+                     "[--skip-intro] [--first-run] [--frames N] [--language WORD] "
+                     "[--headless-check] "
                      "[--snapshot PATH.ppm] [--terrain NAME] [--input-events PATH.json] "
                      "[--preferences-file PATH] "
                      "[--data-dir PATH] "

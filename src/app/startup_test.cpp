@@ -564,6 +564,7 @@ const std::vector<ValueCase>& value_cases() {
         {"--open", "a.oamod", {}},
         {"--install-mod", "a.oamod", {}},
         {"--frames", "10", {}},
+        {"--language", "Pseudo", {}},
         {"--benchmark", "10", {}},
         {"--enhanced-revision", "1", {}},
         {"--enhanced-features", "capacity", {}},
@@ -818,6 +819,11 @@ void options_by_name() {
         parse({"--seed", "7", "--match-ticks", "300", "--headless-check"}).command_words ==
             std::vector<std::string>{"--seed", "--match-ticks", "--headless-check"},
         "a match's options are command words too"
+    );
+    expect(
+        parse({"--language", "Pseudo"}).command_words ==
+            std::vector<std::string>{"--language", "Pseudo"},
+        "--language keeps its word for the game to read"
     );
     expect(offered == 0, "an extension is offered none of the engine's options");
     expect(

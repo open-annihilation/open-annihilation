@@ -9,7 +9,6 @@
 
 #include <array>
 #include <charconv>
-#include <cstring>
 #include <span>
 #include <string>
 #include <string_view>
@@ -59,60 +58,6 @@ std::string mod_detail(const kit::PreferenceModel& model) {
     return std::string(choices.details[index]);
 }
 
-struct KingdomsLanguageRows {
-    std::array<std::array<char, 16>, 5> tags{};
-    std::array<std::array<char, 48>, 5> names{};
-    std::size_t count{0};
-};
-
-const KingdomsLanguageRows& kingdoms_language_rows() {
-    static const KingdomsLanguageRows rows = [] {
-        KingdomsLanguageRows made{};
-        for (const oa::data::languages::Language* language :
-             oa::data::languages::known_languages()) {
-            if (language == nullptr || !oa::data::languages::game_font_language(*language) ||
-                made.count >= 5)
-                continue;
-            const auto copy = [](auto& dest, std::string_view text) {
-                const std::size_t count =
-                    text.size() < dest.size() - 1 ? text.size() : dest.size() - 1;
-                if (count != 0)
-                    std::memcpy(dest.data(), text.data(), count);
-                dest[count] = '\0';
-            };
-            copy(made.tags[made.count], language->tag);
-            copy(made.names[made.count], language->endonym);
-            ++made.count;
-        }
-        return made;
-    }();
-    return rows;
-}
-
-const std::array<std::string_view, 6>& kingdoms_language_ids() {
-    static const std::array<std::string_view, 6> ids = [] {
-        std::array<std::string_view, 6> made{"system", "en", "de", "es", "fr", "it"};
-        const KingdomsLanguageRows& rows = kingdoms_language_rows();
-        for (std::size_t index = 0; index < rows.count && index + 1 < made.size(); ++index)
-            made[index + 1] = rows.tags[index].data();
-        return made;
-    }();
-    return ids;
-}
-
-const std::array<std::string_view, 6>& kingdoms_language_names() {
-    static const std::array<std::string_view, 6> names = [] {
-        std::array<std::string_view, 6> made{
-            "System default", "English", "Deutsch", "Español", "Français", "Italiano"
-        };
-        const KingdomsLanguageRows& rows = kingdoms_language_rows();
-        for (std::size_t index = 0; index < rows.count && index + 1 < made.size(); ++index)
-            made[index + 1] = rows.names[index].data();
-        return made;
-    }();
-    return names;
-}
-
 std::string speech_shown(const kit::PreferenceModel& model) {
     const auto found = model.values.find(std::string(engine_settings::key::language));
     const char* choice =
@@ -145,6 +90,19 @@ void apply_choice(
 }
 
 } // namespace
+
+std::vector<KingdomsInterfaceLanguage> kingdoms_interface_languages() {
+    std::vector<KingdomsInterfaceLanguage> languages;
+    for (const oa::data::languages::Language* language : oa::data::languages::known_languages()) {
+        if (language == nullptr || language->needs != oa::data::languages::TextNeeds::game_fonts ||
+            !oa::data::languages::playable(*language))
+            continue;
+        languages.push_back(
+            KingdomsInterfaceLanguage{std::string(language->tag), std::string(language->endonym)}
+        );
+    }
+    return languages;
+}
 
 MenuDisplay display_choices(const oa::platform::preferences::Values& saved) {
     MenuDisplay result;
@@ -267,25 +225,40 @@ void SettingsDialog::open(
         kit::link<Model>("recordings", "Recordings", recordings),
         kit::link<Model>("mods", "Mods", mods)
     };
-    static const std::array language = [] {
-        std::array<Row, 2> rows{
-            kit::preference_choice(
-                "language",
-                "Interface language",
-                engine_settings::key::language,
-                "system",
-                kingdoms_language_ids(),
-                kingdoms_language_names(),
-                {"Applies from the next start."}
-            ),
-            kit::value_and_button<Model>(
-                "speech", "Speech", speech_shown, "", "", static_cast<kit::ActionId>(0)
-            ),
-        };
-        // The speech line names the folder. It is not a control the player sets.
-        rows[1].enabled = [](const Model&) { return false; };
-        return rows;
-    }();
+    language_ids_.clear();
+    language_names_.clear();
+    language_ids_.emplace_back("system");
+    language_names_.emplace_back("System default");
+    for (const KingdomsInterfaceLanguage& choice : kingdoms_interface_languages()) {
+        language_ids_.push_back(choice.tag);
+        language_names_.push_back(choice.endonym);
+    }
+    language_id_views_.clear();
+    language_name_views_.clear();
+    for (const std::string& id : language_ids_)
+        language_id_views_.emplace_back(id);
+    for (const std::string& name : language_names_)
+        language_name_views_.emplace_back(name);
+    language_rows_.clear();
+    language_rows_.push_back(
+        kit::preference_choice(
+            "language",
+            "Interface language",
+            engine_settings::key::language,
+            "system",
+            language_id_views_,
+            language_name_views_,
+            {"Applies from the next start."}
+        )
+    );
+    // The speech line names the folder. The button is disabled: it is not a
+    // control the player sets, and the menu still finds settings.language.speech.
+    language_rows_.push_back(
+        kit::value_and_button<Model>(
+            "speech", "Speech", speech_shown, "", "", static_cast<kit::ActionId>(0)
+        )
+    );
+    language_rows_.back().enabled = [](const Model&) { return false; };
     static constexpr std::array renderers{"software"sv, "hardware-2d"sv, "full-3d"sv};
     static constexpr std::array renderer_names{"Software"sv, "Hardware 2D"sv, "Full 3D"sv};
     static const std::array graphics{
@@ -397,7 +370,7 @@ void SettingsDialog::open(
                                 : std::span<const Row>(controls).first(2)
         ),
         page("common", "Common Tweaks", common),
-        page("language", "Language", language),
+        page("language", "Language", language_rows_),
         page("graphics", "Graphics", graphics)
     };
     auto values = saved_;

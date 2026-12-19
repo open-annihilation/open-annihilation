@@ -254,7 +254,7 @@ void Runtime::start_language() {
                 if (file.empty())
                     continue;
                 std::string failure;
-                if (auto bytes = read_pack_file(file, failure)) {
+                if (auto bytes = read_pack_file(loaded->folder, file, failure)) {
                     language.language_file = std::move(*bytes);
                     return &language.language_file;
                 }
