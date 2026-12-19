@@ -132,6 +132,13 @@ class Setup {
     /// @return true if the controls were loaded and bound
     [[nodiscard]] bool open(Page page, std::string_view current = {});
 
+    /// Remembers a library spec for a room seat and returns that seat's status.
+    ///
+    /// @param seat seat index, starting at 0
+    /// @param id installed brain id, brain folder, or `builtin`
+    /// @return the seat's status byte, or -1 when the room is closed
+    [[nodiscard]] int assign_brain(int seat, std::string_view id);
+
     /// Returns the screen taking input.
     /// @return current page
     [[nodiscard]] Page page() const;

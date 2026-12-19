@@ -1,0 +1,100 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A Kingdoms match played by the shared brain host. The match keeps the
+// seats. This header does not include that host.
+#pragma once
+
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <ostream>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace oa::kingdoms::sim::orders {
+struct OrderQueueEnv;
+struct OrderPieceEnv;
+} // namespace oa::kingdoms::sim::orders
+
+namespace oa::kingdoms::ui::screens_skirmish {
+struct Battle;
+}
+
+namespace oa::kingdoms::app {
+
+struct BrainMatch;
+
+/// Drops a brain match. A null pointer does nothing.
+void destroy_brain_match(BrainMatch* match);
+
+/// Deletes a brain match. The match type stays incomplete here.
+struct BrainMatchDelete {
+    /// Drops the match. A null pointer does nothing.
+    void operator()(BrainMatch* match) const { destroy_brain_match(match); }
+};
+
+/// What the running match hands a brain match. The pointers must outlive it.
+struct BrainMatchSources {
+    KingdomsGame* game{};
+    KingdomsUnit* units{};
+    int unit_count{};
+    const KingdomsUnitDef* defs{};
+    int def_count{};
+    KingdomsPlayerPool* pools{};
+    int pool_count{};
+    sim::orders::OrderQueueEnv* queue{};
+    /// The match's order pieces, which a factory order's count change uses.
+    sim::orders::OrderPieceEnv* pieces{};
+    /// The match's build-menu table, which each definition's build lists index.
+    std::span<const uint16_t> products{};
+    const KingdomsPlayerInfo* info{};
+    int info_count{};
+    uint32_t seed{1};
+    uint64_t ticks{};
+    std::string map_name{};
+    std::filesystem::path user_folder{};
+    const ui::screens_skirmish::Battle* battle{};
+    /// Two library specs separated by a comma, or empty when `battle` names them.
+    std::string_view brain_match{};
+    /// One level for each seat of `brain_match`. Empty selects each brain's
+    /// first level, and hard for a built-in seat.
+    std::string_view brain_levels{};
+};
+
+/// Seats the brains `sources` names.
+///
+/// An empty request returns null and leaves `error` empty: the match has no
+/// brain report. A request that cannot be seated returns null and sets
+/// `error`. The refusal is also written to `out` and to standard output.
+///
+/// @param sources the match and the seats the command named
+/// @param out the match report
+/// @param[out] error empty on success, including when nothing was asked
+/// @return the seated match, or null
+[[nodiscard]] std::unique_ptr<BrainMatch, BrainMatchDelete>
+open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::string& error);
+
+/// Whether `seat` is played by a script that is still taking orders.
+[[nodiscard]] bool brain_match_playing(const BrainMatch* match, uint8_t seat);
+
+/// Runs one turn of the script on `seat`. A seat with no script does nothing.
+void brain_match_play(BrainMatch* match, uint8_t seat);
+
+/// Notes whether the match has ended after `tick`.
+///
+/// A monarch's death is that seat's loss. The shared end rule reads one when
+/// the monarch is alive and zero when the monarch is dead.
+void brain_match_note(BrainMatch* match, uint32_t tick);
+
+/// Whether `brain_match_note` has already ended the match.
+[[nodiscard]] bool brain_match_ended(const BrainMatch* match);
+
+/// Writes the shared brain-match report into `out`.
+void write_brain_match_report(const BrainMatch* match, std::ostream& out);
+
+} // namespace oa::kingdoms::app

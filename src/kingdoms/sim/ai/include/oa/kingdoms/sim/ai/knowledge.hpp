@@ -56,6 +56,11 @@ struct SeatHooks {
     int32_t mission_kind{};
     uint32_t formation_ready_tick{};
     uint8_t enabled{};
+    /// True when a script, not the original computer player, takes this seat.
+    /// Null keeps the computer player. `context` is this table's `context`.
+    bool (*brain_seated)(void* context, uint8_t seat){};
+    /// Runs one turn of the script seated on `seat`. Null does nothing.
+    void (*play_brain)(void* context, uint8_t seat){};
 };
 
 /// Removes flagged live units from their current squads in pool order.

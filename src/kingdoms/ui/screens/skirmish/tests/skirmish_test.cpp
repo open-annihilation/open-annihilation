@@ -49,6 +49,10 @@ void check_room(Setup& setup) {
         OA_CHECK(false);
         return;
     }
+    OA_CHECK(setup.assign_brain(1, "idle") == 2);
+    OA_CHECK(setup.assign_brain(0, "idle") == 1);
+    OA_CHECK(setup.assign_brain(-1, "idle") == -1);
+    OA_CHECK(setup.assign_brain(10, "idle") == -1);
     OA_CHECK(setup.panel().name.text == "BattleMenu");
     OA_CHECK(setup.selection() == "Abnar's Terrace");
     OA_CHECK(text(setup, "MapNameTemplate") == "Abnar's Terrace");

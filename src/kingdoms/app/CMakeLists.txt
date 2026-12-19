@@ -17,10 +17,12 @@ endif()
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
-target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp)
+target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp
+  src/brain_order.cpp src/brain_play.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
-target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-data-mutators oa-formats-hpi oa-formats-gui
+target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-brains
+  oa-data-mutators oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
   oa-kingdoms-ui-text oa-kingdoms-ui-touch
   PRIVATE oa-formats-tsf oa-formats-jpeg oa-platform-shims oa-platform-preferences
@@ -57,7 +59,9 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-data-mutators 
   oa-netgame-socket oa-kingdoms-netgame-transport oa-kingdoms-core-net oa-kingdoms-sim-ai
   oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
   oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility
-  oa-data-limits)
+  oa-data-limits
+  oa-app-brain-match oa-sim-brains oa-data-brain-library oa-formats-oabrain
+  oa-formats-oamut oa-formats-oamod)
 if(OA_BUILD_PLATFORM)
   target_sources(oa-kingdoms-app PRIVATE src/score.cpp)
   target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
@@ -124,6 +128,19 @@ if(BUILD_TESTING)
   set_tests_properties(kingdoms-app-match-mutators-data PROPERTIES TIMEOUT 900)
   set_property(TEST kingdoms-app-match-mutators-data APPEND PROPERTY ENVIRONMENT
     "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy" "SDL_RENDER_DRIVER=software")
+
+  add_executable(oa-kingdoms-app-brain-order-test tests/brain_order_queue_test.cpp)
+  target_link_libraries(oa-kingdoms-app-brain-order-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-sim-orders oa-kingdoms-core-game oa-kingdoms-core-unit
+    oa-test-support oa-options)
+  add_test(NAME kingdoms-app-brain-order COMMAND oa-kingdoms-app-brain-order-test)
+
+  add_executable(oa-kingdoms-app-brain-play-test tests/brain_play_test.cpp)
+  target_link_libraries(oa-kingdoms-app-brain-play-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-sim-orders oa-kingdoms-core-game oa-kingdoms-core-unit oa-base-sha256
+    oa-test-support oa-options)
+  add_test(NAME kingdoms-app-brain-play COMMAND oa-kingdoms-app-brain-play-test)
+
   add_executable(oa-kingdoms-app-campaign-restore-test tests/campaign_restore_test.cpp)
   target_include_directories(oa-kingdoms-app-campaign-restore-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-campaign-restore-test PRIVATE oa-kingdoms-app

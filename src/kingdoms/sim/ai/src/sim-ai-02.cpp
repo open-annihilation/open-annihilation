@@ -154,7 +154,13 @@ void sim_step_ai_seat(
     const auto& player =
         *required(required(links.seat_at, "seat_at")(links.context, roster.seat), "seat");
     const bool automated = player.occupied && player.status == computer;
-    if (automated && player.units_live && hooks.enabled) {
+    const uint8_t seat_index = player.index;
+    const bool seated = seat_index < OA_KINGDOMS_PLAYER_COUNT && hooks.brain_seated != nullptr &&
+                        hooks.brain_seated(hooks.context, seat_index);
+    if (seated) {
+        if (hooks.play_brain != nullptr)
+            hooks.play_brain(hooks.context, seat_index);
+    } else if (automated && player.units_live && hooks.enabled) {
         sim_pump_ai_callbacks(roster, game, units, random_state, hooks);
         if (game.phase_timer.phase_marks)
             core::phases::sim_accumulate_phase_cycles(game.phase_timer, squad_phase, hooks.clock);

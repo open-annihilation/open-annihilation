@@ -18,8 +18,10 @@
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/present/terrain.hpp"
 #include "oa/kingdoms/present/terrain_cache.hpp"
+#include "oa/app/brain_match.hpp"
 
 #include <algorithm>
+#include <iostream>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -176,13 +178,25 @@ std::string check_terrain(
     const oa::data::limits::MapSide* map_side,
     const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
     const std::filesystem::path& mutators_folder,
-    bool no_mutators
+    bool no_mutators,
+    std::string_view brain_match,
+    const std::filesystem::path& user_folder,
+    std::string_view map_name,
+    std::string_view brain_levels
 ) {
     match_completed = false;
+    const std::string shown(map_name.empty() ? std::string_view(name) : map_name);
+    const auto unplayable = [&](std::string problem) {
+        if (!brain_match.empty()) {
+            oa::app::write_brain_match_unplayable(std::cout, shown);
+            std::cout.flush();
+        }
+        return problem;
+    };
     MapFiles files;
     files.map_side = map_side;
     if (auto error = files.open(store, name, story); !error.empty())
-        return error;
+        return unplayable(std::move(error));
     const auto& file = files.file;
     const auto& ground = files.ground;
     const auto& parsed = files.parsed;
@@ -191,17 +205,17 @@ std::string check_terrain(
         return same_name(marker.special_what, "StartPos1");
     });
     if (start == markers.end())
-        return "No StartPos1 in " + file + ".";
+        return unplayable("No StartPos1 in " + file + ".");
 
     if (auto error = files.read_ground(store); !error.empty())
-        return error;
+        return unplayable(std::move(error));
     const auto& loaded = files.loaded;
     const auto& map = *loaded.map->kingdoms;
     const auto width = static_cast<int32_t>(loaded.map->tile_width);
     const auto height = static_cast<int32_t>(loaded.map->tile_height);
     if (width == 0 || height == 0 || start->x < 0 || start->z < 0 ||
         start->x >= static_cast<int32_t>(map.width) || start->z >= static_cast<int32_t>(map.height))
-        return "StartPos1 lies outside " + ground + ".";
+        return unplayable("StartPos1 lies outside " + ground + ".");
 
     std::ostringstream out;
     out << "Terrain: " << name << ", " << map.width << 'x' << map.height << " cells\n"
@@ -213,11 +227,11 @@ std::string check_terrain(
             return same_name(marker.special_what, "StartPos2");
         });
         if (!story && second == markers.end())
-            return "No StartPos2 in " + file + ".";
+            return unplayable("No StartPos2 in " + file + ".");
         if (!story &&
             (second->x < 0 || second->z < 0 || second->x >= static_cast<int32_t>(map.width) ||
              second->z >= static_cast<int32_t>(map.height)))
-            return "StartPos2 lies outside " + ground + ".";
+            return unplayable("StartPos2 lies outside " + ground + ".");
         // Read the requested viewport before the loading dialog takes the frame.
         auto display_width = frame ? frame->width() : columns * tile_pixels;
         auto display_height = frame ? frame->height() : rows * tile_pixels;
@@ -257,7 +271,11 @@ std::string check_terrain(
             mutators,
             mutators_folder,
             no_mutators,
-            map_side
+            map_side,
+            brain_match,
+            user_folder,
+            shown,
+            brain_levels
         );
         if (!problem.empty()) {
             // The caller prints this report when the match is refused. Leaving

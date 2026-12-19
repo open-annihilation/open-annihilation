@@ -125,6 +125,8 @@ struct Runtime {
     std::vector<oa::data::mutators::ResolvedMutator> mutators{};
     /// The Mutators folder those were resolved from.
     std::filesystem::path mutators_folder{};
+    /// The player's folder. Installed brains live in its Brains folder.
+    std::filesystem::path user_folder{};
     /// True when `--no-mutators` refused the list: a saved account is not applied.
     bool no_mutators{false};
     /// The mod folder layered over the game data. Empty plays the installation.

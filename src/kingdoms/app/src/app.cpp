@@ -1338,8 +1338,29 @@ bool open_caller(Runtime& runtime, std::string_view name, bool viewer) {
     return compose_menu(runtime);
 }
 
+/// Copies `--brain-match` library specs onto the room's seats. Empty pieces are skipped.
+void seat_launch_brains(Runtime& runtime) {
+    if (runtime.launch == nullptr || runtime.launch->brain_match.empty() || !runtime.setup_battle)
+        return;
+    const std::string_view list = runtime.launch->brain_match;
+    int seat = 0;
+    std::size_t start = 0;
+    while (seat < OA_KINGDOMS_PLAYER_COUNT && start <= list.size()) {
+        const auto comma = list.find(',', start);
+        const auto piece = list.substr(
+            start, comma == std::string_view::npos ? std::string_view::npos : comma - start
+        );
+        start = comma == std::string_view::npos ? list.size() + 1 : comma + 1;
+        if (piece.empty())
+            continue;
+        runtime.setup_battle->brains[static_cast<std::size_t>(seat)] = std::string(piece);
+        ++seat;
+    }
+}
+
 /// Opens a room from Play the Machine or a dialog requested by the input script.
 bool open_setup(Runtime& runtime, std::string_view name) {
+    seat_launch_brains(runtime);
     if (name == "bod" || name == "battlemenumulti")
         return open_caller(runtime, name, false);
     const auto page = name == "choosemap"        ? setup::Page::choose_map
@@ -1689,7 +1710,13 @@ bool create_game(void* context) {
             runtime.played_side(),
             runtime.mutators,
             runtime.mutators_folder,
-            runtime.no_mutators
+            runtime.no_mutators,
+            runtime.launch != nullptr ? std::string_view{runtime.launch->brain_match}
+                                      : std::string_view{},
+            runtime.user_folder,
+            runtime.terrain_map,
+            runtime.launch != nullptr ? std::string_view{runtime.launch->brain_levels}
+                                      : std::string_view{}
         );
         if (!runtime.problem.empty())
             return false;
@@ -3177,7 +3204,10 @@ bool start_skirmish(Runtime& runtime) {
         runtime.played_side(),
         runtime.mutators,
         runtime.mutators_folder,
-        runtime.no_mutators
+        runtime.no_mutators,
+        {},
+        runtime.user_folder,
+        edited ? edited->map : runtime.maps.at(runtime.map_list.selection)
     );
     if (!problem.empty()) {
         runtime.pending.push_back(problem);
@@ -5201,6 +5231,7 @@ int started(const Launch& launch) {
     if (!command_mutators.refused.empty())
         write_problem(command_mutators.refused);
     runtime.mutators = std::move(command_mutators.chosen);
+    runtime.user_folder = folder;
     runtime.mutators_folder = folder / std::string(oa::data::mutator_library::mutators_folder_name);
     if (launch.no_mutators)
         runtime.no_mutators = true;
@@ -5469,7 +5500,7 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 27> kHonouredOptions{
+constexpr std::array<std::string_view, 30> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -5497,6 +5528,9 @@ constexpr std::array<std::string_view, 27> kHonouredOptions{
     "--mod",
     "--mod-dir",
     "--check-map-side",
+    "--brain-match",
+    "--brain-levels",
+    "--brain-map",
 };
 
 } // namespace
@@ -5533,8 +5567,8 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
             "--preferences-file, --headless-check, --frames, --snapshot, --input-events, "
             "--terrain, --match-ticks, --seed, --trace-digest, --give-orders, --resolution, "
             "--play-demo, --mutator, --no-mutators, --user-folder, --host, --join, "
-            "--player-name, --game-name, --game-password, --mod, --mod-dir and "
-            "--check-map-side."
+            "--player-name, --game-name, --game-password, --mod, --mod-dir, "
+            "--check-map-side, --brain-match, --brain-levels and --brain-map."
         );
         write_problem(message);
         return 2;
@@ -5572,7 +5606,8 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         if (!facts.headless || host == join || (join && facts.join_address.empty()) ||
             facts.frame_limit || !facts.input_events.empty() || !facts.snapshot.empty() ||
             !facts.terrain_map.empty() || facts.match_ticks || facts.seed || facts.give_orders ||
-            !facts.trace_digest.empty() || facts.match_width || facts.match_height) {
+            !facts.trace_digest.empty() || facts.match_width || facts.match_height ||
+            !facts.brain_match.empty() || !facts.brain_map.empty()) {
             write_problem(
                 "Kingdoms takes --host or --join ADDRESS alone with --headless-check for the "
                 "opening exchange."
@@ -5631,6 +5666,11 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.mod_folder = facts.mod_folder;
     launch.mod_file = facts.mod_file;
     launch.check_map_side = check_map_side;
+    launch.brain_match = facts.brain_match;
+    launch.brain_levels = facts.brain_levels;
+    launch.brain_map = facts.brain_map;
+    if (launch.terrain_map.empty() && !launch.brain_map.empty())
+        launch.terrain_map = launch.brain_map;
     launch.interface_language = std::move(interface_language);
     return run(launch);
 }

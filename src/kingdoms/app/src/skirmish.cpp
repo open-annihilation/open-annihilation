@@ -19,6 +19,8 @@
 #include "menu_controls.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
+#include "oa/kingdoms/app/brain_play.hpp"
+#include "oa/app/brain_match.hpp"
 #include "match_keys.hpp"
 #include "match_motion.hpp"
 #include "match_radar.hpp"
@@ -193,6 +195,7 @@
 #include <cstdint>
 #include <iostream>
 #include <fstream>
+#include <iomanip>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -866,6 +869,8 @@ struct Setup {
     std::string mutator_loadout;
     /// The side this match plays. Null is the side the original game ships.
     const oa::data::limits::MapSide* map_side{};
+    /// Brains seated for this match. Empty leaves the original computer player.
+    std::unique_ptr<BrainMatch, BrainMatchDelete> brain_match{};
 
     Setup(AssetStore& store, MatchState& state);
     ~Setup();
@@ -1820,6 +1825,26 @@ bool computer_roster_name(Setup& setup, uint32_t match_seed, std::span<char> lab
     return used > 0;
 }
 
+/// A brain match's built-in seats are computer seats, on either side.
+///
+/// The local seat is seated as a human. The computer player runs only for a
+/// remote seat, so a built-in seat has to be remote before orders are armed.
+/// A scripted seat stays local: its orders are issued for that seat. An empty
+/// request, or one the shared parser refuses, leaves the seats just named.
+void seat_builtin_computers(Setup& setup, std::string_view brain_match) {
+    if (brain_match.empty())
+        return;
+    std::string error;
+    const auto parsed = oa::app::parse_brain_match(brain_match, {}, error);
+    if (!parsed)
+        return;
+    for (std::size_t index = 0; index < parsed->size(); ++index) {
+        if (!oa::app::brain_match_builtin((*parsed)[index].spec))
+            continue;
+        setup.game.players[index].status = tick::seat_mode_remote;
+    }
+}
+
 /// Opens the empty unit windows. A skirmish also seats its two players; a
 /// chapter's seats are named later, by its mission.
 void open_pool(
@@ -2221,6 +2246,16 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
     };
     auto& ai = setup.ai_hooks[seat];
     ai.context = context;
+    // The pointers stay set when no brain is seated. A null match keeps the
+    // original computer player. The match is seated after these hooks.
+    ai.brain_seated = [](void* owner, uint8_t playing) {
+        return brain_match_playing(match(owner).brain_match.get(), playing);
+    };
+    ai.play_brain = [](void* owner, uint8_t playing) {
+        auto& state = match(owner);
+        if (state.brain_match)
+            brain_match_play(state.brain_match.get(), playing);
+    };
     ai.enabled = player.status == tick::seat_mode_remote;
     ai.units_per_player = setup.rules.unit_modulus;
     ai.mission_kind = mission::campaign_kind(&setup.selected.header);
@@ -12917,6 +12952,11 @@ static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOu
             note_castle_picture(state);
         }
         done += ran;
+        if (state.brain_match) {
+            brain_match_note(state.brain_match.get(), game.sim_tick);
+            if (brain_match_ended(state.brain_match.get()))
+                break;
+        }
     }
     return done;
 }
@@ -14297,7 +14337,11 @@ std::string check_match(
     const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
     const std::filesystem::path& mutators_folder,
     bool no_mutators,
-    const oa::data::limits::MapSide* map_side
+    const oa::data::limits::MapSide* map_side,
+    std::string_view brain_match,
+    const std::filesystem::path& user_folder,
+    std::string_view map_name,
+    std::string_view brain_levels
 ) {
     completed = false;
     const auto castle_flag = oa::platform::environment_value("OA_CASTLE_CHECK");
@@ -14489,6 +14533,8 @@ std::string check_match(
 
     auto& env = setup->env;
     open_pool(*setup, env, !story && !battle && !lan, story != nullptr, seed);
+    if (!story && !battle && !lan)
+        seat_builtin_computers(*setup, brain_match);
     const auto& map = *terrain.kingdoms;
     setup->window_width = static_cast<int32_t>(display_width);
     setup->window_height = static_cast<int32_t>(display_height);
@@ -14741,7 +14787,32 @@ std::string check_match(
         setup->hooks.list_units(setup.get());
         setup->hooks.refresh_desktop(setup.get(), 1, 1);
     }
+    bool brain_done = false;
     if (ticks && pending.empty() && missing.empty()) {
+        BrainMatchSources brains;
+        brains.game = &setup->game;
+        brains.units = setup->env.units;
+        brains.unit_count = setup->env.unit_count;
+        brains.defs = setup->env.defs;
+        brains.def_count = setup->env.def_count;
+        brains.pools = setup->pools.data();
+        brains.pool_count = static_cast<int>(setup->pools.size());
+        brains.queue = &setup->order_queue;
+        brains.pieces = &setup->pieces;
+        brains.products = setup->active_types.products;
+        brains.info = setup->info;
+        brains.info_count = OA_KINGDOMS_PLAYER_RECORD_COUNT;
+        brains.seed = seed.value_or(1);
+        brains.ticks = ticks;
+        brains.map_name = std::string(map_name);
+        brains.user_folder = user_folder;
+        brains.battle = battle;
+        brains.brain_match = brain_match;
+        brains.brain_levels = brain_levels;
+        std::string brain_error;
+        setup->brain_match = open_brain_match(brains, out, brain_error);
+        if (!brain_error.empty())
+            return brain_error;
         // The frame budget is for a seat at its unit limit. Place a mobile unit from the
         // installation on a grid until that seat is full, then time the ticks.
         if (budget_run && setup->rules.unit_modulus > 0 && setup->env.defs) {
@@ -14902,8 +14973,9 @@ std::string check_match(
             setup->hooks.dispatch_records(setup.get());
         if (!setup->load_failure.empty())
             return "Match stopped at " + std::string(setup->load_failure) + ".";
-        if (!setup->trace_failed &&
-            (advanced != setup->sampled || (advanced != ticks && game.finish_clock < 0)))
+        brain_done = setup->brain_match && brain_match_ended(setup->brain_match.get());
+        if (!setup->trace_failed && (advanced != setup->sampled ||
+                                     (advanced != ticks && game.finish_clock < 0 && !brain_done)))
             return "The skirmish stopped before the requested tick.";
     }
     if (story && setup->sampled) {
@@ -14932,8 +15004,8 @@ std::string check_match(
         return "Could not write the skirmish tick trace.";
     if (!trace_digest.empty() && !setup->sampled)
         out << "No tick trace written.\n";
-    completed =
-        pending.empty() && missing.empty() && (setup->sampled == ticks || game.finish_clock >= 0);
+    completed = pending.empty() && missing.empty() &&
+                (setup->sampled == ticks || game.finish_clock >= 0 || brain_done);
     // Unit removal at shutdown can also notify the mission. Only a result
     // reached during play belongs to the player returning to the book.
     if (story && completed)
@@ -14952,6 +15024,7 @@ std::string check_match(
             setup->software->present(*setup->picture, setup->battle, map, out);
         snapshot->emplace(std::move(frame));
     }
+    write_brain_match_report(setup->brain_match.get(), out);
     if (live && completed) {
         out << "Ready for play.";
     } else {

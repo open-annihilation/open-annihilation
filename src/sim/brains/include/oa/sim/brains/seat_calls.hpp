@@ -46,6 +46,52 @@ struct ResourceAmount {
 /// Most resources one read reports.
 inline constexpr int32_t resource_list_cap = 8;
 
+/// One unit a game lists for a seat that has no world of this engine.
+///
+/// A momentary report. The name pointer is read after the call returns, so it
+/// must outlive that call.
+struct ListedUnit {
+    uint16_t slot{};
+    uint16_t type_index{};
+    int32_t x{};
+    int32_t y{};
+    int32_t z{};
+    int32_t health{};
+    int32_t max_health{};
+    uint8_t owner{};
+    bool alive{};
+    /// True when this unit is the seat's monarch. A game with no monarchs
+    /// leaves it false.
+    bool monarch{};
+    /// The type's name. Null is an empty name.
+    const char* type_name{};
+};
+
+/// Most units one list reports.
+inline constexpr int32_t listed_unit_cap = 4096;
+
+/// One order a game plays itself, instead of this engine's match.
+///
+/// The name and detail pointers last for the call. `target` is -1 when the
+/// order names no unit.
+struct PlayedOrder {
+    const char* name{};
+    uint16_t slot{};
+    int32_t x{};
+    int32_t y{};
+    int32_t z{};
+    bool has_point{};
+    int32_t target{-1};
+    /// A count, a standing value, a weapon slot, or a spell value.
+    int32_t number{};
+    /// A cloak or activation flag.
+    bool flag{};
+    /// Extra text, such as a build type's name. Null when there is none.
+    const char* detail{};
+    /// A resolved type index, or -1 when the order names the type by `detail`.
+    int32_t type{-1};
+};
+
 /// The calls one seat may make.
 ///
 /// `host` functions are invoked as `host.fn(host.context, ...)`. Every other
@@ -221,6 +267,41 @@ struct SeatCalls {
     /// @param capacity how many entries `out` can hold
     /// @return how many entries were written
     int32_t (*resources)(void* context, uint8_t player, ResourceAmount* out, int32_t capacity){};
+
+    /// Writes the units this seat can order, when the seat has no world.
+    ///
+    /// Writes at most `capacity` entries and returns how many were written.
+    /// A negative return is read as 0. A return larger than `capacity` is
+    /// read as `capacity`. Null, and a seat whose world is set, leaves the
+    /// host to walk that world. `me:units` calls this only then.
+    ///
+    /// @param context the address of `host`
+    /// @param player the seat
+    /// @param[out] out receives one entry per unit
+    /// @param capacity how many entries `out` can hold
+    /// @return how many entries were written
+    int32_t (*list_units)(void* context, uint8_t player, ListedUnit* out, int32_t capacity){};
+
+    /// Reads one unit by slot, when the seat has no world.
+    ///
+    /// Null, and a seat whose world is set, leaves the host to read that
+    /// world. A false return is a slot the game does not list.
+    ///
+    /// @param context the address of `host`
+    /// @param slot the unit slot
+    /// @param[out] out receives the unit
+    /// @return true when `out` was written
+    bool (*read_unit)(void* context, uint16_t slot, ListedUnit* out){};
+
+    /// Plays one order in the game, when the seat has no match.
+    ///
+    /// Null leaves the order on this engine's match, or on `host`'s own
+    /// order calls. A true return is an order the game accepted.
+    ///
+    /// @param context the address of `host`
+    /// @param order the order; never null when this is called
+    /// @return true when the game accepted it
+    bool (*play_order)(void* context, const PlayedOrder* order){};
 
     /// Build-list runs for a seat that has no match: a count and that many type
     /// ids, from type 0. Null when the match holds the runs, and null outside a

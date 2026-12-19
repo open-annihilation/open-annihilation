@@ -22,3 +22,26 @@ installs, and how a registry serves it, are
 [Packages](../registries/packages.md). The catalogue entry is
 [the catalogue](../registries/catalogue.md). Choosing a brain on the
 command line is [the command line](../command-line.md).
+
+## Kingdoms
+
+A Kingdoms brain is a package from the brain library, seated through the
+shared host. `builtin` is the original computer player. `--brain-match`
+names two seats the way Total Annihilation does: `builtin`, an installed
+id, or a folder. `--brain-map` names the map when `--terrain` was not given.
+
+`brain.interface(2)` is required. Mana is `me.resources`, one row named
+Mana: stored, storage, produced, requested and surplus. Spent is absent.
+`game.sides` lists the sides. `me:units()` lists the seat's units, and
+`unit.monarch` is true for that seat's monarch. Spell names are not on
+this host.
+
+Orders use the same calls as Total Annihilation. Each call is played as
+the Kingdoms order of that name. `unit:build`, `unit:queue` and
+`unit:requeue` name the type by its unit name, and the unit's build menu
+must hold it. `unit:queue` and `unit:requeue` change the unit's build count
+as the build menu's buttons do. A match ends when a monarch dies, or when
+the tick count is spent with both monarchs alive. The report is the shared
+brain-match report. Its metal columns carry mana. Energy stays 0, and
+built, lost and kills stay 0. A seat with no brain is still the original
+computer player.

@@ -78,6 +78,17 @@ struct GameStartFacts {
     /// The profile file `--mod` named for Kingdoms. Empty resolves the mod
     /// folder's own oamod.yaml, or none.
     std::filesystem::path mod_file{};
+    /// Two Kingdoms brain seats, separated by a comma. Each is an installed
+    /// brain id, a folder, or `builtin`. Empty leaves the original computer
+    /// player on every seat.
+    std::string brain_match{};
+    /// One level for each Kingdoms brain seat (`--brain-levels`). Empty
+    /// selects each brain's first level, and hard for a built-in seat. The
+    /// built-in word is stored and printed. The original computer player has
+    /// one profile, so the word does not change its orders.
+    std::string brain_levels{};
+    /// Map a Kingdoms brain match plays when `--terrain` was not given.
+    std::string brain_map{};
 };
 
 /// One game the build can start.

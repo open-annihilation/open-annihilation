@@ -656,6 +656,12 @@ Setup::Setup(
 
 Setup::~Setup() = default;
 
+int Setup::assign_brain(int seat, std::string_view id) {
+    if (!state_)
+        return -1;
+    return state_->room.assign_brain(seat, id);
+}
+
 bool Setup::open(Page page, std::string_view current) {
     auto& s = *state_;
     s.page = page;

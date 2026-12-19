@@ -807,7 +807,23 @@ bool Room::open(const AssetStore& store, Widget& root, Battle& battle) {
     next->panel.file = {reinterpret_cast<const char*>(file->bytes.data()), file->bytes.size()};
     lobby::boneyards_open_battlemenumulti(next->menu, 0, 0, next->live, next->hooks());
     state_ = std::move(next);
+    if (state_->bound) {
+        for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+            const std::string& id = battle.brains[static_cast<std::size_t>(seat)];
+            if (!id.empty())
+                (void)assign_brain(seat, id);
+        }
+    }
     return state_->bound;
+}
+
+int Room::assign_brain(int seat, std::string_view id) {
+    if (!state_ || seat < 0 || seat >= OA_KINGDOMS_PLAYER_COUNT)
+        return -1;
+    state_->battle.brains[static_cast<std::size_t>(seat)] = std::string(id);
+    const KingdomsPlayer player = state_->game.players[seat];
+    const uint8_t status = player.status;
+    return static_cast<int>(status);
 }
 
 bool Room::paint_map_caller(

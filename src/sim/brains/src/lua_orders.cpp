@@ -26,6 +26,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <span>
 
 namespace oa::sim::brains {
@@ -53,8 +54,23 @@ struct BuildAsk {
     uint8_t facing{};
 };
 
+/// A build named by text, for a game that plays the order itself.
+struct NamedBuild {
+    const char* name{};
+    sim::ground_orders::Point point{};
+    bool queued{};
+    uint8_t facing{};
+};
+
 struct CountAsk {
     uint16_t type{};
+    int32_t count{};
+};
+
+/// A count change a game that plays orders resolves by the type's name.
+struct NamedCount {
+    const char* order{};
+    const char* name{};
     int32_t count{};
 };
 
@@ -110,6 +126,19 @@ bool refuse_actor(Seat& seat, UnitRef actor) noexcept {
 /// awareness, or one `seat_may_see` allows.
 bool target_readable(const Seat& seat, UnitRef ref) noexcept {
     if (seat.match == nullptr) {
+        if (seat.calls.host.world == nullptr && seat.calls.read_unit != nullptr &&
+            seat.calls.play_order != nullptr) {
+            ListedUnit listed{};
+            bool read = false;
+            try {
+                read = seat.calls.read_unit(
+                    const_cast<oa::sim::ai::ComputerHost*>(&seat.calls.host), ref.slot, &listed
+                );
+            } catch (...) {
+                read = false;
+            }
+            return read && listed.alive;
+        }
         if (!unit_current_for_seat(seat, ref))
             return false;
         if (seat_owns(seat, ref))
@@ -235,7 +264,8 @@ bool give_order(Seat& seat, const Give& give) {
         count(seat, &OrderTally::not_seen);
         return false;
     }
-    if (give.check_type) {
+    // A game that plays the order decides whether the type can be built.
+    if (give.check_type && seat.calls.play_order == nullptr) {
         bool listed = false;
         if (seat.match != nullptr) {
             const oa::Unit* unit = oa::world_unit_at(&seat.match->state(), give.actor.slot);
@@ -322,6 +352,41 @@ oa::FixedVec3 fixed_at(const sim::ground_orders::Point& point) noexcept {
     return {point[0], point[1], point[2]};
 }
 
+/// Hands the order to the game when the game plays orders itself.
+///
+/// Null when this seat still uses the match. A thrown callback is a refusal.
+std::optional<bool> played_by_game(Seat& seat, const PlayedOrder& order) {
+    if (seat.calls.play_order == nullptr)
+        return std::nullopt;
+    try {
+        return seat.calls.play_order(&seat.calls.host, &order);
+    } catch (...) {
+        return false;
+    }
+}
+
+PlayedOrder played_named(const char* name, uint16_t slot) {
+    PlayedOrder order{};
+    order.name = name;
+    order.slot = slot;
+    return order;
+}
+
+PlayedOrder played_point(const char* name, uint16_t slot, const sim::ground_orders::Point& point) {
+    PlayedOrder order = played_named(name, slot);
+    order.x = point[0];
+    order.y = point[1];
+    order.z = point[2];
+    order.has_point = true;
+    return order;
+}
+
+PlayedOrder played_target(const char* name, uint16_t slot, uint16_t target) {
+    PlayedOrder order = played_named(name, slot);
+    order.target = static_cast<int32_t>(target);
+    return order;
+}
+
 /// Records an order the shadow does not play and reports it given.
 bool note_refused(Seat& seat, const char* name, uint16_t slot) noexcept {
     if (seat.calls.refuse == nullptr)
@@ -361,6 +426,8 @@ void log_slot_order(Seat& seat, const char* name, uint16_t slot) noexcept {
 
 bool engine_move(Seat& seat, uint16_t slot, void* context) {
     const auto* ask = static_cast<const PointAsk*>(context);
+    if (const auto played = played_by_game(seat, played_point("move", slot, ask->point)))
+        return *played;
     if (seat.calls.host.order_move != nullptr) {
         const oa::FixedVec3 at = fixed_at(ask->point);
         return seat.calls.host.order_move(seat.calls.host.context, slot, &at, ask->queued);
@@ -371,6 +438,8 @@ bool engine_move(Seat& seat, uint16_t slot, void* context) {
 
 bool engine_patrol(Seat& seat, uint16_t slot, void* context) {
     const auto* ask = static_cast<const PointAsk*>(context);
+    if (const auto played = played_by_game(seat, played_point("patrol", slot, ask->point)))
+        return *played;
     if (seat.calls.host.order_patrol != nullptr) {
         const oa::FixedVec3 at = fixed_at(ask->point);
         return seat.calls.host.order_patrol(seat.calls.host.context, slot, &at, ask->queued);
@@ -381,6 +450,8 @@ bool engine_patrol(Seat& seat, uint16_t slot, void* context) {
 
 bool engine_attack(Seat& seat, uint16_t slot, void* context) {
     const auto* ask = static_cast<const TargetAsk*>(context);
+    if (const auto played = played_by_game(seat, played_target("attack", slot, ask->target)))
+        return *played;
     if (!ask->queued && seat.calls.host.order_attack != nullptr)
         return seat.calls.host.order_attack(seat.calls.host.context, slot, ask->target);
     if (ask->queued && seat.calls.attack_queued != nullptr)
@@ -390,6 +461,9 @@ bool engine_attack(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_attack_ground(Seat& seat, uint16_t slot, void* context) {
+    const auto* asked = static_cast<const PointAsk*>(context);
+    if (const auto played = played_by_game(seat, played_point("attack_ground", slot, asked->point)))
+        return *played;
     if (note_refused(seat, "attack_ground", slot))
         return true;
     const auto* ask = static_cast<const PointAsk*>(context);
@@ -402,6 +476,13 @@ bool engine_attack_ground(Seat& seat, uint16_t slot, void* context) {
 /// ground, unqueued. False when no order kind resolves.
 bool engine_attack_point(Seat& seat, uint16_t slot, void* context) {
     const auto* at = static_cast<const oa::FixedVec3*>(context);
+    PlayedOrder asked = played_named("attack_point", slot);
+    asked.x = at->x;
+    asked.y = at->y;
+    asked.z = at->z;
+    asked.has_point = true;
+    if (const auto played = played_by_game(seat, asked))
+        return *played;
     if (seat.calls.host.order_attack_point != nullptr)
         return seat.calls.host.order_attack_point(seat.calls.host.context, slot, at);
     match_runtime::Match& match = *seat.match;
@@ -423,9 +504,13 @@ bool engine_attack_point(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_dgun(Seat& seat, uint16_t slot, void* context) {
+    const auto* ask = static_cast<const SpecialAsk*>(context);
+    PlayedOrder asked = ask->aimed ? played_target("dgun", slot, ask->target)
+                                   : played_point("dgun", slot, ask->point);
+    if (const auto played = played_by_game(seat, asked))
+        return *played;
     if (note_refused(seat, "dgun", slot))
         return true;
-    const auto* ask = static_cast<const SpecialAsk*>(context);
     if (ask->aimed)
         log_target_order(seat, "dgun", slot, ask->target, ask->queued);
     else
@@ -444,6 +529,9 @@ bool engine_dgun(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_guard(Seat& seat, uint16_t slot, void* context) {
+    const auto* asked = static_cast<const TargetAsk*>(context);
+    if (const auto played = played_by_game(seat, played_target("guard", slot, asked->target)))
+        return *played;
     if (note_refused(seat, "guard", slot))
         return true;
     const auto* ask = static_cast<const TargetAsk*>(context);
@@ -453,6 +541,9 @@ bool engine_guard(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_repair(Seat& seat, uint16_t slot, void* context) {
+    const auto* asked = static_cast<const TargetAsk*>(context);
+    if (const auto played = played_by_game(seat, played_target("repair", slot, asked->target)))
+        return *played;
     if (note_refused(seat, "repair", slot))
         return true;
     const auto* ask = static_cast<const TargetAsk*>(context);
@@ -462,6 +553,9 @@ bool engine_repair(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_help(Seat& seat, uint16_t slot, void* context) {
+    const auto* asked = static_cast<const TargetAsk*>(context);
+    if (const auto played = played_by_game(seat, played_target("help", slot, asked->target)))
+        return *played;
     if (note_refused(seat, "help", slot))
         return true;
     const auto* ask = static_cast<const TargetAsk*>(context);
@@ -471,6 +565,9 @@ bool engine_help(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_capture(Seat& seat, uint16_t slot, void* context) {
+    const auto* asked = static_cast<const TargetAsk*>(context);
+    if (const auto played = played_by_game(seat, played_target("capture", slot, asked->target)))
+        return *played;
     if (note_refused(seat, "capture", slot))
         return true;
     const auto* ask = static_cast<const TargetAsk*>(context);
@@ -480,6 +577,9 @@ bool engine_capture(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_load(Seat& seat, uint16_t slot, void* context) {
+    const auto* asked = static_cast<const TargetAsk*>(context);
+    if (const auto played = played_by_game(seat, played_target("load", slot, asked->target)))
+        return *played;
     if (note_refused(seat, "load", slot))
         return true;
     const auto* ask = static_cast<const TargetAsk*>(context);
@@ -489,6 +589,9 @@ bool engine_load(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_unload(Seat& seat, uint16_t slot, void* context) {
+    const auto* asked = static_cast<const PointAsk*>(context);
+    if (const auto played = played_by_game(seat, played_point("unload", slot, asked->point)))
+        return *played;
     if (note_refused(seat, "unload", slot))
         return true;
     const auto* ask = static_cast<const PointAsk*>(context);
@@ -498,6 +601,9 @@ bool engine_unload(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_reclaim_unit(Seat& seat, uint16_t slot, void* context) {
+    const auto* asked = static_cast<const TargetAsk*>(context);
+    if (const auto played = played_by_game(seat, played_target("reclaim", slot, asked->target)))
+        return *played;
     if (note_refused(seat, "reclaim", slot))
         return true;
     const auto* ask = static_cast<const TargetAsk*>(context);
@@ -507,6 +613,9 @@ bool engine_reclaim_unit(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_reclaim_point(Seat& seat, uint16_t slot, void* context) {
+    const auto* asked = static_cast<const PointAsk*>(context);
+    if (const auto played = played_by_game(seat, played_point("reclaim", slot, asked->point)))
+        return *played;
     if (note_refused(seat, "reclaim", slot))
         return true;
     const auto* ask = static_cast<const PointAsk*>(context);
@@ -515,8 +624,23 @@ bool engine_reclaim_point(Seat& seat, uint16_t slot, void* context) {
     return !match.order_refused(match.issue_feature_reclaim(slot, ask->point, ask->queued));
 }
 
+bool engine_named_build(Seat& seat, uint16_t slot, void* context) {
+    const auto* ask = static_cast<const NamedBuild*>(context);
+    PlayedOrder asked = played_point("build", slot, ask->point);
+    asked.detail = ask->name;
+    asked.number = static_cast<int32_t>(ask->facing);
+    if (const auto played = played_by_game(seat, asked))
+        return *played;
+    return false;
+}
+
 bool engine_build(Seat& seat, uint16_t slot, void* context) {
     const auto* ask = static_cast<const BuildAsk*>(context);
+    PlayedOrder asked = played_point("build", slot, ask->point);
+    asked.type = static_cast<int32_t>(ask->type);
+    asked.number = static_cast<int32_t>(ask->facing);
+    if (const auto played = played_by_game(seat, asked))
+        return *played;
     const oa::FixedVec3 at = fixed_at(ask->point);
     if (ask->facing == 0 && !ask->queued && seat.calls.host.order_build != nullptr)
         return seat.calls.host.order_build(seat.calls.host.context, slot, ask->type, &at);
@@ -533,6 +657,11 @@ bool engine_build(Seat& seat, uint16_t slot, void* context) {
 
 bool engine_queue(Seat& seat, uint16_t slot, void* context) {
     const auto* ask = static_cast<const CountAsk*>(context);
+    PlayedOrder asked = played_named("queue", slot);
+    asked.type = static_cast<int32_t>(ask->type);
+    asked.number = ask->count;
+    if (const auto played = played_by_game(seat, asked))
+        return *played;
     if (seat.calls.host.order_factory != nullptr) {
         return seat.calls.host.order_factory(seat.calls.host.context, slot, ask->type, ask->count);
     }
@@ -541,7 +670,23 @@ bool engine_queue(Seat& seat, uint16_t slot, void* context) {
     return true;
 }
 
+bool engine_named_count(Seat& seat, uint16_t slot, void* context) {
+    const auto* ask = static_cast<const NamedCount*>(context);
+    PlayedOrder asked = played_named(ask->order, slot);
+    asked.detail = ask->name;
+    asked.number = ask->count;
+    if (const auto played = played_by_game(seat, asked))
+        return *played;
+    return false;
+}
+
 bool engine_requeue(Seat& seat, uint16_t slot, void* context) {
+    const auto* asked = static_cast<const CountAsk*>(context);
+    PlayedOrder order = played_named("requeue", slot);
+    order.type = static_cast<int32_t>(asked->type);
+    order.number = asked->count;
+    if (const auto played = played_by_game(seat, order))
+        return *played;
     if (note_refused(seat, "requeue", slot))
         return true;
     const auto* ask = static_cast<const CountAsk*>(context);
@@ -560,6 +705,8 @@ bool engine_requeue(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_stop(Seat& seat, uint16_t slot, void*) {
+    if (const auto played = played_by_game(seat, played_named("stop", slot)))
+        return *played;
     if (note_refused(seat, "stop", slot))
         return true;
     log_slot_order(seat, "stop", slot);
@@ -569,6 +716,10 @@ bool engine_stop(Seat& seat, uint16_t slot, void*) {
 
 bool engine_on(Seat& seat, uint16_t slot, void* context) {
     const auto* want = static_cast<const bool*>(context);
+    PlayedOrder asked = played_named("activate", slot);
+    asked.flag = *want;
+    if (const auto played = played_by_game(seat, asked))
+        return *played;
     if (seat.calls.host.set_active != nullptr) {
         seat.calls.host.set_active(seat.calls.host.context, slot, *want);
         return true;
@@ -579,6 +730,11 @@ bool engine_on(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_cloak(Seat& seat, uint16_t slot, void* context) {
+    const auto* want = static_cast<const bool*>(context);
+    PlayedOrder asked = played_named("cloak", slot);
+    asked.flag = *want;
+    if (const auto played = played_by_game(seat, asked))
+        return *played;
     if (note_refused(seat, "cloak", slot))
         return true;
     const auto* on = static_cast<const bool*>(context);
@@ -589,6 +745,8 @@ bool engine_cloak(Seat& seat, uint16_t slot, void* context) {
 }
 
 bool engine_destruct(Seat& seat, uint16_t slot, void*) {
+    if (const auto played = played_by_game(seat, played_named("self_destruct", slot)))
+        return *played;
     if (note_refused(seat, "self_destruct", slot))
         return true;
     log_slot_order(seat, "self_destruct", slot);
@@ -600,6 +758,15 @@ bool engine_destruct(Seat& seat, uint16_t slot, void*) {
 
 bool engine_state(Seat& seat, uint16_t slot, void* context) {
     const auto* ask = static_cast<const CountAsk*>(context);
+    const char* name = "stance";
+    if (ask->type == sim::match_runtime::standing_move_order_kind)
+        name = "move_order";
+    else if (ask->type == sim::match_runtime::standing_fire_order_kind)
+        name = "fire_order";
+    PlayedOrder asked = played_named(name, slot);
+    asked.number = ask->count;
+    if (const auto played = played_by_game(seat, asked))
+        return *played;
     if (ask->type == sim::match_runtime::standing_move_order_kind)
         log_standing_order(seat, slot, false, ask->count);
     else if (ask->type == sim::match_runtime::standing_fire_order_kind)
@@ -677,6 +844,46 @@ int give_target(lua_State* state, const char* method, Engine engine) {
     give.engine = engine;
     give.context = &ask;
     return finish(state, give_order(*seat, give));
+}
+
+struct NumberAsk {
+    const char* name{};
+    int32_t number{};
+};
+
+struct EitherAsk {
+    const char* name{};
+    sim::ground_orders::Point point{};
+    uint16_t target{};
+    bool aimed{};
+    bool has_point{};
+    int32_t number{};
+};
+
+bool engine_number(Seat& seat, uint16_t slot, void* context) {
+    const auto* ask = static_cast<const NumberAsk*>(context);
+    PlayedOrder order = played_named(ask->name, slot);
+    order.number = ask->number;
+    if (const auto played = played_by_game(seat, order))
+        return *played;
+    return false;
+}
+
+bool engine_either(Seat& seat, uint16_t slot, void* context) {
+    const auto* ask = static_cast<const EitherAsk*>(context);
+    PlayedOrder order = played_named(ask->name, slot);
+    if (ask->aimed)
+        order.target = static_cast<int32_t>(ask->target);
+    if (ask->has_point) {
+        order.x = ask->point[0];
+        order.y = ask->point[1];
+        order.z = ask->point[2];
+        order.has_point = true;
+    }
+    order.number = ask->number;
+    if (const auto played = played_by_game(seat, order))
+        return *played;
+    return false;
 }
 
 extern "C" {
@@ -810,6 +1017,29 @@ int method_build(lua_State* state) {
     UnitRef actor{};
     if (check_unit(state, 1, "build", &actor) != 0)
         return 0;
+    // A name is a Kingdoms build. Charging here would charge a Total
+    // Annihilation build twice when the second argument is text.
+    Seat* named = seat_of(state);
+    if (lua_type(state, 2) == LUA_TSTRING && named != nullptr &&
+        named->calls.play_order != nullptr) {
+        charged_seat(state, "build");
+        const char* type_name = lua_tostring(state, 2);
+        oa::FixedVec3 at{};
+        if (!read_position(state, 3, "build", &at))
+            return 0;
+        uint8_t facing = 0;
+        if (!read_facing(state, 4, "build", &facing))
+            return 0;
+        bool queued = false;
+        if (!read_flag(state, 5, "build", &queued))
+            return 0;
+        NamedBuild ask{type_name, point_from(at), queued, facing};
+        Give give;
+        give.actor = actor;
+        give.engine = engine_named_build;
+        give.context = &ask;
+        return finish(state, give_order(*named, give));
+    }
     uint16_t type = 0;
     if (!resolve_unit_type(state, 2, "build", &type))
         return 0;
@@ -837,8 +1067,12 @@ int method_queue(lua_State* state) {
     UnitRef actor{};
     if (check_unit(state, 1, "queue", &actor) != 0)
         return 0;
+    // A name is a Kingdoms queue, checked by the game that plays it.
+    Seat* named = seat_of(state);
+    const bool by_name =
+        lua_type(state, 2) == LUA_TSTRING && named != nullptr && named->calls.play_order != nullptr;
     uint16_t type = 0;
-    if (!resolve_unit_type(state, 2, "queue", &type))
+    if (!by_name && !resolve_unit_type(state, 2, "queue", &type))
         return 0;
     lua_Integer count = 1;
     if (!lua_isnoneornil(state, 3)) {
@@ -847,6 +1081,15 @@ int method_queue(lua_State* state) {
         count = lua_tointeger(state, 3);
         if (count < 1 || count > 1000)
             return luaL_error(state, "queue expects a count from 1 to 1000");
+    }
+    if (by_name) {
+        charged_seat(state, "queue");
+        NamedCount ask{"queue", lua_tostring(state, 2), static_cast<int32_t>(count)};
+        Give give;
+        give.actor = actor;
+        give.engine = engine_named_count;
+        give.context = &ask;
+        return finish(state, give_order(*named, give));
     }
     Seat* seat = charged_seat(state, "queue");
     CountAsk ask{type, static_cast<int32_t>(count)};
@@ -863,14 +1106,27 @@ int method_requeue(lua_State* state) {
     UnitRef actor{};
     if (check_unit(state, 1, "requeue", &actor) != 0)
         return 0;
+    // A name is a Kingdoms count change, checked by the game that plays it.
+    Seat* named = seat_of(state);
+    const bool by_name =
+        lua_type(state, 2) == LUA_TSTRING && named != nullptr && named->calls.play_order != nullptr;
     uint16_t type = 0;
-    if (!resolve_unit_type(state, 2, "requeue", &type))
+    if (!by_name && !resolve_unit_type(state, 2, "requeue", &type))
         return 0;
     if (lua_isinteger(state, 3) == 0)
         return luaL_error(state, "requeue expects a non-zero delta from -1000 to 1000");
     const lua_Integer delta = lua_tointeger(state, 3);
     if (delta == 0 || delta < -1000 || delta > 1000)
         return luaL_error(state, "requeue expects a non-zero delta from -1000 to 1000");
+    if (by_name) {
+        charged_seat(state, "requeue");
+        NamedCount ask{"requeue", lua_tostring(state, 2), static_cast<int32_t>(delta)};
+        Give give;
+        give.actor = actor;
+        give.engine = engine_named_count;
+        give.context = &ask;
+        return finish(state, give_order(*named, give));
+    }
     Seat* seat = charged_seat(state, "requeue");
     CountAsk ask{type, static_cast<int32_t>(delta)};
     Give give;
@@ -1105,6 +1361,94 @@ void push_tally(lua_State* state, const OrderTally& tally) {
     put("replay", tally.replay);
 }
 
+int give_number(lua_State* state, const char* method, const char* order_name) {
+    UnitRef actor{};
+    if (check_unit(state, 1, method, &actor) != 0)
+        return 0;
+    if (lua_isinteger(state, 2) == 0)
+        return luaL_error(state, "%s expects an integer", method);
+    Seat* seat = charged_seat(state, method);
+    NumberAsk ask{order_name, static_cast<int32_t>(lua_tointeger(state, 2))};
+    Give give;
+    give.actor = actor;
+    give.engine = engine_number;
+    give.context = &ask;
+    return finish(state, give_order(*seat, give));
+}
+
+int give_plain(lua_State* state, const char* method, const char* order_name) {
+    UnitRef actor{};
+    if (check_unit(state, 1, method, &actor) != 0)
+        return 0;
+    Seat* seat = charged_seat(state, method);
+    EitherAsk ask{};
+    ask.name = order_name;
+    Give give;
+    give.actor = actor;
+    give.engine = engine_either;
+    give.context = &ask;
+    return finish(state, give_order(*seat, give));
+}
+
+int give_either(lua_State* state, const char* method, const char* order_name, int32_t number) {
+    UnitRef actor{};
+    if (check_unit(state, 1, method, &actor) != 0)
+        return 0;
+    const int kind = lua_type(state, 2);
+    EitherAsk ask{};
+    ask.name = order_name;
+    ask.number = number;
+    UnitRef target{};
+    if (kind == LUA_TTABLE) {
+        oa::FixedVec3 at{};
+        if (!read_position(state, 2, method, &at))
+            return 0;
+        ask.point = point_from(at);
+        ask.has_point = true;
+    } else if (kind == LUA_TUSERDATA) {
+        if (check_unit(state, 2, method, &target) != 0)
+            return 0;
+        ask.aimed = true;
+        ask.target = target.slot;
+    } else if (kind != LUA_TNONE && kind != LUA_TNIL) {
+        return luaL_error(state, "%s expects a unit or a position", method);
+    }
+    Seat* seat = charged_seat(state, method);
+    Give give;
+    give.actor = actor;
+    if (ask.aimed)
+        give.target = &target;
+    give.engine = engine_either;
+    give.context = &ask;
+    return finish(state, give_order(*seat, give));
+}
+
+int method_heal(lua_State* state) {
+    return give_either(state, "heal", "heal", 0);
+}
+
+int method_clear(lua_State* state) {
+    return give_plain(state, "clear", "clear");
+}
+
+int method_blast(lua_State* state) {
+    return give_either(state, "blast", "blast", 0);
+}
+
+int method_spell(lua_State* state) {
+    int32_t value = 2;
+    if (!lua_isnoneornil(state, 3)) {
+        if (lua_isinteger(state, 3) == 0)
+            return luaL_error(state, "spell expects an integer");
+        value = static_cast<int32_t>(lua_tointeger(state, 3));
+    }
+    return give_either(state, "spell", "spell", value);
+}
+
+int method_weapon(lua_State* state) {
+    return give_number(state, "weapon", "weapon");
+}
+
 int brain_order_counts(lua_State* state) {
     bool totals = false;
     if (!lua_isnoneornil(state, 1)) {
@@ -1149,6 +1493,15 @@ void add_order_methods(lua_State* state) {
     add_unit_method(state, "stance", Access::always, method_stance);
 }
 
+/// Orders this engine does not give. Installed only when the game plays them.
+void add_game_order_methods(lua_State* state) {
+    add_unit_method(state, "heal", Access::always, method_heal);
+    add_unit_method(state, "clear", Access::always, method_clear);
+    add_unit_method(state, "spell", Access::always, method_spell);
+    add_unit_method(state, "blast", Access::always, method_blast);
+    add_unit_method(state, "weapon", Access::always, method_weapon);
+}
+
 } // namespace
 
 void begin_order_turn(Seat& seat) noexcept {
@@ -1159,6 +1512,8 @@ void begin_order_turn(Seat& seat) noexcept {
 void install_orders(lua_State* state, Seat& seat) {
     store_seat(state, seat);
     add_order_methods(state);
+    if (seat.calls.play_order != nullptr)
+        add_game_order_methods(state);
     lua_getglobal(state, "brain");
     if (lua_type(state, -1) != LUA_TTABLE) {
         lua_pop(state, 1);

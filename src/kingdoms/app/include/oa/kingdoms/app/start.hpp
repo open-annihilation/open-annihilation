@@ -153,6 +153,17 @@ struct Launch {
     std::filesystem::path mod_file{};
     /// True when `--check-map-side` was given.
     bool check_map_side{false};
+    /// Two library specs, an installed brain id, a folder or `builtin`,
+    /// separated by a comma. Empty leaves the original computer player.
+    std::string brain_match{};
+    /// Levels for those seats (`--brain-levels`). Empty selects each brain's
+    /// first level, and hard for a built-in seat. The built-in word is stored
+    /// and printed. The original computer player has one profile, so the word
+    /// does not change its orders.
+    std::string brain_levels{};
+    /// Map named by `--brain-map`. Empty when that option was not given.
+    /// `--terrain` wins when both name a map.
+    std::string brain_map{};
     /// Bare language word on the command line (`german`, `french`, …).
     /// Empty when the command named none. It decides this run.
     std::string interface_language{};
@@ -213,14 +224,14 @@ struct Launch {
 /// `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`,
 /// `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--mutator`,
 /// `--no-mutators`, `--user-folder`, `--host`, `--join`, `--player-name`,
-/// `--game-name`, `--game-password`, `--mod`, `--mod-dir` and `--check-map-side`.
-/// `--host` and `--join` select the headless network opening exchange.
-/// `--player-name`, `--game-name` and `--game-password` fill the host form on
-/// a start that opens the menu. `--mutator` names a package in the run's
-/// Mutators folder. `--no-mutators` plays none. `--mod` names a profile file
-/// and `--mod-dir` layers a folder over the game data. `--check-map-side`
-/// needs `--headless-check` and a mod folder, and reports whether the map
-/// picker keeps a map past 1280 cells.
+/// `--game-name`, `--game-password`, `--mod`, `--mod-dir`, `--check-map-side`,
+/// `--brain-match`, `--brain-levels` and `--brain-map`. `--host` and `--join` select the headless
+/// network opening exchange. `--player-name`, `--game-name` and `--game-password`
+/// fill the host form on a start that opens the menu. `--mutator` names a
+/// package in the run's Mutators folder. `--no-mutators` plays none. `--mod`
+/// names a profile file and `--mod-dir` layers a folder over the game data.
+/// `--check-map-side` needs `--headless-check` and a mod folder, and reports
+/// whether the map picker keeps a map past 1280 cells.
 ///
 /// @return the options, valid for the process
 [[nodiscard]] std::span<const std::string_view> honoured_options() noexcept;
@@ -236,7 +247,12 @@ struct Launch {
 /// `--frames`, `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`,
 /// `--seed`, `--trace-digest`, `--mutator`, `--no-mutators`, `--user-folder`,
 /// the host-form names, the mod folder and `--mod` go to run().
-/// `--check-map-side` goes there with `--headless-check`.
+/// `--check-map-side` goes there with `--headless-check`. `--brain-match`
+/// names one library spec for each of two seats: an installed id, a folder,
+/// or `builtin`. `--brain-levels` names one level for each of those seats.
+/// A brain's level is a level id; empty uses its first. A built-in level is
+/// `easy`, `medium` or `hard`, and empty is `hard`. When `--terrain` is empty,
+/// `--brain-map` is the map.
 ///
 /// @param facts the folder, the command words and the run's options
 /// @return 2 when an option was refused, else what run() returns

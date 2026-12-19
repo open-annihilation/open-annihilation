@@ -574,7 +574,10 @@ class ToolSeat {
   public:
 
     /// An empty seat. `open` makes one that holds a brain.
-    ToolSeat() = default;
+    ///
+    /// Defined beside the seat's body, so another game can keep an empty
+    /// seat without seeing that body.
+    ToolSeat();
     ToolSeat(const ToolSeat&) = delete;
     ToolSeat& operator=(const ToolSeat&) = delete;
     /// Moves the brain and leaves `other` empty.

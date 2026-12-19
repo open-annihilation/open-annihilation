@@ -301,4 +301,10 @@ if(BUILD_TESTING)
   add_test(NAME sim-brains-classic-match COMMAND oa-sim-brains-classic-match-test
     "${PROJECT_SOURCE_DIR}/brains/classic")
   set_tests_properties(sim-brains-classic-match PROPERTIES TIMEOUT 600)
+
+  # Orders a game plays itself, and the unit fields a seat reads with no match.
+  add_executable(oa-sim-brains-played-test tests/played_test.cpp)
+  target_link_libraries(oa-sim-brains-played-test PRIVATE oa-sim-brains oa-test-support oa-options)
+  add_test(NAME sim-brains-played COMMAND oa-sim-brains-played-test)
+  set_tests_properties(sim-brains-played PROPERTIES TIMEOUT 60)
 endif()

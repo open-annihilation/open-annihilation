@@ -28,6 +28,18 @@
 
 namespace oa::sim::brains {
 
+bool read_listed(const Seat& seat, uint16_t slot, ListedUnit* out) noexcept {
+    if (out == nullptr || seat.calls.read_unit == nullptr)
+        return false;
+    try {
+        return seat.calls.read_unit(
+            const_cast<oa::sim::ai::ComputerHost*>(&seat.calls.host), slot, out
+        );
+    } catch (...) {
+        return false;
+    }
+}
+
 bool replay_reports_complete(const Seat& seat, const oa::Unit& unit) noexcept {
     if (!seat.replay_seat || seat.match == nullptr)
         return false;
@@ -336,19 +348,52 @@ int getter_slot(lua_State* lua) {
     return 1;
 }
 
+bool listed_arg(lua_State* lua, ListedUnit* out) {
+    UnitRef ref{};
+    const Seat* seat = seat_of(lua);
+    if (out == nullptr || seat == nullptr || !to_unit(lua, 1, &ref))
+        return false;
+    if (seat->match != nullptr || seat->calls.host.world != nullptr)
+        return false;
+    return read_listed(*seat, ref.slot, out);
+}
+
 int getter_alive(lua_State* lua) {
     UnitRef ref{};
     const Seat* seat = seat_of(lua);
+    if (seat != nullptr && seat->match == nullptr && seat->calls.read_unit != nullptr) {
+        ListedUnit listed{};
+        const bool current =
+            to_unit(lua, 1, &ref) && read_listed(*seat, ref.slot, &listed) && listed.alive;
+        push_bool(lua, current);
+        return 1;
+    }
     const bool current = to_unit(lua, 1, &ref) && seat != nullptr && seat->match != nullptr &&
                          unit_current(*seat->match, ref);
     push_bool(lua, current);
     return 1;
 }
 
+int getter_monarch(lua_State* lua) {
+    const Seat* seat = seat_of(lua);
+    ListedUnit listed{};
+    if (seat == nullptr || seat->calls.read_unit == nullptr || !listed_arg(lua, &listed)) {
+        push_nil(lua);
+        return 1;
+    }
+    push_bool(lua, listed.monarch);
+    return 1;
+}
+
 int getter_owner(lua_State* lua) {
     const oa::Unit* unit = arg_unit(lua);
     if (unit == nullptr) {
-        push_nil(lua);
+        ListedUnit listed{};
+        if (!listed_arg(lua, &listed)) {
+            push_nil(lua);
+            return 1;
+        }
+        lua_pushinteger(lua, static_cast<lua_Integer>(listed.owner));
         return 1;
     }
     lua_pushinteger(lua, static_cast<lua_Integer>(unit->owner_index));
@@ -358,7 +403,12 @@ int getter_owner(lua_State* lua) {
 int getter_type_index(lua_State* lua) {
     const oa::Unit* unit = arg_unit(lua);
     if (unit == nullptr) {
-        push_nil(lua);
+        ListedUnit listed{};
+        if (!listed_arg(lua, &listed)) {
+            push_nil(lua);
+            return 1;
+        }
+        lua_pushinteger(lua, static_cast<lua_Integer>(listed.type_index));
         return 1;
     }
     lua_pushinteger(lua, static_cast<lua_Integer>(unit->type_index));
@@ -369,6 +419,11 @@ int getter_type_name(lua_State* lua) {
     const oa::Unit* unit = arg_unit(lua);
     const oa::UnitDef* def = arg_def(lua, unit);
     if (def == nullptr) {
+        ListedUnit listed{};
+        if (listed_arg(lua, &listed) && listed.type_name != nullptr) {
+            lua_pushstring(lua, listed.type_name);
+            return 1;
+        }
         push_nil(lua);
         return 1;
     }
@@ -379,7 +434,12 @@ int getter_type_name(lua_State* lua) {
 int getter_x(lua_State* lua) {
     const oa::Unit* unit = arg_unit(lua);
     if (unit == nullptr) {
-        push_nil(lua);
+        ListedUnit listed{};
+        if (!listed_arg(lua, &listed)) {
+            push_nil(lua);
+            return 1;
+        }
+        script_host::push_fixed(lua, listed.x);
         return 1;
     }
     script_host::push_fixed(lua, unit->position.x);
@@ -389,7 +449,12 @@ int getter_x(lua_State* lua) {
 int getter_y(lua_State* lua) {
     const oa::Unit* unit = arg_unit(lua);
     if (unit == nullptr) {
-        push_nil(lua);
+        ListedUnit listed{};
+        if (!listed_arg(lua, &listed)) {
+            push_nil(lua);
+            return 1;
+        }
+        script_host::push_fixed(lua, listed.y);
         return 1;
     }
     script_host::push_fixed(lua, unit->position.y);
@@ -399,7 +464,12 @@ int getter_y(lua_State* lua) {
 int getter_z(lua_State* lua) {
     const oa::Unit* unit = arg_unit(lua);
     if (unit == nullptr) {
-        push_nil(lua);
+        ListedUnit listed{};
+        if (!listed_arg(lua, &listed)) {
+            push_nil(lua);
+            return 1;
+        }
+        script_host::push_fixed(lua, listed.z);
         return 1;
     }
     script_host::push_fixed(lua, unit->position.z);
@@ -409,7 +479,13 @@ int getter_z(lua_State* lua) {
 int getter_position(lua_State* lua) {
     const oa::Unit* unit = arg_unit(lua);
     if (unit == nullptr) {
-        push_nil(lua);
+        ListedUnit listed{};
+        if (!listed_arg(lua, &listed)) {
+            push_nil(lua);
+            return 1;
+        }
+        const oa::FixedVec3 at{listed.x, listed.y, listed.z};
+        push_position(lua, at);
         return 1;
     }
     push_position(lua, unit->position);
@@ -428,7 +504,16 @@ int getter_heading(lua_State* lua) {
 
 int getter_health(lua_State* lua) {
     const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr || damage_hidden(lua, unit)) {
+    if (unit == nullptr) {
+        ListedUnit listed{};
+        if (!listed_arg(lua, &listed)) {
+            push_nil(lua);
+            return 1;
+        }
+        lua_pushinteger(lua, static_cast<lua_Integer>(listed.health));
+        return 1;
+    }
+    if (damage_hidden(lua, unit)) {
         push_nil(lua);
         return 1;
     }
@@ -450,7 +535,12 @@ int getter_max_health(lua_State* lua) {
     const oa::Unit* unit = arg_unit(lua);
     const oa::UnitDef* def = arg_def(lua, unit);
     if (def == nullptr) {
-        push_nil(lua);
+        ListedUnit listed{};
+        if (!listed_arg(lua, &listed)) {
+            push_nil(lua);
+            return 1;
+        }
+        lua_pushinteger(lua, static_cast<lua_Integer>(listed.max_health));
         return 1;
     }
     lua_pushinteger(lua, static_cast<lua_Integer>(def->max_damage));
@@ -904,6 +994,12 @@ UnitRef seat_unit_ref(const Seat& seat, uint16_t slot) noexcept {
 bool unit_current_for_seat(const Seat& seat, UnitRef ref) noexcept {
     if (seat.match != nullptr)
         return unit_current(*seat.match, ref);
+    if (seat.calls.host.world == nullptr && seat.calls.read_unit != nullptr) {
+        ListedUnit listed{};
+        if (!read_listed(seat, ref.slot, &listed))
+            return false;
+        return listed.alive && ref.generation == 0;
+    }
     oa::World* world = seat.calls.host.world;
     if (world == nullptr)
         return false;
@@ -921,6 +1017,12 @@ bool seat_owns(const Seat& seat, UnitRef ref) noexcept {
     if (seat.match == nullptr) {
         if (!unit_current_for_seat(seat, ref))
             return false;
+        if (seat.calls.host.world == nullptr && seat.calls.read_unit != nullptr) {
+            ListedUnit listed{};
+            if (!read_listed(seat, ref.slot, &listed))
+                return false;
+            return listed.owner == seat.player;
+        }
         oa::World* world = seat.calls.host.world;
         if (world == nullptr)
             return false;
@@ -1160,6 +1262,8 @@ void install_handles(lua_State* lua, Seat& seat) {
     add_unit_getter(lua, "move_order", Access::own, getter_move_order);
     add_unit_getter(lua, "fire_order", Access::own, getter_fire_order);
     add_unit_getter(lua, "kills", Access::own, getter_kills);
+    if (seat.calls.read_unit != nullptr)
+        add_unit_getter(lua, "monarch", Access::seen, getter_monarch);
     add_unit_method(lua, "head_order", Access::own, method_head_order);
     add_unit_method(lua, "has_background_order", Access::own, method_has_background_order);
     add_unit_method(lua, "orders", Access::own, method_orders);

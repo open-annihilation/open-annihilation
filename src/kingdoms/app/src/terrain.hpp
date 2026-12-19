@@ -14,6 +14,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -126,6 +127,10 @@ struct GroundPicture {
 /// @param mutators the player's chosen mutators, top first; a resume replaces this
 /// @param mutators_folder the Mutators folder a saved loadout is resolved from
 /// @param no_mutators play none, including a loadout a resume would apply
+/// @param brain_match two library specs, empty for the computer player
+/// @param user_folder the player's folder, where installed brains are kept
+/// @param map_name the map name a brain-match report prints; empty uses `name`
+/// @param brain_levels one level for each brain-match seat, empty for the default
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story the selected chapter, empty for a map under maps
 /// @return the reason the view could not be drawn, empty on success
@@ -153,7 +158,11 @@ struct GroundPicture {
     const oa::data::limits::MapSide* map_side = nullptr,
     const std::vector<oa::data::mutators::ResolvedMutator>& mutators = {},
     const std::filesystem::path& mutators_folder = {},
-    bool no_mutators = false
+    bool no_mutators = false,
+    std::string_view brain_match = {},
+    const std::filesystem::path& user_folder = {},
+    std::string_view map_name = {},
+    std::string_view brain_levels = {}
 );
 
 } // namespace oa::kingdoms::app

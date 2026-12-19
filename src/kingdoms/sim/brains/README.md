@@ -1,7 +1,9 @@
-# Kingdoms computer players written as scripts
+# Kingdoms match digest
 
-Kingdoms computer players written as scripts. The library is registered. The behaviour is not in it yet.
+`oa-kingdoms-sim-brains` folds a tick and the live units into one digest.
+`world_digest` in `oa/kingdoms/sim/brains.hpp` is that function. The same
+units and tick produce the same digest.
 
-Target `oa-kingdoms-sim-brains`, header `oa/kingdoms/sim/brains.hpp`, namespace `oa::kingdoms::sim::brains`.
-
-`module_present` reports that the library is linked. The test `kingdoms-sim-brains` checks that.
+A Kingdoms brain is seated by the shared host (`oa::sim::brains`), through
+the Kingdoms app. This library does not load a script, keep a seat, or
+remember orders.

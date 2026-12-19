@@ -166,7 +166,7 @@ recording whose packets hold route batch records is refused with
 | Option | What it does |
 |---|---|
 | `--game-dir PATH` | Plays the Total Annihilation folder at `PATH` for this run, as it stands, without remembering it. It cannot be given with `--choose-game-dir`. With `--game kingdoms`, `PATH` is the Kingdoms folder instead. |
-| `--game totala` or `--game kingdoms` | Plays Total Annihilation or Kingdoms for this run. An explicit choice locks switching and leaves the last game unchanged. Ordinary starts use the [game chooser](library.md#games) or the remembered game. Unattended starts without a choice or profile default to Total Annihilation. Kingdoms reads `OA_KINGDOMS_GAME_DIR` when `--game-dir` is not given. A full game start plays the logo unless you use `--skip-intro`. Press a character key to skip playback. The [main menu](../src/kingdoms/ui/screens/mainmenu/README.md) opens the selected panel or plays Credits. Escape returns from a panel. Exit ends the game. Play the Machine opens the two-seat skirmish setup. Choose a side for each seat and select a map before Play. Escape returns to setup. Outside the terrain and battle renderer checks below, Kingdoms takes only `--game-dir`, `--skip-intro`, `--mute`, `--preferences-file`, `--headless-check`, `--frames`, `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`, `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--mutator`, `--no-mutators`, `--user-folder`, `--host` and `--join` besides `--game`: any other option, `--frames 0`, or `--snapshot` with a window but without `--frames`, ends the program with a message naming it and exit status 2. The shell uses `--resolution` to size the window and OA dialogs over the fixed menu. With `--headless-check`, the game opens no window and draws one frame, or the frames `--frames` asks for; `--frames` ends a run with a window after that many frames; `--snapshot` writes the picture the run ends on: the window as its renderer drew it on the last of those frames (a run that ends sooner says so and writes none), or, with `--headless-check`, the frame in the window's colours. |
+| `--game totala` or `--game kingdoms` | Plays Total Annihilation or Kingdoms for this run. An explicit choice locks switching and leaves the last game unchanged. Ordinary starts use the [game chooser](library.md#games) or the remembered game. Unattended starts without a choice or profile default to Total Annihilation. Kingdoms reads `OA_KINGDOMS_GAME_DIR` when `--game-dir` is not given. A full game start plays the logo unless you use `--skip-intro`. Press a character key to skip playback. The [main menu](../src/kingdoms/ui/screens/mainmenu/README.md) opens the selected panel or plays Credits. Escape returns from a panel. Exit ends the game. Play the Machine opens the two-seat skirmish setup. Choose a side for each seat and select a map before Play. Escape returns to setup. Outside the terrain and battle renderer checks below, Kingdoms takes only `--game-dir`, `--skip-intro`, `--mute`, `--preferences-file`, `--headless-check`, `--frames`, `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`, `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--mutator`, `--no-mutators`, `--user-folder`, `--host`, `--join`, `--player-name`, `--game-name`, `--game-password`, `--mod`, `--mod-dir`, `--check-map-side`, `--brain-match`, `--brain-levels` and `--brain-map` besides `--game`: any other option, `--frames 0`, or `--snapshot` with a window but without `--frames`, ends the program with a message naming it and exit status 2. The shell uses `--resolution` to size the window and OA dialogs over the fixed menu. With `--headless-check`, the game opens no window and draws one frame, or the frames `--frames` asks for; `--frames` ends a run with a window after that many frames; `--snapshot` writes the picture the run ends on: the window as its renderer drew it on the last of those frames (a run that ends sooner says so and writes none), or, with `--headless-check`, the frame in the window's colours. |
 | `--choose-game-dir` | Asks for the Total Annihilation folder even when one is remembered, and remembers the answer. A run nobody watches cannot ask, and refuses it. |
 | `--content GAME[:EXPANSION,...]` | The base game and expansions this run plays, by their ids, such as `totala:core-contingency,battle-tactics`, in place of the Library's choice, for this run only ([game content](game-content.md)). |
 | `--archive PATH` | Reads this archive in place of the archives the game folder holds; give it once for each archive. A relative path is read from the game folder. |
@@ -1078,6 +1078,21 @@ exits with status 1. A map that cannot be played prints
 `brain match: map NAME could not be played` and exits with status 1. An
 option the command refuses also exits with status 1. Status 0 means the
 match played to the end above, whoever won.
+
+Kingdoms takes `--brain-match`, `--brain-levels` and `--brain-map`, and prints
+the same lines. `--brain-match` is two library specs, separated by a comma.
+Each spec is an installed brain id, a brain folder, or `builtin`. `builtin`
+is the original computer player, and it plays on either seat.
+`--brain-levels` is one level for each of those seats, in the same order, or
+left out. A brain's level is a level id from its manifest. Left out, it uses
+the first level. A level the manifest does not name unseats that brain. A
+built-in level is `easy`, `medium` or `hard`, and `hard` when the word is
+left out. The original Kingdoms computer player has one profile and no
+difficulty pass, so the named level is stored and printed and the computer
+plays that one profile. `--brain-map` is the map, and `--terrain` wins when
+both name one. A monarch's death is that seat's loss: the units rule is fed
+one when the monarch is alive and zero when the monarch is dead. The metal
+columns carry mana. Energy, energy produced, built, lost and kills stay 0.
 
 #### `--brain-lab`
 

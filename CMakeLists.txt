@@ -471,12 +471,9 @@ add_library(oa-app-mutators-memory src/app/mutators_memory.cpp)
 add_library(oa::app::mutators_memory ALIAS oa-app-mutators-memory)
 target_link_libraries(oa-app-mutators-memory PUBLIC oa-app-headers oa-platform-preferences
   oa-data-mutators PRIVATE oa-options)
-# A headless match between two brains: the seats the command names, when the
-# match ends, and the lines it prints (brain_match.hpp).
-add_library(oa-app-brain-match src/app/brain_match.cpp)
-add_library(oa::app::brain_match ALIAS oa-app-brain-match)
-target_link_libraries(oa-app-brain-match PUBLIC oa-app-headers
-  PRIVATE oa-formats-oabrain oa-options)
+# A headless match between two brains. Its own module (src/app/brain-match)
+# so both games can link the printers.
+add_subdirectory(src/app/brain-match)
 target_link_libraries(oa-app-game-options PRIVATE oa-app-brain-match)
 # A Brain Lab match: its setup and setup file, when it ends, and the lines a
 # headless one prints (brain_lab.hpp); the setup's window and its map's
@@ -1112,12 +1109,6 @@ if(BUILD_TESTING)
   add_test(NAME app-brain-seats COMMAND oa-app-brain-seats-test
     "${PROJECT_SOURCE_DIR}/brains/classic")
   set_tests_properties(app-brain-seats PROPERTIES TIMEOUT 60)
-  # Two seats, the tick a brain match ends on, and the report's lines.
-  add_executable(oa-app-brain-match-test src/app/brain_match_test.cpp)
-  target_link_libraries(oa-app-brain-match-test PRIVATE oa-app-brain-match oa-test-support
-    oa-options)
-  add_test(NAME app-brain-match COMMAND oa-app-brain-match-test)
-  set_tests_properties(app-brain-match PROPERTIES TIMEOUT 30)
   # A Brain Lab setup's seats and file, the setup's window and its map's
   # start positions, the tick its match ends on, the report's lines, a
   # windowed match's streams, its panels' layout and the unit inspector's rows.
@@ -1941,6 +1932,10 @@ if(OA_BUILD_PLATFORM)
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_kingdoms_game_files.py"
           $<TARGET_FILE:oa-game> --game kingdoms)
         set_tests_properties(native-kingdoms-game-files PROPERTIES TIMEOUT 600)
+        oa_add_kingdoms_native_check(native-kingdoms-brain-match ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_kingdoms_brain_match.py"
+          --native $<TARGET_FILE:oa-game> --game kingdoms)
+        set_tests_properties(native-kingdoms-brain-match PROPERTIES TIMEOUT 600)
       endif()
     endif()
     if(IS_DIRECTORY "${OA_GAME_DIR}")

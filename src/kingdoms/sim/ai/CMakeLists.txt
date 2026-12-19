@@ -37,4 +37,9 @@ if(BUILD_TESTING)
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-sim-ai COMMAND oa-kingdoms-sim-ai-test)
+
+  add_executable(oa-kingdoms-sim-ai-step-test tests/step_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-ai-step-test PRIVATE oa-kingdoms-sim-ai oa-test-support
+    oa-options)
+  add_test(NAME kingdoms-sim-ai-step COMMAND oa-kingdoms-sim-ai-step-test)
 endif()

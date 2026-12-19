@@ -1236,6 +1236,8 @@ void note_open_failure(const SeatOutcome& outcome, script_host::ScriptError& err
 
 } // namespace
 
+ToolSeat::ToolSeat() = default;
+
 ToolSeat::~ToolSeat() = default;
 
 ToolSeat::ToolSeat(ToolSeat&&) noexcept = default;

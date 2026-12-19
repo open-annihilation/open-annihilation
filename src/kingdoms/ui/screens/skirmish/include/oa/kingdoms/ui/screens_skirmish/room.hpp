@@ -33,6 +33,9 @@ struct Battle {
     uint32_t seed{1};
     bool suppress_expansion{};
     data::campaign_runtime::progress::ExpansionCache expansion{};
+    /// Library spec for each seat: `builtin`, an installed id, or a folder.
+    /// Empty leaves the original computer player.
+    std::array<std::string, OA_KINGDOMS_PLAYER_COUNT> brains{};
 };
 
 /// Owns the roster and match settings behind the installed battle room.
@@ -50,6 +53,16 @@ class Room {
     /// @param[in,out] battle the application’s match, kept until the room closes
     /// @return false if the room or side definitions cannot be read
     [[nodiscard]] bool open(const AssetStore& store, formats::gui::Widget& root, Battle& battle);
+
+    /// Remembers a library spec for `seat` and returns that seat's current status.
+    ///
+    /// Does not change the status. A closed room or a seat outside the ten
+    /// returns -1. The original computer player stays until a match seats the spec.
+    ///
+    /// @param seat seat index, starting at 0
+    /// @param id `builtin`, an installed brain id, or a folder path
+    /// @return the seat's status byte, or -1
+    [[nodiscard]] int assign_brain(int seat, std::string_view id);
 
     /// Paints the shared battle controls behind a network map dialog.
     /// @param store mounted game files

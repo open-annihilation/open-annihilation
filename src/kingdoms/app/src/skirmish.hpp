@@ -345,6 +345,10 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
 /// @param mutators_folder the Mutators folder a saved loadout is resolved from
 /// @param no_mutators play none, including a loadout a resume would apply
 /// @param map_side the played profile's side, or null for the side the original game ships
+/// @param brain_match two library specs, empty for the computer player
+/// @param user_folder the player's folder, where installed brains are kept
+/// @param map_name the map name the brain-match report prints
+/// @param brain_levels one level for each brain-match seat, empty for the default
 /// @return a data error, empty when setup was checked
 [[nodiscard]] std::string check_match(
     BattleKeyboard& keyboard,
@@ -378,7 +382,11 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
     const std::vector<oa::data::mutators::ResolvedMutator>& mutators = {},
     const std::filesystem::path& mutators_folder = {},
     bool no_mutators = false,
-    const oa::data::limits::MapSide* map_side = nullptr
+    const oa::data::limits::MapSide* map_side = nullptr,
+    std::string_view brain_match = {},
+    const std::filesystem::path& user_folder = {},
+    std::string_view map_name = {},
+    std::string_view brain_levels = {}
 );
 
 } // namespace oa::kingdoms::app

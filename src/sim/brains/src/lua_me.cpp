@@ -273,9 +273,35 @@ bool players_allied(const Seat& seat, uint8_t other) {
     return seat.match->allied(seat.player, other);
 }
 
+bool listed_roster(const Seat& seat) noexcept {
+    return seat.match == nullptr && seat.calls.host.world == nullptr &&
+           seat.calls.list_units != nullptr;
+}
+
+int32_t copy_listed(const Seat& seat, ListedUnit* rows, int32_t capacity) noexcept {
+    if (rows == nullptr || capacity < 1)
+        return 0;
+    if (seat.calls.list_units == nullptr || seat.player >= OA_PLAYER_COUNT)
+        return 0;
+    try {
+        int32_t wrote = seat.calls.list_units(
+            const_cast<oa::sim::ai::ComputerHost*>(&seat.calls.host), seat.player, rows, capacity
+        );
+        if (wrote < 0)
+            wrote = 0;
+        if (wrote > capacity)
+            wrote = capacity;
+        return wrote;
+    } catch (...) {
+        return 0;
+    }
+}
+
 std::size_t occupied_count(const Seat& seat) noexcept {
     if (seat.player >= OA_PLAYER_COUNT)
         return 0;
+    if (listed_roster(seat))
+        return static_cast<std::size_t>(copy_listed(seat, seat.listed.data(), listed_unit_cap));
     oa::World* world = nullptr;
     if (seat.match == nullptr)
         world = seat.calls.host.world;
@@ -1041,6 +1067,22 @@ int method_players(lua_State* lua) {
 
 int method_units(lua_State* lua) {
     Seat* seat = seat_of(lua);
+    if (seat != nullptr && listed_roster(*seat)) {
+        const int32_t found = copy_listed(*seat, seat->listed.data(), listed_unit_cap);
+        // The handles are pushed after this copy. A getter that lists again
+        // writes the same rows, and must not change which slots this call returns.
+        std::array<uint16_t, listed_unit_cap> slots{};
+        for (int32_t row = 0; row < found; ++row)
+            slots[static_cast<std::size_t>(row)] = seat->listed[static_cast<std::size_t>(row)].slot;
+        charge_sequence(lua, static_cast<std::size_t>(found));
+        lua_createtable(lua, found, 0);
+        const int sequence = lua_gettop(lua);
+        for (int32_t row = 0; row < found; ++row) {
+            push_unit(lua, *seat, seat_unit_ref(*seat, slots[static_cast<std::size_t>(row)]));
+            lua_rawseti(lua, sequence, static_cast<lua_Integer>(row + 1));
+        }
+        return 1;
+    }
     const std::size_t found = seat == nullptr ? 0 : occupied_count(*seat);
     charge_sequence(lua, found);
     lua_createtable(lua, static_cast<int>(found), 0);
@@ -1081,7 +1123,14 @@ int method_each_unit(lua_State* lua) {
     Seat* seat = seat_of(lua);
     std::array<UnitRef, most_members> held{};
     std::size_t found = 0;
-    if (seat != nullptr && seat->player < OA_PLAYER_COUNT) {
+    if (seat != nullptr && listed_roster(*seat)) {
+        const int32_t wrote = copy_listed(*seat, seat->listed.data(), listed_unit_cap);
+        const std::size_t count = static_cast<std::size_t>(wrote);
+        const std::size_t limit = count < held.size() ? count : held.size();
+        for (std::size_t row = 0; row < limit; ++row)
+            held[row] = seat_unit_ref(*seat, seat->listed[row].slot);
+        found = limit;
+    } else if (seat != nullptr && seat->player < OA_PLAYER_COUNT) {
         oa::World* world = nullptr;
         if (seat->match != nullptr)
             world = &seat->match->state();
@@ -1120,7 +1169,9 @@ int method_unit_count(lua_State* lua) {
     // The match keeps the count in Player.unit_count, raised as a unit takes
     // a slot and lowered as its slot is freed, so it is the occupied slots
     // the walk would find. A seat with no match walks its host's world.
-    if (seat != nullptr && seat->match != nullptr && seat->player < OA_PLAYER_COUNT)
+    if (seat != nullptr && listed_roster(*seat))
+        found = static_cast<std::size_t>(copy_listed(*seat, seat->listed.data(), listed_unit_cap));
+    else if (seat != nullptr && seat->match != nullptr && seat->player < OA_PLAYER_COUNT)
         found = seat->match->state().game.players[seat->player].unit_count;
     else if (seat != nullptr)
         found = occupied_count(*seat);

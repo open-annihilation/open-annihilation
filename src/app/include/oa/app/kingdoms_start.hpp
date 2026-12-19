@@ -149,6 +149,9 @@ template <class Command, class Choose>
         .game_name = net_options().direct_game.game_name,
         .game_password = net_options().direct_game.password,
         .mod_file = kingdoms_profile,
+        .brain_match = options.brain_match,
+        .brain_levels = options.brain_levels,
+        .brain_map = options.brain_map,
     });
 }
 

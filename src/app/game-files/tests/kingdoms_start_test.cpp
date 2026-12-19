@@ -49,6 +49,12 @@ struct NamedStart {
     fs::path mod_dir{};
     /// --mod, empty when this start did not name a profile file.
     fs::path mod_file{};
+    /// Library specs for a brain match, empty when this start did not name any.
+    std::string brain_match{};
+    /// Levels for those seats, empty when this start did not name any.
+    std::string brain_levels{};
+    /// Map a brain match plays when --terrain was not given.
+    std::string brain_map{};
 };
 
 /// The choices and observations shared by the two callbacks.

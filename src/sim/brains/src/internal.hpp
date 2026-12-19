@@ -315,6 +315,9 @@ struct Seat {
     uint32_t debug_pauses{};
     /// `brain.debug.pause` calls this tick's log left out past `debug_pauses_per_turn`.
     uint32_t debug_pauses_dropped{};
+    /// Rows `me:units`, `me:unit_count` and `me:each_unit` fill. The seat owns
+    /// them so those calls do not put the list on the stack.
+    mutable std::array<ListedUnit, listed_unit_cap> listed{};
 
     /// Defined with the load so `NetworkSet` can stay incomplete here.
     Seat();

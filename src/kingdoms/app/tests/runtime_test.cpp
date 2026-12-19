@@ -2974,7 +2974,8 @@ int main(int argc, char** argv) {
         "--preferences-file, --headless-check, --frames, --snapshot, --input-events, --terrain, "
         "--match-ticks, --seed, --trace-digest, --give-orders, --resolution, --play-demo, "
         "--mutator, --no-mutators, --user-folder, --host, --join, --player-name, --game-name, "
-        "--game-password, --mod, --mod-dir and --check-map-side.";
+        "--game-password, --mod, --mod-dir, --check-map-side, --brain-match, --brain-levels and "
+        "--brain-map.";
     for (const char* word : {"--content", "--record", "--trace-units"}) {
         const int refused = run_options(empty.path(), {"--game", word}, out, err);
         expect_refused(
@@ -3004,6 +3005,26 @@ int main(int argc, char** argv) {
             "Kingdoms takes --host or --join ADDRESS alone with --headless-check for the opening "
             "exchange.",
             2
+        );
+    }
+    {
+        // A width with no height is still a sized match, refused before the folder.
+        oa::app::GameStartFacts facts;
+        facts.headless = true;
+        const std::vector<std::string> words{"--game", "--host"};
+        facts.command_words = words;
+        facts.match_width = 640;
+        facts.match_height = 0;
+        facts.folder = "/no/such/kingdoms";
+        std::ostringstream errors;
+        std::streambuf* const previous_err = std::cerr.rdbuf(errors.rdbuf());
+        const int sized = oa::kingdoms::app::start_from_command_line(facts);
+        std::cerr.rdbuf(previous_err);
+        OA_CHECK(sized == 2);
+        OA_CHECK(
+            errors.str() ==
+            "Kingdoms takes --host or --join ADDRESS alone with --headless-check for the "
+            "opening exchange.\n"
         );
     }
     {
@@ -3067,6 +3088,9 @@ int main(int argc, char** argv) {
     listed_options.push_back("--mod");
     listed_options.push_back("--mod-dir");
     listed_options.push_back("--check-map-side");
+    listed_options.push_back("--brain-match");
+    listed_options.push_back("--brain-levels");
+    listed_options.push_back("--brain-map");
     const auto listed = oa::kingdoms::app::honoured_options();
     OA_CHECK(std::vector<std::string>(listed.begin(), listed.end()) == listed_options);
 
