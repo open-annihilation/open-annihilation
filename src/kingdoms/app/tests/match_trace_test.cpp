@@ -145,10 +145,45 @@ void check_stream() {
     player.float_object = 3;
     OA_CHECK(!app::write_match_tick(sample, 7, false, nullptr, report));
 }
+
+/// A unit a factory is building: the factory carries it, and it is the first
+/// unit the factory carries. Both links are references into the unit array, and
+/// the sample records them as the linked slot plus one, as it records a link
+/// held as the array index. On seed 1 at tick 2001 the original records the
+/// built unit's carrier as 0x102 and the factory's first carried unit as 0xf4.
+void check_unit_links() {
+    auto game = std::make_unique<KingdomsGame>();
+    game->sim_tick = 2001;
+    game->unit_array_begin = 1;
+    constexpr uint32_t stride = sizeof(KingdomsUnit);
+    const auto unit_fold = [&](oa_ref32 carrier, oa_ref32 chain) {
+        std::vector<KingdomsUnit> units(300);
+        units[243].type_index = 3;
+        units[243].carrier = carrier;
+        units[257].type_index = 9;
+        units[257].chain = chain;
+        sim::combat::ShotPool shots{};
+        const app::TickSample sample{*game, units, {}, shots};
+        std::ostringstream bytes, report;
+        OA_CHECK(app::write_match_tick(sample, 1, true, &bytes, report));
+        const auto data = bytes.str();
+        constexpr size_t fold_at = 7 * sizeof(uint32_t);
+        return data.size() > fold_at + 4
+                   ? oa::base::bytes::load_le32(
+                         reinterpret_cast<const uint8_t*>(data.data()) + fold_at
+                     )
+                   : 0u;
+    };
+    const auto references = unit_fold(1 + 257 * stride, 1 + 243 * stride);
+    OA_CHECK(references == unit_fold(257, 243));
+    OA_CHECK(references != unit_fold(1 + 256 * stride, 1 + 243 * stride));
+    OA_CHECK(references != unit_fold(1 + 257 * stride, 1 + 242 * stride));
+}
 } // namespace
 
 int main() {
     check_empty_pool();
     check_stream();
+    check_unit_links();
     return oa::test::check_exit_status();
 }

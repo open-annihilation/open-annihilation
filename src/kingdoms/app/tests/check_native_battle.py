@@ -11,53 +11,54 @@ import sys
 import tempfile
 
 from battle_steps import DARIEN_FRAME, check, click, darien_steps, key
-from check_native_skirmish import FRAMES, fallen_gate, result_orders
+from check_native_skirmish import FRAMES, fallen_gate, outcome_orders
 
 
 # Camera origin, visible units, mixed sight cells, standing cutouts and posed triangles.
 CIRCLE = {
     "aramon": (249, 2377, 2, 53, 1, 489),
-    "taros": (1977, 312, 3, 63, 66, 268),
+    "taros": (2233, 312, 2, 75, 67, 264),
     "factory": (249, 2377, 2, 53, 1, 489),
-    "factory-late": (2249, 376, 4, 51, 90, 266),
+    "factory-late": (2271, 705, 5, 55, 86, 445),
     "siege": (2320, 633, 2, 27, 0, 288),
-    "duel": (2059, 376, 6, 31, 6, 607),
-    "remains": (2068, 384, 5, 35, 6, 607),
-    "ruins": (2189, 774, 3, 68, 5, 264),
-    "lightning": (1975, 345, 4, 59, 2, 507),
+    "duel": (2248, 828, 1, 65, 0, 264),
+    "remains": (2253, 817, 1, 65, 0, 264),
+    "ruins": (2272, 769, 4, 68, 26, 366),
+    "lightning": (2260, 300, 3, 64, 0, 505),
     "victory": (192, 2408, 0, 43, 2, 0),
     "defeat": (192, 2408, 0, 43, 2, 0),
-    # The close victory camera sits on the king at (149, 47). The tower that
-    # stands beside him, slot 114, is the second unit in that view.
-    "victory-close": (2134, 511, 2, 41, 0, 489),
-    "defeat-close": (2073, 374, 1, 50, 1, 264),
+    # The close victory camera sits on the king at (149, 47). The tower
+    # that stands beside him is the second unit in that view.
+    "victory-close": (2128, 511, 2, 51, 1, 241),
+    "defeat-close": (2356, 446, 1, 53, 0, 264),
 }
 
 
 def circle_frame(scene, setup, facts):
     """Use the same seeded fights and final snapshots as the combined classic checks."""
     if scene == "lightning":
-        # The victory repair appends an order after this snapshot. Lightning
-        # is the approach itself: keep every move that still fits before it.
+        # Lightning is the approach itself: keep every move that fits before
+        # the snapshot. The enemy monarch walks past the king from tick 2820.
+        # At tick 2905 he stands beside him with a shot between them, the
+        # shot of ticks 2904 to 2906.
+        ticks = 2905
         moves = json.loads(Path(f"{setup}-flight.json").read_text(encoding="utf-8"))["moves"]
-        moves = [move for move in moves if move["tick"] < 3047]
-        # The searched approach still centres the king. The enemy monarch is
-        # beside him now, not at the top of the old straight-line view.
-        facts += ["Model slot 54 at 256,216", "Model slot 277 at 267,187"]
-        return (3047, 3047, dict(moves=moves, view_unit=54),
-                "b5a8d5b387439f005f01484dc488588848963d5a8211add5ac6e8f611da3fd61",
-                "cc7f14d5042fca278693dba9479012f67faaa8e0885d42c0c233ca1b84b3b1e5")
+        moves = [move for move in moves if move["tick"] < ticks]
+        facts += ["Model slot 54 at 256,216", "Model slot 277 at 291,240"]
+        return (ticks, ticks, dict(moves=moves, view_unit=54),
+                "28ec096759a16c911999ea28b557e307d757b2851d25622d26ddc27358820ffe",
+                "8c4cf8b10352e3937adc02038286e70acc8b779b17571869c4d1b35815cfb511")
     if scene.startswith(("victory", "defeat")):
         won = not scene.startswith("defeat")
-        orders, retreat = result_orders(f"{setup}-flight.json", won)
+        orders, retreat = outcome_orders(f"{setup}-flight.json", won)
         outcome = "Victory" if won else "Defeat"
         ticks, _, frame, trace = FRAMES[outcome]
         facts += [f"{outcome} at tick {ticks}.", f'text "{outcome}": its text is drawn.']
         display = dict(moves=[*orders, retreat])
         if scene.endswith("-close"):
             display.update(view_unit=54 if won else 277)
-            frame = ("6cc9cfe6b18b1a660d49d33f6949a2470e6453dd54f3dc3468ebe18403ccf1e0" if won else
-                     "1d22d237462bb2716d67fb428d796c5dd22827ede5ff12ded69a628510fb93af")
+            frame = ("2236fe4ad4e55ce978337b012bc9d5a976e71174f60f82e0a0b1bac05eb52620" if won else
+                     "4568ff24032613c96951c8eb9bc55468dd7428a95b4adf6303641c3ceace58ed")
         # The result is after the old yard. Keep the retreat inside the
         # requested match so the stop is the monarch's death, not the clock.
         return ticks, 8000, display, frame, trace
@@ -70,16 +71,16 @@ def circle_frame(scene, setup, facts):
         # Slot 285 was the computer's castle. This opening never builds it.
         slot = 277
         if scene == "factory-late":
-            frame = "1acf5a62e1cab08b9046eece17ca21b0eaa020e5308cef3513422e9f7cfd60d7"
+            frame = "c4109a4e76614ff84e403e67c3e10e43d694105cf2ccdb394381af0f561700c2"
     display.update(view_unit=slot)
     if base:
         # The tower the monarch ordered is slot 22. Five units are in the
         # field at tick 3000: the king and his tower, the enemy monarch, his
-        # lodestone and the dungeon he is raising.
-        facts += ["Tick 3000: state 7e2b93e5, units 5, players 2, projectiles 0",
+        # lodestone and the dungeon he is raising at (161, 42).
+        facts += ["Tick 3000: state 5e4cd3ec, units 5, players 2, projectiles 0",
                   "FINAL slot 22 ARAAT #2 XYZ 36175872,4128768,172490752 ", "FINAL slot 54 ARAKING ",
                   "FINAL slot 203 tarlode #54 XYZ 134217728,4128768,38797312 ",
-                  "FINAL slot 225 TARDUNG #44 XYZ 152043520,4128768,29360128 ",
+                  "FINAL slot 195 TARDUNG #44 XYZ 168820736,4063232,44040192 ",
                   "FINAL slot 277 TARNECRO "]
         if slot == 54:
             facts += ["Model slot 54 at 256,217", "Model slot 22 at 303,224"]
@@ -87,10 +88,10 @@ def circle_frame(scene, setup, facts):
             facts.append("Viewing seat 1, slot 277")
         if ticks == 6000:
             # The ordered tower is still standing. The computer has kept building.
-            facts += ["Tick 6000: state 7091bdba, units 8, players 2, projectiles 0"]
+            facts += ["Tick 6000: state e4e00b7d, units 8, players 2, projectiles 0"]
     elif scene == "siege":
-        facts += ["Tick 5500: state 7b524dee, units 6, players 2, projectiles 1",
-                  "Model slot 116 at 256,216", "FINAL slot 116 ARANGATE "]
+        facts += ["Tick 5600: state 90b945a2, units 4, players 2, projectiles 1",
+                  "Model slot 74 at 256,216", "FINAL slot 74 ARANGATE "]
     else:
         facts += ["FINAL slot 54 ARAKING ", "FINAL slot 277 TARNECRO "]
     return ticks, ticks, display, frame, trace
@@ -121,14 +122,15 @@ def main(scene, setup, renderer, comparison, *args):
             left = 249 if scene.startswith("victory") else 340
             region = (left, 209, 6, 28, "b78670290c23345399c2d624277acc8514850fc7e44f6005c0f421c05cfc99d6")
         elif scene == "siege":
-            # The fireball in flight toward the gate, up and to the left of
-            # it. The turned camera draws it further left.
+            # The fireball in flight toward the gate, below it, just left
+            # the enemy monarch to the south. The turned camera draws it
+            # lower and to the right.
             if turned:
-                region = (92, 102, 11, 11,
-                          "9ca9428966c674d43060deae558158129d1c5202281a920ec36ab4e0a0b9b7b2")
+                region = (215, 380, 11, 11,
+                          "6fb51dba2ddfb9a88f4932d3f1df23ba7a8a2b961179688b17087376229dc672")
             else:
-                region = (147, 103, 11, 11,
-                          "1faaebbaedfbe615f3d24c95eb8d3df6e2298b9580ed338c8cfdfd621f83528f")
+                region = (195, 335, 11, 11,
+                          "107827b9210ade1471deeaae15f9fc7ced0e6b10b8becaed984a4d6e7a3091eb")
     elif scene == "alkhest":
         steps = [None]
         command += ["--terrain", "Alkhest Quadrille", "--resolution", "640x480", "--give-orders"]

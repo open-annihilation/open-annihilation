@@ -202,7 +202,7 @@ void sim_roll_cat6_budget(SquadState& state, uint32_t& random_state);
 /// stored at `position[0]` and Z at `position[2]`. Y is left unchanged.
 /// Returns 1 when a site was loaded or the average succeeded, otherwise 0.
 [[nodiscard]] uint8_t sim_squad_anchor_position(
-    BuildSquad& self,
+    const BuildSquad& self,
     int32_t position[3],
     const BuildSiteTables& sites,
     const BuilderTickHooks& hooks

@@ -2545,10 +2545,18 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
     ai.orders.sites.squad_position = [](void* owner,
                                         const sim::orders::BuildSquad& squad,
                                         sim::map::CellPoint& point) -> uint8_t {
-        const auto& current = match(owner).builders.at(squad.table - 1).squad;
-        int32_t out[3]{};
-        if (!sim::orders::sim_average_squad_position(squad, out, 0, current))
+        auto& active = match(owner);
+        const auto& current = active.builders.at(squad.table - 1);
+        // A builder with a live site stands on that cell. Everyone else uses the average.
+        int32_t out[3]{point.x, point.y, point.z};
+        if (squad.operations == static_cast<oa_ref32>(SquadKind::builder)) {
+            if (!sim::orders::sim_squad_anchor_position(
+                    squad, out, active.builder_sites(), current
+                ))
+                return 0;
+        } else if (!sim::orders::sim_average_squad_position(squad, out, 0, current.squad)) {
             return 0;
+        }
         point = {out[0], out[1], out[2]};
         return 1;
     };

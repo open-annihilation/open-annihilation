@@ -706,7 +706,7 @@ uint8_t sim_load_build_site(
 }
 
 uint8_t sim_squad_anchor_position(
-    BuildSquad& self,
+    const BuildSquad& self,
     int32_t position[3],
     const BuildSiteTables& sites,
     const BuilderTickHooks& hooks

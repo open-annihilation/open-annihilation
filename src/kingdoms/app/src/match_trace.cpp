@@ -4,6 +4,7 @@
 #include "match_trace.hpp"
 
 #include "oa/base/bytes.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/sim/trace/stream.hpp"
 
 #include <algorithm>
@@ -28,11 +29,17 @@ uint32_t fold(uint32_t value, const Record& record, size_t size = sizeof(Record)
     return value;
 }
 
-/// Seat numbers and the credited unit are already one-based. A carrier or chain
-/// slot stored on the unit is the array index, and the sample records that
-/// index plus one. References into other stores keep only presence.
-KingdomsUnit unit_image(KingdomsUnit unit, bool has_definitions) {
+/// Seat numbers and the credited unit are already one-based. A unit link is
+/// recorded as the linked slot plus one. The carrier and the first carried
+/// unit are references into the unit array; a link that is not one, like the
+/// next unit in a grid cell, is the array index. References into other stores
+/// keep only presence.
+KingdomsUnit unit_image(KingdomsUnit unit, bool has_definitions, oa_ref32 units_begin) {
     const auto slot_link = [](oa_ref32 slot) { return slot == 0 ? 0u : slot + 1u; };
+    const auto unit_link = [&](oa_ref32 ref) {
+        const auto slot = sim::map::carried_unit_slot(units_begin, ref);
+        return slot != 0 ? slot + 1u : slot_link(ref);
+    };
     unit.heap_block = unit.heap_block != 0;
     unit.motion = unit.motion != 0;
     for (auto& slot : unit.weapons)
@@ -42,8 +49,8 @@ KingdomsUnit unit_image(KingdomsUnit unit, bool has_definitions) {
     if (unit.sight.selected_seat)
         unit.sight.selected_seat |= player_tag;
     unit.held_altitude = unit.held_altitude != 0;
-    unit.carrier = slot_link(unit.carrier);
-    unit.chain = slot_link(unit.chain);
+    unit.carrier = unit_link(unit.carrier);
+    unit.chain = unit_link(unit.chain);
     unit.chain_next = slot_link(unit.chain_next);
     // Empty slots hold index zero, the first record in the definition table.
     unit.def = unit.def != 0 || (unit.type_index == 0 && has_definitions);
@@ -105,7 +112,8 @@ bool write_match_tick(
         return true;
     uint32_t units{}, live{}, players{}, occupied{}, shots{}, flying{};
     for (const auto& unit : sample.units) {
-        units = fold(units, unit_image(unit, sample.game.unit_defs != 0));
+        units =
+            fold(units, unit_image(unit, sample.game.unit_defs != 0, sample.game.unit_array_begin));
         live += unit.type_index != 0;
     }
     for (const auto& seat : sample.game.players) {

@@ -78,19 +78,13 @@ void finish_battle(bool win) {
     press_side();
     const auto edited = run.seats;
     OA_CHECK(edited.player != original.player && edited.computer == original.computer);
-    // Defeat keeps the flight onto the castle. Victory stops on the ridge:
-    // the last three flight orders walk into the army once the search runs,
-    // and the tower at the old cell then never gets the shot. The tower at
-    // (161, 55) and the step to (149, 47) drop the monarch at tick 5370.
+    // The computer raises its dungeon at (162, 42), beside the road north
+    // and the ridge. Victory keeps the flight onto its buildings: the step
+    // to (164, 45) drops the monarch at tick 5130. Defeat stops on the
+    // ridge: the tower ordered at (161, 55) is destroyed while it is raised,
+    // and the king, stepping to (149, 47) alone, falls at tick 4950.
     const std::vector<MatchMove> moves = win
         ? std::vector<MatchMove>{
-              {1, 54, 154, 164},
-              {1280, 54, 154, 135},
-              {1610, 54, 162, 131},
-              {2000, 54, 161, 55, "ARAAT"},
-              {4200, 54, 149, 47},
-          }
-        : std::vector<MatchMove>{
               {1, 54, 154, 164},
               {1280, 54, 154, 135},
               {1610, 54, 162, 131},
@@ -98,6 +92,13 @@ void finish_battle(bool win) {
               {2810, 54, 133, 36},
               {3050, 54, 160, 39},
               {3600, 54, 164, 45},
+          }
+        : std::vector<MatchMove>{
+              {1, 54, 154, 164},
+              {1280, 54, 154, 135},
+              {1610, 54, 162, 131},
+              {2000, 54, 161, 55, "ARAAT"},
+              {4200, 54, 149, 47},
           };
     // The orders for slot 54 use the fixed starting positions on Inner Circle.
     run.ground.moves = moves;
@@ -110,7 +111,7 @@ void finish_battle(bool win) {
         *run.store,
         "Inner Circle",
         false,
-        win ? 5369 : 5189,
+        win ? 5129 : 4949,
         run.frame,
         report,
         run.match_completed,
@@ -138,7 +139,7 @@ void finish_battle(bool win) {
             return line.find(text) != std::string::npos;
         });
     };
-    OA_CHECK(saw(win ? "Victory at tick 5370." : "Defeat at tick 5190."));
+    OA_CHECK(saw(win ? "Victory at tick 5130." : "Defeat at tick 4950."));
     const auto* pixels = run.frame->pixels();
     const std::vector<uint16_t> banner(pixels, pixels + run.frame->pixel_count());
     for (int i = 0; i < 90; ++i)

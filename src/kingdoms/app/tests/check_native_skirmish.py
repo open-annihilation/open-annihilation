@@ -362,17 +362,17 @@ def production(command):
 
 def mind_control(command):
     """Train a Mind Mage, switch to Area Mind Control and catch the expanding purple rings."""
-    # The hall raised at tick 1 is slot 22. The mage it trains is slot 113.
-    # He parks at the left edge of the opening view: model anchor (8, 156),
-    # picture covering (-33, 127) to (45, 185). A click on the hall misses him.
+    # The hall raised at tick 1 is slot 22. The mage it trains is slot 138.
+    # He waits at the left of the opening view: model anchor (70, 162),
+    # picture covering (28, 113) to (109, 205). A click on the hall misses him.
     moves = [dict(tick=1, slot=54, x=34, z=164, build="TARHELL"),
              dict(tick=12510, slot=22, x=41, z=164, build="TARMIND")]
-    steps = [dict(frame=20900, events=click(12, 160)), dict(frame=20910, events=click(578, 322)),
+    steps = [dict(frame=20900, events=click(70, 160)), dict(frame=20910, events=click(578, 322)),
              dict(frame=20915, events=key(97, 4)), dict(frame=20920, events=click(402, 265))]
     # The eastern arcs cross open ground, clear of the caster, buildings and pointer.
     check([*command, "--terrain", "Inner Circle", "--resolution", "640x480", "--match-ticks", "21110"],
-          "Area Mind Control", [None], None, "Selected spell 1 for slot 113.",
-          "ORDER slot 113 Suppress target XYZ 38928384,4128768,177209344", "FINAL slot 113 TARMIND ",
+          "Area Mind Control", [None], None, "Selected spell 1 for slot 138.",
+          "ORDER slot 138 Suppress target XYZ 38928384,4128768,177209344", "FINAL slot 138 TARMIND ",
           "Ticks run: 21110 of 21110.",
           display=dict(sides=dict(player="Taros", computer="Aramon"), random_start_locations=False,
                        steps=steps, moves=moves),
@@ -382,63 +382,61 @@ def mind_control(command):
 def conversion(command):
     """Capture a raid with one Area Mind Control, then send two of its units in opposite directions."""
     # The lodestone on the sacred site south of the start pays for the hall
-    # and the mage. The hall is slot 127 and the mage it trains is slot 113;
-    # he waits beside the start, inside the opening view. The computer's first
-    # raid reaches the lodestone near tick 27500: two Executioners, a zombie,
-    # a knight and a Lich, with a Spout firing from behind them.
+    # and the mage. The hall is slot 30 and the mage it trains is slot 134;
+    # he waits beside the start, inside the opening view. The computer's
+    # first raid reaches the lodestone near tick 10550: two Executioners, a
+    # zombie and a TARBLACK trained at its castle, slots 181, 268, 281 and 213,
+    # with a second zombie, slot 163, behind them.
     moves = [dict(tick=1, slot=54, x=200, z=106, build="tarlode"),
              dict(tick=1200, slot=54, x=206, z=89, build="TARHELL"),
-             dict(tick=7000, slot=127, x=213, z=89, build="TARMIND"),
-             dict(tick=9000, slot=113, x=196, z=96)]
+             dict(tick=7000, slot=30, x=213, z=89, build="TARMIND"),
+             dict(tick=9000, slot=134, x=196, z=96)]
+    raid = ("181", "213", "268", "281")
     down = key(1073741905, 81)
     steps = [
-        # Select the mage and Area Mind Control once he has the mana for it.
-        dict(frame=11500, events=click(223, 297)), dict(frame=11510, events=click(578, 322)),
-        # Eight cells down brings the raid into view. The spell lands on the
-        # ground among the raid, so the order is not an attack. Cast fifty
-        # frames later it catches nothing.
-        dict(frame=27648, events=[down[0]] * 8 + [down[1]]),
-        dict(frame=27650, events=key(97, 4) + click(288, 345)),
-        # The Lich, the Spout and both Executioners change sides and turn on
-        # what is left of the raid. At frame 28510 the Lich stands at (263,
-        # 406) and an Executioner at (358, 304). The Lich goes west, the
-        # Executioner east; he arrives at tick 28586 and the slower Lich is
-        # on its goal by 28800.
-        dict(frame=28510, events=click(250, 380)), dict(frame=28513, events=click(120, 250)),
-        dict(frame=28516, events=click(358, 290)), dict(frame=28519, events=click(420, 250)),
+        # Select the mage and Area Mind Control before the raid arrives.
+        dict(frame=10300, events=click(223, 297)), dict(frame=10310, events=click(578, 322)),
+        # Ten cells down brings the raid into view. The spell lands on the
+        # ground beside the four, so the order is not an attack.
+        dict(frame=10500, events=[down[0]] * 10 + [down[1]]),
+        dict(frame=10600, events=key(97, 4) + click(262, 370)),
+        # All four change sides and turn on the second zombie. It falls, and
+        # the captured TARBLACK with it; by tick 11200 the zombie and both
+        # Executioners stand still. The zombie goes west, an Executioner
+        # east; he arrives at tick 11546 and the zombie is on its goal by
+        # 11900. The orders fall clear of the hundredth tick, so each
+        # selection is the line before its move.
+        dict(frame=11310, events=click(318, 250)), dict(frame=11313, events=click(120, 250)),
+        dict(frame=11316, events=click(199, 282)), dict(frame=11319, events=click(420, 250)),
     ]
-    cast = (210763776, 112197632)
-    west, east = (199753728, 105971712), (219414528, 105971712)
+    cast = (209059840, 115933184)
+    west, east = (199753728, 108068864), (219414528, 108068864)
     report = check([*command, "--terrain", "Mud Fern Lakes", "--resolution", "640x480",
-                    "--match-ticks", "28800"], "command captured units", [None], None,
-                   "Selected slot 113", "Selected spell 1 for slot 113.",
-                   f"ORDER slot 113 Suppress target XYZ {cast[0]},4063232,{cast[1]}",
-                   "Ticks run: 28800 of 28800.",
+                    "--match-ticks", "11900"], "command captured units", [None], None,
+                   "Selected slot 134", "Selected spell 1 for slot 134.",
+                   f"ORDER slot 134 Suppress target XYZ {cast[0]},4063232,{cast[1]}",
+                   "Ticks run: 11900 of 11900.",
                    display=dict(sides=dict(player="Taros", computer="Taros"), random_start_locations=False,
                                 steps=steps, moves=moves), snapshot=True)
     built = dict(re.findall(r"^Construction slot (\d+) (\S+) XYZ \S+ by slot \d+ ", report, re.MULTILINE))
-    if built.get("127") != "TARHELL" or built.get("113") != "TARMIND":
+    if built.get("30") != "TARHELL" or built.get("134") != "TARMIND":
         sys.exit(f"The hall did not train the Mind Mage\n{report}")
-    # Beside his own monarch, slot 54, the four the player holds were never
-    # built by him: a Lich, a Spout and two Executioners. The computer trained
-    # one Lich, one Spout and two Executioners, all in its own slots, and after
-    # the spell none of the four is left there.
+    # Beside his own monarch, slot 54, the three the player holds were never
+    # built by him: the raid's two Executioners and its zombie. None of the
+    # raid is left in the computer's slots.
     final = {slot: (name, int(x), int(z)) for slot, name, x, z in re.findall(
         r"^FINAL slot (\d+) (\S+) #\d+ XYZ (\d+),\d+,(\d+) ", report, re.MULTILINE)}
     held = sorted(slot for slot in final if int(slot) <= 150 and slot != "54" and slot not in built)
-    captured = ["TARLICH", "TARSPOUT", "TARTROOP", "TARTROOP"]
-    if sorted(final[slot][0] for slot in held) != captured:
-        sys.exit(f"Expected the captured Lich, Spout and Executioners in the player's slots\n{report}")
-    trained = sorted(name for slot, name in built.items() if name in captured)
-    if (trained != captured or
-            any(int(slot) <= 150 or slot in final for slot, name in built.items()
-                if name in captured)):
+    if (sorted(final[slot][0] for slot in held) != ["TARTROOP", "TARTROOP", "TARZOM"] or
+            sorted(built.get(slot) for slot in raid) != ["TARBLACK", "TARTROOP", "TARTROOP", "TARZOM"]):
+        sys.exit(f"Expected the raid's two Executioners and its zombie in the player's slots\n{report}")
+    if any(slot in final for slot in raid):
         sys.exit(f"The enemy still has a captured unit\n{report}")
     orders = re.findall(r"^Selected slot (\d+)\nMOVE slot (\d+) Move_Ground target XYZ (\d+),4063232,(\d+)$",
                         report[report.index(" Suppress target "):], re.MULTILINE)
     if (len(orders) != 2 or any(slot not in held for slot, _, _, _ in orders) or
             any(slot != moved for slot, moved, _, _ in orders) or
-            [final[slot][0] for slot, _, _, _ in orders] != ["TARLICH", "TARTROOP"] or
+            [final[slot][0] for slot, _, _, _ in orders] != ["TARZOM", "TARTROOP"] or
             [(int(x), int(z)) for _, _, x, z in orders] != [west, east]):
         sys.exit(f"The captured units did not take one order each\n{report}")
     # Each stands within a cell of its own goal, on opposite sides of the spell.
@@ -455,27 +453,30 @@ def conversion(command):
 
 def attack(flight, command):
     """Reach the other monarch, centre both in view and target him by mouse."""
-    # A fight begun beside the enemy monarch's dungeon is close and goes
-    # either way with the frame of the order. From the ridge the king has
-    # the better of it: he stops there and raises his tower as the victory
-    # route does, then steps to (149, 47), where he arrives at tick 4373.
-    # The enemy monarch stays beside his dungeon at (140, 35).
-    moves, _ = result_orders(flight, True)
-    # The camera starts on (192, 2408). 117 right and 123 up at frame 4418
-    # put the view at (2064, 440): the king stands at (326, 287) and the
-    # enemy monarch at (178, 92). The fight then ends at tick 5370. The
-    # second unit in that view is the tower.
+    # The flight's first four orders bring the king up the east road to
+    # (162, 36), beside the enemy monarch, where he arrives at tick 2796.
+    # Standing there the two trade fire and the king falls at tick 4440,
+    # the monarch left with 1043 health. Ordered onto the monarch at frame
+    # 2850 or 2900 he chases him and wins, at tick 4470 or 4620. The fight
+    # is close: ordered later the king walks onto the monarch's cell
+    # instead of attacking him.
+    moves = json.loads(Path(flight).read_text(encoding="utf-8"))["moves"][:4]
+    # The camera starts on (192, 2408). 130 right and 134 up at frame 2848
+    # put the view at (2272, 264): the king stands at (327, 281) and the
+    # enemy monarch at (289, 283), their pictures overlapping. Each click
+    # is on the part of one picture the other does not cover. The king is
+    # the one unit left in that view.
     right, up = key(1073741903, 79), key(1073741906, 82)
-    steps = [{"frame": 4418, "events": right * 117 + up * 123},
-             {"frame": 4420, "events": click(326, 277)},
-             {"frame": 4421, "events": click(178, 92)}]
+    steps = [{"frame": 2848, "events": right * 130 + up * 134},
+             {"frame": 2850, "events": click(340, 275)},
+             {"frame": 2851, "events": click(268, 280)}]
     report = check([*command, "--terrain", "Inner Circle", "--seed", "7",
                     "--resolution", "640x480", "--match-ticks", "8000"],
                    "attack the opposing monarch", [None], None, "Selected slot 54",
-                   "ORDER slot 54 Attack_Chase target XYZ 146931712,4128768,36896768 target slot 277",
-                   "Victory at tick 5370.", "Ticks run: 5370 of 8000.",
-                   "FINAL slot 54 ARAKING #14 XYZ 156691200,4128768,49739059 ",
-                   "Battle view: 640x480 at 2064,440 pixels, visible units: 2.",
+                   "ORDER slot 54 Attack_Chase target XYZ 166461440,4128768,37683200 target slot 277",
+                   "Victory at tick 4470.", "Ticks run: 4470 of 8000.",
+                   "FINAL slot 54 ARAKING #14 XYZ 166340554,4128768,41464410 ",
+                   "Battle view: 640x480 at 2272,264 pixels, visible units: 1.",
                    display={"steps": steps, "moves": moves, "random_start_locations": False}, snapshot=True)
     if "FINAL slot 277 " in report:
         sys.exit(f"The attacked monarch is still in the field\n{report}")
@@ -483,40 +484,44 @@ def attack(flight, command):
 
 # Full PPM and OAT1 hashes for the same seed and move queue, including the
 # last tick when a result interrupts a longer request.
-BASE_TRACE = "31c48d23cc1caac32bbde522f8df3672df624c2b3da1fdc784d034ffc31e181c"
+BASE_TRACE = "6fca76feb639720a2ada625c91786009f69daeb1fa991fd24ddddec26eb4507b"
 FRAMES = {
-    "target-barracks": (900, 54, "09a9759d939eea8732358a1ac20815acac73524dfe316154c96950f5febadb5a",
-                        "f66960d5abb92340837692108e41b4f92fed2795a262f6eae6274da2b69f2071"),
-    "target-tower": (900, 54, "337e86085c916590b0c991314254fd9e28f11f8cf8d8c2487c4d5e54ec768762",
-                     "1a91843059320a2ae363d9ac9ead3e1186d70e94b4797ad66508d768d8785d4a"),
+    "target-barracks": (900, 54, "7b9cdedb4ab3be6523b9feb4202ec2e108608cb688be4adf8820d1bf8274778b",
+                        "78f8c78bed797a1fac6f38096755e8926670a87d0f97098f04bf5b009ea2a30e"),
+    "target-tower": (900, 54, "4885beeb3e4639d1206cea0a06d154f72cd20f6bda0051fef1f7bde1a0a239a4",
+                     "6a250ac4c28318fcc4dae1afc7f84d08b47ff3fc70d12d626b9538b4491fd26b"),
     "target-cleared": (1800, 54, "d922e361561791e913593148dca4133046ca055d21111e91897ecaafa0ad0274",
-                       "0b6272f51f8502f2f1190e88c0c1ba68a1cf0962b28331d8d4c233068c910803"),
+                       "eadf2c36a19e24c082a281f6ea33db5e6319bd0e79edb0ba6359a41e43969806"),
     "spells-early": (10, None, "0d2ef73eee365e0bb6a15ebcf4b8db9b16c02b65461677c33c8e3976674e5f23",
                      "e4823710fd37bf2a1810de493198d2e932d7543fda3af983313b1cb9891b62a8"),
     "spells-ready": (2400, None, "9af7103fc61d863b24a017efeaca5859e2d72b5e02e986fda702beb3299b9718",
-                     "90daad507a405a6b02e74fbe6a6adbd70e03d7156ca47de2d68be5534b53fba3"),
+                     "e568a42d25e071880bf15b144887b430961d6420d0d1082e1ce3ba6a6648f7c6"),
     "aramon": (3000, 54, "4515542b8197ac636790ba662c5dcd4ce6a2fa24d426f7bf374f6a53ecb93216", BASE_TRACE),
-    "taros": (3000, 277, "bf18a64264771db1815d69edddae4480bb7f86dcd53eaad44ef03860c74790b3", BASE_TRACE),
+    "taros": (3000, 277, "f14de5e29eccb00581ae3b5051c9daabe13a619944161187d993be19b9400e10", BASE_TRACE),
     "factory": (6000, 54, "d255b1e584e856afadcffe0abb4dcd165ad8e45a0c5632bb6b3e0c6d8e0eddf0",
-                "89f1fb814fadd23adc14f7e68557bc07ab989ac08487b7caf46f19ebe23e659a"),
-    # The gate at (161, 55) is slot 116. A fireball is in flight toward it at
-    # tick 5500. It falls at tick 6406, where the wreck first replaces it.
-    # The enemy monarch next passes the site, with the whole wreck in his
-    # view, at ticks 11500 to 11550.
-    "siege": (5500, 116, "fd9d98d581339ef89e07e684ddf8b182870ce94253d634c2fc4e008c07a3ce09",
-              "1ccb1bc87f38649802556d35d2b0cf5441c0f6f0c34201fed6df952d06690ced"),
-    "duel": (6406, 277, "bbb0166e83b102e852deb2cdcfea0fa69f439e3f2c3607971c910d2fb4b23739",
-             "fb3ce26d86272ceef65823febe8881bcfed1a9b98a2278e177d757c8524357ef"),
-    "remains": (6414, 277, "343592312044a75ef059c67ba7245597bba683c71c6387bad2f6067a0583ede3",
-                "05fa6d88471b49cf3c288048e5fb04375d2507a197badf33e2bf9e5913d32ddd"),
-    "ruins": (11550, 277, "f17bb1d79e1720841d2114cc870bd4cd5865457b34f0e56106a655987f868d7d",
-              "e3e8e349a81d90ef27257713eea0a754595d0091acbe52af98f12a34b10e1422"),
-    # The king, inside his own range at (149, 47), drops the enemy monarch at
-    # tick 5310. The tower at (161, 55) is slot 114. The picture is that finish.
-    "Victory": (5310, None, "7c4a1bc328747cf473acb0091fa93dbee2fbf60eae2fd3a683b4ed9b04c11df1",
-                "7ba3317f40622c95614d3a927bd24ed27700eafe7111fdb9d4606872a259e072"),
-    "Defeat": (5160, None, "81e0c4aceb84ea710343a7b58227e1d5de6f331f78d0a3fc136ba3f6666e0c9e",
-               "169d84c3fb54c0204569778b9f4ec5bc6bf3252dc5a3973688866d629f4d1c1f"),
+                "b31f6d16794933bd695bd72daa021e8fdcb98512b0d54d91abee69123cbf6c3e"),
+    # The gate at (161, 55) is slot 74. The enemy monarch, south of it,
+    # has a fireball in flight toward it at tick 5600. It falls at tick
+    # 6439, where the wreck first replaces it. The enemy monarch then walks
+    # north past the site, the whole wreck in his view from about tick 6500
+    # to 6650, and comes back to stand by it from about tick 12750: at tick
+    # 12950 it is whole inside his view again.
+    "siege": (5600, 74, "595f41c80c5d63a8eb1105588993753f51e9dcf2b99348818d05d4fee8be4c25",
+              "408c11ce885f7ffb0243fe707a6c50e953332b55f25bbd611064bd214c209f26"),
+    "duel": (6439, 277, "d7fd1994416e53b04be8aec07f34de54a8a06228077278abc37698071f77e582",
+             "fe20b4c2b6f23c6315ae818d8c4b010f1a82bb4f7f82c4ff9419573dc06d05d0"),
+    "remains": (6447, 277, "c7aa7ad4df5804363920bff98a5ca7cd12ed7d8fc05f5b199b03016ade168d8c",
+                "3078b32a056943e314594817116f4ff79dbd5502dbb1de59b4f9fe58086c8294"),
+    "ruins": (12950, 277, "5e27b0df1eb462c415464eba8c588a6fa87e5dc002becc260babb7e0a01a322c",
+              "08fd6b2d2ba1f39c779869486b0bf64040d28c3300f1a191826757e0f56bf9cb"),
+    # The king, beside his tower at (161, 62) and stepped to (149, 47),
+    # drops the enemy monarch at tick 6000. The picture is that finish.
+    "Victory": (6000, None, "f83938cfc33ecbe094d343306273c1cc25520bd3cc199bf9d19e0a40fa0c3cb7",
+                "209450a9e16f0a6ede50cb83dc3166f92b0c0d44ebe947a9f695e7c84978ebfe"),
+    # The king, walked onto the computer's buildings and stepped to
+    # (164, 45), falls at tick 4650.
+    "Defeat": (4650, None, "f49d1650845df349bb868061925d7becb64a6502fed285cdc31890e691ad6bba",
+               "5a9f3c0d40625f9a24255daf82d24290e426accee6f7c910435c8488306bbbf2"),
 }
 
 
@@ -564,21 +569,22 @@ def battle_frame(name, orders, command):
               select_visible=True)
     elif name in ("aramon", "taros"):
         # Five units are in the field at tick 3000: the king and his tower,
-        # the enemy monarch, his lodestone and the dungeon he is raising.
-        frame(command, name, moves, "Tick 3000: state 7e2b93e5, units 5, players 2, projectiles 0",
+        # the enemy monarch, his lodestone and the dungeon he is raising on
+        # the site his builder claimed, at (161, 42).
+        frame(command, name, moves, "Tick 3000: state 5e4cd3ec, units 5, players 2, projectiles 0",
               "FINAL slot 22 ARAAT #2 XYZ 36175872,4128768,172490752 ", "FINAL slot 54 ARAKING ",
               "FINAL slot 203 tarlode #54 XYZ 134217728,4128768,38797312 ",
-              "FINAL slot 225 TARDUNG #44 XYZ 152043520,4128768,29360128 ", "FINAL slot 277 TARNECRO ")
+              "FINAL slot 195 TARDUNG #44 XYZ 168820736,4063232,44040192 ", "FINAL slot 277 TARNECRO ")
     elif name == "factory":
         # By tick 6000 the computer has finished its dungeon and started a
-        # hall, and has an archer and a fire mage in the field. The ordered
-        # tower still stands.
-        frame(command, name, moves, "FINAL slot 22 ARAAT ", "FINAL slot 225 TARDUNG ",
-              "FINAL slot 222 TARHELL ", "FINAL slot 178 TARARCH ", "FINAL slot 233 TARFIRE ")
+        # hall, and has two fire mages in the field. The ordered tower still
+        # stands.
+        frame(command, name, moves, "FINAL slot 22 ARAAT ", "FINAL slot 195 TARDUNG ",
+              "FINAL slot 186 TARHELL ", "FINAL slot 197 TARFIRE ", "FINAL slot 287 TARFIRE ")
     elif name == "siege":
-        frame(command, name, moves, "FINAL slot 116 ARANGATE ",
-              "Tick 5500: state 7b524dee, units 6, players 2, projectiles 1",
-              "Model slot 116 at 256,216")
+        frame(command, name, moves, "FINAL slot 74 ARANGATE ",
+              "Tick 5600: state 90b945a2, units 4, players 2, projectiles 1",
+              "Model slot 74 at 256,216")
     else:
         report = frame(command, name, moves, "FINAL slot 54 ARAKING ", "FINAL slot 277 TARNECRO ")
         fallen_gate(report, name)
@@ -631,9 +637,31 @@ def result_orders(flight, victory):
     return moves, retreat
 
 
+def outcome_orders(flight, victory):
+    """The orders that end the match in the asked outcome, with the retreat left waiting."""
+    # The computer raises its dungeon at (162, 42), beside the road north,
+    # and every hit bleeds from the match generator. Alone the king
+    # loses the duel with the enemy monarch on either route. The walk onto
+    # the computer's buildings, with the step to (164, 45), ends in Defeat at
+    # tick 4650. A tower at (161, 55) is destroyed while it is raised; one
+    # seven cells further south, at (161, 62), stands, and with the king's
+    # step to (149, 47) it drops the enemy monarch at tick 6000. The retreat
+    # stays later and does not run.
+    moves = json.loads(Path(flight).read_text(encoding="utf-8"))["moves"]
+    retreat = dict(moves[-1])
+    retreat["tick"] = 7500
+    if victory:
+        del moves[3:]
+        moves.append({"tick": 2000, "slot": 54, "x": 161, "z": 62, "build": "ARAAT"})
+        moves.append({"tick": 4200, "slot": 54, "x": 149, "z": 47})
+    else:
+        moves.append({"tick": 3600, "slot": 54, "x": 164, "z": 45})
+    return moves, retreat
+
+
 def result(flight, command, victory):
     """Stop on the first result even with a later order waiting."""
-    moves, retreat = result_orders(flight, victory)
+    moves, retreat = outcome_orders(flight, victory)
     outcome, survivor, fallen = ("Victory", "54 ARAKING", "277") if victory else (
         "Defeat", "277 TARNECRO", "54")
     report = frame(command, outcome, [*moves, retreat], f"FINAL slot {survivor} ",
@@ -652,25 +680,23 @@ def contact(command, hover):
     """Leave the tower early and meet the computer's defenders at their dungeon."""
     if hover:
         x, z, ticks = 21, 162, 6000
-        # The enemy monarch is raising a dungeon at (145, 28), beside his
-        # start, and no castle stands in the west. The last step goes into
-        # that yard, to (147, 36), where the monarch fires on him. The fight
-        # between the two monarchs is close: from (150, 36) the king wins at
-        # tick 6180, from here the monarch kills him at tick 5610. The
-        # lodestone west of the yard is the building left standing.
-        route = [(690, 154, 164), (1969, 154, 135), (2299, 162, 131), (2459, 162, 36), (3499, 147, 36)]
+        # No castle stands in the west. The last step goes into the enemy
+        # yard beside his start, to (150, 36), where he arrives at tick 3633
+        # and the monarch fires on him. The monarch kills him at tick 5190.
+        # The lodestone west of the yard is the building left standing.
+        route = [(690, 154, 164), (1969, 154, 135), (2299, 162, 131), (2459, 162, 36), (3499, 150, 36)]
         # A frame is two steps: he falls on the first, and the second still runs.
-        facts = ("Defeat at tick 5610.", "Ticks run: 5611 of 6000.", "FINAL slot 277 TARNECRO ",
+        facts = ("Defeat at tick 5190.", "Ticks run: 5191 of 6000.", "FINAL slot 277 TARNECRO ",
                  "FINAL slot 203 tarlode ")
     else:
         # The tower order takes the king off the road to the enemy start
-        # while the computer finishes its dungeon and puts a Beak in the
-        # field. The later step reaches their fire: at tick 6000 he is
-        # wounded, a projectile is in flight, and the dungeon and the Beak
-        # are still there.
-        x, z, ticks = 100, 120, 6000
+        # while the computer finishes its dungeon at (164, 42) and raises a
+        # tarhand beside it. The later step reaches their fire: at tick 5800
+        # he is wounded, a projectile is in flight, and the dungeon and the
+        # tarhand are still there. At tick 6000 no projectile is in the air.
+        x, z, ticks = 100, 120, 5800
         route = [(4000, 150, 60)]
-        facts = ("FINAL slot 278 TARDUNG ", "FINAL slot 181 TARBEAK ", "Ticks run: 6000 of 6000.")
+        facts = ("FINAL slot 276 TARDUNG ", "FINAL slot 187 tarhand ", "Ticks run: 5800 of 5800.")
     orders = [{"tick": 1, "slot": 54, "x": x, "z": z, "build": "ARAAT"}]
     orders.extend(dict(tick=t, slot=54, x=col, z=row) for t, col, row in route)
     report = check([*command, "--terrain", "Inner Circle", "--seed", "7", "--match-ticks", str(ticks),
@@ -685,9 +711,9 @@ def contact(command, hover):
         if not health or not 0 < int(health[1]) < 16000:
             sys.exit(f"The enemy monarch was not wounded on the hover route\n{report}")
         return
-    # He reaches the yard at tick 5608. The shot is in the air at the last sample.
-    if not re.search(r"^Tick 6000: .*projectiles [1-9]\d*$", report, re.MULTILINE):
-        sys.exit(f"No projectile in flight at tick 6000\n{report}")
+    # He reaches the yard at tick 5569. The shot is in the air at the last sample.
+    if not re.search(rf"^Tick {ticks}: .*projectiles [1-9]\d*$", report, re.MULTILINE):
+        sys.exit(f"No projectile in flight at tick {ticks}\n{report}")
     health = re.findall(r"^(?:LIVE|FINAL) slot 54 ARAKING .* health (\d+)$", report, re.MULTILINE)
     if len(health) != 2 or not 0 < int(health[1]) < int(health[0]):
         sys.exit(f"Expected a surviving wounded commander\n{report}")

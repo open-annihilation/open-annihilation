@@ -92,9 +92,9 @@ The headless report prints each live unit at placement (`LIVE`) and after the la
 The tick observer samples after the clock advances and before each live-unit scan, including multiple iterations in one frame. Its OAT1 stream opens on the first tick. The header retains the initial seed. Each tick has one tick record followed by total, units, projectiles, players and runtime random sections. Every hundred ticks the report prints the combined state fold and live counts. The stream tests cover the byte layout and the observer tests cover the sampling point. A blocked match has no tick records.
 
 The Inner Circle flight and hit checks replay the same six moves with seed 7.
-The last order turns the local monarch away at tick 3050. At 3143 the spell is
-between the monarchs. At 3148 the impact lights the target and its health has
-fallen from 16000 to 15107. Both checks compare the trace, picture, model
+The last order turns the local monarch away at tick 3050. At 3136 the spell is
+between the monarchs. At 3141 the impact lights the target and its health falls
+from 13617 to 12671. Both checks compare the trace, picture, model
 positions and all four renderer outputs.
 
 While this check loads the map and definitions, `LoadDialog` opens the installed loading screen and updates its captions, main bar and animation. The report names the first and last loading percentages and the final movie picture, counting from one. After loading, a zero-tick check reports placement. A positive tick count advances the match. Play in the setup dialog hands the loaded match to the same frame loop as a campaign chapter.
