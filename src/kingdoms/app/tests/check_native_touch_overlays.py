@@ -15,9 +15,9 @@ from battle_steps import check, click, key
 # Gilt 206, 173, 107, the colour the shared painter fills a Kingdoms control with.
 GILT = (206, 173, 107)
 # Whole pictures. Replaced from the first product run when the line says they differ.
-TABLET = "8cb643727c9e4757af8de13cd7ea73afea03934bd9e319101914b0077da9d5ce"
+TABLET = "5ac3fa74f70e4d2b5501573abc1c7e2d4b0c21d14a822b150d294fcc7f484877"
 PHONE = "39c885203e8f162af78caa0b64ab1ad10a4a99dea6311b6b4c5f93b082e62cca"
-PAD = "f48f81aec28497ed5b39923e04721fe33b5b213268856524a74557a09f4bc3af"
+PAD = "66730eba5b86144c483cb0c54b60c6f59d433108baeaf79b3b8d8891dfa9d97c"
 
 # Steam Input reports the grips as F13..F16.
 QUEUE = (1073741928, 104)
@@ -112,9 +112,12 @@ def main():
         "OA screen oa_pad_hud scale 1000", "Selected local units: 1.",
         timeout=180, without=("Selected local units: 0.",),
     )
+    # The d-pad's right arrow opens the pad screen without selecting. The
+    # monarch control would select the king and the view would follow him away
+    # from the click.
     check(
         command, "pad add",
-        fixed_start() + wait + [pad("up"), click(256, 185), None, hold(*ADD), click(256, 185)],
+        fixed_start() + wait + [pad("right"), click(256, 185), None, hold(*ADD), click(256, 185)],
         None,
         "OA screen oa_pad_hud scale 1000", "Selected local units: 0.",
         timeout=180,

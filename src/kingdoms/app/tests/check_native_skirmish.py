@@ -723,6 +723,55 @@ def main(command):
     check_arrival(marched)
 
 
+def key_families(command):
+    """Press one installed key from each family through the battle input."""
+    start = fixed_start()
+    ctrl = key(1073742048, 224)
+    one = key(49, 30)
+    zero = key(48, 39)
+    king = start + [click(256, 185), None, None]
+
+    # Store the king, drop the selection with an empty group, then recall him.
+    store = [ctrl[0]] + one + [ctrl[1]]
+    recalled = check(command, "recall squad", king + [store, zero, one], None)
+    counts = re.findall(r"^Selected local units: (\d+)\.", recalled, re.MULTILINE)
+    if counts != ["1", "0", "1"]:
+        sys.exit(f"The squad key did not restore the selection {counts}\n{recalled}")
+
+    # The same move without the monarch key leaves the camera where it started.
+    move = [key(109, 16), click(320, 185)] + [None] * 90
+    parked = check(command, "move without tracking", king + move, None,
+                   without=("Followed view to ",))
+    check_arrival(parked)
+
+    # Ctrl+M is SelectUnits Monarch, TrackUnit. The king is selected and the
+    # camera follows him. The click then lands on different ground, because the
+    # view has already moved, so this run does not share the parked arrival cell.
+    monarch = [ctrl[0]] + key(109, 16) + [ctrl[1]]
+    tracked = check(command, "monarch tracks", start + [monarch, None] + move, None,
+                    "UnitCommand Move", "Tracking slot ", "Followed view to ")
+    slot = re.search(r"^Tracking slot (\d+)$", tracked, re.MULTILINE)
+    views = re.findall(r"^Followed view to (-?\d+),(-?\d+) at tick", tracked, re.MULTILINE)
+    arrived = None
+    if slot:
+        arrived = re.search(
+            rf"^MOVE slot {slot[1]} final XYZ -?\d+,-?\d+,-?\d+ arrived at tick [1-9]\d*$",
+            tracked, re.MULTILINE)
+    if (not slot or f"Selected slot {slot[1]}\n" not in tracked or
+            len(views) < 2 or views[0] == views[-1] or arrived is None or
+            f"MOVE slot {slot[1]} Move_Ground target XYZ " not in tracked):
+        sys.exit(f"The monarch key did not select him and follow the move {views}\n{tracked}")
+
+    check(command, "pause", start + [key(1073741896, 72)], None, "Paused at tick")
+    # Ctrl+S opens the file list. Name the save, then Ctrl+L loads it back.
+    save = [ctrl[0]] + key(115, 22) + [ctrl[1]]
+    load = [ctrl[0]] + key(108, 15) + [ctrl[1]]
+    check(command, "save and load", start + [save, key(102, 9), key(13, 40), None, load,
+                                             key(13, 40)] + [None] * 4, None,
+          "OA screen savegame", "Saved battle to ", "OA screen loadgame",
+          "Restored chapter at tick ")
+
+
 def check_arrival(report):
     """Check both the queued destination and the commander's final position."""
     king = re.search(r"^LIVE slot (\d+) ARAKING ", report, re.MULTILINE)
@@ -741,7 +790,9 @@ def check_arrival(report):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--controls":
+    if sys.argv[1] == "--keys":
+        key_families(sys.argv[2:])
+    elif sys.argv[1] == "--controls":
         controls(sys.argv[2:])
     elif sys.argv[1] == "--build":
         construction(sys.argv[2:])

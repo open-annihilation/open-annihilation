@@ -2940,7 +2940,6 @@ void check_scroll() {
 
 int main() {
     constexpr std::string_view expected[] = {
-        "render_cycle_focus_unit",
         "render_begin_mouse_look",
         "render_drag_mouse_look",
         "render_screen_outcode",

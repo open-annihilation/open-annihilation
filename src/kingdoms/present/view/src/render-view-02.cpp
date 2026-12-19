@@ -512,7 +512,6 @@ void render_draw_clipped_beam(
 
 std::span<const std::string_view> camera_not_implemented() noexcept {
     static constexpr std::string_view names[] = {
-        "render_cycle_focus_unit",
         "render_begin_mouse_look",
         "render_drag_mouse_look",
         "render_screen_outcode",

@@ -9991,6 +9991,36 @@ void bind_selection_filters(Setup& setup) {
     };
 }
 
+/// Points the camera at the next selected unit.
+///
+/// TrackUnit walks forward and TrackUnitReverse walks back. The shared
+/// selection walk supplies the unit, and the camera follows it on later frames
+/// until the view is scrolled.
+void render_cycle_focus_unit(ui::console::CommandContext& command, bool backward) {
+    auto& desktop = *command.desktop;
+    auto& game = desktop.game;
+    const KingdomsUnit* start = nullptr;
+    const auto base = game.unit_array_begin;
+    const auto bytes = static_cast<uint32_t>(sizeof(KingdomsUnit));
+    if (game.focus_unit >= base && (game.focus_unit - base) % bytes == 0) {
+        const auto index = (game.focus_unit - base) / bytes;
+        if (index < desktop.units.size())
+            start = &desktop.units[index];
+    }
+    const auto& seat = game.players[game.local_seat];
+    auto* next = ui::hud::next_selected_unit(
+        desktop,
+        static_cast<uint16_t>(seat.units_begin),
+        static_cast<uint16_t>(seat.units_end),
+        start,
+        backward
+    );
+    auto& state = match(command.hooks.context);
+    game.focus_unit = next == nullptr ? 0 : match_unit_ref(state, *next);
+    if (next != nullptr)
+        *state.report << "Tracking slot " << next->slot_index << '\n';
+}
+
 /// Binds the installed computer profile to the same filters, seats and command table as play.
 void bind_profile(Setup& setup) {
     namespace profile = sim::ai::profile;
@@ -10059,6 +10089,15 @@ void bind_profile(Setup& setup) {
     };
     bind_selection_filters(setup);
     setup.commands.handlers[select_all] = console::console_select_all_units;
+    constexpr size_t track_unit = 13, track_back = 14;
+    setup.commands.handlers[track_unit] = [](console::CommandContext& command,
+                                             const console::CommandLine&) {
+        render_cycle_focus_unit(command, false);
+    };
+    setup.commands.handlers[track_back] = [](console::CommandContext& command,
+                                             const console::CommandLine&) {
+        render_cycle_focus_unit(command, true);
+    };
     setup.commands.handlers[toggle_pause] = [](console::CommandContext& command,
                                                const console::CommandLine&) {
         records::net_broadcast_pause_toggle(*command.session);
@@ -11479,9 +11518,15 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
                         }};
     setup.hooks.chase_focus = [](void* owner) {
         auto& state = match(owner);
+        const int32_t x = state.game.view_x;
+        const int32_t y = state.game.view_y;
+        const bool tracking = state.game.focus_unit != 0;
         present::view::render_chase_focus(
             state.game, state.slots, state.shots.shots, state.runtime_seed, state.view_radar
         );
+        if (tracking && (x != state.game.view_x || y != state.game.view_y))
+            *state.report << "Followed view to " << state.game.view_x << ',' << state.game.view_y
+                          << " at tick " << state.game.sim_tick << ".\n";
     };
     script.sound_gap = [](void* owner, const KingdomsGame&) {
         return audio::sound::audio_available_voices(match(owner).sound_device->mixer);
@@ -14041,7 +14086,9 @@ static int32_t battle_binding_code(int32_t key, bool shift, bool control, bool a
 }
 
 /// Applies a device event to the last displayed battle frame.
-static void apply_battle_input(Setup& state, const MenuEvent& event) {
+///
+/// Save and Load are returned to the caller, which opens the matching screen.
+static void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chosen) {
     auto& game = state.game;
     if (event.kind == MenuEvent::Kind::key) {
         constexpr int32_t control_key = 0x199, shift_key = 0x198;
@@ -14050,9 +14097,8 @@ static void apply_battle_input(Setup& state, const MenuEvent& event) {
         const bool alt = event.system || state.walk_state.keyboard->alt_down();
         const int32_t code = battle_binding_code(event.key, shift, control, alt);
         const auto binding = state.keys.find(code);
-        // The monarch key is "SelectUnits Monarch, TrackUnit". The selection is
-        // the first command. TrackUnit is the follow control and has no handler
-        // on this path, so a comma must not drop the selection.
+        // A comma binding runs every command. The monarch key is
+        // "SelectUnits Monarch, TrackUnit": the selection, then the camera.
         const auto comma = binding.find(',');
         const auto head = binding.substr(0, comma);
         const auto action = head.substr(0, head.find_first_of(" \t"));
@@ -14067,22 +14113,25 @@ static void apply_battle_input(Setup& state, const MenuEvent& event) {
             same_name(action, "CreateSquad") || same_name(action, "RetrieveSquad") ||
             same_name(action, "RetrieveSquadAdd") || same_name(action, "MapBookmarkStore") ||
             same_name(action, "MapBookmarkRetrieve");
+        const bool track_key =
+            same_name(action, "TrackUnit") || same_name(action, "TrackUnitReverse");
+        if (same_name(action, "SaveGame")) {
+            chosen = BattleAction::save;
+            return;
+        }
+        if (same_name(action, "LoadGame")) {
+            chosen = BattleAction::load;
+            return;
+        }
         if ((state.battle_controls && same_name(binding, "F2Menu")) || filter_key || numbered_key ||
-            same_name(binding, "TogglePause") || same_name(binding, "SelectAllUnits") ||
-            same_name(binding, "ClearChat") || same_name(binding, "ToggleDamageBars") ||
+            track_key || same_name(binding, "TogglePause") ||
+            same_name(binding, "SelectAllUnits") || same_name(binding, "ClearChat") ||
+            same_name(binding, "ToggleDamageBars") ||
             (state.panel_root && state.panel_selection.count && unit_key)) {
             BattleGesture input(state);
             state.commands.state.desktop = &input.desktop;
-            if (filter_key && comma != std::string_view::npos) {
-                char line[500];
-                const std::size_t count = std::min(head.size(), sizeof line - 1);
-                std::memcpy(line, head.data(), count);
-                line[count] = '\0';
-                (void)ui::console::console_exec_typed_line(state.commands.state, line, 0);
-            } else {
-                state.pending_key = code;
-                state.hooks.dispatch_keys(&state);
-            }
+            state.pending_key = code;
+            state.hooks.dispatch_keys(&state);
             state.commands.state.desktop = nullptr;
             if (unit_key)
                 *state.report << binding << " mode " << +game.order_mode << '\n';
@@ -14343,7 +14392,7 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
             *state.report << "F2Menu closed at tick " << state.game.sim_tick << ".\n";
         }
     } else
-        apply_battle_input(state, event);
+        apply_battle_input(state, event, action);
     if (!battle.report.view().empty())
         messages.push_back(battle.report.str());
     battle.report.str({});
@@ -15269,7 +15318,8 @@ std::string check_match(
                 }
                 if (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)
                     keyboard.update(event.key, event.kind == MenuEvent::Kind::key);
-                apply_battle_input(*setup, event);
+                BattleAction chosen = BattleAction::none;
+                apply_battle_input(*setup, event, chosen);
                 ++next_input;
             }
             return done + advance_match(*setup, count - done, output);
