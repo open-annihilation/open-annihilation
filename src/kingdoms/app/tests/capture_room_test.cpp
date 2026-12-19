@@ -5,6 +5,9 @@
 // is the next unused recorded message. The ready-flag check uses the player
 // count KingdomsPlayerInfo stores in the low nibble.
 
+#include "lan.hpp"
+
+#include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
 #include "oa/kingdoms/netgame/lobby/seats.hpp"
@@ -24,6 +27,7 @@
 #include <iterator>
 #include <memory>
 #include <span>
+#include <sstream>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -34,6 +38,7 @@ namespace lobby = netgame::lobby;
 namespace records = netgame::records;
 namespace dplay = oa::netgame::dplay;
 
+constexpr uint8_t probe = 0x02;
 constexpr uint8_t chat = 0x05, loaded = 0x14, team = 0x15, colour_request = 0x16;
 constexpr uint8_t colour_reply = 0x17, speed = 0x18, roster = 0x1c, roster_ack = 0x1d;
 constexpr uint8_t setup = 0x1e, group_request = 0x1f, group_reply = 0x20, alliance = 0x21;
@@ -73,6 +78,8 @@ struct Filed {
     std::array<int, 256> count{};
     std::array<std::vector<std::vector<uint8_t>>, 256> host_sent;
     std::array<std::vector<std::vector<uint8_t>>, 256> guest_sent;
+    std::vector<std::vector<uint8_t>> host_pings;
+    std::vector<std::vector<uint8_t>> guest_pings;
     /// Named records in capture order, true when the host machine sent them.
     std::vector<std::pair<bool, std::vector<uint8_t>>> order;
 };
@@ -208,12 +215,20 @@ bool read_capture(const std::filesystem::path& path, Filed& filed) {
     }
     if (!found_host)
         return false;
+    constexpr uint8_t battle = 0x06;
+    bool loading = false;
     for (const auto& [source, record] : records) {
         if (record.empty())
             continue;
         const bool from_host = source == host_ip;
         const auto type = record[0];
         ++filed.count[type];
+        if (type == battle)
+            loading = false;
+        if (type == load_state)
+            loading = true;
+        if (type == probe && loading)
+            (from_host ? filed.host_pings : filed.guest_pings).push_back(record);
         if (!named_type(type))
             continue;
         (from_host ? filed.host_sent[type] : filed.guest_sent[type]).push_back(record);
@@ -313,7 +328,11 @@ struct Room {
         };
     }
 
-    uint32_t keep(std::span<const uint8_t> bytes) {
+    uint32_t keep(uint32_t to, std::span<const uint8_t> bytes) {
+        // A record addressed to this machine is already local. It is not a wire message.
+        const auto local = game.players[game.local_seat].directplay_id;
+        if (local != 0 && to == local)
+            return 1;
         sent.emplace_back(bytes.begin(), bytes.end());
         if (!bytes.empty() && bytes[0] == group_request)
             ++requests;
@@ -336,23 +355,24 @@ struct Room {
     void install() {
         delivery.queued = true;
         delivery.hooks.context = this;
-        delivery.hooks.directed = [](
-                                      void* ctx, uint32_t, uint32_t, std::span<const uint8_t> bytes
-                                  ) { return static_cast<Room*>(ctx)->keep(bytes); };
+        delivery.hooks.directed =
+            [](void* ctx, uint32_t, uint32_t to, std::span<const uint8_t> bytes) {
+                return static_cast<Room*>(ctx)->keep(to, bytes);
+            };
         delivery.hooks.enqueue = [](void* ctx, uint32_t, std::span<const uint8_t> bytes) {
-            return static_cast<Room*>(ctx)->keep(bytes);
+            return static_cast<Room*>(ctx)->keep(0, bytes);
         };
         delivery.hooks.flush = [](void*, uint32_t) {};
         delivery.hooks.progress = [](void*) -> uint8_t { return 0; };
         delivery.hooks.ready = [](void*, oa_ref32) -> uint8_t { return 1; };
         match.hooks.context = this;
         match.hooks.direct =
-            [](void* ctx, uint32_t, uint32_t, std::span<const uint8_t> bytes, records::Delivery) {
-                return static_cast<Room*>(ctx)->keep(bytes);
-            };
+            [](
+                void* ctx, uint32_t, uint32_t to, std::span<const uint8_t> bytes, records::Delivery
+            ) { return static_cast<Room*>(ctx)->keep(to, bytes); };
         match.hooks.broadcast =
             [](void* ctx, uint32_t, std::span<const uint8_t> bytes, records::Delivery) {
-                return static_cast<Room*>(ctx)->keep(bytes);
+                return static_cast<Room*>(ctx)->keep(0, bytes);
             };
         match.hooks.receive =
             [](
@@ -474,14 +494,10 @@ void play_host(const Filed& filed) {
     records::net_exchange_machine_group(room.match);
     OA_CHECK(room.sent.empty());
     room.occupy(1, mirrored, guest_id, setup_body(filed.guest_sent[setup][0]));
-    // A grouped guest does not make the host ask for a machine number. The
-    // capture has no host group request. The seat is ungrouped again before
-    // the guest's own requests arrive.
-    room.game.players[1].group = 1;
+    // A request addressed to this machine is dropped. The capture has no host group request.
     room.sent.clear();
     records::net_send_player_setup(room.match);
     accept_sent(room, tape, true, 1);
-    room.game.players[1].group = 0;
     room.sent.clear();
     lobby::net_forward_player_colour(room.game.players[1], -1, room.match.hooks);
     accept_sent(room, tape, true, 1);
@@ -648,6 +664,374 @@ void play_guest(const Filed& filed) {
     );
 }
 
+namespace app = oa::kingdoms::app;
+namespace video = oa::kingdoms::media::video;
+
+uint32_t send_loaded(void* owner) {
+    auto& room = *static_cast<app::LanRoom*>(owner);
+    uint32_t seed = 1;
+    const records::RosterHooks hooks{
+        .context = owner,
+        .player_info = [](void* context, oa_ref32 ref) -> const KingdomsPlayerInfo& {
+            return app::LoadProbe::info(
+                *static_cast<app::LanRoom*>(context), static_cast<uint8_t>(ref - 1)
+            );
+        }
+    };
+    return records::net_send_loaded_and_roster(
+        app::LoadProbe::delivery(room), app::LoadProbe::roster(room), seed, hooks
+    );
+}
+
+struct ClockBox {
+    double seconds{};
+};
+
+double clock_seconds(void* context) {
+    return static_cast<ClockBox*>(context)->seconds;
+}
+
+std::vector<std::vector<uint8_t>>
+of_type(const std::vector<std::vector<uint8_t>>& records, uint8_t type) {
+    std::vector<std::vector<uint8_t>> found;
+    for (const auto& record : records)
+        if (!record.empty() && record[0] == type)
+            found.push_back(record);
+    return found;
+}
+
+void keep_batch(std::vector<std::vector<uint8_t>>& saved, std::vector<std::vector<uint8_t>> batch) {
+    for (auto& record : batch)
+        saved.push_back(std::move(record));
+}
+
+int poll_until_type(
+    app::LanRoom& room, ClockBox& clock, uint8_t type, std::vector<std::vector<uint8_t>>& saved
+) {
+    for (int step = 0; step < 8; ++step) {
+        clock.seconds += 1.0;
+        if (!room.poll_load(&room, send_loaded))
+            return 0;
+        auto batch = app::LoadProbe::take_sent(room);
+        const bool found = std::any_of(batch.begin(), batch.end(), [&](const auto& record) {
+            return !record.empty() && record[0] == type;
+        });
+        keep_batch(saved, std::move(batch));
+        if (found)
+            return step + 1;
+    }
+    return 0;
+}
+
+void differ_setup(const uint8_t* built, const uint8_t* recorded) {
+    struct Field {
+        const char* name;
+        std::size_t at;
+        std::size_t size;
+    };
+
+    const Field fields[] = {
+        {"map_name", offsetof(KingdomsPlayerInfo, map_name), 16},
+        {"lobby_role", offsetof(KingdomsPlayerInfo, lobby_role), 1},
+        {"side", offsetof(KingdomsPlayerInfo, side), 1},
+        {"colour", offsetof(KingdomsPlayerInfo, colour), 1},
+        {"host", offsetof(KingdomsPlayerInfo, host), 1},
+        {"version", offsetof(KingdomsPlayerInfo, version), 2},
+        {"stored_mark", offsetof(KingdomsPlayerInfo, stored_mark), 1},
+        {"stored_text", offsetof(KingdomsPlayerInfo, stored_text), 8},
+        {"unit_modulus_low", offsetof(KingdomsPlayerInfo, unit_modulus_low), 2},
+        {"session_flags", offsetof(KingdomsPlayerInfo, session_flags), 1},
+        {"flags", offsetof(KingdomsPlayerInfo, flags), 1},
+        {"flags_hi", offsetof(KingdomsPlayerInfo, flags_hi), 1},
+    };
+    int differed = 0;
+    for (const auto& field : fields) {
+        if (std::memcmp(built + field.at, recorded + field.at, field.size) != 0) {
+            std::printf("setup field differs %s\n", field.name);
+            ++differed;
+        }
+    }
+    auto named_at = [&](std::size_t index) {
+        for (const auto& field : fields)
+            if (index >= field.at && index < field.at + field.size)
+                return true;
+        return false;
+    };
+    for (std::size_t index = 0; index < sizeof(KingdomsPlayerInfo); ++index) {
+        if (built[index] == recorded[index] || named_at(index))
+            continue;
+        std::printf("setup field differs offset %zu\n", index);
+        ++differed;
+    }
+    if (differed == 0)
+        std::printf("setup record matches\n");
+    OA_CHECK(differed == 0);
+}
+
+void compare_records(
+    const std::vector<std::vector<uint8_t>>& got,
+    const std::vector<std::vector<uint8_t>>& recorded,
+    const char* label
+) {
+    if (got.size() != recorded.size())
+        std::printf("mismatch %s count %zu recorded %zu\n", label, got.size(), recorded.size());
+    OA_CHECK(got.size() == recorded.size());
+    const auto count = std::min(got.size(), recorded.size());
+    for (std::size_t i = 0; i < count; ++i) {
+        if (got[i] != recorded[i]) {
+            std::printf("mismatch %s index %zu\n", label, i);
+            OA_CHECK(false);
+        }
+    }
+}
+
+/// The room's own loading calls, with the display clock under the test's control.
+void drive_side(const Filed& filed, bool hosting) {
+    const auto local_id = player_id(filed, hosting ? 0 : 1);
+    const auto remote_id = player_id(filed, hosting ? 1 : 0);
+    if (failed() || !local_id || !remote_id)
+        return;
+    std::ostringstream out;
+    app::LanRoom room(hosting, out);
+    app::LoadProbe::arm(room, local_id, remote_id);
+    if (!hosting)
+        app::LoadProbe::info(room, 1).host = 1;
+    const auto built = app::LoadProbe::take_sent(room);
+    const auto& recorded_setups = hosting ? filed.host_sent[setup] : filed.guest_sent[setup];
+    const std::vector<uint8_t>* first_built = nullptr;
+    for (const auto& record : built) {
+        if (!record.empty() && record[0] == setup) {
+            first_built = &record;
+            break;
+        }
+    }
+    OA_CHECK(first_built != nullptr);
+    OA_CHECK(!recorded_setups.empty());
+    if (first_built && !recorded_setups.empty()) {
+        if (first_built->size() != recorded_setups[0].size())
+            std::printf("setup field differs length\n");
+        OA_CHECK(first_built->size() == recorded_setups[0].size());
+        if (first_built->size() == recorded_setups[0].size())
+            differ_setup(first_built->data() + 1, recorded_setups[0].data() + 1);
+    }
+    const auto& peer_setup = hosting ? filed.guest_sent[setup] : filed.host_sent[setup];
+    if (!peer_setup.empty()) {
+        const auto& peer = peer_setup[0];
+        if (peer.size() == 1 + sizeof(KingdomsPlayerInfo)) {
+            const auto* info = peer.data() + 1;
+            char map_name[17]{};
+            std::memcpy(map_name, info + offsetof(KingdomsPlayerInfo, map_name), 16);
+            std::printf(
+                "load-barrier peer setup map %.16s role %u host %u colour %u version %u mark %u\n",
+                map_name,
+                info[offsetof(KingdomsPlayerInfo, lobby_role)],
+                info[offsetof(KingdomsPlayerInfo, host)],
+                info[offsetof(KingdomsPlayerInfo, colour)],
+                oa::netgame::load_u16(info + offsetof(KingdomsPlayerInfo, version)),
+                info[offsetof(KingdomsPlayerInfo, stored_mark)]
+            );
+        }
+        const auto accepted = app::LoadProbe::accept_record(room, peer);
+        std::printf("load-barrier accept recorded setup %d\n", accepted ? 1 : 0);
+        OA_CHECK(accepted);
+        auto corrupted = peer_setup[0];
+        if (corrupted.size() > 1 + offsetof(KingdomsPlayerInfo, version))
+            corrupted[1 + offsetof(KingdomsPlayerInfo, version)] ^= 0xff;
+        OA_CHECK(!app::LoadProbe::accept_record(room, corrupted));
+    }
+
+    app::LoadProbe::prepare_mission(room);
+    app::LoadProbe::mark_remote_loading(room);
+    app::LoadProbe::reach(room, app::LanStage::starting);
+    const auto started = room.start_loading();
+    if (!started.empty())
+        std::printf("load-barrier start %s\n", started.c_str());
+    OA_CHECK(started.empty());
+    app::LoadProbe::arm_name_finish(room);
+    app::LoadProbe::reach(room, app::LanStage::agreed);
+
+    ClockBox clock;
+    video::DisplayTables display{};
+    video::Countdowns timers{};
+    // The room reads this rate back from the display. The test does not convert the gate.
+    constexpr uint32_t match_rate = 30;
+    video::video_set_time_scale(
+        display, match_rate, timers, {.context = &clock, .seconds = clock_seconds}
+    );
+    OA_CHECK(display.time_scale == match_rate);
+    room.bind_load_clock(display, {.context = &clock, .seconds = clock_seconds});
+
+    const auto& recorded_loads =
+        hosting ? filed.host_sent[load_state] : filed.guest_sent[load_state];
+    std::vector<std::vector<uint8_t>> sent;
+    if (recorded_loads.empty() || recorded_loads[0].size() < 3) {
+        OA_CHECK(false);
+        return;
+    }
+    // The display has already run, so the first pass is due while every
+    // percentage is still zero. The test does not store a percentage first.
+    clock.seconds = 2.0;
+    OA_CHECK(room.poll_load(&room, send_loaded));
+    auto opening = app::LoadProbe::take_sent(room);
+    bool saw_opening = false;
+    for (const auto& record : opening) {
+        if (record.empty() || record[0] != load_state)
+            continue;
+        saw_opening = true;
+        OA_CHECK(record == recorded_loads[0]);
+    }
+    OA_CHECK(saw_opening);
+    keep_batch(sent, std::move(opening));
+    for (std::size_t index = 1; index < recorded_loads.size(); ++index) {
+        const auto& recorded = recorded_loads[index];
+        if (recorded.size() < 2) {
+            OA_CHECK(false);
+            return;
+        }
+        app::LoadProbe::set_progress(room, recorded[1]);
+        // One second of this display is its rate in scaled ticks. The gate is
+        // 60 of those ticks, so the next record appears on the second step.
+        const auto steps = poll_until_type(room, clock, load_state, sent);
+        if (steps != 2) {
+            std::printf("load-barrier no load-state for %02x steps %d\n", recorded[1], steps);
+            OA_CHECK(false);
+            return;
+        }
+    }
+    compare_records(of_type(sent, load_state), recorded_loads, "load-state");
+
+    const auto pings = of_type(sent, probe);
+    const auto& recorded_pings = hosting ? filed.host_pings : filed.guest_pings;
+    std::vector<std::vector<uint8_t>> zero_pings;
+    for (const auto& record : recorded_pings) {
+        if (record.size() == sizeof(records::wire::ClockMessage) &&
+            std::memcmp(record.data() + 1, "\0\0\0\0", 4) == 0)
+            zero_pings.push_back(record);
+    }
+    std::printf(
+        "load-barrier ping time word is the local clock sample; sent %zu zero-id recorded %zu\n",
+        pings.size(),
+        zero_pings.size()
+    );
+    OA_CHECK(pings.size() == recorded_loads.size());
+    OA_CHECK(zero_pings.size() == recorded_loads.size());
+    const auto ping_count = std::min(pings.size(), zero_pings.size());
+    for (std::size_t i = 0; i < ping_count; ++i) {
+        OA_CHECK(pings[i].size() == sizeof(records::wire::ClockMessage));
+        OA_CHECK(pings[i].size() == zero_pings[i].size());
+        if (pings[i].size() == zero_pings[i].size() && pings[i].size() >= 5) {
+            OA_CHECK(pings[i][0] == zero_pings[i][0]);
+            OA_CHECK(std::memcmp(pings[i].data() + 1, zero_pings[i].data() + 1, 4) == 0);
+        }
+    }
+
+    const auto names = of_type(sent, unit_names);
+    const auto& recorded_names =
+        hosting ? filed.host_sent[unit_names] : filed.guest_sent[unit_names];
+    std::vector<std::vector<uint8_t>> short_names;
+    int catalogue = 0;
+    for (const auto& record : recorded_names) {
+        if (record.size() == 3)
+            short_names.push_back(record);
+        else
+            ++catalogue;
+    }
+    // The loading pass repeats the short finish. The catalogue bodies, and the
+    // short finishes past the ones this drive sends, wait on the unit-name
+    // exchange. The drive marks that exchange finished before these polls.
+    OA_CHECK(catalogue == 13);
+    OA_CHECK(short_names.size() == (hosting ? std::size_t{26} : std::size_t{31}));
+    OA_CHECK(!names.empty());
+    OA_CHECK(names.size() < short_names.size());
+    for (const auto& record : names)
+        OA_CHECK(record.size() == 3);
+    for (std::size_t i = 0; i < names.size(); ++i)
+        OA_CHECK(names[i] == short_names[i]);
+    std::printf(
+        "load-barrier unit-names sent %zu; %zu short finishes and %d catalogue bodies wait on "
+        "the unit-name exchange\n",
+        names.size(),
+        short_names.size() - names.size(),
+        catalogue
+    );
+
+    app::LoadProbe::game(room).loaded_gate = OA_KINGDOMS_LOADED_GATE_BIT;
+    const auto mark = sent.size();
+    if (hosting) {
+        const auto roster_count = filed.host_sent[roster].size();
+        for (std::size_t i = 0; i < roster_count; ++i) {
+            OA_CHECK(room.poll_load(&room, send_loaded));
+            keep_batch(sent, app::LoadProbe::take_sent(room));
+        }
+        app::LoadProbe::game(room).loaded_ack[1] = 1;
+        app::LoadProbe::game(room).roster_ack[1] = 1;
+        OA_CHECK(room.poll_load(&room, send_loaded));
+        keep_batch(sent, app::LoadProbe::take_sent(room));
+        const std::vector<std::vector<uint8_t>> phase(
+            sent.begin() + static_cast<std::ptrdiff_t>(mark), sent.end()
+        );
+        compare_records(of_type(phase, roster), filed.host_sent[roster], "roster");
+        compare_records(of_type(phase, loaded), filed.host_sent[loaded], "loaded");
+    } else {
+        for (std::size_t i = 0; i < filed.guest_sent[loaded].size(); ++i) {
+            OA_CHECK(room.poll_load(&room, send_loaded));
+            keep_batch(sent, app::LoadProbe::take_sent(room));
+        }
+        const std::vector<std::vector<uint8_t>> phase(
+            sent.begin() + static_cast<std::ptrdiff_t>(mark), sent.end()
+        );
+        compare_records(of_type(phase, loaded), filed.guest_sent[loaded], "loaded");
+        if (!filed.host_sent[roster].empty()) {
+            app::LoadProbe::game(room).loaded_gate = 0;
+            app::LoadProbe::feed(room, filed.host_sent[roster][0]);
+            OA_CHECK(room.poll_load(&room, send_loaded));
+            const auto acks = of_type(app::LoadProbe::take_sent(room), roster_ack);
+            OA_CHECK(!acks.empty());
+            if (!acks.empty() && !filed.guest_sent[roster_ack].empty())
+                OA_CHECK(acks[0] == filed.guest_sent[roster_ack][0]);
+        }
+    }
+    for (const auto& record : sent)
+        OA_CHECK(record.empty() || (record[0] != reserved_loading && record[0] != file_record));
+    std::printf("load-barrier %s sent no 22 or 2e\n", hosting ? "host" : "guest");
+    std::printf(
+        "load-barrier %s loaded-recorded %zu\n",
+        hosting ? "host" : "guest",
+        (hosting ? filed.host_sent[loaded] : filed.guest_sent[loaded]).size()
+    );
+}
+
+void drive_load(const Filed& filed) {
+    std::printf(
+        "load-barrier admit not fed: the recording has no create-player image for that check\n"
+    );
+    drive_side(filed, true);
+    if (failed())
+        return;
+    drive_side(filed, false);
+    if (!failed())
+        std::printf("load-barrier capture ran\n");
+}
+
+void check_tail() {
+    std::ostringstream out;
+    app::LanRoom room(true, out);
+    app::LoadProbe::arm(room, 1, 2);
+    OA_CHECK(room.host_id() != -1);
+    OA_CHECK(room.load_screen_open());
+    OA_CHECK(room.close_load_screen());
+    OA_CHECK(!room.load_screen_open());
+    OA_CHECK(!room.creator_left());
+    constexpr uint8_t entering_bit = 0x80;
+    OA_CHECK((app::LoadProbe::info(room, 0).session_flags & entering_bit) != 0);
+    app::LoadProbe::note_link_failed(room);
+    const auto flags = app::LoadProbe::info(room, 0).session_flags;
+    OA_CHECK(!room.close_load_screen());
+    OA_CHECK(room.creator_left());
+    OA_CHECK(app::LoadProbe::info(room, 0).session_flags == flags);
+    std::printf("load-barrier tail flag and creator\n");
+}
+
 /// Session flags store the player count in the low nibble. A stale low bit is
 /// replaced, and the bit above that nibble stays. Only the host requests the
 /// start. Neither result sets the entering bit.
@@ -687,6 +1071,7 @@ void equal_map_keeps_its_flags() {
 int main() {
     ready_flags_store_the_count();
     equal_map_keeps_its_flags();
+    check_tail();
     if (failed())
         return oa::test::check_exit_status();
     const auto corpus = oa::test::kingdoms_corpus_directory();
@@ -718,6 +1103,9 @@ int main() {
     if (failed())
         return oa::test::check_exit_status();
     play_guest(host_file);
+    if (failed())
+        return oa::test::check_exit_status();
+    drive_load(host_file);
     if (!failed())
         std::printf("battle-room capture ran\n");
     return oa::test::check_exit_status();

@@ -52,7 +52,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-data-mutators 
   oa-base-text oa-kingdoms-present-model oa-kingdoms-sim-orders oa-kingdoms-sim-movement
   oa-kingdoms-present-view oa-kingdoms-sim-combat oa-kingdoms-sim-script
   oa-kingdoms-media-video oa-kingdoms-sim-map oa-kingdoms-sim-scenario oa-kingdoms-sim-economy
-  oa-kingdoms-netgame-lobby oa-kingdoms-netgame-records oa-kingdoms-netgame-match-status
+  oa-kingdoms-netgame-lobby oa-kingdoms-netgame-records oa-kingdoms-netgame-launch oa-kingdoms-netgame-match-status
   oa-kingdoms-netgame-session
   oa-netgame-socket oa-kingdoms-netgame-transport oa-kingdoms-core-net oa-kingdoms-sim-ai
   oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
@@ -159,6 +159,13 @@ if(BUILD_TESTING)
   target_include_directories(oa-kingdoms-app-loading PRIVATE src)
   target_link_libraries(oa-kingdoms-app-loading PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
   add_test(NAME kingdoms-app-loading COMMAND oa-kingdoms-app-loading)
+  add_executable(oa-kingdoms-app-capture-test tests/capture_room_test.cpp)
+  target_include_directories(oa-kingdoms-app-capture-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-capture-test PRIVATE
+    oa-kingdoms-app oa-kingdoms-media-video oa-kingdoms-netgame-lobby oa-netgame
+    oa-test-game-data oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-multiplayer-capture COMMAND oa-kingdoms-app-capture-test)
+  oa_kingdoms_corpus_tests(kingdoms-ui-multiplayer-capture)
   add_executable(oa-kingdoms-app-match-radar-test tests/match_radar_test.cpp)
   target_include_directories(oa-kingdoms-app-match-radar-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-match-radar-test PRIVATE oa-kingdoms-app

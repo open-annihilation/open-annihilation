@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Opening a Kingdoms network game from the battle room. The library is registered. The behaviour is
-// not in it yet.
+// The live settings of a Kingdoms network game.
 #pragma once
+
+#include "oa/kingdoms/ui/frontend/lobby.hpp"
 
 namespace oa::kingdoms::netgame::launch {
 
-/// Reports that this library is linked into the program.
+/// Returns the live network launch settings. The same block for the life of the process.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// The match report reads the name stored here. Nothing in the running game calls this yet.
+///
+/// @return the settings block
+[[nodiscard]] ui::frontend::FrontendMissionSetup* net_get_online_launch_block() noexcept;
 
 } // namespace oa::kingdoms::netgame::launch

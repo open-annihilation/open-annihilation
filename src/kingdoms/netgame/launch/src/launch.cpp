@@ -1,15 +1,19 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Opening a Kingdoms network game from the battle room. The library is registered. The behaviour is
-// not in it yet.
+// The live settings of a Kingdoms network game.
 
 #include "oa/kingdoms/netgame/launch.hpp"
 
 namespace oa::kingdoms::netgame::launch {
+namespace {
 
-bool module_present() noexcept {
-    return true;
+ui::frontend::FrontendMissionSetup launch_block{};
+
+} // namespace
+
+ui::frontend::FrontendMissionSetup* net_get_online_launch_block() noexcept {
+    return &launch_block;
 }
 
 } // namespace oa::kingdoms::netgame::launch

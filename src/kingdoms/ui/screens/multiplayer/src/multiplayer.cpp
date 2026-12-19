@@ -7,6 +7,7 @@
 #include "recordings.hpp"
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/netgame/records/setup_records.hpp"
+#include "oa/kingdoms/netgame/transport/receive.hpp"
 #include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/ui/frontend.hpp"
 #include "oa/kingdoms/ui/gui/anim_controls.hpp"
@@ -583,7 +584,7 @@ struct Screens::State {
                 &translations, store, session.language.c_str()
             ))
             frontend::not_implemented("menu translations");
-        wire.join_version_word = 17;
+        wire.join_version_word = static_cast<uint16_t>(netgame::transport::net_join_version_word());
         names.context = this;
         names.text = [](void* p) {
             return find(self(p).layers.front(), "Name")->edit_text.text.c_str();

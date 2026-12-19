@@ -19,6 +19,7 @@
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
 #include "oa/kingdoms/netgame/lobby/seats.hpp"
 #include "oa/kingdoms/ui/console/message_ring.hpp"
+#include "oa/kingdoms/netgame/match_status/reports.hpp"
 #include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
 #include "oa/kingdoms/netgame/records/status_records.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
@@ -27,16 +28,19 @@
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 #include "oa/netgame/socket/socket_host.hpp"
 #include "oa/netgame/transport/frame.hpp"
+#include "oa/netgame/transport/session.hpp"
 
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <vector>
 #include <cstring>
 #include <memory>
 #include <ostream>
 #include <span>
 #include <string_view>
+#include <thread>
 
 namespace oa::kingdoms::app {
 namespace {
@@ -64,6 +68,8 @@ constexpr uint8_t script_call = 0x0e, aim = 0x0f, fire = 0x10, activity = 0x11, 
 constexpr uint8_t loaded = 0x14, positions = 0x1c, positions_ack = 0x1d;
 constexpr uint8_t load_state = 0x26, unit_names = 0x2d;
 constexpr int32_t network_mission = 3;
+// Scaled display ticks between load samples. The scale is the display's rate.
+constexpr uint32_t load_clock_step = 0x3c;
 constexpr uint8_t player_count_mask = 0x0f;
 constexpr int32_t joining = 2;
 constexpr char map[] = "abnar's terrace";
@@ -93,6 +99,7 @@ std::string hex_bytes(std::span<const uint8_t> bytes) {
 
 /// Owns the socket, send channels and the current peer's receive ring until close.
 struct LanRoom::Room : MatchState {
+    friend class LoadProbe;
     bool hosting{};
     std::ostream& out;
     sock::Host socket{};
@@ -110,6 +117,7 @@ struct LanRoom::Room : MatchState {
     const netgame::match_status::UnitStreamHooks* stream{};
     uint16_t commander_type{}, commander_slot{};
     records::UnitNameExchange names{delivery, selected.header, setups};
+    records::TransferSession files{delivery, 0, {}, {}};
     // The local unit directory bounds the two lists for this installed game.
     std::array<std::vector<records::UnitName>, 2> keys{};
     wire::Condenser condenser{};
@@ -130,8 +138,16 @@ struct LanRoom::Room : MatchState {
 
     bool connected{};
     bool failed{};
+    bool hold_wire{};
+    bool load_screen{true};
+    bool creator_left{};
     lobby::ColourOwners owners{};
-    uint32_t began{}, load_poll{};
+    uint32_t began{};
+    uint32_t load_stamp{};
+    const media::video::DisplayTables* load_display{};
+    media::video::ClockHooks load_clock{};
+    std::vector<std::vector<uint8_t>> sent_records;
+    std::vector<std::vector<uint8_t>> inbox;
     uint32_t send_time{};
     size_t consumed{};
     bool have_setup{}, have_colour{};
@@ -338,6 +354,13 @@ struct LanRoom::Room : MatchState {
 
     /// Queues a directed or broadcast record on the channel for its recipient.
     uint32_t queue(uint32_t from, uint32_t to, std::span<const uint8_t> bytes) {
+        // A record addressed to this machine is already local. It is not put on the wire.
+        if (local_id && to == local_id)
+            return 1;
+        if (hold_wire) {
+            sent_records.emplace_back(bytes.begin(), bytes.end());
+            return 1;
+        }
         auto& channel = to == wire::broadcast_destination_id
                             ? broadcast
                             : (to == local_id ? local_channel : directed);
@@ -438,6 +461,20 @@ struct LanRoom::Room : MatchState {
 
     bool expired() { return sock::host_now_ms(&socket) - began >= wait_ms; }
 
+    /// One loading sample when the display clock has reached the next step.
+    /// A clock that is not bound yet leaves the stamp alone.
+    void sample_load_clock() {
+        if (selected.header.kind != network_mission || !load_display || !load_clock.seconds)
+            return;
+        const auto now = media::video::video_scale_display_clock(*load_display, load_clock);
+        if (static_cast<int32_t>(now - load_stamp) < static_cast<int32_t>(load_clock_step))
+            return;
+        load_stamp = now;
+        records::net_broadcast_load_state(delivery);
+        records::net_send_ping(match);
+        netgame::match_status::core_step_countdown_timer(nullptr, false, {});
+    }
+
     /// Unit creation and attachment messages belong to the sending seat's pool.
     bool remote_slot(uint16_t slot) const {
         const auto& seat = game.players[remote];
@@ -529,6 +566,18 @@ struct LanRoom::Room : MatchState {
 
     /// The ring owns its own copy. Dispatch can reuse the session packet for a reply.
     size_t read_record(std::span<uint8_t> bytes, KingdomsNetSession& net) {
+        if (!inbox.empty()) {
+            auto message = std::move(inbox.front());
+            inbox.erase(inbox.begin());
+            if (message.empty() || message.size() > bytes.size() || !accept(message)) {
+                failed = true;
+                return 0;
+            }
+            net.receive_from = remote_id;
+            net.receive_to = local_id;
+            std::memcpy(bytes.data(), message.data(), message.size());
+            return message.size();
+        }
         const uint8_t* data{};
         uint16_t length{};
         // The host can append both commander records to its last loaded
@@ -562,7 +611,7 @@ struct LanRoom::Room : MatchState {
                (ring.count || consumed == ring.copy_size);
     }
 
-    bool unpack(std::span<const uint8_t> frame) {
+    bool store_frame(std::span<const uint8_t> frame) {
         wire::UnpackOutcome outcome{};
         if (transport::net_unpack_received_frame(
                 ring, frame, 0, remote_id, local_id, false, outcome
@@ -570,17 +619,19 @@ struct LanRoom::Room : MatchState {
             outcome != wire::UnpackOutcome::unpacked)
             return false;
         consumed = wire::frame_header_bytes;
-        return ring.copy_size == frame.size() && drain();
+        return ring.copy_size == frame.size();
     }
 
-    /// Resumes a pending frame before taking another one from the socket.
-    bool receive() {
-        if (ring.count)
-            return drain();
+    /// Queues socket bytes without dispatching them. The loading pass sends first.
+    bool take_frame() {
+        if (ring.count || !inbox.empty())
+            return true;
+        if (hold_wire)
+            return true;
         if (stream && incoming.saved_length) {
             const auto length = incoming.saved_length;
             incoming.saved_length = 0;
-            return unpack({incoming.saved_frame, length});
+            return store_frame({incoming.saved_frame, length});
         }
         sock::host_pump(&socket, pump_ms);
         auto size = static_cast<uint32_t>(packet.size());
@@ -625,7 +676,24 @@ struct LanRoom::Room : MatchState {
             incoming.saved_length = size;
             return true;
         }
-        return unpack({packet.data(), size});
+        return store_frame({packet.data(), size});
+    }
+
+    /// Resumes a pending frame before taking another one from the socket.
+    bool receive() {
+        if (!take_frame())
+            return false;
+        if (ring.count)
+            return drain();
+        return !failed;
+    }
+
+    /// Dispatches records queued ahead of this loading pass.
+    bool dispatch_loaded() {
+        if (inbox.empty() && !ring.count)
+            return !failed;
+        records::net_dispatch_records(match);
+        return !failed && !match.malformed && inbox.empty();
     }
 
     /// A defeated player can leave the last silhouette fading on this machine.
@@ -900,8 +968,10 @@ std::string LanRoom::start_loading() {
         const auto& state = *static_cast<Room*>(context);
         return mission && mission == state.game.mission ? state.selected.after_kingdom : 0;
     };
+    // The percentages are still clear. The bound clock is already a step
+    // behind, so this pass sends 0% before the start and entering settings.
+    r.sample_load_clock();
     r.began = sock::host_now_ms(&r.socket);
-    records::net_broadcast_load_state(r.delivery);
     own.session_flags = lobby::net_ready_session_flags(
         own.session_flags, static_cast<uint8_t>(r.game.player_count), r.hosting
     );
@@ -984,30 +1054,32 @@ int32_t LanRoom::host_id() const {
 bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
     auto& r = *room;
     auto& g = r.game;
+    namespace tick = sim::core::tick;
     const bool first = stage() == LanStage::agreed;
     if (first) {
         r.stage = LanStage::loading;
         r.began = sock::host_now_ms(&r.socket);
     }
-    if (stage() != LanStage::loading || r.expired() || !r.receive()) {
+    if (stage() != LanStage::loading || r.expired() || !r.take_frame()) {
         r.failed = true;
         return false;
     }
-    // The loading loop repeats the barrier until acknowledged. A peer
-    // still loading when the first 14 arrives cannot yet mark us loaded.
-    constexpr uint32_t load_poll_ms = 200;
-    const auto now = sock::host_now_ms(&r.socket);
-    if (first || now - r.load_poll >= load_poll_ms ||
-        (g.loaded_ack[r.remote] && (!r.hosting || g.roster_ack[r.remote]))) {
+    // The loaded announcement waits until no file transfer is still open.
+    if (!(g.loaded_gate & tick::loaded_gate_open_bit) &&
+        !records::net_any_file_slot_pending(r.files.slots))
         app::poll_load(g, owner, send);
-        r.load_poll = now;
+    if (r.selected.header.kind == network_mission) {
+        if (!r.load_display || !r.load_clock.seconds)
+            records::not_implemented("load clock");
+        r.sample_load_clock();
+        if (!r.dispatch_loaded())
+            return false;
+        records::net_send_unit_name_list(r.names);
+        records::net_service_pending_file_slots(r.files);
     }
-    const bool complete = (g.loaded_gate & sim::core::tick::loaded_gate_ready_bit) != 0;
-    if (complete)
-        records::net_broadcast_load_state(r.delivery);
     if (!r.flush())
         return false;
-    if (complete) {
+    if (g.loaded_gate & tick::loaded_gate_ready_bit) {
         // Progress is a periodic display sample. Only the acknowledged
         // roster and loaded records control the gate.
         r.stage = LanStage::loaded;
@@ -1015,7 +1087,43 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
               << g.loaded_ack[r.guest_seat] << " starts " << +g.players[r.host_seat].roster_flag
               << ' ' << +g.players[r.guest_seat].roster_flag << '\n';
     }
+    if (!records::net_any_file_slot_pending(r.files.slots))
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
     return true;
+}
+
+void LanRoom::bind_load_clock(
+    const media::video::DisplayTables& display, media::video::ClockHooks clock
+) {
+    room->load_display = &display;
+    room->load_clock = clock;
+    // This clock starts with the match. Leave the stamp one step behind so
+    // the first loading pass is due before a percentage is stored.
+    if (clock.seconds) {
+        const auto now = media::video::video_scale_display_clock(display, clock);
+        room->load_stamp = now - load_clock_step;
+    }
+}
+
+bool LanRoom::close_load_screen() {
+    auto& r = *room;
+    if (r.selected.header.kind == network_mission && host_id() == -1) {
+        r.out << "The other Kingdoms player left the game.\n";
+        r.creator_left = true;
+        r.load_screen = false;
+        return false;
+    }
+    r.info[r.local].session_flags = static_cast<uint8_t>(r.info[r.local].session_flags | entering);
+    r.load_screen = false;
+    return true;
+}
+
+bool LanRoom::load_screen_open() const {
+    return room->load_screen;
+}
+
+bool LanRoom::creator_left() const {
+    return room->creator_left;
 }
 
 void LanRoom::send_ping() {
@@ -1200,6 +1308,118 @@ std::string exchange_lan_setup(
             return error;
     }
     return {};
+}
+
+void LoadProbe::arm(LanRoom& room, uint32_t local, uint32_t remote) {
+    auto& r = *room.room;
+    r.local_id = local;
+    r.remote_id = remote;
+    r.hold_wire = true;
+    // The socket open installs this identity. The probe does not open a socket.
+    oa::netgame::WireRules rules{};
+    if (netgame::session::fill_wire_rules(rules))
+        oa::netgame::session::session_use_rules(&r.connection, rules);
+    r.game.player_count = 0;
+    const lobby::RosterHooks hooks{
+        .context = &r,
+        .info_for = LanRoom::Room::info_for,
+        .set_status = lobby::set_status<LanRoom::Room::info_for>,
+        .mission_kind = [](void* context, oa_ref32) {
+            const auto& header = static_cast<LanRoom::Room*>(context)->selected.header;
+            return static_cast<uint32_t>(oa::data::mission_bind::campaign_kind(&header));
+        }
+    };
+    for (const auto slot : {LanRoom::Room::local, LanRoom::Room::remote}) {
+        auto& seat = r.game.players[slot];
+        seat.player_info = static_cast<oa_ref32>(slot + 1);
+        const auto controller =
+            slot == LanRoom::Room::local ? records::setup_seat_rules.status_local : mirrored;
+        lobby::net_init_named_seat(
+            r.game, slot, static_cast<int8_t>(controller), -1, nullptr, nullptr, hooks
+        );
+        seat.directplay_id = slot == LanRoom::Room::local ? local : remote;
+        const char* name = slot == LanRoom::Room::local ? (r.hosting ? host_name : guest_name)
+                                                        : (r.hosting ? guest_name : host_name);
+        std::memcpy(seat.name, name, std::strlen(name) + 1);
+        ++r.game.player_count;
+    }
+    r.send_setup();
+}
+
+void LoadProbe::reach(LanRoom& room, LanStage stage) {
+    room.room->stage = stage;
+}
+
+void LoadProbe::mark_remote_loading(LanRoom& room) {
+    auto& r = *room.room;
+    r.info[LanRoom::Room::remote].session_flags =
+        static_cast<uint8_t>(r.info[LanRoom::Room::remote].session_flags | entering);
+    r.game.players[LanRoom::Room::remote].load_flag = static_cast<uint16_t>(
+        r.game.players[LanRoom::Room::remote].load_flag | OA_KINGDOMS_LOAD_MARK
+    );
+}
+
+bool LoadProbe::accept_record(LanRoom& room, std::span<const uint8_t> bytes) {
+    return !bytes.empty() && room.room->accept(bytes);
+}
+
+void LoadProbe::feed(LanRoom& room, std::span<const uint8_t> bytes) {
+    room.room->inbox.emplace_back(bytes.begin(), bytes.end());
+}
+
+std::vector<std::vector<uint8_t>> LoadProbe::take_sent(LanRoom& room) {
+    auto sent = std::move(room.room->sent_records);
+    room.room->sent_records.clear();
+    return sent;
+}
+
+void LoadProbe::set_progress(LanRoom& room, uint8_t percent) {
+    auto& g = room.room->game;
+    g.map_load_percent = percent;
+    g.terrain_load_percent = percent;
+    g.plot_load_percent = percent;
+    g.unit_load_percent = percent;
+    g.wreck_load_percent = percent;
+    g.path_setup_percent = percent;
+    g.load_percent = percent;
+    g.start_percent = percent;
+    g.texture_percent = percent;
+}
+
+void LoadProbe::arm_name_finish(LanRoom& room) {
+    auto& r = *room.room;
+    r.names.active = true;
+    r.names.list.local_id = r.local_id;
+    r.names.list.checksum_ack[LanRoom::Room::remote] = 1;
+    r.setups[LanRoom::Room::remote].role = OA_KINGDOMS_NET_ROLE_NAMES;
+}
+
+void LoadProbe::note_link_failed(LanRoom& room) {
+    room.room->failed = true;
+}
+
+KingdomsGame& LoadProbe::game(LanRoom& room) {
+    return room.room->game;
+}
+
+KingdomsPlayerInfo& LoadProbe::info(LanRoom& room, uint8_t seat) {
+    return room.room->info[seat];
+}
+
+records::RecordSession& LoadProbe::delivery(LanRoom& room) {
+    return room.room->delivery;
+}
+
+records::StartRoster& LoadProbe::roster(LanRoom& room) {
+    return room.room->roster;
+}
+
+void LoadProbe::prepare_mission(LanRoom& room) {
+    room.room->selected.after_kingdom = 1;
+    room.room->info[LanRoom::Room::local].flags = static_cast<uint8_t>(
+        room.room->info[LanRoom::Room::local].flags &
+        static_cast<uint8_t>(~OA_KINGDOMS_INFO_RANDOM_START)
+    );
 }
 
 } // namespace oa::kingdoms::app

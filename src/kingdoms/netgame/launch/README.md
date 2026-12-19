@@ -1,7 +1,19 @@
-# Opening a Kingdoms network game from the battle room
+# Opening a Kingdoms network game
 
-Opening a Kingdoms network game from the battle room. The library is registered. The behaviour is not in it yet.
+The live settings of a Kingdoms network game.
 
 Target `oa-kingdoms-netgame-launch`, header `oa/kingdoms/netgame/launch.hpp`, namespace `oa::kingdoms::netgame::launch`.
 
-`module_present` reports that the library is linked. The test `kingdoms-netgame-launch` checks that.
+`net_get_online_launch_block` returns the settings block for the network game. It is the same block for the life of the process. The match report is the reader of the name in that block. No running game calls it yet.
+
+Loading progress is sent by the battle room on the display clock, not by a helper in this module.
+
+The room's close checks that the host is still present, sets the local entering flag, and clears its own load-screen flag. These steps of that close are not done:
+
+- ending the unit-name exchange
+- destroying the file-transfer slots
+- the three calls after the entering flag: sending the player setup again, the session step that follows it, and stopping the playing samples
+- the three clock fields stored with that flag
+- the LoadScreen panel. The loading dialog's destructor closes its own panel on a different path
+
+The test `kingdoms-netgame-launch` checks that the block stays one allocation of the recorded size.

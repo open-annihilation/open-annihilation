@@ -12861,7 +12861,15 @@ std::string ui_start_match_loading(Setup& setup, std::ostream& out) {
                 out << (player.index ? "," : "") << game.loaded_ack[player.index];
         out << ", gate " << +game.loaded_gate << '\n';
     }
+    // The stamp is still clear. A display that has already run sends 0% on
+    // this pass, before the load writes a percentage.
+    if (setup.room)
+        setup.hooks.sleep(setup.hooks.context, 0);
+    if (!setup.load_failure.empty())
+        return std::string(setup.load_failure);
     tick::sim_time_match_load(game, setup.clock, 0, setup.start, setup.hooks);
+    if (setup.room && !setup.room->close_load_screen() && setup.load_failure.empty())
+        setup.load_failure = "CREATOR_WENT_AWAY";
     if (game.plot_load_percent == 100)
         out << "Terrain loaded: " << setup.terrain.tile_set.count << " sections, "
             << setup.terrain.plots.size() << " plots, " << setup.terrain.sight_words.size()
@@ -14810,6 +14818,7 @@ std::string check_match(
     setup->sound_device = sound_device;
     if (lan) {
         setup->room = lan;
+        lan->bind_load_clock(setup->display, {.seconds = elapsed});
         setup->rules = lan->settings();
         // The host publishes the god appearance time in its player setup.
         // Map scripts can still cancel the schedule during mission setup.

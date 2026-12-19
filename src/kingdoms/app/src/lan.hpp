@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 
 #include <iosfwd>
@@ -11,13 +12,16 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::data::defs_units {
 struct UnitTable;
 }
 
 namespace oa::kingdoms::netgame::records {
+struct RecordSession;
 struct Session;
+struct StartRoster;
 struct StatusVictory;
 } // namespace oa::kingdoms::netgame::records
 
@@ -139,6 +143,18 @@ class LanRoom {
         const netgame::records::Session& events,
         const netgame::records::StatusVictory& victory
     );
+    /// Samples the display clock on each loading pass. The rate is the display's own scale.
+    /// @param display active display, kept for the rest of the load
+    /// @param clock elapsed-seconds source
+    void
+    bind_load_clock(const media::video::DisplayTables& display, media::video::ClockHooks clock);
+    /// Finishes the load screen once the gate is open.
+    /// @return false when the advertising machine has already left
+    [[nodiscard]] bool close_load_screen();
+    /// @return true until the load screen has been closed
+    [[nodiscard]] bool load_screen_open() const;
+    /// @return true when the advertising machine left before the load screen closed
+    [[nodiscard]] bool creator_left() const;
     /// @return the stage reached by both the connection and room controls
     [[nodiscard]] LanStage stage() const;
     /// @return the current compatible row, or null if there is no selection
@@ -155,6 +171,45 @@ class LanRoom {
 
     struct Room;
     std::unique_ptr<Room> room;
+    friend class LoadProbe;
+};
+
+/// Drives the room's own loading calls from a recording. The match does not use it.
+class LoadProbe {
+  public:
+
+    /// Installs the two seats and the room's send path without opening a peer socket.
+    /// @param room host or guest room
+    /// @param local this machine's player id
+    /// @param remote the other machine's player id
+    static void arm(LanRoom& room, uint32_t local, uint32_t remote);
+    /// Moves the room to a stage the loader can enter.
+    static void reach(LanRoom& room, LanStage stage);
+    /// Marks the other seat as having started to load.
+    static void mark_remote_loading(LanRoom& room);
+    /// Asks the room's own admission check to judge one recorded record.
+    /// @return the room's decision
+    [[nodiscard]] static bool accept_record(LanRoom& room, std::span<const uint8_t> bytes);
+    /// Queues one recorded record for the next load pass to dispatch.
+    static void feed(LanRoom& room, std::span<const uint8_t> bytes);
+    /// Takes the records the room queued, then clears that list.
+    [[nodiscard]] static std::vector<std::vector<uint8_t>> take_sent(LanRoom& room);
+    /// Stores one progress value in every input the load sample reads.
+    static void set_progress(LanRoom& room, uint8_t percent);
+    /// Replies with a finished name list on later loading passes.
+    static void arm_name_finish(LanRoom& room);
+    /// Marks the connection failed so the host id is no longer available.
+    static void note_link_failed(LanRoom& room);
+    /// @return the match the room is loading
+    [[nodiscard]] static KingdomsGame& game(LanRoom& room);
+    /// @return one seat's published settings
+    [[nodiscard]] static KingdomsPlayerInfo& info(LanRoom& room, uint8_t seat);
+    /// @return the delivery services the loaded announcement uses
+    [[nodiscard]] static netgame::records::RecordSession& delivery(LanRoom& room);
+    /// @return the host's start assignment
+    [[nodiscard]] static netgame::records::StartRoster& roster(LanRoom& room);
+    /// Marks the mission selected and leaves start positions in seat order.
+    static void prepare_mission(LanRoom& room);
 };
 
 /// Hosts or joins a two-player game through guest readiness.
