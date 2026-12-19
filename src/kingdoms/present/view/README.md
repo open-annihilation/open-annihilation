@@ -22,6 +22,12 @@ can clamp to a negative limit on a small map. The
 `kingdoms-present-view-placement` test checks both moves and both clamps.
 The interface toolkit handles cursor visibility. Without a cursor service,
 show and hide leave visibility unchanged.
+`render_center_view_on_last_report` glides the view to the unit of the
+oldest report not yet visited, skipping reports with no unit, a unit beyond
+the pool or a dead unit, and marks that report visited and current. Once
+every report is visited it starts them again. The view goes to the unit's
+pixel column and row without its height. `kingdoms-present-view-02` checks
+both routines.
 The camera uses the match's origin and target, two focus references and a
 temporary hold position. Each tick it follows a held point, a tracked
 shot or a live unit, in that order. The camera moves halfway toward

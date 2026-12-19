@@ -3472,12 +3472,12 @@ int main() {
     OA_CHECK(network_speed_floor == 1);
     OA_CHECK(stall_grace_seconds == 20);
     const auto pending = not_implemented_routines();
-    OA_CHECK(pending.size() == 7);
+    OA_CHECK(pending.size() == 6);
     check_visibility();
     check_radius_scan();
     for (std::string_view name : pending) {
         OA_CHECK(name != "net_mark_respawn_wait" && name != "net_clear_respawn_wait");
-        OA_CHECK(name != "net_apply_unit_state");
+        OA_CHECK(name != "net_apply_unit_state" && name != "net_send_speed");
         OA_CHECK(name != "net_tick_player_status" && name != "net_check_finish_clock");
     }
     check_finish();

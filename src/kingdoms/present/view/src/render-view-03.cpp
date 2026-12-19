@@ -474,7 +474,6 @@ void restore_view(
 
 std::span<const std::string_view> projection_not_implemented() noexcept {
     static constexpr std::string_view names[] = {
-        "render_center_view_on_message_unit",
         "render_center_view_on_commander",
     };
     return names;

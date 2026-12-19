@@ -5129,9 +5129,7 @@ void check_playfield() {
 } // namespace
 
 int main() {
-    constexpr std::string_view expected[] = {
-        "render_center_view_on_message_unit", "render_center_view_on_commander"
-    };
+    constexpr std::string_view expected[] = {"render_center_view_on_commander"};
     OA_CHECK(std::ranges::equal(view::projection_not_implemented(), expected));
     OA_CHECK(services::timer_slot_count == 10);
     check_playfield();

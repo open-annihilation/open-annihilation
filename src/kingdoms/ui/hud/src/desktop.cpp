@@ -289,6 +289,21 @@ void mark_visible(Desktop& desktop) {
     );
 }
 
+KingdomsUnit* next_unvisited_unit(Desktop& desktop) {
+    const auto unvisited = [](const KingdomsUnit& unit) {
+        return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 &&
+               (unit.flags & (walk::grouped_mark | walk::extra_mark)) == 0;
+    };
+    for (int pass = 0; pass < 2; ++pass) {
+        for (auto& unit : local_units(desktop))
+            if (unvisited(unit))
+                return &unit;
+        if (pass == 0)
+            clear_cycle_marks(desktop);
+    }
+    return nullptr;
+}
+
 int32_t count_selected(const Desktop& desktop) {
     const auto units = local_units(desktop);
     return selection::count_where(units.data(), static_cast<uint32_t>(units.size()), selected);

@@ -9885,6 +9885,7 @@ void bind_player_status(Setup& setup) {
 void battle_unit_command(
     ui::console::CommandContext& command, const ui::console::CommandLine& line
 );
+void battle_self_destruct(ui::console::CommandContext& command, const ui::console::CommandLine&);
 
 /// Supplies the live command, seat and desktop to numbered squad and bookmark actions.
 template <auto Action>
@@ -10024,6 +10025,96 @@ void render_cycle_focus_unit(ui::console::CommandContext& command, bool backward
         *state.report << "Tracking slot " << next->slot_index << '\n';
 }
 
+/// The launch, mission, labels and message list a speed change uses.
+records::SpeedHooks speed_hooks(Setup& state) {
+    records::SpeedHooks hooks{};
+    hooks.context = &state;
+    // The engine never starts from an online launch that fixes the speed.
+    hooks.online_speed_fixed = [](void*) { return false; };
+    hooks.mission_kind = [](void* owner) {
+        auto& active = match(owner);
+        return active.hooks.session_kind(owner, active.game.mission);
+    };
+    hooks.lookup_text = [](void* owner, const char* key) -> const char* {
+        auto& pieces = match(owner).pieces.hooks;
+        return pieces.lookup_text(pieces.context, key);
+    };
+    hooks.post_text =
+        [](void* owner, const char* line, uint32_t kind, uint32_t code, uint8_t seat) {
+            auto& pieces = match(owner).pieces.hooks;
+            pieces.post_text(pieces.context, line, kind, code, seat);
+        };
+    return hooks;
+}
+
+/// Raises or lowers the game speed by one step and tells the other players.
+///
+/// Nothing changes while both developer switches are on, or when the local
+/// seat's player record is marked open. The speed stays within 0 through 20.
+void battle_step_speed(ui::console::CommandContext& command, int32_t step) {
+    constexpr int32_t slowest = 0, fastest = 20;
+    auto& state = match(command.hooks.context);
+    if (command.developer && command.breaks)
+        return;
+    const auto& seat = state.game.players[state.game.local_seat];
+    if (seat.occupied && seat.player_info &&
+        (player_info(&state, seat.player_info)->flags_hi & OA_KINGDOMS_INFO_HI_OPEN))
+        return;
+    const int32_t target = state.speed.target;
+    if (step > 0 ? target >= fastest : target <= slowest)
+        return;
+    records::net_send_speed(*command.session, state.speed, target + step, true, speed_hooks(state));
+    *state.report << "Game speed " << state.speed.target << " at tick " << state.game.sim_tick
+                  << ".\n";
+}
+
+/// Centres on the local player's next unit not yet visited and marks it.
+///
+/// The units then on screen are marked visited too, so later presses move on
+/// to units elsewhere.
+void move_to_next_unit(ui::console::CommandContext& command) {
+    namespace walk = sim::core::walk;
+    auto& desktop = *command.desktop;
+    auto& state = match(command.hooks.context);
+    auto& game = state.game;
+    auto* unit = ui::hud::next_unvisited_unit(desktop);
+    if (unit == nullptr)
+        return;
+    const uint16_t slot = unit->slot_index;
+    static_assert(sizeof game.block_after_plot_count == sizeof slot);
+    std::memcpy(game.block_after_plot_count, &slot, sizeof slot);
+    constexpr int32_t glide = 1;
+    present::view::render_center_view_on_point(
+        game, {unit->pos_x, unit->pos_y, unit->pos_z}, glide, state.view_radar
+    );
+    state.hooks.list_units(state.hooks.context);
+    ui::hud::mark_visible(desktop);
+    unit->flags = (unit->flags & ~walk::extra_mark) | walk::grouped_mark;
+    *state.report << "Next unit slot " << slot << " at tick " << game.sim_tick << ".\n";
+}
+
+/// Glides to the unit of the next report and says which report it was.
+void move_to_last_report(ui::console::CommandContext& command) {
+    auto& state = match(command.hooks.context);
+    auto& game = state.game;
+    present::view::ReportViewHooks hooks{};
+    hooks.place.context = &state.view_radar;
+    hooks.place.place_view =
+        [](void* context, KingdomsGame& active, int32_t x, int32_t y, int32_t aim) {
+            present::view::render_set_view_or_target(
+                active, x, y, aim, *static_cast<const present::view::ViewRadarHooks*>(context)
+            );
+        };
+    present::view::render_center_view_on_last_report(
+        game, {state.slots.data(), state.slots.size()}, hooks
+    );
+    constexpr uint8_t current = 0x20;
+    for (const auto& message : game.messages)
+        if (message.tag & current)
+            *state.report << "Report unit slot " << message.code << " at tick " << game.sim_tick
+                          << ".\n";
+}
+
 /// Binds the installed computer profile to the same filters, seats and command table as play.
 void bind_profile(Setup& setup) {
     namespace profile = sim::ai::profile;
@@ -10100,6 +10191,34 @@ void bind_profile(Setup& setup) {
     setup.commands.handlers[track_back] = [](console::CommandContext& command,
                                              const console::CommandLine&) {
         render_cycle_focus_unit(command, true);
+    };
+    constexpr size_t self_destruct = 5, last_report = 17, next_unit = 18, scorecard = 26,
+                     faster = 28, slower = 29;
+    setup.commands.handlers[self_destruct] = battle_self_destruct;
+    setup.commands.handlers[last_report] = [](console::CommandContext& command,
+                                              const console::CommandLine&) {
+        move_to_last_report(command);
+    };
+    setup.commands.handlers[next_unit] = [](console::CommandContext& command,
+                                            const console::CommandLine&) {
+        move_to_next_unit(command);
+    };
+    setup.commands.handlers[scorecard] = [](console::CommandContext& command,
+                                            const console::CommandLine&) {
+        constexpr uint16_t scorecard_shown = 0x8;
+        auto& active = match(command.hooks.context);
+        active.game.link_flags = static_cast<uint16_t>(active.game.link_flags ^ scorecard_shown);
+        *active.report << "Scorecard "
+                       << ((active.game.link_flags & scorecard_shown) ? "on" : "off") << " at tick "
+                       << active.game.sim_tick << ".\n";
+    };
+    setup.commands.handlers[faster] = [](console::CommandContext& command,
+                                         const console::CommandLine&) {
+        battle_step_speed(command, 1);
+    };
+    setup.commands.handlers[slower] = [](console::CommandContext& command,
+                                         const console::CommandLine&) {
+        battle_step_speed(command, -1);
     };
     setup.commands.handlers[toggle_pause] = [](console::CommandContext& command,
                                                const console::CommandLine&) {
@@ -11040,6 +11159,10 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             const auto& pieces = match(owner).pieces.hooks;
             pieces.post_text(pieces.context, line, channel, flags, seat);
         };
+    setup.session.hooks.speed = [](void* owner, uint8_t speed, int32_t send) {
+        auto& state = match(owner);
+        records::net_send_speed(state.delivery, state.speed, speed, send != 0, speed_hooks(state));
+    };
     setup.session.hooks.builder =
         [](void* owner, KingdomsUnit* source, KingdomsUnit& subject, int32_t mode) {
             complete_product(owner, source, &subject, mode);
@@ -13588,6 +13711,42 @@ void battle_unit_command(
     (void)battle_unit_input(input, &line);
 }
 
+/// Starts or cancels self-destruct for the selected local units.
+///
+/// When any selected unit is already counting down, every countdown stops.
+/// Otherwise each selected unit is ordered to self-destruct, and the message
+/// list says so.
+void battle_self_destruct(ui::console::CommandContext& command, const ui::console::CommandLine&) {
+    auto& input = BattleGesture::from(command.desktop->hooks.context);
+    auto& state = input.state;
+    std::array<KingdomsUnit*, max_seat_units> chosen{};
+    orders::SelectedUnits selected{chosen.data(), static_cast<uint32_t>(chosen.size()), 0};
+    auto pieces = state.pieces;
+    pieces.issue_tables = &input.world.tables;
+    pieces.issue_hooks = &input.issue;
+    pieces.collected = &input.collected;
+    pieces.local_units = &input.selected;
+    pieces.crt_seed = &input.dispatch.crt_seed;
+    pieces.hooks.fill_selected =
+        [](void* owner, void* output, orders::OrderPieceHooks::AppendSelected append) {
+            namespace walk = sim::core::walk;
+            auto& active = match(owner);
+            const auto& seat = active.game.players[active.game.local_seat];
+            if (seat.units_begin > seat.units_end || seat.units_end >= active.slots.size())
+                records::not_implemented("local unit range");
+            for (auto slot = seat.units_begin; slot <= seat.units_end; ++slot) {
+                auto& unit = active.slots[slot];
+                const uint32_t flags = unit.flags;
+                if ((flags & OA_KINGDOMS_UNIT_ALIVE) && !(flags & orders::k_order_held) &&
+                    (flags & walk::selected_mark))
+                    append(output, &unit);
+            }
+        };
+    orders::sim_order_self_destruct(0, selected, pieces);
+    *state.report << "SelfDestruct for " << selected.count << " selected at tick "
+                  << state.game.sim_tick << ".\n";
+}
+
 } // namespace
 
 /// Updates the hover position when the playfield has the pointer again.
@@ -13680,6 +13839,14 @@ static void apply_battle_input(Setup& state, const MenuEvent& event, BattleActio
             same_name(action, "MapBookmarkRetrieve");
         const bool track_key =
             same_name(action, "TrackUnit") || same_name(action, "TrackUnitReverse");
+        // The developer keys run only in developer mode; the console refuses them otherwise.
+        const bool family_key =
+            same_name(action, "SelfDestruct") || same_name(action, "IncreaseSpeed") ||
+            same_name(action, "DecreaseSpeed") || same_name(action, "NetScorecard") ||
+            same_name(action, "MoveToNextUnit") || same_name(action, "MoveToLastReport") ||
+            (action.size() > 5 && same_name(action.substr(0, 5), "Debug")) ||
+            same_name(action, "CopyUnitToClipboard") || same_name(action, "CutUnitToClipboard") ||
+            same_name(action, "PasteUnitFromClipboard");
         if (same_name(action, "SaveGame")) {
             chosen = BattleAction::save;
             return;
@@ -13689,7 +13856,7 @@ static void apply_battle_input(Setup& state, const MenuEvent& event, BattleActio
             return;
         }
         if ((state.battle_controls && same_name(binding, "F2Menu")) || filter_key || numbered_key ||
-            track_key || same_name(binding, "TogglePause") ||
+            track_key || family_key || same_name(binding, "TogglePause") ||
             same_name(binding, "SelectAllUnits") || same_name(binding, "ClearChat") ||
             same_name(binding, "ToggleDamageBars") ||
             (state.panel_root && state.panel_selection.count && unit_key)) {

@@ -14,7 +14,7 @@ Keep one `StatusState` per match. Supply the search named by `KingdomsGame::ai_s
 
 `speed_low`, `speed_high` and `network_speed_floor` are the speed limits. `stall_grace_seconds` is the added seconds.
 
-`not_implemented_routines()` lists the outstanding speed, timeout, radar and session operations. The session update still needs a longer local name and four replacement user words.
+`not_implemented_routines()` lists the outstanding timeout, radar and session operations. The speed change, `net_send_speed`, is in the records library. The session update still needs a longer local name and four replacement user words.
 
 `kingdoms-netgame-match-status` checks the deadline, panel and removal order, path budgets, phase samples, seat changes, radar and send sequence, and the exact amounts shared. It also checks the speed and timeout values and the differences in session updates.
 

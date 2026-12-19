@@ -112,12 +112,12 @@ def main():
         "OA screen oa_pad_hud scale 1000", "Selected local units: 1.",
         timeout=180, without=("Selected local units: 0.",),
     )
-    # The d-pad's right arrow opens the pad screen without selecting. The
-    # monarch control would select the king and the view would follow him away
-    # from the click.
+    # The d-pad's down arrow gives no Kingdoms command, so it opens the pad
+    # screen without selecting or moving the view. The monarch control and the
+    # next-unit arrow would move the view away from the click.
     check(
         command, "pad add",
-        fixed_start() + wait + [pad("right"), click(256, 185), None, hold(*ADD), click(256, 185)],
+        fixed_start() + wait + [pad("down"), click(256, 185), None, hold(*ADD), click(256, 185)],
         None,
         "OA screen oa_pad_hud scale 1000", "Selected local units: 0.",
         timeout=180,

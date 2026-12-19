@@ -190,6 +190,13 @@ Requests carry a terminated name. Data packets always occupy 522 bytes,
 including the last packet. A receiver uses the first total and writes the
 file only on an exact match. A rejection ends loading.
 
+`net_send_speed` stores a game speed from 0 to 20 (at least 1 in a network
+game), shows it in the message list and, for a local change while the match
+is in play, broadcasts it in the pause record with its first byte set. A
+received speed is stored and shown without being sent again. The match
+supplies the mission kind, the label text, the message list and whether an
+online launch fixes the speed.
+
 `kingdoms-netgame-records-transfers` exercises these operations and the
 shared bit streams and traffic counters. The display samples every 30
 ticks and uses the received count for both packet rates.

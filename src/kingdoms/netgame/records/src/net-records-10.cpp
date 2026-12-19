@@ -239,6 +239,58 @@ void net_broadcast_pause_toggle(RecordSession& session) {
     );
 }
 
+void net_send_speed(
+    RecordSession& session,
+    sim::core::commands::GameSpeed& speed,
+    int32_t value,
+    bool send,
+    const SpeedHooks& hooks
+) {
+    constexpr int32_t slowest = 0, fastest = 20, normal = 10, network_slowest = 1;
+    constexpr int32_t network_game = 3, in_play = 3;
+    constexpr uint8_t speed_record = 0x18, chat_kind = 2, chat_seat = 10;
+    const auto required = [](auto hook, const char* name) {
+        if (!hook)
+            not_implemented(name);
+        return hook;
+    };
+    value = std::clamp(value, slowest, fastest);
+    if (send && required(hooks.online_speed_fixed, "core_launched_from_boneyards")(hooks.context))
+        return;
+    if (required(hooks.mission_kind, "sim_mission_first_dword")(hooks.context) == network_game &&
+        value < network_slowest)
+        value = network_slowest;
+    if (value == speed.target)
+        return;
+    const auto lookup = required(hooks.lookup_text, "boneyards_lookup_sorted_string");
+    char line[100]{};
+    const int32_t step = value - normal;
+    if (step == 0)
+        std::snprintf(line, sizeof line, "%s", lookup(hooks.context, "Game Speed Normal"));
+    else
+        std::snprintf(
+            line,
+            sizeof line,
+            "%s  %c%d\n",
+            lookup(hooks.context, "Game Speed"),
+            step < 1 ? ' ' : '+',
+            static_cast<int>(step)
+        );
+    required(hooks.post_text, "net_handle_chat")(hooks.context, line, chat_kind, 0, chat_seat);
+    speed.live = value;
+    speed.target = value;
+    auto& game = session.game;
+    if (game.match_phase != in_play || !send)
+        return;
+    const wire::PairMessage message{speed_record, 1, static_cast<uint8_t>(value)};
+    const auto sender = seat_lookup::first_machine_player_id<KingdomsPlayer, TransferSeatAccess>(
+        transfer_seats(game), transfer_seat_rules
+    );
+    net_broadcast_guaranteed(
+        session, sender, std::bit_cast<std::array<uint8_t, sizeof(message)>>(message)
+    );
+}
+
 void net_confirm_reject_code_9(
     Session& session, uint8_t enabled, int32_t selected, int32_t choice, const RejectHooks& hooks
 ) {

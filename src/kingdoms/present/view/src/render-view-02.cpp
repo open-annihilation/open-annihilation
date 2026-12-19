@@ -248,6 +248,63 @@ void render_center_view_on_point(
     );
 }
 
+namespace {
+constexpr uint8_t report_visited = 0x10, report_current = 0x20;
+
+/// Drops one mark from every kept report.
+void clear_report_mark(KingdomsGame& game, uint8_t mark) noexcept {
+    for (auto& message : game.messages)
+        message.tag = static_cast<uint8_t>(message.tag & ~mark);
+}
+} // namespace
+
+uint32_t render_center_view_on_message_unit(
+    KingdomsGame& game, std::span<const KingdomsUnit> units, const ReportViewHooks& hooks
+) {
+    constexpr uint32_t count = OA_KINGDOMS_MESSAGE_COUNT;
+    constexpr uint32_t stride = sizeof(KingdomsUnit);
+    const uint32_t newest = game.ring_write;
+    for (uint32_t index = game.ring_read; index != newest;) {
+        if (index >= count)
+            not_implemented("report index");
+        auto& message = game.messages[index];
+        const uint16_t code = message.code;
+        if (!(message.tag & report_visited) && code != 0) {
+            const uint32_t begin = game.unit_array_begin;
+            const uint32_t ref = begin + code * stride;
+            if (ref != 0 && ref >= begin && ref <= game.unit_array_end) {
+                if (code >= units.size())
+                    not_implemented("report unit");
+                const auto& unit = units[code];
+                if (unit.flags & OA_KINGDOMS_UNIT_ALIVE) {
+                    message.tag =
+                        static_cast<uint8_t>(message.tag | report_visited | report_current);
+                    if (!hooks.shift)
+                        not_implemented("map_shift_point_by_half_map");
+                    const auto column =
+                        static_cast<int16_t>(static_cast<uint32_t>(unit.pos_x) >> 16);
+                    const auto row = static_cast<int16_t>(static_cast<uint32_t>(unit.pos_z) >> 16);
+                    hooks.shift(game, column, row, 1, hooks.place);
+                    return 1;
+                }
+            }
+        }
+        if (++index == count)
+            index = 0;
+    }
+    return 0;
+}
+
+void render_center_view_on_last_report(
+    KingdomsGame& game, std::span<const KingdomsUnit> units, const ReportViewHooks& hooks
+) {
+    clear_report_mark(game, report_current);
+    if (render_center_view_on_message_unit(game, units, hooks))
+        return;
+    clear_report_mark(game, report_visited);
+    (void)render_center_view_on_message_unit(game, units, hooks);
+}
+
 void render_shake_view(KingdomsGame& game, uint32_t& seed) noexcept {
     if (!game.shake_enabled)
         return;

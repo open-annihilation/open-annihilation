@@ -18,6 +18,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -3660,12 +3661,472 @@ void reject() {
 }
 } // namespace seat_checks
 
-/// Run the local control, colour, pause and rejection cases.
+namespace speed_checks {
+using namespace oa::kingdoms;
+
+// Reference cases, generated: set vkkzwpgjxv, 12 cases. Do not edit by hand.
+enum SendSpeedBuffer : int8_t {
+    send_speed_speed,
+    send_speed_game,
+    send_speed_online,
+    send_speed_label
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SendSpeedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SendSpeedCase {
+    const char* name{};
+    SendSpeedRef object{};
+    int32_t value{};
+    uint32_t send{};
+    int32_t speed_target{};
+    int32_t speed_live{};
+    int32_t game_match_phase{};
+    uint8_t online_fixed{};
+    SendSpeedRef game_pointer{};
+    SendSpeedRef online_pointer{};
+    uint32_t online_ready{};
+    bool online_ready_written{};
+    uint32_t online_ready_after{};
+    /// Index into send_speed_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into send_speed_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SendSpeedCase send_speed_cases[] = {
+    {"raise one",
+     {send_speed_speed, 0},
+     11,
+     1u,
+     10,
+     10,
+     3,
+     0u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     0u,
+     false,
+     0,
+     0,
+     2,
+     0,
+     6},
+    {"back to normal",
+     {send_speed_speed, 0},
+     10,
+     1u,
+     9,
+     9,
+     3,
+     0u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     0u,
+     false,
+     0,
+     2,
+     2,
+     6,
+     6},
+    {"slower",
+     {send_speed_speed, 0},
+     7,
+     1u,
+     8,
+     8,
+     3,
+     0u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     0u,
+     false,
+     0,
+     4,
+     2,
+     12,
+     6},
+    {"received",
+     {send_speed_speed, 0},
+     12,
+     0u,
+     10,
+     10,
+     3,
+     0u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     0u,
+     false,
+     0,
+     6,
+     2,
+     18,
+     3},
+    {"not in play",
+     {send_speed_speed, 0},
+     12,
+     1u,
+     10,
+     10,
+     1,
+     0u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     0u,
+     false,
+     0,
+     8,
+     2,
+     21,
+     4},
+    {"unchanged",
+     {send_speed_speed, 0},
+     10,
+     1u,
+     10,
+     5,
+     3,
+     0u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     0u,
+     false,
+     0,
+     10,
+     0,
+     25,
+     2},
+    {"above fastest",
+     {send_speed_speed, 0},
+     25,
+     1u,
+     19,
+     19,
+     3,
+     0u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     0u,
+     false,
+     0,
+     10,
+     2,
+     27,
+     6},
+    {"below slowest",
+     {send_speed_speed, 0},
+     -2,
+     1u,
+     3,
+     3,
+     3,
+     0u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     0u,
+     false,
+     0,
+     12,
+     2,
+     33,
+     6},
+    {"network floor",
+     {send_speed_speed, 0},
+     0,
+     1u,
+     3,
+     3,
+     3,
+     0u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     0u,
+     false,
+     0,
+     14,
+     2,
+     39,
+     6},
+    {"online fixed",
+     {send_speed_speed, 0},
+     12,
+     1u,
+     10,
+     10,
+     3,
+     1u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     0u,
+     false,
+     0,
+     16,
+     0,
+     45,
+     1},
+    {"online ready",
+     {send_speed_speed, 0},
+     12,
+     1u,
+     10,
+     10,
+     3,
+     1u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     1u,
+     false,
+     0,
+     16,
+     2,
+     46,
+     6},
+    {"online received",
+     {send_speed_speed, 0},
+     12,
+     0u,
+     10,
+     10,
+     3,
+     1u,
+     {send_speed_game, 0},
+     {send_speed_online, 0},
+     0u,
+     false,
+     0,
+     18,
+     2,
+     52,
+     3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SendSpeedChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SendSpeedChange send_speed_changes[] = {
+    {send_speed_speed, 20, 0x0b}, {send_speed_speed, 24, 0x0b}, {send_speed_speed, 20, 0x0a},
+    {send_speed_speed, 24, 0x0a}, {send_speed_speed, 20, 0x07}, {send_speed_speed, 24, 0x07},
+    {send_speed_speed, 20, 0x0c}, {send_speed_speed, 24, 0x0c}, {send_speed_speed, 20, 0x0c},
+    {send_speed_speed, 24, 0x0c}, {send_speed_speed, 20, 0x14}, {send_speed_speed, 24, 0x14},
+    {send_speed_speed, 20, 0x00}, {send_speed_speed, 24, 0x00}, {send_speed_speed, 20, 0x01},
+    {send_speed_speed, 24, 0x01}, {send_speed_speed, 20, 0x0c}, {send_speed_speed, 24, 0x0c},
+    {send_speed_speed, 20, 0x0c}, {send_speed_speed, 24, 0x0c},
+};
+
+enum SendSpeedCalled : uint8_t {
+    send_speed_calls_launched,
+    send_speed_calls_kind,
+    send_speed_calls_lookup,
+    send_speed_calls_chat,
+    send_speed_calls_sender,
+    send_speed_calls_broadcast
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SendSpeedCall {
+    SendSpeedCalled called{};
+    uint8_t argument_count{};
+    SendSpeedRef arguments[4]{};
+    SendSpeedRef result{};
+};
+
+inline constexpr SendSpeedCall send_speed_calls[] = {
+    {send_speed_calls_launched, 0, {}, {-1, 0}},
+    {send_speed_calls_kind, 1, {{-1, 0}}, {-1, 1}},
+    {send_speed_calls_lookup, 1, {{-3, 0}}, {send_speed_label, 0}},
+    {send_speed_calls_chat, 4, {{-2, 0}, {-1, 2}, {-1, 0}, {-1, 10}}, {-1, 0}},
+    {send_speed_calls_sender, 2, {{-2, 0}, {-1, 3}}, {-1, 77}},
+    {send_speed_calls_broadcast, 3, {{-1, 77}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {send_speed_calls_launched, 0, {}, {-1, 0}},
+    {send_speed_calls_kind, 1, {{-1, 0}}, {-1, 1}},
+    {send_speed_calls_lookup, 1, {{-3, 0}}, {send_speed_label, 0}},
+    {send_speed_calls_chat, 4, {{-2, 0}, {-1, 2}, {-1, 0}, {-1, 10}}, {-1, 0}},
+    {send_speed_calls_sender, 2, {{-2, 0}, {-1, 3}}, {-1, 77}},
+    {send_speed_calls_broadcast, 3, {{-1, 77}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {send_speed_calls_launched, 0, {}, {-1, 0}},
+    {send_speed_calls_kind, 1, {{-1, 0}}, {-1, 1}},
+    {send_speed_calls_lookup, 1, {{-3, 0}}, {send_speed_label, 0}},
+    {send_speed_calls_chat, 4, {{-2, 0}, {-1, 2}, {-1, 0}, {-1, 10}}, {-1, 0}},
+    {send_speed_calls_sender, 2, {{-2, 0}, {-1, 3}}, {-1, 77}},
+    {send_speed_calls_broadcast, 3, {{-1, 77}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {send_speed_calls_kind, 1, {{-1, 0}}, {-1, 1}},
+    {send_speed_calls_lookup, 1, {{-3, 0}}, {send_speed_label, 0}},
+    {send_speed_calls_chat, 4, {{-2, 0}, {-1, 2}, {-1, 0}, {-1, 10}}, {-1, 0}},
+    {send_speed_calls_launched, 0, {}, {-1, 0}},
+    {send_speed_calls_kind, 1, {{-1, 0}}, {-1, 1}},
+    {send_speed_calls_lookup, 1, {{-3, 0}}, {send_speed_label, 0}},
+    {send_speed_calls_chat, 4, {{-2, 0}, {-1, 2}, {-1, 0}, {-1, 10}}, {-1, 0}},
+    {send_speed_calls_launched, 0, {}, {-1, 0}},
+    {send_speed_calls_kind, 1, {{-1, 0}}, {-1, 1}},
+    {send_speed_calls_launched, 0, {}, {-1, 0}},
+    {send_speed_calls_kind, 1, {{-1, 0}}, {-1, 1}},
+    {send_speed_calls_lookup, 1, {{-3, 0}}, {send_speed_label, 0}},
+    {send_speed_calls_chat, 4, {{-2, 0}, {-1, 2}, {-1, 0}, {-1, 10}}, {-1, 0}},
+    {send_speed_calls_sender, 2, {{-2, 0}, {-1, 3}}, {-1, 77}},
+    {send_speed_calls_broadcast, 3, {{-1, 77}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {send_speed_calls_launched, 0, {}, {-1, 0}},
+    {send_speed_calls_kind, 1, {{-1, 0}}, {-1, 1}},
+    {send_speed_calls_lookup, 1, {{-3, 0}}, {send_speed_label, 0}},
+    {send_speed_calls_chat, 4, {{-2, 0}, {-1, 2}, {-1, 0}, {-1, 10}}, {-1, 0}},
+    {send_speed_calls_sender, 2, {{-2, 0}, {-1, 3}}, {-1, 77}},
+    {send_speed_calls_broadcast, 3, {{-1, 77}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {send_speed_calls_launched, 0, {}, {-1, 0}},
+    {send_speed_calls_kind, 1, {{-1, 0}}, {-1, 3}},
+    {send_speed_calls_lookup, 1, {{-3, 0}}, {send_speed_label, 0}},
+    {send_speed_calls_chat, 4, {{-2, 0}, {-1, 2}, {-1, 0}, {-1, 10}}, {-1, 0}},
+    {send_speed_calls_sender, 2, {{-2, 0}, {-1, 3}}, {-1, 77}},
+    {send_speed_calls_broadcast, 3, {{-1, 77}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {send_speed_calls_launched, 0, {}, {-1, 1}},
+    {send_speed_calls_launched, 0, {}, {-1, 1}},
+    {send_speed_calls_kind, 1, {{-1, 0}}, {-1, 1}},
+    {send_speed_calls_lookup, 1, {{-3, 0}}, {send_speed_label, 0}},
+    {send_speed_calls_chat, 4, {{-2, 0}, {-1, 2}, {-1, 0}, {-1, 10}}, {-1, 0}},
+    {send_speed_calls_sender, 2, {{-2, 0}, {-1, 3}}, {-1, 77}},
+    {send_speed_calls_broadcast, 3, {{-1, 77}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {send_speed_calls_kind, 1, {{-1, 0}}, {-1, 1}},
+    {send_speed_calls_lookup, 1, {{-3, 0}}, {send_speed_label, 0}},
+    {send_speed_calls_chat, 4, {{-2, 0}, {-1, 2}, {-1, 0}, {-1, 10}}, {-1, 0}},
+};
+// End of reference cases vkkzwpgjxv.
+
+/// The message line and record each case handed on, as the program's call log shows them.
+struct SpeedSent {
+    const char* line{};
+    std::array<uint8_t, 3> record{};
+};
+
+constexpr SpeedSent send_speed_sent[] = {
+    {"Spd  +1\n", {0x18, 1, 0x0b}},
+    {"Nrm", {0x18, 1, 0x0a}},
+    {"Spd   -3\n", {0x18, 1, 0x07}},
+    {"Spd  +2\n", {}},
+    {"Spd  +2\n", {}},
+    {nullptr, {}},
+    {"Spd  +10\n", {0x18, 1, 0x14}},
+    {"Spd   -10\n", {0x18, 1, 0x00}},
+    {"Spd   -9\n", {0x18, 1, 0x01}},
+    {nullptr, {}},
+    {"Spd  +2\n", {0x18, 1, 0x0c}},
+    {"Spd  +2\n", {}},
+};
+static_assert(std::size(send_speed_sent) == std::size(send_speed_cases));
+
+/// Store, announce and send each requested speed in the order the program does.
+void send() {
+    constexpr uint32_t sender_id = 77;
+    for (std::size_t index = 0; index != std::size(send_speed_cases); ++index) {
+        const auto& row = send_speed_cases[index];
+        const auto calls = std::span(send_speed_calls).subspan(row.first_call, row.call_count);
+
+        struct Fake {
+            std::span<const SendSpeedCall> calls;
+            std::size_t next{};
+            bool online{};
+            std::string line{};
+            std::vector<uint8_t> record{};
+            uint32_t sender{};
+
+            /// The next expected call, checked against the program's order.
+            const SendSpeedCall& expect(SendSpeedCalled called) {
+                OA_CHECK(next < calls.size());
+                const auto& call = calls[std::min(next, calls.size() - 1)];
+                OA_CHECK(call.called == called);
+                ++next;
+                return call;
+            }
+        } fake{calls};
+
+        // The launch test passes only when the launch, the online byte and a zero ready word agree.
+        fake.online = !calls.empty() && calls[0].called == send_speed_calls_launched &&
+                      calls[0].result.offset != 0 && row.online_fixed != 0 && row.online_ready == 0;
+        KingdomsGame game{};
+        game.match_phase = row.game_match_phase;
+        game.send_enable = 1;
+        game.players[0].occupied = 1;
+        game.players[0].status = 1;
+        game.players[0].directplay_id = sender_id;
+        RecordSession session{game};
+        session.queued = true;
+        session.hooks.context = &fake;
+        session.hooks.flush = [](void*, uint32_t) {};
+        session.hooks.enqueue = [](void* context, uint32_t id, std::span<const uint8_t> packet) {
+            auto& f = *static_cast<Fake*>(context);
+            (void)f.expect(send_speed_calls_sender);
+            const auto& call = f.expect(send_speed_calls_broadcast);
+            OA_CHECK(call.arguments[0].offset == id);
+            OA_CHECK(call.arguments[2].offset == static_cast<int64_t>(packet.size()));
+            f.record.assign(packet.begin(), packet.end());
+            f.sender = id;
+            return 1u;
+        };
+        sim::core::commands::GameSpeed speed{};
+        speed.target = row.speed_target;
+        speed.live = row.speed_live;
+        const auto before = speed;
+        SpeedHooks hooks{};
+        hooks.context = &fake;
+        hooks.online_speed_fixed = [](void* context) {
+            auto& f = *static_cast<Fake*>(context);
+            (void)f.expect(send_speed_calls_launched);
+            return f.online;
+        };
+        hooks.mission_kind = [](void* context) {
+            auto& f = *static_cast<Fake*>(context);
+            return static_cast<int32_t>(f.expect(send_speed_calls_kind).result.offset);
+        };
+        hooks.lookup_text = [](void* context, const char* key) {
+            auto& f = *static_cast<Fake*>(context);
+            (void)f.expect(send_speed_calls_lookup);
+            // The program's lookup answered with the case's label: these two words.
+            return std::string_view(key) == "Game Speed Normal" ? "Nrm" : "Spd";
+        };
+        hooks.post_text =
+            [](void* context, const char* line, uint32_t kind, uint32_t code, uint8_t seat) {
+                auto& f = *static_cast<Fake*>(context);
+                const auto& call = f.expect(send_speed_calls_chat);
+                OA_CHECK(call.arguments[1].offset == kind);
+                OA_CHECK(call.arguments[2].offset == code);
+                OA_CHECK(call.arguments[3].offset == seat);
+                f.line = line;
+            };
+        net_send_speed(session, speed, row.value, row.send != 0, hooks);
+        OA_CHECK(fake.next == calls.size());
+        auto expected = before;
+        auto* bytes = reinterpret_cast<uint8_t*>(&expected);
+        for (const auto& change :
+             std::span(send_speed_changes).subspan(row.first_change, row.change_count))
+            bytes[change.offset] = change.value;
+        OA_CHECK(std::memcmp(&expected, &speed, sizeof speed) == 0);
+        const auto& sent = send_speed_sent[index];
+        OA_CHECK(fake.line == (sent.line ? sent.line : ""));
+        const bool broadcast = sent.record[0] != 0;
+        OA_CHECK(fake.record.size() == (broadcast ? 3u : 0u));
+        if (broadcast)
+            OA_CHECK(std::ranges::equal(fake.record, sent.record));
+    }
+}
+} // namespace speed_checks
+
+/// Run the local control, colour, pause, speed and rejection cases.
 void test_seats() {
     seat_checks::toggle();
     seat_checks::logo();
     seat_checks::select_seat();
     seat_checks::pause();
+    speed_checks::send();
     seat_checks::reject();
 }
 

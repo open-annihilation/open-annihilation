@@ -242,6 +242,16 @@ void clear_cycle_marks(Desktop& desktop);
 /// @param[in,out] desktop screen list and unit pool
 void mark_visible(Desktop& desktop);
 
+/// Finds the local player's first live unit that the unit cycle has not visited.
+///
+/// A unit with either cycle mark is passed over. When every live local unit
+/// carries one, the marks are removed from all live units and the search
+/// runs once more.
+///
+/// @param[in,out] desktop battle display with the local player and unit pool
+/// @return the unit, or null when the local player has no live unit
+[[nodiscard]] KingdomsUnit* next_unvisited_unit(Desktop& desktop);
+
 /// Counts selected live units in the local player's range, ignoring excluded units.
 ///
 /// @param desktop battle display with the local player and unit pool

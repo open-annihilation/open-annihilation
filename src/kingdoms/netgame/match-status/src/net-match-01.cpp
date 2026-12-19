@@ -28,7 +28,6 @@ constexpr float reserve = 0.5f;
 constexpr float share_rate = 0.01f;
 
 constexpr const char* pending[] = {
-    "net_send_speed",
     "net_drop_stalled_player",
     "refresh_radar_map",
     "match_plot_visible_units",

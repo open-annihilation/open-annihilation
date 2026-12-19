@@ -136,6 +136,40 @@ void render_center_view_on_point(
     KingdomsGame& game, sim::map::CellPoint point, int32_t glide, const ViewRadarHooks& hooks
 );
 
+/// Moves the view to a report's unit.
+struct ReportViewHooks {
+    /// Moves the view or its glide target to a pixel column and row. Null is fatal.
+    decltype(&sim::map::map_shift_point_by_half_map) shift{sim::map::map_shift_point_by_half_map};
+    /// Where the moved view is placed.
+    sim::map::ViewShiftHooks place{};
+};
+
+/// Glides the view to the unit of the oldest report not yet visited.
+///
+/// The reports from the oldest kept to the newest are tried in turn. A report
+/// already visited, one that names no unit, one whose unit lies outside the
+/// match's units and one whose unit is dead are passed over. The first other
+/// one is marked visited and current, and the view glides to its unit's pixel
+/// column and row, without the unit's height.
+/// @param[in,out] game the report list and the view
+/// @param units match unit slots from unit_array_begin, including inactive slots
+/// @param hooks the view move
+/// @return 1 when the view moved, 0 when no report qualified
+uint32_t render_center_view_on_message_unit(
+    KingdomsGame& game, std::span<const KingdomsUnit> units, const ReportViewHooks& hooks
+);
+
+/// Moves to the next report's unit, starting the reports again once all are visited.
+///
+/// No report stays current. When no report is left unvisited, every report
+/// is marked unvisited and the search runs again.
+/// @param[in,out] game the report list and the view
+/// @param units match unit slots from unit_array_begin, including inactive slots
+/// @param hooks the view move
+void render_center_view_on_last_report(
+    KingdomsGame& game, std::span<const KingdomsUnit> units, const ReportViewHooks& hooks
+);
+
 /// Applies the active shake, drawing once per axis before reducing its lifetime.
 /// @param[in,out] game match holding the camera and shake parameters
 /// @param[in,out] seed state shared with the match's other 15-bit draws

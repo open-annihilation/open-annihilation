@@ -46,7 +46,9 @@ clearing the five blip and five highlight sequences and freeing their archive.
 The display must supply `RadarHooks::release_pictures`. The
 `kingdoms-ui-hud-radar-selection` test checks cleanup with and without an
 archive, drag selection through the order dispatcher, and control groups
-over the local seat's units.
+over the local seat's units. `next_unvisited_unit` finds the local player's
+first live unit without either cycle mark, removing the marks from every
+live unit and searching once more when all carry one.
 
 `ui_hud_draw_messages` walks the newest entries of the match’s message ring in reading order. The limit counts entries before filtering. The display wraps a private copy of each message, leaves space for a sender logo and advances 18 pixels per nonempty line. The text service supplies the locked interface and font, and the battle display supplies the logo and font slot.
 

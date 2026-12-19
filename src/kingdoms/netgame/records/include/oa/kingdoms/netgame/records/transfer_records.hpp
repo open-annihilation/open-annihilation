@@ -84,6 +84,40 @@ void net_set_local_and_periodic_seat(
 /// @param[in,out] session match and delivery state
 void net_broadcast_pause_toggle(RecordSession& session);
 
+/// What a speed change reads and announces besides the session.
+struct SpeedHooks {
+    void* context{};
+    /// True when an online launch fixes the speed, so a local key cannot send one. Null is fatal.
+    bool (*online_speed_fixed)(void*){};
+    /// The current mission's kind; 3 is a network game. Null is fatal.
+    int32_t (*mission_kind)(void*){};
+    /// The displayed text for a label. Null is fatal.
+    const char* (*lookup_text)(void*, const char* key){};
+    /// Adds a line to the message list. Null is fatal.
+    void (*post_text)(void*, const char* line, uint32_t kind, uint32_t code, uint8_t seat){};
+};
+
+/// Stores a new game speed, announces it and, when asked, tells the other players.
+///
+/// The speed is held to 0 through 20, and to at least 1 in a network game.
+/// When asked to send and an online launch fixes the speed, nothing changes.
+/// An unchanged speed does nothing. Otherwise the message list shows
+/// "Game Speed Normal" at 10, or "Game Speed" with a signed step from 10, and
+/// both the target and the live speed take the new value. While the match is
+/// in play (phase 3) a requested send broadcasts it with guaranteed delivery.
+/// @param[in,out] session match and delivery state
+/// @param[in,out] speed target and live game speed
+/// @param value requested speed
+/// @param send whether the other players are told
+/// @param hooks launch, mission, text and message services
+void net_send_speed(
+    RecordSession& session,
+    sim::core::commands::GameSpeed& speed,
+    int32_t value,
+    bool send,
+    const SpeedHooks& hooks
+);
+
 /// Continues the multiplayer controls after an answer to a rejection prompt.
 struct RejectHooks {
     void* context{};

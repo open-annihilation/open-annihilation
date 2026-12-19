@@ -6,6 +6,9 @@
 #include "oa/test/check.hpp"
 
 #include <algorithm>
+#include <vector>
+#include <memory>
+#include <array>
 #include <bit>
 #include <cstdint>
 #include <cstring>
@@ -2938,6 +2941,454 @@ void check_scroll() {
 }
 } // namespace
 
+namespace {
+namespace report_checks {
+// clang-format off
+// Reference cases, generated: set rgzmnkhggm, 9 cases. Do not edit by hand.
+enum MessageUnitBuffer : int8_t { message_unit_game, message_unit_units };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MessageUnitRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MessageUnitCase {
+    const char* name{};
+    uint16_t game_ring_write{};
+    uint16_t game_ring_read{};
+    MessageUnitRef game_unit_begin{};
+    MessageUnitRef game_unit_end{};
+    uint8_t game_tag0{};
+    uint16_t game_code0{};
+    uint8_t game_tag1{};
+    uint16_t game_code1{};
+    uint8_t game_tag2{};
+    uint16_t game_code2{};
+    uint8_t game_tag3{};
+    uint16_t game_code3{};
+    uint8_t game_tag4{};
+    uint16_t game_code4{};
+    uint8_t game_tag5{};
+    uint16_t game_code5{};
+    uint8_t game_tag6{};
+    uint16_t game_code6{};
+    uint8_t game_tag7{};
+    uint16_t game_code7{};
+    uint8_t game_tag8{};
+    uint16_t game_code8{};
+    uint8_t game_tag9{};
+    uint16_t game_code9{};
+    uint8_t game_tag10{};
+    uint16_t game_code10{};
+    uint8_t game_tag11{};
+    uint16_t game_code11{};
+    uint8_t game_tag12{};
+    uint16_t game_code12{};
+    uint8_t game_tag13{};
+    uint16_t game_code13{};
+    uint8_t game_tag14{};
+    uint16_t game_code14{};
+    uint8_t game_tag15{};
+    uint16_t game_code15{};
+    uint8_t game_tag16{};
+    uint16_t game_code16{};
+    uint8_t game_tag17{};
+    uint16_t game_code17{};
+    uint8_t game_tag18{};
+    uint16_t game_code18{};
+    uint8_t game_tag19{};
+    uint16_t game_code19{};
+    uint8_t game_tag20{};
+    uint16_t game_code20{};
+    uint8_t game_tag21{};
+    uint16_t game_code21{};
+    uint8_t game_tag22{};
+    uint16_t game_code22{};
+    uint8_t game_tag23{};
+    uint16_t game_code23{};
+    uint8_t game_tag24{};
+    uint16_t game_code24{};
+    uint8_t game_tag25{};
+    uint16_t game_code25{};
+    uint8_t game_tag26{};
+    uint16_t game_code26{};
+    uint8_t game_tag27{};
+    uint16_t game_code27{};
+    uint8_t game_tag28{};
+    uint16_t game_code28{};
+    uint8_t game_tag29{};
+    uint16_t game_code29{};
+    uint32_t units_flags0{};
+    int16_t units_x0{};
+    int16_t units_z0{};
+    uint32_t units_flags1{};
+    int16_t units_x1{};
+    int16_t units_z1{};
+    uint32_t units_flags2{};
+    int16_t units_x2{};
+    int16_t units_z2{};
+    uint32_t units_flags3{};
+    int16_t units_x3{};
+    int16_t units_z3{};
+    MessageUnitRef game_pointer{};
+    uint32_t result{};
+    /// Index into message_unit_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into message_unit_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr MessageUnitCase message_unit_cases[] = {
+    {"empty ring", 4u, 4u, {message_unit_units, 0}, {message_unit_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {message_unit_game, 0}, 0u, 0, 0, 0, 0},
+    {"first unit", 7u, 4u, {message_unit_units, 0}, {message_unit_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {message_unit_game, 0}, 1u, 0, 1, 0, 1},
+    {"skips seen", 7u, 4u, {message_unit_units, 0}, {message_unit_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 16u, 1u, 33u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {message_unit_game, 0}, 1u, 1, 1, 1, 1},
+    {"skips no unit", 7u, 4u, {message_unit_units, 0}, {message_unit_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {message_unit_game, 0}, 1u, 2, 1, 2, 1},
+    {"skips dead", 7u, 4u, {message_unit_units, 0}, {message_unit_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 3u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {message_unit_game, 0}, 1u, 3, 1, 3, 1},
+    {"past end", 7u, 4u, {message_unit_units, 0}, {message_unit_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 9u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {message_unit_game, 0}, 1u, 4, 1, 4, 1},
+    {"all seen restart", 2u, 28u, {message_unit_units, 0}, {message_unit_units, 936}, 20u, 3u, 49u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 48u, 1u, 16u, 2u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {message_unit_game, 0}, 0u, 5, 0, 5, 0},
+    {"wraps", 3u, 29u, {message_unit_units, 0}, {message_unit_units, 936}, 0u, 0u, 0u, 2u, 32u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 3u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {message_unit_game, 0}, 1u, 5, 1, 5, 1},
+    {"none live", 2u, 0u, {message_unit_units, 0}, {message_unit_units, 936}, 48u, 3u, 0u, 3u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {message_unit_game, 0}, 0u, 6, 0, 6, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MessageUnitChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr MessageUnitChange message_unit_changes[] = {
+    {message_unit_game, 1565, 0x30},
+    {message_unit_game, 1871, 0x31},
+    {message_unit_game, 1871, 0x30},
+    {message_unit_game, 1871, 0x30},
+    {message_unit_game, 1871, 0x30},
+    {message_unit_game, 647, 0x30},
+};
+enum MessageUnitCalled : uint8_t { message_unit_calls_shift };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct MessageUnitCall {
+    MessageUnitCalled called{};
+    uint8_t argument_count{};
+    MessageUnitRef arguments[3]{};
+    MessageUnitRef result{};
+};
+inline constexpr MessageUnitCall message_unit_calls[] = {
+    {message_unit_calls_shift, 3, {{-1, 100}, {-1, 200}, {-1, 1}}, {-1, 0}},
+    {message_unit_calls_shift, 3, {{-1, 4294967266}, {-1, 40}, {-1, 1}}, {-1, 0}},
+    {message_unit_calls_shift, 3, {{-1, 4294967266}, {-1, 40}, {-1, 1}}, {-1, 0}},
+    {message_unit_calls_shift, 3, {{-1, 100}, {-1, 200}, {-1, 1}}, {-1, 0}},
+    {message_unit_calls_shift, 3, {{-1, 4294967266}, {-1, 40}, {-1, 1}}, {-1, 0}},
+    {message_unit_calls_shift, 3, {{-1, 4294967266}, {-1, 40}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases rgzmnkhggm.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set nnjkskhghm, 9 cases. Do not edit by hand.
+enum LastReportBuffer : int8_t { last_report_game, last_report_units };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LastReportRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct LastReportCase {
+    const char* name{};
+    uint16_t game_ring_write{};
+    uint16_t game_ring_read{};
+    LastReportRef game_unit_begin{};
+    LastReportRef game_unit_end{};
+    uint8_t game_tag0{};
+    uint16_t game_code0{};
+    uint8_t game_tag1{};
+    uint16_t game_code1{};
+    uint8_t game_tag2{};
+    uint16_t game_code2{};
+    uint8_t game_tag3{};
+    uint16_t game_code3{};
+    uint8_t game_tag4{};
+    uint16_t game_code4{};
+    uint8_t game_tag5{};
+    uint16_t game_code5{};
+    uint8_t game_tag6{};
+    uint16_t game_code6{};
+    uint8_t game_tag7{};
+    uint16_t game_code7{};
+    uint8_t game_tag8{};
+    uint16_t game_code8{};
+    uint8_t game_tag9{};
+    uint16_t game_code9{};
+    uint8_t game_tag10{};
+    uint16_t game_code10{};
+    uint8_t game_tag11{};
+    uint16_t game_code11{};
+    uint8_t game_tag12{};
+    uint16_t game_code12{};
+    uint8_t game_tag13{};
+    uint16_t game_code13{};
+    uint8_t game_tag14{};
+    uint16_t game_code14{};
+    uint8_t game_tag15{};
+    uint16_t game_code15{};
+    uint8_t game_tag16{};
+    uint16_t game_code16{};
+    uint8_t game_tag17{};
+    uint16_t game_code17{};
+    uint8_t game_tag18{};
+    uint16_t game_code18{};
+    uint8_t game_tag19{};
+    uint16_t game_code19{};
+    uint8_t game_tag20{};
+    uint16_t game_code20{};
+    uint8_t game_tag21{};
+    uint16_t game_code21{};
+    uint8_t game_tag22{};
+    uint16_t game_code22{};
+    uint8_t game_tag23{};
+    uint16_t game_code23{};
+    uint8_t game_tag24{};
+    uint16_t game_code24{};
+    uint8_t game_tag25{};
+    uint16_t game_code25{};
+    uint8_t game_tag26{};
+    uint16_t game_code26{};
+    uint8_t game_tag27{};
+    uint16_t game_code27{};
+    uint8_t game_tag28{};
+    uint16_t game_code28{};
+    uint8_t game_tag29{};
+    uint16_t game_code29{};
+    uint32_t units_flags0{};
+    int16_t units_x0{};
+    int16_t units_z0{};
+    uint32_t units_flags1{};
+    int16_t units_x1{};
+    int16_t units_z1{};
+    uint32_t units_flags2{};
+    int16_t units_x2{};
+    int16_t units_z2{};
+    uint32_t units_flags3{};
+    int16_t units_x3{};
+    int16_t units_z3{};
+    LastReportRef game_pointer{};
+    /// Index into last_report_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into last_report_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr LastReportCase last_report_cases[] = {
+    {"empty ring", 4u, 4u, {last_report_units, 0}, {last_report_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {last_report_game, 0}, 0, 0, 0, 0},
+    {"first unit", 7u, 4u, {last_report_units, 0}, {last_report_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {last_report_game, 0}, 0, 1, 0, 1},
+    {"skips seen", 7u, 4u, {last_report_units, 0}, {last_report_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 16u, 1u, 33u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {last_report_game, 0}, 1, 1, 1, 1},
+    {"skips no unit", 7u, 4u, {last_report_units, 0}, {last_report_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {last_report_game, 0}, 2, 1, 2, 1},
+    {"skips dead", 7u, 4u, {last_report_units, 0}, {last_report_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 3u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {last_report_game, 0}, 3, 1, 3, 1},
+    {"past end", 7u, 4u, {last_report_units, 0}, {last_report_units, 936}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 9u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {last_report_game, 0}, 4, 1, 4, 1},
+    {"all seen restart", 2u, 28u, {last_report_units, 0}, {last_report_units, 936}, 20u, 3u, 49u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 48u, 1u, 16u, 2u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {last_report_game, 0}, 5, 3, 5, 1},
+    {"wraps", 3u, 29u, {last_report_units, 0}, {last_report_units, 936}, 0u, 0u, 0u, 2u, 32u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 3u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {last_report_game, 0}, 8, 2, 6, 1},
+    {"none live", 2u, 0u, {last_report_units, 0}, {last_report_units, 936}, 48u, 3u, 0u, 3u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 16777216u, 100, 200, 16777216u, -30, 40, 0u, 7, 8, {last_report_game, 0}, 10, 1, 7, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LastReportChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr LastReportChange last_report_changes[] = {
+    {last_report_game, 1565, 0x30},
+    {last_report_game, 1871, 0x31},
+    {last_report_game, 1871, 0x30},
+    {last_report_game, 1871, 0x30},
+    {last_report_game, 1871, 0x30},
+    {last_report_game, 341, 0x04},
+    {last_report_game, 647, 0x01},
+    {last_report_game, 9215, 0x00},
+    {last_report_game, 647, 0x30},
+    {last_report_game, 953, 0x00},
+    {last_report_game, 341, 0x00},
+};
+enum LastReportCalled : uint8_t { last_report_calls_shift };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LastReportCall {
+    LastReportCalled called{};
+    uint8_t argument_count{};
+    LastReportRef arguments[3]{};
+    LastReportRef result{};
+};
+inline constexpr LastReportCall last_report_calls[] = {
+    {last_report_calls_shift, 3, {{-1, 100}, {-1, 200}, {-1, 1}}, {-1, 0}},
+    {last_report_calls_shift, 3, {{-1, 4294967266}, {-1, 40}, {-1, 1}}, {-1, 0}},
+    {last_report_calls_shift, 3, {{-1, 4294967266}, {-1, 40}, {-1, 1}}, {-1, 0}},
+    {last_report_calls_shift, 3, {{-1, 100}, {-1, 200}, {-1, 1}}, {-1, 0}},
+    {last_report_calls_shift, 3, {{-1, 4294967266}, {-1, 40}, {-1, 1}}, {-1, 0}},
+    {last_report_calls_shift, 3, {{-1, 100}, {-1, 200}, {-1, 1}}, {-1, 0}},
+    {last_report_calls_shift, 3, {{-1, 4294967266}, {-1, 40}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases nnjkskhghm.
+// clang-format on
+
+/// The first unit's reference; a case's unit offsets are added to it.
+constexpr uint32_t first_unit_ref = 0x10000;
+
+/// The view moves the routine asked for: column, row and glide.
+std::vector<std::array<int32_t, 3>> shifts;
+
+/// Keeps the requested move instead of moving a view.
+void record_shift(
+    KingdomsGame&, int32_t x, int32_t y, int32_t aim, const sim::map::ViewShiftHooks&
+) {
+    shifts.push_back({x, y, aim});
+}
+
+/// Lays out one case's reports and units as the description did.
+template <class Case>
+void load(const Case& c, KingdomsGame& game, std::array<KingdomsUnit, 4>& units) {
+    game.ring_write = c.game_ring_write;
+    game.ring_read = c.game_ring_read;
+    game.unit_array_begin = first_unit_ref + static_cast<uint32_t>(c.game_unit_begin.offset);
+    game.unit_array_end = first_unit_ref + static_cast<uint32_t>(c.game_unit_end.offset);
+    game.messages[0].tag = c.game_tag0;
+    game.messages[0].code = c.game_code0;
+    game.messages[1].tag = c.game_tag1;
+    game.messages[1].code = c.game_code1;
+    game.messages[2].tag = c.game_tag2;
+    game.messages[2].code = c.game_code2;
+    game.messages[3].tag = c.game_tag3;
+    game.messages[3].code = c.game_code3;
+    game.messages[4].tag = c.game_tag4;
+    game.messages[4].code = c.game_code4;
+    game.messages[5].tag = c.game_tag5;
+    game.messages[5].code = c.game_code5;
+    game.messages[6].tag = c.game_tag6;
+    game.messages[6].code = c.game_code6;
+    game.messages[7].tag = c.game_tag7;
+    game.messages[7].code = c.game_code7;
+    game.messages[8].tag = c.game_tag8;
+    game.messages[8].code = c.game_code8;
+    game.messages[9].tag = c.game_tag9;
+    game.messages[9].code = c.game_code9;
+    game.messages[10].tag = c.game_tag10;
+    game.messages[10].code = c.game_code10;
+    game.messages[11].tag = c.game_tag11;
+    game.messages[11].code = c.game_code11;
+    game.messages[12].tag = c.game_tag12;
+    game.messages[12].code = c.game_code12;
+    game.messages[13].tag = c.game_tag13;
+    game.messages[13].code = c.game_code13;
+    game.messages[14].tag = c.game_tag14;
+    game.messages[14].code = c.game_code14;
+    game.messages[15].tag = c.game_tag15;
+    game.messages[15].code = c.game_code15;
+    game.messages[16].tag = c.game_tag16;
+    game.messages[16].code = c.game_code16;
+    game.messages[17].tag = c.game_tag17;
+    game.messages[17].code = c.game_code17;
+    game.messages[18].tag = c.game_tag18;
+    game.messages[18].code = c.game_code18;
+    game.messages[19].tag = c.game_tag19;
+    game.messages[19].code = c.game_code19;
+    game.messages[20].tag = c.game_tag20;
+    game.messages[20].code = c.game_code20;
+    game.messages[21].tag = c.game_tag21;
+    game.messages[21].code = c.game_code21;
+    game.messages[22].tag = c.game_tag22;
+    game.messages[22].code = c.game_code22;
+    game.messages[23].tag = c.game_tag23;
+    game.messages[23].code = c.game_code23;
+    game.messages[24].tag = c.game_tag24;
+    game.messages[24].code = c.game_code24;
+    game.messages[25].tag = c.game_tag25;
+    game.messages[25].code = c.game_code25;
+    game.messages[26].tag = c.game_tag26;
+    game.messages[26].code = c.game_code26;
+    game.messages[27].tag = c.game_tag27;
+    game.messages[27].code = c.game_code27;
+    game.messages[28].tag = c.game_tag28;
+    game.messages[28].code = c.game_code28;
+    game.messages[29].tag = c.game_tag29;
+    game.messages[29].code = c.game_code29;
+    units[0].flags = c.units_flags0;
+    units[0].pos_x =
+        static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint16_t>(c.units_x0)) << 16);
+    units[0].pos_z =
+        static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint16_t>(c.units_z0)) << 16);
+    units[1].flags = c.units_flags1;
+    units[1].pos_x =
+        static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint16_t>(c.units_x1)) << 16);
+    units[1].pos_z =
+        static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint16_t>(c.units_z1)) << 16);
+    units[2].flags = c.units_flags2;
+    units[2].pos_x =
+        static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint16_t>(c.units_x2)) << 16);
+    units[2].pos_z =
+        static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint16_t>(c.units_z2)) << 16);
+    units[3].flags = c.units_flags3;
+    units[3].pos_x =
+        static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint16_t>(c.units_x3)) << 16);
+    units[3].pos_z =
+        static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint16_t>(c.units_z3)) << 16);
+}
+
+/// Runs a report routine on each case and compares every byte of the match and each move.
+template <class Cases, class Changes, class Calls, class Run>
+void check(const Cases& cases, const Changes& all_changes, const Calls& all_calls, Run run) {
+    const auto changes = std::span(all_changes);
+    const auto calls = std::span(all_calls);
+    for (const auto& c : cases) {
+        auto game = std::make_unique<KingdomsGame>();
+        std::array<KingdomsUnit, 4> units{};
+        load(c, *game, units);
+        auto expected = std::make_unique<KingdomsGame>(*game);
+        auto* bytes = reinterpret_cast<uint8_t*>(expected.get());
+        for (const auto& change : changes.subspan(c.first_change, c.change_count))
+            bytes[change.offset] = change.value;
+        shifts.clear();
+        view::ReportViewHooks hooks{};
+        hooks.shift = record_shift;
+        run(c, *game, std::span<const KingdomsUnit>(units), hooks);
+        OA_CHECK(std::memcmp(game.get(), expected.get(), sizeof *game) == 0);
+        const auto made = calls.subspan(c.first_call, c.call_count);
+        OA_CHECK(shifts.size() == made.size());
+        for (std::size_t i = 0; i < std::min(shifts.size(), made.size()); ++i)
+            for (std::size_t a = 0; a < 3; ++a)
+                OA_CHECK(
+                    static_cast<uint32_t>(shifts[i][a]) ==
+                    static_cast<uint32_t>(made[i].arguments[a].offset)
+                );
+    }
+}
+
+/// The oldest unvisited live report's unit, and the second search after all are visited.
+void check_reports() {
+    check(
+        message_unit_cases,
+        message_unit_changes,
+        message_unit_calls,
+        [](const MessageUnitCase& c,
+           KingdomsGame& game,
+           std::span<const KingdomsUnit> units,
+           const view::ReportViewHooks& hooks) {
+            OA_CHECK(view::render_center_view_on_message_unit(game, units, hooks) == c.result);
+        }
+    );
+    check(
+        last_report_cases,
+        last_report_changes,
+        last_report_calls,
+        [](const LastReportCase&,
+           KingdomsGame& game,
+           std::span<const KingdomsUnit> units,
+           const view::ReportViewHooks& hooks) {
+            view::render_center_view_on_last_report(game, units, hooks);
+        }
+    );
+}
+} // namespace report_checks
+} // namespace
+
 int main() {
     constexpr std::string_view expected[] = {
         "render_begin_mouse_look",
@@ -2963,5 +3414,6 @@ int main() {
     check_save();
     check_screenshots();
     check_outlines();
+    report_checks::check_reports();
     return oa::test::check_exit_status();
 }
