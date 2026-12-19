@@ -6,6 +6,7 @@ add_library(oa-kingdoms-data-defs-units src/units.cpp src/unit_filter.cpp src/mi
 add_library(oa::kingdoms::data::defs_units ALIAS oa-kingdoms-data-defs-units)
 target_sources(oa-kingdoms-data-defs-units PRIVATE src/snapshot.cpp)
 target_sources(oa-kingdoms-data-defs-units PRIVATE src/expression.cpp)
+target_sources(oa-kingdoms-data-defs-units PRIVATE src/table_digest.cpp)
 target_include_directories(oa-kingdoms-data-defs-units PUBLIC include)
 target_link_libraries(oa-kingdoms-data-defs-units
   PUBLIC
@@ -16,7 +17,8 @@ target_link_libraries(oa-kingdoms-data-defs-units
     oa::kingdoms::core::game
     oa::kingdoms::data::defs_movement)
 target_link_libraries(oa-kingdoms-data-defs-units
-  PRIVATE oa-options oa::kingdoms::data::tdf oa::base::text oa-base-game-math oa-data-move-classes)
+  PRIVATE oa-options oa::kingdoms::data::tdf oa::base::text oa-base-game-math oa-data-move-classes
+    oa-base-sha256)
 target_compile_features(oa-kingdoms-data-defs-units PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

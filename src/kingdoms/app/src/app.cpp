@@ -1519,7 +1519,7 @@ void resume_finish(Runtime& runtime, const SkirmishFinish& position) {
         nullptr,
         {},
         nullptr,
-        runtime.played_side(),
+        runtime.profile.get(),
         runtime.mutators,
         runtime.mutators_folder,
         runtime.no_mutators
@@ -1813,7 +1813,7 @@ bool create_game(void* context) {
             &runtime.skirmish_rules,
             runtime.options.language(),
             nullptr,
-            runtime.played_side(),
+            runtime.profile.get(),
             runtime.mutators,
             runtime.mutators_folder,
             runtime.no_mutators,
@@ -2319,8 +2319,12 @@ bool open_panel(
     if (runtime.in_setup)
         runtime.menu->bind_skirmish(solo_rules(runtime));
     if (address) {
-        if (!runtime.lan)
+        if (!runtime.lan) {
             runtime.lan = std::make_unique<LanRoom>(false, std::cout);
+            runtime.lan->set_loadout(
+                runtime.profile.get(), runtime.mutators, runtime.mutators_folder
+            );
+        }
         if (const auto given = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS"))
             runtime.menu->set_address_text(*given);
         else
@@ -2924,6 +2928,7 @@ bool connect_room(Runtime& runtime, MenuAction action, std::string_view address 
         (runtime.opponents && action == MenuAction::refresh)) {
         runtime.lan.reset();
         runtime.lan = std::make_unique<LanRoom>(hosting, std::cout);
+        runtime.lan->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
         const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
         const auto host = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS");
         auto entered = runtime.options.text("GameOptions", "IPAddress");
@@ -3030,6 +3035,11 @@ bool poll_room(Runtime& runtime) {
             runtime.match_ticks ? nullptr : begin_battle(runtime.options, runtime.saves != nullptr);
         runtime.ground.moves = runtime.script.moves;
         std::string report;
+        // The host plays its own mutators; a guest plays the host's list.
+        const auto room_list = lan.match_mutators();
+        const std::vector<oa::data::mutators::ResolvedMutator> played(
+            room_list.begin(), room_list.end()
+        );
         const auto problem = check_terrain(
             runtime.keyboard,
             *runtime.store,
@@ -3051,10 +3061,12 @@ bool poll_room(Runtime& runtime) {
             nullptr,
             runtime.options.language(),
             nullptr,
-            runtime.played_side(),
-            runtime.mutators,
+            runtime.profile.get(),
+            played,
             runtime.mutators_folder,
-            runtime.no_mutators
+            // The room's list is what both machines play: a guest started
+            // with --no-mutators plays the host's list, which the host checked.
+            false
         );
         if (!problem.empty())
             return connection_error(runtime, problem);
@@ -3267,7 +3279,7 @@ bool resume_skirmish(Runtime& runtime, const char* path) {
         &runtime.skirmish_rules,
         runtime.options.language(),
         nullptr,
-        runtime.played_side(),
+        runtime.profile.get(),
         runtime.mutators,
         runtime.mutators_folder,
         runtime.no_mutators
@@ -3310,7 +3322,7 @@ bool start_skirmish(Runtime& runtime) {
         &solo_rules(runtime),
         runtime.options.language(),
         edited,
-        runtime.played_side(),
+        runtime.profile.get(),
         runtime.mutators,
         runtime.mutators_folder,
         runtime.no_mutators,
@@ -3407,7 +3419,7 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         nullptr,
         runtime.options.language(),
         nullptr,
-        runtime.played_side(),
+        runtime.profile.get(),
         runtime.mutators,
         runtime.mutators_folder,
         runtime.no_mutators
@@ -5169,9 +5181,7 @@ Runtime::~Runtime() {
 }
 
 const oa::data::limits::MapSide* Runtime::played_side() const {
-    if (profile && profile->kingdoms)
-        return &profile->kingdoms->limits.map_side;
-    return nullptr;
+    return played_side_of(profile.get());
 }
 
 oa::app::GameHooks Runtime::game_hooks() {

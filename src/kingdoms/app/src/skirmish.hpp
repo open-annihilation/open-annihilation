@@ -34,6 +34,10 @@ namespace oa::data::limits {
 struct MapSide;
 }
 
+namespace oa::data::mod_profile {
+struct ModProfile;
+}
+
 namespace oa::sim::script_vm {
 class Vm;
 }
@@ -344,6 +348,8 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
 /// @param mutators the player's chosen mutators, top first; a resume replaces this
 /// @param mutators_folder the Mutators folder a saved loadout is resolved from
 /// @param no_mutators play none, including a loadout a resume would apply
+/// @param played_profile the mod profile this run plays, or null; a save records it,
+///        and a resume refuses a save played with another mod
 /// @param map_side the played profile's side, or null for the side the original game ships
 /// @param brain_match two library specs, empty for the computer player
 /// @param user_folder the player's folder, where installed brains are kept
@@ -386,7 +392,8 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
     std::string_view brain_match = {},
     const std::filesystem::path& user_folder = {},
     std::string_view map_name = {},
-    std::string_view brain_levels = {}
+    std::string_view brain_levels = {},
+    const oa::data::mod_profile::ModProfile* played_profile = nullptr
 );
 
 } // namespace oa::kingdoms::app

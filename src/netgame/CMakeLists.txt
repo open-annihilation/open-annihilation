@@ -10,6 +10,7 @@
 add_subdirectory(transport)
 add_subdirectory(socket)
 add_subdirectory(match-records)
+add_subdirectory(room-loadout)
 add_library(oa-netgame
   network.cpp
   wire/records.cpp
@@ -18,7 +19,6 @@ add_library(oa-netgame
   wire/private_channel.cpp
   wire/recorder_session.cpp
   wire/unicode_chat.cpp
-  wire/presence.cpp
   players/player_slots.cpp)
 add_library(oa::netgame ALIAS oa-netgame)
 target_link_libraries(oa-netgame PRIVATE oa-base-game-math oa-base-text oa-present)

@@ -26,6 +26,10 @@ namespace oa::data::limits {
 struct MapSide;
 }
 
+namespace oa::data::mod_profile {
+struct ModProfile;
+}
+
 namespace oa::kingdoms {
 struct KingdomsMatchSettings;
 }
@@ -102,6 +106,14 @@ struct GroundPicture {
     const oa::data::limits::MapSide* map_side = nullptr
 );
 
+/// The side a profile plays: its Kingdoms map side, or null for the side the
+/// original game ships.
+///
+/// @param profile the mod profile, or null
+/// @return the side, or null
+[[nodiscard]] const oa::data::limits::MapSide*
+played_side_of(const oa::data::mod_profile::ModProfile* profile);
+
 /// Checks a map and optionally draws the ground around StartPos1, in the
 /// colours of the map's kingdom (`palettes/<kingdom>.pcx`).
 ///
@@ -123,7 +135,8 @@ struct GroundPicture {
 /// @param solo_rules solo skirmish settings, null for the standard rules
 /// @param language interface language for loading and battle captions
 /// @param battle the edited room, null for fixed or campaign starts
-/// @param map_side the played profile's side, or null for the side the original game ships
+/// @param profile the mod profile this run plays, or null: its map side, and
+///        the mod a save records
 /// @param mutators the player's chosen mutators, top first; a resume replaces this
 /// @param mutators_folder the Mutators folder a saved loadout is resolved from
 /// @param no_mutators play none, including a loadout a resume would apply
@@ -155,7 +168,7 @@ struct GroundPicture {
     const KingdomsMatchSettings* solo_rules = nullptr,
     const std::string& language = {},
     const ui::screens_skirmish::Battle* battle = nullptr,
-    const oa::data::limits::MapSide* map_side = nullptr,
+    const oa::data::mod_profile::ModProfile* profile = nullptr,
     const std::vector<oa::data::mutators::ResolvedMutator>& mutators = {},
     const std::filesystem::path& mutators_folder = {},
     bool no_mutators = false,

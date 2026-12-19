@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace oa::netgame::dplay {
@@ -92,6 +93,25 @@ void user_words(const KingdomsPlayerInfo& info, uint32_t out[4]) noexcept;
     std::string_view map,
     const KingdomsPlayerInfo& info
 ) noexcept;
+
+/// What an Open Annihilation machine puts before a player's name in the
+/// short name it registers. The game shows and reads only the long name, so
+/// the short name tells another Open Annihilation machine which peer it can
+/// send its agreement to without the original game reading anything new.
+inline constexpr std::string_view engine_name_mark = "OA:";
+
+/// The short name an Open Annihilation machine registers for a player.
+///
+/// @param long_name the player's name, as the game shows it
+/// @return the mark followed by that name
+[[nodiscard]] std::string engine_short_name(std::string_view long_name);
+
+/// Tells whether a peer's names say an Open Annihilation machine registered it.
+///
+/// @param short_name the player's short name
+/// @param long_name the player's long name
+/// @return true when the short name is the mark followed by the long name
+[[nodiscard]] bool engine_named(std::string_view short_name, std::string_view long_name) noexcept;
 
 /// Binds a session to Kingdoms identity and lets the engine hold a long name.
 ///

@@ -15,6 +15,7 @@
 #include "oa/data/mutators/clashes.hpp"
 #include "oa/data/mutators/loadout.hpp"
 #include "oa/data/mutators/pipeline.hpp"
+#include "oa/netgame/room_loadout/room_loadout.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/netgame/presence.hpp"
 #include "oa/netgame/records.hpp"
@@ -67,119 +68,6 @@ uint8_t first_not_has(const std::vector<uint8_t>& codes) noexcept {
     return netgame::presence_mutator_index_none;
 }
 
-/// Tells whether an option key fits the wire.
-///
-/// @param key the key
-/// @return true when it is 1 to 32 ascii bytes
-bool wire_key(std::string_view key) noexcept {
-    if (key.empty() || key.size() > netgame::presence_mutator_options_max * 4)
-        return false;
-    if (key.size() > 32)
-        return false;
-    for (const unsigned char byte : key) {
-        if (byte < 0x21 || byte > 0x7e)
-            return false;
-    }
-    return true;
-}
-
-/// Tells whether an option value fits the wire.
-///
-/// @param value the value
-/// @return true when it is at most 32 text bytes
-bool wire_value(std::string_view value) noexcept {
-    if (value.size() > 32)
-        return false;
-    for (const unsigned char byte : value) {
-        if (byte < 0x20 || byte == 0x7f)
-            return false;
-    }
-    return true;
-}
-
-/// The manifest option of an id, or null.
-///
-/// @param manifest the manifest
-/// @param id the option id
-/// @return the option, or null
-const oamut::Option*
-manifest_option(const oamut::Manifest& manifest, std::string_view id) noexcept {
-    for (const oamut::Option& option : manifest.options) {
-        if (option.id == id)
-            return &option;
-    }
-    return nullptr;
-}
-
-/// Why the host's options do not fit the wire, or empty when they do.
-///
-/// Only a value that differs from the manifest's default is sent. More than
-/// eight of those, or a key or value the wire refuses, names that mutator.
-///
-/// @param chosen the mutators, top first
-/// @param[out] position the mutator, when the reason is not empty
-/// @return the reason, or empty
-std::string
-options_refuse(const std::vector<mutators::ResolvedMutator>& chosen, uint8_t* position) {
-    for (std::size_t at = 0; at < chosen.size() && at < netgame::presence_mutators_max; ++at) {
-        const mutators::ResolvedMutator& one = chosen[at];
-        std::size_t differ = 0;
-        for (const mutators::LoadoutOption& option : one.options) {
-            const oamut::Option* defined = manifest_option(one.manifest, option.id);
-            if (defined == nullptr)
-                continue;
-            if (mutators::option_text(option) ==
-                mutators::option_text(mutators::default_option(*defined)))
-                continue;
-            ++differ;
-            if (differ > netgame::presence_mutator_options_max) {
-                *position = static_cast<uint8_t>(at);
-                return one.manifest.id + ": more than 8 options differ from their defaults";
-            }
-            if (!wire_key(option.id) || !wire_value(mutators::option_text(option))) {
-                *position = static_cast<uint8_t>(at);
-                return one.manifest.id + ": an option does not fit on the wire";
-            }
-        }
-    }
-    return {};
-}
-
-/// Writes the options that differ from the manifest into a presence field.
-///
-/// @param[out] field the field
-/// @param chosen the mutators, top first
-void fill_host_items(
-    netgame::PresenceMutators& field, const std::vector<mutators::ResolvedMutator>& chosen
-) {
-    field.mutators.reserve(chosen.size());
-    for (const mutators::ResolvedMutator& one : chosen) {
-        if (field.mutators.size() >= netgame::presence_mutators_max)
-            break;
-        netgame::PresenceMutator item;
-        item.id = one.manifest.id;
-        item.version = oamut::version_text(one.manifest.version);
-        std::memcpy(item.sha256_prefix.data(), one.package.data(), item.sha256_prefix.size());
-        for (const mutators::LoadoutOption& option : one.options) {
-            if (item.options.size() >= netgame::presence_mutator_options_max)
-                break;
-            const oamut::Option* defined = manifest_option(one.manifest, option.id);
-            if (defined == nullptr)
-                continue;
-            const std::string value = mutators::option_text(option);
-            if (value == mutators::option_text(mutators::default_option(*defined)))
-                continue;
-            if (!wire_key(option.id) || !wire_value(value))
-                continue;
-            netgame::PresenceMutatorOption wire;
-            wire.key = option.id;
-            wire.value = value;
-            item.options.push_back(std::move(wire));
-        }
-        field.mutators.push_back(std::move(item));
-    }
-}
-
 /// Reads the unit headers again.
 ///
 /// @return the error, or empty when they were read
@@ -227,51 +115,6 @@ oamut::ClashMode clash_default_of(const std::map<std::string, std::string>& valu
     const auto stored = values.find(std::string{mutators::clash_default_preference});
     return stored == values.end() ? mutators::clash_setting_default
                                   : mutators::clash_from_setting(stored->second);
-}
-
-/// One bit per mutator: set means Add, clear means Replace.
-///
-/// Bits at or past the wire's list length stay clear.
-///
-/// @param loadout the loadout, modes already in force
-/// @return the mask
-uint32_t clash_mask(const mutators::Loadout& loadout) noexcept {
-    uint32_t mask = 0;
-    const std::size_t count = loadout.entries.size() < netgame::presence_mutators_max
-                                  ? loadout.entries.size()
-                                  : netgame::presence_mutators_max;
-    for (std::size_t at = 0; at < count; ++at) {
-        if (loadout.entries[at].clashes != oamut::ClashMode::add)
-            continue;
-        mask |= uint32_t{1} << static_cast<unsigned>(at);
-    }
-    return mask;
-}
-
-/// Writes the host's clash mode onto each resolved mutator.
-///
-/// A mask that names the list sets Add where its bit is set and Replace
-/// where it is clear. No mask, or one the wire refuses, sets every mode to
-/// Replace. The player's choice then wins over the manifest and over this
-/// machine's default.
-///
-/// @param[in,out] resolved the mutators, top first
-/// @param modes the host's mask, or nothing when the record has none
-void apply_host_modes(
-    std::vector<mutators::ResolvedMutator>& resolved, std::optional<uint32_t> modes
-) noexcept {
-    std::array<netgame::PresenceClashMode, netgame::presence_mutators_max> decoded{};
-    const auto count = static_cast<uint8_t>(
-        resolved.size() < netgame::presence_mutators_max ? resolved.size()
-                                                         : netgame::presence_mutators_max
-    );
-    const bool named =
-        modes.has_value() && count >= 1 &&
-        netgame::presence_clash_modes(*modes, count, decoded.data()) == netgame::WireError::ok;
-    for (std::size_t at = 0; at < resolved.size() && at < netgame::presence_mutators_max; ++at) {
-        const bool add = named && decoded[at] == netgame::PresenceClashMode::add;
-        resolved[at].clashes = add ? oamut::ClashMode::add : oamut::ClashMode::replace;
-    }
 }
 
 /// The clash-mode mask on the host's current presence record.
@@ -644,7 +487,7 @@ Runtime::build_shared_mutator_layer(const std::vector<mutators::ResolvedMutator>
     };
     try {
         uint8_t option_at = netgame::presence_mutator_index_none;
-        const std::string options = options_refuse(resolved, &option_at);
+        const std::string options = mutators::presence_options_refused(resolved, &option_at);
         if (!options.empty()) {
             built.failure = options;
             built.position = option_at;
@@ -859,45 +702,13 @@ bool Runtime::resolve_guest_loadout(
     const oa::data::mutator_library::Listing listing = oa::data::mutator_library::list_installed(
         user_folder_ / std::string(oa::data::mutator_library::mutators_folder_name)
     );
-    resolved.clear();
-    codes.assign(assembly.mutators.size(), static_cast<uint8_t>(mp::MutatorHave::has));
-    bool all_has = true;
-    for (std::size_t at = 0; at < assembly.mutators.size(); ++at) {
-        const netgame::PresenceMutator& item = assembly.mutators[at];
-        mutators::MutatorChoice choice;
-        choice.target = item.id;
-        choice.by_path = false;
-        choice.options.reserve(item.options.size());
-        for (const netgame::PresenceMutatorOption& option : item.options)
-            choice.options.emplace_back(option.key, option.value);
-        const std::optional<mutators::ResolvedMutator> found =
-            mutators::resolve_choice(choice, listing, nullptr);
-        if (!found) {
-            codes[at] = static_cast<uint8_t>(mp::MutatorHave::missing);
-            all_has = false;
-            continue;
-        }
-        const bool version_differs = oamut::version_text(found->manifest.version) != item.version;
-        const bool prefix_differs =
-            std::memcmp(
-                found->package.data(), item.sha256_prefix.data(), item.sha256_prefix.size()
-            ) != 0;
-        if (version_differs || prefix_differs) {
-            codes[at] = static_cast<uint8_t>(mp::MutatorHave::other_release);
-            all_has = false;
-            continue;
-        }
-        resolved.push_back(*found);
-    }
-    if (!all_has)
-        return false;
-    apply_host_modes(resolved, modes);
-    wanted = mutators::loadout_digest(mutators::loadout_of(resolved));
-    if (wanted == assembly.digest)
-        return true;
-    if (!codes.empty())
-        codes[0] = static_cast<uint8_t>(mp::MutatorHave::other_release);
-    return false;
+    mutators::HostLoadoutBuild build = mutators::build_host_loadout(listing, assembly, modes);
+    resolved = std::move(build.resolved);
+    codes = std::move(build.codes);
+    // The host's list was found whole here: the digest it makes is kept.
+    if (resolved.size() == assembly.mutators.size())
+        wanted = build.wanted;
+    return build.ok;
 }
 
 void Runtime::publish_current(bool include_items) {
@@ -931,7 +742,7 @@ void Runtime::publish_current(bool include_items) {
         return;
     }
     if (include_items)
-        fill_host_items(field, state.chosen);
+        mutators::presence_host_items(field, state.chosen);
     const std::optional<uint32_t> modes =
         room_hosting() && state.have_modes ? std::optional<uint32_t>{state.modes} : std::nullopt;
     if (state.send && state.outgoing == field && state.outgoing_modes == modes)
@@ -1014,7 +825,7 @@ void Runtime::remember_wanted() {
     const mutators::Loadout loadout =
         mutators::loadout_of(state.chosen, clash_default_of(preference_values_));
     const oa::base::sha256::Digest digest = mutators::loadout_digest(loadout);
-    const uint32_t modes = clash_mask(loadout);
+    const uint32_t modes = mutators::presence_clash_mask(loadout);
     if (state.wanted_set && state.wanted_stamp == state.chosen_stamp && state.wanted_sim == sim &&
         state.wanted == digest && state.have_modes && state.modes == modes)
         return;

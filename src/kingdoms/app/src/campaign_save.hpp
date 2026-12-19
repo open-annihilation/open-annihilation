@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/data/saves/save_mod.hpp"
 #include "oa/kingdoms/data/persist.hpp"
 #include "oa/kingdoms/sim/features/archive.hpp"
 #include "oa/kingdoms/sim/scenario/mission_end.hpp"
@@ -42,6 +43,8 @@ struct SessionSave {
     std::unique_ptr<uint8_t[]> (*capture)(void*, ui::hud::Radar&, uint32_t&, uint32_t&){};
     /// Loadout text written to the Mutators account. Null or empty writes nothing.
     const char* mutator_loadout = nullptr;
+    /// The mod written to the Mod account. Null writes nothing.
+    const oa::data::saves::SavedMod* mod = nullptr;
 };
 
 /// Writes a Kingdoms bank for the selected chapter or a running game.

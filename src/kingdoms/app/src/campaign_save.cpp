@@ -145,6 +145,8 @@ struct Writer {
             if (!oa::data::saves::save_write_mutators(&bank, match.mutator_loadout))
                 throw std::runtime_error("the mutators' account cannot be saved");
         }
+        if (match.mod != nullptr && !oa::data::saves::save_write_mod(&bank, *match.mod))
+            throw std::runtime_error("the mod's account cannot be saved");
     }
 };
 } // namespace

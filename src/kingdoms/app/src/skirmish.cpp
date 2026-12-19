@@ -212,6 +212,7 @@
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/data/mutators/loadout.hpp"
 #include "oa/data/mutators/match_apply.hpp"
+#include "oa/data/saves/save_mod.hpp"
 #include "oa/data/saves/save_mutators.hpp"
 #include "oa/platform/preferences.hpp"
 
@@ -867,6 +868,8 @@ struct Setup {
     LanRoom* room{};
     /// Canonical loadout text recorded with a match save. Empty writes no account.
     std::string mutator_loadout;
+    /// The mod recorded with a match save. Empty writes no account.
+    std::optional<oa::data::saves::SavedMod> saved_mod;
     /// The side this match plays. Null is the side the original game ships.
     const oa::data::limits::MapSide* map_side{};
     /// Brains seated for this match. Empty leaves the original computer player.
@@ -13215,6 +13218,7 @@ bool write_battle_save(Setup& state, const char* path) {
                 );
             },
         .mutator_loadout = state.mutator_loadout.c_str(),
+        .mod = state.saved_mod ? &*state.saved_mod : nullptr,
     };
     return sim_write_scenario_summary(
         save, path, "No Description", 0, oa::data::save_bank::stdio_file_sink()
@@ -14408,6 +14412,27 @@ std::string mount_match_mutators(
     return {};
 }
 
+/// Refuses a save played with a mod this run does not play.
+///
+/// A save that records no mod loads as it did before, whatever this run plays.
+/// A recorded mod loads only when this run plays the same mod, profile digest
+/// included, and the refusal names it.
+///
+/// @param bank the save being resumed; the Summary account is opened again
+/// @param playing the mod this run plays, or nothing
+/// @return the reason, or empty when the save may load
+std::string check_saved_mod(
+    oa::data::save_bank::Bank& bank, const std::optional<oa::data::saves::SavedMod>& playing
+) {
+    const std::optional<oa::data::saves::SavedMod> saved = oa::data::saves::save_read_mod(&bank);
+    oa::data::save_bank::bank_open_account(&bank, "Summary");
+    if (!saved || saved == playing)
+        return {};
+    const std::string named = saved->name.empty() ? saved->id : saved->name;
+    return "This save was played with the mod " + named +
+           ", which is not installed for this game. Start with that mod to load it.";
+}
+
 /// One line of the match report, and the save a headless start can be checked by.
 ///
 /// Written only when this start played a mutator. The weapon range, the grant
@@ -14508,7 +14533,8 @@ std::string check_match(
     std::string_view brain_match,
     const std::filesystem::path& user_folder,
     std::string_view map_name,
-    std::string_view brain_levels
+    std::string_view brain_levels,
+    const oa::data::mod_profile::ModProfile* played_profile
 ) {
     completed = false;
     const auto castle_flag = oa::platform::environment_value("OA_CASTLE_CHECK");
@@ -14677,6 +14703,19 @@ std::string check_match(
     auto& types = setup->types;
     const auto set =
         setup->rules.crusades_balance ? defs::UnitSet::crusades : defs::UnitSet::standard;
+    if (played_profile) {
+        const auto hash = oa::base::sha256::to_hex(played_profile->sim_hash);
+        setup->saved_mod = oa::data::saves::SavedMod{
+            played_profile->id,
+            played_profile->name,
+            played_profile->version,
+            std::string(hash.data(), hash.size())
+        };
+    }
+    if (live != nullptr && live->resume) {
+        if (auto reason = check_saved_mod(*live->resume->get(), setup->saved_mod); !reason.empty())
+            return reason;
+    }
     MutatorLayerHold layers{store};
     if (const std::string mutator_reason = mount_match_mutators(
             store, *setup, mutators, mutators_folder, seed, live, layers.hold, no_mutators

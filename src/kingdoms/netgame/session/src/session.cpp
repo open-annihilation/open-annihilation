@@ -110,6 +110,18 @@ bool publish_advertisement(
     );
 }
 
+std::string engine_short_name(std::string_view long_name) {
+    std::string name(engine_name_mark);
+    name.append(long_name);
+    return name;
+}
+
+bool engine_named(std::string_view short_name, std::string_view long_name) noexcept {
+    return short_name.size() == engine_name_mark.size() + long_name.size() &&
+           short_name.starts_with(engine_name_mark) &&
+           short_name.substr(engine_name_mark.size()) == long_name;
+}
+
 bool bind_identity(
     oa::netgame::session::Session& session,
     oa::netgame::dplay::Engine& engine,

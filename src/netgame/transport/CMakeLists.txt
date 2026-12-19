@@ -11,6 +11,7 @@ add_library(oa-netgame-transport
   src/engine.cpp
   src/frame.cpp
   src/measured.cpp
+  src/presence.cpp
   src/protocol.cpp
   src/route_batch.cpp
   src/session.cpp

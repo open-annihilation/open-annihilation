@@ -445,6 +445,18 @@ inline void stamp_engine_signature(PlayerInfoRecord& record) noexcept {
            block[player_info_engine_signature_offset + 1] == engine_signature_second;
 }
 
+/// Tells whether a peer may receive a presence record.
+///
+/// This is the one rule: the peer's setup block carries the 'OA' engine
+/// signature that 0.7 already sends (sent_by_open_annihilation). That is how
+/// OA machines find each other; the setup block itself carries no presence.
+///
+/// @param block the 0xb9-byte setup block; null is no
+/// @return true when the peer may receive a presence record
+[[nodiscard]] inline bool presence_peer(const uint8_t* block) noexcept {
+    return sent_by_open_annihilation(block);
+}
+
 /// Returns the map hash stored at player_info_map_hash_offset of a player info record.
 [[nodiscard]] inline uint32_t player_info_map_hash(const PlayerInfoRecord& r) noexcept {
     return load_u32(r.info_tail + (player_info_map_hash_offset - player_info_tail_offset));

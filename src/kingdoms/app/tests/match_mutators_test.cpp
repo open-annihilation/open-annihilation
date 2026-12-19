@@ -9,6 +9,8 @@
 
 #include "oa/data/mutators/choice.hpp"
 #include "oa/data/mutators/loadout.hpp"
+#include "oa/data/mod_profile.hpp"
+#include "oa/data/saves/save_mod.hpp"
 #include "oa/data/saves/save_mutators.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/persist/save-02.hpp"
@@ -68,7 +70,8 @@ Run play(
     const std::vector<mutators::ResolvedMutator>& mutators,
     const fs::path& folder,
     bool no_mutators = false,
-    std::size_t ticks = k_ticks
+    std::size_t ticks = k_ticks,
+    const oa::data::mod_profile::ModProfile* profile = nullptr
 ) {
     using namespace oa::kingdoms;
     app::BattleKeyboard keyboard{};
@@ -95,7 +98,7 @@ Run play(
         &rules,
         {},
         nullptr,
-        nullptr,
+        profile,
         mutators,
         folder,
         no_mutators
@@ -562,6 +565,79 @@ void expect_command_line_plays_the_mutator() {
 
 } // namespace
 
+/// A match played with a mod profile records the mod in its save. The save
+/// resumes with the same profile and is refused, naming the mod, without it.
+void expect_save_keeps_the_mod() {
+    const Scratch scratch("kg-room-agree-mod");
+    const fs::path& root = scratch.root;
+    const fs::path folder = root / "Mutators";
+    oa::data::mod_profile::ModProfile profile;
+    profile.id = "kept-mod";
+    profile.name = "Kept Mod";
+    profile.version = "1.0";
+    for (std::size_t at = 0; at < profile.sim_hash.size(); ++at)
+        profile.sim_hash[at] = static_cast<uint8_t>(at);
+    const oa::data::saves::SavedMod expected{
+        "kept-mod",
+        "Kept Mod",
+        "1.0",
+        "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    };
+
+    oa::AssetStore store(oa::test::require_kingdoms_game_directory("kingdoms mod save"));
+    store.discover(oa::kingdoms_discovery_plan());
+    auto rules = oa::kingdoms::app::skirmish_settings();
+    rules.random_start_locations = 0;
+    const std::vector<mutators::ResolvedMutator> none;
+    auto battle = oa::kingdoms::app::begin_battle();
+    expect_run(
+        play(
+            store, "Alkhest Quadrille", battle.get(), rules, none, folder, false, k_ticks, &profile
+        ),
+        "mod start"
+    );
+    const fs::path save = root / "mod.sav";
+    OA_CHECK(oa::kingdoms::app::save_match(*battle, save.string().c_str()));
+    battle.reset();
+    const auto bank = oa::kingdoms::data::persist::save_open_kingdoms_saved_game(
+        save.string().c_str(), oa::data::save_bank::stdio_file_source()
+    );
+    OA_CHECK(bank != nullptr);
+    if (!bank)
+        return;
+    const std::optional<oa::data::saves::SavedMod> recorded =
+        oa::data::saves::save_read_mod(bank.get());
+    OA_CHECK(recorded.has_value());
+    OA_CHECK(recorded && *recorded == expected);
+    OA_CHECK(!oa::data::saves::save_read_mutators(bank.get()).has_value());
+
+    auto same = oa::kingdoms::app::begin_battle();
+    const std::optional<std::string> opened =
+        oa::kingdoms::app::prepare_skirmish_resume(*same, save.string().c_str());
+    OA_CHECK(opened && !opened->empty());
+    if (!opened || opened->empty())
+        return;
+    expect_run(
+        play(store, map_stem(*opened), same.get(), rules, none, folder, false, k_ticks, &profile),
+        "mod resume"
+    );
+
+    auto without = oa::kingdoms::app::begin_battle();
+    const std::optional<std::string> again =
+        oa::kingdoms::app::prepare_skirmish_resume(*without, save.string().c_str());
+    OA_CHECK(again && !again->empty());
+    if (!again || again->empty())
+        return;
+    const Run refused = play(store, map_stem(*again), without.get(), rules, none, folder);
+    if (refused.problem.empty())
+        std::cerr << refused.report << '\n';
+    OA_CHECK(
+        refused.problem == "This save was played with the mod Kept Mod, which is not installed for "
+                           "this game. Start with that mod to load it."
+    );
+    OA_CHECK(!refused.completed);
+}
+
 int main() {
     expect_unstarted_battle_reads_nothing();
     expect_resolve_reports_the_choice();
@@ -574,5 +650,6 @@ int main() {
     expect_match_loads_mutators();
     expect_script_error_names_the_package();
     expect_command_line_plays_the_mutator();
+    expect_save_keeps_the_mod();
     return oa::test::check_exit_status();
 }

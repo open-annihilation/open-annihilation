@@ -3,16 +3,22 @@
 
 #pragma once
 
+#include "oa/data/mutators/choice.hpp"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 
+#include <filesystem>
 #include <iosfwd>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace oa::data::mod_profile {
+struct ModProfile;
+}
 
 namespace oa::kingdoms::data::defs_units {
 struct UnitTable;
@@ -66,6 +72,27 @@ class LanRoom {
     /// Closes the room and releases both network endpoints.
     ~LanRoom();
 
+    /// Sets what this machine plays, which an Open Annihilation peer must agree with.
+    ///
+    /// The host sends its mod, mod profile and mutators to a guest that is an
+    /// Open Annihilation machine. Such a guest builds the host's mutators from
+    /// its own Mutators folder and plays them in place of its own, and the
+    /// room refuses to start when the mods or profiles differ or a mutator is
+    /// missing. A peer that is the original game is sent nothing new: a host
+    /// that plays mutators or a mod profile refuses to start with it.
+    /// @param profile the mod profile this run plays; null for none
+    /// @param mutators the mutators named for this run, top first
+    /// @param folder the Mutators folder a guest builds the host's list from
+    void set_loadout(
+        const oa::data::mod_profile::ModProfile* profile,
+        std::span<const oa::data::mutators::ResolvedMutator> mutators,
+        const std::filesystem::path& folder
+    );
+    /// @return the mutators the match plays: the host's own, or on a guest the
+    ///         host's list as this machine built it
+    [[nodiscard]] std::span<const oa::data::mutators::ResolvedMutator> match_mutators() const;
+    /// @return true when the other player's machine runs Open Annihilation
+    [[nodiscard]] bool engine_peer() const;
     /// Sets the socket interface and directed search target before opening a room.
     /// @param local local interface, empty to listen on all interfaces and route replies automatically
     /// @param target host address, empty for a subnet search, unused by a host
@@ -102,7 +129,9 @@ class LanRoom {
     /// Publishes the selected map and waits for both players to begin loading.
     /// @return empty on success or the reason the start failed
     [[nodiscard]] std::string start_loading();
-    /// Checks that both machines have selected the same unit files.
+    /// Checks that both machines have selected the same unit files. With an
+    /// Open Annihilation peer, the two machines then compare a digest of every
+    /// unit and weapon value they loaded, and refuse to play when it differs.
     /// @param units local definitions filtered by the occupied sides
     /// @return empty after receiving the peer's completion and matching checksum
     [[nodiscard]] std::string exchange_units(const data::defs_units::UnitTable& units);

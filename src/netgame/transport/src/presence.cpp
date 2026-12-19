@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "oa/netgame/presence.hpp"
+#include "oa/netgame/transport/presence_codec.hpp"
 
-#include "oa/netgame/records.hpp"
-#include "oa/netgame/wire_rules.hpp"
+#include "oa/netgame/transport/wire_rules.hpp"
 
 #include <cassert>
 #include <cstring>
@@ -1885,10 +1884,6 @@ WireError append_presence_field(
     store_u16(record + 1, static_cast<uint16_t>(total));
     *written = total;
     return WireError::ok;
-}
-
-bool presence_peer(const uint8_t* block) noexcept {
-    return sent_by_open_annihilation(block);
 }
 
 } // namespace oa::netgame

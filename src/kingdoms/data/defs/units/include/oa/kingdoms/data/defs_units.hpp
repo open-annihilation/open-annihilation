@@ -18,6 +18,7 @@
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/data/defs_movement.hpp"
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -267,6 +268,16 @@ void reset(UnitTable* table) noexcept;
     LoadedUnit& unit,
     const LoadContext& context
 );
+
+/// A SHA-256 of what a match plays from a load: each definition's record, file
+/// stem, side, movement class, default order, remains, target categories,
+/// model name, categories and yard, then each weapon's record,
+/// type, subtype, behavior records and damage table, in table order. Two
+/// machines whose loads differ in any unit or weapon value differ here.
+///
+/// @param table loaded definitions and weapons
+/// @return the digest
+[[nodiscard]] std::array<uint8_t, 32> table_digest(const UnitTable& table);
 
 /// Finds a definition by its unit name, ignoring ASCII case.
 ///

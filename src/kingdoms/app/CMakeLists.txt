@@ -22,7 +22,7 @@ target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-brains
-  oa-data-mutators oa-formats-hpi oa-formats-gui
+  oa-data-mutators oa-netgame-room-loadout oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
   oa-kingdoms-ui-text oa-kingdoms-ui-touch
   PRIVATE oa-formats-tsf oa-formats-jpeg oa-formats-flash3 oa-platform-shims oa-platform-preferences

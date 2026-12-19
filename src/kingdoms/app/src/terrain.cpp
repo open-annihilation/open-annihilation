@@ -3,6 +3,7 @@
 
 // A single view of a skirmish map's ground textures.
 #include "terrain.hpp"
+#include "oa/data/mod_profile.hpp"
 
 #include "campaign.hpp"
 #include "menu_controls.hpp"
@@ -154,6 +155,12 @@ std::optional<Frame> map_preview(
     );
 }
 
+const oa::data::limits::MapSide* played_side_of(const oa::data::mod_profile::ModProfile* profile) {
+    if (profile && profile->kingdoms)
+        return &profile->kingdoms->limits.map_side;
+    return nullptr;
+}
+
 std::string check_terrain(
     BattleKeyboard& keyboard,
     AssetStore& store,
@@ -175,7 +182,7 @@ std::string check_terrain(
     const KingdomsMatchSettings* solo_rules,
     const std::string& language,
     const ui::screens_skirmish::Battle* battle,
-    const oa::data::limits::MapSide* map_side,
+    const oa::data::mod_profile::ModProfile* profile,
     const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
     const std::filesystem::path& mutators_folder,
     bool no_mutators,
@@ -185,6 +192,7 @@ std::string check_terrain(
     std::string_view brain_levels
 ) {
     match_completed = false;
+    const oa::data::limits::MapSide* map_side = played_side_of(profile);
     const std::string shown(map_name.empty() ? std::string_view(name) : map_name);
     const auto unplayable = [&](std::string problem) {
         if (!brain_match.empty()) {
@@ -275,7 +283,8 @@ std::string check_terrain(
             brain_match,
             user_folder,
             shown,
-            brain_levels
+            brain_levels,
+            profile
         );
         if (!problem.empty()) {
             // The caller prints this report when the match is refused. Leaving

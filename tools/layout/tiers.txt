@@ -128,6 +128,7 @@ src/netgame/http shared
 src/netgame/http-fixture shared
 src/netgame/match totala
 src/netgame/match-records shared
+src/netgame/room-loadout shared
 src/netgame/messages totala
 src/netgame/replication totala
 src/netgame/socket shared

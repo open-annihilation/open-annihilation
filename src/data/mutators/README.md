@@ -24,6 +24,9 @@ Target `oa-data-mutators`, alias `oa::data::mutators`, namespace
 `oa/data/mutators/pipeline.hpp`, `oa/data/mutators/rules_lua.hpp`,
 `oa/data/mutators/verdicts.hpp` and `oa/data/mutators/weapon_ids.hpp`.
 
+- A battle room's host list on the wire is
+  [room-loadout](../../netgame/room-loadout/README.md)'s.
+
 - `check_mutable_path` judges one file path.
 - `check_mutable_mask` judges one mask. The pattern's shape is
   `mutator_mask_problem` from `oa/formats/hpi.hpp`. A wildcard is allowed

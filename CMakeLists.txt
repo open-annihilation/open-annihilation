@@ -1748,6 +1748,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-data-replays
   oa-data-brain-library
   oa-data-mutators
+  oa-netgame-room-loadout
   oa-app-mutators-memory
   oa-app-brain-match
   oa-app-world-shots
@@ -7103,6 +7104,14 @@ if(BUILD_TESTING AND IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}" AND TARGET oa-game A
       $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
     set_tests_properties(native-kingdoms-map-side-base native-kingdoms-map-side-raised
       native-kingdoms-mod-unit PROPERTIES TIMEOUT 600)
+    # Two engines on the loopback address agree on unit data and the host's
+    # mutators before a match, and refuse when they do not.
+    oa_add_kingdoms_native_check(native-kingdoms-room-agree ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_room_agree.py"
+      $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
+    if(TEST native-kingdoms-room-agree)
+      set_tests_properties(native-kingdoms-room-agree PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE)
+    endif()
   endif()
 endif()
 add_subdirectory(src/kingdoms/app/extension)

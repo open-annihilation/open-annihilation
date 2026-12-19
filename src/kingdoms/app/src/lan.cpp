@@ -13,6 +13,11 @@
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "prepare_seat.hpp"
 #include "oa/base/bytes.hpp"
+#include "oa/base/sha256.hpp"
+#include "oa/data/mod_profile.hpp"
+#include "oa/data/mutator_library/library.hpp"
+#include "oa/data/mutators/loadout.hpp"
+#include "oa/netgame/room_loadout/room_loadout.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/kingdoms/netgame/session.hpp"
@@ -26,6 +31,7 @@
 #include "oa/kingdoms/netgame/transport/receive.hpp"
 #include "oa/kingdoms/sim/orders/construction_orders.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/netgame/transport/presence_codec.hpp"
 #include "oa/netgame/socket/socket_host.hpp"
 #include "oa/netgame/transport/frame.hpp"
 #include "oa/netgame/transport/session.hpp"
@@ -37,6 +43,7 @@
 #include <vector>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <ostream>
 #include <span>
 #include <string_view>
@@ -75,6 +82,15 @@ constexpr int32_t joining = 2;
 constexpr char map[] = "abnar's terrace";
 constexpr char host_name[] = "Host";
 constexpr char guest_name[] = "Join";
+// The session keeps a short name of player_name_bytes characters. A longer
+// marked name would be cut, and the peer would take this machine for the
+// original game.
+static_assert(
+    identity::engine_name_mark.size() + sizeof host_name - 1 <= session::player_name_bytes
+);
+static_assert(
+    identity::engine_name_mark.size() + sizeof guest_name - 1 <= session::player_name_bytes
+);
 constexpr char game_name[] = "Capture";
 constexpr uint16_t host_units = 150, guest_units = 100;
 constexpr uint8_t playing_seat = 1;
@@ -83,6 +99,13 @@ constexpr uint8_t host_rule_byte = 1;
 constexpr uint8_t host_options = OA_KINGDOMS_INFO_LOW_OPTION | OA_KINGDOMS_INFO_MAPPING |
                                  OA_KINGDOMS_INFO_LINE_OF_SIGHT | OA_KINGDOMS_INFO_MONARCH_DEATH |
                                  OA_KINGDOMS_INFO_RANDOM_START | OA_KINGDOMS_INFO_NO_MAP_SCRIPT;
+
+namespace mut = oa::data::mutators;
+
+/// The name a sentence gives a machine's mod.
+std::string mod_named(const std::optional<wire::PresenceMod>& mod) {
+    return mod ? "the mod " + mod->name : std::string{"no mod"};
+}
 
 /// Displays a frame without changing the stream's number format.
 std::string hex_bytes(std::span<const uint8_t> bytes) {
@@ -142,6 +165,15 @@ struct LanRoom::Room : MatchState {
     bool load_screen{true};
     bool creator_left{};
     lobby::ColourOwners owners{};
+    // The agreement with an Open Annihilation peer. It travels only between
+    // two such machines, each record alone in its frame.
+    bool peer_engine{};
+    std::optional<wire::PresenceRecord> peer_room{};
+    std::optional<wire::PresenceDigest> peer_data{};
+    const oa::data::mod_profile::ModProfile* profile{};
+    std::vector<mut::ResolvedMutator> own_mutators{}, played{};
+    std::filesystem::path mutators_folder{};
+    std::string problem{};
     uint32_t began{};
     uint32_t load_stamp{};
     const media::video::DisplayTables* load_display{};
@@ -251,10 +283,11 @@ struct LanRoom::Room : MatchState {
     /// Registers this machine before the other player arrives.
     bool add_local() {
         const char* name = hosting ? host_name : guest_name;
+        const std::string marked = identity::engine_short_name(name);
         if (!session::session_add_player(
                 &connection,
                 &local_id,
-                name,
+                marked.c_str(),
                 name,
                 "",
                 connection.join_version_word,
@@ -307,15 +340,21 @@ struct LanRoom::Room : MatchState {
             );
             auto& seat = game.players[slot];
             seat.directplay_id = slot == local ? local_id : remote_id;
-            char long_name[sizeof seat.name]{};
+            // The game shows and stores the long name. The short name says
+            // whether the peer's machine runs Open Annihilation.
+            char short_name[sizeof seat.name]{};
             if (!session::session_player_names(
-                    &connection, seat.directplay_id, seat.name, long_name, sizeof seat.name
+                    &connection, seat.directplay_id, short_name, seat.name, sizeof seat.name
                 ) ||
                 !seat.name[0])
                 return false;
+            if (slot == remote)
+                peer_engine = identity::engine_named(short_name, seat.name);
             ++game.player_count;
         }
         out << "Kingdoms local " << local_id << " remote " << remote_id << '\n';
+        if (peer_engine)
+            out << "Kingdoms peer runs Open Annihilation\n";
         return true;
     }
 
@@ -347,7 +386,11 @@ struct LanRoom::Room : MatchState {
             self.failed = true;
             return;
         }
-        self.out << (to == self.local_id ? "Kingdoms local frame " : "Kingdoms sent frame ")
+        const bool agreement = size > wire::frame_header_bytes &&
+                               data[wire::frame_header_bytes] == wire::presence_record_type;
+        self.out << (to == self.local_id ? "Kingdoms local frame "
+                     : agreement         ? "Kingdoms agreement frame "
+                                         : "Kingdoms sent frame ")
                  << hex_bytes({data, size}) << " sealed "
                  << hex_bytes({self.condenser.frame, stats.condensed_bytes - before}) << '\n';
     }
@@ -370,6 +413,163 @@ struct LanRoom::Room : MatchState {
             ) != wire::WireError::ok)
             failed = true;
         return !failed;
+    }
+
+    /// Sends one agreement record to the peer, alone in its frame.
+    bool send_agreement(const wire::PresenceRecord& record) {
+        uint8_t bytes[wire::presence_record_max_bytes];
+        std::size_t written = 0;
+        if (wire::encode_presence(record, bytes, sizeof bytes, &written) != wire::WireError::ok) {
+            problem = "This machine's mod, profile or mutators could not be sent.";
+            return false;
+        }
+        if (!flush())
+            return false;
+        queue(local_id, remote_id, {bytes, written});
+        return flush();
+    }
+
+    /// The engine, mod and profile fields of this machine's room record.
+    wire::PresenceRecord identity_record() const {
+        wire::PresenceRecord record;
+        record.engine = wire::PresenceEngine{OA_ENGINE_VERSION, "", ""};
+        if (profile) {
+            wire::PresenceRecord probe;
+            probe.mod = wire::PresenceMod{profile->id, profile->name, profile->version, 0};
+            uint8_t bytes[wire::presence_record_max_bytes];
+            std::size_t written = 0;
+            // A name the record refuses is left out; the profile's digest still compares.
+            if (wire::encode_presence(probe, bytes, sizeof bytes, &written) == wire::WireError::ok)
+                record.mod = probe.mod;
+            record.sim_hash = profile->sim_hash;
+        }
+        return record;
+    }
+
+    /// The host's record: its mod, its profile and its whole mutator list.
+    bool send_host_agreement() {
+        auto record = identity_record();
+        if (!own_mutators.empty()) {
+            const auto loadout = mut::loadout_of(own_mutators);
+            wire::PresenceMutators field;
+            field.built = true;
+            field.digest = mut::loadout_digest(loadout);
+            field.total =
+                static_cast<uint8_t>(std::min(own_mutators.size(), wire::presence_mutators_max));
+            field.held = field.total;
+            mut::presence_host_items(field, own_mutators);
+            record.mutators = std::move(field);
+            record.mutator_modes = mut::presence_clash_mask(loadout);
+        }
+        return send_agreement(record);
+    }
+
+    /// Compares the other machine's mod and profile with this machine's.
+    void compare_identity(const wire::PresenceRecord& peer, const char* who) {
+        const auto mine = identity_record();
+        if (peer.mod.has_value() != mine.mod.has_value() ||
+            (peer.mod && peer.mod->id != mine.mod->id)) {
+            problem = std::string(who) + " plays " + mod_named(peer.mod) +
+                      " and this machine plays " + mod_named(mine.mod) + ".";
+        } else if (peer.sim_hash != mine.sim_hash) {
+            problem = std::string(who) + "'s mod profile differs from this machine's.";
+        }
+    }
+
+    /// A guest builds the host's list and answers with what it built.
+    bool take_host_agreement(const wire::PresenceRecord& host) {
+        compare_identity(host, "The host");
+        played.clear();
+        auto reply = identity_record();
+        if (host.mutators) {
+            wire::PresenceLoadoutAssembly assembly;
+            static_cast<void>(wire::presence_assembly_take(assembly, host));
+            wire::PresenceMutators field;
+            field.digest = assembly.digest;
+            field.total = assembly.total;
+            field.held = static_cast<uint8_t>(assembly.mutators.size());
+            if (!wire::presence_assembly_whole(assembly)) {
+                field.lacking = true;
+                if (problem.empty())
+                    problem = "The host's mutator list did not arrive whole.";
+            } else {
+                const auto listing = oa::data::mutator_library::list_installed(mutators_folder);
+                auto build = mut::build_host_loadout(listing, assembly, host.mutator_modes);
+                for (std::size_t at = 0; at < build.codes.size(); ++at) {
+                    const auto code = build.codes[at];
+                    wire::presence_mutator_set_state(field.states, static_cast<uint8_t>(at), code);
+                    if (code == 0 || field.index != wire::presence_mutator_index_none)
+                        continue;
+                    field.index = static_cast<uint8_t>(at);
+                    if (problem.empty())
+                        problem =
+                            (code == 1
+                                 ? "This machine does not have the host's mutator "
+                                 : "This machine has another release of the host's mutator ") +
+                            assembly.mutators[at].id + ".";
+                }
+                field.built = build.ok;
+                field.lacking = !build.ok;
+                if (build.ok)
+                    played = std::move(build.resolved);
+            }
+            reply.mutators = std::move(field);
+        }
+        peer_room = host;
+        out << "Kingdoms host loadout: " << (host.mod ? host.mod->id : std::string{"no mod"})
+            << ", " << played.size() << " mutators" << (problem.empty() ? ", taken" : ", refused")
+            << '\n';
+        return send_agreement(reply) && problem.empty();
+    }
+
+    /// The host checks that the guest built its list and plays its mod and profile.
+    bool take_guest_agreement(const wire::PresenceRecord& guest) {
+        compare_identity(guest, "The other player");
+        if (!own_mutators.empty() && problem.empty()) {
+            const auto digest = mut::loadout_digest(mut::loadout_of(own_mutators));
+            const auto& field = guest.mutators;
+            if (!field || !field->built || field->digest != digest) {
+                std::string named = "this game's mutators";
+                if (field && field->index < own_mutators.size())
+                    named = own_mutators[field->index].manifest.id;
+                problem = "The other player does not have " + named + ".";
+            }
+        }
+        peer_room = guest;
+        out << "Kingdoms guest loadout " << (problem.empty() ? "agrees" : "differs") << '\n';
+        return problem.empty();
+    }
+
+    /// Reads one agreement record. A record with the engine field belongs to
+    /// the room; one without it carries the loaded unit data's digest.
+    bool take_agreement(std::span<const uint8_t> bytes) {
+        wire::PresenceRecord record;
+        if (!peer_engine ||
+            wire::decode_presence(bytes.data(), bytes.size(), &record) != wire::WireError::ok)
+            return false;
+        if (!record.engine) {
+            if (!record.sim_hash)
+                return false;
+            peer_data = record.sim_hash;
+            return true;
+        }
+        return hosting ? take_guest_agreement(record) : take_host_agreement(record);
+    }
+
+    /// Whether the host may confirm the room: the agreement has arrived and holds.
+    bool agreement_ready() {
+        if (!problem.empty())
+            return false;
+        if (!peer_engine) {
+            if (!own_mutators.empty())
+                problem =
+                    "The other player plays the original game, which cannot play with mutators.";
+            else if (profile)
+                problem = "The other player plays the original game, which cannot play with a mod "
+                          "profile.";
+            return problem.empty();
+        }
+        return peer_room.has_value();
     }
 
     /// Exchanges the initial player settings and colour choices before applying replies.
@@ -442,6 +642,8 @@ struct LanRoom::Room : MatchState {
         if (hosting) {
             records::net_send_player_setup(match);
             lobby::net_forward_player_colour(game.players[remote], -1, hooks);
+            if (peer_engine && (!flush() || !send_host_agreement()))
+                return false;
         } else {
             // The guest tries the default colour twice and then asks for any free one.
             for (const auto colour : {0, 0, -1})
@@ -664,6 +866,12 @@ struct LanRoom::Room : MatchState {
         if (connection.recv_from != remote_id || connection.recv_to != local_id ||
             size <= wire::frame_header_bytes)
             return false;
+        if (packet[wire::frame_header_bytes] == wire::presence_record_type) {
+            out << "Kingdoms agreement frame received\n";
+            return take_agreement(
+                {packet.data() + wire::frame_header_bytes, size - wire::frame_header_bytes}
+            );
+        }
         out << "Kingdoms received frame " << hex_bytes({packet.data(), size}) << '\n';
         // The first owner datagram can overtake the guaranteed placement
         // on the stream. Keep it in the peer's saved frame until dispatch
@@ -730,8 +938,17 @@ struct LanRoom::Room : MatchState {
             return false;
         auto& own = info[local];
         const auto& host = info[host_seat];
-        if (!hosting && stage == LanStage::ready && (host.session_flags & start_requested))
+        if (!hosting && stage == LanStage::ready && (host.session_flags & start_requested)) {
+            if (peer_engine && !peer_room) {
+                problem = "The host started before its mod, profile and mutators arrived.";
+                return false;
+            }
+            if (!peer_engine && profile) {
+                problem = "The host plays the original game, which cannot play with a mod profile.";
+                return false;
+            }
             stage = LanStage::starting;
+        }
         if (stage == LanStage::opening && have_setup && have_colour) {
             out << "Kingdoms " << (hosting ? "host" : "join") << " received" << received << '\n';
             if (lobby::net_find_host_seat(match) != host_seat)
@@ -765,8 +982,11 @@ struct LanRoom::Room : MatchState {
             if (!flush())
                 return false;
             if ((info[guest_seat].session_flags & ready) &&
-                !std::strcmp(host.map_name, info[guest_seat].map_name))
+                !std::strcmp(host.map_name, info[guest_seat].map_name)) {
+                if (!agreement_ready())
+                    return problem.empty();
                 return confirm();
+            }
         }
         return true;
     }
@@ -799,6 +1019,26 @@ LanRoom::LanRoom(bool hosting, std::ostream& output)
 }
 
 LanRoom::~LanRoom() = default;
+
+void LanRoom::set_loadout(
+    const oa::data::mod_profile::ModProfile* profile,
+    std::span<const oa::data::mutators::ResolvedMutator> mutators,
+    const std::filesystem::path& folder
+) {
+    room->profile = profile;
+    room->own_mutators.assign(mutators.begin(), mutators.end());
+    room->mutators_folder = folder;
+}
+
+std::span<const oa::data::mutators::ResolvedMutator> LanRoom::match_mutators() const {
+    // A guest plays the host's list, never its own: none with the original game.
+    return room->hosting ? std::span<const oa::data::mutators::ResolvedMutator>(room->own_mutators)
+                         : std::span<const oa::data::mutators::ResolvedMutator>(room->played);
+}
+
+bool LanRoom::engine_peer() const {
+    return room->peer_engine;
+}
 
 LanStage LanRoom::stage() const {
     return room->stage;
@@ -870,7 +1110,8 @@ std::string LanRoom::poll(bool interactive) {
     else if (room->expired())
         return "Timed out waiting for the other Kingdoms player.";
     if (!room->advance())
-        return "The players could not agree on the Kingdoms battle room.";
+        return room->problem.empty() ? "The players could not agree on the Kingdoms battle room."
+                                     : room->problem;
     return {};
 }
 
@@ -1043,6 +1284,26 @@ std::string LanRoom::exchange_units(const data::defs_units::UnitTable& units) {
         return "The players selected different unit files.";
     r.out << "Kingdoms agreed units " << count << " checksum "
           << records::net_checksum_unit_names(exchange, r.local) << '\n';
+    if (r.peer_engine) {
+        // The names agree. Two Open Annihilation machines also compare every
+        // unit and weapon value they loaded, mod and mutators applied.
+        wire::PresenceRecord record;
+        record.sim_hash = data::defs_units::table_digest(units);
+        if (!r.send_agreement(record))
+            return "Could not send this machine's unit data.";
+        r.began = sock::host_now_ms(&r.socket);
+        while (!r.peer_data) {
+            if (r.expired())
+                return "Timed out waiting for the other player's unit data.";
+            if (!r.flush() || !r.receive())
+                return "Failed to exchange the unit data.";
+        }
+        if (*r.peer_data != *record.sim_hash)
+            return "The other player's unit and weapon data differ from this machine's, so the "
+                   "match would play differently on each machine.";
+        const auto text = base::sha256::to_hex(*record.sim_hash);
+        r.out << "Kingdoms agreed unit data " << std::string_view(text.data(), text.size()) << '\n';
+    }
     r.stage = LanStage::agreed;
     return {};
 }
