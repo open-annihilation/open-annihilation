@@ -137,6 +137,8 @@ class Adventure {
     void finish(bool won);
     /// @return campaign chosen for play, including the alternate ending
     [[nodiscard]] const std::string& launch_file() const;
+    /// @return mission chosen for play, which names the alternate ending's own mission
+    [[nodiscard]] const std::string& launch_mission() const;
 
     Screen screen{Screen::menu};
     Widget book{};

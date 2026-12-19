@@ -418,10 +418,31 @@ std::string Campaign::read_orders(const AssetStore& store) {
     CampaignFile text(mission, 1, store);
     const BookSource source{store, journal.captions()};
     const auto& file = journal.launch_file();
-    const uint32_t page = same_name(file, alternate) ? 1 : journal.page();
+    uint32_t page = journal.page();
     notice = journal.playable() ? "" : "Chapter preview only";
     if (!files::load_file(text, file.c_str(), source))
         return source.failure;
+    if (same_name(file, alternate)) {
+        // The alternate ending is started by its mission's name: the chapter
+        // is the one in that book whose name matches, not the page shown.
+        namespace table = oa::data::mission_table;
+        page = 0;
+        const auto count =
+            table::count_missions(text.campaign.root, data::campaign::campaign_mission_capacity);
+        for (int32_t index = 0; index < count && !page; ++index) {
+            char name[sizeof mission.mission_name]{};
+            table::mission_title(
+                table::mission_block(text.campaign.root, index),
+                source.catalogue.language,
+                name,
+                sizeof name
+            );
+            if (same_name(name, journal.launch_mission()))
+                page = static_cast<uint32_t>(index) + 1;
+        }
+        if (!page)
+            return "The alternate campaign has no mission " + journal.launch_mission() + ".";
+    }
     if (page > 1) {
         source.failure.clear();
         source.bind(text, static_cast<int32_t>(page) - 1);

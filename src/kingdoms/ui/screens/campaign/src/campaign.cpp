@@ -437,6 +437,10 @@ const std::string& Adventure::launch_file() const {
     return state_->launch;
 }
 
+const std::string& Adventure::launch_mission() const {
+    return state_->selected;
+}
+
 uint32_t Adventure::page() const {
     return state_->shelf.node.book.current;
 }

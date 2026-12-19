@@ -392,6 +392,7 @@ def main(command):
     escorted.extend([None] * 100)
     won = check([*command, "--seed", "7"], "escort and advance", escorted, None,
                 "Selected slot 72", 'text "Victory": its text is drawn.',
+                "Campaign progress SavedGames/Walk/highwater.tak",
                 "Book of Darien, chapter 2: Victims, Not Victors",
                 "Campaign mission: missions/takmission02_mt.ota, 105 unit placements",
                 "MoveUnitToRadius NPCEMEN at 128,34 radius 16",
@@ -414,6 +415,7 @@ def main(command):
     naval = check([*command, "--seed", "7"], "intercept and advance", intercept_steps(), None,
                   "The Iron Plague, chapter 1: Blood and Gold", "MakeSelectable,VTOL_Follow",
                   "MOVE slot 162 Move_Ground", "MOVE slot 162 final", "Victory at tick",
+                  "Campaign progress SavedGames/Walk/highwaterEXPthe iron plague.tdf.tak",
                   "The Iron Plague, chapter 2: Dark Hulls", "Campaign mission: missions/takx02_ph.ota",
                   timeout=120)
     results = re.findall(r"^(Victory|Defeat) at tick (\d+)\.", naval, re.MULTILINE)

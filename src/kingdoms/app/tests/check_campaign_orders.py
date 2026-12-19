@@ -116,13 +116,13 @@ def outpost_steps():
     return [dict(frame=frame, events=events) for frame, events in steps.items()]
 
 
-def play(program, chapter, steps):
+def play(program, chapter, steps, book="book of darien.tdf"):
     """Open a returning player's chapter and drive the battle to the last input."""
     with tempfile.TemporaryDirectory() as home:
         inputs = Path(home) / "orders.json"
         inputs.write_text(json.dumps(dict(steps=steps)), encoding="utf-8")
         result = subprocess.run(
-            [program, "--chapter", "book of darien.tdf", str(chapter), inputs, "live", "-",
+            [program, "--chapter", book, str(chapter), inputs, "live", "-",
              "--skip-intro", "--mute"],
             env=dict(os.environ, HOME=home, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
             stdout=subprocess.PIPE,
@@ -201,6 +201,83 @@ def scenery(program):
         sys.exit(f"Expected the starting army to attack the scenery in Black Peace\n{report}")
 
 
+def win(program, book, chapter, ticks, moves):
+    """Play a chapter for a number of ticks with timed move orders and return its report.
+
+    The orders go through the same order routine a click on the ground uses.
+    """
+    door, player, ok, start = darien_steps()
+    if book != "book of darien.tdf":
+        player = player + click(368, 236)
+    steps = [door, player, ok, start]
+    script = dict(steps=[dict(frame=i, events=step) for i, step in enumerate(steps, 1)],
+                  moves=[dict(tick=t, slot=slot, x=x, z=z) for t, slot, x, z in moves])
+    with tempfile.TemporaryDirectory() as home:
+        inputs = Path(home) / "orders.json"
+        inputs.write_text(json.dumps(script), encoding="utf-8")
+        result = subprocess.run(
+            [program, "--chapter", book, str(chapter), inputs, str(ticks), "-",
+             "--skip-intro", "--mute"],
+            env=dict(os.environ, HOME=home, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
+            stdout=subprocess.PIPE,
+        )
+    report = result.stdout.decode("cp1252", "replace")
+    if result.returncode:
+        print(report)
+        sys.exit(result.returncode)
+    return report
+
+
+def escape(program):
+    """Collapse: Thirsha alone walks east past the line the mission names and wins."""
+    # Thirsha (ZONHURT) starts at cell (160, 177). The mission is won when she
+    # passes x 384, and lost if she dies; the hordes come from behind.
+    opening = win(program, "book of darien.tdf", 41, 1, [])
+    thirsha = re.search(r"^LIVE slot (\d+) ZONHURT .* seat 0\b", opening, re.MULTILINE)
+    if not thirsha:
+        sys.exit(f"Thirsha is not a local unit in Collapse\n{opening}")
+    report = win(program, "book of darien.tdf", 41, 6000,
+                        [(30, int(thirsha[1]), 392, 177)])
+    if ("Victory at tick " not in report or "Book of Darien, chapter 42: Escape" not in report or
+            "Playable through chapter 42." not in report):
+        sys.exit(f"Thirsha's escape did not win Collapse and open Escape\n{report}")
+
+
+def ambush(program):
+    """The Ether's Fury: the new cannons stop every Tarosian in the pass with no orders."""
+    report = win(program, "book of darien.tdf", 12, 16000, [])
+    if ("Victory at tick " not in report or "Book of Darien, chapter 13: Madness and Disease" not in report or
+            "Playable through chapter 13." not in report):
+        sys.exit(f"The cannons did not hold the pass in The Ether's Fury\n{report}")
+
+
+def iron_steps(shift):
+    """Open the Iron Plague's last page and press Play, with Shift held or not."""
+    door, player, ok, start = darien_steps()
+    shift_down, shift_up = key(1073742049, 225)
+    play = [shift_down] + start + [shift_up] if shift else start
+    steps = [door, player + click(368, 236), ok, play, key(13, 40)] + [None] * 30
+    return [dict(frame=i, events=step) for i, step in enumerate(steps, 1) if step]
+
+
+def alternate(program):
+    """Shift held on Play at the Iron Plague's last chapter starts the other ending."""
+    plain = play(program, 25, iron_steps(False), "the iron plague.tdf")
+    for fact in ("Campaign file: camps/the iron plague.tdf", "Campaign mission: missions/takx25_dh.ota",
+                 "Terrain: takx25_dh.ota,", "Campaign seat 0 ARAMON "):
+        if fact not in plain:
+            sys.exit(f"Play without Shift did not start Perilous Balance: {fact}\n{plain}")
+    other = play(program, 25, iron_steps(True), "the iron plague.tdf")
+    for fact in ("Campaign file: camps/IPalt.tdf", "Campaign mission: missions/takx26_dh.ota",
+                 "Terrain: takx26_dh.ota,", "Campaign seat 0 CREON "):
+        if fact not in other:
+            sys.exit(f"Play with Shift did not start the other ending: {fact}\n{other}")
+    if "takx25_dh.ota," in other.split("OA screen bod")[-1]:
+        sys.exit(f"Play with Shift still loaded Perilous Balance\n{other}")
+
+
 if __name__ == "__main__":
-    scenarios = {"crossing": crossing, "formation": formation, "outpost": outpost, "scenery": scenery}
+    scenarios = {"crossing": crossing, "formation": formation, "outpost": outpost, "scenery": scenery,
+                 "alternate": alternate, "escape": escape,
+                 "ambush": ambush}
     scenarios[sys.argv[2]](sys.argv[1])
