@@ -105,6 +105,44 @@ void Runtime::reset_match_effect_sources() {
     match_effects_.reset();
 }
 
+void Runtime::place_check_heat() {
+    observe_match_effect_tick();
+    if (match_ == nullptr)
+        return;
+    if (match_effects_ == nullptr)
+        return;
+    if (selected_match_unit_ == 0)
+        return;
+    bool placed = false;
+    float x = 0;
+    float height = 0;
+    float z = 0;
+    for (const auto& slot : match_->world().slots) {
+        if (slot.unit == nullptr || slot.unit_index != selected_match_unit_)
+            continue;
+        constexpr float fixed = 65536.0F;
+        x = static_cast<float>(static_cast<int32_t>(slot.unit->position[0])) / fixed;
+        height = static_cast<float>(static_cast<int32_t>(slot.unit->position[1])) / fixed;
+        z = static_cast<float>(static_cast<int32_t>(slot.unit->position[2])) / fixed;
+        placed = true;
+        break;
+    }
+    if (!placed)
+        return;
+    Pulse pulse;
+    pulse.source.x = x;
+    pulse.source.height = height;
+    pulse.source.z = z;
+    pulse.source.kind = renderer_effect_sources::Kind::weapon;
+    pulse.source.origin = renderer_effect_sources::Origin::impact;
+    pulse.source.radius = 72.0F;
+    pulse.source.heat = 1.0F;
+    pulse.source.intensity = 1.0F;
+    pulse.birth = match_->simulation().tick;
+    pulse.duration = 60;
+    match_effects_->pulses.push_back(pulse);
+}
+
 void Runtime::observe_match_effect_tick() noexcept try {
     if (!match_ || replay_skip_presentation_)
         return;

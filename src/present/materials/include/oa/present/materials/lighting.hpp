@@ -37,11 +37,16 @@ struct MapLight {
 };
 
 /// The extra pictures of one surface. An empty picture is an absent map.
+///
+/// `tiling_256` of 256 and `two_sided` false leave a texel as the shade
+/// below already writes it. Each map is read as its bytes.
 struct SurfaceMaps {
     Picture normal{};
     Picture roughness{};
     Picture emissive{};
     Picture team_colour{};
+    uint16_t tiling_256{256};
+    bool two_sided{false};
 };
 
 /// The colour of one texel under a map's sun.
@@ -51,6 +56,8 @@ struct SurfaceMaps {
 /// a side-on surface keeps a little of its colour, a smooth surface gains a
 /// highlight, metal moves the colour toward white, and the emissive picture
 /// is added. Alpha is the base alpha. An absent normal faces straight up.
+/// With `two_sided`, a surface that faces away lights as its front does.
+/// Tiling other than 256 wraps the map.
 ///
 /// @param base the unlit texel
 /// @param maps the surface's pictures; empty pictures are absent
@@ -93,18 +100,28 @@ struct SurfaceMaps {
 
 /// The card picture, lit by the frame's sun when that sun is on.
 ///
-/// The sun off returns `pixels`. A zero edge, a short span, or a size that
-/// does not fit returns `pixels`. Otherwise `storage` is resized to the
-/// picture and the lit bytes are written there. The extra pictures and the
-/// factors are the surface the bound lookup stored for `texture`. The caller
-/// keeps `storage` alive while the returned span is in use.
+/// The sun off returns `pixels` when the stored surface does not change the
+/// colour and `source` is rgba8. A base map, a base colour other than white,
+/// a tiling other than one, or a team range on a palette picture writes
+/// `storage` even with the sun off. A palette picture's bytes are indices
+/// into `palette`: four bytes an entry, red, green, blue, then an unused
+/// byte. An index in the surface's team range is `team`. A zero edge, a
+/// short span, or a size that does not fit returns `pixels`. Otherwise
+/// `storage` is resized to the rgba picture and the bytes are written there.
+/// The extra pictures and the factors are the surface the bound lookup
+/// stored for `texture`. The caller keeps `storage` alive while the returned
+/// span is in use.
 ///
-/// @param pixels the unlit picture
+/// @param pixels the unlit picture, rgba8 or palette indices
 /// @param width its width
 /// @param texture the name whose extra pictures are stored
 /// @param height its height
-/// @param team the colour the team-colour mask mixes in
-/// @param storage the buffer filled when the sun is on
+/// @param team the colour a team range or a team-colour mask mixes in
+/// @param storage the buffer filled when the face is baked
+/// @param palette the game palette, four bytes an entry; empty leaves an
+///        index outside the team range black
+/// @param source how `pixels` are stored; rgba8 is packed colour, palette8
+///        is one index a texel
 /// @return the picture the card should pack
 [[nodiscard]] std::span<const uint8_t> lit_card_pixels(
     std::span<const uint8_t> pixels,
@@ -112,7 +129,9 @@ struct SurfaceMaps {
     std::string_view texture,
     uint32_t height,
     Colour team,
-    std::vector<uint8_t>& storage
+    std::vector<uint8_t>& storage,
+    std::span<const uint8_t> palette = {},
+    PixelFormat source = PixelFormat::rgba8
 );
 
 /// How many pictures `light_rgba` has shaded since the process started.

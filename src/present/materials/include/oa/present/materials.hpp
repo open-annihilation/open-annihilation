@@ -14,6 +14,7 @@
 
 #include "oa/formats/graphics_pack/names.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -48,6 +49,16 @@ using PixelFormat = oa::formats::graphics_pack::PixelFormat;
 
 /// How a surface combines with what is already drawn.
 using Blend = oa::formats::graphics_pack::Blend;
+
+/// Whether a map is colour or data.
+using MapRole = oa::formats::graphics_pack::MapRole;
+
+/// A whole-picture effect a pack may name. The list is fixed.
+using PictureEffect = oa::formats::graphics_pack::PictureEffect;
+
+/// Most whole-picture effects one pack may name.
+inline constexpr std::size_t most_picture_effects =
+    oa::formats::graphics_pack::most_picture_effects;
 
 /// One sRGB colour. Each channel is 0 to 255. Alpha 255 is opaque.
 struct Colour {
@@ -232,6 +243,75 @@ struct SurfaceRecord {
     uint8_t roughness_factor{255};
     uint8_t metallic{0};
     uint8_t emissive_strength{0};
+    /// The base map. Empty when the surface has none.
+    Picture base{};
+    /// Multiplies the colour. 255 on a channel leaves that channel as it is.
+    Colour base_colour{255, 255, 255, 255};
+    /// How many times the maps repeat, in 256ths. 256 repeats once.
+    uint16_t tiling_256{256};
+    Blend blend{Blend::opaque};
+    bool two_sided{false};
+    PixelFormat format{PixelFormat::rgba8};
+    /// 1 means the surface does not animate. Frame 0 is the one that is drawn.
+    int32_t frames{1};
+    int32_t team_first{0};
+    /// 0 means no team range. The range is read only for a palette picture.
+    int32_t team_count{0};
+    MapRole base_role{MapRole::colour};
+    MapRole normal_role{MapRole::data};
+    MapRole roughness_role{MapRole::data};
+    MapRole emissive_role{MapRole::colour};
+    MapRole team_role{MapRole::colour};
+};
+
+/// What the card's atlas key adds for one face.
+///
+/// `declaration` is set when the bake reads the surface into the face's
+/// colour. `team` is set when a palette picture has a team range, so two
+/// teams do not share a place. Both stay clear when the surface changes
+/// nothing, and the key is then the picture's size and bytes.
+struct FacePlaceKey {
+    bool declaration{false};
+    bool team{false};
+};
+
+/// The parts of a stored surface the card bake reads into the face.
+///
+/// A team range is read only for a palette picture that has no base map.
+/// A face whose record changes nothing has both flags clear.
+///
+/// @param record the surface stored for the texture, or one with `present` false
+/// @param picture the texture file's format
+/// @return which parts the atlas key holds
+[[nodiscard]] FacePlaceKey
+face_place_key(const SurfaceRecord& record, PixelFormat picture) noexcept;
+
+/// The pictures and factors `install_declared` stores.
+///
+/// An empty picture is an absent map. The defaults leave a texel as the
+/// picture the caller passed, until a sun lights it.
+struct DeclaredSurface {
+    Picture normal{};
+    Picture roughness{};
+    Picture emissive{};
+    Picture team_colour{};
+    Picture base{};
+    uint8_t roughness_factor{255};
+    uint8_t metallic{0};
+    uint8_t emissive_strength{0};
+    Colour base_colour{255, 255, 255, 255};
+    uint16_t tiling_256{256};
+    Blend blend{Blend::opaque};
+    bool two_sided{false};
+    PixelFormat format{PixelFormat::rgba8};
+    int32_t frames{1};
+    int32_t team_first{0};
+    int32_t team_count{0};
+    MapRole base_role{MapRole::colour};
+    MapRole normal_role{MapRole::data};
+    MapRole roughness_role{MapRole::data};
+    MapRole emissive_role{MapRole::colour};
+    MapRole team_role{MapRole::colour};
 };
 
 /// The sun stored for one map. A byte is 128 at zero. `present` false is no sun.
@@ -240,6 +320,24 @@ struct SunRecord {
     uint8_t x{128};
     uint8_t y{128};
     uint8_t z{128};
+};
+
+/// One whole-picture effect and how strongly it is applied.
+///
+/// `strength` 0 leaves the picture unchanged. 255 is the full effect.
+struct PictureEffectChoice {
+    PictureEffect effect{PictureEffect::vignette};
+    uint8_t strength{255};
+};
+
+/// The effect list one lookup draws with.
+///
+/// `present` is false when no pack installed a list. The entries are the
+/// winning pack's whole list, in the order that pack named them.
+struct PictureEffectList {
+    bool present{false};
+    uint8_t count{};
+    std::array<PictureEffectChoice, most_picture_effects> choices{};
 };
 
 /// Finds an enhanced asset for an original one by name.
@@ -424,6 +522,47 @@ class Lookup {
         AssetSource source = {}
     );
 
+    /// Installs one texture's declared surface.
+    ///
+    /// The pictures are copied. An empty picture is an absent map. A picture
+    /// that is not empty rgba8 of its stated size is refused, and so is a
+    /// name the lookup cannot store or a pack id longer than 64 bytes. The
+    /// pictures, including the base map, count toward the byte cap and not
+    /// toward `max_assets`. A later install from the same pack replaces that
+    /// surface. A higher priority wins; equal priority, the later install wins.
+    /// Fields left at their defaults do not change a texel on their own.
+    ///
+    /// @param name the original texture's name
+    /// @param declared the pictures and the parameters
+    /// @param source which pack the surface belongs to
+    /// @return whether the surface was installed, replaced an earlier one, or refused
+    [[nodiscard]] InstallResult install_declared(
+        std::string_view name, const DeclaredSurface& declared, AssetSource source = {}
+    );
+
+    /// Installs one pack's whole-picture effects.
+    ///
+    /// The list replaces that pack's earlier list. It does not stack on
+    /// another pack's list: the winning pack supplies the whole list. An
+    /// empty list, more than `most_picture_effects`, or a pack id longer
+    /// than 64 bytes is refused. Effects add no picture bytes.
+    ///
+    /// @param choices the effects, in the order they are applied
+    /// @param source which pack the list belongs to
+    /// @return whether the list was installed, replaced an earlier one, or refused
+    [[nodiscard]] InstallResult
+    install_picture_effects(std::span<const PictureEffectChoice> choices, AssetSource source = {});
+
+    /// Drops one pack's effect list.
+    ///
+    /// A later install of that pack that names no list calls this, so the
+    /// list stored before does not stay. Other packs' lists are left as
+    /// they are. Effects add no picture bytes, and removing a list frees none.
+    ///
+    /// @param pack_id the pack
+    /// @return true when a list of that pack was stored
+    bool remove_picture_effects(std::string_view pack_id);
+
     /// Installs the sun of one map.
     ///
     /// A byte is 128 at zero. A sun adds no picture bytes and does not take a
@@ -456,6 +595,15 @@ class Lookup {
     /// @param map the played map's name
     /// @return the sun, or a record with `present` false
     [[nodiscard]] SunRecord sun(std::string_view map) const;
+
+    /// The whole-picture effects the winning pack installed.
+    ///
+    /// With no list installed, this returns before it walks the packs.
+    /// A higher priority wins the whole list. Equal priority, the later
+    /// install wins.
+    ///
+    /// @return the list, or one with `present` false
+    [[nodiscard]] PictureEffectList picture_effects() const noexcept;
 
   private:
 
@@ -520,9 +668,32 @@ class Lookup {
         StoredPicture roughness{};
         StoredPicture emissive{};
         StoredPicture team_colour{};
+        StoredPicture base{};
         uint8_t roughness_factor{};
         uint8_t metallic{};
         uint8_t emissive_strength{};
+        Colour base_colour{255, 255, 255, 255};
+        uint16_t tiling_256{256};
+        Blend blend{Blend::opaque};
+        bool two_sided{false};
+        PixelFormat format{PixelFormat::rgba8};
+        int32_t frames{1};
+        int32_t team_first{0};
+        int32_t team_count{0};
+        MapRole base_role{MapRole::colour};
+        MapRole normal_role{MapRole::data};
+        MapRole roughness_role{MapRole::data};
+        MapRole emissive_role{MapRole::colour};
+        MapRole team_role{MapRole::colour};
+    };
+
+    /// One pack's whole-picture effects. The list is that pack's, not a stack.
+    struct EffectSource {
+        std::string pack_id{};
+        int32_t priority{};
+        uint64_t order{};
+        uint8_t count{};
+        std::array<PictureEffectChoice, most_picture_effects> choices{};
     };
 
     /// One pack's sun for a map.
@@ -583,6 +754,12 @@ class Lookup {
     /// @return its byte count
     [[nodiscard]] static std::size_t stored_bytes(const StoredPicture& picture) noexcept;
 
+    /// The picture bytes one surface holds, including its base map.
+    ///
+    /// @param source the stored surface
+    /// @return the byte count
+    [[nodiscard]] static std::size_t surface_bytes(const SurfaceSource& source) noexcept;
+
     /// A span over a stored picture.
     ///
     /// @param picture the stored picture
@@ -598,6 +775,7 @@ class Lookup {
     std::unordered_map<std::string, std::vector<SurfaceSource>, ArchiveHash, ArchiveEqual>
         surfaces_{};
     std::unordered_map<std::string, std::vector<SunSource>, ArchiveHash, ArchiveEqual> suns_{};
+    std::vector<EffectSource> effects_{};
 };
 
 /// A lookup when the picture that is drawing can use one, and otherwise nothing.

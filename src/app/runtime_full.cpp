@@ -31,6 +31,7 @@
 // Full.
 #include "oa/app/runtime.hpp"
 
+#include "live_picture_replacements.hpp"
 #include "full_fog.hpp"
 #include "full_effects.hpp"
 #include "renderer_effect_sources.hpp"
@@ -47,6 +48,7 @@
 
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/app/shell/renderer_records.hpp"
+#include "oa/present/materials/picture_effects.hpp"
 #include "oa/present/renderer.hpp"
 
 #include "oa/base/float_precision.hpp"
@@ -1697,6 +1699,8 @@ bool Runtime::present_full_match_layers(bool dialogs) {
     // sentinel; where the trial cannot be written Full is dropped, with
     // nothing struck, and Basic presents the frame.
     if (!begin_full_path()) {
+        if (installed_face_check_)
+            installed_effect_failure_ = "Full did not begin";
         full.drawn = false;
         return false;
     }
@@ -1736,6 +1740,10 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                            full.greyed_pages.size() == full.pages.size() &&
                            full.overlay_texture.made_for(bf_w, bf_h, limit);
         if (!ready) {
+            // The check names the failure. Which ready term failed is not a
+            // second picture: the frame is already not drawn.
+            if (installed_face_check_)
+                installed_effect_failure_ = "the Full frame was not ready";
             full.drawn = false;
             return false;
         }
@@ -1792,6 +1800,8 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             draw_one_to_one(
                 sdl_.renderer, full.overlay_texture, nullptr, &world, one_to_one_scale_mode()
             );
+            if (installed_face_check_)
+                installed_effect_failure_ = "the battlefield was covered";
             full.drawn = true;
             full.drawn_covered = true;
             full.drawn_zoom = zoom;
@@ -2657,7 +2667,54 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // effects pass's own.
         const bool effects_fault = render_fault_due(RenderFaultPoint::effects);
         const auto effects_start = std::chrono::steady_clock::now();
-        if (effects_fault || match_effects_enabled()) {
+        // A pack effect darkens the battlefield, so it needs the world's
+        // pixels. It does not run on a light-only pass, and a fault in the
+        // effects pass leaves it off. Heat may read a crop back. The pack
+        // list always runs on the whole battlefield, once, after that.
+        // The turned view binds a pack for its own faces. A classic Full
+        // frame is not that view, so it binds the installed list here before
+        // it reads it.
+        bind_live_picture_replacements(false, user_folder(), played_map_name());
+        const bool want_match = effects_fault || match_effects_enabled();
+        const bool pack_effects = !effects_fault && oa::present::materials::bound_picture_effects();
+        const bool distort = (want_match || pack_effects) && match_effects_distort();
+        if (installed_face_check_) {
+            installed_effect_ran_ = false;
+            installed_effect_calls_ = {};
+            installed_effect_width_ = {};
+            installed_effect_height_ = {};
+            installed_effect_before_ = {};
+            installed_effect_after_ = {};
+            installed_heat_ran_ = false;
+            installed_effect_battlefield_w_ = bf_w;
+            installed_effect_battlefield_h_ = bf_h;
+        }
+        const auto picture_mix = [](std::span<const uint8_t> bytes) {
+            uint64_t digest = 0x9E3779B97F4A7C15ULL;
+            for (const uint8_t byte : bytes)
+                digest = (digest ^ static_cast<uint64_t>(byte)) * 0x100000001B3ULL;
+            return digest;
+        };
+        const auto apply_pack = [this, picture_mix](const full_effects::Pixels& image) {
+            if (installed_face_check_) {
+                installed_effect_ran_ = true;
+                ++installed_effect_calls_;
+                installed_effect_width_ = image.width;
+                installed_effect_height_ = image.height;
+                const std::size_t rows = static_cast<std::size_t>(image.height) * image.pitch;
+                installed_effect_before_ =
+                    picture_mix(image.bytes.first(std::min(rows, image.bytes.size())));
+            }
+            oa::present::materials::apply_bound_picture_effects(
+                image.bytes, image.width, image.height, image.pitch
+            );
+            if (installed_face_check_) {
+                const std::size_t rows = static_cast<std::size_t>(image.height) * image.pitch;
+                installed_effect_after_ =
+                    picture_mix(image.bytes.first(std::min(rows, image.bytes.size())));
+            }
+        };
+        if (want_match) {
             const auto place = match_view_place();
             const float effect_zoom = match_zoom();
             float left = static_cast<float>(battlefield.width);
@@ -2685,6 +2742,9 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 left, top, std::max(0.0F, right - left), std::max(0.0F, bottom - top)
             };
             const auto process = [&](const full_effects::Pixels& image) {
+                // A world readback has colour. The light layer is opaque black.
+                if (installed_face_check_)
+                    installed_heat_ran_ = oa::present::materials::rgba_has_colour(image.bytes);
                 compose_match_effect_pixels(
                     image.bytes,
                     image.width,
@@ -2708,7 +2768,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             // is; heat distortion moves the world's pixels, which are read
             // back, the processor waiting for the card to finish the world.
             const full_effects::Pass pass =
-                match_effects_distort() ? full_effects::Pass::world : full_effects::Pass::light;
+                distort ? full_effects::Pass::world : full_effects::Pass::light;
             std::string failure(forced_effects_failure);
             if (!effects_fault)
                 failure = full_effects::compose(
@@ -2735,6 +2795,41 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                               << std::flush;
                 }
             }
+        }
+        // The pack list covers the whole battlefield, whether or not heat
+        // cropped a readback of its own sources.
+        if (pack_effects) {
+            const std::string pack_failure = full_effects::compose(
+                sdl_.renderer,
+                full.effects_upload,
+                {battlefield.x, battlefield.y, battlefield.width, battlefield.height},
+                moved ? full.executor.target_texture(full.moved_target) : nullptr,
+                moved ? full.moved_target_factor : 1U,
+                apply_pack,
+                nullptr,
+                [this](uint64_t bytes) { return accelerated_buffer_fits(bytes); },
+                full.final_target,
+                full_effects::Pass::world
+            );
+            if (installed_face_check_) {
+                if (!pack_failure.empty())
+                    installed_effect_failure_ = pack_failure;
+                else if (installed_effect_calls_ == 0)
+                    installed_effect_failure_ = "the effects pass read no battlefield";
+                else
+                    installed_effect_failure_.clear();
+            }
+            if (!pack_failure.empty()) {
+                ++full.effects_skipped;
+                if (!full.effects_failure_logged) {
+                    full.effects_failure_logged = true;
+                    std::cout << graphics_log_prefix << "full tier: " << pack_failure
+                              << "; a frame whose effects pass fails is drawn without them\n"
+                              << std::flush;
+                }
+            }
+        } else if (installed_face_check_) {
+            installed_effect_failure_ = "the pack list was not bound";
         }
         full.effects_ns = nanoseconds_since(effects_start);
         // The frame counts towards the stage of Full's first frames.
@@ -2850,9 +2945,13 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         return true;
     } catch (const FullFrameRefusedError& error) {
         // A frame built wrong is the engine's fault, not the driver's.
+        if (installed_face_check_)
+            installed_effect_failure_ = error.what();
         drop_full(error.what(), policy::FullDrop::frame_refused);
         return false;
     } catch (const FullCardError& error) {
+        if (installed_face_check_)
+            installed_effect_failure_ = error.what();
         take_full_failure(error.what());
         return false;
     }

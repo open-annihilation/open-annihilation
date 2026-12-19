@@ -315,10 +315,7 @@ bool Lookup::remove_pack(std::string_view pack_id) {
         std::size_t index = 0;
         while (index < sources.size()) {
             if (sources[index].pack_id == pack_id) {
-                installed_bytes_ -= sources[index].normal.pixels.size();
-                installed_bytes_ -= sources[index].roughness.pixels.size();
-                installed_bytes_ -= sources[index].emissive.pixels.size();
-                installed_bytes_ -= sources[index].team_colour.pixels.size();
+                installed_bytes_ -= surface_bytes(sources[index]);
                 sources.erase(sources.begin() + static_cast<std::ptrdiff_t>(index));
                 removed = true;
             } else {
@@ -346,6 +343,22 @@ bool Lookup::remove_pack(std::string_view pack_id) {
         else
             ++sun;
     }
+    if (remove_picture_effects(pack_id))
+        removed = true;
+    return removed;
+}
+
+bool Lookup::remove_picture_effects(std::string_view pack_id) {
+    bool removed = false;
+    std::size_t effect = 0;
+    while (effect < effects_.size()) {
+        if (effects_[effect].pack_id == pack_id) {
+            effects_.erase(effects_.begin() + static_cast<std::ptrdiff_t>(effect));
+            removed = true;
+        } else {
+            ++effect;
+        }
+    }
     return removed;
 }
 
@@ -354,6 +367,7 @@ void Lookup::clear() noexcept {
     models_.clear();
     surfaces_.clear();
     suns_.clear();
+    effects_.clear();
     installed_bytes_ = 0;
 }
 
@@ -452,6 +466,12 @@ std::size_t Lookup::stored_bytes(const StoredPicture& picture) noexcept {
     return picture.pixels.size();
 }
 
+std::size_t Lookup::surface_bytes(const SurfaceSource& source) noexcept {
+    return stored_bytes(source.normal) + stored_bytes(source.roughness) +
+           stored_bytes(source.emissive) + stored_bytes(source.team_colour) +
+           stored_bytes(source.base);
+}
+
 Picture Lookup::picture_of(const StoredPicture& picture) {
     Picture out;
     out.width = picture.width;
@@ -471,6 +491,20 @@ InstallResult Lookup::install_surface(
     uint8_t emissive_strength,
     AssetSource source
 ) {
+    DeclaredSurface declared;
+    declared.normal = normal;
+    declared.roughness = roughness;
+    declared.emissive = emissive;
+    declared.team_colour = team_colour;
+    declared.roughness_factor = roughness_factor;
+    declared.metallic = metallic;
+    declared.emissive_strength = emissive_strength;
+    return install_declared(name, declared, source);
+}
+
+InstallResult Lookup::install_declared(
+    std::string_view name, const DeclaredSurface& declared, AssetSource source
+) {
     if (source.pack_id.size() > max_pack_id_bytes)
         return refused(Refusal::bad_name);
     PreparedName prepared = prepare_name(name);
@@ -480,18 +514,31 @@ InstallResult Lookup::install_surface(
     SurfaceSource incoming;
     incoming.pack_id = std::string{source.pack_id};
     incoming.priority = source.priority;
-    incoming.roughness_factor = roughness_factor;
-    incoming.metallic = metallic;
-    incoming.emissive_strength = emissive_strength;
-    if (!store_picture(normal, incoming.normal) || !store_picture(roughness, incoming.roughness) ||
-        !store_picture(emissive, incoming.emissive) ||
-        !store_picture(team_colour, incoming.team_colour))
+    incoming.roughness_factor = declared.roughness_factor;
+    incoming.metallic = declared.metallic;
+    incoming.emissive_strength = declared.emissive_strength;
+    incoming.base_colour = declared.base_colour;
+    incoming.tiling_256 = declared.tiling_256;
+    incoming.blend = declared.blend;
+    incoming.two_sided = declared.two_sided;
+    incoming.format = declared.format;
+    incoming.frames = declared.frames;
+    incoming.team_first = declared.team_first;
+    incoming.team_count = declared.team_count;
+    incoming.base_role = declared.base_role;
+    incoming.normal_role = declared.normal_role;
+    incoming.roughness_role = declared.roughness_role;
+    incoming.emissive_role = declared.emissive_role;
+    incoming.team_role = declared.team_role;
+    if (!store_picture(declared.normal, incoming.normal) ||
+        !store_picture(declared.roughness, incoming.roughness) ||
+        !store_picture(declared.emissive, incoming.emissive) ||
+        !store_picture(declared.team_colour, incoming.team_colour) ||
+        !store_picture(declared.base, incoming.base))
         return refused(Refusal::picture_size);
 
-    // Each stored picture is already within max_picture_bytes, so the four
-    // counts fit in one size.
-    const std::size_t adding = stored_bytes(incoming.normal) + stored_bytes(incoming.roughness) +
-                               stored_bytes(incoming.emissive) + stored_bytes(incoming.team_colour);
+    // Each stored picture is already within max_picture_bytes, so the counts fit.
+    const std::size_t adding = surface_bytes(incoming);
 
     auto existing = surfaces_.find(prepared.text);
     const bool named = existing != surfaces_.end();
@@ -505,10 +552,8 @@ InstallResult Lookup::install_surface(
         }
     }
     std::size_t removing = 0;
-    if (replaced != nullptr) {
-        removing = stored_bytes(replaced->normal) + stored_bytes(replaced->roughness) +
-                   stored_bytes(replaced->emissive) + stored_bytes(replaced->team_colour);
-    }
+    if (replaced != nullptr)
+        removing = surface_bytes(*replaced);
     if (!bytes_fit(adding, removing))
         return refused(Refusal::byte_cap);
 
@@ -521,6 +566,41 @@ InstallResult Lookup::install_surface(
     if (!named)
         existing = surfaces_.try_emplace(std::move(prepared.text)).first;
     existing->second.push_back(std::move(incoming));
+    return accepted(InstallStatus::installed);
+}
+
+InstallResult
+Lookup::install_picture_effects(std::span<const PictureEffectChoice> choices, AssetSource source) {
+    if (source.pack_id.size() > max_pack_id_bytes)
+        return refused(Refusal::bad_name);
+    if (choices.empty() || choices.size() > most_picture_effects)
+        return refused(Refusal::bad_name);
+
+    EffectSource* replaced = nullptr;
+    for (EffectSource& stored : effects_) {
+        if (stored.pack_id == source.pack_id) {
+            replaced = &stored;
+            break;
+        }
+    }
+    if (replaced != nullptr) {
+        replaced->priority = source.priority;
+        replaced->order = next_order_++;
+        replaced->count = static_cast<uint8_t>(choices.size());
+        replaced->choices = {};
+        for (std::size_t index = 0; index != choices.size(); ++index)
+            replaced->choices[index] = choices[index];
+        return accepted(InstallStatus::replaced);
+    }
+
+    EffectSource stored;
+    stored.pack_id = std::string{source.pack_id};
+    stored.priority = source.priority;
+    stored.order = next_order_++;
+    stored.count = static_cast<uint8_t>(choices.size());
+    for (std::size_t index = 0; index != choices.size(); ++index)
+        stored.choices[index] = choices[index];
+    effects_.push_back(std::move(stored));
     return accepted(InstallStatus::installed);
 }
 
@@ -589,7 +669,41 @@ SurfaceRecord Lookup::surface(std::string_view name) const {
     record.roughness_factor = winner->roughness_factor;
     record.metallic = winner->metallic;
     record.emissive_strength = winner->emissive_strength;
+    record.base = picture_of(winner->base);
+    record.base_colour = winner->base_colour;
+    record.tiling_256 = winner->tiling_256;
+    record.blend = winner->blend;
+    record.two_sided = winner->two_sided;
+    record.format = winner->format;
+    record.frames = winner->frames;
+    record.team_first = winner->team_first;
+    record.team_count = winner->team_count;
+    record.base_role = winner->base_role;
+    record.normal_role = winner->normal_role;
+    record.roughness_role = winner->roughness_role;
+    record.emissive_role = winner->emissive_role;
+    record.team_role = winner->team_role;
     return record;
+}
+
+PictureEffectList Lookup::picture_effects() const noexcept {
+    PictureEffectList list;
+    if (effects_.empty())
+        return list;
+    const EffectSource* winner = nullptr;
+    for (const EffectSource& source : effects_) {
+        const bool better = winner == nullptr || source.priority > winner->priority ||
+                            (source.priority == winner->priority && source.order > winner->order);
+        if (better)
+            winner = &source;
+    }
+    if (winner == nullptr)
+        return list;
+    // An installed list has at least one effect. An empty list is refused.
+    list.present = true;
+    list.count = winner->count;
+    list.choices = winner->choices;
+    return list;
 }
 
 SunRecord Lookup::sun(std::string_view map) const {

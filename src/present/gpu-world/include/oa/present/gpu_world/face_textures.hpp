@@ -41,17 +41,23 @@ struct FaceTexel {
 /// The picture a face samples.
 ///
 /// A truecolour picture is packed red, green, blue, alpha, row by row from
-/// the top, `width * height * texel_bytes` bytes, at its own size. A palette
-/// picture is the frame the texture shows. A picture with a zero edge, or a
-/// palette frame the samplers cannot read, samples transparent.
+/// the top, `width * height * texel_bytes` bytes, at its own size. A palette8
+/// replacement is one index a texel in `pixels`, and the card bake reads those
+/// indices through the game palette. Any other palette picture is the frame
+/// the texture shows. A picture with a zero edge, or a palette frame the
+/// samplers cannot read, samples transparent.
 struct FacePicture {
-    /// True when `pixels` is the picture. False when `palette_frame` is.
+    /// True when `pixels` is packed rgba. False for a palette frame or for
+    /// palette indices.
     bool truecolour{};
+    /// How `pixels` are stored. rgba8 is packed colour. palette8 is one index
+    /// a texel. A palette frame leaves this at rgba8 and `pixels` empty.
+    materials::PixelFormat format{materials::PixelFormat::rgba8};
     uint32_t width{};
     uint32_t height{};
-    /// Truecolour texels. Empty for a palette picture.
+    /// Truecolour texels, or palette indices. Empty for a palette frame.
     std::span<const uint8_t> pixels{};
-    /// The palette frame. Null for a truecolour picture.
+    /// The palette frame. Null for a truecolour picture and for palette indices.
     const Sprite* palette_frame{};
 };
 
@@ -78,8 +84,9 @@ enhanced_lookup(const renderer::Capabilities& capabilities);
 /// being played.
 ///
 /// The live picture's claim is read from the engine session. A null lookup,
-/// an empty one, or a live picture that does not claim programmable materials
-/// stores null and the sun off, so a later draw does not ask the lookup. An
+/// one with no picture and no whole-picture effect, or a live picture that
+/// does not claim programmable materials stores null and the sun off, so a
+/// later draw does not ask the lookup. An
 /// empty `played_map`, or a map with no sun in the lookup, leaves the sun
 /// off. The pointer is not copied. It stays valid while the picture draws.
 ///
@@ -95,7 +102,8 @@ void bind_drawing_replacements(
 /// bound, when `name` is empty, or when `team` is set. A team face keeps the
 /// palette frame numbered by the owner's colour. Otherwise the bound lookup
 /// is asked for `name` at `animated_frame`. An exact frame wins. An unframed
-/// picture stands in when no exact frame is installed. The bytes stay the
+/// picture stands in when no exact frame is installed. An rgba8 picture is
+/// truecolour. A palette8 picture keeps its indices. The bytes stay the
 /// lookup's, at the picture's own size.
 ///
 /// @param name the texture's name, as the model stores it
@@ -113,7 +121,7 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// not claiming programmable materials, the result is null and `graphics`
 /// is not opened. An empty folder, or a folder with no such pack, returns
 /// null and builds no lookup. A pack whose manifest cannot be read returns
-/// null. A lookup that holds no picture returns null.
+/// null. A lookup that holds no picture and no whole-picture effect returns null.
 ///
 /// @param graphics the player's Graphics folder
 /// @param playing_id the base game being played

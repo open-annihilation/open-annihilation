@@ -3527,7 +3527,12 @@ int Runtime::check_installed_face() {
     // to take a new atlas place, because the sun is part of the place's key.
     uint8_t emissive_red = 0;
     uint8_t emissive_blue = 100;
-    auto write_pack = [&](bool maps, bool sun, uint8_t x = {}, uint8_t y = {}, uint8_t z = {}) {
+    auto write_pack = [&](bool maps,
+                          bool sun,
+                          uint8_t x = {},
+                          uint8_t y = {},
+                          uint8_t z = {},
+                          bool both_sides = false) {
         fs::create_directories(pack);
         std::ofstream manifest(pack / "oagfx.yaml", std::ios::binary);
         manifest << "oagfx: 1\n"
@@ -3592,6 +3597,8 @@ int Runtime::check_installed_face() {
                             "    roughness-factor: 1\n"
                             "    metallic: 0\n"
                             "    emissive-strength: 1\n";
+                if (both_sides)
+                    manifest << "    two-sided: true\n";
             }
         }
         if (sun) {
@@ -3648,7 +3655,9 @@ int Runtime::check_installed_face() {
     render_turned();
     require_unlit_card();
     const std::size_t unlit_slots = installed_face_slots_;
-    if (count_texel(255, 0, 180, 255) < face_bytes / 4)
+    // The texture is 255, 0, 180. The pack's base colour 10, 20, 30, 255
+    // multiplies it, and the sun is off, so the atlas holds 10, 0, 21, 255.
+    if (count_texel(10, 0, 21, 255) < face_bytes / 4)
         throw std::runtime_error("installed face: the atlas did not keep the unlit face");
     if (count_texel(
             lit_byte(local_red, 255), lit_byte(local_green, 255), lit_blue(local_blue, 255), 255
@@ -3677,6 +3686,15 @@ int Runtime::check_installed_face() {
     render_turned();
     if (oa::present::materials::lit_shade_count() != shades_lit)
         throw std::runtime_error("installed face: a face the atlas already held was lit again");
+
+    // The sun is on. A two-sided face takes its own place even when the
+    // front of it lights the same way.
+    const std::size_t one_side_slots = installed_face_slots_;
+    write_pack(true, true, 255, 128, 128, true);
+    forget_live_picture_replacements();
+    render_turned();
+    if (installed_face_slots_ <= one_side_slots)
+        throw std::runtime_error("installed face: a two-sided face reused the one-sided place");
 
     // The same sun, with the maps taken off, is a different place.
     write_pack(false, true, 255, 128, 128);
@@ -3813,6 +3831,302 @@ int Runtime::check_installed_face() {
     require_unlit_card();
     if (installed_face_slots_ != one_team_unlit_slots)
         throw std::runtime_error("installed face: with no sun, a team took a place of its own");
+
+    // Same bytes, two base colours: two atlas places. The file is 255, 0, 180.
+    // 10, 20, 30 multiplies it to 10, 0, 21. 40, 50, 60 multiplies it to 40, 0, 42.
+    auto write_tint = [&](uint8_t red, uint8_t green, uint8_t blue) {
+        fs::create_directories(pack);
+        std::ofstream manifest(pack / "oagfx.yaml", std::ios::binary);
+        manifest << "oagfx: 1\n"
+                    "id: one-face\n"
+                    "name: One face\n"
+                    "version: \"1.0\"\n"
+                    "author:\n"
+                    "  name: The Open Annihilation Authors\n"
+                    "licence: Original work.\n"
+                    "assets:\n";
+        for (std::size_t index = 0; index != face_names.size(); ++index) {
+            const std::string file = "face" + std::to_string(index) + ".rgba";
+            write_rgba(pack / file, 255, 0, 180);
+            manifest << "  - original: " << yaml_quote(face_names[index])
+                     << "\n"
+                        "    file: "
+                     << file
+                     << "\n"
+                        "    role: texture\n"
+                        "    format: rgba8\n"
+                        "    width: 4\n"
+                        "    height: 4\n";
+        }
+        manifest << "materials:\n";
+        for (const std::string& name : face_names) {
+            manifest << "  - original: " << yaml_quote(name)
+                     << "\n"
+                        "    base-colour: ["
+                     << static_cast<unsigned>(red) << ", " << static_cast<unsigned>(green) << ", "
+                     << static_cast<unsigned>(blue) << ", 255]\n";
+        }
+        if (!manifest)
+            throw std::runtime_error("installed face: the tint pack was not written");
+    };
+    drop_live_team_frames();
+    write_tint(10, 20, 30);
+    forget_live_picture_replacements();
+    render_turned();
+    const std::size_t tint_slots = installed_face_slots_;
+    if (count_texel(10, 0, 21, 255) < face_bytes / 4)
+        throw std::runtime_error("installed face: the first base colour was not packed");
+    write_tint(40, 50, 60);
+    forget_live_picture_replacements();
+    render_turned();
+    if (installed_face_slots_ <= tint_slots)
+        throw std::runtime_error("installed face: two base colours shared one atlas place");
+    if (count_texel(40, 0, 42, 255) < face_bytes / 4)
+        throw std::runtime_error("installed face: the second base colour was not packed");
+
+    // A palette picture and a team range. Both teams are on the map and the
+    // sun is off, so each team takes a place of its own.
+    auto write_palette = [&](uint8_t index_byte) {
+        fs::create_directories(pack);
+        std::ofstream manifest(pack / "oagfx.yaml", std::ios::binary);
+        manifest << "oagfx: 1\n"
+                    "id: one-face\n"
+                    "name: One face\n"
+                    "version: \"1.0\"\n"
+                    "author:\n"
+                    "  name: The Open Annihilation Authors\n"
+                    "licence: Original work.\n"
+                    "assets:\n";
+        for (std::size_t index = 0; index != face_names.size(); ++index) {
+            const std::string file = "face" + std::to_string(index) + ".idx";
+            std::ofstream picture(pack / file, std::ios::binary);
+            const char stored_index = static_cast<char>(index_byte);
+            for (uint32_t texel_index = 0; texel_index != edge * edge; ++texel_index)
+                picture.write(&stored_index, 1);
+            if (!picture)
+                throw std::runtime_error("installed face: the palette picture was not written");
+            manifest << "  - original: " << yaml_quote(face_names[index])
+                     << "\n"
+                        "    file: "
+                     << file
+                     << "\n"
+                        "    role: texture\n"
+                        "    format: palette8\n"
+                        "    width: 4\n"
+                        "    height: 4\n";
+        }
+        manifest << "materials:\n";
+        for (const std::string& name : face_names) {
+            manifest << "  - original: " << yaml_quote(name)
+                     << "\n"
+                        "    team-range:\n"
+                        "      first: 10\n"
+                        "      count: 5\n";
+        }
+        if (!manifest)
+            throw std::runtime_error("installed face: the palette pack was not written");
+    };
+    drop_live_team_frames();
+    write_palette(12);
+    forget_live_picture_replacements();
+    render_turned();
+    if (installed_face_slots_ < 2)
+        throw std::runtime_error("installed face: two teams under a team range shared a place");
+    if (count_texel(local_red, local_green, local_blue, 255) < face_bytes / 4)
+        throw std::runtime_error("installed face: the first team's palette colour was not packed");
+    if (count_texel(other_red, other_green, other_blue, 255) < face_bytes / 4)
+        throw std::runtime_error("installed face: the second team's palette colour was not packed");
+
+    // An index outside the team range is the game palette, not black and not
+    // the team. An empty palette would pack black.
+    int outside = -1;
+    uint8_t palette_red = 0;
+    uint8_t palette_green = 0;
+    uint8_t palette_blue = 0;
+    for (int index = 0; index != 256; ++index) {
+        if (index >= 10 && index < 15)
+            continue;
+        const std::size_t at = static_cast<std::size_t>(index) * palette_entry_bytes;
+        if (match_palette_.size() < at + 3)
+            break;
+        const uint8_t red = match_palette_[at];
+        const uint8_t green = match_palette_[at + 1];
+        const uint8_t blue = match_palette_[at + 2];
+        if ((red | green | blue) == 0)
+            continue;
+        if (red == local_red && green == local_green && blue == local_blue)
+            continue;
+        if (red == other_red && green == other_green && blue == other_blue)
+            continue;
+        outside = index;
+        palette_red = red;
+        palette_green = green;
+        palette_blue = blue;
+        break;
+    }
+    if (outside < 0)
+        throw std::runtime_error(
+            "installed face: the game palette has no colour outside the team range"
+        );
+    drop_live_team_frames();
+    write_palette(static_cast<uint8_t>(outside));
+    forget_live_picture_replacements();
+    render_turned();
+    if (count_texel(palette_red, palette_green, palette_blue, 255) < face_bytes / 4)
+        throw std::runtime_error(
+            "installed face: a palette index outside the team range was not packed"
+        );
+
+    // The pack list runs on the whole battlefield, with heat in view and without.
+    // Warm changes a black or a grey readback; mono would leave either as it is.
+    auto write_warm = [&] {
+        fs::create_directories(pack);
+        std::ofstream manifest(pack / "oagfx.yaml", std::ios::binary);
+        manifest << "oagfx: 1\n"
+                    "id: one-face\n"
+                    "name: One face\n"
+                    "version: \"1.0\"\n"
+                    "author:\n"
+                    "  name: The Open Annihilation Authors\n"
+                    "licence: Original work.\n"
+                    "effects:\n"
+                    "  - name: warm\n"
+                    "    strength: 1\n";
+        if (!manifest)
+            throw std::runtime_error("installed face: the effect pack was not written");
+    };
+    auto set_heat = [this](uint32_t value) {
+        auto settings = engine_settings();
+        settings.heat_distortion = value;
+        apply_engine_settings(settings);
+    };
+    auto require_effect_frame = [this](const char* when) {
+        if (installed_effect_calls_ != 1) {
+            throw std::runtime_error(
+                "installed face: the pack effect ran " + std::to_string(installed_effect_calls_) +
+                " times " + when +
+                (installed_effect_failure_.empty() ? "" : ": " + installed_effect_failure_)
+            );
+        }
+        if (!installed_effect_failure_.empty()) {
+            throw std::runtime_error(
+                "installed face: the pack effect reported a failure " + std::string(when) + ": " +
+                installed_effect_failure_
+            );
+        }
+        if (installed_effect_width_ * 10 < installed_effect_battlefield_w_ * 9 ||
+            installed_effect_height_ * 10 < installed_effect_battlefield_h_ * 9) {
+            throw std::runtime_error(
+                "installed face: the pack effect covered " +
+                std::to_string(installed_effect_width_) + " by " +
+                std::to_string(installed_effect_height_) + " of " +
+                std::to_string(installed_effect_battlefield_w_) + " by " +
+                std::to_string(installed_effect_battlefield_h_) + " " + when
+            );
+        }
+        if (!installed_effect_ran_)
+            throw std::runtime_error(
+                std::string("installed face: the pack effect did not run ") + when
+            );
+        if (installed_effect_before_ == installed_effect_after_)
+            throw std::runtime_error(
+                std::string("installed face: the pack effect did not change the battlefield ") +
+                when
+            );
+    };
+    // The check is headless and has no window renderer, so Full's card does
+    // not present and the pack list has nothing to read. One classic Full
+    // frame presents on a software renderer; the headless check is put back
+    // afterwards. The effect check reads the pixels that pass hands the pack.
+    auto present_classic = [this](const char* when) {
+        const bool saved_headless = options_.headless_check;
+        const bool saved_accelerated = accelerated_.on;
+        const auto saved_rung = accelerated_.rung;
+        SDL_Renderer* const saved_renderer = sdl_.renderer;
+        // A headless check has no window renderer. Full's card presents on a
+        // software renderer for this frame, which can hand the pack list the
+        // battlefield's pixels.
+        SDL_Surface* canvas = nullptr;
+        SDL_Renderer* owned = nullptr;
+        if (sdl_.renderer == nullptr) {
+            canvas = SDL_CreateSurface(640, 480, SDL_PIXELFORMAT_XRGB8888);
+            if (canvas == nullptr)
+                throw std::runtime_error("installed face: the effect canvas was not made");
+            owned = SDL_CreateSoftwareRenderer(canvas);
+            if (owned == nullptr) {
+                SDL_DestroySurface(canvas);
+                throw std::runtime_error("installed face: the effect renderer was not made");
+            }
+            sdl_.renderer = owned;
+        }
+        options_.headless_check = false;
+        auto restore_frame = [&] {
+            set_full_presentation(false);
+            switch_accelerated_presentation(saved_accelerated, saved_rung);
+            destroy_match_layer_textures();
+            if (owned != nullptr) {
+                SDL_DestroyRenderer(owned);
+                sdl_.renderer = saved_renderer;
+            }
+            if (canvas != nullptr)
+                SDL_DestroySurface(canvas);
+            options_.headless_check = saved_headless;
+        };
+        struct Restore {
+            decltype(restore_frame)& call;
+
+            ~Restore() { call(); }
+        } restore{restore_frame};
+
+        std::ignore = turn_live_camera(0, 0);
+        if (live_renderer_active())
+            throw std::runtime_error("installed face: the effect frame stayed turned");
+        switch_accelerated_presentation(true, saved_rung);
+        set_full_presentation(true);
+        reset_live_renderer();
+        bind_live_picture_replacements(false, user_folder(), played_map_name());
+        render_match_surface();
+        if (!full_frame_drawn() || !present_full_match_layers(false)) {
+            throw std::runtime_error(
+                std::string("installed face: the Full frame did not present ") + when +
+                (installed_effect_failure_.empty() ? "" : ": " + installed_effect_failure_)
+            );
+        }
+    };
+    set_heat(0);
+    write_warm();
+    forget_live_picture_replacements();
+    present_classic("with no heat");
+    require_effect_frame("with no heat");
+    set_heat(100);
+    place_check_heat();
+    present_classic("with heat in view");
+    if (!match_effects_distort())
+        throw std::runtime_error("installed face: heat was not in view");
+    require_effect_frame("with heat in view");
+    // The battlefield the effects pass receives, after heat has moved it.
+    // Measured from this frame on the software renderer.
+    if (installed_effect_before_ != 47200496068025405ULL)
+        throw std::runtime_error("installed face: heat did not leave the measured battlefield");
+    set_heat(0);
+    {
+        std::error_code ignored;
+        fs::remove_all(pack, ignored);
+    }
+    forget_live_picture_replacements();
+    installed_effect_calls_ = 0;
+    present_classic("after the pack was removed");
+    if (installed_effect_calls_ != 0)
+        throw std::runtime_error("installed face: a removed pack still changed the battlefield");
+    set_heat(100);
+    place_check_heat();
+    present_classic("with heat and no pack");
+    if (!match_effects_distort())
+        throw std::runtime_error("installed face: heat was not in view after the pack was removed");
+    if (!installed_heat_ran_)
+        throw std::runtime_error("installed face: heat did not run after the pack was removed");
+    if (installed_effect_calls_ != 0)
+        throw std::runtime_error("installed face: a removed pack still changed the battlefield");
 
     // A Full 3D frame with the check clear must not copy the atlas it is handed.
     installed_face_check_ = false;

@@ -365,8 +365,11 @@ void bind_drawing_replacements(
     const materials::Lookup* lookup, std::string_view played_map
 ) noexcept {
     const materials::Lookup* bound = lookup;
-    if (bound == nullptr || bound->texture_count() == 0 ||
-        !replacements_apply(renderer::engine_session().claims(renderer::Path::live)))
+    // A pack that only names whole-picture effects still binds: the battlefield
+    // reads that list. A sun with no picture and no effect does not.
+    const bool holds_draw =
+        bound != nullptr && (bound->texture_count() != 0 || bound->picture_effects().present);
+    if (!holds_draw || !replacements_apply(renderer::engine_session().claims(renderer::Path::live)))
         bound = nullptr;
     bound_replacements = bound;
     materials::MapLight light{};
@@ -395,13 +398,25 @@ FacePicture card_face_picture(std::string_view name, bool team, uint16_t animate
         lookup->texture(name, {}, static_cast<int32_t>(animated_frame));
     if (!resolved.enhanced)
         return {};
-    if (!picture_bytes(resolved.picture))
+    if (resolved.picture.width == 0)
+        return {};
+    if (resolved.picture.height == 0)
         return {};
     FacePicture picture;
-    picture.truecolour = true;
+    picture.format = resolved.picture.format;
     picture.width = resolved.picture.width;
     picture.height = resolved.picture.height;
     picture.pixels = resolved.picture.pixels;
+    if (resolved.picture.format == materials::PixelFormat::palette8) {
+        const uint64_t need =
+            static_cast<uint64_t>(resolved.picture.width) * resolved.picture.height;
+        if (resolved.picture.pixels.size() != need)
+            return {};
+        return picture;
+    }
+    if (!picture_bytes(resolved.picture))
+        return {};
+    picture.truecolour = true;
     return picture;
 }
 
@@ -430,7 +445,7 @@ load_installed_replacements(const std::filesystem::path& graphics, std::string_v
         materials::lookup_from_installed_folders(folders, true, playing_id, error);
     if (lookup == nullptr)
         return nullptr;
-    if (lookup->texture_count() == 0)
+    if (lookup->texture_count() == 0 && !lookup->picture_effects().present)
         return nullptr;
     return lookup;
 }

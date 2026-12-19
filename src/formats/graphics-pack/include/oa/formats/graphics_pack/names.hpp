@@ -129,6 +129,18 @@ enum class MapRole : uint8_t {
     data,   ///< numbers, read as data
 };
 
+/// A whole-picture effect a pack may name. The list is fixed.
+enum class PictureEffect : uint8_t {
+    vignette, ///< darkens toward the corners
+    warm,     ///< shifts the picture toward red
+    cool,     ///< shifts the picture toward blue
+    mono,     ///< moves the picture toward grey
+    sharpen,  ///< raises a pixel against its neighbours
+};
+
+/// The most whole-picture effects one pack names. One of each named effect.
+inline constexpr std::size_t most_picture_effects = 5;
+
 /// Which game a pack replaces pictures for.
 enum class Game : uint8_t {
     totala,        ///< the base game

@@ -7103,40 +7103,71 @@ present::materials::Colour team_draw_colour(const Inputs& in, uint8_t team) noex
 
 /// The atlas key of one face.
 ///
-/// With the frame's sun off the face is packed as stored, and the key is its
-/// size and bytes alone, so teams share one place. With the sun on, the key
-/// also holds the sun, the unit's team colour and the surface stored for its
-/// texture, so a face lit under one map's sun or for one team is not reused
-/// for another.
+/// The key holds what the bake reads. A face whose stored surface changes
+/// nothing keeps the picture's size and bytes, so teams share one place while
+/// the sun is off. A base map, a base colour, a tiling other than one, or a
+/// team range on a palette picture is mixed in as well, and the team colour
+/// with that range, sun or not. With the sun on, the key also holds the sun,
+/// the team and the maps the shade reads. A back face that is lit is mixed
+/// only when the surface says so.
 ///
-/// @param pixels the unlit bytes
+/// @param pixels the unlit bytes, rgba or palette indices
 /// @param width the picture's width
 /// @param height its height
 /// @param texture the texture's name
-/// @param team the colour the mask mixes in
+/// @param team the colour a mask or a team range mixes in
+/// @param picture how `pixels` are stored
 /// @return the key
 uint64_t face_place_digest(
     std::span<const uint8_t> pixels,
     uint32_t width,
     uint32_t height,
     std::string_view texture,
-    present::materials::Colour team
+    present::materials::Colour team,
+    present::materials::PixelFormat picture
 ) {
     const std::size_t bytes = static_cast<std::size_t>(width) * height * 4;
     uint64_t digest = mix_word(hash_start, width);
     digest = mix_word(digest, height);
     digest = mix_bytes(digest, pixels.size() < bytes ? pixels : pixels.first(bytes));
     const present::materials::MapLight sun = present::materials::draw_light();
+    const present::materials::Lookup* lookup = present::materials::card_lookup();
+    present::materials::SurfaceRecord surface;
+    if (lookup != nullptr)
+        surface = lookup->surface(texture);
+    const present::materials::FacePlaceKey parts =
+        present::materials::face_place_key(surface, picture);
+    // Size and bytes alone. A declaration that changes nothing is not mixed,
+    // and neither is the team.
+    if (!sun.enabled && !parts.declaration)
+        return digest;
+    if (parts.declaration) {
+        const uint8_t colour_bytes[4] = {
+            surface.base_colour.red,
+            surface.base_colour.green,
+            surface.base_colour.blue,
+            surface.base_colour.alpha
+        };
+        digest = mix_bytes(digest, colour_bytes);
+        digest = mix_word(digest, surface.tiling_256);
+        digest = mix_word(digest, surface.base.width);
+        digest = mix_word(digest, surface.base.height);
+        digest = mix_bytes(digest, surface.base.pixels);
+        if (parts.team) {
+            digest = mix_word(digest, static_cast<uint64_t>(surface.team_first));
+            digest = mix_word(digest, static_cast<uint64_t>(surface.team_count));
+            const uint8_t range_team[4] = {team.red, team.green, team.blue, team.alpha};
+            digest = mix_bytes(digest, range_team);
+        }
+    }
     if (!sun.enabled)
         return digest;
     const uint8_t sun_bytes[3] = {sun.sun_x, sun.sun_y, sun.sun_z};
     digest = mix_bytes(digest, sun_bytes);
     const uint8_t team_bytes[4] = {team.red, team.green, team.blue, team.alpha};
     digest = mix_bytes(digest, team_bytes);
-    const present::materials::Lookup* lookup = present::materials::card_lookup();
     if (lookup == nullptr)
         return digest;
-    const present::materials::SurfaceRecord surface = lookup->surface(texture);
     const uint8_t factors[3] = {
         surface.roughness_factor, surface.metallic, surface.emissive_strength
     };
@@ -7147,6 +7178,8 @@ uint64_t face_place_digest(
         digest = mix_word(digest, map->height);
         digest = mix_bytes(digest, map->pixels);
     }
+    if (surface.two_sided)
+        digest = mix_word(digest, static_cast<uint64_t>(surface.two_sided));
     return digest;
 }
 
@@ -7278,30 +7311,44 @@ void find_card_slot(
         const present::gpu_world::FacePicture picture =
             present::gpu_world::card_face_picture(slot.texture_name, team_face, animated_frame);
         std::optional<AtlasRect> replaced;
-        if (picture.truecolour) {
-            const present::materials::Colour team_colour = team_draw_colour(in, team);
-            const uint64_t place = face_place_digest(
-                picture.pixels, picture.width, picture.height, slot.texture_name, team_colour
-            );
-            const auto cached = materials.replacements.find(place);
-            const auto kept = pass.scene.installed_faces.find(place);
-            if (cached != materials.replacements.end())
-                replaced = cached->second;
-            else if (kept != pass.scene.installed_faces.end() && kept->second.width)
-                replaced = materials.replacements.emplace(place, kept->second).first->second;
-            else {
-                std::vector<uint8_t> lit_storage;
-                const std::span<const uint8_t> packed = present::materials::lit_card_pixels(
+        const bool indexed = picture.format == present::materials::PixelFormat::palette8;
+        if (!picture.pixels.empty()) {
+            if (picture.truecolour || indexed) {
+                const present::materials::Colour team_colour = team_draw_colour(in, team);
+                const uint64_t place = face_place_digest(
                     picture.pixels,
                     picture.width,
-                    slot.texture_name,
                     picture.height,
+                    slot.texture_name,
                     team_colour,
-                    lit_storage
+                    picture.format
                 );
-                replaced = replacement_material(pass, picture.width, picture.height, packed, place);
-                if (replaced)
-                    materials.replacements.emplace(place, *replaced);
+                const auto cached = materials.replacements.find(place);
+                const auto kept = pass.scene.installed_faces.find(place);
+                if (cached != materials.replacements.end())
+                    replaced = cached->second;
+                else if (kept != pass.scene.installed_faces.end() && kept->second.width)
+                    replaced = materials.replacements.emplace(place, kept->second).first->second;
+                else {
+                    std::vector<uint8_t> lit_storage;
+                    std::span<const uint8_t> palette;
+                    if (in.palette != nullptr)
+                        palette = std::span<const uint8_t>(in.palette->data(), in.palette->size());
+                    const std::span<const uint8_t> packed = present::materials::lit_card_pixels(
+                        picture.pixels,
+                        picture.width,
+                        slot.texture_name,
+                        picture.height,
+                        team_colour,
+                        lit_storage,
+                        palette,
+                        picture.format
+                    );
+                    replaced =
+                        replacement_material(pass, picture.width, picture.height, packed, place);
+                    if (replaced)
+                        materials.replacements.emplace(place, *replaced);
+                }
             }
         }
         if (replaced) {

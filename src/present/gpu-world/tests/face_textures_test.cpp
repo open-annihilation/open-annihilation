@@ -1133,6 +1133,20 @@ void check_replacement_policy() {
     bind_drawing_replacements(&none);
     OA_CHECK(materials::card_lookup() == nullptr);
     OA_CHECK(!card_face_picture("body", false, 0).truecolour);
+    // Effects and no picture still bind. The battlefield reads that list.
+    materials::PictureEffectChoice warm;
+    warm.effect = oa::formats::graphics_pack::PictureEffect::warm;
+    warm.strength = 255;
+    materials::Lookup effects_only;
+    const std::array<materials::PictureEffectChoice, 1> warm_list{warm};
+    OA_CHECK(
+        effects_only
+            .install_picture_effects(std::span<const materials::PictureEffectChoice>(warm_list))
+            .status == materials::InstallStatus::installed
+    );
+    OA_CHECK(effects_only.texture_count() == 0);
+    bind_drawing_replacements(&effects_only);
+    OA_CHECK(materials::card_lookup() == &effects_only);
     bind_drawing_replacements(&lookup);
 
     const oa::Palette palette = gray_palette();

@@ -211,6 +211,7 @@ void test_every_field() {
     }
     OA_CHECK(manifest.materials.size() == 1);
     OA_CHECK(manifest.suns.empty());
+    OA_CHECK(manifest.effects.empty());
     if (manifest.materials.size() == 1) {
         const pack::MaterialDecl& material = manifest.materials[0];
         OA_CHECK(material.base == "textures/armcom.rgba");
@@ -257,6 +258,7 @@ void test_the_example_pack() {
     OA_CHECK(manifest.assets.size() == 6);
     OA_CHECK(manifest.materials.size() == 1);
     OA_CHECK(manifest.suns.empty());
+    OA_CHECK(manifest.effects.empty());
     OA_CHECK(manifest.shader == "shaders/surface.glsl");
     int textures = 0;
     int models = 0;
@@ -686,6 +688,113 @@ void test_a_sun() {
     OA_CHECK(capped);
 }
 
+/// A pack names whole-picture effects. An unknown parameter is refused.
+void test_picture_effects() {
+    const std::string named = std::string{kSmall} + "effects:\n"
+                                                    "  - name: vignette\n"
+                                                    "    strength: 0.5\n"
+                                                    "  - name: warm\n";
+    pack::Manifest manifest;
+    std::vector<pack::Problem> problems;
+    OA_CHECK(pack::read_manifest(as_bytes(named), manifest, problems));
+    OA_CHECK(problems.empty());
+    OA_CHECK(manifest.effects.size() == 2);
+    if (manifest.effects.size() == 2) {
+        OA_CHECK(manifest.effects[0].effect == pack::PictureEffect::vignette);
+        OA_CHECK(manifest.effects[0].strength == 0.5);
+        OA_CHECK(manifest.effects[1].effect == pack::PictureEffect::warm);
+        OA_CHECK(manifest.effects[1].strength == 1);
+    }
+
+    const std::string unknown = std::string{kSmall} + "effects:\n"
+                                                      "  - name: vignette\n"
+                                                      "    speed: 1\n";
+    pack::Manifest kept;
+    kept.id = "keep";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(unknown), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    OA_CHECK(kept.effects.empty());
+    bool saw_parameter = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.message.find("unknown parameter") != std::string::npos)
+            saw_parameter = true;
+    }
+    OA_CHECK(saw_parameter);
+
+    const std::string blur = std::string{kSmall} + "effects:\n"
+                                                   "  - name: blur\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(blur), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    bool saw_list = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.message.find("vignette, warm, cool, mono or sharpen") != std::string::npos)
+            saw_list = true;
+    }
+    OA_CHECK(saw_list);
+
+    const std::string empty = std::string{kSmall} + "effects: []\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(empty), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    OA_CHECK(kept.effects.empty());
+
+    const std::string twice = std::string{kSmall} + "effects:\n"
+                                                    "  - name: mono\n"
+                                                    "  - name: mono\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(twice), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    OA_CHECK(kept.effects.empty());
+
+    // Strength 0 is none of the effect. The lowest accepted strength is 0, not 1.
+    const std::string none = std::string{kSmall} + "effects:\n"
+                                                   "  - name: mono\n"
+                                                   "    strength: 0\n";
+    pack::Manifest quiet;
+    problems.clear();
+    OA_CHECK(pack::read_manifest(as_bytes(none), quiet, problems));
+    OA_CHECK(problems.empty());
+    OA_CHECK(quiet.effects.size() == 1);
+    if (quiet.effects.size() == 1)
+        OA_CHECK(quiet.effects[0].strength == 0);
+
+    const std::string five = std::string{kSmall} + "effects:\n"
+                                                   "  - name: vignette\n"
+                                                   "  - name: warm\n"
+                                                   "  - name: cool\n"
+                                                   "  - name: mono\n"
+                                                   "  - name: sharpen\n";
+    pack::Manifest full;
+    problems.clear();
+    OA_CHECK(pack::read_manifest(as_bytes(five), full, problems));
+    OA_CHECK(problems.empty());
+    OA_CHECK(full.effects.size() == 5);
+
+    const std::string strong = std::string{kSmall} + "effects:\n"
+                                                     "  - name: vignette\n"
+                                                     "    strength: 2\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(strong), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    OA_CHECK(kept.effects.empty());
+
+    const std::string blank = std::string{kSmall} + "effects:\n"
+                                                    "  - name: warm\n"
+                                                    "    \"\": 1\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(blank), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    OA_CHECK(kept.effects.empty());
+    bool saw_blank = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.message.find("unknown parameter") != std::string::npos)
+            saw_blank = true;
+    }
+    OA_CHECK(saw_blank);
+}
+
 } // namespace
 
 int main() {
@@ -699,5 +808,6 @@ int main() {
     test_hostile_manifests();
     test_a_colon_in_a_path_is_refused();
     test_a_sun();
+    test_picture_effects();
     return oa::test::check_exit_status();
 }

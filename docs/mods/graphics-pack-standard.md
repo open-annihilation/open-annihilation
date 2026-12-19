@@ -30,6 +30,8 @@ The reader refuses a key this standard does not name. There is no `game` key.
 | `tags` | no | one to four lower-case kebab-case tags |
 | `assets` | no | a list of at most 4096 assets |
 | `materials` | no | a list of at most 4096 materials |
+| `suns` | no | a list of at most 4096 suns |
+| `effects` | no | a list of at most 5 whole-picture effects |
 | `shader` | no | one package path ending in `.glsl` |
 
 `supportedGames` names `totala`, `totala-demo`, `kingdoms` and
@@ -297,34 +299,36 @@ Each material is a mapping. One material per `original`. A map name is a
 stored name, under the same rules as an `original`. It need not be a file in
 the pack. An empty string is refused: leave the key out.
 
-Every field in this table is recorded. Full 3D's card bake reads `normal`,
-`roughness`, `emissive`, `team-colour`, `roughness-factor`, `metallic` and
-`emissive-strength` when the map being played has a sun in
-[Suns](#suns). The team-colour mask mixes the colour of the unit's team.
-With no sun, a face stays the texture asset. Software, Hardware 2D and
-Legacy 3D do not read a material. `base`, `base-colour`, `tiling`, `blend`,
-`two-sided`, `format`, `frames`, `team-range` and `map-role` stay recorded,
-and no picture reads them.
+Full 3D's card bake reads some of these keys into the face it packs.
+`base`, `base-colour` and `tiling` change that face with the sun off.
+`team-range` does too, for a `palette8` texture that has no base map, and
+the unit's team is part of that place. `normal`, `roughness`, `emissive`,
+`team-colour`, `roughness-factor`, `metallic`, `emissive-strength` and
+`two-sided` are read when the map being played has a sun in
+[Suns](#suns). `blend`, the material `format`, `frames` and `map-role` are
+recorded, and no picture in this build reads them into a texel. With no sun
+and every colour-changing key at its default, a face stays the texture
+asset. Software, Hardware 2D and Legacy 3D do not read a material.
 
-| Key | Required | What it holds |
+| Key | Required | What the bake does |
 | --- | --- | --- |
 | `original` | yes | the stored name the material restates |
-| `base` | no | the base map; recorded, not used by any picture |
-| `normal` | no | the normal map; Full 3D's card bake reads it when the played map has a sun |
-| `roughness` | no | the roughness map; Full 3D's card bake reads it when the played map has a sun |
-| `emissive` | no | the emissive map; Full 3D's card bake reads it when the played map has a sun |
-| `team-colour` | no | the team-colour mask; Full 3D's card bake reads it when the played map has a sun |
-| `base-colour` | no | four whole numbers from 0 to 255, red, green, blue, alpha; the default is 255, 255, 255, 255; recorded, not used by any picture |
-| `roughness-factor` | no | a number from 0 to 1; the default is 1; Full 3D's card bake reads it when the played map has a sun |
-| `metallic` | no | a number from 0 to 1; the default is 0; Full 3D's card bake reads it when the played map has a sun |
-| `emissive-strength` | no | a number from 0 to 16; the default is 0; Full 3D's card bake reads it when the played map has a sun |
-| `tiling` | no | a number greater than 0 and at most 64; the default is 1; recorded, not used by any picture |
+| `base` | no | when the map is rgba8, it is the face's colour picture, including with the sun off |
+| `normal` | no | with the sun on, a byte is a direction, 128 at zero; an absent map faces straight up |
+| `roughness` | no | with the sun on, a byte is roughness |
+| `emissive` | no | with the sun on, the picture is added after the shade |
+| `team-colour` | no | with the sun on, the mask mixes the unit's team colour |
+| `base-colour` | no | four whole numbers from 0 to 255, red, green, blue, alpha; the default is 255, 255, 255, 255; each channel, including alpha, is multiplied by that byte over 255, with the sun off as well |
+| `roughness-factor` | no | a number from 0 to 1; the default is 1; with the sun on it scales roughness |
+| `metallic` | no | a number from 0 to 1; the default is 0; with the sun on it mixes the lit colour toward white |
+| `emissive-strength` | no | a number from 0 to 16; the default is 0; with the sun on it scales the emissive add |
+| `tiling` | no | a number greater than 0 and at most 64; the default is 1, which repeats a map once; the bake wraps with it, with the sun off as well |
 | `blend` | no | `opaque`, `cutout`, `alpha` or `additive`; the default is `opaque`; recorded, not used by any picture |
-| `two-sided` | no | `true` or `false`; the default is `false`; recorded, not used by any picture |
-| `format` | no | a pixel format; the default is `rgba8`; recorded, not used by any picture |
+| `two-sided` | no | `true` or `false`; the default is `false`; with the sun on a back face is lit; with the sun off the face is unchanged |
+| `format` | no | a pixel format; the default is `rgba8`; recorded, not used by any picture. The texture file's own `format` is how that file's bytes are read |
 | `frames` | no | a whole number from 1 to 256; the default is 1; recorded, not used by any picture |
-| `team-range` | no | a mapping of `first` and `count`; recorded, not used by any picture |
-| `map-role` | no | a mapping of map names to `colour` or `data`; recorded, not used by any picture |
+| `team-range` | no | for a `palette8` texture with no base map, an index in the range is the unit's team colour and any other index is the game palette, four bytes an entry, with no gamma; an rgba8 texture does not read it |
+| `map-role` | no | a mapping of map names to `colour` or `data`; recorded, not used by any picture. A map is read as its bytes |
 
 `team-range.first` is a whole number from 0 to 255. `team-range.count` is a
 whole number from 1 to 256. `first + count` is at most 256. Absent means the
@@ -338,7 +342,8 @@ material names no team range.
 Each sun is a mapping. One sun per `map`. The map name is a stored name,
 under the same rules as an `original`. Full 3D's card bake lights a face
 when the map being played has a sun here. Software, Hardware 2D and Legacy
-3D do not read it. With no sun for that map, the face stays the texture asset.
+3D do not read it. With no sun for that map, the face is not lit. A base
+map, a base colour, a tiling or a palette team range can still change it.
 
 | Key | Required | What it holds |
 | --- | --- | --- |
@@ -348,12 +353,31 @@ when the map being played has a sun here. Software, Hardware 2D and Legacy
 A byte of 255 is the positive end and 0 the negative end. The example pack
 names no sun, so a face it replaces stays the picture.
 
+## Effects
+
+`effects` is a list of at most five mappings. Each name appears once. An
+empty list is refused: leave the key out. Full applies the list to the
+whole battlefield on every frame, in the order written, after heat
+distortion when that is in view. Software, Hardware 2D and Legacy 3D never
+run effects. A machine at the 256 MB graphics floor never reaches Full, so
+the effects are not forced on there. The names are fixed.
+
+| Key | Required | What it holds |
+| --- | --- | --- |
+| `name` | yes | `vignette`, `warm`, `cool`, `mono` or `sharpen` |
+| `strength` | no | a number from 0 to 1; the default is 1; 0 leaves the picture unchanged |
+
+A name outside that list is refused, and so is a key other than `name` and
+`strength`. A higher priority replaces the whole list. Equal priority, the
+later pack wins. Effects add no picture bytes. The example pack names none.
+
 ## What a lookup keeps
 
 A lookup stores at most 256 MiB of one picture or model, and at most 512 MiB
-installed in total. A surface's extra pictures are stored with that texture
-and count toward the byte cap. A sun is stored by the map's name and adds no
-picture bytes. An exact frame or team beats an unframed picture, even
+installed in total. A surface's extra pictures, including its base map, are
+stored with that texture and count toward the byte cap. A sun is stored by
+the map's name and adds no picture bytes. A pack's effect list is stored
+whole and adds none either. An exact frame or team beats an unframed picture, even
 when the unframed picture comes from a pack with a higher priority. Among
 matches of the same kind, priority and then install order decide.
 

@@ -91,6 +91,12 @@ int run_game(
     int status = 0;
     if (waitpid(child, &status, 0) < 0)
         return -1;
+    if (WIFSIGNALED(status)) {
+        std::fprintf(
+            stderr, "installed face: the game was killed by signal %d\n", WTERMSIG(status)
+        );
+        return -1;
+    }
     if (!WIFEXITED(status))
         return -1;
     return WEXITSTATUS(status);

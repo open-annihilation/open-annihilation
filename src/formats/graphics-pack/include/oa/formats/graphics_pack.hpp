@@ -147,6 +147,12 @@ struct SunDecl {
     uint8_t z{128};    ///< the sun's z, 128 at zero
 };
 
+/// One whole-picture effect. `strength` 0 leaves the picture unchanged and 1 is the full effect.
+struct EffectDecl {
+    PictureEffect effect{PictureEffect::vignette}; ///< which effect
+    double strength{1};                            ///< 0 to 1
+};
+
 /// A graphics pack, as its manifest describes it.
 struct Manifest {
     int64_t format{0};                          ///< the oagfx value, 1 when read
@@ -166,6 +172,7 @@ struct Manifest {
     std::vector<Asset> assets{};           ///< the files, in the order written
     std::vector<MaterialDecl> materials{}; ///< the surfaces, in the order written
     std::vector<SunDecl> suns{};           ///< one sun per map, in the order written
+    std::vector<EffectDecl> effects{};     ///< whole-picture effects, in the order written
     std::string shader{}; ///< the surface shader's package path; empty when unwritten
 };
 

@@ -45,6 +45,7 @@ constexpr std::string_view manifest_keys[]{
     "assets",
     "materials",
     "suns",
+    "effects",
     "shader",
 };
 
@@ -105,10 +106,13 @@ constexpr std::array<std::string_view, 5> texture_only_keys{
     "team",
 };
 
-static_assert(std::size(manifest_keys) == 17);
+static_assert(std::size(manifest_keys) == 18);
 
 /// The keys a sun may hold.
 constexpr std::string_view sun_keys[]{"map", "direction"};
+
+/// The keys one whole-picture effect may hold.
+constexpr std::array<std::string_view, 2> effect_keys{"name", "strength"};
 
 /// Tells whether a key is one of a list.
 ///
@@ -777,6 +781,92 @@ void read_sun(
         suns.push_back(std::move(sun));
 }
 
+/// The effect a name selects, or nothing when the name is not in the fixed list.
+///
+/// @param name the name
+/// @return the effect, or nothing
+std::optional<PictureEffect> effect_named(std::string_view name) {
+    if (name == "vignette")
+        return PictureEffect::vignette;
+    if (name == "warm")
+        return PictureEffect::warm;
+    if (name == "cool")
+        return PictureEffect::cool;
+    if (name == "mono")
+        return PictureEffect::mono;
+    if (name == "sharpen")
+        return PictureEffect::sharpen;
+    return std::nullopt;
+}
+
+/// Reads one whole-picture effect and appends it when every field passed.
+///
+/// A key that is not `name` or `strength` is an unknown parameter. A name
+/// outside the fixed list is refused, and so is a second copy of one name.
+///
+/// @param node the effect
+/// @param index the effect's index
+/// @param[in,out] effects the effects that passed
+/// @param[in,out] problems the problems
+void read_effect(
+    const oamod::Node& node,
+    std::size_t index,
+    std::vector<EffectDecl>& effects,
+    std::vector<Problem>& problems
+) {
+    const std::string path = index_path("effects", index);
+    if (node.kind != oamod::NodeKind::mapping) {
+        shared::add_problem(problems, node.position, path, path + " must be a mapping");
+        return;
+    }
+    for (const oamod::Node& child : node.children) {
+        const std::string key = child.key.text;
+        if (child.key.kind == oamod::KeyKind::string && listed(key, effect_keys))
+            continue;
+        shared::add_problem(
+            problems, child.position, child_path(path, key), "unknown parameter '" + key + "'"
+        );
+    }
+
+    EffectDecl effect;
+    bool ok = true;
+    if (const oamod::Node* name = oamod::find_entry(node, "name")) {
+        const std::string name_path = child_path(path, "name");
+        const std::optional<PictureEffect> parsed =
+            name->kind == oamod::NodeKind::string ? effect_named(name->text) : std::nullopt;
+        if (!parsed) {
+            shared::add_problem(
+                problems,
+                name->position,
+                name_path,
+                "effect must be vignette, warm, cool, mono or sharpen"
+            );
+            ok = false;
+        } else {
+            for (const EffectDecl& earlier : effects) {
+                if (earlier.effect == *parsed) {
+                    shared::add_problem(
+                        problems, name->position, name_path, "effect is already named"
+                    );
+                    ok = false;
+                    break;
+                }
+            }
+            effect.effect = *parsed;
+        }
+    } else {
+        shared::add_problem(problems, node.position, child_path(path, "name"), "name is required");
+        ok = false;
+    }
+
+    if (const oamod::Node* strength = oamod::find_entry(node, "strength")) {
+        if (!read_factor(*strength, child_path(path, "strength"), 0, 1, effect.strength, problems))
+            ok = false;
+    }
+    if (ok)
+        effects.push_back(effect);
+}
+
 /// Reads one material and appends it when every field passed.
 ///
 /// @param node the material
@@ -1331,6 +1421,30 @@ void read_document_manifest(
             }
             for (std::size_t index = 0; index < suns->children.size() && index < most_suns; ++index)
                 read_sun(suns->children[index], index, manifest.suns, problems);
+        }
+    }
+
+    if (const oamod::Node* effects = oamod::find_entry(root, "effects")) {
+        if (effects->kind != oamod::NodeKind::sequence) {
+            shared::add_problem(problems, effects->position, "effects", "effects must be a list");
+        } else if (effects->children.empty()) {
+            shared::add_problem(
+                problems, effects->position, "effects", "effects names nothing; leave the key out"
+            );
+        } else {
+            if (effects->children.size() > most_picture_effects) {
+                shared::add_problem(
+                    problems,
+                    effects->position,
+                    "effects",
+                    "effects lists " + std::to_string(effects->children.size()) +
+                        " effects; at most " + std::to_string(most_picture_effects)
+                );
+            }
+            for (std::size_t index = 0;
+                 index < effects->children.size() && index < most_picture_effects;
+                 ++index)
+                read_effect(effects->children[index], index, manifest.effects, problems);
         }
     }
 

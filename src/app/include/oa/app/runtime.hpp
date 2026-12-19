@@ -11542,6 +11542,9 @@ class Runtime final : public menu::Host,
     /// before the water over it lessens it, so one the water calms still
     /// counts.
     bool match_effects_distort();
+    /// Places one heat source on the selected commander for the installed-face
+    /// check. The next frame collects it. Presentation only.
+    void place_check_heat();
     /// Reports whether a collected source's enabled contribution reaches
     /// the view.
     ///
@@ -25338,6 +25341,21 @@ class Runtime final : public menu::Host,
     /// and clears it. A frame with it clear does not force the card or
     /// copy the atlas.
     bool installed_face_check_{};
+    /// What the pack-effect pass handed the installed-face check. The frame
+    /// records the pixels the compose callback receives, before and after the
+    /// pack list. A switched-off check leaves the counters at zero.
+    bool installed_effect_ran_{};
+    uint32_t installed_effect_calls_{};
+    uint32_t installed_effect_width_{};
+    uint32_t installed_effect_height_{};
+    uint32_t installed_effect_battlefield_w_{};
+    uint32_t installed_effect_battlefield_h_{};
+    uint64_t installed_effect_before_{};
+    uint64_t installed_effect_after_{};
+    /// Why the pack-effect pass handed the check nothing. Empty when it ran.
+    std::string installed_effect_failure_{};
+    /// The heat pass ran on this frame. A pack is not required for it.
+    bool installed_heat_ran_{};
     /// The turned frames each module drew in the run, Full 3D's then
     /// Legacy 3D's, which the director render check reads.
     std::array<uint64_t, 2> turned_module_frames_{};

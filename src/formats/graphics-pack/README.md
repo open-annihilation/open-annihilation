@@ -19,14 +19,19 @@ library `oa-formats-graphics-pack`.
   or shader path that contains a colon is refused. An `original` must already
   be the stored name the picture asks for. A `suns` entry is the played map's
   stored name and a direction of three whole numbers from 0 to 255, 128 at
-  zero. The example pack names no sun.
+  zero. The example pack names no sun. An `effects` list names at most five
+  whole-picture effects, `vignette`, `warm`, `cool`, `mono` or `sharpen`,
+  each with an optional `strength` from 0 to 1. A key other than `name` or
+  `strength` is refused. Full runs the list. Software, Hardware 2D and
+  Legacy 3D never do, and the 256 MB graphics floor never reaches Full.
+  The example pack names no effect.
 - `describe` writes `oagfx.yaml:<line>:<column>: <key>: <message>`.
 - `canonical_archive_name`, `archive_names_equal` and `archive_name_hash` are
   the path rules the pack and the enhanced-asset lookup share. The comparison
   folds ASCII case and turns `\` into `/`. It does not allocate. The extension
   stays, and repeated slashes are not collapsed.
-- `PixelFormat`, `Blend`, `MapRole` and `Game` are the words a manifest and a
-  material share.
+- `PixelFormat`, `Blend`, `MapRole`, `PictureEffect` and `Game` are the words
+  a manifest and a material share.
 
 The reader takes the manifest's bytes. It does not open files, and it does
 not build a lookup.

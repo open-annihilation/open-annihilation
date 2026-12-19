@@ -69,10 +69,28 @@ Header `include/oa/present/materials/lighting.hpp`.
   the card bake reads. The picture bind does both from the installed pack
   and the map being played. No stored sun leaves the sun off.
 - `lit_card_pixels` is the picture a Full 3D card packs. The frame's sun off
-  returns the caller's bytes. The sun on resizes the caller's buffer and
-  returns the lit bytes. The extra pictures and the factors come from the
-  bound lookup. The team colour is the caller's: the mask mixes that colour.
-  The caller keeps that buffer alive while the span is in use.
+  returns the caller's bytes when the stored surface does not change the
+  colour and the file is rgba8. A base map, a base colour other than white,
+  a tiling other than one, or a team range on a palette picture writes the
+  caller's buffer even with the sun off. A palette picture's bytes are
+  indices into the game palette. Blend, the material format, frames and
+  map role are stored and do not change a texel. The sun on resizes that
+  buffer and returns the lit bytes. The extra pictures and the factors come
+  from the bound lookup. The team colour is the caller's. The caller keeps
+  that buffer alive while the span is in use.
+- `install_declared` stores those parameters with the surface. The base map
+  counts toward the byte cap. `install_surface` stores the four extra
+  pictures and the three factors, and leaves the other parameters at the
+  defaults that do not change a texel.
+- A pack may name up to five whole-picture effects: vignette, warm, cool,
+  mono and sharpen, each with a strength from 0 to 1. The winning pack's
+  list replaces any other list. A later install of that pack that names no
+  list drops the one stored before. Effects add no picture bytes. Full
+  applies the bound list to the whole battlefield. Software, Hardware 2D
+  and Legacy 3D never run it, and the 256 MB graphics floor never reaches
+  Full, so it is not forced on there. `apply_picture_effects` is that pass.
+  Sharpen keeps one copy of the picture and resizes it only when the size
+  changes.
 - One drawing thread. The texel shade allocates nothing and writes nothing
   in the simulation. Software, Hardware 2D and Legacy 3D do not read a sun.
 
@@ -106,10 +124,13 @@ that replaces one texture and one model, removal and `clear` returning the
 original picture, case, a name that is not the same asset, refusals, a full
 catalogue, and a map the lookup cannot supply. `present-materials-lighting`
 covers a sun off, a side sun, and each extra picture.
+`present-materials-declared` covers each other material parameter and each
+whole-picture effect, as stored bytes.
 
 ## Known limitations
 
 A live card face whose frame sun is on is shaded from the pictures bound
-for its texture. With the sun off, that face stays the unlit picture.
+for its texture. A stored declaration that changes the colour is applied
+with the sun off as well. With neither, that face stays the unlit picture.
 The lookup does not read a package, and it does not fold letters outside
 ASCII.

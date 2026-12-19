@@ -10,9 +10,11 @@
 #include "oa/formats/graphics_pack.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -161,6 +163,12 @@ uint8_t scale_factor(double value) {
     return static_cast<uint8_t>(std::clamp(scaled, 0, 255));
 }
 
+/// Tiling as a count of 256ths. 1 is 256 and 64 is 16384.
+uint16_t tiling_256_of(double tiling) {
+    const int scaled = static_cast<int>(tiling * 256.0 + 0.5);
+    return static_cast<uint16_t>(std::clamp(scaled, 1, 16384));
+}
+
 /// The rgba8 picture installed under `name`, copied so a later install cannot move it.
 ///
 /// An unknown name, or a picture that is not rgba8, leaves `owned` empty.
@@ -203,25 +211,57 @@ bool install_surfaces(
         std::vector<uint8_t> roughness_bytes;
         std::vector<uint8_t> emissive_bytes;
         std::vector<uint8_t> team_bytes;
-        const Picture normal = copied_map(lookup, material.normal, normal_bytes);
-        const Picture roughness = copied_map(lookup, material.roughness, roughness_bytes);
-        const Picture emissive = copied_map(lookup, material.emissive, emissive_bytes);
-        const Picture team_colour = copied_map(lookup, material.team_colour, team_bytes);
-        const InstallResult result = lookup.install_surface(
-            material.original,
-            normal,
-            roughness,
-            emissive,
-            team_colour,
-            scale_factor(material.roughness_factor),
-            scale_factor(material.metallic),
-            scale_factor(material.emissive_strength / packs::max_emissive_strength),
-            source
-        );
+        std::vector<uint8_t> base_bytes;
+        DeclaredSurface declared;
+        declared.normal = copied_map(lookup, material.normal, normal_bytes);
+        declared.roughness = copied_map(lookup, material.roughness, roughness_bytes);
+        declared.emissive = copied_map(lookup, material.emissive, emissive_bytes);
+        declared.team_colour = copied_map(lookup, material.team_colour, team_bytes);
+        declared.base = copied_map(lookup, material.base, base_bytes);
+        declared.roughness_factor = scale_factor(material.roughness_factor);
+        declared.metallic = scale_factor(material.metallic);
+        declared.emissive_strength =
+            scale_factor(material.emissive_strength / packs::max_emissive_strength);
+        declared.base_colour =
+            Colour{material.base_red, material.base_green, material.base_blue, material.base_alpha};
+        declared.tiling_256 = tiling_256_of(material.tiling);
+        declared.blend = material.blend;
+        declared.two_sided = material.two_sided;
+        declared.format = material.format;
+        declared.frames = material.frames;
+        declared.team_first = material.team_first;
+        declared.team_count = material.team_count;
+        declared.base_role = material.base_role;
+        declared.normal_role = material.normal_role;
+        declared.roughness_role = material.roughness_role;
+        declared.emissive_role = material.emissive_role;
+        declared.team_role = material.team_colour_role;
+        const InstallResult result = lookup.install_declared(material.original, declared, source);
         if (result.status == InstallStatus::refused) {
             error = "the pack's material was not installed";
             return false;
         }
+    }
+    if (!manifest.effects.empty()) {
+        std::array<PictureEffectChoice, most_picture_effects> choices{};
+        const std::size_t count = std::min(manifest.effects.size(), most_picture_effects);
+        const std::span<const packs::EffectDecl> listed(manifest.effects.data(), count);
+        std::size_t index = 0;
+        for (const packs::EffectDecl& effect : listed) {
+            choices[index].effect = effect.effect;
+            choices[index].strength = scale_factor(effect.strength);
+            ++index;
+        }
+        const InstallResult result = lookup.install_picture_effects(
+            std::span<const PictureEffectChoice>(choices.data(), count), source
+        );
+        if (result.status == InstallStatus::refused) {
+            error = "the pack's effects were not installed";
+            return false;
+        }
+    } else {
+        // A later install of this pack that names no list drops the one stored before.
+        lookup.remove_picture_effects(source.pack_id);
     }
     for (const packs::SunDecl& sun : manifest.suns) {
         const InstallResult result = lookup.install_sun(sun.map, sun.x, sun.y, sun.z, source);
