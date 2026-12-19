@@ -732,16 +732,17 @@ enum class KingdomsSourceKind : uint8_t {
     game_folder,       ///< a folder whose data.hpi is a version-2 archive
     disk_image,        ///< a GOG Mac disk image or its application
     package,           ///< not accepted
-    offline_installer, ///< not accepted
+    offline_installer, ///< a GOG offline installer
     demo_installer,    ///< the Kingdoms demo installer
 };
 
 /// Tells whether a source kind is read.
 ///
 /// @param kind the kind
-/// @return true for a game folder, Mac disk image or demo installer
+/// @return true for a game folder, Mac disk image, offline installer or demo installer
 [[nodiscard]] constexpr bool kingdoms_source_accepted(KingdomsSourceKind kind) noexcept {
     return kind == KingdomsSourceKind::game_folder || kind == KingdomsSourceKind::disk_image ||
+           kind == KingdomsSourceKind::offline_installer ||
            kind == KingdomsSourceKind::demo_installer;
 }
 
@@ -854,6 +855,20 @@ inline constexpr oa::platform::HashedFile kingdoms_mac_module{
 /// @param[out] error why the source was refused
 /// @return the open source, or null on failure
 [[nodiscard]] std::unique_ptr<ContentSource> open_kingdoms_mac_source(
+    const fs::path& path,
+    const oa::platform::HashedFile& module,
+    KingdomsReport& report,
+    std::string& error
+);
+
+/// Opens a GOG offline installer and checks the module.
+///
+/// @param path the picked installer
+/// @param module the release to recognise
+/// @param[out] report the parts available to copy on success
+/// @param[out] error why the source was refused
+/// @return the open source, or null on failure
+[[nodiscard]] std::unique_ptr<ContentSource> open_kingdoms_windows_source(
     const fs::path& path,
     const oa::platform::HashedFile& module,
     KingdomsReport& report,

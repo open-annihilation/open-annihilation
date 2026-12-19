@@ -3,7 +3,9 @@
 
 // Reads one Windows installer: the setup loader's offset table, the setup
 // header, and each installed file's pieces. A piece is checked, then undone,
-// and only then handed to the caller. The installer is not run.
+// and only then handed to the caller. The installer is not run. Setup data
+// 5.5.0 and 5.5.7 (Unicode) are accepted. A slice other than the one in the
+// installer file is a companion beside it.
 
 #include "oa/formats/inno_setup/installer.hpp"
 
@@ -27,8 +29,9 @@ namespace oa::formats::inno_setup {
 namespace {
 
 constexpr uint64_t k_max_string = uint64_t{32} << 20;
-constexpr uint64_t k_max_block = uint64_t{64} << 20;
 constexpr uint64_t k_max_slice = uint64_t{256} << 20;
+/// A compressed piece can be larger than the setup header. The cap matches one slice.
+constexpr uint64_t k_max_block = k_max_slice;
 constexpr uint64_t k_max_file = uint64_t{4} << 30;
 constexpr uint32_t k_max_count = 1000000;
 constexpr uint32_t k_max_parts = 10000;
@@ -42,7 +45,15 @@ constexpr uint16_t k_compressed = uint16_t{1} << 7;
 constexpr uint16_t k_transformed = uint16_t{1} << 4;
 constexpr uint8_t k_lzma2 = 4;
 constexpr uint64_t k_filetime_epoch = 0x019DB1DED53E8000ull;
-constexpr char k_version_text[] = "Inno Setup Setup Data (5.5.7) (u)";
+constexpr char k_version_550[] = "Inno Setup Setup Data (5.5.0) (u)";
+constexpr char k_version_557[] = "Inno Setup Setup Data (5.5.7) (u)";
+constexpr uint8_t k_slice_magic[][8] = {
+    {'i', 'd', 's', 'k', 'a', '1', '6', 0x1a},
+    {'i', 'd', 's', 'k', 'a', '3', '2', 0x1a},
+};
+
+/// Which setup-data text the loader's header carries.
+enum class SetupKind { unset, v550, v557 };
 
 constexpr uint8_t k_loader_magic[][12] = {
     {'r', 'D', 'l', 'P', 't', 'S', 0xcd, 0xe6, 0xd7, 0x7b, 0x0b, '*'},
@@ -454,6 +465,7 @@ lzma1_decode(std::span<const uint8_t> payload, std::vector<uint8_t>& plain, uint
 }
 
 struct RawFile {
+    std::string destination;
     std::string before;
     std::string after;
     uint32_t location{k_no_location};
@@ -689,12 +701,28 @@ read_offsets(std::ifstream& input, uint64_t file_size, Offsets& offsets, std::st
     return true;
 }
 
-[[nodiscard]] bool version_matches(const uint8_t* ident) noexcept {
-    static_assert(sizeof(k_version_text) == 34);
+[[nodiscard]] bool ident_is(const uint8_t* ident, const char* text) noexcept {
     std::array<uint8_t, k_ident_bytes> expected{};
-    for (size_t index = 0; index < sizeof(k_version_text) - 1; ++index)
-        expected[index] = static_cast<uint8_t>(k_version_text[index]);
+    for (size_t index = 0; text[index] != '\0'; ++index) {
+        if (index == k_ident_bytes)
+            return false;
+        expected[index] = static_cast<uint8_t>(text[index]);
+    }
     return std::equal(expected.begin(), expected.end(), ident);
+}
+
+[[nodiscard]] bool identify_setup(const uint8_t* ident, SetupKind& kind) noexcept {
+    static_assert(sizeof(k_version_550) == 34);
+    static_assert(sizeof(k_version_557) == 34);
+    if (ident_is(ident, k_version_557)) {
+        kind = SetupKind::v557;
+        return true;
+    }
+    if (ident_is(ident, k_version_550)) {
+        kind = SetupKind::v550;
+        return true;
+    }
+    return false;
 }
 
 [[nodiscard]] bool skip_leading(Cursor& cursor, const uint32_t* counts) {
@@ -757,6 +785,7 @@ read_offsets(std::ifstream& input, uint64_t file_size, Offsets& offsets, std::st
 }
 
 struct Piece {
+    uint32_t slice{};
     uint32_t start{};
     uint64_t suboffset{};
     uint64_t original{};
@@ -764,6 +793,8 @@ struct Piece {
     uint64_t inflated{};
     std::array<uint8_t, 20> sha1{};
     uint16_t flags{};
+    /// True when the checked bytes are still wrapped and must be inflated.
+    bool wrapped{};
 };
 
 struct Listed {
@@ -774,28 +805,41 @@ struct Listed {
 [[nodiscard]] bool parse_header(
     std::span<const uint8_t> primary,
     std::span<const uint8_t> secondary,
+    SetupKind kind,
     uint8_t& compression,
     std::vector<RawFile>& files,
     std::vector<RawData>& entries,
     std::string* error
 ) {
     Cursor cursor(primary);
-    for (int index = 0; index < 28; ++index) {
-        if (!cursor.skip_blob())
-            return fail(error, "the setup header could not be read");
-    }
-    for (int index = 0; index < 3; ++index) {
-        if (!cursor.skip_blob())
-            return fail(error, "the setup header could not be read");
-    }
-    if (!cursor.skip_blob())
+    // 5.5.7 adds one string at the end of this list. The counts follow it.
+    int strings = 0;
+    if (kind == SetupKind::v557)
+        strings = 32;
+    else if (kind == SetupKind::v550)
+        strings = 31;
+    else
         return fail(error, "the setup header could not be read");
+    for (int index = 0; index < strings; ++index) {
+        if (!cursor.skip_blob())
+            return fail(error, "the setup header could not be read");
+    }
     uint32_t counts[16];
     for (uint32_t& count : counts) {
         if (!cursor.u32(count) || count > k_max_count)
             return fail(error, "the setup header could not be read");
     }
-    if (!cursor.skip(20 + 8) || !cursor.skip(1) || !cursor.skip(20 + 8) || !cursor.skip(8 + 4))
+    // 5.5.0 stores a background colour. 5.5.7 stores a one-byte image format instead.
+    if (kind == SetupKind::v557) {
+        if (!cursor.skip(20 + 8) || !cursor.skip(1))
+            return fail(error, "the setup header could not be read");
+    } else if (kind == SetupKind::v550) {
+        if (!cursor.skip(20 + 8 + 4))
+            return fail(error, "the setup header could not be read");
+    } else {
+        return fail(error, "the setup header could not be read");
+    }
+    if (!cursor.skip(20 + 8) || !cursor.skip(8 + 4))
         return fail(error, "the setup header could not be read");
     for (int index = 0; index < 5; ++index) {
         if (!cursor.skip(1))
@@ -809,7 +853,9 @@ struct Listed {
         return fail(error, "the file list could not be read");
     files.resize(counts[7]);
     for (RawFile& file : files) {
-        for (int skipped = 0; skipped < 4; ++skipped) {
+        if (!cursor.skip_blob() || !read_text(cursor, file.destination))
+            return fail(error, "the file list could not be read");
+        for (int skipped = 0; skipped < 2; ++skipped) {
             if (!cursor.skip_blob())
                 return fail(error, "the file list could not be read");
         }
@@ -842,6 +888,82 @@ struct Listed {
     return true;
 }
 
+[[nodiscard]] bool same_constant(std::string_view text, std::string_view name) noexcept {
+    // The caller passes the braces it already found, including both ends.
+    text.remove_prefix(1);
+    text.remove_suffix(1);
+    if (text.size() != name.size())
+        return false;
+    for (size_t index = 0; index < text.size(); ++index) {
+        unsigned char byte = static_cast<unsigned char>(text[index]);
+        if (byte >= 'A' && byte <= 'Z')
+            byte = static_cast<unsigned char>(byte - 'A' + 'a');
+        if (byte != static_cast<unsigned char>(name[index]))
+            return false;
+    }
+    return true;
+}
+
+/// Where a destination string goes. A constant other than `{app}` is not an
+/// installed file. `{app}` itself is stripped, and what remains must be a
+/// relative path.
+enum class Placed { skip, ready, bad };
+
+[[nodiscard]] Placed place_destination(std::string_view raw, std::string& path) {
+    path.clear();
+    if (raw.empty())
+        return Placed::skip;
+    std::string folded;
+    folded.reserve(raw.size());
+    for (unsigned char byte : raw) {
+        if (byte == '\\')
+            folded.push_back('/');
+        else if (byte == '\0')
+            return Placed::bad;
+        else
+            folded.push_back(static_cast<char>(byte));
+    }
+    if (folded.front() == '{') {
+        const size_t end = folded.find('}');
+        if (end == std::string::npos)
+            return Placed::bad;
+        const std::string_view constant(folded.data(), end + 1);
+        std::string_view rest(folded.data() + end + 1, folded.size() - (end + 1));
+        while (!rest.empty() && rest.front() == '/')
+            rest.remove_prefix(1);
+        if (!same_constant(constant, "app"))
+            return Placed::skip;
+        if (rest.empty())
+            return Placed::skip;
+        if (!usable_path(rest, path))
+            return Placed::bad;
+        return Placed::ready;
+    }
+    if (!usable_path(folded, path))
+        return Placed::bad;
+    return Placed::ready;
+}
+
+[[nodiscard]] bool already_listed(const std::vector<Listed>& listed, std::string_view path) {
+    for (const Listed& item : listed) {
+        if (same_path(std::string_view(item.file.path), path))
+            return true;
+    }
+    return false;
+}
+
+/// A full install writes every entry. A later entry for the same path is the
+/// file left in the folder.
+void replace_listed(std::vector<Listed>& listed, Listed item) {
+    for (Listed& existing : listed) {
+        if (same_path(std::string_view(existing.file.path), item.file.path)) {
+            existing = std::move(item);
+            return;
+        }
+    }
+    listed.push_back(std::move(item));
+}
+
 [[nodiscard]] bool group_files(
     const std::vector<RawFile>& files,
     const std::vector<RawData>& entries,
@@ -865,7 +987,7 @@ struct Listed {
             return false;
         if (!group->dependency) {
             Listed item;
-            if (!usable_path(group->path, item.file.path))
+            if (!usable_path(group->path, item.file.path) || already_listed(listed, item.file.path))
                 return false;
             uint64_t total = 0;
             for (const Piece& piece : group->pieces) {
@@ -884,7 +1006,7 @@ struct Listed {
     const auto add_part = [&](uint32_t location, uint64_t wrapped, uint64_t inflated) {
         if (!group || location == k_no_location || location >= entries.size())
             return false;
-        const RawData& data = entries[location];
+        const RawData& data = entries.at(location);
         if (data.first != data.last || data.original != wrapped || inflated > k_max_slice)
             return false;
         if (data.suboffset > k_max_slice || data.original > k_max_slice - data.suboffset)
@@ -892,6 +1014,7 @@ struct Listed {
         if (data.compressed > k_max_block)
             return false;
         Piece piece;
+        piece.slice = data.first;
         piece.start = data.start;
         piece.suboffset = data.suboffset;
         piece.original = data.original;
@@ -899,6 +1022,7 @@ struct Listed {
         piece.inflated = inflated;
         piece.sha1 = data.sha1;
         piece.flags = data.flags;
+        piece.wrapped = true;
         if (!group->timed) {
             group->modified = unix_seconds(data.filetime);
             group->timed = true;
@@ -913,10 +1037,6 @@ struct Listed {
         ScriptCall sizes;
         const bool is_before = !file.before.empty() && parse_before(file.before, started);
         const bool is_after = !file.after.empty() && parse_after(file.after, sizes);
-        if (!file.before.empty() && !is_before)
-            return fail(error, "a file's parts do not line up");
-        if (!file.after.empty() && !is_after)
-            return fail(error, "a file's parts do not line up");
         if (is_before) {
             if (group)
                 return fail(error, "a file's parts do not line up");
@@ -931,6 +1051,39 @@ struct Listed {
         } else if (group) {
             if (!is_after || !add_part(file.location, sizes.wrapped, sizes.inflated))
                 return fail(error, "a file's parts do not line up");
+        } else if (is_after) {
+            return fail(error, "a file's parts do not line up");
+        } else {
+            std::string path;
+            const Placed placed = place_destination(file.destination, path);
+            if (placed == Placed::bad)
+                return fail(error, "a file's parts do not line up");
+            if (placed == Placed::skip || file.location == k_no_location)
+                continue;
+            if (file.location >= entries.size())
+                return fail(error, "a file's parts do not line up");
+            const RawData& data = entries.at(file.location);
+            if (data.first != data.last || data.original > k_max_slice)
+                return fail(error, "a file's parts do not line up");
+            if (data.suboffset > k_max_slice || data.original > k_max_slice - data.suboffset)
+                return fail(error, "a file's parts do not line up");
+            if (data.compressed > k_max_block)
+                return fail(error, "a file's parts do not line up");
+            Listed item;
+            item.file.path = std::move(path);
+            item.file.size = data.original;
+            item.file.modified = unix_seconds(data.filetime);
+            Piece piece;
+            piece.slice = data.first;
+            piece.start = data.start;
+            piece.suboffset = data.suboffset;
+            piece.original = data.original;
+            piece.compressed = data.compressed;
+            piece.inflated = data.original;
+            piece.sha1 = data.sha1;
+            piece.flags = data.flags;
+            item.pieces.push_back(std::move(piece));
+            replace_listed(listed, std::move(item));
         }
     }
     if (group)
@@ -1077,6 +1230,41 @@ class Inflater {
     return true;
 }
 
+/// Undoes the address adjustment stored on CALL and JMP instructions.
+/// The adjustment is reversed in place. An instruction that would cross a
+/// 64 KiB block is left as stored.
+void undo_call_addresses(std::span<uint8_t> bytes) noexcept {
+    constexpr uint32_t block = 0x10000u;
+    uint32_t offset = 0;
+    size_t index = 0;
+    while (index < bytes.size()) {
+        const uint8_t byte = bytes[index];
+        ++index;
+        ++offset;
+        if (byte != 0xe8 && byte != 0xe9)
+            continue;
+        const uint32_t block_left = block - ((offset - 1) % block);
+        if (block_left < 5 || index + 4 > bytes.size())
+            continue;
+        uint8_t buffer[4];
+        std::copy_n(bytes.data() + index, 4, buffer);
+        index += 4;
+        offset += 4;
+        if (buffer[3] != 0x00 && buffer[3] != 0xff)
+            continue;
+        const uint32_t addr = offset & 0x00ffffffu;
+        uint32_t relative =
+            uint32_t{buffer[0]} | (uint32_t{buffer[1]} << 8) | (uint32_t{buffer[2]} << 16);
+        relative -= addr;
+        buffer[0] = static_cast<uint8_t>(relative);
+        buffer[1] = static_cast<uint8_t>(relative >> 8);
+        buffer[2] = static_cast<uint8_t>(relative >> 16);
+        if ((relative & 0x00800000u) != 0)
+            buffer[3] = static_cast<uint8_t>(~buffer[3]);
+        std::copy_n(buffer, 4, bytes.data() + (index - 4));
+    }
+}
+
 [[nodiscard]] bool undo_piece(
     std::ifstream& input,
     uint64_t file_size,
@@ -1088,7 +1276,7 @@ class Inflater {
 ) {
     if ((piece.flags & k_encrypted) != 0)
         return fail(error, "this part is encrypted");
-    if ((piece.flags & k_transformed) != 0)
+    if (piece.wrapped && (piece.flags & k_transformed) != 0)
         return fail(error, "this part is stored in a form this reader does not undo");
     const uint64_t need = piece.suboffset + piece.original;
     if (data_offset > std::numeric_limits<uint64_t>::max() - piece.start)
@@ -1117,17 +1305,25 @@ class Inflater {
     }
     const size_t sub = static_cast<size_t>(piece.suboffset);
     const size_t window_size = static_cast<size_t>(piece.original);
-    const uint8_t* bytes = window_size == 0 ? nullptr : original.data() + sub;
-    const std::span<const uint8_t> wrapped(bytes, window_size);
+    uint8_t* bytes = window_size == 0 ? nullptr : original.data() + sub;
+    if ((piece.flags & k_transformed) != 0)
+        undo_call_addresses(std::span<uint8_t>(bytes, window_size));
+    const std::span<const uint8_t> window(bytes, window_size);
     Sha1 sha;
-    sha.update(wrapped);
+    sha.update(window);
     if (sha.finish() != piece.sha1)
         return fail(error, "the file's checksum does not match");
+    plain.clear();
+    if (!piece.wrapped) {
+        if (window_size != piece.inflated)
+            return fail(error, "the file could not be read");
+        plain.assign(window.begin(), window.end());
+        return true;
+    }
     Inflater inflater;
     if (!inflater.start())
         return fail(error, "the file could not be read");
-    plain.clear();
-    if (!inflater.feed(wrapped, plain, piece.inflated) || !inflater.finish(plain, piece.inflated) ||
+    if (!inflater.feed(window, plain, piece.inflated) || !inflater.finish(plain, piece.inflated) ||
         plain.size() != piece.inflated)
         return fail(error, "the file could not be read");
     return true;
@@ -1195,7 +1391,8 @@ bool Reader::open(const std::filesystem::path& path, std::string* error) {
     uint8_t ident[k_ident_bytes];
     if (!read_at(input, offsets.header, ident))
         return fail(error, "the file could not be read");
-    if (!version_matches(ident))
+    SetupKind kind = SetupKind::unset;
+    if (!identify_setup(ident, kind))
         return fail(error, "this setup data is not the version this reader opens");
     std::vector<uint8_t> primary;
     uint64_t second_at = 0;
@@ -1208,7 +1405,7 @@ bool Reader::open(const std::filesystem::path& path, std::string* error) {
     uint8_t compression = 0;
     std::vector<RawFile> files;
     std::vector<RawData> entries;
-    if (!parse_header(primary, secondary, compression, files, entries, error))
+    if (!parse_header(primary, secondary, kind, compression, files, entries, error))
         return false;
     std::vector<Listed> listed;
     if (!group_files(files, entries, listed, error))
@@ -1252,21 +1449,46 @@ bool Reader::read(const ReadRequest& request, ReadResult& result, std::string* e
         result.stopped = true;
         return true;
     }
-    std::ifstream input(state_->path, std::ios::binary);
-    if (!input)
-        return fail(error, "the file could not be read");
     uint64_t skip = request.skip;
     for (const Piece& piece : found->pieces) {
+        const bool in_installer = piece.slice == 0 && state_->data_offset != 0;
+        std::filesystem::path slice_path = state_->path;
+        uint64_t slice_size = state_->file_size;
+        uint64_t data_offset = state_->data_offset;
+        if (!in_installer) {
+            const uint32_t number = state_->data_offset == 0 ? piece.slice + 1 : piece.slice;
+            const auto stem_utf8 = state_->path.stem().u8string();
+            const std::string name =
+                std::string(reinterpret_cast<const char*>(stem_utf8.data()), stem_utf8.size()) +
+                "-" + std::to_string(number) + ".bin";
+            slice_path = state_->path.parent_path() / name;
+            std::ifstream sized(slice_path, std::ios::binary);
+            if (!sized)
+                return fail(error, "the installer is missing a part");
+            sized.seekg(0, std::ios::end);
+            const auto slice_end = sized.tellg();
+            if (slice_end < 0)
+                return fail(error, "the file could not be read");
+            slice_size = static_cast<uint64_t>(slice_end);
+            uint8_t magic[12];
+            if (slice_size < sizeof magic || !read_at(sized, 0, magic))
+                return fail(error, "the file could not be read");
+            const bool magic_ok =
+                std::equal(std::begin(k_slice_magic[0]), std::end(k_slice_magic[0]), magic) ||
+                std::equal(std::begin(k_slice_magic[1]), std::end(k_slice_magic[1]), magic);
+            if (!magic_ok)
+                return fail(error, "the file could not be read");
+            const uint32_t declared = load_u32(magic + 8);
+            if (uint64_t{declared} > slice_size || declared < sizeof magic)
+                return fail(error, "the file could not be read");
+            slice_size = declared;
+            data_offset = 0;
+        }
+        std::ifstream input(slice_path, std::ios::binary);
+        if (!input)
+            return fail(error, "the file could not be read");
         std::vector<uint8_t> plain;
-        if (!undo_piece(
-                input,
-                state_->file_size,
-                state_->data_offset,
-                state_->compression,
-                piece,
-                plain,
-                error
-            ))
+        if (!undo_piece(input, slice_size, data_offset, state_->compression, piece, plain, error))
             return false;
         const Emit emitted = emit_plain(plain, skip, request, result, error);
         if (emitted == Emit::failed)

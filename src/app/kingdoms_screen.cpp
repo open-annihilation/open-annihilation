@@ -185,14 +185,10 @@ view::Outcome KingdomsScreen::picked(
     const auto extension = path_to_utf8(folder.extension());
     const bool mac =
         same_game_file_name(extension, ".dmg") || same_game_file_name(extension, ".app");
-    model.demo = kind == PickKind::demo_installer && !mac;
-    if (model.demo) {
+    model.demo = false;
+    if (!mac && kind == PickKind::demo_installer && kingdoms_demo_candidate(folder, demo_)) {
+        model.demo = true;
         source_ = folder;
-        if (!kingdoms_demo_candidate(folder, demo_)) {
-            release();
-            problem(Problem::not_demo_installer, {});
-            return {};
-        }
         model.location = path_to_utf8(folder.filename());
         model.parts = {{.kind = view::PartKind::demo, .bytes = demo_.archive_size, .count = 1}};
         model.source_checked = false;
@@ -211,12 +207,22 @@ view::Outcome KingdomsScreen::picked(
             return {};
         }
     } else {
-        report = kingdoms_presence(folder);
-        if (model.offers_copy_yourself) {
+        std::string detail;
+        auto windows = open_kingdoms_windows_source(folder, module_, report, detail);
+        if (windows) {
             source_ = folder;
-        } else if (report.runtime_accepts || usable(inspect_game_install(folder))) {
-            *selection_ = {folder, report.runtime_accepts ? "kingdoms" : "totala", {}};
-            return {view::Command::play};
+            mac_source_ = std::move(windows);
+        } else if (kind == PickKind::demo_installer) {
+            problem(Problem::not_demo_installer, {});
+            return {};
+        } else {
+            report = kingdoms_presence(folder);
+            if (model.offers_copy_yourself) {
+                source_ = folder;
+            } else if (report.runtime_accepts || usable(inspect_game_install(folder))) {
+                *selection_ = {folder, report.runtime_accepts ? "kingdoms" : "totala", {}};
+                return {view::Command::play};
+            }
         }
     }
     if (!report.runtime_accepts) {

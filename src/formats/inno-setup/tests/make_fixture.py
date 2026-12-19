@@ -151,8 +151,8 @@ def file_entry(source, dest, conditions, location):
 
 def data_entry(offset, suboffset, original, compressed, digest, filetime, entry_flags):
     entry = bytearray()
-    entry += u32(1)
-    entry += u32(1)
+    entry += u32(0)
+    entry += u32(0)
     entry += u32(offset)
     entry += u64(suboffset)
     entry += u64(original)

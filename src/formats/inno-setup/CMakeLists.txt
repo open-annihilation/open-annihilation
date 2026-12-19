@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# A Windows installer made by Inno Setup 5.5.7, read as a file. The setup
-# header is LZMA. A file's pieces are stored or LZMA2, then checked.
+# A Windows installer made by Inno Setup 5.5.0 or 5.5.7, read as a file. The
+# setup header is LZMA. A file's pieces are stored or LZMA2, then checked.
 add_library(oa-formats-inno-setup src/installer.cpp)
 add_library(oa::formats::inno_setup ALIAS oa-formats-inno-setup)
 target_include_directories(oa-formats-inno-setup PUBLIC include)

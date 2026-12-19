@@ -10,6 +10,14 @@ if(BUILD_TESTING)
     --data)
   set_tests_properties(kingdoms-game-files-disk-image-data PROPERTIES TIMEOUT 1800)
 
+  add_executable(oa-app-kingdoms-installer-test tests/kingdoms_installer_test.cpp)
+  target_link_libraries(oa-app-kingdoms-installer-test PRIVATE oa-app-kingdoms-files oa-formats-hpi
+    oa-base-sha256 oa-formats-pe-test-image ZLIB::ZLIB oa-test-support oa-test-game-data oa-options)
+  add_test(NAME kingdoms-game-files-installer COMMAND oa-app-kingdoms-installer-test)
+  oa_add_kingdoms_game_data_test(kingdoms-game-files-installer-data oa-app-kingdoms-installer-test
+    --data)
+  set_tests_properties(kingdoms-game-files-installer-data PROPERTIES TIMEOUT 1800)
+
   add_executable(oa-app-kingdoms-start-test tests/kingdoms_start_test.cpp)
   target_link_libraries(oa-app-kingdoms-start-test PRIVATE oa-app-kingdoms-files oa-test-support
     oa-options oa-app-netgame-options oa-app-game-options)

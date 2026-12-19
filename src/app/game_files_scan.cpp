@@ -12,12 +12,16 @@
 // player taps COPY: the engine's check on the source runs only when every
 // planned file is on the device.
 #include "oa/app/game_files_import.hpp"
+#include "oa/app/content_copy.hpp"
 #include "oa/app/disk_image_source.hpp"
 
+#include "oa/base/sha256.hpp"
+#include "oa/formats/hpi.hpp"
 #include "oa/platform/game_installs.hpp"
 #include "oa/platform/preferences/identity.hpp"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <limits>
 #include <system_error>
@@ -986,6 +990,78 @@ std::unique_ptr<ContentSource> open_kingdoms_mac_source(
     }
     error = "This is not the recognised GOG release of Kingdoms.";
     return {};
+}
+
+std::unique_ptr<ContentSource> open_kingdoms_windows_source(
+    const fs::path& path,
+    const oa::platform::HashedFile& module,
+    KingdomsReport& report,
+    std::string& error
+) {
+    error.clear();
+    auto installer = std::make_unique<WindowsInstallerSource>(
+        path, oa::data::content_bundles::bundles(), InstallerCheck{.known_hash = false}
+    );
+    std::vector<ContentSourceFile> files;
+    if (!installer->list(files, &error)) {
+        if (error.empty())
+            error = "This installer could not be read.";
+        return {};
+    }
+    // 1 is a version-2 archive, 0 is missing or another version, -1 could not be read.
+    const auto archive = [&](std::string_view name) {
+        const ContentSourceFile* found = nullptr;
+        for (const auto& file : files) {
+            if (file.name.find('/') != std::string::npos)
+                continue;
+            if (same_game_file_name(file.name, name)) {
+                found = &file;
+                break;
+            }
+        }
+        if (found == nullptr)
+            return 0;
+        std::array<uint8_t, 8> header{};
+        if (!installer->read_prefix(found->name, header, &error))
+            return -1;
+        const bool version2 =
+            oa::base::bytes::load_le32(header.data()) == oa::formats::hpi::HeaderMarker &&
+            oa::base::bytes::load_le32(header.data() + 4) == oa::formats::hpi::VersionV2;
+        return version2 ? 1 : 0;
+    };
+    const int data = archive("data.hpi");
+    if (data < 0)
+        return {};
+    if (data != 1) {
+        error = "Kingdoms needs a readable data.hpi.";
+        return {};
+    }
+    const auto expected = oa::base::sha256::parse_hex(module.sha256_hex);
+    bool matched = false;
+    for (const auto& file : files) {
+        if (file.size != module.size_bytes || file.name.find('/') != std::string::npos)
+            continue;
+        const auto extension = path_to_utf8(path_from_utf8(file.name).extension());
+        if (!same_game_file_name(extension, ".icd"))
+            continue;
+        oa::base::sha256::Digest digest{};
+        if (!installer->hash_file(file.name, digest, &error))
+            return {};
+        if (expected == digest) {
+            matched = true;
+            break;
+        }
+    }
+    if (!matched) {
+        error = "This is not the recognised GOG release of Kingdoms.";
+        return {};
+    }
+    const int plague_data = archive("IPData.hpi");
+    const int plague_missions = archive("IPMissions.hpi");
+    if (plague_data < 0 || plague_missions < 0)
+        return {};
+    report = kingdoms_mac_parts(files, plague_data == 1 && plague_missions == 1);
+    return installer;
 }
 
 std::vector<LocatedInstall> locate_game_folders(const InstallSearchPlaces& places) {

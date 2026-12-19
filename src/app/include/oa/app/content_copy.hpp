@@ -270,6 +270,13 @@ class FolderContentSource final : public ContentSource {
     bool opened_{};
 };
 
+/// How a Windows installer is recognised before its file list is read.
+struct InstallerCheck {
+    /// When true, the file's size and SHA-256 must be a Windows installer this
+    /// game knows. When false, any installer the reader can open is accepted.
+    bool known_hash{true};
+};
+
 /// A Windows installer. Names are the installed paths, and streaming one file
 /// reads it out of the installer. The installer itself is only read.
 class WindowsInstallerSource final : public ContentSource {
@@ -281,8 +288,11 @@ class WindowsInstallerSource final : public ContentSource {
     /// @param file the installer
     /// @param bundles the bundles a file of the right name and size belongs to.
     ///        Not kept: matching reads the table again when the copy runs.
+    /// @param check whether the file must be a known installer
     WindowsInstallerSource(
-        std::filesystem::path file, std::span<const oa::data::content_bundles::Bundle> bundles
+        std::filesystem::path file,
+        std::span<const oa::data::content_bundles::Bundle> bundles,
+        InstallerCheck check = {}
     );
 
     /// Closes the installer.
@@ -317,6 +327,16 @@ class WindowsInstallerSource final : public ContentSource {
     /// @return true when `digest` is the file's
     [[nodiscard]] bool
     hash_file(std::string_view name, oa::base::sha256::Digest& digest, std::string* error);
+
+    /// Copies the leading bytes of one listed file. The whole file is checked
+    /// before the first byte is copied.
+    ///
+    /// @param name the listed name
+    /// @param into the bytes to fill, from the start of the file
+    /// @param[out] error why it could not be read; may be null
+    /// @return true when `into` is filled
+    [[nodiscard]] bool
+    read_prefix(std::string_view name, std::span<uint8_t> into, std::string* error);
 
   private:
 

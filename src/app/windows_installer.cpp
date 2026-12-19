@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A Windows installer as a source of game files (content_copy.hpp). The
-// installer is recognised by its size and SHA-256, then its installed files
-// are listed and one named file is streamed into the copy. The installer is
-// only read: nothing in it is run, and its bytes are not written out beside
-// the copy.
+// A Windows installer as a source of game files (content_copy.hpp). Unless
+// the caller says otherwise, the installer is recognised by its size and
+// SHA-256. Its installed files are then listed and one named file is streamed
+// into the copy. The installer is only read: nothing in it is run, and its
+// bytes are not written out beside the copy.
 
 #include "oa/app/content_copy.hpp"
 
@@ -283,14 +283,16 @@ listed_size(inno::Reader& reader, std::string_view name, uint64_t& size, std::st
 struct WindowsInstallerSource::State {
     fs::path path;
     std::unique_ptr<inno::Reader> reader;
+    bool known_hash{true};
     bool opened{};
 };
 
 WindowsInstallerSource::WindowsInstallerSource(
-    fs::path file, [[maybe_unused]] std::span<const bundles::Bundle> bundles
+    fs::path file, [[maybe_unused]] std::span<const bundles::Bundle> bundles, InstallerCheck check
 )
     : state_(std::make_unique<State>()) {
     state_->path = std::move(file);
+    state_->known_hash = check.known_hash;
 }
 
 WindowsInstallerSource::~WindowsInstallerSource() = default;
@@ -313,17 +315,19 @@ bool WindowsInstallerSource::open(std::string* error) {
         return false;
     }
     const uint64_t size = static_cast<uint64_t>(raw);
-    const bundles::Installer* known = bundles::find_installer(size);
-    if (known == nullptr || known->kind != bundles::InstallerKind::windows) {
-        set_error(error, k_unrecognised);
-        return false;
-    }
-    oa::base::sha256::Digest digest{};
-    if (!hash_whole(state_->path, size, digest, error))
-        return false;
-    if (!bundles::known_installer_hash(*known, digest)) {
-        set_error(error, k_unrecognised);
-        return false;
+    if (state_->known_hash) {
+        const bundles::Installer* known = bundles::find_installer(size);
+        if (known == nullptr || known->kind != bundles::InstallerKind::windows) {
+            set_error(error, k_unrecognised);
+            return false;
+        }
+        oa::base::sha256::Digest digest{};
+        if (!hash_whole(state_->path, size, digest, error))
+            return false;
+        if (!bundles::known_installer_hash(*known, digest)) {
+            set_error(error, k_unrecognised);
+            return false;
+        }
     }
     auto reader = std::make_unique<inno::Reader>();
     if (!reader->open(state_->path, nullptr)) {
@@ -467,6 +471,46 @@ bool WindowsInstallerSource::hash_file(
         return false;
     }
     digest = oa::base::sha256::finish(sink.hasher);
+    return true;
+}
+
+bool WindowsInstallerSource::read_prefix(
+    std::string_view name, std::span<uint8_t> into, std::string* error
+) {
+    if (!open(error))
+        return false;
+
+    struct Sink {
+        std::span<uint8_t> into;
+        size_t filled{};
+    };
+
+    Sink sink{into, 0};
+    const auto write = [](void* context, std::span<const uint8_t> bytes) {
+        auto* taken = static_cast<Sink*>(context);
+        const size_t room = taken->into.size() - taken->filled;
+        const size_t copy = std::min(room, bytes.size());
+        if (copy != 0) {
+            uint8_t* destination = taken->into.data() + taken->filled;
+            std::copy_n(bytes.begin(), copy, destination);
+        }
+        taken->filled += copy;
+        return true;
+    };
+    inno::ReadRequest read;
+    read.name = name;
+    read.write = write;
+    read.context = &sink;
+    inno::ReadResult produced;
+    std::string detail;
+    if (!state_->reader->read(read, produced, &detail) || produced.stopped) {
+        set_error(error, detail.empty() ? "the file could not be read" : detail);
+        return false;
+    }
+    if (sink.filled != into.size()) {
+        set_error(error, "the file could not be read");
+        return false;
+    }
     return true;
 }
 
