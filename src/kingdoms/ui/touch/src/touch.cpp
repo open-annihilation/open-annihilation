@@ -186,7 +186,6 @@ Decision give_order(Overlay& overlay) noexcept {
     // A grey wedge stays open and gives no command.
     if (grey) {
         overlay.hud.pad.radial_aim.reset();
-        Decision decision{};
         decision.effect = Effect::consume;
         modifiers(overlay, decision);
         return decision;
