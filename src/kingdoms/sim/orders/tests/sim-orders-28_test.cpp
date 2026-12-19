@@ -1456,6 +1456,12 @@ void test_best() {
     };
     world.tables.units = selection;
     world.tables.unit_count = 7;
+    // A carrier link holds the carrier's place in the match's unit array.
+    constexpr oa_ref32 selection_base = 8192;
+    const auto saved_begin = game.unit_array_begin;
+    const auto saved_end = game.unit_array_end;
+    game.unit_array_begin = selection_base;
+    game.unit_array_end = selection_base + 6 * sizeof(KingdomsUnit);
     for (const auto& c : best_cases) {
         best.start(c, best_calls);
         game.local_seat = c.game_local;
@@ -1467,7 +1473,10 @@ void test_best() {
         target.seat_byte = c.target_seat;
         target.build_remaining = std::bit_cast<float>(c.target_build);
         target.occupy_follow = c.target_follow;
-        target.carrier = slot(c.target_carrier);
+        target.carrier = c.target_carrier.buffer < 0
+                             ? 0u
+                             : selection_base + static_cast<oa_ref32>(c.target_carrier.buffer) *
+                                                    sizeof(KingdomsUnit);
         selection[best_carrier].flags = c.carrier_flags;
         BestRef refs[]{c.list_first, c.list_second, c.list_third};
         length = c.list_length;
@@ -1495,6 +1504,8 @@ void test_best() {
         }
         check_changes(after, before, c, best_changes, best_list);
     }
+    game.unit_array_begin = saved_begin;
+    game.unit_array_end = saved_end;
     desktop.context = nullptr;
 }
 
@@ -1586,7 +1597,9 @@ void test_seats() {
         pool[3].pos_y = c.units_y3;
         pool[3].pos_z = c.units_z3;
         pool[3].seat_byte = c.units_seat3;
-        pool[1].carrier = static_cast<oa_ref32>(c.units_carrier.offset / sizeof(KingdomsUnit));
+        pool[1].carrier = c.units_carrier.buffer < 0
+                              ? 0u
+                              : pool_base + static_cast<uint32_t>(c.units_carrier.offset);
         pool[1].occupy_follow = c.units_follow;
         pool[1].build_remaining = std::bit_cast<float>(c.units_remaining);
         for (uint32_t i = 0; i < pool.size(); ++i) {

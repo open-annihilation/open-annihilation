@@ -251,6 +251,65 @@ def ambush(program):
         sys.exit(f"The cannons did not hold the pass in The Ether's Fury\n{report}")
 
 
+def drag(left, top, right, bottom):
+    """Draw a selection box with the primary button."""
+    path = [dict(kind="pointer_move", x=left + (right - left) * i // 6, y=top + (bottom - top) * i // 6)
+            for i in range(1, 7)]
+    return ([dict(kind="pointer_move", x=left, y=top), dict(kind="button_down")] + path +
+            [dict(kind="button_up")])
+
+
+def fleet_steps():
+    """Box the fleet with its troops aboard, land them, then take one back aboard."""
+    door, player, ok, start = darien_steps()
+    steps = {1: door, 2: player + click(368, 236), 3: ok, 4: start, 5: key(13, 40)}
+    # The opening view shows the head of the fleet, troops aboard.
+    steps[40] = drag(20, 20, 500, 420)
+    # The beach of the island to the west is cell (236, 22): bring it to the
+    # middle of the view, press Unload and click it.
+    steps[50] = scroll(80, 69) + scroll(81, 6) + key(117, 24)
+    steps[52] = click(240, 224)
+    # The troops are ashore by then. Box the beach, then bring the ships at
+    # its foot into view, box one of them and load a knight that landed.
+    steps[2400] = drag(10, 10, 500, 300)
+    steps[2405] = scroll(81, 5)
+    steps[2410] = drag(90, 320, 225, 420)
+    steps[2412] = key(108, 15)
+    steps[2413] = [dict(kind="pointer_move", x=300, y=88)]
+    steps[2416] = click(300, 88)
+    steps[3600] = drag(10, 10, 500, 280)
+    steps[3620] = [dict(kind="pointer_move", x=600, y=10)]
+    return [dict(frame=frame, events=events) for frame, events in steps.items()]
+
+
+def fleet(program):
+    """Dark Hulls: troops aboard the Verunan fleet cannot be boxed, land on the beach and reboard."""
+    report = play(program, 2, fleet_steps(), "the iron plague.tdf")
+    local = dict(re.findall(r"^LIVE slot (\d+) (\S+) .* seat 0\b", report, re.MULTILINE))
+    aboard = set(re.findall(r"^LIVE slot (\d+) \S+ .* seat 0 orders BeCarried$", report, re.MULTILINE))
+    picks = [set(re.findall(r"^Selected slot (\d+)$", part.split("\n\n")[0], re.MULTILINE))
+             for part in report.split("Selected local units: ")[1:]]
+    if len(aboard) < 10 or len(picks) != 4:
+        sys.exit(f"Expected the fleet's troops aboard and four selections\n{report}")
+    ships, ashore, carrier, last = picks
+    if not ships or ships & aboard or not any(local.get(slot) == "VERMAN" for slot in ships):
+        sys.exit(f"The box over the fleet chose troops aboard, or no transport\n{report}")
+    for slot in ships:
+        if local[slot] == "VERMAN" and not re.search(rf"^ORDER slot {slot} Ground_Unload ", report,
+                                                     re.MULTILINE):
+            sys.exit(f"Transport {slot} was not told to unload\n{report}")
+    if len(ashore) < 5 or not ashore <= aboard:
+        sys.exit(f"Expected the troops that were aboard to stand on the beach\n{report}")
+    pickup = re.search(r"^ORDER slot (\d+) Ground_Pickup .* target slot (\d+)$", report, re.MULTILINE)
+    if (len(carrier) != 1 or not pickup or {pickup[1]} != carrier or local[pickup[1]] != "VERMAN" or
+            pickup[2] not in ashore):
+        sys.exit(f"Expected one transport to take a landed knight back aboard\n{report}")
+    if pickup[2] in last or not (ashore - {pickup[2]}) <= last:
+        sys.exit(f"Expected only the knight taken aboard to leave the beach\n{report}")
+    if "Playable through chapter 2." not in report:
+        sys.exit(f"Dark Hulls did not play to its last input\n{report}")
+
+
 def iron_steps(shift):
     """Open the Iron Plague's last page and press Play, with Shift held or not."""
     door, player, ok, start = darien_steps()
@@ -279,5 +338,5 @@ def alternate(program):
 if __name__ == "__main__":
     scenarios = {"crossing": crossing, "formation": formation, "outpost": outpost, "scenery": scenery,
                  "alternate": alternate, "escape": escape,
-                 "ambush": ambush}
+                 "ambush": ambush, "fleet": fleet}
     scenarios[sys.argv[2]](sys.argv[1])

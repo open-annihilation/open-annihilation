@@ -160,12 +160,6 @@ const KingdomsPlayer* player_of(const KingdomsUnit& unit, const OrderCommandWorl
     return &world.players[index];
 }
 
-const KingdomsUnit* unit_at(uint32_t ref, const OrderCommandWorld& world) noexcept {
-    if (ref >= world.tables.unit_count)
-        impossible("carrier");
-    return &world.tables.units[ref];
-}
-
 const KingdomsWeapon*
 weapon_at(const KingdomsUnit& unit, uint32_t slot, const OrderCommandWorld& world) noexcept {
     if (slot >= weapon_slot_count)
@@ -327,8 +321,8 @@ bool own_finished_unit(
         return false;
     if (live->carrier == 0)
         return true;
-    const KingdomsUnit* carrier = unit_at(live->carrier, world);
-    return has_bit(carrier->flags, airbase_bit);
+    const KingdomsUnit& carrier = seat_selection::unit_at(game, world.tables, live->carrier);
+    return has_bit(carrier.flags, airbase_bit);
 }
 
 /// Whether `unit` can repair `live` or carry on building it.

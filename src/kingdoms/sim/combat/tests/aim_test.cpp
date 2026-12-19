@@ -2722,6 +2722,42 @@ inline constexpr SlotNearCase slot_near_cases[] = {
     {"wrap", {slot_near_unit, 0}, {slot_near_target, 0}, 0u, {slot_near_spell, 0}, {-1, 0}, {-1, 0}, 1376256, -715233, -720896, 1376256, 21085000, -720896, 65536, 0},
 };
 // End of reference cases nwnnkkvsyy.
+// Reference cases, generated: set grygvrhnzj, 8 cases. Do not edit by hand.
+enum SlotPointNearBuffer : int8_t { slot_point_near_unit, slot_point_near_point, slot_point_near_spell };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SlotPointNearRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SlotPointNearCase {
+    const char* name{};
+    SlotPointNearRef actor{};
+    SlotPointNearRef where{};
+    uint32_t slot{};
+    SlotPointNearRef unit_first{};
+    SlotPointNearRef unit_second{};
+    SlotPointNearRef unit_third{};
+    int32_t unit_x{};
+    int32_t unit_y{};
+    int32_t unit_z{};
+    int32_t point_x{};
+    int32_t point_y{};
+    int32_t point_z{};
+    int32_t spell_minimum{};
+    int32_t result{};
+};
+inline constexpr SlotPointNearCase slot_point_near_cases[] = {
+    {"empty", {slot_point_near_unit, 0}, {slot_point_near_point, 0}, 2u, {-1, 0}, {-1, 0}, {-1, 0}, 1376256, -715233, -720896, 1703936, 21085000, 0, 0, 1},
+    {"disabled", {slot_point_near_unit, 0}, {slot_point_near_point, 0}, 1u, {-1, 0}, {slot_point_near_spell, 0}, {-1, 0}, 1376256, -715233, -720896, 1376256, 21085000, -720896, 0, 0},
+    {"at limit", {slot_point_near_unit, 0}, {slot_point_near_point, 0}, 0u, {slot_point_near_spell, 0}, {-1, 0}, {-1, 0}, 1376256, -715233, -720896, 1572864, 21085000, -458752, 5, 0},
+    {"inside", {slot_point_near_unit, 0}, {slot_point_near_point, 0}, 2u, {-1, 0}, {-1, 0}, {slot_point_near_spell, 0}, 1376256, -715233, -720896, 1572864, 21085000, -458752, 6, 1},
+    {"outside", {slot_point_near_unit, 0}, {slot_point_near_point, 0}, 1u, {-1, 0}, {slot_point_near_spell, 0}, {-1, 0}, 1376256, -715233, -720896, 1179648, 21085000, -458752, 4, 0},
+    {"high bytes", {slot_point_near_unit, 0}, {slot_point_near_point, 0}, 4278255618u, {-1, 0}, {-1, 0}, {slot_point_near_spell, 0}, 1376256, -715233, -720896, 1376256, 21085000, -458752, 1, 0},
+    {"offset", {slot_point_near_unit, 0}, {slot_point_near_point, 0}, 256u, {slot_point_near_spell, 0}, {-1, 0}, {-1, 0}, 1376256, -715233, -720896, 1245184, 21085000, -983040, 5, 1},
+    {"wrap", {slot_point_near_unit, 0}, {slot_point_near_point, 0}, 0u, {slot_point_near_spell, 0}, {-1, 0}, {-1, 0}, 1376256, -715233, -720896, 1376256, 21085000, -720896, 65536, 0},
+};
+// End of reference cases grygvrhnzj.
 
 // Reference cases, generated: set jqrnzwvmyp, 8 cases. Do not edit by hand.
 enum SlotReachBuffer : int8_t { slot_reach_unit, slot_reach_target, slot_reach_spell, slot_reach_behavior, slot_reach_table };
@@ -2806,6 +2842,22 @@ void check_slot_queries() {
         OA_CHECK(
             static_cast<int32_t>(
                 sim_slot_inside_minimum_range(scene.shots.weapons, unit, target, row.slot)
+            ) == row.result
+        );
+    }
+
+    for (const auto& row : slot_point_near_cases) {
+        Scene scene;
+        equip_slots(scene, row);
+        auto& unit = scene.caster;
+        unit.pos_x = row.unit_x;
+        unit.pos_y = row.unit_y;
+        unit.pos_z = row.unit_z;
+        const map::CellPoint point{row.point_x, row.point_y, row.point_z};
+        scene.spells[1].min_range = row.spell_minimum;
+        OA_CHECK(
+            static_cast<int32_t>(
+                sim_slot_point_inside_minimum_range(scene.shots.weapons, unit, point, row.slot)
             ) == row.result
         );
     }

@@ -66,14 +66,13 @@ void clear_selection(DispatchEnv& env) {
 }
 
 /// Both a click and a box skip unfinished units and passengers away from an airbase.
-bool can_select(const KingdomsUnit& unit, const IssueTables& tables) {
+bool can_select(const KingdomsUnit& unit, const KingdomsGame& game, const IssueTables& tables) {
     if (!live_free(unit.flags) || (unit.flags & selectable) == 0 ||
         !finished(unit.build_remaining) || unit.occupy_follow != 0)
         return false;
     if (unit.carrier == 0)
         return true;
-    const auto& carrier =
-        entry(std::span(tables.units, tables.unit_count), unit.carrier, "carrier");
+    const auto& carrier = seat_selection::unit_at(game, tables, unit.carrier);
     return (carrier.flags & OA_KINGDOMS_UNIT_AIRBASE) != 0;
 }
 
@@ -131,7 +130,7 @@ bool select_in_drag(const OrderGesture& gesture, DispatchEnv& env) {
         count,
         toggle,
         k_order_selected,
-        [&](const KingdomsUnit& unit) { return can_select(unit, tables); },
+        [&](const KingdomsUnit& unit) { return can_select(unit, game, tables); },
         [&](const KingdomsUnit& unit) {
             return seat_selection::unit_in_drag_box(game, unit, left, right, top, bottom);
         }
@@ -277,7 +276,7 @@ sim_best_order_command(uint32_t command, int32_t skip_hover, UnitList selected, 
         return best;
     }
     if (static_cast<uint8_t>(command) != plain_order || target == nullptr ||
-        target->seat_byte != game.local_seat || !can_select(*target, env.world.tables))
+        target->seat_byte != game.local_seat || !can_select(*target, game, env.world.tables))
         return refused;
     return toggle_unit;
 }

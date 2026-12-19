@@ -176,11 +176,19 @@ int32_t sim_slot_target_range(
 bool sim_slot_inside_minimum_range(
     const WeaponTable& table, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t slot
 ) noexcept {
+    return sim_slot_point_inside_minimum_range(
+        table, unit, {target.pos_x, target.pos_y, target.pos_z}, slot
+    );
+}
+
+bool sim_slot_point_inside_minimum_range(
+    const WeaponTable& table, const KingdomsUnit& unit, const map::CellPoint& point, uint32_t slot
+) noexcept {
     const auto ref = equipped_reference(unit, slot);
     if (!ref)
         return true;
     const auto& spell = *need(weapon_from(table, ref), "slot weapon");
-    return inside_minimum_range(unit, {target.pos_x, target.pos_y, target.pos_z}, spell);
+    return inside_minimum_range(unit, point, spell);
 }
 
 const KingdomsWeapon* weapon_from(const WeaponTable& table, oa_ref32 ref) noexcept {

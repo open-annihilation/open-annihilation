@@ -13708,6 +13708,37 @@ struct BattleGesture {
         commands.behavior_stone = stone_query;
         commands.behavior_freeze = freeze_query;
         commands.weapon_accepts = spell_damage;
+        // A unit that cannot move attacks only what its chosen spell reaches.
+        commands.reach_point = [](void* owner,
+                                  const KingdomsUnit& unit,
+                                  const orders::OrderPoint* point,
+                                  uint32_t slot) {
+            return sim::combat::sim_weapon_accepts_point(
+                match(owner).announcements, unit, *point, slot
+            );
+        };
+        commands.reach_point_again = [](void* owner,
+                                        const KingdomsUnit& unit,
+                                        const orders::OrderPoint* point,
+                                        uint32_t slot) -> int32_t {
+            return sim::combat::sim_slot_point_inside_minimum_range(
+                match(owner).shot_env.weapons, unit, *point, slot
+            );
+        };
+        commands.reach_target = [](void* owner,
+                                   const KingdomsUnit& unit,
+                                   const KingdomsUnit& target,
+                                   uint32_t slot) -> int32_t {
+            return sim::combat::sim_slot_inside_minimum_range(
+                match(owner).shot_env.weapons, unit, target, slot
+            );
+        };
+        commands.reach_target_last =
+            [](void* owner, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t slot) {
+                return sim::combat::sim_slot_target_range(
+                    match(owner).announcements, unit, target, slot
+                );
+            };
         commands.no_target_words = [](void* owner, uint32_t ref) -> std::span<const uint32_t> {
             return match(owner).active_types.categories.masks.at(ref - 1);
         };

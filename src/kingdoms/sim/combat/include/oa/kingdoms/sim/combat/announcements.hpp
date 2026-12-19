@@ -212,6 +212,16 @@ void sim_refresh_weapon_aim(
     const WeaponTable& table, const KingdomsUnit& unit, const KingdomsUnit& target, uint32_t slot
 ) noexcept;
 
+/// Tests an equipped spell's minimum distance against a world position.
+/// @param table live spell definitions
+/// @param unit casting unit
+/// @param point position to test, in 16.16
+/// @param slot low byte selects the equipped spell
+/// @return true for an empty slot or a point strictly inside the minimum
+[[nodiscard]] bool sim_slot_point_inside_minimum_range(
+    const WeaponTable& table, const KingdomsUnit& unit, const map::CellPoint& point, uint32_t slot
+) noexcept;
+
 /// Chooses a unit or ground target, sets the rest heading and starts AimWeapon.
 /// @param[in,out] env live match, model, path and behavior services
 /// @param behavior equipped spell's behavior

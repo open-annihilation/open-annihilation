@@ -597,7 +597,7 @@ void fill_unit_two(KingdomsUnit& unit, const Case& c) {
     unit.type_index = c.units_u2_type_index;
     unit.motion = c.units_u2_motion;
     unit.pos_y = c.units_u2_pos_y;
-    unit.carrier = index_of(c.units_u2_carrier, sizeof(KingdomsUnit));
+    unit.carrier = address_of(c.units_u2_carrier);
     unit.def = index_of(c.units_u2_def, sizeof(KingdomsUnitDef));
     unit.seat = index_of(c.units_u2_seat, sizeof(KingdomsPlayer));
     unit.seat_byte = c.units_u2_seat_byte;
@@ -1252,9 +1252,9 @@ void test_impossible_states() {
             s.units[1].def = definition_count;
         });
     });
-    expect_abort("impossible state: carrier\n", [] {
+    expect_abort("not implemented: unit pool\n", [] {
         resolve_changed("plain: carried unit is not own", true, false, [](Sandbox& s) {
-            s.units[2].carrier = unit_count;
+            s.units[2].carrier = s.game.unit_array_end + sizeof(KingdomsUnit);
         });
     });
     expect_abort("impossible state: no-target table\n", [] {

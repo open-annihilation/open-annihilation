@@ -1161,7 +1161,9 @@ void check_drags() {
         set_position(units[1], c.units_pos1);
         set_position(units[2], c.units_pos2);
         set_position(units[3], c.units_pos3);
-        units[1].carrier = static_cast<oa_ref32>(c.units_carrier.offset / 312);
+        units[1].carrier = c.units_carrier.buffer < 0
+                               ? 0u
+                               : pool_base + static_cast<oa_ref32>(c.units_carrier.offset);
         units[1].occupy_follow = c.units_follow;
         units[1].build_remaining = std::bit_cast<float>(c.units_remaining);
         std::array<KingdomsUnitDef, 5> types{};
