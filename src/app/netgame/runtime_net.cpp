@@ -5202,7 +5202,15 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
         // blocks again, which lets through a frame of the computer player
         // that the joiner holds while the host's player numbers the shared
         // broadcast channel in between.
+        // The host's team and the computer player's travel as separate
+        // players' records. A loaded machine delivers the computer player's
+        // first. Settling then, while the joiner still has the host on no
+        // team, leaves the two unallied, and the match copies that matrix.
+        // Both teams have to be the ones the host sent before the rooms
+        // settle, which is what a battle room's refresh does from the teams
+        // it already holds.
         const uint8_t team = watching ? mp::kNoTeam : 0;
+        const auto host_local = static_cast<int32_t>(host.lobby->game->local_player_index);
         uint32_t rounds = 0;
         wait_until(
             [&] {
@@ -5215,6 +5223,9 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
                 return seen >= 0 && host_seen >= 0 &&
                        mp::slot_info(*client.lobby, seen)->color == seat_info->color &&
                        mp::lobby_player_team(mp::slot_player(*client.lobby, seen)) == team &&
+                       mp::lobby_player_team(mp::slot_player(*client.lobby, host_seen)) == team &&
+                       mp::lobby_player_team(mp::slot_player(*host.lobby, seat)) == team &&
+                       mp::lobby_player_team(mp::slot_player(*host.lobby, host_local)) == team &&
                        mp::slot_player(*client.lobby, seen).machine_group != 0 &&
                        mp::slot_player(*client.lobby, seen).machine_group ==
                            mp::slot_player(*client.lobby, host_seen).machine_group;
@@ -5530,6 +5541,10 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
             !build_progress.empty() && build_progress.front() < nm::load_progress_complete,
         "the host's build sent no probe or load progress to the joiner"
     );
+    // A team record still on its way while the host built is in the joiner's
+    // room now. Settle again so the match copies the teams the room holds.
+    if (computer)
+        mp::lobby_update_ally_matrix(*client.lobby);
     NetHost::launch(joiner_play, *client.lobby);
     require(joiner_play.net_->active && joiner_play.net_->loading, "client launch");
     // The load barrier and the match entry run through the per-frame path.
