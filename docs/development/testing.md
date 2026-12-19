@@ -244,7 +244,10 @@ the map is 1,280 cells. Full's ceilings count the card's textures, which
 hold the level-1 mosaic at 1,280 cells and are above the floor at both
 sides. Under the address sanitizer the check prints the peak and asserts no
 ceiling, since the sanitizer's shadow memory raises it. The hardware-2d and
-full-3d runs pass `--force-capable`.
+full-3d runs pass `--force-capable`. The check measures the start and the
+first frame, not play: a played 2,040-cell match is still over the floor,
+because the first path search makes a workspace of 8 bytes a cell (about
+33 MB at 2,040 cells).
 
 `native-largest-map-brain-match` plays the built-in computer player against
 itself for 36,000 ticks on the 2,040-cell map the software check writes;
