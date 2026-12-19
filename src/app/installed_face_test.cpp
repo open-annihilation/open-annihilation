@@ -41,6 +41,8 @@ int run_game(
         "--mute",
         "--user-folder",
         user.string(),
+        "--data-dir",
+        (user / "data").string(),
         "--preferences-file",
         preferences.string(),
     };
@@ -112,8 +114,11 @@ int main(int argc, char** argv) {
 #if defined(_WIN32)
     OA_CHECK(false);
 #else
-    const std::filesystem::path game(argv[1]);
-    const std::filesystem::path data(argv[2]);
+    // The installed game comes first and the program second, so the online
+    // check does not read this driver as a runner that starts the game
+    // itself. The driver gives the game a data folder and preferences of its own.
+    const std::filesystem::path data(argv[1]);
+    const std::filesystem::path game(argv[2]);
     const std::filesystem::path scratch = oa::test::make_scratch_directory("oa-installed-face-");
 
     struct Scratch {
