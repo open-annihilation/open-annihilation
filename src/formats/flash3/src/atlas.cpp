@@ -141,8 +141,11 @@ std::string fingerprint(const fs::path& root) {
         const std::string rel = path_spelling(fs::relative(it->path(), root, error));
         if (error || rel.empty())
             continue;
-        const auto size = it->file_size(error);
-        const auto when = it->last_write_time(error).time_since_epoch().count();
+        const uintmax_t size = it->file_size(error);
+        // The file clock's tick count; some libraries hold it in a 128-bit integer, which
+        // std::to_string does not take.
+        const auto when =
+            static_cast<long long>(it->last_write_time(error).time_since_epoch().count());
         lines.push_back(rel + "\t" + std::to_string(size) + "\t" + std::to_string(when));
     }
     std::sort(lines.begin(), lines.end());
