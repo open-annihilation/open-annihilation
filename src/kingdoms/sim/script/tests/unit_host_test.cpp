@@ -809,12 +809,16 @@ struct Match {
     KingdomsUnit* units{storage};
     uint32_t unit_slot_count{4};
     uint32_t seed{};
+    /// The unit array starts at this place, so a carrier link names a place.
+    KingdomsGame game{};
     KingdomsModelObject object{};
     std::vector<KingdomsModelPiece> pieces;
     script::UnitHost host;
 
     /// Creates one stable host and then installs the model.
     explicit Match(std::size_t count = 2) : pieces(count), host(storage[1], {this, model, world}) {
+        game.unit_array_begin = 4096;
+        game.unit_array_end = 4096 + 3 * sizeof(KingdomsUnit);
         storage[1].slot_index = 1;
         storage[1].script = 2;
         storage[1].script_machine = 7;
@@ -835,6 +839,7 @@ struct Match {
         result.grid.units = match.units;
         result.grid.units_end = match.units + 3;
         result.grid.random_state = &match.seed;
+        result.grid.game = &match.game;
         return result;
     }
 
@@ -937,7 +942,9 @@ void controls() {
         auto& unit = match.storage[1];
         unit.slot_index = row.unit_slot;
         unit.dirty_bits = row.unit_changed;
-        unit.carrier = row.unit_carrier.buffer == host_controls_rider ? 3 : 0;
+        unit.carrier = row.unit_carrier.buffer == host_controls_rider
+                           ? match.game.unit_array_begin + 2 * sizeof(KingdomsUnit)
+                           : 0;
         unit.chain = row.unit_child.buffer == host_controls_child ? 4 : 0;
         match.storage[2].slot_index = row.rider_slot;
         match.storage[3].slot_index = row.child_slot;

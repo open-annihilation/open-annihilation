@@ -310,6 +310,27 @@ def fleet(program):
         sys.exit(f"Dark Hulls did not play to its last input\n{report}")
 
 
+def special(program):
+    """Collapse: Ctrl+F3 readies Thirsha's special weapon, and an attack order uses it."""
+    ctrl_down, ctrl_up = key(1073742048, 224)
+    select_all = [ctrl_down] + key(97, 4) + [ctrl_up]
+    special_weapon = [ctrl_down] + key(1073741884, 60) + [ctrl_up]
+    door, player, ok, start = darien_steps()
+    # Attack the ground at cell (221, 247), the nearest enemy, through the radar.
+    events = [door, player, ok, start, key(13, 40)] + [None] * 25 + [select_all, None, None,
+              special_weapon, None, None, key(97, 4) + click(582, 91)] + [None] * 60
+    events.append([dict(kind="pointer_move", x=600, y=10)])
+    report = play(program, 41, [dict(frame=i, events=step) for i, step in enumerate(events, 1) if step])
+    thirsha = re.search(r"^LIVE slot (\d+) ZONHURT .* seat 0\b", report, re.MULTILINE)
+    if not thirsha:
+        sys.exit(f"Thirsha is not a local unit in Collapse\n{report}")
+    # Her third weapon is the special one; the report counts weapons from zero.
+    if (f"Selected spell 2 for slot {thirsha[1]}.\n" not in report or
+            "UnitCommand SpecialWeapon" not in report or
+            not re.search(rf"^ORDER slot {thirsha[1]} Suppress target XYZ ", report, re.MULTILINE)):
+        sys.exit(f"Thirsha did not take an attack order with her special weapon ready\n{report}")
+
+
 def iron_steps(shift):
     """Open the Iron Plague's last page and press Play, with Shift held or not."""
     door, player, ok, start = darien_steps()
@@ -338,5 +359,5 @@ def alternate(program):
 if __name__ == "__main__":
     scenarios = {"crossing": crossing, "formation": formation, "outpost": outpost, "scenery": scenery,
                  "alternate": alternate, "escape": escape,
-                 "ambush": ambush, "fleet": fleet}
+                 "ambush": ambush, "fleet": fleet, "special": special}
     scenarios[sys.argv[2]](sys.argv[1])

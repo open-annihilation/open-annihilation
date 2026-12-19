@@ -276,10 +276,10 @@ void collect(BattleView& v, int32_t camera) {
         const int32_t row = (unit->pos_z >> fixed_bits) / cell_size - camera + top_margin;
         if (row < 0 || row >= r.rows)
             continue;
+        // A full row carries on into the next row's entries; that row's own
+        // units then write over them from its first entry.
         auto& head = r.heads[row];
         auto& count = r.counts[row];
-        if (count >= r.columns)
-            not_implemented("battle row units");
         ++count;
         if (head) {
             at(r.units, (head - r.base) / sizeof(oa_ref32), "battle row units") =

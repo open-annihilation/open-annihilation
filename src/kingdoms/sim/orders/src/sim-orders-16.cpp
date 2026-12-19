@@ -588,9 +588,9 @@ Decision resolve_once(
             return stop(refused);
         {
             const KingdomsWeapon* weapon = weapon_at(unit, special_slot, world);
-            const float cost =
+            const double cost =
                 need(hooks.special_mana_cost, "special weapon mana")(hooks.context, *weapon, unit);
-            if (cost > unit.mana_current)
+            if (cost > static_cast<double>(unit.mana_current))
                 return stop(attack_no);
             return stop(attack_ok);
         }

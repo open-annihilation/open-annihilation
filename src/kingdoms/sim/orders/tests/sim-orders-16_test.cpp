@@ -893,7 +893,7 @@ int32_t weapon_accepts(void* context, const KingdomsWeapon& weapon, const Kingdo
 }
 
 /// The weapon's own mana cost, as the call the game's routine makes reads it.
-float special_mana_cost(void*, const KingdomsWeapon& weapon, const KingdomsUnit&) {
+double special_mana_cost(void*, const KingdomsWeapon& weapon, const KingdomsUnit&) {
     return weapon.mana_per_shot;
 }
 

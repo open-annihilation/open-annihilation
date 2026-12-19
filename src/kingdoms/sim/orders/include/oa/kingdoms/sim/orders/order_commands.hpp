@@ -84,8 +84,9 @@ struct OrderCommandHooks {
     int32_t (*weapon_accepts)(
         void* context, const KingdomsWeapon& weapon, const KingdomsUnit& target
     ){};
-    /// Mana the special weapon asks for, compared with the unit's mana.
-    float (*special_mana_cost)(
+    /// Mana the special weapon asks for, compared with the unit's mana: the
+    /// weapon's mana per shot divided by the unit's strength, kept unrounded.
+    double (*special_mana_cost)(
         void* context, const KingdomsWeapon& weapon, const KingdomsUnit& unit
     ){};
     /// Nonzero when a standing unit can attack `point`. Zero refuses the attack.

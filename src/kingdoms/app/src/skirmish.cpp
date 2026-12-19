@@ -13808,6 +13808,10 @@ struct BattleGesture {
         commands.behavior_stone = stone_query;
         commands.behavior_freeze = freeze_query;
         commands.weapon_accepts = spell_damage;
+        commands.special_mana_cost =
+            [](void* owner, const KingdomsWeapon& weapon, const KingdomsUnit& unit) {
+                return sim::combat::mana_per_shot(weapon, &unit, match(owner).walk);
+            };
         // A unit that cannot move attacks only what its chosen spell reaches.
         commands.reach_point = [](void* owner,
                                   const KingdomsUnit& unit,

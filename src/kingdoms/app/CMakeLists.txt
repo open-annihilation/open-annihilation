@@ -499,7 +499,7 @@ if(BUILD_TESTING)
   # is read and writes no trace.
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
-    foreach(order crossing formation outpost scenery alternate escape ambush fleet)
+    foreach(order crossing formation outpost scenery alternate escape ambush fleet special)
       oa_add_kingdoms_game_data_test(kingdoms-app-campaign-${order}-data
         ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_campaign_orders.py"
         $<TARGET_FILE:oa-kingdoms-app-data-test> ${order})

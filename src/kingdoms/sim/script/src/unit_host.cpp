@@ -4,6 +4,7 @@
 #include "oa/kingdoms/sim/script/unit_host.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/script.hpp"
 #include "oa/sim/script_vm/piece.hpp"
 #include "oa/sim/unit_script.hpp"
@@ -234,13 +235,20 @@ uint32_t UnitHost::is_carrying_unit(uint32_t slot) {
 }
 
 uint32_t UnitHost::carrier_unit_id() {
-    const auto pool = unit_pool(world().grid);
+    // The carrier link is the carrier's place in the match's unit array.
+    struct Carriers {
+        std::span<const KingdomsUnit> units;
+        oa_ref32 begin;
+    };
+
+    const auto& grid = world().grid;
+    const Carriers carriers{unit_pool(grid), require(grid.game, "script match")->unit_array_begin};
     return oa::sim::unit_script::unit_script_carrier_id(
-        &pool,
+        &carriers,
         &unit_,
-        [](const auto* units, const KingdomsUnit* unit) -> const KingdomsUnit* {
-            const oa_ref32 link = unit->carrier;
-            return link && link <= units->size() ? &(*units)[link - 1] : nullptr;
+        [](const Carriers* pool, const KingdomsUnit* unit) -> const KingdomsUnit* {
+            const uint32_t index = map::carried_unit_slot(pool->begin, unit->carrier);
+            return index && index < pool->units.size() ? &pool->units[index] : nullptr;
         },
         [](const KingdomsUnit* carrier) { return carrier->slot_index; }
     );
