@@ -4960,6 +4960,14 @@ void draw_shot_model(
 /// fixed model slots, in the same byte order as the flying blocks.
 constexpr oa_ref32 flying_picture_base = 1 + Setup::model_count * sizeof(KingdomsModelObject);
 
+/// The flying pieces' pool starts at reference 1. A flying piece's model names the pool's
+/// preview unit as its owner, and its model reference lies in the pool's cache, which follows
+/// the pool. Every live unit, the building under the pointer and every live model stay below
+/// both, so a unit or model is never taken for a flying piece.
+constexpr oa_ref32 effect_pool_base = 1;
+static_assert(slot_count + 1 < effect_pool_base + offsetof(effects::EffectPool, preview));
+static_assert(Setup::model_count < effect_pool_base + sizeof(effects::EffectPool));
+
 /// Draws one model into the active command stream at its current world anchor.
 void draw_match_model(void* context, present::model::ModelView view) {
     namespace model = present::model;
@@ -10974,7 +10982,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     };
     services.create_manager = [](void* owner) {
         auto storage = std::make_unique<effects::EffectStorage>();
-        storage->pool_base = 1;
+        storage->pool_base = effect_pool_base;
         storage->cache_base = storage->pool_base + sizeof(storage->pool);
         auto& active = match(owner);
         effects::render_create_effect_manager(active.world_effects, std::move(storage));
