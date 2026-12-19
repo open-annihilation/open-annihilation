@@ -30,4 +30,12 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-netgame-match-status oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-match-status-reports
     COMMAND oa-kingdoms-netgame-match-status-reports-test)
+
+  add_executable(oa-kingdoms-netgame-match-capture-test tests/match_capture_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-match-capture-test
+    PRIVATE oa-kingdoms-netgame-match-status oa-kingdoms-netgame-records oa-netgame
+      oa-base-zstd oa-test-game-data oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-match-capture
+    COMMAND oa-kingdoms-netgame-match-capture-test)
+  oa_kingdoms_corpus_tests(kingdoms-netgame-match-capture)
 endif()

@@ -18,6 +18,14 @@ Keep one `StatusState` per match. Supply the search named by `KingdomsGame::ai_s
 
 `kingdoms-netgame-match-status` checks the deadline, panel and removal order, path budgets, phase samples, seat changes, radar and send sequence, and the exact amounts shared. It also checks the speed and timeout values and the differences in session updates.
 
+`kingdoms-netgame-match-capture` reads the recorded games. Each placement record is applied and sent again, and each idle unit update is broadcast again by `net_send_unit_state`, and both must match the capture. The seat advance must send placement on the same ticks the captures record. The captures have two seats, idle units, and no speed, stall or placement-reply records.
+
+The load barrier is already checked by `kingdoms-ui-multiplayer-capture`. `play_host` and `play_guest` apply each loaded record through the loaded gate in the host and joiner order the captures show, and `drive_side` compares every load-state record, including the opening one, with the capture. Its `check_start` reads every capture pair and checks the order the captures show: after a seat's last loaded record, the next records from that seat are a ping, a spawn, a build completion, a load state or a unit-name record, and the first unit update is tick 1. That step checks the captures, not the engine. The engine's tick 1 idle update is compared above. The opening spawn and build-completion records stay owed: `net_send_unit_spawn` and `net_send_build_complete` are not yet compared with a capture.
+
+The match pump (K7.6) has not landed, so match-phase behaviour cannot be verified against play. Until it lands, these stay owed: stalls sent during play, unit updates that carry movement, delta coordinates, combat records (the relay game has them; `net_send_aim` and `net_send_fire` are not yet compared with it), in-play pings, the unit-name catalogue driven through a capture, a two-process digest of the first tick, and the load-screen tail steps that need the play state.
+
+The relay game's two sent streams are in the recordings directory. `513a65dedcef72-steve-out.rec.zst` and `513a65dedcef72-second-out.rec.zst` are read with `parse_cgr1`. Placement replies go through the status handler and back out as the same three bytes. The speed records on the second stream go through the speed handler and `net_send_speed`. Idle unit updates are broadcast again by `net_send_unit_state`. Unit updates that carry movement stay owed against both files.
+
 ## Skipped paths, radar and match reports
 
 `net_read_discarded_unit_delta` consumes a ground path without moving a unit. Give it the two map coordinate widths and check the reader for overrun before reading another unit. It keeps repeated points and leaves the unused points and the last two words alone. `net_mark_radar_unit` passes one unit to the radar owner's pending draw marker.

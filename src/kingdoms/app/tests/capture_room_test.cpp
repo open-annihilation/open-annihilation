@@ -39,10 +39,12 @@ namespace records = netgame::records;
 namespace dplay = oa::netgame::dplay;
 
 constexpr uint8_t probe = 0x02;
+constexpr uint8_t spawn = 0x06, build_done = 0x12;
 constexpr uint8_t chat = 0x05, loaded = 0x14, team = 0x15, colour_request = 0x16;
 constexpr uint8_t colour_reply = 0x17, speed = 0x18, roster = 0x1c, roster_ack = 0x1d;
 constexpr uint8_t setup = 0x1e, group_request = 0x1f, group_reply = 0x20, alliance = 0x21;
-constexpr uint8_t reserved_loading = 0x22, load_state = 0x26, unit_names = 0x2d, file_record = 0x2e;
+constexpr uint8_t reserved_loading = 0x22, load_state = 0x26, unit_state = 0x2c;
+constexpr uint8_t unit_names = 0x2d, file_record = 0x2e;
 constexpr uint8_t mirrored = 3;
 constexpr int32_t joining = 2;
 
@@ -74,6 +76,14 @@ constexpr Named named_types[] = {
     {file_record, "file"},
 };
 
+/// One record in capture order. Named comparisons keep their own lists.
+struct Mark {
+    bool from_host{};
+    uint8_t type{};
+    uint32_t size{};
+    uint32_t tick{};
+};
+
 struct Filed {
     std::array<int, 256> count{};
     std::array<std::vector<std::vector<uint8_t>>, 256> host_sent;
@@ -82,6 +92,8 @@ struct Filed {
     std::vector<std::vector<uint8_t>> guest_pings;
     /// Named records in capture order, true when the host machine sent them.
     std::vector<std::pair<bool, std::vector<uint8_t>>> order;
+    /// Every record, including the ones the named-room comparison skips.
+    std::vector<Mark> marks;
 };
 
 struct Tape {
@@ -223,6 +235,10 @@ bool read_capture(const std::filesystem::path& path, Filed& filed) {
         const bool from_host = source == host_ip;
         const auto type = record[0];
         ++filed.count[type];
+        uint32_t tick = 0;
+        if (type == unit_state && record.size() >= 7)
+            tick = oa::netgame::load_u32(record.data() + 3);
+        filed.marks.push_back(Mark{from_host, type, static_cast<uint32_t>(record.size()), tick});
         if (type == battle)
             loading = false;
         if (type == load_state)
@@ -280,6 +296,73 @@ void print_counts(std::string_view which, const Filed& filed) {
     );
     OA_CHECK(changes == 0);
     std::fflush(stdout);
+}
+
+int mark_at(const Filed& filed, bool from_host, uint8_t type, bool last) {
+    int found = -1;
+    for (int i = 0; i < static_cast<int>(filed.marks.size()); ++i) {
+        if (filed.marks[static_cast<std::size_t>(i)].from_host != from_host ||
+            filed.marks[static_cast<std::size_t>(i)].type != type)
+            continue;
+        found = i;
+        if (!last)
+            return found;
+    }
+    return found;
+}
+
+/// The load barrier itself is driven by `play_host`, `play_guest` and `drive_side`.
+/// This records the order those captures already show. Each seat's first load
+/// state precedes its first loaded record, and the host's loaded record precedes
+/// the joiner's last one. After a seat's last loaded record, the next records
+/// from that seat are a ping, a spawn, a build completion, a load state or a
+/// unit-name record, and both a spawn and a build completion occur. The first
+/// unit update is tick 1 and carries no movement.
+void check_start(const Filed& filed) {
+    OA_CHECK(filed.host_sent[loaded].size() == 1);
+    OA_CHECK(filed.guest_sent[loaded].size() > 1);
+    OA_CHECK(!filed.host_sent[load_state].empty());
+    OA_CHECK(!filed.guest_sent[load_state].empty());
+    const auto host_loaded = mark_at(filed, true, loaded, false);
+    const auto guest_loaded = mark_at(filed, false, loaded, true);
+    OA_CHECK(host_loaded >= 0);
+    OA_CHECK(guest_loaded >= 0);
+    OA_CHECK(host_loaded < guest_loaded);
+    for (const bool from_host : {true, false}) {
+        const auto first_state = mark_at(filed, from_host, load_state, false);
+        const auto first_loaded = mark_at(filed, from_host, loaded, false);
+        const auto last_loaded = mark_at(filed, from_host, loaded, true);
+        const auto first_unit = mark_at(filed, from_host, unit_state, false);
+        OA_CHECK(first_state >= 0);
+        OA_CHECK(first_loaded >= 0);
+        OA_CHECK(first_state < first_loaded);
+        OA_CHECK(last_loaded >= 0);
+        OA_CHECK(first_unit > last_loaded);
+        if (first_unit < 0)
+            continue;
+        const auto& unit = filed.marks[static_cast<std::size_t>(first_unit)];
+        OA_CHECK(unit.size == 10);
+        OA_CHECK(unit.tick == 1);
+        bool saw_spawn = false;
+        bool saw_build = false;
+        for (int i = last_loaded + 1; i < first_unit; ++i) {
+            const auto& mark = filed.marks[static_cast<std::size_t>(i)];
+            if (mark.from_host != from_host)
+                continue;
+            const auto allowed = mark.type == probe || mark.type == spawn ||
+                                 mark.type == build_done || mark.type == load_state ||
+                                 mark.type == unit_names;
+            if (!allowed)
+                std::printf(
+                    "opening type %02x between loaded and the first unit update\n", mark.type
+                );
+            OA_CHECK(allowed);
+            saw_spawn = saw_spawn || mark.type == spawn;
+            saw_build = saw_build || mark.type == build_done;
+        }
+        OA_CHECK(saw_spawn);
+        OA_CHECK(saw_build);
+    }
 }
 
 bool same_room(const Filed& host, const Filed& guest) {
@@ -1079,13 +1162,37 @@ int main() {
         oa::test::skip_test(
             "battle room captures", "set OA_KINGDOMS_CORPUS_DIR to the recordings directory"
         );
-    const auto dir = corpus / "captures" / "2026-12-12-two-client-tcp";
+    const auto captures = corpus / "captures";
+    const auto dir = captures / "2026-12-12-two-client-tcp";
     if (!std::filesystem::is_regular_file(dir / "host.pcap") ||
         !std::filesystem::is_regular_file(dir / "join.pcap"))
         oa::test::skip_test(
             "battle room captures",
             "captures/2026-12-12-two-client-tcp is not in the recordings directory"
         );
+    std::vector<std::filesystem::path> scenarios;
+    for (const auto& scenario : std::filesystem::directory_iterator(captures)) {
+        if (scenario.is_directory())
+            scenarios.push_back(scenario.path());
+    }
+    std::sort(scenarios.begin(), scenarios.end());
+    OA_CHECK(scenarios.size() >= 5);
+    for (const auto& scenario : scenarios) {
+        Filed host_marks;
+        Filed join_marks;
+        OA_CHECK(read_capture(scenario / "host.pcap", host_marks));
+        OA_CHECK(read_capture(scenario / "join.pcap", join_marks));
+        check_start(host_marks);
+        check_start(join_marks);
+        std::printf(
+            "match-start %s host-loaded %zu guest-loaded %zu\n",
+            scenario.filename().string().c_str(),
+            host_marks.host_sent[loaded].size(),
+            host_marks.guest_sent[loaded].size()
+        );
+    }
+    if (failed())
+        return oa::test::check_exit_status();
     Filed host_file;
     Filed join_file;
     OA_CHECK(read_capture(dir / "host.pcap", host_file));
