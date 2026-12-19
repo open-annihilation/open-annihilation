@@ -226,6 +226,18 @@
 #error "OA_ENGINE_VERSION names the engine for a mutator's requirement"
 #endif
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <sys/resource.h>
+#endif
+
 namespace oa::kingdoms::app {
 namespace {
 
@@ -730,10 +742,12 @@ struct Setup {
     std::optional<present::terrain::GroundPalette> indexed_ground{};
     present::core::ImageBuffers ground_sheets{};
     present::terrain::GroundSheet held_sheet{};
-    /// Longest desktop pump whose terrain was already uploaded, in microseconds.
-    /// frame_microseconds is that kind of frame. A pump that decodes new sections
-    /// is timed in slowest_cold_us against the cold-view budget instead.
-    /// The recorded value is that slowest cached frame, not a percentile.
+    /// Longest desktop pump whose terrain was already uploaded, in microseconds
+    /// of this process's own processor time. frame_microseconds is that kind of
+    /// frame. A pump that decodes new sections is timed in slowest_cold_us
+    /// against the cold-view budget instead. Another job on the machine does
+    /// not add to either figure. The recorded value is that slowest cached
+    /// frame, not a percentile.
     uint64_t slowest_tick_us{};
     uint64_t slowest_cold_us{};
     uint32_t cached_pumps{};
@@ -13777,6 +13791,30 @@ static bool issue_replay_move(Setup& state, uint32_t slot, std::ostream& out) {
     return issue_ground_order(state, slot, destination, out);
 }
 
+/// Processor time this process has used, in microseconds. Empty when the host
+/// cannot say, so a missing counter is not stored as zero.
+static std::optional<uint64_t> process_cpu_microseconds() {
+#if defined(_WIN32)
+    FILETIME created{}, exited{}, kernel{}, user{};
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+        return std::nullopt;
+    const auto ticks = [](FILETIME value) {
+        return (static_cast<uint64_t>(value.dwHighDateTime) << 32) |
+               static_cast<uint64_t>(value.dwLowDateTime);
+    };
+    return (ticks(kernel) + ticks(user)) / 10;
+#else
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0)
+        return std::nullopt;
+    const auto microseconds = [](const timeval& time) {
+        return static_cast<uint64_t>(time.tv_sec) * 1000000ull +
+               static_cast<uint64_t>(time.tv_usec);
+    };
+    return microseconds(usage.ru_utime) + microseconds(usage.ru_stime);
+#endif
+}
+
 /// The tick at which --give-orders sends each monarch of a network match
 /// against another player's monarch, after its opening move.
 constexpr uint32_t network_attack_tick = 60;
@@ -13892,7 +13930,9 @@ static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOu
         const auto room = count - done;
         const auto batch = room < 2 ? room : static_cast<std::size_t>(2);
         const auto uploads = state.ground_uploads;
-        const auto began = std::chrono::steady_clock::now();
+        const bool time_frame = state.castle_check && output == tick::ReplayOutput::desktop;
+        const auto began_cpu = time_frame ? process_cpu_microseconds() : std::nullopt;
+        const auto began_wall = std::chrono::steady_clock::now();
         const auto ran = tick::pump_match_ticks(
             game,
             state.clock,
@@ -13906,14 +13946,24 @@ static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOu
         );
         if (ran == 0)
             break;
-        if (state.castle_check && output == tick::ReplayOutput::desktop) {
+        if (time_frame) {
             // This pump simulated its ticks and drew the software battle view.
-            // frame_microseconds is a frame whose terrain is already cached, so a
-            // pump that uploaded sections is the cold view, not that sample.
-            const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - began
-            );
-            const auto us = static_cast<uint64_t>(elapsed.count());
+            // The sample is this process's own processor time, so another job on
+            // the machine does not add to it. frame_microseconds is a frame whose
+            // terrain is already cached, so a pump that uploaded sections is the
+            // cold view, not that sample. When the processor time cannot be read,
+            // the wall time is kept: a missing counter must not record zero and
+            // pass the ceiling.
+            const auto ended_cpu = process_cpu_microseconds();
+            uint64_t us = 0;
+            if (began_cpu && ended_cpu && *ended_cpu >= *began_cpu) {
+                us = *ended_cpu - *began_cpu;
+            } else {
+                const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - began_wall
+                );
+                us = static_cast<uint64_t>(elapsed.count());
+            }
             if (state.ground_uploads == uploads) {
                 ++state.cached_pumps;
                 if (us > state.slowest_tick_us)

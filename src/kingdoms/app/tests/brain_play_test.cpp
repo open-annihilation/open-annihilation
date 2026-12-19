@@ -55,6 +55,8 @@ void write_file(const std::filesystem::path& path, std::string_view text) {
 
 void put_text(char* dest, int bytes, const char* text) {
     std::memset(dest, 0, static_cast<std::size_t>(bytes));
+    if (bytes <= 1)
+        return;
     const std::size_t room = static_cast<std::size_t>(bytes - 1);
     const std::size_t length = std::strlen(text);
     std::memcpy(dest, text, length < room ? length : room);

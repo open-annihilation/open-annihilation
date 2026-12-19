@@ -46,6 +46,7 @@ a built-in list of tests.
 """
 import argparse
 import json
+import os
 import posixpath
 import re
 import subprocess
@@ -68,6 +69,10 @@ MAX_LISTING_BYTES = 64 << 20
 
 class ListingError(Exception):
     """A test listing that cannot be read."""
+
+
+class SkipListing(Exception):
+    """ctest could not be started, so the check cannot run."""
 
 
 def command_names(command):
@@ -208,8 +213,25 @@ def list_tests(ctest, build, config):
     if config:
         command += ["-C", config]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
-    except (OSError, subprocess.SubprocessError) as error:
+        # The child reads nothing, so it gets no standard input.
+        result = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except OSError as error:
+        # A Windows build driven from another system lists its tests with that
+        # system's ctest, which a Windows program cannot start. Elsewhere a ctest
+        # that does not start is a failure.
+        if os.name == "nt":
+            raise SkipListing(
+                f"cannot run {ctest}, which is not a program this system starts: {error}"
+            ) from error
+        raise ListingError(f"cannot run {ctest}: {error}") from error
+    except subprocess.SubprocessError as error:
         raise ListingError(f"cannot run {ctest}: {error}") from error
     if result.returncode != 0 or len(result.stdout) > MAX_LISTING_BYTES:
         raise ListingError(f"{' '.join(command)} failed: {result.stderr.strip()}")
@@ -318,6 +340,9 @@ def main(argv=None):
         parser.error("--build is required")
     try:
         tests = list_tests(args.ctest, args.build, args.config)
+    except SkipListing as error:
+        print(f"check_ctest_names: skipped: {error}", file=sys.stderr)
+        return 77
     except ListingError as error:
         print(f"check_ctest_names: {error}", file=sys.stderr)
         return 2

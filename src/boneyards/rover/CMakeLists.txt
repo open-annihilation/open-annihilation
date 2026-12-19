@@ -121,6 +121,8 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-rover-link-test tests/rover_link_test.cpp)
   target_link_libraries(oa-boneyards-rover-link-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-link COMMAND oa-boneyards-rover-link-test)
+  # The bound keeps a stuck link from sitting out the default test limit.
+  set_tests_properties(rover-link PROPERTIES TIMEOUT 120)
   add_executable(oa-boneyards-rover-link-lifecycle-test tests/rover_link_lifecycle_test.cpp)
   target_link_libraries(oa-boneyards-rover-link-lifecycle-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-link-lifecycle COMMAND oa-boneyards-rover-link-lifecycle-test)

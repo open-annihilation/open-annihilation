@@ -66,7 +66,9 @@ std::unique_ptr<DiplomacyScreen> DiplomacyScreen::open(
         p.root, (play_width - p.root.width) / 2 - p.root.x, (height - p.root.height) / 2 - p.root.y
     );
     p.services = services;
-    p.desk = std::make_unique<WidgetDesk>(p.root, width, height, sizeof(menus::Diplomacy));
+    p.desk = std::make_unique<WidgetDesk>(
+        p.root, width, height, static_cast<uint32_t>(sizeof(menus::Diplomacy))
+    );
     p.desk->resolve_outside(&p, [](void* context, oa_ref32 ref) -> uint8_t* {
         auto& parts = *static_cast<Parts*>(context);
         return reinterpret_cast<uint8_t*>(&parts.services.info(parts.services.context, ref));

@@ -1801,8 +1801,8 @@ struct Screen::Impl {
             widgets.desktop = desk.desktop;
             widgets.window_at = [](void* c, Ref source) { return &owner(c).win(source); };
             widgets.message_result = clicks.invoke_answer;
-            const gui::WindowNotify note{rules::activated_code, id, 0};
-            gui::message_box_on_notify(box.window, box.answer, &note, widgets);
+            const gui::WindowNotify notice{rules::activated_code, id, 0};
+            gui::message_box_on_notify(box.window, box.answer, &notice, widgets);
             if (box.window.close)
                 dismiss(box);
             return;

@@ -34,7 +34,14 @@
 
 extern char** environ;
 #else
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <stdio.h>
+#include <windows.h>
 #endif
 
 namespace {
@@ -94,38 +101,156 @@ bool contains(std::string_view text, std::string_view needle) {
 
 #ifdef _WIN32
 
+// Quotes one argument for CreateProcess. Backslashes are doubled only when they
+// sit in front of a quote, which is how that command line is split.
 std::string quote_arg(const char* text) {
     std::string out = "\"";
+    unsigned backslashes = 0;
     for (const char* at = text; *at != '\0'; ++at) {
-        if (*at == '"' || *at == '\\')
-            out.push_back('\\');
+        if (*at == '\\') {
+            ++backslashes;
+            continue;
+        }
+        if (*at == '"') {
+            out.append(static_cast<std::size_t>(backslashes) * 2 + 1, '\\');
+            backslashes = 0;
+            out.push_back('"');
+            continue;
+        }
+        if (backslashes != 0) {
+            out.append(backslashes, '\\');
+            backslashes = 0;
+        }
         out.push_back(*at);
     }
+    if (backslashes != 0)
+        out.append(static_cast<std::size_t>(backslashes) * 2, '\\');
     out.push_back('"');
     return out;
 }
 
-// Runs qr.py and appends its stdout to `out`. The command goes through the
-// shell, so each argument is quoted. cmd.exe drops the first and last quote of
-// a line that starts with one, so the whole line is quoted once more.
-bool run_qr(const char* python, const char* script, const char* url, std::string& out) {
-    const std::string command = quote_arg(python) + " " + quote_arg(script) + " --matrix " +
-                                quote_arg(url) + " --qr-version 3";
-    const std::string line = "\"" + command + "\"";
-    FILE* pipe = _popen(line.c_str(), "r");
-    if (pipe == nullptr)
+bool ends_with_exe(const char* path) {
+    const std::size_t length = std::strlen(path);
+    if (length < 4)
         return false;
-    char buffer[4096];
+    const char* end = path + length - 4;
+    return end[0] == '.' && (end[1] == 'e' || end[1] == 'E') && (end[2] == 'x' || end[2] == 'X') &&
+           (end[3] == 'e' || end[3] == 'E');
+}
+
+// The container's Python on PATH is a shell script that names the Windows
+// interpreter. This process is already running there, so it starts that
+// interpreter instead of the script.
+std::string interpreter_path(const char* python) {
+    if (ends_with_exe(python))
+        return python;
+    std::ifstream script(python, std::ios::binary);
+    if (!script)
+        return python;
+    char text[2048];
+    script.read(text, static_cast<std::streamsize>(sizeof text - 1));
+    const std::streamsize count = script.gcount();
+    if (count < 0)
+        return python;
+    text[static_cast<std::size_t>(count)] = '\0';
+    const char* mark = std::strstr(text, "python.exe");
+    if (!mark)
+        return python;
+    const char* start = mark;
+    while (start > text && start[-1] != '\'' && start[-1] != '"')
+        --start;
+    return std::string(start, static_cast<std::size_t>(mark + std::strlen("python.exe") - start));
+}
+
+// Runs qr.py and appends its stdout to `out`. The process is started directly.
+// A command line that starts with a quote loses its first and last quote when
+// it goes through cmd.exe, and the quoted command is then the program name.
+bool run_qr(const char* python, const char* script, const char* url, std::string& out) {
+    SECURITY_ATTRIBUTES inherit{};
+    inherit.nLength = sizeof inherit;
+    inherit.bInheritHandle = TRUE;
+    HANDLE read_end = nullptr;
+    HANDLE write_end = nullptr;
+    if (!CreatePipe(&read_end, &write_end, &inherit, 0))
+        return false;
+    if (!SetHandleInformation(read_end, HANDLE_FLAG_INHERIT, 0)) {
+        CloseHandle(read_end);
+        CloseHandle(write_end);
+        return false;
+    }
+    const HANDLE nul = CreateFileA(
+        "NUL",
+        GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        &inherit,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    if (nul == INVALID_HANDLE_VALUE) {
+        CloseHandle(read_end);
+        CloseHandle(write_end);
+        return false;
+    }
+    STARTUPINFOA start{};
+    start.cb = sizeof start;
+    start.dwFlags = STARTF_USESTDHANDLES;
+    start.hStdInput = nul;
+    start.hStdOutput = write_end;
+    start.hStdError = nul;
+    const std::string interpreter = interpreter_path(python);
+    std::string command = quote_arg(interpreter.c_str()) + " " + quote_arg(script) + " --matrix " +
+                          quote_arg(url) + " --qr-version 3";
+    PROCESS_INFORMATION process{};
+    const BOOL created = CreateProcessA(
+        interpreter.c_str(),
+        command.data(),
+        nullptr,
+        nullptr,
+        TRUE,
+        CREATE_NO_WINDOW,
+        nullptr,
+        nullptr,
+        &start,
+        &process
+    );
+    CloseHandle(write_end);
+    CloseHandle(nul);
+    if (!created) {
+        std::fprintf(
+            stderr,
+            "coreprime-ccx: cannot start %s: error %lu\n",
+            interpreter.c_str(),
+            GetLastError()
+        );
+        CloseHandle(read_end);
+        return false;
+    }
     out.clear();
-    while (std::fgets(buffer, sizeof buffer, pipe) != nullptr) {
-        out.append(buffer);
+    bool overflow = false;
+    char buffer[4096];
+    for (;;) {
+        DWORD count = 0;
+        if (!ReadFile(read_end, buffer, sizeof buffer, &count, nullptr) || count == 0)
+            break;
+        out.append(buffer, buffer + count);
         if (out.size() > 1024U * 1024U) {
-            _pclose(pipe);
-            return false;
+            overflow = true;
+            TerminateProcess(process.hProcess, 1);
+            break;
         }
     }
-    const int status = _pclose(pipe);
-    return status == 0;
+    CloseHandle(read_end);
+    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD status = 1;
+    GetExitCodeProcess(process.hProcess, &status);
+    CloseHandle(process.hProcess);
+    CloseHandle(process.hThread);
+    if (overflow || status != 0) {
+        std::fprintf(stderr, "coreprime-ccx: python exited %lu\n", status);
+        return false;
+    }
+    return true;
 }
 
 #else

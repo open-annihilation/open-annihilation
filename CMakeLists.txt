@@ -7338,7 +7338,8 @@ if(BUILD_TESTING)
     add_test(NAME ctest-names COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_ctest_names.py --ctest ${CMAKE_CTEST_COMMAND}
       --build ${CMAKE_CURRENT_BINARY_DIR} --config "$<CONFIG>" --skip-code ${OA_GAME_DATA_SKIP_CODE})
-    set_tests_properties(ctest-names-selftest ctest-names PROPERTIES TIMEOUT 120)
+    set_tests_properties(ctest-names-selftest PROPERTIES TIMEOUT 120)
+    set_tests_properties(ctest-names PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
   endif()
 endif()
 # The project's licence, the attributions and the licence texts they link to

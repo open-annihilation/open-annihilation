@@ -99,6 +99,18 @@
 #include <utility>
 #include <vector>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <sys/resource.h>
+#endif
+
 namespace oa::app {
 
 namespace mp = oa::ui::frontend_multiplayer;
@@ -174,16 +186,18 @@ constexpr std::size_t kComputerPoseTicks = 128;
 constexpr uint32_t kCopyOffsetLimit = 1u << 16;
 // The loopback checks wait on the other machine in rounds, each of which
 // serves both machines once: a pump, a frame or a tick. A wait gives up
-// only once it has gone kLoopbackWaitRounds rounds and kLoopbackWaitMs of
-// the wall clock without progress. A machine under load runs the same
-// rounds more slowly and waits for them, and on a quick machine a step the
-// wall clock paces, such as the load barrier, still has its time. A wait
-// that shows progress, such as the unit sync's records, counts again from
-// each step. kLoopbackBackstopMs of the wall clock (ten minutes) ends any
-// wait.
+// only once it has gone kLoopbackWaitRounds rounds and kLoopbackWaitMs
+// without progress. That budget is this process's processor time plus at
+// most kLoopbackRoundPauseMs of the pause between rounds, so time another
+// job holds the machine does not shorten the wait, and a pause the clock
+// paces still counts. A wait that shows progress counts again from that
+// step. kLoopbackBackstopMs of the wall clock (ten minutes) ends any wait.
 constexpr uint32_t kLoopbackWaitRounds = 200;
 constexpr uint32_t kLoopbackWaitMs = 15000;
 constexpr uint32_t kLoopbackBackstopMs = 10 * 60 * 1000;
+// pump_both(2) asks for about four milliseconds. Eight still counts a coarse
+// timer and does not count a core another job has taken.
+constexpr uint32_t kLoopbackRoundPauseMs = 8;
 // Milliseconds a networked tick of the loopback checks waits for the other
 // machine's records. None: the checks settle until both machines agree
 // instead of waiting on the clock. The computer match, whose fight has to
@@ -217,8 +231,32 @@ constexpr uint32_t kLoopbackVictoryTicks = 180;
 constexpr int kLoopbackOverlayBottom = 480 - 32 - 32;
 constexpr uint8_t kLoopbackOverlayFontHeight = 11;
 
-// A loopback check's wait on the other machine, counted in rounds and in
-// the wall clock since its last progress (kLoopbackWaitRounds).
+/// Processor time this process has used, in microseconds. Zero when the host
+/// cannot say.
+uint64_t process_cpu_us() {
+#if defined(_WIN32)
+    FILETIME created{}, exited{}, kernel{}, user{};
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+        return 0;
+    const auto ticks = [](FILETIME value) {
+        return (static_cast<uint64_t>(value.dwHighDateTime) << 32) |
+               static_cast<uint64_t>(value.dwLowDateTime);
+    };
+    return (ticks(kernel) + ticks(user)) / 10;
+#else
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0)
+        return 0;
+    const auto microseconds = [](const timeval& time) {
+        return static_cast<uint64_t>(time.tv_sec) * 1000000ull +
+               static_cast<uint64_t>(time.tv_usec);
+    };
+    return microseconds(usage.ru_utime) + microseconds(usage.ru_stime);
+#endif
+}
+
+// A loopback check's wait on the other machine. Rounds since progress, and a
+// budget of processor time plus a capped pause (kLoopbackWaitRounds).
 class LoopbackWait {
   public:
 
@@ -229,27 +267,48 @@ class LoopbackWait {
     /// @return whether the wait may go on
     bool next_round(uint64_t progress = 0) {
         const auto now = Clock::now();
+        const uint64_t cpu = process_cpu_us();
         if (progress > most_progress_) {
             most_progress_ = progress;
             rounds_since_progress_ = 0;
-            progressed_at_ = now;
+            charged_ms_ = 0;
+            last_wall_ = now;
+            last_cpu_us_ = cpu;
+        } else {
+            const auto wall_count =
+                std::chrono::duration_cast<std::chrono::milliseconds>(now - last_wall_).count();
+            const int64_t wall_ms = wall_count > 0 ? wall_count : 0;
+            const uint64_t cpu_delta = cpu >= last_cpu_us_ ? cpu - last_cpu_us_ : 0;
+            const int64_t cpu_ms = static_cast<int64_t>(cpu_delta / 1000);
+            const int64_t idle = wall_ms > cpu_ms ? wall_ms - cpu_ms : 0;
+            const int64_t pause = idle > static_cast<int64_t>(kLoopbackRoundPauseMs)
+                                      ? static_cast<int64_t>(kLoopbackRoundPauseMs)
+                                      : idle;
+            const int64_t raw = cpu_ms + pause;
+            const uint32_t charge = raw > static_cast<int64_t>(std::numeric_limits<uint32_t>::max())
+                                        ? std::numeric_limits<uint32_t>::max()
+                                        : static_cast<uint32_t>(raw);
+            if (charged_ms_ <= std::numeric_limits<uint32_t>::max() - charge)
+                charged_ms_ += charge;
+            last_wall_ = now;
+            last_cpu_us_ = cpu;
         }
         ++rounds_since_progress_;
-        const auto since = [now](Clock::time_point from) {
-            return std::chrono::duration_cast<std::chrono::milliseconds>(now - from).count();
-        };
-        return since(started_at_) < kLoopbackBackstopMs &&
-               (rounds_since_progress_ <= kLoopbackWaitRounds ||
-                since(progressed_at_) < kLoopbackWaitMs);
+        const auto since_start =
+            std::chrono::duration_cast<std::chrono::milliseconds>(now - started_at_).count();
+        return since_start < static_cast<int64_t>(kLoopbackBackstopMs) &&
+               (rounds_since_progress_ <= kLoopbackWaitRounds || charged_ms_ < kLoopbackWaitMs);
     }
 
   private:
 
     using Clock = std::chrono::steady_clock;
-    Clock::time_point started_at_{Clock::now()};   ///< when the wait began
-    Clock::time_point progressed_at_{started_at_}; ///< when its progress last grew
-    uint64_t most_progress_{};                     ///< the highest progress figure seen
-    uint32_t rounds_since_progress_{};             ///< rounds since its progress last grew
+    Clock::time_point started_at_{Clock::now()}; ///< when the wait began
+    Clock::time_point last_wall_{started_at_};   ///< the previous round's wall time
+    uint64_t last_cpu_us_{process_cpu_us()};     ///< the previous round's processor time
+    uint32_t charged_ms_{};                      ///< processor time and capped pause since progress
+    uint64_t most_progress_{};                   ///< the highest progress figure seen
+    uint32_t rounds_since_progress_{};           ///< rounds since its progress last grew
 };
 
 // A unit's movement as its owner's record for one tick leaves it.

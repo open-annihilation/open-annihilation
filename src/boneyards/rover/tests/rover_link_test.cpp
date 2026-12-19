@@ -22,6 +22,11 @@
 #include <string.h>
 
 #if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
 #include <direct.h>
 #include <process.h>
 #define make_directory(path) _mkdir(path)
@@ -44,6 +49,7 @@ int failures = 0;
 void check(bool condition, const char* what) {
     if (!condition) {
         fprintf(stderr, "FAIL: %s\n", what);
+        fflush(stderr);
         ++failures;
     }
 }
@@ -79,10 +85,73 @@ struct Stream {
     int text_length = 0;
 };
 
+// The select thread waits on this lock. On Windows that thread is a system
+// thread, so the wait is a kernel condition variable rather than the C++ one.
 struct Network {
+#if defined(_WIN32)
+    CRITICAL_SECTION mutex;
+    CONDITION_VARIABLE changed;
+
+    Network() {
+        InitializeCriticalSection(&mutex);
+        InitializeConditionVariable(&changed);
+    }
+
+    ~Network() { DeleteCriticalSection(&mutex); }
+#else
     std::mutex mutex;
     std::condition_variable changed;
+#endif
+
+    void enter() {
+#if defined(_WIN32)
+        EnterCriticalSection(&mutex);
+#else
+        mutex.lock();
+#endif
+    }
+
+    void leave() {
+#if defined(_WIN32)
+        LeaveCriticalSection(&mutex);
+#else
+        mutex.unlock();
+#endif
+    }
+
+    void notify() {
+#if defined(_WIN32)
+        WakeAllConditionVariable(&changed);
+#else
+        changed.notify_all();
+#endif
+    }
+
+    // The lock is held by the caller. It is released while waiting and held again after.
+    bool wait_ms(uint32_t timeout_ms) {
+#if defined(_WIN32)
+        return SleepConditionVariableCS(&changed, &mutex, timeout_ms) != FALSE;
+#else
+        std::unique_lock<std::mutex> hold(mutex, std::adopt_lock);
+        const bool signaled = changed.wait_for(hold, std::chrono::milliseconds(timeout_ms)) !=
+                              std::cv_status::timeout;
+        hold.release();
+        return signaled;
+#endif
+    }
+
     Stream streams[kStreamCount];
+};
+
+struct NetHold {
+    Network& net;
+
+    explicit NetHold(Network& network) : net(network) { net.enter(); }
+
+    ~NetHold() { net.leave(); }
+
+    NetHold(const NetHold&) = delete;
+    NetHold& operator=(const NetHold&) = delete;
 };
 
 Network g_net;
@@ -144,7 +213,7 @@ void reply(Stream& stream, const char* record) {
     memcpy(at, record, static_cast<size_t>(length));
     transform(stream.to_client, at, length);
     stream.unread_length += length;
-    g_net.changed.notify_all();
+    g_net.notify();
 }
 
 // Answers one complete client record as the yard master or the boneyard.
@@ -189,7 +258,7 @@ void answer(Stream& stream, const char* record) {
 }
 
 RoverSocket fake_create() {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
+    NetHold hold(g_net);
     for (int i = 0; i < kStreamCount; ++i) {
         if (!g_net.streams[i].open) {
             g_net.streams[i] = Stream{};
@@ -201,14 +270,14 @@ RoverSocket fake_create() {
 }
 
 bool fake_connect_start(RoverSocket socket, uint32_t, uint16_t port) {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
+    NetHold hold(g_net);
     Stream* stream = stream_for(socket);
     if (!stream)
         return false;
     stream->role = port == kYardMasterPort ? Role::YardMaster
                    : port == kBoneyardPort ? Role::Boneyard
                                            : Role::None;
-    g_net.changed.notify_all();
+    g_net.notify();
     return stream->role != Role::None;
 }
 
@@ -221,8 +290,8 @@ int32_t fake_select(
     int32_t count,
     uint32_t timeout_ms
 ) {
-    std::unique_lock<std::mutex> hold(g_net.mutex);
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    NetHold hold(g_net);
+    const uint32_t start = g_native->clock_ms();
     for (;;) {
         int32_t found = 0;
         for (int32_t i = 0; i < count; ++i) {
@@ -240,13 +309,16 @@ int32_t fake_select(
         }
         if (found)
             return found;
-        if (g_net.changed.wait_until(hold, deadline) == std::cv_status::timeout)
+        const uint32_t elapsed = g_native->clock_ms() - start;
+        if (elapsed >= timeout_ms)
+            return 0;
+        if (!g_net.wait_ms(timeout_ms - elapsed))
             return 0;
     }
 }
 
 int32_t fake_recv(RoverSocket socket, void* buffer, int32_t capacity) {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
+    NetHold hold(g_net);
     Stream* stream = stream_for(socket);
     if (!stream)
         return -1;
@@ -262,7 +334,7 @@ int32_t fake_recv(RoverSocket socket, void* buffer, int32_t capacity) {
 }
 
 int32_t fake_send(RoverSocket socket, const void* data, int32_t length) {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
+    NetHold hold(g_net);
     Stream* stream = stream_for(socket);
     if (!stream || stream->text_length + length >= kBufferSize)
         return -1;
@@ -288,20 +360,20 @@ int32_t fake_send(RoverSocket socket, const void* data, int32_t length) {
 
 // The server answers the client's half close by closing too.
 void fake_shutdown_send(RoverSocket socket) {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
+    NetHold hold(g_net);
     if (Stream* stream = stream_for(socket)) {
         stream->ended = true;
-        g_net.changed.notify_all();
+        g_net.notify();
     }
 }
 
 void fake_close(RoverSocket socket) {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
+    NetHold hold(g_net);
     if (Stream* stream = stream_for(socket)) {
         if (stream->role == Role::YardMaster)
             g_yard_master_closed = true;
         stream->open = false;
-        g_net.changed.notify_all();
+        g_net.notify();
     }
 }
 
@@ -369,12 +441,22 @@ void ROVER_CALL on_logged_out() {
     ++g_logouts;
 }
 
+// A sleep of one millisecond can take much longer, so the waits are bounded by
+// the clock. A clock that does not move stops after this many looks, which is
+// a couple of seconds when each look sleeps, not several minutes.
+constexpr int kWaitSpinCap = 2000;
+
+bool clock_ran_out(uint32_t start) {
+    return g_native->clock_ms() - start >= static_cast<uint32_t>(kWaitLimitMs);
+}
+
 // Pumps slot 5 until done() holds or the wait runs out.
 bool pump_until(bool (*done)()) {
-    for (int waited = 0; waited < kWaitLimitMs; ++waited) {
+    const uint32_t start = g_native->clock_ms();
+    for (int spins = 0; spins < kWaitSpinCap; ++spins) {
         g_rover->pump_events();
-        if (done())
-            return true;
+        if (done() || clock_ran_out(start))
+            break;
         g_native->sleep_ms(1);
     }
     return done();
@@ -382,14 +464,16 @@ bool pump_until(bool (*done)()) {
 
 // Waits, without pumping, until the link thread has slept for kIdleMs.
 bool wait_until_idle() {
+    const uint32_t start = g_native->clock_ms();
     int wakes = g_link_wakes;
-    int quiet = 0;
-    for (int waited = 0; waited < kWaitLimitMs; ++waited) {
+    uint32_t quiet_from = g_native->clock_ms();
+    for (int spins = 0; spins < kWaitSpinCap && !clock_ran_out(start); ++spins) {
         g_native->sleep_ms(1);
+        const uint32_t now = g_native->clock_ms();
         if (g_link_wakes != wakes) {
             wakes = g_link_wakes;
-            quiet = 0;
-        } else if (++quiet >= kIdleMs) {
+            quiet_from = now;
+        } else if (now - quiet_from >= static_cast<uint32_t>(kIdleMs)) {
             return true;
         }
     }
@@ -397,8 +481,12 @@ bool wait_until_idle() {
 }
 
 bool wait_until_seen(const char* command) {
-    for (int waited = 0; waited < kWaitLimitMs && !sighting(command).seen; ++waited)
+    const uint32_t start = g_native->clock_ms();
+    for (int spins = 0; spins < kWaitSpinCap && !sighting(command).seen; ++spins) {
+        if (clock_ran_out(start))
+            break;
         g_native->sleep_ms(1);
+    }
     return sighting(command).seen;
 }
 
@@ -463,6 +551,26 @@ void run_session() {
     g_rover->deactivate();
 }
 
+// The fake network answers numeric hosts only, so a link never waits on a
+// name lookup that nothing answers.
+bool lookup_numeric_only(const char* host, uint32_t* out_address) {
+    return g_native != nullptr && g_native->ipv4_parse != nullptr &&
+           g_native->ipv4_parse(host, out_address);
+}
+
+bool saved_server_is_numeric() {
+    if (g_rover_state == nullptr || g_rover_state->servers.entries == nullptr)
+        return false;
+    const RoverServerEntry* saved = nullptr;
+    for (int32_t i = 0; i < g_rover_state->servers.count; ++i) {
+        if (strcmp(g_rover_state->servers.entries[i].location, kServerLocation) == 0)
+            saved = &g_rover_state->servers.entries[i];
+    }
+    uint32_t address = 0;
+    return saved != nullptr && saved->cluster_size == 0 && saved->domain[0] == ' ' &&
+           g_native->ipv4_parse(saved->name, &address);
+}
+
 } // namespace
 
 int main() {
@@ -501,12 +609,18 @@ int main() {
     g_fake.tcp_close = fake_close;
     g_fake.tcp_pending_error = fake_pending_error;
     g_fake.event_wait_any = counting_wait_any;
+    g_fake.ipv4_lookup = lookup_numeric_only;
     rover_use_platform(&g_fake);
 
     rover_get_interface(&g_rover);
     check(g_rover->attach(), "attach");
     if (g_rover_state) {
-        run_session();
+        // The test saved a numeric server above. Reading back anything else is
+        // a fault of the server list, and the session would need a name lookup.
+        const bool numeric = saved_server_is_numeric();
+        check(numeric, "the saved server reads back as the numeric address written");
+        if (numeric)
+            run_session();
         g_rover->detach();
     }
     rover_use_platform(nullptr);

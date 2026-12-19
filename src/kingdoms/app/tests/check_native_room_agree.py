@@ -25,6 +25,9 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+import native_offline
+
 HEALTH = re.compile(rb"(?im)^(\s*maxdamage\s*=)[^;\r\n]*;")
 TICKS = "30"
 

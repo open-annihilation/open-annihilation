@@ -681,8 +681,29 @@ void listing(const fs::path& scratch) {
     write_text(root / "a.txt", "a");
     write_text(root / "sub" / "b.txt", "bb");
     write_text(root / "sub" / "deeper" / "c.txt", "ccc");
-    fs::create_symlink(root / "a.txt", root / "link");
-    fs::create_directory_symlink(root / "sub", root / "linked folder");
+    std::error_code link_error;
+    fs::create_symlink(root / "a.txt", root / "link", link_error);
+    std::error_code directory_error;
+    fs::create_directory_symlink(root / "sub", root / "linked folder", directory_error);
+    const auto listed_link = [](const fs::path& path) {
+        std::error_code status_error;
+        return fs::is_symlink(fs::symlink_status(path, status_error));
+    };
+    // Some systems report a link made and make none. The leftover is not a
+    // link, so it is removed and the link case is skipped; the rest of the
+    // listing is still checked.
+    const bool links_visible = !link_error && !directory_error && listed_link(root / "link") &&
+                               listed_link(root / "linked folder");
+    if (!links_visible) {
+        std::error_code remove_error;
+        fs::remove_all(root / "link", remove_error);
+        fs::remove_all(root / "linked folder", remove_error);
+        const auto& failed = link_error ? link_error : directory_error;
+        std::printf(
+            "skipped the link case: %s\n",
+            failed ? failed.message().c_str() : "this system made no symbolic link"
+        );
+    }
     const GameFilesHooks none;
     const auto names = [](const std::vector<SourceEntry>& entries) {
         std::vector<std::string> out;
@@ -694,16 +715,17 @@ void listing(const fs::path& scratch) {
     std::vector<SourceEntry> entries;
     std::string error;
     OA_CHECK(list_source(none, root, 0, &entries, &error));
-    OA_CHECK(
-        names(entries) == (std::vector<std::string>{"a.txt", "link@", "linked folder@", "sub/"})
-    );
+    const std::vector<std::string> depth0 =
+        links_visible ? std::vector<std::string>{"a.txt", "link@", "linked folder@", "sub/"}
+                      : std::vector<std::string>{"a.txt", "sub/"};
+    OA_CHECK(names(entries) == depth0);
     entries.clear();
     OA_CHECK(list_source(none, root, 1, &entries, &error));
-    OA_CHECK(
-        names(entries) == (std::vector<std::string>{
-                              "a.txt", "link@", "linked folder@", "sub/", "sub/b.txt", "sub/deeper/"
-                          })
-    );
+    std::vector<std::string> depth1{"a.txt", "sub/", "sub/b.txt", "sub/deeper/"};
+    if (links_visible) {
+        depth1 = {"a.txt", "link@", "linked folder@", "sub/", "sub/b.txt", "sub/deeper/"};
+    }
+    OA_CHECK(names(entries) == depth1);
     entries.clear();
 
     struct Count {
@@ -719,7 +741,7 @@ void listing(const fs::path& scratch) {
     OA_CHECK(list_source(
         none, root, std::numeric_limits<uint32_t>::max(), &entries, &error, nullptr, counted, &count
     ));
-    OA_CHECK(entries.size() == 7);
+    OA_CHECK(entries.size() == (links_visible ? 7 : 5));
     OA_CHECK(count.files == 3 && count.bytes == 6);
     for (const auto& entry : entries) {
         if (entry.path == "sub/b.txt")
@@ -752,12 +774,27 @@ void full_copy(const fs::path& scratch) {
     write_sized(source / "music" / "1.mp3", 3 * mebibyte + 17);
     write_sized(source / "Setup.exe", 100);
     write_sized(source / "Thumbs.db", 10);
-    fs::create_symlink(source / "totala1.hpi", source / (std::string("copy of totala1.hpi")));
+    const auto link_path = source / (std::string("copy of totala1.hpi"));
+    std::error_code link_error;
+    fs::create_symlink(source / "totala1.hpi", link_path, link_error);
+    std::error_code status_error;
+    const bool link_visible =
+        !link_error && fs::is_symlink(fs::symlink_status(link_path, status_error));
+    // Some systems report a link made and make none. Drop the leftover so the
+    // copy is not scanned as a file, and skip the link case.
+    if (!link_visible) {
+        std::error_code remove_error;
+        fs::remove_all(link_path, remove_error);
+        std::printf(
+            "skipped the link case: %s\n",
+            link_error ? link_error.message().c_str() : "this system made no symbolic link"
+        );
+    }
     Script script;
     const auto hooks = hooks_of(script);
     ScanSnapshot scanned;
     const auto plan = scan_plan(hooks, paths, source, SourceKind::game_folder, &scanned);
-    OA_CHECK(plan->files.size() == 3 && plan->left_out.size() == 3);
+    OA_CHECK(plan->files.size() == 3 && plan->left_out.size() == (link_visible ? 3 : 2));
     OA_CHECK(scanned.source_check && oa::app::usable(*scanned.source_check));
     OA_CHECK(!scanned.source_check_skipped && scanned.failure == ScanSnapshot::Failure::none);
     OA_CHECK(scanned.files == 5);
@@ -1914,8 +1951,7 @@ int main(int argc, char** argv) {
     }
     std::error_code ignored;
     fs::remove_all(scratch, ignored);
-    const int status = oa::test::check_exit_status();
-    if (status == 0)
+    if (oa::test::failed_checks() == 0)
         std::puts("game files import checks passed");
-    return status;
+    return oa::test::check_exit_status();
 }
