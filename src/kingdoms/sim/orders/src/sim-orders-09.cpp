@@ -887,7 +887,7 @@ int32_t sim_order_vtol_standby_and_vtol_move_formation(
             prepare_flight(unit, order, 0, 0, hooks);
             return 1;
         case 1:
-            need(hooks.clear_weapons, "clear_weapons")(hooks.context, unit, 3);
+            need(hooks.busy_weapons, "busy_weapons")(hooks.context, unit, 3);
             snap_goal(order, unit);
             {
                 const WorldPos goal{order.pos_x, order.pos_y, order.pos_z};
@@ -962,7 +962,7 @@ int32_t sim_order_vtol_move_formation_standby(
         prepare_flight(unit, order, 0, 0, hooks);
         return 1;
     case 1: {
-        need(hooks.clear_weapons, "clear_weapons")(hooks.context, unit, 3);
+        need(hooks.busy_weapons, "busy_weapons")(hooks.context, unit, 3);
         snap_goal(order, unit);
         const WorldPos goal{order.pos_x, order.pos_y, order.pos_z};
         map::FlyingGoal* move = make_move(goal, order, hooks);
@@ -978,7 +978,7 @@ int32_t sim_order_vtol_move_formation_standby(
     case 3:
         if (order.next != 0)
             return 5;
-        need(hooks.clear_weapons, "clear_weapons")(hooks.context, unit, 3);
+        need(hooks.busy_weapons, "busy_weapons")(hooks.context, unit, 3);
         snap_goal(order, unit);
         {
             const WorldPos goal{order.pos_x, order.pos_y, order.pos_z};

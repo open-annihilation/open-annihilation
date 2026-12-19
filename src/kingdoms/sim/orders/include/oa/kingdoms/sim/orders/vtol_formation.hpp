@@ -134,8 +134,8 @@ struct VtolFormationHooks {
     void (*motion_command)(void* context, KingdomsUnit& unit, int32_t code) = nullptr;
     /// Signals the unit's weapons with `code`.
     void (*signal_weapons)(void* context, KingdomsUnit& unit, int32_t code) = nullptr;
-    /// Clears the unit's weapons with `code`.
-    void (*clear_weapons)(void* context, KingdomsUnit& unit, int32_t code) = nullptr;
+    /// Marks the unit's weapon slots busy. `code` 3 is every slot.
+    void (*busy_weapons)(void* context, KingdomsUnit& unit, int32_t code) = nullptr;
     /// Starts the named script on the unit's script. The two numbers are 0
     /// and 1 at every call made here.
     void (*start_script)(

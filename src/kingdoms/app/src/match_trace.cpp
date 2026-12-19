@@ -4,7 +4,6 @@
 #include "match_trace.hpp"
 
 #include "oa/base/bytes.hpp"
-#include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/sim/trace/stream.hpp"
 
 #include <algorithm>
@@ -29,16 +28,20 @@ uint32_t fold(uint32_t value, const Record& record, size_t size = sizeof(Record)
     return value;
 }
 
-/// Seat numbers and the credited unit are already one-based. A unit link is
-/// recorded as the linked slot plus one. The carrier and the first carried
-/// unit are references into the unit array; a link that is not one, like the
-/// next unit in a grid cell, is the array index. References into other stores
-/// keep only presence.
+/// Seat numbers and the credited unit are already one-based. The sample
+/// records a unit link as the linked slot plus one. A grid link stored on the
+/// unit is the slot itself. A carry link (the carrier, the first carried unit,
+/// and the next carried sibling of a unit that is carried) is a reference
+/// into the unit array; one that names no slot is recorded as one.
 KingdomsUnit unit_image(KingdomsUnit unit, bool has_definitions, oa_ref32 units_begin) {
     const auto slot_link = [](oa_ref32 slot) { return slot == 0 ? 0u : slot + 1u; };
-    const auto unit_link = [&](oa_ref32 ref) {
-        const auto slot = sim::map::carried_unit_slot(units_begin, ref);
-        return slot != 0 ? slot + 1u : slot_link(ref);
+    const auto carry_link = [units_begin](oa_ref32 ref) -> oa_ref32 {
+        constexpr uint32_t stride = sizeof(KingdomsUnit);
+        if (ref == 0)
+            return 0;
+        if (ref < units_begin || (ref - units_begin) % stride != 0)
+            return 1;
+        return (ref - units_begin) / stride + 1u;
     };
     unit.heap_block = unit.heap_block != 0;
     unit.motion = unit.motion != 0;
@@ -49,9 +52,10 @@ KingdomsUnit unit_image(KingdomsUnit unit, bool has_definitions, oa_ref32 units_
     if (unit.sight.selected_seat)
         unit.sight.selected_seat |= player_tag;
     unit.held_altitude = unit.held_altitude != 0;
-    unit.carrier = unit_link(unit.carrier);
-    unit.chain = unit_link(unit.chain);
-    unit.chain_next = slot_link(unit.chain_next);
+    const bool carried = unit.carrier != 0;
+    unit.carrier = carry_link(unit.carrier);
+    unit.chain = carry_link(unit.chain);
+    unit.chain_next = carried ? carry_link(unit.chain_next) : slot_link(unit.chain_next);
     // Empty slots hold index zero, the first record in the definition table.
     unit.def = unit.def != 0 || (unit.type_index == 0 && has_definitions);
     if (unit.seat)

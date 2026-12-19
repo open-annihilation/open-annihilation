@@ -4,6 +4,7 @@
 #include "match_trace.hpp"
 
 #include "oa/base/bytes.hpp"
+#include "oa/sim/trace/stream.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
@@ -49,6 +50,7 @@ void check_empty_pool() {
 void check_stream() {
     auto game = std::make_unique<KingdomsGame>();
     game->sim_tick = 100;
+    game->unit_array_begin = 1;
     std::vector<KingdomsUnit> units(1501);
     auto& unit = units[1];
     unit.slot_index = 1;
@@ -62,9 +64,10 @@ void check_stream() {
     unit.pos_x = 38797312;
     unit.sight.selected_seat = 2;
     unit.held_altitude = -52;
-    unit.carrier = 4;
-    unit.chain = 5;
-    unit.chain_next = 6;
+    // Carry links name slots 4, 5 and 6 of the unit array.
+    unit.carrier = 1 + 4 * sizeof(KingdomsUnit);
+    unit.chain = 1 + 5 * sizeof(KingdomsUnit);
+    unit.chain_next = 1 + 6 * sizeof(KingdomsUnit);
     unit.def = 14;
     unit.seat = 1;
     unit.script = 81;
@@ -148,9 +151,9 @@ void check_stream() {
 
 /// A unit a factory is building: the factory carries it, and it is the first
 /// unit the factory carries. Both links are references into the unit array, and
-/// the sample records them as the linked slot plus one, as it records a link
-/// held as the array index. On seed 1 at tick 2001 the original records the
-/// built unit's carrier as 0x102 and the factory's first carried unit as 0xf4.
+/// the sample records them as the linked slot plus one. On seed 1 at tick 2001
+/// the original records the built unit's carrier as 0x102 and the factory's
+/// first carried unit as 0xf4.
 void check_unit_links() {
     auto game = std::make_unique<KingdomsGame>();
     game->sim_tick = 2001;
@@ -175,9 +178,59 @@ void check_unit_links() {
                    : 0u;
     };
     const auto references = unit_fold(1 + 257 * stride, 1 + 243 * stride);
-    OA_CHECK(references == unit_fold(257, 243));
+    std::vector<KingdomsUnit> expected(300);
+    expected[243].type_index = 3;
+    expected[243].carrier = 0x102;
+    expected[257].type_index = 9;
+    expected[257].chain = 0xf4;
+    uint32_t fold = 0;
+    for (const auto& unit : expected) {
+        const auto* raw = reinterpret_cast<const uint8_t*>(&unit);
+        for (size_t i = 0; i < sizeof(unit); i += sizeof(uint32_t))
+            fold = oa::sim::trace::tick_fold(fold, oa::base::bytes::load_le32(raw + i));
+    }
+    OA_CHECK(references == fold);
     OA_CHECK(references != unit_fold(1 + 256 * stride, 1 + 243 * stride));
     OA_CHECK(references != unit_fold(1 + 257 * stride, 1 + 242 * stride));
+}
+
+/// Book of Darien chapter 48 at tick 3038: slot 208 carries slot 238. The
+/// original records the carried unit's carrier as 0xd1 and the carrier's
+/// first carried unit as 0xef. A unit on the grid records its next unit in
+/// the cell as that slot plus one.
+void check_carry_links() {
+    auto game = std::make_unique<KingdomsGame>();
+    game->sim_tick = 3038;
+    game->unit_array_begin = 1;
+    std::vector<KingdomsUnit> units(240);
+    for (uint16_t i = 0; i < units.size(); ++i)
+        units[i].slot_index = i;
+    units[208].chain = 1 + 238 * sizeof(KingdomsUnit);
+    units[238].carrier = 1 + 208 * sizeof(KingdomsUnit);
+    units[100].chain_next = 101;
+    units[150].carrier = 2;
+    auto expected = units;
+    expected[208].chain = 0xef;
+    expected[238].carrier = 0xd1;
+    expected[100].chain_next = 102;
+    expected[150].carrier = 1;
+    uint32_t fold = 0;
+    for (const auto& unit : expected) {
+        const auto* raw = reinterpret_cast<const uint8_t*>(&unit);
+        for (size_t i = 0; i < sizeof(unit); i += sizeof(uint32_t))
+            fold = oa::sim::trace::tick_fold(fold, oa::base::bytes::load_le32(raw + i));
+    }
+    sim::combat::ShotPool shots{};
+    const app::TickSample sample{*game, units, {}, shots};
+    std::ostringstream bytes, report;
+    OA_CHECK(app::write_match_tick(sample, 7, true, &bytes, report));
+    const auto data = bytes.str();
+    constexpr size_t unit_fold = 7 * sizeof(uint32_t);
+    OA_CHECK(data.size() == 160);
+    if (data.size() == 160) {
+        const auto* raw = reinterpret_cast<const uint8_t*>(data.data());
+        OA_CHECK(oa::base::bytes::load_le32(raw + unit_fold) == fold);
+    }
 }
 } // namespace
 
@@ -185,5 +238,6 @@ int main() {
     check_empty_pool();
     check_stream();
     check_unit_links();
+    check_carry_links();
     return oa::test::check_exit_status();
 }

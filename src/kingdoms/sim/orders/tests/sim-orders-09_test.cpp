@@ -112,7 +112,7 @@ struct World {
     int released = 0;
     int cleared = 0;
     int32_t signal_code = -1;
-    int32_t clear_code = -1;
+    int32_t busy_code = -1;
     const char* starts[4]{};
     int start_n = 0;
     const char* notified = nullptr;
@@ -315,10 +315,10 @@ void signal_weapons(void*, KingdomsUnit&, int32_t code) {
     active->signal_code = code;
 }
 
-void clear_weapons(void*, KingdomsUnit& unit, int32_t code) {
+void busy_weapons(void*, KingdomsUnit& unit, int32_t code) {
     OA_CHECK(&unit == active->actor);
     note('v');
-    active->clear_code = code;
+    active->busy_code = code;
 }
 
 void start_script(void*, uint32_t, const char* name, int32_t, int32_t) {
@@ -476,7 +476,7 @@ void bind(World& world) {
     hooks.motion_state = motion_state;
     hooks.motion_command = motion_command;
     hooks.signal_weapons = signal_weapons;
-    hooks.clear_weapons = clear_weapons;
+    hooks.busy_weapons = busy_weapons;
     hooks.start_script = start_script;
     hooks.notify_script = notify_script;
     hooks.report_activity = report_activity;
@@ -1022,7 +1022,7 @@ void check_standby() {
     OA_CHECK(active->withins[0].mode == 0);
     OA_CHECK(active->withins[0].span == 4);
     OA_CHECK(active->within_i == 1);
-    OA_CHECK(active->clear_code == 3);
+    OA_CHECK(active->busy_code == 3);
     OA_CHECK(active->hold == 0x10);
     OA_CHECK(active->wait_delay == 12);
     OA_CHECK(active->null_apply == 0);
@@ -4462,7 +4462,7 @@ void check_step_cases() {
                 active->moves[0].z == 0
             );
             OA_CHECK(active->moving == &order && active->waited == &order);
-            calls.take(standby_step_calls_clear, {row.actor, {-1, active->clear_code}});
+            calls.take(standby_step_calls_clear, {row.actor, {-1, active->busy_code}});
             const auto move = calls.take(standby_step_calls_allocate, {{-1, 54}});
             calls.take(
                 standby_step_calls_move,
@@ -4839,7 +4839,7 @@ void check_formation() {
     answer_within(0);
     draw = 1;
     OA_CHECK(formation(unit, order, 0, draw) == 1);
-    OA_CHECK(active->clear_code == 3);
+    OA_CHECK(active->busy_code == 3);
     OA_CHECK(active->hold == 112);
     OA_CHECK(order.pieces == 0x700);
     OA_CHECK(active->wait_delay == 14);
@@ -4858,7 +4858,7 @@ void check_formation() {
     OA_CHECK(active->moving == &order && active->null_apply == 0);
     OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
     OA_CHECK(active->withins[1].mode == 0 && active->withins[1].span == 4);
-    OA_CHECK(active->clear_code == 3 && active->hold == 80);
+    OA_CHECK(active->busy_code == 3 && active->hold == 80);
     OA_CHECK(active->moves[0].x == 0 && active->moves[0].y == 0 && active->moves[0].z == 0);
     OA_CHECK(active->waited == &order && active->wait_delay == 10);
     check_order(order, KingdomsOrder{.state = 1, .pieces = 0x700});
@@ -4980,7 +4980,7 @@ void check_formation() {
     OA_CHECK(active->null_apply == 1);
     OA_CHECK(active->hold_n == 0);
     OA_CHECK(order.pieces == 0x700);
-    OA_CHECK(active->clear_code == 3);
+    OA_CHECK(active->busy_code == 3);
 
     prepare(unit);
     order = {};

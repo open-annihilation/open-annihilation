@@ -8098,9 +8098,10 @@ int32_t ground_order(
                 out, actor, blend, listed, formation_view(match(owner), actor)
             );
         };
-        flight.clear_weapons = [](void* owner, KingdomsUnit& actor, int32_t slot) {
-            auto& ground = match(owner).walk.world.ground;
-            ground.clear_weapon_busy(owner, &actor, slot);
+        flight.busy_weapons = [](void* owner, KingdomsUnit& actor, int32_t slot) {
+            sim::combat::sim_set_weapon_busy(
+                actor, static_cast<uint8_t>(slot), {owner, clear_target}
+            );
         };
         flight.prepare_flight = begin_order_flight;
         flight.heading_between = flight_heading;
@@ -8464,7 +8465,10 @@ int32_t ground_order(
                 );
             };
             if (action == GroundAction::air_standby) {
-                flight.signal_weapons = flight.clear_weapons;
+                flight.signal_weapons = [](void* owner, KingdomsUnit& actor, int32_t slot) {
+                    auto& ground = match(owner).walk.world.ground;
+                    ground.clear_weapon_busy(owner, &actor, slot);
+                };
                 return orders::sim_step_vtol_air_order(
                     unit, order, flags, state.game, *state.env.draw_state, flight
                 );

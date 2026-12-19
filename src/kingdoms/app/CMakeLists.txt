@@ -165,7 +165,7 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-match-trace-test tests/match_trace_test.cpp)
   target_include_directories(oa-kingdoms-app-match-trace-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-match-trace-test PRIVATE oa-kingdoms-app
-    oa-kingdoms-sim-combat oa-base-bytes oa-test-support oa-options)
+    oa-kingdoms-sim-combat oa-base-bytes oa-sim-trace-stream oa-test-support oa-options)
   add_test(NAME kingdoms-app-match-trace COMMAND oa-kingdoms-app-match-trace-test)
   add_executable(oa-kingdoms-app-seat tests/prepare_seat_test.cpp)
   target_include_directories(oa-kingdoms-app-seat PRIVATE src)
